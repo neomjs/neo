@@ -14,6 +14,9 @@ import * as core       from '../../../../src/core/_export.mjs';
 // Bare import: the constructor registers `Neo.get`, which the child buttons call during
 // destroy. The binding itself is not used here.
 import '../../../../src/manager/Instance.mjs';
+import ConnectionBase  from '../../../../src/data/connection/Base.mjs';
+import NormalizerBase  from '../../../../src/data/normalizer/Base.mjs';
+import ParserBase      from '../../../../src/data/parser/Base.mjs';
 import Store           from '../../../../src/data/Store.mjs';
 import Paging          from '../../../../src/toolbar/Paging.mjs';
 
@@ -28,9 +31,10 @@ import Paging          from '../../../../src/toolbar/Paging.mjs';
  * Where a result looks unintended it is asserted as-is with a note, so the disagreement is
  * recorded rather than silently blessed.
  *
- * `store.totalCount` is set directly throughout: it is populated from a server response
- * (`Store.mjs:1016`) and never from local `data`, so a store built from an array reports
- * `getCount()` correctly while `totalCount` stays 0. That is what `getMaxPages()` reads.
+ * Remote stores populate `store.totalCount` from a load response and page through a configured
+ * data source (`connection`, `api`, `url`, or a custom `pipeline.read`). Local stores without a
+ * data source cannot fetch additional pages: page changes never wipe their records, and `Paging`
+ * reports their local `count` (`Total: N rows`) with navigation disabled (`Page 1 / 1`).
  */
 test.describe('Neo.toolbar.Paging - page maths and navigation enablement', () => {
     const owned = [];
@@ -43,11 +47,12 @@ test.describe('Neo.toolbar.Paging - page maths and navigation enablement', () =>
         owned.splice(0).forEach(instance => instance?.destroy?.())
     });
 
-    /** A paging toolbar over a store whose `totalCount` is the given value. */
+    /** A paging toolbar over a remote-capable store whose `totalCount` is the given value. */
     const toolbar = (totalCount, config = {}) => {
         const store = own(Neo.create(Store, {data: []}));
 
-        store.totalCount = totalCount;
+        store.pipeline.read = async () => null;
+        store.totalCount    = totalCount;
 
         return own(Neo.create(Paging, {appName, store, ...config}))
     };
@@ -222,6 +227,158 @@ test.describe('Neo.toolbar.Paging - page maths and navigation enablement', () =>
             expect(t.getMaxPages()).toBe(6);
             expect(t.currentPage).toBe(1);
             expect(nav(t)).toEqual({first: true, prev: true, next: false, last: false})
+        });
+    });
+
+    test.describe('local store without a data source (#23692)', () => {
+        test('changing currentPage, pageSize, or calling load() never clears local records', async () => {
+            const rows  = Array.from({length: 18}, (_, index) => ({id: index + 1, name: `Record ${index + 1}`})),
+                  store = own(Neo.create(Store, {data: rows}));
+
+            await store.ready();
+            expect(store.count).toBe(18);
+
+            store.currentPage = 2;
+            await Promise.resolve();
+            expect(store.count, 'currentPage change preserves all local records').toBe(18);
+
+            store.pageSize = 10;
+            store.pageSize = 20;
+            await Promise.resolve();
+            expect(store.count, 'pageSize change preserves all local records').toBe(18);
+
+            expect(await store.load()).toBe(null);
+            expect(store.count, 'direct load() without a data source preserves all local records').toBe(18)
+        });
+
+        test('Paging reports local row count and disables navigation instead of showing Total: 0 rows', async () => {
+            const rows  = Array.from({length: 18}, (_, index) => ({id: index + 1, name: `Record ${index + 1}`})),
+                  store = own(Neo.create(Store, {data: rows})),
+                  t     = own(Neo.create(Paging, {appName, pageSize: 10, store}));
+
+            await store.ready();
+
+            expect(t.getMaxPages()).toBe(1);
+            expect(t.currentPage).toBe(1);
+            expect(nav(t)).toEqual({first: true, prev: true, next: true, last: true});
+            expect(t.down({reference: 'pages-text'}).text).toBe('Page 1 / 1');
+            expect(t.down({reference: 'total-text'}).text).toBe('Total: 18 rows');
+
+            store.currentPage = 2;
+            await Promise.resolve();
+            expect(store.count).toBe(18);
+
+            t.onNextPageButtonClick();
+            t.onLastPageButtonClick();
+            await Promise.resolve();
+            expect(t.currentPage).toBe(1);
+            expect(store.count).toBe(18);
+            expect(t.down({reference: 'total-text'}).text).toBe('Total: 18 rows')
+        });
+
+        test('a normalizer-only pipeline preserves seeded local rows while connected and standalone-parser pipelines still load', async () => {
+            const model           = {fields: [{name: 'id'}, {name: 'name'}]},
+                  normalizerStore = own(Neo.create(Store, {
+                      data    : [{id: 1, name: 'Alpha'}, {id: 2, name: 'Beta'}],
+                      model,
+                      pipeline: {normalizer: {module: NormalizerBase}}
+                  }));
+
+            await normalizerStore.ready();
+            expect(normalizerStore.hasDataSource()).toBe(false);
+            expect(normalizerStore.count).toBe(2);
+
+            normalizerStore.currentPage = 2;
+            await Promise.resolve();
+            expect(normalizerStore.count, 'normalizer-only page change preserves local rows').toBe(2);
+            expect(normalizerStore.getAt(0).name).toBe('Alpha');
+
+            expect(await normalizerStore.load()).toBe(null);
+            expect(normalizerStore.count, 'normalizer-only direct load preserves local rows').toBe(2);
+
+            const connectedStore = own(Neo.create(Store, {
+                data    : [{id: 1, name: 'Seed'}],
+                model,
+                pipeline: {
+                    connection: {
+                        module: ConnectionBase,
+                        read  : async ({page}) => ({
+                            data      : [{id: page * 10, name: `Remote Page ${page}`}],
+                            totalCount: 40
+                        })
+                    }
+                }
+            }));
+
+            await connectedStore.ready();
+            expect(connectedStore.hasDataSource()).toBe(true);
+            await connectedStore.load({params: {page: 2}});
+            expect(connectedStore.count).toBe(1);
+            expect(connectedStore.getAt(0).name).toBe('Remote Page 2');
+            expect(connectedStore.totalCount).toBe(40);
+
+            const parserStore = own(Neo.create(Store, {
+                data    : [{id: 1, name: 'Seed'}],
+                model,
+                pipeline: {
+                    parser: {
+                        module: ParserBase,
+                        read  : async () => ({
+                            data      : [{id: 99, name: 'Standalone Parser Row'}],
+                            totalCount: 1
+                        })
+                    }
+                }
+            }));
+
+            await parserStore.ready();
+            expect(parserStore.hasDataSource()).toBe(true);
+            await parserStore.load();
+            expect(parserStore.count).toBe(1);
+            expect(parserStore.getAt(0).name).toBe('Standalone Parser Row')
+        });
+
+        test('unloaded empty local store syncs on initial construction and when replacing a loaded remote store', async () => {
+            const emptyLocal = own(Neo.create(Store, {})),
+                  initial    = own(Neo.create(Paging, {appName, pageSize: 10, store: emptyLocal}));
+
+            expect(emptyLocal.isLoaded).toBe(false);
+            expect(initial.currentPage).toBe(1);
+            expect(initial.getMaxPages()).toBe(1);
+            expect(initial.down({reference: 'pages-text'}).text).toBe('Page 1 / 1');
+            expect(initial.down({reference: 'total-text'}).text).toBe('Total: 0 rows');
+            expect(nav(initial)).toEqual({first: true, prev: true, next: true, last: true});
+
+            const remoteStore = own(Neo.create(Store, {
+                pageSize: 10,
+                pipeline: {
+                    connection: {
+                        module: ConnectionBase,
+                        read  : async () => ({data: [], totalCount: 80})
+                    }
+                }
+            }));
+
+            const rebound = own(Neo.create(Paging, {appName, pageSize: 10, store: remoteStore}));
+
+            remoteStore._currentPage = 3;
+            await remoteStore.load();
+
+            expect(rebound.currentPage).toBe(3);
+            expect(rebound.down({reference: 'pages-text'}).text).toBe('Page 3 / 8');
+            expect(rebound.down({reference: 'total-text'}).text).toBe('Total: 80 rows');
+            expect(nav(rebound)).toEqual({first: false, prev: false, next: false, last: false});
+
+            const replacementLocal = own(Neo.create(Store, {}));
+
+            rebound.store = replacementLocal;
+
+            expect(replacementLocal.isLoaded).toBe(false);
+            expect(rebound.currentPage).toBe(1);
+            expect(rebound.getMaxPages()).toBe(1);
+            expect(rebound.down({reference: 'pages-text'}).text).toBe('Page 1 / 1');
+            expect(rebound.down({reference: 'total-text'}).text).toBe('Total: 0 rows');
+            expect(nav(rebound)).toEqual({first: true, prev: true, next: true, last: true})
         });
     });
 });
