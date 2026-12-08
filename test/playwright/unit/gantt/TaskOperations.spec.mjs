@@ -335,9 +335,7 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         // Escape returns focus to the invoking bar node id
         menu.containsFocus = true;
         menu.onKeyDownEscape({});
-        expect(focusCalls.at(-1)[0]).toBe('bar-p1');
-        expect(focusCalls.at(-1)[3]).toBe('keyboard');
-        expect(focusCalls.at(-1)[4]).toBe(menu.id);
+        expect(focusCalls.at(-1)[0]).toEqual({id: 'bar-p1', modality: 'keyboard', preventScroll: true, restoreFrom: menu.id});
 
         // Open on t2 via ContextMenu key: indent, outdent, and toggleMilestone are enabled
         gantt.onBarKeyDown({
@@ -356,7 +354,7 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         menu.containsFocus = true;
         menu.onKeyDownEnter(menu.getItemId(items.toggleMilestone.id));
         expect(store.get('t2').milestone).toBe(true);
-        expect(focusCalls.at(-1)[0]).toBe('bar-t2');
+        expect(focusCalls.at(-1)[0]).toMatchObject({id: 'bar-t2'});
 
         // Reopening on milestone t2 switches label to Convert to task
         gantt.openTaskContextMenu('t2', {x: 100, y: 120});

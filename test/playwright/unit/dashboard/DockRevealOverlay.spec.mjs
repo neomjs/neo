@@ -194,7 +194,7 @@ test.describe('Neo.dashboard.dock.interaction.RevealOverlay', () => {
 
         overlay.onMouseDown({});
 
-        expect(focused).toEqual([[overlay.id, false, true, 'pointer']])
+        expect(focused).toEqual([[{modality: 'pointer', preventScroll: true}]])
     });
 
     test('inside mousedown on a target that takes focus itself leaves that focus alone', () => {
@@ -224,9 +224,9 @@ test.describe('Neo.dashboard.dock.interaction.RevealOverlay', () => {
         overlay.onMouseDown({target: {tagName: 'div', tabIndex: -1}});
 
         expect(focused).toEqual([
-            [overlay.id, false, true, 'pointer'],
-            [overlay.id, false, true, 'pointer'],
-            [overlay.id, false, true, 'pointer']
+            [{modality: 'pointer', preventScroll: true}],
+            [{modality: 'pointer', preventScroll: true}],
+            [{modality: 'pointer', preventScroll: true}]
         ])
     });
 
