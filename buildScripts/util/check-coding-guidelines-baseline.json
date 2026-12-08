@@ -4692,62 +4692,14 @@
   "src/gantt/plugin/CellEditing.mjs": {
     "max-positional-params": ["GanttCellEditing.writeEdit"]
   },
-  "src/grid/Body.mjs": {
-    "method-order": ["GridBody.afterSetAppName","GridBody.destroy","GridBody.getColumn","GridBody.getRecordByRowId","GridBody.getRecordFromLogicalId","GridBody.getVdomItemsRoot","GridBody.refreshColumns","GridBody.toJSON"],
-    "no-method-const": ["GridBody.buildNativeDragZoneRecords","GridBody.createRowPool"],
-    "prefer-me-alias": ["GridBody.getRecordId"],
-    "static-config-order": ["GridBody.columnPositions_","GridBody.useInternalId","GridBody.useRowRecordIds"]
-  },
   "src/grid/Columns.mjs": {
-    "max-positional-params": ["Columns.moveHeaders"],
-    "method-jsdoc": ["Columns.get canHideLastColumn"],
-    "method-order": ["Columns.applyLockChanges"],
-    "no-method-const": ["Columns.get canHideLastColumn","Columns.moveHeaders","Columns.replaceColumns"]
+    "max-positional-params": ["Columns.moveHeaders"]
   },
   "src/grid/Container.mjs": {
-    "compact-jsdoc-loss": ["GridContainer.layout","GridContainer.syncSearchToolbar"],
-    "max-positional-params": ["GridContainer.createOrUpdateSubGrids","GridContainer.mergeSubGridConfig"],
-    "method-jsdoc": ["GridContainer.syncSearchToolbar"],
-    "method-order": ["GridContainer.addResizeObserver","GridContainer.afterSetHeaderMenu","GridContainer.afterSetIsLoading","GridContainer.afterSetMounted","GridContainer.afterSetStore","GridContainer.afterSetUseRowScrollPinning","GridContainer.beforeSetHeaderToolbar","GridContainer.beforeSetStore","GridContainer.bulkUpdateRecords","GridContainer.exportCsv","GridContainer.getAriaColumnOffset","GridContainer.getOwnedViewConfig","GridContainer.isColumnFiltered","GridContainer.measureColumnRegions","GridContainer.onColumnLockChange","GridContainer.onConstructed","GridContainer.onScrollCapture","GridContainer.removeSortingCss","GridContainer.restoreLostScroll"],
-    "no-method-const": ["GridContainer.afterSetColumnMenu","GridContainer.afterSetSearchToolbar","GridContainer.beforeSetFooterToolbar","GridContainer.createOrUpdateSubGrids","GridContainer.isColumnFiltered","GridContainer.onColumnVisibilityChange","GridContainer.restoreLostScroll","GridContainer.syncHeaderMenu","GridContainer.syncSearchToolbar","GridContainer.toCsv"],
-    "prefer-me-alias": ["GridContainer.afterSetColumnMenu","GridContainer.afterSetHeaderMenu","GridContainer.afterSetMounted","GridContainer.afterSetTheme","GridContainer.afterSetWindowId","GridContainer.beforeSetBody","GridContainer.beforeSetSearchToolbar","GridContainer.createOrUpdateSubGrids","GridContainer.getCellValues","GridContainer.measureColumnRegions","GridContainer.syncFilteredHeaders"],
-    "static-config-order": ["GridContainer.headerToolbar_","GridContainer.responsiveLockPolicy_"]
-  },
-  "src/grid/HorizontalScrollbar.mjs": {
-    "class-summary-first": ["HorizontalScrollbar"],
-    "local-reactive-tag": ["HorizontalScrollbar.centerWidth_","HorizontalScrollbar.endWidth_","HorizontalScrollbar.startWidth_"]
-  },
-  "src/grid/Row.mjs": {
-    "compact-jsdoc-loss": ["Row._vdom"],
-    "method-order": ["Row.applyRendererOutput"],
-    "no-method-const": ["Row.createVdom","Row.forwardToCells"]
-  },
-  "src/grid/RowGeometry.mjs": {
-    "method-order": ["RowGeometry.afterSetEstimate","RowGeometry.markUnindexedChange","RowGeometry.setExtraHeights","RowGeometry.sumOffsets"],
-    "prefer-me-alias": ["RowGeometry.clearHeights","RowGeometry.extraHeightAt","RowGeometry.get measuredMean","RowGeometry.get totalHeight","RowGeometry.heightAt","RowGeometry.sumOffsets"]
-  },
-  "src/grid/RowScroll.mjs": {
-    "prefer-me-alias": ["RowScroll.hasPageChanged"]
-  },
-  "src/grid/ScrollManager.mjs": {
-    "class-summary-first": ["ScrollManager"],
-    "compact-jsdoc-loss": ["ScrollManager.horizontalScrollFollowerIds"],
-    "method-order": ["ScrollManager.callGridRowHoverSyncAddon","ScrollManager.registerHorizontalScrollFollower","ScrollManager.syncHorizontalScroll","ScrollManager.syncRowRegionAddons","ScrollManager.toJSON"],
-    "prefer-me-alias": ["ScrollManager.afterSetDragScroll","ScrollManager.afterSetRowScrollPinning","ScrollManager.syncRowRegionAddons"]
-  },
-  "src/grid/ScrollPages.mjs": {
-    "prefer-me-alias": ["ScrollPages.get pageCount","ScrollPages.get pageStep"]
-  },
-  "src/grid/VerticalScrollbar.mjs": {
-    "class-summary-first": ["VerticalScrollbar"]
+    "max-positional-params": ["GridContainer.createOrUpdateSubGrids","GridContainer.mergeSubGridConfig"]
   },
   "src/grid/View.mjs": {
-    "class-summary-first": ["View"],
-    "compact-jsdoc-loss": ["View.baseCls","View.layout"],
-    "max-positional-params": ["View.applyContainerSize","View.flushRowUpdates","View.getMeasureRowClass","View.getVdomUpdatePayload","View.renderMeasureCell"],
-    "method-order": ["View.adoptSelectedRecords","View.afterSetAnimatedRowSorting","View.afterSetIsLoading","View.beforeSetRowScroll","View.bindStore","View.clearMeasureProjectionNodes","View.createBody","View.createViewData","View.flushWindow","View.getVdomUpdateMeta","View.measureMaxScrollHeight","View.reconcileScrollTop","View.refreshMeasuredHeights","View.renderBodies","View.scrollRowIntoView","View.setBodiesScrolling","View.setRowExtraHeights","View.toJSON"],
-    "prefer-me-alias": ["View.afterSetMounted","View.afterSetStripedRows","View.afterVnodeSync"],
-    "static-config-order": ["View.gridContainer","View.selectedRecordField"]
+    "max-positional-params": ["View.applyContainerSize","View.flushRowUpdates","View.getMeasureRowClass","View.getVdomUpdatePayload","View.renderMeasureCell"]
   },
   "src/grid/column/AnimatedCurrency.mjs": {
     "class-summary-first": ["AnimatedCurrency"],

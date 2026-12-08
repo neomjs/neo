@@ -225,7 +225,9 @@ class RowScroll extends ScrollPages {
      * @returns {Boolean} True when `scrollCorrection` is non-zero or `pageOffset` differs from the last rendered page
      */
     hasPageChanged() {
-        return this.#scrollCorrection !== 0 || this.#renderedPageOffset !== this.pageOffset
+        let me = this;
+
+        return me.#scrollCorrection !== 0 || me.#renderedPageOffset !== me.pageOffset
     }
 
     /**
@@ -406,10 +408,7 @@ class RowScroll extends ScrollPages {
         let me = this,
             exceeds;
 
-        me.allowPaging = allowPaging;
-        me.extent      = extent;
-        me.maxExtent   = maxExtent;
-        me.viewHeight  = viewHeight;
+        me.set({allowPaging, extent, maxExtent, viewHeight});
 
         exceeds = super.paged;
 

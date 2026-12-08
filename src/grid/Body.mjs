@@ -1,10 +1,10 @@
-import Component       from '../component/Base.mjs';
-import Collection      from '../collection/Base.mjs';
-import Performance     from '../util/Performance.mjs';
-import Row             from './Row.mjs';
-import VDomUtil        from '../util/VDom.mjs';
-import VNodeUtil       from '../util/VNode.mjs';
-import {isDescriptor}  from '../core/ConfigSymbols.mjs';
+import Collection     from '../collection/Base.mjs';
+import Component      from '../component/Base.mjs';
+import Performance    from '../util/Performance.mjs';
+import Row            from './Row.mjs';
+import VDomUtil       from '../util/VDom.mjs';
+import VNodeUtil      from '../util/VNode.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Manages the scrollable viewport and row rendering for the Grid.
@@ -85,17 +85,17 @@ class GridBody extends Component {
          */
         colspanField: 'colspan',
         /**
-         * Internal flag. Gets calculated after mounting grid.Body rows
-         * @member {Number} containerWidth_=0
-         * @reactive
-         */
-        containerWidth_: 0,
-        /**
          * @member {Neo.collection.Base|null} columnPositions_=null
          * @protected
          * @reactive
          */
         columnPositions_: null,
+        /**
+         * Internal flag. Gets calculated after mounting grid.Body rows
+         * @member {Number} containerWidth_=0
+         * @reactive
+         */
+        containerWidth_: 0,
         /**
          * @member {Neo.grid.Container|null} gridContainer=null
          * @protected
@@ -158,6 +158,14 @@ class GridBody extends Component {
          */
         stripedRows_: true,
         /**
+         * @member {Boolean} useInternalId=true
+         */
+        useInternalId: true,
+        /**
+         * @member {Boolean} useRowRecordIds=true
+         */
+        useRowRecordIds: true,
+        /**
          * Stores the indexes of the first & last painted columns.
          * Written through by index; uses `clone: 'shallow'` and `cloneOnGet: 'none'`.
          * @member {Number[]} visibleColumns_=[0,0]
@@ -176,18 +184,9 @@ class GridBody extends Component {
          */
         wrapperCls: null,
         /**
-         * @member {Boolean} useRowRecordIds=true
-         */
-        useRowRecordIds: true,
-        /**
-         * @member {Boolean} useInternalId=true
-         */
-        useInternalId: true,
-        /**
          * @member {Object} _vdom
          */
-        _vdom:
-            { cn: [] }
+        _vdom: {cn: []}
     }
 
     /**
@@ -217,6 +216,26 @@ class GridBody extends Component {
     rowMeasureVdom = null
 
     /**
+     * @summary Whether this body's rows are the grid's ARIA rows: true for the first region present, which is
+     * `start` when the grid has locked-start columns and `center` otherwise. The rows of the other regions take
+     * `role="none"`, and {@link Neo.grid.View#getAriaRowOwns} assigns ownership.
+     * @member {Boolean} isAriaLeadRegion
+     */
+    get isAriaLeadRegion() {
+        let me = this;
+
+        return me.region === 'start' || (me.region === 'center' && !me.gridContainer?.lockedStartColumns?.length)
+    }
+
+    /**
+     * The view's page offset: 0 unless fixed rows scroll in pages, see {@link Neo.grid.View#pageOffset}
+     * @member {Number} pageOffset
+     */
+    get pageOffset() {
+        return this.gridContainer?.view?.pageOffset || 0
+    }
+
+    /**
      * The view's row geometry in content-sized mode, else `null`: a fixed-height body positions rows by
      * `index × rowHeight`. All three bodies of a view read the same instance.
      * @member {Neo.grid.RowGeometry|null} rowGeometry
@@ -234,11 +253,13 @@ class GridBody extends Component {
     }
 
     /**
-     * The view's page offset: 0 unless fixed rows scroll in pages, see {@link Neo.grid.View#pageOffset}
-     * @member {Number} pageOffset
+     * A body configures, instantiates, holds and exposes no selection model: the grid's one model is
+     * {@link Neo.grid.View#selectionModel}, and a row paints the View's projected selection. The
+     * setter is the migration guard — a leftover `body: {selectionModel}` fails loudly here.
+     * @param {*} value
      */
-    get pageOffset() {
-        return this.gridContainer?.view?.pageOffset || 0
+    set selectionModel(value) {
+        throw new Error('grid.Body carries no selection model: configure it on the View — grid.Container#view.selectionModel, or grid.view.selectionModel at runtime')
     }
 
     /**
@@ -258,7 +279,7 @@ class GridBody extends Component {
     }
 
     /**
-     * @param config
+     * @param {Object} config
      */
     construct(config) {
         super.construct(config);
@@ -266,10 +287,10 @@ class GridBody extends Component {
         let me = this;
 
         me.addDomListeners([{
-            click: me.onCellClick,
+            click   : me.onCellClick,
             dblclick: me.onCellDoubleClick,
             delegate: '.neo-grid-cell',
-            scope: me
+            scope   : me
         }, {
             click      : me.onRowClick,
             contextmenu: me.onRowContextMenu,
@@ -294,17 +315,6 @@ class GridBody extends Component {
         }
 
         me.rowGeometry && me.gridContainer.view.fire('rowMeasureRequest')
-    }
-
-    /**
-     * Optional hook triggered right before the VDOM payload is dispatched to the worker.
-     * Starts the RTT measurement timer.
-     * @protected
-     */
-    beforeExecuteVdomUpdate() {
-        if (this.isScrolling) {
-            Performance.markStart('grid.scroll:' + this.id)
-        }
     }
 
     /**
@@ -387,7 +397,7 @@ class GridBody extends Component {
      */
     afterSetIsScrolling(value, oldValue) {
         this.toggleCls('neo-is-scrolling', value);
-        this.fire('isScrollingChange', { value })
+        this.fire('isScrollingChange', {value})
     }
 
     /**
@@ -479,29 +489,31 @@ class GridBody extends Component {
     }
 
     /**
-     * Triggered after the columnPositions config got changed
-     * @param {Object} value
+     * Optional hook triggered right before the VDOM payload is dispatched to the worker.
+     * Starts the RTT measurement timer.
+     * @protected
+     */
+    beforeExecuteVdomUpdate() {
+        if (this.isScrolling) {
+            Performance.markStart('grid.scroll:' + this.id)
+        }
+    }
+
+    /**
+     * Triggered before the columnPositions config gets read
+     * @param {Neo.collection.Base|null} value
+     * @returns {Neo.collection.Base}
      * @protected
      */
     beforeGetColumnPositions(value) {
         if (!value) {
             this._columnPositions = value = Neo.create({
-                module: Collection,
-                keyProperty: 'dataField'
+                keyProperty: 'dataField',
+                module     : Collection
             })
         }
 
         return value
-    }
-
-    /**
-     * A body configures, instantiates, holds and exposes no selection model: the grid's one model is
-     * {@link Neo.grid.View#selectionModel}, and a row paints the View's projected selection. The
-     * setter is the migration guard — a leftover `body: {selectionModel}` fails loudly here.
-     * @param {*} value
-     */
-    set selectionModel(value) {
-        throw new Error('grid.Body carries no selection model: configure it on the View — grid.Container#view.selectionModel, or grid.view.selectionModel at runtime')
     }
 
     /**
@@ -533,7 +545,7 @@ class GridBody extends Component {
 
                 if (key !== undefined && key !== null && key !== '') {
                     records[String(key)] = Object.fromEntries(fields.map(field => {
-                        const value = typeof record.get === 'function' ? record.get(field) : record[field];
+                        let value = typeof record.get === 'function' ? record.get(field) : record[field];
                         return [field, value === undefined || value === null ? '' : String(value)]
                     }))
                 }
@@ -573,10 +585,10 @@ class GridBody extends Component {
                 }))
             }
         } else if (delta < 0) {
-            const retired = {};
+            let retired = {};
 
             for (i = current - 1; i >= needed; i--) {
-                const row = me.items.pop();
+                let row = me.items.pop();
 
                 retired[row.id] = row.vnode;
                 row.destroy()
@@ -600,6 +612,355 @@ class GridBody extends Component {
     }
 
     /**
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        for (let i = 0, len = me.items.length; i < len; i++) {
+            me.items[i].destroy()
+        }
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @param {Object} data
+     * @param {String} eventName
+     */
+    fireCellEvent(data, eventName) {
+        let me = this,
+            id = data.currentTarget,
+            dataField, record, recordId, target;
+
+        for (target of data.path) {
+            if (target.data?.field) {
+                dataField = target.data.field;
+                recordId  = target.data.recordId;
+                record    = me.getRecord(recordId);
+                break
+            }
+        }
+
+        if (!dataField) {
+            dataField = me.getCellDataField(id);
+            record    = me.getRecord(id)
+        }
+
+        me.gridContainer.fire(eventName, {body: me, data, dataField, record})
+    }
+
+    /**
+     * @param {Object} data
+     * @param {String} eventName
+     */
+    fireRowEvent(data, eventName) {
+        let me = this,
+            id = data.currentTarget,
+            record, recordId, target;
+
+        for (target of data.path) {
+            if (target.cls?.includes('neo-grid-row') && target.data?.recordId) {
+                recordId = target.data.recordId;
+                record   = me.getRecord(recordId);
+                break
+            }
+        }
+
+        if (!record) {
+            record = me.getRecord(id)
+        }
+
+        me.gridContainer.fire(eventName, {body: me, data, record})
+    }
+
+    /**
+     * @param {String} cellId
+     * @returns {String}
+     */
+    getCellDataField(cellId) {
+        return this.getDataField(cellId)
+    }
+
+    /**
+     * Resolves the physical cell id for a rowIndex / dataField pair. Pooled cells (`hideMode ===
+     * 'removeDom'` and not locked — mirroring {@link Neo.grid.Row#createVdom}) resolve through the
+     * MATERIALIZED slot binding: Row stamps `data.field` into every rendered cell, and pool slots
+     * keep that render-time binding even while `columnPositions` gets re-ordered mid-drag
+     * (`switchItems` moves the collection per switch). Index math over a live collection goes stale
+     * one switch in; reading the rendered binding cannot. Falls back to the region-local
+     * `columnPositions` index only before the first render pass.
+     * @param {Number} rowIndex
+     * @param {String} dataField
+     * @returns {String}
+     */
+    getCellId(rowIndex, dataField) {
+        let me            = this,
+            column        = me.getColumn(dataField),
+            rowId         = me.getRowId(rowIndex),
+            firstRowCells = me.items?.[0]?.vdom?.cn,
+            columnIndex, i, len, node, poolIndex;
+
+        if (column?.hideMode === 'removeDom' && !column.locked) {
+            if (firstRowCells) {
+                for (i = 0, len = firstRowCells.length; i < len; i++) {
+                    node = firstRowCells[i];
+
+                    if (node.data?.field === dataField && node.id?.includes('__cell-')) {
+                        poolIndex = node.id.split('__cell-')[1];
+                        return `${rowId}__cell-${poolIndex}`
+                    }
+                }
+            }
+
+            columnIndex = me.columnPositions.indexOf(dataField);
+
+            if (columnIndex > -1) {
+                return `${rowId}__cell-${columnIndex % me.cellPoolSize}`
+            }
+        }
+
+        return `${rowId}__${dataField}`
+    }
+
+    /**
+     * Get a grid column or column index by a given field name
+     * @param {String} field
+     * @param {Boolean} [returnIndex=false]
+     * @returns {Object|Number|null}
+     */
+    getColumn(field, returnIndex=false) {
+        let {columns} = this.gridContainer,
+            column    = columns.get(field);
+
+        if (column) {
+            return returnIndex ? columns.indexOf(column) : column
+        }
+
+        return null
+    }
+
+    /**
+     * Get all painted column cells (visible + buffer range)
+     * @param {String} dataField
+     * @returns {Object[]}
+     */
+    getColumnCells(dataField) {
+        let me          = this,
+            cells       = [],
+            columnIndex = -1,
+            firstRow    = me.items[0].vdom,
+            i           = 0,
+            len         = firstRow.cn.length,
+            cell;
+
+        // Columns might get moved via drag&drop, so let's check for the current match
+        for (; i < len; i++) {
+            if (dataField === me.getDataField(firstRow.cn[i].id)) {
+                columnIndex = i;
+                break
+            }
+        }
+
+        if (columnIndex > -1) {
+            for (i = 0, len = me.items.length; i < len; i++) {
+                cell = me.items[i].vdom.cn[columnIndex];
+                cell && cells.push(cell)
+            }
+        }
+
+        return cells
+    }
+
+    /**
+     * Resolves the dataField for a physical cell id — the inverse of {@link #getCellId}.
+     * Pooled cell ids resolve through the MATERIALIZED slot binding ({@link Neo.grid.Row#createVdom}
+     * stamps `data.field` into every rendered cell): pool slots keep their render-time column
+     * binding even while `columnPositions` gets re-ordered mid-drag, so index math over the live
+     * collection goes stale one switch in. Falls back to the region-local index math only before
+     * the first render pass.
+     * @param {String} cellId
+     * @returns {String}
+     */
+    getDataField(cellId) {
+        if (cellId.includes('__cell-')) {
+            let me                                              = this,
+                poolIndex                                       = cellId.split('__cell-')[1],
+                firstRowCells                                   = me.items?.[0]?.vdom?.cn,
+                columns                                         = me.gridContainer.columns,
+                {cellPoolSize, columnPositions, mountedColumns} = me,
+                column, dataField, i, len, node;
+
+            if (firstRowCells) {
+                for (i = 0, len = firstRowCells.length; i < len; i++) {
+                    node = firstRowCells[i];
+
+                    if (node.id?.split('__cell-')[1] === poolIndex && node.data?.field) {
+                        return node.data.field
+                    }
+                }
+            }
+
+            poolIndex = parseInt(poolIndex);
+
+            for (i = mountedColumns[0], len = mountedColumns[1]; i <= len; i++) {
+                if (i % cellPoolSize === poolIndex) {
+                    dataField = columnPositions.getAt(i)?.dataField;
+                    column    = dataField && columns.get(dataField);
+
+                    // Sanity check: ensure this column is actually pooled
+                    if (column && column.hideMode === 'removeDom' && !column.locked) {
+                        return column.dataField
+                    }
+                }
+            }
+        }
+
+        return cellId.split('__').pop()
+    }
+
+    /**
+     * @param {Object} record
+     * @param {String} dataField
+     * @returns {String}
+     */
+    getLogicalCellId(record, dataField) {
+        return `${this.getRecordId(record)}__${dataField}`
+    }
+
+    /**
+     * Get the matching record by passing a row id, a cell id or an id inside a grid cell.
+     * Limited to mounted rows (must be inside the vdom).
+     * @param {String} nodeId
+     * @returns {Object|null}
+     */
+    getRecord(nodeId) {
+        let me     = this,
+            record = me.getRecordByRowId(nodeId),
+            node, parentNodes;
+
+        if (record) {
+            return record
+        }
+
+        // Check if nodeId is a recordId (internalId or PK). A DOM dataset delivers every id as a string,
+        // so an integer-keyed store gets its number back.
+        record = me.store.get(nodeId) ||
+            (me.store.getKeyType()?.startsWith('int') && /^-?\d+$/.test(nodeId) ? me.store.get(Number(nodeId)) : null);
+
+        if (record) {
+            return record
+        }
+
+        parentNodes = VDomUtil.getParentNodes(me.vdom, nodeId);
+
+        for (node of parentNodes || []) {
+            record = me.getRecordByRowId(node.componentId || node.id);
+
+            if (record) {
+                return record
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary The record a row shows, read from the row's own `rowIndex`. A row outside the lead region carries no
+     * `aria-rowindex`, so ARIA stays write-only for the engine.
+     * @param {String} rowId
+     * @returns {Record|null}
+     */
+    getRecordByRowId(rowId) {
+        let rowIndex = Neo.getComponent(rowId)?.rowIndex;
+
+        return Neo.isNumber(rowIndex) && rowIndex > -1 ? this.store.getAt(rowIndex) : null
+    }
+
+    /**
+     * @param {String} logicalId
+     * @returns {Neo.data.Model|null}
+     */
+    getRecordFromLogicalId(logicalId) {
+        let dataField = this.getDataField(logicalId);
+
+        return this.getRecord(logicalId.substring(0, logicalId.length - dataField.length - 2))
+    }
+
+    /**
+     * @param {Object} record
+     * @returns {String|Number}
+     */
+    getRecordId(record) {
+        let me = this;
+
+        return me.useInternalId ? me.store.getInternalId(record) : me.store.getKey(record)
+    }
+
+    /**
+     * @param {Object} record
+     * @returns {Neo.grid.Row|null}
+     */
+    getRow(record) {
+        let me          = this,
+            mountedRows = me.view?.mountedRows,
+            rowIndex    = me.store.indexOf(record);
+
+        if (mountedRows && me.items.length > 0 && rowIndex > -1 && rowIndex >= mountedRows[0] && rowIndex < mountedRows[1]) {
+            return me.items[rowIndex % me.items.length]
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Returns the CSS class list for a rendered grid row, merging any container-supplied row classes.
+     * Override this method or implement `getRowClass(record, rowIndex)` on the owning grid container for custom row classes.
+     * @param {Object} record
+     * @param {Number} rowIndex
+     * @returns {String[]}
+     */
+    getRowClass(record, rowIndex) {
+        let extra = this.gridContainer?.getRowClass?.(record, rowIndex);
+
+        return extra?.length ? ['neo-grid-row', ...extra] : ['neo-grid-row']
+    }
+
+    /**
+     * @param {Number} rowIndex
+     * @returns {String}
+     */
+    getRowId(rowIndex) {
+        let me       = this,
+            poolSize = me.view?.rowPoolSize || me.items.length;
+
+        return `${me.id}__row-${poolSize ? rowIndex % poolSize : rowIndex}`
+    }
+
+    /**
+     * @returns {Object[]} The new vdom items root
+     */
+    getVdomItemsRoot() {
+        return this.vdom
+    }
+
+    /**
+     * @override
+     * @returns {*}
+     */
+    getVdomRoot() {
+        return this.vdom
+    }
+
+    /**
+     * @override
+     * @returns {Neo.vdom.VNode}
+     */
+    getVnodeRoot() {
+        return this.vnode
+    }
+
+    /**
      * @summary Returns true when {@link #mountedColumns} differs from the column window last painted by {@link #renderWindow}.
      * @returns {Boolean}
      * @protected
@@ -614,6 +975,84 @@ class GridBody extends Component {
      */
     invalidateRowProjection() {
         this.#lastMountedColumns = null
+    }
+
+    /**
+     * Whether a DOM event happened inside a cell editor (`neo-grid-editor`, the class the Main thread and the
+     * selection models also key on). Such a pointer event belongs to the editor: it neither focuses the View nor
+     * reaches cell or row listeners, so a click in the input places the caret instead of selecting a cell.
+     * @param {Object} data
+     * @param {Object[]} data.path
+     * @returns {Boolean}
+     */
+    isEditorEvent({path}) {
+        return path.some(node => node.cls?.includes('neo-grid-editor'))
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onCellClick(data) {
+        !this.isEditorEvent(data) && this.fireCellEvent(data, 'cellClick')
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onCellDoubleClick(data) {
+        !this.isEditorEvent(data) && this.fireCellEvent(data, 'cellDoubleClick')
+    }
+
+    /**
+     *
+     */
+    onConstructed() {
+        super.onConstructed()
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onRowClick(data) {
+        let me     = this,
+            {view} = me.gridContainer;
+
+        if (me.isEditorEvent(data)) {
+            return
+        }
+
+        // Focus the View, not this physical body: a row activation in ANY body resolves to one
+        // View-owned focus state (bodies are render/event delegates). preventScroll keeps the
+        // row-click from moving the scroll position; the View's `keys` still catch Up/Down from here.
+        // 'pointer' modality suppresses the accidental focus ring — a click is not a keyboard focus.
+        view.focus({modality: 'pointer', preventScroll: true});
+        me.fireRowEvent(data, 'rowClick')
+    }
+
+    /**
+     * @summary Fires `rowContextMenu` for a right-clicked grid row unless an inline editor owns the target.
+     * @param {Object} data
+     */
+    onRowContextMenu(data) {
+        !this.isEditorEvent(data) && this.fireRowEvent(data, 'rowContextMenu')
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onRowDoubleClick(data) {
+        !this.isEditorEvent(data) && this.fireRowEvent(data, 'rowDoubleClick')
+    }
+
+    /**
+     * @summary Recomputes the mounted/visible column range silently and asks the owning View to repaint once.
+     * @param {Boolean} [force=false] True when column geometry changed (widths / positions), disabling cell recycling.
+     */
+    refreshColumns(force=false) {
+        let me = this;
+
+        me.updateMountedAndVisibleColumns(force, true);
+        me.view?.createViewData(false, force)
     }
 
     /**
@@ -697,432 +1136,6 @@ class GridBody extends Component {
     }
 
     /**
-     * @param args
-     */
-    destroy(...args) {
-        let me = this;
-
-        for (let i = 0, len = me.items.length; i < len; i++) {
-            me.items[i].destroy()
-        }
-
-        super.destroy(...args)
-    }
-
-    /**
-     * @param {Object} data
-     * @param {String} eventName
-     */
-    fireCellEvent(data, eventName) {
-        let me = this,
-            id = data.currentTarget,
-            dataField, record, recordId, target;
-
-        for (target of data.path) {
-            if (target.data?.field) {
-                dataField = target.data.field;
-                recordId = target.data.recordId;
-                record = me.getRecord(recordId);
-                break
-            }
-        }
-
-        if (!dataField) {
-            dataField = me.getCellDataField(id);
-            record = me.getRecord(id)
-        }
-
-        me.gridContainer.fire(eventName, { body: me, data, dataField, record })
-    }
-
-    /**
-     * @param {Object} data
-     * @param {String} eventName
-     */
-    fireRowEvent(data, eventName) {
-        let me = this,
-            id = data.currentTarget,
-            record, recordId, target;
-
-        for (target of data.path) {
-            if (target.cls?.includes('neo-grid-row') && target.data?.recordId) {
-                recordId = target.data.recordId;
-                record = me.getRecord(recordId);
-                break
-            }
-        }
-
-        if (!record) {
-            record = me.getRecord(id)
-        }
-
-        me.gridContainer.fire(eventName, { body: me, data, record })
-    }
-
-    /**
-     * @param {String} cellId
-     * @returns {String}
-     */
-    getCellDataField(cellId) {
-        return this.getDataField(cellId)
-    }
-
-    /**
-     * Resolves the physical cell id for a rowIndex / dataField pair. Pooled cells (`hideMode ===
-     * 'removeDom'` and not locked — mirroring {@link Neo.grid.Row#createVdom}) resolve through the
-     * MATERIALIZED slot binding: Row stamps `data.field` into every rendered cell, and pool slots
-     * keep that render-time binding even while `columnPositions` gets re-ordered mid-drag
-     * (`switchItems` moves the collection per switch). Index math over a live collection goes stale
-     * one switch in; reading the rendered binding cannot. Falls back to the region-local
-     * `columnPositions` index only before the first render pass.
-     * @param {Number} rowIndex
-     * @param {String} dataField
-     * @returns {String}
-     */
-    getCellId(rowIndex, dataField) {
-        let me            = this,
-            column        = me.getColumn(dataField),
-            rowId         = me.getRowId(rowIndex),
-            firstRowCells = me.items?.[0]?.vdom?.cn,
-            columnIndex, i, len, node, poolIndex;
-
-        if (column?.hideMode === 'removeDom' && !column.locked) {
-            if (firstRowCells) {
-                for (i = 0, len = firstRowCells.length; i < len; i++) {
-                    node = firstRowCells[i];
-
-                    if (node.data?.field === dataField && node.id?.includes('__cell-')) {
-                        poolIndex = node.id.split('__cell-')[1];
-                        return `${rowId}__cell-${poolIndex}`
-                    }
-                }
-            }
-
-            columnIndex = me.columnPositions.indexOf(dataField);
-
-            if (columnIndex > -1) {
-                return `${rowId}__cell-${columnIndex % me.cellPoolSize}`
-            }
-        }
-
-        return `${rowId}__${dataField}`
-    }
-
-    /**
-     * @param {Object} record
-     * @param {String} dataField
-     * @returns {String}
-     */
-    getLogicalCellId(record, dataField) {
-        return `${this.getRecordId(record)}__${dataField}`
-    }
-
-    /**
-     * Get a grid column or column index by a given field name
-     * @param {String} field
-     * @param {Boolean} returnIndex=false
-     * @returns {Object|Number|null}
-     */
-    getColumn(field, returnIndex = false) {
-        let { columns } = this.gridContainer,
-            column = columns.get(field);
-
-        if (column) {
-            return returnIndex ? columns.indexOf(column) : column
-        }
-
-        return null
-    }
-
-    /**
-     * Get all painted column cells (visible + buffer range)
-     * @param {String} dataField
-     * @returns {Object[]}
-     */
-    getColumnCells(dataField) {
-        let me = this,
-            cells = [],
-            columnIndex = -1,
-            firstRow = me.items[0].vdom,
-            i = 0,
-            len = firstRow.cn.length,
-            cell;
-
-        // Columns might get moved via drag&drop, so let's check for the current match
-        for (; i < len; i++) {
-            if (dataField === me.getDataField(firstRow.cn[i].id)) {
-                columnIndex = i;
-                break
-            }
-        }
-
-        if (columnIndex > -1) {
-            for (i = 0, len = me.items.length; i < len; i++) {
-                cell = me.items[i].vdom.cn[columnIndex];
-                cell && cells.push(cell)
-            }
-        }
-
-        return cells
-    }
-
-    /**
-     * Resolves the dataField for a physical cell id — the inverse of {@link #getCellId}.
-     * Pooled cell ids resolve through the MATERIALIZED slot binding ({@link Neo.grid.Row#createVdom}
-     * stamps `data.field` into every rendered cell): pool slots keep their render-time column
-     * binding even while `columnPositions` gets re-ordered mid-drag, so index math over the live
-     * collection goes stale one switch in. Falls back to the region-local index math only before
-     * the first render pass.
-     * @param {String} cellId
-     * @returns {String}
-     */
-    getDataField(cellId) {
-        if (cellId.includes('__cell-')) {
-            let me            = this,
-                poolIndex     = cellId.split('__cell-')[1],
-                firstRowCells = me.items?.[0]?.vdom?.cn,
-                columns       = me.gridContainer.columns,
-                { cellPoolSize, columnPositions, mountedColumns } = me,
-                column, dataField, i, len, node;
-
-            if (firstRowCells) {
-                for (i = 0, len = firstRowCells.length; i < len; i++) {
-                    node = firstRowCells[i];
-
-                    if (node.id?.split('__cell-')[1] === poolIndex && node.data?.field) {
-                        return node.data.field
-                    }
-                }
-            }
-
-            poolIndex = parseInt(poolIndex);
-
-            for (i = mountedColumns[0], len = mountedColumns[1]; i <= len; i++) {
-                if (i % cellPoolSize === poolIndex) {
-                    dataField = columnPositions.getAt(i)?.dataField;
-                    column    = dataField && columns.get(dataField);
-
-                    // Sanity check: ensure this column is actually pooled
-                    if (column && column.hideMode === 'removeDom' && !column.locked) {
-                        return column.dataField
-                    }
-                }
-            }
-        }
-
-        return cellId.split('__').pop()
-    }
-
-    /**
-     * Get the matching record by passing a row id, a cell id or an id inside a grid cell.
-     * Limited to mounted rows (must be inside the vdom).
-     * @param {String} nodeId
-     * @returns {Object|null}
-     */
-    getRecord(nodeId) {
-        let me = this,
-            record = me.getRecordByRowId(nodeId),
-            node, parentNodes;
-
-        if (record) {
-            return record
-        }
-
-        // Check if nodeId is a recordId (internalId or PK). A DOM dataset delivers every id as a string,
-        // so an integer-keyed store gets its number back.
-        record = me.store.get(nodeId) ||
-            (me.store.getKeyType()?.startsWith('int') && /^-?\d+$/.test(nodeId) ? me.store.get(Number(nodeId)) : null);
-
-        if (record) return record;
-
-        parentNodes = VDomUtil.getParentNodes(me.vdom, nodeId);
-
-        for (node of parentNodes || []) {
-            record = me.getRecordByRowId(node.componentId || node.id);
-
-            if (record) {
-                return record
-            }
-        }
-
-        return null
-    }
-
-    /**
-     * @param {Object} record
-     * @returns {String|Number}
-     */
-    getRecordId(record) {
-        return this.useInternalId ? this.store.getInternalId(record) : this.store.getKey(record)
-    }
-
-    /**
-     * @param {String} logicalId
-     * @returns {Neo.data.Model|null}
-     */
-    getRecordFromLogicalId(logicalId) {
-        let dataField = this.getDataField(logicalId);
-
-        return this.getRecord(logicalId.substring(0, logicalId.length - dataField.length - 2))
-    }
-
-    /**
-     * @summary Whether this body's rows are the grid's ARIA rows: true for the first region present, which is
-     * `start` when the grid has locked-start columns and `center` otherwise. The rows of the other regions take
-     * `role="none"`, and {@link Neo.grid.View#getAriaRowOwns} assigns ownership.
-     * @returns {Boolean}
-     */
-    get isAriaLeadRegion() {
-        let me = this;
-
-        return me.region === 'start' || (me.region === 'center' && !me.gridContainer?.lockedStartColumns?.length)
-    }
-
-    /**
-     * @summary The record a row shows, read from the row's own `rowIndex`. A row outside the lead region carries no
-     * `aria-rowindex`, so ARIA stays write-only for the engine.
-     * @param {String} rowId
-     * @returns {Record|null}
-     */
-    getRecordByRowId(rowId) {
-        let rowIndex = Neo.getComponent(rowId)?.rowIndex;
-
-        return Neo.isNumber(rowIndex) && rowIndex > -1 ? this.store.getAt(rowIndex) : null
-    }
-
-    /**
-     * @param {Object} record
-     * @returns {Neo.grid.Row|null}
-     */
-    getRow(record) {
-        let me          = this,
-            mountedRows = me.view?.mountedRows,
-            rowIndex    = me.store.indexOf(record);
-
-        if (mountedRows && me.items.length > 0 && rowIndex > -1 && rowIndex >= mountedRows[0] && rowIndex < mountedRows[1]) {
-            return me.items[rowIndex % me.items.length]
-        }
-
-        return null
-    }
-
-    /**
-     * @summary Returns the CSS class list for a rendered grid row, merging any container-supplied row classes.
-     * Override this method or implement `getRowClass(record, rowIndex)` on the owning grid container for custom row classes.
-     * @param {Object} record
-     * @param {Number} rowIndex
-     * @returns {String[]}
-     */
-    getRowClass(record, rowIndex) {
-        let extra = this.gridContainer?.getRowClass?.(record, rowIndex);
-
-        return extra?.length ? ['neo-grid-row', ...extra] : ['neo-grid-row']
-    }
-
-    /**
-     * @param {Number} rowIndex
-     * @returns {String}
-     */
-    getRowId(rowIndex) {
-        let me       = this,
-            poolSize = me.view?.rowPoolSize || me.items.length;
-
-        return `${me.id}__row-${poolSize ? rowIndex % poolSize : rowIndex}`
-    }
-
-    /**
-     * @override
-     * @returns {*}
-     */
-    getVdomRoot() {
-        return this.vdom
-    }
-
-    /**
-     * @returns {Object[]} The new vdom items root
-     */
-    getVdomItemsRoot() {
-        return this.vdom
-    }
-
-    /**
-     * @override
-     * @returns {Neo.vdom.VNode}
-     */
-    getVnodeRoot() {
-        return this.vnode
-    }
-
-
-
-    /**
-     * Whether a DOM event happened inside a cell editor (`neo-grid-editor`, the class the Main thread and the
-     * selection models also key on). Such a pointer event belongs to the editor: it neither focuses the View nor
-     * reaches cell or row listeners, so a click in the input places the caret instead of selecting a cell.
-     * @param {Object} data
-     * @param {Object[]} data.path
-     * @returns {Boolean}
-     */
-    isEditorEvent({path}) {
-        return path.some(node => node.cls?.includes('neo-grid-editor'))
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onCellClick(data) {
-        !this.isEditorEvent(data) && this.fireCellEvent(data, 'cellClick')
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onCellDoubleClick(data) {
-        !this.isEditorEvent(data) && this.fireCellEvent(data, 'cellDoubleClick')
-    }
-
-    /**
-     *
-     */
-    onConstructed() {
-        super.onConstructed()
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onRowClick(data) {
-        let me     = this,
-            {view} = me.gridContainer;
-
-        if (me.isEditorEvent(data)) {
-            return
-        }
-
-        // Focus the View, not this physical body: a row activation in ANY body resolves to one
-        // View-owned focus state (bodies are render/event delegates). preventScroll keeps the
-        // row-click from moving the scroll position; the View's `keys` still catch Up/Down from here.
-        // 'pointer' modality suppresses the accidental focus ring — a click is not a keyboard focus.
-        view.focus({modality: 'pointer', preventScroll: true});
-        me.fireRowEvent(data, 'rowClick')
-    }
-
-    /**
-     * @summary Fires `rowContextMenu` for a right-clicked grid row unless an inline editor owns the target.
-     * @param {Object} data
-     */
-    onRowContextMenu(data) {
-        !this.isEditorEvent(data) && this.fireRowEvent(data, 'rowContextMenu')
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onRowDoubleClick(data) {
-        !this.isEditorEvent(data) && this.fireRowEvent(data, 'rowDoubleClick')
-    }
-
-    /**
      * @summary Updates this body's scroll height VDOM attribute without flushing.
      * @param {String} height Height CSS string (e.g. `'3200px'`).
      * @returns {Boolean} True when `vdom.height` changed.
@@ -1138,6 +1151,21 @@ class GridBody extends Component {
     }
 
     /**
+     * @returns {Object}
+     */
+    toJSON() {
+        let me = this;
+
+        return {
+            ...super.toJSON(),
+            bufferColumnRange     : me.bufferColumnRange,
+            colspanField          : me.colspanField,
+            highlightModifiedCells: me.highlightModifiedCells,
+            region                : me.region
+        }
+    }
+
+    /**
      * @summary Lightweight live column-resize pass (`drag:move`) that writes updated `width` and `left` geometry
      * across active row VDOMs and ships them densely (`denseUpdate = true`) so concurrent row updates cannot skip
      * non-merged rows. Keeps its own body-level update because a column's width belongs to one region and no sibling
@@ -1147,12 +1175,12 @@ class GridBody extends Component {
      * @param {Number} newWidth The new width in pixels
      */
     updateCellPositions(dataField, newWidth) {
-        let me = this,
+        let me              = this,
             columnPositions = me.columnPositions,
-            colPos = columnPositions.get(dataField),
-            deltaWidth = newWidth - colPos.width,
-            count = columnPositions.getCount(),
-            isFollowing = false,
+            colPos          = columnPositions.get(dataField),
+            deltaWidth      = newWidth - colPos.width,
+            count           = columnPositions.getCount(),
+            isFollowing     = false,
             i, pos;
 
         if (deltaWidth === 0) {
@@ -1164,7 +1192,7 @@ class GridBody extends Component {
             pos = columnPositions.getAt(i);
 
             if (pos.dataField === dataField) {
-                pos.width = newWidth;
+                pos.width   = newWidth;
                 isFollowing = true
             } else if (isFollowing) {
                 pos.x += deltaWidth
@@ -1180,10 +1208,12 @@ class GridBody extends Component {
         // 2. Update the VDOM of all active rows
         me.items.forEach(row => {
             let cells = row.vdom.cn,
-                j = 0, len = cells.length, cell, field;
+                j     = 0,
+                len   = cells.length,
+                cell, field;
 
             for (; j < len; j++) {
-                cell = cells[j];
+                cell  = cells[j];
                 field = cell.data?.field;
 
                 if (field) {
@@ -1205,17 +1235,6 @@ class GridBody extends Component {
         me.update();
 
         me.fire('cellPositionsChange', {dataField, width: newWidth})
-    }
-
-    /**
-     * @summary Recomputes the mounted/visible column range silently and asks the owning View to repaint once.
-     * @param {Boolean} [force=false] True when column geometry changed (widths / positions), disabling cell recycling.
-     */
-    refreshColumns(force=false) {
-        let me = this;
-
-        me.updateMountedAndVisibleColumns(force, true);
-        me.view?.createViewData(false, force)
     }
 
     /**
@@ -1275,21 +1294,6 @@ class GridBody extends Component {
             } else {
                 me.mountedColumns = [startIndex, endIndex]
             }
-        }
-    }
-
-    /**
-     * @returns {Object}
-     */
-    toJSON() {
-        let me = this;
-
-        return {
-            ...super.toJSON(),
-            bufferColumnRange     : me.bufferColumnRange,
-            colspanField          : me.colspanField,
-            highlightModifiedCells: me.highlightModifiedCells,
-            region                : me.region
         }
     }
 }

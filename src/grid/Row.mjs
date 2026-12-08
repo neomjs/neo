@@ -68,10 +68,9 @@ class Row extends Component {
          */
         rowIndex: null,
         /**
-         * @member {Object} _vdom={cn: []}
+         * @member {Object} _vdom
          */
-        _vdom:
-        {cn: []}
+        _vdom: {cn: []}
     }
 
     /**
@@ -87,6 +86,22 @@ class Row extends Component {
      * @protected
      */
     renderedPageOffset = 0
+
+    /**
+     * Gives a recycled cell the id of its new slot. A content-sized text container inside it takes the matching
+     * id, so no two elements of a row share one.
+     * @param {Object} cell The cell's vdom
+     * @param {String} id
+     */
+    static setCellId(cell, id) {
+        let text = cell.cn?.[0];
+
+        cell.id = id;
+
+        if (text?.cls?.includes('neo-grid-cell-text')) {
+            text.id = `${id}__text`
+        }
+    }
 
     /**
      * Triggered after an update of this row landed in the DOM, e.g. for a changed record. Content-sized rows
@@ -135,33 +150,10 @@ class Row extends Component {
     }
 
     /**
-     * Relays one lifecycle config to every cell component this row owns. A row is a component,
-     * not a container, so the cascade `container.Base` performs for its items is done here by hand
-     * for the configs a pooled cell depends on: `mounted`, `theme` and `windowId`.
-     * @param {String} key
-     * @param {*} value
-     * @protected
-     */
-    forwardToCells(key, value) {
-        const {components} = this;
-
-        if (components) {
-            for (const cellKey in components) {
-                const component = components[cellKey];
-
-                if (key === 'theme' && component.applyParentTheme) {
-                    component.applyParentTheme(value)
-                } else {
-                    component[key] = value
-                }
-            }
-        }
-    }
-
-    /**
      * @summary Generates the VDOM configuration for a single cell.
      *
      * @param {Object} data
+     * @param {Object} data.cache
      * @param {String} [data.cellId]
      * @param {Object} data.column
      * @param {Number} data.columnIndex
@@ -169,14 +161,16 @@ class Row extends Component {
      * @param {Object} data.record
      * @param {Number} data.rowIndex
      * @param {Boolean} [data.silent]
-     * @returns {Object} VDOM object for the cell
+     * @returns {Object|null} VDOM object for the cell
      */
     applyRendererOutput({cache, cellId, column, columnIndex, isLastColumn, record, rowIndex, silent}) {
         let {cellSelectionModel, colspanField, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store} = cache;
 
         // Premeasurement projects declared text only, without constructing component cells or an edit surface. A
         // component column declares its cells' depth, also when it builds them from `defaults` like column.Tree.
-        if (cache.measureOnly && column.cellDepth) return null;
+        if (cache.measureOnly && column.cellDepth) {
+            return null
+        }
 
         let me          = this,
             cellCls     = ['neo-grid-cell'],
@@ -314,9 +308,9 @@ class Row extends Component {
         cellConfig = {
             // 1 based, counting the columns of the regions before this one (Neo.grid.Container#getAriaColumnOffset)
             'aria-colindex': column.ariaColumnIndex ?? columnIndex + 1 + (cache.ariaColumnOffset || 0),
+            cls            : cellCls,
             data           : {field: dataField, recordId},
             id             : cellId,
-            cls            : cellCls,
             role           : 'gridcell',
             style          : rendererOutput.style || {}
         };
@@ -451,22 +445,22 @@ class Row extends Component {
         let {
                 cellPoolSize, columnPositions, colspanField, highlightModifiedCells,
                 mountedColumns, store
-            }              = gridBody,
+            }                  = gridBody,
             // selection is the View's: a row paints its projection and never holds or mutates it
             view               = gridContainer?.view,
             cellSelectionModel = view?.cellSelectionModel ?? null,
             selectionModel     = view?.selectionModel ?? null,
-            recordId       = gridBody.getRecordId(record),
-            countColumns   = columns.getCount(),
-            cellEditing    = gridContainer.getPlugin('grid-cell-editing'),
-            editSession    = cellEditing?.session ?? null,
-            editsCells     = !!cellEditing && !cellEditing.disabled,
-            ariaColumnOffset = gridContainer.getAriaColumnOffset(gridBody.region),
-            ariaRow        = gridBody.isAriaLeadRegion,
-            cache          = {ariaColumnOffset, cellSelectionModel, colspanField, columnPositions, editSession, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store};
+            recordId           = gridBody.getRecordId(record),
+            countColumns       = columns.getCount(),
+            cellEditing        = gridContainer.getPlugin('grid-cell-editing'),
+            editSession        = cellEditing?.session ?? null,
+            editsCells         = !!cellEditing && !cellEditing.disabled,
+            ariaColumnOffset   = gridContainer.getAriaColumnOffset(gridBody.region),
+            ariaRow            = gridBody.isAriaLeadRegion,
+            cache              = {ariaColumnOffset, cellSelectionModel, colspanField, columnPositions, editSession, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store},
+            rowHeight          = me.getRowHeight(rowIndex) + 'px';
 
         me.renderedPageOffset = gridBody.pageOffset;
-        const rowHeight = me.getRowHeight(rowIndex) + 'px';
 
         Object.assign(vdom, {
             data : {recordId, rowId: rowIndex},
@@ -556,16 +550,21 @@ class Row extends Component {
 
         // Pass 1: Render Pooled Cells (hideMode === 'removeDom' && !locked)
         // We render the FULL pool to ensure stable VDOM structure (0 inserts/moves).
-        for (i=mountedColumns[0]; i <= mountedColumns[1]; i++) {
+        for (i = mountedColumns[0]; i <= mountedColumns[1]; i++) {
             columnPosition = columnPositions.getAt(i);
-            if (!columnPosition) continue;
+
+            if (!columnPosition) {
+                continue
+            }
 
             column = columnItems?.[i]?.dataField === columnPosition.dataField
                 ? columnItems[i]
                 : columns.get(columnPosition.dataField);
 
             // Sanity check for bounds (e.g. if column count changed)
-            if (!column) continue;
+            if (!column) {
+                continue
+            }
 
             if (column.hideMode === 'removeDom' && !column.locked) {
                 poolIndex = i % poolSize;
@@ -640,16 +639,21 @@ class Row extends Component {
         // We MUST render these even if they are off-screen to preserve their DOM state (e.g. Canvas context).
         // This loop is O(TotalColumns), but typically few columns use this mode.
         if (hasPermanentColumns) {
-            for (i=0; i < countPositions; i++) {
+            for (i = 0; i < countPositions; i++) {
                 columnPosition = columnPositions.getAt(i);
-                if (!columnPosition) continue;
+
+                if (!columnPosition) {
+                    continue
+                }
 
                 column = columnItems?.[i]?.dataField === columnPosition.dataField
                     ? columnItems[i]
                     : columns.get(columnPosition.dataField);
 
                 // Sanity check
-                if (!column) continue;
+                if (!column) {
+                    continue
+                }
 
                 if (column.hideMode !== 'removeDom' || column.locked) {
                     isMounted = i >= mountedColumns[0] && i <= mountedColumns[1];
@@ -749,12 +753,36 @@ class Row extends Component {
         let me = this;
 
         if (me.components) {
-            for (const key in me.components) {
+            for (let key in me.components) {
                 me.components[key].destroy()
             }
         }
 
         super.destroy(updateParentVdom, silent)
+    }
+
+    /**
+     * Relays one lifecycle config to every cell component this row owns. A row is a component,
+     * not a container, so the cascade `container.Base` performs for its items is done here by hand
+     * for the configs a pooled cell depends on: `mounted`, `theme` and `windowId`.
+     * @param {String} key
+     * @param {*} value
+     * @protected
+     */
+    forwardToCells(key, value) {
+        let {components} = this;
+
+        if (components) {
+            for (let cellKey in components) {
+                let component = components[cellKey];
+
+                if (key === 'theme' && component.applyParentTheme) {
+                    component.applyParentTheme(value)
+                } else {
+                    component[key] = value
+                }
+            }
+        }
     }
 
     /**
@@ -874,22 +902,6 @@ class Row extends Component {
     }
 
     /**
-     * Gives a recycled cell the id of its new slot. A content-sized text container inside it takes the matching
-     * id, so no two elements of a row share one.
-     * @param {Object} cell The cell's vdom
-     * @param {String} id
-     */
-    static setCellId(cell, id) {
-        let text = cell.cn?.[0];
-
-        cell.id = id;
-
-        if (text?.cls?.includes('neo-grid-cell-text')) {
-            text.id = `${id}__text`
-        }
-    }
-
-    /**
      * Updates components inside the row matching a specific identifier (ntype, className or Class)
      * @param {String|Neo.core.Base} identifier
      * @param {Object} config
@@ -906,8 +918,9 @@ class Row extends Component {
                 identifier = proto.ntype || proto.className
             }
 
-            for (const key in me.components) {
+            for (let key in me.components) {
                 let component = me.components[key];
+
                 if (isString ? (component.ntype === identifier || component.className === identifier) : (component instanceof identifier)) {
                     component.set(config)
                 }
