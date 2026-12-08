@@ -23,11 +23,13 @@ class Clock extends Component {
          */
         baseCls: ['neo-clock'],
         /**
-         * Value in px
-         * @member {Number} fontSize_=20
+         * Value in px. When left `null`, `beforeSetFontSize` derives it proportionally from numeric `size`
+         * (`size / 25`, yielding `20` at `size: 500`, or `20` when `size` is non-numeric). Explicit numeric
+         * values from subclass `static config`, instance configs, or runtime sets are preserved as-is.
+         * @member {Number|null} fontSize_=null
          * @reactive
          */
-        fontSize_: 20,
+        fontSize_: null,
         /**
          * Show a small disc on the center of the clock (above the pointers)
          * @member {Boolean} showDisc_=true
@@ -93,7 +95,7 @@ class Clock extends Component {
 
         if (Neo.isNumber(value)) {
             style.height = `${value}px`;
-            style.width  = `${value}px`;
+            style.width  = `${value}px`
         } else {
             style.height = null;
             style.width  = null
@@ -118,6 +120,24 @@ class Clock extends Component {
         vdom.cn[1].style.transform = `rotate(${hoursAngle}deg)`;
 
         this.update()
+    }
+
+    /**
+     * @summary Resolves an unset (`null`) `fontSize` proportionally from numeric `size` (`size / 25`,
+     * defaulting to `20` when `size` is non-numeric) while preserving explicit class, instance, and runtime values.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @returns {Number}
+     * @protected
+     */
+    beforeSetFontSize(value, oldValue) {
+        if (value === null) {
+            let {size} = this;
+
+            return Neo.isNumber(size) ? Number((size / 25).toFixed(2)) : 20
+        }
+
+        return value
     }
 }
 
