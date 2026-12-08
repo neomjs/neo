@@ -204,7 +204,133 @@ Real-world schedules frequently observe non-working days such as weekends and ho
 - **Calendar Adjustments:** When active, tasks and lags that cross non-working intervals automatically stretch across the calendar without shortening the allocated working hours.
 - **Snapping:** Using `snapMinutes` ensures tasks align cleanly to shifts or hour boundaries.
 
-## 7. Interactive Links & Next Steps
+## 7. Task Operations & Context Menu
+
+Structural edits — adding, indenting, deleting, or converting tasks — go through the chart's task operations
+(`Neo.gantt.TaskOperations`, mixed into `Neo.gantt.Container`) rather than through direct store writes. The same
+operations power the floating task context menu, so a reader clicking through the chart and an application calling
+the API exercise one code path. Open Preview to try it here: right-click a task bar or a task row, or focus a bar
+and press `Shift+F10`, then add, indent, outdent, convert, or delete a task:
+
+```javascript live-preview
+import DependencyStore from '../gantt/DependencyStore.mjs';
+import Gantt           from '../gantt/Container.mjs';
+import TaskStore       from '../gantt/TaskStore.mjs';
+import Viewport        from '../container/Viewport.mjs';
+
+const tasks = [
+    {id: 'phase1', parentId: null,     isLeaf: false, collapsed: false, title: 'Phase 1: Foundation', startDate: '2026-11-09T00:00:00Z', endDate: '2026-11-14T00:00:00Z'},
+    {id: 'task1',  parentId: 'phase1', isLeaf: true,  title: 'Site Survey',          startDate: '2026-11-09T00:00:00Z', endDate: '2026-11-10T00:00:00Z'},
+    {id: 'task2',  parentId: 'phase1', isLeaf: true,  title: 'Architectural Blueprint', startDate: '2026-11-10T00:00:00Z', endDate: '2026-11-12T00:00:00Z'},
+    {id: 'task3',  parentId: 'phase1', isLeaf: true,  title: 'Material Procurement',   startDate: '2026-11-12T00:00:00Z', endDate: '2026-11-14T00:00:00Z'}
+];
+
+const dependencies = [
+    {id: 'dep-1-2', fromId: 'task1', toId: 'task2', type: 'FS', lag: 0, lagUnit: 'hour'},
+    {id: 'dep-2-3', fromId: 'task2', toId: 'task3', type: 'FS', lag: 0, lagUnit: 'hour'}
+];
+
+class MainViewport extends Viewport {
+    static config = {
+        className: 'MyApp.view.MainViewport',
+        layout   : {ntype: 'fit'},
+        items    : [{
+            module             : Gantt,
+            reference          : 'gantt',
+            editable           : true,
+            rowHeight          : 56,
+            store              : {module: TaskStore, data: tasks},
+            dependencyStore    : {module: DependencyStore, data: dependencies},
+            cascadeDependencies: true,
+            taskColumns        : [{type: 'tree', dataField: 'title', text: 'Task Name', width: 220, locked: 'start'}],
+            timeAxis           : {
+                start      : '2026-11-09',
+                end        : '2026-11-20',
+                timeZone   : 'UTC',
+                tickUnit   : 'day',
+                pxPerMinute: 0.12,
+                snapMinutes: 60
+            }
+        }]
+    }
+}
+
+export default Neo.setupClass(MainViewport);
+```
+
+### The task context menu
+
+The menu (`Neo.gantt.TaskContextMenu`) is enabled by default through the chart's reactive `taskContextMenu`
+config. It opens on a right-click on a task bar or task row, or from the keyboard with the `ContextMenu` key or
+`Shift+F10` on a focused bar or row, and returns focus to the invoking task when it closes. Commands that do not
+apply to the current task (indenting a first child, for example) are shown disabled. The built-in commands are
+the menu's static `defaultActions`:
+
+| Key               | Command              |
+| ----------------- | -------------------- |
+| `addTask`         | Add task             |
+| `addSubtask`      | Add subtask          |
+| `indent`          | Indent               |
+| `outdent`         | Outdent              |
+| `toggleMilestone` | Convert to milestone |
+| `deleteTask`      | Delete task          |
+
+Pass `false` to switch the menu off entirely:
+
+```javascript
+taskContextMenu: false
+```
+
+Customize it through the same config. An `actions` entry set to `null` removes a built-in command; a custom
+entry accepts `text` (or `labelKey`), `weight`, `iconCls`, `disabled`, and `separatorBefore`, and its `handler`
+is invoked with `{gantt, menu, record, task}`:
+
+```javascript
+taskContextMenu: {
+    actions: {
+        indent: null, // remove the built-in Indent command
+        publish: {
+            text   : 'Publish task',
+            weight : 55,
+            handler({gantt, record}) {
+                // Run an application command for the invoking task
+            }
+        }
+    }
+}
+```
+
+The config also accepts a `module` override and further menu configs, which are forwarded to the menu instance.
+
+### The programmatic operations
+
+Each operation is a single-writer method on the chart. All five return a receipt object,
+`{status: 'committed' | 'refused', ...}` — a refused receipt carries a `reason` (such as `'duplicate-task'` or
+`'unknown-parent'`) and leaves the chart unchanged:
+
+| Method                                 | Effect                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------- |
+| `addTask(input, meta)`                 | Adds a task; `input` places it via `afterId`, `beforeId`, `index`, or `parentId`, and an id is generated when none is given |
+| `deleteTask(id, meta)`                 | Removes the task, its full subtree, and every dependency edge touching a removed task |
+| `indentTask(id, meta)`                 | Moves the task under its preceding sibling                             |
+| `outdentTask(id, meta)`                | Moves the task to its grandparent level, immediately after its former parent |
+| `convertTaskToMilestone(id, milestone, meta)` | Converts a leaf task to a milestone (`true`, collapsing its dates to one point) or back to a timed task (`false`) |
+
+```javascript
+const receipt = gantt.addTask({title: 'Safety Inspection', afterId: 'task3'});
+
+if (receipt.status === 'committed') {
+    gantt.indentTask(receipt.record.id);
+}
+```
+
+Prefer these methods over writing `record.parentId` yourself or calling `store.remove()` directly. An operation
+re-derives the affected parent phases, propagates dependency cascades, cleans up dependency edges, invalidates
+schedule analysis, and publishes a `taskChange` event — a direct record or store write skips most of that, the
+same way `task.set(...)` bypasses the cascade in section 3. The optional `meta` argument carries the edit origin
+(`meta.source`, defaulting to `api`), which surfaces as the `taskChange` listener's `changeSource`.
+
+## 8. Interactive Links & Next Steps
 
 `Neo.gantt.Container` provides direct gesture interaction for creating and adjusting links:
 
