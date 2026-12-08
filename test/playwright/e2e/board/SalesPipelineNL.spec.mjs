@@ -1,6 +1,5 @@
 import {test, expect} from '../../fixtures.mjs';
 
-
 const statuses = ['discovery', 'proposal', 'negotiation', 'won'],
     themes   = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk'],
     money    = value => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', maximumFractionDigits: 0}).format(value),
@@ -35,10 +34,10 @@ async function expectTotals(view) {
 test.describe('Sales pipeline example', () => {
     test('keyboard advance and reset move Harbor and reconcile each stage total', async ({page, neuralLink}) => {
         await page.setViewportSize({width: 1440, height: 900});
-        const view = await open(page, neuralLink), initial = await expectTotals(view),
+        const view   = await open(page, neuralLink), initial = await expectTotals(view),
             proposal = await view.records('proposal'), negotiation = await view.records('negotiation'),
-            advance = page.getByRole('button', {name: 'Advance Harbor Museum'}),
-            reset = page.getByRole('button', {name: 'Reset', exact: true});
+            advance  = page.getByRole('button', {name: 'Advance Harbor Museum'}),
+            reset    = page.getByRole('button', {name: 'Reset', exact: true});
         expect(initial).toEqual({discovery: 25000, proposal: 30000, negotiation: 34000, won: 36000});
         expect(proposal.find(record => record.id === 'harbor-museum')).toMatchObject({amount: 18000, status: 'proposal'});
         await expect(advance).toBeEnabled();
@@ -66,13 +65,13 @@ test.describe('Sales pipeline example', () => {
     test('pointer drag moves a deal and both stage totals', async ({page, neuralLink}) => {
         await page.setViewportSize({width: 1440, height: 900});
         const view = await open(page, neuralLink), initial = await expectTotals(view),
-            from = await view.card('harbor-museum').boundingBox(),
+            from   = await view.card('harbor-museum').boundingBox(),
             target = await view.column('negotiation').boundingBox();
         expect(from).toBeTruthy();
         expect(target).toBeTruthy();
         await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
         await page.mouse.down();
-        await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, {steps: 25});
+        await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, {steps: 24});
         await page.mouse.up();
         await expect.poll(async () => (await view.records('negotiation')).some(record => record.id === 'harbor-museum')).toBe(true);
         expect(await expectTotals(view)).toEqual({...initial, proposal: initial.proposal - 18000, negotiation: initial.negotiation + 18000});
@@ -81,16 +80,11 @@ test.describe('Sales pipeline example', () => {
     });
 
     for (const theme of themes) {
-        test(`advance button works in ${theme}`, async ({page, neuralLink}) => {
-            const view = await open(page, neuralLink, theme),
-                advance = page.getByRole('button', {name: 'Advance Harbor Museum'}),
-                reset = page.getByRole('button', {name: 'Reset', exact: true});
-            await advance.click();
-            await expect(advance).toBeDisabled();
-            await expect(reset).toBeEnabled();
-            await reset.click();
-            await expect(advance).toBeEnabled();
-            await expect(reset).toBeDisabled()
+        test(`opens with reconciled totals on mobile in ${theme}`, async ({page, neuralLink}) => {
+            await page.setViewportSize({width: 390, height: 844});
+            const view = await open(page, neuralLink, theme);
+            await expect(page.locator('.sales-pipeline-viewport')).toHaveClass(new RegExp(theme));
+            expect(await expectTotals(view)).toEqual({discovery: 25000, proposal: 30000, negotiation: 34000, won: 36000})
         })
     }
 });
