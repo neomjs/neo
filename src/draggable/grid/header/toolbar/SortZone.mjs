@@ -201,18 +201,19 @@ class SortZone extends BaseSortZone {
      * container in the proxy's VDOM and schedules a `moveNode` delta to transfer the live content
      * from the Grid to the Proxy after mounting. This bypasses VDOM cloning for heavy components.
      *
-     * @param {Object}  data
-     * @param {Boolean} createComponent=true
-     * @param {AbortSignal} [signal]
-     * @param {Number} [boundaryGestureId]
+     * @param {Object}      data
+     * @param {Number|null} [data.boundaryGestureId]
+     * @param {AbortSignal} [data.signal]
+     * @param {Boolean}     [createComponent=true]
      * @returns {Object|Neo.draggable.DragProxyComponent}
      */
-    async createDragProxy(data, createComponent = true, signal, boundaryGestureId) {
+    async createDragProxy(data, createComponent=true) {
         if (!this.moveColumnContent) {
-            return await super.createDragProxy(data, createComponent, signal, boundaryGestureId)
+            return await super.createDragProxy(data, createComponent)
         }
 
         let me         = this,
+            {signal}   = data || {},
             {dragUnit} = me,
             grid       = me.owner.gridContainer,
             body       = me.gridBody,
@@ -221,12 +222,12 @@ class SortZone extends BaseSortZone {
             buttons    = me.getDraggedButtons(),
             columns    = buttons.map(button => body.getColumnCells(button.dataField)),
             offsets    = buttons.map((button, index) => me.itemRects[me.startIndex + index].x - me.itemRects[me.startIndex].x),
-            config     = await super.createDragProxy(data, false, signal, boundaryGestureId),
+            config     = await super.createDragProxy(data, false),
             moveDeltas = [],
-            header, rows;
+            bodyRect, header, rect, rows;
 
         if (!config) return;
-        const [rect, bodyRect] = await Promise.all([grid.getDomRect(), body.getDomRect()]);
+        [rect, bodyRect] = await Promise.all([grid.getDomRect(), body.getDomRect()]);
         if (signal?.aborted) return;
 
         config.cls = ['neo-grid-container', me.owner.getTheme()];

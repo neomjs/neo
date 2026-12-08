@@ -268,11 +268,12 @@ class List extends Component {
      * @protected
      */
     afterSetAnimate(value, oldValue) {
-        if (value && !this.getPlugin('list-animate')) {
+        let me = this;
+
+        if (value && !me.getPlugin('list-animate')) {
             import('./plugin/Animate.mjs').then(module => {
-                if (this.isDestroyed || !this.animate || this.getPlugin('list-animate')) return;
-                let me      = this,
-                    plugins = me.plugins || [];
+                if (me.isDestroyed || !me.animate || me.getPlugin('list-animate')) return;
+                let plugins = me.plugins || [];
 
                 plugins.push({
                     module: module.default,

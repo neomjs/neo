@@ -75,29 +75,29 @@ class DomUtils extends Base {
      * unknown edge
      */
     static createEdgeRevealAnimation(reveal) {
-        const edge = DomUtils.revealEdges[reveal?.edge];
+        let edge = DomUtils.revealEdges[reveal?.edge];
 
         if (!edge) {
             return null
         }
 
-        const feather = Math.max(0, reveal.feather ?? 0.3),
-              length  = 2 + feather,
-              round   = value => Math.round(value * 1000) / 1000,
-              layer   = {mixBlendMode: 'normal', opacity: 1},
-              mask    = {
-                  ...layer,
-                  maskImage : `linear-gradient(${edge.direction}, #000 ${round(100 / length)}%, transparent ${round(100 * (1 + feather) / length)}%)`,
-                  maskRepeat: 'no-repeat',
-                  maskSize  : edge.axis === 'y' ? `100% ${round(length * 100)}%` : `${round(length * 100)}% 100%`
-              },
-              options  = {
-                  // Nullish defaults preserve an explicit zero-duration reduced-motion reveal.
-                  duration: reveal.duration ?? 1200,
-                  easing  : reveal.easing   ?? 'ease-in-out',
-                  fill    : 'both'
-              },
-              position = value => edge.axis === 'y' ? `0% ${value}%` : `${value}% 0%`;
+        let feather  = Math.max(0, reveal.feather ?? 0.3),
+            length   = 2 + feather,
+            round    = value => Math.round(value * 1000) / 1000,
+            layer    = {mixBlendMode: 'normal', opacity: 1},
+            mask     = {
+                ...layer,
+                maskImage : `linear-gradient(${edge.direction}, #000 ${round(100 / length)}%, transparent ${round(100 * (1 + feather) / length)}%)`,
+                maskRepeat: 'no-repeat',
+                maskSize  : edge.axis === 'y' ? `100% ${round(length * 100)}%` : `${round(length * 100)}% 100%`
+            },
+            options  = {
+                // Nullish defaults preserve an explicit zero-duration reduced-motion reveal.
+                duration: reveal.duration ?? 1200,
+                easing  : reveal.easing   ?? 'ease-in-out',
+                fill    : 'both'
+            },
+            position = value => edge.axis === 'y' ? `0% ${value}%` : `${value}% 0%`;
 
         return {
             keyframes: [

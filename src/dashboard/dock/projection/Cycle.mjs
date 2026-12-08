@@ -53,7 +53,7 @@ class Cycle extends Base {
      * @returns {Neo.dashboard.dock.projection.Cycle}
      */
     static replace(previousCycle, tail) {
-        const nextCycle = Neo.create(this, {
+        let nextCycle = Neo.create(this, {
             predecessorTiming: this.timingOf(previousCycle, tail),
             waitedForTail    : Boolean(tail)
         });
@@ -121,11 +121,13 @@ class Cycle extends Base {
      * @param {Object|null} result The reconciler's outcome, or `null` for a cycle that never adopted.
      */
     adopt(result) {
-        if (result && this.timing) {
-            this.timing.landedInPlace = result.landedInPlace === true
+        let me = this;
+
+        if (result && me.timing) {
+            me.timing.landedInPlace = result.landedInPlace === true
         }
 
-        this.resolveAdoption?.(result)
+        me.resolveAdoption?.(result)
     }
 
     /**
@@ -188,7 +190,7 @@ class Cycle extends Base {
      * @summary Destroys this cycle once its refresh promise settles so superseded cycles unregister from `Neo.manager.Instance`.
      */
     retire() {
-        const me = this;
+        let me = this;
 
         if (!me.isDestroyed) {
             Promise.resolve(me.promise).catch(() => {}).finally(() => {

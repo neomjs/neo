@@ -331,14 +331,20 @@ class DragZone extends Base {
     }
 
     /**
-     * @param {Object}  data
-     * @param {Boolean} createComponent=true
-     * @param {AbortSignal} [signal] Cancels setup of a proxy and its placeholder.
-     * @param {Number} [boundaryGestureId] Physical gesture whose popup boundary depends on this particular proxy.
+     * @param {Object}      data
+     * @param {Number|null} [data.boundaryGestureId] Physical gesture whose popup boundary depends on this particular proxy.
+     * @param {AbortSignal} [data.signal]            Cancels setup of a proxy and its placeholder.
+     * @param {Boolean}     [createComponent=true]
+     * @param {AbortSignal} [signal]                 Released 14.1.0 positional abort signal; normalized with `data.signal`.
      * @returns {Object|Neo.draggable.DragProxyComponent}
      */
-    async createDragProxy(data, createComponent=true, signal, boundaryGestureId) {
-        if (signal?.aborted) return;
+    async createDragProxy(data, createComponent=true, signal) {
+        let {boundaryGestureId=null, signal: dataSignal} = data || {},
+            effectiveSignal                              = signal && dataSignal && signal !== dataSignal
+                ? AbortSignal.any([signal, dataSignal])
+                : (signal || dataSignal);
+
+        if (effectiveSignal?.aborted) return;
         let me          = this,
             component   = Neo.getComponent(me.getDragElementRoot().id) || me.owner,
             rect        = me.dragElementRect,
@@ -354,7 +360,7 @@ class DragZone extends Base {
             windowId        : me.windowId,
 
             ...proxyConfig,
-            boundaryGestureId: boundaryGestureId ?? null
+            boundaryGestureId
         };
 
         if (isContainer) {
@@ -410,7 +416,7 @@ class DragZone extends Base {
 
             if (isContainer) {
                 await proxy.mountedPromise;
-                if (signal?.aborted) return;
+                if (effectiveSignal?.aborted) return;
 
                 me.dragPlaceholder = Neo.create({
                     module: Component,
@@ -426,7 +432,7 @@ class DragZone extends Base {
 
                 // Fetch the vnode from the vdom worker, without mounting it.
                 const {vnode} = await Neo.vdom.Helper.create({vdom: me.dragPlaceholder.vdom});
-                if (signal?.aborted) return;
+                if (effectiveSignal?.aborted) return;
 
                 // Manual DOM manipulation to preserve Component state (e.g., Canvas or Charts)
                 await Neo.applyDeltas(me.windowId, [{
@@ -441,7 +447,7 @@ class DragZone extends Base {
                     parentId: proxy.id
                 }]);
 
-                if (signal?.aborted) return;
+                if (effectiveSignal?.aborted) return;
                 me.dragPlaceholder.set({
                     vnode,
                     mounted         : true,
@@ -583,7 +589,12 @@ class DragZone extends Base {
         });
 
         if (me.useProxy) {
-            await me.createDragProxy(rect, true, signal, me.enableProxyToPopup ? data.gestureId : undefined);
+            let boundaryGestureId = me.enableProxyToPopup && data.gestureId != null ? data.gestureId : null,
+                proxyData         = signal || boundaryGestureId !== null
+                    ? {...rect, ...(signal ? {signal} : {}), ...(boundaryGestureId !== null ? {boundaryGestureId} : {})}
+                    : rect;
+
+            await me.createDragProxy(proxyData, true);
             if (signal?.aborted) return
         }
 

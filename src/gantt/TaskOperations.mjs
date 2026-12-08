@@ -535,7 +535,7 @@ class TaskOperations extends Base {
             moved;
 
         me.asTaskWrite(() => {
-            moved = store.moveNode(record, newParentKey);
+            moved = store.moveNode({nodeOrKey: record, targetParentId: newParentKey});
 
             if (moved) {
                 let liveParent = store.get(newParentKey);
@@ -740,7 +740,7 @@ class TaskOperations extends Base {
             moved;
 
         me.asTaskWrite(() => {
-            moved = store.moveNode(record, grandParent, {afterId: oldParentKey})
+            moved = store.moveNode({nodeOrKey: record, options: {afterId: oldParentKey}, targetParentId: grandParent})
         });
 
         if (!moved) {

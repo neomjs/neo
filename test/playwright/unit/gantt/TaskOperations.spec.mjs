@@ -102,19 +102,19 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         expect(store.getChildren('a').map(r => r.id)).toEqual(['a1', 'a2']);
 
         // Cycle moves (into self or descendant) are refused
-        expect(store.moveNode('b', 'b')).toBeNull();
-        expect(store.moveNode('b', 'b1')).toBeNull();
-        expect(store.moveNode('b', 'missing-parent')).toBeNull();
+        expect(store.moveNode({nodeOrKey: 'b', targetParentId: 'b'})).toBeNull();
+        expect(store.moveNode({nodeOrKey: 'b', targetParentId: 'b1'})).toBeNull();
+        expect(store.moveNode({nodeOrKey: 'b', targetParentId: 'missing-parent'})).toBeNull();
 
         // Moving subtree b (with child b1) under a updates depths recursively
-        const moved = store.moveNode('b', 'a', {afterId: 'a1'});
+        const moved = store.moveNode({nodeOrKey: 'b', options: {afterId: 'a1'}, targetParentId: 'a'});
         expect(moved.parentId).toBe('a');
         expect(moved.depth).toBe(1);
         expect(store.get('b1').depth).toBe(2);
         expect(store.getChildren('a').map(r => r.id)).toEqual(['a1', 'b', 'a2']);
 
         // Plain TreeStore preserves empty-folder isLeaf decoupling when last child leaves
-        store.moveNode('b1', 'root');
+        store.moveNode({nodeOrKey: 'b1', targetParentId: 'root'});
         expect(store.get('b').childCount).toBe(0);
         expect(store.get('b').isLeaf).toBe(false)
     });
@@ -468,14 +468,14 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         expect(tree.getRawChildren(0).map(n => tree.getKey(n))).toEqual([3]);
         expect(tree.items.map(r => r.id)).toEqual([0, 3, 1, 2]);
 
-        const movedIn = tree.moveNode(2, 0);
+        const movedIn = tree.moveNode({nodeOrKey: 2, targetParentId: 0});
         expect(movedIn.parentId).toBe(0);
         expect(movedIn.depth).toBe(1);
         expect(tree.getRawChildren('root').map(n => tree.getKey(n))).toEqual([0, 1]);
         expect(tree.getRawChildren(0).map(n => tree.getKey(n))).toEqual([3, 2]);
         expect(tree.items.map(r => r.id)).toEqual([0, 3, 2, 1]);
 
-        const movedOut = tree.moveNode(2, null, {afterId: 0});
+        const movedOut = tree.moveNode({nodeOrKey: 2, options: {afterId: 0}, targetParentId: null});
         expect(movedOut.parentId).toBeNull();
         expect(movedOut.depth).toBe(0);
         expect(tree.getRawChildren(0).map(n => tree.getKey(n))).toEqual([3]);

@@ -182,7 +182,7 @@ test('repositionToast updates stack membership, clears obsolete vertical offset,
 
         rectCalls.length = 0;
         mover.position = 'bottom-start';
-        await ToastManager.repositionToast(mover, 'top-end', 'bottom-start');
+        await ToastManager.repositionToast({newPosition: 'bottom-start', oldPosition: 'top-end', toast: mover});
 
         expect(ToastManager.running.MoveApp['top-end']).toEqual(['toast-other-win', 'toast-top-peer']);
         expect(ToastManager.running.MoveApp['bottom-start']).toEqual(['toast-mover', 'toast-bottom-peer']);
@@ -198,7 +198,7 @@ test('repositionToast updates stack membership, clears obsolete vertical offset,
         // Removing the moved toast removes it from bottom-start and reflows bottomPeer back to 16px
         ToastManager.removeToast(mover.id);
         ToastManager.unregister(mover);
-        await ToastManager.updatePositionStack('MoveApp', 'bottom-start', 1);
+        await ToastManager.updatePositionStack({appName: 'MoveApp', position: 'bottom-start', targetWindowId: 1});
 
         expect(ToastManager.running.MoveApp['bottom-start']).toEqual(['toast-bottom-peer']);
         expect(bottomPeer.style.bottom).toBe('16px');

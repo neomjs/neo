@@ -497,29 +497,6 @@ class Number extends Text {
     }
 
     /**
-     * Parses a finite number into an exact `{coefficient, exponent}` BigInt decimal representation.
-     * @param {Number} value
-     * @returns {{coefficient: BigInt, exponent: Number}}
-     */
-    parseDecimal(value) {
-        let match = String(value).match(/^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
-
-        if (!match) {
-            return {coefficient: BigInt(0), exponent: 0}
-        }
-
-        let [, sign, intPart, fracPart='', expPart='0'] = match,
-            exponent                                   = parseInt(expPart, 10) - fracPart.length,
-            coefficient                                = BigInt(intPart + fracPart);
-
-        if (sign === '-' && coefficient !== 0n) {
-            coefficient = -coefficient
-        }
-
-        return {coefficient, exponent}
-    }
-
-    /**
      * Formats a non-zero number in scientific notation using the field's localized decimal separator
      * with a canonical ASCII `E` exponent token and ASCII sign so formatted output round-trips across
      * all ICU locales (including locales whose raw `Intl` exponent token is `×10^`, `·10^`, or Cyrillic `Е`).
@@ -567,7 +544,7 @@ class Number extends Text {
             return me.rawInputValue
         }
 
-        const renderedValue = me.inputValueRenderer(value);
+        let renderedValue = me.inputValueRenderer(value);
 
         return value === null && renderedValue === null && me.reportedInputValue === '' ? '' : renderedValue
     }
@@ -890,6 +867,29 @@ class Number extends Text {
         if (oldValue !== value) {
             me.value = value
         }
+    }
+
+    /**
+     * Parses a finite number into an exact `{coefficient, exponent}` BigInt decimal representation.
+     * @param {Number} value
+     * @returns {{coefficient: BigInt, exponent: Number}}
+     */
+    parseDecimal(value) {
+        let match = String(value).match(/^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
+
+        if (!match) {
+            return {coefficient: BigInt(0), exponent: 0}
+        }
+
+        let [, sign, intPart, fracPart='', expPart='0'] = match,
+            exponent                                   = parseInt(expPart, 10) - fracPart.length,
+            coefficient                                = BigInt(intPart + fracPart);
+
+        if (sign === '-' && coefficient !== 0n) {
+            coefficient = -coefficient
+        }
+
+        return {coefficient, exponent}
     }
 
     /**

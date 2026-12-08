@@ -225,7 +225,10 @@ class ThemeSwitcher extends Button {
             : theme.replace(/^neo-theme-/, '').replaceAll('-', ' ').replace(/(^|\s)[a-z]/g, part => part.toUpperCase())
     }
 
-    /** @summary Loads the searchable picker for multi-theme windows. Two-choice toggles never import it. */
+    /**
+     * @summary Loads the searchable picker for multi-theme windows. Two-choice toggles never import it.
+     * @returns {Promise<Object>}
+     */
     loadMenuModule() {
         return import('../menu/ThemePicker.mjs')
     }
@@ -264,8 +267,10 @@ class ThemeSwitcher extends Button {
     onLocaleChange(payload) {
         super.onLocaleChange(payload);
 
-        if (this.isConstructed && !this.isDestroying && !this.isDestroyed) {
-            this.syncPresentation()
+        let me = this;
+
+        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
+            me.syncPresentation()
         }
     }
 

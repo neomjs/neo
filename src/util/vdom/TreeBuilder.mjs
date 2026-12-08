@@ -33,13 +33,14 @@ class TreeBuilder extends Base {
      * Resolves a VDOM node's reserved `i18n` pseudo-attribute on the cloned App-Worker render snapshot,
      * registers the owning component with its locale provider, and emits a development diagnostic if
      * the node sits on or beneath a `static: true` ancestor.
-     * @param {Object}                  output          Shallow-cloned VDOM snapshot node (already stripped of `i18n`)
-     * @param {Object}                  i18n            Raw `node.i18n` declaration object
-     * @param {Neo.component.Base|null} ownerComponent  Component owning this VDOM subtree
-     * @param {Boolean}                 inStaticSubtree True when this node or an ancestor sets `static: true`
+     * @param {Object}                  data
+     * @param {Object}                  data.i18n            Raw `node.i18n` declaration object
+     * @param {Boolean}                 data.inStaticSubtree True when this node or an ancestor sets `static: true`
+     * @param {Object}                  data.output          Shallow-cloned VDOM snapshot node (already stripped of `i18n`)
+     * @param {Neo.component.Base|null} data.ownerComponent  Component owning this VDOM subtree
      * @protected
      */
-    applyVdomI18n(output, i18n, ownerComponent, inStaticSubtree) {
+    applyVdomI18n({i18n, inStaticSubtree, output, ownerComponent}={}) {
         if (!Neo.isObject(i18n)) {
             return
         }
@@ -143,7 +144,7 @@ class TreeBuilder extends Base {
         if (childKey === 'cn' && Object.hasOwn(output, 'i18n')) {
             let rawI18n = output.i18n;
             delete output.i18n;
-            this.applyVdomI18n(output, rawI18n, ownerComponent, nextStatic)
+            this.applyVdomI18n({i18n: rawI18n, inStaticSubtree: nextStatic, output, ownerComponent})
         }
 
         if (node[childKey]) {

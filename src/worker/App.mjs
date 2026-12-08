@@ -626,7 +626,7 @@ class App extends Base {
         });
 
         if (appConfig.useSSR || getStartTheme(appConfig) === '') {
-            Neo.ns('Neo.Global', false, cssMap.fileInfo) && me.registerThemeClass(windowId, 'Neo.Global', appConfig.useSSR)
+            Neo.ns('Neo.Global', false, cssMap.fileInfo) && me.registerThemeClass({delivered: appConfig.useSSR, mapClassName: 'Neo.Global', windowId})
         } else {
             me.insertThemeFiles(windowId, null, 'Neo.Global')
         }
@@ -679,8 +679,8 @@ class App extends Base {
 
         if (Neo.ns(mapClassName, false, cssMap.fileInfo)) {
             // A class an SSR server rendered (`config.cssMap`) arrived with its listed themes' sheets
-            me.registerThemeClass(windowId, mapClassName, !!Neo.ns(`${windowId}.${className}`, false, cssMap));
-            me.requestThemeSheets(windowId, mapClassName, me.getWindowThemes(windowId), true)
+            me.registerThemeClass({delivered: !!Neo.ns(`${windowId}.${className}`, false, cssMap), mapClassName, windowId});
+            me.requestThemeSheets({holdMounts: true, mapClassName, themes: me.getWindowThemes(windowId), windowId})
         }
     }
 
@@ -728,7 +728,7 @@ class App extends Base {
             Neo.cssMap || await (me.themeMapRequest || new Promise(resolve => me.on('themeMapLoaded', resolve, me, {once: true})));
 
             await Promise.all([...(me.themeRegistry.get(windowId)?.keys() || [])].map(mapClassName =>
-                me.requestThemeSheets(windowId, mapClassName, [theme])
+                me.requestThemeSheets({mapClassName, themes: [theme], windowId})
             ))
         } catch (error) {
             admitted || themes.delete(theme);
@@ -1372,13 +1372,14 @@ class App extends Base {
      *
      * A server that rendered the window delivered the class's sheets for the themes the window lists (`delivered`);
      * otherwise the window left them out at boot, as a blank first theme leaves out `Neo.Global`'s.
-     * @param {String}  windowId
-     * @param {String}  mapClassName      The class's theme-map key
-     * @param {Boolean} [delivered=false] The listed themes' sheets are in the window already
+     * @param {Object}  data
+     * @param {Boolean} [data.delivered=false] The listed themes' sheets are in the window already
+     * @param {String}  data.mapClassName      The class's theme-map key
+     * @param {String}  data.windowId
      * @returns {Map.<String, Object>} The class's entries, `folder → entry`
      * @protected
      */
-    registerThemeClass(windowId, mapClassName, delivered=false) {
+    registerThemeClass({delivered=false, mapClassName, windowId}={}) {
         let me       = this,
             {themes} = Neo.windowConfigs?.[windowId] || Neo.config,
             registry = me.getThemeRegistry(windowId),
@@ -1435,16 +1436,17 @@ class App extends Base {
      *
      * Each folder's entry is `pending` from the call until its reply, then `loaded`, and a rejected reply deletes the
      * entries of its call.
-     * @param {String}   windowId
-     * @param {String}   mapClassName       The class's theme-map key
-     * @param {String[]} themes             The themes to load
-     * @param {Boolean}  [holdMounts=false] Count the call in `countLoadingThemeFiles` until its reply settles,
-     *                                      resolved or rejected, which holds every window's mounts and updates: a
-     *                                      mounting class's sheets do, a runtime switch's do not
+     * @param {Object}   data
+     * @param {Boolean}  [data.holdMounts=false] Count the call in `countLoadingThemeFiles` until its reply settles,
+     *                                           resolved or rejected, which holds every window's mounts and updates: a
+     *                                           mounting class's sheets do, a runtime switch's do not
+     * @param {String}   data.mapClassName       The class's theme-map key
+     * @param {String[]} data.themes             The themes to load
+     * @param {String}   data.windowId
      * @returns {Promise<void>} Rejects with the first failed request
      * @protected
      */
-    async requestThemeSheets(windowId, mapClassName, themes, holdMounts=false) {
+    async requestThemeSheets({holdMounts=false, mapClassName, themes, windowId}={}) {
         let me       = this,
             entries  = me.getThemeRegistry(windowId).get(mapClassName),
             folders  = [],

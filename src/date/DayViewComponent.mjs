@@ -121,11 +121,12 @@ class DayViewComponent extends Base {
      * @protected
      */
     afterSetIntlFormatDay(value, oldValue) {
-        const options = value?.resolvedOptions?.();
+        let me      = this,
+            options = value?.resolvedOptions?.();
 
-        this.dayNumberFormat = options && options.numberingSystem !== 'latn'
+        me.dayNumberFormat = options && options.numberingSystem !== 'latn'
             ? new Intl.NumberFormat(options.locale, {numberingSystem: options.numberingSystem}) : null;
-        this.isConstructed && this.recreateContent(false)
+        me.isConstructed && me.recreateContent(false)
     }
 
     /**

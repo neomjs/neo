@@ -781,7 +781,7 @@ class Component extends BaseComponent {
      * @protected
      */
     layoutTimedEvents(events) {
-        const {interval, rowHeight} = this.timeAxis;
+        let {interval, rowHeight} = this.timeAxis;
 
         events.sort((a, b) => (a.start - b.start) || (b.end - a.end) ||
             String(a.node.flag).localeCompare(String(b.node.flag)));
@@ -796,13 +796,13 @@ class Component extends BaseComponent {
             }
 
             if (next - first > 1) {
-                const cluster   = events.slice(first, next),
-                      startGap  = (cluster[1].start - cluster[0].start) / minuteInMs,
-                      staggered = cluster.length === 2 && startGap / interval * (rowHeight + 1) >= eventHeadingHeight;
+                let cluster   = events.slice(first, next),
+                    startGap  = (cluster[1].start - cluster[0].start) / minuteInMs,
+                    staggered = cluster.length === 2 && startGap / interval * (rowHeight + 1) >= eventHeadingHeight;
 
-                for (const {item, lane, laneCount} of IntervalPacker.pack(cluster, {endField: 'end', startField: 'start'})) {
-                    const width = 100 / laneCount,
-                          left  = `${lane * width}%`;
+                for (let {item, lane, laneCount} of IntervalPacker.pack(cluster, {endField: 'end', startField: 'start'})) {
+                    let width = 100 / laneCount,
+                        left  = `${lane * width}%`;
 
                     item.node.style.left  = staggered && lane ? `var(--neo-calendar-staggered-inset, ${left})` : left;
                     item.node.style.width = staggered ?
@@ -1185,9 +1185,9 @@ class Component extends BaseComponent {
             date.setDate(date.getDate() + startIndex);
 
             for (; j < endIndex; j++) {
-                const events       = [],
-                      visibleStart = DateUtil.clone(date),
-                      visibleEnd   = DateUtil.clone(date);
+                let events       = [],
+                    visibleStart = DateUtil.clone(date),
+                    visibleEnd   = DateUtil.clone(date);
 
                 visibleStart.setHours(startTime, 0, 0, 0);
                 visibleEnd.setHours(endTime, 0, 0, 0);
@@ -1229,7 +1229,7 @@ class Component extends BaseComponent {
 
                         showEndTime && eventCls.push('neo-show-end-time');
 
-                        const node = {
+                        let node = {
                             cls     : eventCls,
                             flag    : recordKey,
                             id      : me.getEventId(recordKey),
@@ -1258,7 +1258,7 @@ class Component extends BaseComponent {
                         };
 
                         // Repeated local times share a slot on the displayed axis, even when their timestamps differ.
-                        const start = startMinutes * minuteInMs;
+                        let start = startMinutes * minuteInMs;
                         events.push({end: start + (endDate - startDate), node, start})
                     }
                 }
