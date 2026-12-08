@@ -35,8 +35,9 @@ const chipRenderer = kind => ({value}) => ({
  * Titles and summaries wrap: `contentSizedRows` gives every row the height of its tallest wrapped cell, across the
  * locked start columns and the center. The Type, Area, Author and State headers open a value menu (`columnMenu`), whose
  * counts follow the other active filters. The optional search toolbar also reaches Title and Summary and can clear
- * grid-owned filters together. The checkbox switches back to fixed-height rows for comparison, and the
- * button switches between the light and dark neo themes.
+ * grid-owned filters together. `responsiveLockPolicy` unlocks `Title` and `State` at `<= 760px` so narrow viewports
+ * keep `#` pinned beside a scrollable center region. The checkbox switches back to fixed-height rows for comparison,
+ * and the button switches between the light and dark neo themes.
  * @class Neo.examples.grid.issues.MainContainer
  * @extends Neo.container.Viewport
  */
@@ -90,17 +91,23 @@ class MainContainer extends Viewport {
                 ui       : 'ghost'
             }]
         }, {
-            module          : GridContainer,
-            cls             : ['issues-grid'],
-            columnMenu      : true,
-            headerMenu      : {module: HeaderMenu, actions: {columns: {weight: 5}}},
-            contentSizedRows: true,
-            flex            : 1,
-            reference       : 'grid',
-            rowHeight       : 44,
-            searchToolbar   : {},
-            store           : MainStore,
-            columns         : [
+            module              : GridContainer,
+            cls                 : ['issues-grid'],
+            columnMenu          : true,
+            headerMenu          : {module: HeaderMenu, actions: {columns: {weight: 5}}},
+            contentSizedRows    : true,
+            flex                : 1,
+            reference           : 'grid',
+            responsiveLockPolicy: {
+                breakpoints: [
+                    {maxWidth: 760,  columns: {id: 'start', title: null,    state: null}},
+                    {maxWidth: 4000, columns: {id: 'start', title: 'start', state: 'end'}}
+                ]
+            },
+            rowHeight    : 44,
+            searchToolbar: {},
+            store        : MainStore,
+            columns      : [
                 {dataField: 'id',      locked: 'start', text: '#',       width: 78,  columnMenu: false, renderer: textRenderer('issues-id')},
                 {dataField: 'title',   locked: 'start', text: 'Title',   width: 270, columnMenu: false, renderer: textRenderer('issues-title'),   wrapText: true},
                 {dataField: 'summary',                  text: 'Summary', flex : 1,   columnMenu: false, renderer: textRenderer('issues-summary'), wrapText: true, minWidth: 320},

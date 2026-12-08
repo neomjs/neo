@@ -74,5 +74,71 @@ test.describe('Workbench Inspector ThemeSwitcher', () => {
         await expect(switcher).toHaveText('Teal Alloy Dark');
         await expect(page.locator('.neo-viewport').first()).toHaveClass(/\bneo-theme-teal-alloy-dark\b/);
         expect(errors).toEqual([])
+    });
+
+    test('narrow Inspector header keeps ThemeSwitcher glyph and label inside button bounds without overlapping Reset', async ({page}) => {
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.goto('/examples/table/container/index.html');
+
+        const
+            toolbar  = page.locator('.neo-configuration-header-toolbar'),
+            resetBtn = toolbar.locator('.neo-button-reset'),
+            switcher = toolbar.locator('.neo-themeswitcher'),
+            menu     = page.locator('.neo-themeswitcher-menu');
+
+        await expect(switcher).toHaveText('Classic Light');
+
+        const assertContained = async label => {
+            const metrics = await toolbar.evaluate(tb => {
+                const tbBox    = tb.getBoundingClientRect(),
+                      resetBox = tb.querySelector('.neo-button-reset').getBoundingClientRect(),
+                      btn      = tb.querySelector('.neo-themeswitcher'),
+                      btnBox   = btn.getBoundingClientRect(),
+                      glyphBox = btn.querySelector('.neo-button-glyph').getBoundingClientRect(),
+                      textBox  = btn.querySelector('.neo-button-text').getBoundingClientRect();
+
+                const overlaps = !(
+                    resetBox.right  <= btnBox.left  + 0.5 ||
+                    resetBox.left   >= btnBox.right - 0.5 ||
+                    resetBox.bottom <= btnBox.top   + 0.5 ||
+                    resetBox.top    >= btnBox.bottom - 0.5
+                );
+
+                return {
+                    btnLeft     : btnBox.left,
+                    btnRight    : btnBox.right,
+                    glyphLeft   : glyphBox.left,
+                    glyphRight  : glyphBox.right,
+                    overlaps,
+                    resetLeft   : resetBox.left,
+                    resetRight  : resetBox.right,
+                    tbLeft      : tbBox.left,
+                    tbRight     : tbBox.right,
+                    tbScrollDiff: tb.scrollWidth - tb.clientWidth,
+                    textLeft    : textBox.left,
+                    textRight   : textBox.right
+                }
+            });
+
+            expect(metrics.glyphLeft,    `${label}: glyph left inside button`).toBeGreaterThanOrEqual(metrics.btnLeft - 0.5);
+            expect(metrics.textRight,    `${label}: text right inside button`).toBeLessThanOrEqual(metrics.btnRight + 0.5);
+            expect(metrics.overlaps,     `${label}: Reset and ThemeSwitcher do not overlap`).toBe(false);
+            expect(metrics.resetLeft,    `${label}: Reset inside toolbar left`).toBeGreaterThanOrEqual(metrics.tbLeft - 0.5);
+            expect(metrics.btnRight,     `${label}: ThemeSwitcher inside toolbar right`).toBeLessThanOrEqual(metrics.tbRight + 0.5);
+            expect(metrics.tbScrollDiff, `${label}: toolbar horizontal scroll`).toBeLessThanOrEqual(1)
+        };
+
+        await assertContained('Classic Light');
+
+        await switcher.click();
+        await menu.getByRole('menuitemradio', {name: 'Mnemosyne Light', exact: true}).click();
+        await expect(switcher).toHaveText('Mnemosyne Light');
+
+        await assertContained('Mnemosyne Light');
+        expect(errors).toEqual([])
     })
 });

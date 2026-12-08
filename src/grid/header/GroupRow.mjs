@@ -247,7 +247,7 @@ class GroupRow extends Component {
                         role           : 'columnheader',
                         'aria-colindex': first,
                         'aria-colspan' : last - first + 1,
-                        style          : {left: `${x}px`, visibility: group.id === dragged ? 'hidden' : null, width: `${width}px`},
+                        style          : {insetInlineStart: `${x}px`, visibility: group.id === dragged ? 'hidden' : null, width: `${width}px`},
                         text           : group.text
                     }
                 })]
@@ -264,7 +264,7 @@ class GroupRow extends Component {
             if (!me.#aligned && !me.isDestroyed) {
                 me.#aligned = true;
 
-                scrollLeft > 0 && Neo.main.DomAccess.scrollTo({
+                scrollLeft !== 0 && Neo.main.DomAccess.scrollTo({
                     direction: 'left',
                     id       : gridContainer.getGroupHeaderPartId('center'),
                     value    : scrollLeft,

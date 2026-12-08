@@ -22,19 +22,19 @@
 
         &:not(:empty) {
             background: var(--neo-gantt-link-status-background-color, Canvas);
-            border: 1px solid var(--neo-gantt-arrow-color);
+            border: 1px solid var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
             color: var(--neo-gantt-label-color, CanvasText);
             padding: 4px 8px;
         }
     }
 
     .neo-timeline-bar.neo-gantt-link-armed {
-        outline: 2px solid var(--neo-gantt-arrow-color);
+        outline: 2px solid var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
         outline-offset: 2px;
     }
 
     .neo-timeline-bar.neo-gantt-link-target {
-        outline: 2px solid var(--neo-gantt-arrow-color);
+        outline: 2px solid var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
         outline-offset: 2px;
     }
 
@@ -50,7 +50,7 @@
     .neo-gantt-link-terminal {
         background      : currentColor;
         border-radius   : 50%;
-        color           : var(--neo-gantt-arrow-color);
+        color           : var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
         cursor          : crosshair;
         height          : 10px;
         inset-inline-end: -10px;
@@ -142,13 +142,34 @@
     .neo-gantt-dependency-arrow {
         fill           : none;
         stroke         : var(--neo-gantt-arrow-color);
+        stroke-linecap : round;
         stroke-linejoin: round;
-        stroke-width   : 1.75px;
+        stroke-width   : 1.35px;
+        transition     : opacity var(--neo-duration-fast) var(--neo-ease-out),
+                         stroke var(--neo-duration-fast) var(--neo-ease-out),
+                         stroke-width var(--neo-duration-fast) var(--neo-ease-out);
 
         &.neo-gantt-dependency-arrow-highlighted {
-            stroke: var(--neo-gantt-highlight-color);
-            stroke-width: 2.25px;
+            stroke      : var(--neo-gantt-highlight-color);
+            stroke-width: 2px;
         }
+    }
+
+    /* Dim resting links slightly while a link is hovered so shared stems read unambiguously;
+       selected links keep full prominence alongside the hovered route */
+    .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-arrow {
+        opacity: 0.35;
+    }
+
+    /* Prominent active stroke when hovering or selecting a link via its preceding hit path */
+    .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-arrow,
+    .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow,
+    .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-arrow,
+    .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow {
+        marker-end  : var(--neo-gantt-marker-active, none);
+        opacity     : 1;
+        stroke      : var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
+        stroke-width: 2px;
     }
 
     /* The pointer target of a link: wider than its arrow and transparent until the link is hovered or selected */
@@ -160,11 +181,11 @@
         stroke-width  : 8px;
 
         &:hover {
-            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color) 20%, transparent);
+            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)) 22%, transparent);
         }
 
         &.neo-selected {
-            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color) 35%, transparent);
+            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)) 32%, transparent);
         }
     }
 
@@ -195,6 +216,7 @@
     .neo-gantt-dependency-arrowhead {
         fill: var(--neo-gantt-arrow-color);
 
+        &.neo-gantt-dependency-arrowhead-active      { fill: var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)); }
         &.neo-gantt-dependency-arrowhead-highlighted { fill: var(--neo-gantt-highlight-color); }
     }
 
@@ -327,10 +349,10 @@ body:has(.neo-gantt.neo-is-dragging) .neo-gantt.neo-is-dragging {
     }
 }
 
-/* Mounted under the document body, so it reads the arrow colour where the theme class sits. */
+/* Mounted under the document body, so it reads the active arrow colour where the theme class sits. */
 .neo-gantt-link-preview {
     border-top      : 2px dashed currentColor;
-    color           : var(--neo-gantt-arrow-color, inherit);
+    color           : var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color, inherit));
     height          : 0;
     pointer-events  : none;
     position        : fixed;

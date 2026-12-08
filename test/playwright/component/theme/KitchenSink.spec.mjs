@@ -417,5 +417,84 @@ test.describe('Theme kitchen sink', () => {
             await expect.poll(() => image('.neo-button-primary.neo-disabled'), `${theme}: a disabled primary button`).toBe('none');
             expect(errors).toEqual([])
         }
+    });
+
+    test('FloatingAction stays staged inside its own card without overlapping Progress & Process', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        const {errors, view} = await openKitchenSink(page, DARK),
+              fab            = view.locator('.neo-floating-action-button'),
+              fabCard        = view.locator('.neo-kitchen-sink-card', {hasText: 'FloatingAction'}).first(),
+              progressCard   = view.locator('.neo-kitchen-sink-card', {hasText: 'Progress & Process'}).first();
+
+        await expect(fab).toHaveCount(1);
+        await fabCard.scrollIntoViewIfNeeded();
+        await expect(fab).toBeVisible();
+
+        const measure = async () => ({
+            card    : await fabCard.boundingBox(),
+            fab     : await fab.boundingBox(),
+            progress: await progressCard.boundingBox()
+        });
+
+        const ltr = await measure();
+        expect(ltr.fab.x).toBeGreaterThanOrEqual(ltr.card.x);
+        expect(ltr.fab.x + ltr.fab.width).toBeLessThanOrEqual(ltr.card.x + ltr.card.width + 0.5);
+        expect(ltr.fab.y).toBeGreaterThanOrEqual(ltr.card.y);
+        expect(ltr.fab.y + ltr.fab.height).toBeLessThanOrEqual(ltr.card.y + ltr.card.height + 0.5);
+
+        const overlapsProgress = !(
+            ltr.fab.x + ltr.fab.width <= ltr.progress.x ||
+            ltr.fab.x >= ltr.progress.x + ltr.progress.width ||
+            ltr.fab.y + ltr.fab.height <= ltr.progress.y ||
+            ltr.fab.y >= ltr.progress.y + ltr.progress.height
+        );
+        expect(overlapsProgress).toBe(false);
+
+        // In RTL, position:'end' mirrors to the left half of the staged card while staying contained
+        await view.evaluate(el => { el.setAttribute('dir', 'rtl') });
+        const rtl = await measure();
+        expect(rtl.fab.x).toBeGreaterThanOrEqual(rtl.card.x);
+        expect(rtl.fab.x + rtl.fab.width).toBeLessThanOrEqual(rtl.card.x + rtl.card.width + 0.5);
+        expect(rtl.fab.x - rtl.card.x).toBeLessThan(ltr.fab.x - ltr.card.x);
+        expect(errors).toEqual([])
+    });
+
+    test('Paging card stays inside its own bounds without overflowing Clock & Timer and shows seeded totals', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        const {errors, view} = await openKitchenSink(page, DARK),
+              pagingCard     = view.locator('.neo-kitchen-sink-card', {hasText: 'Paging'}).first(),
+              pagingBar      = pagingCard.locator('.neo-paging-toolbar');
+
+        await pagingCard.scrollIntoViewIfNeeded();
+        await expect(pagingBar).toBeVisible();
+        await expect(pagingBar).toContainText('Page 1 / 2');
+        await expect(pagingBar).toContainText('Total: 18 rows');
+        await expect(pagingBar.locator('input[role="combobox"]')).toHaveValue('10');
+        await expect(pagingBar.locator('.neo-button:has(.fa-angle-right)')).not.toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angles-right)')).not.toHaveClass(/neo-disabled/);
+
+        for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+            await page.setViewportSize(viewport);
+            await pagingCard.scrollIntoViewIfNeeded();
+
+            const bounds = await pagingCard.evaluate(card => {
+                const cardBox  = card.getBoundingClientRect(),
+                      bar      = card.querySelector('.neo-paging-toolbar'),
+                      children = [...bar.children].map(el => el.getBoundingClientRect());
+
+                return {
+                    cardRight    : cardBox.right,
+                    maxChildRight: Math.max(...children.map(r => r.right)),
+                    scrollDiff   : bar.scrollWidth - bar.clientWidth
+                }
+            });
+
+            expect(bounds.maxChildRight, `${viewport.width}px child right`).toBeLessThanOrEqual(bounds.cardRight + 0.5);
+            expect(bounds.scrollDiff, `${viewport.width}px horizontal scroll`).toBeLessThanOrEqual(1)
+        }
+
+        expect(errors).toEqual([])
     })
 });

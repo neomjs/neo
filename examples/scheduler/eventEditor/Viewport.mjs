@@ -92,7 +92,8 @@ class PracticeViewport extends Viewport {
                 module   : Label,
                 cls      : ['dp-status'],
                 reference: 'status',
-                text     : ''
+                text     : '',
+                vdom     : {'aria-live': 'polite'}
             }, {
                 module: ThemeSwitcher
             }]

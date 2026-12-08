@@ -26,17 +26,19 @@ const groupEdges = page => page.evaluate(() => {
 
     // A live group drag clones its group cell into the proxy: only the row's own cells count
     return [...document.querySelectorAll('.neo-grid-header-group-cell')].filter(cell => !cell.closest('.neo-dragproxy')).map(cell => {
-        const first = Number(cell.getAttribute('aria-colindex')),
-              last  = first + Number(cell.getAttribute('aria-colspan')) - 1,
-              rect  = cell.getBoundingClientRect();
+        const first     = Number(cell.getAttribute('aria-colindex')),
+              last      = first + Number(cell.getAttribute('aria-colspan')) - 1,
+              firstRect = leaves.get(first),
+              lastRect  = leaves.get(last),
+              rect      = cell.getBoundingClientRect();
 
         return {
             index    : first,
             text     : cell.textContent,
             left     : Math.round(rect.left),
             right    : Math.round(rect.right),
-            leafLeft : Math.round(leaves.get(first)?.left ?? NaN),
-            leafRight: Math.round(leaves.get(last)?.right ?? NaN)
+            leafLeft : Math.round(Math.min(firstRect?.left  ?? NaN, lastRect?.left  ?? NaN)),
+            leafRight: Math.round(Math.max(firstRect?.right ?? NaN, lastRect?.right ?? NaN))
         }
     })
 });
@@ -927,5 +929,70 @@ test.describe('examples/grid/headerGroups', () => {
         await page.keyboard.press('Escape');
         await page.mouse.up();
         await expect(proxy).toHaveCount(0)
+    });
+
+    test('in dir="rtl", group cells align over their leaf headers at rest and after horizontal scroll (#23669)', async ({page}) => {
+        await page.setViewportSize({width: 1280, height: 800});
+        await page.evaluate(() => {
+            document.documentElement.dir = 'rtl'
+        });
+
+        await expect.poll(async () => {
+            const edges = await groupEdges(page);
+            return edges.length === 5 && edges.every(({left, right, leafLeft, leafRight}) =>
+                Math.abs(left - leafLeft) <= 1 && Math.abs(right - leafRight) <= 1
+            )
+        }, {timeout: 5000}).toBe(true);
+
+        const borders = await page.evaluate(() => {
+            const cell  = document.querySelector('.neo-grid-header-group-cell'),
+                  style = getComputedStyle(cell);
+
+            return {
+                leftWidth : style.borderLeftWidth,
+                rightWidth: style.borderRightWidth
+            }
+        });
+
+        expect(borders, 'RTL group cell draws its inline-end divider on the physical left edge').toEqual({
+            leftWidth : '1px',
+            rightWidth: '0px'
+        });
+
+        // Scroll the center region horizontally in RTL (negative scrollLeft) and confirm group headers track leaves
+        await expect(async () => {
+            const scrolled = await page.evaluate(() => {
+                const scroller = document.querySelector('.neo-grid-horizontal-scrollbar');
+
+                if (!scroller) return 0;
+                scroller.scrollLeft = -240;
+                scroller.dispatchEvent(new Event('scroll'));
+                return scroller.scrollLeft
+            });
+
+            expect(scrolled).toBeLessThan(0);
+            expect(await page.evaluate(() => document.querySelectorAll('.neo-grid-header-toolbar')[1].scrollLeft)).toBeLessThan(0)
+        }).toPass();
+
+        await expect.poll(async () => {
+            const edges = await groupEdges(page);
+            return edges.every(({left, right, leafLeft, leafRight}) =>
+                Math.abs(left - leafLeft) <= 1 && Math.abs(right - leafRight) <= 1
+            )
+        }, {timeout: 5000}).toBe(true);
+
+        // Also verify mixed locked-start + center + locked-end groups (Order Review Desk) under dir="rtl"
+        await page.goto('/examples/grid/orderReviewDesk/index.html');
+        await page.evaluate(() => {
+            document.documentElement.dir = 'rtl'
+        });
+        await expect(page.locator('.neo-grid-header-group-cell')).toHaveCount(3);
+
+        await expect.poll(async () => {
+            const edges = await groupEdges(page);
+            return edges.length === 3 && edges.every(({left, right, leafLeft, leafRight}) =>
+                Math.abs(left - leafLeft) <= 1 && Math.abs(right - leafRight) <= 1
+            )
+        }, {timeout: 5000}).toBe(true)
     })
 });

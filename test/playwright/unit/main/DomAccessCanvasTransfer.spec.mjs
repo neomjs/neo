@@ -166,6 +166,28 @@ test.describe('Neo.main.DomAccess.transferCanvasToWorker worker admission', () =
         expect(sends).toEqual([])
     });
 
+    test('a retained canvas that cannot transfer ownership again is a local decline', () => {
+        const canvas = createCanvas('retained-canvas');
+
+        canvas.transferControlToOffscreen = () => {throw new DOMException('Canvas was already transferred', 'InvalidStateError')};
+        elements.set(canvas.id, canvas);
+
+        expect(DomAccess.transferCanvasToWorker({componentId: 'retained-sparkline', nodeId: canvas.id}))
+            .toEqual({transferred: false, reason: 'invalid-canvas-state'});
+        expect(sends).toEqual([])
+    });
+
+    test('a worker that cannot accept the message does not report a successful transfer', () => {
+        const canvas = createCanvas('closed-worker-canvas');
+
+        elements.set(canvas.id, canvas);
+        manager.sendMessage = () => null;
+
+        expect(DomAccess.transferCanvasToWorker({componentId: 'closed-worker-sparkline', nodeId: canvas.id}))
+            .toEqual({transferred: false, reason: 'worker-unavailable'});
+        expect(canvas.transferCount).toBe(1)
+    });
+
     test('a missing DOM node does not start a worker or dispatch registration', () => {
         expect(DomAccess.transferCanvasToWorker({componentId: 'missing-sparkline', nodeId: 'missing-canvas'}))
             .toEqual({transferred: false, reason: 'missing-node'});

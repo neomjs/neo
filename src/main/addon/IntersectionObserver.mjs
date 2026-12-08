@@ -209,7 +209,7 @@ class NeoIntersectionObserver extends Base {
      * @param {String} data.callback
      * @param {String} data.id
      * @param {String|String[]} [data.observe] The querySelector to match elements
-     * @param {String} data.root
+     * @param {String} [data.root] The querySelector for the scrolling ancestor. Omit it to observe the window
      * @param {String} data.rootMargin='0px'
      * @param {Number|Number[]} data.threshold=0.0
      * @returns {Boolean}
@@ -224,7 +224,7 @@ class NeoIntersectionObserver extends Base {
             observer;
 
         me.map[id] = observer = new IntersectionObserver(me[data.callback].bind(me), {
-            root      : document.querySelector(data.root),
+            root      : data.root ? document.querySelector(data.root) : null,
             rootMargin: data.rootMargin || '0px',
             threshold : data.threshold  || 0.0
         });

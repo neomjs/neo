@@ -263,9 +263,14 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
         await page.goto('/examples/gantt/dependencies/index.html');
         await expect(page.locator('.neo-gantt-dependency-lag')).toHaveCount(3, {timeout: 30000});
 
-        // A finish-to-start link into the next row turns down onto its target's top edge: its route rounds a corner
+        // A finish-to-start link into the next row turns down onto its target's top edge (final run is vertical)
         const id = await page.evaluate(() => [...document.querySelectorAll('.neo-gantt-dependency-arrow')]
-            .find(path => path.getAttribute('d').includes(' Q '))?.dataset.dependencyId);
+            .find(path => {
+                const len  = path.getTotalLength(),
+                      prev = path.getPointAtLength(Math.max(0, len - 2)),
+                      end  = path.getPointAtLength(len);
+                return Math.abs(end.x - prev.x) < 0.5 && Math.abs(end.y - prev.y) > 0.5
+            })?.dataset.dependencyId);
         expect(id).toBeTruthy();
 
         await expect.poll(() => page.workers().some(worker => worker.url().includes('worker/App'))).toBe(true);

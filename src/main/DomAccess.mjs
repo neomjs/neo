@@ -1786,9 +1786,19 @@ class DomAccess extends Base {
                 return {transferred: false, reason: 'worker-unavailable'}
             }
 
-            let offscreen = node.transferControlToOffscreen();
+            let offscreen;
 
-            Neo.worker.Manager.sendMessage('canvas', {
+            try {
+                offscreen = node.transferControlToOffscreen()
+            } catch (error) {
+                if (error.name === 'InvalidStateError') {
+                    return {transferred: false, reason: 'invalid-canvas-state'}
+                }
+
+                throw error
+            }
+
+            const message = Neo.worker.Manager.sendMessage('canvas', {
                 action: 'registerCanvasDirect',
                 componentId,
                 node  : offscreen,
@@ -1796,9 +1806,8 @@ class DomAccess extends Base {
                 ...(transferId !== undefined ? {transferId} : {})
             }, [offscreen]);
 
-            return {transferred: true}
-        } catch (e) {
-            // Keep the best-effort path for unavailable worker startup or canvas transfer.
+            return message ? {transferred: true} : {transferred: false, reason: 'worker-unavailable'}
+        } catch {
             return {transferred: false, reason: 'transfer-failed'}
         }
     }

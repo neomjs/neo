@@ -1208,6 +1208,13 @@ class Container extends SchedulerContainer {
     getTimelineRecordStore() { return this.store }
 
     /**
+     * @summary Loads `Neo.gantt.plugin.CellEditing`, whose date cell edits go through {@link #commitTimelineEdit}.
+     * @returns {Promise<Object>} the plugin's module
+     * @protected
+     */
+    importCellEditing() { return import('./plugin/CellEditing.mjs') }
+
+    /**
      * @summary Checks whether a rendered bar owns the armed endpoint.
      * @param {Neo.data.Model} record The task the bar draws
      * @param {String}         barId  The bar's node id

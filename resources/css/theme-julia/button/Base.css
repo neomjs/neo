@@ -8,7 +8,11 @@
     --neo-button-primary-badge-background-color    : var(--neo-color-background-brand);
     --neo-button-primary-badge-color               : var(--neo-color-text-on-accent);
     --neo-button-secondary-background-color        : var(--neo-color-background-surface-raised);
+    --neo-button-secondary-badge-background-color  : var(--neo-color-background-brand);
+    --neo-button-secondary-badge-color             : var(--neo-color-text-on-accent);
     --neo-button-secondary-border-hover            : var(--neo-control-border-width) solid var(--neo-color-border-strong);
+    --neo-button-ghost-badge-background-color      : var(--neo-color-background-brand);
+    --neo-button-ghost-badge-color                 : var(--neo-color-text-on-accent);
     --neo-button-tertiary-badge-background-color   : var(--neo-color-background-brand);
     --neo-button-tertiary-badge-color              : var(--neo-color-text-on-accent);
 }

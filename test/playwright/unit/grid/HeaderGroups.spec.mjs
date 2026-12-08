@@ -175,11 +175,11 @@ test.describe('Neo.grid.Container header groups', () => {
 const groupCells = groupRow => groupRow.vdom.cn.map(part => ({
     region: part.cls[1].replace('neo-grid-header-group-part-', ''),
     cells : part.cn.filter(node => node.role === 'columnheader').map(cell => ({
-        text    : cell.text,
-        colindex: cell['aria-colindex'],
-        colspan : cell['aria-colspan'],
-        left    : cell.style.left,
-        width   : cell.style.width
+        text            : cell.text,
+        colindex        : cell['aria-colindex'],
+        colspan         : cell['aria-colspan'],
+        insetInlineStart: cell.style.insetInlineStart,
+        width           : cell.style.width
     }))
 }));
 
@@ -222,8 +222,8 @@ test.describe('Neo.grid.header.GroupRow', () => {
 
         // One part per region toolbar, in the toolbars' order; colindex is grid-wide, after the start region's 3
         expect(groupCells(grid.headerWrapper.groupRow)).toEqual([
-            {region: 'start',  cells: [{text: 'Name', colindex: 2, colspan: 2, left: '100px', width: '220px'}]},
-            {region: 'center', cells: [{text: 'Q1',   colindex: 4, colspan: 2, left: '0px',   width: '170px'}]}
+            {region: 'start',  cells: [{text: 'Name', colindex: 2, colspan: 2, insetInlineStart: '100px', width: '220px'}]},
+            {region: 'center', cells: [{text: 'Q1',   colindex: 4, colspan: 2, insetInlineStart: '0px',   width: '170px'}]}
         ]);
         expect(grid.headerWrapper.cls).toContain('neo-grid-header-grouped');
         expect(grid.headerWrapper.style.gridTemplateColumns).toBe('auto minmax(0, 1fr)')
@@ -248,6 +248,42 @@ test.describe('Neo.grid.header.GroupRow', () => {
         // Rebuilt, the part still states that position, so the update diffs no `scrollLeft` that resets it
         expect(part().scrollLeft).toBe(300);
         expect(groupRow.vnode.childNodes.find(node => node.id === partId).scrollLeft).toBe(300)
+    });
+
+    test('negative RTL scrollLeft triggers initial alignment and survives re-projection (#23669)', async () => {
+        const scrollCalls  = [],
+              origScrollTo = Neo.main.DomAccess.scrollTo;
+
+        Neo.main.DomAccess.scrollTo = data => {
+            scrollCalls.push(data);
+            return Promise.resolve()
+        };
+
+        try {
+            store = createStore();
+            grid  = await createGrid(store, [{dataField: 'jan', width: 80}, {dataField: 'feb', width: 90}]);
+            grid.headerToolbar.scrollLeft = -180;
+
+            grid.columns = [{text: 'Q1', columns: [{dataField: 'jan', width: 80}, {dataField: 'feb', width: 90}]}];
+
+            const partId    = grid.getGroupHeaderPartId('center'),
+                  partCalls = () => scrollCalls.filter(call => call.id === partId);
+
+            await expect.poll(() => partCalls().length).toBe(1);
+            expect(partCalls()[0]).toMatchObject({direction: 'left', id: partId, value: -180});
+
+            const {groupRow} = grid.headerWrapper,
+                  part       = () => groupRow.vdom.cn.find(item => item.id === partId);
+
+            groupRow.onScrollCapture({target: {id: partId}, scrollLeft: -180, scrollTop: 0});
+            groupRow.project();
+            await groupRow.promiseUpdate();
+
+            expect(part().scrollLeft).toBe(-180);
+            expect(groupRow.vnode.childNodes.find(node => node.id === partId).scrollLeft).toBe(-180)
+        } finally {
+            Neo.main.DomAccess.scrollTo = origScrollTo
+        }
     });
 
     test('with groups there are two header rows: group row 1, leaf row 2, and body rows after both', async () => {
