@@ -13,6 +13,7 @@
     "method-order": ["EventEditor.afterSetBarId","EventEditor.formatFieldValue"],
     "no-method-const": ["EventEditor.#focusBar","EventEditor.afterSetShowResourceField","EventEditor.cancel","EventEditor.construct","EventEditor.createDateTimeItem","EventEditor.createForm","EventEditor.formatFieldValue","EventEditor.formatLocalDateTime","EventEditor.getBoundErrorField","EventEditor.getChanges","EventEditor.getDateTimeValue","EventEditor.getFieldValues","EventEditor.getResourceOptions","EventEditor.openForRecord","EventEditor.parseDateValue","EventEditor.resolveDateField","EventEditor.save","EventEditor.setDateTimeValue","EventEditor.setFieldValue","EventEditor.syncFormFields","EventEditor.validateBound"],
     "no-private-methods": ["EventEditor.#focusBar"],
+    "prefer-batch-set": ["EventEditor.openForRecord"],
     "prefer-me-alias": ["EventEditor.get animateTarget","EventEditor.getFieldValue"]
   },
   "src/timeline/TimeAxis.mjs": {
@@ -33,6 +34,7 @@
   "src/timeline/draggable/EventDragZone.mjs": {
     "method-order": ["EventDragZone.dragStart","EventDragZone.getDragElementRect"],
     "no-method-const": ["EventDragZone.datesFor","EventDragZone.dragEnd","EventDragZone.dragMove","EventDragZone.dragStart","EventDragZone.getDragElementRect","EventDragZone.getDragProxyStyle","EventDragZone.getDraggedBarId","EventDragZone.getMainThreadConfigs","EventDragZone.rawPointerPosition","EventDragZone.resolveTarget"],
+    "prefer-batch-set": ["EventDragZone.resetDragState"],
     "prefer-me-alias": ["EventDragZone.getDragElementRoot","EventDragZone.getDragProxyStyle","EventDragZone.onDragMove","EventDragZone.resetDragState"]
   },
   "src/timeline/store/Events.mjs": {

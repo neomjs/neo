@@ -32,7 +32,8 @@
     "method-order": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
     "no-function-keyword": ["Carousel.onCarouselBtnClick"],
     "no-method-const": ["Carousel.onCarouselBtnClick"],
-    "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"]
+    "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
+    "prefer-batch-set": ["Carousel.createBaseItems"]
   },
   "src/component/Chip.mjs": {
     "no-method-const": ["Chip.afterSetDisabled","Chip.afterSetRemoveLabel"]
@@ -158,6 +159,7 @@
     "max-positional-params": ["MarkdownComponent.rangeEstimate"],
     "method-order": ["MarkdownComponent.rangeEstimate"],
     "no-method-const": ["MarkdownComponent.estimateHeight","MarkdownComponent.onTranscriptScroll","MarkdownComponent.renderWindow","MarkdownComponent.tailRange","MarkdownComponent.windowRange"],
+    "prefer-batch-set": ["MarkdownComponent.afterSetValue","MarkdownComponent.onTranscriptScroll"],
     "prefer-me-alias": ["MarkdownComponent.construct"]
   },
   "src/component/markdown/Parser.mjs": {

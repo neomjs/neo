@@ -2,6 +2,9 @@
   "src/date/DayViewComponent.mjs": {
     "max-positional-params": ["DayViewComponent.getCellId"]
   },
+  "src/date/RangeSelector.mjs": {
+    "prefer-batch-set": ["RangeSelector.createFormatters","RangeSelector.pageMonth"]
+  },
   "src/date/SelectorContainer.mjs": {
     "max-positional-params": ["SelectorContainer.getCellId","SelectorContainer.updateHeaderDays"],
     "prefer-me-alias": ["SelectorContainer.formatHeaderText"]

@@ -21,6 +21,10 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           ['src/container/Base.mjs', 'Container'],
           ['src/form/field/Text.mjs', 'Text']
       ]),
+      SET_INTERNALS = new Map([
+          ['src/core/Base.mjs', new Set(['construct', 'initConfig', 'set', 'setFields'])],
+          ['src/component/Abstract.mjs', new Set(['set', 'setSilent'])]
+      ]),
       RULES = {
           'class-summary-first'  : '§4 (18): Start the class JSDoc with @summary.',
           'compact-jsdoc-loss'   : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
@@ -35,6 +39,7 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           'no-function-keyword'  : '§10 (44): Use a method definition. For an inline handler, prefer a class method over an arrow.',
           'no-method-const'      : '§8 (35): Use let instead of const inside methods.',
           'no-private-methods'   : '§8 (29a): Use an overridable method for class behavior.',
+          'prefer-batch-set'     : '§8 (35a): Batch 3 or more consecutive instance property assignments with set({...}) or setSilent({...}).',
           'prefer-me-alias'      : '§8 (34): Declare let me = this when using this more than 2 times in a method.',
           'redundant-vdom-div'   : "§6 (24): Omit tag: 'div' on a VDOM node that already defaults to div.",
           'returns-tag'          : '§8 (30): Use @returns instead of @return.',
@@ -420,6 +425,128 @@ function usesFunctionKeyword(fnNode) {
     return found
 }
 
+/** @summary Reports whether a receiver expression denotes the current instance (`this` or an unshadowed `me = this` alias). */
+function isSelfReceiver(node, meIsInstance) {
+    return node?.type === 'ThisExpression' || meIsInstance && node?.type === 'Identifier' && node.name === 'me'
+}
+
+/** @summary Extracts `{key, right}` for a simple non-private, non-backing `this.k = expr` / `me.k = expr` assignment statement. */
+function selfAssignment(statement, meIsInstance) {
+    if (statement?.type !== 'ExpressionStatement') return null;
+    const expr = statement.expression;
+    if (expr.type !== 'AssignmentExpression' || expr.operator !== '=' || expr.right.type === 'AssignmentExpression') return null;
+    const {left} = expr;
+    if (left.type !== 'MemberExpression' || left.computed || left.property.type !== 'Identifier' ||
+        left.property.name.startsWith('_')) return null;
+    return isSelfReceiver(left.object, meIsInstance) ? {key: left.property.name, right: expr.right} : null
+}
+
+/** @summary Reports whether an RHS expression reads any property already written earlier in the current assignment run. */
+function readsAssignedKey(rhs, keys, meIsInstance) {
+    let dependent = false;
+
+    visitOwned(rhs, node => {
+        if (dependent) return false;
+        if (node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier' &&
+            keys.has(node.property.name) && isSelfReceiver(node.object, meIsInstance)) {
+            dependent = true;
+            return false
+        }
+    });
+    return dependent
+}
+
+/** @summary Reports whether a statement contains a `super.<method>(...)` call in the method's own scope. */
+function callsSuperMethod(statement, methodName) {
+    let called = false;
+
+    visitOwned(statement, node => {
+        if (called) return false;
+        if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' &&
+            node.callee.object.type === 'Super' && keyName(node.callee) === methodName) {
+            called = true;
+            return false
+        }
+    });
+    return called
+}
+
+/** @summary Finds 3+ consecutive independent non-private instance assignments (`this.x = ...` / `me.x = ...`) that can batch via `set({...})`. */
+function hasBatchableAssignments(fnNode, methodName) {
+    const isConstruct = methodName === 'construct',
+          isDestroy   = methodName === 'destroy';
+    let meReassigned = false,
+        found        = false;
+
+    visitOwned(fnNode.body, node => {
+        if (node.type === 'AssignmentExpression' && bindingNames(node.left).includes('me') ||
+            node.type === 'UpdateExpression' && node.argument?.name === 'me') {
+            meReassigned = true
+        }
+    });
+
+    function scanStatements(statements, meIsInstance, allowCheck, stopAtSuperDestroy = false) {
+        let keys  = new Set(),
+            ready = allowCheck;
+
+        for (const statement of statements) {
+            if (found) return;
+            if (stopAtSuperDestroy && callsSuperMethod(statement, 'destroy')) return;
+            if (statement?.type === 'VariableDeclaration') {
+                const me = statement.declarations.find(declaration => bindingNames(declaration.id).includes('me'));
+                if (me) meIsInstance = !meReassigned && me.id.type === 'Identifier' && me.init?.type === 'ThisExpression'
+            }
+
+            const assignment = ready ? selfAssignment(statement, meIsInstance) : null;
+            if (assignment) {
+                if (keys.has(assignment.key) || readsAssignedKey(assignment.right, keys, meIsInstance)) {
+                    keys = new Set([assignment.key])
+                } else {
+                    keys.add(assignment.key);
+                    if (keys.size >= 3) {
+                        found = true;
+                        return
+                    }
+                }
+            } else {
+                keys = new Set();
+                if (!ready && callsSuperMethod(statement, 'construct')) {
+                    ready = true;
+                    continue
+                }
+            }
+
+            if (ready) inspectNode(statement, meIsInstance)
+        }
+    }
+
+    function inspectNode(node, meIsInstance) {
+        if (!node || found || /^(Class|Function)(Declaration|Expression)$/.test(node.type)) return;
+        if (node.type === 'BlockStatement') {
+            scanStatements(node.body, meIsInstance, true);
+            return
+        }
+        if (node.type === 'SwitchCase') {
+            scanStatements(node.consequent, meIsInstance, true);
+            return
+        }
+        if ((node.type === 'ArrowFunctionExpression' && node.params.flatMap(bindingNames).includes('me')) ||
+            (node.type === 'CatchClause' && bindingNames(node.param).includes('me'))) {
+            meIsInstance = false
+        } else if (/^For(In|Of)Statement$/.test(node.type) && node.left?.type === 'VariableDeclaration' &&
+            node.left.declarations.some(declaration => bindingNames(declaration.id).includes('me'))) {
+            meIsInstance = false
+        } else if (node.type === 'ForStatement' && node.init?.type === 'VariableDeclaration' &&
+            node.init.declarations.some(declaration => bindingNames(declaration.id).includes('me'))) {
+            meIsInstance = false
+        }
+        forEachChild(node, child => inspectNode(child, meIsInstance))
+    }
+
+    scanStatements(fnNode.body.body, false, !isConstruct, isDestroy);
+    return found
+}
+
 /** @summary Returns the findings, or null when the parser cannot inspect the source. */
 function inspectSource(source, file) {
     const comments = [], findings = [], checkedTags = new Set();
@@ -445,6 +572,8 @@ function inspectSource(source, file) {
     for (const [declaration, className] of registrations) {
         const report        = (rule, name, node) => findings.push({file, rule, name: className + '.' + name, line: node.loc.start.line}),
               routeHandlers = collectRouteHandlers(declaration.body.body),
+              nonNeoBase    = hasNonNeoBase(declaration, classes, file),
+              setInternals  = SET_INTERNALS.get(file),
               // The JSDoc of an exported class precedes the export keyword, not the class keyword.
               classDoc      = memberComment(source, comments, ast.body.find(statement => statement.declaration === declaration) ?? declaration);
         let previousMethod = '';
@@ -492,6 +621,10 @@ function inspectSource(source, file) {
 
                     if (countLexicalThis(member.value) >= 3) {
                         report('prefer-me-alias', memberName, member)
+                    }
+                    if (!nonNeoBase && !member.static && !(setInternals?.has(name)) &&
+                        hasBatchableAssignments(member.value, name)) {
+                        report('prefer-batch-set', memberName, member)
                     }
                     if (member.value.params.length >= 3 && !routeHandlers.has(name) && name !== 'onDataPropertyChange') {
                         report('max-positional-params', memberName, member)

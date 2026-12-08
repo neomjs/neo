@@ -509,6 +509,29 @@ adjustTotalHeight(data, silent=false) {
 * (35) The framework source code is using `const` very(!) rarely. The only reason is the minified bundle size.
   + `npm run check-coding-guidelines` enforces this inside class methods as `no-method-const`. The binding of a `for...of` or `for...in`
     head is not counted, because the minified-size argument does not apply to it.
+* (35a) Batch consecutive property and config assignments on `Neo.core.Base` / `Neo.component.Abstract` instances through `set({...})` (or `setSilent({...})` on components when suppressing a trailing VDOM flush) with alphabetically sorted, block-formatted keys rather than writing them line by line.
+  + Mandatory for 3 or more consecutive non-private assignments on `me` / `this`; recommended for 2+ reactive configs and for child Neo instances (`proxy.set({...})`, `toolbar.set({...})`).
+  + `Base#set()` batches plain fields and reactive configs inside a single `EffectManager` pause so every `afterSet*` hook sees the full update; `Component#set()` also collapses reactive updates into one `promiseUpdate()`.
+  + Do **not** substitute `Object.assign(me, {...})` on `Neo.core.Base` instances — it bypasses `EffectManager.pause()`, `configSymbol` staging, and `Component#set` VDOM batching. Reserve `Object.assign(target, {...})` for plain non-`Base` objects (such as `.style` or VDOM nodes).
+  + Exemptions (all enforced directly by the analyzer): `#private` class fields (`me.#foo = ...`) and direct `_` backing-field writes (`me._vdom = ...`, `me._needsVdomUpdate = ...` that intentionally bypass reactive setters), intra-run read-after-write dependencies (`me.a = fn(); me.b = me.a + 1`), duplicate keys in one run, static methods, `src/core/Base.mjs` / `src/component/Abstract.mjs` bootstrap and setter internals plus pre-`super.construct()` statements in `construct()` and post-`super.destroy()` teardown in `destroy()`, and classes that do not extend `Neo.core.Base` (such as `extends DOMRect`).
+  + `npm run check-coding-guidelines` enforces 3+ consecutive independent non-private `me.*` / `this.*` assignments across `{src,apps,examples,docs/app}/**/*.mjs` as `prefer-batch-set`.
+
+Example (`set({...})` vs line-by-line):
+```javascript
+// Good: one atomic batch, alphabetically sorted keys
+me.set({
+    animationId: null,
+    canvas     : null,
+    context    : null,
+    isPaused   : false
+});
+
+// Bad: sequential line-by-line assignments
+me.animationId = null;
+me.canvas      = null;
+me.context     = null;
+me.isPaused    = false;
+```
 
 Example:
 ```javascript

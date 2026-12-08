@@ -423,6 +423,7 @@ Neo.app({mainView: {ntype: 'container', data, items: [
                 mergeConfig() {}
                 manyThis() { return this.a + this.b + this.c }
                 manyParams(a, b, c) {}
+                batchMe() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
                 /** @return {Number} */
                 useLegacy() { const total = 1; return function() { return total } }
             `));
@@ -432,7 +433,7 @@ Neo.app({mainView: {ntype: 'container', data, items: [
                 ['compact-jsdoc-loss', '§12'], ['local-reactive-tag', '§5'], ['missing-config-jsdoc', '§4'],
                 ['static-config-order', '§5'], ['redundant-vdom-div', '§6'],
                 ['no-private-methods', '§8'], ['leaf-merge-config', '§8'],
-                ['prefer-me-alias', '§8'], ['max-positional-params', '§8'],
+                ['prefer-batch-set', '§8'], ['prefer-me-alias', '§8'], ['max-positional-params', '§8'],
                 ['class-summary-first', '§4'], ['method-order', '§4'], ['method-jsdoc', '§8'],
                 ['no-method-const', '§8'], ['no-function-keyword', '§10'], ['returns-tag', '§8']
             ]) {
@@ -757,6 +758,168 @@ Neo.app({mainView: {ntype: 'container', data, items: [
             const staged = run('--staged');
             expect(staged.status, staged.stderr).toBe(0)
         })
+    });
+
+    test('batches 3+ consecutive independent instance assignments while honoring documented exemptions', () => {
+        expect(ruleFindings('prefer-batch-set', classSource(`
+            twoWrites() {
+                let me = this;
+                me.a = 1;
+                me.b = 2
+            }
+            privateBreaksRun() {
+                let me = this;
+                me.a = 1;
+                me.#hidden = 2;
+                me.b = 3;
+                me.c = 4
+            }
+            backingFields() {
+                this._vdom = null;
+                this._needsVdomUpdate = true;
+                this._updateDepth = -1
+            }
+            readAfterWrite() {
+                let me = this;
+                me.a = 1;
+                me.b = me.a + 1;
+                me.c = me.b + 1
+            }
+            readEarlierPair() {
+                let me = this;
+                me.a = 1;
+                me.b = 2;
+                me.c = me.a + me.b
+            }
+            duplicateKey() {
+                let me = this;
+                me.a = 1;
+                me.a = 2;
+                me.b = 3
+            }
+            construct(config) {
+                this.a = 1;
+                this.b = 2;
+                this.c = 3;
+                super.construct(config)
+            }
+            destroy() {
+                super.destroy();
+                this.onFocusLeave = null;
+                this.unmount = null;
+                this.alive = false
+            }
+            static onClass() {
+                this.a = 1;
+                this.b = 2;
+                this.c = 3
+            }
+            nonSimpleAndShadowed(other, k1, k2, k3) {
+                let me = other;
+                me.a = 1;
+                me.b = 2;
+                me.c = 3;
+                this.style.a = 1;
+                this.style.b = 2;
+                this.style.c = 3;
+                this.a += 1;
+                this.b += 2;
+                this.c += 3;
+                this[k1] = 1;
+                this[k2] = 2;
+                this[k3] = 3
+            }
+            reassignedMe(other) {
+                let me = this;
+                me = other;
+                me.a = 1;
+                me.b = 2;
+                me.c = 3
+            }
+            arrowShadowsMe() {
+                let me = this;
+                return [1].map(me => {
+                    me.a = 1;
+                    me.b = 2;
+                    me.c = 3
+                })
+            }
+        `))).toEqual([]);
+
+        // Non-Neo superclass (e.g. extends DOMRect) is exempt.
+        expect(ruleFindings('prefer-batch-set', `
+            class Box extends DOMRect {
+                reset() {
+                    let me = this;
+                    me.x = 0;
+                    me.y = 0;
+                    me.width = 0
+                }
+            }
+            export default Neo.setupClass(Box);
+        `)).toEqual([]);
+
+        // Core Base and Abstract setter/bootstrap internals are exempt.
+        expect(ruleFindings('prefer-batch-set', `
+            class Base {
+                set() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                setFields() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                initConfig() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                construct() { super.construct(); let me = this; me.a = 1; me.b = 2; me.c = 3 }
+            }
+            export default Neo.setupClass(Base);
+        `, 'src/core/Base.mjs')).toEqual([]);
+        expect(ruleFindings('prefer-batch-set', `
+            ${baseImport}
+            class Abstract extends Base {
+                set() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                setSilent() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+            }
+            export default Neo.setupClass(Abstract);
+        `, 'src/component/Abstract.mjs')).toEqual([]);
+
+        // Positive cases: me.*, this.*, nested block, post-super.construct(), and trailing run after a dependency break.
+        expect(ruleFindings('prefer-batch-set', classSource(`
+            withMe() {
+                let me = this;
+                me.a = 1;
+                me.b = 2;
+                me.c = 3
+            }
+            withThis() {
+                this.a = 1;
+                this.b = 2;
+                this.c = 3
+            }
+            inBranch(flag) {
+                let me = this;
+                if (flag) {
+                    me.a = 1;
+                    me.b = 2;
+                    me.c = 3
+                }
+            }
+            construct(config) {
+                super.construct(config);
+                let me = this;
+                me.a = 1;
+                me.b = 2;
+                me.c = 3
+            }
+            afterDependency() {
+                let me = this;
+                me.a = 1;
+                me.b = me.a + 1;
+                me.c = 2;
+                me.d = 3
+            }
+        `))).toEqual([
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.withMe', line: 4},
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.withThis', line: 10},
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.inBranch', line: 15},
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.construct', line: 23},
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.afterDependency', line: 30}
+        ])
     });
 
     test('--since lists the findings added after a ref, without reading or writing the baseline', () => {

@@ -2,7 +2,8 @@
   "apps/portal/canvas/FooterCanvas.mjs": {
     "max-positional-params": ["FooterCanvas.resetParticle"],
     "method-order": ["FooterCanvas.initParticles","FooterCanvas.render"],
-    "no-method-const": ["FooterCanvas.render"]
+    "no-method-const": ["FooterCanvas.render"],
+    "prefer-batch-set": ["FooterCanvas.clearGraph"]
   },
   "apps/portal/canvas/Helper.mjs": {
     "class-summary-first": ["Helper"]
@@ -11,7 +12,11 @@
     "compact-jsdoc-loss": ["ServicesCanvas.rotation"],
     "max-positional-params": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawKernel","ServicesCanvas.drawStrata","ServicesCanvas.project","ServicesCanvas.resetRunner","ServicesCanvas.spawnParticles"],
     "method-order": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawParticles","ServicesCanvas.findNearestNode","ServicesCanvas.findNeighbors","ServicesCanvas.initKernel","ServicesCanvas.project","ServicesCanvas.render","ServicesCanvas.updateProjection","ServicesCanvas.updateRotation"],
-    "no-method-const": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawKernel","ServicesCanvas.drawParticles","ServicesCanvas.drawRunners","ServicesCanvas.drawStrata","ServicesCanvas.initKernel","ServicesCanvas.initNodes","ServicesCanvas.initRunners","ServicesCanvas.initStrata","ServicesCanvas.render","ServicesCanvas.spawnParticles","ServicesCanvas.updateParticles","ServicesCanvas.updatePhysics","ServicesCanvas.updateResources","ServicesCanvas.updateRunners","ServicesCanvas.updateSuperHexes"]
+    "no-method-const": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawKernel","ServicesCanvas.drawParticles","ServicesCanvas.drawRunners","ServicesCanvas.drawStrata","ServicesCanvas.initKernel","ServicesCanvas.initNodes","ServicesCanvas.initRunners","ServicesCanvas.initStrata","ServicesCanvas.render","ServicesCanvas.spawnParticles","ServicesCanvas.updateParticles","ServicesCanvas.updatePhysics","ServicesCanvas.updateResources","ServicesCanvas.updateRunners","ServicesCanvas.updateSuperHexes"],
+    "prefer-batch-set": ["ServicesCanvas.clearGraph","ServicesCanvas.updateSize"]
+  },
+  "apps/portal/canvas/TimelineCanvas.mjs": {
+    "prefer-batch-set": ["TimelineCanvas.clearGraph","TimelineCanvas.updateGraphData"]
   },
   "apps/portal/childapps/preview/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"]

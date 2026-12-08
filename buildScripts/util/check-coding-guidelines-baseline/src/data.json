@@ -10,6 +10,7 @@
     "method-jsdoc": ["Pipeline.measureStage"],
     "method-order": ["Pipeline.beforeSetConnection","Pipeline.beforeSetNormalizer","Pipeline.clearCache","Pipeline.cloneReadCacheValue","Pipeline.create","Pipeline.createRemoteExecution","Pipeline.destroy","Pipeline.execute","Pipeline.executeRemoteOrLocal","Pipeline.getReadCacheKey","Pipeline.getTelemetrySize","Pipeline.intercept","Pipeline.measureStage","Pipeline.profile"],
     "no-method-const": ["Pipeline.clearCache","Pipeline.cloneReadCacheValue","Pipeline.construct","Pipeline.createRemoteExecution","Pipeline.executeRemoteOrLocal","Pipeline.getReadCacheKey","Pipeline.getTelemetrySize","Pipeline.initRemoteExecution","Pipeline.intercept","Pipeline.interceptResponse","Pipeline.invalidateReadCache","Pipeline.measureStage","Pipeline.onConnectionPush","Pipeline.preloadInterceptors","Pipeline.profile","Pipeline.publishTelemetry","Pipeline.readCached","Pipeline.runLocal","Pipeline.runPrepared","Pipeline.runStages","Pipeline.setGlobalInterceptors","Pipeline.setInterceptors"],
+    "prefer-batch-set": ["Pipeline.createRemoteExecution","Pipeline.setInterceptors"],
     "prefer-me-alias": ["Pipeline.beforeSetNormalizer","Pipeline.clearCache","Pipeline.construct","Pipeline.intercept","Pipeline.interceptResponse","Pipeline.onParserData","Pipeline.profile","Pipeline.publishPipelineEvent","Pipeline.publishTelemetry"],
     "static-config-order": ["Pipeline.logTelemetry"]
   },
@@ -31,6 +32,7 @@
     "no-function-keyword": ["Store.updateRecords"],
     "no-method-const": ["Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.add","Store.afterSetSourceId","Store.createAllItems","Store.doSort","Store.filter","Store.findBy","Store.getFilterValues","Store.getRow","Store.getSearchRefusal","Store.hydrateRecord","Store.load","Store.onCollectionMutate","Store.onRecordChange","Store.onSourceLoad","Store.shouldReapplySorters","Store.updateKey","Store.updateRecords","Store.updateRows"],
     "no-private-methods": ["Store.#isWritableRowField","Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.#reapply"],
+    "prefer-batch-set": ["Store.#loadRecords"],
     "prefer-me-alias": ["Store.#reapply","Store.construct","Store.createAllItems","Store.findBy","Store.getCanonicalKey","Store.getRow","Store.onAllItemsRecordChange","Store.onRecordBaselineChange","Store.onRecordChange","Store.shouldReapplyFilters","Store.updateKey"]
   },
   "src/data/TreeStore.mjs": {
