@@ -115,17 +115,23 @@ class MainContainer extends Container {
     onConstructed() {
         super.onConstructed();
 
-        for (const [panelRef, buttonRef] of [
+        let me = this,
+            panel, button, sync;
+
+        for (let [panelRef, buttonRef] of [
             ['sidenav-container', 'toggleBtn'],
             ['page-sections-container', 'sections-disclosure']
         ]) {
-            const panel  = this.getReference(panelRef),
-                  button = panel?.getReference(buttonRef);
+            panel  = me.getReference(panelRef);
+            button = panel?.getReference(buttonRef);
 
             if (button) {
-                const sync = () => button.changeVdomRootKey('aria-expanded', String(panel.cls.includes('neo-expanded')));
+                let currentPanel  = panel,
+                    currentButton = button;
 
-                this.observeConfig(panel, 'cls', sync);
+                sync = () => currentButton.changeVdomRootKey('aria-expanded', String(currentPanel.cls.includes('neo-expanded')));
+
+                me.observeConfig(currentPanel, 'cls', sync);
                 sync()
             }
         }

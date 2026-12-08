@@ -49,14 +49,14 @@ class Component extends Markdown {
          */
         record_: null,
         /**
+         * @member {Boolean} replaceTicketIds=true
+         */
+        replaceTicketIds: true,
+        /**
          * Gives the article's section records URL anchors and enables routed section selection.
          * @member {Boolean} routeSections=false
          */
         routeSections: false,
-        /**
-         * @member {Boolean} replaceTicketIds=true
-         */
-        replaceTicketIds: true,
         /**
          * @member {String} tag='article'
          * @reactive
@@ -114,30 +114,6 @@ class Component extends Markdown {
     }
 
     /**
-     * @summary Unregisters the worker fragment listener on destruction.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        if (this.routeSections && typeof Neo.currentWorker?.un === 'function') {
-            Neo.currentWorker.un('fragmentChange', this.onFragmentChange, this)
-        }
-
-        super.destroy(...args)
-    }
-
-    /**
-     * @summary Applies same-route `#fragment` updates in `'pathname'` mode without re-fetching the article.
-     * @param {Object} data
-     */
-    onFragmentChange(data) {
-        const targetRecord = this.record || this.#routeSection?.record;
-
-        if (this.routeSections && data?.windowId === this.windowId && targetRecord && (this.mounted || !this.#renderedRecord)) {
-            this.setRouteSection(targetRecord, data.fragment)
-        }
-    }
-
-    /**
      * Triggered after the mounted config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -166,26 +142,26 @@ class Component extends Markdown {
      * @param {Object} oldValue
      */
     async afterSetRecord(value, oldValue) {
-        const me      = this,
-              request = ++me.#contentRequest;
+        let me      = this,
+            request = ++me.#contentRequest;
 
         me.#renderedRecord = null;
 
         if (value) {
             await me.doFetchContent(value, request);
 
-            if (!me.#isCurrentContentRequest(request)) return;
+            if (!me.isCurrentContentRequest(request)) return;
 
             if (me.routeSections && value.isLeaf) {
                 await me.#contentRender;
 
-                if (!me.#isCurrentContentRequest(request)) return;
+                if (!me.isCurrentContentRequest(request)) return;
 
                 await me.promiseUpdate().catch(error => {
                     if (error !== Neo.isDestroyed) throw error
                 });
 
-                if (!me.#isCurrentContentRequest(request)) return;
+                if (!me.isCurrentContentRequest(request)) return;
 
                 me.#renderedRecord = value;
 
@@ -193,9 +169,9 @@ class Component extends Markdown {
                     me.getStateProvider().getStore('sections').data = me.#renderedSections
                 }
 
-                me.#observeSections();
+                me.observeSections();
 
-                me.#applyRouteSection();
+                me.applyRouteSection();
                 return
             } else if (oldValue) {
                 await me.timeout(50).catch(error => {
@@ -203,7 +179,7 @@ class Component extends Markdown {
                 })
             }
 
-            if (oldValue && me.#isCurrentContentRequest(request)) {
+            if (oldValue && me.isCurrentContentRequest(request)) {
                 Neo.main.DomAccess.scrollTo({
                     direction: 'top',
                     id       : me.parentId,
@@ -225,46 +201,43 @@ class Component extends Markdown {
     }
 
     /**
-     * @summary Applies the routed fragment or resets the reading position within the current article.
-     * @param {Object} record
-     * @param {String} [fragment]
-     */
-    setRouteSection(record, fragment) {
-        if (fragment) {
-            try {
-                fragment = decodeURIComponent(fragment)
-            } catch {
-                fragment = null
-            }
-        }
-
-        this.#routeSection = fragment ? {record, fragment} : null;
-
-        if (record && record === this.#renderedRecord) this.#applyRouteSection()
-    }
-
-    /**
      * @summary Reveals a matching heading or returns to the start of the rendered article.
+     * @protected
      */
-    #applyRouteSection() {
-        const section  = this.#routeSection,
-              sections = this.updateSectionsStore ? this.getStateProvider().getStore('sections') : null,
-              record   = section && section.record === this.#renderedRecord
-                  ? sections?.find('anchor', section.fragment, true)
-                  : null;
+    applyRouteSection() {
+        let me       = this,
+            section  = me.#routeSection,
+            sections = me.updateSectionsStore ? me.getStateProvider().getStore('sections') : null,
+            record   = section && section.record === me.#renderedRecord
+                ? sections?.find('anchor', section.fragment, true)
+                : null;
 
         if (record) {
-            this.fire('routeSection', {record});
+            me.fire('routeSection', {record});
             return
         }
 
         Neo.main.DomAccess.scrollTo({
             behavior: 'instant',
-            id      : this.parentId,
+            id      : me.parentId,
             value   : 0,
-            windowId: this.windowId
+            windowId: me.windowId
         });
-        this.fire('routeSection', {record: sections?.getAt(0) ?? null, scrollToHeading: false})
+        me.fire('routeSection', {record: sections?.getAt(0) ?? null, scrollToHeading: false})
+    }
+
+    /**
+     * @summary Unregisters the worker fragment listener on destruction.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        if (me.routeSections && typeof Neo.currentWorker?.un === 'function') {
+            Neo.currentWorker.un('fragmentChange', me.onFragmentChange, me)
+        }
+
+        super.destroy(...args)
     }
 
     /**
@@ -274,34 +247,21 @@ class Component extends Markdown {
      * @returns {Promise<void>}
      */
     async doFetchContent(record, request=++this.#contentRequest) {
-        const me   = this,
-              path = me.getContentPath(record);
+        let me   = this,
+            path = me.getContentPath(record),
+            content, data;
 
         if (record.isLeaf && path) {
-            const data    = await fetch(path),
-                  content = await data.text();
+            data    = await fetch(path);
+            content = await data.text();
 
-            if (!me.#isCurrentContentRequest(request)) return;
+            if (!me.isCurrentContentRequest(request)) return;
 
             me.value = content;
             me.toggleCls('lab', record.name?.startsWith('Lab:'));
 
-            if (!me.routeSections) me.#observeSections()
+            if (!me.routeSections) me.observeSections()
         }
-    }
-
-    /** @summary Watches the headings owned by this article. */
-    #observeSections() {
-        const {id, windowId, contentObserverSelectors} = this;
-
-        Neo.main.addon.IntersectionObserver.observe({
-            disconnect: true,
-            id,
-            observe   : this.routeSections
-                ? ['.neo-h1', ...contentObserverSelectors].map(selector => `#${id} ${selector}`)
-                : contentObserverSelectors,
-            windowId
-        })
     }
 
     /**
@@ -316,8 +276,9 @@ class Component extends Markdown {
      * @summary Checks request identity across record changes, including returning to the same record.
      * @param {Number} request
      * @returns {Boolean}
+     * @protected
      */
-    #isCurrentContentRequest(request) {
+    isCurrentContentRequest(request) {
         return !this.isDestroyed && request === this.#contentRequest
     }
 
@@ -327,157 +288,59 @@ class Component extends Markdown {
      * @returns {String}
      */
     modifyMarkdown(content) {
-        const {routeSections} = this;
+        let me              = this,
+            {routeSections} = me,
+            result;
 
-        this.headlineData = [];
+        me.headlineData = [];
 
-        if (routeSections) this.#sectionSlugs = new Set();
+        if (routeSections) me.#sectionSlugs = new Set();
 
-        const result = super.modifyMarkdown(content);
+        result = super.modifyMarkdown(content);
 
-        if (this.updateSectionsStore) {
+        if (me.updateSectionsStore) {
             if (routeSections) {
-                this.#renderedSections = this.headlineData
+                me.#renderedSections = me.headlineData
             } else {
-                this.getStateProvider().getStore('sections').data = this.headlineData
+                me.getStateProvider().getStore('sections').data = me.headlineData
             }
         }
 
-        this.headlineData = null;
+        me.headlineData = null;
 
-        if (routeSections) this.#sectionSlugs = null;
+        if (routeSections) me.#sectionSlugs = null;
 
         return result
     }
 
     /**
-     * @summary Resolves a relative Markdown target against the current record into a content id.
-     *
-     * Record ids are slash-separated and mirror the content tree, so the id doubles as the path the
-     * link is relative to: from `agentos/NeuralLink`, `../benefits/ArchitectureOverview.md` resolves to
-     * `benefits/ArchitectureOverview`. Written out rather than delegated to `path.posix` because this
-     * runs in the App worker, where node builtins are unavailable.
-     *
-     * @param {String} target a relative link target, fragment already stripped
-     * @returns {String|null} null when the target climbs out of the content root
+     * @summary Watches the headings owned by this article.
      * @protected
      */
-    resolveContentId(target) {
-        // The record's own id names a file, so its last segment is a sibling, not a directory.
-        const segments = this.record.id.split('/').slice(0, -1);
+    observeSections() {
+        let {contentObserverSelectors, id, routeSections, windowId} = this;
 
-        let escaped = false;
-
-        target.replace(/\.md$/, '').split('/').forEach(part => {
-            if (part === '' || part === '.') {
-                return
-            }
-
-            if (part !== '..') {
-                segments.push(part);
-                return
-            }
-
-            // A `..` with nothing left to pop leaves the content tree — `../../.github/STORY.md` from a
-            // top-level guide is a repository path, not a sibling page. Popping an empty array is
-            // silent, so the climb has to be tracked: unnoticed, it yields a plausible-looking id
-            // that resolves to nothing.
-            segments.length ? segments.pop() : escaped = true
-        });
-
-        return escaped ? null : segments.join('/')
+        Neo.main.addon.IntersectionObserver.observe({
+            disconnect: true,
+            id,
+            observe   : routeSections
+                ? ['.neo-h1', ...contentObserverSelectors].map(selector => `#${id} ${selector}`)
+                : contentObserverSelectors,
+            windowId
+        })
     }
 
     /**
-     * @summary Rewrites relative Markdown links onto {@link #contentRoute}, leaving every other href alone.
-     *
-     * A relative `.md` link is correct as authored — it is what a reader following the file on GitHub
-     * needs — but resolved by a browser it is relative to the DOCUMENT url, which in a routed app points
-     * outside the app entirely. Translating it here means one authored form serves both readers, instead
-     * of the author having to choose which one to break.
-     *
-     * Only relative `.md` targets are touched. Absolute urls, in-page anchors and root-absolute paths are
-     * returned untouched, and so are links to source files: no content route exists for those, and
-     * inventing one would turn a visibly broken link into a silently wrong destination.
-     *
-     * @param {String} html
-     * @returns {String}
+     * @summary Applies same-route `#fragment` updates in `'pathname'` mode without re-fetching the article.
+     * @param {Object} data
      */
-    rewriteLinks(html) {
-        let me                       = this,
-            {contentRoute, windowId} = me,
-            windowConfig             = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config,
-            isRoute                  = Boolean(contentRoute?.startsWith('#/') || (contentRoute?.startsWith('/') && !contentRoute.startsWith('//'))),
-            routePrefix              = isRoute ? StringUtil.toRouteHref(contentRoute, windowId) : contentRoute;
+    onFragmentChange(data) {
+        let me           = this,
+            targetRecord = me.record || me.#routeSection?.record;
 
-        if (!routePrefix || !me.record?.id) {
-            return html
+        if (me.routeSections && data?.windowId === me.windowId && targetRecord && (me.mounted || !me.#renderedRecord)) {
+            me.setRouteSection(targetRecord, data.fragment)
         }
-
-        const isInternal = routePrefix.startsWith('#') ||
-            (windowConfig.routerMode === 'pathname' && routePrefix.startsWith('/') && !routePrefix.startsWith('//'));
-
-        // Quote-style agnostic on purpose: this must extract exactly what the build-time guard
-        // extracts (`check-relative-links.mjs` HTML_HREF), or one half of the contract validates a
-        // link the other half never rewrites. A single-quoted raw-HTML anchor is ordinary authoring
-        // — the corpus already contains them — and it would render a href that works in a file tree
-        // and 404s in the SPA, which is the exact failure this pair exists to prevent.
-        return html.replace(/<a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>/gi, openTag => {
-            const
-                closeLen  = openTag.endsWith('/>') ? 2 : 1,
-                attrsText = openTag.slice(2, openTag.length - closeLen),
-                attrRegex = /([^\t\n\f\r "'/>=]+)(?:(\s*=\s*)(?:(")([^"]*)"|(')([^']*)'|([^\t\n\f\r >]*)))?/g;
-
-            let hasTarget = false,
-                hrefAttr  = null,
-                attrMatch;
-
-            while ((attrMatch = attrRegex.exec(attrsText)) !== null) {
-                const name = attrMatch[1].toLowerCase();
-
-                if (name === 'target') {
-                    hasTarget = true
-                } else if (name === 'href' && !hrefAttr && (attrMatch[3] || attrMatch[5])) {
-                    const
-                        quote      = attrMatch[3] || attrMatch[5],
-                        href       = attrMatch[3] ? attrMatch[4] : attrMatch[6],
-                        valueStart = 2 + attrMatch.index + attrMatch[1].length + attrMatch[2].length + 1,
-                        attrEnd    = 2 + attrMatch.index + attrMatch[0].length;
-
-                    hrefAttr = {attrEnd, href, quote, valueStart}
-                }
-            }
-
-            if (!hrefAttr) {
-                return openTag
-            }
-
-            const {attrEnd, href, quote, valueStart} = hrefAttr;
-
-            // Case-insensitive because URI schemes are (RFC 3986 §3.1), and a browser follows
-            // `HTTPS://…` exactly like `https://…`. A case-sensitive test rewrote
-            // `HTTPS://example.com/docs/Foo.md` into `#/learn/…`, corrupting an absolute URL — and
-            // the build guard failed on the same href in the opposite direction, calling a live URL
-            // a dead repository path. The rule is pinned against the guard's `EXTERNAL_TARGET` in
-            // test/playwright/unit/app/content/LinkPredicateParity.spec.mjs; change both or neither.
-            if (/^(?:[a-z][a-z0-9+.-]*:|#|\/)/i.test(href) || !/\.md($|#)/i.test(href)) {
-                return openTag
-            }
-
-            const [target, fragment] = href.split('#'),
-                  id                 = me.resolveContentId(target);
-
-            // A target outside the content root has no id to route to. Leaving the relative href
-            // untouched keeps it correct for a file-tree reader and visibly unresolved here, which
-            // beats routing it to an id that does not exist.
-            if (id === null) {
-                return openTag
-            }
-
-            const targetAttr = isInternal || hasTarget ? '' : ` target=${quote}_blank${quote}`;
-
-            return `${openTag.slice(0, valueStart)}${routePrefix}${id}${fragment ? `#${fragment}` : ''}${quote}${targetAttr}${openTag.slice(attrEnd)}`
-        })
     }
 
     /**
@@ -519,6 +382,154 @@ class Component extends Markdown {
         me.headlineData.push(section);
 
         return `<${tag} class="neo-${tag}" data-record-id="${index}">${headline}</${tag}>`
+    }
+
+    /**
+     * @summary Resolves a relative Markdown target against the current record into a content id.
+     *
+     * Record ids are slash-separated and mirror the content tree, so the id doubles as the path the
+     * link is relative to: from `agentos/NeuralLink`, `../benefits/ArchitectureOverview.md` resolves to
+     * `benefits/ArchitectureOverview`. Written out rather than delegated to `path.posix` because this
+     * runs in the App worker, where node builtins are unavailable.
+     *
+     * @param {String} target a relative link target, fragment already stripped
+     * @returns {String|null} null when the target climbs out of the content root
+     * @protected
+     */
+    resolveContentId(target) {
+        // The record's own id names a file, so its last segment is a sibling, not a directory.
+        let segments = this.record.id.split('/').slice(0, -1),
+            escaped  = false;
+
+        target.replace(/\.md$/, '').split('/').forEach(part => {
+            if (part === '' || part === '.') {
+                return
+            }
+
+            if (part !== '..') {
+                segments.push(part);
+                return
+            }
+
+            // A `..` with nothing left to pop leaves the content tree — `../../.github/STORY.md` from a
+            // top-level guide is a repository path, not a sibling page. Popping an empty array is
+            // silent, so the climb has to be tracked: unnoticed, it yields a plausible-looking id
+            // that resolves to nothing.
+            segments.length ? segments.pop() : escaped = true
+        });
+
+        return escaped ? null : segments.join('/')
+    }
+
+    /**
+     * @summary Rewrites relative Markdown links onto {@link #contentRoute}, leaving every other href alone.
+     *
+     * A relative `.md` link is correct as authored — it is what a reader following the file on GitHub
+     * needs — but resolved by a browser it is relative to the DOCUMENT url, which in a routed app points
+     * outside the app entirely. Translating it here means one authored form serves both readers, instead
+     * of the author having to choose which one to break.
+     *
+     * Only relative `.md` targets are touched. Absolute urls, in-page anchors and root-absolute paths are
+     * returned untouched, and so are links to source files: no content route exists for those, and
+     * inventing one would turn a visibly broken link into a silently wrong destination.
+     *
+     * @param {String} html
+     * @returns {String}
+     */
+    rewriteLinks(html) {
+        let me                       = this,
+            {contentRoute, windowId} = me,
+            windowConfig             = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config,
+            isRoute                  = Boolean(contentRoute?.startsWith('#/') || (contentRoute?.startsWith('/') && !contentRoute.startsWith('//'))),
+            routePrefix              = isRoute ? StringUtil.toRouteHref(contentRoute, windowId) : contentRoute,
+            isInternal;
+
+        if (!routePrefix || !me.record?.id) {
+            return html
+        }
+
+        isInternal = routePrefix.startsWith('#') ||
+            (windowConfig.routerMode === 'pathname' && routePrefix.startsWith('/') && !routePrefix.startsWith('//'));
+
+        // Quote-style agnostic on purpose: this must extract exactly what the build-time guard
+        // extracts (`check-relative-links.mjs` HTML_HREF), or one half of the contract validates a
+        // link the other half never rewrites. A single-quoted raw-HTML anchor is ordinary authoring
+        // — the corpus already contains them — and it would render a href that works in a file tree
+        // and 404s in the SPA, which is the exact failure this pair exists to prevent.
+        return html.replace(/<a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>/gi, openTag => {
+            let closeLen  = openTag.endsWith('/>') ? 2 : 1,
+                attrsText = openTag.slice(2, openTag.length - closeLen),
+                attrRegex = /([^\t\n\f\r "'/>=]+)(?:(\s*=\s*)(?:(")([^"]*)"|(')([^']*)'|([^\t\n\f\r >]*)))?/g,
+                hasTarget = false,
+                hrefAttr  = null,
+                attrMatch, attrEnd, fragment, href, id, name, quote, target, targetAttr, valueStart;
+
+            while ((attrMatch = attrRegex.exec(attrsText)) !== null) {
+                name = attrMatch[1].toLowerCase();
+
+                if (name === 'target') {
+                    hasTarget = true
+                } else if (name === 'href' && !hrefAttr && (attrMatch[3] || attrMatch[5])) {
+                    quote      = attrMatch[3] || attrMatch[5];
+                    href       = attrMatch[3] ? attrMatch[4] : attrMatch[6];
+                    valueStart = 2 + attrMatch.index + attrMatch[1].length + attrMatch[2].length + 1;
+                    attrEnd    = 2 + attrMatch.index + attrMatch[0].length;
+
+                    hrefAttr = {attrEnd, href, quote, valueStart}
+                }
+            }
+
+            if (!hrefAttr) {
+                return openTag
+            }
+
+            ({attrEnd, href, quote, valueStart} = hrefAttr);
+
+            // Case-insensitive because URI schemes are (RFC 3986 §3.1), and a browser follows
+            // `HTTPS://…` exactly like `https://…`. A case-sensitive test rewrote
+            // `HTTPS://example.com/docs/Foo.md` into `#/learn/…`, corrupting an absolute URL — and
+            // the build guard failed on the same href in the opposite direction, calling a live URL
+            // a dead repository path. The rule is pinned against the guard's `EXTERNAL_TARGET` in
+            // test/playwright/unit/app/content/LinkPredicateParity.spec.mjs; change both or neither.
+            if (/^(?:[a-z][a-z0-9+.-]*:|#|\/)/i.test(href) || !/\.md($|#)/i.test(href)) {
+                return openTag
+            }
+
+            [target, fragment] = href.split('#');
+            id                 = me.resolveContentId(target);
+
+            // A target outside the content root has no id to route to. Leaving the relative href
+            // untouched keeps it correct for a file-tree reader and visibly unresolved here, which
+            // beats routing it to an id that does not exist.
+            if (id === null) {
+                return openTag
+            }
+
+            targetAttr = isInternal || hasTarget ? '' : ` target=${quote}_blank${quote}`;
+
+            return `${openTag.slice(0, valueStart)}${routePrefix}${id}${fragment ? `#${fragment}` : ''}${quote}${targetAttr}${openTag.slice(attrEnd)}`
+        })
+    }
+
+    /**
+     * @summary Applies the routed fragment or resets the reading position within the current article.
+     * @param {Object} record
+     * @param {String} [fragment]
+     */
+    setRouteSection(record, fragment) {
+        let me = this;
+
+        if (fragment) {
+            try {
+                fragment = decodeURIComponent(fragment)
+            } catch {
+                fragment = null
+            }
+        }
+
+        me.#routeSection = fragment ? {record, fragment} : null;
+
+        if (record && record === me.#renderedRecord) me.applyRouteSection()
     }
 }
 
