@@ -171,7 +171,8 @@ class Canvas extends Component {
                     windowId
                 })
             } catch {
-                outcome = {transferred: false, reason: 'transfer-failed'}
+                callback(false);
+                return
             }
 
             if (outcome?.transferred === false) {
@@ -184,7 +185,11 @@ class Canvas extends Component {
                     continue
                 }
 
-                me.onCanvasTransferFailed(outcome.reason);
+                // A retained DOM canvas can already belong to a renderer when its component remounts.
+                if (outcome.reason !== 'invalid-canvas-state') {
+                    me.onCanvasTransferFailed(outcome.reason)
+                }
+
                 return
             }
 
@@ -213,10 +218,11 @@ class Canvas extends Component {
      * @protected
      */
     onCanvasTransferFailed(reason) {
-        const message = `Unable to register offscreen canvas ${this.getCanvasId()}: ${reason}`;
+        const me      = this,
+              message = `Unable to register offscreen canvas ${me.getCanvasId()}: ${reason}`;
 
         try {
-            this.fire('canvasLoadFailed', {message, reason, windowId: this.windowId});
+            me.fire('canvasLoadFailed', {message, reason, windowId: me.windowId});
             console.error(message)
         } catch (error) {
             console.error(message, error)

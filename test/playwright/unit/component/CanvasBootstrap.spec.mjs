@@ -123,3 +123,36 @@ test('a posted canvas with no worker acknowledgement fails once and clears its p
         console.error     = consoleError
     }
 });
+
+test('a local refusal to retransfer an owned canvas clears the callback without a worker failure', async () => {
+    const failures     = [],
+          originalDom  = Neo.main.DomAccess,
+          consoleError = console.error,
+          errors       = [],
+          canvas       = Neo.create(Canvas, {appName: 'CanvasBootstrapTest', id: 'retained-canvas', monitorSize: false, windowId: 'w1'});
+    let attempts = 0;
+
+    Neo.main.DomAccess = {
+        ...originalDom,
+        transferCanvasToWorker() {
+            attempts++;
+            return {transferred: false, reason: 'invalid-canvas-state'}
+        }
+    };
+    console.error = (...args) => errors.push(args);
+
+    try {
+        await canvas.ready();
+        canvas.on('canvasLoadFailed', failure => failures.push(failure));
+        canvas.mounted = true;
+
+        await expect.poll(() => attempts).toBe(1);
+        expect(canvas.registerCanvasCallbacks).toEqual({});
+        expect(failures).toEqual([]);
+        expect(errors).toEqual([])
+    } finally {
+        canvas.destroy();
+        Neo.main.DomAccess = originalDom;
+        console.error     = consoleError
+    }
+});
