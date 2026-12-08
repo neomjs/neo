@@ -437,7 +437,7 @@ class ContentSizedRows extends Base {
 
             fields[cell.data.field] = rect.height;
             textHeights.set(recordId, fields);
-            me.rememberMeasuredCell(record, cell.data.field, width);
+            me.rememberMeasuredCell({field: cell.data.field, record, width});
             measured.set(cell, width);
             heights.set(recordId, me.measuredHeight(fields))
         });
@@ -633,12 +633,13 @@ class ContentSizedRows extends Base {
 
     /**
      * @summary Saves a measured field's content and width independently of a physical cell's pooled identity.
-     * @param {Neo.data.Record} record
-     * @param {String}          field
-     * @param {String}          width
+     * @param {Object}          data
+     * @param {String}          data.field  Column data field measured
+     * @param {Neo.data.Record} data.record Record whose cell was measured
+     * @param {String}          data.width  Measured cell width key
      * @protected
      */
-    rememberMeasuredCell(record, field, width) {
+    rememberMeasuredCell({field, record, width}) {
         let me   = this,
             id   = me.owner.getRecordId(record),
             keys = me.#measureKeys.get(id) || new Map();
@@ -860,7 +861,7 @@ class ContentSizedRows extends Base {
 
                 fields[column.dataField] = rect.height;
                 textHeights.set(id, fields);
-                me.rememberMeasuredCell(record, column.dataField, width);
+                me.rememberMeasuredCell({field: column.dataField, record, width});
                 heights.set(id, me.measuredHeight(fields))
             });
 

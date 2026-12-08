@@ -32,16 +32,7 @@
   "src/grid/header/Wrapper.mjs": {
     "max-positional-params": ["Wrapper.applyColumnButtonOrder","Wrapper.updateHeaders"]
   },
-  "src/grid/plugin/AnimateRows.mjs": {
-    "max-positional-params": ["AnimateRows.runStep2"]
-  },
   "src/grid/plugin/CellEditing.mjs": {
-    "max-positional-params": ["CellEditing.startEdit","CellEditing.writeEdit"]
-  },
-  "src/grid/plugin/ContentSizedRows.mjs": {
-    "max-positional-params": ["ContentSizedRows.rememberMeasuredCell"]
-  },
-  "src/grid/plugin/ResponsiveLockPolicy.mjs": {
-    "max-positional-params": ["ResponsiveLockPolicy.getBreakpoint"]
+    "max-positional-params": ["CellEditing.startEdit"]
   }
 }
