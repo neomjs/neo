@@ -994,5 +994,110 @@ test.describe('examples/grid/headerGroups', () => {
                 Math.abs(left - leafLeft) <= 1 && Math.abs(right - leafRight) <= 1
             )
         }, {timeout: 5000}).toBe(true)
+    });
+
+    test('the group row draws a 1px seam at each locked region edge aligned with the leaf row in LTR and RTL (#23682)', async ({page}) => {
+        const checkSeams = async (url, expectedCells, dir, expectLastCenter) => {
+            await page.setViewportSize({width: 1280, height: 800});
+            await page.goto(url);
+            await expect(page.locator('.neo-grid-header-group-cell')).toHaveCount(expectedCells);
+            await page.evaluate(d => {
+                document.documentElement.dir = d
+            }, dir);
+            await expect.poll(async () => {
+                const edges = await groupEdges(page);
+                return edges.length === expectedCells && edges.every(({left, right, leafLeft, leafRight}) =>
+                    Math.abs(left - leafLeft) <= 1 && Math.abs(right - leafRight) <= 1
+                )
+            }, {timeout: 5000}).toBe(true);
+
+            const inspectSeams = () => page.evaluate(isRtl => {
+                const toolbars   = [...document.querySelectorAll('.neo-grid-header-toolbar')],
+                      partStart  = document.querySelector('.neo-grid-header-group-part-start'),
+                      partCenter = document.querySelector('.neo-grid-header-group-part-center'),
+                      partEnd    = document.querySelector('.neo-grid-header-group-part-end'),
+                      leafStart  = [...toolbars[0].querySelectorAll('.neo-grid-header-button')].at(-1),
+                      leafEnd    = toolbars[2].querySelector('.neo-grid-header-button'),
+                      psStyle    = getComputedStyle(partStart),
+                      peStyle    = getComputedStyle(partEnd),
+                      psBefore   = getComputedStyle(partStart, '::before'),
+                      peAfter    = getComputedStyle(partEnd,   '::after'),
+                      lsStyle    = getComputedStyle(leafStart),
+                      leStyle    = getComputedStyle(leafEnd),
+                      lastCenter = partCenter.querySelector('.neo-grid-header-group-cell-last'),
+                      lcStyle    = lastCenter ? getComputedStyle(lastCenter) : null,
+                      psRect     = partStart.getBoundingClientRect(),
+                      peRect     = partEnd.getBoundingClientRect(),
+                      lsRect     = leafStart.getBoundingClientRect(),
+                      leRect     = leafEnd.getBoundingClientRect(),
+                      startSeamX = isRtl ? psRect.left : psRect.right - 1,
+                      leafStartX = isRtl ? lsRect.left : lsRect.right - 1,
+                      endSeamX   = isRtl ? peRect.right - 1 : peRect.left,
+                      leafEndX   = isRtl ? leRect.right - 1 : leRect.left;
+
+                return {
+                    endAligned      : Math.abs(endSeamX - leafEndX) <= 1,
+                    endBorderWidth  : [peStyle.borderLeftWidth, peStyle.borderRightWidth],
+                    endColorMatch   : peAfter.backgroundColor === (isRtl ? leStyle.borderRightColor : leStyle.borderLeftColor),
+                    endContent      : peAfter.content,
+                    endEdgePin      : isRtl ? peAfter.right : peAfter.left,
+                    endWidth        : peAfter.width,
+                    lastCenterEndBdr: lcStyle ? (isRtl ? lcStyle.borderLeftWidth : lcStyle.borderRightWidth) : null,
+                    startAligned    : Math.abs(startSeamX - leafStartX) <= 1,
+                    startBorderWidth: [psStyle.borderLeftWidth, psStyle.borderRightWidth],
+                    startColorMatch : psBefore.backgroundColor === (isRtl ? lsStyle.borderLeftColor : lsStyle.borderRightColor),
+                    startContent    : psBefore.content,
+                    startEdgePin    : isRtl ? psBefore.left : psBefore.right,
+                    startWidth      : psBefore.width
+                }
+            }, dir === 'rtl');
+
+            const assertSeams = data => {
+                expect(data.startContent).not.toBe('none');
+                expect(data.startWidth).toBe('1px');
+                expect(data.startEdgePin).toBe('0px');
+                expect(data.startColorMatch).toBe(true);
+                expect(data.startAligned).toBe(true);
+                expect(data.startBorderWidth).toEqual(['0px', '0px']);
+                expect(data.endContent).not.toBe('none');
+                expect(data.endWidth).toBe('1px');
+                expect(data.endEdgePin).toBe('0px');
+                expect(data.endColorMatch).toBe(true);
+                expect(data.endAligned).toBe(true);
+                expect(data.endBorderWidth).toEqual(['0px', '0px']);
+                expect(data.lastCenterEndBdr).toBe(expectLastCenter ? '0px' : null)
+            };
+
+            assertSeams(await inspectSeams());
+
+            // Scroll center horizontally and verify both locked seams stay 1px-aligned without doubling
+            await expect(async () => {
+                const moved = await page.evaluate(isRtl => {
+                    const scroller = document.querySelector('.neo-grid-horizontal-scrollbar');
+                    if (!scroller) return 0;
+                    scroller.scrollLeft = isRtl ? -240 : 240;
+                    scroller.dispatchEvent(new Event('scroll'));
+                    return scroller.scrollLeft
+                }, dir === 'rtl');
+
+                if (dir === 'rtl') expect(moved).toBeLessThan(0);
+                else expect(moved).toBeGreaterThan(0)
+            }).toPass();
+
+            await expect.poll(() => inspectSeams()).toMatchObject({
+                endAligned      : true,
+                endColorMatch   : true,
+                endWidth        : '1px',
+                lastCenterEndBdr: expectLastCenter ? '0px' : null,
+                startAligned    : true,
+                startColorMatch : true,
+                startWidth      : '1px'
+            })
+        };
+
+        await checkSeams('/examples/grid/headerGroups/index.html',    5, 'ltr', false);
+        await checkSeams('/examples/grid/headerGroups/index.html',    5, 'rtl', false);
+        await checkSeams('/examples/grid/orderReviewDesk/index.html', 3, 'ltr', true);
+        await checkSeams('/examples/grid/orderReviewDesk/index.html', 3, 'rtl', true)
     })
 });
