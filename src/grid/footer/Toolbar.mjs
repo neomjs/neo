@@ -1,9 +1,6 @@
 import Toolbar from '../../toolbar/Base.mjs';
 
 /**
- * @class Neo.grid.footer.Toolbar
- * @extends Neo.toolbar.Base
- *
  * @summary A specialized Toolbar designed for the footer area of a Grid Container.
  *
  * This class extends the standard Toolbar to provide built-in integration with the Grid's Data Store.
@@ -16,6 +13,8 @@ import Toolbar from '../../toolbar/Base.mjs';
  * updating status text, progress bars, or pagination controls. Its band paints
  * `--neo-grid-footer-toolbar-background-color` rather than `--neo-toolbar-background-color`.
  *
+ * @class Neo.grid.footer.Toolbar
+ * @extends Neo.toolbar.Base
  * @see Neo.grid.Container
  */
 class GridFooterToolbar extends Toolbar {
@@ -31,7 +30,7 @@ class GridFooterToolbar extends Toolbar {
          */
         ntype: 'grid-footer-toolbar',
         /**
-         * @member {String[]} baseCls=['neo-grid-footer-toolbar', 'neo-toolbar']
+         * @member {String[]} baseCls=['neo-grid-footer-toolbar','neo-toolbar']
          * @protected
          */
         baseCls: ['neo-grid-footer-toolbar', 'neo-toolbar'],
@@ -72,7 +71,7 @@ class GridFooterToolbar extends Toolbar {
     }
 
     /**
-     Overwrite as needed
+     * Overwrite as needed
      * @param {Object} data
      */
     onStoreFilter(data) {}
@@ -84,7 +83,7 @@ class GridFooterToolbar extends Toolbar {
     onStoreLoad(data) {}
 
     /**
-     Overwrite as needed
+     * Overwrite as needed
      * @param {Object} data {loaded, total}
      */
     onStoreProgress(data) {}

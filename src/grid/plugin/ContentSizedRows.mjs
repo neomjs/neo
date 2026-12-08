@@ -168,45 +168,6 @@ class ContentSizedRows extends Base {
     }
 
     /**
-     * @summary Unsubscribes worker and view listeners, clears hidden projections, and retires owned row geometry.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        let me      = this,
-            {owner} = me;
-
-        Neo.currentWorker.un('fontChange', me.onFontChange, me);
-
-        if (owner && !owner.isDestroyed) {
-            owner.un({
-                rowMeasureRequest: me.onRowMeasureRequest,
-                storeChange      : me.onStoreChange,
-                storeFilter      : me.onStoreFilter,
-                storeLoad        : me.onStoreLoad,
-                storeRecordChange: me.onStoreRecordChange,
-                scope            : me
-            });
-
-            me.clearMeasureProjection();
-
-            if (owner.rowGeometry) {
-                owner.rowGeometry.destroy();
-
-                if (!owner.isDestroying) {
-                    owner.setRowGeometry(null)
-                } else {
-                    owner.rowGeometry = null
-                }
-            }
-        } else {
-            me.#measureRows.forEach(row => row.destroy());
-            me.#measureRows.clear()
-        }
-
-        super.destroy(...args)
-    }
-
-    /**
      * @summary Computes the scroll offset at which a row meets an edge of the view.
      * At the `top` edge its top meets the view's top. At the `bottom` edge its bottom meets the view's bottom,
      * unless the row is taller than the view, which shows its top.
@@ -269,9 +230,11 @@ class ContentSizedRows extends Base {
      * @protected
      */
     clearMeasureProjection() {
-        this.#measureRows.forEach(row => row.destroy());
-        this.#measureRows.clear();
-        this.owner?.clearMeasureProjectionNodes()
+        let me = this;
+
+        me.#measureRows.forEach(row => row.destroy());
+        me.#measureRows.clear();
+        me.owner?.clearMeasureProjectionNodes()
     }
 
     /**
@@ -299,6 +262,45 @@ class ContentSizedRows extends Base {
             owner.rowGeometry.estimate = Math.max(rowHeight, Math.round(owner.rowGeometry.measuredMean || rowHeight));
             return true
         })
+    }
+
+    /**
+     * @summary Unsubscribes worker and view listeners, clears hidden projections, and retires owned row geometry.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me      = this,
+            {owner} = me;
+
+        Neo.currentWorker.un('fontChange', me.onFontChange, me);
+
+        if (owner && !owner.isDestroyed) {
+            owner.un({
+                rowMeasureRequest: me.onRowMeasureRequest,
+                storeChange      : me.onStoreChange,
+                storeFilter      : me.onStoreFilter,
+                storeLoad        : me.onStoreLoad,
+                storeRecordChange: me.onStoreRecordChange,
+                scope            : me
+            });
+
+            me.clearMeasureProjection();
+
+            if (owner.rowGeometry) {
+                owner.rowGeometry.destroy();
+
+                if (!owner.isDestroying) {
+                    owner.setRowGeometry(null)
+                } else {
+                    owner.rowGeometry = null
+                }
+            }
+        } else {
+            me.#measureRows.forEach(row => row.destroy());
+            me.#measureRows.clear()
+        }
+
+        super.destroy(...args)
     }
 
     /**
@@ -435,7 +437,7 @@ class ContentSizedRows extends Base {
 
             fields[cell.data.field] = rect.height;
             textHeights.set(recordId, fields);
-            me.rememberMeasuredCell(record, cell.data.field, width);
+            me.rememberMeasuredCell({field: cell.data.field, record, width});
             measured.set(cell, width);
             heights.set(recordId, me.measuredHeight(fields))
         });
@@ -493,8 +495,10 @@ class ContentSizedRows extends Base {
      * @summary Handles the View's `rowMeasureRequest` event by scheduling a debounced measurement pass.
      */
     onRowMeasureRequest() {
-        if (!this.disabled && this.owner?.rowGeometry) {
-            this.scheduleRowMeasure()
+        let me = this;
+
+        if (!me.disabled && me.owner?.rowGeometry) {
+            me.scheduleRowMeasure()
         }
     }
 
@@ -629,17 +633,19 @@ class ContentSizedRows extends Base {
 
     /**
      * @summary Saves a measured field's content and width independently of a physical cell's pooled identity.
-     * @param {Neo.data.Record} record
-     * @param {String} field
-     * @param {String} width
+     * @param {Object}          data
+     * @param {String}          data.field
+     * @param {Neo.data.Record} data.record
+     * @param {String}          data.width
      * @protected
      */
-    rememberMeasuredCell(record, field, width) {
-        let id   = this.owner.getRecordId(record),
-            keys = this.#measureKeys.get(id) || new Map();
+    rememberMeasuredCell({field, record, width}) {
+        let me   = this,
+            id   = me.owner.getRecordId(record),
+            keys = me.#measureKeys.get(id) || new Map();
 
         keys.set(field, {value: record.get(field), width});
-        this.#measureKeys.set(id, keys)
+        me.#measureKeys.set(id, keys)
     }
 
     /**
@@ -801,7 +807,7 @@ class ContentSizedRows extends Base {
         if (targets.length) {
             // A mounted card can have no layout box. Publishing a hidden batch there would let its
             // completion hook schedule another unmeasurable batch; its next layout resumes the work.
-            const [box] = await Neo.main.DomAccess.getLayoutRect({id: [owner.vdom.id], windowId: owner.windowId});
+            let [box] = await Neo.main.DomAccess.getLayoutRect({id: [owner.vdom.id], windowId: owner.windowId});
 
             if (me.isDestroyed || me.disabled || owner.isDestroyed || !box?.width || !box.height ||
                 generation !== me.#measureGeneration || store !== owner.store) {
@@ -855,7 +861,7 @@ class ContentSizedRows extends Base {
 
                 fields[column.dataField] = rect.height;
                 textHeights.set(id, fields);
-                me.rememberMeasuredCell(record, column.dataField, width);
+                me.rememberMeasuredCell({field: column.dataField, record, width});
                 heights.set(id, me.measuredHeight(fields))
             });
 

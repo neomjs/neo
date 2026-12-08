@@ -46,7 +46,7 @@ class AnimatedChange extends Column {
     /**
      * The live marks by store key: their classes and when they end. Each mark is inserted last, so the map holds
      * them in the order they end.
-     * @member {Map} #marks=new Map()
+     * @member {Map} #marks
      * @private
      */
     #marks = new Map();
@@ -114,11 +114,12 @@ class AnimatedChange extends Column {
      * @protected
      */
     getMark(record) {
-        let key  = this.store?.getKey(record),
-            mark = this.#marks.get(key);
+        let me   = this,
+            key  = me.store?.getKey(record),
+            mark = me.#marks.get(key);
 
         if (mark && mark.until <= Date.now()) {
-            this.#marks.delete(key);
+            me.#marks.delete(key);
             return null
         }
 
@@ -162,7 +163,10 @@ class AnimatedChange extends Column {
         marks.set(key, {cls, until: now + me.markDuration});
 
         for (entry of marks) {
-            if (entry[1].until > now) break;
+            if (entry[1].until > now) {
+                break
+            }
+
             marks.delete(entry[0])
         }
     }
