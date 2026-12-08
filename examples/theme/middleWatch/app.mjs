@@ -6,12 +6,12 @@ import Viewport from './Viewport.mjs';
  * @returns {Neo.controller.Application}
  */
 export const onStart = () => {
-    const {prefersReducedMotion, themes, url} = Neo.config,
-          night                               = 'neo-theme-mnemosyne-dark',
-          params                              = new URLSearchParams(url?.search),
-          requested                           = params.get('theme'),
-          running                             = !prefersReducedMotion && params.get('clock') !== 'held',
-          theme                               = themes.includes(requested) ? requested : themes.includes(night) ? night : themes[0];
+    let {prefersReducedMotion, themes, url} = Neo.config,
+        night                               = 'neo-theme-mnemosyne-dark',
+        params                              = new URLSearchParams(url?.search),
+        requested                           = params.get('theme'),
+        running                             = !prefersReducedMotion && params.get('clock') !== 'held',
+        theme                               = themes.includes(requested) ? requested : themes.includes(night) ? night : themes[0];
 
     return Neo.app({
         mainView: {module: Viewport, running, theme},

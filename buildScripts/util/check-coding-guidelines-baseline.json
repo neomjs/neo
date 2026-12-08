@@ -1766,21 +1766,6 @@
   "examples/theme/kitchenSink/card/Base.mjs": {
     "prefer-me-alias": ["Card.onMetaClick"]
   },
-  "examples/theme/lastConnection/Viewport.mjs": {
-    "prefer-me-alias": ["Viewport.openBoard","Viewport.publishBoard"]
-  },
-  "examples/theme/noteG/Viewport.mjs": {
-    "prefer-me-alias": ["NoteG.stepOnce"]
-  },
-  "examples/theme/proofDesk/Loom.mjs": {
-    "prefer-me-alias": ["Loom.onConstructed","Loom.step"]
-  },
-  "examples/theme/proofDesk/Viewport.mjs": {
-    "prefer-me-alias": ["Viewport.openProof"]
-  },
-  "examples/theme/seedLibrary/Deposit.mjs": {
-    "max-positional-params": ["Deposit.isWholeNumberWithin"]
-  },
   "examples/timeline/basic/Viewport.mjs": {
     "missing-config-jsdoc": ["TimelineViewport.className","TimelineViewport.items","TimelineViewport.layout"],
     "static-config-order": ["TimelineViewport.items"]

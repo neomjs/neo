@@ -4,9 +4,9 @@ import Grid              from '../../../src/grid/Container.mjs';
 import {detail, verdict} from './timetable.mjs';
 
 /**
+ * @summary The same passenger information surface on the desk, on a phone and in its detached window.
  * @class Neo.examples.theme.lastConnection.Board
  * @extends Neo.container.Base
- * @summary The same passenger information surface on the desk, on a phone and in its detached window.
  */
 class Board extends Container {
     static config = {

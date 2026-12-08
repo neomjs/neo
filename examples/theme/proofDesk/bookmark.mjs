@@ -26,8 +26,8 @@ export function designCode(draft, yarn) {
  * @returns {Object|null}
  */
 export function readDesign(code) {
-    const original = designCode(initialDraft, 'Indigo'),
-          token    = code ?? original;
+    let original = designCode(initialDraft, 'Indigo'),
+        token    = code ?? original;
     if (!/^1-[0-9a-f]{4}-[ig]$/.test(token) || token.length !== 8) return null;
     return {
         draft      : parseInt(token.slice(2, 6), 16).toString(2).padStart(16, '0'),
@@ -52,7 +52,7 @@ export function treadleAt(pick) {
  * @returns {String}
  */
 export function shaftsAt(draft, treadle) {
-    const shafts = [1, 2, 3, 4].filter(shaft => draft[4 * (treadle - 1) + shaft - 1] === '1');
+    let shafts = [1, 2, 3, 4].filter(shaft => draft[4 * (treadle - 1) + shaft - 1] === '1');
     return shafts.join(' + ') || 'None'
 }
 
@@ -65,16 +65,21 @@ export function shaftsAt(draft, treadle) {
  * @returns {String} Printable image URL
  */
 export function drawdown(draft, yarn, face) {
-    const definitions = [], strips = [], warp = warpYarns[yarn] || warpYarns.Indigo;
-    for (const top of [0, 72]) {
-        const band = [];
-        for (const left of [0, 8]) {
-            const id = 'tile-' + top + '-' + left, marks = [];
+    let definitions = [],
+        strips      = [],
+        warp        = warpYarns[yarn] || warpYarns.Indigo,
+        svg;
+
+    for (let top of [0, 72]) {
+        let band = [];
+        for (let left of [0, 8]) {
+            let id    = 'tile-' + top + '-' + left,
+                marks = [];
             for (let y = 0; y < 4; y++) {
-                const treadle = treadleAt(pickCount - top - y);
+                let treadle = treadleAt(pickCount - top - y);
                 for (let x = 0; x < 4; x++) {
                     if ((draft[4 * (treadle - 1) + x] === '1') === (face !== 'Reverse')) {
-                        const pigment = left === 0 && x === 3 ? '#966400' : warp;
+                        let pigment = left === 0 && x === 3 ? '#966400' : warp;
                         marks.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${pigment}"/>`)
                     }
                 }
@@ -89,6 +94,6 @@ export function drawdown(draft, yarn, face) {
             strips.push(`<use href="#band-${top}" y="${y}"/>`)
         }
     }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="144" viewBox="0 0 32 144" shape-rendering="crispEdges"><defs>${definitions.join('')}</defs><rect width="32" height="144" fill="#fbfaf4"/>${strips.join('')}</svg>`;
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="144" viewBox="0 0 32 144" shape-rendering="crispEdges"><defs>${definitions.join('')}</defs><rect width="32" height="144" fill="#fbfaf4"/>${strips.join('')}</svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
 }
