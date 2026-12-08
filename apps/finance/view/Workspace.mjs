@@ -73,12 +73,13 @@ class Workspace extends DockWorkspace {
 
     /**
      * @summary Changes the home of each detached pane with the perspective while its live instance stays in its window.
-     * @param {Object}                  document
-     * @param {Object|null}             [descriptor=null]
-     * @param {Neo.component.Base|null} [source=null]
+     * @param {Object}                  [data={}]
+     * @param {Object|null}             [data.descriptor=null]
+     * @param {Object|null}             [data.document=null]
+     * @param {Neo.component.Base|null} [data.source=null]
      * @returns {Promise}
      */
-    onDockZoneDocumentChange(document, descriptor=null, source=null) {
+    onDockZoneDocumentChange({descriptor=null, document=null, source=null}={}) {
         let me = this;
 
         if (descriptor?.operation === 'restorePerspective' || descriptor?.declaredPerspective) {
@@ -100,7 +101,7 @@ class Workspace extends DockWorkspace {
             homes.forEach((home, id) => me.tearOutHandlers.recordPlacement(id, home))
         }
 
-        return super.onDockZoneDocumentChange(document, descriptor, source)
+        return super.onDockZoneDocumentChange({descriptor, document, source})
     }
 
     /**

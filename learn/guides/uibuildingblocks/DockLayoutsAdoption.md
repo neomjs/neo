@@ -383,8 +383,9 @@ const restored = Persistence.restoreSavedLayout(layout);
 // Modified badge then reports the distance; carrying the snapshot's origin in the descriptor makes
 // a standalone workspace adopt that declared name again — when it declares it. Under a Group the
 // descriptor is not the path: the origin rides the Group write (see below)
-restored.document && this.onDockZoneDocumentChange(restored.document, {
-    declaredPerspective: layout.metadata.declaredPerspective
+restored.document && this.onDockZoneDocumentChange({
+    descriptor: {declaredPerspective: layout.metadata.declaredPerspective},
+    document  : restored.document
 })
 ```
 

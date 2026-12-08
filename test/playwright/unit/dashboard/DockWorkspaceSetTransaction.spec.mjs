@@ -188,7 +188,7 @@ test.describe('Dock WorkspaceSet transaction participants', () => {
         const component            = {
             id                      : 'group-history-holder', topologyGroupId: groupId, workspaceKey: 'main', workspaceSet: set,
             getDockZoneDocument     : () => main.document,
-            onDockZoneDocumentChange: value => main.document = value
+            onDockZoneDocumentChange: ({document}) => main.document = document
         };
         set.register('main', {...main.seams, componentId: component.id});
         Neo.getComponent = id => id === component.id ? component : originalGetComponent(id);
@@ -241,7 +241,7 @@ test.describe('Dock WorkspaceSet transaction participants', () => {
         }
         const component = {id: 'restore-holder', topologyGroupId: groupId, workspaceSet: set,
             perspectiveStore        : store, getDockZoneDocument: () => main.document,
-            onDockZoneDocumentChange: value => main.document = value};
+            onDockZoneDocumentChange: ({document}) => main.document = document};
         set.register('main', {...main.seams, componentId: component.id});
         const lookup = Neo.getComponent, commit = set.commit;
         Neo.getComponent = id => id === component.id ? component : lookup(id);
@@ -344,7 +344,7 @@ test.describe('Dock WorkspaceSet transaction participants', () => {
             owner.on('beforeDockZoneDocumentChange', event => events.push(event));
             try {
                 const result = owner.applyDockZoneOperation(descriptor);
-                await owner.onDockZoneDocumentChange(result.document, descriptor);
+                await owner.onDockZoneDocumentChange({descriptor, document: result.document});
                 await expect.poll(() => events.length).toBe(1);
                 await owner.refreshPromise;
                 expect(owner.dockModel.nodes.root.activeItemId).toBe('second');
@@ -606,7 +606,7 @@ test.describe('Dock WorkspaceSet transaction participants', () => {
         try {
             const descriptor = {operation: 'setActiveItem', tabsNodeId: 'root', itemId: 'second'};
             const result     = popup.applyDockZoneOperation(descriptor);
-            await popup.onDockZoneDocumentChange(result.document, descriptor);
+            await popup.onDockZoneDocumentChange({descriptor, document: result.document});
             expect(set.getDocument('popup').nodes.root.activeItemId).toBe('second');
             expect(TransactionManager.get(groupId).history.count).toBe(1);
             await TransactionManager.undo({groupId});

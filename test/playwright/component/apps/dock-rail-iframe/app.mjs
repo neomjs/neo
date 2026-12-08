@@ -90,7 +90,7 @@ class RailIframeWorkspace extends DockWorkspace {
         super.construct(config);
 
         this.add(this.projectDockModel());
-        this.onDockZoneDocumentChange(structuredClone(fixtureDocument))
+        this.onDockZoneDocumentChange({document: structuredClone(fixtureDocument)})
     }
 
     /**

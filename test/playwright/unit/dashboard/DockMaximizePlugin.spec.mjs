@@ -215,7 +215,7 @@ test.describe('dock maximize as a declinable plugin', () => {
             seen.push({descriptor: data.descriptor, stillOutgoing: workspace.dockModel === before})
         });
 
-        workspace.onDockZoneDocumentChange(document, descriptor, workspace);
+        workspace.onDockZoneDocumentChange({descriptor, document, source: workspace});
 
         expect(seen, 'fired once, with the descriptor, while the outgoing document is still committed')
             .toEqual([{descriptor, stillOutgoing: true}]);
@@ -244,7 +244,7 @@ test.describe('dock maximize as a declinable plugin', () => {
             // Isolate the pre-projection state decision from DOM measurement and animation.
             plugin._maximizedNodeId = 'main-tabs';
             workspace.refreshDockView = async () => {};
-            await workspace.onDockZoneDocumentChange(result.document, descriptor, workspace);
+            await workspace.onDockZoneDocumentChange({descriptor, document: result.document, source: workspace});
 
             expect(workspace.dockModel.items.created).toEqual(descriptor.item);
             expect(plugin.maximizedNodeId).toBe(expected)
@@ -410,7 +410,7 @@ test.describe('dock maximize as a declinable plugin', () => {
         plugin._maximizedNodeId   = 'main-tabs';
         plugin.syncDockProjection = async () => {};
         tabsOf('main-tabs').cls   = [...tabsOf('main-tabs').cls, 'neo-dock-maximized'];
-        workspace.onDockZoneDocumentChange(result.document, descriptor, workspace);
+        workspace.onDockZoneDocumentChange({descriptor, document: result.document, source: workspace});
         await workspace.refreshPromise;
 
         return {plugin, shell}

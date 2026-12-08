@@ -433,7 +433,7 @@ class Rail extends Container {
             me.dockZoneDocument = result.document;
 
             if (typeof me.onDockZoneDocumentChange === 'function') {
-                me.onDockZoneDocumentChange(result.document, descriptor, me)
+                me.onDockZoneDocumentChange({descriptor, document: result.document, source: me})
             }
         }
 

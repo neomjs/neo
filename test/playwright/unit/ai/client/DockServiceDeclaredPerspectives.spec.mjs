@@ -28,9 +28,9 @@ function fixture({active = 'operator'} = {}) {
           }),
           original = workspace.onDockZoneDocumentChange;
 
-    workspace.onDockZoneDocumentChange = function(document, descriptor, source) {
+    workspace.onDockZoneDocumentChange = function({descriptor=null, document=null, source=null}={}) {
         rows.push(descriptor);
-        return original.call(this, document, descriptor, source)
+        return original.call(this, {descriptor, document, source})
     };
 
     if (Neo.getComponent(workspace.id) !== workspace) throw new Error('the workspace is not resolvable by id');
