@@ -7,6 +7,6 @@
     "src/data/Store.mjs": 1142,
     "src/gantt/Container.mjs": 1061,
     "src/grid/View.mjs": 1207,
-    "src/main/DomAccess.mjs": 1119,
+    "src/main/DomAccess.mjs": 1106,
     "src/manager/DomEvent.mjs": 1058
 }

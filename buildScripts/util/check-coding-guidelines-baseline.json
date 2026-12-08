@@ -2839,8 +2839,7 @@
     "prefer-me-alias": ["DeltaUpdates.insertNode","DeltaUpdates.moveNode","DeltaUpdates.removeNode"]
   },
   "src/main/DomAccess.mjs": {
-    "max-positional-params": ["DomAccess.getClippingParent","DomAccess.loadStylesheet","DomAccess.settleFocusVisibility","DomAccess.writeAnchor"],
-    "prefer-me-alias": ["DomAccess.focus","DomAccess.measure","DomAccess.syncModalMask"]
+    "max-positional-params": ["DomAccess.loadStylesheet"]
   },
   "src/main/DomEvents.mjs": {
     "max-positional-params": ["DomEvents.getDistance","DomEvents.getSelectionPath","DomEvents.getTargetData","DomEvents.testPathInclusion"],
