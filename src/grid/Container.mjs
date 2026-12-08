@@ -1023,7 +1023,7 @@ class GridContainer extends BaseContainer {
     beforeSetBody(value, oldValue) {
         let me = this;
 
-        return me.mergeSubGridConfig(value, oldValue, BODY_OWNED_KEYS, me.view ? cfg => me.view.applyBodyConfig(cfg) : null, '_body', 'body')
+        return me.mergeSubGridConfig({configName: 'body', oldValue, owned: BODY_OWNED_KEYS, targets: me.view ? cfg => me.view.applyBodyConfig(cfg) : null, value})
     }
 
     /**
@@ -1077,7 +1077,7 @@ class GridContainer extends BaseContainer {
     beforeSetHeaderToolbar(value, oldValue) {
         let me = this;
 
-        return me.mergeSubGridConfig(value, oldValue, HEADER_OWNED_KEYS, me.headerWrapper?.getToolbars(), '_headerToolbar', 'headerToolbar')
+        return me.mergeSubGridConfig({configName: 'headerToolbar', oldValue, owned: HEADER_OWNED_KEYS, targets: me.headerWrapper?.getToolbars(), value})
     }
 
     /**
@@ -1471,16 +1471,17 @@ class GridContainer extends BaseContainer {
     /**
      * @summary Normalizes a sub-grid config (`body` or `headerToolbar`), rejecting pre-created instances and
      * merging live object writes into all mounted regions while keeping grid/orchestrator-owned keys untouched.
-     * @param {Object|Function|null}        value
-     * @param {Object|null}                 oldValue
-     * @param {Set<String>}                 owned
-     * @param {Object[]|Function|undefined} targets Live targets array or applier callback receiving filtered config keys
-     * @param {String}                      backingKey
-     * @param {String}                      configName
+     * @param {Object}                      data
+     * @param {String}                      [data.backingKey] Private backing field key (defaults to `_${configName}`)
+     * @param {String}                      data.configName   Public config name used in error diagnostics
+     * @param {Object|null}                 data.oldValue     Previously stored normalized config
+     * @param {Set<String>}                 data.owned        Config keys reserved by the grid or orchestrator
+     * @param {Object[]|Function|undefined} data.targets      Live targets array or applier callback receiving filtered config keys
+     * @param {Object|Function|null}        data.value        Incoming config object, class shorthand, or null
      * @returns {Object|null}
      * @protected
      */
-    mergeSubGridConfig(value, oldValue, owned, targets, backingKey, configName) {
+    mergeSubGridConfig({backingKey, configName, oldValue, owned, targets, value}) {
         if (Neo.typeOf(value) === 'NeoInstance') {
             throw new Error(`grid.Container#${configName} accepts a config object (or class), not a pre-created instance`)
         }
@@ -1495,7 +1496,7 @@ class GridContainer extends BaseContainer {
             let filtered = Object.fromEntries(Object.entries(config).filter(([key]) => !owned.has(key))),
                 merged   = Neo.mergeConfig(oldValue, filtered, 'deep');
 
-            this[backingKey] = merged;
+            this[backingKey ?? `_${configName}`] = merged;
             typeof targets === 'function' ? targets(filtered) : targets.forEach(target => target.set(filtered));
             return merged
         }
@@ -1806,7 +1807,7 @@ class GridContainer extends BaseContainer {
         scrollbar && (scrollbar.style = {...scrollbar.style, bottom: 'auto', height: `${viewRect.height}px`, top: `${viewRect.top}px`});
 
         // Horizontal width belongs to each body; vertical height belongs to the View once.
-        view.applyContainerSize(containerRect.width, viewRect.height, silent)
+        view.applyContainerSize({availableHeight: viewRect.height, containerWidth: containerRect.width, silent})
     }
 
     /**

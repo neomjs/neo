@@ -472,19 +472,12 @@ class HeaderMenu extends MenuList {
 
     /**
      * @summary Refreshes a cached chooser before reopening it.
-     * @param {String}  nodeId       Parent menu item DOM node id
-     * @param {Object}  record       Parent menu item record
-     * @param {Boolean} [focus=true] True to focus the opened submenu
+     * @param {Neo.menu.List} subMenu Cached submenu instance being reopened
+     * @param {Object}        record  Parent menu item record
+     * @protected
      */
-    showSubMenu(nodeId, record, focus=true) {
-        let me  = this,
-            sub = me.getSubMenu(record);
-
-        if (sub && sub !== me.activeSubMenu) {
-            sub.store.data = record.items
-        }
-
-        super.showSubMenu(nodeId, record, focus)
+    refreshSubMenu(subMenu, record) {
+        subMenu.store.data = record.items
     }
 
     /**

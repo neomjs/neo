@@ -185,11 +185,11 @@ test.describe.serial('Grid Columns & ResponsiveLockPolicy ownership', () => {
             {id: 'other', text: 'Other', columns: [{dataField: 'c'}, {dataField: 'd', hidden: true}]},
             {dataField: 'e'}
         ]});
-        grid.columns.moveHeaders('b', 'c', 'pair');
+        grid.columns.moveHeaders({fromField: 'b', groupId: 'pair', toField: 'c'});
         expect(grid.dataFields).toEqual(['c', 'd', 'a', 'b', 'e']);
-        grid.columns.moveHeaders('e', 'b');
+        grid.columns.moveHeaders({fromField: 'e', toField: 'b'});
         expect(grid.dataFields).toEqual(['c', 'd', 'e', 'a', 'b']);
-        grid.columns.moveHeaders('b', 'c', 'pair');
+        grid.columns.moveHeaders({fromField: 'b', groupId: 'pair', toField: 'c'});
         expect(grid.dataFields).toEqual(['a', 'b', 'c', 'd', 'e'])
     });
 

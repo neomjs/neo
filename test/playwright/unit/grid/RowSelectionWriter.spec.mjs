@@ -150,9 +150,9 @@ test.describe('Neo.grid.Row selection has one writer', () => {
               flush  = view.flushRowUpdates,
               sent   = [];
 
-        view.flushRowUpdates = function(dirtyRows) {
-            sent.push([...dirtyRows]);
-            return flush.call(this, dirtyRows)
+        view.flushRowUpdates = function(data) {
+            sent.push([...data.rows]);
+            return flush.call(this, data)
         };
 
         sm.selectRow(2);

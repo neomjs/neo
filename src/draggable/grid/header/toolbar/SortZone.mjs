@@ -406,7 +406,11 @@ class SortZone extends BaseSortZone {
             target = toIndex < fromIndex ? toIndex : toIndex + length - 1,
             index;
 
-        me.owner.gridContainer.columns.moveHeaders(items[fromIndex].dataField, items[target].dataField, me.dragUnit?.groupId);
+        me.owner.gridContainer.columns.moveHeaders({
+            fromField: items[fromIndex].dataField,
+            groupId  : me.dragUnit?.groupId,
+            toField  : items[target].dataField
+        });
         // One header at a time, in the order that leaves the run's remaining headers where they were
         if (toIndex < fromIndex) {
             for (index = 0; index < length; index++) {

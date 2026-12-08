@@ -352,11 +352,12 @@ class Columns extends Collection {
 
     /**
      * @summary Moves a dragged header or complete group in the inventory, including hidden siblings at either end.
-     * @param {String} fromField
-     * @param {String} toField
-     * @param {String|null} groupId The group being dragged, or null for a leaf header
+     * @param {Object}      data
+     * @param {String}      data.fromField      Data field of the dragged header
+     * @param {String|null} [data.groupId=null] The group being dragged, or null for a leaf header
+     * @param {String}      data.toField        Data field of the drop target header
      */
-    moveHeaders(fromField, toField, groupId=null) {
+    moveHeaders({fromField, groupId=null, toField}) {
         let me      = this,
             from    = me.get(fromField),
             target  = me.get(toField),

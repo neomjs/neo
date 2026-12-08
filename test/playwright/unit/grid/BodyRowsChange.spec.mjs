@@ -73,7 +73,7 @@ test.describe('Neo.grid.View rowsChange repaint (#20968)', () => {
         loads   = 0;
         flushes = [];
         view.createViewData  = (...args) => passes.push(args);
-        view.flushRowUpdates = batch => flushes.push(batch);
+        view.flushRowUpdates = ({rows}) => flushes.push(rows);
         store.on('load', () => loads++)
     });
 

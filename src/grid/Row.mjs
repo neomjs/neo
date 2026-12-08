@@ -871,7 +871,7 @@ class Row extends Component {
 
         // Row-scoped provider, direct i18nOverrides, or owner switch (including detach to null): flush through View
         if (me.refreshLocaleVdom(payload) && view?.vnodeInitialized) {
-            view.flushRowUpdates([me], true)
+            view.flushRowUpdates({includeComponents: true, rows: [me]})
         } else if (!view) {
             super.onLocaleChange(payload)
         }

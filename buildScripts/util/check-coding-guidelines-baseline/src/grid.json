@@ -1,12 +1,9 @@
 {
-  "src/grid/Columns.mjs": {
-    "max-positional-params": ["Columns.moveHeaders"]
-  },
   "src/grid/Container.mjs": {
-    "max-positional-params": ["GridContainer.createOrUpdateSubGrids","GridContainer.mergeSubGridConfig"]
+    "max-positional-params": ["GridContainer.createOrUpdateSubGrids"]
   },
   "src/grid/View.mjs": {
-    "max-positional-params": ["View.applyContainerSize","View.flushRowUpdates","View.getMeasureRowClass","View.getVdomUpdatePayload","View.renderMeasureCell"]
+    "max-positional-params": ["View.getVdomUpdatePayload"]
   },
   "src/grid/column/AnimatedCurrency.mjs": {
     "class-summary-first": ["AnimatedCurrency"],
@@ -25,9 +22,6 @@
   },
   "src/grid/header/Button.mjs": {
     "max-positional-params": ["Button.getVdomUpdatePayload"]
-  },
-  "src/grid/header/Menu.mjs": {
-    "max-positional-params": ["HeaderMenu.showSubMenu"]
   },
   "src/grid/header/Wrapper.mjs": {
     "max-positional-params": ["Wrapper.applyColumnButtonOrder","Wrapper.updateHeaders"]

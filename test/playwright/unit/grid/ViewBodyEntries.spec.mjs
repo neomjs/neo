@@ -111,7 +111,7 @@ async function createLockedGrid(gridConfig = {}) {
 
     await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
     grid.view.applyContainerSize
-        ? grid.view.applyContainerSize(500, 240, false)
+        ? grid.view.applyContainerSize({availableHeight: 240, containerWidth: 500, silent: false})
         : (grid.view.bodies.forEach(body => body.set({containerWidth: 500})), grid.view.availableHeight = 240);
 
     await settleGrid(grid);
@@ -158,9 +158,9 @@ test.describe('grid.View single entry point for Container, locale updates, and C
             calls.applyBodyConfig.push(config);
             return origApplyBodyConfig.call(this, config)
         };
-        view.applyContainerSize = function(width, height, silent) {
-            calls.applyContainerSize.push({height, silent, width});
-            return origApplyContainerSize.call(this, width, height, silent)
+        view.applyContainerSize = function(data) {
+            calls.applyContainerSize.push({height: data.availableHeight, silent: data.silent, width: data.containerWidth});
+            return origApplyContainerSize.call(this, data)
         };
         view.applyUseInternalId = function(value) {
             calls.applyUseInternalId.push(value);
@@ -311,7 +311,7 @@ test.describe('grid.View single entry point for Container, locale updates, and C
 
         await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
         view.applyContainerSize
-            ? view.applyContainerSize(500, 240, false)
+            ? view.applyContainerSize({availableHeight: 240, containerWidth: 500, silent: false})
             : (view.bodies.forEach(b => b.set({containerWidth: 500})), view.availableHeight = 240);
         await settleGrid(grid);
 
@@ -439,12 +439,12 @@ test.describe('grid.View single entry point for Container, locale updates, and C
         };
 
         await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
-        view.applyContainerSize(500, 240, false);
+        view.applyContainerSize({availableHeight: 240, containerWidth: 500, silent: false});
         await settleGrid(grid);
 
-        view.flushRowUpdates = function(rows, includeComponents, options) {
-            flushCalls.push({includeComponents, rows});
-            return origFlushRowUpdates.call(this, rows, includeComponents, options)
+        view.flushRowUpdates = function(data) {
+            flushCalls.push({includeComponents: data.includeComponents, rows: data.rows});
+            return origFlushRowUpdates.call(this, data)
         };
         VdomHelper.updateBatch = async function(data) {
             batches.push({roots: Object.keys(data.updates)});
@@ -548,9 +548,9 @@ test.describe('grid.View single entry point for Container, locale updates, and C
         expect(centerRow.getLocaleProvider()).toBe(body.localeProvider);
         expect(JSON.stringify(centerRow.vnode)).toContain('Scoped');
 
-        view.flushRowUpdates = function(rows, includeComponents, options) {
-            flushCalls.push({includeComponents, rows});
-            return origFlushRowUpdates.call(this, rows, includeComponents, options)
+        view.flushRowUpdates = function(data) {
+            flushCalls.push({includeComponents: data.includeComponents, rows: data.rows});
+            return origFlushRowUpdates.call(this, data)
         };
 
         try {
@@ -607,9 +607,9 @@ test.describe('grid.View single entry point for Container, locale updates, and C
                   batches          = [],
                   origFlushUpdates = view.flushRowUpdates;
 
-            view.flushRowUpdates = function(rows, includeComponents, options) {
-                flushCalls.push({includeComponents, options, rows});
-                return origFlushUpdates.call(this, rows, includeComponents, options)
+            view.flushRowUpdates = function(data) {
+                flushCalls.push({forceFullDepth: data.forceFullDepth, includeComponents: data.includeComponents, rows: data.rows});
+                return origFlushUpdates.call(this, data)
             };
             VdomHelper.updateBatch = async function(data) {
                 batches.push({roots: Object.keys(data.updates)});
@@ -621,7 +621,7 @@ test.describe('grid.View single entry point for Container, locale updates, and C
                 expect(plugin.startEdit(record, 'name')).toBe(true);
                 await settleGrid(grid);
 
-                const editFlush = flushCalls.find(call => call.options?.forceFullDepth === true);
+                const editFlush = flushCalls.find(call => call.forceFullDepth === true);
 
                 expect(editFlush?.rows).toEqual([targetRow]);
                 expect(batches, 'startEdit emits one View-owned batch').toHaveLength(1);
@@ -646,7 +646,7 @@ test.describe('grid.View single entry point for Container, locale updates, and C
                 plugin.cancelEdit();
                 await settleGrid(grid);
 
-                expect(flushCalls.some(call => call.rows.includes(targetRow) && call.options?.forceFullDepth)).toBe(true);
+                expect(flushCalls.some(call => call.rows.includes(targetRow) && call.forceFullDepth)).toBe(true);
                 expect(batches).toHaveLength(1);
                 expect(batches[0].roots).toEqual(expect.arrayContaining([view.id, targetRow.id]))
             } finally {

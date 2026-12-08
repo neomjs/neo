@@ -982,6 +982,18 @@ class List extends BaseList {
     }
 
     /**
+     * @summary Refreshes a cached submenu instance before reopening it.
+     *
+     * Called by {@link #showSubMenu} only when reusing an already-cached submenu from `subMenuMap`
+     * (initial creation receives its data from {@link #getSubMenuData}). Subclasses whose record `items`
+     * can change while a submenu is closed override this hook to sync the cached submenu before mount.
+     * @param {Neo.menu.List} subMenu Cached submenu instance being reopened
+     * @param {Object}        record  Parent menu item record
+     * @protected
+     */
+    refreshSubMenu(subMenu, record) {}
+
+    /**
      * Retires what a tree source drove: the submenus derived from it and this level's listeners. A source this
      * menu built goes with them; one handed in stays its owner's.
      * @protected
@@ -1035,7 +1047,8 @@ class List extends BaseList {
             recordId     = store.getKey(record),
             subMenuMap   = me.subMenuMap || (me.subMenuMap = {}),
             subMenuMapId = me.getMenuMapId(recordId),
-            subMenu      = subMenuMap[subMenuMapId] || (subMenuMap[subMenuMapId] = Neo.create({
+            cached       = subMenuMap[subMenuMapId],
+            subMenu      = cached || (subMenuMap[subMenuMapId] = Neo.create({
                 module: List,
                 align : {
                     target      : nodeId,
@@ -1066,6 +1079,7 @@ class List extends BaseList {
 
         // At most one submenu per level: a sibling's left mounted would have nothing tracking it
         if (me.activeSubMenu !== subMenu) {
+            cached && me.refreshSubMenu(subMenu, record);
             me.hideSubMenu();
             me.activeSubMenu     = subMenu;
             subMenu.focusOnMount = focus;

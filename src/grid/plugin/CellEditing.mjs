@@ -797,7 +797,7 @@ class CellEditing extends Plugin {
 
         row.createVdom(true, false);
 
-        return view.flushRowUpdates([row], true, {forceFullDepth: true, returnPromise: true}).catch(reason => {
+        return view.flushRowUpdates({forceFullDepth: true, includeComponents: true, returnPromise: true, rows: [row]}).catch(reason => {
             reason !== Neo.isDestroyed && console.error('grid.plugin.CellEditing: repaint failed', {id: row.id, reason})
         })
     }
