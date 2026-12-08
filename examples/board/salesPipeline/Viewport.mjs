@@ -91,7 +91,7 @@ class SalesPipelineViewport extends Viewport {
             board.moveCard({key: 'harbor-museum', status: 'negotiation'});
             board.announce(`Harbor Museum moved to Negotiation. Proposal ${me.formatStageTotal(board, 'proposal')}, Negotiation ${me.formatStageTotal(board, 'negotiation')}.`);
             resetButton.disabled = false;
-            resetButton.focus(resetButton.id, false, undefined, undefined, advanceButton.id)
+            resetButton.focus({restoreFrom: advanceButton.id})
         }
     }
 
@@ -107,7 +107,7 @@ class SalesPipelineViewport extends Viewport {
         advanceButton.disabled = false;
         resetButton.disabled   = true;
         board.announce(`Sales pipeline reset to opening deals. Proposal ${me.formatStageTotal(board, 'proposal')}, Negotiation ${me.formatStageTotal(board, 'negotiation')}.`);
-        advanceButton.focus(advanceButton.id, false, undefined, undefined, resetButton.id)
+        advanceButton.focus({restoreFrom: resetButton.id})
     }
 }
 
