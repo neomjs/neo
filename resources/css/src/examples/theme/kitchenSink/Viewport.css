@@ -377,11 +377,18 @@
     .neo-kitchen-sink-card .neo-paging-toolbar {
         height : auto;
         padding: 8px 10px;
-        row-gap: var(--neo-space-2);
+        row-gap: 0;
         width  : 100%;
 
-        .neo-kitchen-sink-paging-break {
-            margin-inline-end: max(0px, calc(100% - 260px));
+        &::after {
+            content   : '';
+            flex-basis: 100%;
+            height    : var(--neo-space-2);
+            order     : 1;
+        }
+
+        .neo-kitchen-sink-paging-break ~ * {
+            order: 2;
         }
 
         .neo-kitchen-sink-paging-label {
