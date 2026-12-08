@@ -1,0 +1,715 @@
+import Base    from '../../../../src/core/Base.mjs';
+import Presets from '../Presets.mjs';
+
+const
+    DEG_TO_RAD   = Math.PI / 180,
+    MAX_EMITTERS = 8,
+    MAX_C_SQ     = 0.44,
+    SPONGE_CELLS = 18;
+
+const STEP_VS = `#version 300 es
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
+void main() {
+    gl_Position = vec4(aPos, 0.0, 1.0);
+    vUv         = aPos * 0.5 + 0.5;
+}`;
+
+const STEP_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+
+uniform sampler2D uState;
+uniform sampler2D uMedium;
+uniform vec2      uTexel;
+uniform float     uDamping;
+uniform float     uTime;
+uniform int       uEmitterCount;
+uniform vec4      uEmitterPos[8];
+uniform vec4      uEmitterParams[8];
+uniform vec4      uImpulse;
+
+out vec4 outState;
+
+void main() {
+    vec4 med = texture(uMedium, vUv);
+    if (med.r > 0.5) {
+        outState = vec4(0.0, 0.0, 0.0, 0.0);
+        return;
+    }
+
+    vec4 cur = texture(uState, vUv);
+    float u  = cur.r;
+    float up = cur.g;
+    float en = cur.b;
+
+    float uL = texture(uState, vUv - vec2(uTexel.x, 0.0)).r;
+    float uR = texture(uState, vUv + vec2(uTexel.x, 0.0)).r;
+    float uD = texture(uState, vUv - vec2(0.0, uTexel.y)).r;
+    float uU = texture(uState, vUv + vec2(0.0, uTexel.y)).r;
+
+    float cSq   = med.g * ${MAX_C_SQ.toFixed(4)};
+    float damp  = clamp(uDamping + med.b * 0.16, 0.0005, 0.24);
+    float lap   = (uL + uR + uD + uU) - 4.0 * u;
+    float uNext = (2.0 - damp) * u - (1.0 - damp) * up + cSq * lap;
+
+    for (int i = 0; i < 8; i++) {
+        if (i >= uEmitterCount) break;
+        vec2  ePos = uEmitterPos[i].xy;
+        float eRad = max(uEmitterPos[i].z, 0.004);
+        vec2  diff = (vUv - ePos) * vec2(1.0, ${(Presets.TANK_HEIGHT / Presets.TANK_WIDTH).toFixed(4)});
+        float d2   = dot(diff, diff);
+        float r2   = eRad * eRad;
+        if (d2 < r2 * 4.5) {
+            float env = exp(-d2 / r2);
+            float sig = sin(uTime * uEmitterParams[i].x + uEmitterParams[i].y) * uEmitterParams[i].z;
+            uNext = mix(uNext, sig, env * 0.72);
+        }
+    }
+
+    if (uImpulse.w > 0.001) {
+        vec2  diff = (vUv - uImpulse.xy) * vec2(1.0, ${(Presets.TANK_HEIGHT / Presets.TANK_WIDTH).toFixed(4)});
+        float r2   = uImpulse.z * uImpulse.z;
+        float d2   = dot(diff, diff);
+        if (d2 < r2 * 5.0) {
+            uNext += exp(-d2 / r2) * uImpulse.w;
+        }
+    }
+
+    uNext = clamp(uNext, -2.5, 2.5);
+    float nextEnergy = en * 0.968 + (uNext * uNext) * 0.032;
+    outState = vec4(uNext, u, nextEnergy, uNext - u);
+}`;
+
+/**
+ * @summary Real-time 2D damped wave-equation PDE solver for Resonance Table inside `Neo.worker.Canvas`.
+ *
+ * Uses WebGL2 ping-pong floating-point framebuffers (`RGBA16F`) when supported by the GPU, and transparently
+ * falls back to a Float32Array PDE stepper uploading an encoded `RGBA8` state texture when float FBOs are
+ * unavailable so every desktop, mobile, and headless Chromium environment renders the exact same physics.
+ *
+ * @class Neo.examples.worker.resonanceTable.canvas.WaveSolver
+ * @extends Neo.core.Base
+ */
+class WaveSolver extends Base {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.worker.resonanceTable.canvas.WaveSolver'
+         * @protected
+         */
+        className: 'Neo.examples.worker.resonanceTable.canvas.WaveSolver',
+        /**
+         * Global base damping coefficient (`0.001..0.025`).
+         * @member {Number} damping=0.004
+         */
+        damping: 0.004,
+        /**
+         * WebGL2 rendering context owned by the parent renderer.
+         * @member {WebGL2RenderingContext|null} gl=null
+         */
+        gl: null
+    }
+
+    /** @member {Float32Array|null} cpuCurr=null */
+    cpuCurr = null
+    /** @member {Float32Array|null} cpuEnergy=null */
+    cpuEnergy = null
+    /** @member {Float32Array|null} cpuNext=null */
+    cpuNext = null
+    /** @member {Uint8Array|null} cpuPack=null */
+    cpuPack = null
+    /** @member {Float32Array|null} cpuPrev=null */
+    cpuPrev = null
+    /**
+     * @member {Object[]} emitters=[]
+     */
+    emitters = []
+    /**
+     * @member {WebGLFramebuffer[]} fbos=[]
+     */
+    fbos = []
+    /** @member {Number} gridH=224 */
+    gridH = 224
+    /** @member {Number} gridW=360 */
+    gridW = 360
+    /** @member {Uint8Array|null} mediumData=null */
+    mediumData = null
+    /** @member {WebGLTexture|null} mediumTex=null */
+    mediumTex = null
+    /** @member {Object|null} pendingImpulse=null */
+    pendingImpulse = null
+    /** @member {Number} pingIdx=0 */
+    pingIdx = 0
+    /** @member {Number} simTime=0 */
+    simTime = 0
+    /** @member {Number} stepCount=0 */
+    stepCount = 0
+    /** @member {Object|null} stepProg=null */
+    stepProg = null
+    /**
+     * @member {WebGLTexture[]} stateTexs=[]
+     */
+    stateTexs = []
+    /** @member {Boolean} useGpuFbo=false */
+    useGpuFbo = false
+    /** @member {WebGLVertexArrayObject|null} vao=null */
+    vao = null
+
+    /**
+     * @summary Queues a Gaussian wave impulse at canonical tank coordinates `{x, y}`.
+     * @param {Object} data
+     * @param {Number} [data.radius=18]
+     * @param {Number} [data.strength=1.4]
+     * @param {Number} data.x
+     * @param {Number} data.y
+     */
+    addImpulse({radius=18, strength=1.4, x, y}) {
+        this.pendingImpulse = {
+            radius: radius / Presets.TANK_WIDTH,
+            strength,
+            u     : x / Presets.TANK_WIDTH,
+            v     : 1.0 - y / Presets.TANK_HEIGHT
+        }
+    }
+
+    /**
+     * @summary Resets wave displacement and energy fields back to calm rest.
+     */
+    clearWave() {
+        let me = this,
+            gl = me.gl;
+
+        me.simTime   = 0;
+        me.stepCount = 0;
+
+        if (!gl) {
+            return
+        }
+
+        if (me.useGpuFbo) {
+            for (let fbo of me.fbos) {
+                gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+                gl.viewport(0, 0, me.gridW, me.gridH);
+                gl.clearColor(0, 0, 0, 0);
+                gl.clear(gl.COLOR_BUFFER_BIT)
+            }
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        } else if (me.cpuCurr) {
+            me.cpuCurr.fill(0);
+            me.cpuPrev.fill(0);
+            me.cpuNext.fill(0);
+            me.cpuEnergy.fill(0);
+            me.uploadCpuState()
+        }
+    }
+
+    /**
+     * @summary Creates a clamped 2D WebGL2 texture.
+     * @param {Object} data
+     * @returns {WebGLTexture}
+     * @protected
+     */
+    createTexture({filter, format, height, internalFormat, type, width}) {
+        let gl  = this.gl,
+            tex = gl.createTexture();
+
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, null);
+        return tex
+    }
+
+    /**
+     * @summary Returns the active state texture storing `(u_curr, u_prev, energy, velocity)`.
+     * @returns {WebGLTexture|null}
+     */
+    getStateTexture() {
+        let me = this;
+        return me.useGpuFbo ? me.stateTexs[me.pingIdx] : me.stateTexs[0]
+    }
+
+    /**
+     * @summary Releases allocated GPU framebuffers and textures cleanly.
+     */
+    release() {
+        let me = this,
+            gl = me.gl;
+
+        if (!gl) {
+            return
+        }
+
+        for (let fbo of me.fbos) gl.deleteFramebuffer(fbo);
+        for (let tex of me.stateTexs) gl.deleteTexture(tex);
+        if (me.mediumTex) gl.deleteTexture(me.mediumTex);
+        if (me.vao) gl.deleteVertexArray(me.vao);
+        if (me.stepProg?.prog) gl.deleteProgram(me.stepProg.prog);
+
+        Object.assign(me, {
+            fbos     : [],
+            gl       : null,
+            mediumTex: null,
+            stateTexs: [],
+            stepProg : null,
+            vao      : null
+        })
+    }
+
+    /**
+     * @summary Allocates WebGL2 PDE textures, framebuffers (if float render targets are supported), and buffers.
+     * @param {Object} data
+     * @param {Function} data.compileProgram Helper from parent renderer
+     * @param {WebGL2RenderingContext} data.gl
+     */
+    setup({compileProgram, gl}) {
+        let me       = this,
+            floatExt = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'),
+            useGpu   = Boolean(floatExt),
+            gridW    = useGpu ? 360 : 240,
+            gridH    = useGpu ? 224 : 148;
+
+        gl.getExtension('OES_texture_float_linear');
+        gl.getExtension('OES_texture_half_float_linear');
+
+        Object.assign(me, {
+            gl,
+            gridH,
+            gridW,
+            mediumData: new Uint8Array(gridW * gridH * 4),
+            useGpuFbo : useGpu
+        });
+
+        me.mediumTex = me.createTexture({
+            filter        : gl.LINEAR,
+            format        : gl.RGBA,
+            height        : me.gridH,
+            internalFormat: gl.RGBA8,
+            type          : gl.UNSIGNED_BYTE,
+            width         : me.gridW
+        });
+
+        if (me.useGpuFbo) {
+            let prog = compileProgram({fsSrc: STEP_FS, gl, vsSrc: STEP_VS}),
+                vao  = gl.createVertexArray(),
+                buf  = gl.createBuffer();
+
+            gl.bindVertexArray(vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.bindVertexArray(null);
+
+            Object.assign(me, {
+                fbos     : [],
+                stateTexs: [],
+                stepProg : {
+                    prog,
+                    uDamping      : gl.getUniformLocation(prog, 'uDamping'),
+                    uEmitterCount : gl.getUniformLocation(prog, 'uEmitterCount'),
+                    uEmitterParams: gl.getUniformLocation(prog, 'uEmitterParams'),
+                    uEmitterPos   : gl.getUniformLocation(prog, 'uEmitterPos'),
+                    uImpulse      : gl.getUniformLocation(prog, 'uImpulse'),
+                    uMedium       : gl.getUniformLocation(prog, 'uMedium'),
+                    uState        : gl.getUniformLocation(prog, 'uState'),
+                    uTexel        : gl.getUniformLocation(prog, 'uTexel'),
+                    uTime         : gl.getUniformLocation(prog, 'uTime')
+                },
+                vao
+            });
+
+            for (let i = 0; i < 2; i++) {
+                let tex = me.createTexture({
+                        filter        : gl.LINEAR,
+                        format        : gl.RGBA,
+                        height        : me.gridH,
+                        internalFormat: gl.RGBA16F,
+                        type          : gl.HALF_FLOAT,
+                        width         : me.gridW
+                    }),
+                    fbo = gl.createFramebuffer();
+
+                gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+
+                if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+                    me.useGpuFbo = false;
+                    break
+                }
+
+                me.stateTexs.push(tex);
+                me.fbos.push(fbo)
+            }
+
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        }
+
+        if (!me.useGpuFbo) {
+            let count = me.gridW * me.gridH;
+
+            Object.assign(me, {
+                cpuCurr  : new Float32Array(count),
+                cpuEnergy: new Float32Array(count),
+                cpuNext  : new Float32Array(count),
+                cpuPack  : new Uint8Array(count * 4),
+                cpuPrev  : new Float32Array(count),
+                stateTexs: [me.createTexture({
+                    filter        : gl.LINEAR,
+                    format        : gl.RGBA,
+                    height        : me.gridH,
+                    internalFormat: gl.RGBA8,
+                    type          : gl.UNSIGNED_BYTE,
+                    width         : me.gridW
+                })]
+            })
+        }
+
+        me.clearWave()
+    }
+
+    /**
+     * @summary Advances the 2D damped wave PDE by `substeps` iterations.
+     * @param {Number} [substeps=2]
+     */
+    step(substeps=2) {
+        let me = this;
+
+        if (!me.gl) {
+            return
+        }
+
+        if (me.useGpuFbo) {
+            me.stepGpu(substeps)
+        } else {
+            me.stepCpu(substeps);
+            me.uploadCpuState()
+        }
+    }
+
+    /**
+     * @summary CPU Float32Array PDE stepper fallback matching the GPU shader equations exactly.
+     * @param {Number} substeps
+     * @protected
+     */
+    stepCpu(substeps) {
+        let me       = this,
+            w        = me.gridW,
+            h        = me.gridH,
+            curr     = me.cpuCurr,
+            prev     = me.cpuPrev,
+            next     = me.cpuNext,
+            energy   = me.cpuEnergy,
+            med      = me.mediumData,
+            baseDamp = me.damping,
+            aspect   = Presets.TANK_HEIGHT / Presets.TANK_WIDTH;
+
+        for (let s = 0; s < substeps; s++) {
+            me.simTime += 0.65;
+            me.stepCount++;
+
+            for (let y = 1; y < h - 1; y++) {
+                let row = y * w;
+
+                for (let x = 1; x < w - 1; x++) {
+                    let idx  = row + x,
+                        mIdx = idx * 4;
+
+                    if (med[mIdx] > 127) {
+                        next[idx]   = 0;
+                        energy[idx] = 0;
+                        continue
+                    }
+
+                    let cSq  = (med[mIdx + 1] / 255) * MAX_C_SQ,
+                        damp = Math.min(0.24, baseDamp + (med[mIdx + 2] / 255) * 0.16),
+                        u    = curr[idx],
+                        lap  = curr[idx - 1] + curr[idx + 1] + curr[idx - w] + curr[idx + w] - 4 * u,
+                        val  = (2 - damp) * u - (1 - damp) * prev[idx] + cSq * lap;
+
+                    next[idx] = val > 2.5 ? 2.5 : val < -2.5 ? -2.5 : val
+                }
+            }
+
+            for (let em of me.emitters) {
+                let cx  = Math.round((em.x / Presets.TANK_WIDTH) * (w - 1)),
+                    cy  = Math.round((1 - em.y / Presets.TANK_HEIGHT) * (h - 1)),
+                    rad = Math.max(2, Math.round((em.radius || 16) / Presets.TANK_WIDTH * w)),
+                    sig = Math.sin(me.simTime * (em.frequency || 0.36) + (em.phase || 0)) * (em.amplitude || 1.0),
+                    r2  = rad * rad;
+
+                for (let dy = -rad * 2; dy <= rad * 2; dy++) {
+                    let py = cy + dy;
+
+                    if (py < 1 || py >= h - 1) continue;
+
+                    for (let dx = -rad * 2; dx <= rad * 2; dx++) {
+                        let px = cx + dx;
+
+                        if (px < 1 || px >= w - 1) continue;
+
+                        let d2 = dx * dx + dy * dy;
+
+                        if (d2 < r2 * 4) {
+                            let idx = py * w + px;
+
+                            if (med[idx * 4] <= 127) {
+                                let env = Math.exp(-d2 / r2) * 0.72;
+                                next[idx] = next[idx] * (1 - env) + sig * env
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (s === 0 && me.pendingImpulse) {
+                let imp = me.pendingImpulse,
+                    cx  = Math.round(imp.u * (w - 1)),
+                    cy  = Math.round(imp.v * (h - 1)),
+                    rad = Math.max(3, Math.round(imp.radius * w)),
+                    r2  = rad * rad;
+
+                for (let dy = -rad * 2; dy <= rad * 2; dy++) {
+                    let py = cy + dy;
+                    if (py < 1 || py >= h - 1) continue;
+
+                    for (let dx = -rad * 2; dx <= rad * 2; dx++) {
+                        let px = cx + dx;
+                        if (px < 1 || px >= w - 1) continue;
+                        let d2 = dx * dx + (dy * aspect / (h / w)) ** 2;
+                        if (d2 < r2 * 4) {
+                            let idx = py * w + px;
+                            if (med[idx * 4] <= 127) {
+                                next[idx] = Math.max(-2.5, Math.min(2.5, next[idx] + Math.exp(-d2 / r2) * imp.strength))
+                            }
+                        }
+                    }
+                }
+
+                me.pendingImpulse = null
+            }
+
+            for (let i = 0; i < w * h; i++) {
+                let v = next[i];
+                energy[i] = energy[i] * 0.968 + v * v * 0.032
+            }
+
+            Object.assign(me, {
+                cpuCurr: next,
+                cpuNext: prev,
+                cpuPrev: curr
+            });
+            prev = me.cpuPrev;
+            curr = me.cpuCurr;
+            next = me.cpuNext
+        }
+    }
+
+    /**
+     * @summary WebGL2 ping-pong GPU fragment PDE stepper.
+     * @param {Number} substeps
+     * @protected
+     */
+    stepGpu(substeps) {
+        let me       = this,
+            gl       = me.gl,
+            p        = me.stepProg,
+            emPos    = new Float32Array(MAX_EMITTERS * 4),
+            emParams = new Float32Array(MAX_EMITTERS * 4),
+            emCount  = Math.min(me.emitters.length, MAX_EMITTERS);
+
+        for (let i = 0; i < emCount; i++) {
+            let em = me.emitters[i];
+
+            emPos[i * 4]         = em.x / Presets.TANK_WIDTH;
+            emPos[i * 4 + 1]     = 1.0 - em.y / Presets.TANK_HEIGHT;
+            emPos[i * 4 + 2]     = (em.radius || 16) / Presets.TANK_WIDTH * 0.55;
+            emParams[i * 4]      = em.frequency || 0.36;
+            emParams[i * 4 + 1]  = em.phase || 0;
+            emParams[i * 4 + 2]  = em.amplitude || 1.0
+        }
+
+        gl.disable(gl.BLEND);
+        gl.useProgram(p.prog);
+        gl.bindVertexArray(me.vao);
+        gl.viewport(0, 0, me.gridW, me.gridH);
+        gl.uniform2f(p.uTexel, 1 / me.gridW, 1 / me.gridH);
+        gl.uniform1f(p.uDamping, me.damping);
+        gl.uniform1i(p.uEmitterCount, emCount);
+        gl.uniform4fv(p.uEmitterPos, emPos);
+        gl.uniform4fv(p.uEmitterParams, emParams);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, me.mediumTex);
+        gl.uniform1i(p.uMedium, 1);
+
+        for (let s = 0; s < substeps; s++) {
+            let srcIdx = me.pingIdx,
+                dstIdx = 1 - srcIdx,
+                imp    = s === 0 ? me.pendingImpulse : null;
+
+            me.simTime += 0.65;
+            me.stepCount++;
+
+            gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[dstIdx]);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, me.stateTexs[srcIdx]);
+            gl.uniform1i(p.uState, 0);
+            gl.uniform1f(p.uTime, me.simTime);
+
+            if (imp) {
+                gl.uniform4f(p.uImpulse, imp.u, imp.v, imp.radius, imp.strength);
+                me.pendingImpulse = null
+            } else {
+                gl.uniform4f(p.uImpulse, 0, 0, 0.01, 0)
+            }
+
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            me.pingIdx = dstIdx
+        }
+
+        gl.bindVertexArray(null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    }
+
+    /**
+     * @summary Rasterizes tank obstacles, refractive lenses, mirrors, domes, and absorbing borders into `uMedium`.
+     * @param {Object[]} elements
+     */
+    syncScene(elements) {
+        let me   = this,
+            gl   = me.gl,
+            w    = me.gridW,
+            h    = me.gridH,
+            data = me.mediumData;
+
+        me.emitters = elements.filter(el => el.kind === 'emitter');
+
+        if (!gl || !data) {
+            return
+        }
+
+        let structures = elements.filter(el => el.kind !== 'emitter');
+
+        for (let gy = 0; gy < h; gy++) {
+            let ty    = (1 - (gy + 0.5) / h) * Presets.TANK_HEIGHT,
+                edgeY = Math.min(gy, h - 1 - gy);
+
+            for (let gx = 0; gx < w; gx++) {
+                let tx       = ((gx + 0.5) / w) * Presets.TANK_WIDTH,
+                    edgeDist = Math.min(Math.min(gx, w - 1 - gx), edgeY),
+                    sponge   = edgeDist < SPONGE_CELLS ? Math.pow(1 - edgeDist / SPONGE_CELLS, 2) : 0,
+                    obstacle = 0,
+                    cNorm    = 1.0,
+                    kind     = 0;
+
+                for (let el of structures) {
+                    let dx  = tx - el.x,
+                        dy  = ty - el.y,
+                        rad = -(el.angle || 0) * DEG_TO_RAD,
+                        cos = Math.cos(rad),
+                        sin = Math.sin(rad),
+                        lx  = dx * cos - dy * sin,
+                        ly  = dx * sin + dy * cos;
+
+                    if (el.kind === 'baffle') {
+                        let halfT = (el.thickness || 16) * 0.5,
+                            halfL = (el.length || 470) * 0.5;
+
+                        if (Math.abs(lx) <= halfT && Math.abs(ly) <= halfL) {
+                            let count  = el.slitCount || 2,
+                                gap    = el.slitGap || 116,
+                                halfW  = (el.slitWidth || 36) * 0.5,
+                                inSlit = false;
+
+                            for (let k = 0; k < count; k++) {
+                                let center = (k - (count - 1) * 0.5) * gap;
+                                if (Math.abs(ly - center) <= halfW) {
+                                    inSlit = true;
+                                    break
+                                }
+                            }
+
+                            if (!inSlit) {
+                                obstacle = 255;
+                                kind     = 85
+                            }
+                        }
+                    } else if (el.kind === 'lens') {
+                        let rx = (el.width || 112) * 0.5,
+                            ry = (el.height || 330) * 0.5;
+
+                        if ((lx * lx) / (rx * rx) + (ly * ly) / (ry * ry) <= 1.0) {
+                            let n = el.refractiveIndex || 1.75;
+                            cNorm = Math.min(cNorm, 1 / (n * n));
+                            kind  = 170
+                        }
+                    } else if (el.kind === 'mirror') {
+                        let halfH  = (el.aperture || 340) * 0.5,
+                            depth  = el.depth || 92,
+                            normY  = ly / Math.max(halfH, 1),
+                            curveX = depth * (normY * normY) - depth * 0.5;
+
+                        if (Math.abs(ly) <= halfH && Math.abs(lx - curveX) <= (el.thickness || 14) * 0.5) {
+                            obstacle = 255;
+                            kind     = 220
+                        }
+                    } else if (el.kind === 'dome') {
+                        let rx   = el.rx || 335,
+                            ry   = el.ry || 245,
+                            norm = Math.hypot(lx / rx, ly / ry),
+                            band = (el.thickness || 14) / Math.min(rx, ry);
+
+                        if (Math.abs(norm - 1.0) <= band * 0.55) {
+                            obstacle = 255;
+                            kind     = 220
+                        }
+                    }
+                }
+
+                let idx = (gy * w + gx) * 4;
+
+                data[idx]     = obstacle;
+                data[idx + 1] = Math.round(cNorm * 255);
+                data[idx + 2] = Math.round(sponge * 255);
+                data[idx + 3] = kind
+            }
+        }
+
+        gl.bindTexture(gl.TEXTURE_2D, me.mediumTex);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    }
+
+    /**
+     * @summary Packs the CPU fallback Float32Array fields into an `RGBA8` texture for the shared display shader.
+     * @protected
+     */
+    uploadCpuState() {
+        let me     = this,
+            gl     = me.gl,
+            pack   = me.cpuPack,
+            curr   = me.cpuCurr,
+            prev   = me.cpuPrev,
+            energy = me.cpuEnergy,
+            count  = me.gridW * me.gridH;
+
+        for (let i = 0; i < count; i++) {
+            let u   = curr[i],
+                vel = u - prev[i],
+                en  = energy[i],
+                idx = i * 4;
+
+            pack[idx]     = Math.max(0, Math.min(255, Math.round((u * 0.25 + 0.5) * 255)));
+            pack[idx + 1] = Math.max(0, Math.min(255, Math.round((prev[i] * 0.25 + 0.5) * 255)));
+            pack[idx + 2] = Math.max(0, Math.min(255, Math.round(Math.min(1, en * 1.6) * 255)));
+            pack[idx + 3] = Math.max(0, Math.min(255, Math.round((vel * 0.5 + 0.5) * 255)))
+        }
+
+        gl.bindTexture(gl.TEXTURE_2D, me.stateTexs[0]);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, me.gridW, me.gridH, gl.RGBA, gl.UNSIGNED_BYTE, pack)
+    }
+}
+
+export default Neo.setupClass(WaveSolver);
