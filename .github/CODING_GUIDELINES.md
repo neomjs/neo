@@ -194,12 +194,14 @@ export default Neo.setupClass(Base);
 * (18) Use JSDoc based comments for all top-level items (classes, methods, configs).
   + For class top-level comments, a `@summary` tag is **mandatory**. It **must** be the first tag and **must** be followed by an empty line, then a detailed description of the class.
   + Single-line tags like `@class` and `@extends` do not require an empty line after them.
+  + `npm run check-coding-guidelines` enforces the first tag as `class-summary-first`.
 * (19) Class content order:
   - static configs (ordered alphabetically)
   - static config as the last item. This one does not need a comment, but is prefixed with an empty line.
   - non-static class fields (ordered alphabetically)
   - construct() in case you are using it
   - all other class methods are ordered alphabetically and are prefixed with an empty line.
+  - `npm run check-coding-guidelines` enforces the method order as `method-order`: non-static methods in plain string order, a private method by its name without the `#`. `construct()`, getters, setters and static methods are not compared.
 * (20) Module order:
   - Import statements formatted according to 1.
   - empty line
@@ -489,7 +491,8 @@ adjustTotalHeight(data, silent=false) {
     + **Name Column Width**: Determined by the longest `parameterName` + 1 space.
     + **Description Column**: Starts exactly at the `Type Column Width` + `Name Column Width` offset.
   + Do **not** use hyphens (`-`) to separate the parameter name from the description. Use whitespace for alignment.
-* (30a) Methods taking 3 or more parameters should accept a single options object (`data={}`) instead of positional arguments (e.g. `focus(data={})`). Built-in 3-argument framework callbacks — `controller.Base` route handlers referenced in `static config` (`routes`, `routes_`, `defaultRoute`) and `state.Provider#onDataPropertyChange(key, value, oldValue)` — are exempt.
+  + `npm run check-coding-guidelines` enforces a multiline block with an `@param` per parameter as `method-jsdoc`, and `@returns` as `returns-tag`.
+* (30a) Methods taking 3 or more parameters accept a single options object (`data={}`) instead of positional arguments (e.g. `focus(data={})`). Built-in 3-argument framework callbacks — `controller.Base` route handlers referenced in `static config` (`routes`, `routes_`, `defaultRoute`) and `state.Provider#onDataPropertyChange(key, value, oldValue)` — are exempt.
 * (31) Try to define most (if not all) variables at the top of the method body.
 * (32) Variables do use block formatting
 * (33) Variables are separated by commas (file size)
@@ -500,6 +503,8 @@ adjustTotalHeight(data, silent=false) {
     callback-binding or readability case makes `me` useful. Existing call sites are grandfathered; clean them up only
     when editing the surrounding code or via a dedicated follow-up ticket.
 * (35) The framework source code is using `const` very(!) rarely. The only reason is the minified bundle size.
+  + `npm run check-coding-guidelines` enforces this inside class methods as `no-method-const`. The binding of a `for...of` or `for...in`
+    head is not counted, because the minified-size argument does not apply to it.
 
 Example:
 ```javascript
@@ -553,6 +558,8 @@ fields: [{
   + Bad: `let obj = {a: function() {/**/}};`
   + Good: `let obj = {a() {/**/}};`
   + https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Method_definitions
+  + `npm run check-coding-guidelines` enforces this inside class methods as `no-function-keyword`. An object-literal method
+    definition, getter or setter, and an arrow function, are fine.
 * (45) Use shorthand property names when possible
   + Bad: `let obj = {record: record}`
   + Good: `let obj = {record};`
