@@ -155,13 +155,15 @@
         }
     }
 
-    /* Dim resting links slightly while a link is hovered so shared stems read unambiguously */
+    /* Dim resting links slightly while a link is hovered so shared stems read unambiguously;
+       selected links keep full prominence alongside the hovered route */
     .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-arrow {
         opacity: 0.35;
     }
 
     /* Prominent active stroke when hovering or selecting a link via its preceding hit path */
     .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-arrow,
+    .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow,
     .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-arrow,
     .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow {
         opacity     : 1;

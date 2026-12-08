@@ -209,6 +209,16 @@ test('a link takes the pointer on a band wider than its stroke, stays selected w
     await expect(hit).toHaveClass(/neo-selected/);
     await expect.poll(() => arrow.evaluate(node => getComputedStyle(node).strokeWidth)).toBe('2px');
 
+    // Hovering a different link keeps the already-selected link at full opacity (never dimmed to 0.35)
+    const siblingHit   = page.locator('[data-dependency-hit="string:landing-golive"]'),
+          siblingPoint = await siblingHit.evaluate(path => {
+              const p = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+              return {x: p.x, y: p.y}
+          });
+    await page.mouse.move(siblingPoint.x, siblingPoint.y);
+    await expect.poll(() => siblingHit.evaluate(node => node.matches(':hover'))).toBe(true);
+    await expect.poll(() => arrow.evaluate(node => getComputedStyle(node).opacity)).toBe('1');
+
     // Scroll out of the projected window and back: the layer redraws its links from the stores
     await arrow.evaluate(node => { node.dataset.before = 'true' });
     await scroll(0);

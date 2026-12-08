@@ -223,7 +223,12 @@ test('links into and out of a milestone meet the left and right points of its di
         expect(byId.get('from-gate-fs').d).toBe(`M ${160 + half} 60 L ${160 + half + 8} 60 Q ${160 + half + 12} 60 ${160 + half + 12} 64 L ${160 + half + 12} 76 Q ${160 + half + 12} 80 ${160 + half + 16} 80 L 204 80 Q 208 80 208 84 L 208 96 Q 208 100 212 100 L 220 100`);
         expect(byId.get('from-gate-ss').d).toMatch(new RegExp(`^M ${160 - half} 60 .* L 220 100$`));
         expect(byId.get('to-gate-ff').d).toMatch(new RegExp(`^M 100 20 .* L ${160 + half} 60$`));
-        expect(byId.get('to-gate-sf').d).toBe(`M 40 20 L 32 20 Q 28 20 28 24 L 28 36 Q 28 40 32 40 L ${160 + half + 8} 40 Q ${160 + half + 12} 40 ${160 + half + 12} 44 L ${160 + half + 12} 56 Q ${160 + half + 12} 60 ${160 + half + 8} 60 L ${160 + half} 60`)
+        expect(byId.get('to-gate-sf').d).toBe(`M 40 20 L 32 20 Q 28 20 28 24 L 28 36 Q 28 40 32 40 L ${160 + half + 8} 40 Q ${160 + half + 12} 40 ${160 + half + 12} 44 L ${160 + half + 12} 56 Q ${160 + half + 12} 60 ${160 + half + 8} 60 L ${160 + half} 60`);
+
+        // When a successor starts just past a milestone's exit stub (inX within 2*r of outX), drop straight down at outX
+        // instead of inserting a tiny stair-step jog on the row boundary
+        const straightDrop = layer.buildPathD(160 + half, 60, 160 + half + 26, 100, 'FS', true);
+        expect(straightDrop).toBe(`M ${160 + half} 60 L ${160 + half + 8} 60 Q ${160 + half + 12} 60 ${160 + half + 12} 64 L ${160 + half + 12} 96 Q ${160 + half + 12} 100 ${160 + half + 16} 100 L ${160 + half + 26} 100`)
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }

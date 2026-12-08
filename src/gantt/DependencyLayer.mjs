@@ -1,34 +1,29 @@
-import ClassSystemUtil from '../util/ClassSystem.mjs';
-import Component       from '../component/Base.mjs';
-import DependencyStore from './DependencyStore.mjs';
-import Events          from '../timeline/store/Events.mjs';
-import RecordFactory   from '../data/RecordFactory.mjs';
-import StringUtil      from '../util/String.mjs';
-import TaskStore       from './TaskStore.mjs';
-import TimeAxis        from '../timeline/TimeAxis.mjs';
-import {isDescriptor}  from '../core/ConfigSymbols.mjs';
+import ClassSystemUtil  from '../util/ClassSystem.mjs';
+import Component        from '../component/Base.mjs';
+import DependencyRouter from './DependencyRouter.mjs';
+import DependencyStore  from './DependencyStore.mjs';
+import Events           from '../timeline/store/Events.mjs';
+import RecordFactory    from '../data/RecordFactory.mjs';
+import StringUtil       from '../util/String.mjs';
+import TaskStore        from './TaskStore.mjs';
+import TimeAxis         from '../timeline/TimeAxis.mjs';
+import {isDescriptor}   from '../core/ConfigSymbols.mjs';
 
-const ARROW_STUB_PX = 12,
-      // Corner radius for orthogonal turns, clamped dynamically to half the shorter adjacent segment
-      CORNER_RADIUS_PX         = 4,
+const ARROW_STUB_PX = DependencyRouter.ARROW_STUB_PX,
       // Space between a lag label and the arrowhead of a link that drops onto or rises to its target
-      LAG_GAP_PX               = 4,
+      LAG_GAP_PX         = 4,
       // Vertical step between the lag labels of links that arrive at the same point
-      LAG_STACK_PX             = 12,
+      LAG_STACK_PX       = 12,
       // Least distance of a bar edge departure from either end of its source bar
-      DEPART_INSET_PX          = 4,
+      DEPART_INSET_PX    = 4,
       // Half the width of a link's hit band
-      HIT_HALF_PX              = 4,
-      // Clearance outside intermediate bar edges when picking an unobstructed vertical drop lane
-      OBSTACLE_PAD_PX          = 2,
-      // Maximum extra horizontal detour tolerated to avoid crossing a summary bracket (soft obstacle)
-      SOFT_BYPASS_MAX_EXTRA_PX = 120,
+      HIT_HALF_PX        = 4,
       // Width of the stretches of the axis the finish terminals are indexed by
-      TERMINAL_BUCKET_PX       = 64,
+      TERMINAL_BUCKET_PX = 64,
       // A bar's finish dot, hovered (scaled 1.3): 1.5 px before the finish to 11.5 px beyond, 6.5 px above and below
       // its centre. Hit bands stay off it; they may overlap the transparent padding around it, so a link squeezed
       // beside a dot keeps a stretch of band
-      TERMINAL_DOT             = {after: 11.5, before: 1.5, half: 6.5};
+      TERMINAL_DOT       = {after: 11.5, before: 1.5, half: 6.5};
 
 /**
  * @summary Single SVG dependency-arrow overlay (`Neo.gantt.DependencyLayer`) for `Neo.gantt.Container`.
@@ -524,10 +519,7 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Connects dependency anchors with a rounded orthogonal SVG path.
-     * @description Every interior turn rounds via {@link #formatRoundedPath} so adjacent elbows, overlapping returns,
-     * forks, and obstacle-clear bypasses share one visual grammar. When `dropX` is supplied by {@link #chooseDropX},
-     * multi-row links drop through that unobstructed vertical lane instead of slicing across intervening bars.
+     * @summary Connects dependency anchors with a rounded orthogonal SVG path via {@link Neo.gantt.DependencyRouter.buildPathD}.
      * @param {Number}  x1                    The link's start x in pixels
      * @param {Number}  y1                    The link's start y in pixels
      * @param {Number}  x2                    The link's end x in pixels
@@ -542,103 +534,16 @@ class DependencyLayer extends Component {
      * @returns {String}
      */
     buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null, fork=null, depart=null, dropX=null) {
-        let normType = String(type || 'FS').toUpperCase(),
-            round    = value => Math.round(value * 100) / 100,
-            r1       = round(x1),
-            ry1      = round(y1),
-            r2       = round(x2),
-            ry2      = round(y2),
-            half     = Math.max(1, this.rowHeight) / 2,
-            dir      = ry2 < ry1 ? -1 : 1;
-
-        if (fork) {
-            let stemX = round(fork.stemX);
-            if (fork.outX !== undefined) {
-                let outX = round(fork.outX),
-                    jogY = round(ry1 + dir * half);
-                return DependencyLayer.formatRoundedPath([[r1, ry1], [outX, ry1], [outX, jogY], [stemX, jogY], [stemX, ry2], [r2, ry2]])
-            }
-            return DependencyLayer.formatRoundedPath([[r1, ry1], [stemX, ry1], [stemX, ry2], [r2, ry2]])
-        }
-
-        if (entry) {
-            let turnX = round(entry.x),
-                edgeY = round(y2 + entry.offsetY);
-            return DependencyLayer.formatRoundedPath([[r1, ry1], [turnX, ry1], [turnX, edgeY]])
-        }
-
-        if (depart) {
-            let departX = round(depart.x),
-                edgeY   = round(y1 + depart.offsetY),
-                inX     = round(x2 - ARROW_STUB_PX),
-                laneX   = dropX !== null ? round(dropX) : inX,
-                turnY   = round(y1 + Math.sign(depart.offsetY) * half);
-
-            if (laneX <= inX) {
-                let pts = departX === laneX
-                    ? [[departX, edgeY], [laneX, ry2], [r2, ry2]]
-                    : [[departX, edgeY], [departX, turnY], [laneX, turnY], [laneX, ry2], [r2, ry2]];
-                return DependencyLayer.formatRoundedPath(pts)
-            }
-            let tgtY = round(ry2 - dir * half);
-            return DependencyLayer.formatRoundedPath([[departX, edgeY], [departX, turnY], [laneX, turnY], [laneX, tgtY], [inX, tgtY], [inX, ry2], [r2, ry2]])
-        }
-
-        if (normType === 'SS') {
-            let turnX = dropX !== null ? round(dropX) : round(Math.min(r1, r2) - ARROW_STUB_PX);
-            return DependencyLayer.formatRoundedPath([[r1, ry1], [turnX, ry1], [turnX, ry2], [r2, ry2]])
-        }
-
-        if (normType === 'FF') {
-            let turnX = dropX !== null ? round(dropX) : round(Math.max(r1, r2) + ARROW_STUB_PX);
-            return DependencyLayer.formatRoundedPath([[r1, ry1], [turnX, ry1], [turnX, ry2], [r2, ry2]])
-        }
-
-        if (normType === 'SF') {
-            let outX   = round(r1 - ARROW_STUB_PX),
-                inX    = round(r2 + ARROW_STUB_PX),
-                laneX  = dropX !== null ? round(dropX) : inX,
-                startY = round(y1 + startOffsetY),
-                srcY   = round(ry1 + dir * half);
-
-            if (laneX >= inX) {
-                return DependencyLayer.formatRoundedPath([[r1, startY], [outX, startY], [outX, srcY], [laneX, srcY], [laneX, ry2], [r2, ry2]])
-            }
-            let tgtY = round(ry2 - dir * half);
-            return DependencyLayer.formatRoundedPath([[r1, startY], [outX, startY], [outX, srcY], [laneX, srcY], [laneX, tgtY], [inX, tgtY], [inX, ry2], [r2, ry2]])
-        }
-
-        let outX  = round(r1 + ARROW_STUB_PX),
-            inX   = round(r2 - ARROW_STUB_PX),
-            laneX = dropX !== null
-                ? round(dropX)
-                : (!fromMilestone && r2 >= r1 + ARROW_STUB_PX * 2 ? round((r1 + r2) / 2) : inX),
-            srcY  = round(ry1 + dir * half),
-            tgtY  = round(ry2 - dir * half),
-            pts   = !fromMilestone && laneX >= outX
-                ? [[r1, ry1], [laneX, ry1]]
-                : [[r1, ry1], [outX, ry1], [outX, srcY], [laneX, srcY]];
-
-        if (laneX <= inX) {
-            pts.push([laneX, ry2], [r2, ry2])
-        } else {
-            pts.push([laneX, tgtY], [inX, tgtY], [inX, ry2], [r2, ry2])
-        }
-
-        return DependencyLayer.formatRoundedPath(pts)
+        return DependencyRouter.buildPathD(x1, y1, x2, y2, this.rowHeight, type, fromMilestone, startOffsetY, entry, fork, depart, dropX)
     }
 
     /**
-     * @summary Picks the shortest unobstructed vertical drop lane for a multi-row link.
-     * @description Prefers `preferredX` or an open forward corridor when clear of intermediate leaf bars and summary
-     * brackets, then tries `fallbackX` (typically `inX`), and otherwise bypasses the blocking bar cluster left or right
-     * by minimum detour cost. Avoids summary brackets (`soft`) whenever doing so costs no more than
-     * `SOFT_BYPASS_MAX_EXTRA_PX` beyond the leaf-only bypass.
-     * @param {Number}   preferredX  Default vertical drop coordinate in axis pixels
-     * @param {Number}   x1          Source anchor x in pixels
-     * @param {Number}   x2          Target anchor x in pixels
-     * @param {Object[]} hard        Intermediate leaf-bar and milestone intervals `{left, right}`
-     * @param {Object[]} soft        Intermediate summary-bracket intervals `{left, right}`
+     * @summary Picks the shortest unobstructed vertical drop lane for a multi-row link via {@link Neo.gantt.DependencyRouter.chooseDropX}.
+     * @param {Number}   preferredX         Default vertical drop coordinate in axis pixels
+     * @param {Number}   x1                 Source anchor x in pixels
+     * @param {Number}   x2                 Target anchor x in pixels
+     * @param {Object[]} hard               Intermediate leaf-bar and milestone intervals `{left, right}`
+     * @param {Object[]} soft               Intermediate summary-bracket intervals `{left, right}`
      * @param {Number}   [corridorMin=null] Optional forward corridor lower x bound
      * @param {Number}   [corridorMax=null] Optional forward corridor upper x bound
      * @param {Number}   [fallbackX=null]   Optional secondary preferred lane (e.g. target entry stub)
@@ -646,73 +551,7 @@ class DependencyLayer extends Component {
      * @protected
      */
     chooseDropX(preferredX, x1, x2, hard, soft, corridorMin=null, corridorMax=null, fallbackX=null) {
-        if (!hard.length && !soft.length) {
-            return preferredX
-        }
-
-        let all     = [...hard, ...soft],
-            isClear = (x, boxes) => !boxes.some(box => x > box.left - OBSTACLE_PAD_PX && x < box.right + OBSTACLE_PAD_PX),
-            cost    = x => Math.abs(x - x1) + Math.abs(x - x2),
-            bypass  = (seedX, boxes) => {
-                if (isClear(seedX, boxes)) return seedX;
-
-                let leftX  = seedX,
-                    rightX = seedX;
-
-                for (let step = 0; step < boxes.length + 1; step++) {
-                    let hit = boxes.find(box => leftX > box.left - OBSTACLE_PAD_PX && leftX < box.right + OBSTACLE_PAD_PX);
-                    if (!hit) break;
-                    leftX = hit.left - ARROW_STUB_PX
-                }
-
-                for (let step = 0; step < boxes.length + 1; step++) {
-                    let hit = boxes.find(box => rightX > box.left - OBSTACLE_PAD_PX && rightX < box.right + OBSTACLE_PAD_PX);
-                    if (!hit) break;
-                    rightX = hit.right + ARROW_STUB_PX
-                }
-
-                if (leftX < 2) return rightX;
-
-                let leftCost  = cost(leftX),
-                    rightCost = cost(rightX);
-
-                return leftCost <= rightCost ? leftX : rightX
-            };
-
-        if (isClear(preferredX, all)) {
-            return preferredX
-        }
-
-        if (corridorMin !== null && corridorMax !== null && corridorMax >= corridorMin) {
-            let candidates = [preferredX];
-
-            for (let box of all) {
-                if (box.right >= corridorMin - OBSTACLE_PAD_PX && box.left <= corridorMax + OBSTACLE_PAD_PX) {
-                    if (box.left - ARROW_STUB_PX >= corridorMin && box.left - ARROW_STUB_PX <= corridorMax) candidates.push(box.left - ARROW_STUB_PX);
-                    if (box.right + ARROW_STUB_PX >= corridorMin && box.right + ARROW_STUB_PX <= corridorMax) candidates.push(box.right + ARROW_STUB_PX)
-                }
-            }
-
-            let bestAll = candidates.filter(x => isClear(x, all)).sort((a, b) => Math.abs(a - preferredX) - Math.abs(b - preferredX))[0];
-            if (bestAll !== undefined) return bestAll
-        }
-
-        if (fallbackX !== null && isClear(fallbackX, all)) {
-            return fallbackX
-        }
-
-        let hardCandidate = bypass(preferredX, hard),
-            allCandidate  = bypass(preferredX, all);
-
-        if (fallbackX !== null && isClear(fallbackX, hard) && cost(fallbackX) < cost(hardCandidate)) {
-            hardCandidate = fallbackX
-        }
-
-        if (cost(allCandidate) <= cost(hardCandidate) + SOFT_BYPASS_MAX_EXTRA_PX) {
-            return allCandidate
-        }
-
-        return hardCandidate
+        return DependencyRouter.chooseDropX(preferredX, x1, x2, hard, soft, corridorMin, corridorMax, fallbackX)
     }
 
     /**
@@ -798,65 +637,14 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Formats an orthogonal polyline as an SVG `M`/`L`/`Q` path with dynamically clamped corner rounding.
-     * @param {Number[][]} points                    Ordered `[x, y]` vertices
-     * @param {Number}     [radius=CORNER_RADIUS_PX] Maximum corner radius in pixels
+     * @summary Formats an orthogonal polyline as a rounded SVG path via {@link Neo.gantt.DependencyRouter.formatRoundedPath}.
+     * @param {Number[][]} points                                     Ordered `[x, y]` vertices
+     * @param {Number}     [radius=DependencyRouter.CORNER_RADIUS_PX] Maximum corner radius in pixels
      * @returns {String}
      * @protected
      */
-    static formatRoundedPath(points, radius=CORNER_RADIUS_PX) {
-        let round = value => Math.round(value * 100) / 100,
-            dedup = [];
-
-        for (let pt of points) {
-            if (!dedup.length || Math.hypot(pt[0] - dedup[dedup.length - 1][0], pt[1] - dedup[dedup.length - 1][1]) > 0.05) {
-                dedup.push(pt)
-            }
-        }
-
-        if (dedup.length < 2) {
-            return dedup.length ? `M ${round(dedup[0][0])} ${round(dedup[0][1])}` : ''
-        }
-
-        let clean = [dedup[0]];
-        for (let i = 1; i < dedup.length - 1; i++) {
-            let a    = clean[clean.length - 1],
-                b    = dedup[i],
-                c    = dedup[i + 1],
-                colX = Math.abs(a[0] - b[0]) < 0.05 && Math.abs(b[0] - c[0]) < 0.05,
-                colY = Math.abs(a[1] - b[1]) < 0.05 && Math.abs(b[1] - c[1]) < 0.05;
-            if (!colX && !colY) clean.push(b)
-        }
-        clean.push(dedup[dedup.length - 1]);
-
-        let out = [`M ${round(clean[0][0])} ${round(clean[0][1])}`];
-
-        for (let i = 1; i < clean.length - 1; i++) {
-            let p0   = clean[i - 1],
-                p1   = clean[i],
-                p2   = clean[i + 1],
-                dx1  = p1[0] - p0[0],
-                dy1  = p1[1] - p0[1],
-                len1 = Math.hypot(dx1, dy1),
-                dx2  = p2[0] - p1[0],
-                dy2  = p2[1] - p1[1],
-                len2 = Math.hypot(dx2, dy2),
-                r    = Math.min(radius, len1 / 2, len2 / 2);
-
-            if (r < 0.5) {
-                out.push(`L ${round(p1[0])} ${round(p1[1])}`)
-            } else {
-                let ax = round(p1[0] - (dx1 / len1) * r),
-                    ay = round(p1[1] - (dy1 / len1) * r),
-                    bx = round(p1[0] + (dx2 / len2) * r),
-                    by = round(p1[1] + (dy2 / len2) * r);
-                out.push(`L ${ax} ${ay} Q ${round(p1[0])} ${round(p1[1])} ${bx} ${by}`)
-            }
-        }
-
-        let last = clean[clean.length - 1];
-        out.push(`L ${round(last[0])} ${round(last[1])}`);
-        return out.join(' ')
+    static formatRoundedPath(points, radius=DependencyRouter.CORNER_RADIUS_PX) {
+        return DependencyRouter.formatRoundedPath(points, radius)
     }
 
     /**
@@ -1336,30 +1124,17 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary The corners of a route, as straight runs: a rounded corner becomes the two runs through its control
-     * point, at most a pixel off the curve.
+     * @summary The corners of a route, as straight runs, via {@link Neo.gantt.DependencyRouter.pathPoints}.
      * @param {String} d An `M`, `L` and `Q` path from {@link #buildPathD}
      * @returns {Number[][]} The points as `[x, y]`
      * @protected
      */
     static pathPoints(d) {
-        let tokens = d.trim().split(/\s+/),
-            points = [],
-            i      = 0;
-
-        while (i < tokens.length) {
-            let count = tokens[i] === 'Q' ? 2 : 1;
-            for (let n = 0; n < count; n++) points.push([Number(tokens[i + 1 + n * 2]), Number(tokens[i + 2 + n * 2])]);
-            i += 1 + count * 2
-        }
-
-        return points
+        return DependencyRouter.pathPoints(d)
     }
 
     /**
-     * @summary Leaves the parts of a route out where a band of `pad` pixels on each side of it would enter one of
-     * the boxes, as straight runs (see {@link #pathPoints}). A run grows the boxes across its course only: a butt-capped
-     * band does not reach beyond the ends of its run.
+     * @summary Clips a route's hit band around terminal boxes via {@link Neo.gantt.DependencyRouter.clipPathD}.
      * @param {String}   d       An `M`, `L` and `Q` path from {@link #buildPathD}
      * @param {Object[]} boxes   Boxes as `{x0, y0, x1, y1}`
      * @param {Number}   [pad=0] Half the band's width
@@ -1367,45 +1142,7 @@ class DependencyLayer extends Component {
      * @protected
      */
     static clipPathD(d, boxes, pad=0) {
-        let points = DependencyLayer.pathPoints(d),
-            parts  = [],
-            round  = value => Math.round(value * 100) / 100,
-            last   = null;
-
-        for (let n = 1; n < points.length; n++) {
-            let [ax, ay] = points[n - 1],
-                [bx, by] = points[n],
-                dx       = bx - ax,
-                dy       = by - ay,
-                padX     = dx === 0 || dy !== 0 ? pad : 0,
-                padY     = dy === 0 || dx !== 0 ? pad : 0,
-                // The stretch of this run inside each box, as fractions of the run (Liang-Barsky)
-                inside   = boxes.map(box => {
-                    let x0 = box.x0 - padX, x1 = box.x1 + padX, y0 = box.y0 - padY, y1 = box.y1 + padY,
-                        t0 = 0, t1 = 1;
-                    for (let [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
-                        if (p === 0) { if (q < 0) return null; continue }
-                        if (p < 0) t0 = Math.max(t0, q / p);
-                        else       t1 = Math.min(t1, q / p)
-                    }
-                    return t0 < t1 ? [t0, t1] : null
-                }).filter(Boolean).sort((a, b) => a[0] - b[0]),
-                from     = 0;
-
-            for (let [t0, t1] of [...inside, [1, 1]]) {
-                if (t0 > from) {
-                    let start = [round(ax + dx * from), round(ay + dy * from)],
-                        end   = [round(ax + dx * t0),   round(ay + dy * t0)];
-
-                    if (!last || last[0] !== start[0] || last[1] !== start[1]) parts.push(`M ${start[0]} ${start[1]}`);
-                    parts.push(`L ${end[0]} ${end[1]}`);
-                    last = end
-                }
-                from = Math.max(from, t1)
-            }
-        }
-
-        return parts.length ? parts.join(' ') : null
+        return DependencyRouter.clipPathD(d, boxes, pad)
     }
 
     /**
