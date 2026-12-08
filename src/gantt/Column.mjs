@@ -2,7 +2,7 @@ import DependencyLayer from './DependencyLayer.mjs';
 import TimelineColumn  from '../timeline/Column.mjs';
 
 /**
- * @summary Adds Gantt summary/milestone rendering and the finish link terminal to a timeline bar.
+ * @summary Adds Gantt task rendering, deadline markers and the finish link terminal to a timeline bar.
  * @class Neo.gantt.Column
  * @extends Neo.timeline.Column
  */
@@ -25,6 +25,9 @@ class Column extends TimelineColumn {
         let record = descriptor.bar,
             grid   = context.gridContainer,
             node   = super.buildBarVdom(descriptor, context, !grid?.store?.isDerivedParent(record));
+        if (record.deadlineDate && descriptor.endDate > record.deadlineDate) {
+            node.cls.push('neo-gantt-bar-late')
+        }
         if (record.isLeaf === false) {
             node.cls.push('neo-gantt-bar-summary');
             // Clip the existing progress fill to the bracket without clipping labels, handles or the link terminal.
@@ -91,6 +94,37 @@ class Column extends TimelineColumn {
                 'aria-hidden': 'true'
             });
         }
+        return node
+    }
+
+    /**
+     * @summary Adds a visible task deadline to its track when the deadline is inside the projected date window.
+     * @param {Object} data Renderer data for one task row.
+     * @returns {Object} Timeline-cell VDOM with an optional deadline marker.
+     */
+    cellRenderer(data) {
+        const node = super.cellRenderer(data),
+            deadlineDate = data.record?.deadlineDate ?? data.record?.get?.('deadlineDate');
+
+        if (!deadlineDate || isNaN(deadlineDate)) {
+            return node
+        }
+
+        const {visibleStart, visibleEnd} = this.getProjectedDateRange();
+
+        if (deadlineDate < visibleStart || deadlineDate > visibleEnd) {
+            return node
+        }
+
+        const track = node.cn[0];
+
+        track.cn.push({
+            id           : `${track.id}__deadline`,
+            cls          : ['neo-gantt-deadline-marker'],
+            'aria-hidden': 'true',
+            style        : {insetInlineStart: `${this.timeAxis.dateToOffset(deadlineDate)}px`}
+        });
+
         return node
     }
 

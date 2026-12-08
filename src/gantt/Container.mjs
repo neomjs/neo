@@ -11,9 +11,11 @@ import CascadeMotion      from './CascadeMotion.mjs';
 import Column             from './Column.mjs';
 import DependencyLayer    from './DependencyLayer.mjs';
 import DependencyStore    from './DependencyStore.mjs';
+import DeadlineColumn     from './column/Deadline.mjs';
 import EventDragZone      from './EventDragZone.mjs';
 import TaskOperations     from './TaskOperations.mjs';
 import TaskStore          from './TaskStore.mjs';
+import {createTimelineRelays} from './TimelineRelays.mjs';
 
 const GanttColumn = Column, GanttBody = Body,
     MS_PER_MINUTE = 60_000, MS_PER_HOUR = 3_600_000, MS_PER_DAY = 86_400_000;
@@ -31,29 +33,20 @@ const GanttColumn = Column, GanttBody = Body,
  */
 class Container extends SchedulerContainer {
     /**
+     * Gantt-specific task-grid column types, layered over the grid's standard types.
+     * @member {Object} columnTypes
+     * @static
+     */
+    static columnTypes = {...SchedulerContainer.columnTypes, deadline: DeadlineColumn}
+
+    /**
      * The scheduler's relay descriptors with the dependency layer as a further target: `layer` names the layer
      * config a chart config feeds, at the layer's creation ({@link #getDependencyLayerInputs}) and on every later
      * change ({@link #relayTimelineConfig}).
      * @member {Object} timelineRelays
      * @static
      */
-    static timelineRelays = Neo.merge(Neo.clone(SchedulerContainer.timelineRelays, true), {
-        appName              : {layer: 'appName'},
-        barMarginPct         : {layer: 'barMarginPct'},
-        bufferPx             : {layer: 'bufferPx'},
-        dependencyCreation   : {layer: 'dependencyCreation'},
-        dependencyStore      : {layer: 'dependencyStore'},
-        endDateField         : {layer: 'endDateField'},
-        labels               : {layer: 'labels'},
-        minBarWidthPx        : {layer: 'minBarWidthPx'},
-        rowHeight            : {layer: 'rowHeight'},
-        selectedDependencyIds: {layer: 'selectedDependencyIds'},
-        startDateField       : {layer: 'startDateField'},
-        store                : {layer: 'taskStore'},
-        timeAxis             : {layer: 'timeAxis'},
-        titleField           : {layer: 'titleField'},
-        windowId             : {layer: 'windowId'}
-    })
+    static timelineRelays = createTimelineRelays(SchedulerContainer.timelineRelays)
 
     static config = {
         /**
