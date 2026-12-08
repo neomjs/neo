@@ -166,7 +166,7 @@
     .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow,
     .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-arrow,
     .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow {
-        marker-end  : var(--neo-gantt-marker-active);
+        marker-end  : var(--neo-gantt-marker-active, none);
         opacity     : 1;
         stroke      : var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
         stroke-width: 2px;
