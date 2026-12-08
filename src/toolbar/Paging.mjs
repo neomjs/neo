@@ -118,27 +118,32 @@ class Paging extends Toolbar {
     }
 
     /**
-     * Triggered after the currentPage config got changed
+     * @summary Forwards page changes to the bound store.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetCurrentPage(value, oldValue) {
-        if (oldValue) {
+        if (oldValue && this.store) {
             this.store.currentPage = value
         }
     }
 
     /**
-     * Triggered after the pageSize config got changed
+     * @summary Resets to page 1 and forwards page-size changes to the bound store.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetPageSize(value, oldValue) {
+        let me = this;
+
         if (oldValue) {
-            this._currentPage = 1; // silent update
-            this.store.pageSize = value
+            me._currentPage = 1; // silent update
+
+            if (me.store) {
+                me.store.pageSize = value
+            }
         }
     }
 
@@ -150,6 +155,20 @@ class Paging extends Toolbar {
      */
     afterSetPagesText(value, oldValue) {
         oldValue && this.updatePagesText()
+    }
+
+    /**
+     * @summary Syncs labels and navigation buttons immediately when bound to an already-loaded store.
+     * @param {Neo.data.Store|null} value
+     * @param {Neo.data.Store|null} oldValue
+     * @protected
+     */
+    afterSetStore(value, oldValue) {
+        let me = this;
+
+        if (me.isConstructed && value?.isLoaded) {
+            me.onStoreLoad()
+        }
     }
 
     /**
@@ -181,12 +200,46 @@ class Paging extends Toolbar {
     }
 
     /**
+     * @summary Returns the maximum page count for remote-capable stores, or 1 for local stores without a data source.
      * @returns {Number}
      */
     getMaxPages() {
+        let me = this;
+
+        if (!me.store?.hasDataSource()) {
+            return 1
+        }
+
         // An empty result is one empty page: keeps currentPage (1) === maxPages,
         // so all four nav buttons disable and last can never land below page 1.
-        return Math.max(1, Math.ceil(this.store.totalCount / this.pageSize))
+        return Math.max(1, Math.ceil(me.store.totalCount / me.pageSize))
+    }
+
+    /**
+     * @summary Returns the remote `totalCount` for data-source stores, or the local `count` otherwise.
+     * @returns {Number}
+     */
+    getTotalCount() {
+        let {store} = this;
+
+        if (!store) {
+            return 0
+        }
+
+        return store.hasDataSource() ? store.totalCount : store.count
+    }
+
+    /**
+     * @summary Syncs initial page labels and navigation buttons when bound to an already-loaded store.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        if (me.store?.isLoaded) {
+            me.onStoreLoad()
+        }
     }
 
     /**
@@ -231,12 +284,12 @@ class Paging extends Toolbar {
     }
 
     /**
-     *
+     * @summary Syncs current page, navigation button enablement, and summary labels after a store load.
      */
     onStoreLoad() {
         let me = this;
 
-        me.currentPage = me.store.currentPage;
+        me.currentPage = me.store?.hasDataSource() ? me.store.currentPage : 1;
 
         me.updateNavigationButtons();
         me.updatePagesText();
@@ -267,12 +320,12 @@ class Paging extends Toolbar {
     }
 
     /**
-     *
+     * @summary Updates the total-row label from the active store.
      */
     updateTotalText() {
         let me = this;
 
-        me.down({reference: 'total-text'}).text = me.totalText(me.store.totalCount)
+        me.down({reference: 'total-text'}).text = me.totalText(me.getTotalCount())
     }
 }
 

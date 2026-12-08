@@ -70,7 +70,7 @@ export const PagingCard = makeCard('Paging', 'Navigates a small data set a page 
     },
     layout  : {ntype: 'hbox', align: 'center', wrap: 'wrap'},
     pageSize: 10,
-    store   : {module: Store, totalCount: 18, data: Array.from({length: 18}, (_, index) => ({id: index + 1, name: `Record ${index + 1}`}))}
+    store   : {module: Store, data: Array.from({length: 18}, (_, index) => ({id: index + 1, name: `Record ${index + 1}`}))}
 }]);
 export const ClockTimerCard = makeCard('Clock & Timer', 'Displays the time and a short interactive countdown.', 'Time', 'Neo.component.Clock', '../../component/clock/index.html', [{module: Row, items: [
     {module: Clock, showDisc: true, size: 110, time: '10:10'}, {module: Timer, dimensions: '6em', duration: '30s'}
