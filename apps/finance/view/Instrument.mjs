@@ -174,17 +174,18 @@ class Instrument extends Component {
 
     /**
      * @summary Builds the responsive SVG plot with crisp HTML axes, non-colliding legend, and accessible summary.
-     * @param {Object} geometry Output of {@link #computeChartGeometry}.
-     * @param {Object|null} quote
-     * @param {String} tone Semantic tone (`'positive'`, `'negative'`, or `'flat'`).
+     * @param {Object}      data
+     * @param {Object}      data.geometry Output of {@link #computeChartGeometry}.
+     * @param {Object|null} data.quote
+     * @param {String}      data.tone     Semantic tone (`'positive'`, `'negative'`, or `'flat'`).
      * @returns {Object}
      * @protected
      */
-    buildChartVdom(geometry, quote, tone) {
+    buildChartVdom({geometry, quote, tone}) {
         let me = this;
 
         if (geometry.mode === 'empty') {
-            const symbol = quote?.symbol || me.selectedSymbol;
+            let symbol = quote?.symbol || me.selectedSymbol;
 
             return {
                 cls : ['finance-instrument-empty'],
@@ -201,14 +202,13 @@ class Instrument extends Component {
             }
         }
 
-        const
-            {lastPoint, mode, priorCloseY, ticksX, ticksY} = geometry,
+        let {lastPoint, mode, priorCloseY, ticksX, ticksY} = geometry,
             badgePct                                       = Math.max(8, Math.min(92, lastPoint.y)),
             svgNodes                                       = [],
             yAxisNodes                                     = [];
 
-        for (const tick of ticksY) {
-            const hideMid = tick.isMid && Math.abs(tick.y - badgePct) < 12;
+        for (let tick of ticksY) {
+            let hideMid = tick.isMid && Math.abs(tick.y - badgePct) < 12;
 
             if (!hideMid) {
                 svgNodes.push({
@@ -278,8 +278,7 @@ class Instrument extends Component {
             text : me.formatPrice(lastPoint.price)
         });
 
-        const
-            symbol    = quote?.symbol || me.selectedSymbol || 'Equity',
+        let symbol    = quote?.symbol || me.selectedSymbol || 'Equity',
             ariaLabel = `${symbol} simulated price trace (${mode}). `
                 + `${geometry.count} observation${geometry.count === 1 ? '' : 's'}, `
                 + `range ${me.formatPrice(geometry.minPrice)} to ${me.formatPrice(geometry.maxPrice)} USD, `
@@ -373,8 +372,7 @@ class Instrument extends Component {
             return {count: 0, mode: 'empty'}
         }
 
-        const
-            prices        = samples.map(item => item.price),
+        let prices        = samples.map(item => item.price),
             minPrice      = Math.min(...prices),
             maxPrice      = Math.max(...prices),
             count         = samples.length,
@@ -401,7 +399,7 @@ class Instrument extends Component {
                     return 50
                 }
 
-                const ratio = tSpan > 0 ? (sample.time - firstT) / tSpan : index / (count - 1);
+                let ratio = tSpan > 0 ? (sample.time - firstT) / tSpan : index / (count - 1);
 
                 return Number((PLOT_LEFT + ratio * plotW).toFixed(2))
             },
@@ -417,18 +415,17 @@ class Instrument extends Component {
                 {isMid: false, label: me.formatPrice(domainHi), price: domainHi, y: mapY(domainHi)},
                 {isMid: true,  label: me.formatPrice(midPrice), price: midPrice, y: mapY(midPrice)},
                 {isMid: false, label: me.formatPrice(domainLo), price: domainLo, y: mapY(domainLo)}
-            ];
-
-        let linePath    = null,
-            areaPath    = null,
-            priorCloseY = null,
-            ticksX      = [];
+            ],
+            linePath      = null,
+            areaPath      = null,
+            priorCloseY   = null,
+            ticksX        = [];
 
         if (!isSingle) {
             linePath = points.map((pt, index) => `${index === 0 ? 'M' : 'L'}${pt.x} ${pt.y}`).join(' ');
             areaPath = `${linePath} L${lastPoint.x} ${PLOT_BOTTOM} L${points[0].x} ${PLOT_BOTTOM} Z`;
 
-            const midTime = Math.round(firstT + tSpan / 2);
+            let midTime = Math.round(firstT + tSpan / 2);
 
             ticksX = [{
                 anchor: 'start',
@@ -455,7 +452,7 @@ class Instrument extends Component {
             priorCloseY = mapY(quote.priorClose)
         }
 
-        const note = isSingle
+        let note = isSingle
             ? `1 observation (${me.formatPrice(lastPoint.price)} at ${me.formatTime(lastPoint.time)} ${me.timeZone}) — awaiting next simulated tick.`
             : isFlat
                 ? `Flat at ${me.formatPrice(minPrice)} across ${count} observations.`
@@ -506,7 +503,7 @@ class Instrument extends Component {
             return '$0.00'
         }
 
-        const prefix = value > 0 ? '+' : '−';
+        let prefix = value > 0 ? '+' : '−';
 
         return `${prefix}$${Math.abs(value).toFixed(2)}`
     }
@@ -521,7 +518,7 @@ class Instrument extends Component {
             return '0.00%'
         }
 
-        const prefix = value > 0 ? '+' : '−';
+        let prefix = value > 0 ? '+' : '−';
 
         return `${prefix}${Math.abs(value).toFixed(2)}%`
     }
@@ -545,11 +542,10 @@ class Instrument extends Component {
             return '—'
         }
 
-        const date = new Date(epochMs);
+        let date = new Date(epochMs);
 
         if (this.timeZone === 'UTC') {
-            const
-                hh = String(date.getUTCHours()).padStart(2, '0'),
+            let hh = String(date.getUTCHours()).padStart(2, '0'),
                 mm = String(date.getUTCMinutes()).padStart(2, '0'),
                 ss = String(date.getUTCSeconds()).padStart(2, '0');
 
@@ -661,7 +657,7 @@ class Instrument extends Component {
                     text: metaParts.join(' · ')
                 }]
             }]
-        }, me.buildChartVdom(geometry, quote, dir.tone), {
+        }, me.buildChartVdom({geometry, quote, tone: dir.tone}), {
             tag: 'footer',
             cls: ['finance-instrument-footer'],
             cn : [{

@@ -95,13 +95,6 @@
     "prefer-me-alias": ["WorkspaceContainer.destroy"],
     "static-config-order": ["WorkspaceContainer.items"]
   },
-  "apps/finance/view/Instrument.mjs": {
-    "max-positional-params": ["Instrument.buildChartVdom"]
-  },
-  "apps/finance/view/ViewportStateProvider.mjs": {
-    "max-positional-params": ["ViewportStateProvider.recordTick"],
-    "prefer-me-alias": ["ViewportStateProvider.selectSymbol","ViewportStateProvider.start","ViewportStateProvider.stop"]
-  },
   "apps/finance/view/Workspace.mjs": {
     "max-positional-params": ["Workspace.onDockZoneDocumentChange"]
   },
