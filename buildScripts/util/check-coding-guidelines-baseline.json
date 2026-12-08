@@ -4738,11 +4738,6 @@
   "src/grid/ScrollPages.mjs": {
     "prefer-me-alias": ["ScrollPages.get pageCount","ScrollPages.get pageStep"]
   },
-  "src/grid/SearchToolbar.mjs": {
-    "method-order": ["SearchToolbar.afterSetStore","SearchToolbar.clearFilters","SearchToolbar.destroy","SearchToolbar.getFieldLabel","SearchToolbar.getSearchFields","SearchToolbar.isOwnedFilter","SearchToolbar.onSearchChange","SearchToolbar.reconcileSummaryEntries","SearchToolbar.syncFromStore"],
-    "no-method-const": ["SearchToolbar.bindStore","SearchToolbar.construct","SearchToolbar.getFieldLabel","SearchToolbar.getScopeKey","SearchToolbar.getScopeLabel","SearchToolbar.onConstructed","SearchToolbar.reconcileSummaryEntries","SearchToolbar.refreshLocalizedUi","SearchToolbar.resolveScope","SearchToolbar.syncFromStore","SearchToolbar.syncLocalizedChrome","SearchToolbar.updateScopeMenu","SearchToolbar.writeSearch"],
-    "prefer-me-alias": ["SearchToolbar.afterSetStore","SearchToolbar.bindStore","SearchToolbar.clearFilters","SearchToolbar.destroy","SearchToolbar.getScopeKey","SearchToolbar.getSearchFields","SearchToolbar.removeFilter"]
-  },
   "src/grid/VerticalScrollbar.mjs": {
     "class-summary-first": ["VerticalScrollbar"]
   },
@@ -4754,95 +4749,23 @@
     "prefer-me-alias": ["View.afterSetMounted","View.afterSetStripedRows","View.afterVnodeSync"],
     "static-config-order": ["View.gridContainer","View.selectedRecordField"]
   },
-  "src/grid/column/AnimatedChange.mjs": {
-    "compact-jsdoc-loss": ["AnimatedChange.marks"],
-    "prefer-me-alias": ["AnimatedChange.getMark"]
-  },
   "src/grid/column/AnimatedCurrency.mjs": {
     "class-summary-first": ["AnimatedCurrency"],
     "prefer-me-alias": ["AnimatedCurrency.getAnimationCls"],
     "static-config-order": ["AnimatedCurrency.compareField"]
   },
-  "src/grid/column/Base.mjs": {
-    "class-summary-first": ["Column"],
-    "local-reactive-tag": ["Column.hideMode_"],
-    "method-order": ["Column.afterSetColumnMenu","Column.afterSetHeaderMenu","Column.afterSetLocked"],
-    "no-method-const": ["Column.afterSetColumnMenu"],
-    "prefer-me-alias": ["Column.afterSetColumnMenu","Column.afterSetHeaderMenu","Column.afterSetHidden","Column.afterSetHideable","Column.beforeSetHidden"]
-  },
   "src/grid/column/Component.mjs": {
-    "class-summary-first": ["Component"],
     "max-positional-params": ["Component.applyRecordConfigs"]
-  },
-  "src/grid/column/CountryFlag.mjs": {
-    "class-summary-first": ["CountryFlag"],
-    "prefer-me-alias": ["CountryFlag.applyRecordConfigs"]
   },
   "src/grid/column/Currency.mjs": {
     "class-summary-first": ["Currency"],
     "static-config-order": ["Currency.currency"]
   },
-  "src/grid/column/GitHubOrgs.mjs": {
-    "class-summary-first": ["GitHubOrgs"]
-  },
-  "src/grid/column/GitHubUser.mjs": {
-    "class-summary-first": ["GitHubUser"]
-  },
-  "src/grid/column/Icon.mjs": {
-    "class-summary-first": ["Icon"],
-    "static-config-order": ["Icon.cellIconCls"]
-  },
-  "src/grid/column/IconLink.mjs": {
-    "class-summary-first": ["IconLink"],
-    "static-config-order": ["IconLink.cellIconCls"]
-  },
-  "src/grid/column/Index.mjs": {
-    "class-summary-first": ["Index"]
-  },
-  "src/grid/column/LinkedIn.mjs": {
-    "class-summary-first": ["LinkedIn"],
-    "compact-jsdoc-loss": ["LinkedIn.cellIconCls"],
-    "static-config-order": ["LinkedIn.cellIconCls"]
-  },
   "src/grid/column/Progress.mjs": {
-    "max-positional-params": ["Progress.applyRecordConfigs"],
-    "prefer-me-alias": ["Progress.applyRecordConfigs"]
-  },
-  "src/grid/column/Sparkline.mjs": {
-    "class-summary-first": ["Sparkline"]
-  },
-  "src/grid/column/Tree.mjs": {
-    "class-summary-first": ["Tree"]
-  },
-  "src/grid/column/component/CountryFlag.mjs": {
-    "local-reactive-tag": ["CountryFlag.countryCode_","CountryFlag.location_","CountryFlag.resolveCountryCode_"]
-  },
-  "src/grid/column/component/GitHubOrgs.mjs": {
-    "local-reactive-tag": ["GitHubOrgs.maxItems_","GitHubOrgs.orgs_","GitHubOrgs.renderFullPool_"]
-  },
-  "src/grid/column/component/GitHubUser.mjs": {
-    "local-reactive-tag": ["GitHubUser.avatarUrl_","GitHubUser.fullName_","GitHubUser.username_"]
-  },
-  "src/grid/column/component/Tree.mjs": {
-    "class-summary-first": ["Tree"]
-  },
-  "src/grid/footer/Toolbar.mjs": {
-    "class-summary-first": ["GridFooterToolbar"],
-    "compact-jsdoc-loss": ["GridFooterToolbar.baseCls"]
+    "max-positional-params": ["Progress.applyRecordConfigs"]
   },
   "src/grid/header/Button.mjs": {
-    "class-summary-first": ["Button"],
-    "compact-jsdoc-loss": ["Button.columnMenuSerial","Button.getVdomRoot","Button.getVnodeRoot","Button.headerFilterReady","Button.iconCls","Button.menuRootWrapped"],
-    "max-positional-params": ["Button.getVdomUpdatePayload"],
-    "method-jsdoc": ["Button.destroy","Button.getVdomRoot","Button.getVnodeRoot"],
-    "method-order": ["Button.afterSetCellAlign","Button.afterSetColumnMenu","Button.afterSetSortable","Button.afterSetWidth","Button.changeFilterOperator","Button.destroy","Button.getGridContainer","Button.getVdomUpdatePayload","Button.setCompactCommandEntry"],
-    "no-method-const": ["Button.afterSetColumnMenu","Button.afterSetDataField","Button.afterSetIsFiltered","Button.getVdomUpdatePayload","Button.onClick","Button.prepareColumnMenuWrapper","Button.syncCommandEntry","Button.updateHeaderAlignCls","Button.wrapColumnMenuRoot"],
-    "prefer-me-alias": ["Button.afterSetColumnMenu","Button.afterSetWidth","Button.ensureHeaderFilterProjection","Button.getVdomUpdatePayload","Button.getVnodeRoot","Button.prepareColumnMenuWrapper","Button.syncCommandEntry","Button.updateHeaderAlignCls","Button.updateVdom","Button.wrapColumnMenuRoot"],
-    "redundant-vdom-div": ["Button.wrapColumnMenuRoot._vdom"],
-    "static-config-order": ["Button.columnMenu_"]
-  },
-  "src/grid/header/GroupRow.mjs": {
-    "method-order": ["GroupRow.project"]
+    "max-positional-params": ["Button.getVdomUpdatePayload"]
   },
   "src/grid/header/Menu.mjs": {
     "max-positional-params": ["HeaderMenu.showSubMenu"],
@@ -4851,39 +4774,17 @@
     "no-method-const": ["HeaderMenu.createActionItems","HeaderMenu.getActionItems","HeaderMenu.getClearItems","HeaderMenu.getColumnItems","HeaderMenu.getFocusReturnTarget","HeaderMenu.getSubMenuData","HeaderMenu.isCurrent","HeaderMenu.openFor","HeaderMenu.placeControl","HeaderMenu.refresh","HeaderMenu.showSubMenu"],
     "prefer-me-alias": ["HeaderMenu.afterSetMounted","HeaderMenu.destroy","HeaderMenu.getFocusReturnTarget","HeaderMenu.getSubMenuData","HeaderMenu.onLocaleChange"]
   },
-  "src/grid/header/Toolbar.mjs": {
-    "compact-jsdoc-loss": ["Toolbar.itemDefaults"],
-    "method-order": ["Toolbar.afterSetScrollLeft","Toolbar.afterSetSortable","Toolbar.isMeasuredWidth","Toolbar.measureAfterUpdate"]
-  },
   "src/grid/header/Wrapper.mjs": {
-    "max-positional-params": ["Wrapper.applyColumnButtonOrder","Wrapper.updateHeaders"],
-    "method-order": ["Wrapper.applyColumnButtonOrder","Wrapper.createToolbar","Wrapper.getButton","Wrapper.getMenuPlugin","Wrapper.onHeaderContextMenu","Wrapper.resolveHeaderButton","Wrapper.syncGroupRow"],
-    "no-method-const": ["Wrapper.applyColumnButtonOrder","Wrapper.getMenuPlugin","Wrapper.onHeaderContextMenu","Wrapper.onHeaderKeyDown","Wrapper.resolveHeaderButton","Wrapper.syncColumnMenuState","Wrapper.syncGroupRow","Wrapper.updateHeaders"],
-    "prefer-me-alias": ["Wrapper.onConstructed","Wrapper.onHeaderContextMenu","Wrapper.onHeaderKeyDown","Wrapper.syncColumnMenuState"]
-  },
-  "src/grid/header/plugin/Menu.mjs": {
-    "compact-jsdoc-loss": ["Menu.className","Menu.close","Menu.closeHint","Menu.dateFormatters","Menu.destroy","Menu.domListeners","Menu.generation","Menu.getTriggerGlyph","Menu.getTriggerLabel","Menu.hintTarget","Menu.keyPrefix","Menu.labelCollator","Menu.ntype","Menu.onContextMenu","Menu.onHeaderKeyDown","Menu.onOutsidePointer","Menu.onSurfaceKeyDown","Menu.openHint","Menu.openSerial","Menu.optionsStore","Menu.outsideListener","Menu.outsideOwner","Menu.prepared","Menu.queued","Menu.refused","Menu.releaseField","Menu.releaseFiltered","Menu.releaseFilters","Menu.releaseStore","Menu.showRefusal","Menu.store","Menu.surface","Menu.syncOutsideListener","Menu.trigger","Menu.valuePicker","Menu.values"],
-    "method-jsdoc": ["Menu.close","Menu.closeHint","Menu.closeSiblingMenus","Menu.createSurface","Menu.destroy","Menu.getTriggerGlyph","Menu.getTriggerLabel","Menu.onContextMenu","Menu.onHeaderKeyDown","Menu.onOutsidePointer","Menu.onSurfaceKeyDown","Menu.openHint","Menu.scheduleRefresh","Menu.showRefusal","Menu.syncOutsideListener","Menu.syncTrigger"],
-    "method-order": ["Menu.bindStore","Menu.close","Menu.closeHint","Menu.compareOptions","Menu.createSurface","Menu.destroy","Menu.isFilterFieldEvent","Menu.onClearClick","Menu.onOutsidePointer","Menu.onSelectionChange","Menu.scheduleRefresh","Menu.sourceListeners"],
-    "no-method-const": ["Menu.close","Menu.closeSiblingMenus","Menu.compareOptions","Menu.createSurface","Menu.destroy","Menu.formatValueLabel","Menu.getTriggerLabel","Menu.isFilterFieldEvent","Menu.onClearClick","Menu.onOutsidePointer","Menu.onOwnerConstructed","Menu.onSelectionChange","Menu.open","Menu.refreshOptions","Menu.scheduleRefresh","Menu.syncOutsideListener","Menu.syncTrigger"],
-    "prefer-me-alias": ["Menu.bindStore","Menu.close","Menu.destroy","Menu.onClearClick","Menu.onContextMenu","Menu.onHeaderKeyDown","Menu.onOutsidePointer","Menu.onOwnerConstructed","Menu.onSelectionChange","Menu.open","Menu.refreshOptions","Menu.scheduleRefresh","Menu.showRefusal","Menu.syncOutsideListener","Menu.syncTrigger"]
-  },
-  "src/grid/header/plugin/Resizable.mjs": {
-    "class-summary-first": ["Resizable"],
-    "method-order": ["Resizable.onDragEnd"]
+    "max-positional-params": ["Wrapper.applyColumnButtonOrder","Wrapper.updateHeaders"]
   },
   "src/grid/plugin/AnimateRows.mjs": {
-    "max-positional-params": ["AnimateRows.runStep2"],
-    "method-order": ["AnimateRows.getChangeId"]
+    "max-positional-params": ["AnimateRows.runStep2"]
   },
   "src/grid/plugin/CellEditing.mjs": {
     "max-positional-params": ["CellEditing.startEdit","CellEditing.writeEdit"]
   },
   "src/grid/plugin/ContentSizedRows.mjs": {
-    "max-positional-params": ["ContentSizedRows.rememberMeasuredCell"],
-    "method-order": ["ContentSizedRows.alignedScrollTop"],
-    "no-method-const": ["ContentSizedRows.runAheadMeasure"],
-    "prefer-me-alias": ["ContentSizedRows.clearMeasureProjection","ContentSizedRows.onRowMeasureRequest","ContentSizedRows.rememberMeasuredCell"]
+    "max-positional-params": ["ContentSizedRows.rememberMeasuredCell"]
   },
   "src/grid/plugin/ResponsiveLockPolicy.mjs": {
     "max-positional-params": ["ResponsiveLockPolicy.getBreakpoint"]

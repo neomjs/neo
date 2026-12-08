@@ -54,13 +54,6 @@ class AnimateRows extends Base {
     }
 
     /**
-     * The id of the setTimeout() call which ends the current transition.
-     * @member {Number|null} transitionTimeoutId=null
-     * @protected
-     */
-    transitionTimeoutId = null
-
-    /**
      * Counts store changes and settles, so a step scheduled for an older change leaves the rows alone.
      * @member {Number} #change=0
      */
@@ -70,6 +63,12 @@ class AnimateRows extends Base {
      * @member {Map<Neo.grid.Row, Object>|null} #pending=null
      */
     #pending = null
+    /**
+     * The id of the setTimeout() call which ends the current transition.
+     * @member {Number|null} transitionTimeoutId=null
+     * @protected
+     */
+    transitionTimeoutId = null
     /**
      * Rows whose Step 2 target offsets were staged for a View update that has not landed yet.
      * @member {Map<Neo.grid.Row, Object>|null} #unlanded=null
@@ -122,6 +121,7 @@ class AnimateRows extends Base {
      * Triggered before the transitionEasing config gets changed
      * @param {String} value
      * @param {String} oldValue
+     * @returns {String}
      * @protected
      */
     beforeSetTransitionEasing(value, oldValue) {
@@ -153,6 +153,14 @@ class AnimateRows extends Base {
         }
 
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Returns the current animation epoch counter (monotonically incremented on each move or settle).
+     * @returns {Number}
+     */
+    getChangeId() {
+        return this.#change
     }
 
     /**
@@ -207,14 +215,6 @@ class AnimateRows extends Base {
         } else {
             style.transform = row.getRowTransform(from * owner.rowHeight - owner.pageOffset)
         }
-    }
-
-    /**
-     * @summary Returns the current animation epoch counter (monotonically incremented on each move or settle).
-     * @returns {Number}
-     */
-    getChangeId() {
-        return this.#change
     }
 
     /**
@@ -396,7 +396,7 @@ class AnimateRows extends Base {
             return
         }
 
-        for (const body of owner.bodies) {
+        for (let body of owner.bodies) {
             body.items.forEach(row => {
                 row.record && previous.set(owner.getRecordId(row.record), row.rowIndex)
             });
@@ -408,7 +408,7 @@ class AnimateRows extends Base {
 
         owner.renderBodies({updatePages: true});
 
-        for (const body of owner.bodies) {
+        for (let body of owner.bodies) {
             body.items.forEach(row => {
                 if (row.record) {
                     let from = previous.get(owner.getRecordId(row.record));

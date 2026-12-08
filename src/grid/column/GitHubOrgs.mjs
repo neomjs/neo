@@ -1,7 +1,9 @@
-import ComponentColumn      from './Component.mjs';
-import GitHubOrgsComponent  from './component/GitHubOrgs.mjs';
+import ComponentColumn     from './Component.mjs';
+import GitHubOrgsComponent from './component/GitHubOrgs.mjs';
 
 /**
+ * @summary Renders a pooled GitHub Organizations avatar list inside a grid cell.
+ *
  * @class Neo.grid.column.GitHubOrgs
  * @extends Neo.grid.column.Component
  */

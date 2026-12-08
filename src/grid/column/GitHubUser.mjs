@@ -2,6 +2,8 @@ import ComponentColumn     from './Component.mjs';
 import GitHubUserComponent from './component/GitHubUser.mjs';
 
 /**
+ * @summary Renders a pooled GitHub user avatar and profile link inside a grid cell.
+ *
  * @class Neo.grid.column.GitHubUser
  * @extends Neo.grid.column.Component
  */
