@@ -3674,9 +3674,7 @@
     "class-summary-first": ["EventResizable"]
   },
   "src/canvas/Base.mjs": {
-    "max-positional-params": ["Base.releaseCanvas","Base.waitForCanvas"],
-    "method-order": ["Base.clearGraph"],
-    "prefer-me-alias": ["Base.afterSetTheme"]
+    "max-positional-params": ["Base.releaseCanvas","Base.waitForCanvas"]
   },
   "src/canvas/GraphScene.mjs": {
     "compact-jsdoc-loss": ["GraphScene.camera","GraphScene.contextAttributes","GraphScene.flight","GraphScene.labelStyle","GraphScene.lod","GraphScene.nearStyle","GraphScene.sceneStyle","GraphScene.sphere","GraphScene.zoom"],
@@ -4375,15 +4373,8 @@
     "no-method-const": ["DayViewComponent.afterSetIntlFormatDay"],
     "prefer-me-alias": ["DayViewComponent.afterSetIntlFormatDay"]
   },
-  "src/date/RangeDayViewComponent.mjs": {
-    "no-method-const": ["RangeDayViewComponent.decorateCells"],
-    "prefer-me-alias": ["RangeDayViewComponent.createContent","RangeDayViewComponent.decorateCells"]
-  },
   "src/date/RangeSelector.mjs": {
-    "max-positional-params": ["RangeSelector.shiftMonth"],
-    "method-order": ["RangeSelector.focusRenderedDay","RangeSelector.onDayClick"],
-    "no-method-const": ["RangeSelector.afterSetVisibleMonths","RangeSelector.beforeSetValue","RangeSelector.focusRenderedDay","RangeSelector.getWritingDirection","RangeSelector.onDayClick","RangeSelector.onDayKey","RangeSelector.parseDate","RangeSelector.selectDate","RangeSelector.shiftMonth","RangeSelector.syncLocaleText","RangeSelector.syncMonths"],
-    "prefer-me-alias": ["RangeSelector.afterSetLocale","RangeSelector.afterSetValue","RangeSelector.clear","RangeSelector.construct"]
+    "max-positional-params": ["RangeSelector.shiftMonth"]
   },
   "src/date/SelectorContainer.mjs": {
     "max-positional-params": ["SelectorContainer.getCellId","SelectorContainer.updateHeaderDays"],
@@ -4754,11 +4745,6 @@
   "src/functional/util/html.mjs": {
     "neo-class-setup": ["HtmlTemplate"]
   },
-  "src/gantt/AddColumn.mjs": {
-    "method-order": ["AddColumn.afterSetAddColumnControl","AddColumn.afterSetAddableColumns"],
-    "no-method-const": ["AddColumn.getRetainedTaskColumns"],
-    "prefer-me-alias": ["AddColumn.renderTaskDate"]
-  },
   "src/gantt/AddColumnButton.mjs": {
     "max-positional-params": ["AddColumnButton.selectColumn"]
   },
@@ -4966,11 +4952,7 @@
     "method-order": ["GroupRow.project"]
   },
   "src/grid/header/Menu.mjs": {
-    "max-positional-params": ["HeaderMenu.showSubMenu"],
-    "method-jsdoc": ["HeaderMenu.afterSetActions","HeaderMenu.refresh"],
-    "method-order": ["HeaderMenu.createActionItems","HeaderMenu.destroy","HeaderMenu.getActionItems","HeaderMenu.getClearItems","HeaderMenu.getColumnItems","HeaderMenu.getSubMenuData","HeaderMenu.onLocaleChange","HeaderMenu.openFor","HeaderMenu.openValuePicker"],
-    "no-method-const": ["HeaderMenu.createActionItems","HeaderMenu.getActionItems","HeaderMenu.getClearItems","HeaderMenu.getColumnItems","HeaderMenu.getFocusReturnTarget","HeaderMenu.getSubMenuData","HeaderMenu.isCurrent","HeaderMenu.openFor","HeaderMenu.placeControl","HeaderMenu.refresh","HeaderMenu.showSubMenu"],
-    "prefer-me-alias": ["HeaderMenu.afterSetMounted","HeaderMenu.destroy","HeaderMenu.getFocusReturnTarget","HeaderMenu.getSubMenuData","HeaderMenu.onLocaleChange"]
+    "max-positional-params": ["HeaderMenu.showSubMenu"]
   },
   "src/grid/header/Toolbar.mjs": {
     "compact-jsdoc-loss": ["Toolbar.itemDefaults"],
@@ -5490,25 +5472,8 @@
     "class-summary-first": ["Model"],
     "static-config-order": ["Model.fields"]
   },
-  "src/menu/Panel.mjs": {
-    "class-summary-first": ["Panel"]
-  },
-  "src/menu/Store.mjs": {
-    "class-summary-first": ["Store"]
-  },
-  "src/menu/ThemePicker.mjs": {
-    "method-jsdoc": ["ThemePicker.afterSetChoices","ThemePicker.afterSetMounted","ThemePicker.choose","ThemePicker.destroy","ThemePicker.detachOutsideListener","ThemePicker.get store","ThemePicker.onConstructed","ThemePicker.onDismiss","ThemePicker.onFilterChange","ThemePicker.onFocusLeave","ThemePicker.onLocaleChange","ThemePicker.onOutsidePress","ThemePicker.onSearchKey","ThemePicker.refreshSelection","ThemePicker.syncLocalizedControls","ThemePicker.syncSize"],
-    "method-order": ["ThemePicker.afterSetMounted","ThemePicker.choose","ThemePicker.destroy","ThemePicker.onDismiss","ThemePicker.onFilterChange","ThemePicker.onOutsidePress","ThemePicker.refreshSelection"],
-    "no-method-const": ["ThemePicker.afterSetMounted","ThemePicker.detachOutsideListener","ThemePicker.onConstructed","ThemePicker.onFilterChange","ThemePicker.onSearchKey","ThemePicker.syncLocalizedControls","ThemePicker.syncSize"],
-    "prefer-me-alias": ["ThemePicker.afterSetChoices","ThemePicker.choose","ThemePicker.detachOutsideListener","ThemePicker.onConstructed","ThemePicker.onFilterChange","ThemePicker.onFocusLeave","ThemePicker.onLocaleChange","ThemePicker.onOutsidePress","ThemePicker.refreshSelection","ThemePicker.syncLocalizedControls","ThemePicker.syncSize"]
-  },
   "src/menu/ThemeSwitcher.mjs": {
-    "compact-jsdoc-loss": ["ThemeSwitcher.pointer"],
-    "max-positional-params": ["ThemeSwitcher.createItem"],
-    "method-jsdoc": ["ThemeSwitcher.afterSetItemWidth","ThemeSwitcher.choiceState","ThemeSwitcher.onConstructed","ThemeSwitcher.onKeyDownEscape","ThemeSwitcher.refreshSelection"],
-    "method-order": ["ThemeSwitcher.afterSetItemWidth","ThemeSwitcher.choiceState","ThemeSwitcher.createItem","ThemeSwitcher.onCardKey","ThemeSwitcher.onItemClick","ThemeSwitcher.refreshSelection"],
-    "no-method-const": ["ThemeSwitcher.choiceState","ThemeSwitcher.createItem","ThemeSwitcher.createItemContent","ThemeSwitcher.onCardKey","ThemeSwitcher.onKeyDownEnter","ThemeSwitcher.refreshSelection","ThemeSwitcher.setPickerFilter","ThemeSwitcher.syncFilteredCards"],
-    "prefer-me-alias": ["ThemeSwitcher.onCardKey","ThemeSwitcher.onConstructed","ThemeSwitcher.refreshSelection","ThemeSwitcher.syncFilteredCards"]
+    "max-positional-params": ["ThemeSwitcher.createItem"]
   },
   "src/mixin/DomEvents.mjs": {
     "class-summary-first": ["DomEvents"],

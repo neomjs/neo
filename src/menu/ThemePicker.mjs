@@ -1,138 +1,202 @@
 import Catalog                   from '../localization/Catalog.mjs';
-import Container                 from '../container/Base.mjs';
 import Component                 from '../component/Base.mjs';
+import Container                 from '../container/Base.mjs';
+import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
+import {reapplyOnThemeMap}       from '../util/Theme.mjs';
 import Search                    from '../form/field/Search.mjs';
 import Segmented                 from '../button/Segmented.mjs';
 import ThemeList                 from './ThemeSwitcher.mjs';
-import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
-import {reapplyOnThemeMap}       from '../util/Theme.mjs';
 
 /**
- * @summary Anchored chooser for a window with several themes. The search and scheme controls remain in
- * place while the list animates changes to its own store. The trigger owns the actual theme switch.
+ * @summary Anchored chooser for a window with several themes.
+ *
+ * The search and scheme controls remain in place while the list animates changes to its own store.
+ * The trigger owns the actual theme switch.
+ *
  * @class Neo.menu.ThemePicker
  * @extends Neo.container.Base
  * @private
  */
 class ThemePicker extends Container {
-    /** @member {Object} i18n English defaults and translator context for the theme chooser. */
+    /**
+     * English defaults and translator context for the theme chooser.
+     * @member {Object} i18n
+     * @static
+     */
     static i18n = {
-        'neo.menu.themePicker.title' : {default: 'Choose a theme', context: 'Accessible name of the theme chooser'},
-        'neo.menu.themePicker.search': {default: 'Search themes', context: 'Search field placeholder and accessible name'},
-        'neo.menu.themePicker.scheme': {default: 'Color scheme', context: 'Accessible name of the scheme filter toolbar'},
-        'neo.menu.themePicker.all'   : {default: 'All', context: 'Show every color scheme'},
-        'neo.menu.themePicker.light' : {default: 'Light', context: 'Show only light themes'},
-        'neo.menu.themePicker.dark'  : {default: 'Dark', context: 'Show only dark themes'},
-        'neo.menu.themePicker.empty' : {default: 'No matching themes', context: 'Status when filtering leaves no choices'},
-        'neo.menu.themePicker.count' : {
-            default: {one: '{count} theme', other: '{count} themes'}, params: ['count'],
-            context: 'Result count when all matching cards fit'
-        },
+        'neo.menu.themePicker.all'   : {context: 'Show every color scheme', default: 'All'},
         'neo.menu.themePicker.browse': {
-            default: {one: '{count} theme · Scroll to browse', other: '{count} themes · Scroll to browse'}, params: ['count'],
-            context: 'Result count and scroll instruction when matching cards exceed the available height'
-        }
+            context: 'Result count and scroll instruction when matching cards exceed the available height',
+            default: {one: '{count} theme · Scroll to browse', other: '{count} themes · Scroll to browse'},
+            params : ['count']
+        },
+        'neo.menu.themePicker.count' : {
+            context: 'Result count when all matching cards fit',
+            default: {one: '{count} theme', other: '{count} themes'},
+            params : ['count']
+        },
+        'neo.menu.themePicker.dark'  : {context: 'Show only dark themes', default: 'Dark'},
+        'neo.menu.themePicker.empty' : {context: 'Status when filtering leaves no choices', default: 'No matching themes'},
+        'neo.menu.themePicker.light' : {context: 'Show only light themes', default: 'Light'},
+        'neo.menu.themePicker.scheme': {context: 'Accessible name of the scheme filter toolbar', default: 'Color scheme'},
+        'neo.menu.themePicker.search': {context: 'Search field placeholder and accessible name', default: 'Search themes'},
+        'neo.menu.themePicker.title' : {context: 'Accessible name of the theme chooser', default: 'Choose a theme'}
     }
 
     static config = {
-        /** @member {String} className='Neo.menu.ThemePicker' */
+        /**
+         * @member {String} className='Neo.menu.ThemePicker'
+         * @protected
+         */
         className: 'Neo.menu.ThemePicker',
         /**
-         * @member {Object[]|null} choices_=null Available theme IDs and their display names.
+         * Available theme IDs and their display names.
+         * @member {Object[]|null} choices_=null
          * @reactive
          */
         choices_: null,
-        /** @member {String[]} cls Scopes the chooser stylesheet. */
+        /**
+         * Scopes the chooser stylesheet.
+         * @member {String[]} cls=['neo-themeswitcher-menu']
+         * @reactive
+         */
         cls: ['neo-themeswitcher-menu'],
-        /** @member {Object} items Search, scheme control, results and their live count. */
+        /**
+         * Search, scheme control, results and their live count.
+         * @member {Object} items
+         * @reactive
+         */
         items: {
-            [isDescriptor]: true, clone: 'deep', merge: 'deep', value: {
+            [isDescriptor]: true,
+            clone         : 'deep',
+            merge         : 'deep',
+            value         : {
                 search: {
-                    module   : Search, reference: 'search',
-                    listeners: {change: 'up.onFilterChange'}, weight: 10
+                    module   : Search,
+                    listeners: {change: 'up.onFilterChange'},
+                    reference: 'search',
+                    weight   : 10
                 },
                 scheme: {
-                    module   : Segmented, reference: 'scheme',
-                    listeners: {change: 'up.onFilterChange'}, weight: 20
+                    module   : Segmented,
+                    listeners: {change: 'up.onFilterChange'},
+                    reference: 'scheme',
+                    weight   : 20
                 },
                 results: {
-                    module      : ThemeList, [mergeFrom]: 'listConfig', reference: 'results',
-                    domListeners: {resize: 'up.syncSize'}, weight: 30
+                    module      : ThemeList,
+                    [mergeFrom] : 'listConfig',
+                    domListeners: {resize: 'up.syncSize'},
+                    reference   : 'results',
+                    weight      : 30
                 },
                 status: {
-                    module: Component, reference: 'status', role: 'status', cls: ['neo-themepicker-status'], weight: 40
+                    module   : Component,
+                    cls      : ['neo-themepicker-status'],
+                    reference: 'status',
+                    role     : 'status',
+                    weight   : 40
                 }
             }
         },
-        /** @member {Object} keys Keys shared by the search, filters and list. */
-        keys: {Escape: 'onDismiss'},
-        /** @member {String} layout='base' */
-        layout: 'base',
         /**
-         * @member {Object|null} listConfig_=null Overrides for the contained theme list.
+         * Keys shared by the search, filters and list.
+         * @member {Object} keys
          * @reactive
          */
-        listConfig_: {[isDescriptor]: true, merge: 'deep', value: null},
+        keys: {Escape: 'onDismiss'},
+        /**
+         * @member {String} layout='base'
+         * @reactive
+         */
+        layout: 'base',
+        /**
+         * Overrides for the contained theme list.
+         * @member {Object|null} listConfig_=null
+         * @reactive
+         */
+        listConfig_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
         /**
          * @member {Boolean} localized=true
          * @reactive
          */
         localized: true,
-        /** @member {String} role='dialog' */
+        /**
+         * @member {String} role='dialog'
+         * @reactive
+         */
         role: 'dialog'
     }
 
-    /** @member {Object|null} outsideListener Listener retained until the popup leaves its app window. */
+    /**
+     * Listener retained until the popup leaves its app window.
+     * @member {Object|null} outsideListener=null
+     */
     outsideListener = null
-    /** @member {Neo.component.Base|null} outsideListenerOwner The main view on which the listener was installed. */
+    /**
+     * The main view on which the listener was installed.
+     * @member {Neo.component.Base|null} outsideListenerOwner=null
+     */
     outsideListenerOwner = null
 
-    /** @member {Neo.data.Store} store Store of the selectable cards. */
-    get store() {return this.getReference('results')?.store}
+    /**
+     * @summary Store of the selectable cards.
+     * @returns {Neo.data.Store|undefined}
+     */
+    get store() {
+        return this.getReference('results')?.store
+    }
 
-    /** @summary Replaces the catalogue only when the configured choices themselves change. */
+    /**
+     * @summary Replaces the catalogue only when the configured choices themselves change.
+     * @param {Object[]|null} value
+     * @protected
+     */
     afterSetChoices(value) {
-        if (this.store) {
-            this.store.data = value || [];
-            this.syncSize()
+        let me = this;
+
+        if (me.store) {
+            me.store.data = value || [];
+            me.syncSize()
         }
     }
 
-    /** @summary Publishes choices once all children exist and wires keyboard entry from the text field. */
-    onConstructed() {
-        super.onConstructed();
-        const search       = this.getReference('search'), list = this.getReference('results'),
-              {itemMargin} = list.pluginAnimateConfig;
-        list.addStyle({
-
-            '--neo-themepicker-gap'          : itemMargin + 'px',
-            '--neo-themepicker-row'          : list.itemHeight + itemMargin + 'px'
-        });
-        this.syncLocalizedControls();
-        search.addDomListeners({keydown: {fn: this.onSearchKey, scope: this, bubble: true}});
-        this.afterSetChoices(this.choices);
-        reapplyOnThemeMap(this, () => {
-            list.store.filter();
-            list.createItems();
-            this.syncSize()
-        })
-    }
-
-    /** @summary Keeps the controls usable inside one focus island and focuses search when the picker opens. */
+    /**
+     * @summary Keeps the controls usable inside one focus island and focuses search when the picker opens.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
-        const me = this, button = me.parentComponent;
-        if (!value) me.detachOutsideListener();
-        if (button?.menuList !== me) return;
+
+        let me     = this,
+            button = me.parentComponent,
+            main;
+
+        if (!value) {
+            me.detachOutsideListener()
+        }
+
+        if (button?.menuList !== me) {
+            return
+        }
+
         button.syncMenuAria();
-        const main = me.app?.mainView;
+        main = me.app?.mainView;
+
         if (value) {
             if (main && me.outsideListenerOwner !== main) {
                 me.detachOutsideListener();
-                me.outsideListener ||= {mousedown: me.onOutsidePress, scope: me};
+                me.outsideListener      ||= {mousedown: me.onOutsidePress, scope: me};
                 main.addDomListeners(me.outsideListener);
-                me.outsideListenerOwner = main
+                me.outsideListenerOwner   = main
             }
+
             me.getReference('search').value = '';
             me.getReference('scheme').value = 'all';
             me.refreshSelection();
@@ -141,99 +205,216 @@ class ThemePicker extends Container {
         }
     }
 
-    /** @summary Releases the outside press from the same view that registered it. */
-    detachOutsideListener() {
-        const owner = this.outsideListenerOwner;
-        if (owner && !owner.isDestroyed) owner.removeDomListeners(this.outsideListener);
-        this.outsideListenerOwner = null
+    /**
+     * @summary Dispatches a pointer or keyboard choice through the trigger's window-aware readiness path.
+     * @param {String}  id      Selected theme id
+     * @param {Object}  pointer Pointer event payload, if activated by click
+     */
+    choose(id, pointer) {
+        let me = this;
+
+        if (!me.store.items.some(record => record.id === id)) {
+            return
+        }
+
+        me.parentComponent.selectTheme(id, pointer);
+        me.onDismiss()
     }
 
-    /** @summary A mounted chooser can be destroyed without being unmounted first. */
+    /**
+     * @summary Releases any outside press listener before destroying the chooser.
+     * @param {...*} args Forwarded destroy arguments
+     */
     destroy(...args) {
         this.detachOutsideListener();
         super.destroy(...args)
     }
 
-    /** @summary Refreshes labels without resetting the search, selection or focused child. */
-    onLocaleChange(payload) {
-        super.onLocaleChange(payload);
-        if (this.isConstructed && !this.isDestroying && !this.isDestroyed) {
-            this.syncLocalizedControls();
-            this.syncSize()
+    /**
+     * @summary Releases the outside press listener from the same view that registered it.
+     */
+    detachOutsideListener() {
+        let me    = this,
+            owner = me.outsideListenerOwner;
+
+        if (owner && !owner.isDestroyed) {
+            owner.removeDomListeners(me.outsideListener)
+        }
+
+        me.outsideListenerOwner = null
+    }
+
+    /**
+     * @summary Publishes choices once all children exist and wires keyboard entry from the text field.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me           = this,
+            search       = me.getReference('search'),
+            list         = me.getReference('results'),
+            {itemMargin} = list.pluginAnimateConfig;
+
+        list.addStyle({
+            '--neo-themepicker-gap': itemMargin + 'px',
+            '--neo-themepicker-row': list.itemHeight + itemMargin + 'px'
+        });
+
+        me.syncLocalizedControls();
+        search.addDomListeners({keydown: {bubble: true, fn: me.onSearchKey, scope: me}});
+        me.afterSetChoices(me.choices);
+
+        reapplyOnThemeMap(me, () => {
+            list.store.filter();
+            list.createItems();
+            me.syncSize()
+        })
+    }
+
+    /**
+     * @summary An Escape or a completed choice returns keyboard focus to the trigger.
+     */
+    onDismiss() {
+        let me = this;
+
+        me.hidden = true;
+        me.parentComponent?.focus()
+    }
+
+    /**
+     * @summary Combines both controls on their own Store contributions, including after filter replacement.
+     */
+    onFilterChange() {
+        let me   = this,
+            list = me.getReference('results');
+
+        if (list) {
+            list.setPickerFilter('theme-query',  me.getReference('search').value || '');
+            list.setPickerFilter('theme-scheme', me.getReference('scheme').value || 'all');
+            list.syncFilteredCards();
+            me.syncSize()
         }
     }
 
-    /** @summary Resolves the text field, segmented choices and dialog name against the current locale. */
-    syncLocalizedControls() {
-        const search = this.getReference('search'), scheme = this.getReference('scheme'),
-              label  = this.t('neo.menu.themePicker.search');
-        this.changeVdomRootKey('aria-label', this.t('neo.menu.themePicker.title'));
-        search.placeholderText = label;
-        search.changeInputElKey('aria-label', label);
-        scheme.ariaLabel = this.t('neo.menu.themePicker.scheme');
-        scheme.choices = ['all', 'light', 'dark'].map(value => ({value, text: this.t('neo.menu.themePicker.' + value)}))
-    }
-
-    /** @summary Dismisses an outside press, leaving presses on the trigger to its usual toggle. */
-    onOutsidePress({path}) {
-        if (!path.some(node => node.id === this.id || node.id === this.parentComponent?.id)) this.hidden = true
-    }
-
-    /** @summary An Escape or a completed choice returns keyboard focus to the trigger. */
-    onDismiss() {
-        this.hidden = true;
-        this.parentComponent?.focus()
-    }
-
-    /** @summary Dismisses the popup when keyboard focus moves out of the entire container. */
+    /**
+     * @summary Dismisses the popup when keyboard focus moves out of the entire container.
+     * @param {Object} data Focus-leave event payload
+     */
     onFocusLeave(data) {
         super.onFocusLeave(data);
-        if (data.relatedTarget && data.relatedTarget.id !== this.parentComponent?.id && this.mounted) this.hidden = true
-    }
 
-    /** @summary Arrow down from search enters the filtered results. Enter picks the first match. */
-    onSearchKey({key}) {
-        const list = this.getReference('results'), first = list.store.getAt(0);
-        if (!first) return;
-        if (key === 'ArrowDown') list.focus(list.getItemId(list.getRecordId(first)));
-        if (key === 'Enter') this.choose(first.id)
-    }
+        let me = this;
 
-    /** @summary Combines both controls on their own Store contributions, including after filter replacement. */
-    onFilterChange() {
-        const list = this.getReference('results');
-        if (list) {
-            list.setPickerFilter('theme-query', this.getReference('search').value || '');
-            list.setPickerFilter('theme-scheme', this.getReference('scheme').value || 'all');
-            list.syncFilteredCards();
-            this.syncSize()
+        if (data.relatedTarget && data.relatedTarget.id !== me.parentComponent?.id && me.mounted) {
+            me.hidden = true
         }
     }
 
-    /** @summary Sets the results height from the same column geometry used by the animation plugin. */
-    syncSize({rect}={}) {
-        const list = this.getReference('results'), status = this.getReference('status');
-        if (!list || !status) return;
-        const count = list.store.getCount(), plugin = list.getPlugin('list-animate'),
-              rows  = Math.ceil(count / (plugin?.columns || 1)), gap = list.pluginAnimateConfig.itemMargin;
-        const height    = count ? rows * (list.itemHeight + gap) + gap : 0,
-              available = (rect || plugin?.ownerRect)?.height,
-              browse    = available > 0 && height > available + 1;
-        list.height = `min(${height}px, var(--neo-themepicker-height-limit))`;
-        status.text = count ? this.t(browse ? 'neo.menu.themePicker.browse' : 'neo.menu.themePicker.count', {count})
-            : this.t('neo.menu.themePicker.empty')
+    /**
+     * @summary Refreshes labels without resetting the search, selection or focused child.
+     * @param {Object} payload Locale-provider notification
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+
+        let me = this;
+
+        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
+            me.syncLocalizedControls();
+            me.syncSize()
+        }
     }
 
-    /** @summary Reflects a painted or pending choice without replacing the filtered Store. */
+    /**
+     * @summary Dismisses an outside press, leaving presses on the trigger to its usual toggle.
+     * @param {Object}   data      Mousedown event payload
+     * @param {Object[]} data.path Composed event target path
+     */
+    onOutsidePress({path}) {
+        let me = this;
+
+        if (!path.some(node => node.id === me.id || node.id === me.parentComponent?.id)) {
+            me.hidden = true
+        }
+    }
+
+    /**
+     * @summary Arrow down from search enters the filtered results. Enter picks the first match.
+     * @param {Object} data     Keydown event payload
+     * @param {String} data.key Pressed key name
+     */
+    onSearchKey({key}) {
+        let me    = this,
+            list  = me.getReference('results'),
+            first = list.store.getAt(0);
+
+        if (!first) {
+            return
+        }
+
+        if (key === 'ArrowDown') {
+            list.focus(list.getItemId(list.getRecordId(first)))
+        }
+
+        if (key === 'Enter') {
+            me.choose(first.id)
+        }
+    }
+
+    /**
+     * @summary Reflects a painted or pending choice without replacing the filtered Store.
+     */
     refreshSelection() {
-        if (this.mounted && !this.hidden) this.getReference('results')?.refreshSelection()
+        let me = this;
+
+        if (me.mounted && !me.hidden) {
+            me.getReference('results')?.refreshSelection()
+        }
     }
 
-    /** @summary Dispatches a pointer or keyboard choice through the trigger's window-aware readiness path. */
-    choose(id, pointer) {
-        if (!this.store.items.some(record => record.id === id)) return;
-        this.parentComponent.selectTheme(id, pointer);
-        this.onDismiss()
+    /**
+     * @summary Resolves the text field, segmented choices and dialog name against the current locale.
+     */
+    syncLocalizedControls() {
+        let me     = this,
+            search = me.getReference('search'),
+            scheme = me.getReference('scheme'),
+            label  = me.t('neo.menu.themePicker.search');
+
+        me.changeVdomRootKey('aria-label', me.t('neo.menu.themePicker.title'));
+        search.placeholderText = label;
+        search.changeInputElKey('aria-label', label);
+        scheme.ariaLabel       = me.t('neo.menu.themePicker.scheme');
+        scheme.choices         = ['all', 'light', 'dark'].map(value => ({text: me.t('neo.menu.themePicker.' + value), value}))
+    }
+
+    /**
+     * @summary Sets the results height from the same column geometry used by the animation plugin.
+     * @param {Object} [data={}]      Resize event payload
+     * @param {Object} [data.rect]    Latest measured bounding rectangle
+     */
+    syncSize({rect}={}) {
+        let me     = this,
+            list   = me.getReference('results'),
+            status = me.getReference('status'),
+            available, browse, count, gap, height, plugin, rows;
+
+        if (!list || !status) {
+            return
+        }
+
+        count     = list.store.getCount();
+        plugin    = list.getPlugin('list-animate');
+        rows      = Math.ceil(count / (plugin?.columns || 1));
+        gap       = list.pluginAnimateConfig.itemMargin;
+        height    = count ? rows * (list.itemHeight + gap) + gap : 0;
+        available = (rect || plugin?.ownerRect)?.height;
+        browse    = available > 0 && height > available + 1;
+
+        list.height = `min(${height}px, var(--neo-themepicker-height-limit))`;
+        status.text = count
+            ? me.t(browse ? 'neo.menu.themePicker.browse' : 'neo.menu.themePicker.count', {count})
+            : me.t('neo.menu.themePicker.empty')
     }
 }
 

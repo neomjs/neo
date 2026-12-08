@@ -1181,25 +1181,29 @@ class Container extends GridContainer {
 
     /**
      * @summary Handles delegated drag starts on timeline bars and resize handles.
-     * @param {Object} data Pointer event data.
+     * @param {Object} [data={}] Pointer event data.
+     * @returns {Promise|undefined}
      * @protected
      */
     onBarDragStart(data={}) {
-        const me = this;
+        let me = this,
+            axis, barNode, clientX, computeOrigin, endDate, endVal, eventId, gesture, initialRtl, isRtl, left, offset,
+            origin, path, prevCancel, prevEnd, record, resizeEdge, restoreEmptyTrackZone, rowComp, rowId, seed,
+            startDate, startVal, trackCls, trackNode, width, zone;
 
         if ((!me.barDraggable && !me.eventDragZone) || !me.timeAxis || !me.getTimelineRecordStore()) {
             return
         }
 
-        const
-            path                             = data.path || data.targetPath || [],
-            {barNode, resizeEdge, trackNode} = me.extractBarTarget(path),
-            eventId                          = barNode?.data?.eventId;
-        let record = me.resolveEventRecord(eventId);
+        path                             = data.path || data.targetPath || [];
+        ({barNode, resizeEdge, trackNode} = me.extractBarTarget(path));
+        eventId                          = barNode?.data?.eventId;
+        record                           = me.resolveEventRecord(eventId);
 
         // Empty neo-draggable track may continue (seed+resize-create follows in later edits)
         if (!barNode) {
-            const trackCls = Array.isArray(trackNode?.cls) ? trackNode.cls : String(trackNode?.cls || '').split(/\s+/);
+            trackCls = Array.isArray(trackNode?.cls) ? trackNode.cls : String(trackNode?.cls || '').split(/\s+/);
+
             if (!trackNode || !trackCls.includes('neo-draggable')) {
                 return
             }
@@ -1210,11 +1214,12 @@ class Container extends GridContainer {
         // Resolve the unscheduled task from the empty neo-draggable track
         // Seed only after the gesture is confirmed (below), so a missing gesture cannot leave dates.
         if (!barNode && !record) {
-            const rowId = typeof trackNode.id === 'string' && trackNode.id.endsWith('__track')
+            rowId   = typeof trackNode.id === 'string' && trackNode.id.endsWith('__track')
                 ? trackNode.id.slice(0, -'__track'.length)
                 : null;
-            const rowComp = rowId && globalThis.Neo?.getComponent?.(rowId);
-            record = me.resolveEventRecord(rowComp?.record ?? rowComp?.data?.record);
+            rowComp = rowId && globalThis.Neo?.getComponent?.(rowId);
+            record  = me.resolveEventRecord(rowComp?.record ?? rowComp?.data?.record);
+
             if (!record) {
                 return
             }
@@ -1222,51 +1227,56 @@ class Container extends GridContainer {
 
         // Empty-track drag-create is only for eligible unscheduled Gantt tasks.
         if (!barNode) {
-            const
-                startVal = record[me.startDateField] ?? record.get?.(me.startDateField),
-                endVal   = record[me.endDateField]   ?? record.get?.(me.endDateField);
+            startVal = record[me.startDateField] ?? record.get?.(me.startDateField);
+            endVal   = record[me.endDateField]   ?? record.get?.(me.endDateField);
+
             if (me.ntype !== 'gantt' || me.store?.isDerivedParent?.(record) || (startVal != null && endVal != null)) {
                 return
             }
         }
 
-        const zone = me.ensureEventDragZone();
+        zone = me.ensureEventDragZone();
 
         // Empty-track cancel/end hooks — force unscheduled after prevCancel, restore useProxy,
         // and clear the cancel flag on successful end so a later cancel cannot null the wrong record.
         if (!barNode) {
-            if (!zone._neo23399ClearHook) {
-                zone._neo23399ClearHook = true;
-                const prevCancel = zone.onDragCancel.bind(zone);
-                const prevEnd    = zone.onDragEnd.bind(zone);
+            if (!zone._emptyTrackClearHook) {
+                zone._emptyTrackClearHook = true;
+                prevCancel                = zone.onDragCancel.bind(zone);
+                prevEnd                   = zone.onDragEnd.bind(zone);
 
-                const restoreEmptyTrackZone = (zoneRef, {clearDates=false}={}) => {
-                    const clear  = zoneRef._clearDatesOnCancel;
-                    const rec    = zoneRef.eventRecord;
+                restoreEmptyTrackZone = (zoneRef, {clearDates=false}={}) => {
+                    let clear = zoneRef._clearDatesOnCancel,
+                        rec   = zoneRef.eventRecord,
+                        updates;
+
                     if (clearDates && clear && rec) {
-                        const updates = {[clear.startField]: null, [clear.endField]: null};
+                        updates = {[clear.startField]: null, [clear.endField]: null};
+
                         if (typeof rec.set === 'function') {
                             rec.set(updates)
                         } else {
                             Object.assign(rec, updates)
                         }
                     }
+
                     zoneRef._clearDatesOnCancel = null;
-                    if (zoneRef._neo23399PrevUseProxy !== undefined) {
-                        zoneRef.useProxy = zoneRef._neo23399PrevUseProxy;
-                        delete zoneRef._neo23399PrevUseProxy
+
+                    if (zoneRef._emptyTrackPrevUseProxy !== undefined) {
+                        zoneRef.useProxy = zoneRef._emptyTrackPrevUseProxy;
+                        delete zoneRef._emptyTrackPrevUseProxy
                     }
                 };
 
                 zone.onDragCancel = function(data={}) {
-                    const result = prevCancel(data);
+                    let result = prevCancel(data);
                     // Force unscheduled AFTER prevCancel (which may restore a seeded baseline).
                     restoreEmptyTrackZone(this, {clearDates: true});
                     return result
                 };
 
                 zone.onDragEnd = function(data={}) {
-                    const result = prevEnd(data);
+                    let result = prevEnd(data);
                     // Successful drop/end: keep committed dates, only clear the flag + restore useProxy.
                     restoreEmptyTrackZone(this, {clearDates: false});
                     return result
@@ -1277,64 +1287,64 @@ class Container extends GridContainer {
             zone._clearDatesOnCancel = null
         }
 
-        const gesture = me.getBarDragContext(zone, path, record);
+        gesture = me.getBarDragContext(zone, path, record);
+
         if (!gesture) {
-            if (zone._neo23399PrevUseProxy !== undefined) {
-                zone.useProxy = zone._neo23399PrevUseProxy;
-                delete zone._neo23399PrevUseProxy
+            if (zone._emptyTrackPrevUseProxy !== undefined) {
+                zone.useProxy = zone._emptyTrackPrevUseProxy;
+                delete zone._emptyTrackPrevUseProxy
             }
+
             return
         }
 
         // Seed min-duration provisional dates only after the gesture is confirmed
         if (!barNode) {
-            const
-                axis       = me.timeAxis,
-                isRtl      = me.vdom?.dir === 'rtl' || me.isRtlDirection,
-                origin     = isRtl
-                    ? (Number.isFinite(trackNode?.rect?.right)
-                        ? trackNode.rect.right
-                        : (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)
-                            ? trackNode.rect.left + trackNode.rect.width
-                            : 0))
-                    : (Number.isFinite(trackNode?.rect?.left) ? trackNode.rect.left
-                        : (Number.isFinite(trackNode?.rect?.x) ? trackNode.rect.x : 0)),
-                clientX    = data.clientX ?? data.pageX ?? origin,
-                offset     = Math.max(0, isRtl ? origin - clientX : clientX - origin),
-                startDate  = axis.snap(axis.offsetToDate(offset)),
-                endDate    = new Date(startDate.getTime() + me.getMinimumDurationMs());
-            zone._emptyTrackSeed = {startDate, endDate}
+            axis      = me.timeAxis;
+            isRtl     = me.vdom?.dir === 'rtl' || me.isRtlDirection;
+            origin    = isRtl
+                ? (Number.isFinite(trackNode?.rect?.right)
+                    ? trackNode.rect.right
+                    : (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)
+                        ? trackNode.rect.left + trackNode.rect.width
+                        : 0))
+                : (Number.isFinite(trackNode?.rect?.left) ? trackNode.rect.left
+                    : (Number.isFinite(trackNode?.rect?.x) ? trackNode.rect.x : 0));
+            clientX   = data.clientX ?? data.pageX ?? origin;
+            offset    = Math.max(0, isRtl ? origin - clientX : clientX - origin);
+            startDate = axis.snap(axis.offsetToDate(offset));
+            endDate   = new Date(startDate.getTime() + me.getMinimumDurationMs());
+            zone._emptyTrackSeed = {endDate, startDate}
         }
 
-        const
-            computeOrigin = rtl => {
-                if (rtl) {
-                    if (Number.isFinite(trackNode?.rect?.right)) {
-                        return trackNode.rect.right
-                    }
-                    if (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)) {
-                        return trackNode.rect.left + trackNode.rect.width
-                    }
-                    if (Number.isFinite(barNode?.rect?.right)) {
-                        return barNode.rect.right + me.timeAxis.dateToOffset(record[me.startDateField])
-                    }
-                    if (Number.isFinite(barNode?.rect?.left) && Number.isFinite(barNode?.rect?.width)) {
-                        return barNode.rect.left + barNode.rect.width + me.timeAxis.dateToOffset(record[me.startDateField])
-                    }
-                    return 0
+        computeOrigin = rtl => {
+            if (rtl) {
+                if (Number.isFinite(trackNode?.rect?.right)) {
+                    return trackNode.rect.right
                 }
-                if (Number.isFinite(trackNode?.rect?.left)) {
-                    return trackNode.rect.left
+                if (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)) {
+                    return trackNode.rect.left + trackNode.rect.width
                 }
-                if (Number.isFinite(trackNode?.rect?.x)) {
-                    return trackNode.rect.x
+                if (Number.isFinite(barNode?.rect?.right)) {
+                    return barNode.rect.right + me.timeAxis.dateToOffset(record[me.startDateField])
                 }
-                if (Number.isFinite(barNode?.rect?.left)) {
-                    return barNode.rect.left - me.timeAxis.dateToOffset(record[me.startDateField])
+                if (Number.isFinite(barNode?.rect?.left) && Number.isFinite(barNode?.rect?.width)) {
+                    return barNode.rect.left + barNode.rect.width + me.timeAxis.dateToOffset(record[me.startDateField])
                 }
                 return 0
-            },
-            initialRtl = me.vdom?.dir === 'rtl' || me.isRtlDirection;
+            }
+            if (Number.isFinite(trackNode?.rect?.left)) {
+                return trackNode.rect.left
+            }
+            if (Number.isFinite(trackNode?.rect?.x)) {
+                return trackNode.rect.x
+            }
+            if (Number.isFinite(barNode?.rect?.left)) {
+                return barNode.rect.left - me.timeAxis.dateToOffset(record[me.startDateField])
+            }
+            return 0
+        };
+        initialRtl = me.vdom?.dir === 'rtl' || me.isRtlDirection;
 
         // Resolve computed RTL direction in parallel with zone.dragStart so synchronous
         // drag:move buffering (#activeStart) opens without yielding first.
@@ -1348,7 +1358,7 @@ class Container extends GridContainer {
             dragElement: barNode || trackNode,
             eventRecord: record,
             // Empty-track drag-create resizes from the end edge (createEdge)
-            resizeEdge: barNode ? resizeEdge : 'end',
+            resizeEdge : barNode ? resizeEdge : 'end',
             rtl        : initialRtl,
             store      : me.getTimelineRecordStore(),
             trackOrigin: computeOrigin(initialRtl)
@@ -1359,9 +1369,9 @@ class Container extends GridContainer {
             if (barNode) {
                 me.configureEventDragPreview(zone, barNode, record)
             } else if (zone._emptyTrackSeed) {
-                const seed  = zone._emptyTrackSeed,
-                      left  = me.timeAxis.dateToOffset(seed.startDate),
-                      width = Math.max(1, me.timeAxis.dateToOffset(seed.endDate) - left);
+                seed  = zone._emptyTrackSeed;
+                left  = me.timeAxis.dateToOffset(seed.startDate);
+                width = Math.max(1, me.timeAxis.dateToOffset(seed.endDate) - left);
                 me.configureEventDragPreview(zone, {
                     cls  : ['neo-timeline-bar'],
                     style: {insetInlineStart: `${left}px`, width: `${width}px`}
@@ -1469,17 +1479,17 @@ class Container extends GridContainer {
             return
         }
 
-        const
-            {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
+        let {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
             eventId   = barNode?.data?.eventId,
-            shiftKey  = Boolean(data.shiftKey);
+            shiftKey  = Boolean(data.shiftKey),
+            run;
 
         if (eventId === undefined || eventId === null || !axis || !me.resolveEventRecord(eventId)) {
             return
         }
 
         if (me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle) {
-            const run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
+            run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
                 me.isDestroyed ? null : me.applyBarKeyStep(eventId, key, shiftKey, isRtl)
             ));
 
@@ -1579,12 +1589,12 @@ class Container extends GridContainer {
      * @returns {Promise<void>}
      */
     async scrollToDate(date) {
-        const
-            me                                    = this,
-            {horizontalScrollbar, timelineColumn} = me;
+        let me                                    = this,
+            {horizontalScrollbar, timelineColumn} = me,
+            isRtl, offset, position;
 
         if (horizontalScrollbar && timelineColumn) {
-            const isRtl = me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle
+            isRtl = me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle
                 ? await me.syncRtlDirection()
                 : (me.vdom?.dir === 'rtl' || me.isRtlDirection);
 
@@ -1594,9 +1604,8 @@ class Container extends GridContainer {
 
             await horizontalScrollbar.promiseUpdate();
 
-            const
-                position = !me.isDestroyed && me.body.columnPositions?.get(timelineColumn.dataField),
-                offset   = position ? position.x + me.timeAxis.dateToOffset(date) : 0;
+            position = !me.isDestroyed && me.body.columnPositions?.get(timelineColumn.dataField);
+            offset   = position ? position.x + me.timeAxis.dateToOffset(date) : 0;
 
             position && await Neo.main.DomAccess.scrollTo({
                 direction: 'left',
@@ -1613,8 +1622,7 @@ class Container extends GridContainer {
      * @protected
      */
     async syncRtlDirection() {
-        const
-            me     = this,
+        let me     = this,
             styles = Neo.main?.DomAccess?.getComputedStyle && me.windowId
                 ? await Neo.main.DomAccess.getComputedStyle({id: me.id, style: 'direction', windowId: me.windowId}).catch(() => null)
                 : null;

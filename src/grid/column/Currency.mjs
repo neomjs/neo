@@ -53,7 +53,7 @@ class Currency extends Column {
      */
     cellRenderer({value}) {
         if (value === null || value === undefined) {
-            return ''
+            return null
         }
 
         return this.formatter.format(value)
