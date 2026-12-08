@@ -505,13 +505,16 @@ test.describe('Theme kitchen sink', () => {
                   first      = bar.querySelector('.neo-button:has(.fa-angles-left)').getBoundingClientRect(),
                   last       = bar.querySelector('.neo-button:has(.fa-angles-right)').getBoundingClientRect(),
                   rowLabel   = bar.querySelector('.neo-kitchen-sink-paging-label').getBoundingClientRect(),
-                  totalLabel = [...bar.querySelectorAll('.neo-label')].find(el => el.textContent.includes('Total:')).getBoundingClientRect();
+                  totalLabel = [...bar.querySelectorAll('.neo-label')].find(el => el.textContent.includes('Total:')).getBoundingClientRect(),
+                  row1Bottom = Math.max(...[...bar.children].filter(el => !el.matches('.neo-kitchen-sink-paging-break ~ *')).map(el => el.getBoundingClientRect().bottom)),
+                  row2Top    = Math.min(...[...bar.querySelectorAll('.neo-kitchen-sink-paging-break ~ *')].map(el => el.getBoundingClientRect().top));
 
             return {
                 cardRight    : cardBox.right,
                 firstTop     : first.top,
                 lastTop      : last.top,
                 lastRight    : last.right,
+                rowGap       : row2Top - row1Bottom,
                 rowLabelTop  : rowLabel.top,
                 totalLabelTop: totalLabel.top,
                 totalRight   : totalLabel.right
@@ -520,6 +523,8 @@ test.describe('Theme kitchen sink', () => {
 
         expect(Math.abs(rows.lastTop - rows.firstTop), 'Cyberpunk nav-button-last stays on row 1 with nav-button-first').toBeLessThanOrEqual(6);
         expect(rows.rowLabelTop, 'Cyberpunk Rows per page sits on row 2 below nav buttons').toBeGreaterThan(rows.lastTop + 12);
+        expect(rows.rowGap, 'Cyberpunk row gap matches --neo-space-2 (8px) rather than doubling to 16px').toBeGreaterThanOrEqual(6);
+        expect(rows.rowGap, 'Cyberpunk row gap matches --neo-space-2 (8px) rather than doubling to 16px').toBeLessThanOrEqual(10);
         expect(Math.abs(rows.totalLabelTop - rows.rowLabelTop), 'Cyberpunk Total label stays on row 2 with Rows per page').toBeLessThanOrEqual(8);
         expect(rows.lastRight, 'Cyberpunk last button inside card').toBeLessThanOrEqual(rows.cardRight + 0.5);
         expect(rows.totalRight, 'Cyberpunk Total label inside card').toBeLessThanOrEqual(rows.cardRight + 0.5);
