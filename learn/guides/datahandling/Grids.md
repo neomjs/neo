@@ -279,6 +279,67 @@ columns: [
 ```
 The `examples/grid/nestedRecordFields` example provides a live demonstration of this feature.
 
+### Grouped Column Headers
+
+An entry of `columns` that holds its own `columns` array is a header group. Its `text` labels one header cell that spans its columns, in a row above the column headers. Groups and ungrouped columns go in the same array, and each region shows them in the order you declare them.
+
+```javascript live-preview
+import GridContainer from '../grid/Container.mjs';
+import Viewport      from '../container/Viewport.mjs';
+
+class MainView extends Viewport {
+    static config = {
+        className: 'MainView',
+        layout   : {ntype: 'fit'},
+        items    : [{
+            module: GridContainer,
+            store : {
+                model: {
+                    fields: [
+                        {name: 'id',        type: 'Integer'},
+                        {name: 'firstname', type: 'String'},
+                        {name: 'lastname',  type: 'String'},
+                        {name: 'city',      type: 'String'},
+                        {name: 'country',   type: 'String'}
+                    ]
+                },
+                data: [
+                    {id: 1, firstname: 'Ada',    lastname: 'Lovelace', city: 'London',    country: 'United Kingdom'},
+                    {id: 2, firstname: 'Alan',   lastname: 'Turing',   city: 'Wilmslow',  country: 'United Kingdom'},
+                    {id: 3, firstname: 'Grace',  lastname: 'Hopper',   city: 'Arlington', country: 'United States'},
+                    {id: 4, firstname: 'Konrad', lastname: 'Zuse',     city: 'Hünfeld',   country: 'Germany'}
+                ]
+            },
+            columns: [
+                {dataField: 'id', text: '#', width: 60},
+                {text: 'Name', columns: [
+                    {dataField: 'firstname', text: 'First name', width: 120},
+                    {dataField: 'lastname',  text: 'Last name',  width: 120}
+                ]},
+                {text: 'Location', columns: [
+                    {dataField: 'city',    text: 'City',    width: 120},
+                    {dataField: 'country', text: 'Country', flex : 1, minWidth: 150}
+                ]}
+            ]
+        }]
+    }
+}
+export default Neo.setupClass(MainView);
+```
+
+The grid resolves each group into its columns ([Neo.grid.Columns](../../../src/grid/Columns.mjs) `flattenColumns()`), and each column remembers its group as `headerGroup`. A group takes these configs:
+
+- `text`: the label of its header cell.
+- `columns`: its columns, configured like any other.
+- `id` (optional): without one, the grid derives an id from the group's position.
+- `locked` (optional): `'start'` or `'end'` pins the whole group, and replaces the `locked` of each of its columns. A group without `locked` puts all its columns in the scrollable center, whatever they set themselves. Either way a group stays in one region, so set `locked` on the group, not on its columns.
+
+A group inside a group does not add a second row: its columns are labelled by the outer group.
+
+The group row is [Neo.grid.header.GroupRow](../../../src/grid/header/GroupRow.mjs). The header adds it while a column belongs to a group. Each group cell spans the positions of its columns, so it stays aligned when a column is resized or reordered, when flex columns re-lay out, and when the grid scrolls horizontally. Dragging a group cell moves the whole group as one unit among the other columns of its region; it never lands inside another group or leaves its region. Dragging stays on as long as the region's header toolbar keeps its default `dragResortable: true`.
+
+The [header groups example](../../../examples/grid/headerGroups/MainContainer.mjs) puts groups in every region: an ungrouped column locked at the start, four quarters of months in the scrolling center, and a `Year` group locked at the end.
+
 ### Header Filters
 
 Grids can include header filters, allowing users to filter data directly from the column headers. To enable this feature,
