@@ -1,5 +1,0 @@
-/* Floor Sheet Gantt: milestones are kept landmarks in Saffron compass gold. */
-:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
-    --neo-gantt-milestone-fill  : var(--neo-color-background-brand-subtle);
-    --neo-gantt-milestone-stroke: var(--neo-color-border-brand);
-}

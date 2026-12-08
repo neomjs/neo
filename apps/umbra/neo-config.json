@@ -1,9 +1,0 @@
-{
-    "appPath": "apps/umbra/app.mjs",
-    "basePath": "../../",
-    "environment": "development",
-    "mainPath": "./Main.mjs",
-    "mainThreadAddons": ["DragDrop", "LocalStorage", "Navigator", "Stylesheet"],
-    "themes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"],
-    "useSharedWorkers": true
-}

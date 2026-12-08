@@ -1,9 +1,0 @@
-.neo-segmented-button.neo-toolbar {
-    border-radius: var(--neo-segmented-button-border-radius);
-    gap          : 3px;
-    padding      : 3px;
-
-    > .neo-button {
-        border-radius: var(--neo-segmented-button-border-radius);
-    }
-}

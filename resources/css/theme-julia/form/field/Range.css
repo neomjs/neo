@@ -1,6 +1,0 @@
-/* Campanile Range: stepped architectural track bar and terracotta-rimmed plum-iris thumb. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-rangefield-thumb-background   : radial-gradient(circle closest-side, var(--neo-color-background-accent) 0 calc(100% - 2.5px), var(--neo-color-border-brand) calc(100% - 2px) 100%);
-    --neo-rangefield-thumb-border-color : var(--neo-color-border-brand);
-    --neo-rangefield-track-border-radius: var(--neo-radius-small);
-}

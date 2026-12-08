@@ -1,7 +1,0 @@
-/* Classic tooltip: a bordered raised-surface bubble using the theme's medium radius. */
-:where(.neo-theme-light, .neo-theme-dark) {
-    --neo-tooltip-background-color: var(--neo-color-background-surface-raised);
-    --neo-tooltip-border          : var(--neo-border-width-thin) solid var(--neo-color-border-default);
-    --neo-tooltip-border-radius   : var(--neo-radius-medium);
-    --neo-tooltip-color           : var(--neo-color-text-default);
-}

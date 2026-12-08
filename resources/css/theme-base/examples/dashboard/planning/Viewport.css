@@ -1,5 +1,0 @@
-[class*="neo-theme-"] { /* .planning-viewport */
-    --neo-planning-header-border-color     : var(--neo-color-border-default);
-    --neo-planning-viewport-background-color: var(--neo-color-background-canvas);
-    --neo-planning-viewport-color          : var(--neo-color-text-default);
-}

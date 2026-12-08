@@ -1,4 +1,0 @@
-/* The header band is the canvas, as every surface that speaks about the record is. */
-:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
-    --neo-grid-header-toolbar-background-color: var(--neo-color-background-canvas);
-}

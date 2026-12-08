@@ -1,7 +1,0 @@
-/* Portal news/discussions/MainContainer, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
-[class*="neo-theme-"] {
-    --neo-portal-discussion-tree-state-answered-background-color: var(--neo-color-background-brand-subtle);
-    --neo-portal-discussion-tree-state-closed-background-color  : var(--neo-color-background-brand-subtle);
-    --neo-portal-discussion-tree-state-icon-color               : var(--neo-color-text-default);
-    --neo-portal-discussion-tree-state-open-background-color    : var(--neo-color-background-success-subtle);
-}

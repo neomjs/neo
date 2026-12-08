@@ -1,6 +1,0 @@
-:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
-    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-inverse);
-    --neo-portal-tab-color                     : var(--neo-color-text-inverse);
-    --neo-portal-tab-color-pressed             : var(--neo-color-text-inverse);
-    --neo-portal-tab-indicator-background-color: var(--neo-color-border-brand);
-}

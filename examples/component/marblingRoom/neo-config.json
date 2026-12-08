@@ -1,7 +1,0 @@
-{
-    "appPath": "examples/component/marblingRoom/app.mjs",
-    "basePath": "../../../",
-    "environment": "development",
-    "mainPath": "./Main.mjs",
-    "themes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"]
-}

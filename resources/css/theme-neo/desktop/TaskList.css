@@ -1,7 +1,0 @@
-/* Theme Neo's task indicators and interaction paint. */
-:where(.neo-theme-neo-light, .neo-theme-neo-dark) {
-    --neo-desktop-task-list-accent-color                : light-dark(#2563eb, #60a5fa);
-    --neo-desktop-task-list-color                       : light-dark(#0f172a, #f1f5f9);
-    --neo-desktop-task-list-item-background-color-active: light-dark(rgb(15 23 42 / .09), rgb(255 255 255 / .14));
-    --neo-desktop-task-list-item-background-color-hover : light-dark(rgb(15 23 42 / .05), rgb(255 255 255 / .08));
-}

@@ -1,6 +1,0 @@
-/* Theme Ada's header helix is ink: brass belongs to the primary action, so the strand and the edge that would read
-   the brand background take the strong border instead. */
-:where(.neo-theme-ada-light, .neo-theme-ada-dark) {
-    --neo-header-canvas-background-secondary-edge-color: color-mix(in srgb, var(--neo-color-border-strong) 10%, transparent);
-    --neo-header-canvas-secondary-color                : var(--neo-color-border-strong);
-}

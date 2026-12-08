@@ -1,9 +1,0 @@
-{
-    "appPath"         : "examples/dashboard/crossWindowWitness/app.mjs",
-    "basePath"        : "../../../",
-    "environment"     : "development",
-    "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["DragDrop", "Stylesheet"],
-    "seo"             : false,
-    "useAiClient"     : true
-}

@@ -1,8 +1,0 @@
-/* Classic grid header toolbar: steel-blue band in light; surface band in dark. */
-:where(.neo-theme-light) {
-    --neo-grid-header-toolbar-background-color: var(--neo-color-background-accent);
-}
-
-:where(.neo-theme-dark) {
-    --neo-grid-header-toolbar-background-color: var(--neo-color-background-surface);
-}

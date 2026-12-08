@@ -1,4 +1,0 @@
-/* Campanile tree: architectural terracotta-bronze guide lines trace structural hierarchy. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-tree-helper-line-color: var(--neo-color-border-brand);
-}

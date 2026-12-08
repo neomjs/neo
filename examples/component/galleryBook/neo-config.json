@@ -1,9 +1,0 @@
-{
-    "appPath"     : "examples/component/galleryBook/app.mjs",
-    "basePath"    : "../../../",
-    "environment" : "development",
-    "mainPath"    : "./Main.mjs",
-    "routerMode"  : "pathname",
-    "themeCatalog": true,
-    "themes"      : ["neo-theme-neo-light", "neo-theme-neo-dark"]
-}

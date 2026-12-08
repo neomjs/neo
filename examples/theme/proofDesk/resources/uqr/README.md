@@ -1,1 +1,0 @@
-This example ships the browser ES module from [uqr 0.1.3](https://www.npmjs.com/package/uqr/v/0.1.3). `index.js` is the package's unchanged `dist/index.mjs`. Its MIT license accompanies the module. Local encoding keeps a printed design available without sending its URL to a QR service.

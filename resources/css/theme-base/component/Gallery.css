@@ -1,6 +1,0 @@
-/* Gallery, every theme: a dark island whose root reads its own colour scheme (rule 25 of #22295) */
-[class*="neo-theme-"] { /* .neo-gallery */
-    --neo-gallery-background-color: var(--neo-color-background-canvas);
-    --neo-gallery-border-color    : var(--neo-color-border-default);
-    --neo-gallery-color-scheme    : dark;
-}

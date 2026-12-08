@@ -1,5 +1,0 @@
-/* Campanile menu: Romanesque tray corners and terracotta-bronze leading icons. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-menu-list-border-radius  : var(--neo-control-radius);
-    --neo-menu-list-item-icon-color: var(--neo-color-text-brand);
-}

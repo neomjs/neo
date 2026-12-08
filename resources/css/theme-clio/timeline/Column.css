@@ -1,4 +1,0 @@
-/* Now is where the lamp stands: a line of lamplight, not an alarm. */
-:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
-    --neo-timeline-now-color: var(--neo-color-text-brand);
-}

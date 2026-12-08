@@ -1,4 +1,0 @@
-:where(.neo-theme-sophie-light, .neo-theme-sophie-dark) {
-    --neo-portal-footer-button-background-color-hover: var(--neo-color-background-brand-subtle);
-    --neo-portal-footer-highlight-color              : var(--neo-color-text-brand);
-}

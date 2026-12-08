@@ -1,4 +1,0 @@
-/* The footer is written on the wall, not on a slab of its own. */
-:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
-    --neo-portal-footer-background-color: var(--neo-color-background-canvas);
-}

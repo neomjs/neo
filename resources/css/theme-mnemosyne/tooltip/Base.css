@@ -1,6 +1,0 @@
-/* A tooltip is a small lit plate with its jamb. The accent fill stays the one bright point. */
-:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
-    --neo-tooltip-background-color: var(--neo-color-background-surface-raised);
-    --neo-tooltip-box-shadow      : var(--neo-elevation-1);
-    --neo-tooltip-color           : var(--neo-color-text-default);
-}

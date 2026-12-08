@@ -1,7 +1,0 @@
-/* Floor Sheet tooltips: raised drafting margin notes with a crisp hairline frame, reserving solid Lajvard for primary actions. */
-:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
-    --neo-tooltip-background-color: var(--neo-color-background-surface-raised);
-    --neo-tooltip-border          : var(--neo-border-width-thin) solid var(--neo-color-border-strong);
-    --neo-tooltip-box-shadow      : var(--neo-elevation-2);
-    --neo-tooltip-color           : var(--neo-color-text-default);
-}

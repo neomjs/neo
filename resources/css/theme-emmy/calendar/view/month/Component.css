@@ -1,7 +1,0 @@
-:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
-    --neo-calendar-month-day-name-color          : var(--neo-color-text-accent);
-    --neo-calendar-month-header-background-color : var(--neo-color-background-accent-subtle);
-    --neo-calendar-month-month-name-color        : var(--neo-color-text-strong);
-    --neo-calendar-month-today-decoration        : underline 2px var(--neo-color-text-accent);
-    --neo-calendar-month-weekend-background-color: var(--neo-color-background-surface-raised);
-}

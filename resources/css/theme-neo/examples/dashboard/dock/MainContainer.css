@@ -1,3 +1,0 @@
-:where(.neo-theme-neo-light, .neo-theme-neo-dark) {
-    --dock-example-perspective-border-color: light-dark(#D3D7D2, #43495C);
-}

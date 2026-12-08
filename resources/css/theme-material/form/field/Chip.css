@@ -1,8 +1,0 @@
-/* Material: the input's row is one chip tall inside a 12 px inset, so the first line keeps the chip's height
-   whether or not the input shares it, and one row is the 56 px of every field. The chip's own sheet loads with the
-   first chip, so an empty field reads the chip's 30 px until then. */
-:where(.neo-theme-material-light, .neo-theme-material-dark) {
-    --neo-chipfield-flow-padding-block : 12px;
-    --neo-chipfield-flow-padding-inline: 12px;
-    --neo-chipfield-input-min-height   : var(--neo-chip-height, 30px);
-}

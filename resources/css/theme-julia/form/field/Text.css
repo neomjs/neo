@@ -1,9 +1,0 @@
-/* Campanile text field: Romanesque control corners, 2px plum-iris focus sill (zero layout shift,
-   no border-image square-corner override or inner-input outline), and terracotta italic dirty values. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-textfield-border-bottom-width-active: var(--neo-border-width-thick);
-    --neo-textfield-border-color-active       : var(--neo-color-focus-ring);
-    --neo-textfield-border-radius             : var(--neo-control-radius);
-    --neo-textfield-input-color-dirty         : var(--neo-color-text-brand);
-    --neo-textfield-input-font-style-dirty    : italic;
-}

@@ -1,3 +1,0 @@
-:root .neo-theme-cyberpunk { /* .neo-grid-tree-column-cell */
-    --neo-tree-helper-line-color: color-mix(in srgb, var(--neo-color-border-accent) 40%, transparent);
-}

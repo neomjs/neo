@@ -1,3 +1,0 @@
-:where(.neo-theme-material-light, .neo-theme-material-dark) {
-    --neo-switchfield-state-mark-display: none;
-}

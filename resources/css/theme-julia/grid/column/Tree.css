@@ -1,4 +1,0 @@
-/* Campanile TreeGrid column: architectural terracotta-bronze guide lines match tree.List standalone. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-tree-helper-line-color: var(--neo-color-border-brand);
-}

@@ -1,5 +1,0 @@
-/* A dependency is a ruled line; the one under the eye is drawn in ink. Blue and red stay statuses. */
-:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
-    --neo-gantt-arrow-color    : var(--neo-color-border-strong);
-    --neo-gantt-highlight-color: var(--neo-color-text-strong);
-}

@@ -1,9 +1,0 @@
-{
-    "appPath"         : "examples/popover/app.mjs",
-    "basePath"        : "../../",
-    "environment"     : "development",
-    "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["DragDrop", "Navigator", "Popover", "Stylesheet"],
-    "themeCatalog": true,
-    "themes"      : ["neo-theme-neo-dark"]
-}

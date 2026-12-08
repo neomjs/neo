@@ -1,4 +1,0 @@
-/* The chosen entry of the index takes the selection's grey step, the same as a selected row. */
-:where(.neo-theme-vega-light, .neo-theme-vega-dark) {
-    --neo-portal-examples-entry-background-color-selected: var(--neo-color-background-selected);
-}

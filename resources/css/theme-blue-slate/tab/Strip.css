@@ -1,5 +1,0 @@
-/* The strip is the raised surface, and the active tab's indicator is the accent. */
-:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
-    --neo-tab-indicator-background-color-active: var(--neo-color-background-accent);
-    --neo-tab-strip-background-color           : var(--neo-color-background-surface-raised);
-}

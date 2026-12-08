@@ -1,6 +1,0 @@
-/* Campanile Dialog: architectural stone sheet with strong joint border and 10px Romanesque corners. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-dialog-border-color       : var(--neo-color-border-strong);
-    --neo-dialog-header-color       : var(--neo-color-text-strong);
-    --neo-dialog-sheet-border-radius: var(--neo-radius-large);
-}

@@ -1,6 +1,0 @@
-[class*="neo-theme-"] {
-    /* The chips' inset inside the field, and the height of the input's row */
-    --neo-chipfield-flow-padding-block : 2px;
-    --neo-chipfield-flow-padding-inline: 4px;
-    --neo-chipfield-input-min-height   : var(--neo-textfield-input-height);
-}

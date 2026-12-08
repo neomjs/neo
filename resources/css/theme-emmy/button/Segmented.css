@@ -1,3 +1,0 @@
-:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
-    --neo-segmented-button-border-radius: var(--neo-radius-small) var(--neo-radius-medium);
-}

@@ -1,5 +1,0 @@
-/* Campanile fieldset: terracotta-bronze section legends frame grouped form controls. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-fieldset-legend-color     : var(--neo-color-text-brand);
-    --neo-fieldset-legend-icon-color: var(--neo-color-border-brand);
-}

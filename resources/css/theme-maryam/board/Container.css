@@ -1,9 +1,0 @@
-/* Floor Sheet board: crisp floor-sheet columns with burnt-sienna WIP overload clearly separated from Lajvard cards in flight. */
-:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
-    --neo-board-column-accent-width        : var(--neo-border-width-thick);
-    --neo-board-column-title-letter-spacing: 0.03em;
-    --neo-board-card-accent-width          : var(--neo-border-width-thick);
-    --neo-board-card-border-color          : var(--neo-color-border-default);
-    --neo-board-card-border-color-hover    : var(--neo-color-border-strong);
-    --neo-board-card-drag-border-color     : var(--neo-color-focus-ring);
-}

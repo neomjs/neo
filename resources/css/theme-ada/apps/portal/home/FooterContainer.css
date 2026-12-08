@@ -1,4 +1,0 @@
-/* The footer's rings are ink: the outer one reads the strong border, not the brand background. */
-:where(.neo-theme-ada-light, .neo-theme-ada-dark) {
-    --neo-portal-footer-canvas-outer-color: var(--neo-color-border-strong);
-}

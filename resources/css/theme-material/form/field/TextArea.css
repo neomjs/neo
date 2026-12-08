@@ -1,5 +1,0 @@
-/* Material: a single-line field centres its text in the 56 px row; a textarea's first line takes the same place,
-   beside its docked triggers: (56 px row - 1 px edge - 17.5 px line) / 2 */
-:where(.neo-theme-material-light, .neo-theme-material-dark) {
-    --neo-textarea-input-padding: 19px var(--neo-control-padding-inline-large);
-}

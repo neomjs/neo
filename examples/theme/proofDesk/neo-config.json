@@ -1,8 +1,0 @@
-{
-    "appPath"         : "examples/theme/proofDesk/app.mjs",
-    "basePath"        : "../../../",
-    "environment"     : "development",
-    "mainPath"        : "./Main.mjs",
-    "themes"          : ["neo-theme-emmy-dark", "neo-theme-emmy-light"],
-    "useSharedWorkers": true
-}

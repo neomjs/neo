@@ -1,4 +1,0 @@
-/* Campanile progress: terracotta-bronze progress fill via text role (preserves dark-scheme track polarity). */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-progress-fill-color: var(--neo-color-text-brand);
-}
