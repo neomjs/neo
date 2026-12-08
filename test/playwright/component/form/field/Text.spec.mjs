@@ -636,7 +636,7 @@ test.describe('Neo.form.field.Text', () => {
             expect(await initialField.evaluate(el => {
                 const style = getComputedStyle(el);
                 return {opacity: style.opacity, pointerEvents: style.pointerEvents}
-            })).toEqual({opacity: '0.5', pointerEvents: 'none'});
+            })).toEqual({opacity: '1', pointerEvents: 'none'});
             expect(await readOnlyInput.evaluate(el => ({disabled: el.disabled, readOnly: el.readOnly}))).toEqual({
                 disabled: false,
                 readOnly: true
@@ -737,7 +737,7 @@ test.describe('Neo.form.field.Text', () => {
         expect(await liveField.evaluate(el => {
             const style = getComputedStyle(el);
             return {opacity: style.opacity, pointerEvents: style.pointerEvents}
-        })).toEqual({opacity: '0.5', pointerEvents: 'none'});
+        })).toEqual({opacity: '1', pointerEvents: 'none'});
 
         // 1. Physical pointer click on the input leaves focus on document.body
         await page.evaluate(() => document.activeElement?.blur?.());

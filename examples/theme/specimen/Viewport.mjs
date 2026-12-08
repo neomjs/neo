@@ -125,6 +125,13 @@ class SpecimenViewport extends Viewport {
                     }
                 }, {
                     module       : TextField,
+                    id           : 'specimen-code',
+                    labelPosition: 'top',
+                    labelText    : 'Code',
+                    minLength    : 4,
+                    value        : 'N-17'
+                }, {
+                    module       : TextField,
                     disabled     : true,
                     id           : 'specimen-disabled',
                     labelPosition: 'top',

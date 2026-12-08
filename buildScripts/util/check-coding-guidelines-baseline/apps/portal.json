@@ -1,0 +1,328 @@
+{
+  "apps/portal/canvas/FooterCanvas.mjs": {
+    "max-positional-params": ["FooterCanvas.resetParticle"],
+    "method-order": ["FooterCanvas.initParticles","FooterCanvas.render"],
+    "no-method-const": ["FooterCanvas.render"],
+    "prefer-batch-set": ["FooterCanvas.clearGraph"]
+  },
+  "apps/portal/canvas/Helper.mjs": {
+    "class-summary-first": ["Helper"]
+  },
+  "apps/portal/canvas/ServicesCanvas.mjs": {
+    "compact-jsdoc-loss": ["ServicesCanvas.rotation"],
+    "max-positional-params": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawKernel","ServicesCanvas.drawStrata","ServicesCanvas.project","ServicesCanvas.resetRunner","ServicesCanvas.spawnParticles"],
+    "method-order": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawParticles","ServicesCanvas.findNearestNode","ServicesCanvas.findNeighbors","ServicesCanvas.initKernel","ServicesCanvas.project","ServicesCanvas.render","ServicesCanvas.updateProjection","ServicesCanvas.updateRotation"],
+    "no-method-const": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawKernel","ServicesCanvas.drawParticles","ServicesCanvas.drawRunners","ServicesCanvas.drawStrata","ServicesCanvas.initKernel","ServicesCanvas.initNodes","ServicesCanvas.initRunners","ServicesCanvas.initStrata","ServicesCanvas.render","ServicesCanvas.spawnParticles","ServicesCanvas.updateParticles","ServicesCanvas.updatePhysics","ServicesCanvas.updateResources","ServicesCanvas.updateRunners","ServicesCanvas.updateSuperHexes"],
+    "prefer-batch-set": ["ServicesCanvas.clearGraph","ServicesCanvas.updateSize"]
+  },
+  "apps/portal/canvas/TimelineCanvas.mjs": {
+    "prefer-batch-set": ["TimelineCanvas.clearGraph","TimelineCanvas.updateGraphData"]
+  },
+  "apps/portal/childapps/preview/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/portal/connection/ExampleCatalog.mjs": {
+    "no-method-const": ["ExampleCatalog.read"]
+  },
+  "apps/portal/model/BlogMedium.mjs": {
+    "class-summary-first": ["BlogMedium"]
+  },
+  "apps/portal/model/BlogNeo.mjs": {
+    "class-summary-first": ["BlogNeo"]
+  },
+  "apps/portal/model/Content.mjs": {
+    "class-summary-first": ["Content"]
+  },
+  "apps/portal/model/ContentSection.mjs": {
+    "class-summary-first": ["ContentSection"]
+  },
+  "apps/portal/model/Discussion.mjs": {
+    "class-summary-first": ["Discussion"]
+  },
+  "apps/portal/model/Example.mjs": {
+    "max-positional-params": ["Example.href","Example.matchesQuery"],
+    "no-method-const": ["Example.href","Example.matchesQuery"]
+  },
+  "apps/portal/model/ExampleGroup.mjs": {
+    "no-method-const": ["ExampleGroup.countLabel"]
+  },
+  "apps/portal/model/Pull.mjs": {
+    "class-summary-first": ["Pull"]
+  },
+  "apps/portal/model/Release.mjs": {
+    "class-summary-first": ["Release"]
+  },
+  "apps/portal/model/Ticket.mjs": {
+    "class-summary-first": ["Ticket"]
+  },
+  "apps/portal/model/TicketLabel.mjs": {
+    "class-summary-first": ["TicketLabel"]
+  },
+  "apps/portal/model/TimelineSection.mjs": {
+    "class-summary-first": ["TimelineSection"]
+  },
+  "apps/portal/service/Seo.mjs": {
+    "compact-jsdoc-loss": ["Seo.windowStates"],
+    "method-order": ["Seo.getTitle"],
+    "no-private-methods": ["Seo.#getWindowState"],
+    "prefer-me-alias": ["Seo.onRouteChanged","Seo.setRouteTitle","Seo.setTitle"]
+  },
+  "apps/portal/store/BlogMedium.mjs": {
+    "class-summary-first": ["BlogMedium"],
+    "compact-jsdoc-loss": ["BlogMedium.sorters"]
+  },
+  "apps/portal/store/BlogNeo.mjs": {
+    "class-summary-first": ["BlogNeo"]
+  },
+  "apps/portal/store/Content.mjs": {
+    "class-summary-first": ["Content"]
+  },
+  "apps/portal/store/ContentSections.mjs": {
+    "class-summary-first": ["ContentSections"]
+  },
+  "apps/portal/store/Discussions.mjs": {
+    "class-summary-first": ["Discussions"]
+  },
+  "apps/portal/store/Examples.mjs": {
+    "class-summary-first": ["Examples"]
+  },
+  "apps/portal/store/Pulls.mjs": {
+    "class-summary-first": ["Pulls"]
+  },
+  "apps/portal/store/Releases.mjs": {
+    "class-summary-first": ["Releases"]
+  },
+  "apps/portal/store/TicketLabels.mjs": {
+    "class-summary-first": ["TicketLabels"]
+  },
+  "apps/portal/store/Tickets.mjs": {
+    "class-summary-first": ["Tickets"]
+  },
+  "apps/portal/store/TimelineSections.mjs": {
+    "class-summary-first": ["TimelineSections"]
+  },
+  "apps/portal/store/Videos.mjs": {
+    "compact-jsdoc-loss": ["Videos.filters","Videos.sorters"]
+  },
+  "apps/portal/view/Viewport.mjs": {
+    "class-summary-first": ["Viewport"],
+    "static-config-order": ["Viewport.items"]
+  },
+  "apps/portal/view/ViewportStateProvider.mjs": {
+    "class-summary-first": ["ViewportStateProvider"]
+  },
+  "apps/portal/view/content/CanvasWrapper.mjs": {
+    "class-summary-first": ["CanvasWrapper"],
+    "method-jsdoc": ["CanvasWrapper.construct"]
+  },
+  "apps/portal/view/content/Component.mjs": {
+    "method-order": ["Component.formatTimestamp","Component.getAvatarHtml"]
+  },
+  "apps/portal/view/content/TimelineCanvas.mjs": {
+    "max-positional-params": ["TimelineCanvas.buildNodes"],
+    "method-order": ["TimelineCanvas.afterSetOffscreenRegistered","TimelineCanvas.buildNodes"],
+    "redundant-vdom-div": ["TimelineCanvas.config._vdom"]
+  },
+  "apps/portal/view/examples/List.mjs": {
+    "class-summary-first": ["List"],
+    "method-jsdoc": ["List.createItem"],
+    "method-order": ["List.afterSetMounted","List.afterSetShowGroup"],
+    "no-method-const": ["List.createItem","List.getBackgroundImageStyle"],
+    "prefer-me-alias": ["List.afterSetCatalogMode","List.afterSetMounted","List.createLink"],
+    "static-config-order": ["List.selectionModel","List.sourceBaseUrl"]
+  },
+  "apps/portal/view/examples/ListModel.mjs": {
+    "max-positional-params": ["ListModel.#nearestInRow"],
+    "method-order": ["ListModel.#measure","ListModel.enter","ListModel.enterRow"],
+    "no-method-const": ["ListModel.#measure","ListModel.#nearestInRow","ListModel.enter","ListModel.enterRow","ListModel.getCurrentRecordIndex","ListModel.getNavigableRecords","ListModel.onKeyDownLeft","ListModel.onListClick","ListModel.selectAndFocus","ListModel.stepLinear","ListModel.stepRow"],
+    "no-private-methods": ["ListModel.#measure","ListModel.#nearestInRow"],
+    "prefer-me-alias": ["ListModel.selectAndFocus"]
+  },
+  "apps/portal/view/examples/SearchResults.mjs": {
+    "max-positional-params": ["SearchResults.createKindList"],
+    "method-order": ["SearchResults.clearResults"],
+    "no-method-const": ["SearchResults.createItems","SearchResults.createKindList","SearchResults.setShareFeedback","SearchResults.showResults"],
+    "prefer-me-alias": ["SearchResults.clearResults"]
+  },
+  "apps/portal/view/home/ContentBox.mjs": {
+    "class-summary-first": ["ContentBox"],
+    "compact-jsdoc-loss": ["ContentBox.baseCls"],
+    "no-method-const": ["ContentBox.afterSetWindowId"],
+    "prefer-me-alias": ["ContentBox.afterSetRoute","ContentBox.afterSetWindowId"],
+    "redundant-vdom-div": ["ContentBox.config._vdom"]
+  },
+  "apps/portal/view/home/FeatureSection.mjs": {
+    "compact-jsdoc-loss": ["FeatureSection.learnMoreText_","FeatureSection.linksLabel"],
+    "method-order": ["FeatureSection.afterSetHeadline","FeatureSection.afterSetLearnMoreRoute"],
+    "static-config-order": ["FeatureSection.items","FeatureSection.layout"]
+  },
+  "apps/portal/view/home/FooterCanvas.mjs": {
+    "class-summary-first": ["FooterCanvas"],
+    "method-order": ["FooterCanvas.afterSetActiveId"],
+    "prefer-me-alias": ["FooterCanvas.afterSetActiveId","FooterCanvas.afterSetHoverId","FooterCanvas.afterSetIsCanvasReady"]
+  },
+  "apps/portal/view/home/FooterContainer.mjs": {
+    "class-summary-first": ["FooterContainer"]
+  },
+  "apps/portal/view/home/FooterContainerController.mjs": {
+    "class-summary-first": ["FooterContainerController"]
+  },
+  "apps/portal/view/home/parts/AudienceDoors.mjs": {
+    "method-order": ["AudienceDoors.onScrollToAgentOs"],
+    "no-method-const": ["AudienceDoors.resolveBigDataExampleUrl","AudienceDoors.resolveSectionAnchorUrl","AudienceDoors.syncProofLinks","AudienceDoors.syncSectionTargets"],
+    "prefer-me-alias": ["AudienceDoors.syncProofLinks","AudienceDoors.syncSectionTargets"],
+    "redundant-vdom-div": ["AudienceDoors.config.vdom","AudienceDoors.config.vdom","AudienceDoors.config.vdom"],
+    "static-config-order": ["AudienceDoors.items"]
+  },
+  "apps/portal/view/home/parts/BaseContainer.mjs": {
+    "class-summary-first": ["BaseContainer"]
+  },
+  "apps/portal/view/home/parts/Features.mjs": {
+    "static-config-order": ["Features.itemDefaults"]
+  },
+  "apps/portal/view/home/parts/Grid.mjs": {
+    "compact-jsdoc-loss": ["Grid.headline","Grid.learnMoreText","Grid.subHeadline"]
+  },
+  "apps/portal/view/home/parts/How.mjs": {
+    "class-summary-first": ["How"],
+    "compact-jsdoc-loss": ["How.subHeadline"]
+  },
+  "apps/portal/view/home/parts/Planning.mjs": {
+    "compact-jsdoc-loss": ["Planning.headline","Planning.learnMoreText","Planning.subHeadline"]
+  },
+  "apps/portal/view/home/parts/References.mjs": {
+    "class-summary-first": ["References"],
+    "static-config-order": ["References.items"]
+  },
+  "apps/portal/view/home/parts/hero/Container.mjs": {
+    "class-summary-first": ["Container"],
+    "method-order": ["Container.onClick"],
+    "no-method-const": ["Container.onConstructed"]
+  },
+  "apps/portal/view/home/parts/hero/Content.mjs": {
+    "missing-config-jsdoc": ["Content.layout"],
+    "no-method-const": ["Content.activate","Content.onScrollToAudience"],
+    "static-config-order": ["Content.items"]
+  },
+  "apps/portal/view/learn/Component.mjs": {
+    "class-summary-first": ["Component"],
+    "no-method-const": ["Component.rewriteLinks"]
+  },
+  "apps/portal/view/learn/CubeLayoutButton.mjs": {
+    "class-summary-first": ["CubeLayoutButton"],
+    "compact-jsdoc-loss": ["CubeLayoutButton.activateText","CubeLayoutButton.deactivateText"]
+  },
+  "apps/portal/view/learn/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/portal/view/learn/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "no-method-const": ["MainContainerController.onRouteLearnItem","MainContainerController.onRouteSection"],
+    "prefer-me-alias": ["MainContainerController.onRouteDefault","MainContainerController.onRouteLearnItem"]
+  },
+  "apps/portal/view/learn/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"],
+    "no-method-const": ["MainContainerStateProvider.onDataPropertyChange"]
+  },
+  "apps/portal/view/news/TabContainer.mjs": {
+    "class-summary-first": ["NewsTabContainer"],
+    "compact-jsdoc-loss": ["NewsTabContainer.cls","NewsTabContainer.unmountConfigs"],
+    "static-config-order": ["NewsTabContainer.className"]
+  },
+  "apps/portal/view/news/TabContainerController.mjs": {
+    "class-summary-first": ["TabContainerController"],
+    "method-order": ["TabContainerController.onBlogPostStoreLoad"]
+  },
+  "apps/portal/view/news/blog/Component.mjs": {
+    "no-method-const": ["Component.resolveContentId"]
+  },
+  "apps/portal/view/news/blog/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/portal/view/news/blog/MainContainerController.mjs": {
+    "no-method-const": ["MainContainerController.navigateTo","MainContainerController.onRouteItem"]
+  },
+  "apps/portal/view/news/blog/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"]
+  },
+  "apps/portal/view/news/discussions/Component.mjs": {
+    "method-order": ["Component.frontMatterToHtml"],
+    "no-method-const": ["Component.parseComments"]
+  },
+  "apps/portal/view/news/discussions/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/portal/view/news/discussions/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "method-order": ["MainContainerController.ensureRecordLoaded","MainContainerController.getDefaultRouteId"],
+    "no-method-const": ["MainContainerController.ensureRecordLoaded","MainContainerController.getIdMap","MainContainerController.onRouteDefault","MainContainerController.onRouteItem"],
+    "prefer-me-alias": ["MainContainerController.getDefaultRouteId"]
+  },
+  "apps/portal/view/news/discussions/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"]
+  },
+  "apps/portal/view/news/discussions/PageContainer.mjs": {
+    "class-summary-first": ["DiscussionPageContainer"]
+  },
+  "apps/portal/view/news/medium/Container.mjs": {
+    "class-summary-first": ["Container"]
+  },
+  "apps/portal/view/news/medium/List.mjs": {
+    "class-summary-first": ["List"],
+    "compact-jsdoc-loss": ["List.baseCls"],
+    "no-method-const": ["List.createItemContent"]
+  },
+  "apps/portal/view/news/pulls/Component.mjs": {
+    "method-order": ["Component.getReviewStateCls"],
+    "no-method-const": ["Component.parseEntries"]
+  },
+  "apps/portal/view/news/pulls/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/portal/view/news/pulls/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "method-order": ["MainContainerController.ensureRecordLoaded","MainContainerController.getDefaultRouteId"],
+    "no-method-const": ["MainContainerController.ensureRecordLoaded","MainContainerController.getIdMap","MainContainerController.onRouteDefault","MainContainerController.onRouteItem"],
+    "prefer-me-alias": ["MainContainerController.getDefaultRouteId"]
+  },
+  "apps/portal/view/news/pulls/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"]
+  },
+  "apps/portal/view/news/pulls/PageContainer.mjs": {
+    "class-summary-first": ["PullPageContainer"]
+  },
+  "apps/portal/view/news/release/Component.mjs": {
+    "class-summary-first": ["Component"]
+  },
+  "apps/portal/view/news/release/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/portal/view/news/release/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "no-method-const": ["MainContainerController.onRouteItem"]
+  },
+  "apps/portal/view/news/release/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"]
+  },
+  "apps/portal/view/news/tickets/Component.mjs": {
+    "no-method-const": ["Component.frontMatterToHtml","Component.renderTimeline"]
+  },
+  "apps/portal/view/news/tickets/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/portal/view/news/tickets/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "method-order": ["MainContainerController.ensureRecordLoaded","MainContainerController.getDefaultRouteId"],
+    "no-method-const": ["MainContainerController.ensureRecordLoaded","MainContainerController.getIdMap","MainContainerController.onRouteDefault","MainContainerController.onRouteItem"],
+    "prefer-me-alias": ["MainContainerController.getDefaultRouteId"]
+  },
+  "apps/portal/view/news/tickets/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"]
+  },
+  "apps/portal/view/news/tickets/PageContainer.mjs": {
+    "class-summary-first": ["TicketPageContainer"]
+  },
+  "apps/portal/view/news/videos/List.mjs": {
+    "compact-jsdoc-loss": ["List.baseCls"]
+  }
+}

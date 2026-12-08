@@ -1,0 +1,10 @@
+{
+  "examples/ConfigurationViewport.mjs": {
+    "class-summary-first": ["ConfigurationViewport"],
+    "compact-jsdoc-loss": ["ConfigurationViewport.layout","ConfigurationViewport.observedExampleConfigs"],
+    "max-positional-params": ["ConfigurationViewport.onRadioChange"],
+    "method-order": ["ConfigurationViewport.createConfigurationComponents","ConfigurationViewport.destroy","ConfigurationViewport.onConstructed","ConfigurationViewport.onReset","ConfigurationViewport.resetToInitialValues","ConfigurationViewport.restoreUrlConfigs","ConfigurationViewport.syncUrlState"],
+    "no-method-const": ["ConfigurationViewport.classifyControl","ConfigurationViewport.getCodeText","ConfigurationViewport.getInitialUrlHash","ConfigurationViewport.groupConfigurationComponents","ConfigurationViewport.isWideComponent","ConfigurationViewport.onConstructed","ConfigurationViewport.onHashHistoryChange","ConfigurationViewport.onReset","ConfigurationViewport.restoreUrlConfigs","ConfigurationViewport.snapshotInitialState","ConfigurationViewport.syncUrlState","ConfigurationViewport.updateCodeView"],
+    "prefer-me-alias": ["ConfigurationViewport.onConfigChange","ConfigurationViewport.onConfigRecordChange","ConfigurationViewport.onRadioChange"]
+  }
+}

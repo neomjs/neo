@@ -1,0 +1,25 @@
+/* Campanile hero round table: warm limestone/basalt veil, masonry cards, plum/terracotta/cypress family seats. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-portal-hero-canvas-card-background-color: color-mix(in srgb, var(--neo-color-background-surface-raised) 95%, transparent);
+    --neo-portal-hero-canvas-door-color           : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-group-claude-color   : var(--neo-color-border-accent);
+    --neo-portal-hero-canvas-group-gemini-color   : var(--neo-color-border-brand);
+    --neo-portal-hero-canvas-group-gpt-color      : var(--neo-color-border-success);
+    --neo-portal-hero-canvas-ink-color            : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-ink-dim-color        : var(--neo-color-text-muted);
+    --neo-portal-hero-canvas-line-color           : color-mix(in srgb, var(--neo-color-border-strong) 34%, transparent);
+    --neo-portal-hero-canvas-merge-color          : var(--neo-color-text-strong);
+    --neo-portal-hero-canvas-warn-color           : var(--neo-color-text-warning);
+}
+
+:where(.neo-theme-julia-light) {
+    --neo-portal-hero-canvas-chord-opacity      : 0.9;
+    --neo-portal-hero-canvas-ground-end-color   : color-mix(in srgb, var(--neo-color-border-accent) 5%, transparent);
+    --neo-portal-hero-canvas-ground-start-color : color-mix(in srgb, var(--neo-color-border-brand) 5%, transparent);
+}
+
+:where(.neo-theme-julia-dark) {
+    --neo-portal-hero-canvas-chord-opacity      : 0.75;
+    --neo-portal-hero-canvas-ground-end-color   : color-mix(in srgb, var(--neo-color-border-accent) 12%, transparent);
+    --neo-portal-hero-canvas-ground-start-color : color-mix(in srgb, var(--neo-color-border-brand) 12%, transparent);
+}

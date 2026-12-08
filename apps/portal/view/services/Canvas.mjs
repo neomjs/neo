@@ -38,7 +38,68 @@ class Canvas extends SharedCanvas {
         /**
          * @member {String} rendererImportPath='apps/portal/canvas/ServicesCanvas.mjs'
          */
-        rendererImportPath: 'apps/portal/canvas/ServicesCanvas.mjs'
+        rendererImportPath: 'apps/portal/canvas/ServicesCanvas.mjs',
+        /**
+         * @member {Object} themeVariables
+         */
+        themeVariables: {
+            colors: [
+                '--neo-portal-services-canvas-accent-1-color',
+                '--neo-portal-services-canvas-accent-2-color',
+                '--neo-portal-services-canvas-accent-3-color',
+                '--neo-portal-services-canvas-accent-4-color',
+                '--neo-portal-services-canvas-agent-head-color',
+                '--neo-portal-services-canvas-background-end-color',
+                '--neo-portal-services-canvas-background-start-color',
+                '--neo-portal-services-canvas-hex-active-color',
+                '--neo-portal-services-canvas-hex-line-color',
+                '--neo-portal-services-canvas-kernel-color',
+                '--neo-portal-services-canvas-particle-1-color',
+                '--neo-portal-services-canvas-particle-2-color',
+                '--neo-portal-services-canvas-particle-3-color',
+                '--neo-portal-services-canvas-particle-4-color',
+                '--neo-portal-services-canvas-runner-color',
+                '--neo-portal-services-canvas-strata-color',
+                '--neo-portal-services-canvas-super-hex-color'
+            ]
+        }
+    }
+
+    /**
+     * @summary Maps resolved `--neo-portal-services-canvas-*` CSS variables into the `Portal.canvas.ServicesCanvas` palette.
+     * @param {{colors: Object<String,String>, values: Object<String,String>}} resolved
+     * @returns {Object|null}
+     * @protected
+     */
+    buildThemePalette({colors}) {
+        if (!colors || Object.keys(colors).length === 0) {
+            return null
+        }
+
+        let bgStart = colors['--neo-portal-services-canvas-background-start-color'],
+            bgEnd   = colors['--neo-portal-services-canvas-background-end-color'],
+            a1      = colors['--neo-portal-services-canvas-accent-1-color'],
+            a2      = colors['--neo-portal-services-canvas-accent-2-color'],
+            a3      = colors['--neo-portal-services-canvas-accent-3-color'],
+            a4      = colors['--neo-portal-services-canvas-accent-4-color'],
+            p1      = colors['--neo-portal-services-canvas-particle-1-color'],
+            p2      = colors['--neo-portal-services-canvas-particle-2-color'],
+            p3      = colors['--neo-portal-services-canvas-particle-3-color'],
+            p4      = colors['--neo-portal-services-canvas-particle-4-color'],
+            palette = {};
+
+        if (bgStart && bgEnd)     palette.background      = [bgStart, bgEnd];
+        if (p1 && p2 && p3 && p4) palette.particlePalette = [p1, p2, p3, p4];
+        if (a1 && a2 && a3 && a4) palette.activePalette   = palette.runnerPalette = [a1, a2, a3, a4];
+        if (colors['--neo-portal-services-canvas-hex-line-color'])   palette.hexLine   = colors['--neo-portal-services-canvas-hex-line-color'];
+        if (colors['--neo-portal-services-canvas-hex-active-color']) palette.hexActive = colors['--neo-portal-services-canvas-hex-active-color'];
+        if (colors['--neo-portal-services-canvas-kernel-color'])     palette.kernel    = colors['--neo-portal-services-canvas-kernel-color'];
+        if (colors['--neo-portal-services-canvas-runner-color'])     palette.runner    = colors['--neo-portal-services-canvas-runner-color'];
+        if (colors['--neo-portal-services-canvas-agent-head-color']) palette.agentHead = colors['--neo-portal-services-canvas-agent-head-color'];
+        if (colors['--neo-portal-services-canvas-super-hex-color'])  palette.superHex  = colors['--neo-portal-services-canvas-super-hex-color'];
+        if (colors['--neo-portal-services-canvas-strata-color'])     palette.strata    = colors['--neo-portal-services-canvas-strata-color'];
+
+        return Object.keys(palette).length > 0 ? palette : null
     }
 }
 

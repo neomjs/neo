@@ -113,12 +113,13 @@ function readHorizontal(page) {
 
 /**
  * @summary Scrolls the grid to its end through the scrollbar, the single source of the horizontal position, and
- * waits for the header to follow. The centre region overflows at 800 px.
+ * waits for the header to follow. The centre region overflows at 900 px while staying above the 760 px mobile lock
+ * breakpoint.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<{header: Number, scrollbar: Number}>}
  */
 async function scrollToEnd(page) {
-    await page.setViewportSize({width: 800, height: 600});
+    await page.setViewportSize({width: 900, height: 600});
     await page.evaluate(grid => {
         const node = document.querySelector(`${grid} .neo-grid-horizontal-scrollbar`);
         node.scrollLeft = node.scrollWidth
@@ -502,7 +503,8 @@ test.describe('Grid issues showcase', () => {
         expect(controlsOf(toolbarSibling)).toEqual([
             {name: 'Search records', role: 'textbox'},
             {name: 'Grid columns',   role: 'button'},
-            {name: 'Match case',     role: 'button'}
+            {name: 'Match case',     role: 'button'},
+            {name: 'Columns',        role: 'button'}
         ]);
 
         // AC-2: each header menu trigger sits inside its columnheader
@@ -558,8 +560,8 @@ test.describe('Grid issues showcase', () => {
     });
 
     test('a header focused outside the centre clip brings its column along (#19955)', async ({page}) => {
-        // At this width the centre region overflows, and the Area menu trigger sits past its clip
-        await page.setViewportSize({width: 800, height: 600});
+        // At this width the centre region overflows while staying above the 760 px mobile lock breakpoint
+        await page.setViewportSize({width: 900, height: 600});
 
         const trigger = page.locator(`${GRID} .neo-grid-menu-wrapper`).filter({hasText: 'Area'}).locator('.neo-grid-menu-trigger'),
               read    = () => page.evaluate(grid => {
@@ -734,5 +736,69 @@ for (const timezoneId of ['America/Los_Angeles', 'UTC']) test.describe(`Grid iss
 
             return recordId && document.querySelector(`${grid} .neo-grid-row[data-record-id="${recordId}"] [data-field="created"]`)?.textContent.trim()
         }, {grid: GRID, id: String(newest.id)})).toBe(day.format(new Date(newest.created)))
+    })
+});
+
+test.describe('Grid issues showcase on mobile', () => {
+    test('unlocks Title and State on 390px viewports and restores desktop locking on resize (#23673)', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await openShowcase(page);
+        await expect(page.locator(`${GRID} .neo-grid-row`).first()).toBeVisible({timeout: 30000});
+
+        const readRegions = () => page.evaluate(grid => {
+            const root   = document.querySelector(grid),
+                  bodies = [...root.querySelectorAll('.neo-grid-body')],
+                  center = bodies.find(body => !body.querySelector('.neo-grid-cell.neo-locked-start, .neo-grid-cell.neo-locked-end'));
+
+            return {
+                bodyCount  : bodies.length,
+                centerWidth: Math.round(center?.getBoundingClientRect().width ?? 0),
+                lockedEnd  : [...root.querySelectorAll('.neo-grid-header-button.neo-locked-end')].map(b => b.textContent.trim()),
+                lockedStart: [...root.querySelectorAll('.neo-grid-header-button.neo-locked-start')].map(b => b.textContent.trim())
+            }
+        }, GRID);
+
+        await expect.poll(readRegions, {timeout: 15000}).toEqual({
+            bodyCount  : 2,
+            centerWidth: expect.any(Number),
+            lockedEnd  : [],
+            lockedStart: ['#']
+        });
+        expect((await readRegions()).centerWidth).toBeGreaterThanOrEqual(240);
+
+        const headerRect = label => page.evaluate(({grid, label}) => {
+            const btn  = [...document.querySelectorAll(`${grid} .neo-grid-header-button`)].find(b => b.textContent.trim() === label),
+                  rect = btn?.getBoundingClientRect();
+
+            return rect ? {left: Math.round(rect.left), right: Math.round(rect.right)} : null
+        }, {grid: GRID, label});
+
+        // Scrolling the center region on a 390px phone reaches Summary and State within the viewport
+        await page.evaluate(grid => {
+            const sb = document.querySelector(`${grid} .neo-grid-horizontal-scrollbar`);
+            sb.scrollLeft = 270
+        }, GRID);
+        await expect.poll(async () => {
+            const rect = await headerRect('Summary');
+            return Boolean(rect && rect.left >= 70 && rect.left < 390)
+        }).toBe(true);
+
+        await page.evaluate(grid => {
+            const sb = document.querySelector(`${grid} .neo-grid-horizontal-scrollbar`);
+            sb.scrollLeft = sb.scrollWidth
+        }, GRID);
+        await expect.poll(async () => {
+            const rect = await headerRect('State');
+            return Boolean(rect && rect.left >= 70 && rect.right <= 390)
+        }).toBe(true);
+
+        // Widening back above 760px restores the three-region desktop layout
+        await page.setViewportSize({width: 1600, height: 900});
+        await expect.poll(readRegions, {timeout: 15000}).toEqual({
+            bodyCount  : 3,
+            centerWidth: expect.any(Number),
+            lockedEnd  : ['State'],
+            lockedStart: ['#', 'Title']
+        })
     })
 });

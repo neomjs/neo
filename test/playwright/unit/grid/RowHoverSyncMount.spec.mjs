@@ -40,7 +40,7 @@ test.describe('grid.ScrollManager — row hover sync follows the mount of a grid
     // `then` stays undefined, so `await` hands the recorder back instead of treating it as a promise
     const addon = name => new Proxy({}, {
             get: (target, method) => method === 'then' ? undefined : (data = {}) => {
-                calls.push({name, method, id: data.id})
+                calls.push({name, method, id: data.id, bodyIds: data.bodyIds})
             }
         }),
         // An addon replaces a registration by id, so the last call for an id decides
@@ -141,5 +141,22 @@ test.describe('grid.ScrollManager — row hover sync follows the mount of a grid
         await settle();
 
         expect(calls.filter(({name, method}) => name === 'GridRowHoverSync' && method === 'register')).toEqual([])
+    });
+
+    test('visibility keeps pinning bound to the current bodies and hover active while either lock region survives', async () => {
+        await create([
+            {dataField: 'id', width: 80, locked: 'start'},
+            {dataField: 'col1', width: 100},
+            {dataField: 'col2', width: 100, locked: 'end'}
+        ]);
+        grid.mounted = true;
+        const pinned = () => calls.findLast(call => call.name === 'GridRowScrollPinning' && call.method === 'register')?.bodyIds;
+        await expect.poll(pinned).toEqual([grid.bodyStart.id, grid.body.id, grid.bodyEnd.id]);
+
+        for (const [field, hidden] of [['id', true], ['col2', true], ['col2', false], ['id', false]]) {
+            grid.columns.get(field).hidden = hidden;
+            await expect.poll(pinned).toEqual(grid.view.bodies.map(body => body.id));
+            await expect.poll(hoverSyncHeld).toBe(grid.hasLockedColumns)
+        }
     })
 });

@@ -7,11 +7,15 @@
     --neo-list-item-outline-offset-focus   : -2px;
     --neo-list-item-padding                : 0 12px 0 8px;
 
-    align-items: center;
-    display    : flex;
-    gap        : 4px;
-    margin-left: 6px;
-    overflow   : visible;
+    align-items        : center;
+    display            : flex;
+    gap                : 4px;
+    margin-inline-start: 6px;
+    overflow           : visible;
+
+    &:dir(rtl) {
+        --neo-list-item-padding: 0 8px 0 12px;
+    }
 
     .neo-list-item {
         align-items  : center;

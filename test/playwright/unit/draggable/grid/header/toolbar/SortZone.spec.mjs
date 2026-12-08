@@ -13,6 +13,7 @@ import Neo            from '../../../../../../../src/Neo.mjs';
 import * as core      from '../../../../../../../src/core/_export.mjs';
 import Component      from '../../../../../../../src/component/Base.mjs';
 import SortZone       from '../../../../../../../src/draggable/grid/header/toolbar/SortZone.mjs';
+import GridContainer  from '../../../../../../../src/grid/Container.mjs';
 
 /**
  * @summary Regression coverage for Neo.draggable.grid.header.toolbar.SortZone multi-body resolution.
@@ -261,19 +262,31 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
         expect(SortZone.prototype.getSwitchExtent.call(zone, 1, 2)).toBe(100)  // over the neighbour's own width
     });
 
-    test('columnIndexOffset offsets the toolbar-local index into the global columns by preceding-region counts (#9491)', () => {
-        const columnIndexOffset = SortZone.prototype.columnIndexOffset,
-              gridContainer     = {lockedStartColumns: {length: 2}, centerColumns: {length: 5}, lockedEndColumns: {length: 1}},
-              resolve           = layoutLock => columnIndexOffset.call({owner: {gridContainer, layoutLock}});
+    test('columnIndexOffset counts configured fields before each region, including hidden fields', () => {
+        const grid = Neo.create(GridContainer, {
+            appName,
+            columns: [
+                {dataField: 'id', locked: 'start'}, {dataField: 'title', locked: 'start'},
+                ...['owner', 'area', 'type', 'start', 'finish'].map(dataField => ({dataField})),
+                {dataField: 'status', locked: 'end'}
+            ]
+        });
+        const offsets = () => grid.headerWrapper.getToolbars().map(owner => SortZone.prototype.columnIndexOffset.call({owner}));
 
-        expect(resolve('start')).toBe(0);   // start region → no preceding columns
-        expect(resolve(null)).toBe(2);      // center → after the 2 locked-start columns
-        expect(resolve('end')).toBe(7);     // end → after start(2) + center(5)
+        try {
+            expect(offsets()).toEqual([0, 2, 7]);
+            grid.columns.get('id').hidden = true;
+            grid.columns.get('area').hidden = true;
+            expect(grid.lockedStartColumns).toHaveLength(1);
+            expect(grid.centerColumns).toHaveLength(4);
+            expect(offsets()).toEqual([0, 2, 7]);
 
-        // no-locked common case: a single center toolbar → offset 0 (unchanged from pre-fix behavior)
-        const noLocked = {lockedStartColumns: {length: 0}, centerColumns: {length: 4}, lockedEndColumns: {length: 0}};
-        expect(columnIndexOffset.call({owner: {gridContainer: noLocked, layoutLock: null}})).toBe(0)
-    })
+            grid.columns = [{dataField: 'title'}];
+            expect(offsets()).toEqual([0])
+        } finally {
+            grid.destroy()
+        }
+    });
 
     test('a cancelled end skips grid lock-region inference after base cleanup', async () => {
         const
@@ -323,8 +336,8 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
                 removeCls      : Component.prototype.removeCls,
                 dragResortable : true,
                 gridContainer  : {
-                    body   : {createViewData: () => calls.push('createViewData')},
-                    columns: {count: 1, getAt: () => column}
+                    columns     : {count: 1, getAt: () => column},
+                    repaintCells: () => calls.push('repaintCells')
                 },
                 items                : [dragComponent],
                 // A layout read before the headers render measures the drag's layout, so the measurement waits for it
@@ -358,7 +371,7 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
 
         expect(column.locked).toBeNull();
         // The toolbar renumbers its headers, and ships the new indexes whole even when a header's own update merges in
-        expect(calls).toEqual(['syncAriaColumnIndexes', 'measureAfterUpdate', 'measured', 'createViewData']);
+        expect(calls).toEqual(['syncAriaColumnIndexes', 'measureAfterUpdate', 'measured', 'repaintCells']);
 
         zone.destroy()
     });
@@ -371,8 +384,8 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
             column        = {dataField: 'alpha', locked: null},
             dragComponent = {vdom: {}, wrapperStyle: {}},
             gridContainer = {
-                body         : {createViewData: () => calls.push('createViewData')},
                 columns      : {count: 1, getAt: () => column},
+                repaintCells : () => calls.push('repaintCells'),
                 scrollManager: {syncHorizontalScroll: async () => calls.push('syncHorizontalScroll')}
             },
             owner         = {
@@ -417,11 +430,75 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
             expect(calls).toEqual([
                 'syncAriaColumnIndexes',
                 'measureAfterUpdate',
-                'createViewData',
+                'repaintCells',
                 'promiseUpdate',
                 'syncHorizontalScroll'
             ])
         } finally {
+            Neo.main.DomAccess = DomAccess;
+            zone.destroy()
+        }
+    });
+
+    test('createDragProxy reads grid.view.scrollTop and subtracts view.pageOffset without touching scrollManager', async () => {
+        const
+            parent     = Object.getPrototypeOf(SortZone.prototype),
+            descriptor = Object.getOwnPropertyDescriptor(parent, 'createDragProxy'),
+            DomAccess  = Neo.main?.DomAccess,
+            domScrolls = [],
+            button     = {dataField: 'alpha', vdom: {cls: ['neo-grid-header-button']}},
+            body       = {
+                getColumnCells: () => [],
+                getDomRect    : async () => ({top: 40}),
+                items         : [],
+                vdom          : {height: '200000px'}
+            },
+            grid       = {
+                body,
+                cls       : ['neo-grid-container'],
+                getDomRect: async () => ({bottom: 600}),
+                view      : {
+                    getContentHeight: () => 400000,
+                    pageOffset      : 200000,
+                    scrollTop       : 201500
+                }
+            },
+            owner      = {
+                addDomListeners: () => {},
+                getTheme       : () => 'neo-theme-neo-light',
+                gridContainer  : grid,
+                items          : [button],
+                layoutLock     : null,
+                on             : () => {}
+            },
+            zone       = Neo.create(SortZone, {owner, windowId: 1});
+
+        Neo.ns('Neo.main', true).DomAccess = {...DomAccess, scrollTo: payload => {domScrolls.push(payload)}};
+        Object.defineProperty(parent, 'createDragProxy', {
+            configurable: true,
+            value       : async () => ({style: {}, vdom: {cls: ['neo-grid-header-button'], cn: []}})
+        });
+
+        Object.assign(zone, {
+            dragElementRect: {y: 0},
+            itemRects      : [{height: 40, width: 120, x: 0}],
+            startIndex     : 0
+        });
+
+        try {
+            const config = await zone.createDragProxy({}, false),
+                  viewId = config.vdom.cn[0].cn[1].id;
+
+            expect(config.style.height).toBe('599px');
+            config.listeners.mounted();
+
+            expect(domScrolls).toEqual([{
+                id      : viewId,
+                value   : 1500,
+                windowId: 1
+            }])
+        } finally {
+            descriptor ? Object.defineProperty(parent, 'createDragProxy', descriptor) : delete parent.createDragProxy;
             Neo.main.DomAccess = DomAccess;
             zone.destroy()
         }

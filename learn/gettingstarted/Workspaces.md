@@ -17,42 +17,100 @@ The published Neo.mjs engine package contains its source files and build scripts
 
 ### Installing the engine
 
-The `create-app` generator writes the following `postinstall` script into the consuming workspace's `package.json`:
+A workspace generated with `npx neo-app` installs the first-run toolchain in its own `devDependencies` (`esbuild`, `parse5`, `marked`, `postcss`, `autoprefixer`, `cssnano`, `chalk`, `commander`, `envinfo`, `fs-extra`, `inquirer`, `@fortawesome/fontawesome-free`) alongside `neo.mjs`, and runs both browser bundle scripts from the workspace root in `package.json`:
 
-```bash readonly
-cd node_modules/neo.mjs && npm i && npm run bundle-parse5 && npm run bundle-marked
+```json readonly
+{
+  "scripts": {
+    "bundle-parse5": "node ./node_modules/neo.mjs/buildScripts/build/parse5.mjs",
+    "bundle-marked": "node ./node_modules/neo.mjs/buildScripts/build/marked.mjs",
+    "postinstall": "npm run bundle-parse5 && npm run bundle-marked",
+    "add-build-tools": "node ./buildScripts/addBuildTools.mjs",
+    "build-all": "node ./buildScripts/addBuildTools.mjs && node ./node_modules/neo.mjs/buildScripts/build/all.mjs -n"
+  }
+}
 ```
 
 Each part has a specific purpose:
 
-- `cd node_modules/neo.mjs` enters the installed engine package.
-- `npm i` installs the engine's own development dependencies, which include the tools required by its build scripts.
-- `npm run bundle-parse5` generates the browser dependency bundle for `parse5`.
-- `npm run bundle-marked` generates the browser dependency bundle for `marked`.
+- `bundle-parse5` runs the engine's `parse5` bundler from the workspace so `esbuild` and `parse5` resolve from the workspace's `node_modules`.
+- `bundle-marked` runs the engine's `marked` bundler the same way.
+- `postinstall` runs both scripts automatically on every install; it installs nothing inside `node_modules/neo.mjs`.
+- `build-all` (and the other production/lazy-bundle scripts) runs `add-build-tools` first so heavier build tools listed under `neo.buildTools` in the generated `package.json` (such as `webpack`, `terser`, `mermaid`, `monaco-editor`, `highlight.js`, and `@playwright/test`) are installed on demand when you build.
 
-The two bundles are required because the engine imports `parse5` and `marked` at module scope. They must be generated as part of the installation process.
+The `parse5` and `marked` bundles are required because the engine imports them at module scope. Keeping them in `postinstall` ensures they are regenerated whenever `npm` replaces `node_modules/neo.mjs`.
 
-This command belongs in `postinstall` rather than being a one-time manual setup step. Whenever npm reinstalls the `neo.mjs` dependency, its installed package directory is replaced, including any generated bundles. Running the setup after every installation ensures that the required bundles are available.
-
-For a package maintained outside `create-app`, add the same `postinstall` script and the equivalent engine toolchain `devDependencies` to its own `package.json`. Use the [create-app package generator](https://github.com/neomjs/create-app/blob/main/tasks/createPackageJson.mjs) as the authoritative source for the dependency names and versions rather than maintaining a separate list.
+For an independently maintained package outside `create-app`, you do not have the generated `buildScripts/addBuildTools.mjs` helper, so define `bundle-parse5`, `bundle-marked`, and `postinstall` in your own `package.json` pointing to `./node_modules/neo.mjs/buildScripts/build/parse5.mjs` and `marked.mjs`, and declare the required `devDependencies` directly (including build tools such as `webpack` and `terser` if you also run `build-all`). Use the [create-app package generator](https://github.com/neomjs/create-app/blob/main/tasks/createPackageJson.mjs) as the authoritative source for dependency names, versions, and `overrides`.
 
 ### Lazily loaded browser dependencies
 
 Not every browser dependency needs to be generated during installation.
 
-The engine also supports lazily loaded browser dependencies, including Mermaid, Monaco Editor, and Highlight.js. These can be generated together using:
+The engine also supports lazily loaded browser dependencies, including Mermaid, Monaco Editor, and Highlight.js. In a generated workspace, these can be generated together using:
 
 ```bash readonly
 npm run bundle-browser-deps
 ```
 
-This script runs the individual browser dependency bundling tasks, including the `parse5` and `marked` bundles, as well as the additional lazily loaded dependencies.
+This script runs `bundle-parse5` and `bundle-marked` along with `bundle-mermaid`, `bundle-monaco`, and `build-highlightjs`, which install their tools via `add-build-tools` when needed.
 
 ### Using a linked engine checkout
 
 If `node_modules/neo.mjs` links to a local Neo.mjs checkout instead of a published package, set that checkout up the way the engine's contributors do ([Set up the engine from a clone](https://github.com/neomjs/neo/blob/dev/CONTRIBUTING.md#set-up-the-engine-from-a-clone)): `npm i` installs its toolchain, and `npm run bundle-browser-deps` writes the bundles into its `dist/`. Its `npm i` alone creates no bundles, because `dist/` is not in Git. The package does not repeat the nested installation for a linked checkout.
 
 For information about shipping SCSS files with an independently maintained component package, see [Styling and Theming in Neo.mjs](../guides/uibuildingblocks/StylingAndTheming.md#8-theming-in-a-workspace).
+
+### Adding a language to grid search
+
+The [grid search toolbar](../guides/datahandling/Grids.md#grid-search-toolbar) starts in English. Its
+[message manifest](../../src/grid/SearchToolbarMessages.mjs) ships beside the control in the installed
+package. Search that file for the English phrase or the stable key. Each entry gives the English default
+and a note for the translator. For example, `neo.grid.searchToolbar.chip.remove` is the accessible name of
+a remove button. Its `{column}` argument is the application's column caption and must survive translation.
+
+To use the bundled [German dictionary](../../src/localization/catalogs/de.mjs), register it at startup in the
+App Worker. Here are the imports and startup hook for `apps/bookings/app.mjs`, with a grid in the generated viewport
+that has `searchToolbar: {}`.
+
+```javascript readonly
+import Catalog  from '../../node_modules/neo.mjs/src/localization/Catalog.mjs';
+import de       from '../../node_modules/neo.mjs/src/localization/catalogs/de.mjs';
+import Viewport from './view/Viewport.mjs';
+
+export const onStart = () => {
+    Catalog.registerEngineCatalog('de', de);
+
+    return Neo.app({
+        name: 'Bookings',
+        mainView: {
+            module: Viewport,
+            localeProvider: {
+                locale: 'de-AT',
+                catalogs: {
+                    de: {'app.booking.count': {one: '{count} Buchung', other: '{count} Buchungen'}},
+                    en: {'app.booking.count': {one: '{count} booking', other: '{count} bookings'}}
+                }
+            }
+        }
+    })
+};
+```
+
+The search input now says **Datensätze suchen**. The view requests Austrian German and finds the German
+toolbar text through the base language `de`. To change a single label for this application, add its
+manifest key to the view's `catalogs.de` dictionary. The remaining labels keep their Engine translations.
+In `apps/bookings/view/Viewport.mjs`, add a component to the viewport's `items` to show the booking count.
+The generated file already imports `Component`. The named argument selects the plural form and supplies its number.
+
+```javascript readonly
+{
+    module: Component,
+    vdom: {tag: 'p', i18n: {text: 'app.booking.count', params: {count: 2}}}
+}
+```
+
+The view shows **2 Buchungen**. Set `this.getLocaleProvider().locale = 'en'` in the viewport
+to change the sentence to **2 bookings** and the search input to **Search records**.
 
 ## Browsing the workspace
 

@@ -1,9 +1,0 @@
-:root .neo-theme-light { /* .neo-video */
-    --neo-video-ghost-color: rgba(50, 50, 50, 0.3);
-    --neo-video-ghost-size : 30px;
-}
-
-:root .neo-theme-dark { /* .neo-video */
-        --neo-video-ghost-color: rgb(50, 50, 50);
-        --neo-video-ghost-size : 30px;
-}

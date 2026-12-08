@@ -66,21 +66,21 @@ test.describe('Grid row pool growth', () => {
      * @param {Number} availableHeight
      */
     const resizeViewport = async availableHeight => {
-        const {body} = grid;
+        const {body, view} = grid;
 
-        body.availableHeight = availableHeight;
-        await expect.poll(() => body.items.length).toBe(body.availableRows + 2 * body.bufferRowRange)
+        view.availableHeight = availableHeight;
+        await expect.poll(() => body.items.length).toBe(view.availableRows + 2 * view.bufferRowRange)
     };
 
     /**
      * Every registered row sits in the pool slot its id names, and the pool holds nothing else.
      */
     const expectPoolMatchesRegistry = () => {
-        const {body}  = grid,
-              slotIds = body.items.map((row, slot) => `${body.id}__row-${slot}`);
+        const {body, view} = grid,
+              slotIds      = body.items.map((row, slot) => `${body.id}__row-${slot}`);
 
         expect(body.items.map(row => row.id), 'each row sits in the slot its id names').toEqual(slotIds);
-        expect(body.items.length, 'the pool holds rowPoolSize rows').toBe(body.rowPoolSize);
+        expect(body.items.length, 'the pool holds rowPoolSize rows').toBe(view.rowPoolSize);
         expect(registeredRowIds().sort(), 'the registry holds exactly the pooled rows').toEqual([...slotIds].sort());
         expect(duplicateIds, 'no row id is created twice').toEqual([])
     };
@@ -115,15 +115,22 @@ test.describe('Grid row pool growth', () => {
 
         grid.body.columnPositions.clear();
         grid.body.columnPositions.add([{dataField: 'id', width: 60, x: 0}, {dataField: 'name', width: 200, x: 60}]);
-        grid.body.set({availableHeight: 360, containerWidth: 400});
+        grid.body.containerWidth  = 400;
+        grid.view.availableHeight = 360;
 
-        await grid.timeout(50)
+        await expect.poll(() =>
+            grid.body.isVdomUpdating || grid.body.needsVdomUpdate ||
+            grid.view.isVdomUpdating || grid.view.needsVdomUpdate
+        ).toBe(false)
     });
 
     test.afterEach(async () => {
         Neo.logError = logError;
 
-        await grid.timeout(20);
+        await expect.poll(() => Boolean(
+            grid?.body?.isVdomUpdating || grid?.body?.needsVdomUpdate ||
+            grid?.view?.isVdomUpdating || grid?.view?.needsVdomUpdate
+        )).toBe(false);
         grid?.destroy();
         store?.destroy()
     });
@@ -154,7 +161,7 @@ test.describe('Grid row pool growth', () => {
 
         body.items = ArgumentLimitedArray.from(body.items);
 
-        expect(() => body.availableHeight = 2000, 'growing the pool by more rows than one call takes').not.toThrow();
+        expect(() => grid.view.availableHeight = 2000, 'growing the pool by more rows than one call takes').not.toThrow();
         expect(body.items.length - smallPool, 'the growth is larger than the argument limit').toBeGreaterThan(ArgumentLimitedArray.limit);
         expectPoolMatchesRegistry();
 

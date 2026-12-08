@@ -1,57 +1,37 @@
 :where(.neo-theme-cyberpunk) { /* .neo-board */
     /* Cyan marks selection and drag. Gold marks the WIP limit. */
-    --neo-board-background             : var(--neo-color-background-canvas);
-    --neo-board-color                  : var(--neo-color-text-default);
-    --neo-board-font-family            : var(--neo-global-font-family);
-    --neo-board-font-size              : 14px;
-    --neo-board-gap                    : 12px;
-    --neo-board-padding                : 12px;
-    --neo-board-border-radius                 : 2px;
-    --neo-board-accent-color           : var(--neo-color-background-accent);
-    --neo-board-outline-color-focus            : var(--neo-color-focus-ring);
+    --neo-board-font-family                   : var(--neo-global-font-family);
+    --neo-board-font-size                     : 14px;
+    --neo-board-gap                           : 12px;
+    --neo-board-padding                       : 12px;
+    --neo-board-border-radius                 : 0;
 
-    --neo-board-column-width           : 280px;
-    --neo-board-column-collapsed-width : 44px;
-    --neo-board-column-background      : var(--neo-color-background-surface-raised);
-    --neo-board-column-body-background : var(--neo-color-background-surface-raised);
-    --neo-board-column-border-color    : var(--neo-color-border-default);
-    --neo-board-column-color           : var(--neo-color-text-default);
+    --neo-board-column-background             : var(--neo-color-background-surface-raised);
+    --neo-board-column-body-background        : var(--neo-color-background-surface-raised);
 
-    --neo-board-badge-background       : var(--neo-color-border-default);
-    --neo-board-badge-color            : var(--neo-color-text-default);
-    --neo-board-overdue-background     : color-mix(in srgb, var(--neo-color-text-danger) 18%, var(--neo-color-background-canvas));
-    --neo-board-overdue-border-color   : var(--neo-color-border-danger);
-    --neo-board-overdue-color          : color-mix(in srgb, var(--neo-color-text-danger) 72%, var(--neo-color-text-default));
-    --neo-board-wip-color              : var(--neo-color-border-brand);
-    --neo-board-wip-contrast-color     : var(--neo-color-background-canvas);
+    --neo-board-badge-background              : var(--neo-color-border-default);
+    --neo-board-badge-color                   : var(--neo-color-text-default);
+    --neo-board-overdue-background            : color-mix(in srgb, var(--neo-color-text-danger) 18%, var(--neo-color-background-canvas));
+    --neo-board-overdue-color                 : color-mix(in srgb, var(--neo-color-text-danger) 72%, var(--neo-color-text-default));
+    --neo-board-wip-color                     : var(--neo-color-border-brand);
+    --neo-board-wip-contrast-color            : var(--neo-color-background-canvas);
 
-    --neo-board-card-gap               : 8px;
-    --neo-board-card-background        : var(--neo-color-background-canvas);
-    --neo-board-card-border-color      : var(--neo-color-border-default);
-    --neo-board-card-border-color-hover: color-mix(in srgb, var(--neo-color-border-accent) 50%, var(--neo-color-border-default));
-    --neo-board-card-background-selected  : color-mix(in srgb, var(--neo-color-background-accent) 12%, var(--neo-color-background-canvas));
-    --neo-board-card-border-color-selected: var(--neo-color-border-accent);
-    --neo-board-card-color             : var(--neo-color-text-default);
-    --neo-board-card-muted-color       : color-mix(in srgb, var(--neo-color-text-default) 65%, var(--neo-color-background-canvas));
-    --neo-board-card-box-shadow            : 0 1px 2px rgba(0, 0, 0, 0.6);
-    --neo-board-card-drag-border-color : var(--neo-color-border-accent);
-    --neo-board-slot-background        : color-mix(in srgb, var(--neo-color-background-accent) 10%, transparent);
-    --neo-board-track-background            : var(--neo-color-border-default);
-    --neo-board-avatar-background      : color-mix(in srgb, var(--neo-color-background-accent) 20%, var(--neo-color-background-canvas));
-    --neo-board-avatar-color           : var(--neo-color-text-accent);
+    --neo-board-card-gap                      : 8px;
+    --neo-board-card-background               : var(--neo-color-background-canvas);
+    --neo-board-card-border-color-hover       : var(--neo-color-border-accent);
+    --neo-board-card-background-selected      : color-mix(in srgb, var(--neo-color-background-accent) 12%, var(--neo-color-background-canvas));
+    --neo-board-card-muted-color              : color-mix(in srgb, var(--neo-color-text-default) 65%, var(--neo-color-background-canvas));
+    --neo-board-card-box-shadow               : 0 1px 2px color-mix(in srgb, var(--neo-color-background-canvas) 60%, transparent);
+    --neo-board-track-background              : var(--neo-color-border-default);
+    --neo-board-avatar-background             : color-mix(in srgb, var(--neo-color-background-accent) 20%, var(--neo-color-background-canvas));
+    --neo-board-avatar-color                  : var(--neo-color-text-accent);
 
-    --neo-board-editor-width           : 440px;
-    --neo-board-editor-background      : var(--neo-color-background-surface-raised);
-    --neo-board-editor-border-color    : var(--neo-color-border-accent);
-    --neo-board-editor-box-shadow          : 0 0 10px var(--neo-color-border-accent), 0 12px 32px rgba(0, 0, 0, 0.75);
+    --neo-board-editor-border-color           : var(--neo-color-border-accent);
+    --neo-board-editor-box-shadow             : 0 0 10px var(--neo-color-border-accent), 0 12px 32px color-mix(in srgb, var(--neo-color-background-canvas) 75%, transparent);
 
-    --neo-board-lane-background        : color-mix(in srgb, var(--neo-color-background-accent) 3%, var(--neo-color-background-canvas));
-    --neo-board-lane-header-background : var(--neo-color-background-surface-raised);
-    --neo-board-lane-border-color      : var(--neo-color-border-default);
-    --neo-board-lane-color             : var(--neo-color-text-default);
-    --neo-board-lane-column-max-height : 280px;
-    --neo-board-on-accent-color: initial;
-    --neo-board-wip-badge-background-color: initial;
-    --neo-board-overdue-indicator-color: initial;
-    --neo-board-card-muted-color-selected: initial;
+    --neo-board-lane-background               : color-mix(in srgb, var(--neo-color-background-accent) 3%, var(--neo-color-background-canvas));
+    --neo-board-on-accent-color               : initial;
+    --neo-board-wip-badge-background-color    : initial;
+    --neo-board-overdue-indicator-color       : initial;
+    --neo-board-card-muted-color-selected     : initial;
 }

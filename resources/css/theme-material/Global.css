@@ -166,6 +166,7 @@
     --neo-color-border-subtle               : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-700));
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-400));
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-300));
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
     --neo-color-border-accent               : light-dark(var(--neo-palette-accent-500), var(--neo-palette-accent-300));
     --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-600), var(--neo-palette-accent-200));
     --neo-color-border-brand                : light-dark(var(--neo-palette-brand-500), var(--neo-palette-brand-400));
@@ -196,9 +197,15 @@
     --neo-space-24                      : 96px;
 
     /* Control: chip 32, button 40, field and list item 56 */
-    --neo-control-height-small          : 32px;
-    --neo-control-height-medium         : 40px;
-    --neo-control-height-large          : 56px;
+    --neo-control-height-small             : 32px;
+    --neo-control-height-medium            : 40px;
+    --neo-control-height-large             : 56px;
+    --neo-control-height-small-compact     : 26px;
+    --neo-control-height-medium-compact    : 32px;
+    --neo-control-height-large-compact     : 46px;
+    --neo-control-height-small-comfortable : 38px;
+    --neo-control-height-medium-comfortable: 48px;
+    --neo-control-height-large-comfortable : 64px;
     --neo-control-padding-inline-small  : var(--neo-space-3);
     --neo-control-padding-inline-medium : var(--neo-space-6);
     --neo-control-padding-inline-large  : var(--neo-space-4);

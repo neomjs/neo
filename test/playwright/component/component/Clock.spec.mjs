@@ -87,4 +87,55 @@ test.describe('Neo.component.Clock', () => {
         await expect.poll(() => page.locator(`#${componentId}`).evaluate(node => node.style.fontSize))
             .toBe('30px')
     });
+
+    test('hands stay anchored inside the dial and scale proportionally when numeric size is set without fontSize', async ({page}) => {
+        const extraIds = await page.evaluate(async () => {
+            const scaled = await Neo.worker.App.createNeoInstance({
+                importPath: '../component/Clock.mjs',
+                ntype     : 'clock',
+                parentId  : 'component-test-viewport',
+                size      : 110,
+                time      : '10:10'
+            });
+            if (!scaled.success) throw new Error(scaled.error.message);
+
+            const explicit = await Neo.worker.App.createNeoInstance({
+                fontSize  : 8,
+                importPath: '../component/Clock.mjs',
+                ntype     : 'clock',
+                parentId  : 'component-test-viewport',
+                size      : 110,
+                time      : '10:10'
+            });
+            if (!explicit.success) throw new Error(explicit.error.message);
+
+            return [scaled.id, explicit.id]
+        });
+
+        try {
+            const scaledClock   = page.locator(`#${extraIds[0]}`),
+                  explicitClock = page.locator(`#${extraIds[1]}`);
+
+            await expect(scaledClock).toHaveCSS('position', 'relative');
+            await expect.poll(() => scaledClock.evaluate(node => node.style.fontSize)).toBe('4.4px');
+            await expect.poll(() => explicitClock.evaluate(node => node.style.fontSize)).toBe('8px');
+
+            const geom = await scaledClock.evaluate(node => {
+                const dial   = node.getBoundingClientRect(),
+                      minute = node.querySelector('.neo-minutes').getBoundingClientRect(),
+                      hour   = node.querySelector('.neo-hours').getBoundingClientRect();
+
+                return {
+                    hourInside  : hour.left >= dial.left && hour.right <= dial.right && hour.top >= dial.top && hour.bottom <= dial.bottom,
+                    minuteInside: minute.left >= dial.left && minute.right <= dial.right && minute.top >= dial.top && minute.bottom <= dial.bottom
+                }
+            });
+
+            expect(geom).toEqual({hourInside: true, minuteInside: true})
+        } finally {
+            for (const id of extraIds) {
+                await page.evaluate(cid => Neo.worker.App.destroyNeoInstance(cid), id)
+            }
+        }
+    });
 });

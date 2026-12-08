@@ -3,7 +3,7 @@ import {expect, test} from '../../fixtures.mjs';
 /**
  * @summary An id an app gives a grid column names the column, and nothing else.
  *
- * `grid.Container#createColumns` builds a column's header button from the column's own config. With the id copied
+ * `grid.Columns#createColumn` builds a column's header button from the column's own config. With the id copied
  * along, one id named two instances: the instance manager refused the second and logged it, the DOM node carrying
  * the id was the header button, and the App Worker answered for the same id with the column.
  *

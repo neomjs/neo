@@ -8,7 +8,17 @@ plan they serve.
 
 It is an independent application under `apps/workstation/` with its own boot surface and theme.
 
-## Run it
+## Try the grid in a second window
+
+[Open the live Workstation](https://neomjs.com/dist/production/apps/workstation/index.html) in a desktop browser and allow popups.
+
+1. Select the **100k Matrix** tab. Hover over its tab header and click **Pop out**. The grid opens in its own browser window.
+2. Find **Atlas 000001**, the first sample row, and note its **Pulse** value. Scroll right to the **Action** column, click **+1 pulse** on that row, then scroll back to **Pulse**.
+3. Close the popup using the browser’s close control. The Matrix returns to the original window with the increased value.
+
+**Start tour** explores the layout within one window. Use **Pop out** to try the two-window interaction yourself.
+
+## Run it locally
 
 ```bash
 npm install

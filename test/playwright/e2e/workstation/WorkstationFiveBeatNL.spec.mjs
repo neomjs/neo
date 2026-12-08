@@ -744,6 +744,68 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
             evidence.unpaintedCursors     += counts.reduce((sum, entry) => sum + entry.unpainted, 0)
         };
 
+        // A 16ms host poll can miss a dot that mounts and retires between two ticks (a beat that
+        // throws on its first dwell). Each page records every added `.film-cursor` synchronously,
+        // judging paint while the node is still attached; the poll keeps the cross-page counts.
+        // Installed on each main-frame commit, never awaiting load. A popup's real document reuses
+        // its `about:blank` Window, so records carry over and init scripts would not run again.
+        const observeDocument = () => {
+            const prior = window.__filmCursorObserver;
+            if (prior?.document === document) return;
+
+            const records = prior?.collect() ?? {seen: 0, unpainted: 0};
+            const record  = mutations => {
+                for (const {addedNodes} of mutations) {
+                    for (const added of addedNodes) {
+                        if (added.nodeType !== Node.ELEMENT_NODE) continue;
+
+                        const nodes = [...added.querySelectorAll('.film-cursor')];
+                        added.matches('.film-cursor') && nodes.unshift(added);
+
+                        for (const node of nodes) {
+                            records.seen++;
+                            // Removed again before this callback: it was there, but has no paint to judge
+                            if (!node.isConnected) continue;
+
+                            const rect    = node.getBoundingClientRect(), style = getComputedStyle(node);
+                            const painted = rect.width === 16 && rect.height === 16
+                                && style.position === 'fixed' && style.pointerEvents === 'none'
+                                && style.backgroundColor === 'rgba(255, 90, 0, 0.92)' && style.boxShadow !== 'none';
+                            painted || records.unpainted++
+                        }
+                    }
+                }
+            };
+            const observer = new MutationObserver(record);
+
+            observer.observe(document, {childList: true, subtree: true});
+            window.__filmCursorObserver = {
+                document,
+                collect() {
+                    record(observer.takeRecords());
+                    observer.disconnect();
+                    delete window.__filmCursorObserver;
+                    return records
+                }
+            }
+        };
+        const observedPages = new Map();
+        const installs      = [];
+        const onPage        = candidate => {
+            const install = () => installs.push(candidate.evaluate(observeDocument).catch(() => {
+                // A popup may close or navigate mid-install; host sampling covers it, a commit reinstalls.
+            }));
+            const onNavigated = frame => frame === candidate.mainFrame() && install();
+
+            candidate.on('framenavigated', onNavigated);
+            observedPages.set(candidate, onNavigated);
+            install()
+        };
+
+        page.context().pages().filter(candidate => !candidate.isClosed()).forEach(onPage);
+        page.context().on('page', onPage);
+        await Promise.all(installs);
+
         await sample();
         evidence.initialTotal = evidence.finalTotal;
 
@@ -763,7 +825,27 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
         } finally {
             running = false;
             await observer;
-            await sample()
+            await sample();
+
+            page.context().off('page', onPage);
+            observedPages.forEach((onNavigated, candidate) => candidate.off('framenavigated', onNavigated));
+            await Promise.all(installs);
+
+            for (const candidate of observedPages.keys()) {
+                let records = null;
+
+                try {
+                    records = await candidate.evaluate(() => window.__filmCursorObserver?.collect() ?? null)
+                } catch {
+                    // A popup may close after the gesture; its cursors were sampled by the host poll.
+                }
+
+                if (records) {
+                    evidence.sourceSeen       ||= candidate === sourcePage && records.seen > 0;
+                    evidence.targetSeen       ||= candidate === targetPage && records.seen > 0;
+                    evidence.unpaintedCursors  += records.unpainted
+                }
+            }
         }
 
         return {evidence, result}

@@ -10,6 +10,15 @@
 export const THEME_SCOPE_CLASS = 'neo-theme-scope';
 
 /**
+ * The engine density classes that re-value the `--neo-control-*` sizing family.
+ * @type {String[]}
+ */
+export const DENSITY_CLASSES = Object.freeze([
+    'neo-density-compact',
+    'neo-density-comfortable'
+]);
+
+/**
  * The allowed category stems of theme role custom properties.
  * @type {String[]}
  */
@@ -19,6 +28,15 @@ export const ROLE_CATEGORIES = Object.freeze([
 ]);
 
 const roleName = new RegExp(`^--neo-(?:${ROLE_CATEGORIES.join('|')})-[a-z0-9]+(?:-[a-z0-9]+)*$`);
+
+/**
+ * @summary Identifies an engine density class (`neo-density-compact`, `neo-density-comfortable`).
+ * @param {String} cls CSS class token.
+ * @returns {Boolean}
+ */
+export function isDensityClass(cls) {
+    return DENSITY_CLASSES.includes(cls)
+}
 
 /**
  * @summary Identifies a named theme carrier. A role scope keeps the enclosing theme.
@@ -36,6 +54,38 @@ export function isThemeClass(cls) {
  */
 export function isThemeRole(name) {
     return typeof name === 'string' && roleName.test(name)
+}
+
+/**
+ * @summary Reports whether a VDOM node needs an automatic `neo-theme-scope` carrier.
+ *
+ * Inline theme-role custom properties (`--neo-color-*`, etc.) and nested density classes without a sibling
+ * `neo-theme-*` carrier require `neo-theme-scope` so component `theme-base` bindings re-evaluate locally.
+ *
+ * @param {Object} node VDOM node carrying `cls` and/or `style`.
+ * @returns {Boolean}
+ */
+export function needsThemeScope(node) {
+    const {cls, style} = node ?? {};
+
+    if (style && Object.keys(style).some(name => isThemeRole(name) && style[name] != null && style[name] !== '')) {
+        return true
+    }
+
+    if (!cls) {
+        return false
+    }
+
+    if (typeof cls === 'string') {
+        if (!cls.includes('neo-density-')) {
+            return false
+        }
+
+        const tokens = cls.trim().split(/\s+/);
+        return tokens.some(isDensityClass) && !tokens.some(isThemeClass)
+    }
+
+    return cls.some(isDensityClass) && !cls.some(isThemeClass)
 }
 
 /**
@@ -78,35 +128,61 @@ export function getThemeResourcePath(filename, {environment, workerBasePath}) {
 }
 
 /**
- * @summary The classic theme of the same scheme, for a requested Neo theme an app does not configure.
- * @type {Object<String, String>}
- */
-const sameSchemeTheme = {
-    'neo-theme-neo-dark' : 'neo-theme-dark',
-    'neo-theme-neo-light': 'neo-theme-light'
-};
-
-/**
- * @summary Resolves the theme an app starts in: the theme `?theme=` names when it is configured, else
- * the classic theme of the requested Neo theme's scheme when that one is configured, else
- * `neo-theme-neo-dark` when the system prefers dark and that theme is configured, else the first
- * configured theme. An explicit request outranks the system preference.
- * @param {Object} config
- * @param {Boolean} [config.prefersDarkTheme] Whether the system prefers a dark theme.
- * @param {String[]} config.themes The configured theme names.
- * @param {Object|URL} [config.url] The current URL as Neo.config.url holds it ({base, href, search}), or a URL; its search is read for a theme query parameter.
+ * @summary Resolves the theme an app starts in: the theme `?theme=` names when the app offers it, else the first
+ * offered theme with the requested light or dark suffix, else the user's stored choice when the app offers it, else on
+ * a dark system `neo-theme-neo-dark` when it is configured or the first configured theme's own dark scheme, else the
+ * first configured theme. An explicit request outranks a stored choice, and both outrank the system preference.
+ *
+ * A theme catalog offers every registered theme beside the configured ones: a request or a stored choice may name any
+ * of them, while the system preference and the default read only the app's own configured order.
+ * @param {Object}      config
+ * @param {String[]}    [config.offered]          Every theme a request or stored choice may name, `themes` by default
+ * @param {Boolean}     [config.prefersDarkTheme] Whether the system prefers a dark theme
+ * @param {String|null} [config.stored]           The theme the user chose on an earlier visit, as the app stored it
+ * @param {String[]}    config.themes             The configured theme names, in the app's order
+ * @param {Object|URL}  [config.url]              The current URL as Neo.config.url holds it, or a URL: its search may name a theme
  * @returns {String} The theme name to start in.
  */
-export function resolveStartTheme({prefersDarkTheme, themes, url}) {
+export function resolveStartTheme({offered, prefersDarkTheme, stored, themes, url}) {
     const requested = new URLSearchParams(url?.search).get('theme'),
-          fallback  = sameSchemeTheme[requested],
-          dark      = 'neo-theme-neo-dark';
+          dark      = 'neo-theme-neo-dark',
+          first     = themes[0],
+          available = offered || themes;
 
-    if (themes.includes(requested)) return requested;
-    if (themes.includes(fallback))  return fallback;
-    if (prefersDarkTheme && themes.includes(dark)) return dark;
+    if (available.includes(requested)) return requested;
 
-    return themes[0]
+    const scheme   = /^neo-theme-(?:[\w-]+-)?(light|dark)$/.exec(requested)?.[1],
+          fallback = scheme && available.find(theme => theme.startsWith('neo-theme-') && theme.endsWith('-' + scheme));
+
+    if (fallback) return fallback;
+    if (available.includes(stored)) return stored;
+
+    if (prefersDarkTheme) {
+        // The first theme's own dark scheme: itself when it is dark, else its configured `-dark` partner
+        const own = first?.endsWith('-dark') ? first : first?.replace(/-light$/, '-dark');
+
+        if (themes.includes(dark)) return dark;
+        if (themes.includes(own)) return own;
+    }
+
+    return first
+}
+
+/**
+ * @summary The theme a window paints first: `startTheme`, which `MicroLoader` resolves before Main runs. A window whose
+ * loader leaves it unset, such as a workspace's own loader, resolves it from its config ({@link #resolveStartTheme}).
+ * Main stamps it on the body, and boot loads only its sheets.
+ * @param {Object}      config                    A window's `Neo.config`
+ * @param {Boolean}     [config.prefersDarkTheme] Whether the system prefers a dark theme
+ * @param {String|null} [config.startTheme]       The resolved start theme
+ * @param {String[]}    [config.themes]           The themes the app offers
+ * @param {Object}      [config.url]              The window's URL, whose search may name a theme
+ * @returns {String|undefined}
+ */
+export function getStartTheme(config) {
+    let {startTheme, themes} = config;
+
+    return startTheme || (themes?.length ? resolveStartTheme(config) : themes?.[0])
 }
 
 /**

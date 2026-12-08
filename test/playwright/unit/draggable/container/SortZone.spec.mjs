@@ -399,6 +399,25 @@ test.describe('Neo.draggable.container.SortZone', () => {
         expect(sortZone.sortableItems[2].id).toBe('btnD');
     });
 
+    test('a popup proxy carries only its own gesture, including a direct successor dragStart', async () => {
+        await expect.poll(() => container.sortZone).toBeTruthy();
+        sortZone = container.sortZone;
+        sortZone.enableProxyToPopup = true;
+        const event = {clientX: 20, clientY: 10, path: [{id: 'btnA', cls: ['neo-draggable'],
+            rect: {left: 0, top: 0, x: 0, y: 0, width: 100, height: 100}}], targetPath: []};
+        await sortZone.onDragStart({...event, gestureId: 71});
+        expect(sortZone.dragProxy.boundaryGestureId).toBe(71);
+        await sortZone.onDragEnd({});
+        expect(sortZone.getDragProxyConfig()).not.toHaveProperty('boundaryGestureId');
+
+        // A stack-handle successor starts directly, without rebuilding the reusable proxy config.
+        sortZone.dragElement = container.items[0].vdom;
+        await sortZone.dragStart({...event, gestureId: 72});
+        expect(sortZone.dragProxy.boundaryGestureId).toBe(72);
+        expect(sortZone.getDragProxyConfig()).not.toHaveProperty('boundaryGestureId');
+        sortZone.dragEnd({})
+    });
+
     test('excludes unrendered overflow-withheld items from sortableItems while preserving getDraggableItems membership', async () => {
         await new Promise(resolve => setTimeout(resolve, 10));
         sortZone = container.sortZone;

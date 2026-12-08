@@ -18,7 +18,8 @@
     --neo-selectfield-input-font-family              : var(--neo-font-family-sans);
     --neo-selectfield-input-font-size                : var(--neo-control-font-size-medium);
     --neo-selectfield-input-font-weight              : var(--neo-font-weight-regular);
-    --neo-selectfield-input-height                   : 25px;
+    /* 1px above --neo-control-height-small preserves the 27px default box while tracking density scopes */
+    --neo-selectfield-input-height                   : calc(var(--neo-control-height-small) + 1px);
     --neo-selectfield-input-line-height              : var(--neo-line-height-tight);
     --neo-selectfield-input-padding                  : 3px 6px 2px;
     --neo-selectfield-label-color                    : var(--neo-color-text-muted);

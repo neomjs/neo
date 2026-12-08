@@ -1,0 +1,8 @@
+/* The tabs lie on the page, not on a band of the accent, which here would be a bar of ink. The tabs not chosen keep
+   full text contrast; the chosen one is the strongest ink with an ink mark under it. */
+:where(.neo-theme-ada-light, .neo-theme-ada-dark) {
+    --neo-portal-tab-color                     : var(--neo-color-text-default);
+    --neo-portal-tab-color-pressed             : var(--neo-color-text-strong);
+    --neo-portal-tab-indicator-background-color: var(--neo-color-focus-ring);
+    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-surface);
+}

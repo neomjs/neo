@@ -221,3 +221,62 @@ test('the compact links clear a nonzero safe area and the floating action clears
         await cdp.detach()
     }
 });
+
+test('the logical Inbox badge mirrors cleanly in RTL', async ({page}) => {
+    await page.setViewportSize({width: 1200, height: 850});
+    await page.goto(`${example}#/schedule`);
+
+    const destinations = navigation(page),
+          {inbox}      = destinations,
+          badge        = inbox.locator('.neo-button-badge'),
+          readGeometry = () => inbox.evaluate(node => {
+              const box      = node.getBoundingClientRect(),
+                    badgeBox = node.querySelector('.neo-button-badge').getBoundingClientRect(),
+                    isRtl    = getComputedStyle(node).direction === 'rtl';
+
+              return {
+                  inlineStartGap: isRtl ? box.right - badgeBox.right : badgeBox.left - box.left,
+                  width         : box.width
+              }
+          });
+
+    await expectCurrent(page, destinations, 'schedule');
+    await expect(badge).toHaveClass(/\bneo-top-end\b/);
+
+    const ltr = await readGeometry();
+    expect(ltr.inlineStartGap).toBeGreaterThan(ltr.width / 2);
+
+    await page.evaluate(() => {
+        document.documentElement.dir = 'rtl'
+    });
+
+    await expect.poll(() => inbox.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
+    const rtl = await readGeometry();
+    expect(rtl.inlineStartGap).toBeCloseTo(ltr.inlineStartGap, 1)
+});
+
+test('the destination badge clears both its label and glyph on rail and phone bar', async ({page}) => {
+    const readOverlaps = () => navigation(page).inbox.evaluate(node => {
+        const badge = node.querySelector('.neo-button-badge').getBoundingClientRect(),
+              glyph = node.querySelector('.neo-button-glyph').getBoundingClientRect(),
+              text  = node.querySelector('.neo-button-text').getBoundingClientRect(),
+              area  = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+                  * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+        return {
+            glyphOverlap: area(badge, glyph),
+            textOverlap : area(badge, text)
+        }
+    });
+
+    for (const viewport of [phone, wide]) {
+        await page.setViewportSize(viewport);
+        await page.goto(`${example}#/schedule`);
+        await expectCurrent(page, navigation(page), 'schedule');
+        await expect(navigation(page).inbox.locator('.neo-button-badge')).toBeVisible();
+        expect(await readOverlaps(), `${viewport.width}x${viewport.height}`).toEqual({
+            glyphOverlap: 0,
+            textOverlap : 0
+        })
+    }
+});

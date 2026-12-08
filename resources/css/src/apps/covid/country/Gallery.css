@@ -2,16 +2,16 @@
     background-color: var(--covid-gallery-background-color);
     border-color    : var(--covid-gallery-border-color);
     color           : #000;
-    text-align      : left;
+    text-align      : start;
 
     .neo-content-table {
         white-space: nowrap;
     }
 
     .neo-flag {
-        height      : 40px;
-        margin-right: 10px;
-        width       : 40px;
+        height           : 40px;
+        margin-inline-end: 10px;
+        width            : 40px;
     }
 
     .neo-selected {
@@ -34,14 +34,14 @@
         background-color       : #fff;
         border-bottom          : 0;
         border-color           : var(--covid-gallery-item-border-color);
-        border-left-width      : var(--covid-gallery-item-border-sides-width);
-        border-right-width     : var(--covid-gallery-item-border-sides-width);
-        border-style           : solid;
-        border-top-left-radius : 10px;
-        border-top-right-radius: 10px;
-        border-top-width       : 1px;
-        padding                : 20px;
-        user-select            : none;
+        border-inline-end-width  : var(--covid-gallery-item-border-sides-width);
+        border-inline-start-width: var(--covid-gallery-item-border-sides-width);
+        border-start-end-radius  : 10px;
+        border-start-start-radius: 10px;
+        border-style             : solid;
+        border-top-width         : 1px;
+        padding                  : 20px;
+        user-select              : none;
 
         .neo-item-header {
             align-items  : center;
@@ -54,7 +54,7 @@
     .neo-gallery-item {
         &.neo-reflection {
             .neo-item-wrapper {
-                -webkit-box-reflect: below 6px -webkit-gradient(linear, left top, left bottom, from(transparent), color-stop(0.1, transparent), to(rgba(0, 0, 0, 0.5)));
+                -webkit-box-reflect: below 6px linear-gradient(to bottom, transparent 0%, transparent 10%, rgba(0, 0, 0, 0.5) 100%);
                 transform-style    : flat;
             }
 

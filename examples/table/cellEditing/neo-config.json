@@ -3,5 +3,7 @@
     "basePath"   : "../../../",
     "environment": "development",
     "mainPath"   : "./Main.mjs",
-    "seo"        : false
+    "seo"        : false,
+    "themeCatalog": true,
+    "themes"      : ["neo-theme-light"]
 }

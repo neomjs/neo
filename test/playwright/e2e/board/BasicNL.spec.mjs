@@ -227,9 +227,17 @@ test.describe('Board, basic example: one store, two views', () => {
                   witness  = await recordColumnFrames(page, [`${boardId}__col__in-progress`, `${boardId}__col__ready`]);
 
             await expect(neighbor).toHaveCSS('position', 'absolute');
-            await page.mouse.move(to.x + to.width / 2 + 24, y, {steps: 16});
-            await expect.poll(async () => (await neighbor.boundingBox()).x, {message: 'the neighbor settles into the preview slot'})
-                .toBeCloseTo(slot.x, 0);
+            // Column.css reads var(--neo-duration-base) (200ms in theme-neo); extend it on the board and swap in one move
+            // so CI stalls do not outlast the transition while keeping the production CSS rule in the loop.
+            await page.evaluate(id => document.getElementById(id).style.setProperty('--neo-duration-base', '800ms'), boardId);
+
+            try {
+                await page.mouse.move(to.x + to.width / 2 + 24, y);
+                await expect.poll(async () => (await neighbor.boundingBox()).x, {message: 'the neighbor settles into the preview slot'})
+                    .toBeCloseTo(slot.x, 0);
+            } finally {
+                await page.evaluate(id => document.getElementById(id)?.style.removeProperty('--neo-duration-base'), boardId)
+            }
             expect((await proxy.boundingBox()).y, 'a level pointer keeps the column level with its slot').toBe(slot.y);
 
             const frame = testInfo.outputPath(`board-column-drag-${theme}.png`);

@@ -31,16 +31,16 @@
     .neo-list {
         overflow-x: hidden;
         overflow-y: auto;
-        text-align: left;
+        text-align: start;
 
-        .neo-highlight-search {
+        .neo-list-item .neo-highlight-search {
             background-color: var(--neo-combobox-list-search-background-color);
-            color           : var(--neo-combobox-list-search-color) !important;
+            color           : var(--neo-combobox-list-search-color);
         }
 
         .neo-selected {
             .neo-highlight-search {
-                color: var(--neo-combobox-list-search-color-selected) !important;
+                color: var(--neo-combobox-list-search-color-selected);
             }
         }
     }
@@ -52,7 +52,7 @@
     }
 }
 
-.neo-combobox-list,
+.neo-combobox-list.neo-list,
 .neo-combobox .neo-list {
     .neo-list-item {
         font-family: var(--neo-combobox-option-font-family);

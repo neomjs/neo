@@ -1,0 +1,8 @@
+{
+  "src/menu/List.mjs": {
+    "max-positional-params": ["List.createItem","List.showSubMenu"]
+  },
+  "src/menu/ThemeSwitcher.mjs": {
+    "max-positional-params": ["ThemeSwitcher.createItem"]
+  }
+}

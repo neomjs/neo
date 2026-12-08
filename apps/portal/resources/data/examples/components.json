@@ -20,6 +20,25 @@
         "hiddenIn": []
     },
     {
+        "id": "component-slider",
+        "family": "components",
+        "order": 311,
+        "name": "Slider workbench",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Tune a single thumb, a range, and a bank of vertical faders",
+        "lookFor": "Drag a thumb and compare the live value with the value committed on release.",
+        "image": "devmode/component-slider-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/component/slider",
+        "urls": {
+            "devmode": "examples/component/slider/index.html",
+            "dist_dev": "dist/development/examples/component/slider/index.html",
+            "dist_esm": "dist/esm/examples/component/slider/index.html",
+            "dist_prod": "dist/production/examples/component/slider/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "circle",
         "family": "components",
         "order": 320,
@@ -111,6 +130,7 @@
         "feature": "The engine's code editor runs the function component it holds, and runs it again after every edit.",
         "lookFor": "Open Preview and press the counter, then change its text in Source: Preview shows the edited component, and only that one.",
         "image": "devmode/live-preview-14.jpg",
+        "hasLightCover": true,
         "name": "Live Preview",
         "sourceUrl": "examples/code/livePreview",
         "urls": {
@@ -303,5 +323,23 @@
         "hiddenIn": [
             "devmode"
         ]
+    },
+    {
+        "id": "theme-kitchen-sink",
+        "family": "components",
+        "order": 600,
+        "feature": "Compare live component families across every Neo theme the app offers.",
+        "lookFor": "Switch a theme family or scheme and watch the same controls repaint while their values and selections stay in place.",
+        "image": "devmode/theme-kitchen-sink-14.jpg",
+        "hasLightCover": true,
+        "name": "Theme Kitchen Sink",
+        "sourceUrl": "examples/theme/kitchenSink",
+        "urls": {
+            "devmode": "examples/theme/kitchenSink/index.html",
+            "dist_dev": "dist/development/examples/theme/kitchenSink/index.html",
+            "dist_esm": "dist/esm/examples/theme/kitchenSink/index.html",
+            "dist_prod": "dist/production/examples/theme/kitchenSink/index.html"
+        },
+        "hiddenIn": []
     }
 ]

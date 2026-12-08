@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {loadTheme}    from '../../util/loadTheme.mjs';
 import {toRgb}        from '../../util/srgb.mjs';
 
 /**
@@ -38,6 +39,11 @@ test.describe('Base [class*="neo-theme-"] color-scheme inheritance and nested sc
 
         await page.goto('test/playwright/component/apps/empty-viewport/index.html');
         await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        // Boot loads only the theme the window paints first; the arms stamp every listed one
+        for (const {theme} of MATRIX) {
+            expect(await loadTheme(page, theme), `${theme} loads`).toBe(true)
+        }
 
         createdIds = await page.evaluate(async () => {
             const create = async config => {

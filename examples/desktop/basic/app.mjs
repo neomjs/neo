@@ -1,18 +1,18 @@
-import PopupViewport from '../../../src/desktop/PopupViewport.mjs';
-import Viewport      from './Viewport.mjs';
+import PopupViewport   from '../../../src/desktop/PopupViewport.mjs';
+import Viewport        from './Viewport.mjs';
+import {getStartTheme} from '../../../src/util/Theme.mjs';
 
 /**
- * @summary Starts the desktop or its popup host in the theme carried by this window.
+ * @summary Starts the desktop or its popup host in the theme this window paints first, which `MicroLoader` resolves
+ * from the `?theme=` a popup carries.
  * @returns {Neo.controller.Application}
  */
 export const onStart = () => {
     const
-        windowId      = Neo.bootingWindowId,
-        {themes, url} = Neo.windowConfigs?.[windowId] || Neo.config,
-        params        = new URLSearchParams(url?.search),
-        requested     = params.get('theme'),
-        theme         = themes.includes(requested) ? requested : themes[0],
-        popup         = Boolean(params.get('desktopPopup'));
+        windowId = Neo.bootingWindowId,
+        config   = Neo.windowConfigs?.[windowId] || Neo.config,
+        theme    = getStartTheme(config),
+        popup    = Boolean(new URLSearchParams(config.url?.search).get('desktopPopup'));
 
     return Neo.app({
         mainView: {module: popup ? PopupViewport : Viewport, theme},

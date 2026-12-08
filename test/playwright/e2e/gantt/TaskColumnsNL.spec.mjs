@@ -1,11 +1,13 @@
-import {test, expect} from '../../fixtures.mjs';
+import {test, expect}            from '../../fixtures.mjs';
+import {measureFinishStartLinks} from '../utils/ganttLinkGeometry.mjs';
 
 const
     EXAMPLE_URL = '/examples/gantt/taskColumns/index.html',
     THEMES      = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk'],
-    COLUMNS     = ['#', 'Task', 'Owner', 'Start', 'Finish', 'Days', 'Done'],
-    // Widths of the six columns that scroll with the chart on a phone
-    LOOSE_WIDTH = 44 + 144 + 68 + 68 + 66 + 112;
+    // The six task columns; the Add column control lives in the viewport toolbar (AddColumnNL.spec.mjs)
+    COLUMNS     = ['#', 'Task', 'Owner', 'Finish', 'Days', 'Done'],
+    // Widths of the five columns that scroll with the chart on a phone
+    LOOSE_WIDTH = 44 + 144 + 68 + 66 + 112;
 
 /**
  * @summary Runs `fn(gantt)` in the App Worker against the page's Gantt and returns its result.
@@ -55,40 +57,9 @@ function rowToBar(page, id, title) {
     }, [id, title])
 }
 
-/**
- * @summary Measures every rendered link against the bars it joins: it must leave its source bar's right edge
- * and reach its target bar's left edge, at the bars' mid height.
- * @param {import('@playwright/test').Page} page
- * @returns {Promise<String>} `on bars`, or what missed
- */
-function measureLinks(page) {
-    return page.evaluate(() => {
-        const off     = [];
-        let   checked = 0;
-
-        for (const path of document.querySelectorAll('path[data-dependency-id]')) {
-            const
-                source = document.querySelector(`.neo-timeline-bar[data-event-id="${path.dataset.fromId}"]`)?.getBoundingClientRect(),
-                target = document.querySelector(`.neo-timeline-bar[data-event-id="${path.dataset.toId}"]`)?.getBoundingClientRect(),
-                matrix = path.getScreenCTM();
-
-            if (!source || !target || !matrix || !path.getTotalLength()) continue;
-
-            const
-                first = path.getPointAtLength(0).matrixTransform(matrix),
-                last  = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
-
-            checked++;
-
-            if (Math.abs(first.x - source.right) > 2 || Math.abs(last.x - target.left) > 2 ||
-                Math.abs(first.y - (source.top + source.height / 2)) >= 0.25 ||
-                Math.abs(last.y  - (target.top + target.height / 2)) >= 0.25) {
-                off.push(`${path.dataset.dependencyId} dx=${Math.round(first.x - source.right)}`)
-            }
-        }
-
-        return checked > 0 && off.length === 0 ? 'on bars' : `checked ${checked}, off: ${off.join(', ')}`
-    })
+async function measureLinks(page, required=[]) {
+    const {checked, off, missing} = await page.evaluate(measureFinishStartLinks, {required});
+    return checked && !off.length && !missing.length ? 'on bars' : JSON.stringify({checked, off, missing})
 }
 
 /**
@@ -102,18 +73,18 @@ async function scrollToTimeline(page) {
     await expect.poll(() => inGantt(page, gantt => gantt.timelineColumn.scrollLeft)).toBe(LOOSE_WIDTH)
 }
 
-test('seven columns stand beside a chart that keeps at least half of 1440 px', async ({page}) => {
+test('six columns stand beside a chart that keeps at least half of 1440 px while Add column sits in the toolbar', async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
     await expect(page.locator('.neo-timeline-bar[data-event-id="survey"]')).toBeVisible();
 
     await expect.poll(() => lockedHeaders(page)).toEqual(COLUMNS);
+    await expect(page.locator('.tc-toolbar .neo-gantt-add-column')).toBeVisible();
     expect(await inGantt(page, gantt => gantt.timelineColumn.effectiveViewportWidth)).toBeGreaterThanOrEqual(720);
 
-    // The renderers: an owner badge with initials, the first and last day of five, and a progress bar beside its number
+    // The renderers: an owner badge with initials, the last day of five, and a progress bar beside its number
     const shortlist = page.locator('.neo-grid-row').filter({has: page.locator('.neo-grid-tree-cell', {hasText: 'Shortlist the headliners'})});
     await expect(shortlist.locator('.tc-badge')).toHaveText('ML');
-    await expect(shortlist.locator('[data-field="startDate"]')).toHaveText('26 Apr');
     await expect(shortlist.locator('[data-field="endDate"]')).toHaveText('30 Apr');
     await expect(shortlist.locator('.tc-done-value')).toHaveText('100%');
     expect(await measureLinks(page)).toBe('on bars')
@@ -144,7 +115,7 @@ test('at 390 × 844 only the task tree stays locked, and the links stay on their
 
     await expect.poll(() => lockedHeaders(page)).toEqual(['Task']);
 
-    // The other six scroll with the chart: past them, the timeline starts at the region's left edge
+    // The other five scroll with the chart: past them, the timeline starts at the region's left edge
     await scrollToTimeline(page);
     await expect.poll(() => measureLinks(page)).toBe('on bars')
 });

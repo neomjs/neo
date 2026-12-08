@@ -1,4 +1,5 @@
-import {expect, test} from '../../fixtures.mjs';
+import {expect, test}            from '../../fixtures.mjs';
+import {measureFinishStartLinks} from '../utils/ganttLinkGeometry.mjs';
 
 const HOME_URL = '/apps/portal/index.html#/home';
 
@@ -97,28 +98,6 @@ function readTaskOrder(section) {
 }
 
 /**
- * @param {import('@playwright/test').Locator} section
- * @returns {Promise<Number>} The largest distance in px between a dependency link's end and the bar edge it joins.
- * The plan's links run finish to start, from a bar's right edge to the next one's left edge, at mid-height.
- */
-function readLinkGap(section) {
-    return section.evaluate(node => {
-        const bars = Object.fromEntries([...node.querySelectorAll('.neo-timeline-bar')].map(bar => [bar.dataset.eventId, bar.getBoundingClientRect()]));
-
-        return Math.max(0, ...[...node.querySelectorAll('path.neo-gantt-dependency-arrow')].map(path => {
-            const matrix = path.getScreenCTM(),
-                  first  = path.getPointAtLength(0).matrixTransform(matrix),
-                  last   = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix),
-                  from   = bars[path.dataset.fromId],
-                  to     = bars[path.dataset.toId];
-
-            return Math.max(Math.abs(first.x - from.right), Math.abs(first.y - (from.top + from.bottom) / 2),
-                Math.abs(last.x - to.left), Math.abs(last.y - (to.top + to.bottom) / 2))
-        }))
-    })
-}
-
-/**
  * @summary The home's two component pages: one plan as a Gantt chart and a task board on one store, and a grid
  * under a live feed, each built by the snippet behind its Source tab.
  * Covers what a unit test cannot see: the text beside the preview inside one snap page, the switch from the source
@@ -159,6 +138,15 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         await expect(planning.locator('.neo-timeline-bar')).toHaveCount(11);
         await expect(planning.locator('.neo-board-column')).toHaveCount(4);
         await expect(planning.locator('.neo-board-card')).toHaveCount(8);
+        // The same store feeds both progress bars: Build's 30% roll-up and Data layer's 60%
+        const buildBar      = planning.locator('.neo-timeline-bar[data-event-id="4"]'),
+              buildProgress = buildBar.locator('.neo-timeline-bar-progress'),
+              dataLayerCard = planning.locator('.neo-board-card', {hasText: 'Data layer'});
+
+        await expect(buildProgress).toHaveAttribute('style', /width: 30%/);
+        await expect(planning.locator('.neo-timeline-bar[data-event-id="5"] .neo-timeline-bar-progress'))
+            .toHaveAttribute('style', /width: 60%/);
+        await expect(dataLayerCard.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '60');
 
         // No bar carries a label: the tree names the tasks, so no connector crosses a word
         expect(await planning.locator('.neo-timeline-bar-label').allTextContents()).toEqual(Array(11).fill(''));
@@ -172,7 +160,7 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         expect(await highlighted()).toEqual(['3']);
 
         // A click on another card moves the highlight to that card's bar
-        await planning.locator('.neo-board-card', {hasText: 'Data layer'}).click({position: {x: 20, y: 12}});
+        await dataLayerCard.click({position: {x: 20, y: 12}});
 
         await expect(selected).toContainText('Data layer');
         await expect.poll(highlighted).toEqual(['5']);
@@ -242,6 +230,21 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
 
         expect(moved[6].left).toBe(atRest[6].left);
         await expect(planning.locator('.neo-board-card')).toHaveCount(8);
+
+        // A phase spans its children: Build now starts with Grid views, its earliest child after the move
+        await expect.poll(async () => (await readBars(planning))['4'].left).toBe(moved[6].left);
+
+        // and its bar cannot be dragged away from them
+        const buildBox = await buildBar.boundingBox(),
+              buildX   = buildBox.x + buildBox.width / 2,
+              buildY   = buildBox.y + buildBox.height / 2;
+
+        await page.mouse.move(buildX, buildY);
+        await page.mouse.down();
+        await page.mouse.move(buildX + 60, buildY, {steps: 6});
+        await page.mouse.up();
+        await expect.poll(async () => (await readBars(planning))['4'].left).toBe(moved[6].left);
+        await expect(buildProgress).toHaveAttribute('style', /width: 30%/);
 
         // The wheel over the page's text moves the page on
         const home      = page.locator('.portal-home-maincontainer'),
@@ -346,13 +349,21 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         await page.goto(HOME_URL);
 
         const planning = await openPage(page, '.portal-home-parts-planning', '.neo-timeline-bar'),
-              header   = planning.locator('.neo-grid-header-button', {hasText: 'Task'});
+              header   = planning.locator('.neo-grid-header-button', {hasText: 'Task'}),
+              links    = ['0', '1', '2', '3', '4', '5', '6', '7'],
+              aligned  = {checked: links.length, missing: [], withinOnePixel: true};
+
+        const readGeometry = async () => {
+            const {checked, maxGap, missing} = await page.evaluate(measureFinishStartLinks, {required: links, only: links});
+
+            return {checked, missing, withinOnePixel: maxGap <= 1}
+        };
 
         expect(await readTaskOrder(planning)).toEqual([
             'Design', 'Wireframes', 'Visual design', 'Prototype', 'Build', 'Data layer', 'Grid views', 'Scheduling',
             'Launch', 'Load test', 'Go live'
         ]);
-        expect(await readLinkGap(planning)).toBeLessThanOrEqual(1);
+        await expect.poll(readGeometry).toEqual(aligned);
 
         // A tree sorts its phases, and each phase its own tasks
         for (const [direction, order] of [
@@ -363,7 +374,7 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
 
             await expect(header).toHaveAttribute('aria-sort', direction);
             await expect.poll(() => readTaskOrder(planning), {message: `${direction}: the rows follow the header`}).toEqual(order);
-            await expect.poll(() => readLinkGap(planning), {message: `${direction}: every link on its bars`}).toBeLessThanOrEqual(1)
+            await expect.poll(readGeometry, {message: `${direction}: every link on its bars`}).toEqual(aligned)
         }
     });
 
@@ -384,5 +395,51 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         const planning = await openPage(page, '.portal-home-parts-planning', '.neo-timeline-bar');
 
         expect((await readLayout(planning)).window.scrollWidth).toBeLessThanOrEqual(layout.window.width)
+    });
+
+    test('phone landscape: previews start on scroll, grid fills its pane after rotation, and footer uses columns', async ({browser}) => {
+        const context = await browser.newContext({hasTouch: true, viewport: {width: 750, height: 330}}),
+              page    = await context.newPage();
+
+        try {
+            await page.goto(HOME_URL);
+
+            // AC-1: scrolling planning and grid into view at 750x330 switches each to Preview
+            const planning = await openPage(page, '.portal-home-parts-planning', '.neo-timeline-bar');
+            await expect(planning.locator('.neo-monaco-editor')).toBeHidden();
+
+            const grid = await openPage(page, '.portal-home-parts-grid', '.neo-grid-row');
+            await expect(grid.locator('.neo-monaco-editor')).toBeHidden();
+
+            // AC-2: rotate upright (402x714) -> sideways (750x330) and verify the grid still fills its pane
+            await page.setViewportSize({width: 402, height: 714});
+            await grid.evaluate(node => node.scrollIntoView());
+            await page.setViewportSize({width: 750, height: 330});
+
+            await expect.poll(async () => {
+                return grid.evaluate(node => {
+                    const pane    = node.querySelector('.page-live-preview')?.getBoundingClientRect(),
+                          gridBox = node.querySelector('.neo-grid-container')?.getBoundingClientRect();
+
+                    return pane && gridBox ? Math.round(pane.bottom - gridBox.bottom) : null
+                })
+            }).toBeLessThanOrEqual(4);
+
+            // AC-3: at 750x330 the footer lays its link sections out in more than one column
+            const footer = page.locator('.portal-home-footer-container');
+            await footer.evaluate(node => node.scrollIntoView());
+
+            const sectionBoxes = await footer.locator('.portal-home-footer-section').evaluateAll(nodes =>
+                nodes.map(node => {
+                    const r = node.getBoundingClientRect();
+                    return {left: Math.round(r.left), top: Math.round(r.top)}
+                })
+            );
+
+            expect(sectionBoxes.length).toBeGreaterThan(1);
+            expect(new Set(sectionBoxes.map(b => b.left)).size).toBeGreaterThan(1)
+        } finally {
+            await context.close()
+        }
     })
 });

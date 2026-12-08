@@ -1,5 +1,46 @@
 [
     {
+        "id": "gallery-book",
+        "family": "lists",
+        "order": 20,
+        "component": "GalleryBook",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "An illustrated guide to Neo.mjs 14.2, the application engine for front-end runtime",
+        "lookFor": "Read the same six-night booking in English and Arabic, then jump to a chapter and try the example on the page.",
+        "featured": true,
+        "image": "devmode/gallery-book-14.jpg",
+        "hasLightCover": true,
+        "name": "Gallery Book",
+        "sourceUrl": "examples/component/galleryBook",
+        "urls": {
+            "devmode": "examples/component/galleryBook/index.html?edition=engine-14-2",
+            "dist_dev": "dist/development/examples/component/galleryBook/index.html?edition=engine-14-2",
+            "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2",
+            "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=engine-14-2"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "marbling-room",
+        "family": "lists",
+        "order": 50,
+        "environments": ["Desktop", "Mobile"],
+        "feature": "240 original marbled endpapers in a 3D Gallery and Helix",
+        "lookFor": "Select a paper on the wall. The row beneath shows through its raised lower band. Switch to Helix to find the same paper on the coil.",
+        "featured": true,
+        "image": "devmode/marbling-room-14.jpg",
+        "hasLightCover": true,
+        "name": "Marbling Room",
+        "sourceUrl": "examples/component/marblingRoom",
+        "urls": {
+            "devmode": "examples/component/marblingRoom/index.html",
+            "dist_dev": "dist/development/examples/component/marblingRoom/index.html",
+            "dist_esm": "dist/esm/examples/component/marblingRoom/index.html",
+            "dist_prod": "dist/production/examples/component/marblingRoom/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "helix",
         "family": "lists",
         "order": 140,
@@ -8,6 +49,7 @@
         "lookFor": "Scroll over the helix, then change Radius and Perspective in Helix Controls.",
         "featured": false,
         "image": "devmode/helix-14.jpg",
+        "hasLightCover": true,
         "name": "3D Helix",
         "sourceUrl": "examples/component/helix",
         "urls": {
@@ -28,6 +70,7 @@
         "scope": "Reads the World Bank file the country grid ships with.",
         "featured": false,
         "image": "devmode/covid-helix-14.jpg",
+        "hasLightCover": true,
         "name": "Country Helix",
         "sourceUrl": "examples/component/coronaHelix",
         "urls": {
@@ -48,6 +91,7 @@
         "scope": "Reads the World Bank file the country grid ships with.",
         "featured": false,
         "image": "devmode/covid-gallery-14.jpg",
+        "hasLightCover": true,
         "name": "Country Gallery",
         "sourceUrl": "examples/component/coronaGallery",
         "urls": {
@@ -67,6 +111,7 @@
         "lookFor": "Raise Amount Rows in Gallery Controls until the wall fills the window, then press Order by Row.",
         "featured": false,
         "image": "devmode/gallery-14.jpg",
+        "hasLightCover": true,
         "name": "Gallery",
         "sourceUrl": "examples/component/gallery",
         "urls": {

@@ -3,14 +3,6 @@ import DateUtil      from '../../../util/Date.mjs';
 import NeoArray      from '../../../util/Array.mjs';
 import VDomUtil      from '../../../util/VDom.mjs';
 
-const todayDate = new Date();
-
-const today = {
-    day  : todayDate.getDate(),
-    month: todayDate.getMonth(),
-    year : todayDate.getFullYear()
-};
-
 /**
  * @class Neo.calendar.view.month.Component
  * @extends Neo.component.Base
@@ -505,6 +497,7 @@ class Component extends BaseComponent {
             i                           = 0,
             {calendarStore, eventStore} = me,
             header                      = null,
+            today                       = DateUtil.convertToyyyymmdd(new Date()),
             ymdDate                     = DateUtil.convertToyyyymmdd(date),
             calendarRecord, day, dayConfig, dayRecords, recordKey, row, weekDay;
 
@@ -551,6 +544,10 @@ class Component extends BaseComponent {
             };
 
             weekDay = date.getDay();
+
+            if (ymdDate === today) {
+                dayConfig.cn[0]['aria-current'] = 'date'
+            }
 
             if (weekDay === 0 || weekDay === 6) {
                 dayConfig.cls.push('neo-weekend');

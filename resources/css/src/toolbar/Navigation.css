@@ -32,9 +32,14 @@
             margin   : 0;
         }
 
-        .neo-button-badge.neo-top-right {
+        .neo-button-badge.neo-top-end {
+            font-size         : var(--neo-navigation-toolbar-badge-font-size);
+            inset-inline-end  : auto;
             inset-inline-start: calc(50% + var(--neo-navigation-toolbar-badge-inline-offset));
-            right             : auto;
+            line-height       : 1;
+            min-inline-size   : 1.4em;
+            padding           : 2px 4px;
+            text-align        : center;
             top               : var(--neo-navigation-toolbar-badge-top);
         }
 

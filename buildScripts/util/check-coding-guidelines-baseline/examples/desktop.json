@@ -1,0 +1,11 @@
+{
+  "examples/desktop/basic/Calculator.mjs": {
+    "max-positional-params": ["Calculator.calculate"]
+  },
+  "examples/desktop/basic/Notes.mjs": {
+    "static-config-order": ["Notes.items"]
+  },
+  "examples/desktop/basic/Viewport.mjs": {
+    "static-config-order": ["DesktopViewport.items"]
+  }
+}

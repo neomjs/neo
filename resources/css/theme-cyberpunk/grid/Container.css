@@ -1,10 +1,8 @@
 :root .neo-theme-cyberpunk {
-    --neo-grid-container-border-color              : var(--neo-color-border-default);
     --neo-grid-container-cell-background-color     : transparent;
-    --neo-grid-container-cell-background-color-even: rgba(0, 210, 255, 0.03); /* Very faint cyan tint */
-    --neo-grid-cell-value-band-1-background-color  : rgba(0, 210, 255, 0.06);
+    --neo-grid-container-cell-background-color-even: color-mix(in srgb, var(--neo-color-background-accent) 3%, transparent); /* Very faint cyan tint */
+    --neo-grid-cell-value-band-1-background-color  : color-mix(in srgb, var(--neo-color-background-accent) 6%, transparent);
     --neo-grid-cell-value-band-2-background-color  : transparent;
-    --neo-grid-container-color                     : var(--neo-color-text-default);
     --neo-grid-container-color-scheme              : dark;
     --neo-grid-container-font-size                 : 13px;
 }

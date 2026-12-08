@@ -122,20 +122,20 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @summary Returns the `Neo.container.Base` config demonstrating `layout-cube` face navigation.
+     * @summary Builds a compact Cube stage with six face controls below the cube.
      * @returns {Object}
      */
     createExampleComponent() {
         return {
             module: Container,
-            height: 550,
+            height: 380,
             layout: {ntype: 'vbox', align: 'center', pack: 'center'},
-            width : 550,
+            width : 420,
 
             items: [{
                 module   : Container,
                 reference: 'container',
-                style    : {color: 'white', fontSize: '50px', margin: '50px', textAlign: 'center'},
+                style    : {color: 'white', fontSize: '50px', margin: '14px 0', textAlign: 'center'},
 
                 layout: {
                     ntype  : 'cube',

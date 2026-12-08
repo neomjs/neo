@@ -21,34 +21,26 @@ class Body extends GridBody {
 
     /**
      * @summary Mounts the chart's {@link Neo.gantt.DependencyLayer} after the center body's pooled rows.
+     * @param {Number} [needed=this.items.length]
+     * @returns {Boolean}
      */
-    createRowPool() {
-        super.createRowPool();
+    createRowPool(needed=this.items.length) {
+        let me    = this,
+            dirty = super.createRowPool(needed);
 
-        if (this !== this.gridContainer?.body) {
-            return
+        if (me.region !== 'center') {
+            return dirty
         }
 
-        let layer  = this.gridContainer.ensureDependencyLayer(),
-            rootCn = this.getVdomRoot()?.cn;
+        let layer  = me.gridContainer.ensureDependencyLayer(),
+            rootCn = me.getVdomRoot()?.cn;
 
         if (layer && Array.isArray(rootCn) && !rootCn.some(node => node?.componentId === layer.id)) {
-            rootCn.push(layer.createVdomReference())
+            rootCn.push(layer.createVdomReference());
+            dirty = true
         }
-    }
 
-    /**
-     * @summary Keeps the overlay on the center body's scroll page and retires a recycled link source.
-     * @param {Boolean} [silent=false] True to suppress the final VDOM update, passed on to the grid body
-     * @param {Boolean} [force=false]  True to update rows whose record did not change, passed on to the grid body
-     */
-    createViewData(silent=false, force=false) {
-        super.createViewData(silent, force);
-        let chart = this.gridContainer;
-        if (this === chart?.body) {
-            chart.dependencyLayer?.syncScrollPage(this);
-            chart.checkKeyboardLinkSource()
-        }
+        return dirty
     }
 
     /**
@@ -57,7 +49,25 @@ class Body extends GridBody {
      */
     onFocusLeave(data) {
         super.onFocusLeave(data);
-        if (this === this.gridContainer?.body) this.gridContainer.cancelKeyboardLink()
+        if (this.region === 'center') this.gridContainer?.cancelKeyboardLink()
+    }
+
+    /**
+     * @summary Keeps the overlay on the center body's scroll page and retires a recycled link source.
+     * @param {Object} options Window projection parameters forwarded to {@link Neo.grid.Body#renderWindow}.
+     * @returns {Boolean}
+     */
+    renderWindow(options) {
+        let me    = this,
+            dirty = super.renderWindow(options),
+            chart = me.gridContainer;
+
+        if (me.region === 'center' && chart) {
+            chart.dependencyLayer?.syncScrollPage(me);
+            chart.checkKeyboardLinkSource()
+        }
+
+        return dirty
     }
 }
 

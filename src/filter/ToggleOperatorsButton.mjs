@@ -2,6 +2,7 @@ import Button from '../button/Base.mjs';
 import Filter from '../collection/Filter.mjs';
 
 /**
+ * @summary Button that cycles through a configured list of filter comparison operators on click.
  * @class Neo.filter.ToggleOperatorsButton
  * @extends Neo.button.Base
  */
@@ -18,7 +19,7 @@ class ToggleOperatorsButton extends Button {
          */
         ntype: 'filter-toggleoperatorsbutton',
         /**
-         * @member {String[]} operators_=['===', '>', '<']
+         * @member {String[]} operators_=['===','>','<']
          * @reactive
          */
         operators_: ['===', '>', '<'],

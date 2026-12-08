@@ -26,13 +26,22 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary Builds the environment-aware relative URL for the child widget app.
+     * @summary Builds the environment-aware child URL and carries the source theme.
+     * @param {Object} [options={}] Child launch parameters.
+     * @param {String} [options.name] Widget name for a standalone launch. Dashboard appends it for a popup.
+     * @param {String} [options.theme] Effective theme of the initiating viewport or retained widget.
      * @returns {String}
      */
-    static getWidgetPopupUrl() {
-        let {environment} = Neo.config;
+    static getWidgetPopupUrl({name, theme} = {}) {
+        let {environment} = Neo.config,
+            prefix        = environment === 'development' ? '' : environment + '/',
+            path          = `${prefix}apps/colors/childapps/widget/index.html`,
+            query         = new URLSearchParams();
 
-        return `${environment === 'development' ? '' : environment + '/'}apps/colors/childapps/widget/index.html`
+        if (theme) query.set('theme', theme);
+        if (name) query.set('name', name);
+
+        return query.size ? `${path}?${query}` : path
     }
 
     /**
@@ -48,19 +57,21 @@ class ViewportController extends Controller {
      * @param {String} name The reference name of the widget to open (e.g., 'grid').
      */
     async createBrowserWindow(name) {
-        if (this.getStateProvider().getData('openWidgetsAsPopups')) {
-            let dashboard = this.getReference('dashboard'),
-                widget    = this.getReference(name),
-                rect      = await this.component.getDomRect(widget.vdom.id); // using the vdom id to always get the top-level node
+        let me = this;
+
+        if (me.getStateProvider().getData('openWidgetsAsPopups')) {
+            let dashboard = me.getReference('dashboard'),
+                widget    = me.getReference(name),
+                rect      = await me.component.getDomRect(widget.vdom.id); // using the vdom id to always get the top-level node
 
             await dashboard.openWidgetInPopup(widget, rect)
         } else {
-            let {windowConfigs} = Neo,
-                firstWindowId   = Object.keys(windowConfigs)[0],
-                {basePath}      = windowConfigs[firstWindowId],
-                url             = `${basePath}${ViewportController.getWidgetPopupUrl()}?name=${name}`;
+            let {component} = me,
+                {windowId}  = component,
+                {basePath}  = Neo.windowConfigs?.[windowId] || Neo.config,
+                url         = basePath + ViewportController.getWidgetPopupUrl({name, theme: component.getTheme()});
 
-            await Neo.Main.windowOpen({url, windowName: '_blank'})
+            await Neo.Main.windowOpen({url, windowId, windowName: '_blank'})
         }
     }
 
@@ -78,7 +89,7 @@ class ViewportController extends Controller {
      * @param {Object} data The event data.
      */
     onChangeAmountColors(data) {
-        this.updateDataProperty(data, 'amountColors',  data.value)
+        this.updateDataProperty({data, name: 'amountColors', value: data.value})
     }
 
     /**
@@ -86,7 +97,7 @@ class ViewportController extends Controller {
      * @param {Object} data The event data.
      */
     onChangeAmountColumns(data) {
-        this.updateDataProperty(data, 'amountColumns',  parseInt(data.value.name))
+        this.updateDataProperty({data, name: 'amountColumns', value: parseInt(data.value.name)})
     }
 
     /**
@@ -94,7 +105,7 @@ class ViewportController extends Controller {
      * @param {Object} data The event data.
      */
     onChangeAmountRows(data) {
-        this.updateDataProperty(data, 'amountRows',  parseInt(data.value.name))
+        this.updateDataProperty({data, name: 'amountRows', value: parseInt(data.value.name)})
     }
 
     /**
@@ -160,45 +171,6 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary Asks the backend for a batch, and answers null when none arrives before `backendDeadline`.
-     * @description This is the RPC layer at work: the app worker calls the backend's `ColorService.read()` as if it
-     * were a local method. A call on a socket that cannot connect never settles, so it races a deadline; a rejected
-     * call and a remotes api that never registers count as no answer too.
-     * @returns {Promise<Object|null>} The batch (`{summaryData, tableData}`), or null
-     */
-    async readFromBackend() {
-        let me            = this,
-            stateProvider = me.getStateProvider(),
-            abort         = new AbortController(),
-            expired       = false,
-            response;
-
-        const deadline = me.timeout(me.backendDeadline, {signal: abort.signal}).then(() => {expired = true}, Neo.emptyFn);
-
-        const answer = (async () => {
-            // The remotes api registers asynchronously: inside dist/development its namespace might not exist yet
-            while (!Colors.backend) {
-                await me.timeout(50);
-                if (expired) return null
-            }
-
-            response = await Colors.backend.ColorService.read({
-                amountColors : stateProvider.getData('amountColors'),
-                amountColumns: stateProvider.getData('amountColumns'),
-                amountRows   : stateProvider.getData('amountRows')
-            });
-
-            return response.data
-        })().catch(() => null);
-
-        const data = await Promise.race([answer, deadline]);
-
-        abort.abort();
-
-        return data || null
-    }
-
-    /**
      * @summary Starts the real-time data update interval.
      * @param {Object} data The event data.
      */
@@ -231,6 +203,44 @@ class ViewportController extends Controller {
     }
 
     /**
+     * @summary Asks the backend for a batch, and answers null when none arrives before `backendDeadline`.
+     * @description This is the RPC layer at work: the app worker calls the backend's `ColorService.read()` as if it
+     * were a local method. A call on a socket that cannot connect never settles, so it races a deadline; a rejected
+     * call and a remotes api that never registers count as no answer too.
+     * @returns {Promise<Object|null>} The batch (`{summaryData, tableData}`), or null
+     */
+    async readFromBackend() {
+        let me            = this,
+            stateProvider = me.getStateProvider(),
+            abort         = new AbortController(),
+            expired       = false,
+            deadline      = me.timeout(me.backendDeadline, {signal: abort.signal}).then(() => {expired = true}, Neo.emptyFn),
+            answer, data, response;
+
+        answer = (async () => {
+            // The remotes api registers asynchronously: inside dist/development its namespace might not exist yet
+            while (!Colors.backend) {
+                await me.timeout(50);
+                if (expired) return null
+            }
+
+            response = await Colors.backend.ColorService.read({
+                amountColors : stateProvider.getData('amountColors'),
+                amountColumns: stateProvider.getData('amountColumns'),
+                amountRows   : stateProvider.getData('amountRows')
+            });
+
+            return response.data
+        })().catch(() => null);
+
+        data = await Promise.race([answer, deadline]);
+
+        abort.abort();
+
+        return data || null
+    }
+
+    /**
      * @summary Updates the chart components with new data.
      * @param {Object} data The data for the charts.
      */
@@ -247,11 +257,12 @@ class ViewportController extends Controller {
     /**
      * @summary A generic handler to update a property in the state provider.
      * @description Also triggers a manual widget update if real-time updates are not currently running.
-     * @param {Object} data The change event data.
-     * @param {String} name The name of the property to update in the state provider.
-     * @param {Number|Object|null} value The new value for the property.
+     * @param {Object}             opts
+     * @param {Object}             opts.data  The change event data.
+     * @param {String}             opts.name  The name of the property to update in the state provider.
+     * @param {Number|Object|null} opts.value The new value for the property.
      */
-    updateDataProperty(data, name, value) {
+    updateDataProperty({data, name, value}={}) {
         let stateProvider = this.getStateProvider();
 
         stateProvider.setData(name, value);

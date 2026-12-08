@@ -1,0 +1,12 @@
+{
+  "examples/serverside/gridContainer/Viewport.mjs": {
+    "class-summary-first": ["Viewport"],
+    "missing-config-jsdoc": ["Viewport.className","Viewport.cls","Viewport.items","Viewport.layout"],
+    "static-config-order": ["Viewport.items"]
+  },
+  "examples/serverside/toolbarItems/Viewport.mjs": {
+    "class-summary-first": ["Viewport"],
+    "missing-config-jsdoc": ["Viewport.className","Viewport.cls","Viewport.items","Viewport.layout"],
+    "static-config-order": ["Viewport.items"]
+  }
+}

@@ -70,7 +70,7 @@ class Overflow extends Plugin {
      * Class-level ledger of active plugin-installed button caps (`button -> {cap, plugin}`),
      * allowing a successor `Overflow` plugin to adopt and lift a cap when a `tab.header.Button`
      * instance moves across toolbars without mutating undeclared properties onto the button.
-     * @member {WeakMap} buttonCaps=new WeakMap()
+     * @member {WeakMap} buttonCaps
      * @protected
      * @static
      */
@@ -102,23 +102,23 @@ class Overflow extends Plugin {
      * @returns {{visible: String[], hidden: String[]}}
      */
     static computeOverflow({items, extent, activeItemId, focusedItemId, controlWidth = 0}) {
-        const list  = Array.isArray(items) ? items : [],
-              width = entry => {
-                  const value = Number(entry?.headerWidth);
-                  return Number.isFinite(value) && value > 0 ? value : 0
-              },
-              total = list.reduce((sum, entry) => sum + width(entry), 0);
+        let list  = Array.isArray(items) ? items : [],
+            width = entry => {
+                let value = Number(entry?.headerWidth);
+                return Number.isFinite(value) && value > 0 ? value : 0
+            },
+            total = list.reduce((sum, entry) => sum + width(entry), 0);
 
         if (!(total > extent)) {
             return {hidden: [], visible: list.map(entry => entry.id)}
         }
 
-        const usable  = Math.max(0, extent - Math.max(0, Number(controlWidth) || 0)),
-              visible = [],
-              hidden  = [];
-        let used = 0;
+        let usable  = Math.max(0, extent - Math.max(0, Number(controlWidth) || 0)),
+            visible = [],
+            hidden  = [],
+            used    = 0;
 
-        for (const entry of list) {
+        for (let entry of list) {
             if (used + width(entry) <= usable && hidden.length === 0) {
                 visible.push(entry.id);
                 used += width(entry)
@@ -135,14 +135,14 @@ class Overflow extends Plugin {
         // withdraws the header's gated contextual actions (`toolbar.Base#applyContextualActionState`). Moving
         // focus elsewhere cannot repair that after the fact, so keeping the node is the only shape that holds,
         // and it is the trade this function already makes for the active tab.
-        const protectedIds = [...new Set([activeItemId, focusedItemId].filter(id => id != null))],
-              protectedSet = new Set(protectedIds),
-              withheld     = protectedIds.filter(id => hidden.includes(id));
+        let protectedIds = [...new Set([activeItemId, focusedItemId].filter(id => id != null))],
+            protectedSet = new Set(protectedIds),
+            withheld     = protectedIds.filter(id => hidden.includes(id));
 
         if (withheld.length > 0) {
-            const order     = list.map(entry => entry.id),
-                  needed    = withheld.reduce((sum, id) => sum + width(list.find(entry => entry.id === id)), 0),
-                  displaced = [];
+            let order     = list.map(entry => entry.id),
+                needed    = withheld.reduce((sum, id) => sum + width(list.find(entry => entry.id === id)), 0),
+                displaced = [];
 
             withheld.forEach(id => hidden.splice(hidden.indexOf(id), 1));
 
@@ -170,7 +170,7 @@ class Overflow extends Plugin {
 
                 if (index === -1) break;
 
-                const displacedId = visible.splice(index, 1)[0];
+                let displacedId = visible.splice(index, 1)[0];
                 used -= width(list.find(entry => entry.id === displacedId));
                 displaced.push(displacedId)
             }
@@ -293,7 +293,10 @@ class Overflow extends Plugin {
     /** The floating controls whose initial mount or remount has yet to settle. */
     #mountingControls = new WeakSet()
 
-    /** @summary Whether the current floating control has a pending mount. */
+    /**
+     * @summary Whether the current floating control has a pending mount.
+     * @returns {Boolean}
+     */
     get remountArming() {
         return this.#mountingControls.has(this.control)
     }
@@ -395,9 +398,11 @@ class Overflow extends Plugin {
             if (me.owner.getConfig?.('dock')) {
                 me.observeConfig(me.owner, 'dock', () => {
                     // Cached widths are extents of the old main axis: the recapture must measure every button.
-                    me.dockRecapturePending = true;
-                    me.measuredControlWidth = null;
-                    me.naturalWidths        = null
+                    me.set({
+                        dockRecapturePending: true,
+                        measuredControlWidth: null,
+                        naturalWidths       : null
+                    })
                 })
             }
             if (me.owner.getConfig?.('showOnHover') !== undefined) {
@@ -414,21 +419,228 @@ class Overflow extends Plugin {
     }
 
     /**
-     * The tab.Container whose `activeIndex` an overflow-menu selection drives (the ordinary activation
-     * path — no new operation). The header toolbar (`owner`) is its primary child.
-     * @returns {Neo.tab.Container}
+     * Applies the computed hidden set: hides the overflowing header buttons, bounds a degenerate
+     * over-wide PROTECTED button to the usable extent, and reflects the remainder through the overflow
+     * control.
+     *
+     * Packing and button capping follow the toolbar's main axis: width for top/bottom and
+     * height for left/right.
+     * @param {String[]} hidden  Overflowing button ids, in header order.
+     * @param {Neo.tab.header.Button[]} buttons
+     * @param {Neo.tab.Container} tabContainer
+     * @param {Object}  activeCap
+     * @param {Neo.tab.header.Button|null} activeCap.activeButton
+     * @param {Neo.tab.header.Button|null} [activeCap.focusedButton] The tab holding focus; capped
+     * on the same terms as the active button, because the partition surfaces it on the same grounds.
+     * @param {String} [activeCap.maxSize='maxWidth'] Main-axis max-size config.
+     * @param {Number|null} activeCap.usable  Cap for a protected button while overflowing; `null` clears.
      */
-    getTabContainer() {
-        return this.owner.parent
+    applySplit(hidden, buttons, tabContainer, {activeButton, focusedButton, maxSize='maxWidth', usable} = {}) {
+        let me         = this,
+            buttonIds  = new Set(buttons.map(button => button.id)),
+            hiddenSet  = new Set(hidden),
+            hiddenMeta = [];
+
+        if (me.appliedCaps?.size > 0) {
+            for (let [buttonId, cap] of [...me.appliedCaps.entries()]) {
+                if (!buttonIds.has(buttonId)) {
+                    me.releaseDepartedCap(buttonId, cap);
+                    me.appliedCaps.delete(buttonId);
+                    me.appliedCapButtons?.delete(buttonId)
+                }
+            }
+        }
+
+        buttons.forEach((button, index) => {
+            let isHidden = hiddenSet.has(button.id),
+                // Either protected id can surface a button the strip cannot fit, so the cap gate cannot
+                // name the active button alone: an over-wide FOCUSED tab would run beneath the
+                // control and take every geometry derived from its box with it.
+                isProtected = button === activeButton || button === focusedButton,
+                needsCap   = isProtected && usable !== null && usable !== undefined
+                    && me.naturalWidths?.[button.id] > usable,
+                entry      = Overflow.buttonCaps.get(button);
+
+            if (entry && !me.appliedCaps?.has(button.id)) {
+                entry.plugin = me;
+                (me.appliedCaps ??= new Map()).set(button.id, entry.cap);
+                (me.appliedCapButtons ??= new Map()).set(button.id, new WeakRef(button))
+            }
+
+            // Dock orientation can change while an active tab is capped. Retire ownership on the
+            // old axis before deciding the new one, or a maxWidth ledger entry would authorize a
+            // maxHeight write that destroy/clear can never restore.
+            if (me.appliedCaps?.has(button.id) && me.appliedCaps.get(button.id).maxSize !== maxSize) {
+                let priorCap = me.appliedCaps.get(button.id);
+
+                button[priorCap.maxSize] = priorCap.value;
+                button.removeCls('neo-tab-overflow-capped');
+                Overflow.buttonCaps.delete(button);
+                me.appliedCaps.delete(button.id);
+                me.appliedCapButtons?.delete(button.id)
+            }
+
+            // Neo's built-in `hidden` (removeDom) rather than a cls needing an external stylesheet rule —
+            // the natural-width cache (captured while every button was visible) survives the DOM removal,
+            // so a later widen re-measures nothing and simply flips `hidden` back.
+            if (isHidden) {
+                button.hidden = true
+            } else if (button.hidden || button.vdom?.removeDom) {
+                // Repair both surfaces. A prior silent batch can already report hidden=false while
+                // removeDom still exists; assigning false again is then a reactive no-op, whereas
+                // show() clears the marker and schedules the toolbar update which remounts the header.
+                button.show()
+            }
+
+            // Degenerate-branch bound: `computeOverflow` keeps an active wider than `usable` visible
+            // (active-never-hidden), so its box would run beneath the floating control — and with it every
+            // geometry derived from the box: the persistent `.neo-tab-button-indicator` child, the strip's
+            // crossfade indicator (sized from this rect), and the label glyphs the opaque control would
+            // otherwise cover instead of an honest ellipsis. The cap rides the PUBLIC `maxWidth` config
+            // (one channel, one vdom owner — the consumer's `style.maxWidth` is never touched), and the
+            // `appliedCaps` ledger carries provenance: only a plugin-installed cap is ever cleared, and
+            // clearing restores the exact caller value recorded at cap time.
+            if (needsCap) {
+                let cap = me.appliedCaps?.get(button.id);
+
+                if (!cap) {
+                    cap = {
+                        maxSize,
+                        value: button[maxSize] ?? null
+                    };
+
+                    (me.appliedCaps ??= new Map()).set(button.id, cap)
+                }
+
+                (me.appliedCapButtons ??= new Map()).set(button.id, new WeakRef(button));
+                Overflow.buttonCaps.set(button, {cap, plugin: me});
+                button.addCls('neo-tab-overflow-capped');
+                button[maxSize] = usable
+            } else if (me.appliedCaps?.has(button.id)) {
+                let cap = me.appliedCaps.get(button.id);
+
+                button.removeCls('neo-tab-overflow-capped');
+                button[cap.maxSize] = cap.value;
+                Overflow.buttonCaps.delete(button);
+                me.appliedCaps.delete(button.id);
+                me.appliedCapButtons?.delete(button.id)
+            }
+
+            if (isHidden) {
+                hiddenMeta.push({
+                    editRoute: button.editRoute,
+                    iconCls  : button.iconCls,
+                    index,
+                    route    : button.route,
+                    text     : button.text
+                })
+            }
+        });
+
+        me.appliedHiddenIds = [...hidden];
+        me.syncControl(hiddenMeta, tabContainer)
     }
 
     /**
-     * The semantic header buttons that participate in overflow. Actions, their spacer, and the floating
-     * control remain outside this view.
-     * @returns {Neo.tab.header.Button[]}
+     * Creates the hidden, stable toolbar contribution used by {@link #projectAsAction}. It exists before
+     * the first overflow so a consumer `actions` replacement while everything fits cannot erase the future
+     * affordance. The menu is supplied by the first real partition; no empty-menu async work is started.
+     * @returns {Neo.button.Base}
+     * @protected
      */
-    getTabButtons() {
-        return this.owner.getTabButtons?.() || []
+    createActionControl() {
+        let me = this;
+
+        if (me.control) {
+            return me.control
+        }
+
+        if (!Neo.isFunction(me.owner.addActionContribution)) {
+            throw new Error('Neo.tab.plugin.Overflow: projectAsAction requires a toolbar action-contribution owner')
+        }
+
+        me.control = me.owner.addActionContribution({
+            module      : Button,
+            cls         : ['neo-tab-overflow-control'],
+            domListeners: [
+                {mousedown : me.onControlPointerDown,  scope: me},
+                {mouseenter: me.onControlPointerEnter, scope: me},
+                {mouseleave: me.onControlPointerLeave, scope: me},
+                {click     : me.onControlClick,        scope: me}
+            ],
+            handler: Neo.emptyFn,
+            hidden : true,
+            iconCls: me.getMainAxisConfig().dimension === 'height'
+                ? 'fa fa-ellipsis-vertical'
+                : 'fa fa-ellipsis',
+            role       : 'button',
+            showOnFocus: false,
+            vdom       : {'aria-label': 'More tabs'}
+        });
+
+        return me.control
+    }
+
+    /**
+     * @param {...*} args
+     * @override
+     */
+    destroy(...args) {
+        let me = this;
+
+        // A dying plugin must not strand its caps (a dock rebuild replaces the plugin, not the
+        // buttons): restore each recorded caller value through the same channel the cap used,
+        // unless another live Overflow plugin now owns the button or its cap.
+        me.appliedCaps?.forEach((cap, buttonId) => {
+            me.releaseDepartedCap(buttonId, cap)
+        });
+
+        me.set({
+            appliedCapButtons: null,
+            appliedCaps      : null,
+            appliedHiddenIds : null
+        });
+        me.resolveProjectionIdle();
+        me.sortDragZone?.un('dragEnd', me.onSortDragEnd, me);
+        me.sortDragZone = null;
+        me.tabPressSortZone?.un('dragCancel', me.releaseTabPress, me);
+        me.set({
+            menuProjectionQueued: false,
+            menuRecaptureQueued : false,
+            observedMenuList    : null,
+            tabPress            : null,
+            tabPressSortZone    : null
+        });
+        if (me.owner && !me.owner.isDestroyed) {
+            me.owner.releaseContextualReveal?.('overflow-control');
+            me.owner.releaseContextualReveal?.('overflow-menu');
+            me.owner.releaseContextualReveal?.('overflow-tab-press')
+        }
+        if (me.control && !me.control.isDestroyed) {
+            if (me.control.isToolbarActionContribution === true) {
+                me.owner.removeActionContribution(me.control)
+            } else if (!me.#mountingControls.has(me.control)) {
+                me.control.destroy(true)
+            }
+        }
+        me.control = null;
+        super.destroy(...args)
+    }
+
+    /**
+     * Drains the latest sticky projection after the menu unmounts and releases its record store.
+     * @protected
+     */
+    drainOpenMenuProjection() {
+        let me = this;
+
+        if (!me.menuProjectionQueued || me.observedMenuList?.mounted) return;
+
+        let recapture = me.menuRecaptureQueued;
+
+        me.menuProjectionQueued = false;
+        me.menuRecaptureQueued  = false;
+        me.project(recapture)
     }
 
     /**
@@ -442,21 +654,12 @@ class Overflow extends Plugin {
      * @returns {Neo.component.Base[]}
      */
     getActionItems(includeContextInactive=this.owner.showOnHover === true) {
-        return (this.owner.getActionItems?.() || [])
-            .filter(item => item !== this.control)
+        let me = this;
+
+        return (me.owner.getActionItems?.() || [])
+            .filter(item => item !== me.control)
             .filter(item => !item.hidden || item.hideMode === 'visibility')
             .filter(item => includeContextInactive || !(item.cls || []).includes('neo-toolbar-action-context-inactive'))
-    }
-
-    /**
-     * Returns the orientation-dependent geometry contract used by measurement, capping, and
-     * floating-control alignment.
-     * @returns {{actionAlign: String, dimension: String, maxSize: String, ownerAlign: String}}
-     */
-    getMainAxisConfig() {
-        return this.owner.dock === 'left' || this.owner.dock === 'right'
-            ? {actionAlign: 'b0-t0', dimension: 'height', maxSize: 'maxHeight', ownerAlign: 'b0-b0'}
-            : {actionAlign: 'r0-l0', dimension: 'width',  maxSize: 'maxWidth',  ownerAlign: 'r0-r0'}
     }
 
     /**
@@ -473,6 +676,233 @@ class Overflow extends Plugin {
             edgeAlign: firstAction ? geometry.actionAlign : geometry.ownerAlign,
             target   : firstAction?.id || me.owner.id
         }
+    }
+
+    /**
+     * Returns the orientation-dependent geometry contract used by measurement, capping, and
+     * floating-control alignment.
+     * @returns {{actionAlign: String, dimension: String, maxSize: String, ownerAlign: String}}
+     */
+    getMainAxisConfig() {
+        return this.owner.dock === 'left' || this.owner.dock === 'right'
+            ? {actionAlign: 'b0-t0', dimension: 'height', maxSize: 'maxHeight', ownerAlign: 'b0-b0'}
+            : {actionAlign: 'r0-l0', dimension: 'width',  maxSize: 'maxWidth',  ownerAlign: 'r0-r0'}
+    }
+
+    /**
+     * The owner DOM listeners {@link #onOwnerMounted} registers and {@link #releaseOwnerSubscriptions}
+     * removes: one list, so the registration and its release cannot drift apart.
+     * @returns {Object[]}
+     * @protected
+     */
+    getOwnerDomListeners() {
+        let me  = this,
+            tab = {delegate: '.neo-tab-header-button', scope: me};
+
+        return [
+            {resize       : me.onResize,          scope: me},
+            {click        : me.releaseTabPress,   ...tab},
+            {'drag:cancel': me.releaseTabPress,   ...tab},
+            {'drag:end'   : me.releaseTabPress,   ...tab},
+            {'drag:start' : me.onTabDragStart,    ...tab},
+            {mousedown    : me.onTabPointerDown,  ...tab},
+            {mouseleave   : me.onTabPointerLeave, ...tab}
+        ]
+    }
+
+    /**
+     * The semantic header buttons that participate in overflow. Actions, their spacer, and the floating
+     * control remain outside this view.
+     * @returns {Neo.tab.header.Button[]}
+     */
+    getTabButtons() {
+        return this.owner.getTabButtons?.() || []
+    }
+
+    /**
+     * The tab.Container whose `activeIndex` an overflow-menu selection drives (the ordinary activation
+     * path — no new operation). The header toolbar (`owner`) is its primary child.
+     * @returns {Neo.tab.Container}
+     */
+    getTabContainer() {
+        return this.owner.parent
+    }
+
+    /**
+     * True when a tab button still carries `wrapperStyle.position === 'absolute'` from a cross-zone
+     * drag snapshot and the bounded retry budget has not been exhausted. Resets the retry counter
+     * as soon as no button carries `position: absolute`.
+     * @returns {Boolean}
+     * @protected
+     */
+    hasFrozenDragButton() {
+        let me     = this,
+            frozen = me.getTabButtons().some(button => button.wrapperStyle?.position === 'absolute');
+
+        if (!frozen) {
+            me.sortDragFrozenRetries = 0;
+            return false
+        }
+
+        return me.sortDragFrozenRetries < me.maxSortDragFrozenRetries
+    }
+
+    /**
+     * @summary Mounts a floating control once across theme loading and DOM insertion.
+     * @param {Neo.button.Base} control The button owned by this projection.
+     */
+    async mountFloatingControl(control) {
+        let me = this;
+
+        me.#mountingControls.add(control);
+        try {
+            await control.initVnode(true);
+            if (me.control === control && control.mounted) control.alignTo()
+        } catch {
+            // The next projection retries a failed mount.
+        } finally {
+            me.#mountingControls.delete(control);
+            // A retired control can have an insert in flight; remove it after that insert settles.
+            if (me.control !== control && !control.isDestroyed) control.destroy(true)
+        }
+    }
+
+    /**
+     * Observes one generated menu list so its unmount edge can drain a queued projection, and so the
+     * owner's focus-gated reveal waits while the menu owns the strip: its mount takes the hold over from
+     * the press that opened it. A replacement list supersedes the old observer.
+     * @param {Neo.menu.List|null} menuList
+     * @protected
+     */
+    observeMenuListLifecycle(menuList) {
+        let me = this;
+
+        if (!menuList || me.observedMenuList === menuList) return;
+
+        me.observedMenuList = menuList;
+
+        if (Neo.typeOf(menuList) === 'NeoInstance') {
+            me.observeConfig(menuList, 'mounted', value => {
+                if (me.observedMenuList === menuList) {
+                    me.owner?.[value ? 'holdContextualReveal' : 'releaseContextualReveal']?.('overflow-menu');
+                    value && me.owner?.releaseContextualReveal?.('overflow-control');
+                    value ? me.restoreOpenMenuPartition() : me.drainOpenMenuProjection()
+                }
+            })
+        }
+    }
+
+    /**
+     * Action geometry changes alter the tab-exclusive extent. The contributed control's own resize
+     * is intentionally included: it is how action mode replaces its first zero-width estimate with
+     * rendered truth.
+     * @param {Object} [data]
+     * @protected
+     */
+    onActionGeometryChange({contextual}={}) {
+        let me = this;
+
+        if (!me.measuringWithheldActions && !(contextual && me.owner.showOnHover === true)) {
+            me.project(false)
+        }
+    }
+
+    /**
+     * Action membership/availability changes alter the tab-exclusive extent, not tab natural widths.
+     */
+    onActionSetChange() {
+        let me = this;
+
+        me.revealedClusterSpan   = null;
+        me.revealedTrailingInset = null;
+        me.project(false)
+    }
+
+    /**
+     * Ignores the contributed control's own show/hide signal so its partition verdict cannot re-enter
+     * itself. Availability changes from every other action still re-project the tab extent.
+     * @param {Object} data
+     * @protected
+     */
+    onActionVisibilityChange({component}={}) {
+        let me = this;
+
+        if (component !== me.control) {
+            me.revealedClusterSpan   = null;
+            me.revealedTrailingInset = null;
+            me.project(false)
+        }
+    }
+
+    /**
+     * Activation handler — a selection (including from the overflow menu) flipped `activeIndex`; recompute
+     * so active-never-hidden surfaces the newly-active tab.
+     */
+    onActiveIndexChange() {
+        this.project(false)
+    }
+
+    /**
+     * The click ends the press. One that opens the menu (`button.Base#toggleMenu` shows the list unless it is
+     * shown) keeps the hold until the mounted menu takes it over, so the strip never re-partitions under the
+     * menu's anchor; it observes the list itself once `menuListReady` settles, since no projection may have
+     * yet. Any other click releases the hold at once.
+     * @protected
+     */
+    onControlClick() {
+        let me        = this,
+            {control} = me;
+
+        me.controlPressed = false;
+
+        if (control?.menu && control.menuList?.hidden !== false) {
+            control.menuListReady.then(() => me.observeMenuListLifecycle(control.menuList))
+        } else {
+            me.owner?.releaseContextualReveal?.('overflow-control')
+        }
+    }
+
+    /**
+     * A primary press on the overflow control holds the owner's focus-gated reveal: the press focuses the
+     * pane, and the actions that reveal would otherwise be inserted beside the control and move it out from
+     * under the pointer before the release lands. The hold lasts while the press can still click the control.
+     * @param {Object} data
+     * @protected
+     */
+    onControlPointerDown({button}) {
+        if (button === 0) {
+            this.controlPressed = true;
+            this.owner?.holdContextualReveal?.('overflow-control')
+        }
+    }
+
+    /**
+     * A return during the control's own press holds again, since a release here still clicks the control;
+     * a return with the button up means that press ended elsewhere.
+     * @param {Object} data
+     * @protected
+     */
+    onControlPointerEnter({buttons}) {
+        let me = this;
+
+        me.controlPressed = me.controlPressed && (buttons & 1) === 1;
+        me.controlPressed && me.owner?.holdContextualReveal?.('overflow-control')
+    }
+
+    /**
+     * Leaving during the control's press ends its hold: a release elsewhere cannot click the control.
+     * @protected
+     */
+    onControlPointerLeave() {
+        this.controlPressed && this.owner?.releaseContextualReveal?.('overflow-control')
+    }
+
+    /**
+     * Reprojects when the floating control's rendered main-axis size changes.
+     * @protected
+     */
+    onControlResize() {
+        this.project(false)
     }
 
     /**
@@ -519,6 +949,23 @@ class Overflow extends Plugin {
     }
 
     /**
+     * Re-resolves the source toolbar's nearest active theme onto the out-of-tree overflow embodiment.
+     * A theme flip can change the control's rendered width (fonts, paddings), so the reservation
+     * re-projects through the ordinary measure pass — the getLayoutRect round-trip queues behind the
+     * theme update on the same channel, so it observes the re-skinned control.
+     */
+    onOwnerThemeChange() {
+        let me        = this,
+            {control} = me,
+            value     = me.owner.getTheme();
+
+        if (control && control.theme !== value) {
+            control.theme = value;
+            me.project(false)
+        }
+    }
+
+    /**
      * @summary Retires the floating control when its toolbar unmounts.
      *
      * The floating embodiment mounts under `document.body`, outside the toolbar's DOM, so it cannot leave with
@@ -534,105 +981,15 @@ class Overflow extends Plugin {
     }
 
     /**
-     * @summary Removes every owner subscription `onOwnerMounted` adds, so re-running it re-registers
-     * rather than duplicates.
-     *
-     * Paired with the registrations by hand rather than derived: `Observable#un` matches on
-     * handler + scope, so a list that drifts from its counterpart silently leaves a duplicate
-     * behind — the exact defect this exists to prevent. Keep the two in step.
-     *
-     * Every registration `onOwnerMounted` makes is released here, INCLUDING the DOM listeners, which both
-     * sides read from {@link #getOwnerDomListeners}. `createActionControl` is the one exception and needs
-     * none: it returns early when the control already exists, so it is idempotent on its own.
-     * @protected
-     */
-    releaseOwnerSubscriptions() {
-        let me           = this,
-            {owner}      = me,
-            tabContainer = me.getTabContainer();
-
-        owner.un('insert',                 me.onTabSetChange,            me);
-        owner.un('remove',                 me.onTabSetChange,            me);
-        owner.un('actionsChange',          me.onActionSetChange,         me);
-        owner.un('actionGeometryChange',   me.onActionGeometryChange,    me);
-        owner.un('actionVisibilityChange', me.onActionVisibilityChange,  me);
-
-        tabContainer?.un('activeIndexChange', me.onActiveIndexChange, me);
-        tabContainer?.un('moveTo',            me.onTabSetChange,      me);
-        me.tabPressSortZone?.un('dragCancel', me.releaseTabPress,     me);
-        me.tabPressSortZone = null;
-
-        // The DOM listeners belong here for the same reason and were missed for a different one:
-        // `manager.DomEvent` is not `Observable`, so a duplicate produces no console warning, and
-        // the console was how the other seven were found. `addDomListeners` is a bare push with no
-        // dedupe, so without this N remounts leave N identical `resize` entries and `onResize` —
-        // which runs `project()` and measures DOM — fires N times per resize.
-        owner.removeDomListeners(me.getOwnerDomListeners())
-    }
-
-    /**
-     * The owner DOM listeners {@link #onOwnerMounted} registers and {@link #releaseOwnerSubscriptions}
-     * removes: one list, so the registration and its release cannot drift apart.
-     * @returns {Object[]}
-     * @protected
-     */
-    getOwnerDomListeners() {
-        let me  = this,
-            tab = {delegate: '.neo-tab-header-button', scope: me};
-
-        return [
-            {resize       : me.onResize,          scope: me},
-            {click        : me.releaseTabPress,   ...tab},
-            {'drag:cancel': me.releaseTabPress,   ...tab},
-            {'drag:end'   : me.releaseTabPress,   ...tab},
-            {'drag:start' : me.onTabDragStart,    ...tab},
-            {mousedown    : me.onTabPointerDown,  ...tab},
-            {mouseleave   : me.onTabPointerLeave, ...tab}
-        ]
-    }
-
-    /**
-     * Action membership/availability changes alter the tab-exclusive extent, not tab natural widths.
-     */
-    onActionSetChange() {
-        this.revealedClusterSpan   = null;
-        this.revealedTrailingInset = null;
-        this.project(false)
-    }
-
-    /**
-     * Action geometry changes alter the tab-exclusive extent. The contributed control's own resize
-     * is intentionally included: it is how action mode replaces its first zero-width estimate with
-     * rendered truth.
-     * @param {Object} [data]
-     * @protected
-     */
-    onActionGeometryChange({contextual}={}) {
-        if (!this.measuringWithheldActions && !(contextual && this.owner.showOnHover === true)) {
-            this.project(false)
-        }
-    }
-
-    /**
-     * Ignores the contributed control's own show/hide signal so its partition verdict cannot re-enter
-     * itself. Availability changes from every other action still re-project the tab extent.
+     * Resize handler — an extent-only change, so recompute against the cached natural widths.
      * @param {Object} data
-     * @protected
      */
-    onActionVisibilityChange({component}={}) {
-        if (component !== this.control) {
-            this.revealedClusterSpan   = null;
-            this.revealedTrailingInset = null;
-            this.project(false)
-        }
-    }
+    onResize(data) {
+        let me        = this,
+            recapture = me.dockRecapturePending;
 
-    /**
-     * Reprojects when the floating control's rendered main-axis size changes.
-     * @protected
-     */
-    onControlResize() {
-        this.project(false)
+        me.dockRecapturePending = false;
+        me.project(recapture)
     }
 
     /**
@@ -656,175 +1013,54 @@ class Overflow extends Plugin {
     }
 
     /**
-     * True when a tab button still carries `wrapperStyle.position === 'absolute'` from a cross-zone
-     * drag snapshot and the bounded retry budget has not been exhausted. Resets the retry counter
-     * as soon as no button carries `position: absolute`.
-     * @returns {Boolean}
+     * @summary Marks the active tab press as dragging and binds `sortZone#dragCancel` so Escape or `drag:cancel` releases it.
      * @protected
      */
-    hasFrozenDragButton() {
-        let me     = this,
-            frozen = me.getTabButtons().some(button => button.wrapperStyle?.position === 'absolute');
+    onTabDragStart() {
+        let me         = this,
+            {sortZone} = me.owner;
 
-        if (!frozen) {
-            me.sortDragFrozenRetries = 0;
-            return false
-        }
+        if (me.tabPress) {
+            me.tabPress.dragging = true;
 
-        return me.sortDragFrozenRetries < me.maxSortDragFrozenRetries
-    }
-
-    /**
-     * Defers a projection while the tab SortZone owns a stable gesture snapshot.
-     * @param {Boolean} recapture
-     * @param {Boolean} [includeSnapshotPending=true] New work waits behind snapshot preparation;
-     *        an already-running transaction may finish its restoring split before releasing that waiter.
-     * @returns {Boolean} True when the caller must stop its current projection.
-     * @protected
-     */
-    queueSortDragProjection(recapture, includeSnapshotPending=true) {
-        let me           = this,
-            sortZone     = me.owner.sortZone,
-            buttonFrozen = me.hasFrozenDragButton();
-
-        if (!((includeSnapshotPending && sortZone?.sortSnapshotPending)
-            || sortZone?.startIndex > -1
-            || sortZone?.dragEndActive
-            || buttonFrozen)) {
-            return false
-        }
-
-        if (me.sortDragZone !== sortZone) {
-            me.sortDragZone?.un('dragEnd', me.onSortDragEnd, me);
-            me.sortDragZone = sortZone;
-            me.sortDragZone?.on('dragEnd', me.onSortDragEnd, me)
-        }
-
-        me.sortDragProjectionQueued = true;
-        me.sortDragRecaptureQueued  = me.sortDragRecaptureQueued || recapture;
-        buttonFrozen && me.scheduleSortDragProjection();
-
-        return true
-    }
-
-    /**
-     * Schedules the latest sticky projection after every SortZone terminal latch has released.
-     * Dock terminals can outlive the first task, so retry at a bounded cadence while the exact latch
-     * remains owned. Destroy rejects registered timeouts; the catch keeps teardown silent.
-     * @protected
-     */
-    scheduleSortDragProjection() {
-        let me = this;
-
-        if (!me.sortDragProjectionQueued || me.sortDragDrainScheduled) {
-            return
-        }
-
-        me.sortDragDrainScheduled = true;
-
-        me.timeout(10)
-            .catch(() => null)
-            .then(() => {
-                me.sortDragDrainScheduled = false;
-
-                if (me.isDestroyed) {
-                    return
-                }
-
-                let sortZone     = me.owner.sortZone,
-                    zoneBusy     = Boolean(sortZone?.sortSnapshotPending || sortZone?.startIndex > -1 || sortZone?.dragEndActive),
-                    buttonFrozen = false;
-
-                if (!zoneBusy && me.hasFrozenDragButton()) {
-                    me.sortDragFrozenRetries++;
-                    buttonFrozen = me.sortDragFrozenRetries < me.maxSortDragFrozenRetries
-                }
-
-                if (zoneBusy || buttonFrozen) {
-                    me.scheduleSortDragProjection();
-                    return
-                }
-
-                let recapture = me.sortDragRecaptureQueued;
-
-                me.sortDragProjectionQueued = false;
-                me.sortDragRecaptureQueued  = false;
-                me.project(recapture)
-            })
-    }
-
-    /**
-     * Publishes the projection lifecycle on the owner toolbar at its edges only: `overflowProjectionStart`
-     * when a measuring pass arms while nothing was in flight, `overflowProjectionIdle` when neither a pass
-     * nor a coalesced rerun remains. Called when a pass arms and after every pass releases, so intermediate
-     * states publish nothing and one transaction is exactly one pair. A pass parked behind an open menu
-     * has stopped moving header nodes: it closes its pair here while the drag-start waiters keep waiting,
-     * and the pass that resumes after the drain opens a new one. A destroyed owner has no listeners left
-     * to reach.
-     * @protected
-     */
-    publishProjectionState() {
-        let me      = this,
-            {owner} = me,
-            busy    = me.measuring || me.projectQueued;
-
-        if (busy === me.projectionBusy) return;
-
-        me.projectionBusy = busy;
-
-        if (owner && !owner.isDestroyed) {
-            owner.fire?.(busy ? 'overflowProjectionStart' : 'overflowProjectionIdle', {owner, plugin: me})
+            if (sortZone && me.tabPressSortZone !== sortZone) {
+                me.tabPressSortZone?.un('dragCancel', me.releaseTabPress, me);
+                me.tabPressSortZone = sortZone;
+                sortZone.on('dragCancel', me.releaseTabPress, me)
+            }
         }
     }
 
     /**
-     * Resolves drag-start callers after the projection and any coalesced rerun are idle. The published
-     * lifecycle has its own, narrower edge in {@link #publishProjectionState}: an open menu holds these
-     * waiters, not the signal.
-     * @protected
-     */
-    resolveProjectionIdle() {
-        let waiters = this.projectionIdleWaiters || [];
-
-        this.projectionIdleWaiters = null;
-        waiters.forEach(resolve => resolve())
-    }
-
-    /**
-     * Waits until an in-flight projection and its coalesced rerun have both settled.
-     * @returns {Promise<void>}
-     */
-    whenProjectionIdle() {
-        if (!this.measuring && !this.projectQueued && !this.menuProjectionQueued) {
-            return Promise.resolve()
-        }
-
-        return new Promise(resolve => (this.projectionIdleWaiters ??= []).push(resolve))
-    }
-
-    /**
-     * Resize handler — an extent-only change, so recompute against the cached natural widths.
+     * A primary press on a tab holds the owner's focus-gated reveal, as {@link #onControlPointerDown} does
+     * for the control: the press focuses the pane, and the actions that reveal inserts can withhold a sibling
+     * tab, which a drag starting from the press then keeps out of its frozen strip for the whole gesture.
+     * The press ends at its click, at a leave before it drags, or at the release of the drag it became.
      * @param {Object} data
+     * @protected
      */
-    onResize(data) {
-        let me        = this,
-            recapture = me.dockRecapturePending;
-
-        me.dockRecapturePending = false;
-        me.project(recapture)
+    onTabPointerDown({button, currentTarget}) {
+        if (button === 0) {
+            this.tabPress = {dragging: false, id: currentTarget};
+            this.owner?.holdContextualReveal?.('overflow-tab-press')
+        }
     }
 
     /**
-     * Activation handler — a selection (including from the overflow menu) flipped `activeIndex`; recompute
-     * so active-never-hidden surfaces the newly-active tab.
+     * Leaving the pressed tab before dragging ends its press: a release elsewhere cannot click it.
+     * @param {Object} data
+     * @protected
      */
-    onActiveIndexChange() {
-        this.project(false)
+    onTabPointerLeave({currentTarget}) {
+        let {tabPress} = this;
+
+        tabPress?.id === currentTarget && !tabPress.dragging && this.releaseTabPress()
     }
 
     /**
      * Tab-set-mutation handler — a header add (`insert`) or reorder (`moveTo`) changed the button set, so
      * recapture natural widths (an added button has none cached) and re-partition against the mutated set.
+     * @param {Object} [data]
      */
     onTabSetChange({item}={}) {
         // The owner's `insert` / `remove` also fire for its ACTION group — a consumer `actions`
@@ -852,20 +1088,18 @@ class Overflow extends Plugin {
     }
 
     /**
-     * Re-resolves the source toolbar's nearest active theme onto the out-of-tree overflow embodiment.
-     * A theme flip can change the control's rendered width (fonts, paddings), so the reservation
-     * re-projects through the ordinary measure pass — the getLayoutRect round-trip queues behind the
-     * theme update on the same channel, so it observes the re-skinned control.
+     * @summary Whether this plugin still owns `button`'s plugin-installed cap: the ledger names it, and no
+     * other live Overflow plugin holds the strip the button sits in now.
+     * @param {Neo.tab.header.Button|null} button
+     * @returns {Boolean}
+     * @protected
      */
-    onOwnerThemeChange() {
-        let me        = this,
-            {control} = me,
-            value     = me.owner.getTheme();
+    ownsCap(button) {
+        if (!button || button.isDestroyed || Overflow.buttonCaps.get(button)?.plugin !== this) return false;
 
-        if (control && control.theme !== value) {
-            control.theme = value;
-            me.project(false)
-        }
+        let currentPlugin = button.up?.('toolbar')?.getPlugin?.('tab-overflow');
+
+        return !currentPlugin || currentPlugin === this || currentPlugin.isDestroying || currentPlugin.isDestroyed
     }
 
     /**
@@ -963,21 +1197,24 @@ class Overflow extends Plugin {
             });
 
             // 1. Natural widths — measured once while every button is visible, then cached.
-            if (recapture || !me.naturalWidths) {
+            //    Buttons that measured zero (pre-layout mount) stay uncached so the next extent pass recaptures them.
+            let hasUnmeasured = !me.naturalWidths || buttons.some(button => !(me.naturalWidths[button.id] > 0));
+
+            if (recapture || hasUnmeasured) {
                 // A cached width stays authoritative for a button the split withholds or caps. A reorder
                 // changes order, not widths, and restoring such a button to measure it again would paint it
                 // in the live strip (or past its cap) until the split re-applies. Only a withheld or capped
                 // button with no cached width for its current label (or whose cached width does not exceed its
                 // active cap because a prior pass measured through an un-adopted cap) is restored for the measure window.
-                const previousWidths = me.naturalWidths || {},
-                      previousLabels = me.naturalWidthLabels || {},
-                      isCached       = button => previousWidths[button.id] > 0
-                          && previousLabels[button.id] === Overflow.labelOf(button)
-                          && (!me.appliedCaps?.has(button.id) || previousWidths[button.id] > (button[me.appliedCaps.get(button.id).maxSize] ?? 0)),
-                      isConstrained  = button => button.hidden || me.appliedCaps?.has(button.id),
-                      keptButtons    = new Set(buttons.filter(button => isConstrained(button) && isCached(button))),
-                      removedButtons = buttons.filter(button => button.hidden && !keptButtons.has(button)),
-                      cappedButtons  = buttons.filter(button => me.appliedCaps?.has(button.id) && !keptButtons.has(button));
+                let previousWidths = me.naturalWidths || {},
+                    previousLabels = me.naturalWidthLabels || {},
+                    isCached       = button => previousWidths[button.id] > 0
+                        && previousLabels[button.id] === Overflow.labelOf(button)
+                        && (!me.appliedCaps?.has(button.id) || previousWidths[button.id] > (button[me.appliedCaps.get(button.id).maxSize] ?? 0)),
+                    isConstrained  = button => button.hidden || me.appliedCaps?.has(button.id),
+                    keptButtons    = new Set(buttons.filter(button => isConstrained(button) && isCached(button))),
+                    removedButtons = buttons.filter(button => button.hidden && !keptButtons.has(button)),
+                    cappedButtons  = buttons.filter(button => me.appliedCaps?.has(button.id) && !keptButtons.has(button));
 
                 // A plugin-installed cap (applySplit) bounds the live rect below the natural width, so
                 // measuring through it would poison the cache with the capped value. Restore the CALLER's
@@ -1018,16 +1255,24 @@ class Overflow extends Plugin {
 
                 if (signal?.aborted || !Array.isArray(rects)) break pass;
 
-                me.naturalWidths      = {};
-                me.naturalWidthLabels = {};
+                let nextWidths = {},
+                    nextLabels = {};
+
                 buttons.forEach((button, index) => {
                     // A kept button's live rect is zero (withheld) or capped, so its cached width answers.
-                    // Newly inserted buttons are visible on their first mutation pass and enter the cache.
-                    me.naturalWidths[button.id] = keptButtons.has(button)
+                    // Newly inserted buttons enter the cache once layout produces a positive main-axis extent.
+                    let width = keptButtons.has(button)
                         ? previousWidths[button.id]
                         : Math.ceil(rects[index]?.[geometry.dimension] || previousWidths[button.id] || 0);
-                    me.naturalWidthLabels[button.id] = Overflow.labelOf(button)
-                })
+
+                    if (width > 0) {
+                        nextWidths[button.id] = width;
+                        nextLabels[button.id] = Overflow.labelOf(button)
+                    }
+                });
+
+                me.naturalWidths      = Object.keys(nextWidths).length > 0 ? nextWidths : null;
+                me.naturalWidthLabels = Object.keys(nextLabels).length > 0 ? nextLabels : null
             }
 
             // 2. The strip extent — actions consume the same main axis but stay outside tab packing.
@@ -1135,7 +1380,7 @@ class Overflow extends Plugin {
                 // SortZone already reads for exactly this question — and it is read here, not acted on:
                 // the partition keeps the node so the browser never has to drop focus to the body.
                 focusedButton = buttons.find(button => button.containsFocus === true) || null,
-                items         = buttons.map(button => ({id: button.id, headerWidth: me.naturalWidths[button.id]}));
+                items         = buttons.map(button => ({id: button.id, headerWidth: me.naturalWidths?.[button.id] || 0}));
 
             if (controlRect?.[geometry.dimension] > 0) {
                 me.measuredControlWidth = Math.ceil(controlRect[geometry.dimension])
@@ -1169,7 +1414,7 @@ class Overflow extends Plugin {
                     // crossfade indicator, the label itself) ends where the control begins.
                     usable: hidden.length > 0
                         ? Math.max(0, extent - controlWidth)
-                        : activeButton && me.naturalWidths[activeButton.id] > extent ? extent : null
+                        : activeButton && me.naturalWidths?.[activeButton.id] > extent ? extent : null
                 });
 
                 // The split re-hid and re-capped what the measure restored: nothing is left to hand back.
@@ -1241,18 +1486,81 @@ class Overflow extends Plugin {
     }
 
     /**
-     * @summary Whether this plugin still owns `button`'s plugin-installed cap: the ledger names it, and no
-     * other live Overflow plugin holds the strip the button sits in now.
-     * @param {Neo.tab.header.Button|null} button
-     * @returns {Boolean}
+     * Publishes the projection lifecycle on the owner toolbar at its edges only: `overflowProjectionStart`
+     * when a measuring pass arms while nothing was in flight, `overflowProjectionIdle` when neither a pass
+     * nor a coalesced rerun remains. Called when a pass arms and after every pass releases, so intermediate
+     * states publish nothing and one transaction is exactly one pair. A pass parked behind an open menu
+     * has stopped moving header nodes: it closes its pair here while the drag-start waiters keep waiting,
+     * and the pass that resumes after the drain opens a new one. A destroyed owner has no listeners left
+     * to reach.
      * @protected
      */
-    ownsCap(button) {
-        if (!button || button.isDestroyed || Overflow.buttonCaps.get(button)?.plugin !== this) return false;
+    publishProjectionState() {
+        let me      = this,
+            {owner} = me,
+            busy    = me.measuring || me.projectQueued;
 
-        let currentPlugin = button.up?.('toolbar')?.getPlugin?.('tab-overflow');
+        if (busy === me.projectionBusy) return;
 
-        return !currentPlugin || currentPlugin === this || currentPlugin.isDestroying || currentPlugin.isDestroyed
+        me.projectionBusy = busy;
+
+        if (owner && !owner.isDestroyed) {
+            owner.fire?.(busy ? 'overflowProjectionStart' : 'overflowProjectionIdle', {owner, plugin: me})
+        }
+    }
+
+    /**
+     * Queues a projection while the generated menu owns a clickable visible/hidden partition: from the moment
+     * it is shown, since `mounted` follows the insert that `button.Base#toggleMenu` starts synchronously.
+     * @param {Boolean} recapture
+     * @returns {Boolean} True when the current projection must stop.
+     * @protected
+     */
+    queueOpenMenuProjection(recapture) {
+        let me       = this,
+            menuList = me.control?.menuList;
+
+        me.observeMenuListLifecycle(menuList);
+
+        if (!menuList || (menuList.hidden && !menuList.mounted)) return false;
+
+        me.menuProjectionQueued = true;
+        me.menuRecaptureQueued  = me.menuRecaptureQueued || recapture;
+
+        return true
+    }
+
+    /**
+     * Defers a projection while the tab SortZone owns a stable gesture snapshot.
+     * @param {Boolean} recapture
+     * @param {Boolean} [includeSnapshotPending=true] New work waits behind snapshot preparation;
+     *        an already-running transaction may finish its restoring split before releasing that waiter.
+     * @returns {Boolean} True when the caller must stop its current projection.
+     * @protected
+     */
+    queueSortDragProjection(recapture, includeSnapshotPending=true) {
+        let me           = this,
+            sortZone     = me.owner.sortZone,
+            buttonFrozen = me.hasFrozenDragButton();
+
+        if (!((includeSnapshotPending && sortZone?.sortSnapshotPending)
+            || sortZone?.startIndex > -1
+            || sortZone?.dragEndActive
+            || buttonFrozen)) {
+            return false
+        }
+
+        if (me.sortDragZone !== sortZone) {
+            me.sortDragZone?.un('dragEnd', me.onSortDragEnd, me);
+            me.sortDragZone = sortZone;
+            me.sortDragZone?.on('dragEnd', me.onSortDragEnd, me)
+        }
+
+        me.sortDragProjectionQueued = true;
+        me.sortDragRecaptureQueued  = me.sortDragRecaptureQueued || recapture;
+        buttonFrozen && me.scheduleSortDragProjection();
+
+        return true
     }
 
     /**
@@ -1276,152 +1584,66 @@ class Overflow extends Plugin {
     }
 
     /**
-     * Applies the computed hidden set: hides the overflowing header buttons, bounds a degenerate
-     * over-wide PROTECTED button to the usable extent, and reflects the remainder through the overflow
-     * control.
+     * @summary Removes every owner subscription `onOwnerMounted` adds, so re-running it re-registers
+     * rather than duplicates.
      *
-     * Packing and button capping follow the toolbar's main axis: width for top/bottom and
-     * height for left/right.
-     * @param {String[]} hidden  Overflowing button ids, in header order.
-     * @param {Neo.tab.header.Button[]} buttons
-     * @param {Neo.tab.Container} tabContainer
-     * @param {Object}  activeCap
-     * @param {Neo.tab.header.Button|null} activeCap.activeButton
-     * @param {Neo.tab.header.Button|null} [activeCap.focusedButton] The tab holding focus; capped
-     * on the same terms as the active button, because the partition surfaces it on the same grounds.
-     * @param {String} [activeCap.maxSize='maxWidth'] Main-axis max-size config.
-     * @param {Number|null} activeCap.usable  Cap for a protected button while overflowing; `null` clears.
+     * Paired with the registrations by hand rather than derived: `Observable#un` matches on
+     * handler + scope, so a list that drifts from its counterpart silently leaves a duplicate
+     * behind — the exact defect this exists to prevent. Keep the two in step.
+     *
+     * Every registration `onOwnerMounted` makes is released here, INCLUDING the DOM listeners, which both
+     * sides read from {@link #getOwnerDomListeners}. `createActionControl` is the one exception and needs
+     * none: it returns early when the control already exists, so it is idempotent on its own.
+     * @protected
      */
-    applySplit(hidden, buttons, tabContainer, {activeButton, focusedButton, maxSize='maxWidth', usable} = {}) {
-        let me         = this,
-            buttonIds  = new Set(buttons.map(button => button.id)),
-            hiddenSet  = new Set(hidden),
-            hiddenMeta = [];
+    releaseOwnerSubscriptions() {
+        let me           = this,
+            {owner}      = me,
+            tabContainer = me.getTabContainer();
 
-        if (me.appliedCaps?.size > 0) {
-            for (const [buttonId, cap] of [...me.appliedCaps.entries()]) {
-                if (!buttonIds.has(buttonId)) {
-                    me.releaseDepartedCap(buttonId, cap);
-                    me.appliedCaps.delete(buttonId);
-                    me.appliedCapButtons?.delete(buttonId)
-                }
-            }
-        }
+        owner.un('insert',                 me.onTabSetChange,            me);
+        owner.un('remove',                 me.onTabSetChange,            me);
+        owner.un('actionsChange',          me.onActionSetChange,         me);
+        owner.un('actionGeometryChange',   me.onActionGeometryChange,    me);
+        owner.un('actionVisibilityChange', me.onActionVisibilityChange,  me);
 
-        buttons.forEach((button, index) => {
-            let isHidden = hiddenSet.has(button.id),
-                // Either protected id can surface a button the strip cannot fit, so the cap gate cannot
-                // name the active button alone: an over-wide FOCUSED tab would run beneath the
-                // control and take every geometry derived from its box with it.
-                isProtected = button === activeButton || button === focusedButton,
-                needsCap   = isProtected && usable !== null && usable !== undefined
-                    && me.naturalWidths?.[button.id] > usable,
-                entry      = Overflow.buttonCaps.get(button);
+        tabContainer?.un('activeIndexChange', me.onActiveIndexChange, me);
+        tabContainer?.un('moveTo',            me.onTabSetChange,      me);
+        me.tabPressSortZone?.un('dragCancel', me.releaseTabPress,     me);
+        me.tabPressSortZone = null;
 
-            if (entry && !me.appliedCaps?.has(button.id)) {
-                entry.plugin = me;
-                (me.appliedCaps ??= new Map()).set(button.id, entry.cap);
-                (me.appliedCapButtons ??= new Map()).set(button.id, new WeakRef(button))
-            }
-
-            // Dock orientation can change while an active tab is capped. Retire ownership on the
-            // old axis before deciding the new one, or a maxWidth ledger entry would authorize a
-            // maxHeight write that destroy/clear can never restore.
-            if (me.appliedCaps?.has(button.id) && me.appliedCaps.get(button.id).maxSize !== maxSize) {
-                let priorCap = me.appliedCaps.get(button.id);
-
-                button[priorCap.maxSize] = priorCap.value;
-                button.removeCls('neo-tab-overflow-capped');
-                Overflow.buttonCaps.delete(button);
-                me.appliedCaps.delete(button.id);
-                me.appliedCapButtons?.delete(button.id)
-            }
-
-            // Neo's built-in `hidden` (removeDom) rather than a cls needing an external stylesheet rule —
-            // the natural-width cache (captured while every button was visible) survives the DOM removal,
-            // so a later widen re-measures nothing and simply flips `hidden` back.
-            if (isHidden) {
-                button.hidden = true
-            } else if (button.hidden || button.vdom?.removeDom) {
-                // Repair both surfaces. A prior silent batch can already report hidden=false while
-                // removeDom still exists; assigning false again is then a reactive no-op, whereas
-                // show() clears the marker and schedules the toolbar update which remounts the header.
-                button.show()
-            }
-
-            // Degenerate-branch bound: `computeOverflow` keeps an active wider than `usable` visible
-            // (active-never-hidden), so its box would run beneath the floating control — and with it every
-            // geometry derived from the box: the persistent `.neo-tab-button-indicator` child, the strip's
-            // crossfade indicator (sized from this rect), and the label glyphs the opaque control would
-            // otherwise cover instead of an honest ellipsis. The cap rides the PUBLIC `maxWidth` config
-            // (one channel, one vdom owner — the consumer's `style.maxWidth` is never touched), and the
-            // `appliedCaps` ledger carries provenance: only a plugin-installed cap is ever cleared, and
-            // clearing restores the exact caller value recorded at cap time.
-            if (needsCap) {
-                let cap = me.appliedCaps?.get(button.id);
-
-                if (!cap) {
-                    cap = {
-                        maxSize,
-                        value: button[maxSize] ?? null
-                    };
-
-                    (me.appliedCaps ??= new Map()).set(button.id, cap)
-                }
-
-                (me.appliedCapButtons ??= new Map()).set(button.id, new WeakRef(button));
-                Overflow.buttonCaps.set(button, {cap, plugin: me});
-                button.addCls('neo-tab-overflow-capped');
-                button[maxSize] = usable
-            } else if (me.appliedCaps?.has(button.id)) {
-                let cap = me.appliedCaps.get(button.id);
-
-                button.removeCls('neo-tab-overflow-capped');
-                button[cap.maxSize] = cap.value;
-                Overflow.buttonCaps.delete(button);
-                me.appliedCaps.delete(button.id);
-                me.appliedCapButtons?.delete(button.id)
-            }
-
-            if (isHidden) {
-                hiddenMeta.push({
-                    editRoute: button.editRoute,
-                    iconCls  : button.iconCls,
-                    index,
-                    route    : button.route,
-                    text     : button.text
-                })
-            }
-        });
-
-        me.appliedHiddenIds = [...hidden];
-        me.syncControl(hiddenMeta, tabContainer)
+        // The DOM listeners belong here for the same reason and were missed for a different one:
+        // `manager.DomEvent` is not `Observable`, so a duplicate produces no console warning, and
+        // the console was how the other seven were found. `addDomListeners` is a bare push with no
+        // dedupe, so without this N remounts leave N identical `resize` entries and `onResize` —
+        // which runs `project()` and measures DOM — fires N times per resize.
+        owner.removeDomListeners(me.getOwnerDomListeners())
     }
 
     /**
-     * @summary Hands the strip back as the last committed split left it, after the caller's supersession
-     * stopped a pass mid-measure: the withheld-action reveal closes, the caps the measure lifted return while
-     * this plugin still owns them ({@link #ownsCap}), and the headers it restored hide again
-     * ({@link #restoreOpenMenuPartition}). A header that moved strips mid-pass keeps its new strip's cap.
-     *
-     * Nothing here waits: the channel that left a read unanswered must not hold the rollback too.
-     * @param {Boolean} measurable The pass had restored headers or caps for its measure.
-     * @param {Array[]} liftedCaps `[button, maxSize, value]` for each cap the measure lifted.
+     * Ends the tab press and releases its hold, which applies a reveal it owes. A no-op without one.
      * @protected
      */
-    rollBackAbortedPass(measurable, liftedCaps) {
-        let me      = this,
-            {owner} = me;
+    releaseTabPress() {
+        let me = this;
 
-        if (me.measuringWithheldActions) {
-            me.measuringWithheldActions = false;
-            Promise.resolve(owner.setContextualActionMeasureReveal?.(false)).catch(() => {})
+        if (me.tabPress) {
+            me.tabPress = null;
+            me.owner?.releaseContextualReveal?.('overflow-tab-press')
         }
+    }
 
-        if (measurable && !owner.isDestroyed) {
-            liftedCaps.forEach(([button, maxSize, value]) => {me.ownsCap(button) && (button[maxSize] = value)});
-            me.restoreOpenMenuPartition()
-        }
+    /**
+     * Resolves drag-start callers after the projection and any coalesced rerun are idle. The published
+     * lifecycle has its own, narrower edge in {@link #publishProjectionState}: an open menu holds these
+     * waiters, not the signal.
+     * @protected
+     */
+    resolveProjectionIdle() {
+        let waiters = this.projectionIdleWaiters || [];
+
+        this.projectionIdleWaiters = null;
+        waiters.forEach(resolve => resolve())
     }
 
     /**
@@ -1454,216 +1676,75 @@ class Overflow extends Plugin {
     }
 
     /**
-     * A primary press on the overflow control holds the owner's focus-gated reveal: the press focuses the
-     * pane, and the actions that reveal would otherwise be inserted beside the control and move it out from
-     * under the pointer before the release lands. The hold lasts while the press can still click the control.
-     * @param {Object} data
+     * @summary Hands the strip back as the last committed split left it, after the caller's supersession
+     * stopped a pass mid-measure: the withheld-action reveal closes, the caps the measure lifted return while
+     * this plugin still owns them ({@link #ownsCap}), and the headers it restored hide again
+     * ({@link #restoreOpenMenuPartition}). A header that moved strips mid-pass keeps its new strip's cap.
+     *
+     * Nothing here waits: the channel that left a read unanswered must not hold the rollback too.
+     * @param {Boolean} measurable The pass had restored headers or caps for its measure.
+     * @param {Array[]} liftedCaps `[button, maxSize, value]` for each cap the measure lifted.
      * @protected
      */
-    onControlPointerDown({button}) {
-        if (button === 0) {
-            this.controlPressed = true;
-            this.owner?.holdContextualReveal?.('overflow-control')
+    rollBackAbortedPass(measurable, liftedCaps) {
+        let me      = this,
+            {owner} = me;
+
+        if (me.measuringWithheldActions) {
+            me.measuringWithheldActions = false;
+            Promise.resolve(owner.setContextualActionMeasureReveal?.(false)).catch(() => {})
+        }
+
+        if (measurable && !owner.isDestroyed) {
+            liftedCaps.forEach(([button, maxSize, value]) => {me.ownsCap(button) && (button[maxSize] = value)});
+            me.restoreOpenMenuPartition()
         }
     }
 
     /**
-     * A return during the control's own press holds again, since a release here still clicks the control;
-     * a return with the button up means that press ended elsewhere.
-     * @param {Object} data
+     * Schedules the latest sticky projection after every SortZone terminal latch has released.
+     * Dock terminals can outlive the first task, so retry at a bounded cadence while the exact latch
+     * remains owned. Destroy rejects registered timeouts; the catch keeps teardown silent.
      * @protected
      */
-    onControlPointerEnter({buttons}) {
+    scheduleSortDragProjection() {
         let me = this;
 
-        me.controlPressed = me.controlPressed && (buttons & 1) === 1;
-        me.controlPressed && me.owner?.holdContextualReveal?.('overflow-control')
-    }
-
-    /**
-     * Leaving during the control's press ends its hold: a release elsewhere cannot click the control.
-     * @protected
-     */
-    onControlPointerLeave() {
-        this.controlPressed && this.owner?.releaseContextualReveal?.('overflow-control')
-    }
-
-    /**
-     * The click ends the press. One that opens the menu (`button.Base#toggleMenu` shows the list unless it is
-     * shown) keeps the hold until the mounted menu takes it over, so the strip never re-partitions under the
-     * menu's anchor; it observes the list itself once `menuListReady` settles, since no projection may have
-     * yet. Any other click releases the hold at once.
-     * @protected
-     */
-    onControlClick() {
-        let me        = this,
-            {control} = me;
-
-        me.controlPressed = false;
-
-        if (control?.menu && control.menuList?.hidden !== false) {
-            control.menuListReady.then(() => me.observeMenuListLifecycle(control.menuList))
-        } else {
-            me.owner?.releaseContextualReveal?.('overflow-control')
+        if (!me.sortDragProjectionQueued || me.sortDragDrainScheduled) {
+            return
         }
-    }
 
-    /**
-     * A primary press on a tab holds the owner's focus-gated reveal, as {@link #onControlPointerDown} does
-     * for the control: the press focuses the pane, and the actions that reveal inserts can withhold a sibling
-     * tab, which a drag starting from the press then keeps out of its frozen strip for the whole gesture.
-     * The press ends at its click, at a leave before it drags, or at the release of the drag it became.
-     * @param {Object} data
-     * @protected
-     */
-    onTabPointerDown({button, currentTarget}) {
-        if (button === 0) {
-            this.tabPress = {dragging: false, id: currentTarget};
-            this.owner?.holdContextualReveal?.('overflow-tab-press')
-        }
-    }
+        me.sortDragDrainScheduled = true;
 
-    /**
-     * @summary Marks the active tab press as dragging and binds `sortZone#dragCancel` so Escape or `drag:cancel` releases it.
-     * @protected
-     */
-    onTabDragStart() {
-        let me         = this,
-            {sortZone} = me.owner;
+        me.timeout(10)
+            .catch(() => null)
+            .then(() => {
+                me.sortDragDrainScheduled = false;
 
-        if (me.tabPress) {
-            me.tabPress.dragging = true;
-
-            if (sortZone && me.tabPressSortZone !== sortZone) {
-                me.tabPressSortZone?.un('dragCancel', me.releaseTabPress, me);
-                me.tabPressSortZone = sortZone;
-                sortZone.on('dragCancel', me.releaseTabPress, me)
-            }
-        }
-    }
-
-    /**
-     * Leaving the pressed tab before dragging ends its press: a release elsewhere cannot click it.
-     * @param {Object} data
-     * @protected
-     */
-    onTabPointerLeave({currentTarget}) {
-        let {tabPress} = this;
-
-        tabPress?.id === currentTarget && !tabPress.dragging && this.releaseTabPress()
-    }
-
-    /**
-     * Ends the tab press and releases its hold, which applies a reveal it owes. A no-op without one.
-     * @protected
-     */
-    releaseTabPress() {
-        if (this.tabPress) {
-            this.tabPress = null;
-            this.owner?.releaseContextualReveal?.('overflow-tab-press')
-        }
-    }
-
-    /**
-     * Observes one generated menu list so its unmount edge can drain a queued projection, and so the
-     * owner's focus-gated reveal waits while the menu owns the strip: its mount takes the hold over from
-     * the press that opened it. A replacement list supersedes the old observer.
-     * @param {Neo.menu.List|null} menuList
-     * @protected
-     */
-    observeMenuListLifecycle(menuList) {
-        let me = this;
-
-        if (!menuList || me.observedMenuList === menuList) return;
-
-        me.observedMenuList = menuList;
-
-        if (Neo.typeOf(menuList) === 'NeoInstance') {
-            me.observeConfig(menuList, 'mounted', value => {
-                if (me.observedMenuList === menuList) {
-                    me.owner?.[value ? 'holdContextualReveal' : 'releaseContextualReveal']?.('overflow-menu');
-                    value && me.owner?.releaseContextualReveal?.('overflow-control');
-                    value ? me.restoreOpenMenuPartition() : me.drainOpenMenuProjection()
+                if (me.isDestroyed) {
+                    return
                 }
+
+                let sortZone     = me.owner.sortZone,
+                    zoneBusy     = Boolean(sortZone?.sortSnapshotPending || sortZone?.startIndex > -1 || sortZone?.dragEndActive),
+                    buttonFrozen = false;
+
+                if (!zoneBusy && me.hasFrozenDragButton()) {
+                    me.sortDragFrozenRetries++;
+                    buttonFrozen = me.sortDragFrozenRetries < me.maxSortDragFrozenRetries
+                }
+
+                if (zoneBusy || buttonFrozen) {
+                    me.scheduleSortDragProjection();
+                    return
+                }
+
+                let recapture = me.sortDragRecaptureQueued;
+
+                me.sortDragProjectionQueued = false;
+                me.sortDragRecaptureQueued  = false;
+                me.project(recapture)
             })
-        }
-    }
-
-    /**
-     * Queues a projection while the generated menu owns a clickable visible/hidden partition: from the moment
-     * it is shown, since `mounted` follows the insert that `button.Base#toggleMenu` starts synchronously.
-     * @param {Boolean} recapture
-     * @returns {Boolean} True when the current projection must stop.
-     * @protected
-     */
-    queueOpenMenuProjection(recapture) {
-        let me       = this,
-            menuList = me.control?.menuList;
-
-        me.observeMenuListLifecycle(menuList);
-
-        if (!menuList || (menuList.hidden && !menuList.mounted)) return false;
-
-        me.menuProjectionQueued = true;
-        me.menuRecaptureQueued  = me.menuRecaptureQueued || recapture;
-
-        return true
-    }
-
-    /**
-     * Drains the latest sticky projection after the menu unmounts and releases its record store.
-     * @protected
-     */
-    drainOpenMenuProjection() {
-        let me = this;
-
-        if (!me.menuProjectionQueued || me.observedMenuList?.mounted) return;
-
-        let recapture = me.menuRecaptureQueued;
-
-        me.menuProjectionQueued = false;
-        me.menuRecaptureQueued  = false;
-        me.project(recapture)
-    }
-
-    /**
-     * Creates the hidden, stable toolbar contribution used by {@link #projectAsAction}. It exists before
-     * the first overflow so a consumer `actions` replacement while everything fits cannot erase the future
-     * affordance. The menu is supplied by the first real partition; no empty-menu async work is started.
-     * @returns {Neo.button.Base}
-     * @protected
-     */
-    createActionControl() {
-        let me = this;
-
-        if (me.control) {
-            return me.control
-        }
-
-        if (!Neo.isFunction(me.owner.addActionContribution)) {
-            throw new Error('Neo.tab.plugin.Overflow: projectAsAction requires a toolbar action-contribution owner')
-        }
-
-        me.control = me.owner.addActionContribution({
-            module      : Button,
-            cls         : ['neo-tab-overflow-control'],
-            domListeners: [
-                {mousedown : me.onControlPointerDown,  scope: me},
-                {mouseenter: me.onControlPointerEnter, scope: me},
-                {mouseleave: me.onControlPointerLeave, scope: me},
-                {click     : me.onControlClick,        scope: me}
-            ],
-            handler: Neo.emptyFn,
-            hidden : true,
-            iconCls: me.getMainAxisConfig().dimension === 'height'
-                ? 'fa fa-ellipsis-vertical'
-                : 'fa fa-ellipsis',
-            role       : 'button',
-            showOnFocus: false,
-            vdom       : {'aria-label': 'More tabs'}
-        });
-
-        return me.control
     }
 
     /**
@@ -1683,12 +1764,14 @@ class Overflow extends Plugin {
 
         if (hiddenMeta.length < 1) {
             if (me.projectAsAction) {
-                me.appliedHiddenIds     = null;
-                me.controlPressed       = false;
-                me.hiddenSignature      = null;
-                me.menuProjectionQueued = false;
-                me.menuRecaptureQueued  = false;
-                me.observedMenuList     = null;
+                me.set({
+                    appliedHiddenIds    : null,
+                    controlPressed      : false,
+                    hiddenSignature     : null,
+                    menuProjectionQueued: false,
+                    menuRecaptureQueued : false,
+                    observedMenuList    : null
+                });
                 // A hidden control cannot be clicked: a press on it ends here
                 me.owner.releaseContextualReveal?.('overflow-control');
                 if (me.control) {
@@ -1704,13 +1787,15 @@ class Overflow extends Plugin {
             if (me.control) {
                 let control = me.control;
 
-                me.control                = null;
-                me.appliedHiddenIds       = null;
-                me.hiddenSignature        = null;
-                me.measuredControlWidth   = null;
-                me.menuProjectionQueued   = false;
-                me.menuRecaptureQueued    = false;
-                me.observedMenuList       = null;
+                me.set({
+                    appliedHiddenIds    : null,
+                    control             : null,
+                    hiddenSignature     : null,
+                    measuredControlWidth: null,
+                    menuProjectionQueued: false,
+                    menuRecaptureQueued : false,
+                    observedMenuList    : null
+                });
                 // The measurement belongs to the torn-down embodiment; the next control re-measures.
                 if (!me.#mountingControls.has(control)) control.destroy(true)
             }
@@ -1809,7 +1894,7 @@ class Overflow extends Plugin {
                 : 'fa fa-ellipsis';
 
             if (!me.projectAsAction) {
-                const control = me.control;
+                let control = me.control;
                 if (control.mounted) {
                     control.align = me.getControlAlign();
                     control.alignTo()
@@ -1821,63 +1906,17 @@ class Overflow extends Plugin {
     }
 
     /**
-     * @summary Mounts a floating control once across theme loading and DOM insertion.
-     * @param {Neo.button.Base} control The button owned by this projection.
+     * Waits until an in-flight projection and its coalesced rerun have both settled.
+     * @returns {Promise<void>}
      */
-    async mountFloatingControl(control) {
-        this.#mountingControls.add(control);
-        try {
-            await control.initVnode(true);
-            if (this.control === control && control.mounted) control.alignTo()
-        } catch {
-            // The next projection retries a failed mount.
-        } finally {
-            this.#mountingControls.delete(control);
-            // A retired control can have an insert in flight; remove it after that insert settles.
-            if (this.control !== control && !control.isDestroyed) control.destroy(true)
-        }
-    }
-
-    /**
-     * @param {...*} args
-     * @override
-     */
-    destroy(...args) {
+    whenProjectionIdle() {
         let me = this;
 
-        // A dying plugin must not strand its caps (a dock rebuild replaces the plugin, not the
-        // buttons): restore each recorded caller value through the same channel the cap used,
-        // unless another live Overflow plugin now owns the button or its cap.
-        me.appliedCaps?.forEach((cap, buttonId) => {
-            me.releaseDepartedCap(buttonId, cap)
-        });
+        if (!me.measuring && !me.projectQueued && !me.menuProjectionQueued) {
+            return Promise.resolve()
+        }
 
-        me.appliedCaps = null;
-        me.appliedCapButtons = null;
-        me.appliedHiddenIds = null;
-        me.resolveProjectionIdle();
-        me.sortDragZone?.un('dragEnd', me.onSortDragEnd, me);
-        me.sortDragZone           = null;
-        me.tabPressSortZone?.un('dragCancel', me.releaseTabPress, me);
-        me.tabPressSortZone       = null;
-        me.menuProjectionQueued   = false;
-        me.menuRecaptureQueued    = false;
-        me.observedMenuList       = null;
-        me.tabPress               = null;
-        if (me.owner && !me.owner.isDestroyed) {
-            me.owner.releaseContextualReveal?.('overflow-control');
-            me.owner.releaseContextualReveal?.('overflow-menu');
-            me.owner.releaseContextualReveal?.('overflow-tab-press')
-        }
-        if (me.control && !me.control.isDestroyed) {
-            if (me.control.isToolbarActionContribution === true) {
-                me.owner.removeActionContribution(me.control)
-            } else if (!me.#mountingControls.has(me.control)) {
-                me.control.destroy(true)
-            }
-        }
-        me.control = null;
-        super.destroy(...args)
+        return new Promise(resolve => (me.projectionIdleWaiters ??= []).push(resolve))
     }
 }
 

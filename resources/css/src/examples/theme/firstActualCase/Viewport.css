@@ -1,0 +1,140 @@
+/* First Actual Case: three plates on the canvas. The panel's grid takes the left column, the repair and the logbook
+   stack on the right, and one column holds all three on a narrow screen. Colours come from the alias sheet only. */
+.fac-desk {
+    background: var(--fac-canvas);
+    box-sizing: border-box;
+    color     : var(--fac-ink);
+    overflow  : auto;
+    padding   : clamp(14px, 3vw, 40px);
+
+    & h1,
+    & h2 {
+        margin: 0;
+    }
+
+    .fac-shell,
+    .fac-header,
+    .fac-header > .neo-container,
+    .fac-workspace {
+        background: transparent;
+    }
+
+    /* A definite size: centred by auto margins in the viewport's flex column, the shell would shrink to its content,
+       and a logged line would widen the whole page. */
+    .fac-shell {
+        inline-size    : 100%;
+        margin-inline  : auto;
+        max-inline-size: 1040px;
+    }
+
+    .fac-header {
+        align-items    : flex-start;
+        border-bottom  : 1px solid var(--fac-rule);
+        display        : flex;
+        gap            : 16px;
+        justify-content: space-between;
+        margin-bottom  : 20px;
+        padding-bottom : 16px;
+
+        h1 {
+            color      : var(--fac-strong);
+            font-family: var(--fac-display-font);
+            font-size  : clamp(1.6rem, 3vw, 2.4rem);
+        }
+    }
+
+    .fac-intro {
+        color     : var(--fac-muted);
+        margin-top: 6px;
+        max-width : 72ch;
+    }
+
+    .fac-workspace {
+        display              : grid;
+        gap                  : 20px;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+
+    .fac-plate {
+        background    : var(--fac-plate);
+        border        : 1px solid var(--fac-rule);
+        border-radius : var(--fac-radius);
+        box-shadow    : var(--fac-drop);
+        box-sizing    : border-box;
+        display       : flex;
+        flex-direction: column;
+        gap           : 12px;
+        min-width     : 0;
+        padding       : 16px;
+
+        h2 {
+            color      : var(--fac-strong);
+            font-family: var(--fac-display-font);
+            font-size  : 1.05rem;
+        }
+    }
+
+    .fac-panel {
+        grid-row: span 2;
+    }
+
+    .fac-grid {
+        height: 680px;
+    }
+
+    .fac-repair .neo-button {
+        align-self: flex-start;
+    }
+
+    .fac-entries {
+        display       : flex;
+        flex-direction: column;
+        gap           : 6px;
+        list-style    : none;
+        margin        : 0;
+        padding       : 0;
+    }
+
+    .fac-entry {
+        align-items          : center;
+        display              : grid;
+        gap                  : 10px;
+        grid-template-columns: 3.5em minmax(0, 1fr) auto;
+        min-height           : 28px;
+    }
+
+    .fac-time {
+        color      : var(--fac-muted);
+        font-family: var(--fac-mono-font);
+    }
+
+    .fac-entry:has(.fac-moth) .fac-text {
+        color      : var(--fac-find);
+        font-weight: 600;
+        text-wrap  : balance;
+    }
+
+    .fac-moth {
+        color : var(--fac-moth);
+        height: 40px;
+        width : 64px;
+    }
+
+    .fac-tape {
+        fill: var(--fac-tape);
+    }
+
+    @media (max-width: 900px) {
+        .fac-workspace {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .fac-panel {
+            grid-row: auto;
+        }
+
+        .fac-grid {
+            height: 420px;
+        }
+    }
+}

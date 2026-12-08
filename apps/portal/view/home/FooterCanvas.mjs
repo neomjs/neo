@@ -44,6 +44,16 @@ class FooterCanvas extends SharedCanvas {
             width   : '100%',
             height  : '100%',
             zIndex  : 0
+        },
+        /**
+         * @member {Object} themeVariables
+         */
+        themeVariables: {
+            colors: [
+                '--neo-portal-footer-canvas-core-color',
+                '--neo-portal-footer-canvas-inner-color',
+                '--neo-portal-footer-canvas-outer-color'
+            ]
         }
     }
 
@@ -98,6 +108,26 @@ class FooterCanvas extends SharedCanvas {
         if (this.isCanvasReady) {
             await this.renderer.updateHoverId({id: value, windowId: this.windowId})
         }
+    }
+
+    /**
+     * @summary Maps resolved `--neo-portal-footer-canvas-*` CSS variables into the `Portal.canvas.FooterCanvas` palette.
+     * @param {{colors: Object<String,String>, values: Object<String,String>}} resolved
+     * @returns {Object|null}
+     * @protected
+     */
+    buildThemePalette({colors}) {
+        if (!colors || Object.keys(colors).length === 0) {
+            return null
+        }
+
+        let palette = {};
+
+        if (colors['--neo-portal-footer-canvas-core-color'])  palette.core  = colors['--neo-portal-footer-canvas-core-color'];
+        if (colors['--neo-portal-footer-canvas-inner-color']) palette.inner = colors['--neo-portal-footer-canvas-inner-color'];
+        if (colors['--neo-portal-footer-canvas-outer-color']) palette.outer = colors['--neo-portal-footer-canvas-outer-color'];
+
+        return Object.keys(palette).length > 0 ? palette : null
     }
 
     /**

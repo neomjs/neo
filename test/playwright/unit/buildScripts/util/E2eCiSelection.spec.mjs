@@ -86,7 +86,7 @@ test.describe('e2e CI selection — the coverage summary must add up', () => {
     const makeSelectionTree = () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-e2e-populations-')),
               e2e  = path.join(root, 'test/playwright/e2e'),
-              add  = relative => {
+              add  = (relative, source='engine only') => {
                   const file = path.join(e2e, relative);
 
                   fs.mkdirSync(path.dirname(file), {recursive: true});
@@ -94,7 +94,7 @@ test.describe('e2e CI selection — the coverage summary must add up', () => {
                   // a descriptive string saying which fixture is absent marks the file as needing
                   // it — this fixture first read `no neuralLink fixture` and every spec in it was
                   // deselected, giving an executed count of zero.
-                  fs.writeFileSync(file, 'engine only')
+                  fs.writeFileSync(file, source)
               };
 
         fs.mkdirSync(path.join(e2e, 'workstation'), {recursive: true});
@@ -140,6 +140,30 @@ test.describe('e2e CI selection — the coverage summary must add up', () => {
         expect(afterStated,                      'and still equal the header\'s complement').toBe(after.total - after.executed);
 
         fs.rmSync(root, {recursive: true, force: true})
+    });
+
+    test('a stale registration cannot hide a missing spec with the same population count', () => {
+        const {root, addSpec} = makeSelectionTree(),
+              e2e             = 'test/playwright/e2e/',
+              stale           = RUN_PATHS.find(file => file.startsWith(e2e + 'rendering/') && file.endsWith('.spec.mjs')),
+              missing         = e2e + 'rendering/LocalSelectionWitness.spec.mjs';
+
+        try {
+            EXCLUSIONS.forEach(({path: file}) => addSpec(file.slice(e2e.length)));
+            LOCAL_ONLY.flatMap(({specs}) => specs).forEach(file => addSpec(file, 'import {neuralLink} from "./fixtures.mjs";'));
+            addSpec('workstation/UnlistedGpu.spec.mjs');
+            const before = assertSelectionFloor(root);
+
+            addSpec(missing.slice(e2e.length));
+            fs.rmSync(path.join(root, stale));
+
+            expect(populations(root).executed).toBe(before);
+            expect(() => assertSelectionFloor(root)).toThrow(expect.objectContaining({
+                message: expect.stringMatching(new RegExp(`Missing[^\\n]*${missing}.*Stale[^\\n]*${stale}`, 's'))
+            }))
+        } finally {
+            fs.rmSync(root, {recursive: true, force: true})
+        }
     });
 
     test('a class beyond the first two is what a named sum drops — discriminating only when one exists', () => {

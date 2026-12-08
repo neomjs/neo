@@ -47,6 +47,23 @@ class Cycle extends Base {
     }
 
     /**
+     * @summary Creates the next projection cycle for a Workspace and schedules retirement of the superseded cycle.
+     * @param {Neo.dashboard.dock.projection.Cycle|null} previousCycle The currently active cycle being superseded.
+     * @param {Promise|null} tail The Workspace's current refresh promise.
+     * @returns {Neo.dashboard.dock.projection.Cycle}
+     */
+    static replace(previousCycle, tail) {
+        let nextCycle = Neo.create(this, {
+            predecessorTiming: this.timingOf(previousCycle, tail),
+            waitedForTail    : Boolean(tail)
+        });
+
+        previousCycle?.retire();
+
+        return nextCycle
+    }
+
+    /**
      * The timing a cycle chained onto `tail` carries: the newest cycle's own when `tail` is the promise that cycle's
      * `run` returned, a marker when the tail is a refresh no cycle owns, `null` with no tail.
      * @param {Neo.dashboard.dock.projection.Cycle|null} cycle The newest cycle chained before the new one
@@ -104,11 +121,13 @@ class Cycle extends Base {
      * @param {Object|null} result The reconciler's outcome, or `null` for a cycle that never adopted.
      */
     adopt(result) {
-        if (result) {
-            this.timing.landedInPlace = result.landedInPlace === true
+        let me = this;
+
+        if (result && me.timing) {
+            me.timing.landedInPlace = result.landedInPlace === true
         }
 
-        this.resolveAdoption(result)
+        me.resolveAdoption?.(result)
     }
 
     /**
@@ -126,11 +145,13 @@ class Cycle extends Base {
 
         return me.promise = tail
             .then(() => {
-                me.predecessorTiming = null;
+                if (!me.isDestroyed) {
+                    me.predecessorTiming = null
+                }
                 return workspace.timeout(0).catch(error => {if (error !== Neo.isDestroyed) throw error})
             })
             .then(() => {
-                if (!workspace.isDestroyed) {
+                if (!workspace.isDestroyed && !me.isDestroyed) {
                     me.timing.startedAt = Date.now();
                     return refresh(me)
                 }
@@ -146,8 +167,13 @@ class Cycle extends Base {
      * @returns {Function} Ends this wait
      */
     beginWait(name) {
-        const me   = this,
-              wait = {name};
+        const me = this;
+
+        if (!me.timing) {
+            return () => {}
+        }
+
+        const wait = {name};
 
         me.currentWait     = wait;
         me.timing.awaiting = name;
@@ -155,17 +181,33 @@ class Cycle extends Base {
         return () => {
             if (me.currentWait === wait) {
                 me.currentWait = null;
-                delete me.timing.awaiting
+                me.timing && delete me.timing.awaiting
             }
         }
     }
 
     /**
+     * @summary Destroys this cycle once its refresh promise settles so superseded cycles unregister from `Neo.manager.Instance`.
+     */
+    retire() {
+        let me = this;
+
+        if (!me.isDestroyed) {
+            Promise.resolve(me.promise).catch(() => {}).finally(() => {
+                !me.isDestroyed && me.destroy()
+            })
+        }
+    }
+
+    /**
      * @summary Stamps one phase of the receipt, in epoch milliseconds.
+     * Late async callbacks (e.g. a fire-and-forget FLIP animation settling after the cycle retired) no-op safely.
      * @param {String} name
      */
     stamp(name) {
-        this.timing[name] = Date.now()
+        if (this.timing) {
+            this.timing[name] = Date.now()
+        }
     }
 }
 

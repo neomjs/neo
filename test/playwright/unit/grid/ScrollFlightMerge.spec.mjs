@@ -64,13 +64,20 @@ test.describe('grid.View scroll repaint with a merged body update', () => {
             {dataField: 'name', width: 200, x: 50}
         ]);
 
-        grid.body.set({availableHeight: 360, containerWidth: 600});
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 360;
 
-        await grid.timeout(50)
+        await expect.poll(() =>
+            grid.body.isVdomUpdating || grid.body.needsVdomUpdate ||
+            grid.view.isVdomUpdating || grid.view.needsVdomUpdate
+        ).toBe(false)
     });
 
     test.afterEach(async () => {
-        await grid.timeout(50);
+        await expect.poll(() => Boolean(
+            grid?.body?.isVdomUpdating || grid?.body?.needsVdomUpdate ||
+            grid?.view?.isVdomUpdating || grid?.view?.needsVdomUpdate
+        )).toBe(false);
         grid?.destroy();
         store?.destroy()
     });
@@ -89,22 +96,32 @@ test.describe('grid.View scroll repaint with a merged body update', () => {
             return Object.getPrototypeOf(this).getVdomUpdatePayload.call(this, ids, depth)
         };
 
-        // One worker round trip of latency, so the first repaint is still in the air when the body updates
+        let releaseFirstFlight;
+        const firstFlightGate = new Promise(resolve => {
+            releaseFirstFlight = resolve;
+        });
+        let flightCount = 0;
+
+        // Race: hold the first repaint's worker round trip in flight until the body update and second repaint queue behind it
         VdomHelper.updateBatch = async function(data) {
-            await new Promise(resolve => setTimeout(resolve, 20));
+            if (flightCount++ === 0) {
+                await firstFlightGate;
+            }
             return originalUpdateBatch.call(this, data)
         };
 
         try {
             view.syncBodies(400);
-            await grid.timeout(5);
-            expect(view.isVdomUpdating, 'the first repaint is in the air').toBe(true);
+            // Wait until the first repaint is actually in flight before queuing the colliding body update
+            await expect.poll(() => view.isVdomUpdating).toBe(true);
 
             // The hosted order: the body updates first and waits behind the View, then the second repaint queues
             body.addCls('merged-probe');
             view.syncBodies(800);
 
-            await grid.timeout(150);
+            releaseFirstFlight();
+
+            await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
             expect(view.isVdomUpdating || view.needsVdomUpdate, 'no repaint is left to carry the rows').toBe(false);
             expect(repaints, 'the queued repaint was collected with the body merged into it').toContain(true);
 
@@ -116,6 +133,7 @@ test.describe('grid.View scroll repaint with a merged body update', () => {
             expect(withRecord.length, 'rows hold records, so the check below reads something').toBeGreaterThan(0);
             expect(stale, 'every repainted row reached the DOM').toEqual([])
         } finally {
+            releaseFirstFlight?.();
             VdomHelper.updateBatch = originalUpdateBatch;
             delete view.getVdomUpdatePayload
         }

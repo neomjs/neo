@@ -1,21 +1,21 @@
-/* Neo.board.Card: one record as a card. The left edge carries the record's accent color when it has one; the
+/* Neo.board.Card: one record as a card. The inline-start edge carries the record's accent color when it has one; the
    body is the card items in order (title, text, tags, progress, dueDate, avatars). */
 .neo-board-card {
-    background   : var(--neo-board-card-background);
-    border       : 1px solid var(--neo-board-card-border-color);
-    border-left  : var(--neo-board-card-accent-width) solid var(--neo-board-card-accent-color, var(--neo-board-card-border-color));
-    border-radius: var(--neo-board-border-radius);
-    box-shadow   : var(--neo-board-card-box-shadow);
-    box-sizing   : border-box;
-    color        : var(--neo-board-card-color);
-    cursor       : grab;
-    display      : flex;
-    flex         : none;
-    flex-wrap    : wrap;
-    align-items  : center;
-    gap          : 6px;
-    padding      : 10px 12px;
-    position     : relative;
+    background          : var(--neo-board-card-background);
+    border              : 1px solid var(--neo-board-card-border-color);
+    border-inline-start : var(--neo-board-card-accent-width) solid var(--neo-board-card-accent-color, var(--neo-board-card-border-color));
+    border-radius       : var(--neo-board-border-radius);
+    box-shadow          : var(--neo-board-card-box-shadow);
+    box-sizing          : border-box;
+    color               : var(--neo-board-card-color);
+    cursor              : grab;
+    display             : flex;
+    flex                : none;
+    flex-wrap           : wrap;
+    align-items         : center;
+    gap                 : 6px;
+    padding             : 10px 12px;
+    position            : relative;
 
     > :not(.neo-board-card-menu-button) {
         box-sizing: border-box;
@@ -24,20 +24,20 @@
     }
 
     &:hover {
-        border-color     : var(--neo-board-card-border-color-hover);
-        border-left-color: var(--neo-board-card-accent-color, var(--neo-board-card-border-color-hover));
+        border-color             : var(--neo-board-card-border-color-hover);
+        border-inline-start-color: var(--neo-board-card-accent-color, var(--neo-board-card-border-color-hover));
     }
 
     &.neo-board-card-overdue {
-        border-color     : color-mix(in srgb, var(--neo-board-overdue-border-color) 55%, var(--neo-board-card-border-color));
-        border-left-color: var(--neo-board-card-accent-color, var(--neo-board-overdue-border-color));
+        border-color             : color-mix(in srgb, var(--neo-board-overdue-border-color) 55%, var(--neo-board-card-border-color));
+        border-inline-start-color: var(--neo-board-card-accent-color, var(--neo-board-overdue-border-color));
     }
 
     &.neo-selected {
-        background       : var(--neo-board-card-background-selected, var(--neo-board-card-background));
-        border-color     : var(--neo-board-card-border-color-selected, var(--neo-board-accent-color));
-        border-left-color: var(--neo-board-card-accent-color, var(--neo-board-card-border-color-selected, var(--neo-board-accent-color)));
-        box-shadow       : var(--neo-board-card-box-shadow-selected, var(--neo-board-card-box-shadow));
+        background               : var(--neo-board-card-background-selected, var(--neo-board-card-background));
+        border-color             : var(--neo-board-card-border-color-selected, var(--neo-board-accent-color));
+        border-inline-start-color: var(--neo-board-card-accent-color, var(--neo-board-card-border-color-selected, var(--neo-board-accent-color)));
+        box-shadow               : var(--neo-board-card-box-shadow-selected, var(--neo-board-card-box-shadow));
 
         .neo-board-card-menu-button,
         .neo-board-card-text {
@@ -65,7 +65,8 @@
         border-radius: var(--neo-board-border-radius);
         box-sizing   : border-box;
         content      : '';
-        inset        : -1px -1px -1px calc(-1 * var(--neo-board-card-accent-width));
+        inset-block  : -1px;
+        inset-inline : calc(-1 * var(--neo-board-card-accent-width)) -1px;
         position     : absolute;
         visibility   : visible;
     }
@@ -80,9 +81,9 @@
     }
 
     .neo-board-card-title {
-        font-weight  : 600;
-        line-height  : 1.3;
-        padding-right: 22px;
+        font-weight       : 600;
+        line-height       : 1.3;
+        padding-inline-end: 22px;
     }
 
     /* The inline edit takes the title's line box and type, so the card keeps its height and the name its font. The
@@ -92,12 +93,13 @@
            field paints its input's outline from this variable, so the ring outlasts `.neo-focus`. */
         --neo-textfield-outline-active: 2px solid var(--neo-board-outline-color-focus);
 
-        font-weight  : 600;
-        height       : auto;
-        line-height  : 1.3;
-        margin       : 0 0 0 -5px;
-        padding-right: 22px;
-        width        : calc(100% + 5px);
+        font-weight       : 600;
+        height            : auto;
+        line-height       : 1.3;
+        margin-block      : 0;
+        margin-inline     : -5px 0;
+        padding-inline-end: 22px;
+        width             : calc(100% + 5px);
 
         input {
             box-sizing: border-box;
@@ -114,22 +116,22 @@
     }
 
     .neo-board-card-menu-button {
-        align-items    : center;
-        background     : transparent;
-        border         : 0;
-        border-radius  : var(--neo-board-icon-button-border-radius);
-        color          : var(--neo-board-card-muted-color);
-        cursor         : pointer;
-        display        : inline-flex;
-        font           : inherit;
-        height         : 20px;
-        justify-content: center;
-        line-height    : 1;
-        padding        : 0;
-        position       : absolute;
-        right          : 8px;
-        top            : 8px;
-        width          : 20px;
+        align-items      : center;
+        background       : transparent;
+        border           : 0;
+        border-radius    : var(--neo-board-icon-button-border-radius);
+        color            : var(--neo-board-card-muted-color);
+        cursor           : pointer;
+        display          : inline-flex;
+        font             : inherit;
+        height           : 20px;
+        inset-inline-end : 8px;
+        justify-content  : center;
+        line-height      : 1;
+        padding          : 0;
+        position         : absolute;
+        top              : 8px;
+        width            : 20px;
 
         &:hover {
             background: var(--neo-board-badge-background);
@@ -195,11 +197,11 @@
         }
 
         &.neo-board-card-due-date-overdue {
-            background       : var(--neo-board-overdue-background);
-            border-color     : var(--neo-board-overdue-border-color);
-            border-left-width: 3px;
-            color            : var(--neo-board-overdue-color);
-            font-weight      : 700;
+            background              : var(--neo-board-overdue-background);
+            border-color            : var(--neo-board-overdue-border-color);
+            border-inline-start-width: 3px;
+            color                   : var(--neo-board-overdue-color);
+            font-weight             : 700;
 
             &::before {
                 align-items    : center;
@@ -220,8 +222,8 @@
     }
 
     .neo-board-card-due-date + .neo-board-card-avatars {
-        flex       : 0 0 auto;
-        margin-left: auto;
+        flex               : 0 0 auto;
+        margin-inline-start: auto;
     }
 
     .neo-board-card-avatars {
@@ -246,9 +248,9 @@
 /* The card in flight is lifted, with an edge of its own where a shadow alone does not show */
 .neo-dragproxy > .neo-board-card,
 .neo-board-stack .neo-board-stack-lead {
-    border-color     : var(--neo-board-card-drag-border-color);
-    border-left-color: var(--neo-board-card-accent-color, var(--neo-board-card-drag-border-color));
-    box-shadow       : var(--neo-board-editor-box-shadow);
+    border-color             : var(--neo-board-card-drag-border-color);
+    border-inline-start-color: var(--neo-board-card-accent-color, var(--neo-board-card-drag-border-color));
+    box-shadow               : var(--neo-board-editor-box-shadow);
 }
 
 .neo-board-stack {
@@ -276,24 +278,24 @@
     }
 
     .neo-board-stack-count {
-        align-items    : center;
-        background     : var(--neo-board-accent-color);
-        border         : 2px solid var(--neo-board-card-background);
-        border-radius  : var(--neo-board-badge-border-radius);
-        box-shadow     : var(--neo-board-card-box-shadow);
-        color          : var(--neo-board-on-accent-color, var(--neo-board-background));
-        display        : inline-flex;
-        font-size      : 0.78em;
-        font-weight    : 700;
-        height         : 24px;
-        justify-content: center;
-        line-height    : 1;
-        min-width      : 24px;
-        padding        : 0 6px;
-        position       : absolute;
-        right          : -10px;
-        top            : -10px;
-        z-index        : 6;
+        align-items     : center;
+        background      : var(--neo-board-accent-color);
+        border          : 2px solid var(--neo-board-card-background);
+        border-radius   : var(--neo-board-badge-border-radius);
+        box-shadow      : var(--neo-board-card-box-shadow);
+        color           : var(--neo-board-on-accent-color, var(--neo-board-background));
+        display         : inline-flex;
+        font-size       : 0.78em;
+        font-weight     : 700;
+        height          : 24px;
+        inset-inline-end: -10px;
+        justify-content : center;
+        line-height     : 1;
+        min-width       : 24px;
+        padding         : 0 6px;
+        position        : absolute;
+        top             : -10px;
+        z-index         : 6;
     }
 }
 

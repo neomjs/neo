@@ -129,16 +129,9 @@ class RowGeometry extends Base {
      * @member {Number|null} measuredMean
      */
     get measuredMean() {
-        return this.#heights.size ? this.#heightSum / this.#heights.size : null
-    }
+        let me = this;
 
-    /**
-     * @summary Whether this record has a supplied height, rather than the unseen-row estimate.
-     * @param {Number|String} recordId
-     * @returns {Boolean}
-     */
-    hasHeight(recordId) {
-        return this.#heights.has(recordId)
+        return me.#heights.size ? me.#heightSum / me.#heights.size : null
     }
 
     /**
@@ -156,8 +149,10 @@ class RowGeometry extends Base {
      * @member {Number} totalHeight
      */
     get totalHeight() {
-        this.refresh();
-        return this.#offsets[this.#offsets.length - 1]
+        let me = this;
+
+        me.refresh();
+        return me.#offsets[me.#offsets.length - 1]
     }
 
     /**
@@ -181,7 +176,7 @@ class RowGeometry extends Base {
             listeners = {filter: me.onStoreChange, load: me.onStoreChange, mutate: me.onStoreChange, sort: me.onStoreChange, scope: me};
 
         oldValue?.un(listeners);
-        // Ahead of the bodies' own store listeners: a body re-rendering on the same event must read fresh offsets
+        // Ahead of the View's store listeners: the View re-rendering rows on the same event must read fresh offsets
         value?.on({...listeners, order: 'before'});
 
         // The ids of another store name other records, which start from the estimate and without extra heights
@@ -198,9 +193,11 @@ class RowGeometry extends Base {
      * they are not measured, so a new measurement would not bring them back.
      */
     clearHeights() {
-        this.#heights.clear();
-        this.#heightSum = 0;
-        this.#orderStale = true
+        let me = this;
+
+        me.#heights.clear();
+        me.#heightSum  = 0;
+        me.#orderStale = true
     }
 
     /**
@@ -221,10 +218,20 @@ class RowGeometry extends Base {
      * @returns {Number} `0` for a row without an extra height, or an index out of range
      */
     extraHeightAt(index) {
-        let extras = this.#extraHeights,
-            item   = extras.size > 0 ? this.store?.items[index] : undefined;
+        let me     = this,
+            extras = me.#extraHeights,
+            item   = extras.size > 0 ? me.store?.items[index] : undefined;
 
-        return item ? extras.get(this.getRecordId(item)) ?? 0 : 0
+        return item ? extras.get(me.getRecordId(item)) ?? 0 : 0
+    }
+
+    /**
+     * @summary Whether this record has a supplied height, rather than the unseen-row estimate.
+     * @param {Number|String} recordId
+     * @returns {Boolean}
+     */
+    hasHeight(recordId) {
+        return this.#heights.has(recordId)
     }
 
     /**
@@ -233,11 +240,13 @@ class RowGeometry extends Base {
      * @returns {Number}
      */
     heightAt(index) {
-        this.refresh();
+        let me = this,
+            rowHeights;
 
-        let rowHeights = this.#rowHeights;
+        me.refresh();
+        rowHeights = me.#rowHeights;
 
-        return index < 0 || index >= rowHeights.length ? this.estimate : rowHeights[index]
+        return index < 0 || index >= rowHeights.length ? me.estimate : rowHeights[index]
     }
 
     /**
@@ -270,6 +279,16 @@ class RowGeometry extends Base {
         }
 
         return low
+    }
+
+    /**
+     * After a height batch: without resolved record ids, the next read runs the full pass.
+     * @protected
+     */
+    markUnindexedChange() {
+        if (!this.#indexed) {
+            this.#orderStale = true
+        }
     }
 
     /**
@@ -359,34 +378,6 @@ class RowGeometry extends Base {
     }
 
     /**
-     * Applies known row heights. A row of the current order takes its new height at once, and the offsets are
-     * summed on the next read. Before the first full pass that resolved the record ids, the next read runs one.
-     * @param {Map<Number|String, Number>} heights Heights in px, keyed by record id. A Map, since the keys of a
-     * plain object turn numeric record ids into strings.
-     * @returns {Boolean} True if at least one height changed
-     */
-    setHeights(heights) {
-        let me      = this,
-            known   = me.#heights,
-            extras  = me.#extraHeights,
-            changed = false,
-            height, recordId;
-
-        for ([recordId, height] of heights) {
-            if (known.get(recordId) !== height) {
-                me.#heightSum += height - (known.get(recordId) ?? 0);
-                known.set(recordId, height);
-                changed = true;
-                me.updateRowHeight(recordId, height + (extras.get(recordId) ?? 0))
-            }
-        }
-
-        changed && me.markUnindexedChange();
-
-        return changed
-    }
-
-    /**
      * @summary Applies extra row heights: room below a row's cells for something that is not a cell, added to the
      * row's known or estimated height. The offsets and {@link #totalHeight} follow, as for {@link #setHeights}, while
      * {@link #measuredMean} still averages the measured heights only. {@link #clearHeights} keeps them, a new
@@ -418,13 +409,50 @@ class RowGeometry extends Base {
     }
 
     /**
-     * After a height batch: without resolved record ids, the next read runs the full pass.
+     * Applies known row heights. A row of the current order takes its new height at once, and the offsets are
+     * summed on the next read. Before the first full pass that resolved the record ids, the next read runs one.
+     * @param {Map<Number|String, Number>} heights Heights in px, keyed by record id. A Map, since the keys of a
+     * plain object turn numeric record ids into strings.
+     * @returns {Boolean} True if at least one height changed
+     */
+    setHeights(heights) {
+        let me      = this,
+            known   = me.#heights,
+            extras  = me.#extraHeights,
+            changed = false,
+            height, recordId;
+
+        for ([recordId, height] of heights) {
+            if (known.get(recordId) !== height) {
+                me.#heightSum += height - (known.get(recordId) ?? 0);
+                known.set(recordId, height);
+                changed = true;
+                me.updateRowHeight(recordId, height + (extras.get(recordId) ?? 0))
+            }
+        }
+
+        changed && me.markUnindexedChange();
+
+        return changed
+    }
+
+    /**
+     * The offset pass: sums the row heights into the offsets, from the given row to the last one.
+     * @param {Number} from
      * @protected
      */
-    markUnindexedChange() {
-        if (!this.#indexed) {
-            this.#orderStale = true
+    sumOffsets(from) {
+        let me         = this,
+            offsets    = me.#offsets,
+            rowHeights = me.#rowHeights,
+            count      = rowHeights.length,
+            i          = from;
+
+        for (; i < count; i++) {
+            offsets[i + 1] = offsets[i] + rowHeights[i]
         }
+
+        me.#sumFrom = Infinity
     }
 
     /**
@@ -450,24 +478,6 @@ class RowGeometry extends Base {
                 me.#minHeight = height
             }
         }
-    }
-
-    /**
-     * The offset pass: sums the row heights into the offsets, from the given row to the last one.
-     * @param {Number} from
-     * @protected
-     */
-    sumOffsets(from) {
-        let offsets    = this.#offsets,
-            rowHeights = this.#rowHeights,
-            count      = rowHeights.length,
-            i          = from;
-
-        for (; i < count; i++) {
-            offsets[i + 1] = offsets[i] + rowHeights[i]
-        }
-
-        this.#sumFrom = Infinity
     }
 }
 

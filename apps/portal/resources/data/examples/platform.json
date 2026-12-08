@@ -23,6 +23,27 @@
         "hiddenIn": []
     },
     {
+        "id": "three-shadows",
+        "family": "platform",
+        "order": 162,
+        "environments": ["Desktop", "Mobile"],
+        "alsoIn": ["charts"],
+        "feature": "Carve one bronze sculpture from three silhouettes and inspect its actual orthographic shadows in a Canvas Worker.",
+        "lookFor": "Play the three-shadow hunt, carve a new challenge for a friend, or save the sculpture and its seven construction layers.",
+        "image": "devmode/three-shadows-14.jpg",
+        "hasLightCover": true,
+        "launchThemes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"],
+        "name": "Three Shadows",
+        "sourceUrl": "examples/worker/threeShadows",
+        "urls": {
+            "devmode": "examples/worker/threeShadows/index.html",
+            "dist_dev": "dist/development/examples/worker/threeShadows/index.html",
+            "dist_esm": "dist/esm/examples/worker/threeShadows/index.html",
+            "dist_prod": "dist/production/examples/worker/threeShadows/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "task-worker",
         "family": "platform",
         "order": 165,
@@ -59,6 +80,27 @@
             "dist_dev": "dist/development/examples/preloadingAssets/index.html",
             "dist_esm": "dist/esm/examples/preloadingAssets/index.html",
             "dist_prod": "dist/production/examples/preloadingAssets/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "paper-music-box",
+        "family": "platform",
+        "order": 168,
+        "environments": ["Desktop", "Mobile"],
+        "feature": "A hand-cranked instrument with a punched paper score and eight sounding tines.",
+        "lookFor": "Turn the brass crank backwards to hear the chord order reverse, punch a note of your own, then take the four-bar roll home as MIDI.",
+        "featured": false,
+        "image": "devmode/paper-music-box-14.jpg",
+        "hasLightCover": true,
+        "launchThemes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"],
+        "name": "Paper Music Box",
+        "sourceUrl": "examples/worker/paperMusicBox",
+        "urls": {
+            "devmode": "examples/worker/paperMusicBox/index.html",
+            "dist_dev": "dist/development/examples/worker/paperMusicBox/index.html",
+            "dist_esm": "dist/esm/examples/worker/paperMusicBox/index.html",
+            "dist_prod": "dist/production/examples/worker/paperMusicBox/index.html"
         },
         "hiddenIn": []
     },

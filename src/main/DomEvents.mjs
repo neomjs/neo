@@ -757,15 +757,20 @@ class DomEvents extends Base {
     }
 
     /**
+     * @summary Forwards pointer clicks to the App Worker and prevents default browser navigation on registered
+     * targets, managed pathname links, or unmodified primary clicks inside `[data-neo-worker-click]` controls
+     * (preserving modified and middle-click native open-in-new-tab behavior).
      * @param {MouseEvent} event
      */
     onClick(event) {
-        let me = this;
+        let me          = this,
+            workerClick = (event.button ?? 0) === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+                Boolean(event.target?.closest?.('[data-neo-worker-click]'));
 
         me.flushPendingMouseMove();
         me.sendMessageToApp(me.getMouseEventData(event));
 
-        if (me.testPathInclusion(event, preventClickTargets) || me.handlePathnameLinkClick(event)) {
+        if (workerClick || me.testPathInclusion(event, preventClickTargets) || me.handlePathnameLinkClick(event)) {
             event.preventDefault()
         }
     }
@@ -779,8 +784,8 @@ class DomEvents extends Base {
         me.flushPendingMouseMove();
         me.sendMessageToApp(me.getMouseEventData(event));
 
-        if (event.ctrlKey || !event.target?.closest?.('.neo-form-field, input, textarea, [contenteditable="true"]') &&
-            me.testPathInclusion(event, preventContextmenuTargets)) {
+        if (!event.target?.closest?.('.neo-form-field, input, textarea, [contenteditable="true"]') &&
+            (event.ctrlKey || me.testPathInclusion(event, preventContextmenuTargets))) {
             event.preventDefault()
         }
     }
@@ -890,7 +895,9 @@ class DomEvents extends Base {
     }
 
     /**
-     * @summary Preserves native input defaults, including an open select's focused option, inside selection regions.
+     * @summary Preserves native editing defaults and cancels plain keys owned by a worker-driven region.
+     * A focus region can name its space-separated keys with `data-neo-worker-keys`. Its descendants inherit
+     * that policy, and a nested region can supply its own. Modified shortcuts keep their browser behavior.
      * @param {KeyboardEvent} event
      */
     onKeyDown(event) {
@@ -903,6 +910,12 @@ class DomEvents extends Base {
             event.preventDefault()
         } else {
             me.sendMessageToApp(me.getKeyboardEventData(event));
+
+            if ((event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) &&
+                !isInput && !target.isContentEditable && !target.closest?.('.neo-form-field') &&
+                me.testPathInclusion(event, ['neo-grid-command-entry'])) {
+                event.preventDefault()
+            }
 
             if (
                 isInput &&
@@ -922,7 +935,10 @@ class DomEvents extends Base {
             // When the target is `document.body`, callers register against `'document.body'` because body often has no id.
             const preventId = target === document.body ? (target.id || 'document.body') : target.id;
 
-            if (preventDefaultKeys[preventId]?.includes(event.key)) {
+            const regionKeys = !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
+                !event.metaKey && !event.shiftKey && target.closest?.('[data-neo-worker-keys]')?.dataset?.neoWorkerKeys;
+
+            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(event.key)) {
                 event.preventDefault()
             }
 
@@ -1088,6 +1104,10 @@ class DomEvents extends Base {
             scrollLeft,
             scrollTop
         };
+
+        // A view event can precede its horizontal scrollbar event after both native offsets moved.
+        let gridScrollLeft = Neo.main.addon?.GridHorizontalScrollSync?.getViewScrollLeft(event.target);
+        if (Number.isFinite(gridScrollLeft)) data.gridScrollLeft = gridScrollLeft;
 
         if (firstTouch) {
             data.touches = {

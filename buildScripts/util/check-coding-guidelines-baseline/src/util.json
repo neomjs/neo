@@ -1,0 +1,83 @@
+{
+  "src/util/Array.mjs": {
+    "class-summary-first": ["NeoArray"],
+    "max-positional-params": ["NeoArray.insert","NeoArray.move","NeoArray.removeAdd","NeoArray.toggle"]
+  },
+  "src/util/ClassSystem.mjs": {
+    "class-summary-first": ["ClassSystem"],
+    "max-positional-params": ["ClassSystem.beforeSetInstance"]
+  },
+  "src/util/CountryFlags.mjs": {
+    "class-summary-first": ["CountryFlags"],
+    "no-method-const": ["CountryFlags.getCountryCode","CountryFlags.getFlagUrl"]
+  },
+  "src/util/Css.mjs": {
+    "class-summary-first": ["Css"]
+  },
+  "src/util/Date.mjs": {
+    "compact-jsdoc-loss": ["DateUtil.dayNameFormats","DateUtil.monthNameFormats","DateUtil.weekStartDays"],
+    "max-positional-params": ["DateUtil.formatWall"],
+    "no-method-const": ["DateUtil.convertToyyyymmdd","DateUtil.formatWall"]
+  },
+  "src/util/HashHistory.mjs": {
+    "class-summary-first": ["HashHistory"],
+    "no-method-const": ["HashHistory.updateFragment"]
+  },
+  "src/util/HighlightJs.mjs": {
+    "class-summary-first": ["HighlightJs"],
+    "max-positional-params": ["HighlightJs.highlight","HighlightJs.highlightLine"],
+    "method-order": ["HighlightJs.highlightAutoLine"],
+    "prefer-me-alias": ["HighlightJs.load"]
+  },
+  "src/util/HighlightJsLineNumbers.mjs": {
+    "method-order": ["HighlightJsLineNumbers.addLineNumbers"],
+    "no-function-keyword": ["HighlightJsLineNumbers.format"]
+  },
+  "src/util/Json.mjs": {
+    "class-summary-first": ["Json"],
+    "no-method-const": ["Json.extract"]
+  },
+  "src/util/KeyNavigation.mjs": {
+    "class-summary-first": ["KeyNavigation"],
+    "method-jsdoc": ["KeyNavigation.add"],
+    "method-order": ["KeyNavigation.toJSON"]
+  },
+  "src/util/Logger.mjs": {
+    "class-summary-first": ["Logger"],
+    "local-reactive-tag": ["Logger.level_"]
+  },
+  "src/util/Matrix.mjs": {
+    "class-summary-first": ["Matrix"],
+    "method-jsdoc": ["Matrix.e","Matrix.x"]
+  },
+  "src/util/Performance.mjs": {
+    "class-summary-first": ["Performance"],
+    "compact-jsdoc-loss": ["Performance.data","Performance.remote"]
+  },
+  "src/util/Rectangle.mjs": {
+    "neo-class-setup": ["Rectangle"]
+  },
+  "src/util/String.mjs": {
+    "class-summary-first": ["StringUtil"],
+    "no-method-const": ["StringUtil.toRouteHref"]
+  },
+  "src/util/Style.mjs": {
+    "class-summary-first": ["Style"]
+  },
+  "src/util/VDom.mjs": {
+    "class-summary-first": ["VDom"],
+    "max-positional-params": ["VDom.find","VDom.getFlags","VDom.getParentNodes","VDom.insertAfterNode","VDom.insertBeforeNode","VDom.insertNode","VDom.replaceVdomChild","VDom.syncVdomState"],
+    "no-method-const": ["VDom.getVdom"]
+  },
+  "src/util/VNode.mjs": {
+    "class-summary-first": ["VNode"],
+    "max-positional-params": ["VNode.find","VNode.replaceChildVnode"],
+    "no-method-const": ["VNode.getVnode"]
+  },
+  "src/util/vdom/TreeBuilder.mjs": {
+    "class-summary-first": ["TreeBuilder"],
+    "max-positional-params": ["TreeBuilder.#buildTree","TreeBuilder.getVdomTree","TreeBuilder.getVnodeTree"],
+    "no-method-const": ["TreeBuilder.#buildTree","TreeBuilder.getComponentDepth"],
+    "no-private-methods": ["TreeBuilder.#buildTree"]
+  }
+}

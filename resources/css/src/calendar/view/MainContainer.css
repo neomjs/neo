@@ -2,10 +2,11 @@
     container-type: inline-size;
 
     .neo-calendar-header-toolbar {
-        border-bottom: 1px solid var(--neo-calendar-border-color);
+        --neo-toolbar-gap: 0;
+        border-bottom    : 1px solid var(--neo-calendar-border-color);
 
         &.neo-left {
-            padding-right: 0;
+            padding-inline-end: 0;
         }
 
         .neo-button {
@@ -13,7 +14,7 @@
         }
 
         .neo-calendar-settings-button {
-            margin-left: 10px;
+            margin-inline-start: 10px;
         }
     }
 
@@ -21,7 +22,8 @@
         color        : var(--neo-calendar-header-period-color, var(--neo-button-color));
         font-size    : 14px;
         font-weight  : 600;
-        margin       : 0 8px 0 6px;
+        margin-block : 0;
+        margin-inline: 6px 8px;
         min-width    : 0;
         overflow     : hidden;
         text-overflow: ellipsis;
@@ -43,7 +45,7 @@
             min-width: 0;
 
             &.neo-left {
-                padding-right: var(--neo-toolbar-padding);
+                padding-inline-end: var(--neo-toolbar-padding);
 
                 .neo-calendar-nav-spacer {
                     max-width: 8px;
@@ -51,13 +53,14 @@
             }
 
             .neo-calendar-settings-button {
-                margin-left: 4px;
+                margin-inline-start: 4px;
             }
         }
 
         .neo-calendar-header-period {
-            font-size: 13px;
-            margin   : 0 6px 0 2px;
+            font-size    : 13px;
+            margin-block : 0;
+            margin-inline: 2px 6px;
         }
 
         .neo-calendar-period-full {
@@ -70,18 +73,19 @@
     }
 
     .neo-calendar-sidebar {
-        border-right: 1px solid var(--neo-calendar-border-color);
-        transition  : margin-left 350ms ease-out;
+        border-inline-end: 1px solid var(--neo-calendar-border-color);
+        /* Physical margin-left pairs with JS inline style.marginLeft for sidebar collapse */
+        transition       : margin-left 350ms ease-out;
     }
 
     .neo-dateselector {
         .neo-dateselector-content {
-            border-right: 0;
+            border-inline-end: 0;
         }
 
         .neo-dateselector-header {
-            border-right: 0;
-            border-top  : 0;
+            border-inline-end: 0;
+            border-top       : 0;
         }
     }
 }
@@ -89,15 +93,15 @@
 .neo-button {
     &.neo-red {
         &:hover {
-            border-color: red;
+            border-color: var(--neo-calendar-delete-button-border-color-hover);
         }
 
         .neo-button-glyph {
-            color: red;
+            color: var(--neo-calendar-delete-button-color);
         }
 
         .neo-button-text {
-            color: red;
+            color: var(--neo-calendar-delete-button-color);
         }
     }
 }
@@ -110,9 +114,9 @@
         color            .15s ease-out;
 
     &.neo-blue {
-        background-color: var(--neo-event-blue-background-color);
-        border-left     : 2px solid var(--neo-event-blue-color);
-        color           : var(--neo-calendar-event-label-color, var(--neo-event-blue-color));
+        background-color   : var(--neo-event-blue-background-color);
+        border-inline-start: 2px solid var(--neo-event-blue-color);
+        color              : var(--neo-calendar-event-label-color, var(--neo-event-blue-color));
 
         &.neo-focus {
             background-color: var(--neo-event-blue-background-color-focus);
@@ -124,9 +128,9 @@
     }
 
     &.neo-green {
-        background-color: var(--neo-event-green-background-color);
-        border-left     : 2px solid var(--neo-event-green-color);
-        color           : var(--neo-calendar-event-label-color, var(--neo-event-green-color));
+        background-color   : var(--neo-event-green-background-color);
+        border-inline-start: 2px solid var(--neo-event-green-color);
+        color              : var(--neo-calendar-event-label-color, var(--neo-event-green-color));
 
         &.neo-focus {
             background-color: var(--neo-event-green-background-color-focus);
@@ -138,9 +142,9 @@
     }
 
     &.neo-orange {
-        background-color: var(--neo-event-orange-background-color);
-        border-left     : 2px solid var(--neo-event-orange-color);
-        color           : var(--neo-calendar-event-label-color, var(--neo-event-orange-color));
+        background-color   : var(--neo-event-orange-background-color);
+        border-inline-start: 2px solid var(--neo-event-orange-color);
+        color              : var(--neo-calendar-event-label-color, var(--neo-event-orange-color));
 
         &.neo-focus {
             background-color: var(--neo-event-orange-background-color-focus);
@@ -152,9 +156,9 @@
     }
 
     &.neo-pink {
-        background-color: var(--neo-event-pink-background-color);
-        border-left     : 2px solid var(--neo-event-pink-color);
-        color           : var(--neo-calendar-event-label-color, var(--neo-event-pink-color));
+        background-color   : var(--neo-event-pink-background-color);
+        border-inline-start: 2px solid var(--neo-event-pink-color);
+        color              : var(--neo-calendar-event-label-color, var(--neo-event-pink-color));
 
         &.neo-focus {
             background-color: var(--neo-event-pink-background-color-focus);
@@ -166,9 +170,9 @@
     }
 
     &.neo-red {
-        background-color: var(--neo-event-red-background-color);
-        border-left     : 2px solid var(--neo-event-red-color);
-        color           : var(--neo-calendar-event-label-color, var(--neo-event-red-color));
+        background-color   : var(--neo-event-red-background-color);
+        border-inline-start: 2px solid var(--neo-event-red-color);
+        color              : var(--neo-calendar-event-label-color, var(--neo-event-red-color));
 
         &.neo-focus {
             background-color: var(--neo-event-red-background-color-focus);
@@ -180,9 +184,9 @@
     }
 
     &.neo-yellow {
-        background-color: var(--neo-event-yellow-background-color);
-        border-left     : 2px solid var(--neo-event-yellow-border-color);
-        color           : var(--neo-calendar-event-label-color, var(--neo-event-yellow-color));
+        background-color   : var(--neo-event-yellow-background-color);
+        border-inline-start: 2px solid var(--neo-event-yellow-border-color);
+        color              : var(--neo-calendar-event-label-color, var(--neo-event-yellow-color));
 
         &.neo-focus {
             background-color: var(--neo-event-yellow-background-color-focus);
@@ -234,33 +238,33 @@
     .neo-event,
     .neo-allday-event {
         &.neo-blue {
-            border-left : 0;
-            border-right: 2px solid var(--neo-event-blue-color);
+            border-inline-end  : 2px solid var(--neo-event-blue-color);
+            border-inline-start: 0;
         }
 
         &.neo-green {
-            border-left : 0;
-            border-right: 2px solid var(--neo-event-green-color);
+            border-inline-end  : 2px solid var(--neo-event-green-color);
+            border-inline-start: 0;
         }
 
         &.neo-orange {
-            border-left : 0;
-            border-right: 2px solid var(--neo-event-orange-color);
+            border-inline-end  : 2px solid var(--neo-event-orange-color);
+            border-inline-start: 0;
         }
 
         &.neo-pink {
-            border-left : 0;
-            border-right: 2px solid var(--neo-event-pink-color);
+            border-inline-end  : 2px solid var(--neo-event-pink-color);
+            border-inline-start: 0;
         }
 
         &.neo-red {
-            border-left : 0;
-            border-right: 2px solid var(--neo-event-red-color);
+            border-inline-end  : 2px solid var(--neo-event-red-color);
+            border-inline-start: 0;
         }
 
         &.neo-yellow {
-            border-left : 0;
-            border-right: 2px solid var(--neo-event-yellow-border-color);
+            border-inline-end  : 2px solid var(--neo-event-yellow-border-color);
+            border-inline-start: 0;
         }
     }
 }

@@ -10,7 +10,9 @@
  * A slot is a function, never a hue, so every theme defines these names and an override written once works on all.
  * A grade has the same lightness in every slot (the table below). Contrast is measured per palette (the contrast
  * check), never read off the grade distance: OKLCH lightness is not luminance.
- * light-dark(a, b) picks by the scheme of the element that paints, so a nested dark island needs color-scheme only.
+ * Use .neo-theme-light or .neo-theme-dark on a container to apply the complete Classic palette to a nested island.
+ * Grid paint defaults resolve at that theme scope. A local color-scheme can still change native chrome and other
+ * light-dark() colors.
  */
 :root:has(> .neo-theme-light),
 .neo-theme-light {--neo-color-scheme: light}
@@ -46,30 +48,30 @@
     --neo-palette-neutral-950         : oklch(0.288 0 0.0); /* #2b2b2b */
 
     /* accent: actions, selection, focus, links */
-    --neo-palette-accent-50           : oklch(0.985 0.0073 249.0); /* #f6fbff */
-    --neo-palette-accent-100          : oklch(0.949 0.0254 249.0); /* #e2f0ff */
-    --neo-palette-accent-200          : oklch(0.898 0.0518 249.0); /* #c4e1ff */
-    --neo-palette-accent-300          : oklch(0.793 0.1094 249.0); /* #83c1ff */
-    --neo-palette-accent-400          : oklch(0.700 0.130 249.0); /* #58a4eb */
-    --neo-palette-accent-500          : oklch(0.600 0.130 249.0); /* #3884ca */
-    --neo-palette-accent-600          : oklch(0.542 0.130 249.0); /* #2473b7 */
-    --neo-palette-accent-700          : oklch(0.443 0.1222 249.0); /* #005693 */
-    --neo-palette-accent-800          : oklch(0.369 0.1017 249.0); /* #004172 */
-    --neo-palette-accent-900          : oklch(0.317 0.0874 249.0); /* #00345c */
-    --neo-palette-accent-950          : oklch(0.288 0.0794 249.0); /* #002c50 */
+    --neo-palette-accent-50           : oklch(0.985 0.0073 246.0); /* #f6fbff */
+    --neo-palette-accent-100          : oklch(0.949 0.018 246.0); /* #e5f0fa */
+    --neo-palette-accent-200          : oklch(0.898 0.025 246.0); /* #d0dfed */
+    --neo-palette-accent-300          : oklch(0.793 0.050 246.0); /* #a2bfda */
+    --neo-palette-accent-400          : oklch(0.700 0.068 246.0); /* #7ba3c7 */
+    --neo-palette-accent-500          : oklch(0.600 0.070 246.0); /* #5d85a8 */
+    --neo-palette-accent-600          : oklch(0.542 0.070 246.0); /* #4c7396 */
+    --neo-palette-accent-700          : oklch(0.443 0.068 246.0); /* #325777 */
+    --neo-palette-accent-800          : oklch(0.369 0.040 246.0); /* #2e4254 */
+    --neo-palette-accent-900          : oklch(0.317 0.032 246.0); /* #243442 */
+    --neo-palette-accent-950          : oklch(0.288 0.028 246.0); /* #1f2c38 */
 
-    /* brand: identity marks; theme Neo has no second identity colour, so it repeats accent */
-    --neo-palette-brand-50            : oklch(0.985 0.0073 249.0); /* #f6fbff */
-    --neo-palette-brand-100           : oklch(0.949 0.0254 249.0); /* #e2f0ff */
-    --neo-palette-brand-200           : oklch(0.898 0.0518 249.0); /* #c4e1ff */
-    --neo-palette-brand-300           : oklch(0.793 0.1094 249.0); /* #83c1ff */
-    --neo-palette-brand-400           : oklch(0.700 0.130 249.0); /* #58a4eb */
-    --neo-palette-brand-500           : oklch(0.600 0.130 249.0); /* #3884ca */
-    --neo-palette-brand-600           : oklch(0.542 0.130 249.0); /* #2473b7 */
-    --neo-palette-brand-700           : oklch(0.443 0.1222 249.0); /* #005693 */
-    --neo-palette-brand-800           : oklch(0.369 0.1017 249.0); /* #004172 */
-    --neo-palette-brand-900           : oklch(0.317 0.0874 249.0); /* #00345c */
-    --neo-palette-brand-950           : oklch(0.288 0.0794 249.0); /* #002c50 */
+    /* brand: identity marks; Classic has no second identity colour, so it repeats accent */
+    --neo-palette-brand-50            : oklch(0.985 0.0073 246.0); /* #f6fbff */
+    --neo-palette-brand-100           : oklch(0.949 0.018 246.0); /* #e5f0fa */
+    --neo-palette-brand-200           : oklch(0.898 0.025 246.0); /* #d0dfed */
+    --neo-palette-brand-300           : oklch(0.793 0.050 246.0); /* #a2bfda */
+    --neo-palette-brand-400           : oklch(0.700 0.068 246.0); /* #7ba3c7 */
+    --neo-palette-brand-500           : oklch(0.600 0.070 246.0); /* #5d85a8 */
+    --neo-palette-brand-600           : oklch(0.542 0.070 246.0); /* #4c7396 */
+    --neo-palette-brand-700           : oklch(0.443 0.068 246.0); /* #325777 */
+    --neo-palette-brand-800           : oklch(0.369 0.040 246.0); /* #2e4254 */
+    --neo-palette-brand-900           : oklch(0.317 0.032 246.0); /* #243442 */
+    --neo-palette-brand-950           : oklch(0.288 0.028 246.0); /* #1f2c38 */
 
     /* danger: errors, destructive actions */
     --neo-palette-danger-50           : oklch(0.985 0.0072 26.0); /* #fff8f8 */
@@ -177,11 +179,12 @@
     --neo-color-text-info                   : light-dark(var(--neo-palette-info-700),    var(--neo-palette-info-300));
 
     /* border */
-    --neo-color-border-default              : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-800));
-    --neo-color-border-subtle               : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-900));
+    --neo-color-border-default              : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-700));
+    --neo-color-border-subtle               : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-800));
     /* border: an edge that has to be seen by itself, as on an outlined field. 3:1 on canvas and on field */
     --neo-color-border-strong               : var(--neo-palette-neutral-500);
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
     --neo-color-border-accent               : light-dark(var(--neo-palette-accent-600), var(--neo-palette-accent-400));
     --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-700), var(--neo-palette-accent-400));
     --neo-color-border-brand                : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-400));
@@ -216,6 +219,12 @@
     --neo-control-height-small        : 24px;
     --neo-control-height-medium       : 32px;
     --neo-control-height-large        : 48px;
+    --neo-control-height-small-compact     : 20px;
+    --neo-control-height-medium-compact    : 26px;
+    --neo-control-height-large-compact     : 40px;
+    --neo-control-height-small-comfortable : 34px;
+    --neo-control-height-medium-comfortable: 44px;
+    --neo-control-height-large-comfortable : 60px;
     --neo-control-padding-inline-small: var(--neo-space-2);
     --neo-control-padding-inline-medium: var(--neo-space-3);
     --neo-control-padding-inline-large: var(--neo-space-4);
@@ -274,49 +283,4 @@
     --neo-duration-stagger            : 24ms;  /* per item of a list entrance, eight at most */
     --neo-ease-out                    : cubic-bezier(0.22, 1, 0.36, 1);   /* entering, settling */
     --neo-ease-in                     : cubic-bezier(0.55, 0, 0.55, 0.2); /* leaving */
-}
-
-:root .neo-theme-light,
-:root .neo-theme-dark {
-    /* Classic keeps user-agent element typography inside a surrounding Neo theme. */
-    --neo-global-opacity-disabled      : 0.5;
-    --neo-global-font-family           : "Helvetica Neue", "Helvetica", "Arial", "Lucida Grande", sans-serif;
-    --neo-global-code-background-color : initial;
-    --neo-global-code-border           : initial;
-    --neo-global-code-border-radius    : initial;
-    --neo-global-code-color            : initial;
-    --neo-global-code-font-family      : initial;
-    --neo-global-code-font-size        : initial;
-    --neo-global-code-font-weight      : initial;
-    --neo-global-code-line-height      : initial;
-    --neo-global-code-padding          : initial;
-    --neo-global-heading-1-font-size   : initial;
-    --neo-global-heading-2-font-size   : initial;
-    --neo-global-heading-3-font-size   : initial;
-    --neo-global-heading-code-color    : initial;
-    --neo-global-heading-code-margin   : initial;
-    --neo-global-heading-code-padding  : initial;
-    --neo-global-heading-color         : initial;
-    --neo-global-heading-font-family   : initial;
-    --neo-global-heading-font-weight   : initial;
-    --neo-global-heading-letter-spacing: initial;
-    --neo-global-heading-line-height   : initial;
-    --neo-global-mark-background-color : initial;
-    --neo-global-mark-color            : initial;
-    --neo-global-mark-padding          : initial;
-    --neo-global-paragraph-color       : initial;
-    --neo-global-paragraph-font-family : initial;
-    --neo-global-paragraph-font-size   : initial;
-    --neo-global-paragraph-font-weight : initial;
-    --neo-global-paragraph-line-height : initial;
-}
-
-:root .neo-theme-light {
-    --neo-global-background-color: #fafafa;
-    --neo-global-color           : #000;
-}
-
-:root .neo-theme-dark {
-    --neo-global-background-color: #323232;
-    --neo-global-color           : #bbb;
 }

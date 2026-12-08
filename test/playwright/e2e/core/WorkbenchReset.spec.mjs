@@ -3,12 +3,12 @@ import {expect, test} from '../../fixtures.mjs';
 test('button Reset restores the rendered badge and checked inspector radio', async ({page}) => {
     await page.goto('/examples/button/base/index.html');
     const badge = page.locator('.neo-example-container .neo-button-badge');
-    await page.getByText('bottom-left', {exact: true}).click();
-    await expect(badge).toHaveClass(/neo-bottom-left/);
+    await page.getByText('bottom-start', {exact: true}).click();
+    await expect(badge).toHaveClass(/neo-bottom-start/);
     await page.getByRole('button', {name: 'Reset', exact: true}).click();
-    await expect(badge).toHaveClass(/neo-top-right/);
-    await expect(page.getByRole('radio', {name: 'top-right', exact: true})).toBeChecked();
-    await expect(page.getByRole('radio', {name: 'badgePosition bottom-left'})).not.toBeChecked();
+    await expect(badge).toHaveClass(/neo-top-end/);
+    await expect(page.getByRole('radio', {name: 'top-end', exact: true})).toBeChecked();
+    await expect(page.getByRole('radio', {name: 'bottom-start', exact: true})).not.toBeChecked();
 });
 
 test('field Reset restores the rendered label and its inspector textbox', async ({page}) => {

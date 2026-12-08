@@ -1,0 +1,4 @@
+:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
+    --neo-gantt-milestone-fill  : var(--neo-color-background-inverse);
+    --neo-gantt-milestone-stroke: var(--neo-color-border-brand);
+}

@@ -1,0 +1,7 @@
+/* The tabs lie on a pane at rest. A resting tab is quiet, the chosen one is ink, and the thread marks it. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-portal-tab-color                     : var(--neo-color-text-muted);
+    --neo-portal-tab-color-pressed             : var(--neo-color-text-strong);
+    --neo-portal-tab-indicator-background-color: var(--neo-color-border-accent);
+    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-surface);
+}

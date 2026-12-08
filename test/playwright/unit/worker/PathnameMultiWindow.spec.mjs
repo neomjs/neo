@@ -52,7 +52,7 @@ async function runSharedWorkerCase(body) {
             isSharedWorker   : true,
             ports            : [],
             promises         : {},
-            themeMapFetchStarted: true
+            themeMapRequest: Promise.resolve()
         });
 
         class WindowRouteController extends ControllerBase {

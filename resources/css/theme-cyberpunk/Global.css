@@ -23,7 +23,7 @@
     --neo-palette-neutral-200         : oklch(0.836 0.014 254.0); /* #c3cad2 */
     --neo-palette-neutral-300         : oklch(0.800 0.014 254.0); /* #b8bec7 */
     --neo-palette-neutral-400         : oklch(0.669 0.014 254.0); /* #8f969e */
-    --neo-palette-neutral-500         : oklch(0.603 0.014 254.0); /* #7b828a */
+    --neo-palette-neutral-500         : #7b828a;
     --neo-palette-neutral-600         : oklch(0.548 0.014 254.0); /* #6b7279 */
     --neo-palette-neutral-700         : oklch(0.455 0.014 254.0); /* #51575f */
     --neo-palette-neutral-800         : #30363d;
@@ -165,8 +165,9 @@
     --neo-color-border-default              : var(--neo-palette-neutral-800);
     --neo-color-border-subtle               : var(--neo-palette-neutral-900);
     /* border: an edge that has to be seen by itself, as on an outlined field. 3:1 on canvas and on field */
-    --neo-color-border-strong               : var(--neo-palette-neutral-600);
-    --neo-color-border-strong-hover         : var(--neo-palette-neutral-500);
+    --neo-color-border-strong               : var(--neo-palette-neutral-500);
+    --neo-color-border-strong-hover         : var(--neo-palette-neutral-400);
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
     --neo-color-border-accent               : var(--neo-palette-accent-300);
     --neo-color-border-accent-hover         : var(--neo-palette-accent-200);
     --neo-color-border-brand                : var(--neo-palette-brand-200);
@@ -201,6 +202,12 @@
     --neo-control-height-small        : 24px;
     --neo-control-height-medium       : 32px;
     --neo-control-height-large        : 48px;
+    --neo-control-height-small-compact     : 20px;
+    --neo-control-height-medium-compact    : 26px;
+    --neo-control-height-large-compact     : 40px;
+    --neo-control-height-small-comfortable : 34px;
+    --neo-control-height-medium-comfortable: 44px;
+    --neo-control-height-large-comfortable : 60px;
     --neo-control-padding-inline-small: var(--neo-space-2);
     --neo-control-padding-inline-medium: var(--neo-space-3);
     --neo-control-padding-inline-large: var(--neo-space-4);
@@ -267,33 +274,34 @@
     --neo-global-opacity-disabled: var(--neo-opacity-disabled);
     --neo-global-font-family     : var(--neo-font-family-sans);
 
-
-    --neo-global-code-background-color  : initial;
-    --neo-global-code-border            : initial;
-    --neo-global-code-border-radius     : initial;
-    --neo-global-code-color             : initial;
-    --neo-global-code-font-family       : initial;
-    --neo-global-code-font-size         : initial;
-    --neo-global-code-font-weight       : initial;
-    --neo-global-code-line-height       : initial;
-    --neo-global-code-padding           : initial;
-    --neo-global-heading-1-font-size    : initial;
-    --neo-global-heading-2-font-size    : initial;
-    --neo-global-heading-3-font-size    : initial;
-    --neo-global-heading-code-color     : initial;
-    --neo-global-heading-code-margin    : initial;
-    --neo-global-heading-code-padding   : initial;
-    --neo-global-heading-color          : initial;
-    --neo-global-heading-font-family    : initial;
-    --neo-global-heading-font-weight    : initial;
-    --neo-global-heading-letter-spacing : initial;
-    --neo-global-heading-line-height    : initial;
-    --neo-global-mark-background-color  : initial;
-    --neo-global-mark-color             : initial;
-    --neo-global-mark-padding           : initial;
-    --neo-global-paragraph-color        : initial;
-    --neo-global-paragraph-font-family  : initial;
-    --neo-global-paragraph-font-size    : initial;
-    --neo-global-paragraph-font-weight  : initial;
-    --neo-global-paragraph-line-height  : initial;
+    --neo-global-code-background-color     : initial;
+    --neo-global-code-border               : initial;
+    --neo-global-code-border-radius        : initial;
+    --neo-global-code-color                : initial;
+    --neo-global-code-font-family          : initial;
+    --neo-global-code-font-size            : initial;
+    --neo-global-code-font-weight          : initial;
+    --neo-global-code-line-height          : initial;
+    --neo-global-code-padding              : initial;
+    --neo-global-heading-1-font-size       : initial;
+    --neo-global-heading-2-font-size       : initial;
+    --neo-global-heading-3-font-size       : initial;
+    --neo-global-heading-code-color        : initial;
+    --neo-global-heading-code-margin       : initial;
+    --neo-global-heading-code-padding      : initial;
+    --neo-global-heading-color             : initial;
+    --neo-global-heading-font-family       : initial;
+    --neo-global-heading-font-weight       : initial;
+    --neo-global-heading-letter-spacing    : initial;
+    --neo-global-heading-line-height       : initial;
+    --neo-global-mark-background-color     : initial;
+    --neo-global-mark-color                : initial;
+    --neo-global-mark-padding              : initial;
+    --neo-global-paragraph-color           : initial;
+    --neo-global-paragraph-font-family     : initial;
+    --neo-global-paragraph-font-size       : initial;
+    --neo-global-paragraph-font-weight     : initial;
+    --neo-global-paragraph-line-height     : initial;
+    --neo-global-selection-background-color: Highlight;
+    --neo-global-selection-color           : HighlightText;
 }

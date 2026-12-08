@@ -29,18 +29,18 @@ class Button extends Component {
     static ariaCurrentValues = ['date', 'location', 'page', 'step', 'time', 'true', null]
     /**
      * Valid values for badgePosition
-     * @member {String[]} badgePositions=['bottom-left','bottom-right','top-left','top-right']
+     * @member {String[]} badgePositions=['bottom-end','bottom-start','top-end','top-start']
      * @protected
      * @static
      */
-    static badgePositions = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
+    static badgePositions = ['bottom-end', 'bottom-start', 'top-end', 'top-start']
     /**
      * Valid values for iconPosition
-     * @member {String[]} iconPositions=['top','right','bottom','left']
+     * @member {String[]} iconPositions=['bottom','end','start','top']
      * @protected
      * @static
      */
-    static iconPositions = ['top', 'right', 'bottom', 'left']
+    static iconPositions = ['bottom', 'end', 'start', 'top']
     /**
      * Valid values for size
      * @member {Array} sizes=[null,'small','medium','large']
@@ -74,10 +74,10 @@ class Button extends Component {
          */
         ariaLabel_: null,
         /**
-         * @member {String} badgePosition_='top-right'
+         * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
-        badgePosition_: 'top-right',
+        badgePosition_: 'top-end',
         /**
          * @member {String|null} badgeText_=null
          * @reactive
@@ -137,11 +137,11 @@ class Button extends Component {
         iconColor_: null,
         /**
          * The position of the icon in case iconCls has a value.
-         * Valid values are: 'top', 'right', 'bottom', 'left'
-         * @member {String} iconPosition_='left'
+         * Valid values are: 'bottom', 'end', 'start', 'top'
+         * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
-        iconPosition_: 'left',
+        iconPosition_: 'start',
         /**
          * An array representing the configuration of the menu items.
          *
@@ -382,10 +382,12 @@ class Button extends Component {
      * @protected
      */
     afterSetDisabled(value, oldValue) {
+        let me = this;
+
         super.afterSetDisabled(value, oldValue);
-        value && this.stopRepeat();
-        this.syncNativeDisabledState();
-        this.update()
+        value && me.stopRepeat();
+        me.syncNativeDisabledState();
+        me.update()
     }
 
     /**
@@ -443,16 +445,16 @@ class Button extends Component {
      * @protected
      */
     afterSetMenu(value, oldValue) {
+        let me = this;
+
         if (!value) {
             if (oldValue) {
-                this.menuListReady = null;
-                this.menuList?.destroy(true, false);
-                this.menuList = null
+                me.menuListReady = null;
+                me.menuList?.destroy(true, false);
+                me.menuList = null
             }
         } else {
-            let ready = this.menuListReady = import('../menu/List.mjs').then(module => {
-                let me = this;
-
+            let ready = me.menuListReady = me.loadMenuModule().then(module => {
                 // Two imports of one module can settle in either order: a menu that changed meanwhile builds instead
                 if (ready !== me.menuListReady || me.isDestroyed) {
                     return
@@ -550,29 +552,6 @@ class Button extends Component {
     }
 
     /**
-     * Toggles the pressed CSS class and publishes it together with the `aria-pressed` state
-     * written by `afterSetPressed`, so one transition sends one update. Subclasses with a role
-     * other than `button` (e.g. tab headers, which state their selection through `aria-selected`)
-     * skip the `aria-pressed` projection while reusing this.
-     * @param {Boolean} pressed
-     * @protected
-     */
-    updatePressedCls(pressed) {
-        let cls    = this.cls,
-            hadCls = NeoArray.hasItem(cls, 'pressed');
-
-        NeoArray.toggle(cls, 'pressed', pressed);
-
-        if (hadCls === pressed) {
-            // a null <-> false transition does not change the class list, so the cls
-            // assignment would not fire afterSetCls — send the update directly
-            this.update()
-        } else {
-            this.cls = cls // afterSetCls publishes the class change and the attribute together
-        }
-    }
-
-    /**
      * Triggered after the route config got changed
      * @param {String|null} value    The new value of the route config.
      * @param {String|null} oldValue The old value of the route config.
@@ -591,22 +570,6 @@ class Button extends Component {
     afterSetSize(value, oldValue) {
         // Outside `ui`'s `neo-button-<ui>` namespace, so neither config can remove the other's class
         this.removeAddCls(oldValue ? `neo-size-${oldValue}` : [], value ? `neo-size-${value}` : [])
-    }
-
-    /**
-     * Triggered after the theme config got changed
-     * @param {String|null} value    The new value of the theme config.
-     * @param {String|null} oldValue The old value of the theme config.
-     * @protected
-     */
-    afterSetTheme(value, oldValue) {
-        super.afterSetTheme(value, oldValue);
-
-        let {menuList} = this;
-
-        if (menuList) {
-            menuList.theme = value
-        }
     }
 
     /**
@@ -639,12 +602,38 @@ class Button extends Component {
     }
 
     /**
+     * Triggered after the theme config got changed
+     * @param {String|null} value    The new value of the theme config.
+     * @param {String|null} oldValue The old value of the theme config.
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+
+        let {menuList} = this;
+
+        if (menuList) {
+            menuList.theme = value
+        }
+    }
+
+    /**
      * Triggered after the url config got changed
      * @param {String|null} value    The new value of the url config.
      * @param {String|null} oldValue The old value of the url config.
      * @protected
      */
     afterSetUrl(value, oldValue) {
+        this.updateTag()
+    }
+
+    /**
+     * Triggered after the urlTarget config got changed
+     * @param {String} value    The new value of the urlTarget config.
+     * @param {String} oldValue The old value of the urlTarget config.
+     * @protected
+     */
+    afterSetUrlTarget(value, oldValue) {
         this.updateTag()
     }
 
@@ -661,16 +650,6 @@ class Button extends Component {
     }
 
     /**
-     * Triggered after the urlTarget config got changed
-     * @param {String} value    The new value of the urlTarget config.
-     * @param {String} oldValue The old value of the urlTarget config.
-     * @protected
-     */
-    afterSetUrlTarget(value, oldValue) {
-        this.updateTag()
-    }
-
-    /**
      * Triggered after the windowId config got changed
      * @param {Number|null} value    The new value of the windowId config.
      * @param {Number|null} oldValue The old value of the windowId config.
@@ -679,13 +658,14 @@ class Button extends Component {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        let {menuList} = this;
+        let me         = this,
+            {menuList} = me;
 
         if (menuList) {
             menuList.windowId = value
         }
 
-        !this.editRoute && this.route && this.updateTag()
+        !me.editRoute && me.route && me.updateTag()
     }
 
     /**
@@ -807,6 +787,15 @@ class Button extends Component {
     destroy(...args) {
         this.menuList?.destroy(true, false);
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Loads the default floating surface only when a button actually offers a menu.
+     * @returns {Promise<Object>} The module whose default export is the popup class.
+     * @protected
+     */
+    loadMenuModule() {
+        return import('../menu/List.mjs')
     }
 
     /**
@@ -946,31 +935,36 @@ class Button extends Component {
     }
 
     /**
-     * Toggles the visibility of the button's menu, if one is configured.
+     * @summary Reconciles `aria-pressed` with the Button's effective root tag and role.
+     * @protected
      */
-    async toggleMenu() {
-        let me = this,
-            ready;
+    syncAriaPressedState() {
+        let me       = this,
+            vdomRoot = me.getVdomRoot(),
+            {role}   = me;
 
-        // A click can land before the lazily loaded menu exists: it toggles once the latest menu's list does,
-        // and does nothing once the menu was cleared
-        while (ready !== me.menuListReady) {
-            ready = me.menuListReady;
-
-            if (!ready) {
-                return
-            }
-
-            await me.trap(ready)
+        if (vdomRoot.tag === 'button' && (!role || role === 'button') && me.pressed !== null) {
+            vdomRoot['aria-pressed'] = String(me.pressed === true)
+        } else {
+            delete vdomRoot['aria-pressed']
         }
+    }
 
-        let {menuList} = me,
-            hidden     = !menuList.hidden;
+    /**
+     * @summary Reconciles the native disabled attribute with the Button's effective root tag.
+     *
+     * Button roots are polymorphic: URL and non-editing route configs render anchors, while the
+     * default shape renders a native button. Only the latter understands the `disabled` attribute.
+     *
+     * @protected
+     */
+    syncNativeDisabledState() {
+        let vdomRoot = this.getVdomRoot();
 
-        menuList.hidden = hidden;
-
-        if (!hidden) {
-            await me.timeout(50)
+        if (vdomRoot.tag === 'button' && this.disabled) {
+            vdomRoot.disabled = true
+        } else {
+            delete vdomRoot.disabled
         }
     }
 
@@ -1002,35 +996,55 @@ class Button extends Component {
     }
 
     /**
-     * @summary Reconciles `aria-pressed` with the Button's effective root tag and role.
-     * @protected
+     * Toggles the visibility of the button's menu, if one is configured.
      */
-    syncAriaPressedState() {
-        let vdomRoot = this.getVdomRoot(),
-            {role}   = this;
+    async toggleMenu() {
+        let me = this,
+            ready;
 
-        if (vdomRoot.tag === 'button' && (!role || role === 'button') && this.pressed !== null) {
-            vdomRoot['aria-pressed'] = String(this.pressed === true)
-        } else {
-            delete vdomRoot['aria-pressed']
+        // A click can land before the lazily loaded menu exists: it toggles once the latest menu's list does,
+        // and does nothing once the menu was cleared
+        while (ready !== me.menuListReady) {
+            ready = me.menuListReady;
+
+            if (!ready) {
+                return
+            }
+
+            await me.trap(ready)
+        }
+
+        let {menuList} = me,
+            hidden     = !menuList.hidden;
+
+        menuList.hidden = hidden;
+
+        if (!hidden) {
+            await me.timeout(50)
         }
     }
 
     /**
-     * @summary Reconciles the native disabled attribute with the Button's effective root tag.
-     *
-     * Button roots are polymorphic: URL and non-editing route configs render anchors, while the
-     * default shape renders a native button. Only the latter understands the `disabled` attribute.
-     *
+     * Toggles the pressed CSS class and publishes it together with the `aria-pressed` state
+     * written by `afterSetPressed`, so one transition sends one update. Subclasses with a role
+     * other than `button` (e.g. tab headers, which state their selection through `aria-selected`)
+     * skip the `aria-pressed` projection while reusing this.
+     * @param {Boolean} pressed
      * @protected
      */
-    syncNativeDisabledState() {
-        let vdomRoot = this.getVdomRoot();
+    updatePressedCls(pressed) {
+        let me     = this,
+            {cls}  = me,
+            hadCls = NeoArray.hasItem(cls, 'pressed');
 
-        if (vdomRoot.tag === 'button' && this.disabled) {
-            vdomRoot.disabled = true
+        NeoArray.toggle(cls, 'pressed', pressed);
+
+        if (hadCls === pressed) {
+            // a null <-> false transition does not change the class list, so the cls
+            // assignment would not fire afterSetCls — send the update directly
+            me.update()
         } else {
-            delete vdomRoot.disabled
+            me.cls = cls // afterSetCls publishes the class change and the attribute together
         }
     }
 

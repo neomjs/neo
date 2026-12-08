@@ -87,7 +87,7 @@ test('a cascade uses task keys and scans the dependency population once', () => 
     };
     const cascade = Neo.create(Cascade, {chart: owner});
     try {
-        const changed = cascade.runDependencyCascade(tasks.get('key-0'));
+        const changed = cascade.runDependencyCascade({rootRecord: tasks.get('key-0')});
         expect(changed).toHaveLength(count - 1);
         expect(reads).toBe(count - 1);
         expect(tasks.get('key-1').startDate.getTime()).toBe(epoch + 6 * 60_000);
@@ -206,5 +206,78 @@ for (const working of [false, true]) test(`successor dates remain required beyon
             expect(successor.startDate.toISOString()).toBe('2026-11-14T00:00:00.000Z');
             expect(successor.endDate.toISOString()).toBe('2026-11-14T10:00:00.000Z')
         }
+    } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
+});
+
+test('manuallyScheduled tasks keep their dates during cascade and working-time reschedule while constraining successors', () => {
+    Neo.ns('Neo.main.addon.DragDrop', true);
+    Neo.main.addon.DragDrop = {setConfigs: async () => ({}), setDragProxyElement: async () => ({})};
+    const at    = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`;
+    const tasks = Neo.create(TaskStore, {data: [
+        {id: 'a', isLeaf: true, startDate: at(9),  endDate: at(10)},
+        {id: 'b', isLeaf: true, startDate: at(11), endDate: at(12), manuallyScheduled: true},
+        {id: 'c', isLeaf: true, startDate: at(12), endDate: at(13)}
+    ]});
+    const edges = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'bc', fromId: 'b', toId: 'c', type: 'FS'}
+    ]});
+    const chart = Neo.create(Gantt, {
+        appName        : 'GanttCascadeTest',
+        store          : tasks,
+        dependencyStore: edges,
+        timeAxis       : {timeZone: 'UTC', start: at(8), end: at(20), nonWorkingDays: [0, 6]}
+    });
+
+    try {
+        // AC-1: moving A past B leaves B in place and C stays at B's end
+        const resA = chart.moveTask('a', {startDate: at(12), endDate: at(13)});
+        expect(resA.cascaded).toEqual([]);
+        expect(tasks.get('b').startDate.toISOString()).toBe(at(11));
+        expect(tasks.get('b').endDate.toISOString()).toBe(at(12));
+        expect(tasks.get('c').startDate.toISOString()).toBe(at(12));
+        expect(tasks.get('c').endDate.toISOString()).toBe(at(13));
+
+        // AC-2: direct edit of B still cascades onward to C
+        const resB = chart.moveTask('b', {startDate: at(13), endDate: at(14)});
+        expect(resB.cascaded.map(item => item.record.id)).toEqual(['c']);
+        expect(tasks.get('c').startDate.toISOString()).toBe(at(14));
+        expect(tasks.get('c').endDate.toISOString()).toBe(at(15));
+
+        // AC-3: switching useWorkingTime on leaves B (placed on Saturday Nov 14) in place
+        chart.moveTask('b', {startDate: at(14), endDate: at(15)});
+        expect(tasks.get('b').startDate.toISOString()).toBe(at(14));
+        chart.useWorkingTime = true;
+        expect(tasks.get('b').startDate.toISOString()).toBe(at(14));
+        expect(tasks.get('b').endDate.toISOString()).toBe(at(15));
+        expect(tasks.get('c').startDate.toISOString()).toBe(at(16))
+    } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
+});
+
+test('a cascade with a task with null dates moves nothing', () => {
+    Neo.ns('Neo.main.addon.DragDrop', true);
+    Neo.main.addon.DragDrop = {setConfigs: async () => ({}), setDragProxyElement: async () => ({})};
+    const at    = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`;
+    const tasks = Neo.create(TaskStore, {data: [
+        {id: 'a', isLeaf: true, startDate: at(9),  endDate: at(10)},
+        {id: 'b', isLeaf: true, startDate: null, endDate: null}
+    ]});
+    const edges = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}
+    ]});
+    const chart = Neo.create(Gantt, {
+        appName        : 'GanttCascadeTest',
+        store          : tasks,
+        dependencyStore: edges,
+        timeAxis       : {timeZone: 'UTC', start: at(8), end: at(20)}
+    });
+
+    try {
+        const res = chart.moveTask('a', {startDate: at(12), endDate: at(13)});
+        expect(res.cascaded).toEqual([]);
+        expect(tasks.get('b').startDate).toBeNull();
+        expect(tasks.get('b').endDate).toBeNull();
+        expect(tasks.get('a').startDate.toISOString()).toBe(at(12));
+        expect(tasks.get('a').endDate.toISOString()).toBe(at(13))
     } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
 });

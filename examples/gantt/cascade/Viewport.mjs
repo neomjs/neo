@@ -20,6 +20,7 @@ const
     DESKTOP_COL_WIDTH = 204,
     COMPACT_COL_WIDTH = 152,
     WEEKDAY_SHORT     = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
+    BASELINE_HINT     = 'Delay the cabling by a week to move the dependent work. The sample\'s two unrelated tasks stay put.',
     DATE_FMT          = new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC'}),
     WEEK_FMT          = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'}),
     BAR_ROLE_CLS      = {
@@ -143,7 +144,7 @@ class OfficeMoveCascadeViewport extends Viewport {
                 cls      : ['cascade-readout-text'],
                 reference: 'readout-text',
                 role     : 'status',
-                text     : 'First day in the new office is Mon 16 Nov · 10 linked tasks on the chain, 2 beside it.'
+                text     : `First day in the new office is Mon 16 Nov. ${BASELINE_HINT}`
             }]
         }, {
             module             : Gantt,
@@ -431,7 +432,7 @@ class OfficeMoveCascadeViewport extends Viewport {
                 cls : ['cascade-move-pill', 'is-on-plan'],
                 text: `Move day: ${oldDayText}`
             });
-            readoutText.text = `First day in the new office is ${oldDayText} · 10 linked tasks on the chain, 2 beside it.`;
+            readoutText.text = `First day in the new office is ${oldDayText}. ${BASELINE_HINT}`;
             return
         }
 

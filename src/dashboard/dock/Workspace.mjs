@@ -1674,10 +1674,12 @@ class Workspace extends Container {
     }
 
     /**
-     * Stamps the FLIP marker class onto a plain pane config so a newly materialized pane joins the
-     * addon's geometry correlation. `cls` is accepted as a single class String or a String[] and
-     * normalized to an array either way. Live component instances are returned untouched — their
-     * identity resolves through the committed document, never through a class stamp.
+     * @summary Stamps the FLIP marker class onto a plain pane config while preserving class-level `cls`.
+     * When `config.cls` is omitted (`undefined`), resolves the target class's `static config.cls` from
+     * `config.module`, `config.className`, or `config.ntype` before appending the FLIP marker.
+     * `cls` is accepted as a single class String or a String[] and normalized to an array either way.
+     * Live component instances are returned untouched — their identity resolves through the committed
+     * document, never through a class stamp.
      * @param {*} config Resolved pane config or live component instance.
      * @param {String} itemId
      * @returns {*}
@@ -1689,6 +1691,15 @@ class Workspace extends Container {
         }
 
         let {cls} = config;
+
+        if (cls === undefined) {
+            let className = typeof config.className === 'string'
+                    ? config.className
+                    : typeof config.ntype === 'string' ? Neo.ntypeMap[config.ntype] : null,
+                ctor      = typeof config.module === 'function' ? config.module : className ? Neo.ns(className, false) : null;
+
+            cls = ctor?.config?.cls
+        }
 
         cls = Array.isArray(cls) ? cls : cls ? [cls] : [];
 
@@ -1717,6 +1728,7 @@ class Workspace extends Container {
         me.dockPreviewProducer?.destroy();
         me.dockPreviewProducer = null;
         me.dockHeaderActionPolicy?.destroy();
+        me.projectionCycle?.retire();
         me.refreshPromise = null;
         super.destroy(...args)
     }
@@ -2492,7 +2504,7 @@ class Workspace extends Container {
 
         // The cycle's own record (see {@link #projectionCycle}), handed to the refresh beside the options
         // rather than inside them: the options are a consumer-visible contract, the cycle is not.
-        const cycle = me.projectionCycle = Neo.create(ProjectionCycle, {predecessorTiming: ProjectionCycle.timingOf(me.projectionCycle, me.refreshPromise), waitedForTail: Boolean(me.refreshPromise)});
+        const cycle = me.projectionCycle = ProjectionCycle.replace(me.projectionCycle, me.refreshPromise);
 
         // Header truth is written at the commit boundary: every leaf self-diffs, so the bindings
         // whose inputs this commit changed re-evaluate now — a lock reaches its header, its pane and
@@ -2512,8 +2524,7 @@ class Workspace extends Container {
 
         const projectionAbort = me.projectionAbort = new AbortController();
 
-        me.refreshPromise = cycle.run(tail, me, () => me.refreshDockWorkspace(tabInsertDescriptor, document, refreshOptions, cycle, projectionAbort));
-        return me.refreshPromise
+        return me.refreshPromise = cycle.run(tail, me, () => me.refreshDockWorkspace(tabInsertDescriptor, document, refreshOptions, cycle, projectionAbort))
     }
 
     /**

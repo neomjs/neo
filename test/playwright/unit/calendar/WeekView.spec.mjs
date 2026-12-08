@@ -493,7 +493,9 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         }
     });
 
-    const createCalendarFixture = async ({eventsData = [], module = WeekComponent, parent} = {}) => {
+    const createCalendarFixture = async ({
+        currentDate = new Date(2026, 4, 13), endTime = '24:00', eventsData = [], module = WeekComponent, parent, startTime = '00:00'
+    } = {}) => {
         const calendarStore = Neo.create(CalendarsStore, {
                   data: [
                       {active: true, color: 'blue',  id: 1, name: 'Work'},
@@ -504,12 +506,12 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
               component     = Neo.create(module, {
                   appName,
                   calendarStore,
-                  currentDate    : new Date(2026, 4, 13),
+                  currentDate,
                   enableDrag     : false,
-                  endTime        : '24:00',
+                  endTime,
                   eventStore,
                   intlFormat_time: new Intl.DateTimeFormat('en-US', {hour: '2-digit', hour12: false, minute: '2-digit'}),
-                  startTime      : '00:00',
+                  startTime,
                   weekStartDay   : 0,
                   ...(parent ? {parentId: parent.id} : {})
               });
@@ -521,6 +523,161 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
 
         return {calendarStore, component, eventStore};
     };
+
+    const timedEvent = (id, day, startHour, endHour) => ({
+        calendarId: 1,
+        endDate   : new Date(2026, 4, day, endHour),
+        id,
+        startDate : new Date(2026, 4, day, startHour),
+        title     : `Meeting ${id}`
+    });
+
+    const timedStyles = (component, dateKey) => Object.fromEntries(component.getColumnContainer().cn
+        .find(col => col.flag === dateKey).cn.map(node => [node.flag, {...node.style}]));
+
+    test('keeps a chained timed overlap stable across store order changes (#23148)', async () => {
+        const eventsData = [
+                  timedEvent(1, 13, 8, 9), timedEvent(2, 13, 8, 10), timedEvent(3, 13, 8, 9), timedEvent(4, 13, 9, 11),
+                  timedEvent(5, 13, 12, 13), timedEvent(6, 13, 13, 14), timedEvent(7, 13, 15, 16)
+              ],
+              {calendarStore, component, eventStore} = await createCalendarFixture({eventsData});
+
+        try {
+            const before = timedStyles(component, '2026-05-13');
+
+            expect(before[1].top).toBe(before[2].top);
+            expect(before[1].height).toBe(before[7].height);
+            expect(before[2].height).toBe(before[4].height);
+
+            // Touching endpoints keep the same horizontal geometry as an isolated event.
+            for (const id of [5, 6]) {
+                expect(before[id].left).toBe(before[7].left);
+                expect(before[id].width).toBe(before[7].width)
+            }
+
+            eventStore.setData([...eventsData].reverse());
+
+            expect(eventStore.getDayRecords(new Date(2026, 4, 13)).slice(0, 3).map(record => record.id)).toEqual([3, 2, 1]);
+            expect(timedStyles(component, '2026-05-13')).toEqual(before);
+
+            for (const {id, startDate, endDate} of eventsData) {
+                expect(eventStore.get(id)).toMatchObject({startDate, endDate})
+            }
+
+            expect(new Set([before[1].width, before[2].width, before[3].width]).size).toBe(1);
+            expect(new Set([before[1].left, before[2].left, before[3].left]).size).toBe(3);
+            expect(before[1].width).not.toBe(before[7].width);
+        } finally {
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        }
+    });
+
+    test('reflows both timed columns when a record moves across a collision boundary (#23148)', async () => {
+        const eventsData = [timedEvent(1, 13, 8, 9), timedEvent(2, 13, 8, 10), timedEvent(3, 14, 8, 9)],
+              {calendarStore, component, eventStore} = await createCalendarFixture({eventsData});
+
+        try {
+            const sourceBefore = timedStyles(component, '2026-05-13'),
+                  isolated     = timedStyles(component, '2026-05-14')[3],
+                  moving       = eventStore.get(2),
+                  startDate    = new Date(2026, 4, 14, 8),
+                  endDate      = new Date(2026, 4, 14, 10);
+
+            moving.set({startDate, endDate});
+
+            const source      = timedStyles(component, '2026-05-13'),
+                  destination = timedStyles(component, '2026-05-14');
+
+            expect(Object.keys(source)).toEqual(['1']);
+            expect(source[1]).toEqual(isolated);
+            expect(destination[2].top).toBe(sourceBefore[2].top);
+            expect(destination[2].height).toBe(sourceBefore[2].height);
+            expect(moving).toMatchObject({startDate, endDate});
+            expect(eventStore.get(3)).toMatchObject({startDate: eventsData[2].startDate, endDate: eventsData[2].endDate});
+
+            expect(sourceBefore[1].width).not.toBe(isolated.width);
+            expect(destination[2].width).toBe(destination[3].width);
+            expect(destination[2].left).not.toBe(destination[3].left);
+        } finally {
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        }
+    });
+
+    test('packs clipped timed events using their visible intervals without changing stored dates (#23148)', async () => {
+        const {calendarStore, component, eventStore} = await createCalendarFixture({
+            endTime   : '17:00',
+            eventsData: [
+                timedEvent(1, 13, 7, 8),
+                {...timedEvent(2, 13, 7, 8), endDate: new Date(2026, 4, 13, 8, 30)},
+                timedEvent(3, 13, 8, 9),
+                timedEvent(4, 13, 16, 18),
+                timedEvent(5, 13, 17, 18)
+            ],
+            startTime: '08:00'
+        });
+
+        try {
+            const styles = timedStyles(component, '2026-05-13');
+
+            expect(Object.keys(styles)).toEqual(['2', '3', '4']);
+            expect(styles[2].top).toBe(styles[3].top);
+            expect(styles[2].width).toBe(styles[3].width);
+            expect(styles[2].left).not.toBe(styles[3].left);
+            expect(styles[4].height).toBe(styles[3].height);
+
+            expect(eventStore.get(2)).toMatchObject({startDate: new Date(2026, 4, 13, 7), endDate: new Date(2026, 4, 13, 8, 30)});
+            expect(eventStore.get(4)).toMatchObject({startDate: new Date(2026, 4, 13, 16), endDate: new Date(2026, 4, 13, 18)})
+        } finally {
+            component.destroy();
+            calendarStore.destroy();
+            eventStore.destroy()
+        }
+    });
+
+    test('separates repeated local times after a daylight-saving fall-back (#23148)', async () => {
+        const originalTimeZone = process.env.TZ;
+        let fixture;
+
+        process.env.TZ = 'America/New_York';
+
+        try {
+            const eventsData = ['-04:00', '-05:00'].map((offset, index) => ({
+                calendarId: 1,
+                endDate   : new Date(`2026-11-01T01:45:00${offset}`),
+                id        : index + 1,
+                startDate : new Date(`2026-11-01T01:15:00${offset}`),
+                title     : `Meeting ${index + 1}`
+            }));
+
+            fixture = await createCalendarFixture({currentDate: new Date(2026, 10, 1), eventsData});
+
+            const {component, eventStore} = fixture,
+                  styles = timedStyles(component, '2026-11-01');
+
+            expect(+eventsData[0].endDate).toBeLessThan(+eventsData[1].startDate);
+            expect(styles[1].top).toBe(styles[2].top);
+            expect(styles[1].width).toBe(styles[2].width);
+            expect(styles[1].left).not.toBe(styles[2].left);
+
+            for (const {id, startDate, endDate} of eventsData) {
+                expect(eventStore.get(id)).toMatchObject({startDate, endDate})
+            }
+        } finally {
+            fixture?.component.destroy();
+            fixture?.calendarStore.destroy();
+            fixture?.eventStore.destroy();
+
+            if (originalTimeZone === undefined) {
+                delete process.env.TZ
+            } else {
+                process.env.TZ = originalTimeZone
+            }
+        }
+    });
 
     test('all-day row stays out of the DOM when no all-day event overlaps the rendered range', async () => {
         const {calendarStore, component, eventStore} = await createCalendarFixture({
@@ -846,6 +1003,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
         const DomEvent         = (await import('../../../../src/manager/DomEvent.mjs')).default,
               EventResizable   = (await import('../../../../src/calendar/view/week/plugin/EventResizable.mjs')).default,
               VDomUtil         = (await import('../../../../src/util/VDom.mjs')).default,
+              measuredColumns  = [],
               originalDeltas   = Neo.applyDeltas,
               originalDragDrop = Neo.main.addon.DragDrop,
               originalGetRect  = Neo.main.DomAccess.getBoundingClientRect;
@@ -857,12 +1015,18 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
             setDragProxyElement: async () => {},
             unregisterZone     : async () => {}
         };
-        Neo.main.DomAccess.getBoundingClientRect = async ({id}) =>
-            Array.isArray(id)
-                ? id.map((_, index) => index === 0
-                    ? {height: 50, left: 10, top: 225, width: 120, x: 10, y: 225}
-                    : {height: 600, left: 10, top: 0, width: 120, x: 10, y: 0})
-                : {height: 600, left: 0, top: 0, width: 800, x: 0, y: 0};
+        Neo.main.DomAccess.getBoundingClientRect = async ({id}) => {
+            if (Array.isArray(id)) {
+                measuredColumns.push(id[1]);
+
+                return [
+                    {height: 50, left: 10, top: 225, width: 120, x: 10, y: 225},
+                    {height: 600, left: 10, top: 0, width: 120, x: 10, y: 0}
+                ]
+            }
+
+            return {height: 600, left: 0, top: 0, width: 800, x: 0, y: 0}
+        };
 
         try {
             const calendarStore = Neo.create(CalendarsStore, {data: [{active: true, color: 'blue', id: 1, name: 'Work'}]}),
@@ -981,6 +1145,7 @@ test.describe('Neo.calendar.view.week.Component - Issue #19930 & #1069', () => {
             await plugin.onColumnDragStart({clientX: 160, clientY: 300, path: colPath, targetPath: colPath});
             expect(plugin.isDragging).toBe(true);
             expect(eventStore.getCount(), 'provisional New Event added during column drag').toBe(2);
+            expect(measuredColumns.at(-1)).toBe(targetCol.id);
 
             DomEvent.fire({
                 data     : {dragZoneId: component.eventDragZone.id, path: colPath, targetPath: colPath},

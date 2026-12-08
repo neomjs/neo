@@ -9,7 +9,8 @@
     .studio-title { color: var(--studio-title); font-size: 19px; font-weight: 700; letter-spacing: -.02em; margin-left: 20px; }
     .studio-date { color: var(--studio-muted); font-size: 13px; }
     .studio-save-status { color: var(--studio-muted); font-size: 12px; &:empty { display: none; } }
-    .studio-zoom {
+    .studio-zoom,
+    .studio-restore {
         --neo-button-color: var(--studio-muted);
         --neo-button-color-hover: var(--studio-title);
         --neo-button-color-active: var(--studio-title);
@@ -32,6 +33,7 @@
         }
         &:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: 2px; }
     }
+    .studio-restore { border-radius: 6px; }
     .studio-zoom-first { border-radius: 6px 0 0 6px; margin-right: -1px; }
     .studio-zoom-last { border-radius: 0 6px 6px 0; }
 }
@@ -44,7 +46,13 @@
 
         .studio-title { font-size: 16px; margin-left: 0; }
         .studio-date { font-size: 12px; order: 2; width: 100%; }
-        .studio-save-status { order: 3; }
-        .studio-zoom { min-height: 30px; padding: 0 10px; }
+        .studio-save-status {
+            max-inline-size: 100%;
+            min-inline-size: 0;
+            order          : 3;
+            white-space    : normal;
+        }
+        .studio-zoom,
+        .studio-restore { min-height: 30px; padding: 0 10px; }
     }
 }

@@ -1,0 +1,8 @@
+{
+    "appPath": "test/playwright/component/apps/board-card-rtl/app.mjs",
+    "basePath": "../../../../../",
+    "environment": "development",
+    "mainPath": "./Main.mjs",
+    "mainThreadAddons": ["DragDrop", "Navigator", "ResizeObserver", "Stylesheet"],
+    "themes": ["neo-theme-neo-light"]
+}

@@ -66,7 +66,44 @@ test.describe('Neo.component.DateSelector', () => {
         await expect(dateSelector).toBeVisible()
     });
 
-    test('a selected day keeps the classic border and reads the accent in role-based themes', async ({page}) => {
+    for (const animated of [false, true]) {
+        test(`changing locale refreshes day names and retains keyboard preview (animated: ${animated})`, async ({page, neo}) => {
+            const start = animated ? '2026-02-28' : '2026-03-14',
+                  end   = animated ? '2026-03-01' : '2026-03-15';
+
+            componentId = await createDateSelector(page, {
+                locale       : 'en-US', selectionModel: {id: navigationModelId, selectOnNavigate: false, stayInMonth: false},
+                useAnimations: animated, value: start
+            });
+
+            const root = page.locator(`#${componentId}`), cell = page.locator(`#${componentId}__${end}`);
+            await page.locator(`#${componentId}__${start}`).focus();
+            await page.keyboard.press('ArrowRight');
+            if (animated) await expect(root.locator('.neo-animation-wrapper')).toBeVisible();
+            else await expect(cell).toBeFocused();
+
+            await page.evaluate(id => Neo.worker.App.setConfigs({id, locale: 'de-DE'}), componentId);
+
+            await expect(root.locator('.neo-animation-wrapper')).toHaveCount(0);
+            await expect(root.getByRole('columnheader', {name: 'Sonntag'})).toBeVisible();
+            await expect(cell).toHaveAccessibleName(animated ? 'Sonntag, 1. März 2026' : 'Sonntag, 15. März 2026');
+            await expect(cell).toBeFocused();
+            await expect.poll(() => readNavigation(neo, componentId)).toEqual({
+                value: start, items: [`${componentId}__${start}`], navigationId: `${componentId}__${end}`
+            });
+
+            extraComponentId = await createDateSelector(page, {locale: 'de-DE', value: end});
+            const names = cells => cells.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))),
+                  fresh = page.locator(`#${extraComponentId} [role="gridcell"]`);
+            await expect(fresh.first()).toBeAttached();
+            await expect(root.locator('.neo-month-text')).toHaveText(
+                await page.locator(`#${extraComponentId} .neo-month-text`).innerText()
+            );
+            expect(await names(root.getByRole('gridcell'))).toEqual(await names(fresh));
+        });
+    }
+
+    test('a selected day reads the accent border in role-based themes and keeps cyberpunk fill', async ({page}) => {
         const hrefs = [
             '/dist/development/css/src/component/DateSelector.css',
             ...themeSheetHrefs(['neo-theme-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-cyberpunk'], ['component.DateSelector'])
@@ -102,15 +139,11 @@ test.describe('Neo.component.DateSelector', () => {
                 })
             };
 
-        const classicDark = await paint('neo-theme-dark');
+        for (const theme of ['neo-theme-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark']) {
+            const roleBased = await paint(theme);
 
-        expect(classicDark.border).toBe('rgb(51, 52, 61)');
-        expect(classicDark.fill).toBe('rgb(93, 131, 167)');
-
-        for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
-            const neo = await paint(theme);
-
-            expect(neo.border, theme).toBe(neo.accent)
+            expect(roleBased.border, theme).toBe(roleBased.accent);
+            expect(roleBased.fill, theme).not.toBe('rgba(0, 0, 0, 0)')
         }
 
         const cyberpunk = await paint('neo-theme-cyberpunk');

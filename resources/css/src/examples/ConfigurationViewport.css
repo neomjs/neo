@@ -68,20 +68,29 @@
     .neo-configuration-header-toolbar {
         border       : 0;
         border-bottom: 1px solid var(--neo-panel-border-color);
-        gap          : 8px;
-        padding      : 8px 12px;
+        flex-wrap    : wrap;
+        gap          : 6px;
+        height       : auto;
+        padding      : 8px 10px;
 
+        .neo-panel-header-text,
         .neo-workbench-title {
-            font-size  : 14px;
-            font-weight: 600;
+            font-size        : 14px;
+            font-weight      : 600;
+            margin           : 0;
+            margin-inline-end: auto;
         }
 
-        .neo-button-reset {
-            font-size: 12px;
+        .neo-button-reset,
+        .neo-themeswitcher {
+            flex-shrink   : 0;
+            font-size     : 12px;
+            padding-inline: 10px;
         }
 
-        .neo-button-theme-switch {
-            font-size: 12px;
+        /* The glyph keeps its 16px box on the text's 12px line, so the switcher stays as tall as Reset */
+        .neo-themeswitcher .neo-button-glyph {
+            margin-block: -2px;
         }
     }
 
@@ -221,7 +230,6 @@
             flex      : 1 1 auto !important;
             min-height: 110px !important;
             overflow-y: auto !important;
-            -webkit-overflow-scrolling: touch;
         }
 
         .neo-workbench-code-panel {
@@ -237,7 +245,7 @@
         }
 
         .neo-button-reset,
-        .neo-button-theme-switch {
+        .neo-themeswitcher {
             font-size : 14px !important;
             min-height: 44px !important;
             min-width : 44px !important;

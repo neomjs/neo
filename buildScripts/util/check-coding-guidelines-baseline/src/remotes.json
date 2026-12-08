@@ -1,0 +1,8 @@
+{
+  "src/remotes/Api.mjs": {
+    "class-summary-first": ["Api"],
+    "max-positional-params": ["Api.generateRemoteStream"],
+    "no-function-keyword": ["Api.generateRemote","Api.generateRemoteStream","Api.register"],
+    "no-method-const": ["Api.load"]
+  }
+}

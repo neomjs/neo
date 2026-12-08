@@ -26,15 +26,15 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
-import GridBody       from '../../../../src/grid/Body.mjs';
+import GridView       from '../../../../src/grid/View.mjs';
 import Model          from '../../../../src/data/Model.mjs';
 import Store          from '../../../../src/data/Store.mjs';
 
 /**
- * @summary The grid body follows a store batch with one repaint of the rows it renders.
+ * @summary The grid view follows a store batch with one repaint of the rows it renders across bodies.
  */
-test.describe('Neo.grid.Body rowsChange repaint (#20968)', () => {
-    let body, loads, passes, rows, store, updates;
+test.describe('Neo.grid.View rowsChange repaint (#20968)', () => {
+    let flushes, loads, passes, rows, store, view;
 
     const createRow = record => ({
         record,
@@ -42,7 +42,8 @@ test.describe('Neo.grid.Body rowsChange repaint (#20968)', () => {
         createVdom(...args) {
             this.repaints.push(args)
         },
-        destroy() {}
+        destroy() {},
+        update() {}
     });
 
     test.beforeEach(async () => {
@@ -56,28 +57,30 @@ test.describe('Neo.grid.Body rowsChange repaint (#20968)', () => {
 
         await store.ready();
 
-        body = Neo.create(GridBody, {
-            appName: 'GridBodyRowsChangeTest',
-            store
+        // the body renders the first two rows: they are records, the other eight stay raw
+        rows = [createRow(store.getAt(0)), createRow(store.getAt(1))];
+
+        view = Neo.create(GridView, {
+            appName       : 'GridBodyRowsChangeTest',
+            body          : {colspanField: 'colspan', items: rows},
+            gridContainer : {store},
+            selectionModel: null
         });
 
-        // the body renders the first two rows: they are records, the other eight stay raw
-        rows             = [createRow(store.getAt(0)), createRow(store.getAt(1))];
-        body.items       = rows;
-        body.mountedRows = [0, 1];
+        view.mountedRows = [0, 1];
 
         passes  = [];
         loads   = 0;
-        updates = 0;
-        body.createViewData = (...args) => passes.push(args);
-        body.update         = () => updates++;
+        flushes = [];
+        view.createViewData  = (...args) => passes.push(args);
+        view.flushRowUpdates = ({rows}) => flushes.push(rows);
         store.on('load', () => loads++)
     });
 
     test.afterEach(() => {
-        body.isVdomUpdating = false;
-        body.items = [];
-        body.destroy();
+        view.isVdomUpdating = false;
+        view.body = null;
+        view.destroy();
         store.destroy()
     });
 
@@ -85,14 +88,14 @@ test.describe('Neo.grid.Body rowsChange repaint (#20968)', () => {
         store.updateRows([{key: 2, values: {name: 'changed'}}, {key: 7, values: {name: 'changed'}}]);
 
         expect(rows.map(row => row.repaints), 'the changed row rebuilt silently, without recycling').toEqual([[], [[true, false]]]);
-        expect(updates, 'one update carries the batch').toBe(1);
+        expect(flushes, 'one flush carries the batch').toEqual([[rows[1]]]);
         expect(passes, 'no view-data pass').toEqual([]);
         expect(loads, 'no load, so no scroll to the top').toBe(0)
     });
 
     test('a batch rebuilds its rows at once while an update is in flight', () => {
         // createViewData() would defer the pass past this flight, after AnimatedChange marked the cells it found
-        body.isVdomUpdating = true;
+        view.isVdomUpdating = true;
 
         store.updateRows([{key: 1, values: {name: 'changed'}}]);
 
@@ -104,7 +107,7 @@ test.describe('Neo.grid.Body rowsChange repaint (#20968)', () => {
         store.updateRows([{key: 7, values: {name: 'changed'}}, {key: 8, values: {name: 'changed'}}]);
 
         expect(rows.map(row => row.repaints)).toEqual([[], []]);
-        expect([updates, passes.length]).toEqual([0, 0])
+        expect([flushes.length, passes.length]).toEqual([0, 0])
     });
 
     test('a batch that changed the colspan field rebuilds the view data, forced', () => {
@@ -117,6 +120,7 @@ test.describe('Neo.grid.Body rowsChange repaint (#20968)', () => {
         rows[1].record.name = 'changed';
 
         expect(rows.map(row => row.repaints.length)).toEqual([0, 1]);
+        expect(flushes).toEqual([[rows[1]]]);
         expect(passes).toEqual([])
     })
 });

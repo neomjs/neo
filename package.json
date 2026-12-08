@@ -1,6 +1,6 @@
 {
     "name"       : "neo.mjs",
-    "version"    : "14.1.0",
+    "version"    : "14.2.0",
     "description": "Neo.mjs is a multi-threaded application engine — the Body of a self-evolving software organism — with object permanence, worker isolation, JSON-first UIs, and zero-build native ES modules.",
     "type"       : "module",
     "repository" : {
@@ -13,6 +13,13 @@
     "engines"        : {
         "node": ">=24.0.0"
     },
+    "browserslist"   : [
+        "Chrome >= 120",
+        "Edge >= 120",
+        "Firefox >= 117",
+        "Safari >= 17.2",
+        "iOS >= 17.2"
+    ],
     "scripts"        : {
         "add-config"                           : "node ./buildScripts/create/addConfig.mjs",
         "agent-push"                           : "node ./buildScripts/util/agent-push.mjs",
@@ -37,12 +44,15 @@
         "check-theme-surfaces"                 : "node ./buildScripts/util/check-theme-surfaces.mjs",
         "check-class-module-scope"             : "node ./buildScripts/util/check-class-module-scope.mjs",
         "check-coding-guidelines"              : "node ./buildScripts/util/check-coding-guidelines.mjs",
+        "check-css-hygiene"                    : "node ./buildScripts/util/check-css-hygiene.mjs",
+        "check-css-vendor-prefixes"            : "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
         "check-engine-brain-boundary"          : "node ./buildScripts/util/check-engine-brain-boundary.mjs",
         "check-examples-body-only"             : "node ./buildScripts/util/check-examples-body-only.mjs",
         "check-file-sizes"                     : "node ./buildScripts/util/check-file-sizes.mjs",
         "check-package-contents"               : "node ./buildScripts/util/check-package-contents.mjs",
         "check-reactive-tags"                  : "node ./buildScripts/helpers/checkReactiveTags.mjs",
         "check-relative-links"                 : "node ./buildScripts/util/check-relative-links.mjs",
+        "check-rendered-surfaces"             : "node ./buildScripts/util/check-rendered-surfaces.mjs",
         "create-app"                           : "node ./buildScripts/create/app.mjs",
         "create-app-minimal"                   : "node ./buildScripts/create/appMinimal.mjs",
         "create-class"                         : "node ./buildScripts/create/class.mjs",
@@ -69,6 +79,7 @@
         "theme-contrast"                       : "node ./buildScripts/util/check-theme-palette.mjs --contrast",
         "theme-contrast-report"                : "node ./buildScripts/util/check-theme-palette.mjs --contrast-report",
         "theme-equality"                       : "node ./buildScripts/util/theme-equality.mjs",
+        "geometry-probe"                       : "node ./buildScripts/util/geometry-probe.mjs",
         "theme-release-compare"                : "node ./buildScripts/util/theme-release-compare.mjs",
         "watch-themes"                         : "node ./buildScripts/helpers/watchThemes.mjs"
     },
@@ -125,7 +136,7 @@
         "autoprefixer"                 : "^10.6.1",
         "chalk"                        : "^6.0.1",
         "commander"                    : "^15.0.0",
-        "cssnano"                      : "^9.3.2",
+        "cssnano"                      : "^10.0.0",
         "envinfo"                      : "^7.21.0",
         "esbuild"                      : "^0.28.2",
         "fast-glob"                    : "^3.3.3",
@@ -141,7 +152,7 @@
         "marked"                       : "^18.1.0",
         "mermaid"                      : "^12.1.0",
         "monaco-editor"                : "0.58.0",
-        "neo-agent-skills"             : "2.15.0",
+        "neo-agent-skills"             : "2.21.1",
         "parse5"                       : "^8.0.1",
         "postcss"                      : "^8.5.29",
         "postcss-selector-parser"      : "^7.1.7",
@@ -197,10 +208,12 @@
         "{apps,examples}/**/*.html": [
             "node ./buildScripts/util/check-theme-class-prefix.mjs"
         ],
-        "{{apps,docs/app,examples,src}/**/*.mjs,buildScripts/util/{check-coding-guidelines.mjs,check-coding-guidelines-baseline.json,codingGuidelinesJsdoc.mjs}}": [
+        "{{apps,docs/app,examples,src}/**/*.mjs,buildScripts/util/check-coding-guidelines-baseline/**,buildScripts/util/{check-coding-guidelines.mjs,codingGuidelinesJsdoc.mjs}}": [
             "node ./buildScripts/util/check-coding-guidelines.mjs --staged"
         ],
         "resources/css/**/*.css": [
+            "node ./buildScripts/util/check-css-hygiene.mjs",
+            "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
             "node ./buildScripts/util/check-theme-class-prefix.mjs",
             "node ./buildScripts/util/check-theme-property-prefix.mjs",
             "node ./buildScripts/util/check-theme-coverage.mjs",
@@ -216,6 +229,7 @@
         ]
     },
     "neo": {
+        "esmSourceRoots": ["resources/gallery-books"],
         "spaRoot": "apps/portal"
     }
 }

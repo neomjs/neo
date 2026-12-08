@@ -3,7 +3,8 @@
 [class*="neo-theme-"] {
     /* .neo-toolbar – a flat bar: it paints what a container paints (#22295 rule 18) */
     --neo-toolbar-background-color: var(--neo-color-background-surface);
-    /* Listed literal: on space-1 a toolbar is 40px high instead of 42px. It binds with the first density scope */
+    --neo-toolbar-gap             : var(--neo-control-gap);
+    /* Preserves the 42px default toolbar box; toolbar height tracks density via --neo-toolbar-button-height */
     --neo-toolbar-padding         : 5px;
 
     /* A toolbar's buttons: the medium control, whatever an ancestor raises a button to */

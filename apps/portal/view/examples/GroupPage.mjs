@@ -1,4 +1,6 @@
+import Button       from '../../../../src/button/Base.mjs';
 import Container    from '../../../../src/container/Base.mjs';
+import EmptyState   from '../../../../src/component/EmptyState.mjs';
 import ExampleGroup from '../../model/ExampleGroup.mjs';
 import List         from './List.mjs';
 
@@ -28,6 +30,11 @@ class GroupPage extends Container {
          * @reactive
          */
         cls: ['portal-examples-group-page'],
+        /**
+         * The device-environment control config, from `Portal.view.examples.MainContainer#createEnvironmentControl()`.
+         * @member {Object|null} environmentControl=null
+         */
+        environmentControl: null,
         /**
          * The id of the group this page shows.
          * @member {String|null} family=null
@@ -67,7 +74,7 @@ class GroupPage extends Container {
      * @protected
      */
     createItems() {
-        const me = this;
+        let me = this;
 
         me.items = [{
             module: Container,
@@ -81,17 +88,48 @@ class GroupPage extends Container {
                 reference: 'group-heading',
                 vdom     : {tag: 'header', cn: [{tag: 'h1'}, {tag: 'p'}]}
             }, {
-                ...me.buildControl,
-                flex: 'none'
+                module: Container,
+                cls   : ['portal-examples-group-controls'],
+                flex  : 'none',
+                layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                items : [...(me.environmentControl ? [{
+                    ...me.environmentControl,
+                    flex: 'none'
+                }] : []), {
+                    ...me.buildControl,
+                    flex: 'none'
+                }]
             }]
         }, {
-            ntype    : 'component',
-            cls      : ['portal-examples-kind-heading'],
+            module       : EmptyState,
+            actionHandler: 'onShowAllEnvironments',
+            actionIconCls: 'fa fa-layer-group',
+            actionText   : 'Show all',
+            cls          : ['portal-examples-group-empty'],
+            flex         : 'none',
+            hidden       : true,
+            reference    : 'group-empty'
+        }, {
+            module   : Container,
+            cls      : ['portal-examples-section-intro'],
             flex     : 'none',
             hidden   : true,
             reference: 'cards-heading',
-            tag      : 'h2',
-            text     : 'Demonstrations'
+            layout   : {ntype: 'hbox', align: 'center'},
+            items    : [{
+                ntype: 'component',
+                cls  : ['portal-examples-kind-heading'],
+                flex : 1,
+                tag  : 'h2',
+                text : 'Demonstrations'
+            }, {
+                module   : Button,
+                cls      : ['portal-examples-jump-tiles'],
+                handler  : 'up.jumpToTiles',
+                iconCls  : 'fa fa-arrow-down',
+                reference: 'jump-tiles',
+                ui       : 'ghost'
+            }]
         }, {
             module        : List,
             bind          : {catalogMode: data => data.catalogMode, exampleTheme: data => data.theme},
@@ -109,6 +147,7 @@ class GroupPage extends Container {
             hidden   : true,
             reference: 'tiles-heading',
             tag      : 'h2',
+            vdom     : {tabIndex: -1},
             text     : me.group.tileHeading || 'Components'
         }, {
             module        : List,
@@ -134,7 +173,7 @@ class GroupPage extends Container {
      * @protected
      */
     createKindStore(tiles) {
-        const {listStore} = this;
+        let {listStore} = this;
 
         return {...listStore, ...(tiles && {sorters: [{property: 'name', direction: 'ASC'}]}), filters: [...listStore.filters, {
             property: 'kind',
@@ -166,23 +205,62 @@ class GroupPage extends Container {
     }
 
     /**
+     * @summary Brings the local tile heading to the top of the scroll area and makes it the keyboard starting point.
+     */
+    jumpToTiles() {
+        let heading = this.down({reference: 'tiles-heading'});
+
+        if (!heading.hidden) {
+            heading.focus({preventScroll: true});
+            Neo.main.DomAccess.scrollIntoView({id: heading.id, behavior: 'instant', windowId: this.windowId})
+        }
+    }
+
+    /**
      * @summary Writes the group's title, count and sentence into the heading.
      */
     updateHeading() {
-        const me            = this,
-              {group}       = me,
-              heading       = me.down({reference: 'group-heading'}),
-              [title, line] = heading.vdom.cn;
+        let me                = this,
+            {group}           = me,
+            heading           = me.down({reference: 'group-heading'}),
+            emptyState        = me.down({reference: 'group-empty'}),
+            [title, line]     = heading.vdom.cn,
+            total             = group.count + group.crossCount,
+            environmentFilter = me.getStateProvider()?.getData('environmentFilter') || 'all',
+            both, name;
 
         title.text = group.title;
         line.text  = [ExampleGroup.countLabel(group), group.sentence].filter(Boolean).join(' · ');
         heading.update();
 
+        if (total === 0) {
+            let scope = environmentFilter === 'phone' ? 'phone-ready' : 'desktop-only',
+                other = environmentFilter === 'phone' ? 'desktop-only' : 'phone-ready';
+
+            emptyState?.set({
+                description: environmentFilter === 'all'
+                    ? 'Switch to All to see available examples.'
+                    : `All examples in this group are ${other}. Switch to All to see them.`,
+                hidden: false,
+                text  : environmentFilter === 'all'
+                    ? `No examples in ${group.title}.`
+                    : `No ${scope} examples in ${group.title}.`
+            });
+
+            me.down({reference: 'cards-heading'}).hidden = true;
+            me.down({reference: 'tiles-heading'}).hidden = true;
+            return
+        }
+
+        emptyState && (emptyState.hidden = true);
+
         // Each kind gets its heading only when the page shows both
-        const both = group.tileCount > 0 && group.count + group.crossCount > group.tileCount;
+        both = group.tileCount > 0 && total > group.tileCount;
+        name = group.tileHeading || 'Components';
 
         me.down({reference: 'cards-heading'}).hidden = !both;
-        me.down({reference: 'tiles-heading'}).set({hidden: !both, text: group.tileHeading || 'Components'})
+        me.down({reference: 'tiles-heading'}).set({hidden: !both, text: name});
+        me.down({reference: 'jump-tiles'}).text = 'Jump to ' + name
     }
 }
 

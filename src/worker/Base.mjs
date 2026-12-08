@@ -274,8 +274,10 @@ class Worker extends Base {
 
                         if (client.isConnected) {
                             client.sendNotification('console_log', logEntry)
+                        } else if (client.bufferLog) {
+                            client.bufferLog(logEntry)
                         } else {
-                            // Direct push to Client instance array
+                            // Fallback for minimal mock clients without bufferLog
                             client.logs.push(logEntry)
                         }
                     } catch (err) {
@@ -303,6 +305,8 @@ class Worker extends Base {
 
                 if (client.isConnected) {
                     client.sendNotification('console_log', logEntry)
+                } else if (client.bufferLog) {
+                    client.bufferLog(logEntry)
                 } else {
                     client.logs.push(logEntry)
                 }

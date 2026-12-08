@@ -219,14 +219,14 @@ test.describe('Scheduler barRenderer example', () => {
         await expect(plainSwitch).not.toHaveAttribute('aria-checked');
         await expect(plainSwitch).not.toHaveAttribute('role');
         await expect(plainSwitch).toHaveClass(/neo-button/);
-        await expect(plainSwitch).toHaveClass(/icon-left/);
+        await expect(plainSwitch).toHaveClass(/icon-start/);
         await expect(plainSwitch).not.toHaveClass(/\bpressed\b/);
 
         await plainSwitch.click();
         await expect(plainSwitch).toHaveAttribute('aria-pressed', 'true');
         await expect(plainSwitch).not.toHaveAttribute('aria-checked');
         await expect(plainSwitch).toHaveClass(/neo-button/);
-        await expect(plainSwitch).toHaveClass(/icon-left/);
+        await expect(plainSwitch).toHaveClass(/icon-start/);
         await expect(plainSwitch).toHaveClass(/\bpressed\b/);
 
         await expect(page.locator('.neo-timeline-bar.print-bar-rich')).toHaveCount(0);
@@ -242,7 +242,7 @@ test.describe('Scheduler barRenderer example', () => {
         await plainSwitch.click();
         await expect(plainSwitch).toHaveAttribute('aria-pressed', 'false');
         await expect(plainSwitch).toHaveClass(/neo-button/);
-        await expect(plainSwitch).toHaveClass(/icon-left/);
+        await expect(plainSwitch).toHaveClass(/icon-start/);
         await expect(plainSwitch).not.toHaveClass(/\bpressed\b/);
         await expect(job1Bar).toHaveClass(/print-bar-late/);
         await expect(job1Bar.locator('.print-bar-late-flag')).toHaveText('▲ Late');

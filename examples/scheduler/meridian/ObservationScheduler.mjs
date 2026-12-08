@@ -94,7 +94,7 @@ class ObservationScheduler extends Scheduler {
             this.planningController.notice('This calibration is reserved for the night.');
             return null
         }
-        return this.planningController.editBooking(record, changes, meta)
+        return this.planningController.editBooking({changes, meta, record})
     }
 }
 

@@ -3,16 +3,16 @@
  * @summary Checks the locally decidable Neo class and JSDoc rules. The baseline identifies existing
  * findings by file, rule and member so moving a line cannot create or retire debt.
  */
-import {parse}                          from 'acorn';
-import {execFileSync}                   from 'node:child_process';
-import {readFileSync, writeFileSync}    from 'node:fs';
-import path                             from 'node:path';
-import process                          from 'node:process';
-import {checkMemberDoc, hasReactiveTag} from './codingGuidelinesJsdoc.mjs';
-import isEntryModule                    from './isEntryModule.mjs';
+import {parse}                                                       from 'acorn';
+import {execFileSync}                                                from 'node:child_process';
+import {mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import path                                                          from 'node:path';
+import process                                                       from 'node:process';
+import {checkMemberDoc, hasReactiveTag}                              from './codingGuidelinesJsdoc.mjs';
+import isEntryModule                                                 from './isEntryModule.mjs';
 
 const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
-      BASELINE     = 'buildScripts/util/check-coding-guidelines-baseline.json',
+      BASELINE_DIR = 'buildScripts/util/check-coding-guidelines-baseline',
       GUIDELINES   = '.github/CODING_GUIDELINES.md',
       NEO_IMPORT   = Symbol('Neo module import'),
       MERGE_OWNERS = new Map([
@@ -21,20 +21,33 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           ['src/container/Base.mjs', 'Container'],
           ['src/form/field/Text.mjs', 'Text']
       ]),
+      SET_INTERNALS = new Map([
+          ['src/core/Base.mjs', new Set(['construct', 'initConfig', 'set', 'setFields'])],
+          ['src/component/Abstract.mjs', new Set(['set', 'setSilent'])]
+      ]),
       RULES = {
-          'compact-jsdoc-loss'  : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
-          'leaf-merge-config'   : '§8 (29b): Declare config merge policy on the class descriptor.',
-          'local-reactive-tag'  : '§5, The @reactive Tag: A local trailing underscore requires a standalone @reactive tag. check-reactive-tags checks inherited reactivity.',
-          'missing-config-jsdoc': '§4 (18) and §5 (21): Document this static config with JSDoc.',
-          'neo-class-base'      : '§4 (20): Extend Neo.core.Base or a Neo subclass.',
-          'neo-class-setup'     : '§4 (20): Register the class with Neo.setupClass.',
-          'no-private-methods'  : '§8 (29a): Use an overridable method for class behavior.',
-          'redundant-vdom-div'  : "§6 (24): Omit tag: 'div' on a VDOM node that already defaults to div.",
-          'static-config-order' : '§5 (21): Put className first, ntype second, other configs in alphabetical order, then vdom or _vdom.'
+          'class-summary-first'  : '§4 (18): Start the class JSDoc with @summary.',
+          'compact-jsdoc-loss'   : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
+          'leaf-merge-config'    : '§8 (29b): Declare config merge policy on the class descriptor.',
+          'local-reactive-tag'   : '§5, The @reactive Tag: A local trailing underscore requires a standalone @reactive tag. check-reactive-tags checks inherited reactivity.',
+          'max-positional-params': '§8 (30a): Accept a single options object instead of 3 or more positional parameters.',
+          'method-jsdoc'         : '§8 (30) and §12: Give each method a multiline JSDoc block with an @param per parameter.',
+          'method-order'         : '§4 (19): Order class methods alphabetically after construct().',
+          'missing-config-jsdoc' : '§4 (18) and §5 (21): Document this static config with JSDoc.',
+          'neo-class-base'       : '§4 (20): Extend Neo.core.Base or a Neo subclass.',
+          'neo-class-setup'      : '§4 (20): Register the class with Neo.setupClass.',
+          'no-function-keyword'  : '§10 (44): Use a method definition. For an inline handler, prefer a class method over an arrow.',
+          'no-method-const'      : '§8 (35): Use let instead of const inside methods.',
+          'no-private-methods'   : '§8 (29a): Use an overridable method for class behavior.',
+          'prefer-batch-set'     : '§8 (35a): Batch 3 or more consecutive instance property assignments with set({...}) or setSilent({...}).',
+          'prefer-me-alias'      : '§8 (34): Declare let me = this when using this more than 2 times in a method.',
+          'redundant-vdom-div'   : "§6 (24): Omit tag: 'div' on a VDOM node that already defaults to div.",
+          'returns-tag'          : '§8 (30): Use @returns instead of @return.',
+          'static-config-order'  : '§5 (21): Put className first, ntype second, other configs in alphabetical order, then vdom or _vdom.'
       };
 
 /** @summary Tracked input paths consumed by the repository's hook/CI alignment check. */
-export const SCAN_SURFACE = Object.freeze([...ROOTS.map(root => root + '/**/*.mjs'), BASELINE]);
+export const SCAN_SURFACE = Object.freeze([...ROOTS.map(root => root + '/**/*.mjs'), BASELINE_DIR + '/**']);
 
 /** @summary Iterates immediate Acorn children without visiting locations and other metadata. */
 function forEachChild(node, fn) {
@@ -327,6 +340,213 @@ function checkConstruct(body, onCall) {
     inspect(body, false)
 }
 
+/** @summary Extracts route handler method names bound in static config (routes, routes_, defaultRoute). */
+function collectRouteHandlers(classBody) {
+    const handlers = new Set();
+
+    for (const member of classBody) {
+        if (member.type !== 'PropertyDefinition' || !member.static || keyName(member) !== 'config' ||
+            member.value?.type !== 'ObjectExpression') continue;
+
+        for (const prop of member.value.properties) {
+            const key = keyName(prop);
+
+            if (key === 'defaultRoute' && prop.value?.type === 'Literal' && typeof prop.value.value === 'string') {
+                handlers.add(prop.value.value)
+            } else if ((key === 'routes' || key === 'routes_') && prop.value?.type === 'ObjectExpression') {
+                for (const route of prop.value.properties) {
+                    if (route.value?.type === 'Literal' && typeof route.value.value === 'string') {
+                        handlers.add(route.value.value)
+                    } else if (route.value?.type === 'ObjectExpression') {
+                        for (const entry of route.value.properties) {
+                            const field = keyName(entry);
+                            if ((field === 'handler' || field === 'preHandler') &&
+                                entry.value?.type === 'Literal' && typeof entry.value.value === 'string') {
+                                handlers.add(entry.value.value)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return handlers
+}
+
+/** @summary Visits the syntax a method owns: its blocks and arrow functions, not nested function or class scopes. */
+function visitOwned(root, fn) {
+    visit(root, (node, parent) => {
+        if (/^(Class|Function)(Declaration|Expression)$/.test(node.type)) return false;
+        return fn(node, parent)
+    })
+}
+
+/** @summary Counts lexical this references belonging to a method (including arrows, excluding nested non-arrow scopes). */
+function countLexicalThis(fnNode) {
+    let count = 0;
+
+    const inspect = node => visitOwned(node, child => {
+        if (child.type === 'ThisExpression') {
+            count++;
+            return false
+        }
+    });
+
+    fnNode.params.forEach(inspect);
+    inspect(fnNode.body);
+    return count
+}
+
+/** @summary Finds a const the method declares itself; a for...of or for...in head and nested scopes do not count. */
+function declaresConst(fnNode) {
+    let found = false;
+
+    visitOwned(fnNode.body, (node, parent) => {
+        if (node.type === 'VariableDeclaration' && node.kind === 'const' &&
+            !(/^For(In|Of)Statement$/.test(parent.type) && parent.left === node)) {
+            found = true
+        }
+    });
+    return found
+}
+
+/** @summary Finds the function keyword in a method; object-literal method shorthand and accessors are allowed and a nested class is its own scope. */
+function usesFunctionKeyword(fnNode) {
+    let found = false;
+
+    visit(fnNode.body, (node, parent) => {
+        if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') return false;
+        if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' &&
+            !(parent.type === 'Property' && (parent.method || parent.kind !== 'init'))) {
+            found = true
+        }
+    });
+    return found
+}
+
+/** @summary Reports whether a receiver expression denotes the current instance (`this` or an unshadowed `me = this` alias). */
+function isSelfReceiver(node, meIsInstance) {
+    return node?.type === 'ThisExpression' || meIsInstance && node?.type === 'Identifier' && node.name === 'me'
+}
+
+/** @summary Extracts `{key, right}` for a simple non-private, non-backing `this.k = expr` / `me.k = expr` assignment statement. */
+function selfAssignment(statement, meIsInstance) {
+    if (statement?.type !== 'ExpressionStatement') return null;
+    const expr = statement.expression;
+    if (expr.type !== 'AssignmentExpression' || expr.operator !== '=' || expr.right.type === 'AssignmentExpression') return null;
+    const {left} = expr;
+    if (left.type !== 'MemberExpression' || left.computed || left.property.type !== 'Identifier' ||
+        left.property.name.startsWith('_')) return null;
+    return isSelfReceiver(left.object, meIsInstance) ? {key: left.property.name, right: expr.right} : null
+}
+
+/** @summary Reports whether an RHS expression reads any property already written earlier in the current assignment run. */
+function readsAssignedKey(rhs, keys, meIsInstance) {
+    let dependent = false;
+
+    visitOwned(rhs, node => {
+        if (dependent) return false;
+        if (node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier' &&
+            keys.has(node.property.name) && isSelfReceiver(node.object, meIsInstance)) {
+            dependent = true;
+            return false
+        }
+    });
+    return dependent
+}
+
+/** @summary Reports whether a statement contains a `super.<method>(...)` call in the method's own scope. */
+function callsSuperMethod(statement, methodName) {
+    let called = false;
+
+    visitOwned(statement, node => {
+        if (called) return false;
+        if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' &&
+            node.callee.object.type === 'Super' && keyName(node.callee) === methodName) {
+            called = true;
+            return false
+        }
+    });
+    return called
+}
+
+/** @summary Finds 3+ consecutive independent non-private instance assignments (`this.x = ...` / `me.x = ...`) that can batch via `set({...})`. */
+function hasBatchableAssignments(fnNode, methodName) {
+    const isConstruct = methodName === 'construct',
+          isDestroy   = methodName === 'destroy';
+    let meReassigned = false,
+        found        = false;
+
+    visitOwned(fnNode.body, node => {
+        if (node.type === 'AssignmentExpression' && bindingNames(node.left).includes('me') ||
+            node.type === 'UpdateExpression' && node.argument?.name === 'me') {
+            meReassigned = true
+        }
+    });
+
+    function scanStatements(statements, meIsInstance, allowCheck, stopAtSuperDestroy = false) {
+        let keys  = new Set(),
+            ready = allowCheck;
+
+        for (const statement of statements) {
+            if (found) return;
+            if (stopAtSuperDestroy && callsSuperMethod(statement, 'destroy')) return;
+            if (statement?.type === 'VariableDeclaration') {
+                const me = statement.declarations.find(declaration => bindingNames(declaration.id).includes('me'));
+                if (me) meIsInstance = !meReassigned && me.id.type === 'Identifier' && me.init?.type === 'ThisExpression'
+            }
+
+            const assignment = ready ? selfAssignment(statement, meIsInstance) : null;
+            if (assignment) {
+                if (keys.has(assignment.key) || readsAssignedKey(assignment.right, keys, meIsInstance)) {
+                    keys = new Set([assignment.key])
+                } else {
+                    keys.add(assignment.key);
+                    if (keys.size >= 3) {
+                        found = true;
+                        return
+                    }
+                }
+            } else {
+                keys = new Set();
+                if (!ready && callsSuperMethod(statement, 'construct')) {
+                    ready = true;
+                    continue
+                }
+            }
+
+            if (ready) inspectNode(statement, meIsInstance)
+        }
+    }
+
+    function inspectNode(node, meIsInstance) {
+        if (!node || found || /^(Class|Function)(Declaration|Expression)$/.test(node.type)) return;
+        if (node.type === 'BlockStatement') {
+            scanStatements(node.body, meIsInstance, true);
+            return
+        }
+        if (node.type === 'SwitchCase') {
+            scanStatements(node.consequent, meIsInstance, true);
+            return
+        }
+        if ((node.type === 'ArrowFunctionExpression' && node.params.flatMap(bindingNames).includes('me')) ||
+            (node.type === 'CatchClause' && bindingNames(node.param).includes('me'))) {
+            meIsInstance = false
+        } else if (/^For(In|Of)Statement$/.test(node.type) && node.left?.type === 'VariableDeclaration' &&
+            node.left.declarations.some(declaration => bindingNames(declaration.id).includes('me'))) {
+            meIsInstance = false
+        } else if (node.type === 'ForStatement' && node.init?.type === 'VariableDeclaration' &&
+            node.init.declarations.some(declaration => bindingNames(declaration.id).includes('me'))) {
+            meIsInstance = false
+        }
+        forEachChild(node, child => inspectNode(child, meIsInstance))
+    }
+
+    scanStatements(fnNode.body.body, false, !isConstruct, isDestroy);
+    return found
+}
+
 /** @summary Returns the findings, or null when the parser cannot inspect the source. */
 function inspectSource(source, file) {
     const comments = [], findings = [], checkedTags = new Set();
@@ -350,9 +570,19 @@ function inspectSource(source, file) {
         if (rule) findings.push({file, rule, name, line: declaration.loc.start.line})
     }
     for (const [declaration, className] of registrations) {
-        const report = (rule, name, node) => findings.push({file, rule, name: className + '.' + name, line: node.loc.start.line});
+        const report        = (rule, name, node) => findings.push({file, rule, name: className + '.' + name, line: node.loc.start.line}),
+              routeHandlers = collectRouteHandlers(declaration.body.body),
+              nonNeoBase    = hasNonNeoBase(declaration, classes, file),
+              setInternals  = SET_INTERNALS.get(file),
+              // The JSDoc of an exported class precedes the export keyword, not the class keyword.
+              classDoc      = memberComment(source, comments, ast.body.find(statement => statement.declaration === declaration) ?? declaration);
+        let previousMethod = '';
+
+        if (!classDoc || /^[\s*]*@(\w+)/m.exec(classDoc.value)?.[1] !== 'summary') {
+            findings.push({file, rule: 'class-summary-first', name: classes.get(declaration).name, line: declaration.loc.start.line})
+        }
         for (const member of declaration.body.body) {
-            const name = keyName(member) ?? member.key?.name,
+            const name = keyName(member) ?? member.key?.name ?? '<computed>',
                   doc  = memberComment(source, comments, member);
             if (doc) checkMemberDoc(doc, rule => report(rule, name, doc));
 
@@ -384,6 +614,31 @@ function inspectSource(source, file) {
                 }
                 if (name === 'construct' && !(file === 'src/core/Base.mjs' && className === 'Base')) {
                     checkConstruct(member.value.body, node => report('leaf-merge-config', name, node))
+                }
+                if (member.value?.type === 'FunctionExpression') {
+                    const memberName = member.kind === 'get' || member.kind === 'set' ? `${member.kind} ${name}`
+                        : member.key.type === 'PrivateIdentifier' ? '#' + name : name;
+
+                    if (countLexicalThis(member.value) >= 3) {
+                        report('prefer-me-alias', memberName, member)
+                    }
+                    if (!nonNeoBase && !member.static && !(setInternals?.has(name)) &&
+                        hasBatchableAssignments(member.value, name)) {
+                        report('prefer-batch-set', memberName, member)
+                    }
+                    if (member.value.params.length >= 3 && !routeHandlers.has(name) && name !== 'onDataPropertyChange') {
+                        report('max-positional-params', memberName, member)
+                    }
+                    if (declaresConst(member.value)) report('no-method-const', memberName, member);
+                    if (usesFunctionKeyword(member.value)) report('no-function-keyword', memberName, member);
+                    if (!doc || !doc.value.includes('\n') || member.value.params.length && !/^[\s*]*@param\b/m.test(doc.value)) {
+                        report('method-jsdoc', memberName, member)
+                    }
+                    if (doc && /@return\s/.test(doc.value)) report('returns-tag', memberName, doc);
+                    if (member.kind === 'method' && !member.static && memberName !== 'construct') {
+                        if (previousMethod > name) report('method-order', memberName, member);
+                        previousMethod = name
+                    }
                 }
             }
 
@@ -431,6 +686,62 @@ function formatBaseline(groups) {
         return '  ' + JSON.stringify(file) + ': {\n' + rules.join(',\n') + '\n  }'
     });
     return '{\n' + files.join(',\n') + '\n}\n'
+}
+
+/**
+ * @summary Maps a source file to its baseline shard, one per area: the first directory below a scan root.
+ * Waves are scoped by area, so two of them in different areas never edit the same shard.
+ * @param {String} file Repository-relative source path.
+ * @returns {String} Repository-relative shard path.
+ */
+export function baselineShard(file) {
+    const root  = ROOTS.find(prefix => file.startsWith(prefix + '/')),
+          parts = file.slice(root.length + 1).split('/');
+    return `${BASELINE_DIR}/${parts.length > 1 ? root + '/' + parts[0] : root}.json`
+}
+
+/**
+ * @summary Merges every baseline shard into one map keyed by source file, from the index when staged.
+ * @param {String}  root   Repository root.
+ * @param {Boolean} staged Read the staged shards instead of the working tree.
+ * @returns {Object} Recorded findings by file and rule.
+ */
+function readBaseline(root, staged) {
+    const baseline = {};
+    if (staged) {
+        const shards = execFileSync('git', ['ls-files', '-z', '--', BASELINE_DIR], {cwd: root, encoding: 'utf8'})
+            .split('\0').filter(shard => shard.endsWith('.json'));
+        for (const shard of shards) {
+            Object.assign(baseline, JSON.parse(execFileSync('git', ['show', ':' + shard], {cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024})))
+        }
+    } else {
+        const dir = path.join(root, BASELINE_DIR);
+        for (const shard of readdirSync(dir, {recursive: true}).filter(shard => shard.endsWith('.json'))) {
+            Object.assign(baseline, JSON.parse(readFileSync(path.join(dir, shard), 'utf8')))
+        }
+    }
+    return baseline
+}
+
+/**
+ * @summary Writes one shard per area with findings and deletes the shards of areas that have none left.
+ * @param {String} root   Repository root.
+ * @param {Object} groups Findings grouped by file and rule.
+ */
+function writeBaseline(root, groups) {
+    const dir    = path.join(root, BASELINE_DIR),
+          shards = Object.create(null);
+    for (const file of Object.keys(groups)) {
+        (shards[baselineShard(file)] ??= Object.create(null))[file] = groups[file]
+    }
+    mkdirSync(dir, {recursive: true});
+    for (const shard of readdirSync(dir, {recursive: true}).filter(shard => shard.endsWith('.json'))) {
+        if (!shards[`${BASELINE_DIR}/${shard.split(path.sep).join('/')}`]) rmSync(path.join(dir, shard))
+    }
+    for (const [shard, entries] of Object.entries(shards)) {
+        mkdirSync(path.dirname(path.join(root, shard)), {recursive: true});
+        writeFileSync(path.join(root, shard), formatBaseline(entries))
+    }
 }
 
 /** @summary Reads tracked sources from the selected snapshot; one batch reads the exact staged blobs. */
@@ -513,20 +824,47 @@ function compareBaseline({findings, unparsed}, baseline, selected, checkingPrior
     return messages
 }
 
-/** @summary Runs the repository scan or compares only the staged paths against the staged baseline. */
+/** @summary Prints the findings present now and absent at a ref, by file and rule; repeated names keep their multiplicity. */
+function reportSince(findings, prior, ref) {
+    const before = groupFindings(prior),
+          added  = findings.filter(({file, rule, name}) => {
+              const names = before[file]?.[rule], index = names?.indexOf(name) ?? -1;
+              if (index !== -1) names.splice(index, 1);
+              return index === -1
+          }),
+          groups = groupFindings(added);
+
+    for (const file of Object.keys(groups).sort()) {
+        console.log(file);
+        for (const rule of Object.keys(groups[file]).sort()) {
+            console.log(`  ${rule} (${groups[file][rule].length}): ${groups[file][rule].sort().join(', ')}`)
+        }
+    }
+    if (added.length) {
+        console.log(`check-coding-guidelines: ${added.length} finding(s) added since ${ref}.`);
+        process.exitCode = 1
+    } else {
+        console.log(`check-coding-guidelines: OK — no findings added since ${ref}.`)
+    }
+}
+
+/** @summary Runs the repository scan, compares only the staged paths against the staged baseline, or lists the findings added since a ref. */
 function main(args) {
     const root   = execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim(),
           staged = args.includes('--staged'),
           write  = args.includes('--write-baseline'),
-          paths  = args.filter(arg => !arg.startsWith('--'));
-    if (args.some(arg => arg.startsWith('--') && !['--staged', '--write-baseline'].includes(arg)) ||
-        write && (staged || paths.length)) {
-        throw new Error('Usage: check-coding-guidelines.mjs [--staged | --write-baseline | paths...]')
+          since  = args.includes('--since') ? args[args.indexOf('--since') + 1] : undefined,
+          paths  = args.filter(arg => !arg.startsWith('--') && arg !== since);
+    if (args.some(arg => arg.startsWith('--') && !['--staged', '--write-baseline', '--since'].includes(arg)) ||
+        write && (staged || paths.length) ||
+        args.includes('--since') && (!since || since.startsWith('-') || staged || write || paths.length)) {
+        throw new Error('Usage: check-coding-guidelines.mjs [--staged | --write-baseline | --since <ref> | paths...]')
     }
     let selected;
     if (staged) {
         const changed = execFileSync('git', ['diff', '--cached', '--name-only', '--no-renames', '-z'], {cwd: root, encoding: 'utf8'}).split('\0');
-        if (!changed.some(file => [BASELINE, 'buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs'].includes(file))) {
+        if (!changed.some(file => file.startsWith(BASELINE_DIR + '/') ||
+            ['buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs'].includes(file))) {
             selected = new Set(changed)
         }
     } else if (paths.length) {
@@ -534,21 +872,22 @@ function main(args) {
     }
     const snapshot             = scanFiles(root, {staged, selected}),
           {findings, unparsed} = snapshot;
-    if (write) {
-        if (unparsed.size) throw new Error('Cannot remeasure unparseable source: ' + [...unparsed].join(', '));
-        writeFileSync(path.join(root, BASELINE), formatBaseline(groupFindings(findings)));
-        console.log(`Recorded ${findings.length} existing coding-guideline findings in ${BASELINE}.`);
+    if (since) {
+        reportSince(findings, scanFiles(root, {ref: since}).findings, since);
         return
     }
-    const data = staged
-        ? execFileSync('git', ['show', ':' + BASELINE], {cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024})
-        : readFileSync(path.join(root, BASELINE), 'utf8');
-    const baseline = JSON.parse(data),
+    if (write) {
+        if (unparsed.size) throw new Error('Cannot remeasure unparseable source: ' + [...unparsed].join(', '));
+        writeBaseline(root, groupFindings(findings));
+        console.log(`Recorded ${findings.length} existing coding-guideline findings in ${BASELINE_DIR}/.`);
+        return
+    }
+    const baseline = readBaseline(root, staged),
           messages = compareBaseline(snapshot, baseline, selected);
     // A regenerated ledger can agree perfectly with a regression. When the ledger changes, prove
     // that its entries already existed in the PR base (or local HEAD) using this same analyzer.
     const ref = process.env.BASE_SHA || execFileSync('git', ['rev-parse', '--revs-only', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
-    if (!messages.length && ref && execFileSync('git', ['diff', ...(staged ? ['--cached'] : []), '--name-only', ref, '--', BASELINE],
+    if (!messages.length && ref && execFileSync('git', ['diff', ...(staged ? ['--cached'] : []), '--name-only', ref, '--', BASELINE_DIR],
         {cwd: root, encoding: 'utf8'}).trim()) {
         const recorded = new Set(Object.keys(baseline));
         messages.push(...compareBaseline(scanFiles(root, {ref, selected: recorded}), baseline, recorded, true))

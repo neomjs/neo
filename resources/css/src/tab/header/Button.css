@@ -127,7 +127,7 @@
     }
 
     &:not(:last-child) {
-        margin-right: var(--neo-tab-button-gap);
+        margin-inline-end: var(--neo-tab-button-gap);
     }
 }
 

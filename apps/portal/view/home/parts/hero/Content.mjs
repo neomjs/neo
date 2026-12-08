@@ -99,7 +99,7 @@ class Content extends BaseContainer {
                 flex        : 'none',
                 handler     : 'up.onScrollToAudience',
                 iconCls     : 'fa fa-arrow-down',
-                iconPosition: 'right',
+                iconPosition: 'end',
                 text        : 'Who it\'s for',
                 ui          : 'secondary'
             }]

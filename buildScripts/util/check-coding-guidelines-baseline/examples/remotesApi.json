@@ -1,0 +1,10 @@
+{
+  "examples/remotesApi/basic/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.controller","MainContainer.items","MainContainer.layout"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/remotesApi/basic/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"]
+  }
+}

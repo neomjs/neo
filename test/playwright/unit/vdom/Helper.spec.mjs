@@ -461,4 +461,247 @@ test.describe('Neo.vdom.Helper', () => {
             expect(deltas).toEqual([{action: 'removeAll', parentId: 'parent'}]);
         })
     }
+
+    test('vdom.data flattens nested objects, decamels keys, skips null/undefined, and stringifies leaves', () => {
+        let vdom = {
+            tag : 'a',
+            id  : 'chapter-link',
+            data: {
+                recordId: 42,
+                active  : false,
+                empty   : '',
+                omitted : null,
+                missing : undefined,
+                ids     : [1, 2],
+                book    : {
+                    chapter: 'ch-1',
+                    pageId : 'p-01',
+                    empty  : {},
+                    ignored: null,
+                    meta   : {
+                        sectionIndex: 0,
+                        unused      : undefined
+                    }
+                },
+                neo: {
+                    workerClick: 'true'
+                }
+            }
+        };
+
+        let { vnode } = VdomHelper.create({vdom});
+
+        expect(vnode.attributes).toEqual({
+            'data-record-id'              : '42',
+            'data-active'                 : 'false',
+            'data-empty'                  : '',
+            'data-ids'                    : '1,2',
+            'data-book-chapter'           : 'ch-1',
+            'data-book-page-id'           : 'p-01',
+            'data-book-meta-section-index': '0',
+            'data-neo-worker-click'       : 'true'
+        });
+
+        let html = StringFromVnode.create(vnode);
+        expect(html).toContain('data-book-chapter="ch-1"');
+        expect(html).toContain('data-neo-worker-click="true"');
+        expect(html).toContain('data-book-meta-section-index="0"');
+        expect(html).not.toContain('data-omitted');
+        expect(html).not.toContain('data-missing');
+        expect(html).not.toContain('data-book-ignored');
+        expect(html).not.toContain('data-book-empty');
+        expect(html).not.toContain('data-book-meta-unused');
+    });
+
+    test('vdom.data null/undefined diffing emits zero spurious deltas and removes previously set attributes cleanly', () => {
+        let vdom = {
+            tag : 'button',
+            id  : 'action-btn',
+            data: {
+                book: {
+                    action: 'open',
+                    page  : null
+                }
+            }
+        };
+
+        let { vnode } = VdomHelper.create({vdom});
+        VDomUtil.syncVdomState(vnode, vdom);
+
+        // Adding another null/undefined data key must emit zero deltas
+        vdom.data.neo = {workerClick: null, extra: undefined};
+        let { deltas: noOpDeltas, vnode: vnode2 } = VdomHelper.update({vdom, vnode});
+        expect(noOpDeltas).toEqual([]);
+        expect(vnode2.attributes).toEqual({'data-book-action': 'open'});
+
+        // Setting a previously set nested key to null must emit a clean removal delta
+        vdom.data.book.action = null;
+        vdom.data.book.page   = 'p-02';
+        let { deltas: updateDeltas, vnode: vnode3 } = VdomHelper.update({vdom, vnode: vnode2});
+        expect(updateDeltas).toEqual([{
+            id        : 'action-btn',
+            attributes: {
+                'data-book-action': null,
+                'data-book-page'  : 'p-02'
+            }
+        }]);
+        expect(vnode3.attributes).toEqual({'data-book-page': 'p-02'});
+    });
+
+    test('vdom.data recognizes plain dictionaries with own constructor keys and null-prototype objects while keeping non-plain objects as leaves', () => {
+        class CustomValue {
+            toString() {
+                return 'custom-leaf'
+            }
+        }
+
+        const fixedDate  = new Date(Date.UTC(2026, 0, 1)),
+              customLeaf = new CustomValue(),
+              nestedDict = Object.assign(Object.create(null), {
+                  constructor: 'desk',
+                  pageId     : 'p1',
+                  omitted    : null
+              }),
+              rootDict   = Object.assign(Object.create(null), {
+                  constructor: 'root-val',
+                  book       : nestedDict,
+                  plain      : {constructor: 'chair', chapterId: 'c1'},
+                  ids        : [1, 2],
+                  created    : fixedDate,
+                  pattern    : /ab/,
+                  custom     : customLeaf
+              });
+
+        let { vnode: rootDictVnode } = VdomHelper.create({vdom: {tag: 'div', id: 'dict-root', data: rootDict}});
+
+        expect(rootDictVnode.attributes).toEqual({
+            'data-constructor'      : 'root-val',
+            'data-book-constructor' : 'desk',
+            'data-book-page-id'     : 'p1',
+            'data-plain-constructor': 'chair',
+            'data-plain-chapter-id' : 'c1',
+            'data-ids'              : '1,2',
+            'data-created'          : fixedDate + '',
+            'data-pattern'          : '/ab/',
+            'data-custom'           : 'custom-leaf'
+        });
+
+        let { vnode: ownCtorVnode } = VdomHelper.create({
+            vdom: {
+                tag : 'div',
+                id  : 'own-ctor',
+                data: {
+                    constructor: 'top',
+                    book       : {constructor: 'desk', pageId: 'p1'},
+                    nullCtor   : {constructor: null, chapterId: 'c2'}
+                }
+            }
+        });
+
+        expect(ownCtorVnode.attributes).toEqual({
+            'data-constructor'         : 'top',
+            'data-book-constructor'    : 'desk',
+            'data-book-page-id'        : 'p1',
+            'data-null-ctor-chapter-id': 'c2'
+        });
+
+        // Non-plain root data objects (arrays, Dates, class instances) remain no-ops
+        let { vnode: arrayRootVnode }  = VdomHelper.create({vdom: {tag: 'div', id: 'arr-root', data: ['a', 'b']}}),
+            { vnode: dateRootVnode }   = VdomHelper.create({vdom: {tag: 'div', id: 'date-root', data: fixedDate}}),
+            { vnode: customRootVnode } = VdomHelper.create({vdom: {tag: 'div', id: 'custom-root', data: customLeaf}});
+
+        expect(arrayRootVnode.attributes).toEqual({});
+        expect(dateRootVnode.attributes).toEqual({});
+        expect(customRootVnode.attributes).toEqual({});
+    });
+
+    test('explicitly empty data-* attributes stay retained across updates, emit no repeat phantom deltas, and leave non-data/value removal unchanged', () => {
+        let vdom = {
+            tag  : 'input',
+            id   : 'data-empty-node',
+            title: 'initial-tip',
+            value: 'initial-val',
+            data : {
+                sample : 'x',
+                book   : {flag: 'on'},
+                omitted: null,
+                missing: undefined
+            },
+            'data-direct': 'y'
+        };
+
+        let { vnode } = VdomHelper.create({vdom});
+        VDomUtil.syncVdomState(vnode, vdom);
+
+        // Non-empty -> empty string on data-* keeps '' in retained vnode.attributes, while non-data/value still clear
+        vdom.data.sample       = '';
+        vdom.data.book.flag    = '';
+        vdom['data-direct']    = '';
+        vdom.title             = '';
+        vdom.value             = '';
+
+        let { deltas: toEmptyDeltas, vnode: vnode2 } = VdomHelper.update({vdom, vnode});
+
+        expect(toEmptyDeltas).toEqual([{
+            id        : 'data-empty-node',
+            attributes: {
+                'data-sample'   : '',
+                'data-book-flag': '',
+                'data-direct'   : '',
+                title           : '',
+                value           : ''
+            }
+        }]);
+        expect(vnode2.attributes).toEqual({
+            'data-sample'   : '',
+            'data-book-flag': '',
+            'data-direct'   : ''
+        });
+
+        // Repeating the unchanged empty data-* values must emit zero phantom deltas
+        delete vdom.title;
+        delete vdom.value;
+        let { deltas: repeatDeltas, vnode: vnode3 } = VdomHelper.update({vdom, vnode: vnode2});
+
+        expect(repeatDeltas).toEqual([]);
+        expect(vnode3.attributes).toEqual({
+            'data-sample'   : '',
+            'data-book-flag': '',
+            'data-direct'   : ''
+        });
+
+        // Setting empty data-* attributes to null / undefined removes them cleanly and settles to zero deltas
+        vdom.data.sample    = null;
+        vdom.data.book.flag = undefined;
+        vdom['data-direct'] = null;
+
+        let { deltas: removeDeltas, vnode: vnode4 } = VdomHelper.update({vdom, vnode: vnode3});
+
+        expect(removeDeltas).toEqual([{
+            id        : 'data-empty-node',
+            attributes: {
+                'data-sample'   : null,
+                'data-book-flag': null,
+                'data-direct'   : null
+            }
+        }]);
+        expect(vnode4.attributes).toEqual({});
+
+        let { deltas: postRemoveNoOp } = VdomHelper.update({vdom, vnode: vnode4});
+        expect(postRemoveNoOp).toEqual([]);
+
+        // Absent -> empty string emits '' and retains it on the VNode
+        vdom.data.sample = '';
+
+        let { deltas: addEmptyDeltas, vnode: vnode5 } = VdomHelper.update({vdom, vnode: vnode4});
+
+        expect(addEmptyDeltas).toEqual([{
+            id        : 'data-empty-node',
+            attributes: {'data-sample': ''}
+        }]);
+        expect(vnode5.attributes).toEqual({'data-sample': ''});
+
+        let { deltas: postAddNoOp } = VdomHelper.update({vdom, vnode: vnode5});
+        expect(postAddNoOp).toEqual([]);
+    });
 });

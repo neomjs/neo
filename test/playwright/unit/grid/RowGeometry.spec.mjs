@@ -93,8 +93,9 @@ async function createGrid(config) {
     }
 
     grid.view.bodies.forEach(body => {
-        body.set({availableHeight: viewport, containerWidth: 600})
+        body.set({containerWidth: 600})
     });
+    grid.view.availableHeight = viewport;
 
     await grid.timeout(50);
 
@@ -548,10 +549,10 @@ test.describe('Grid content-sized rows', () => {
         expect(fixed.view.setRowHeights(new Map([[0, 100]]))).toBe(false);
         expect(fixed.view.setRowExtraHeights(new Map([[0, 100]]))).toBe(false);
 
-        expect(fixed.body.availableRows).toBe(Math.ceil(viewport / rowHeight) - 1);
+        expect(fixed.view.availableRows).toBe(Math.ceil(viewport / rowHeight) - 1);
         expect(fixed.body.vdom.height).toBe(`${(store.count + 1) * rowHeight}px`);
         // The rows alone, without the extent's extra row: where a header drag's proxy ends
-        expect(fixed.body.getContentHeight()).toBe(store.count * rowHeight);
+        expect(fixed.view.getContentHeight()).toBe(store.count * rowHeight);
 
         fixed.body.items.filter(row => row.record).forEach(row => {
             expect(renderedGeometry(row)).toEqual({height: rowHeight, offset: row.rowIndex * rowHeight})
@@ -577,15 +578,15 @@ test.describe('Grid content-sized rows', () => {
 
         // One extra estimated row below the last one, as the fixed-height extent keeps one extra row
         expect(body.vdom.height).toBe(`${geometry.totalHeight + rowHeight}px`);
-        expect(body.getContentHeight()).toBe(geometry.totalHeight);
+        expect(view.getContentHeight()).toBe(geometry.totalHeight);
         expect(verticalScrollbar.vdom.cn[0].height).toBe(body.vdom.height);
 
         scrollTop = geometry.offsetAt(7) + 10;
         view.syncBodies(scrollTop);
         await view.promiseUpdate();
 
-        expect(body.startIndex).toBe(7);
-        expect(body.visibleRows).toEqual([7, geometry.indexAt(scrollTop + viewport)]);
+        expect(view.startIndex).toBe(7);
+        expect(view.visibleRows).toEqual([7, geometry.indexAt(scrollTop + viewport)]);
         expectRowsOnGeometry(body, geometry)
     });
 
@@ -602,7 +603,7 @@ test.describe('Grid content-sized rows', () => {
         view.syncBodies(scrollTop);
         await view.promiseUpdate();
 
-        expect(body.startIndex).toBe(10);
+        expect(view.startIndex).toBe(10);
         expectViewportCovered(body, scrollTop, geometry);
         expectRowsOnGeometry(body, geometry)
     });
@@ -617,12 +618,50 @@ test.describe('Grid content-sized rows', () => {
             view.syncBodies(scrollTop);
             await view.promiseUpdate();
 
-            expect(body.mountedRows[1] - body.mountedRows[0]).toBeLessThanOrEqual(body.items.length);
-            expect(body.startIndex).toBe(geometry.indexAt(scrollTop));
+            expect(view.mountedRows[1] - view.mountedRows[0]).toBeLessThanOrEqual(body.items.length);
+            expect(view.startIndex).toBe(geometry.indexAt(scrollTop));
             expectViewportCovered(body, scrollTop, geometry)
         }
 
-        expect(body.availableRows).toBe(Math.ceil(viewport / geometry.minHeight))
+        expect(view.availableRows).toBe(Math.ceil(viewport / geometry.minHeight))
+    });
+
+    test('revealing a row without stepping uses the nearest viewport edge', () => {
+        let calls = [],
+            stub  = {
+                availableHeight  : 360,
+                availableRows    : 9,
+                mountedRows      : [0, 40],
+                rowHeight        : 40,
+                scrollRowIntoView: (index, edge) => calls.push([index, edge]),
+                scrollToOffset   : offset => calls.push(offset),
+                store            : {count: 100},
+                visibleRows      : [10, 19]
+            },
+            scroll = (index, step) => grid.view.scrollByRows.call(stub, index, step);
+
+        scroll(0, 0);
+        scroll(12, 0);
+        scroll(20, 0);
+        expect(calls).toEqual([0, 480]);
+
+        calls.length = 0;
+        stub.rowGeometry = grid.view.rowGeometry;
+        scroll(2, 0);
+        scroll(12, 0);
+        scroll(20, 0);
+        expect(calls).toEqual([[2, 'top'], [20, 'bottom']]);
+
+        calls.length = 0;
+        scroll(0, -1);
+        scroll(99, 1);
+        expect(calls).toEqual([[99, 'bottom'], [0, 'top']]);
+
+        calls.length = 0;
+        stub.store.count = 0;
+        scroll(0, 1);
+        scroll(0, -1);
+        expect(calls).toEqual([])
     });
 
     test('scrollByRows scrolls through the offsets and reaches the final row fully visible', async () => {
@@ -648,25 +687,25 @@ test.describe('Grid content-sized rows', () => {
 
             // Down: the row the viewport bottom cuts brings its bottom to the viewport bottom. Rows 0-4 and 6
             // take 40px and row 5 takes 120px, so row 7 starts at the 360px edge.
-            target = body.visibleRows[1];
+            target = view.visibleRows[1];
             expect(target).toBe(7);
 
-            body.scrollByRows(target - 1, 1);
+            view.scrollByRows(target - 1, 1);
             expect(scrolled.at(-1)).toBe(geometry.offsetAt(target + 1) - viewport);
 
             // Down onto a row taller than the viewport: its top shows
-            body.scrollByRows(29, 1);
+            view.scrollByRows(29, 1);
             expect(scrolled.at(-1)).toBe(geometry.offsetAt(30));
 
             // Up: the row above the visible rows brings its top to the viewport top
             view.syncBodies(geometry.offsetAt(50));
             await view.promiseUpdate();
 
-            body.scrollByRows(50, -1);
+            view.scrollByRows(50, -1);
             expect(scrolled.at(-1)).toBe(geometry.offsetAt(49));
 
             // The final row: fully visible at the target, and the extent lets the view scroll that far
-            body.scrollByRows(count - 2, 1);
+            view.scrollByRows(count - 2, 1);
             scrollTop = scrolled.at(-1);
 
             expect(geometry.heightAt(count - 1)).toBe(90);

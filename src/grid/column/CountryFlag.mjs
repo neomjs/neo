@@ -2,6 +2,8 @@ import ComponentColumn      from './Component.mjs';
 import CountryFlagComponent from './component/CountryFlag.mjs';
 
 /**
+ * @summary Renders a country flag and optional location label inside a grid cell.
+ *
  * @class Neo.grid.column.CountryFlag
  * @extends Neo.grid.column.Component
  */
@@ -36,9 +38,11 @@ class CountryFlag extends ComponentColumn {
      * @returns {Object}
      */
     applyRecordConfigs(config, record) {
+        let me = this;
+
         return {
-            countryCode: this.getRecordValue(record),
-            location   : this.getRecordValue(record, this.contentField),
+            countryCode: me.getRecordValue(record),
+            location   : me.getRecordValue(record, me.contentField),
             ...config
         }
     }

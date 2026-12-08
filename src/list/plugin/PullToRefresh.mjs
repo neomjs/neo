@@ -62,95 +62,18 @@ class PullToRefresh extends Base {
      * @param {...*} args
      */
     destroy(...args) {
-        const {owner} = this;
+        let me      = this,
+            {owner} = me;
 
-        if (!owner.isDestroying && !owner.isDestroyed && this.#listeners) {
-            owner.removeDomListeners(this.#listeners);
-            owner.un('nativeScrollPull', this.onNativeScrollPull, this);
+        if (!owner.isDestroying && !owner.isDestroyed && me.#listeners) {
+            owner.removeDomListeners(me.#listeners);
+            owner.un('nativeScrollPull', me.onNativeScrollPull, me);
             owner.removeCls(pullClass)
         }
 
-        this.#listeners = null;
-        this.#gestureId = null;
+        me.#listeners = null;
+        me.#gestureId = null;
         super.destroy(...args)
-    }
-
-    /** @summary Installs opted-in phases on the actual list scroller through its normal mount lifecycle. */
-    onOwnerConstructed() {
-        super.onOwnerConstructed();
-
-        const {owner} = this;
-
-        this.#listeners = [{
-            'pan:start' : {fn: this.onPanStart, scope: this, atScrollStart: true},
-            'pan:move'  : {fn: this.onPanMove, scope: this},
-            'pan:end'   : {fn: this.onPanEnd, scope: this},
-            'pan:cancel': {fn: this.onPanCancel, scope: this}
-        }];
-
-        owner.addCls(pullClass);
-        owner.addDomListeners(this.#listeners);
-        owner.on('nativeScrollPull', this.onNativeScrollPull, this);
-        this.observeConfig(owner, 'mounted', mounted => {
-            if (!mounted) {
-                this.resetPull()
-            }
-        })
-    }
-
-    /**
-     * @summary Starts a preview only for a downward single-touch pan.
-     * @param {Object} data
-     * @protected
-     */
-    onPanStart(data) {
-        const distance = this.pullDistance(data);
-
-        if (!this.refreshing && this.#gestureId === null && data.contacts.length === 1 && distance > 0) {
-            this.#gestureId = data.gestureId;
-            this.distance = distance
-        }
-    }
-
-    /**
-     * @summary Follows the admitted finger and releases the preview if another contact joins.
-     * @param {Object} data
-     * @protected
-     */
-    onPanMove(data) {
-        if (data.gestureId === this.#gestureId) {
-            if (data.contacts.length === 1) {
-                this.distance = this.pullDistance(data)
-            } else {
-                this.resetPull()
-            }
-        }
-    }
-
-    /**
-     * @summary Commits the admitted pull once at release, only if its final travel still qualifies.
-     * @param {Object} data
-     * @protected
-     */
-    onPanEnd(data) {
-        if (data.gestureId === this.#gestureId) {
-            if (this.pullDistance(data) >= this.threshold) {
-                this.refresh()
-            } else {
-                this.resetPull()
-            }
-        }
-    }
-
-    /**
-     * @summary Clears a cancelled preview without starting a refresh.
-     * @param {Object} data
-     * @protected
-     */
-    onPanCancel(data) {
-        if (data.gestureId === this.#gestureId) {
-            this.resetPull()
-        }
     }
 
     /**
@@ -167,7 +90,7 @@ class PullToRefresh extends Base {
      * @protected
      */
     onNativeScrollPull({distance, phase}) {
-        const me = this;
+        let me = this;
 
         if (phase === 'start') {
             me.#nativePull = !me.refreshing && me.owner.mounted && !me.owner.disabled && me.#gestureId === null
@@ -181,6 +104,92 @@ class PullToRefresh extends Base {
             me.refresh()
         } else {
             me.resetPull()
+        }
+    }
+
+    /**
+     * @summary Installs opted-in phases on the actual list scroller through its normal mount lifecycle.
+     */
+    onOwnerConstructed() {
+        super.onOwnerConstructed();
+
+        let me      = this,
+            {owner} = me;
+
+        me.#listeners = [{
+            'pan:start' : {fn: me.onPanStart, scope: me, atScrollStart: true},
+            'pan:move'  : {fn: me.onPanMove, scope: me},
+            'pan:end'   : {fn: me.onPanEnd, scope: me},
+            'pan:cancel': {fn: me.onPanCancel, scope: me}
+        }];
+
+        owner.addCls(pullClass);
+        owner.addDomListeners(me.#listeners);
+        owner.on('nativeScrollPull', me.onNativeScrollPull, me);
+        me.observeConfig(owner, 'mounted', mounted => {
+            if (!mounted) {
+                me.resetPull()
+            }
+        })
+    }
+
+    /**
+     * @summary Clears a cancelled preview without starting a refresh.
+     * @param {Object} data
+     * @protected
+     */
+    onPanCancel(data) {
+        if (data.gestureId === this.#gestureId) {
+            this.resetPull()
+        }
+    }
+
+    /**
+     * @summary Commits the admitted pull once at release, only if its final travel still qualifies.
+     * @param {Object} data
+     * @protected
+     */
+    onPanEnd(data) {
+        let me = this;
+
+        if (data.gestureId === me.#gestureId) {
+            if (me.pullDistance(data) >= me.threshold) {
+                me.refresh()
+            } else {
+                me.resetPull()
+            }
+        }
+    }
+
+    /**
+     * @summary Follows the admitted finger and releases the preview if another contact joins.
+     * @param {Object} data
+     * @protected
+     */
+    onPanMove(data) {
+        let me = this;
+
+        if (data.gestureId === me.#gestureId) {
+            if (data.contacts.length === 1) {
+                me.distance = me.pullDistance(data)
+            } else {
+                me.resetPull()
+            }
+        }
+    }
+
+    /**
+     * @summary Starts a preview only for a downward single-touch pan.
+     * @param {Object} data
+     * @protected
+     */
+    onPanStart(data) {
+        let me       = this,
+            distance = me.pullDistance(data);
+
+        if (!me.refreshing && me.#gestureId === null && data.contacts.length === 1 && distance > 0) {
+            me.#gestureId = data.gestureId;
+            me.distance   = distance
         }
     }
 
@@ -199,17 +208,19 @@ class PullToRefresh extends Base {
      * @returns {Promise<Boolean>} Whether a new refresh ran and all its work fulfilled.
      */
     async refresh() {
-        if (this.refreshing || this.isDestroyed) return false;
+        let me         = this,
+            collecting = true,
+            work       = [],
+            results;
 
-        this.#gestureId = null;
-        this.#nativePull = false;
-        this.set({distance: this.threshold, refreshing: true});
+        if (me.refreshing || me.isDestroyed) return false;
 
-        const work       = [];
-        let   collecting = true;
+        me.#gestureId  = null;
+        me.#nativePull = false;
+        me.set({distance: me.threshold, refreshing: true});
 
         try {
-            this.owner.fire('refresh', {waitUntil: promise => {
+            me.owner.fire('refresh', {waitUntil: promise => {
                 if (collecting) {
                     work.push(Promise.resolve(promise))
                 }
@@ -220,22 +231,26 @@ class PullToRefresh extends Base {
             collecting = false
         }
 
-        const results = await Promise.allSettled(work);
+        results = await Promise.allSettled(work);
 
-        if (!this.isDestroyed) {
-            this.set({distance: 0, refreshing: false})
+        if (!me.isDestroyed) {
+            me.set({distance: 0, refreshing: false})
         }
 
         return results.every(result => result.status === 'fulfilled')
     }
 
-    /** @summary Clears the active pull while leaving an in-flight refresh visible. */
+    /**
+     * @summary Clears the active pull while leaving an in-flight refresh visible.
+     */
     resetPull() {
-        this.#gestureId = null;
-        this.#nativePull = false;
+        let me = this;
 
-        if (!this.refreshing) {
-            this.distance = 0
+        me.#gestureId  = null;
+        me.#nativePull = false;
+
+        if (!me.refreshing) {
+            me.distance = 0
         }
     }
 }

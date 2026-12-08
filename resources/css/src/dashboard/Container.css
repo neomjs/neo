@@ -374,6 +374,10 @@
 .neo-dashboard-dock-tab-enter {
     animation       : neo-dock-tab-enter var(--neo-dock-transition-duration) var(--neo-dock-transition-timing-function);
     transform-origin: center left;
+
+    &:dir(rtl) {
+        transform-origin: center right;
+    }
 }
 
 @keyframes neo-dock-tab-enter {

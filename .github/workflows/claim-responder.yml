@@ -1,16 +1,22 @@
-# Answers claims on curated issues (`good first issue`, `help wanted`) and self-filed claims by outside authors on
-# their own uncurated, unassigned issues because no maintainer is online around the clock:
+# Answers claims on curated issues (`good first issue`, `help wanted`) and acknowledges offers from outside reporters
+# whose issues await maintainer triage:
 #
-# - `issues` (`opened`): assigns an outside author whose new uncurated, unassigned issue body states a claim, and posts
-#   one confirmation reply noting that a maintainer triages the labels. Non-claim issue bodies get nothing.
+# - `schedule`: Engine-only (`neomjs/neo`) sweep reusing this job's `claim-responder` concurrency group. Lists open
+#   curated issues with assignees, verifies outside-claimant eligibility and collaborator permissions, re-reads full
+#   assignment/activity/permission/linked-PR state immediately before removal, verifies removal from the API response
+#   before posting one deduplicated notice per expired assignment, fails closed with zero writes on incomplete reads,
+#   and writes a step summary of released and skipped candidates.
+# - `issues` (`opened`): thanks an outside reporter who offers to fix their uncurated issue and asks them to wait for
+#   maintainer triage and assignment. Non-claim issue bodies get nothing.
 # - `issue_comment` (`created`): assigns first-in-line outside claimants under their standing cap (clearing any lapsed
-#   >3-day silent outside assignee) or an outside author claiming their own unassigned uncurated issue, names holders
-#   on held curated issues, and offers rotated alternatives. An unrecognized outside comment gets one claiming hint per
+#   >3-day silent outside assignee), names holders on held curated issues, and offers rotated alternatives. An offer
+#   from the reporter on their own uncurated issue gets the same triage acknowledgment as an offer at opening.
+#   An unrecognized outside comment gets one claiming hint per
 #   account on an unclaimed curated issue; a hint never reserves it. Because `isClaim` cannot run inside `if:`, the
 #   `issue_comment` `if:` gate starts a job on any comment an outside author posts on an issue they filed (claim or not),
 #   and the script exits early with no API writes when the comment is not a claim.
 # - `pull_request_target` (`opened`, `reopened`, `edited`, `closed`): requests assignment for outside authors targeting
-#   unclaimed curated issues or their own unassigned uncurated issue (attaching authors GitHub permits — issue
+#   unclaimed curated issues (attaching authors GitHub permits — issue
 #   commenters or the issue author — without fabricating issue comments), posts neutral overlap or residual-scope
 #   notices on held or already-completed curated issues, reconciles bot-created PR assignments safely when curated
 #   targets are removed, posts one deduplicated release notice on open curated issues when an unmerged PR closes at or
@@ -19,7 +25,7 @@
 #
 # Security boundary: `pull_request_target` runs with repository write permissions against fork PRs, so this workflow
 # accepts direct Engine events and `workflow_call` with zero inputs, verifies `job.workflow_sha` is a full 40-character
-# commit SHA, and fetches ONLY the three pure rule modules from `neomjs/neo` at `${{ job.workflow_sha }}` through the
+# commit SHA, and fetches ONLY the four pure rule modules from `neomjs/neo` at `${{ job.workflow_sha }}` through the
 # contents API (making the running script and rule modules one reviewed commit by construction). It has no checkout
 # step: on a merged close that commit is the pull request's own merge commit, which `actions/checkout` refuses for a
 # fork. It never reads caller repository or pull request head files, treats event fields strictly as data, resolves
@@ -35,10 +41,12 @@ on:
     types: [created]
   pull_request_target:
     types: [opened, reopened, edited, closed]
+  schedule:
+    - cron: '17 */6 * * *'
   workflow_call:
 
 permissions:
-  contents: read       # the three rule modules, read at job.workflow_sha through the contents API
+  contents: read       # the four rule modules, read at job.workflow_sha through the contents API
   issues: write        # auto-assignment and release notices on curated issues
   pull-requests: write # overlap and residual-scope notices on pull requests
 
@@ -46,6 +54,9 @@ jobs:
   respond:
     if: >-
       (
+        github.event_name == 'schedule' &&
+        github.repository == 'neomjs/neo'
+      ) || (
         github.event_name == 'issues' &&
         github.event.action == 'opened' &&
         github.event.issue.state == 'open' &&
@@ -93,7 +104,7 @@ jobs:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
           mkdir -p buildScripts/util
-          for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs; do
+          for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs; do
             gh api -H 'Accept: application/vnd.github.raw' \
               "repos/neomjs/neo/contents/buildScripts/util/${module}?ref=${WORKFLOW_SHA}" > "buildScripts/util/${module}"
             test -s "buildScripts/util/${module}"
@@ -106,8 +117,8 @@ jobs:
         with:
           script: |
             const {
-              CLAIM_RELEASE_SINCE, TEAM_ASSOCIATIONS, changedCloseTargets, closeTargets, curatedLabel, decideClaim,
-              decideIssueClaim, decidePullRequestRelease, decidePullRequestTarget, decideTargetRemoval,
+              CLAIM_RELEASE_SINCE, CURATED_LABELS, TEAM_ASSOCIATIONS, changedCloseTargets, closeTargets, curatedLabel,
+              decideClaim, decideIssueClaim, decidePullRequestRelease, decidePullRequestTarget, decideTargetRemoval,
               decideWithdrawal, isClaim, isOutsideHuman, isOwnUncuratedIssue, isTeamPermission, isWithdrawal
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimResponse.mjs`);
             const {decideClaimHint} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimGuidance.mjs`);
@@ -210,6 +221,199 @@ jobs:
               }
             };
 
+            if (context.eventName === 'schedule') {
+              const {
+                decideScheduledExpiry, renderExpiryNotice, renderScheduledExpirySummary
+              } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimExpiry.mjs`);
+              const
+                repoFull = `${owner}/${repo}`,
+                repoUrl  = `https://github.com/${owner}/${repo}`,
+                sweepAt  = new Date().toISOString();
+
+              if (repoFull.toLowerCase() !== 'neomjs/neo') {
+                core.info(`No scheduled claim sweep outside neomjs/neo (${repoFull}).`);
+                return
+              }
+
+              const candidateByNumber = new Map();
+              for (const label of CURATED_LABELS) {
+                const items = await github.paginate(github.rest.issues.listForRepo, {
+                  labels  : label,
+                  owner,
+                  per_page: 100,
+                  repo,
+                  state   : 'open'
+                });
+                if (!Array.isArray(items)) {
+                  throw new Error(`Incomplete curated issue listing for label "${label}"`)
+                }
+                for (const item of items) {
+                  if (!item || item.pull_request || !Number.isSafeInteger(item.number) || item.number < 1) continue;
+                  if (Array.isArray(item.assignees) && item.assignees.length > 0) {
+                    candidateByNumber.set(item.number, item)
+                  }
+                }
+              }
+
+              const loadScheduledIssueState = async issueNumber => {
+                const state = await loadTargetState(issueNumber, {includeClosedPrs: false});
+                if (typeof github.rest.repos?.getCollaboratorPermissionLevel !== 'function') {
+                  throw new Error(`Incomplete permission read for #${issueNumber}: collaborator permission API unavailable`)
+                }
+
+                const permissions = new Map();
+                for (const assignee of state.issue.assignees || []) {
+                  if (!assignee || typeof assignee.login !== 'string' || !assignee.login) {
+                    throw new Error(`Incomplete assignee payload for #${issueNumber}`)
+                  }
+                  if (assignee.type === 'Bot') continue;
+
+                  const {data} = await github.rest.repos.getCollaboratorPermissionLevel({
+                    owner,
+                    repo,
+                    username: assignee.login
+                  });
+                  // Validate fail-closed before leaving the read phase.
+                  isTeamPermission(data?.permission);
+                  permissions.set(assignee.login.toLowerCase(), data.permission)
+                }
+
+                return {...state, permissions}
+              };
+
+              const
+                candidateNumbers = [...candidateByNumber.keys()].sort((a, b) => a - b),
+                noticeFailures   = [],
+                released         = [],
+                skipped          = [];
+
+              for (const issueNumber of candidateNumbers) {
+                let state2, fresh;
+                try {
+                  const state1 = await loadScheduledIssueState(issueNumber);
+                  const first  = decideScheduledExpiry({...state1, now: new Date().toISOString(), repoUrl});
+
+                  if (first.releases.length < 1) {
+                    for (const entry of first.skipped) {
+                      skipped.push({assignee: entry.assignee, issue: issueNumber, reason: entry.reason})
+                    }
+                    continue
+                  }
+
+                  // Re-read assignment, comments, events, collaborator permissions and linked PRs immediately before removal.
+                  state2 = await loadScheduledIssueState(issueNumber);
+                  fresh  = decideScheduledExpiry({...state2, now: new Date().toISOString(), repoUrl});
+                } catch (error) {
+                  core.warning(`Scheduled claim check skipped for #${issueNumber}: ${error.message}`);
+                  skipped.push({assignee: null, issue: issueNumber, reason: 'incomplete-read'});
+                  continue
+                }
+
+                for (const entry of fresh.skipped) {
+                  skipped.push({assignee: entry.assignee, issue: issueNumber, reason: entry.reason})
+                }
+
+                if (fresh.releases.length < 1) {
+                  if (fresh.skipped.length < 1) {
+                    skipped.push({assignee: null, issue: issueNumber, reason: 'hold-restored-before-write'})
+                  }
+                  core.info(`Scheduled expiry suppressed after fresh re-check on #${issueNumber}.`);
+                  continue
+                }
+
+                const verifiedReleases = [];
+                let   finalAssignees   = (state2.issue.assignees || []).map(a => a?.login).filter(Boolean);
+
+                for (const release of fresh.releases) {
+                  try {
+                    const {data: updated} = await github.rest.issues.removeAssignees({
+                      assignees   : [release.assignee],
+                      issue_number: issueNumber,
+                      owner,
+                      repo
+                    });
+                    const stillAssigned = !Array.isArray(updated?.assignees) || updated.assignees.some(
+                      assignee => String(assignee?.login || '').toLowerCase() === release.assignee.toLowerCase()
+                    );
+
+                    if (stillAssigned) {
+                      core.warning(`GitHub did not remove ${release.assignee} as assignee on #${issueNumber}.`);
+                      skipped.push({assignee: release.assignee, issue: issueNumber, reason: 'removal-unverified'});
+                      continue
+                    }
+
+                    finalAssignees = updated.assignees.map(a => a?.login).filter(Boolean);
+                    verifiedReleases.push(release)
+                  } catch (removeError) {
+                    core.warning(`Could not unassign expired claimant ${release.assignee} on #${issueNumber}: ${removeError.message}`);
+                    skipped.push({assignee: release.assignee, issue: issueNumber, reason: 'remove-failed'})
+                  }
+                }
+
+                const
+                  partialRemoval   = verifiedReleases.length < fresh.releases.length,
+                  removedSet       = new Set(verifiedReleases.map(r => r.assignee.toLowerCase())),
+                  remainingOpenPrs = state2.openPullRequests.filter(pr =>
+                    String(pr.repository || '').toLowerCase() === repoFull.toLowerCase() &&
+                    !removedSet.has(String(pr.author || '').toLowerCase())
+                  );
+
+                for (const release of verifiedReleases) {
+                  const noticeBody = release.body && partialRemoval
+                    ? renderExpiryNotice({
+                      claimant          : release.assignee,
+                      marker            : release.marker,
+                      remainingAssignees: finalAssignees,
+                      remainingOpenPrs,
+                      repoUrl,
+                      withdrawn         : release.withdrawn
+                    })
+                    : release.body;
+
+                  let noticeStatus = 'deduplicated';
+                  if (noticeBody) {
+                    try {
+                      await github.rest.issues.createComment({owner, repo, issue_number: issueNumber, body: noticeBody});
+                      noticeStatus = 'posted'
+                    } catch (noticeError) {
+                      noticeStatus = 'failed';
+                      const message = `Released expired claim by ${release.assignee} on #${issueNumber}, but failed to post expiry notice: ${noticeError.message}`;
+                      if (typeof core.error === 'function') core.error(message);
+                      else core.warning(message);
+                      noticeFailures.push({assignee: release.assignee, error: noticeError.message, issue: issueNumber})
+                    }
+                  }
+
+                  released.push({
+                    assignee      : release.assignee,
+                    issue         : issueNumber,
+                    lastActivityAt: release.lastActivityAt,
+                    noticePosted  : noticeStatus === 'posted',
+                    noticeStatus
+                  });
+                  if (noticeStatus !== 'failed') {
+                    core.info(`Released expired claim by ${release.assignee} on #${issueNumber}.`)
+                  }
+                }
+              }
+
+              const summary = renderScheduledExpirySummary({now: sweepAt, released, skipped});
+              if (typeof core.summary?.addRaw === 'function' && typeof core.summary?.write === 'function') {
+                await core.summary.addRaw(summary).write()
+              }
+              core.info(`Scheduled claim sweep finished: ${released.length} released, ${noticeFailures.length} failed notices, ${skipped.length} skipped.`);
+              if (noticeFailures.length > 0) {
+                const details = noticeFailures.map(f => `#${f.issue} (@${f.assignee}): ${f.error}`).join('; ');
+                const message = `Failed to post expiry notice after verified removal for ${noticeFailures.length} release(s): ${details}`;
+                if (typeof core.setFailed === 'function') {
+                  core.setFailed(message)
+                } else {
+                  throw new Error(message)
+                }
+              }
+              return
+            }
+
             if (context.eventName === 'pull_request_target' || context.payload.pull_request) {
               const
                 action      = context.payload.action,
@@ -237,16 +441,12 @@ jobs:
               const readClaimLimit = async login => {
                 let claimLimit = 1;
                 try {
-                  const {claimLimit: limitForStanding} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-                  if (typeof limitForStanding !== 'function') throw new Error('claim limit export unavailable');
-                  const {data} = await github.rest.search.issuesAndPullRequests({
-                    q: `org:neomjs is:public is:pr is:merged author:${login}`,
-                    per_page: 1
-                  });
-                  if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
-                    throw new Error('merged pull request count is incomplete or invalid')
+                  const {claimLimit: limitForStanding, resolveOrgMergedPrCount} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+                  if (typeof limitForStanding !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                    throw new Error('claim limit export unavailable')
                   }
-                  const resolved = limitForStanding(data.total_count);
+                  const {count}  = await resolveOrgMergedPrCount({github, login, logger: core, owner, requireExplicitComplete: true});
+                  const resolved = limitForStanding(count);
                   if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
                   claimLimit = resolved
                 } catch (error) {
@@ -431,8 +631,9 @@ jobs:
                 }
               }
 
+              const curatedAdditions = added.filter(issueNumber => curatedLabel(stateByIssue.get(issueNumber).issue));
               let additions = null;
-              if (added.length > 0) {
+              if (curatedAdditions.length > 0) {
                 const removedSet = new Set(removals.map(entry => entry.issueNumber));
                 const [claimLimit, prComments, assignedIssues] = await Promise.all([
                   readClaimLimit(pullRequest.user.login),
@@ -462,13 +663,9 @@ jobs:
 
               const {claimLimit, heldByAuthor, prComments} = additions;
 
-              for (const issueNumber of added) {
-                const state        = stateByIssue.get(issueNumber);
-                const label        = curatedLabel(state.issue);
-                const ownUncurated = !label && isOwnUncuratedIssue(state.issue, pullRequest.user);
-                if (!label && !ownUncurated) continue;
-
-                const candidates = label ? await findCandidates(label) : [];
+              for (const issueNumber of curatedAdditions) {
+                const state      = stateByIssue.get(issueNumber);
+                const candidates = await findCandidates(curatedLabel(state.issue));
                 const decision   = decidePullRequestTarget({
                   candidates,
                   claimLimit,
@@ -500,7 +697,7 @@ jobs:
                     );
 
                     if (assigned) {
-                      if (label && !heldByAuthor.includes(state.issue.number)) {
+                      if (!heldByAuthor.includes(state.issue.number)) {
                         heldByAuthor.push(state.issue.number)
                       }
                       if (decision.unassign?.length > 0) {
@@ -553,29 +750,26 @@ jobs:
                 }
               }
 
-              let welcomeBack = false;
+              let welcomeBack = eventIssue.author_association === 'CONTRIBUTOR';
               try {
-                const {standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-                if (typeof standing !== 'function') throw new Error('standing export unavailable');
-                const {data} = await github.rest.search.issuesAndPullRequests({
-                  q       : `org:neomjs is:public is:pr is:merged author:${eventIssue.user.login}`,
-                  per_page: 1
-                });
-                if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
-                  throw new Error('merged pull request count is incomplete or invalid')
+                const {resolveOrgMergedPrCount, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+                if (typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                  throw new Error('standing export unavailable')
                 }
-                welcomeBack = standing(data.total_count).rung !== null
+                const {count} = await resolveOrgMergedPrCount({github, login: eventIssue.user.login, logger: core, owner, requireExplicitComplete: true});
+                welcomeBack = standing(count).rung !== null
               } catch (error) {
-                core.warning(`Could not resolve contributor standing; using first-time greeting: ${error.message}`)
+                core.warning(`Could not resolve contributor standing; using ${welcomeBack ? 'repository contributor' : 'first-time'} greeting: ${error.message}`)
               }
 
-              const state    = await loadTargetState(eventIssue.number, {includeClosedPrs: false});
+              const [{data: issue}, comments] = await Promise.all([
+                github.rest.issues.get({owner, repo, issue_number: eventIssue.number}),
+                github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: eventIssue.number, per_page: 100})
+              ]);
               const decision = decideIssueClaim({
-                comments        : state.comments,
-                events          : state.events,
-                issue           : state.issue,
-                openPullRequests: state.openPullRequests,
-                repoUrl         : `https://github.com/${owner}/${repo}`,
+                comments,
+                issue,
+                repoUrl: `https://github.com/${owner}/${repo}`,
                 welcomeBack
               });
 
@@ -584,31 +778,8 @@ jobs:
                 return
               }
 
-              let body = decision.body;
-
-              if (decision.assign) {
-                try {
-                  const {data: updated} = await github.rest.issues.addAssignees({
-                    assignees   : [state.issue.user.login],
-                    issue_number: state.issue.number,
-                    owner,
-                    repo
-                  });
-                  const assigned = (updated?.assignees || []).some(
-                    assignee => String(assignee.login).toLowerCase() === String(state.issue.user.login).toLowerCase()
-                  );
-                  if (assigned && decision.assignedBody) {
-                    body = decision.assignedBody
-                  } else {
-                    core.warning(`GitHub did not attach ${state.issue.user.login} as assignee; posting fallback reply.`)
-                  }
-                } catch (error) {
-                  core.warning(`Could not auto-assign ${state.issue.user.login}: ${error.message}`)
-                }
-              }
-
-              await github.rest.issues.createComment({owner, repo, issue_number: state.issue.number, body});
-              core.info(`Replied to ${state.issue.user.login} on opened issue #${state.issue.number}.`);
+              await github.rest.issues.createComment({owner, repo, issue_number: issue.number, body: decision.body});
+              core.info(`Acknowledged ${issue.user.login}'s offer on #${issue.number} pending maintainer triage.`);
               return
             }
 
@@ -735,23 +906,19 @@ jobs:
               }
             }
 
-            // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule and the
-            // first-time greeting in force.
-            let claimLimit = 1, welcomeBack = false;
+            // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule and
+            // falls back to `author_association === 'CONTRIBUTOR'` for the greeting.
+            let claimLimit = 1, welcomeBack = comment.author_association === 'CONTRIBUTOR';
             try {
-              const {claimLimit: limitForStanding, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-              if (typeof limitForStanding !== 'function' || typeof standing !== 'function') throw new Error('claim limit export unavailable');
-              const {data} = await github.rest.search.issuesAndPullRequests({
-                q: `org:neomjs is:public is:pr is:merged author:${comment.user.login}`,
-                per_page: 1
-              });
-              if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
-                throw new Error('merged pull request count is incomplete or invalid')
+              const {claimLimit: limitForStanding, resolveOrgMergedPrCount, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+              if (typeof limitForStanding !== 'function' || typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                throw new Error('claim limit export unavailable')
               }
-              const resolved = limitForStanding(data.total_count);
+              const {count}  = await resolveOrgMergedPrCount({github, login: comment.user.login, logger: core, owner, requireExplicitComplete: true});
+              const resolved = limitForStanding(count);
               if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
               claimLimit  = resolved;
-              welcomeBack = standing(data.total_count).rung !== null
+              welcomeBack = standing(count).rung !== null
             } catch (error) {
               core.warning(`Could not resolve contributor standing; using one-claim limit: ${error.message}`)
             }

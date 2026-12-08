@@ -36,29 +36,30 @@
 
     .neo-grid-row {
         .neo-grid-cell.neo-locked-start {
-            align-items : center;
-            border-right: 1px solid var(--neo-scheduler-divider-border-color);
-            display     : flex;
-            font-weight : 500;
+            align-items      : center;
+            border-inline-end: 1px solid var(--neo-scheduler-divider-border-color);
+            display          : flex;
+            font-family      : var(--neo-scheduler-row-header-font-family);
+            font-weight      : 500;
         }
     }
 
     .neo-timeline-bar {
-        border-left-width: 4px;
-        font-size: 12px;
+        border-inline-start-width: 4px;
+        font-size                : 12px;
 
         .neo-timeline-bar-handle::after {
-            background: currentColor;
+            background   : currentColor;
             border-radius: var(--neo-scheduler-bar-handle-border-radius);
-            content: '';
-            height: 12px;
-            opacity: .38;
-            position: absolute;
-            top: calc(50% - 6px);
-            width: 2px;
+            content      : '';
+            height       : 12px;
+            opacity      : .38;
+            position     : absolute;
+            top          : calc(50% - 6px);
+            width        : 2px;
         }
-        .neo-resizable-start::after { left: 2px; }
-        .neo-resizable-end::after { right: 2px; }
+        .neo-resizable-start::after { inset-inline-start: 2px; }
+        .neo-resizable-end::after   { inset-inline-end  : 2px; }
     }
 }
 

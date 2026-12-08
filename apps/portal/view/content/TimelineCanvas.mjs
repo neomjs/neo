@@ -40,6 +40,16 @@ class TimelineCanvas extends SharedCanvas {
          */
         rendererImportPath: 'apps/portal/canvas/TimelineCanvas.mjs',
         /**
+         * @member {Object} themeVariables
+         */
+        themeVariables: {
+            colors: [
+                '--neo-portal-timeline-canvas-pulse-color',
+                '--neo-portal-timeline-canvas-spine-center-color',
+                '--neo-portal-timeline-canvas-spine-edge-color'
+            ]
+        },
+        /**
          * @member {Object} _vdom
          */
         _vdom:
@@ -52,6 +62,28 @@ class TimelineCanvas extends SharedCanvas {
      * @member {Object[]} lastRecords=null
      */
     lastRecords = null
+
+    /**
+     * @summary Maps resolved `--neo-portal-timeline-canvas-*` CSS variables into the `Portal.canvas.TimelineCanvas` palette.
+     * @param {{colors: Object<String,String>, values: Object<String,String>}} resolved
+     * @returns {Object|null}
+     * @protected
+     */
+    buildThemePalette({colors}) {
+        if (!colors || Object.keys(colors).length === 0) {
+            return null
+        }
+
+        let edge    = colors['--neo-portal-timeline-canvas-spine-edge-color'],
+            center  = colors['--neo-portal-timeline-canvas-spine-center-color'],
+            pulse   = colors['--neo-portal-timeline-canvas-pulse-color'],
+            palette = {};
+
+        if (edge && center) palette.spine = [edge, center, edge];
+        if (pulse)          palette.pulse = pulse;
+
+        return Object.keys(palette).length > 0 ? palette : null
+    }
 
     /**
      *

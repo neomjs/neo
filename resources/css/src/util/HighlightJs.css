@@ -1,6 +1,9 @@
 pre.hljs {
-    margin : 0;
-    padding: 0;
+    direction   : ltr;
+    margin      : 0;
+    padding     : 0;
+    text-align  : start;
+    unicode-bidi: isolate;
 }
 
 /* This sheet owns the mono font for ALL code, highlighted or not, and it is the only author rule that
@@ -24,12 +27,15 @@ code {
 }
 
 .hljs {
-    background: var(--neo-highlight-background-color);
-    color     : var(--neo-highlight-color);
-    display   : block;
-    font-size : 12px;
-    overflow-x: auto;
-    padding   : 0;
+    background  : var(--neo-highlight-background-color);
+    color       : var(--neo-highlight-color);
+    direction   : ltr;
+    display     : block;
+    font-size   : 12px;
+    overflow-x  : auto;
+    padding     : 0;
+    text-align  : start;
+    unicode-bidi: isolate;
 }
 
 .hljs-comment,

@@ -1,0 +1,4 @@
+/* A headline is said plainly: no glow behind it. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-portal-services-headline-text-shadow: none;
+}

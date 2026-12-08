@@ -1,4 +1,5 @@
-import {test, expect} from '../../fixtures.mjs';
+import {test, expect}            from '../../fixtures.mjs';
+import {measureFinishStartLinks} from '../utils/ganttLinkGeometry.mjs';
 
 const
     EXAMPLE_URL = '/examples/gantt/zoom/index.html',
@@ -25,41 +26,7 @@ async function readAxis(page) {
     })
 }
 
-/**
- * @summary Measures every rendered finish-to-start link against the bars it joins:
- * it must leave its source bar's right edge and reach its target bar's left edge, at the bars' mid height.
- * @param {import('@playwright/test').Page} page
- * @returns {Promise<{checked: Number, off: String[]}>} How many links had both bars rendered, and the ids of any that missed.
- */
-function measureLinks(page) {
-    return page.evaluate(() => {
-        const off     = [];
-        let   checked = 0;
-
-        for (const path of document.querySelectorAll('path[data-dependency-id]')) {
-            const
-                source = document.querySelector(`.neo-timeline-bar[data-event-id="${path.dataset.fromId}"]`)?.getBoundingClientRect(),
-                target = document.querySelector(`.neo-timeline-bar[data-event-id="${path.dataset.toId}"]`)?.getBoundingClientRect(),
-                matrix = path.getScreenCTM();
-
-            if (!source || !target || !matrix || !path.getTotalLength()) continue;
-
-            const
-                first = path.getPointAtLength(0).matrixTransform(matrix),
-                last  = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
-
-            checked++;
-
-            if (Math.abs(first.x - source.right) > 2 || Math.abs(last.x - target.left) > 2 ||
-                Math.abs(first.y - (source.top + source.height / 2)) >= 0.25 ||
-                Math.abs(last.y  - (target.top + target.height / 2)) >= 0.25) {
-                off.push(path.dataset.dependencyId)
-            }
-        }
-
-        return {checked, off}
-    })
-}
+const measureLinks = page => page.evaluate(measureFinishStartLinks);
 
 test('each zoom level draws its own header units and keeps every link on its bars', async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});

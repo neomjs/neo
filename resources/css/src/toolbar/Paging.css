@@ -1,4 +1,6 @@
 .neo-paging-toolbar {
+    --neo-toolbar-gap: 0;
+
     .neo-label {
         font-size: 13px;
     }

@@ -18,6 +18,16 @@ class ContainerCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Container',
         /**
+         * @member {String} category='Layout'
+         * @reactive
+         */
+        category: 'Layout',
+        /**
+         * @member {String} docsClass='Neo.container.Panel'
+         * @reactive
+         */
+        docsClass: 'Neo.container.Panel',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -50,7 +60,17 @@ class ContainerCard extends Card {
                     items  : [{module: Component, text: 'Returns are free for thirty days.'}]
                 }]
             }]}
-        }
+        },
+        /**
+         * @member {String} span='1x2'
+         * @reactive
+         */
+        span: '1x2',
+        /**
+         * @member {String} workbenchUrl='../../container/accordion/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../container/accordion/index.html'
     }
 }
 

@@ -1,0 +1,17 @@
+{
+  "src/tree/Accordion.mjs": {
+    "class-summary-first": ["AccordionTree"],
+    "local-reactive-tag": ["AccordionTree.firstParentIsVisible_","AccordionTree.rootParentsAreCollapsible_","AccordionTree.selection_","AccordionTree.showIcon_"],
+    "max-positional-params": ["AccordionTree.createItems"],
+    "method-order": ["AccordionTree.afterSetFirstParentIsVisible","AccordionTree.getListItemsRoot"],
+    "no-method-const": ["AccordionTree.afterSetShowIcon"],
+    "static-config-order": ["AccordionTree.showCollapseExpandAllIcons"]
+  },
+  "src/tree/List.mjs": {
+    "max-positional-params": ["Tree.#setFolderOpen","Tree.createItemLevel","Tree.filter","Tree.onFolderItemClick"],
+    "method-order": ["Tree.afterSetDragResortable","Tree.getListItemsRoot","Tree.onFolderItemClick","Tree.scrollToItem"],
+    "no-method-const": ["Tree.expandAndScrollToItem","Tree.onScrollCapture"],
+    "no-private-methods": ["Tree.#setFolderOpen"],
+    "static-config-order": ["Tree.saveScrollPosition"]
+  }
+}

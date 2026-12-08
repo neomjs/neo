@@ -57,6 +57,19 @@ test('a covered record without a recipe is captured from the frame a visitor lan
     expect(selectCaptureRecipes(validateCaptureRecipes(manifest(), records), {record: 'grid-two'})).toEqual(entries)
 });
 
+test('a record with launchThemes is captured on the launch theme of each scheme, and accepted only there', () => {
+    const records = [...catalog(), {
+              id          : 'pinned-app', family: 'grid-table', image: 'pinned.jpg', urls: {devmode: 'examples/pinned/index.html'},
+              launchThemes: ['neo-theme-vega-light', 'neo-theme-vega-dark']
+          }],
+          entries = validateCaptureRecipes(manifest(), records).recipes.filter(recipe => recipe.id === 'pinned-app');
+
+    expect(entries.map(({url, variant, accepts}) => ({url, variant, accepts}))).toEqual([
+        {url: 'examples/pinned/index.html?theme=neo-theme-vega-dark',  variant: '',       accepts: ['neo-theme-vega-dark']},
+        {url: 'examples/pinned/index.html?theme=neo-theme-vega-light', variant: '-light', accepts: ['neo-theme-vega-light']}
+    ])
+});
+
 test('a landing capture opens the record\'s link as the catalog in each theme does, keeping its query and hash', () => {
     const records = [...catalog(), {id: 'grid-three', family: 'grid-table', image: 'grid-three.jpg', urls: {devmode: 'examples/grid/three/index.html?rows=50&theme=neo-theme-neo-light#/start'}}],
         urls      = validateCaptureRecipes(manifest(), records).recipes.filter(recipe => recipe.id === 'grid-three').map(recipe => recipe.url);
@@ -392,35 +405,37 @@ test('a tile pair shares one region: both themes\' content, inside the stage bot
 });
 
 /** @summary A theme switch like the workbench's: a click shows the next offered theme; with nothing else to show, it times out. */
-function themeSwitch(offered, active) {
-    const state = {clicks: 0, index: offered.indexOf(active)};
+function themeSwitcher(offered, active) {
+    const state = {picks: [], theme: active};
     return {
         state,
-        themeOf: async () => offered[state.index],
-        next   : async () => {
-            state.clicks++;
-            if (offered.length < 2) throw new Error('the theme never changed');
-            state.index = (state.index + 1) % offered.length
+        themeOf: async () => state.theme,
+        select : async theme => {
+            state.picks.push(theme);
+            if (offered.includes(theme)) state.theme = theme
         }
     }
 }
 
-test('a tile takes the preferred theme of each pass a workbench offers, clicking only while it is inactive', async () => {
-    for (const [scheme, offered, active, theme, clicks] of [
-        ['dark',  ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-light'], 'neo-theme-light', 'neo-theme-dark', 1],      // the engine default
-        ['dark',  ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-dark'],  'neo-theme-light', 'neo-theme-neo-dark', 2],  // neo-dark wins
-        ['dark',  ['neo-theme-dark'],                                           'neo-theme-dark',  'neo-theme-dark', 0],      // its only theme, already on
-        ['light', ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-light'], 'neo-theme-dark',  'neo-theme-neo-light', 1], // neo-light wins
-        ['light', ['neo-theme-light', 'neo-theme-dark'],                        'neo-theme-dark',  'neo-theme-light', 1]      // the legacy partner
+test('a tile picks the preferred theme of each pass a workbench offers, only while it is inactive', async () => {
+    for (const [scheme, offered, active, theme, picks] of [
+        ['dark',  ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-light'], 'neo-theme-light',    'neo-theme-dark',      1], // no Neo Dark
+        ['dark',  ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-dark'],  'neo-theme-light',    'neo-theme-neo-dark',  1], // neo-dark wins
+        ['dark',  ['neo-theme-dark'],                                           'neo-theme-dark',     'neo-theme-dark',      0], // its only theme, already on
+        ['light', ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-light'], 'neo-theme-dark',     'neo-theme-neo-light', 1], // neo-light wins
+        ['light', ['neo-theme-light', 'neo-theme-dark'],                        'neo-theme-dark',     'neo-theme-light',     1], // the legacy partner
+        ['dark',  ['neo-theme-teal-alloy-dark', 'neo-theme-neo-dark'],          'neo-theme-neo-dark', 'neo-theme-neo-dark',  0]  // already on, among many
     ]) {
-        const fake = themeSwitch(offered, active);
-        expect(await applyTileTheme(offered, scheme, fake.themeOf, fake.next), offered.join()).toBe(theme);
-        expect(fake.state.clicks, offered.join()).toBe(clicks)
+        const fake = themeSwitcher(offered, active);
+        expect(await applyTileTheme(offered, scheme, fake.themeOf, fake.select), offered.join()).toBe(theme);
+        expect(fake.state.picks, offered.join()).toEqual(picks ? [theme] : [])
     }
-    const light = themeSwitch(['neo-theme-light'], 'neo-theme-light'), dark = themeSwitch(['neo-theme-dark'], 'neo-theme-dark');
-    await expect(applyTileTheme(['neo-theme-light'], 'dark', light.themeOf, light.next)).rejects.toThrow(/offers no dark theme/);
-    await expect(applyTileTheme(['neo-theme-dark'], 'light', dark.themeOf, dark.next)).rejects.toThrow(/offers no light theme/);
-    await expect(applyTileTheme(undefined, 'dark', light.themeOf, light.next)).rejects.toThrow(/reports no themes/)
+    const light = themeSwitcher(['neo-theme-light'], 'neo-theme-light'), dark = themeSwitcher(['neo-theme-dark'], 'neo-theme-dark');
+    await expect(applyTileTheme(['neo-theme-light'], 'dark', light.themeOf, light.select)).rejects.toThrow(/offers no dark theme/);
+    await expect(applyTileTheme(['neo-theme-dark'], 'light', dark.themeOf, dark.select)).rejects.toThrow(/offers no light theme/);
+    await expect(applyTileTheme(undefined, 'dark', light.themeOf, light.select)).rejects.toThrow(/reports no themes/);
+    const stuck = {themeOf: async () => 'neo-theme-light', select: async () => {}};
+    await expect(applyTileTheme(['neo-theme-light', 'neo-theme-dark'], 'dark', stuck.themeOf, stuck.select)).rejects.toThrow(/never reached neo-theme-dark/)
 });
 
 const workerUrl = 'http://127.0.0.1/src/worker/App.mjs';

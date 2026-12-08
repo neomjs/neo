@@ -1,0 +1,13 @@
+/* Floor Sheet Examples cards: matte vellum/chalkboard card bands framed by a Saffron landmark rule and Lajvard selection. */
+:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
+    --neo-portal-examples-list-band-background-color      : var(--neo-color-background-surface);
+    --neo-portal-examples-list-band-border-color          : var(--neo-color-border-brand);
+    --neo-portal-examples-list-box-shadow                 : var(--neo-elevation-1);
+    --neo-portal-examples-list-box-shadow-hover           : var(--neo-elevation-2);
+    --neo-portal-examples-list-glint-core-background-color: transparent;
+    --neo-portal-examples-list-glint-edge-background-color: transparent;
+    --neo-portal-examples-list-glow-box-shadow-selected   : 0 2px 0 var(--neo-color-border-accent);
+    --neo-portal-examples-list-pill-background-color      : color-mix(in srgb, var(--neo-color-background-surface-raised) 92%, transparent);
+    --neo-portal-examples-list-pill-border-color          : var(--neo-color-border-brand);
+    --neo-portal-examples-list-pill-color                 : var(--neo-color-text-strong);
+}

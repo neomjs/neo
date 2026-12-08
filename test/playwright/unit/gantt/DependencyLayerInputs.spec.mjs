@@ -65,8 +65,18 @@ const
         layer.project = () => (count.projections++, project());
         return count
     },
-    // The x and y of each point of the first route, in px: A ends at x 120, B starts at x 240, rows are 48 px
-    points   = layer => layer.arrows[0]?.d.split(' ').filter(token => !/[ML]/.test(token)).map(Number),
+    // The x and y of each corner of the first route, in px: A ends at x 120, B starts at x 240, rows are 48 px
+    points   = layer => {
+        const pts = DependencyLayer.pathPoints(layer.arrows[0]?.d || ''),
+              out = [];
+
+        for (let i = 0; i < pts.length; i++) {
+            const prev = out.at(-1), curr = pts[i], next = pts[i + 1];
+            if (prev && next && ((prev[0] === curr[0] && curr[0] === next[0]) || (prev[1] === curr[1] && curr[1] === next[1]))) continue;
+            out.push(curr)
+        }
+        return out.flat()
+    },
     // Counts every assignment to the given layer configs, also one that changes nothing
     countWrites = (layer, keys) => {
         const counts = {};
@@ -368,7 +378,8 @@ test.describe('Neo.gantt.Container feeds its dependency layer once per input', (
 
         owned.push(late);
 
-        gantt.body.set({availableHeight: 400, containerWidth: 600});
+        gantt.body.containerWidth  = 600;
+        gantt.view.availableHeight = 400;
         gantt.syncDependencyLayer();
 
         // The link runs from x 1320 to x 1440: outside a 600 px window with 100 px of overscan
@@ -404,7 +415,8 @@ test.describe('Neo.gantt.Container feeds its dependency layer once per input', (
                 locked[key].columnPositions.get(field[key]) || locked[key].columnPositions.add({dataField: field[key], width: 200, x: 0});
                 locked[key].availableWidth = 200
             }
-            gantt.body.set({availableHeight: 400, containerWidth: 1000});
+            gantt.body.containerWidth  = 1000;
+            gantt.view.availableHeight = 400;
             gantt.syncDependencyLayer();
 
             expect(layer.viewportWidth).toBe(600);

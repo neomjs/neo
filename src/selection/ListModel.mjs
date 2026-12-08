@@ -117,7 +117,7 @@ class ListModel extends Model {
 
         view.addDomListeners([{
             click   : me.onListClick,
-            delegate: path => view.getInteractiveItemIndex(path),
+            delegate: view.getNavigableItemSelector(),
             scope   : me
         }, {
             neonavigate: me.onListNavigate,

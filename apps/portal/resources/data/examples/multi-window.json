@@ -22,7 +22,8 @@
         "environments": [
             "Desktop"
         ],
-        "image": "devmode/workstation-13-2.jpg",
+        "image": "devmode/workstation-14.jpg",
+        "hasLightCover": true,
         "name": "Workstation",
         "sharedWorkers": true,
         "sourceUrl": "apps/workstation",
@@ -35,9 +36,48 @@
         "hiddenIn": []
     },
     {
+        "id": "neon-optics",
+        "family": "multi-window",
+        "order": 40,
+        "alsoIn": [
+            "platform",
+            "charts"
+        ],
+        "component": "Canvas Worker & Dock Workspace",
+        "keywords": [
+            "webgl2",
+            "offscreencanvas",
+            "canvas-worker",
+            "optics",
+            "caustics",
+            "prism",
+            "geodesic",
+            "multi-window",
+            "tear-out",
+            "main-thread-blocker"
+        ],
+        "name": "Neon Optics",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Bend a beam of light through prisms on an optical bench",
+        "lookFor": "Drag a prism or geodesic well, pop out Elements or Spectrum into a second window, and press Freeze Main Thread (3s) to watch the Canvas Worker keep painting at 60 fps.",
+        "scope": "Allow popups for separate desktop windows. On a phone, switch between the three tabs.",
+        "featured": true,
+        "image": "devmode/neon-optics-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/neonOptics",
+        "urls": {
+            "devmode": "examples/worker/neonOptics/index.html",
+            "dist_dev": "dist/development/examples/worker/neonOptics/index.html",
+            "dist_esm": "dist/esm/examples/worker/neonOptics/index.html",
+            "dist_prod": "dist/production/examples/worker/neonOptics/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "shared-covid",
         "family": "multi-window",
-        "order": 50,
+        "order": 123,
         "alsoIn": [
             "apps"
         ],
@@ -46,8 +86,9 @@
         "feature": "A historical country-data chart can move into its own window",
         "lookFor": "Maximise Historical Data, inspect its chart in the popup, then close the popup to return it beside the table.",
         "scope": "Allow popups. Country data depends on the example's external data source.",
-        "featured": true,
-        "image": "devmode/sharedcovid.png",
+        "featured": false,
+        "image": "devmode/shared-covid-14.jpg",
+        "hasLightCover": true,
         "name": "Multi Window Covid App",
         "sharedWorkers": true,
         "sourceUrl": "apps/sharedcovid",
@@ -96,7 +137,8 @@
         "lookFor": "Maximise Gallery Controls, change Translate X in the popup, then close it to return the controls.",
         "scope": "Allow popups. Reads the World Bank file the country grid ships with.",
         "featured": false,
-        "image": "devmode/mwCoronaGallery.png",
+        "image": "devmode/multi-window-covid-gallery-14.jpg",
+        "hasLightCover": true,
         "name": "Multi Window Country Gallery",
         "sharedWorkers": true,
         "sourceUrl": "examples/component/multiWindowCoronaGallery",
@@ -123,6 +165,7 @@
         "scope": "Allow popups. The color data streams from a WebSocket backend; when that backend does not answer, the app generates the same data itself.",
         "featured": false,
         "image": "dist_prod/colorsApp.png",
+        "hasLightCover": true,
         "name": "Colors Dashboard",
         "sharedWorkers": true,
         "sourceUrl": "apps/colors",

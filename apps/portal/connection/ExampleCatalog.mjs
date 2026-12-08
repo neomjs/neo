@@ -1,4 +1,5 @@
-import Xhr from '../../../src/data/connection/Xhr.mjs';
+import Xhr                                                    from '../../../src/data/connection/Xhr.mjs';
+import {editionResource, orderCatalog, withEditionMembership} from './catalogRecords.mjs';
 
 /**
  * @summary Reads the examples catalog from its folder for the catalog Store's pipeline: `url` names `index.json`,
@@ -22,32 +23,32 @@ class ExampleCatalog extends Xhr {
 
     /**
      * @summary Puts records into catalog order: ascending `order`, a record without one after the records that have
-     * one, ties in the order given. `orderCatalog()` in `buildScripts/util/exampleCatalog.mjs` is the same rule for the
-     * build.
+     * one, ties in the order given. The Node catalog reader uses the same ordering function.
      * @param {Object[]} records
      * @returns {Object[]} A new array
      */
     static order(records) {
-        const rank = record => record.order ?? Number.MAX_VALUE;
-
-        return [...records].sort((a, b) => rank(a) - rank(b))
+        return orderCatalog(records)
     }
 
     /**
-     * @summary Reads the index, then every group file beside it, and answers the records in catalog order. The Store's
-     * paging params name no query a static file answers, so only `url` and `headers` reach the requests.
+     * @summary Reads the indexed group files and optional edition together. The edition lends matching catalog
+     * records to its group. The core catalog still loads if that optional resource is unavailable.
      * @param {Object} [params={}]
      * @param {Object} [params.headers] Request headers
      * @param {String} [params.url] The index to read instead of the connection's `url`
      * @returns {Promise<{json: Object[]}>} The catalog's records as `json`, the body `Neo.data.Store#readResponse()` reads
      */
     async read({headers, url}={}) {
-        const index  = url || this.url,
-              folder = index.slice(0, index.lastIndexOf('/') + 1),
-              {json} = await super.read({headers, url: index}),
-              groups = await Promise.all(json.map(group => super.read({headers, url: `${folder}${group}.json`})));
+        const index             = url || this.url,
+              folder            = index.slice(0, index.lastIndexOf('/') + 1),
+              {json}            = await super.read({headers, url: index}),
+              [groups, edition] = await Promise.all([
+                  Promise.all(json.map(group => super.read({headers, url: `${folder}${group}.json`}))),
+                  super.read({headers, url: Neo.config.resourcesPath + editionResource}).catch(() => null)
+              ]);
 
-        return {json: ExampleCatalog.order(groups.flatMap(group => group.json))}
+        return {json: withEditionMembership(ExampleCatalog.order(groups.flatMap(group => group.json)), edition?.json)}
     }
 }
 

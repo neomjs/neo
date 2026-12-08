@@ -508,7 +508,7 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
 
             expect(gate.name).toBe(tier.context);
             expect(gate.needs).toEqual(['changes', tier.job]);
-            expect(String(gate.if)).toContain('always()');
+            expect(String(gate.if)).toBe("${{ always() && !cancelled() && github.event_name != 'workflow_dispatch' }}");
             expect(step.env).toEqual({
                 CLASSIFIER    : '${{ needs.changes.result }}',
                 [tier.verdict]: `\${{ needs.changes.outputs.${tier.output} }}`,
@@ -1088,6 +1088,7 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         // the three shapes a location list notices.
         {file: 'resources/css/src/dashboard/Container.css',          why: 'builds into the theme the dock paint and geometry arms measure'},
         {file: 'test/playwright/externalBrainSelection.mjs',         why: 'imported by playwright.config.e2e.mjs — it decides the ignored population'},
+        {file: 'test/playwright/e2eSelectionPolicy.json',            why: 'declares the selected and intentionally excluded E2E paths'},
         {file: 'test/playwright/resolveFreePort.mjs',                why: 'imported by playwright.config.e2e.mjs — it picks the server port'},
         {file: 'test/playwright/util/RmaHelpers.mjs',                why: 'imported by the shared fixtures every spec builds on'},
         {file: 'test/playwright/e2e/globalSetup.mjs',                why: 'the first half of the tier\'s own webServer.command'},
@@ -1190,17 +1191,18 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         }
     });
 
-    test('a new reader of the claim, standing or guidance helper requires a browser reachability check', () => {
-        // Standing and guidance import claim rules; all three are read only by contributor workflows and unit tests.
-        // Include guidance in the search so a future browser consumer of it reopens this boundary too.
-        const readers = execFileSync('git', ['grep', '--untracked', '-Il', '-E', 'claimResponse|contributorStanding|claimGuidance', '--',
+    test('a new reader of the claim, standing, guidance or expiry helper requires a browser reachability check', () => {
+        // Standing, guidance and expiry import claim rules; all four are read only by contributor workflows and unit tests.
+        // Include guidance and expiry in the search so a future browser consumer of them reopens this boundary too.
+        const readers = execFileSync('git', ['grep', '--untracked', '-Il', '-E', 'claimResponse|contributorStanding|claimGuidance|claimExpiry', '--',
             '*.mjs', '*.cjs', '*.js', '*.ts', '*.html', 'package.json', '*.sh', '.github/actions', '.github/workflows/test.yml',
             ':!test/playwright/unit'], {cwd: repoRoot, encoding: 'utf8'}).trim().split('\n');
 
         expect(readers).toContain('buildScripts/util/contributorStanding.mjs');
         expect(readers).toContain('buildScripts/util/claimGuidance.mjs');
+        expect(readers).toContain('buildScripts/util/claimExpiry.mjs');
         expect(readers.filter(file => !['buildScripts/util/claimResponse.mjs', 'buildScripts/util/contributorStanding.mjs',
-            'buildScripts/util/claimGuidance.mjs'].includes(file)),
+            'buildScripts/util/claimGuidance.mjs', 'buildScripts/util/claimExpiry.mjs'].includes(file)),
             'check the new reader against the Engine browser launch chain').toEqual([]);
     });
 

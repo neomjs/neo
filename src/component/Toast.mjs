@@ -13,28 +13,28 @@ import ToastManager from '../manager/Toast.mjs';
             msg             : 'Alarm was set to 11:30 for journey into Neo development',
             windowId        : this.component.windowId
             // optional                        defaults
-            closable        : true,         // false
-            iconCls         : 'fa fa-bell', // null
-            maxWidth        : 300,          // 250
-            position        : 'br',         // 'tr'
-            slideDirection  : 'right',      // 'right'
-            title           : 'Alarm Clock' // null
+            closable      : true,         // false
+            iconCls       : 'fa fa-bell', // null
+            maxWidth      : 300,          // 320
+            position      : 'bottom-end', // 'top-end'
+            slideDirection: 'end',        // 'end'
+            title         : 'Alarm Clock' // null
         })
  */
 class Toast extends Component {
     /**
      * Valid values for positions
-     * @member {String[]} positions = ['tl','tc','tr','bl','bc','br']
+     * @member {String[]} positions=['bottom-center','bottom-end','bottom-start','top-center','top-end','top-start']
      * @protected
      * @static
      */
-    static positions = ['tl', 'tc', 'tr', 'bl', 'bc', 'br']
+    static positions = ['bottom-center', 'bottom-end', 'bottom-start', 'top-center', 'top-end', 'top-start']
     /**
-     * True automatically applies the core/Observable.mjs mixin
-     * @member {String[]} slideDirections = ['down','up','left','right']
+     * Valid values for slideDirections
+     * @member {String[]} slideDirections=['down','end','start','up']
      * @static
      */
-    static slideDirections = ['down', 'up', 'left', 'right']
+    static slideDirections = ['down', 'end', 'start', 'up']
 
     static config = {
         /**
@@ -77,11 +77,12 @@ class Toast extends Component {
          */
         iconCls_: null,
         /**
-         * Limits the width of the Toast
-         * @member {Number} maxWidth=250
+         * Limits the width of the Toast. 320 fits a one-line message of about forty characters at the toast's own
+         * size; a title-less toast shows its message at that size.
+         * @member {Number} maxWidth=320
          * @reactive
          */
-        maxWidth: 250,
+        maxWidth: 320,
         /**
          * Sets the minimum height of the Toast
          * @member {Number} minHeight=50
@@ -95,19 +96,19 @@ class Toast extends Component {
          */
         msg_: null,
         /**
-         * Describes the position of the toast, e.g. bl=bottom-left
-         * This creates a cls `noe-toast-position`
-         * @member {'tl'|'tc'|'tr'|'bl'|'bc'|'br'} position_='tr'
+         * Describes the logical position of the toast, e.g. `top-end` (top-right in LTR, top-left in RTL).
+         * Applies `neo-toast-${position}`.
+         * @member {'bottom-center'|'bottom-end'|'bottom-start'|'top-center'|'top-end'|'top-start'} position_='top-end'
          * @reactive
          */
-        position_: 'tr',
+        position_: 'top-end',
         /**
-         * Describes which direction from which side the toasts slides-in
-         * This creates a cls `neo-toast-slide-${direction}-in`
-         * @member {'down'|'up'|'left'|'right'} slideDirection_='right'
+         * Describes the logical side from which the toast slides in (`start` / `end` mirror in RTL).
+         * Applies `neo-toast-slide-${direction}-in`.
+         * @member {'down'|'end'|'start'|'up'} slideDirection_='end'
          * @reactive
          */
-        slideDirection_: 'right',
+        slideDirection_: 'end',
         /**
          * Adds a title to the toast
          * @member {Number} title_=null
@@ -234,12 +235,27 @@ class Toast extends Component {
     }
 
     /**
-     * Apply a cls, based on the position
+     * @summary Applies the logical position class, clears an obsolete vertical offset, and notifies `ToastManager` to reflow stacks on live moves.
      * @param {String} value
      * @param {String} oldValue
      */
     afterSetPosition(value, oldValue) {
-        value && this.addCls(`neo-toast-${value}`)
+        let me = this;
+
+        me.removeAddCls(oldValue ? `neo-toast-${oldValue}` : null, value ? `neo-toast-${value}` : null);
+
+        if (oldValue !== undefined && value && value !== oldValue) {
+            let oldEdge = oldValue.startsWith('top-') ? 'top' : 'bottom',
+                newEdge = value.startsWith('top-')    ? 'top' : 'bottom';
+
+            if (oldEdge !== newEdge) {
+                me.style = {...me.style, [oldEdge]: null}
+            }
+
+            if (me.running) {
+                ToastManager.repositionToast({newPosition: value, oldPosition: oldValue, toast: me})
+            }
+        }
     }
 
     /**
@@ -248,7 +264,10 @@ class Toast extends Component {
      * @param {String} oldValue
      */
     afterSetSlideDirection(value, oldValue) {
-        value && this.addCls(`neo-toast-slide-${value}-in`)
+        this.removeAddCls(
+            oldValue ? `neo-toast-slide-${oldValue}-in` : null,
+            value ? `neo-toast-slide-${value}-in` : null
+        )
     }
 
     /**

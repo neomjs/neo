@@ -67,6 +67,12 @@ class Container extends BaseContainer {
          */
         headerToolbarId_: null,
         /**
+         * @member {Array|null} items=null
+         * @protected
+         * @reactive
+         */
+        items: null,
+        /**
          * @member {String} layout='base'
          * @reactive
          */
@@ -87,11 +93,6 @@ class Container extends BaseContainer {
          */
         sortable_: true,
         /**
-         * @member {Boolean} useInternalId_=true
-         * @reactive
-         */
-        useInternalId_: true,
-        /**
          * @member {Neo.data.Store} store_=null
          * @reactive
          */
@@ -103,13 +104,12 @@ class Container extends BaseContainer {
          */
         useCustomScrollbars_: true,
         /**
-         * @member {Array|null} items=null
-         * @protected
+         * @member {Boolean} useInternalId_=true
          * @reactive
          */
-        items: null,
+        useInternalId_: true,
         /**
-         * @member {Object} _vdom={cls: ['neo-table-wrapper'],cn : [{tag: 'table',cn : []}]}
+         * @member {Object} _vdom={cls:['neo-table-wrapper'],cn:[{tag:'table',cn:[]}]}
          */
         _vdom:
         {cls: ['neo-table-wrapper'], cn: [
@@ -232,18 +232,6 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Triggered after the useInternalId config got changed
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetUseInternalId(value, oldValue) {
-        if (oldValue !== undefined && this.body) {
-            this.body.useInternalId = value
-        }
-    }
-
-    /**
      * Triggered after the store config got changed
      * @param {Number} value
      * @param {Number} oldValue
@@ -275,6 +263,18 @@ class Container extends BaseContainer {
     afterSetUseCustomScrollbars(value, oldValue) {
         if (value === true) {
             this.vdom.cls = NeoArray.union(this.vdom.cls, ['neo-use-custom-scrollbar'])
+        }
+    }
+
+    /**
+     * Triggered after the useInternalId config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetUseInternalId(value, oldValue) {
+        if (oldValue !== undefined && this.body) {
+            this.body.useInternalId = value
         }
     }
 
@@ -403,17 +403,17 @@ class Container extends BaseContainer {
     }
 
     /**
-     * @override
-     * @returns {*}
+     * @returns {Object[]} The new vdom items root
      */
-    getVdomRoot() {
+    getVdomItemsRoot() {
         return this.vdom.cn[0]
     }
 
     /**
-     * @returns {Object[]} The new vdom items root
+     * @override
+     * @returns {*}
      */
-    getVdomItemsRoot() {
+    getVdomRoot() {
         return this.vdom.cn[0]
     }
 

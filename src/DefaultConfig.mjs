@@ -269,13 +269,32 @@ const DefaultConfig = {
      */
     routerMode: 'hash',
     /**
-     * Add themes you want to use here. The first theme will get applied.
+     * The theme the window paints first. `MicroLoader` resolves it before Main runs, from `?theme=`, the stored choice
+     * under `themeStorageKey` and the OS color scheme (`Neo.util.Theme#resolveStartTheme`). Unset, the first of
+     * `themes` paints first.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.startTheme
+     * @type String|null
+     */
+    startTheme: null,
+    /**
+     * The themes an app offers, in order. The first paints first unless `startTheme` names another.
      * @default ['neo-theme-light','neo-theme-dark','neo-theme-neo-light']
      * @memberOf! module:Neo
      * @name config.themes
      * @type String[]
      */
     themes: ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-light'],
+    /**
+     * The `localStorage` key under which an app keeps its user's theme choice. `MicroLoader` reads it, so a stored
+     * theme paints first. Unset, no stored choice applies.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.themeStorageKey
+     * @type String|null
+     */
+    themeStorageKey: null,
     /**
      * Flag for standalone Siesta module tests => prevent registerRemote worker messages
      * @default false
@@ -424,12 +443,12 @@ const DefaultConfig = {
     useVdomWorker: false,
     /**
      * buildScripts/injectPackageVersion.mjs will update this value
-     * @default '14.1.0'
+     * @default '14.2.0'
      * @memberOf! module:Neo
      * @name config.version
      * @type String
      */
-    version: '14.1.0'
+    version: '14.2.0'
 };
 
 Object.assign(DefaultConfig, {

@@ -74,7 +74,7 @@ test.describe('Neo.timeline.TimeAxisHeader', () => {
         expect(minorRow.cn.length).toBe(8);
         expect(majorRow.cn.length).toBe(1);
         expect(minorRow.cn[0].data.index).toBe('0');
-        expect(minorRow.cn[0].style.left).toBe('0px');
+        expect(minorRow.cn[0].style.insetInlineStart).toBe('0px');
         expect(minorRow.cn[0].style.width).toBe('60px');
         expect(minorRow.cn[7].data.index).toBe('7');
 
@@ -83,7 +83,7 @@ test.describe('Neo.timeline.TimeAxisHeader', () => {
 
         expect(minorRow.cn.length).toBe(10);
         expect(minorRow.cn[0].data.index).toBe('46');
-        expect(minorRow.cn[0].style.left).toBe('2760px');
+        expect(minorRow.cn[0].style.insetInlineStart).toBe('2760px');
         expect(minorRow.cn[9].data.index).toBe('55');
         // Spanning midnight between Day 2 (hours 46..47) and Day 3 (hours 48..55) projects 2 major day ticks
         expect(majorRow.cn.length).toBe(2);
@@ -179,7 +179,7 @@ test.describe('Neo.timeline.TimeAxisHeader', () => {
         const lines  = () => rows()[1].cn.filter(node => node.cls.includes('neo-timeline-now'));
 
         try {
-            expect(lines().map(node => node.style.left)).toEqual(['630px']);
+            expect(lines().map(node => node.style.insetInlineStart)).toEqual(['630px']);
             expect(marks(rows()[1])).toEqual(['2026-11-13T10:00:00.000Z']);
             expect(marks(rows()[0])).toEqual(['2026-11-13T00:00:00.000Z']);
 
@@ -206,6 +206,38 @@ test.describe('Neo.timeline.TimeAxisHeader', () => {
             header.locked = null;
             expect(regions()).toEqual([]);
             expect(header.cls).toContain('neo-timeline-header')
+        } finally {
+            header.destroy();
+            axis.destroy()
+        }
+    });
+
+    test('projects the buffered window from negative RTL scrollLeft offsets', () => {
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 0, 0, 0, 0),
+            end        : new Date(2026, 10, 16, 0, 0, 0, 0),
+            pxPerMinute: 1,
+            tickUnit   : 'hour',
+            tickStep   : 1
+        });
+        const header = Neo.create(TimeAxisHeader, {
+            appName,
+            bufferPx     : 120,
+            timeAxis     : axis,
+            viewportWidth: 360
+        });
+
+        try {
+            const [, minorRow] = header.vdom.cn;
+            header.scrollLeft = -2880;
+
+            expect(header.getVisibleDateRange().minPx).toBe(2760);
+            expect(header.getVisibleDateRange().maxPx).toBe(3360);
+            expect(header.needsReprojection(-2880)).toBe(false);
+            expect(minorRow.cn.length).toBe(10);
+            expect(minorRow.cn[0].data.index).toBe('46');
+            expect(minorRow.cn[0].style.insetInlineStart).toBe('2760px');
+            expect(minorRow.cn[9].data.index).toBe('55')
         } finally {
             header.destroy();
             axis.destroy()

@@ -25,7 +25,7 @@ class MainContainer extends Container {
          */
         ntype: 'portal-home-maincontainer',
         /**
-         * @member {String[]} cls=['portal-home-maincontainer', 'portal-shared-background']
+         * @member {String[]} cls=['portal-home-maincontainer','portal-shared-background']
          * @reactive
          */
         cls: ['portal-home-maincontainer', 'portal-shared-background'],
@@ -73,6 +73,11 @@ class MainContainer extends Container {
      * @member {String|null} activePartsId=null
      */
     activePartsId = null
+    /**
+     * How far the document had scrolled the home when the user left it
+     * @member {Number} documentScrollTop=0
+     */
+    documentScrollTop = 0
 
     /**
      * Triggered after the mounted config got changed
@@ -83,19 +88,23 @@ class MainContainer extends Container {
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        let me             = this,
-            {id, windowId} = me;
+        let me                                = this,
+            {documentScrollTop, id, windowId} = me;
 
-        value && me.timeout(50).then(() => {
-            Neo.main.addon.IntersectionObserver.register({
-                callback : 'isVisible',
-                id,
-                observe  : ['.portal-home-content-view'],
-                root     : `#${id}`,
-                threshold: .6,
-                windowId
+        if (value) {
+            documentScrollTop && Neo.main.DomAccess.scrollTo({id: 'window', value: documentScrollTop, windowId});
+
+            me.timeout(50).then(() => {
+                // No root: a section comes into view in the window, whether this container or the document scrolls
+                Neo.main.addon.IntersectionObserver.register({
+                    callback : 'isMostInView',
+                    id,
+                    observe  : ['.portal-home-content-view'],
+                    threshold: Array.from({length: 11}, (_, i) => i / 10),
+                    windowId
+                })
             })
-        })
+        }
     }
 
     /**
@@ -107,12 +116,22 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Smoothly scrolls the home container to a referenced landing-page stage.
+     * @summary Keeps the document's scroll position for the next mount. The engine restores a container that scrolled, but
+     * on a phone the document scrolls the home.
+     */
+    async saveDocumentScroll() {
+        let {scrollY} = await Neo.main.DomAccess.getAttributes({attributes: 'scrollY', id: 'window', windowId: this.windowId});
+
+        this.documentScrollTop = scrollY
+    }
+
+    /**
+     * @summary Smoothly scrolls the home to a referenced landing-page stage.
      * @param {String} reference
      * @returns {Promise<any>|undefined}
      */
     scrollToPart(reference) {
-        const target = this.getItem(reference);
+        let target = this.getItem(reference);
 
         if (target) {
             return Neo.main.DomAccess.scrollIntoView({

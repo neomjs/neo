@@ -6,6 +6,7 @@ import {
     expectOpenPage,
     FEATURED,
     GROUPS,
+    groupSize,
     MOBILE_IX,
     openGroup,
     openOverview,
@@ -24,6 +25,74 @@ import {
  * @summary The overview, its banded index, the group pages and the phone's sheet over the canonical catalog.
  */
 test.describe('Portal examples section', () => {
+    test('a phone opens the release Gallery Book, visits Working Light and restores Preview 01 cards on reload', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${PORTAL}#/examples`);
+        await expect(page.locator(`${FEATURED} .neo-list-item`).first()).toBeVisible();
+
+        const releaseBook = page.locator(FEATURED).getByRole('link', {name: 'Gallery Book', exact: true}),
+              action      = page.locator('.portal-examples-edition-link'),
+              count       = groupSize('new-in-preview-01', 'dist_prod');
+
+        await expect(page.locator('header.portal-examples-overview-intro > :first-child, .portal-examples-overview-intro header > :first-child')).toHaveRole('heading');
+
+        // Follow the public build URL into this checkout's reader so this test does not depend on deployment timing.
+        await page.context().route('https://neomjs.com/dist/production/examples/component/galleryBook/index.html?*', route => {
+            const {search} = new URL(route.request().url());
+            return route.fulfill({status: 302, headers: {
+                location: new URL(`/examples/component/galleryBook/index.html${search}`, page.url()).href
+            }})
+        });
+        const [reader] = await Promise.all([page.waitForEvent('popup'), releaseBook.press('Enter')]);
+        await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.2', exact: true})).toBeVisible();
+        await expect(reader.locator('.neo-gallery-book-example-subtitle')).toContainText('Application engine for front-end runtime');
+        await reader.getByRole('navigation', {name: 'Editions'}).getByRole('link', {name: 'Working Light'}).click();
+        await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Working Light', exact: true})).toBeVisible();
+        await reader.close();
+
+        if (!count) {
+            await expect(action).toHaveCount(0);
+            return
+        }
+
+        await action.scrollIntoViewIfNeeded();
+        await action.focus();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(/\/examples\/new-in-preview-01$/);
+        await expectOpenPage(page, 'New in Preview 01');
+        await page.reload();
+        await expectOpenPage(page, 'New in Preview 01');
+        await expect(page.locator(`${CARDS} .portal-example-title-row`)).toHaveCount(count);
+        await expect(page.locator(CARDS).getByRole('link', {name: 'Live Finance Desk', exact: true})).toHaveAttribute('href', /\/apps\/finance\/index\.html\?theme=/)
+    });
+
+    test('a phone visitor can skip the demonstrations and continue from the first field tile', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${PORTAL}?env=all#/examples/forms`);
+        const group = page.locator(PAGE),
+              jump  = group.getByRole('button', {name: 'Jump to Field types'}),
+              title = group.getByRole('heading', {name: 'Field types', exact: true}),
+              first = page.locator(`${TILES} .neo-list-item`).first();
+
+        await expect(jump).toBeInViewport();
+        await expect(title).not.toBeInViewport();
+        const route = page.url();
+        await jump.focus();
+        await page.keyboard.press('Enter');
+        await expect(title).toBeFocused();
+        await expect(first).toBeInViewport({ratio: 1});
+        await page.keyboard.press('Tab');
+        await expect(first).toBeFocused();
+        expect(page.url()).toBe(route);
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await expect(jump).toBeHidden();
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${PORTAL}?env=all#/examples/calendar`);
+        await expectOpenPage(page, 'Calendar');
+        await expect(page.locator(`${PAGE} .portal-examples-jump-tiles`)).toBeHidden()
+    });
+
     for (const viewport of [{width: 1440, height: 900}, {width: 1366, height: 768}, {width: 1280, height: 720}, {width: 390, height: 844}, {width: 390, height: 664}]) {
         test(`${viewport.width}×${viewport.height}: the overview names every published group in reach, without a menu`, async ({page, neuralLink}, testInfo) => {
             await page.setViewportSize(viewport);
@@ -35,9 +104,18 @@ test.describe('Portal examples section', () => {
                   links    = page.locator(`${navSel} ul a`),
                   featured = page.locator(FEATURED);
 
-            // the featured list's Store holds the count to show; the unit spec pins which examples it holds
-            await expect(featured.locator('.neo-list-item').first()).toBeVisible();
-            await expect(featured.locator('.neo-list-item')).toHaveCount((await readOverviewList(app)).properties.store.count);
+            // Read the featured Store after the phone filter is applied, then compare fresh counts while it renders.
+            const cards = featured.locator('.neo-list-item');
+
+            await expect(cards.first()).toBeVisible();
+            if (isPhone) {
+                await expect(page.getByRole('button', {name: 'Show: Phone-ready', exact: true})).toBeVisible()
+            }
+            await expect(async () => {
+                const {store} = (await readOverviewList(app)).properties;
+
+                expect(await cards.count()).toBe(store.count)
+            }).toPass({timeout: 5000});
             await expect.poll(() => links.locator('.portal-examples-group-index-title').allTextContents()).toEqual(GROUPS);
 
             // the build control is a setting, not a second action: beside the heading on a desktop, and under the featured
@@ -72,8 +150,8 @@ test.describe('Portal examples section', () => {
             })).toEqual({
                 linesValid: true,
                 text      : isPhone
-                    ? 'Grids, Gantt charts, forms and apps, each one running live in your browser.'
-                    : 'Grids with 100,000 rows × 200 columns, forms, calendars, a Gantt chart, docking dashboards and multi-window apps, each one running live in your browser. Neo.mjs keeps the app and its data in workers, so the main thread only paints.'
+                    ? 'Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.'
+                    : 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or explore GitHub contributor rankings in DevIndex.'
             });
 
             if (isPhone) {
@@ -200,7 +278,7 @@ test.describe('Portal examples section', () => {
 
         await expect(button).toBeVisible();
         await expect(button).toHaveText(`All ${GROUPS.length} groups`);
-        await expect(page.locator(`${CRUMB} .portal-examples-find-field input`)).toHaveAttribute('placeholder', /^Search \d+ examples…  \/$/);
+        await expect(page.locator(`${CRUMB} .portal-examples-find-field input`)).toHaveAttribute('placeholder', /^Search \d+ phone-ready…$/);
         await button.click();
         await expect(sheet).toBeVisible();
         await expect(sheet.locator('[aria-current="page"]')).toHaveAccessibleName(/^Start here, \d+ live examples?$/);
@@ -345,33 +423,39 @@ test.describe('Portal examples section', () => {
         await page.goto(`${PORTAL}#/examples/apps`);
         const app = await neuralLink.connectToApp('Portal');
         await expectOpenPage(page, 'Apps');
-        // Matching environment hides Portal App (11 -> 10 cards), reproducing live neomjs.com's 3n + 4 row on On Air at Eight
         await selectBuild(page, 'Dev mode');
         await page.evaluate(() => document.fonts.ready);
 
-        const list  = page.locator(CARDS),
-              cards = await expectCardLayout(list, 1440),
-              last  = cards.at(-1);
+        const list = page.locator(CARDS);
+        let cards, family, title;
 
-        expect(cards.length).toBe(10);
-        expect(last.title).toBe('On Air at Eight');
+        // Adding a demo changes which group has a lone final card. Choose the fixture by cardinality,
+        // independently of the position and keyboard behavior under test.
+        for ([family, title] of [['apps', 'Apps'], ['grid-table', 'Grid & Table'], ['scheduler', 'Scheduler']]) {
+            await openGroup(page, title);
+            cards = await expectCardLayout(list, 1440);
+            if (cards.length >= 10 && (cards.length - 4) % 3 === 0) break
+        }
+        expect(cards.length).toBeGreaterThanOrEqual(10);
+        expect((cards.length - 4) % 3, 'a real group must exercise a lone trailing card').toBe(0);
+        const last = cards.at(-1);
         expect(Math.abs(last.left - cards[0].left), 'trailing card aligns to column 1').toBeLessThan(1.5);
         expect(Math.abs(last.width - cards[1].width), 'trailing card keeps single-column 1×1 width').toBeLessThan(1.5);
 
-        // ArrowDown from column 1 above (Multi-Step Account Form, visible index 6) selects and focuses On Air at Eight (visible index 9)
-        const items = list.locator('.neo-list-item:visible');
-        await expect(items.nth(6).locator('.neo-title')).toHaveText('Multi-Step Account Form');
-        await expect(items.nth(9).locator('.neo-title')).toHaveText('On Air at Eight');
-        await items.nth(6).locator('.preview-image-wrap').click({position: {x: 32, y: 32}});
-        await items.nth(6).locator('.neo-title').focus();
-        await expect(items.nth(6)).toHaveClass(/\bneo-selected\b/);
+        const items = list.locator('.neo-list-item:visible'),
+              above = items.nth(cards.length - 4),
+              tail  = items.last();
+        await expect(tail.locator('.neo-title')).toHaveText(last.title);
+        await above.locator('.preview-image-wrap').click({position: {x: 32, y: 32}});
+        await above.locator('.neo-title').focus();
+        await expect(above).toHaveClass(/\bneo-selected\b/);
         await page.keyboard.press('ArrowDown');
-        await expect(items.nth(9)).toHaveClass(/\bneo-selected\b/);
-        await expect.poll(() => items.nth(9).evaluate(node => node.contains(document.activeElement))).toBe(true);
-        const listState = await readList(app, 'apps');
+        await expect(tail).toHaveClass(/\bneo-selected\b/);
+        await expect.poll(() => tail.evaluate(node => node.contains(document.activeElement))).toBe(true);
+        const listState = await readList(app, family);
         expect(listState.properties.catalogMode).toBe('devmode');
 
-        const more = await items.nth(9).evaluate(node => {
+        const more = await tail.evaluate(node => {
             const wrap   = node.querySelector('.preview-image-wrap').getBoundingClientRect(),
                   footer = node.querySelector('.portal-example-footer').getBoundingClientRect(),
                   band   = node.querySelector('.portal-example-more').getBoundingClientRect();
@@ -405,8 +489,9 @@ test.describe('Portal examples section', () => {
         expect(columns, 'the catalog groups exercise all three trailing columns').toEqual(new Set([1, 2, 3]));
 
         await page.setViewportSize({width: 1366, height: 768});
+        await openGroup(page, title);
         const twoCol = await expectCardLayout(list, 1366);
-        expect(twoCol.length).toBe(10);
+        expect(twoCol.length).toBe(cards.length);
         expect(twoCol[0].width, '1366×768 keeps two >= 340 px columns on GroupPage').toBeGreaterThanOrEqual(340);
         expect(Math.abs(twoCol[8].top - twoCol[9].top), 'cards 9 and 10 share row 5 in two-column mode').toBeLessThan(1.5);
         expect(Math.abs(twoCol[8].width - twoCol[9].width), 'cards 9 and 10 share equal two-column width').toBeLessThan(1.5)
@@ -415,7 +500,7 @@ test.describe('Portal examples section', () => {
     for (const [width, height, perRow] of [[1440, 900, 6], [390, 844, 2]]) {
         test(`${width}×${height}: Forms & Fields shows its tiles by name, ${perRow} per row, each a 4:3 crop over its name`, async ({page, neuralLink}) => {
             await page.setViewportSize({width, height});
-            await page.goto(`${PORTAL}#/examples/forms`);
+            await page.goto(`${PORTAL}${width <= 640 ? '?env=all' : ''}#/examples/forms`);
 
             const tiles = page.locator(`${TILES} .neo-list-item`),
                   image = tiles.first().locator('.preview-image');
@@ -551,7 +636,10 @@ test.describe('Portal examples section', () => {
               tiles = page.locator(`${TILES} .neo-list-item`);
 
         await expect(page.locator(`${PAGE} .portal-examples-kind-heading`)).toHaveText(['Demonstrations', 'Components']);
-        await expect(page.locator(`${CARDS} .neo-list-item .neo-title`)).toHaveText(['Markdown VDOM', 'Live Preview', 'Liquid Glass effect']);
+        const cards = page.locator(`${CARDS} .neo-list-item .neo-title`);
+        await expect(cards).toHaveCount((await readList(app, 'components')).properties.store.count);
+        await expect(cards.first()).toHaveText('Slider workbench');
+        await expect(page.locator(CARDS).getByRole('link', {name: 'Campanile Studio', exact: true})).toBeVisible();
         // the Store behind the tiles holds the count to show, so a new tile changes only the unit spec's table
         await expect(tiles.first()).toBeVisible();
         await expect(tiles).toHaveCount((await readList(app, 'components', 'tile-list')).properties.store.count)
@@ -590,5 +678,185 @@ test.describe('Portal examples section', () => {
         await page.goto(`${PORTAL}#/examples/unknown`);
         await expect(page.locator(FEATURED)).toBeVisible();
         await expect(page.locator(PAGE)).toHaveCount(0)
+    });
+
+    test('environment filter defaults by viewport, persists across reload, honors ?env=, dims zero-match groups with Show all recovery, composes with Find+Build, and supports keyboard/ARIA + 44px phone menu targets (#22936)', async ({page, context}) => {
+        // 1. Desktop defaults to All, exposes radiogroup ARIA semantics, keyboard navigation, and live announcement
+        await page.setViewportSize({width: 1440, height: 900});
+        await context.addInitScript(() => {
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value       : {writeText: async text => {
+                    window.__copiedEnvUrl = text
+                }}
+            })
+        });
+
+        await page.goto(`${PORTAL}#/examples`);
+        const overview              = page.locator('.portal-examples-overview:visible'),
+              radiogroup            = overview.getByRole('radiogroup', {name: 'Filter examples by device'}),
+              allRadio              = radiogroup.getByRole('radio', {name: 'All'}),
+              phoneRadio            = radiogroup.getByRole('radio', {name: 'Phone-ready'}),
+              deskRadio             = radiogroup.getByRole('radio', {name: 'Desktop only'}),
+              liveStatus            = page.locator('.portal-examples-sr-only[role="status"]'),
+              headline              = overview.locator('.portal-examples-overview-headline'),
+              findInput             = page.locator('.portal-examples-sidebar:visible .portal-examples-find-field input'),
+              expectPlaceholderFits = async input => {
+                  const metrics = await input.evaluate(el => {
+                      const style  = getComputedStyle(el),
+                            canvas = document.createElement('canvas'),
+                            ctx    = canvas.getContext('2d'),
+                            padL   = parseFloat(style.paddingLeft)  || 0,
+                            padR   = parseFloat(style.paddingRight) || 0,
+                            avail  = el.clientWidth - padL - padR;
+
+                      ctx.font = style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+                      return {
+                          availableWidth  : avail,
+                          placeholder     : el.placeholder,
+                          placeholderWidth: ctx.measureText(el.placeholder).width
+                      }
+                  });
+
+                  expect(metrics.placeholderWidth, `placeholder "${metrics.placeholder}"`).toBeLessThanOrEqual(metrics.availableWidth)
+              };
+
+        await expect(radiogroup).toBeVisible();
+        await expect(allRadio).toHaveAttribute('aria-checked', 'true');
+        await expect(phoneRadio).toHaveAttribute('aria-checked', 'false');
+        await expect(deskRadio).toHaveAttribute('aria-checked', 'false');
+        await expect(allRadio).not.toHaveAttribute('aria-pressed', /.*/);
+        await expect(headline).toHaveText(/^\d+ live examples in \d+ groups$/);
+        await expect(overview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+        await expect(overview.getByRole('link', {name: 'Open Workstation'})).toBeVisible();
+        const totalCount = Number((await headline.textContent()).split(' ')[0]);
+
+        // Keyboard-only: focus radiogroup, ArrowRight + Space -> Phone-ready; ArrowRight + Enter -> Desktop only
+        await allRadio.focus();
+        await expect(allRadio).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect(phoneRadio).toBeFocused();
+        await page.keyboard.press('Space');
+        await expect(phoneRadio).toHaveAttribute('aria-checked', 'true');
+        await expect(headline).toHaveText(/^\d+ phone-ready examples in \d+ groups$/);
+        const phoneCount = Number((await headline.textContent()).split(' ')[0]);
+        expect(phoneCount).toBeLessThan(totalCount);
+        await expect(findInput).toHaveAttribute('placeholder', `Search ${phoneCount} phone-ready…  /`);
+        await expectPlaceholderFits(findInput);
+        await expect(overview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+        await expect(overview.getByRole('link', {name: 'Open Workstation'})).toHaveCount(0);
+        await expect(overview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
+        await expect(liveStatus).toHaveText(`Showing ${phoneCount} phone-ready examples`);
+
+        // Reload persists Phone-ready via localStorage
+        await page.reload();
+        await expect(overview.getByRole('radiogroup', {name: 'Filter examples by device'}).getByRole('radio', {name: 'Phone-ready'}))
+            .toHaveAttribute('aria-checked', 'true');
+        await expect(headline).toHaveText(new RegExp(`^${phoneCount} phone-ready examples in \\d+ groups$`));
+
+        // Keyboard ArrowRight + Enter switches to Desktop only
+        await overview.getByRole('radio', {name: 'Phone-ready'}).focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(overview.getByRole('radio', {name: 'Desktop only'})).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(overview.getByRole('radio', {name: 'Desktop only'})).toHaveAttribute('aria-checked', 'true');
+        await expect(headline).toHaveText(/^\d+ desktop-only examples in \d+ groups$/);
+        const desktopCount = Number((await headline.textContent()).split(' ')[0]);
+        expect(phoneCount + desktopCount).toBe(totalCount);
+        await expect(findInput).toHaveAttribute('placeholder', `Search ${desktopCount} desktop-only…  /`);
+        await expectPlaceholderFits(findInput);
+        await expect(overview.locator('[data-ref="overview-action-gallery-book"]')).toHaveCount(0);
+        await expect(overview.getByRole('link', {name: 'Open Workstation'})).toBeVisible();
+        await expect(liveStatus).toHaveText(`Showing ${desktopCount} desktop-only examples`);
+
+        // 2. Zero-match group retention, dimming in sidebar, EmptyState, and Show all recovery
+        const zeroLi = page.locator(`${SIDEBAR} li.portal-examples-group-index-zero`).filter({hasText: 'Grid & Table'});
+        await expect(zeroLi).toBeVisible();
+        await expect(zeroLi.locator('.portal-examples-group-index-count')).toHaveText('0');
+        await zeroLi.locator('a').click();
+        await expectOpenPage(page, 'Grid & Table');
+        await expect(zeroLi.locator('a')).toHaveAttribute('aria-current', 'page');
+
+        const groupEmpty = page.locator(`${PAGE} .portal-examples-group-empty`);
+        await expect(groupEmpty).toBeVisible();
+        await expect(groupEmpty.locator('.neo-empty-state-title')).toHaveText('No desktop-only examples in Grid & Table.');
+        await groupEmpty.getByRole('button', {name: 'Show all'}).click();
+        await expect(groupEmpty).toHaveCount(0);
+        await expect(page.locator(`${CARDS} .neo-list-item`).first()).toBeVisible();
+        await expect(page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'All'}))
+            .toHaveAttribute('aria-checked', 'true');
+        await expect(liveStatus).toHaveText(/^Showing all \d+ examples? in Grid & Table$/);
+
+        // Switching back to Desktop only inside the zero-match group announces 0 for that group, not the catalog aggregate
+        await page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'Desktop only'}).click();
+        await expect(groupEmpty).toBeVisible();
+        await expect(liveStatus).toHaveText('Showing 0 desktop-only examples in Grid & Table');
+
+        // 3. Composition with Find + Build mode + Copy search link (?env=phone)
+        await page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'Phone-ready'}).click();
+        await expect(liveStatus).toHaveText(/^Showing \d+ phone-ready examples? in Grid & Table$/);
+        await findInput.fill('grid');
+        const results = page.locator('.portal-examples-search-results:visible');
+        await expect(results.getByRole('heading', {level: 1})).toContainText('matching examples');
+        await expect(results.getByRole('radio', {name: 'Phone-ready'})).toHaveAttribute('aria-checked', 'true');
+        await selectBuild(page, 'ESM build');
+        await expect(results.getByRole('radio', {name: 'Phone-ready'})).toHaveAttribute('aria-checked', 'true');
+        await results.getByRole('button', {name: 'Copy search link'}).click();
+        await expect(results.getByRole('status')).toHaveText('Copied');
+        const copiedUrl = new URL(await page.evaluate(() => window.__copiedEnvUrl));
+        expect(copiedUrl.searchParams.get('env')).toBe('phone');
+        expect(copiedUrl.searchParams.get('catalogMode')).toBe('dist_esm');
+        expect(copiedUrl.searchParams.get('find')).toBe('grid');
+
+        // Clearing search preserves Phone-ready on the open group page
+        await results.getByRole('button', {name: 'Clear (Esc)'}).click();
+        await expectOpenPage(page, 'Grid & Table');
+        await expect(page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'Phone-ready'}))
+            .toHaveAttribute('aria-checked', 'true');
+
+        // Shared ?env=desktop overrides default on fresh page
+        const sharedPage = await context.newPage();
+        await sharedPage.setViewportSize({width: 1440, height: 900});
+        await sharedPage.goto(`${PORTAL}?env=desktop#/examples`);
+        await expect(sharedPage.locator('.portal-examples-overview:visible').getByRole('radio', {name: 'Desktop only'}))
+            .toHaveAttribute('aria-checked', 'true');
+        await sharedPage.close();
+
+        // 4. Phone 390×844 defaults to Phone-ready, collapses to menu button with >= 44px targets, and persists user selection
+        const phoneContext = await page.context().browser().newContext({baseURL: new URL(page.url()).origin, viewport: {width: 390, height: 844}});
+        try {
+            const phonePage = await phoneContext.newPage();
+            await phonePage.goto(`${PORTAL}#/examples`);
+
+            const phoneOverview  = phonePage.locator('.portal-examples-overview:visible'),
+                  menuBtn        = phoneOverview.locator('.portal-examples-environment-menu-button'),
+                  phoneFindInput = phonePage.locator(`${CRUMB} .portal-examples-find-field input`);
+
+            await expect(menuBtn).toBeVisible();
+            await expect(menuBtn).toHaveText('Show: Phone-ready');
+            await expect(phoneOverview.locator('.portal-examples-environment-group')).toHaveCount(0);
+            await expect(phoneFindInput).toHaveAttribute('placeholder', `Search ${phoneCount} phone-ready…`);
+            await expectPlaceholderFits(phoneFindInput);
+            await expect(phoneOverview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+            await expect(phoneOverview.getByRole('link', {name: 'Open Workstation'})).toHaveCount(0);
+            await expect(phoneOverview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
+
+            await menuBtn.click();
+            const menuItems = phonePage.locator('.portal-examples-environment-menu:visible .neo-list-item');
+            await expect(menuItems).toHaveCount(3);
+            const heights = await menuItems.evaluateAll(items => items.map(el => el.getBoundingClientRect().height));
+            expect(heights.every(h => h >= 44), `phone menu item heights: ${heights.join(', ')}`).toBe(true);
+
+            await menuItems.filter({hasText: 'All'}).click();
+            await expect(menuBtn).toHaveText('Show: All');
+            await expect(phoneOverview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+            await expect(phoneOverview.getByRole('link', {name: 'Open Workstation'})).toBeVisible();
+            await phonePage.reload();
+            await expect(phonePage.locator('.portal-examples-overview:visible .portal-examples-environment-menu-button'))
+                .toHaveText('Show: All')
+        } finally {
+            await phoneContext.close()
+        }
     });
 });

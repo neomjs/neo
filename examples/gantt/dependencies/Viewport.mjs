@@ -17,8 +17,8 @@ const
     COMPACT_DAY_PX = 18,
     DAY_FMT        = new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', timeZone: 'UTC'}),
     WEEK_FMT       = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'}),
-    HINT           = 'Drag the dot at a task\'s end onto another task to link them: the second waits for the first to ' +
-                     'finish. Or press L on one task, then L on the other.',
+    HINT           = 'Press L on Freeze features, then L on Translate the app, to add a finish-to-start link. ' +
+                     'Drag the dot at a task\'s end onto another task to do the same. The sample starts with four link types.',
     TYPE_NAMES     = {FF: 'finish to finish', FS: 'finish to start', SF: 'start to finish', SS: 'start to start'};
 
 /**
@@ -41,7 +41,7 @@ const LINK_TYPES = [
  * adds a finish-to-start link to the dependency store, and the cascade moves the successor if the link requires it.
  * A drop on the same task, or one that would close a cycle, is refused: while the pointer is over it the line turns
  * dashed and the task gets no target ring. The other three types come with the plan's data. The legend draws all
- * four in the chart's link colour, and the status line names each link a visitor adds.
+ * four in the chart's link colour, and the status line names each link a visitor adds or selects.
  * @class Neo.examples.gantt.dependencies.Viewport
  * @extends Neo.container.Viewport
  */
@@ -74,20 +74,6 @@ class LaunchViewport extends Viewport {
          * @member {String[]} cls=['launch-viewport']
          */
         cls: ['launch-viewport'],
-        /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
-        /**
-         * @member {Object} stateProvider
-         */
-        stateProvider: {
-            module: StateProvider,
-            stores: {
-                dependencies: {module: DependencyStore},
-                tasks       : {module: TaskStore}
-            }
-        },
         /**
          * @member {Object[]} items
          */
@@ -157,13 +143,58 @@ class LaunchViewport extends Viewport {
                 tickUnit   : 'day',
                 timeZone   : 'UTC'
             }
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         */
+        layout: {ntype: 'vbox', align: 'stretch'},
+        /**
+         * @member {Object} stateProvider
+         */
+        stateProvider: {
+            module: StateProvider,
+            stores: {
+                dependencies: {module: DependencyStore},
+                tasks       : {module: TaskStore}
+            }
+        }
     }
 
     #isCompact = null
+    /**
+     * `true` while the status line describes the selected link, so that clearing the selection restores the hint
+     * but leaves a newer message, such as the confirmation of a link added since, as it is
+     * @member {Boolean} #showsSelection=false
+     */
+    #showsSelection = false
 
     /**
-     * @summary Names each link a visitor adds, and keeps whole-day columns at desktop and phone widths.
+     * @summary Names a link's two tasks, its type, and its lag when it has one, for example
+     * `“Fix the beta bugs” to “Submit to stores”, finish to start, with a 1-day lag`.
+     * @param {Object} edge A record of the dependency store
+     * @returns {String}
+     */
+    describeLink(edge) {
+        let tasks = this.getStateProvider().getStore('tasks'),
+            from  = tasks.get(edge.fromId)?.title ?? edge.fromId,
+            to    = tasks.get(edge.toId)?.title   ?? edge.toId,
+            lag   = Number(edge.lag),
+            text  = `“${from}” to “${to}”, ${TYPE_NAMES[edge.type] ?? edge.type}`;
+
+        if (lag && Number.isFinite(lag)) {
+            // The units Neo.gantt.Cascade converts: days, hours, and minutes for anything else
+            let unit = String(edge.lagUnit || 'minute').toLowerCase().replace(/s$/, '');
+
+            if (unit !== 'day' && unit !== 'hour') unit = 'minute';
+
+            text += `, with a ${Math.abs(lag)}-${unit} ${lag > 0 ? 'lag' : 'lead'}`
+        }
+
+        return text
+    }
+
+    /**
+     * @summary Names each link a visitor adds or selects, and keeps whole-day columns at desktop and phone widths.
      */
     onConstructed() {
         super.onConstructed();
@@ -172,6 +203,10 @@ class LaunchViewport extends Viewport {
             gantt = me.getReference('gantt');
 
         me.getStateProvider().getStore('dependencies').on('mutate', me.onLinksChange, me);
+
+        if (gantt) {
+            me.observeConfig(gantt, 'selectedDependencyIds', ids => me.onSelectedLinksChange(ids))
+        }
 
         if (gantt?.body) {
             me.observeConfig(gantt.body, 'containerWidth', width => me.syncViewportDensity(width));
@@ -188,16 +223,12 @@ class LaunchViewport extends Viewport {
      * @param {Object[]} data.addedItems
      */
     onLinksChange({addedItems}) {
-        const
-            edge  = addedItems?.length === 1 && addedItems[0],
-            tasks = this.getStateProvider().getStore('tasks');
+        let me   = this,
+            edge = addedItems?.length === 1 && addedItems[0];
 
         if (edge) {
-            const
-                from = tasks.get(edge.fromId)?.title ?? edge.fromId,
-                to   = tasks.get(edge.toId)?.title   ?? edge.toId;
-
-            this.getReference('status').text = `Linked “${from}” to “${to}”, ${TYPE_NAMES[edge.type] ?? edge.type}.`
+            me.#showsSelection = false;
+            me.getReference('status').text = `Linked ${me.describeLink(edge)}.`
         }
     }
 
@@ -218,7 +249,31 @@ class LaunchViewport extends Viewport {
         tasks.add(TaskStore.buildSeedTasks());
         links.add(SEED_DEPENDENCIES.map(edge => ({...edge})));
 
+        me.#showsSelection = false;
         me.getReference('status').text = HINT
+    }
+
+    /**
+     * @summary Describes the selected link in the status line, where it stays readable once the pointer moves away.
+     * Two links between the same tasks read apart by their type. When Escape, Delete, a click beside the links or
+     * Reset clears the selection, the line returns to the hint.
+     * @param {Array<String|Number>} ids The keys of the selected links
+     */
+    onSelectedLinksChange(ids) {
+        let me     = this,
+            store  = me.getReference('gantt')?.dependencyStore,
+            status = me.getReference('status'),
+            edges  = (ids || []).map(id => store?.get(id)).filter(Boolean);
+
+        if (edges.length) {
+            me.#showsSelection = true;
+            status.text = edges.length === 1
+                ? `Selected link: ${me.describeLink(edges[0])}. Press Delete to remove it.`
+                : `${edges.length} links selected. Press Delete to remove them.`
+        } else if (me.#showsSelection) {
+            me.#showsSelection = false;
+            status.text = HINT
+        }
     }
 
     /**

@@ -282,7 +282,7 @@ class ServicesCanvas extends Base {
             count       = buffer.length / 2,
             s           = me.scale,
             size        = KERNEL_HEX_SIZE * s,
-            themeColors = me.constructor.colors[me.theme];
+            themeColors = me.getColors();
 
         ctx.strokeStyle = themeColors.kernel;
         ctx.lineWidth   = 2 * s;
@@ -317,7 +317,7 @@ class ServicesCanvas extends Base {
             buffer      = me.strataBuffer,
             count       = STRATA_COUNT,
             s           = me.scale,
-            themeColors = me.constructor.colors[me.theme];
+            themeColors = me.getColors();
 
         ctx.fillStyle = themeColors.strata;
 
@@ -356,7 +356,7 @@ class ServicesCanvas extends Base {
         const
             buffer      = me.cellBuffer,
             count       = buffer.length / STRIDE,
-            themeColors = me.constructor.colors[me.theme],
+            themeColors = me.getColors(),
             s           = me.scale,
             baseSize    = HEX_SIZE * s;
 
@@ -480,7 +480,7 @@ class ServicesCanvas extends Base {
         const
             buffer      = me.runnerBuffer,
             count       = RUNNER_COUNT,
-            themeColors = me.constructor.colors[me.theme],
+            themeColors = me.getColors(),
             s           = me.scale,
             pp          = me.projectionPoint; // Shortcut
 
@@ -592,7 +592,7 @@ class ServicesCanvas extends Base {
         const
             buffer      = me.particleBuffer,
             count       = PARTICLE_COUNT,
-            themeColors = me.constructor.colors[me.theme],
+            themeColors = me.getColors(),
             s           = me.scale,
             pp          = me.projectionPoint;
 
@@ -1416,7 +1416,7 @@ class ServicesCanvas extends Base {
         }
 
         const
-            themeColors = me.constructor.colors[me.theme],
+            themeColors = me.getColors(),
             gradient    = ctx.createLinearGradient(0, 0, width, height);
 
         gradient.addColorStop(0, themeColors.background[0]);

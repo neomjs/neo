@@ -2,6 +2,7 @@ import CircleComponent from '../component/Circle.mjs';
 import ComponentList   from './Component.mjs';
 
 /**
+ * @summary Component list rendering each store record as a `Neo.component.Circle` item.
  * @class Neo.list.Circle
  * @extends Neo.list.Component
  */

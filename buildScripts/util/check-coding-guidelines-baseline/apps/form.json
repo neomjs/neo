@@ -1,0 +1,14 @@
+{
+  "apps/form/model/SideNav.mjs": {
+    "class-summary-first": ["SideNav"]
+  },
+  "apps/form/store/SideNav.mjs": {
+    "class-summary-first": ["SideNav"]
+  },
+  "apps/form/view/SideNavList.mjs": {
+    "class-summary-first": ["SideNavList"]
+  },
+  "apps/form/view/ViewportStateProvider.mjs": {
+    "class-summary-first": ["ViewportStateProvider"]
+  }
+}

@@ -48,7 +48,7 @@ async function dialogPaints(page, theme, style) {
 }
 
 // A bar docked in a raised instance reads that instance's fill
-for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light']) {
+for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-dark', 'neo-theme-light']) {
     test(`${theme}: the dialog's docked header and footer bars paint the dialog's own fill`, async ({page}) => {
         const paints = await dialogPaints(page, theme);
 
@@ -64,16 +64,6 @@ test('neo-theme-neo-dark: a fill set on one dialog reaches its docked bars', asy
     expect(paints.body).toBe('rgb(30, 52, 64)');
     expect(paints.header).toBe('rgb(30, 52, 64)');
     expect(paints.footer).toBe('rgb(30, 52, 64)')
-});
-
-// The classic themes keep their released bars, measured on 14.0
-test('neo-theme-dark: the dialog keeps its released toolbar bars on its own fill', async ({page}) => {
-    const paints = await dialogPaints(page, 'neo-theme-dark');
-
-    expect(paints.theme).toBe('neo-theme-dark');
-    expect(paints.body).toBe('rgb(43, 43, 43)');
-    expect(paints.header).toBe('rgb(50, 50, 50)');
-    expect(paints.footer).toBe('rgb(50, 50, 50)')
 });
 
 for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {

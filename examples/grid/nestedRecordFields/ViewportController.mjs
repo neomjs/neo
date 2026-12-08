@@ -10,6 +10,10 @@ import {INITIAL_RECORDS} from './MainStore.mjs';
  */
 class ViewportController extends Component {
     static config = {
+        /**
+         * @member {String} className='Neo.examples.grid.nestedRecordFields.ViewportController'
+         * @protected
+         */
         className: 'Neo.examples.grid.nestedRecordFields.ViewportController'
     }
 
@@ -39,66 +43,21 @@ class ViewportController extends Component {
      * @param {Object} data
      */
     editButtonHandler(data) {
-        const button = data.component;
+        let button = data.component;
 
         return this.openEditor(button.record, button)
     }
 
     /**
-     * @summary Edits the current Grid selection from the compact floating Button.
-     * @param {Object} data
+     * @summary Resolves the other scheme of the active pair for the toolbar action.
+     * @returns {String}
      */
-    onFloatingEditClick(data) {
-        const button   = data.component,
-              [record] = this.getReference('grid').view.selectedRecords;
+    getAlternateTheme() {
+        let theme    = this.component.getTheme(),
+            opposite = theme?.endsWith('-light') ? 'dark' : 'light',
+            mate     = theme?.replace(/-(dark|light)$/, '-' + opposite);
 
-        if (record) {
-            return this.openEditor(record, button)
-        }
-
-        Neo.toast({
-            appName : button.appName,
-            msg     : 'Select a row to edit a contact.',
-            position: 'bl',
-            windowId: button.windowId
-        })
-    }
-
-    /**
-     * @summary Opens the shared editor in the opener's window and uses that action for focus return.
-     * @param {Neo.data.Record} record
-     * @param {Neo.button.Base} opener
-     * @protected
-     */
-    async openEditor(record, opener) {
-        const me                  = this,
-              {appName, windowId} = opener;
-
-        const [{default: EditUserDialog}, {innerWidth}] = await me.trap(Promise.all([
-            import('./EditUserDialog.mjs'),
-            Neo.Main.getWindowData({windowId})
-        ]));
-
-        const presentation = EditUserDialog.getPresentation(innerWidth),
-              theme        = me.component.theme || opener.theme;
-
-        if (!me.dialog) {
-            me.dialog = Neo.create({
-                module         : EditUserDialog,
-                animateTargetId: opener.id,
-                appName,
-                presentation,
-                record,
-                stateProvider  : {parent: me.getStateProvider()},
-                theme,
-                windowId
-            });
-
-            return
-        }
-
-        me.dialog.set({animateTargetId: opener.id, presentation, record, theme});
-        me.dialog.show()
+        return mate !== theme && Neo.config.themes.includes(mate) ? mate : 'neo-theme-' + opposite
     }
 
     /**
@@ -117,7 +76,27 @@ class ViewportController extends Component {
      * Repaints grid rows once `stores.countries` finishes loading so country names replace ISO codes cleanly.
      */
     onCountryStoreLoad() {
-        this.getReference('grid')?.body?.createViewData(false, true)
+        this.getReference('grid')?.repaintCells()
+    }
+
+    /**
+     * @summary Edits the current Grid selection from the compact floating Button.
+     * @param {Object} data
+     */
+    onFloatingEditClick(data) {
+        let button   = data.component,
+            [record] = this.getReference('grid').view.selectedRecords;
+
+        if (record) {
+            return this.openEditor(record, button)
+        }
+
+        Neo.toast({
+            appName : button.appName,
+            msg     : 'Select a row to edit a contact.',
+            position: 'bottom-start',
+            windowId: button.windowId
+        })
     }
 
     /**
@@ -163,25 +142,59 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Switches the viewport and open dialog between `neo-theme-dark` and `neo-theme-light`.
+     * @summary Switches the viewport and open dialog to the other scheme of the active pair.
      * @param {Object} data
      */
     onSwitchThemeButtonClick(data) {
-        let me          = this,
-            button      = data.component,
-            isDarkTheme = me.component.getTheme() !== 'neo-theme-light',
-            theme       = isDarkTheme ? 'neo-theme-light' : 'neo-theme-dark';
+        let me     = this,
+            button = data.component,
+            theme  = me.getAlternateTheme();
 
         me.component.theme = theme;
 
         Neo.toast({
             appName       : button.appName,
-            msg           : isDarkTheme ? 'Light Theme' : 'Dark Theme',
-            position      : 'tl',
-            slideDirection: 'left',
+            msg           : theme.endsWith('-light') ? 'Light Theme' : 'Dark Theme',
+            position      : 'top-start',
+            slideDirection: 'start',
             title         : 'Switched Theme',
             windowId      : button.windowId
         })
+    }
+
+    /**
+     * @summary Opens the shared editor in the opener's window and uses that action for focus return.
+     * @param {Neo.data.Record} record
+     * @param {Neo.button.Base} opener
+     * @protected
+     */
+    async openEditor(record, opener) {
+        let me                  = this,
+            {appName, windowId} = opener,
+            [{default: EditUserDialog}, {innerWidth}] = await me.trap(Promise.all([
+                import('./EditUserDialog.mjs'),
+                Neo.Main.getWindowData({windowId})
+            ])),
+            presentation        = EditUserDialog.getPresentation(innerWidth),
+            theme               = me.component.theme || opener.theme;
+
+        if (!me.dialog) {
+            me.dialog = Neo.create({
+                module         : EditUserDialog,
+                animateTargetId: opener.id,
+                appName,
+                presentation,
+                record,
+                stateProvider  : {parent: me.getStateProvider()},
+                theme,
+                windowId
+            });
+
+            return
+        }
+
+        me.dialog.set({animateTargetId: opener.id, presentation, record, theme});
+        me.dialog.show()
     }
 
     /**
@@ -191,7 +204,7 @@ class ViewportController extends Component {
         let me      = this,
             button  = me.getReference('theme-button'),
             theme   = me.component.getTheme(),
-            isLight = theme === 'neo-theme-light';
+            isLight = theme?.endsWith('-light');
 
         button?.set({
             iconCls: isLight ? 'fa fa-moon' : 'fas fa-sun',

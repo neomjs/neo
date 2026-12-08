@@ -15,7 +15,7 @@
         "hiddenIn": [],
         "family": "grid-table",
         "environments": ["Desktop", "Mobile"],
-        "order": 20,
+        "order": 60,
         "component": "Grid",
         "feature": "Opens at 20,000 × 50 and scales to 100,000 × 200, row-buffered, data in a Web Worker",
         "lookFor": "Read the size below the rows, raise rows and columns in ☰ Settings, then scroll both ways and press a button in a cell.",
@@ -29,7 +29,7 @@
     },
     {
         "id": "grid-tree-big-data",
-        "featured": true,
+        "featured": false,
         "alsoIn": [
             "tree"
         ],
@@ -46,14 +46,14 @@
         "hiddenIn": [],
         "family": "grid-table",
         "environments": ["Desktop", "Mobile"],
-        "order": 30,
+        "order": 121,
         "component": "Grid",
         "feature": "An organization of 20,000 people and units as a tree grid, up to 100,000 rows, 200 columns and 20 levels",
         "lookFor": "Open a squad to its people, give kudos from a cell, then raise rows and depth in ☰ and expand all; filter by first name."
     },
     {
         "id": "grid-issues",
-        "featured": true,
+        "featured": false,
         "image": "devmode/grid-issues-14.jpg",
         "hasLightCover": true,
         "name": "GitHub Issues Grid",
@@ -67,7 +67,7 @@
         "hiddenIn": [],
         "family": "grid-table",
         "environments": ["Desktop", "Mobile"],
-        "order": 60,
+        "order": 122,
         "component": "Grid",
         "feature": "Searchable issue snapshot with wrapped rows",
         "lookFor": "Search the issue snapshot, open column menus, toggle content-sized rows, and compare light and dark themes.",
@@ -152,6 +152,7 @@
     {
         "id": "grid-animated-row-sorting",
         "image": "devmode/grid-animated-row-sorting-14.jpg",
+        "hasLightCover": true,
         "name": "Animated Row Sorting",
         "sourceUrl": "examples/grid/animatedRowSorting",
         "urls": {
@@ -171,6 +172,7 @@
     {
         "id": "grid-cell-editing",
         "image": "devmode/grid-cell-editing-14.jpg",
+        "hasLightCover": true,
         "name": "Grid Cell Editing",
         "sourceUrl": "examples/grid/cellEditing",
         "urls": {
@@ -190,6 +192,7 @@
     {
         "id": "grid-container",
         "image": "devmode/grid-container-14.jpg",
+        "hasLightCover": true,
         "name": "Grid Selection Modes",
         "sourceUrl": "examples/grid/container",
         "urls": {
@@ -229,6 +232,7 @@
     {
         "id": "grid-filtering",
         "image": "devmode/grid-filtering-14.jpg",
+        "hasLightCover": true,
         "name": "Grid Header Filters",
         "sourceUrl": "examples/grid/filtering",
         "urls": {
@@ -248,6 +252,7 @@
     {
         "id": "grid-export",
         "image": "devmode/grid-export-14.jpg",
+        "hasLightCover": true,
         "name": "Grid CSV Export",
         "sourceUrl": "examples/grid/export",
         "urls": {
@@ -312,6 +317,7 @@
     {
         "id": "grid-locked-columns",
         "image": "devmode/grid-locked-columns-14.jpg",
+        "hasLightCover": true,
         "name": "Pinned Grid Columns",
         "keywords": [
             "freeze",
@@ -366,6 +372,7 @@
     {
         "id": "grid-nested-record-fields",
         "image": "devmode/grid-nested-record-fields-14.jpg",
+        "hasLightCover": true,
         "name": "Edit a Row in a Dialog",
         "sourceUrl": "examples/grid/nestedRecordFields",
         "urls": {
@@ -385,6 +392,7 @@
     {
         "id": "grid-streaming",
         "image": "devmode/grid-streaming-14.jpg",
+        "hasLightCover": true,
         "name": "Streaming 50,000 Rows",
         "sourceUrl": "examples/grid/streaming",
         "urls": {
@@ -431,6 +439,7 @@
     {
         "id": "grid-value-banding",
         "image": "devmode/grid-value-banding-14.jpg",
+        "hasLightCover": true,
         "name": "Grid Value Banding",
         "sourceUrl": "examples/grid/valueBanding",
         "urls": {
@@ -450,6 +459,7 @@
     {
         "id": "table-container",
         "image": "devmode/table-container-14.jpg",
+        "hasLightCover": true,
         "name": "When to Use a Table",
         "sourceUrl": "examples/table/container",
         "urls": {
@@ -465,6 +475,28 @@
         "component": "Table",
         "feature": "Content-sized columns, sticky headers and wrapping cells on local data",
         "lookFor": "Compare 14 service tier specifications where columns size to their text and notes wrap. Sort, filter inline, resize or drag-reorder headers, and toggle Fit width."
+    },
+    {
+        "id": "first-actual-case",
+        "family": "grid-table",
+        "order": 1051,
+        "component": "Grid",
+        "alsoIn": ["forms"],
+        "name": "First Actual Case",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Diagnose a failed relay at the Mark II repair desk",
+        "lookFor": "Select the failed relay, correct its reading, choose a spare, and log the repair.",
+        "launchThemes": ["neo-theme-grace-light", "neo-theme-grace-dark"],
+        "image": "devmode/first-actual-case-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/theme/firstActualCase",
+        "urls": {
+            "devmode": "examples/theme/firstActualCase/index.html",
+            "dist_dev": "dist/development/examples/theme/firstActualCase/index.html",
+            "dist_esm": "dist/esm/examples/theme/firstActualCase/index.html",
+            "dist_prod": "dist/production/examples/theme/firstActualCase/index.html"
+        },
+        "hiddenIn": []
     },
     {
         "id": "timeline-basic",

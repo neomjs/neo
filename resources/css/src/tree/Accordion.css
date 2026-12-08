@@ -31,7 +31,7 @@
       outline: unset;
     }
 
-    /* remove indentation */
+    /* remove indentation (overrides inline style.paddingLeft from tree/List.mjs) */
     ul {
       padding-left: 0 !important;
     }
@@ -42,8 +42,8 @@
         /* folder closed */
         &::before {
           content: "\f077" !important;
+          inset-inline-end: 5px;
           position: absolute;
-          right: 5px;
           text-align: center;
         }
       }
@@ -73,8 +73,8 @@
           font-weight: 900;
 
           background-color: palevioletred;
-          content: "\f077" !important;
-          margin-right: .5em;
+          content: "\f077";
+          margin-inline-end: .5em;
           width: 25px;
           height: 25px;
           text-align: center;
@@ -84,7 +84,7 @@
         /* folder open */
         &.neo-folder-open {
           &.neo-list-item:before {
-            content: "\f078" !important;
+            content: "\f078";
           }
         }
 
@@ -95,15 +95,15 @@
       display: flex;
       flex-direction: row;
       align-items: center;
-      margin-right: 0;
-      padding-right: 10px;
+      margin-inline-end: 0;
+      padding-inline-end: 10px;
 
       .neo-accordion-item-icon {
         width: 25px;
         height: 25px;
         text-align: center;
         line-height: 25px;
-        margin-right: .5em;
+        margin-inline-end: .5em;
       }
 
       .neo-list-item-content {

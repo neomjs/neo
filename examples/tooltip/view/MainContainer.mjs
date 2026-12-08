@@ -77,6 +77,7 @@ class MainContainer extends Viewport {
                 reference: 'velocity',
                 text     : 'Velocity',
                 tooltip  : {
+                    anchor     : true,
                     cls        : ['neo-tooltip-example-velocity'],
                     ownInstance: true,
                     items      : [{

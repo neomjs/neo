@@ -81,7 +81,8 @@ const selectionTraces = grid => ({
 
 // materialize every body's row pool (the harness has no geometry to derive it from)
 const renderRows = async grid => {
-    bodiesOf(grid).forEach(body => body.set({availableRows: 5, availableWidth: 600, containerWidth: 600}));
+    bodiesOf(grid).forEach(body => body.set({availableWidth: 600, containerWidth: 600}));
+    grid.view.availableRows = 5;
     await grid.timeout(20)
 };
 

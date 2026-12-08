@@ -41,6 +41,7 @@ function makeHost(config = {}) {
         activeTarget  : null,
         activeTargetId: null,
         align         : {},
+        anchor        : false,
         // Main's alignment, which paints a tooltip still meant to show (`Tooltip#alignTo`)
         alignTo           : async () => { host._hidden || (host.painted = true) },
         dismissDelay      : null,
@@ -52,6 +53,7 @@ function makeHost(config = {}) {
         isDestroyed       : false,
         mounted           : false,
         mountFlight       : null,
+        setSilent         : values => Object.assign(host, values),
         showDelay         : 20,
         showDelayTaskId   : null,
         stayOnHover       : true,

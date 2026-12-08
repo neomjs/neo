@@ -10,6 +10,10 @@
     scroll-snap-align: end;
     width            : 100%;
 
+    .portal-footer-canvas {
+        opacity: var(--neo-portal-decorative-canvas-opacity);
+    }
+
     .portal-footer-content {
         background-color: transparent;
         color           : inherit;
@@ -19,7 +23,7 @@
         padding         : 4em 0;
         width           : 100%;
 
-        @media (max-width: 800px) {
+        @media (max-width: 600px) {
             flex-direction: column !important;
             gap           : 3em;
             padding       : 3em 0;
@@ -32,7 +36,7 @@
         flex            : 1;
 
         h3.neo-h3 {
-            color         : var(--neo-portal-footer-color);
+            color         : var(--neo-portal-footer-heading-color, var(--neo-portal-muted-color));
             font-size     : 1.1rem;
             font-weight   : 600;
             letter-spacing: 0.5px;
@@ -84,7 +88,7 @@
         .neo-version {
             color     : var(--neo-portal-footer-color);
             font-size : 0.85rem;
-            opacity   : 0.6;
+            opacity   : var(--neo-portal-footer-version-opacity);
             text-align: center;
             width     : 100%;
         }

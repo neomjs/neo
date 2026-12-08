@@ -2,6 +2,8 @@ import Base              from '../../core/Base.mjs';
 import {resolveCallback} from '../../util/Function.mjs';
 
 /**
+ * @summary Base class for grid columns defining field binding, rendering, visibility, locking, editing, and theme injection.
+ *
  * @class Neo.grid.column.Base
  * @extends Neo.core.Base
  */
@@ -84,7 +86,26 @@ class Column extends Base {
          */
         headerGroup: null,
         /**
+         * False opts this header out of its Grid's command menu. Null inherits the Grid setting.
+         * @member {Boolean|null} headerMenu_=null
+         * @reactive
+         */
+        headerMenu_: null,
+        /**
+         * Excludes the column from this Grid's displayed regions while retaining its configured identity.
+         * @member {Boolean} hidden_=false
+         * @reactive
+         */
+        hidden_: false,
+        /**
+         * Whether a reader can hide this field. Structural columns can opt out.
+         * @member {Boolean} hideable_=true
+         * @reactive
+         */
+        hideable_: true,
+        /**
          * @member {String} hideMode_='removeDom'
+         * @reactive
          */
         hideMode_: 'removeDom',
         /**
@@ -143,9 +164,36 @@ class Column extends Base {
     }
 
     /**
+     * Logical one-based position while the inventory has hidden columns.
+     * @member {Number|null} ariaColumnIndex=null
+     */
+    ariaColumnIndex = null
+
+    /**
+     * @summary Projects this column's menu override into its current physical header.
+     * @param {Boolean|null} value
+     * @param {Boolean|null} oldValue
+     * @protected
+     */
+    afterSetColumnMenu(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.parent) {
+            let button = me.parent.getButton(me.dataField);
+
+            if (button) {
+                button.columnMenu = value ?? me.parent.columnMenu
+            }
+
+            me.parent.headerMenuInstance?.refresh()
+        }
+    }
+
+    /**
      * Triggered after the dataField config got changed
      * @param {String|null} value
      * @param {String|null} oldValue
+     * @protected
      */
     afterSetDataField(value, oldValue) {
         if (oldValue !== undefined) {
@@ -180,19 +228,8 @@ class Column extends Base {
             }
 
             // The stored search scope stays fixed; only its caption relative to these columns changes.
-            gridContainer?.syncSearchToolbar()
-        }
-    }
-
-    /**
-     * @summary Projects this column's menu override into its current physical header.
-     * @param {Boolean|null} value
-     * @param {Boolean|null} oldValue
-     */
-    afterSetColumnMenu(value, oldValue) {
-        if (oldValue !== undefined && this.parent) {
-            const button = this.parent.getButton(this.dataField);
-            if (button) button.columnMenu = value ?? this.parent.columnMenu
+            gridContainer?.syncSearchToolbar();
+            gridContainer?.headerMenuInstance?.refresh()
         }
     }
 
@@ -200,6 +237,7 @@ class Column extends Base {
      * Triggered after the editable config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
+     * @protected
      */
     afterSetEditable(value, oldValue) {
         if (oldValue !== undefined) {
@@ -208,9 +246,58 @@ class Column extends Base {
     }
 
     /**
+     * @summary Updates routing when an installed column opts in or out.
+     * @param {Boolean|null} value
+     * @param {Boolean|null} oldValue
+     * @protected
+     */
+    afterSetHeaderMenu(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.parent?.headerMenuInstance) {
+            me.parent.headerWrapper.syncColumnMenuState();
+            me.parent.headerMenuInstance.refresh()
+        }
+    }
+
+    /**
+     * @summary Reprojects the owning Grid when this installed column changes visibility.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetHidden(value, oldValue) {
+        let me   = this,
+            grid = me.parent;
+
+        if (oldValue !== undefined && grid?.columns?.get?.(me.dataField) === me) {
+            grid.onColumnVisibilityChange(me)
+        }
+    }
+
+    /**
+     * @summary Restores a hidden field when it becomes structurally required.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetHideable(value, oldValue) {
+        let me = this;
+
+        if (!value && me.hidden) {
+            me.hidden = false
+        }
+
+        if (oldValue !== undefined) {
+            me.parent?.headerMenuInstance?.refresh()
+        }
+    }
+
+    /**
      * Triggered after the locked config got changed
      * @param {String|null} value
      * @param {String|null} oldValue
+     * @protected
      */
     afterSetLocked(value, oldValue) {
         if (oldValue !== undefined) {
@@ -226,16 +313,11 @@ class Column extends Base {
      */
     afterSetUseValueBanding(value, oldValue) {
         if (oldValue !== undefined) {
-            let me            = this,
-                gridContainer = me.parent,
-                body          = gridContainer?.body;
+            let gridContainer = this.parent;
 
             if (gridContainer) {
                 gridContainer.syncValueBandingFields();
-
-                if (body) {
-                    body.createViewData(false, true)
-                }
+                gridContainer.repaintCells()
             }
         }
     }
@@ -276,9 +358,23 @@ class Column extends Base {
     }
 
     /**
+     * @summary Protects required columns and the last usable header.
+     * @param {Boolean} value
+     * @returns {Boolean}
+     * @protected
+     */
+    beforeSetHidden(value) {
+        let me      = this,
+            columns = me.parent?.columns;
+
+        return !!value && me.hideable !== false && (columns?.get?.(me.dataField) !== me || columns.canHide(me))
+    }
+
+    /**
      * Triggered before the hideMode config gets changed
      * @param {String} value
      * @param {String} oldValue
+     * @returns {String}
      * @protected
      */
     beforeSetHideMode(value, oldValue) {
@@ -289,6 +385,7 @@ class Column extends Base {
      * Triggered before the renderer config gets changed
      * @param {Function|String|null} value
      * @param {Function|String|null} oldValue
+     * @returns {Function|String|null}
      * @protected
      */
     beforeSetRenderer(value, oldValue) {
@@ -358,9 +455,11 @@ class Column extends Base {
         let me  = this,
             out = super.toJSON();
 
-        out.dataField = me.dataField;
         out.columnMenu = me.columnMenu;
-        out.type      = me.type;
+        out.dataField  = me.dataField;
+        out.hidden     = me.hidden;
+        out.hideable   = me.hideable;
+        out.type       = me.type;
 
         if (Neo.isString(me.renderer)) {
             out.renderer = me.renderer

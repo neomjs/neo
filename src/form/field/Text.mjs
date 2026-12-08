@@ -1210,12 +1210,13 @@ class Text extends Field {
 
     /**
      * Calls focus() on the inputEl node instead
-     * @param {String} id
-     * @param {...*} args The remaining {@link Neo.component.Base#focus} arguments
+     * @param {Object|String} [data={}] Focus options object; any id is replaced by the field's input element
      * @override
      */
-    focus(id, ...args) {
-        super.focus(this.getInputElId(), ...args)
+    focus(data={}) {
+        let options = Neo.isObject(data) ? data : {};
+
+        super.focus({...options, id: this.getInputElId()})
     }
 
     /**
@@ -1611,16 +1612,22 @@ class Text extends Field {
      *
      * Restores `clean` to its initial configuration, clears any active or external error silently before
      * delegating to `super.reset(value)`, and syncs validation plus `neo-is-dirty` in one `update()` even when
-     * the current value already matches the accepted baseline.
+     * the current value already matches the accepted baseline. A reset is not a repair: it drops `neo-repaired`
+     * together with the error it clears.
      * @param {*} [value=null]
      */
     reset(value = null) {
-        let me       = this,
-            isClean  = me.originalConfig.clean ?? true,
-            oldValue = me.value,
+        let me        = this,
+            isClean   = me.originalConfig.clean ?? true,
+            oldValue  = me.value,
+            wasSilent = me.silentVdomUpdate,
             cls;
 
         me.externalError = null;
+
+        me.silentVdomUpdate = true;
+        me.removeCls(['neo-invalid', 'neo-repaired']);
+        me.silentVdomUpdate = wasSilent;
 
         if (me.clearToOriginalValue) {
             if (value !== null) {
@@ -1682,7 +1689,13 @@ class Text extends Field {
     }
 
     /**
-     * @summary Updates the field's invalid CSS class and error wrapper VDOM in a single batched render.
+     * @summary Updates the field's invalid and repaired CSS classes and error wrapper VDOM in a single batched render.
+     *
+     * An error that a mounted field showed and then cleared, by any path (an edit, a value set in code, a withdrawn
+     * external error), leaves `neo-repaired`: the field was broken and is mended. An error cleared before mounting
+     * was never seen, so it leaves no mark. A new error replaces the mark with `neo-invalid`, and `reset()` drops
+     * both. `readOnly` and `disabled` keep the mark while their own borders paint. The class is a visual memory
+     * only: no text, ARIA attribute or behaviour reads it.
      * @param {String|null} value
      * @param {Boolean} silent=false
      */
@@ -1694,6 +1707,12 @@ class Text extends Field {
         if (!(me.clean && !me.mounted)) {
             me._error           = value;
             me.silentVdomUpdate = true;
+
+            if (value) {
+                NeoArray.remove(cls, 'neo-repaired')
+            } else if (me.mounted && cls.includes('neo-invalid')) {
+                NeoArray.add(cls, 'neo-repaired')
+            }
 
             NeoArray[value ? 'add' : 'remove'](cls, 'neo-invalid');
             me.cls = cls;

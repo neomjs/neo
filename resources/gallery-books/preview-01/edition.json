@@ -1,0 +1,98 @@
+{
+    "id": "preview-01",
+    "label": "Preview 01",
+    "cover": {
+        "title": "Theme studies",
+        "image": "images/cover.jpg",
+        "alt": "Preview 01. A market chart, a recording waveform and a woven swatch introduce three Neo themes."
+    },
+    "exampleIds": ["finance", "copper-signal-desk", "pattern-room"],
+    "chapters": [
+        {
+            "id": "blue-slate",
+            "title": "Chapter 1 · Blue Slate",
+            "subtitle": "Market Desk light & dark",
+            "pageId": "finance-light"
+        },
+        {
+            "id": "copper-threshold",
+            "title": "Chapter 2 · Copper Threshold",
+            "subtitle": "North Jetty light & dark",
+            "pageId": "copper-signal-desk-light"
+        },
+        {
+            "id": "amber-thread",
+            "title": "Chapter 3 · Amber Thread",
+            "subtitle": "Pattern Room light & dark",
+            "pageId": "pattern-room-light"
+        }
+    ],
+    "pages": [
+        {
+            "id": "finance-light",
+            "title": "Market Desk · Blue Slate Light",
+            "image": "images/finance-light.jpg",
+            "alt": "A pale equities watchlist sits beside Apple's red price chart, with live trades arriving below the chart.",
+            "linkText": "Open Market Desk",
+            "exampleId": "finance",
+            "theme": "neo-theme-blue-slate-light",
+            "targetPath": "apps/finance/index.html",
+            "href": "https://neomjs.com/apps/finance/index.html?theme=neo-theme-blue-slate-light"
+        },
+        {
+            "id": "finance-dark",
+            "title": "Market Desk · Blue Slate Dark",
+            "image": "images/finance-dark.jpg",
+            "alt": "The same market desk on slate-black panels. Apple is selected in the watchlist and its chart shares the right column with the trade tape.",
+            "linkText": "Open Market Desk",
+            "exampleId": "finance",
+            "theme": "neo-theme-blue-slate-dark",
+            "targetPath": "apps/finance/index.html",
+            "href": "https://neomjs.com/apps/finance/index.html?theme=neo-theme-blue-slate-dark"
+        },
+        {
+            "id": "copper-signal-desk-light",
+            "title": "North Jetty · Copper Threshold Light",
+            "image": "images/copper-signal-desk-light.jpg",
+            "alt": "A copper selection marks the crest of the Passing wake recording. Four cues and the selected cue's notes sit on cream panels.",
+            "linkText": "Open Copper Signal Desk",
+            "exampleId": "copper-signal-desk",
+            "theme": "neo-theme-sophie-light",
+            "targetPath": "examples/theme/copperSignalDesk/index.html",
+            "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light"
+        },
+        {
+            "id": "copper-signal-desk-dark",
+            "title": "North Jetty · Copper Threshold Dark",
+            "image": "images/copper-signal-desk-dark.jpg",
+            "alt": "The North Jetty waveform on a dark recording desk. Copper bars mark Passing wake and the matching note appears to its right.",
+            "linkText": "Open Copper Signal Desk",
+            "exampleId": "copper-signal-desk",
+            "theme": "neo-theme-sophie-dark",
+            "targetPath": "examples/theme/copperSignalDesk/index.html",
+            "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark"
+        },
+        {
+            "id": "pattern-room-light",
+            "title": "2/2 twill · Amber Thread Light",
+            "image": "images/pattern-room-light.jpg",
+            "alt": "A diagonal blue, cream and gold twill lies on a light drafting grid beside the four-by-four loom pattern that produced it.",
+            "linkText": "Open Pattern Room",
+            "exampleId": "pattern-room",
+            "theme": "neo-theme-emmy-light",
+            "targetPath": "examples/theme/patternRoom/index.html",
+            "href": "https://neomjs.com/examples/theme/patternRoom/index.html?theme=neo-theme-emmy-light"
+        },
+        {
+            "id": "pattern-room-dark",
+            "title": "2/2 twill · Amber Thread Dark",
+            "image": "images/pattern-room-dark.jpg",
+            "alt": "The woven twill rests on an indigo grid. Eight raised crossings are lit in the loom draft next to the thread-spacing control.",
+            "linkText": "Open Pattern Room",
+            "exampleId": "pattern-room",
+            "theme": "neo-theme-emmy-dark",
+            "targetPath": "examples/theme/patternRoom/index.html",
+            "href": "https://neomjs.com/examples/theme/patternRoom/index.html?theme=neo-theme-emmy-dark"
+        }
+    ]
+}

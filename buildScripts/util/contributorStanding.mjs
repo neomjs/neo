@@ -47,7 +47,7 @@ export const BADGES_SINCE = '2019-11-01T00:00:00Z';
  * @member {Object} INVITATIONS
  */
 export const INVITATIONS = Object.freeze({
-    engine: '**See it run:** the engine you changed runs live in the browser: https://neomjs.com/examples',
+    engine: 'You can explore the [live examples](https://neomjs.com/examples) or build an app of your own. Run `npx neo-app@latest` in a separate folder. Your new workspace includes [coding-agent skills and Neural Link setup](https://github.com/neomjs/create-app#coding-agents) for inspecting the running app.',
     skills: "**Take it with you:** the working rules this repository's agents load are public and install into any repository: https://github.com/neomjs/neo-agent-skills"
 });
 
@@ -98,6 +98,180 @@ export function standing(count) {
  */
 export function claimLimit(count) {
     return Number.isSafeInteger(count) && count >= RETURNING_AT ? 2 : 1
+}
+
+/**
+ * @summary Reports whether an error is GitHub Search rejecting an unsearchable author with HTTP 422.
+ * @param {Error|Object|null|undefined} error
+ * @returns {Boolean}
+ */
+export function isUnsearchableUserError(error) {
+    if (Number(error?.status ?? error?.response?.status) !== 422) {
+        return false
+    }
+
+    if (String(error?.message || '').toLowerCase().includes('cannot be searched')) {
+        return true
+    }
+
+    const errors = error?.response?.data?.errors;
+
+    return Array.isArray(errors) && errors.some(entry =>
+        entry?.resource === 'Search' &&
+        entry?.field === 'q' &&
+        entry?.code === 'invalid' &&
+        String(entry?.message || '').toLowerCase().includes('cannot be searched')
+    )
+}
+
+/**
+ * @summary Counts merged pull requests in a list of issue/PR items, optionally strictly before `mergedBeforeMs`.
+ * @param {Object[]} items
+ * @param {Object} [options]
+ * @param {Number|null} [options.mergedBeforeMs=null]
+ * @returns {Number}
+ * @throws {TypeError} When `mergedBeforeMs` is neither null nor a finite timestamp
+ */
+export function countMergedPrItems(items, {mergedBeforeMs = null} = {}) {
+    if (mergedBeforeMs !== null && !Number.isFinite(mergedBeforeMs)) {
+        throw new TypeError(`mergedBeforeMs must be null or a finite timestamp, got ${mergedBeforeMs}`)
+    }
+
+    let count = 0;
+
+    for (const item of Array.isArray(items) ? items : []) {
+        const mergedAt = Date.parse(item?.pull_request?.merged_at);
+
+        if (Number.isFinite(mergedAt) && (mergedBeforeMs === null || mergedAt < mergedBeforeMs)) {
+            count++
+        }
+    }
+
+    return count
+}
+
+/**
+ * @summary Counts an author's merged pull requests across public repositories in an organisation, falling back to a
+ * bounded public repository scan when GitHub Search rejects the account with HTTP 422.
+ * @param {Object} options
+ * @param {Object} options.github Octokit REST client with `rest` and `paginate`
+ * @param {String} [options.owner='neomjs'] Organisation login
+ * @param {String} options.login Contributor login
+ * @param {Number|null} [options.mergedBeforeMs=null] Optional exclusive upper bound in epoch ms
+ * @param {Object|null} [options.logger=null] Optional logger supporting `.info(message)`
+ * @param {Boolean} [options.requireExplicitComplete=false] Require `incomplete_results === false` on Search responses
+ * @param {Number} [options.concurrency=5] Maximum concurrent repository scans on fallback
+ * @returns {Promise<{count: Number, via: String}>}
+ * @throws {TypeError} When `login` or `mergedBeforeMs` is invalid
+ */
+export async function resolveOrgMergedPrCount({
+    github,
+    owner = 'neomjs',
+    login,
+    mergedBeforeMs = null,
+    logger = null,
+    requireExplicitComplete = false,
+    concurrency = 5
+} = {}) {
+    if (typeof login !== 'string' || !login.trim()) {
+        throw new TypeError(`login must be a non-empty string, got ${login}`)
+    }
+    if (mergedBeforeMs !== null && !Number.isFinite(mergedBeforeMs)) {
+        throw new TypeError(`mergedBeforeMs must be null or a finite timestamp, got ${mergedBeforeMs}`)
+    }
+
+    // The UTC stamp ends in Z: a `+00:00` offset reaches Search as a space, and the count reads zero
+    const
+        stamp = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        q     = `org:${owner} is:public is:pr is:merged author:${login}`
+            + (mergedBeforeMs === null ? '' : ` merged:<${stamp(mergedBeforeMs)}`);
+
+    try {
+        const {data} = await github.rest.search.issuesAndPullRequests({q, per_page: 1});
+
+        if (!data || typeof data !== 'object') {
+            throw new Error('merged pull request count is incomplete or invalid')
+        }
+        if (data.incomplete_results === true) {
+            throw new Error(`the search answered incompletely: ${q}`)
+        }
+        if (requireExplicitComplete && data.incomplete_results !== false) {
+            throw new Error('merged pull request count is incomplete or invalid')
+        }
+        if (!Number.isSafeInteger(data.total_count) || data.total_count < 0) {
+            throw new Error('merged pull request count is incomplete or invalid')
+        }
+
+        return {count: data.total_count, via: 'search'}
+    } catch (error) {
+        if (!isUnsearchableUserError(error)) {
+            throw error
+        }
+
+        logger?.info?.(`Search rejected author:${login} with 422; falling back to public repository scan across ${owner}.`);
+
+        const repos = await github.paginate(github.rest.repos.listForOrg, {org: owner, type: 'public', per_page: 100});
+
+        if (!Array.isArray(repos)) {
+            throw new Error(`could not list public repositories for ${owner}`)
+        }
+
+        const publicRepos = repos.filter(entry => entry && entry.private !== true && typeof entry.name === 'string' && entry.name);
+
+        if (publicRepos.length === 0) {
+            return {count: 0, via: 'repo-scan'}
+        }
+
+        const
+            workers     = Math.max(1, Math.min(Number(concurrency) || 5, publicRepos.length)),
+            targetLogin = login.toLowerCase();
+        let
+            count = 0,
+            index = 0;
+
+        const scanWorker = async () => {
+            while (index < publicRepos.length) {
+                const repoEntry = publicRepos[index++];
+
+                try {
+                    const closedItems = await github.paginate(github.rest.issues.listForRepo, {
+                        owner,
+                        repo    : repoEntry.name,
+                        creator : login,
+                        state   : 'closed',
+                        per_page: 100
+                    });
+                    count += countMergedPrItems(closedItems, {mergedBeforeMs})
+                } catch (err) {
+                    if (Number(err?.status ?? err?.response?.status) === 410 && github.rest.pulls?.list) {
+                        const closedPrs = await github.paginate(github.rest.pulls.list, {
+                            owner,
+                            repo    : repoEntry.name,
+                            state   : 'closed',
+                            per_page: 100
+                        });
+
+                        for (const pr of Array.isArray(closedPrs) ? closedPrs : []) {
+                            if (String(pr?.user?.login || '').toLowerCase() === targetLogin) {
+                                const mergedAt = Date.parse(pr?.merged_at);
+
+                                if (Number.isFinite(mergedAt) && (mergedBeforeMs === null || mergedAt < mergedBeforeMs)) {
+                                    count++
+                                }
+                            }
+                        }
+                        continue
+                    }
+
+                    throw err
+                }
+            }
+        };
+
+        await Promise.all(Array.from({length: workers}, scanWorker));
+
+        return {count, via: 'repo-scan'}
+    }
 }
 
 /**
@@ -170,7 +344,7 @@ export function nextIssues({closedLabels = [], candidates = [], seed = ''}) {
 
 /**
  * @summary The invitation for a pull request that changed `paths` in the repository at `repoUrl`: the Engine's own
- * paths invite its author to see the engine run; anything else, a sibling repository's app included, to take the
+ * paths invite its author to explore the examples or build an app; anything else, a sibling repository's app included, to take the
  * agents' working rules along.
  * @param {String[]} [paths=[]]
  * @param {String}   [repoUrl=ENGINE_REPO] e.g. `https://github.com/neomjs/neo-agent-institution`

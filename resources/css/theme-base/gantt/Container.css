@@ -1,6 +1,7 @@
 /* Shared Gantt bindings, including the drag proxies attached to the body. */
 [class*="neo-theme-"] {
-    --neo-gantt-arrow-color                   : var(--neo-color-text-info);
+    --neo-gantt-arrow-color                   : var(--neo-color-text-muted);
+    --neo-gantt-arrow-color-active            : var(--neo-color-text-info);
     --neo-gantt-divider-border-color          : var(--neo-color-border-default);
     --neo-gantt-highlight-color               : var(--neo-color-border-danger);
     --neo-gantt-label-color                   : var(--neo-color-text-default);
@@ -8,8 +9,11 @@
     --neo-gantt-milestone-fill                : var(--neo-color-background-warning-subtle);
     --neo-gantt-milestone-label-border-radius : 3px;
     --neo-gantt-milestone-stroke              : var(--neo-color-border-warning);
-    --neo-gantt-summary-background            : var(--neo-color-background-neutral-active);
-    --neo-gantt-summary-border-color          : var(--neo-color-border-strong-hover);
+    --neo-gantt-summary-background            : light-dark(var(--neo-color-background-accent-subtle), var(--neo-color-text-accent));
+    --neo-gantt-summary-border-color          : var(--neo-color-text-accent);
+    --neo-gantt-summary-border-radius         : calc(var(--neo-radius-small) / 2);
+    --neo-gantt-summary-cap-size              : var(--neo-space-2);
+    --neo-gantt-summary-progress-color        : var(--neo-color-background-accent);
     --neo-gantt-task-proxy-box-shadow         : var(--neo-elevation-2);
     --neo-gantt-task-proxy-milestone-filter   : drop-shadow(0 4px 10px var(--neo-color-shadow));
 }

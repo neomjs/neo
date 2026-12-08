@@ -62,6 +62,33 @@ class NativeGestureDriver extends GestureDriver {
     }
 
     /**
+     * @summary Observes the same transfer until native close acknowledgement and physical exit are both visible.
+     * @param {Object|null} transfer The committed transfer receipt, possibly projected from Group history.
+     * @param {Object} options
+     * @param {Number} options.attempts Bounded observation intervals.
+     * @param {Function} options.isSourceWindowGone Reads the source window’s registration.
+     * @param {Workstation.view.Workspace} options.workspace Retained owner of the transfer receipt.
+     * @param {Boolean} options.settle Wait on the retained owner during driver teardown.
+     * @returns {Promise<Object|null>}
+     * @protected
+     */
+    async waitForNativeReturnClose(transfer, {attempts, isSourceWindowGone, workspace, settle}) {
+        let observer = settle ? workspace : this,
+            id       = transfer?.transactionId;
+
+        for (let attempt = 0; attempt <= attempts && !workspace.isDestroyed; attempt++) {
+            let latest = workspace.lastCrossWindowTransfer;
+
+            if (id && latest?.transactionId === id) transfer = latest;
+            if (isSourceWindowGone() && (!transfer || transfer.closeRequested && transfer.topologyExited)) break;
+
+            attempt < attempts && await observer.timeout(16)
+        }
+
+        return transfer
+    }
+
+    /**
      * @summary Moves a committed vessel's native frame through live targets and lets native dwell return its whole stack.
      * The existing Group transaction owns adoption and empty-vessel close. Physical movement is untagged so it rides
      * the normal native drag path; a pre-commit recovery uses a cue-owned effect marker, never a fabricated Group receipt.
@@ -103,14 +130,13 @@ class NativeGestureDriver extends GestureDriver {
                         row.sourceWorkspaceId === workspaceId);
             };
             const finish = async settle => {
-                const transfer = await driver.waitForCrossWindowTransfer({sourceWorkspaceId: workspaceId, targetWorkspaceId},
-                    {attempts, previousTransactionId, workspace: me, settle});
-                for (let i = 0; i < attempts && !me.isDestroyed && WindowManager.get(sourceWindowId); i++) {
-                    await (settle ? me : driver).timeout(16)
-                }
-                const phaseOrder = (transfer?.phases || []).filter(phase =>
+                const isSourceWindowGone = () => !WindowManager.get(sourceWindowId),
+                      committed          = await driver.waitForCrossWindowTransfer({sourceWorkspaceId: workspaceId, targetWorkspaceId},
+                          {attempts, previousTransactionId, workspace: me, settle}),
+                      transfer = await driver.waitForNativeReturnClose(committed, {attempts, isSourceWindowGone, workspace: me, settle}),
+                      phaseOrder = (transfer?.phases || []).filter(phase =>
                           ['documents-adopted', 'projections-settled', 'close-dispatched', 'close-acknowledged'].includes(phase)),
-                      sourceWindowGone = !WindowManager.get(sourceWindowId),
+                      sourceWindowGone = isSourceWindowGone(),
                       identityPreserved = sourceItemIds.every(itemId => sourceIdentities[itemId] &&
                           me.getPaneIdentity(itemId) === sourceIdentities[itemId]),
                       applied = transfer?.descriptor?.operation === 'transferNode' && transfer.closeRequested === true &&

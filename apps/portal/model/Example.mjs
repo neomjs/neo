@@ -1,4 +1,5 @@
-import Model from '../../../src/data/Model.mjs';
+import Model               from '../../../src/data/Model.mjs';
+import {resolveStartTheme} from '../../../src/util/Theme.mjs';
 
 /**
  * @summary A canonical example identity, caption and explicit destinations for each build mode.
@@ -6,6 +7,14 @@ import Model from '../../../src/data/Model.mjs';
  * @extends Neo.data.Model
  */
 class Example extends Model {
+    /**
+     * Valid device-environment filter values for the examples catalog.
+     * @member {String[]} environmentFilters=['all','phone','desktop']
+     * @protected
+     * @static
+     */
+    static environmentFilters = ['all', 'phone', 'desktop']
+
     static config = {
         /**
          * @member {String} className='Portal.model.Example'
@@ -89,6 +98,11 @@ class Example extends Model {
             type        : 'String',
             defaultValue: 'demonstration'
         }, {
+            /** Destination themes available to scheme-matched launches, including absolute URLs that opt in. */
+            name        : 'launchThemes',
+            type        : 'Array',
+            defaultValue: []
+        }, {
             name: 'lookFor',
             type: 'String'
         }, {
@@ -126,8 +140,8 @@ class Example extends Model {
     /**
      * @summary The address a record opens in a build mode: its explicit external link, or its path below `baseUrl`.
      * A path below `baseUrl` carries `theme` as its `?theme=`, replacing a theme the record pins and keeping a hash
-     * behind the query, so the example starts in the theme of the catalog that launched it. An external link stays
-     * as the record names it.
+     * behind the query, so the example starts in the theme of the catalog that launched it. An external link
+     * carries a theme only when its record declares the destination's supported `launchThemes`.
      * @param {Object} record A catalog record or its raw row
      * @param {String} mode A build mode id, e.g. 'dist_prod'
      * @param {Object} [options]
@@ -138,22 +152,49 @@ class Example extends Model {
     static href(record, mode, {baseUrl='https://neomjs.com/', theme=null}={}) {
         const url = record.urls?.[mode];
 
-        if (!url || url.startsWith('http')) {
-            return url || null
+        if (!url) {
+            return null
         }
 
-        if (!theme) {
-            return baseUrl + url
+        const external        = url.startsWith('http'),
+              target          = external ? url : baseUrl + url,
+              {launchThemes}  = record,
+              hasLaunchThemes = Array.isArray(launchThemes) && launchThemes.length > 0;
+
+        if (!theme || (external && !hasLaunchThemes)) {
+            return target
         }
 
-        const hashStart  = url.includes('#') ? url.indexOf('#') : url.length,
-              path       = url.slice(0, hashStart),
-              queryStart = path.includes('?') ? path.indexOf('?') : path.length,
-              params     = new URLSearchParams(path.slice(queryStart));
+        const hashStart   = target.includes('#') ? target.indexOf('#') : target.length,
+              path        = target.slice(0, hashStart),
+              queryStart  = path.includes('?') ? path.indexOf('?') : path.length,
+              params      = new URLSearchParams(path.slice(queryStart)),
+              launchTheme = hasLaunchThemes
+                  ? resolveStartTheme({themes: launchThemes, url: {search: new URLSearchParams({theme})}})
+                  : theme;
 
-        params.set('theme', theme);
+        params.set('theme', launchTheme);
 
-        return `${baseUrl}${path.slice(0, queryStart)}?${params}${url.slice(hashStart)}`
+        return `${path.slice(0, queryStart)}?${params}${target.slice(hashStart)}`
+    }
+
+    /**
+     * @summary Whether a record matches the active device-environment filter (`'all'`, `'phone'`, or `'desktop'`).
+     * Records without an explicit `'Mobile'` environment token are treated as desktop-only.
+     * @param {Object} record A catalog record or its raw row
+     * @param {String} [value='all'] Filter key from {@link #environmentFilters}
+     * @returns {Boolean}
+     */
+    static matchesEnvironment(record, value='all') {
+        if (value === 'phone') {
+            return Boolean(record?.environments?.includes('Mobile'))
+        }
+
+        if (value === 'desktop') {
+            return !record?.environments?.includes('Mobile')
+        }
+
+        return true
     }
 
     /**

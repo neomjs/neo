@@ -12,21 +12,30 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
         // Wait for the initial data generation to paint rows
         await page.waitForSelector('.neo-grid-body [role="row"]', { state: 'visible', timeout: 30000 });
 
-        // Open the settings panel
-        await page.locator('.controls-container-button').click();
-        await page.waitForTimeout(500);
+        const controlsContainer = page.locator('.neo-examples-bigdata-controls-container'),
+              controlsButton    = page.locator('.controls-container-button');
+
+        // Open the settings panel and wait for its 250ms slide transition to settle inside the viewport
+        await controlsButton.click();
+        await expect(controlsContainer).toHaveClass(/neo-expanded/);
+        await expect.poll(async () => {
+            const box = await controlsContainer.boundingBox();
+            return box !== null && Math.round(box.x + box.width) <= 1920
+        }, {message: 'the settings panel settled inside the viewport'}).toBe(true);
 
         // Increase scale to 100k rows via the ComboBox
         // The Neo.mjs ComboBox has an input hint and the actual input. We want the interactive one.
         const rowsInput = page.locator('label:has-text("Amount Rows")').locator('..').locator('.neo-textfield-input').last();
 
         // Click to open the dropdown
-        await rowsInput.click({ force: true });
+        await rowsInput.click();
 
-        const extentBefore = await page.evaluate(() => document.querySelector('.neo-grid-view')?.scrollHeight ?? 0);
+        const extentBefore = await page.evaluate(() => document.querySelector('.neo-grid-view')?.scrollHeight ?? 0),
+              option100k   = page.locator('.neo-list-item:has-text("100000")');
 
         // Wait for the list to appear and click the 100000 option
-        await page.locator('.neo-list-item:has-text("100000")').click({ force: true });
+        await expect(option100k).toBeVisible();
+        await option100k.click();
 
         // Wait for the massive data generation to complete. Generation runs in the App
         // Worker and takes as long as it takes; while it runs, the main thread still
@@ -52,9 +61,13 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
             return view.height > extentBefore && view.depth > 10 && stableSamples >= 2
         }, {message: 'the 100k-row generation completed (scroll extent moved to the new dataset and settled)', timeout: 60000, intervals: [500, 1000, 1000]}).toBe(true);
 
-        // Close the settings panel
-        await page.locator('.controls-container-button').click();
-        await page.waitForTimeout(500);
+        // Close the settings panel and wait for it to slide back off-viewport
+        await controlsButton.click();
+        await expect(controlsContainer).not.toHaveClass(/neo-expanded/);
+        await expect.poll(async () => {
+            const box = await controlsContainer.boundingBox();
+            return box !== null && Math.round(box.x) >= 1920
+        }, {message: 'the settings panel settled off-viewport'}).toBe(true);
     });
 
     test('Scroll Telemetry: Visual Blanking and Jitter Detector', async ({ page }) => {

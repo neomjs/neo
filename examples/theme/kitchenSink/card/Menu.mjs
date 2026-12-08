@@ -14,6 +14,16 @@ class MenuCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Menu',
         /**
+         * @member {String} category='Actions'
+         * @reactive
+         */
+        category: 'Actions',
+        /**
+         * @member {String} docsClass='Neo.menu.List'
+         * @reactive
+         */
+        docsClass: 'Neo.menu.List',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -35,7 +45,12 @@ class MenuCard extends Card {
                     {id: 'delete', disabled: true, iconCls: 'fa fa-trash', text: 'Delete'}
                 ]
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../menu/panel/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../menu/panel/index.html'
     }
 }
 

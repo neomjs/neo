@@ -26,7 +26,7 @@ const MODEL_GUIDANCE = {
  */
 class MainContainer extends ConfigurationViewport {
     /**
-     * Guards one-time initial anchor selection once `GridBody#availableRows` becomes positive.
+     * Guards one-time initial anchor selection once `GridView#availableRows` becomes positive.
      * @member {Boolean} #initialSelectionSeeded=false
      * @private
      */
@@ -166,19 +166,19 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @summary Subscribes to `GridBody#availableRows` so the initial selection paints on first render.
+     * @summary Subscribes to `GridView#availableRows` so the initial selection paints on first render.
      */
     onConstructed() {
         super.onConstructed();
 
-        let body = this.exampleComponent?.body;
+        let view = this.exampleComponent?.view;
 
-        if (body) {
-            if (body.availableRows > 0) {
+        if (view) {
+            if (view.availableRows > 0) {
                 this.#initialSelectionSeeded = true;
                 this.applyAnchorSelection()
             } else {
-                this.observeConfig(body, 'availableRows', value => {
+                this.observeConfig(view, 'availableRows', value => {
                     if (value > 0 && !this.#initialSelectionSeeded) {
                         this.#initialSelectionSeeded = true;
                         this.applyAnchorSelection()

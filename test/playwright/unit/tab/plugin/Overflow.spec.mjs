@@ -2013,6 +2013,58 @@ test.describe('Neo.tab.plugin.Overflow (re-entrancy contract)', () => {
             originalApp === undefined ? delete Neo.apps['test-app'] : Neo.apps['test-app'] = originalApp;
             control.destroy()
         }
+    });
+
+    test('zero-width initial mount rects are not cached, and project(false) recovers once layout is ready (#23005)', async () => {
+        let   ready  = false;
+        const splits = [];
+
+        const plugin = createPlugin(async ids => {
+            if (ids[0] === 'tab-overflow-test-owner') {
+                return [{left: 0, width: 180, x: 0}]
+            }
+            return ready ? [{width: 110}, {width: 110}] : [{width: 0}, {width: 0}]
+        });
+
+        plugin.applySplit = hidden => {splits.push(hidden)};
+        await plugin.whenProjectionIdle();
+
+        expect(plugin.naturalWidths, 'all-zero pre-layout mount does not poison naturalWidths').toBeNull();
+        expect(splits.at(-1)).toEqual([]);
+
+        ready = true;
+        await plugin.project(false);
+
+        expect(plugin.naturalWidths, 'extent-only pass recaptures real natural widths once layout is ready').toEqual({b1: 110, b2: 110});
+        expect(splits.at(-1), 'overflow split reflects recovered widths').toEqual(['b2']);
+
+        plugin.destroy()
+    });
+
+    test('a partial zero-width capture leaves only the unmeasured button uncached for recovery on project(false) (#23005)', async () => {
+        let   b2Width = 0;
+        const splits  = [];
+
+        const plugin = createPlugin(async ids => {
+            if (ids[0] === 'tab-overflow-test-owner') {
+                return [{left: 0, width: 180, x: 0}]
+            }
+            return [{width: 110}, {width: b2Width}]
+        });
+
+        plugin.applySplit = hidden => {splits.push(hidden)};
+        await plugin.whenProjectionIdle();
+
+        expect(plugin.naturalWidths, 'only positive button widths enter the cache').toEqual({b1: 110});
+        expect(splits.at(-1)).toEqual([]);
+
+        b2Width = 110;
+        await plugin.project(false);
+
+        expect(plugin.naturalWidths, 'subsequent project(false) recovers the previously zero-width button').toEqual({b1: 110, b2: 110});
+        expect(splits.at(-1)).toEqual(['b2']);
+
+        plugin.destroy()
     })
 });
 

@@ -1,3 +1,4 @@
+import Button                from '../../src/button/Base.mjs';
 import CheckBox              from '../../src/form/field/CheckBox.mjs';
 import ConfigurationViewport from '../ConfigurationViewport.mjs';
 import LibraryStore          from './LibraryStore.mjs';
@@ -166,7 +167,19 @@ class MainContainer extends ConfigurationViewport {
 
             headers: [{
                 dock : 'top',
-                items: [{ntype: 'label', reference: 'playlist-title', text: 'Playlist'}]
+                items: [{
+                    ntype    : 'label',
+                    reference: 'playlist-title',
+                    text     : 'Playlist'
+                }, {
+                    module   : Button,
+                    ariaLabel: 'Remove selected track',
+                    cls      : ['tree-playlist-remove'],
+                    disabled : true,
+                    handler  : 'up.onRemovePlaylistTrack',
+                    reference: 'remove-playlist-track',
+                    text     : 'Remove'
+                }]
             }],
 
             items: [{
@@ -213,9 +226,11 @@ class MainContainer extends ConfigurationViewport {
     onConstructed() {
         super.onConstructed();
 
-        let me = this;
+        let me           = this,
+            playlistList = me.getReference('playlist-list');
 
-        me.getReference('playlist-list').store.on('load', me.refreshPlaylistTitle, me);
+        playlistList.store.on('load', me.refreshPlaylistTitle, me);
+        playlistList.selectionModel.on('selectionChange', me.onPlaylistSelectionChange, me);
         me.addToPlaylist(me.startTracks.map(id => me.exampleComponent.store.get(id)))
     }
 
@@ -237,6 +252,29 @@ class MainContainer extends ConfigurationViewport {
         let record = this.exampleComponent.dragZone?.data?.record;
 
         record && this.addToPlaylist([record])
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onPlaylistSelectionChange(data) {
+        this.getReference('remove-playlist-track').disabled = data.selection.length === 0
+    }
+
+    /**
+     * @summary Removes the selected playlist record and restores the empty-selection state.
+     */
+    onRemovePlaylistTrack() {
+        let playlistList = this.getReference('playlist-list'),
+            {selectionModel, store} = playlistList,
+            record       = selectionModel.items.length > 0 && selectionModel.getSelectionRecord(selectionModel.items[0]);
+
+        if (!record?.isRecord) {
+            return
+        }
+
+        selectionModel.deselectAll();
+        store.remove(record)
     }
 
     /**

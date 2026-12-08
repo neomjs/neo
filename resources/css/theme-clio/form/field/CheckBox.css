@@ -1,0 +1,4 @@
+/* A tick is a mark on what is chosen, so it is drawn in lamplight; in the loden it could not be told from ink. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-checkboxfield-color-selected: var(--neo-color-text-brand);
+}

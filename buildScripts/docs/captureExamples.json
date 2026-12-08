@@ -55,10 +55,11 @@
       "state": "SO-1001 updated to quantity 3 ($1,260.00 line total) and SO-1002 open in the typed number editor on quantity 12, in the dark grid.",
       "ready": [
         {"selector": ".neo-grid-cell[data-field='quantity']"},
-        {"selector": ".neo-configuration-header-toolbar .neo-button", "text": "Theme Dark"}
+        {"selector": ".neo-configuration-header-toolbar .neo-themeswitcher"}
       ],
       "steps": [
-        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-button", "text": "Theme Dark"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
         {"kind": "dblclick", "selector": ".neo-grid-cell[data-field='quantity']", "nth": 0},
         {"kind": "fill", "selector": ".neo-grid-editor input", "value": "3"},
         {"kind": "press", "selector": ".neo-grid-editor input", "key": "Enter"},
@@ -80,7 +81,8 @@
       "state": "A selected clinician row crosses a selected weekday column in Cell & Column & Row mode.",
       "ready": [{"selector": ".neo-grid-cell[data-field='staff']"}],
       "steps": [
-        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-button", "text": "Theme Dark"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
         {"kind": "click", "selector": ".neo-radiofield", "text": "Cell & Column & Row"}
       ],
       "after": [
@@ -243,7 +245,8 @@
         {"selector": ".neo-table-cell.neo-table-spec-notes"}
       ],
       "steps": [
-        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-button", "text": "Theme Dark"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
         {"kind": "click", "selector": ".neo-table-header-button", "text": "Specification"}
       ],
       "after": [
@@ -294,12 +297,14 @@
     },
     {
       "id": "finance",
-      "viewport": {"width": 1020, "height": 560},
+      "viewport": {"width": 1280, "height": 720},
       "theme": "default",
-      "state": "Nasdaq-100 market desk filtered by Tech and paused at 41 of 101 equities with green and red percent deltas.",
+      "state": "Market overview with the watchlist filtered to Tech, the selected equity's price chart and a paused trade tape.",
       "ready": [
         {"selector": ".finance-viewport"},
-        {"selector": ".neo-grid-cell[data-field='symbol']", "text": "ADBE"}
+        {"selector": ".neo-grid-cell[data-field='symbol']", "text": "ADBE"},
+        {"selector": ".finance-instrument-chart"},
+        {"selector": ".finance-tape-row"}
       ],
       "steps": [
         {"kind": "fill", "selector": ".finance-search input", "value": "Tech"},
@@ -309,7 +314,7 @@
         {"selector": ".finance-status", "text": "41 of 101 equities · Paused", "inRegion": true},
         {"selector": ".neo-grid-cell[data-field='changePercent']", "inRegion": true}
       ],
-      "region": {"x": 380, "y": 0, "width": 640, "height": 360}
+      "region": "viewport"
     },
     {
       "id": "email",
@@ -475,7 +480,8 @@
       "state": "The cube on the workbench's dark theme at its opening angle with sides of 200 px, three faces in view, and the face buttons under it.",
       "ready": [{"selector": ".neo-face", "text": "Front"}, {"selector": ".neo-button", "text": "Bottom"}],
       "steps": [
-        {"kind": "click", "selector": ".neo-button", "text": "Theme Dark"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
         {"kind": "fill", "selector": ".neo-rangefield:has-text('sideX') input", "value": "200"},
         {"kind": "fill", "selector": ".neo-rangefield:has-text('sideY') input", "value": "200"},
         {"kind": "fill", "selector": ".neo-rangefield:has-text('sideZ') input", "value": "200"}
@@ -511,8 +517,9 @@
       "state": "The phone mask half typed, +1 (415) 55_-____ with its open slots still showing, above the empty date, MAC address, alphanumeric and card masks, in the dark theme.",
       "ready": [{"selector": ".neo-workbench-stage input[placeholder='+1 (___) ___-____']"}],
       "steps": [
-        {"kind": "click", "selector": ".neo-button-theme-switch", "text": "Theme Dark"},
-        {"kind": "wait", "selector": ".neo-button-theme-switch", "text": "Theme Neo-Light"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
+        {"kind": "wait", "selector": ".neo-theme-dark .neo-workbench-stage"},
         {"kind": "fill", "selector": ".neo-workbench-stage input[placeholder='+1 (___) ___-____']", "value": "41555"}
       ],
       "after": [

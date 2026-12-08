@@ -42,7 +42,7 @@ class Viewport extends BaseViewport {
         }, {
             module   : Dashboard,
             layout   : {ntype: 'vbox', align: 'stretch'},
-            popupUrl : () => ViewportController.getWidgetPopupUrl(),
+            popupUrl : widget => ViewportController.getWidgetPopupUrl({theme: widget.getTheme()}),
             reference: 'dashboard',
             sortGroup: 'neo-connected-dashboard',
 

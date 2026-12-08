@@ -100,7 +100,10 @@ async function createGrid(config) {
     });
 
     // These arms isolate the mounted measurement contract; hidden batches have their own fixture.
-    grid.view.measureAheadRows = async () => {};
+    if (grid.view.contentSizedRowsReady) {
+        let plugin = await grid.view.contentSizedRowsReady;
+        plugin.measureAheadRows = async () => {}
+    }
     await grid.initVnode();
     grid.mounted = true;
 
@@ -111,8 +114,9 @@ async function createGrid(config) {
     }
 
     grid.view.bodies.forEach(body => {
-        body.set({availableHeight: viewport, containerWidth: 600})
+        body.set({containerWidth: 600})
     });
+    grid.view.availableHeight = viewport;
 
     await expect.poll(() => grid.body.items.some(row => row.record)).toBe(true);
 
@@ -250,7 +254,7 @@ test.describe('Grid wrapText measurement', () => {
         grid  = await createGrid({contentSizedRows: true, store});
 
         // The first measurement, and the refresh its heights trigger
-        await grid.view.measureRowHeights();
+        await grid.view.getPlugin('grid-content-sized-rows').measureRowHeights();
         await grid.view.promiseUpdate();
         await expect.poll(() => grid.body.items.filter(row => row.record).every(row =>
             grid.view.rowGeometry.heightAt(row.rowIndex) === expectedHeight(row.record))).toBe(true)
@@ -273,7 +277,7 @@ test.describe('Grid wrapText measurement', () => {
         expect(cell.cn).toBeUndefined();
 
         reads.length = 0;
-        await fixed.view.measureRowHeights();
+        expect(fixed.view.getPlugin('grid-content-sized-rows')).toBeNull();
         expect(reads).toEqual([]);
 
         // Teardown pacing
@@ -424,7 +428,7 @@ test.describe('Grid wrapText measurement', () => {
         // A silent pass moves the slot on to record 152, and no update renders it yet
         row.updateContent({record, rowIndex: 152, silent: true});
 
-        await view.measureRowHeights();
+        await view.getPlugin('grid-content-sized-rows').measureRowHeights();
         expect(rowGeometry.heightAt(152), 'record 1\'s note is not read for record 152').toBe(rowGeometry.estimate);
 
         // The row's own update lands, and the pass it schedules reads the new note
@@ -452,7 +456,7 @@ test.describe('Grid wrapText measurement', () => {
         // A column resize widens the cell in the vdom, and no update renders it yet
         row.vdom.cn.find(node => node.data?.field === 'note').style.width = '250px';
 
-        await view.measureRowHeights();
+        await view.getPlugin('grid-content-sized-rows').measureRowHeights();
         expect(applied, 'the 200px note is not read for 250px').toEqual([]);
 
         // The row's update lands, and the pass it schedules reads the note at 250px: 4 × 200 / 250 lines
@@ -487,7 +491,7 @@ test.describe('Grid wrapText measurement', () => {
 
             switchNoteMode(row);
 
-            await view.measureRowHeights();
+            await view.getPlugin('grid-content-sized-rows').measureRowHeights();
             expect(applied, `the ${from} note is not read for the other mode`).toEqual([]);
 
             await row.promiseUpdate();
@@ -519,7 +523,7 @@ test.describe('Grid wrapText measurement', () => {
         Neo.config.useDomApiRenderer = false;
 
         try {
-            await view.measureRowHeights()
+            await view.getPlugin('grid-content-sized-rows').measureRowHeights()
         } finally {
             Neo.config.useDomApiRenderer = true
         }
@@ -598,7 +602,7 @@ test.describe('Grid wrapText measurement', () => {
         respond = ids => Promise.resolve(readTextRects(natural, ids).map((rect, index) =>
             hideNames && renderedTexts(natural).get(ids[index])?.field === 'name' ? {} : rect));
 
-        await view.measureRowHeights();
+        await view.getPlugin('grid-content-sized-rows').measureRowHeights();
         await view.promiseUpdate();
 
         // Record 8 of the first store: its 3-line name is its tallest text
@@ -653,7 +657,7 @@ test.describe('Grid wrapText measurement', () => {
 
         respond = ids => Promise.resolve(readTextRects(hidden, ids));
 
-        await view.measureRowHeights();
+        await view.getPlugin('grid-content-sized-rows').measureRowHeights();
         await view.promiseUpdate();
 
         // Out of the horizontal range, the note cell stays in its row with display none: it is not read, and only
@@ -668,7 +672,7 @@ test.describe('Grid wrapText measurement', () => {
         hidden.scrollManager.syncGridBody();
         await view.promiseUpdate();
         await expect.poll(() => noteCell().style.display).toBeFalsy();
-        await view.measureRowHeights();
+        await view.getPlugin('grid-content-sized-rows').measureRowHeights();
         await view.promiseUpdate();
 
         expect(noteCell().style.display).toBeFalsy();
@@ -705,7 +709,7 @@ test.describe('Grid wrapText measurement', () => {
 
         // It shows again, unchanged: the reply for the hidden box was not kept, so the note is read now
         cell.style.display = null;
-        await view.measureRowHeights();
+        await view.getPlugin('grid-content-sized-rows').measureRowHeights();
 
         expect(view.rowGeometry.heightAt(4)).toBe(5 * LINE + CHROME)
     });
@@ -728,7 +732,7 @@ test.describe('Grid wrapText measurement', () => {
 
         grid.columns.remove(grid.columns.get('note'));
         await view.promiseUpdate();
-        await view.measureRowHeights();
+        await view.getPlugin('grid-content-sized-rows').measureRowHeights();
 
         await expect.poll(() => view.rowGeometry.heightAt(104)).toBe(nameOnly(store.get(104)));
         await expect.poll(() => view.rowGeometry.heightAt(4)).toBe(nameOnly(store.getAt(4)))
@@ -826,7 +830,7 @@ test.describe('Grid wrapText measurement — tree cells', () => {
             store
         });
 
-        await grid.view.measureRowHeights();
+        await grid.view.getPlugin('grid-content-sized-rows').measureRowHeights();
         await grid.view.promiseUpdate();
         await expect.poll(() => grid.body.items.filter(row => row.record).every(row =>
             grid.view.rowGeometry.heightAt(row.rowIndex) === Math.max(rowHeight, row.record.nameLines * LINE + CHROME))).toBe(true)
@@ -870,7 +874,7 @@ test.describe('Grid wrapText measurement — tree cells', () => {
         row.updateContent({record, rowIndex: 50, silent: true});
         expect(VNodeUtil.getById(component.vnode, component.textVdom.id).innerHTML).toBe('Name 1');
 
-        await view.measureRowHeights();
+        await view.getPlugin('grid-content-sized-rows').measureRowHeights();
         expect(reads.flat(), 'record 1\'s label is not read for record 50').not.toContain(component.textVdom.id);
         expect(rowGeometry.heightAt(50)).toBe(rowGeometry.estimate);
 
@@ -891,7 +895,7 @@ test.describe('Grid wrapText measurement — tree cells', () => {
         // Record 61 shows the same `Name 1` as the slot's record 1, indented one level more
         row.updateContent({record: store.get(61), rowIndex: 61, silent: true});
 
-        await view.measureRowHeights();
+        await view.getPlugin('grid-content-sized-rows').measureRowHeights();
         expect(reads.flat(), 'the label is not read at record 1\'s indent').not.toContain(component.textVdom.id);
 
         await component.promiseUpdate();
@@ -940,13 +944,14 @@ test.describe('Grid wrapText measurement — tree cells', () => {
     });
 
     test('a font change in a grid whose only wrapping column is the tree column leaves its labels measurable', async () => {
-        let {view} = grid;
+        let plugin = grid.view.getPlugin('grid-content-sized-rows'),
+            {view} = grid;
 
         // The real hidden pass: it projects declared text only, which this grid has none of
-        delete view.measureAheadRows;
+        delete plugin.measureAheadRows;
 
         for (let i = 0; i < 2; i++) {
-            view.onFontChange({windowId: view.windowId});
+            plugin.onFontChange({windowId: view.windowId});
             await view.promiseUpdate();
             // Pacing: one font change's passes land before the next
             await grid.timeout(50)
@@ -959,16 +964,16 @@ test.describe('Grid wrapText measurement — tree cells', () => {
     });
 
     test('hidden premeasurement constructs no tree cells', async () => {
-        let {view} = grid,
+        let plugin = grid.view.getPlugin('grid-content-sized-rows'),
             trees  = () => InstanceManager.items.filter(item => item.ntype === 'grid-column-component-tree' && !item.isDestroyed).length,
             before = trees(),
             projector;
 
-        delete view.measureAheadRows;
+        delete plugin.measureAheadRows;
 
         for (let i = 0; i < 3; i++) {
             store.get(10 + i).nameLines = 1 + i;
-            await view.measureAheadRows();
+            await plugin.measureAheadRows();
             // Pacing: one hidden pass lands before the next
             await grid.timeout(20)
         }

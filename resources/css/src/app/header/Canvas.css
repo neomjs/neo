@@ -1,9 +1,9 @@
 .app-header-canvas {
-    height        : 100%;
-    left          : 0;
-    pointer-events: none;
-    position      : absolute;
-    top           : 0;
-    width         : 100%;
-    z-index       : 1;
+    height            : 100%;
+    inset-block-start : 0;
+    inset-inline-start: 0;
+    pointer-events    : none;
+    position          : absolute;
+    width             : 100%;
+    z-index           : 1;
 }

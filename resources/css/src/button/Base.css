@@ -11,6 +11,7 @@
 
 .neo-button {
     align-items       : center;
+    appearance        : button;
     background-color  : var(--neo-button-background-color);
     background-image  : var(--neo-button-background-image);
     border            : var(--neo-button-border);
@@ -31,7 +32,6 @@
     transition        : outline-width .1s ease-out;
     user-select       : none;
     white-space       : nowrap;
-    -webkit-appearance: button;
 
     /* A floating button must keep the `.neo-floating` fixed positioning. The `.neo-button` `position:
        relative` above otherwise wins the cascade (equal single-class specificity, later source order) and
@@ -77,38 +77,38 @@
         background-color: var(--neo-button-badge-background-color);
         border-radius   : var(--neo-button-badge-border-radius);
         color           : var(--neo-button-badge-color);
-        margin-left     : auto;
         padding         : 3px;
         pointer-events  : none;
         position        : absolute;
         user-select     : none;
         z-index         : 3;
 
-        &.neo-bottom-left {
-            bottom: var(--neo-button-badge-margin-top);
-            left  : var(--neo-button-badge-margin-left);
+        &.neo-bottom-end {
+            bottom          : var(--neo-button-badge-margin-top);
+            inset-inline-end: var(--neo-button-badge-margin-left);
         }
 
-        &.neo-bottom-right {
-            bottom: var(--neo-button-badge-margin-top);
-            right : var(--neo-button-badge-margin-left);
+        &.neo-bottom-start {
+            bottom            : var(--neo-button-badge-margin-top);
+            inset-inline-start: var(--neo-button-badge-margin-left);
         }
 
-        &.neo-top-left {
-            left: var(--neo-button-badge-margin-left);
-            top : var(--neo-button-badge-margin-top);
+        &.neo-top-end {
+            inset-inline-end: var(--neo-button-badge-margin-left);
+            top             : var(--neo-button-badge-margin-top);
         }
 
-        &.neo-top-right {
-            right: var(--neo-button-badge-margin-left);
-            top  : var(--neo-button-badge-margin-top);
+        &.neo-top-start {
+            inset-inline-start: var(--neo-button-badge-margin-left);
+            top               : var(--neo-button-badge-margin-top);
         }
     }
 
     .neo-button-glyph {
         color         : var(--neo-button-glyph-color);
         font-size     : 12px;
-        margin        : var(--neo-button-glyph-margin);
+        margin-block  : var(--neo-button-glyph-margin-block);
+        margin-inline : var(--neo-button-glyph-margin-inline);
         pointer-events: none;
         z-index       : 2;
     }
@@ -123,14 +123,14 @@
     }
 
     .neo-button-ripple-wrapper {
-        border-radius : var(--neo-button-border-radius);
-        height        : 100%;
-        left          : 0;
-        overflow      : hidden;
-        pointer-events: none;
-        position      : absolute;
-        top           : 0;
-        width         : 100%;
+        border-radius     : var(--neo-button-border-radius);
+        height            : 100%;
+        inset-inline-start: 0;
+        overflow          : hidden;
+        pointer-events    : none;
+        position          : absolute;
+        top               : 0;
+        width             : 100%;
     }
 
     .neo-button-text {
@@ -197,11 +197,12 @@
         }
     }
 
-    &.icon-right {
+    &.icon-end {
         flex-direction: row-reverse;
 
         .neo-button-glyph {
-            margin: 0 0 0 6px;
+            margin-block : 0;
+            margin-inline: 6px 0;
         }
     }
 
@@ -377,7 +378,8 @@
         --neo-button-color            : var(--neo-button-color-pressed);
         --neo-button-color-hover      : var(--neo-button-color-pressed);
 
-        border: var(--neo-button-border-pressed);
+        background-image: var(--neo-button-background-image-pressed, var(--neo-button-background-image));
+        border          : var(--neo-button-border-pressed);
     }
 }
 
@@ -385,6 +387,7 @@
     .neo-button,
     &.neo-button {
         background-color: var(--neo-button-background-color-disabled);
+        background-image: var(--neo-button-background-image-disabled, var(--neo-button-background-image));
         border          : var(--neo-button-border-disabled);
         color           : inherit;
         cursor          : default;

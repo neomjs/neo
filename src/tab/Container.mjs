@@ -43,25 +43,16 @@ class Container extends BaseContainer {
          */
         ntype: 'tab-container',
         /**
-         * Selects the tab-header chrome for this placement. `inline` is the compact, flush variant for
-         * embedding inside pane/header bands; `standalone` is the roomier free-standing variant. `null`
-         * preserves the active theme's established default. This overrides the inherited reactive
-         * config's default without repeating its trailing underscore, per the class-system contract.
-         * @member {String|null} ui=null
-         * @reactive
+         * True will activate a tab which gets dynamically inserted / added after the TabContainer is mounted
+         * @member {Boolean} activateInsertedTabs=false
          */
-        ui: null,
+        activateInsertedTabs: false,
         /**
          * You can use null to not mount any items initially
          * @member {Number|null} activeIndex_=0
          * @reactive
          */
         activeIndex_: 0,
-        /**
-         * True will activate a tab which gets dynamically inserted / added after the TabContainer is mounted
-         * @member {Boolean} activateInsertedTabs=false
-         */
-        activateInsertedTabs: false,
         /**
          * @member {String[]} baseCls=['neo-tab-container'],
          * @protected
@@ -84,11 +75,6 @@ class Container extends BaseContainer {
          */
         dragResortable: false,
         /**
-         * Default configs for the tab.HeaderToolbar
-         * @member {Object|null} headerToolbar=null
-         */
-        headerToolbar: null,
-        /**
          * Optional flat action configs for the tab header toolbar. Tab actions are gated on this
          * TabContainer holding focus by default; an action can set `showOnFocus: false` to stay
          * persistent.
@@ -102,6 +88,11 @@ class Container extends BaseContainer {
             isEqual       : () => false,
             value         : null
         },
+        /**
+         * Default configs for the tab.HeaderToolbar
+         * @member {Object|null} headerToolbar=null
+         */
+        headerToolbar: null,
         /**
          * @member {Object|null} layout=null
          * @reactive
@@ -124,15 +115,6 @@ class Container extends BaseContainer {
          */
         tabBarId: null,
         /**
-         * Default configs for the tab.Strip
-         * @member {Object|null} tabStrip=null
-         */
-        tabStrip: null,
-        /**
-         * @member {String|null} tabStripId=null
-         */
-        tabStripId: null,
-        /**
          * The position of the tab header toolbar.
          * Valid values are top, right, bottom, left.
          * @member {String} tabBarPosition_='top'
@@ -144,6 +126,24 @@ class Container extends BaseContainer {
          * @member {String} tabContainerCls='neo-tab-container'
          */
         tabContainerCls: 'neo-tab-container',
+        /**
+         * Default configs for the tab.Strip
+         * @member {Object|null} tabStrip=null
+         */
+        tabStrip: null,
+        /**
+         * @member {String|null} tabStripId=null
+         */
+        tabStripId: null,
+        /**
+         * Selects the tab-header chrome for this placement. `inline` is the compact, flush variant for
+         * embedding inside pane/header bands; `standalone` is the roomier free-standing variant. `null`
+         * preserves the active theme's established default. This overrides the inherited reactive
+         * config's default without repeating its trailing underscore, per the class-system contract.
+         * @member {String|null} ui=null
+         * @reactive
+         */
+        ui: null,
         /**
          * @member {Boolean} useActiveTabIndicator_=true
          * @reactive
@@ -170,51 +170,6 @@ class Container extends BaseContainer {
     }
 
     /**
-     * @summary Requests closing an opted-in tab, preserving its identity across the cancellable notification.
-     * Fires `beforeTabClose` before either card or header is removed. A synchronous listener can set `abort: true`
-     * to veto, or `restoreFocus: false` to own focus itself. `tabClose` carries the captured card/header ids and
-     * text after removal; the removed instance may already be destroyed. Focus in the closed header or card is
-     * restored to a survivor. Lazy cards need not load to close.
-     * @param {Number} [index=this.activeIndex] Semantic tab index, excluding toolbar actions.
-     * @returns {Neo.component.Base|Object|Boolean} The captured card/config, or false when refused or vetoed.
-     */
-    closeTab(index=this.activeIndex) {
-        const me     = this,
-              header = Number.isInteger(index) && index >= 0 ? me.getTabButtons()[index] : null,
-              card   = header && me.getCard(index);
-
-        if (!header?.closable || header.disabled || !card) return false;
-
-        const identity = {card, header, cardId: card.id || null, headerId: header.id, text: header.text},
-              request  = {...identity, abort: false, index, restoreFocus: header.containsFocus || card.containsFocus === true};
-
-        me.fire('beforeTabClose', request);
-
-        if (request.abort || me.isDestroyed || header.isDestroyed || !header.closable || header.disabled) return false;
-
-        // A listener may move a tab: resolve the captured header again, never close its old positional neighbour.
-        index = me.getTabButtons().indexOf(header);
-        if (index < 0) return false;
-
-        me.removeAt(index);
-        me.fire('tabClose', {...identity, index});
-
-        if (request.restoreFocus && me.mounted) {
-            if (!me.getCount()) me.changeVdomRootKey('tabIndex', -1);
-
-            me.promiseUpdate().then(() => {
-                if (!me.isDestroyed) {
-                    const buttons = me.getTabButtons(),
-                          target  = buttons[Math.min(index, buttons.length - 1)];
-                    target ? target.focus() : me.focus()
-                }
-            })
-        }
-
-        return card
-    }
-
-    /**
      * Handles the logic after the `activeIndex` config has changed. It ensures that the
      * layout of the `BodyContainer` is updated to show the correct card and fires the
      * `activeIndexChange` event.
@@ -222,7 +177,7 @@ class Container extends BaseContainer {
      * @param {Number|null} oldValue The previous active index.
      * @protected
      */
-     async afterSetActiveIndex(value, oldValue) {
+    async afterSetActiveIndex(value, oldValue) {
         let me            = this,
             cardContainer = Neo.getComponent(me.bodyContainerId);
 
@@ -232,7 +187,7 @@ class Container extends BaseContainer {
             }, me, {once: true})
         } else {
             if (Neo.isNumber(value) && value > -1) {
-                const header = me.getTabButtons()[value];
+                let header = me.getTabButtons()[value];
                 // we need to ensure the afterSet method triggers when lazy loading the module
                 cardContainer.layout._activeIndex = value;
                 await cardContainer.layout.afterSetActiveIndex(value, oldValue);
@@ -251,20 +206,6 @@ class Container extends BaseContainer {
                 }
             }
         }
-    }
-
-    /**
-     * Applies or removes the plain CSS class when the `plain` config changes.
-     * @param {Boolean} value The new value for `plain`.
-     * @param {Boolean} oldValue The old value for `plain`.
-     * @protected
-     */
-    afterSetPlain(value, oldValue) {
-        let me    = this,
-            {cls} = me;
-
-        NeoArray[value ? 'unshift' : 'remove'](cls, me.tabContainerCls + '-plain');
-        me.cls = cls
     }
 
     /**
@@ -291,6 +232,20 @@ class Container extends BaseContainer {
 
             tabBar && (tabBar.actions = value)
         }
+    }
+
+    /**
+     * Applies or removes the plain CSS class when the `plain` config changes.
+     * @param {Boolean} value The new value for `plain`.
+     * @param {Boolean} oldValue The old value for `plain`.
+     * @protected
+     */
+    afterSetPlain(value, oldValue) {
+        let me    = this,
+            {cls} = me;
+
+        NeoArray[value ? 'unshift' : 'remove'](cls, me.tabContainerCls + '-plain');
+        me.cls = cls
     }
 
     /**
@@ -349,6 +304,51 @@ class Container extends BaseContainer {
      */
     beforeSetTabBarPosition(value, oldValue) {
         return this.beforeSetEnumValue(value, oldValue, 'tabBarPosition')
+    }
+
+    /**
+     * @summary Requests closing an opted-in tab, preserving its identity across the cancellable notification.
+     * Fires `beforeTabClose` before either card or header is removed. A synchronous listener can set `abort: true`
+     * to veto, or `restoreFocus: false` to own focus itself. `tabClose` carries the captured card/header ids and
+     * text after removal; the removed instance may already be destroyed. Focus in the closed header or card is
+     * restored to a survivor. Lazy cards need not load to close.
+     * @param {Number} [index=this.activeIndex] Semantic tab index, excluding toolbar actions.
+     * @returns {Neo.component.Base|Object|Boolean} The captured card/config, or false when refused or vetoed.
+     */
+    closeTab(index=this.activeIndex) {
+        let me     = this,
+            header = Number.isInteger(index) && index >= 0 ? me.getTabButtons()[index] : null,
+            card   = header && me.getCard(index);
+
+        if (!header?.closable || header.disabled || !card) return false;
+
+        let identity = {card, header, cardId: card.id || null, headerId: header.id, text: header.text},
+            request  = {...identity, abort: false, index, restoreFocus: header.containsFocus || card.containsFocus === true};
+
+        me.fire('beforeTabClose', request);
+
+        if (request.abort || me.isDestroyed || header.isDestroyed || !header.closable || header.disabled) return false;
+
+        // A listener may move a tab: resolve the captured header again, never close its old positional neighbour.
+        index = me.getTabButtons().indexOf(header);
+        if (index < 0) return false;
+
+        me.removeAt(index);
+        me.fire('tabClose', {...identity, index});
+
+        if (request.restoreFocus && me.mounted) {
+            if (!me.getCount()) me.changeVdomRootKey('tabIndex', -1);
+
+            me.promiseUpdate().then(() => {
+                if (!me.isDestroyed) {
+                    let buttons = me.getTabButtons(),
+                        target  = buttons[Math.min(index, buttons.length - 1)];
+                    target ? target.focus() : me.focus()
+                }
+            })
+        }
+
+        return card
     }
 
     /**
@@ -416,6 +416,23 @@ class Container extends BaseContainer {
     }
 
     /**
+     * Returns the header action addressed by its `action` name — the tab bar's `toolbar.Base#getAction`.
+     * @param {String} name
+     * @returns {Neo.component.Base|null}
+     */
+    getAction(name) {
+        return this.getTabBar()?.getAction(name) || null
+    }
+
+    /**
+     * Returns the stable header action instances.
+     * @returns {Neo.component.Base[]}
+     */
+    getActionItems() {
+        return this.getTabBar()?.getActionItems() || []
+    }
+
+    /**
      * Retrieves the component instance for the currently active tab.
      * @returns {Neo.component.Base|null} The active card component or null if none is active.
      */
@@ -446,23 +463,6 @@ class Container extends BaseContainer {
      */
     getCount() {
         return this.getTabButtons().length
-    }
-
-    /**
-     * Returns the stable header action instances.
-     * @returns {Neo.component.Base[]}
-     */
-    getActionItems() {
-        return this.getTabBar()?.getActionItems() || []
-    }
-
-    /**
-     * Returns the header action addressed by its `action` name — the tab bar's `toolbar.Base#getAction`.
-     * @param {String} name
-     * @returns {Neo.component.Base|null}
-     */
-    getAction(name) {
-        return this.getTabBar()?.getAction(name) || null
     }
 
     /**
@@ -517,14 +517,6 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Returns the semantic tab-header button collection.
-     * @returns {Neo.tab.header.Button[]}
-     */
-    getTabButtons() {
-        return this.getTabBar()?.getTabButtons() || []
-    }
-
-    /**
      * Creates the configuration object for a single tab button. It merges a default configuration
      * (including the module, index, and tab activation/close listeners) with the
      * user-provided configuration from the item's `header` property.
@@ -554,29 +546,11 @@ class Container extends BaseContainer {
     }
 
     /**
-     * @summary Routes the close mark independently of ordinary tab activation.
-     * @param {Object} data Serialized DOM event with its header component.
-     * @protected
+     * Returns the semantic tab-header button collection.
+     * @returns {Neo.tab.header.Button[]}
      */
-    onTabButtonClick(data) {
-        const button = data.component;
-
-        if (button.isCloseTarget?.(data)) {
-            this.closeTab(button.index)
-        } else {
-            this.activeIndex = button.index
-        }
-    }
-
-    /**
-     * @summary Gives a focused closable tab the optional Delete action of the tabs keyboard pattern.
-     * @param {Object} data Serialized keyboard event with its header component.
-     * @protected
-     */
-    onTabButtonKeyDown(data) {
-        if (data.key === 'Delete' && !data.altKey && !data.ctrlKey && !data.metaKey) {
-            this.closeTab(data.component.index)
-        }
+    getTabButtons() {
+        return this.getTabBar()?.getTabButtons() || []
     }
 
     /**
@@ -694,26 +668,6 @@ class Container extends BaseContainer {
     }
 
     /**
-     * Overrides the base `onConstructed` lifecycle method to apply the initial flexbox layout
-     * configuration after the main construction process is complete.
-     * @protected
-     */
-    onConstructed() {
-        this.layout = {ntype: 'flexbox', ...this.getLayoutConfig()};
-        super.onConstructed();
-
-        let tabBar = this.getTabBar();
-
-        tabBar.on('action', this.onHeaderAction, this);
-        this.getCardContainer().on('cardLoaded', this.onCardLoaded, this);
-
-        // The bar is constructed before its parent finished wiring, so its own attempt may have
-        // resolved nothing. The subject is this TabContainer: focus anywhere inside it — a tab
-        // button, the body, an action — exposes the gated actions; only leaving hides them.
-        tabBar.wireFocusSubject()
-    }
-
-    /**
      * A lazy card exists only once its module loaded, so only now can its tab name it.
      * @param {Object} data
      * @protected
@@ -723,16 +677,67 @@ class Container extends BaseContainer {
     }
 
     /**
+     * Overrides the base `onConstructed` lifecycle method to apply the initial flexbox layout
+     * configuration after the main construction process is complete.
+     * @protected
+     */
+    onConstructed() {
+        let me = this,
+            tabBar;
+
+        me.layout = {ntype: 'flexbox', ...me.getLayoutConfig()};
+        super.onConstructed();
+
+        tabBar = me.getTabBar();
+
+        tabBar.on('action', me.onHeaderAction, me);
+        me.getCardContainer().on('cardLoaded', me.onCardLoaded, me);
+
+        // The bar is constructed before its parent finished wiring, so its own attempt may have
+        // resolved nothing. The subject is this TabContainer: focus anywhere inside it — a tab
+        // button, the body, an action — exposes the gated actions; only leaving hides them.
+        tabBar.wireFocusSubject()
+    }
+
+    /**
      * Re-emits generic toolbar intent with TabContainer and active-card context.
      * @param {Object} data
      * @protected
      */
     onHeaderAction(data) {
-        this.fire('headerAction', {
-            activeCard  : this.getActiveCard(),
-            tabContainer: this,
+        let me = this;
+
+        me.fire('headerAction', {
+            activeCard  : me.getActiveCard(),
+            tabContainer: me,
             ...data
         })
+    }
+
+    /**
+     * @summary Routes the close mark independently of ordinary tab activation.
+     * @param {Object} data Serialized DOM event with its header component.
+     * @protected
+     */
+    onTabButtonClick(data) {
+        let button = data.component;
+
+        if (button.isCloseTarget?.(data)) {
+            this.closeTab(button.index)
+        } else {
+            this.activeIndex = button.index
+        }
+    }
+
+    /**
+     * @summary Gives a focused closable tab the optional Delete action of the tabs keyboard pattern.
+     * @param {Object} data Serialized keyboard event with its header component.
+     * @protected
+     */
+    onTabButtonKeyDown(data) {
+        if (data.key === 'Delete' && !data.altKey && !data.ctrlKey && !data.metaKey) {
+            this.closeTab(data.component.index)
+        }
     }
 
     /**
@@ -819,7 +824,7 @@ class Container extends BaseContainer {
             me._activeIndex = activeIndex - 1;
             cardContainer.layout._activeIndex = activeIndex - 1
         } else if (index === activeIndex) {
-            const nextIndex = cardContainer.items.length ? Math.max(0, activeIndex - 1) : null;
+            let nextIndex = cardContainer.items.length ? Math.max(0, activeIndex - 1) : null;
 
             if (silent) {
                 me._activeIndex = nextIndex;

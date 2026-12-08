@@ -52,10 +52,16 @@ const appName = 'GridViewLoadingReprojectionTest';
  */
 function createBodyStub() {
     return {
-        calls: [],
+        _containerWidth: 600,
+        calls          : [],
+        columnPositions: {getCount: () => 1},
+        items          : [],
+        mountedColumns : [0, 0],
+        setScrollHeight() { return false },
 
-        createViewData(silent, force) {
-            this.calls.push({force, silent})
+        renderWindow({force}) {
+            this.calls.push({force});
+            return true
         }
     }
 }
@@ -64,20 +70,28 @@ test.describe('Neo.grid.View — clearing isLoading re-projects', () => {
     let view;
 
     const attachBodies = (...bodies) => {
-        // assigned past the reactive setter: the container would instantiate real components, and the
-        // contract under test is only which of its items get asked to re-project
-        view._items = bodies;
+        view.bodyStart = bodies.length === 3 ? bodies[0] : null;
+        view.body      = bodies.length === 3 ? bodies[1] : bodies[0];
+        view.bodyEnd   = bodies.length === 3 ? bodies[2] : null;
         return bodies
     };
 
     test.beforeEach(() => {
         // a bare View, no grid container: it selects nothing — the default RowModel would register
         // against the container that does not exist here, and these arms are about re-projection
-        view = Neo.create(GridView, {appName, selectionModel: null})
+        view = Neo.create(GridView, {
+            appName,
+            availableRows : 5,
+            gridContainer : {getPlugin() { return null }, store: {count: 10, isLoading: false, on() {}, un() {}}},
+            selectionModel: null
+        })
     });
 
     test.afterEach(() => {
-        view?.isDestroyed === false && view.destroy();
+        if (view && !view.isDestroyed) {
+            view.bodyStart = view.body = view.bodyEnd = null;
+            view.destroy()
+        }
         view = null
     });
 
@@ -98,7 +112,7 @@ test.describe('Neo.grid.View — clearing isLoading re-projects', () => {
 
         expect(body.calls, 'exactly one re-projection').toHaveLength(1);
         // force:true — a bulk expand changes no record identity, so an unforced pass would skip it
-        expect(body.calls[0]).toEqual({force: true, silent: false})
+        expect(body.calls[0]).toEqual({force: true})
     });
 
     test('every body is asked, not only the centre one', async () => {
@@ -129,6 +143,7 @@ test.describe('Neo.grid.View — clearing isLoading re-projects', () => {
 
         view.isLoading = 'Loading';
         view.isLoading = false;
+        view.body = null;
         view.destroy();
 
         await new Promise(resolve => setTimeout(resolve, 20));
@@ -138,32 +153,12 @@ test.describe('Neo.grid.View — clearing isLoading re-projects', () => {
         view = null
     });
 
-    /**
-     * The terminal has two halves and only one of them is witnessable in this tier.
-     *
-     * The half that is NOT: `core.Base#destroy` rejects pending timeouts with `Neo.isDestroyed`, and
-     * an unguarded `timeout().then()` therefore leaks a rejected child promise. That surfaces as
-     * `ERR_UNHANDLED_REJECTION` under strict Node isolation — but NOT here. Measured, not assumed:
-     * a control that reproduces the raw unguarded shape (`inst.timeout(0).then(() => {}); inst.destroy()`)
-     * and records `process.on('unhandledRejection')` for 400ms observes **zero** in this runner. An
-     * arm asserting `unhandled === []` would therefore pass with the `.catch` deleted, which is a
-     * green that means nothing.
-     *
-     * The half that IS witnessable is the one a blanket catch would destroy: an UNEXPECTED failure
-     * inside the deferral must still reach the console. Deleting the `.catch` makes this arm red,
-     * because the rejection then escapes the chain instead of being reported — so this is the arm
-     * that actually holds the terminal in place.
-     *
-     * @see Neo.grid.Body#onStoreLoad — the landed terminal-outcome idiom this follows.
-     */
     test('an unexpected failure inside the deferral still reaches the console', async () => {
         const consoleErrors = [],
               originalError = console.error,
               boom          = new Error('projection exploded');
 
-        attachBodies({
-            createViewData() { throw boom }
-        });
+        view.createViewData = () => { throw boom };
 
         console.error = (...args) => consoleErrors.push(args);
 
@@ -192,6 +187,7 @@ test.describe('Neo.grid.View — clearing isLoading re-projects', () => {
         try {
             view.isLoading = 'Loading';
             view.isLoading = false;
+            view.body = null;
             view.destroy();
 
             await new Promise(resolve => setTimeout(resolve, 50))

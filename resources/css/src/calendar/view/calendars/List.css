@@ -14,40 +14,34 @@
         }
     }
 
-    .neo-color-blue {
-        .neo-checkbox-icon {
-            color: var(--neo-event-blue-color) !important;
-        }
+    .neo-checkboxfield.neo-color-blue {
+        --neo-checkboxfield-color         : var(--neo-event-blue-color);
+        --neo-checkboxfield-color-selected: var(--neo-event-blue-color);
     }
 
-    .neo-color-green {
-        .neo-checkbox-icon {
-            color: var(--neo-event-green-color) !important;
-        }
+    .neo-checkboxfield.neo-color-green {
+        --neo-checkboxfield-color         : var(--neo-event-green-color);
+        --neo-checkboxfield-color-selected: var(--neo-event-green-color);
     }
 
-    .neo-color-orange {
-        .neo-checkbox-icon {
-            color: var(--neo-event-orange-color) !important;
-        }
+    .neo-checkboxfield.neo-color-orange {
+        --neo-checkboxfield-color         : var(--neo-event-orange-color);
+        --neo-checkboxfield-color-selected: var(--neo-event-orange-color);
     }
 
-    .neo-color-pink {
-        .neo-checkbox-icon {
-            color: var(--neo-event-pink-color) !important;
-        }
+    .neo-checkboxfield.neo-color-pink {
+        --neo-checkboxfield-color         : var(--neo-event-pink-color);
+        --neo-checkboxfield-color-selected: var(--neo-event-pink-color);
     }
 
-    .neo-color-red {
-        .neo-checkbox-icon {
-            color: var(--neo-event-red-color) !important;
-        }
+    .neo-checkboxfield.neo-color-red {
+        --neo-checkboxfield-color         : var(--neo-event-red-color);
+        --neo-checkboxfield-color-selected: var(--neo-event-red-color);
     }
 
-    .neo-color-yellow {
-        .neo-checkbox-icon {
-            color: var(--neo-event-yellow-border-color) !important;
-        }
+    .neo-checkboxfield.neo-color-yellow {
+        --neo-checkboxfield-color         : var(--neo-event-yellow-border-color);
+        --neo-checkboxfield-color-selected: var(--neo-event-yellow-border-color);
     }
 
     .neo-list-item {
@@ -63,15 +57,15 @@
         }
 
         .neo-edit-icon {
-            color       : var(--neo-calendars-list-edit-icon-color);
-            cursor      : pointer;
-            font-size   : 16px;
-            font-weight : 600;
-            height      : 1em;
-            margin-left : auto;
-            margin-right: 4px;
-            opacity     : 0;
-            width       : 1em;
+            color              : var(--neo-calendars-list-edit-icon-color);
+            cursor             : pointer;
+            font-size          : 16px;
+            font-weight        : 600;
+            height             : 1em;
+            margin-inline-end  : 4px;
+            margin-inline-start: auto;
+            opacity            : 0;
+            width              : 1em;
         }
     }
 }

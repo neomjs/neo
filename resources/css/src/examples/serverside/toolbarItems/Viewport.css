@@ -2,13 +2,9 @@
     padding: 1em;
 
     .neo-toolbar {
-        background-color: #f2f2f2;
-        padding         : 10px 5px 10px 10px;
-
-        .neo-button {
-            &:not(:last-child) {
-                margin-right: .2em;
-            }
-        }
+        --neo-toolbar-gap: .2em;
+        background-color : #f2f2f2;
+        padding-block    : 10px;
+        padding-inline   : 10px 5px;
     }
 }

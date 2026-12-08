@@ -866,7 +866,7 @@ class Dialog extends Panel {
     focusOnArrival() {
         const field = this.getFirstField();
 
-        field ? field.focus(field.id, true) : super.focusOnArrival()
+        field ? field.focus({children: true}) : super.focusOnArrival()
     }
 
     /**
@@ -1101,7 +1101,7 @@ class Dialog extends Panel {
                 me.dragZone.boundaryContainerId = null;
                 me.isDragging                   = false;
 
-                me.focus(me.id, true)
+                me.focus({children: true})
             })
         }
     }

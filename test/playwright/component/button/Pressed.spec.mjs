@@ -3,16 +3,27 @@ import {toRgb}           from '../../util/srgb.mjs';
 import {themeSheetHrefs} from '../../util/themeSheets.mjs';
 
 /**
- * @summary `Neo.button.Base#pressed` sets a pressed button apart from its rest state in the neo themes, for every `ui`,
- * with a readable label, and keeps that look under the pointer. The classic themes keep what they drew before: the
- * pressed border, and in cyberpunk the hover tint. A tab header button keeps its own background when pressed, even
- * when the button stylesheet loads after the tab's.
+ * @summary `Neo.button.Base#pressed` sets a pressed button apart from its rest state in the role-based themes
+ * (`neo-theme-neo-*` and `neo-theme-light`/`neo-theme-dark`), for every `ui`, with a readable label, and keeps that
+ * look under the pointer. Cyberpunk keeps what it drew before (hover tint under the pointer). A tab header button
+ * keeps its own background when pressed, even when the button stylesheet loads after the tab's.
  */
 
-const NEO_THEMES     = ['neo-theme-neo-light', 'neo-theme-neo-dark'],
-      CLASSIC_THEMES = ['neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk'],
-      UIS            = [null, 'primary', 'secondary', 'ghost', 'tertiary'],
-      PRIMARY        = 'rgb(62, 99, 221)';
+const ROLE_THEMES   = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark'],
+      LEGACY_THEMES = ['neo-theme-cyberpunk'],
+      UIS           = [null, 'primary', 'secondary', 'ghost', 'tertiary'],
+      PRIMARY_BG    = {
+          'neo-theme-neo-light': 'rgb(62, 99, 221)',
+          'neo-theme-neo-dark' : 'rgb(62, 99, 221)',
+          'neo-theme-light'    : 'rgb(76, 115, 150)',
+          'neo-theme-dark'     : 'rgb(76, 115, 150)'
+      },
+      BORDER_ACCENT = {
+          'neo-theme-neo-light': 'rgb(62, 99, 221)',
+          'neo-theme-neo-dark' : 'rgb(62, 99, 221)',
+          'neo-theme-light'    : 'rgb(76, 115, 150)',
+          'neo-theme-dark'     : 'rgb(123, 163, 199)'
+      };
 
 let componentIds = [];
 
@@ -41,7 +52,7 @@ const linkStylesheets = (page, hrefs) => page.evaluate(async hrefs => {
  * @param {Object} page
  */
 const loadThemeStylesheets = page => linkStylesheets(page, [
-    ...themeSheetHrefs([...NEO_THEMES, ...CLASSIC_THEMES], ['button.Base']),
+    ...themeSheetHrefs([...ROLE_THEMES, ...LEGACY_THEMES], ['button.Base']),
     ...themeSheetHrefs(['neo-theme-neo-light'], ['tab.header.Button'])
 ]);
 
@@ -189,7 +200,7 @@ test.describe('Neo.button.Base — pressed', () => {
         componentIds = []
     });
 
-    for (const theme of NEO_THEMES) {
+    for (const theme of ROLE_THEMES) {
         test(`${theme}: default ui is neutral bordered, primary ui is filled CTA, and each ui draws its pressed state with readable contrast`, async ({page}) => {
             await applyTheme(page, theme);
 
@@ -205,24 +216,26 @@ test.describe('Neo.button.Base — pressed', () => {
 
             const defaultRest   = await readColors(page, idOf(null, false)),
                   secondaryRest = await readColors(page, idOf('secondary', false)),
-                  primaryRest   = await readColors(page, idOf('primary', false));
+                  primaryRest   = await readColors(page, idOf('primary', false)),
+                  primaryBg     = PRIMARY_BG[theme],
+                  borderAccent  = BORDER_ACCENT[theme];
 
             expect(defaultRest.background, 'default (ui: null) rest surface is neutral transparent').toBe('rgba(0, 0, 0, 0)');
             expect(defaultRest.borderWidth, 'default (ui: null) rest border width is 1px').toBe('1px');
             expect(defaultRest.borderStyle, 'default (ui: null) rest border style is solid').toBe('solid');
             expect(defaultRest.border, 'default (ui: null) rest border is neutral').toBe(secondaryRest.border);
             expect(defaultRest.border, 'default (ui: null) rest border is visible').not.toBe('rgba(0, 0, 0, 0)');
-            expect(defaultRest.border, 'default (ui: null) rest border is not primary CTA blue').not.toBe(PRIMARY);
+            expect(defaultRest.border, 'default (ui: null) rest border is not primary CTA accent').not.toBe(primaryBg);
             expect(defaultRest.text, 'default (ui: null) rest label is neutral text').toBe(secondaryRest.text);
             expect(contrast(defaultRest.text, defaultRest.surface), 'default: rest label contrast on neutral surface').toBeGreaterThanOrEqual(4.5);
-            expect((await readColors(page, idOf(null, true))).border, 'default: pressed border').toBe(PRIMARY);
-            expect((await readColors(page, idOf('secondary', true))).border, 'secondary: pressed border').toBe(PRIMARY);
-            expect(primaryRest.background, 'primary (ui: primary) rest surface is filled CTA blue').toBe(PRIMARY);
+            expect((await readColors(page, idOf(null, true))).border, 'default: pressed border').toBe(borderAccent);
+            expect((await readColors(page, idOf('secondary', true))).border, 'secondary: pressed border').toBe(borderAccent);
+            expect(primaryRest.background, 'primary (ui: primary) rest surface is filled CTA accent').toBe(primaryBg);
             expect(contrast(primaryRest.text, primaryRest.background), 'primary: rest label contrast').toBeGreaterThanOrEqual(4.5)
         })
     }
 
-    for (const theme of CLASSIC_THEMES) {
+    for (const theme of LEGACY_THEMES) {
         test(`${theme}: a pressed button keeps the colours it drew before`, async ({page}) => {
             await applyTheme(page, theme);
 
@@ -244,5 +257,88 @@ test.describe('Neo.button.Base — pressed', () => {
         await linkStylesheets(page, ['/dist/development/css/src/button/Base.css']);
 
         expect((await readColors(page, 'pressed-tab-on')).background).toBe((await readColors(page, 'pressed-tab-off')).background)
+    });
+
+    test('Classic Dark isolates pressed/disabled flat backgrounds without breaking inherited gradients or nested themes', async ({page}) => {
+        const readBackgroundImage = id => page.evaluate(
+            buttonId => getComputedStyle(document.getElementById(buttonId)).backgroundImage,
+            id
+        );
+
+        const gradient = 'linear-gradient(rgb(10, 20, 30), rgb(40, 50, 60))',
+              extraIds = [];
+
+        try {
+            for (const [index, ui] of [null, 'secondary'].entries()) {
+                const id = `pressed-${ui || 'default'}-disabled`;
+
+                await page.evaluate(async ({id, index, ui}) => {
+                    const result = await Neo.worker.App.createNeoInstance({
+                        disabled  : true,
+                        id,
+                        importPath: '../button/Base.mjs',
+                        ntype     : 'button',
+                        parentId  : 'component-test-viewport',
+                        style     : {left: `${index * 160}px`, position: 'absolute', top: '180px'},
+                        text      : `${ui || 'default'} disabled`,
+                        ui
+                    });
+
+                    if (!result.success) {
+                        throw new Error(`Disabled button creation failed: ${result.error.message}`)
+                    }
+                }, {id, index, ui});
+
+                await page.waitForSelector(`#${id}`, {state: 'attached'});
+                extraIds.push(id)
+            }
+
+            // 1. Neo Light preserves an ancestor-inherited --neo-button-background-image across rest, pressed, and disabled
+            await applyTheme(page, 'neo-theme-neo-light');
+            await page.evaluate(value => {
+                document.getElementById('component-test-viewport').style.setProperty('--neo-button-background-image', value)
+            }, gradient);
+
+            expect(await readBackgroundImage('pressed-default-off'), 'neo-light rest inherits gradient').toBe(gradient);
+            expect(await readBackgroundImage('pressed-default-on'), 'neo-light pressed preserves gradient').toBe(gradient);
+            expect(await readBackgroundImage('pressed-default-disabled'), 'neo-light disabled preserves gradient').toBe(gradient);
+
+            await page.evaluate(() => {
+                document.getElementById('component-test-viewport').style.removeProperty('--neo-button-background-image')
+            });
+
+            // 2. Classic Dark draws bevel gradients at rest and paints flat ('none') when pressed or disabled
+            await applyTheme(page, 'neo-theme-dark');
+
+            expect(await readBackgroundImage('pressed-default-off'), 'classic-dark default rest gradient').toMatch(/^linear-gradient\(/);
+            expect(await readBackgroundImage('pressed-secondary-off'), 'classic-dark secondary rest gradient').toMatch(/^linear-gradient\(/);
+            expect(await readBackgroundImage('pressed-default-on'), 'classic-dark default pressed flat').toBe('none');
+            expect(await readBackgroundImage('pressed-secondary-on'), 'classic-dark secondary pressed flat').toBe('none');
+            expect(await readBackgroundImage('pressed-default-disabled'), 'classic-dark default disabled flat').toBe('none');
+            expect(await readBackgroundImage('pressed-secondary-disabled'), 'classic-dark secondary disabled flat').toBe('none');
+
+            // 3. Nested neo-light inside Classic Dark resets --neo-button-background-image-{pressed,disabled} back to initial
+            await page.evaluate(value => {
+                const viewport = document.getElementById('component-test-viewport');
+
+                viewport.classList.add('neo-theme-neo-light');
+                viewport.style.setProperty('--neo-button-background-image', value)
+            }, gradient);
+
+            expect(await readBackgroundImage('pressed-default-off'), 'nested neo-light rest gradient').toBe(gradient);
+            expect(await readBackgroundImage('pressed-default-on'), 'nested neo-light pressed preserves gradient').toBe(gradient);
+            expect(await readBackgroundImage('pressed-default-disabled'), 'nested neo-light disabled preserves gradient').toBe(gradient)
+        } finally {
+            await page.evaluate(async ids => {
+                const viewport = document.getElementById('component-test-viewport');
+
+                viewport?.classList.remove('neo-theme-neo-light');
+                viewport?.style.removeProperty('--neo-button-background-image');
+
+                for (const id of ids) {
+                    await Neo.worker.App.destroyNeoInstance(id)
+                }
+            }, extraIds)
+        }
     })
 });

@@ -113,6 +113,7 @@
         "feature": "A container's six items become the faces of a cube that turns in 3D",
         "lookFor": "Press Top, then drag rotateY: the cube turns. Switch the layout to VBox, and the same six items stack in a column.",
         "image": "devmode/layout-cube-14.jpg",
+        "hasLightCover": true,
         "sharedWorkers": false,
         "sourceUrl": "examples/layout/cube",
         "urls": {

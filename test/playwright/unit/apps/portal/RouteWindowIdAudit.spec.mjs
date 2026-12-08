@@ -209,13 +209,13 @@ test.describe('SharedWorker route-href windowId call-site audit (#22175)', () =>
         }
     });
 
-    test('apps/portal/neo-config.json routerIgnorePaths admits all 21 catalog groups while excluding trailing-slash and non-catalog standalone demos', () => {
+    test('apps/portal/neo-config.json routerIgnorePaths admits catalog and edition groups while excluding trailing-slash and standalone demos', () => {
         const portalConfig = JSON.parse(fs.readFileSync(path.join(repoRoot, 'apps/portal/neo-config.json'), 'utf8')),
               examplesCode = fs.readFileSync(path.join(repoRoot, 'apps/portal/view/examples/MainContainer.mjs'), 'utf8'),
               groups       = extractExampleFamilyDefinitions(examplesCode),
               ignorePaths  = portalConfig.routerIgnorePaths;
 
-        expect(groups).toHaveLength(21);
+        expect(groups.map(group => group.route)).toContain('/examples/new-in-preview-01');
 
         for (const {route} of groups) {
             expect(isManagedRoutePath(route, ignorePaths, ''), route).toBe(true);

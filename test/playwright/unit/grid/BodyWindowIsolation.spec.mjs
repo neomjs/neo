@@ -39,53 +39,64 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import GridBody       from '../../../../src/grid/Body.mjs';
+import GridView       from '../../../../src/grid/View.mjs';
 import Store          from '../../../../src/data/Store.mjs';
 
 /**
- * A body with just enough state for the window calculator: it reads `availableRows`,
- * `bufferRowRange`, `startIndex` and `store.count`, and nothing else.
+ * A view and body pair with just enough state for the row and column window calculators.
  * @param {Object} config
- * @returns {Neo.grid.Body}
+ * @returns {{body: Neo.grid.Body, store: Neo.data.Store, view: Neo.grid.View}}
  */
-const createBody = config => Neo.create(GridBody, {
-    appName: 'GridBodyWindowIsolationTest',
-    store  : Neo.create(Store, {
+const createPair = config => {
+    const store = Neo.create(Store, {
         data: Array.from({length: 500}, (_, i) => ({id: i + 1, name: 'row ' + (i + 1)}))
-    }),
-    ...config
-});
+    });
+    const view = Neo.create(GridView, {
+        appName       : 'GridBodyWindowIsolationTest',
+        gridContainer : {store},
+        selectionModel: null,
+        ...config
+    });
+    const body = Neo.create(GridBody, {
+        appName      : 'GridBodyWindowIsolationTest',
+        gridContainer: {view}
+    });
 
-test.describe('Neo.grid.Body — one grid cannot resize another grid\'s window (#18198)', () => {
-    // This Node unit regression uses two `Neo.grid.Body` instances and a store;
-    // it needs no mount, render, or DOM.
+    return {body, store, view}
+};
 
+test.describe('Neo.grid.View / Body — one grid cannot resize another grid\'s window (#18198)', () => {
     let feed, scale;
 
     test.beforeEach(() => {
         // Deliberately unequal geometries, mirroring the Workstation: a tall grid and a short one.
         // Equal geometries would produce equal windows and the arm would pass while sharing.
-        scale = createBody({availableRows: 7, bufferRowRange: 10, startIndex: 0});
-        feed  = createBody({availableRows: 1, bufferRowRange: 2,  startIndex: 0})
+        scale = createPair({availableRows: 7, bufferRowRange: 10, startIndex: 0});
+        feed  = createPair({availableRows: 1, bufferRowRange: 2,  startIndex: 0})
     });
 
     test.afterEach(() => {
-        scale?.destroy?.();
-        feed?.destroy?.()
+        scale?.body?.destroy?.();
+        scale?.view?.destroy?.();
+        scale?.store?.destroy?.();
+        feed?.body?.destroy?.();
+        feed?.view?.destroy?.();
+        feed?.store?.destroy?.()
     });
 
-    test('two bodies do not share the array objects their windows are written through', () => {
+    test('two views and bodies do not share the array objects their windows are written through', () => {
         // Identity, asserted directly. The inline writes mean sharing the object IS the defect —
         // every behavioural symptom below is downstream of this one fact.
-        expect(scale.mountedRows,    'mountedRows is per instance').not.toBe(feed.mountedRows);
-        expect(scale.visibleRows,    'visibleRows is per instance').not.toBe(feed.visibleRows);
-        expect(scale.visibleColumns, 'visibleColumns is per instance').not.toBe(feed.visibleColumns)
+        expect(scale.view.mountedRows,    'mountedRows is per instance').not.toBe(feed.view.mountedRows);
+        expect(scale.view.visibleRows,    'visibleRows is per instance').not.toBe(feed.view.visibleRows);
+        expect(scale.body.visibleColumns, 'visibleColumns is per instance').not.toBe(feed.body.visibleColumns)
     });
 
     test('recomputing the tall grid\'s window leaves the short grid\'s window untouched', () => {
-        feed.updateMountedAndVisibleRows();
+        feed.view.updateMountedAndVisibleRows();
 
-        const feedWindow  = [...feed.mountedRows],
-              feedVisible = [...feed.visibleRows];
+        const feedWindow  = [...feed.view.mountedRows],
+              feedVisible = [...feed.view.visibleRows];
 
         // The short grid's own geometry can only ever produce a 5-row window
         // (availableRows 1 + 2 * bufferRowRange 2). Stating it makes the arm non-vacuous: if the
@@ -93,83 +104,64 @@ test.describe('Neo.grid.Body — one grid cannot resize another grid\'s window (
         // defaults and pass without measuring anything.
         expect(feedWindow, 'the short grid measured its own geometry').toEqual([0, 5]);
 
-        scale.updateMountedAndVisibleRows();
+        scale.view.updateMountedAndVisibleRows();
 
         // The tall grid reaches a window the short one cannot produce: availableRows 7 puts the
         // visible end at 7, and bufferRowRange 10 extends the mounted end to 27.
-        expect(scale.mountedRows, 'the tall grid measured its own geometry').toEqual([0, 27]);
-        expect(scale.visibleRows, 'and its own visible range').toEqual([0, 7]);
+        expect(scale.view.mountedRows, 'the tall grid measured its own geometry').toEqual([0, 27]);
+        expect(scale.view.visibleRows, 'and its own visible range').toEqual([0, 7]);
 
         // The point of the file: measuring one grid must not move the other.
-        expect(feed.mountedRows, 'the short grid keeps its window').toEqual(feedWindow);
-        expect(feed.visibleRows, 'and its visible range').toEqual(feedVisible)
+        expect(feed.view.mountedRows, 'the short grid keeps its window').toEqual(feedWindow);
+        expect(feed.view.visibleRows, 'and its visible range').toEqual(feedVisible)
     });
 
     test('the order the grids measure in does not decide what either believes is mounted', () => {
         // The defect was order-dependent, so asserting one order proves only that order. Whichever
         // measures last, both must end on their own numbers.
-        scale.updateMountedAndVisibleRows();
-        feed.updateMountedAndVisibleRows();
+        scale.view.updateMountedAndVisibleRows();
+        feed.view.updateMountedAndVisibleRows();
 
-        expect(scale.mountedRows, 'tall grid, measured first').toEqual([0, 27]);
-        expect(feed.mountedRows,  'short grid, measured last').toEqual([0, 5])
+        expect(scale.view.mountedRows, 'tall grid, measured first').toEqual([0, 27]);
+        expect(feed.view.mountedRows,  'short grid, measured last').toEqual([0, 5])
     });
 
-    // The other half of the descriptor, and the one with no visible symptom when it breaks. Every
-    // window here is written BY INDEX rather than reassigned, and the engine's default copies
-    // arrays on every read — so without `cloneOnGet: 'none'` the write lands in a discarded copy
-    // and the window silently never moves. That failure looks exactly like the sharing bug from
-    // the outside, which is why it is armed rather than left to the arms above.
-    //
-    // One arm PER CONFIG, because a passing suite is not evidence that a config is covered: with
-    // `cloneOnGet` dropped from `visibleColumns_` alone, all 80 specs across `unit/grid` and
-    // `component/grid` stayed green. The writers that would have caught it live in other classes —
-    // `grid/Container.mjs` destructures `visibleColumns` off the body and does `+= step` through
-    // the reference, and `grid/View.mjs` index-writes `_body.visibleRows` — and neither path is
-    // exercised by those suites. Covering one config and inferring the rest is what left that hole.
-    for (const key of ['mountedRows', 'visibleRows', 'visibleColumns']) {
+    for (const [owner, key] of [['view', 'mountedRows'], ['view', 'visibleRows'], ['body', 'visibleColumns']]) {
         test(`an index-write through ${key} is observable on the instance`, () => {
-            scale[key][0] = 3;
-            scale[key][1] = 9;
+            scale[owner][key][0] = 3;
+            scale[owner][key][1] = 9;
 
-            expect(scale[key], 'the write reached the stored array').toEqual([3, 9]);
+            expect(scale[owner][key], 'the write reached the stored array').toEqual([3, 9]);
 
             // And it must not have reached anything else, which is what pairs `cloneOnGet: 'none'`
             // with `clone: 'shallow'`: a live reference per instance, not one shared live reference.
-            expect(feed[key], 'without touching the other body').toEqual([0, 0])
+            expect(feed[owner][key], 'without touching the other grid').toEqual([0, 0])
         })
     }
 
-    // `mountedColumns` is the fourth window and it is deliberately NOT in the loop above, because
-    // it is the only one of the four with an `afterSet` hook: `afterSetMountedColumns` calls
-    // `createViewData()`, so the assignment IS the horizontal repaint trigger. Its contract is
-    // therefore assign-only, and the property worth guarding is the opposite one — that a whole
-    // assignment still reaches the hook. It carries the same descriptor as its siblings for the
-    // other two reasons (per-instance default, and no array copy on a read that happens per row
-    // and per cell during render), and those must not have cost it the notification.
     test('mountedColumns is per instance, like its three siblings', () => {
-        expect(scale.mountedColumns, 'not the same array as the other body').not.toBe(feed.mountedColumns);
+        expect(scale.body.mountedColumns, 'not the same array as the other body').not.toBe(feed.body.mountedColumns);
 
-        scale.mountedColumns = [2, 8];
+        scale.body.mountedColumns = [2, 8];
 
-        expect(feed.mountedColumns, 'the sibling keeps its own').toEqual([0, 0])
+        expect(feed.body.mountedColumns, 'the sibling keeps its own').toEqual([0, 0])
     });
 
     test('assigning mountedColumns still reaches afterSetMountedColumns, which drives the repaint', () => {
         let renders = 0;
 
-        scale.createViewData = () => {renders++};
+        scale.view.createViewData = () => {renders++};
 
         // A fresh array with different values: the setter's equality check must see a change.
-        scale.mountedColumns = [1, 6];
+        scale.body.mountedColumns = [1, 6];
 
-        expect(scale.mountedColumns, 'the assignment landed').toEqual([1, 6]);
+        expect(scale.body.mountedColumns, 'the assignment landed').toEqual([1, 6]);
         expect(renders, 'and it triggered the render the hook owns').toBe(1);
 
         // The negative half, and the reason this config is excluded from the index-write loop: a
         // write that does not go through the setter moves the value without repainting. Asserted
         // so the assign-only contract is enforced by the suite rather than only by a comment.
-        scale.mountedColumns[0] = 4;
+        scale.body.mountedColumns[0] = 4;
 
         expect(renders, 'an index-write does NOT repaint — assign, never index-write').toBe(1)
     })

@@ -1,0 +1,4 @@
+:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
+    --neo-dateselector-cell-border-radius: var(--neo-radius-small) var(--neo-radius-medium);
+    --neo-dateselector-nav-border-radius : var(--neo-radius-small) var(--neo-radius-medium);
+}

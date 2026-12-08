@@ -3,6 +3,8 @@ import NeoArray   from '../../util/Array.mjs';
 import TextField  from '../../form/field/Text.mjs';
 
 /**
+ * @summary Column header button for `Neo.grid.header.Toolbar` managing sorting, alignment, locking, inline filters, and column menus.
+ *
  * @class Neo.grid.header.Button
  * @extends Neo.button.Base
  */
@@ -45,14 +47,6 @@ class Button extends BaseButton {
          */
         cellAlign_: 'left',
         /**
-         * Alignment of this header's label. Valid values are auto, left, center, right.
-         * auto takes the value of cellAlign, so a right-aligned numeric column's header label
-         * sits over its digits without repeating the column's alignment config.
-         * @member {String} headerAlign_='left'
-         * @reactive
-         */
-        headerAlign_: 'left',
-        /**
          * Enables the optional value-filter surface on this header.
          * @member {Boolean} columnMenu_=false
          * @reactive
@@ -87,15 +81,24 @@ class Button extends BaseButton {
          */
         flex: 'none',
         /**
-         * @member {String} iconCls='fa fa-arrow-circle-up'
+         * Alignment of this header's label. Valid values are auto, left, center, right.
+         * auto takes the value of cellAlign, so a right-aligned numeric column's header label
+         * sits over its digits without repeating the column's alignment config.
+         * @member {String} headerAlign_='left'
+         * @reactive
+         */
+        headerAlign_: 'left',
+        /**
+         * Defaults to `'fa fa-arrow-circle-up'`.
+         * @member {String} iconCls
          * @reactive
          */
         iconCls: 'fa fa-arrow-circle-up',
         /**
-         * @member {String} iconPosition='right'
+         * @member {String} iconPosition='end'
          * @reactive
          */
-        iconPosition: 'right',
+        iconPosition: 'end',
         /**
          * True while the Store holds an effective header-owned filter (inline or picker) for this column.
          * The grid container derives it from the Store, so the header shows the state with or without a menu.
@@ -147,12 +150,70 @@ class Button extends BaseButton {
         useTriStateSorting_: false
     }
 
-    /** @member {Promise|null} headerFilterReady=null @protected */
-    headerFilterReady = null
-    /** @member {Number} columnMenuSerial=0 @protected */
+    /**
+     * @member {Number} columnMenuSerial=0
+     * @protected
+     */
     columnMenuSerial = 0
-    /** @member {Boolean} menuRootWrapped=false @protected */
+    /**
+     * @member {Promise|null} headerFilterReady=null
+     * @protected
+     */
+    headerFilterReady = null
+    /**
+     * @member {Boolean} menuRootWrapped=false
+     * @protected
+     */
     menuRootWrapped = false
+
+    /**
+     * Triggered after the cellAlign config got changed.
+     * When headerAlign is 'auto', the header label follows the new cellAlign.
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetCellAlign(value, oldValue) {
+        if (oldValue !== undefined && this.headerAlign === 'auto') {
+            this.updateHeaderAlignCls()
+        }
+    }
+
+    /**
+     * @summary Lazily enables the menu while keeping its default free of trigger and handler registration.
+     * @param {Boolean} value
+     * @param {Boolean} [oldValue]
+     * @protected
+     */
+    afterSetColumnMenu(value, oldValue) {
+        let me     = this,
+            serial = me.columnMenuSerial = (me.columnMenuSerial || 0) + 1;
+
+        if (!value) {
+            me.getPlugin('plugin-grid-header-menu')?.destroy();
+
+            if (oldValue !== undefined) {
+                me.up('grid-header-wrapper')?.syncColumnMenuState()
+            }
+
+            return
+        }
+
+        if (me.isConstructed) {
+            me.prepareColumnMenuWrapper()
+        }
+
+        if (oldValue !== undefined) {
+            me.up('grid-header-wrapper')?.syncColumnMenuState()
+        }
+
+        import('./plugin/Menu.mjs').then(({default: module}) => {
+            if (!me.isDestroyed && !me.isDestroying && me.columnMenu && me.columnMenuSerial === serial &&
+                !me.getPlugin('plugin-grid-header-menu')) {
+                me.plugins = [...(me.plugins || []), {module}]
+            }
+        })
+    }
 
     /**
      * @summary A header rebound to another field takes that field's filtered state from the grid's Store.
@@ -162,9 +223,23 @@ class Button extends BaseButton {
      */
     afterSetDataField(value, oldValue) {
         if (oldValue !== undefined) {
-            const container = this.getGridContainer();
-            if (container) this.isFiltered = container.isColumnFiltered(value)
+            let me        = this,
+                container = me.getGridContainer();
+
+            if (container) {
+                me.isFiltered = container.isColumnFiltered(value)
+            }
         }
+    }
+
+    /**
+     * Triggered after the headerAlign config got changed
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetHeaderAlign(value, oldValue) {
+        this.updateHeaderAlignCls()
     }
 
     /**
@@ -175,10 +250,13 @@ class Button extends BaseButton {
      * @protected
      */
     afterSetIsFiltered(value, oldValue) {
-        const header = this.vdom;
+        let header = this.vdom;
 
-        if (value) header['aria-description'] = 'Filtered';
-        else delete header['aria-description'];
+        if (value) {
+            header['aria-description'] = 'Filtered'
+        } else {
+            delete header['aria-description']
+        }
 
         // The class always changes with the state, so its update carries the description too
         this.toggleCls('neo-grid-column-filtered', value)
@@ -199,8 +277,11 @@ class Button extends BaseButton {
             // its sort keeps announcing the direction it no longer has.
             header    = me.vdom;
 
-        if (value) header['aria-sort'] = value === 'ASC' ? 'ascending' : 'descending';
-        else delete header['aria-sort'];
+        if (value) {
+            header['aria-sort'] = value === 'ASC' ? 'ascending' : 'descending'
+        } else {
+            delete header['aria-sort']
+        }
 
         switch (value) {
             case null:
@@ -263,7 +344,7 @@ class Button extends BaseButton {
                         plugins   = me.plugins || [];
 
                     plugins.push({
-                        module : module.default,
+                        module: module.default,
                         appName
                     });
 
@@ -306,6 +387,7 @@ class Button extends BaseButton {
             } else {
                 delete me.filterField.vdom.removeDom
             }
+
             me.ensureHeaderFilterProjection()
         } else if (me.filterField) {
             me.filterField.vdom.removeDom = true
@@ -313,167 +395,6 @@ class Button extends BaseButton {
 
         me.updateDepth = 2;
         me.update()
-    }
-
-    /**
-     * @summary Attaches the shared inline projection once; late imports cannot attach to a retired header.
-     * @returns {Promise}
-     */
-    ensureHeaderFilterProjection() {
-        return this.headerFilterReady ||= import('../../plugin/HeaderFilter.mjs').then(({default: module}) => {
-            if (!this.isDestroyed && !this.isDestroying) {
-                let plugin = this.getPlugin('plugin-header-filter');
-                if (!plugin) {
-                    this.plugins = [...(this.plugins || []), {module}];
-                    plugin = this.getPlugin('plugin-header-filter')
-                }
-                plugin.syncField()
-            }
-        })
-    }
-
-    /**
-     * @summary Lazily enables the menu while keeping its default free of trigger and handler registration.
-     * @param {Boolean} value
-     * @param {Boolean} [oldValue]
-     */
-    afterSetColumnMenu(value, oldValue) {
-        const serial = this.columnMenuSerial = (this.columnMenuSerial || 0) + 1;
-        if (!value) {
-            this.getPlugin('plugin-grid-header-menu')?.destroy();
-            if (oldValue !== undefined) this.up('grid-header-wrapper')?.syncColumnMenuState();
-            return
-        }
-        if (this.isConstructed) this.prepareColumnMenuWrapper();
-        if (oldValue !== undefined) this.up('grid-header-wrapper')?.syncColumnMenuState();
-        import('./plugin/Menu.mjs').then(({default: module}) => {
-            if (!this.isDestroyed && !this.isDestroying && this.columnMenu && this.columnMenuSerial === serial &&
-                !this.getPlugin('plugin-grid-header-menu')) {
-                this.plugins = [...(this.plugins || []), {module}]
-            }
-        })
-    }
-
-    /**
-     * @summary A header configured with `columnMenu` takes its wrapper shape before its first render.
-     *
-     * The lazily loaded menu plugin only installs the trigger then; a root swap from it could land while the grid's
-     * first render is in flight.
-     */
-    onConstructed() {
-        super.onConstructed();
-        this.columnMenu && this.wrapColumnMenuRoot()
-    }
-
-    /**
-     * @summary Wraps a header created without a menu, then re-measures its toolbar: the wrapper reserves the trigger's
-     * space, which widens a content-sized column.
-     */
-    prepareColumnMenuWrapper() {
-        if (this.menuRootWrapped) return;
-        const parent = this.parent, reference = this.wrapColumnMenuRoot();
-        this.updateDepth = -1;
-        if (reference) {
-            parent.updateDepth = -1;
-            parent.measureAfterUpdate()
-        } else {
-            this.update()
-        }
-    }
-
-    /**
-     * @summary Creates a stable sibling-trigger wrapper while retaining the native sort button and its focus identity.
-     * Moves the `columnheader` ARIA role and header-level ARIA attributes onto the wrapper so both the sort button and
-     * the menu trigger sit inside one `columnheader`, and re-points the parent's reference without an update.
-     * @returns {Object|undefined} The parent's reference node, when the parent already holds one
-     */
-    wrapColumnMenuRoot() {
-        const root = this.vdom;
-        this.menuRootWrapped = true;
-        this._vdom = {'aria-labelledby': this.id, cls: ['neo-grid-menu-wrapper'], cn: [root], tag: 'div'};
-        for (const key of ['aria-colindex', 'aria-description', 'aria-sort', 'role']) {
-            if (key in root) {
-                this._vdom[key] = root[key];
-                delete root[key]
-            }
-        }
-        this.ensureStableIds();
-        const reference = this.parent?.getVdomItemsRoot().cn.find(node => node.componentId === this.id);
-        if (reference) Object.assign(reference, this.createVdomReference());
-        this.wrapperCls = [...(this.wrapperCls || []), 'neo-grid-menu-wrapper'];
-        this.afterSetWidth(this.width);
-        return reference
-    }
-
-    /**
-     * @summary Sizes the whole composed header; its sort button continues to span that complete column.
-     * @param {Number|String|null} value
-     * @param {Number|String|null} oldValue
-     */
-    afterSetWidth(value, oldValue) {
-        super.afterSetWidth(value, oldValue);
-        if (this.menuRootWrapped) {
-            delete this.getVdomRoot().width;
-            this.wrapperStyle = {width: typeof value === 'number' ? `${value}px` : value}
-        }
-    }
-
-    /**
-     * @summary Returns the grid this header belongs to: the one that set itself on this header's toolbar, which finds
-     * a grid subclass with an ntype of its own (`scheduler`, `gantt`) too. A header placed under a bare
-     * `grid-container` without a header toolbar is found by that ntype.
-     * @returns {Neo.grid.Container|null}
-     */
-    getGridContainer() {
-        return this.parent?.gridContainer || this.up('grid-container')
-    }
-
-    /** @summary Returns the native sort-button vdom. @returns {Object} */
-    getVdomRoot() {
-        return this.menuRootWrapped ? this.vdom.cn[0] : super.getVdomRoot()
-    }
-
-    /** @summary Returns the native sort vnode, including the pending wrapper transition. @returns {Object} */
-    getVnodeRoot() {
-        return this.vnode?.id === `${this.id}__wrapper` ? this.vnode.childNodes[0] : super.getVnodeRoot()
-    }
-
-    /**
-     * @summary Diffs only the unwrapped sort button when a pre-wrap child flight collects before the parent mounts the
-     * wrapper, and re-arms the child so settlement hands the wrapper transition to the parent.
-     * @param {Set<String>|null} mergedChildIds
-     * @param {Number} [depth]
-     * @param {Set<String>|null} [boundaryIds=null]
-     * @returns {Object}
-     */
-    getVdomUpdatePayload(mergedChildIds, depth, boundaryIds=null) {
-        if (this.menuRootWrapped && this.vnode && this.vnode.id !== this.vdom.id) {
-            const vdom = this._vdom;
-            this._vdom = this.getVdomRoot();
-            try {
-                return super.getVdomUpdatePayload(mergedChildIds, depth, boundaryIds)
-            } finally {
-                this._vdom = vdom;
-                this._needsVdomUpdate = true;
-                this._updateDepth = -1
-            }
-        }
-        return super.getVdomUpdatePayload(mergedChildIds, depth, boundaryIds)
-    }
-
-    /**
-     * @summary Lets the parent own a root-shape transition; a child diff requires unchanged root identity.
-     * @param {Function} [resolve]
-     * @param {Function} [reject]
-     */
-    updateVdom(resolve, reject) {
-        if (this.menuRootWrapped && this.vnode && this.vnode.id !== this.vdom.id && this.parent?.vnode) {
-            this._needsVdomUpdate = false;
-            this.parent.updateDepth = -1;
-            this.parent.promiseUpdate().then(resolve, reject);
-            return
-        }
-        super.updateVdom(resolve, reject)
     }
 
     /**
@@ -493,32 +414,27 @@ class Button extends BaseButton {
     }
 
     /**
-     * Triggered after the cellAlign config got changed.
-     * When headerAlign is 'auto', the header label follows the new cellAlign.
-     * @param {String} value
-     * @param {String} oldValue
+     * @summary Sizes the whole composed header; its sort button continues to span that complete column.
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
      * @protected
      */
-    afterSetCellAlign(value, oldValue) {
-        if (oldValue !== undefined && this.headerAlign === 'auto') {
-            this.updateHeaderAlignCls()
+    afterSetWidth(value, oldValue) {
+        super.afterSetWidth(value, oldValue);
+
+        let me = this;
+
+        if (me.menuRootWrapped) {
+            delete me.getVdomRoot().width;
+            me.wrapperStyle = {width: typeof value === 'number' ? `${value}px` : value}
         }
     }
 
     /**
-     * Triggered after the headerAlign config got changed
+     * Triggered before the cellAlign config got changed
      * @param {String} value
      * @param {String} oldValue
-     * @protected
-     */
-    afterSetHeaderAlign(value, oldValue) {
-        this.updateHeaderAlignCls()
-    }
-
-    /**
-     * Triggered before the cellAlign config gets changed
-     * @param {String} value
-     * @param {String} oldValue
+     * @returns {String}
      * @protected
      */
     beforeSetCellAlign(value, oldValue) {
@@ -526,82 +442,14 @@ class Button extends BaseButton {
     }
 
     /**
-     * Triggered before the headerAlign config gets changed
+     * Triggered before the headerAlign config got changed
      * @param {String} value
      * @param {String} oldValue
+     * @returns {String}
      * @protected
      */
     beforeSetHeaderAlign(value, oldValue) {
         return this.beforeSetEnumValue(value, oldValue, 'headerAlign', 'headerAlignValues')
-    }
-
-    /**
-     * @summary Applies or removes the CSS classes that position the header label.
-     * The effective alignment is cellAlign when headerAlign is 'auto', otherwise headerAlign.
-     * 'left' sets no class (the button's default layout already places the label at the left edge).
-     * @protected
-     */
-    updateHeaderAlignCls() {
-        const
-            effective = this.headerAlign === 'auto' ? this.cellAlign : this.headerAlign,
-            {cls}     = this;
-
-        NeoArray.remove(cls, 'neo-header-align-center');
-        NeoArray.remove(cls, 'neo-header-align-right');
-
-        if (effective === 'center') {
-            NeoArray.add(cls, 'neo-header-align-center')
-        } else if (effective === 'right') {
-            NeoArray.add(cls, 'neo-header-align-right')
-        }
-
-        this.cls = cls
-    }
-
-    /**
-     *
-     */
-    destroy(...args) {
-        this.filterField?.destroy();
-        super.destroy(...args)
-    }
-
-    /**
-     * @summary Sorts header gestures without treating inline filter controls as sort actions.
-     * @param {Object} data
-     * @protected
-     */
-    onClick(data) {
-        const {filterField} = this;
-        if (data.path.some(node => node.cls?.includes('neo-grid-menu-trigger') ||
-                filterField && node.id === filterField.id) ||
-            data.path[0].cls.includes('neo-resizable')) {
-            return
-        }
-
-        let me = this,
-            map;
-
-        if (me.defaultSortDirection === 'DESC') {
-            map = {
-                ASC : me.useTriStateSorting ? null : 'DESC',
-                DESC: 'ASC',
-                null: 'DESC'
-            }
-        } else {
-            map = {
-                ASC : 'DESC',
-                DESC: me.useTriStateSorting ? null : 'ASC',
-                null: 'ASC'
-            }
-        }
-
-        // A non-sortable header keeps its click (the button handler), but never starts a sort
-        if (me.sortable) {
-            me.isSorted = map[me.isSorted + '']
-        }
-
-        super.onClick(data)
     }
 
     /**
@@ -672,6 +520,164 @@ class Button extends BaseButton {
     }
 
     /**
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.filterField?.destroy();
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Attaches the shared inline projection once; late imports cannot attach to a retired header.
+     * @returns {Promise}
+     */
+    ensureHeaderFilterProjection() {
+        let me = this;
+
+        return me.headerFilterReady ||= import('../../plugin/HeaderFilter.mjs').then(({default: module}) => {
+            if (!me.isDestroyed && !me.isDestroying) {
+                let plugin = me.getPlugin('plugin-header-filter');
+
+                if (!plugin) {
+                    me.plugins = [...(me.plugins || []), {module}];
+                    plugin = me.getPlugin('plugin-header-filter')
+                }
+
+                plugin.syncField()
+            }
+        })
+    }
+
+    /**
+     * @summary Returns the grid this header belongs to: the one that set itself on this header's toolbar, which finds
+     * a grid subclass with an ntype of its own (`scheduler`, `gantt`) too. A header placed under a bare
+     * `grid-container` without a header toolbar is found by that ntype.
+     * @returns {Neo.grid.Container|null}
+     */
+    getGridContainer() {
+        return this.parent?.gridContainer || this.up('grid-container')
+    }
+
+    /**
+     * @summary Returns the native sort-button vdom.
+     * @returns {Object}
+     */
+    getVdomRoot() {
+        return this.menuRootWrapped ? this.vdom.cn[0] : super.getVdomRoot()
+    }
+
+    /**
+     * @summary Diffs only the unwrapped sort button when a pre-wrap child flight collects before the parent mounts the
+     * wrapper, and re-arms the child so settlement hands the wrapper transition to the parent.
+     * @param {Set<String>|null} mergedChildIds
+     * @param {Number} [depth]
+     * @param {Set<String>|null} [boundaryIds=null]
+     * @returns {Object}
+     */
+    getVdomUpdatePayload(mergedChildIds, depth, boundaryIds=null) {
+        let me = this;
+
+        if (me.menuRootWrapped && me.vnode && me.vnode.id !== me.vdom.id) {
+            let vdom = me._vdom;
+
+            me._vdom = me.getVdomRoot();
+
+            try {
+                return super.getVdomUpdatePayload(mergedChildIds, depth, boundaryIds)
+            } finally {
+                me._vdom            = vdom;
+                me._needsVdomUpdate = true;
+                me._updateDepth     = -1
+            }
+        }
+
+        return super.getVdomUpdatePayload(mergedChildIds, depth, boundaryIds)
+    }
+
+    /**
+     * @summary Returns the native sort vnode, including the pending wrapper transition.
+     * @returns {Object}
+     */
+    getVnodeRoot() {
+        let me = this;
+
+        return me.vnode?.id === `${me.id}__wrapper` ? me.vnode.childNodes[0] : super.getVnodeRoot()
+    }
+
+    /**
+     * @summary Sorts header gestures without treating inline filter controls as sort actions.
+     * @param {Object} data
+     * @protected
+     */
+    onClick(data) {
+        let me            = this,
+            {filterField} = me,
+            map;
+
+        if (data.path.some(node => node.cls?.includes('neo-grid-menu-trigger') ||
+                filterField && node.id === filterField.id) ||
+            data.path[0].cls.includes('neo-resizable')) {
+            return
+        }
+
+        if (me.defaultSortDirection === 'DESC') {
+            map = {
+                ASC : me.useTriStateSorting ? null : 'DESC',
+                DESC: 'ASC',
+                null: 'DESC'
+            }
+        } else {
+            map = {
+                ASC : 'DESC',
+                DESC: me.useTriStateSorting ? null : 'ASC',
+                null: 'ASC'
+            }
+        }
+
+        // A non-sortable header keeps its click (the button handler), but never starts a sort
+        if (me.sortable) {
+            me.isSorted = map[me.isSorted + '']
+        }
+
+        super.onClick(data)
+    }
+
+    /**
+     * @summary A header configured with `columnMenu` takes its wrapper shape before its first render.
+     *
+     * The lazily loaded menu plugin only installs the trigger then; a root swap from it could land while the grid's
+     * first render is in flight.
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.columnMenu && this.wrapColumnMenuRoot()
+    }
+
+    /**
+     * @summary Wraps a header created without a menu, then re-measures its toolbar: the wrapper reserves the trigger's
+     * space, which widens a content-sized column.
+     */
+    prepareColumnMenuWrapper() {
+        let me = this;
+
+        if (me.menuRootWrapped) {
+            return
+        }
+
+        let {parent}  = me,
+            reference = me.wrapColumnMenuRoot();
+
+        me.updateDepth = -1;
+
+        if (reference) {
+            parent.updateDepth = -1;
+            parent.measureAfterUpdate()
+        } else {
+            me.update()
+        }
+    }
+
+    /**
      * @protected
      */
     removeSortingCss() {
@@ -694,6 +700,35 @@ class Button extends BaseButton {
     }
 
     /**
+     * @summary Reclaims the filter caret and its padding together at the measured column width.
+     * @param {Boolean} compact
+     */
+    setCompactCommandEntry(compact) {
+        if (this.cls.includes('neo-grid-command-compact') !== compact) {
+            this.toggleCls('neo-grid-command-compact', compact)
+        }
+    }
+
+    /**
+     * @summary Marks a routable header, including the keyboard shortcut for its menu.
+     * @param {Boolean} enabled
+     */
+    syncCommandEntry(enabled) {
+        let me    = this,
+            root  = me.getVdomRoot(),
+            width = me.parent?.body?.columnPositions.get(me.dataField)?.width ?? me.width;
+
+        if (enabled) {
+            root['aria-keyshortcuts'] = 'Shift+F10 ContextMenu'
+        } else {
+            delete root['aria-keyshortcuts']
+        }
+
+        me.toggleCls('neo-grid-command-entry', enabled);
+        me.setCompactCommandEntry(enabled && typeof width === 'number' && width < 80)
+    }
+
+    /**
      * @returns {Object}
      */
     toJSON() {
@@ -702,12 +737,12 @@ class Button extends BaseButton {
         return {
             ...super.toJSON(),
             cellAlign           : me.cellAlign,
-            headerAlign         : me.headerAlign,
             columnMenu          : me.columnMenu,
             dataField           : me.dataField,
             defaultSortDirection: me.defaultSortDirection,
             editorConfig        : me.serializeConfig(me.editorConfig),
             filterConfig        : me.serializeConfig(me.filterConfig),
+            headerAlign         : me.headerAlign,
             isFiltered          : me.isFiltered,
             isSorted            : me.isSorted,
             resizable           : me.resizable,
@@ -715,6 +750,81 @@ class Button extends BaseButton {
             sortable            : me.sortable,
             useTriStateSorting  : me.useTriStateSorting
         }
+    }
+
+    /**
+     * @summary Applies or removes the CSS classes that position the header label.
+     * The effective alignment is cellAlign when headerAlign is 'auto', otherwise headerAlign.
+     * 'left' sets no class (the button's default layout already places the label at the left edge).
+     * @protected
+     */
+    updateHeaderAlignCls() {
+        let me        = this,
+            effective = me.headerAlign === 'auto' ? me.cellAlign : me.headerAlign,
+            {cls}     = me;
+
+        NeoArray.remove(cls, 'neo-header-align-center');
+        NeoArray.remove(cls, 'neo-header-align-right');
+
+        if (effective === 'center') {
+            NeoArray.add(cls, 'neo-header-align-center')
+        } else if (effective === 'right') {
+            NeoArray.add(cls, 'neo-header-align-right')
+        }
+
+        me.cls = cls
+    }
+
+    /**
+     * @summary Lets the parent own a root-shape transition; a child diff requires unchanged root identity.
+     * @param {Function} [resolve]
+     * @param {Function} [reject]
+     */
+    updateVdom(resolve, reject) {
+        let me = this;
+
+        if (me.menuRootWrapped && me.vnode && me.vnode.id !== me.vdom.id && me.parent?.vnode) {
+            me._needsVdomUpdate   = false;
+            me.parent.updateDepth = -1;
+            me.parent.promiseUpdate().then(resolve, reject);
+            return
+        }
+
+        super.updateVdom(resolve, reject)
+    }
+
+    /**
+     * @summary Creates a stable sibling-trigger wrapper while retaining the native sort button and its focus identity.
+     * Moves the `columnheader` ARIA role and header-level ARIA attributes onto the wrapper so both the sort button and
+     * the menu trigger sit inside one `columnheader`, and re-points the parent's reference without an update.
+     * @returns {Object|undefined} The parent's reference node, when the parent already holds one
+     */
+    wrapColumnMenuRoot() {
+        let me   = this,
+            root = me.vdom;
+
+        me.menuRootWrapped = true;
+        me._vdom           = {'aria-labelledby': me.id, cls: ['neo-grid-menu-wrapper'], cn: [root]};
+
+        for (let key of ['aria-colindex', 'aria-description', 'aria-sort', 'role']) {
+            if (key in root) {
+                me._vdom[key] = root[key];
+                delete root[key]
+            }
+        }
+
+        me.ensureStableIds();
+
+        let reference = me.parent?.getVdomItemsRoot().cn.find(node => node.componentId === me.id);
+
+        if (reference) {
+            Object.assign(reference, me.createVdomReference())
+        }
+
+        me.wrapperCls = [...(me.wrapperCls || []), 'neo-grid-menu-wrapper'];
+        me.afterSetWidth(me.width);
+
+        return reference
     }
 }
 

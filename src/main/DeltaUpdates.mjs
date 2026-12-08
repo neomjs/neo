@@ -940,7 +940,7 @@ class DeltaUpdates extends Base {
                                 } else {
                                     node[key] = val === 'true' // vnode attribute values get converted into strings
                                 }
-                            } else if (val === null || val === '') {
+                            } else if (val === null || (val === '' && !key.startsWith('data-'))) {
                                 if (key === 'value') {
                                     node[key] = '' // input fields => pseudo attribute can not be removed
                                 } else {
@@ -983,12 +983,18 @@ class DeltaUpdates extends Base {
                                 val = value[key];
                                 let important;
 
+                                if (val === null || val === '') {
+                                    node.style.removeProperty(Neo.styleKeyToCssProperty(key));
+                                    continue
+                                }
+
                                 if (Neo.isString(val) && val.includes('!important')) {
                                     val = val.replace('!important', '').trim();
                                     important = 'important'
                                 }
 
-                                node.style.setProperty(Neo.decamel(key), val, important)
+                                // custom properties (--brandTint) are case-sensitive and keep their name
+                                node.style.setProperty(Neo.styleKeyToCssProperty(key), val, important)
                             }
                         }
                         break

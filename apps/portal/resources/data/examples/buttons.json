@@ -8,6 +8,7 @@
         "feature": "A right-click on a project file opens its actions at the pointer, and every action changes the list.",
         "lookFor": "Right-click a file to move, star, duplicate or delete it; right-click the free space below the files for a new one.",
         "image": "devmode/context-menu-files-14.jpg",
+        "hasLightCover": true,
         "name": "Context Menu",
         "sourceUrl": "examples/menu/contextFiles",
         "urls": {
@@ -47,6 +48,7 @@
         "feature": "A split button, a font toggle, and an action group loaded from one JSON file",
         "lookFor": "Open Insert to add a checklist item. Toggle Monospace to change the draft’s font, or edit the JSON file and reload to change the toolbar.",
         "image": "devmode/toolbar-application-14.jpg",
+        "hasLightCover": true,
         "name": "A toolbar loaded from JSON",
         "sourceUrl": "examples/toolbar/application",
         "urls": {

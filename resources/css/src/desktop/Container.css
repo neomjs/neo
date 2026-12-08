@@ -38,9 +38,12 @@
                 border-radius   : var(--neo-desktop-window-dwelling-marker-border-radius);
                 bottom          : 4px;
                 height          : 4px;
-                left            : 10px;
-                right           : 10px;
+                inset-inline    : 10px;
                 transform-origin: left;
+            }
+
+            &:dir(rtl)::after {
+                transform-origin: right;
             }
         }
     }

@@ -6,10 +6,12 @@ import Store           from './Store.mjs';
 import TreeStore       from '../data/TreeStore.mjs';
 
 /**
+ * @summary Floating or inline hierarchical menu list supporting nested items, shared TreeStore sources, and checkable commands.
+ *
  * A floating root menu forms one interaction island with its exact align target and every mounted
- * descendant submenu. While mounted, it listens on its own app main view so outside pointer input
- * can dismiss it even when a non-focusable target produces no focus transition. Focus movement uses
- * the same structural island; timing is never the ownership signal.
+ * descendant submenu. A leaf with a boolean `checked` field toggles that field before its handler runs
+ * and keeps the cascade open for further choices. The mounted root listens on its app main view for outside
+ * presses, including on non-focusable targets. Focus movement uses the same interaction island.
  *
  * @class Neo.menu.List
  * @extends Neo.list.Base
@@ -56,7 +58,15 @@ class List extends BaseList {
          */
         hideOnLeafItemClick: true,
         /**
-         * Optionally pass menu.Store data directly
+         * Internal flag.
+         * True for a top level menu, false for sub-menus.
+         * @member {Boolean} isRoot=true
+         * @protected
+         */
+        isRoot: true,
+        /**
+         * Optionally pass menu.Store data directly. A leaf with `checked: true` or `checked: false`
+         * passes its updated record to the handler. Writing `record.checked` also updates an open menu.
          * @member {Object[]|null} items_=null
          * @reactive
          */
@@ -85,13 +95,6 @@ class List extends BaseList {
          */
         nonInteractiveItemCls: [...BaseList.config.nonInteractiveItemCls, 'neo-menu-separator'],
         /**
-         * Internal flag.
-         * True for a top level menu, false for sub-menus.
-         * @member {Boolean} isRoot=true
-         * @protected
-         */
-        isRoot: true,
-        /**
          * Storing the list item index of the parent menu in case it exists.
          * @member {Number} parentIndex=0
          * @protected
@@ -104,11 +107,6 @@ class List extends BaseList {
          */
         parentMenu: null,
         /**
-         * Value for the list.Base selectionModel_ config
-         * @member {Neo.selection.menu.ListModel} selectionModel=ListModel
-         * @reactive
-         */
-        /**
          * The key of the record whose children this level renders.
          *
          * Only relevant when the menu is driven by a `Neo.data.TreeStore`. The root menu keeps the
@@ -117,8 +115,12 @@ class List extends BaseList {
          * @member {String|Number} parentRecordId='root'
          */
         parentRecordId: 'root',
+        /** @member {String} role='menu' */
+        role: 'menu',
         /**
+         * Value for the list.Base selectionModel_ config
          * @member {Neo.selection.menu.ListModel} selectionModel=ListModel
+         * @reactive
          */
         selectionModel: ListModel,
         /**
@@ -172,6 +174,8 @@ class List extends BaseList {
         {tag: 'ul', cn: []}
     }
 
+    /** @member {String} itemRole='menuitem' */
+    itemRole = 'menuitem'
     /**
      * The exact listener config attached to the owning app's main view while this floating root is mounted.
      * @member {Object|null} outsidePointerListener=null
@@ -217,7 +221,7 @@ class List extends BaseList {
         me.addDomListeners({
             mouseenter: me.onItemMouseEnter,
             mouseleave: me.cancelRest,
-            delegate  : path => me.getInteractiveItemIndex(path),
+            delegate  : me.getNavigableItemSelector(),
             scope     : me
         })
     }
@@ -312,7 +316,7 @@ class List extends BaseList {
      */
     afterSetStore(value, oldValue) {
         super.afterSetStore(value, oldValue);
-        this.isConstructed && this.#bindSource()
+        this.isConstructed && this.bindSource()
     }
 
     /**
@@ -336,11 +340,13 @@ class List extends BaseList {
      * @protected
      */
     afterSetZIndex(value, oldValue) {
+        let me = this;
+
         // Skip the initial null so style stays untouched and .neo-floating governs; a later null clears a prior override
         if (value !== null || oldValue !== undefined) {
-            this.style = {...this.style, zIndex: value};
+            me.style = {...me.style, zIndex: value};
 
-            Object.values(this.subMenuMap || {}).forEach(menu => {
+            Object.values(me.subMenuMap || {}).forEach(menu => {
                 menu.zIndex = Neo.isNumber(value) ? value + 1 : null
             })
         }
@@ -375,7 +381,7 @@ class List extends BaseList {
                 return
             }
 
-            me.#releaseSource()
+            me.releaseSource()
         }
 
         built && (value = ClassSystemUtil.beforeSetInstance(value, DataStore));
@@ -395,10 +401,21 @@ class List extends BaseList {
     }
 
     /**
-     * Fills this level from its tree source and listens to it, if it has one.
-     * @private
+     * A mutation anywhere in the shared tree is broadcast to every level. Only the records parented by
+     * this level's `parentRecordId` belong here.
+     * @param {Object} record
+     * @returns {Boolean}
+     * @protected
      */
-    #bindSource() {
+    belongsToLevel(record) {
+        return (record.parentId || 'root') === this.parentRecordId
+    }
+
+    /**
+     * Fills this level from its tree source and listens to it, if it has one.
+     * @protected
+     */
+    bindSource() {
         let me            = this,
             {sourceStore} = me;
 
@@ -418,33 +435,6 @@ class List extends BaseList {
     }
 
     /**
-     * Retires what a tree source drove: the submenus derived from it and this level's listeners. A source this
-     * menu built goes with them; one handed in stays its owner's.
-     * @private
-     */
-    #releaseSource() {
-        let me            = this,
-            {sourceStore} = me;
-
-        if (sourceStore) {
-            sourceStore.un({
-                filter      : me.onSourceStoreFilter,
-                mutate      : me.onSourceStoreMutate,
-                recordChange: me.onSourceStoreRecordChange,
-                sort        : me.onSourceStoreSort,
-                scope       : me
-            });
-
-            me.destroySubMenus();
-
-            me.#ownsSourceStore && sourceStore.destroy();
-
-            me.sourceStore      = null;
-            me.#ownsSourceStore = false
-        }
-    }
-
-    /**
      * Drops the rest still pending on one of this menu's items, if any, whichever input started it.
      * @protected
      */
@@ -454,33 +444,7 @@ class List extends BaseList {
     }
 
     /**
-     * @summary Starts a rest on one of this menu's items: the pointer entered it, or the keyboard moved onto it.
-     *
-     * One timer for both, so the last rest wins whichever input started it, and either cancels the other's
-     * pending one. The configs are read from the root menu, so a whole cascade follows one switch.
-     * @param {String} nodeId
-     * @protected
-     */
-    startRest(nodeId) {
-        let me                                      = this,
-            {showSubMenuOnHover, subMenuHoverDelay} = me.getRootMenu();
-
-        me.cancelRest();
-
-        if (showSubMenuOnHover) {
-            if (subMenuHoverDelay > 0) {
-                me.restTimeoutId = setTimeout(() => {
-                    me.restTimeoutId = null;
-                    me.onItemRest(nodeId)
-                }, subMenuHoverDelay)
-            } else {
-                me.onItemRest(nodeId)
-            }
-        }
-    }
-
-    /**
-     * Renders a `separator` record as a rule rather than a command.
+     * Renders ordinary, checkable, and submenu commands with their accessible roles and separators as rules.
      *
      * The class is what the stylesheet paints and what `nonInteractiveItemCls` excludes, so this and
      * that config are two halves of one contract — see the config's own note.
@@ -501,19 +465,24 @@ class List extends BaseList {
         let me   = this,
             item = super.createItem(record, index, poolIndex);
 
-        if (item && me.hasChildren(record)) {
-            item['aria-expanded'] = !!me.getSubMenu(record)?.mounted
-        }
+        if (!item) return item;
 
-        if (item && record.separator) {
+        if (record.separator) {
             item.cls.push('neo-menu-separator');
 
             item.removeDom = false;
             item.role      = 'separator';
 
-            delete item['aria-selected'];
             delete item.tabIndex
+        } else if (me.hasChildren(record)) {
+            item['aria-expanded'] = !!me.getSubMenu(record)?.mounted;
+            item['aria-haspopup'] = 'menu'
+        } else if (me.isCheckableCommand(record)) {
+            item.role            = 'menuitemcheckbox';
+            item['aria-checked'] = String(record.checked)
         }
+
+        if (item.role === 'separator' || item.role?.startsWith('menuitem')) delete item['aria-selected'];
 
         return item
     }
@@ -545,19 +514,22 @@ class List extends BaseList {
 
         if (me.hasChildren(record)) {
             vdomCn.push({tag: 'i', cls: ['neo-arrow-icon', 'neo-icon', 'fas fa-chevron-right'], id: me.getArrowIconId(id)})
+        } else if (me.isCheckableCommand(record)) {
+            vdomCn.push({tag: 'span', cls: ['neo-menu-check'], 'aria-hidden': true, text: record.checked ? '✓' : ''})
         }
 
         return vdomCn
     }
 
     /**
-     *
+     * @summary Releases outside listeners, tree-source subscriptions, and cached submenus before destroying the list.
+     * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
         me.syncOutsidePointerListener(false);
-        me.#releaseSource();
+        me.releaseSource();
         // The submenus of the classic nested-items API; a tree source's went with it
         me.destroySubMenus();
 
@@ -574,44 +546,6 @@ class List extends BaseList {
         me.hideSubMenu(false);
         Object.values(me.subMenuMap || {}).forEach(menu => menu.destroy());
         me.subMenuMap = null
-    }
-
-    /**
-     * @summary Tests whether a serialized DOM path belongs to this menu tree or its exact trigger.
-     * @param {Object[]} [path]
-     * @returns {Boolean}
-     * @protected
-     */
-    isInteractionPath(path=[]) {
-        const
-            ids   = new Set(path.map(item => item.id).filter(Boolean)),
-            root  = this.getRootMenu(),
-            menus = [root];
-        let   menu;
-
-        while ((menu = menus.pop())) {
-            if (ids.has(menu.id)) {
-                return true
-            }
-
-            Object.values(menu.subMenuMap || {}).forEach(submenu => {
-                submenu?.mounted && menus.push(submenu)
-            })
-        }
-
-        return Neo.isString(root.align?.target) && ids.has(root.align.target)
-    }
-
-    /**
-     * Dismisses a floating root from pointer input outside the complete menu interaction island.
-     * @param {Object} data
-     * @param {Object[]} [data.path]
-     * @protected
-     */
-    onAppMouseDown(data) {
-        if (this.isRoot && this.floating && !this.isInteractionPath(data.path)) {
-            this.unmount()
-        }
     }
 
     /**
@@ -640,14 +574,6 @@ class List extends BaseList {
     }
 
     /**
-     * @summary Hides this submenu and puts focus back on the item that opened it, through the parent's
-     * `hideSubMenu()`. A root menu has nothing to leave.
-     */
-    leaveSubMenu() {
-        this.parentMenu?.hideSubMenu()
-    }
-
-    /**
      * @summary Returns the top level of this cascade.
      * @returns {Neo.menu.List}
      */
@@ -671,7 +597,9 @@ class List extends BaseList {
      * @protected
      */
     getSubMenu(record) {
-        return this.subMenuMap?.[this.getMenuMapId(this.store.getKey(record))]
+        let me = this;
+
+        return me.subMenuMap?.[me.getMenuMapId(me.store.getKey(record))]
     }
 
     /**
@@ -714,6 +642,20 @@ class List extends BaseList {
     }
 
     /**
+     * Hides the open submenu once its item has left this tree-driven level, so no floating level outlives the
+     * item that opened it. Focus inside that submenu has no item left to return to.
+     * @protected
+     */
+    hideOrphanedSubMenu() {
+        let me              = this,
+            {activeSubMenu} = me;
+
+        if (activeSubMenu && !me.store.get(activeSubMenu.parentRecordId)) {
+            me.hideSubMenu(false)
+        }
+    }
+
+    /**
      * @summary Hides the submenu showing for one of this menu's items, with every level below it.
      *
      * Focus inside that branch moves to the item that opened it first, while the branch is still mounted, so it
@@ -733,6 +675,72 @@ class List extends BaseList {
             activeSubMenu.unmount();
             me.activeSubMenu = null
         }
+    }
+
+    /**
+     * @summary A boolean on a command leaf is its checked state. Explicit list checkboxes retain their selection model.
+     * @param {Object} record
+     * @returns {Boolean}
+     */
+    isCheckableCommand(record) {
+        let me = this;
+
+        return me.role === 'menu' && !me.useCheckBoxes && typeof record.checked === 'boolean' && !record.separator && !me.hasChildren(record)
+    }
+
+    /**
+     * @summary Tests whether a serialized DOM path belongs to this menu tree or its exact trigger.
+     * @param {Object[]} [path]
+     * @returns {Boolean}
+     * @protected
+     */
+    isInteractionPath(path=[]) {
+        let ids   = new Set(path.map(item => item.id).filter(Boolean)),
+            root  = this.getRootMenu(),
+            menus = [root],
+            menu;
+
+        while ((menu = menus.pop())) {
+            if (ids.has(menu.id)) {
+                return true
+            }
+
+            Object.values(menu.subMenuMap || {}).forEach(submenu => {
+                submenu?.mounted && menus.push(submenu)
+            })
+        }
+
+        return Neo.isString(root.align?.target) && ids.has(root.align.target)
+    }
+
+    /**
+     * @summary Hides this submenu and puts focus back on the item that opened it, through the parent's
+     * `hideSubMenu()`. A root menu has nothing to leave.
+     */
+    leaveSubMenu() {
+        this.parentMenu?.hideSubMenu()
+    }
+
+    /**
+     * Dismisses a floating root from pointer input outside the complete menu interaction island.
+     * @param {Object}   data
+     * @param {Object[]} [data.path]
+     * @protected
+     */
+    onAppMouseDown(data) {
+        let me = this;
+
+        if (me.isRoot && me.floating && !me.isInteractionPath(data.path)) {
+            me.unmount()
+        }
+    }
+
+    /**
+     * @summary Binds the tree source once construction completes.
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.bindSource()
     }
 
     /**
@@ -781,26 +789,15 @@ class List extends BaseList {
     }
 
     /**
-     * Adds or removes one retained `mousedown` config on the owning app main view.
-     * @param {Boolean} attach
-     * @protected
+     * @param {Object} node
+     * @param {Object} data
      */
-    syncOutsidePointerListener(attach) {
-        let me    = this,
-            owner = me.outsidePointerListenerOwner;
+    onItemClick(node, data) {
+        if (node.cls?.some(cls => this.nonInteractiveItemCls.includes(cls))) return;
 
-        if (attach && !owner) {
-            owner = me.app?.mainView;
+        super.onItemClick(node, data);
 
-            if (owner) {
-                me.outsidePointerListener ||= {mousedown: me.onAppMouseDown, scope: me};
-                owner.addDomListeners(me.outsidePointerListener);
-                me.outsidePointerListenerOwner = owner
-            }
-        } else if (!attach && owner) {
-            owner.removeDomListeners(me.outsidePointerListener);
-            me.outsidePointerListenerOwner = null
-        }
+        this.onKeyDownEnter(node.id)
     }
 
     /**
@@ -832,32 +829,20 @@ class List extends BaseList {
     }
 
     /**
-     * @param {Object} node
-     * @param {Object} data
-     */
-    onItemClick(node, data) {
-        super.onItemClick(node, data);
-
-        this.onKeyDownEnter(node.id)
-    }
-
-    /**
-     *
-     */
-    onConstructed() {
-        super.onConstructed();
-        this.#bindSource()
-    }
-
-    /**
      * @param {String} nodeId
      */
     onKeyDownEnter(nodeId) {
         if (nodeId) {
-            let me          = this,
-                recordId    = me.getItemRecordId(nodeId),
-                record      = me.store.get(recordId),
-                hasChildren = me.hasChildren(record);
+            let me     = this,
+                record = me.store.get(me.getItemRecordId(nodeId)),
+                checkable, hasChildren;
+
+            if (!record || record.separator || record[me.disabledField]) return;
+
+            hasChildren = me.hasChildren(record);
+            checkable   = me.isCheckableCommand(record);
+
+            if (checkable) record.checked = !record.checked;
 
             me.callback(record.handler, me, [record]);
 
@@ -868,7 +853,7 @@ class List extends BaseList {
 
             // hasChildren() is the single branch predicate: it is store-shape aware, and it does not
             // treat an empty `items: []` array as a parent the way a raw truthiness test would.
-            if (me.hideOnLeafItemClick && !hasChildren) {
+            if (me.hideOnLeafItemClick && !hasChildren && !checkable) {
                 // The root closes the cascade and this level with it. An embedded root only collapses its submenus,
                 // so its own leaf still unmounts it here
                 me.getRootMenu().menuFocus = false;
@@ -918,87 +903,6 @@ class List extends BaseList {
     }
 
     /**
-     * Marks whether the submenu of an item is showing.
-     * @param {String}  nodeId
-     * @param {Boolean} expanded
-     * @protected
-     */
-    setItemExpanded(nodeId, expanded) {
-        let me   = this,
-            item = me.getVdomChild(nodeId);
-
-        if (item) {
-            item['aria-expanded'] = expanded;
-            me.update()
-        }
-    }
-
-    /**
-     * @param {String}  nodeId
-     * @param {Object}  record
-     * @param {Boolean} [focus=true] False previews: the submenu shows without taking focus
-     */
-    showSubMenu(nodeId, record, focus=true) {
-        const
-            me           = this,
-            {store}      = me,
-            recordId     = store.getKey(record),
-            subMenuMap   = me.subMenuMap || (me.subMenuMap = {}),
-            subMenuMapId = me.getMenuMapId(recordId),
-            subMenu      = subMenuMap[subMenuMapId] || (subMenuMap[subMenuMapId] = Neo.create({
-                module: List,
-                align : {
-                    target      : nodeId,
-                    edgeAlign   : 'l0-r0',
-                    axisLock    : true,
-                    targetMargin: me.subMenuGap
-                },
-                // Inherited deliberately: the entrance exists to make a CASCADE legible, so a submenu
-                // that did not animate while its root did would invert the effect it is there for.
-                animateSpawn: me.animateSpawn,
-                appName     : me.appName,
-                displayField: me.displayField,
-                floating    : true,
-                ...me.getSubMenuData(record),
-                isRoot         : false,
-                parentComponent: me,
-                // Floating roots keep submenus in their own portal; inline roots escape their host container to body
-                parentId       : me.floating ? me.parentId : 'document.body',
-                parentIndex    : store.indexOf(record),
-                parentMenu     : me,
-                theme          : me.theme,
-                zIndex         : Neo.isNumber(me.zIndex) ? me.zIndex + 1 : null
-            }));
-
-        // Every way into a submenu comes through here, so this ends a pending rest: a focus rest has no leave event,
-        // and would otherwise reopen what Right and Left closed, or take over the submenu Right just entered
-        me.cancelRest();
-
-        // At most one submenu per level: a sibling's left mounted would have nothing tracking it
-        if (me.activeSubMenu !== subMenu) {
-            me.hideSubMenu();
-            me.activeSubMenu     = subMenu;
-            subMenu.focusOnMount = focus;
-            subMenu.initVnode(true)
-        } else if (focus) {
-            // Entering a preview: a mount still in flight takes focus when it lands
-            subMenu.focusOnMount = true;
-            subMenu.mounted && subMenu.focus(subMenu.id, true)
-        }
-    }
-
-    /**
-     * A mutation anywhere in the shared tree is broadcast to every level. Only the records parented by
-     * this level's `parentRecordId` belong here.
-     * @param {Object} record
-     * @returns {Boolean}
-     * @protected
-     */
-    belongsToLevel(record) {
-        return (record.parentId || 'root') === this.parentRecordId
-    }
-
-    /**
      * Re-derives this level after the tree store's filters change.
      *
      * A filter changes which nodes the store keeps without adding or removing any, so, as with a sort, there
@@ -1007,7 +911,7 @@ class List extends BaseList {
      */
     onSourceStoreFilter() {
         this.syncLevelRecords();
-        this.#hideOrphanedSubMenu()
+        this.hideOrphanedSubMenu()
     }
 
     /**
@@ -1043,21 +947,7 @@ class List extends BaseList {
         removed.length && store.remove(removed);
         added.length   && store.add(added);
 
-        me.#hideOrphanedSubMenu()
-    }
-
-    /**
-     * Re-derives this level after the tree store sorts.
-     *
-     * A sort reorders the Structural Layer wholesale, so sibling order is controlled at the tree and
-     * every level follows it. Re-deriving is correct here precisely because nothing is spliceable —
-     * unlike a mutation, a sort has no added or removed set.
-     * @protected
-     */
-    onSourceStoreSort() {
-        // syncLevelRecords() clears and refills the level store, and that mutation repaints it through
-        // the same load path a contribution uses. No explicit re-render here either.
-        this.syncLevelRecords()
+        me.hideOrphanedSubMenu()
     }
 
     /**
@@ -1075,6 +965,156 @@ class List extends BaseList {
             index = me.store.indexOf(data.record);
 
         index > -1 && me.onStoreRecordChange({...data, index})
+    }
+
+    /**
+     * Re-derives this level after the tree store sorts.
+     *
+     * A sort reorders the Structural Layer wholesale, so sibling order is controlled at the tree and
+     * every level follows it. Re-deriving is correct here precisely because nothing is spliceable —
+     * unlike a mutation, a sort has no added or removed set.
+     * @protected
+     */
+    onSourceStoreSort() {
+        // syncLevelRecords() clears and refills the level store, and that mutation repaints it through
+        // the same load path a contribution uses. No explicit re-render here either.
+        this.syncLevelRecords()
+    }
+
+    /**
+     * @summary Refreshes a cached submenu instance before reopening it.
+     *
+     * Called by {@link #showSubMenu} only when reusing an already-cached submenu from `subMenuMap`
+     * (initial creation receives its data from {@link #getSubMenuData}). Subclasses whose record `items`
+     * can change while a submenu is closed override this hook to sync the cached submenu before mount.
+     * @param {Neo.menu.List} subMenu Cached submenu instance being reopened
+     * @param {Object}        record  Parent menu item record
+     * @protected
+     */
+    refreshSubMenu(subMenu, record) {}
+
+    /**
+     * Retires what a tree source drove: the submenus derived from it and this level's listeners. A source this
+     * menu built goes with them; one handed in stays its owner's.
+     * @protected
+     */
+    releaseSource() {
+        let me            = this,
+            {sourceStore} = me;
+
+        if (sourceStore) {
+            sourceStore.un({
+                filter      : me.onSourceStoreFilter,
+                mutate      : me.onSourceStoreMutate,
+                recordChange: me.onSourceStoreRecordChange,
+                sort        : me.onSourceStoreSort,
+                scope       : me
+            });
+
+            me.destroySubMenus();
+
+            me.#ownsSourceStore && sourceStore.destroy();
+
+            me.sourceStore      = null;
+            me.#ownsSourceStore = false
+        }
+    }
+
+    /**
+     * Marks whether the submenu of an item is showing.
+     * @param {String}  nodeId
+     * @param {Boolean} expanded
+     * @protected
+     */
+    setItemExpanded(nodeId, expanded) {
+        let me   = this,
+            item = me.getVdomChild(nodeId);
+
+        if (item) {
+            item['aria-expanded'] = expanded;
+            me.update()
+        }
+    }
+
+    /**
+     * @param {String}  nodeId
+     * @param {Object}  record
+     * @param {Boolean} [focus=true] False previews: the submenu shows without taking focus
+     */
+    showSubMenu(nodeId, record, focus=true) {
+        let me           = this,
+            {store}      = me,
+            recordId     = store.getKey(record),
+            subMenuMap   = me.subMenuMap || (me.subMenuMap = {}),
+            subMenuMapId = me.getMenuMapId(recordId),
+            cached       = subMenuMap[subMenuMapId],
+            subMenu      = cached || (subMenuMap[subMenuMapId] = Neo.create({
+                module: List,
+                align : {
+                    target      : nodeId,
+                    edgeAlign   : 'l0-r0',
+                    axisLock    : true,
+                    targetMargin: me.subMenuGap
+                },
+                // Inherited deliberately: the entrance exists to make a CASCADE legible, so a submenu
+                // that did not animate while its root did would invert the effect it is there for.
+                animateSpawn: me.animateSpawn,
+                appName     : me.appName,
+                displayField: me.displayField,
+                floating    : true,
+                ...me.getSubMenuData(record),
+                isRoot         : false,
+                parentComponent: me,
+                // Floating roots keep submenus in their own portal; inline roots escape their host container to body
+                parentId       : me.floating ? me.parentId : 'document.body',
+                parentIndex    : store.indexOf(record),
+                parentMenu     : me,
+                theme          : me.theme,
+                zIndex         : Neo.isNumber(me.zIndex) ? me.zIndex + 1 : null
+            }));
+
+        // Every way into a submenu comes through here, so this ends a pending rest: a focus rest has no leave event,
+        // and would otherwise reopen what Right and Left closed, or take over the submenu Right just entered
+        me.cancelRest();
+
+        // At most one submenu per level: a sibling's left mounted would have nothing tracking it
+        if (me.activeSubMenu !== subMenu) {
+            cached && me.refreshSubMenu(subMenu, record);
+            me.hideSubMenu();
+            me.activeSubMenu     = subMenu;
+            subMenu.focusOnMount = focus;
+            subMenu.initVnode(true)
+        } else if (focus) {
+            // Entering a preview: a mount still in flight takes focus when it lands
+            subMenu.focusOnMount = true;
+            subMenu.mounted && subMenu.focus({children: true})
+        }
+    }
+
+    /**
+     * @summary Starts a rest on one of this menu's items: the pointer entered it, or the keyboard moved onto it.
+     *
+     * One timer for both, so the last rest wins whichever input started it, and either cancels the other's
+     * pending one. The configs are read from the root menu, so a whole cascade follows one switch.
+     * @param {String} nodeId
+     * @protected
+     */
+    startRest(nodeId) {
+        let me                                      = this,
+            {showSubMenuOnHover, subMenuHoverDelay} = me.getRootMenu();
+
+        me.cancelRest();
+
+        if (showSubMenuOnHover) {
+            if (subMenuHoverDelay > 0) {
+                me.restTimeoutId = setTimeout(() => {
+                    me.restTimeoutId = null;
+                    me.onItemRest(nodeId)
+                }, subMenuHoverDelay)
+            } else {
+                me.onItemRest(nodeId)
+            }
+        }
     }
 
     /**
@@ -1099,16 +1139,25 @@ class List extends BaseList {
     }
 
     /**
-     * Hides the open submenu once its item has left this tree-driven level, so no floating level outlives the
-     * item that opened it. Focus inside that submenu has no item left to return to.
-     * @private
+     * Adds or removes the outside-press listeners on the owning app main view.
+     * @param {Boolean} attach
+     * @protected
      */
-    #hideOrphanedSubMenu() {
-        let me              = this,
-            {activeSubMenu} = me;
+    syncOutsidePointerListener(attach) {
+        let me    = this,
+            owner = me.outsidePointerListenerOwner;
 
-        if (activeSubMenu && !me.store.get(activeSubMenu.parentRecordId)) {
-            me.hideSubMenu(false)
+        if (attach && !owner) {
+            owner = me.app?.mainView;
+
+            if (owner) {
+                me.outsidePointerListener ||= {mousedown: me.onAppMouseDown, touchstart: me.onAppMouseDown, scope: me};
+                owner.addDomListeners(me.outsidePointerListener);
+                me.outsidePointerListenerOwner = owner
+            }
+        } else if (!attach && owner) {
+            owner.removeDomListeners(me.outsidePointerListener);
+            me.outsidePointerListenerOwner = null
         }
     }
 

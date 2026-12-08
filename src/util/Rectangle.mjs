@@ -122,6 +122,35 @@ export default class Rectangle extends DOMRect {
     minWidth = null
 
     /**
+     * @summary Finds the point on the resolved side nearest the visible target's center. A shifted box may share
+     * only part of that span with its target. An overlapping box, or one wholly to the side, has no pointing edge.
+     * @param {Neo.util.Rectangle} target Visible target in viewport coordinates
+     * @param {Neo.util.Rectangle} box Final positioned subject
+     * @returns {{offset: Number, gap: Number, vertical: Boolean}|null} Offset relative to the subject's border box
+     */
+    static anchorBetween(target, box) {
+        const {position} = box,
+              vertical   = position === 'top' || position === 'bottom',
+              start      = vertical ? 'left' : 'top',
+              end        = vertical ? 'right' : 'bottom',
+              low        = Math.max(box[start], target[start]),
+              high       = Math.min(box[end], target[end]),
+              gap        = {
+                  top   : target.top - box.bottom,
+                  right : box.left - target.right,
+                  bottom: box.top - target.bottom,
+                  left  : target.left - box.right
+              }[position];
+
+        if (gap > 0 && high > low) {
+            const center = (target[start] + target[end]) / 2;
+            return {offset: Math.min(high, Math.max(low, center)) - box[start], gap, vertical}
+        }
+
+        return null
+    }
+
+    /**
      * Checks if rect1 does not have an intersection with rect2
      * !includes() is true for intersections as well
      * @param {Object} rect1

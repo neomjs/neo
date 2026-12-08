@@ -85,6 +85,31 @@
         margin-top  : .3em;
     }
 
+    /* A mended field at rest paints its edges in the repaired border a theme may set. Unset, the fallback resolves
+       where it paints, so the field keeps the rest border it inherits, an app's own included. */
+    &.neo-repaired:not(.neo-disabled, .neo-focus, .neo-hovered, .neo-invalid, .neo-readonly) {
+        --neo-textfield-indicator-track-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+
+        &:not(.label-inline) > :is(.neo-textfield-input, .neo-input-wrapper) {
+            border-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+        }
+
+        &.label-inline .neo-label-wrapper {
+            .neo-center-border, .neo-left-border, .neo-right-border {
+                border-bottom-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+                border-top-color   : var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+            }
+
+            .neo-left-border {
+                border-inline-start-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+            }
+
+            .neo-right-border {
+                border-inline-end-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+            }
+        }
+    }
+
     &.neo-focus {
         --neo-textfield-bottom-edge: var(--neo-textfield-border-bottom-width-active, var(--neo-textfield-border-bottom-width, var(--neo-textfield-border-width)));
 
@@ -105,7 +130,13 @@
 
         .neo-textfield-input {
             border-color: var(--neo-textfield-border-color-active);
-            outline     : var(--neo-textfield-outline-active) !important; /* important is needed, since the default &:focus selector would get a prio */
+        }
+
+        > .neo-textfield-input,
+        > .neo-textfield-input:focus,
+        > .neo-input-field-wrapper > .neo-textfield-input:not(.neo-typeahead-input),
+        > .neo-input-field-wrapper > .neo-textfield-input:not(.neo-typeahead-input):focus {
+            outline: var(--neo-textfield-outline-active);
         }
     }
 
@@ -113,7 +144,7 @@
         &:not(&.neo-focus, &.neo-invalid, &.neo-disabled, &.neo-readonly) {
             &:not(&.label-inline) {
                 .neo-input-wrapper {
-                    border-color: var(--neo-textfield-border-color-hover) !important;
+                    border-color: var(--neo-textfield-border-color-hover);
                     outline     : var(--neo-textfield-outline-hover);
                 }
             }
@@ -129,11 +160,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-hover);
+                    border-inline-start-color: var(--neo-textfield-border-color-hover);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-hover);
+                    border-inline-end-color: var(--neo-textfield-border-color-hover);
                 }
             }
         }
@@ -155,11 +186,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-invalid);
+                    border-inline-start-color: var(--neo-textfield-border-color-invalid);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-invalid);
+                    border-inline-end-color: var(--neo-textfield-border-color-invalid);
                 }
             }
         }
@@ -180,11 +211,11 @@
                     }
 
                     .neo-left-border {
-                        border-left-color: var(--neo-textfield-border-color-alert);
+                        border-inline-start-color: var(--neo-textfield-border-color-alert);
                     }
 
                     .neo-right-border {
-                        border-right-color: var(--neo-textfield-border-color-alert);
+                        border-inline-end-color: var(--neo-textfield-border-color-alert);
                     }
                 }
             }
@@ -247,11 +278,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-disabled);
+                    border-inline-start-color: var(--neo-textfield-border-color-disabled);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-disabled);
+                    border-inline-end-color: var(--neo-textfield-border-color-disabled);
                 }
             }
         }
@@ -285,11 +316,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-readonly);
+                    border-inline-start-color: var(--neo-textfield-border-color-readonly);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-readonly);
+                    border-inline-end-color: var(--neo-textfield-border-color-readonly);
                 }
             }
         }
@@ -339,11 +370,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-active);
+                    border-inline-start-color: var(--neo-textfield-border-color-active);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-active);
+                    border-inline-end-color: var(--neo-textfield-border-color-active);
                 }
             }
 
@@ -397,24 +428,24 @@
             }
 
             .neo-left-border {
-                border                    : var(--neo-textfield-inline-edge) solid var(--neo-textfield-border-color);
-                border-bottom-width       : var(--neo-textfield-bottom-edge);
-                border-radius             : var(--neo-textfield-border-radius);
-                border-bottom-right-radius: 0;
-                border-right              : 0;
-                border-top-right-radius   : 0;
-                border-top-width          : var(--neo-textfield-top-edge);
-                flex                      : 0 0 auto;
-                width                     : calc(11px + var(--neo-textfield-inline-edge));
+                border                 : var(--neo-textfield-inline-edge) solid var(--neo-textfield-border-color);
+                border-bottom-width    : var(--neo-textfield-bottom-edge);
+                border-inline-end      : 0;
+                border-radius          : var(--neo-textfield-border-radius);
+                border-end-end-radius  : 0;
+                border-start-end-radius: 0;
+                border-top-width       : var(--neo-textfield-top-edge);
+                flex                   : 0 0 auto;
+                width                  : calc(11px + var(--neo-textfield-inline-edge));
             }
 
             .neo-right-border {
                 border                   : var(--neo-textfield-inline-edge) solid var(--neo-textfield-border-color);
                 border-bottom-width      : var(--neo-textfield-bottom-edge);
-                border-left              : 0;
+                border-inline-start      : 0;
                 border-radius            : var(--neo-textfield-border-radius);
-                border-bottom-left-radius: 0;
-                border-top-left-radius   : 0;
+                border-end-start-radius  : 0;
+                border-start-start-radius: 0;
                 border-top-width         : var(--neo-textfield-top-edge);
                 flex                     : 1 0 auto;
                 min-width                : calc(11px + var(--neo-textfield-inline-edge));
@@ -422,13 +453,13 @@
         }
 
         .neo-textfield-input {
-            background-color: transparent;
-            border-color    : transparent;
-            margin          : 0; /* important for Safari => #1125 */
-            padding         : var(--neo-textfield-inline-input-padding, var(--neo-textfield-input-padding));
-            padding-left    : 16px;
-            position        : relative; /* overwriting the browser default static, to ensure the z-index gets applied */
-            z-index         : 1;
+            background-color    : transparent;
+            border-color        : transparent;
+            margin              : 0; /* important for Safari => #1125 */
+            padding             : var(--neo-textfield-inline-input-padding, var(--neo-textfield-input-padding));
+            padding-inline-start: 16px;
+            position            : relative; /* overwriting the browser default static, to ensure the z-index gets applied */
+            z-index             : 1;
         }
 
         .neo-textfield-label {
@@ -443,6 +474,10 @@
             transform-origin: left top;
             transition      : transform 150ms cubic-bezier(0.4, 0, 0.2, 1), font-size 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
             will-change     : color, transform;
+
+            &:dir(rtl) {
+                transform-origin: right top;
+            }
 
             @media (prefers-reduced-motion: reduce) {
                 transition-duration: 0s;
@@ -476,10 +511,11 @@
         border          : var(--neo-textfield-border-width) solid var(--neo-textfield-border-color);
         border-width    : var(--neo-textfield-top-edge) var(--neo-textfield-inline-edge) var(--neo-textfield-bottom-edge);
         border-radius   : var(--neo-textfield-border-radius);
+        box-shadow      : var(--neo-textfield-input-box-shadow);
         display         : flex;
         flex            : 1 1 1px;
         min-height      : var(--neo-textfield-input-height);
-        outline         : 0 solid var(--neo-textfield-outline-active);
+        outline         : 0 none;
         overflow        : hidden;
         transition      : outline-width .1s ease-out;
 
@@ -495,7 +531,7 @@
 
     .neo-textfield-error {
         color      : var(--neo-textfield-error-color);
-        font-size  : 11px;
+        font-size  : var(--neo-textfield-error-font-size);
         margin-top : .3em;
         white-space: break-spaces;
         word-break : break-word;
@@ -514,6 +550,7 @@
         border          : var(--neo-textfield-border-width) solid var(--neo-textfield-border-color);
         border-width    : var(--neo-textfield-top-edge) var(--neo-textfield-inline-edge) var(--neo-textfield-bottom-edge);
         border-radius   : var(--neo-textfield-border-radius);
+        box-shadow      : var(--neo-textfield-input-box-shadow);
         color           : var(--neo-textfield-input-color);
         font-family     : var(--neo-textfield-input-font-family);
         font-size       : var(--neo-textfield-input-font-size);
@@ -536,9 +573,10 @@
         }
 
         &::placeholder {
-            color     : var(--neo-textfield-input-placeholder-color) !important;
-            font-style: var(--neo-textfield-input-font-style);
-            opacity   : var(--neo-textfield-input-placeholder-opacity) !important;
+            color      : var(--neo-textfield-input-placeholder-color) !important;
+            font-family: var(--neo-textfield-input-placeholder-font-family);
+            font-style : var(--neo-textfield-input-font-style);
+            opacity    : var(--neo-textfield-input-placeholder-opacity) !important;
         }
 
         &.neo-invalid {
@@ -587,6 +625,47 @@
 
         &.neo-focus {
             --neo-textfield-focus-extent: 50%;
+            --neo-textfield-focus-pattern: linear-gradient(to right, var(--neo-textfield-focus-indicator-stops));
+
+            &:dir(rtl) {
+                --neo-textfield-focus-pattern: linear-gradient(to left, var(--neo-textfield-focus-indicator-stops));
+            }
+
+            &:not(.label-inline) > :is(.neo-textfield-input, .neo-input-wrapper) {
+                /* Paint the pattern once, just inside the rounded bottom border. A theme's focused background
+                   replaces both, e.g. to layer a mark over the box. */
+                --neo-textfield-pattern-background: var(--neo-textfield-focus-pattern) bottom /
+                    100% var(--neo-textfield-bottom-edge) no-repeat var(--neo-textfield-input-background-color);
+                background: var(--neo-textfield-input-background-focus,
+                    var(--neo-textfield-pattern-background, var(--neo-textfield-input-background-color)));
+            }
+
+            &:not(.label-inline) > .neo-input-wrapper > .neo-textfield-input {
+                background-color: var(--neo-textfield-wrapped-input-background-color-focus, var(--neo-textfield-input-background-color));
+            }
+
+            &.label-inline > .neo-label-wrapper::after {
+                background-image: var(--neo-textfield-focus-pattern, var(--neo-textfield-focus-paint));
+            }
+        }
+    }
+
+    /* A theme's invalid background replaces the box's field colour until the value is valid. An empty required
+       field is pending input, not a find, and keeps its alert border only. */
+    &.neo-invalid:not(.neo-disabled, .neo-readonly, .neo-empty-required, .label-inline) {
+        > :is(.neo-textfield-input, .neo-input-wrapper) {
+            background: var(--neo-textfield-input-background-invalid, var(--neo-textfield-input-background-color));
+        }
+
+        /* The invalid paint replaces the focus paint, so a theme whose invalid mark is not its focus mark may still
+           mark the invalid box that holds the focus. */
+        &.neo-focus > :is(.neo-textfield-input, .neo-input-wrapper) {
+            background: var(--neo-textfield-input-background-invalid-focus,
+                var(--neo-textfield-input-background-invalid, var(--neo-textfield-input-background-color)));
+        }
+
+        > .neo-input-wrapper > .neo-textfield-input {
+            background-color: var(--neo-textfield-wrapped-input-background-color-invalid, var(--neo-textfield-input-background-color));
         }
     }
 

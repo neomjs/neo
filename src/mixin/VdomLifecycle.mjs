@@ -784,7 +784,7 @@ class VdomLifecycle extends Base {
             updateDepth   = depth ?? me.updateDepth,
             {vdom, vnode} = me,
             opts          = {
-                vdom : TreeBuilder.getVdomTree(vdom,   updateDepth, mergedChildIds, boundaryIds),
+                vdom : TreeBuilder.getVdomTree(vdom,   updateDepth, mergedChildIds, boundaryIds, me),
                 vnode: TreeBuilder.getVnodeTree(vnode, updateDepth, mergedChildIds, boundaryIds)
             };
 
@@ -1005,7 +1005,7 @@ class VdomLifecycle extends Base {
                     autoMount,
                     parentId   : autoMount ? me.getMountedParentId()    : undefined,
                     parentIndex: autoMount ? me.getMountedParentIndex() : undefined,
-                    vdom       : TreeBuilder.getVdomTree(me.vdom, -1),
+                    vdom       : TreeBuilder.getVdomTree(me.vdom, -1, null, null, me),
                     windowId   : me.windowId
                 }, ({vnode}) => {
                     isCurrentAttempt() && me.onInitVnode(vnode, autoMount)

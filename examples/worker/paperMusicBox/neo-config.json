@@ -1,0 +1,9 @@
+{
+    "appPath": "examples/worker/paperMusicBox/app.mjs",
+    "basePath": "../../../",
+    "environment": "development",
+    "mainPath": "./Main.mjs",
+    "mainThreadAddons": ["DragDrop", "Gesture", "Navigator", "Stylesheet"],
+    "themes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"],
+    "useCanvasWorker": true
+}

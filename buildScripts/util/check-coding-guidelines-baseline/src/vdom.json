@@ -1,0 +1,10 @@
+{
+  "src/vdom/Helper.mjs": {
+    "class-summary-first": ["Helper"],
+    "no-method-const": ["Helper.createDeltas","Helper.importUtil"],
+    "returns-tag": ["Helper.onNeoConfigChange"]
+  },
+  "src/vdom/VNode.mjs": {
+    "neo-class-setup": ["VNode"]
+  }
+}

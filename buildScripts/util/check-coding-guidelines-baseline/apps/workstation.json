@@ -1,0 +1,101 @@
+{
+  "apps/workstation/store/Feed.mjs": {
+    "compact-jsdoc-loss": ["Feed.batchCount_","Feed.destroy","Feed.intervalId","Feed.running","Feed.sequence_","Feed.started"],
+    "local-reactive-tag": ["Feed.batchCount_","Feed.sequence_"],
+    "method-jsdoc": ["Feed.destroy"],
+    "method-order": ["Feed.destroy"],
+    "no-method-const": ["Feed.appendBatch","Feed.start"],
+    "prefer-me-alias": ["Feed.stop"],
+    "static-config-order": ["Feed.batchCount_"]
+  },
+  "apps/workstation/store/PlanLinks.mjs": {
+    "prefer-me-alias": ["PlanLinks.construct"]
+  },
+  "apps/workstation/store/PlanTasks.mjs": {
+    "no-method-const": ["PlanTasks.generateData"]
+  },
+  "apps/workstation/store/Scale.mjs": {
+    "no-method-const": ["Scale.generateData"],
+    "prefer-me-alias": ["Scale.construct"]
+  },
+  "apps/workstation/store/WorkItems.mjs": {
+    "no-method-const": ["WorkItems.generateData"]
+  },
+  "apps/workstation/tour/GestureDriver.mjs": {
+    "compact-jsdoc-loss": ["GestureDriver.construct","GestureDriver.settledPromise"],
+    "max-positional-params": ["GestureDriver.cancelTearOutGesture","GestureDriver.createFilmCursorDot"],
+    "method-jsdoc": ["GestureDriver.construct","GestureDriver.destroy","GestureDriver.get settledPromise"],
+    "method-order": ["GestureDriver.cancelTearOutGesture","GestureDriver.createFilmCursorDot","GestureDriver.destroy","GestureDriver.executeCrossZoneShowcaseStep","GestureDriver.executeGridDragScrollStep","GestureDriver.executeResizeStep","GestureDriver.measureGridTravel"],
+    "no-method-const": ["GestureDriver.destroy","GestureDriver.retireFilmCursorDot","GestureDriver.runGesture","GestureDriver.simulateEvent"],
+    "prefer-me-alias": ["GestureDriver.destroy","GestureDriver.runGesture","GestureDriver.simulateEvent"]
+  },
+  "apps/workstation/tour/NativeGestureDriver.mjs": {
+    "method-order": ["NativeGestureDriver.deriveVesselFrame","NativeGestureDriver.executeJourneyStep","NativeGestureDriver.executeNativeReturnStep","NativeGestureDriver.getTearOutCommitState"],
+    "no-method-const": ["NativeGestureDriver.deriveVesselFrame","NativeGestureDriver.executeCrossWindowDockStep","NativeGestureDriver.executeNativeReturnStep","NativeGestureDriver.executeStackReturnStep","NativeGestureDriver.executeTearOutStep","NativeGestureDriver.executeVesselResizeStep","NativeGestureDriver.getTearOutCommitState","NativeGestureDriver.waitForCrossWindowTransfer"]
+  },
+  "apps/workstation/view/BoardPane.mjs": {
+    "compact-jsdoc-loss": ["BoardPane.ariaLabel"],
+    "method-order": ["BoardPane.onPeopleKeyChange","BoardPane.onPeopleLoad"],
+    "no-method-const": ["BoardPane.destroy","BoardPane.onPeopleRecordChange"],
+    "no-private-methods": ["BoardPane.#peopleListeners","BoardPane.#renderPeopleCards"],
+    "prefer-me-alias": ["BoardPane.#peopleListeners"]
+  },
+  "apps/workstation/view/CrossWindowGestureSnapshot.mjs": {
+    "class-summary-first": ["CrossWindowGestureSnapshot"]
+  },
+  "apps/workstation/view/PopupWorkspace.mjs": {
+    "compact-jsdoc-loss": ["PopupWorkspace.dockParticipation","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"],
+    "max-positional-params": ["PopupWorkspace.projectDockZoneDocument"],
+    "method-jsdoc": ["PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"],
+    "method-order": ["PopupWorkspace.destroy","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowRoute","PopupWorkspace.getRefreshOptions","PopupWorkspace.onDockWorkspaceReturn"],
+    "no-method-const": ["PopupWorkspace.construct","PopupWorkspace.getDockParticipationConfig","PopupWorkspace.getDockProjectionOptions","PopupWorkspace.onNativeWindowDetached","PopupWorkspace.projectDockZoneDocument","PopupWorkspace.refreshDockWorkspace","PopupWorkspace.repaintLandedPane"],
+    "prefer-me-alias": ["PopupWorkspace.destroy","PopupWorkspace.onNativeWindowDetached"]
+  },
+  "apps/workstation/view/ResidentComponent.mjs": {
+    "no-method-const": ["ResidentComponent.construct"]
+  },
+  "apps/workstation/view/StatusComponent.mjs": {
+    "static-config-order": ["StatusComponent.bind"]
+  },
+  "apps/workstation/view/TopologyToolbar.mjs": {
+    "no-method-const": ["TopologyToolbar.construct","TopologyToolbar.historyStepBadge"]
+  },
+  "apps/workstation/view/TourController.mjs": {
+    "compact-jsdoc-loss": ["TourController.activeScript","TourController.cancelTour","TourController.gestureDriver_","TourController.getGestureDriver","TourController.setTourCaption","TourController.settledPromise","TourController.tourRunner_"],
+    "local-reactive-tag": ["TourController.gestureDriver_","TourController.tourRunner_"],
+    "max-positional-params": ["TourController.queueDockRefresh"],
+    "method-jsdoc": ["TourController.cancelTour","TourController.destroy","TourController.get settledPromise","TourController.getGestureDriver","TourController.onComponentConstructed","TourController.setTourCaption"],
+    "method-order": ["TourController.beforeSetGestureDriver","TourController.beforeSetTourRunner","TourController.cancelTour","TourController.capturePerspectiveCue","TourController.continueTour","TourController.getCueLog","TourController.getGestureDriver","TourController.getTourReceipt","TourController.historyCue","TourController.onTourComplete","TourController.onTourStepSettled","TourController.runSpecTour","TourController.runVisibleTour","TourController.setPipProgress","TourController.startFilmTour"],
+    "no-method-const": ["TourController.cancelTour","TourController.capturePerspectiveCue","TourController.continueTour","TourController.destroy","TourController.getCueLog","TourController.getTourState","TourController.historyCue","TourController.navigateOverflowMenu","TourController.onTourBeat","TourController.openGate","TourController.openWorkspaceCue","TourController.queueDockRefresh","TourController.restorePerspectiveCue","TourController.runSpecTour","TourController.runVisibleTour","TourController.settleTourStep"],
+    "prefer-batch-set": ["TourController.runVisibleTour"],
+    "prefer-me-alias": ["TourController.beforeSetTourRunner","TourController.cancelTour","TourController.capturePerspectiveCue","TourController.continueTour","TourController.destroy","TourController.executeCue","TourController.getGestureDriver","TourController.getTourRunner","TourController.historyCue","TourController.navigateOverflowMenu","TourController.onComponentConstructed","TourController.restorePerspectiveCue","TourController.runTourSpec","TourController.setPipProgress","TourController.startTour"],
+    "static-config-order": ["TourController.gestureDriver_","TourController.tourRunner_"]
+  },
+  "apps/workstation/view/TourToolbar.mjs": {
+    "static-config-order": ["TourToolbar.items"]
+  },
+  "apps/workstation/view/VesselWorkspace.mjs": {
+    "compact-jsdoc-loss": ["VesselWorkspace.destroy","VesselWorkspace.dockParticipation","VesselWorkspace.getPlacementHints","VesselWorkspace.mixins","VesselWorkspace.popupRefusalGuidance"],
+    "max-positional-params": ["VesselWorkspace.afterNativeOwnerChange","VesselWorkspace.createPopupWorkspace","VesselWorkspace.onTearOutDocumentChange","VesselWorkspace.reparentDockPane","VesselWorkspace.resolveDockReturnDescriptor"],
+    "method-jsdoc": ["VesselWorkspace.destroy","VesselWorkspace.getPlacementHints"],
+    "method-order": ["VesselWorkspace.admitDockPopOut","VesselWorkspace.afterNativeOwnerChange","VesselWorkspace.afterRefreshDockWorkspace","VesselWorkspace.afterSetTopologyGroupId","VesselWorkspace.afterSetWindowId","VesselWorkspace.afterTearOutWindowConnect","VesselWorkspace.afterTearOutWindowDisconnect","VesselWorkspace.applyTearOutOperation","VesselWorkspace.beforeRefreshDockWorkspace","VesselWorkspace.closeTearOutVessel","VesselWorkspace.commitCrossWindowTransfer","VesselWorkspace.commitLocalWorkspaceOperation","VesselWorkspace.createPopupWorkspace","VesselWorkspace.destroy","VesselWorkspace.getDockParticipationConfig","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.getPlacementHints","VesselWorkspace.getPopupState","VesselWorkspace.getWorkspaceDocument","VesselWorkspace.initializeVesselResources","VesselWorkspace.initializeWorkspaceTopology","VesselWorkspace.isBrowserPopupHost","VesselWorkspace.openTearOutVessel","VesselWorkspace.parkTearOutVessel","VesselWorkspace.reparentDockPane","VesselWorkspace.resolveTearOutVessel","VesselWorkspace.tearOutVesselKey"],
+    "no-method-const": ["VesselWorkspace.afterRefreshDockWorkspace","VesselWorkspace.afterTearOutWindowConnect","VesselWorkspace.applyTearOutOperation","VesselWorkspace.closeTearOutVessel","VesselWorkspace.commitCrossWindowTransfer","VesselWorkspace.createPopupWorkspace","VesselWorkspace.destroy","VesselWorkspace.getDockParticipationConfig","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.getPopupState","VesselWorkspace.getReconcileOptions","VesselWorkspace.initializeVesselResources","VesselWorkspace.initializeWorkspaceTopology","VesselWorkspace.mountVesselWorkspace","VesselWorkspace.onNativeWindowRelease","VesselWorkspace.onTearOutDocumentChange","VesselWorkspace.parkTearOutVessel","VesselWorkspace.registerMainWorkspace","VesselWorkspace.registerVesselWorkspaceTarget","VesselWorkspace.resolveItemWorkspaceId","VesselWorkspace.resolveLivePane","VesselWorkspace.retireReleasedPark","VesselWorkspace.retireReturnedVessel","VesselWorkspace.setPopupRefusalGuidance","VesselWorkspace.waitForOverflowMenu"],
+    "prefer-batch-set": ["VesselWorkspace.initializeVesselResources"],
+    "prefer-me-alias": ["VesselWorkspace.commitLocalWorkspaceOperation","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.mountVesselWorkspace","VesselWorkspace.onDockWorkspaceReturn","VesselWorkspace.resolveTearOutVessel","VesselWorkspace.setPopupRefusalGuidance"],
+    "static-config-order": ["VesselWorkspace.dockHistoryDepth","VesselWorkspace.enableDockTearOutLifecycle"]
+  },
+  "apps/workstation/view/Workspace.mjs": {
+    "max-positional-params": ["Workspace.recreateDockPane"],
+    "prefer-batch-set": ["Workspace.construct"]
+  },
+  "apps/workstation/view/WorkspaceController.mjs": {
+    "compact-jsdoc-loss": ["WorkspaceController.onShowOperations","WorkspaceController.onShowPlanning","WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],
+    "method-jsdoc": ["WorkspaceController.onShowOperations","WorkspaceController.onShowPlanning","WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],
+    "method-order": ["WorkspaceController.closeTopology","WorkspaceController.getTourController","WorkspaceController.mountTopologyWorkspace","WorkspaceController.onCommandsShortcut","WorkspaceController.onContinueTour","WorkspaceController.onShowOperations"],
+    "no-method-const": ["WorkspaceController.closeTopology","WorkspaceController.getTopologyState","WorkspaceController.getTourController","WorkspaceController.mountTopologyWorkspace","WorkspaceController.onContinueTour","WorkspaceController.onWindowConnect","WorkspaceController.selectArrangement"],
+    "prefer-me-alias": ["WorkspaceController.getTopologyState","WorkspaceController.mountTopologyWorkspace"]
+  },
+  "apps/workstation/window/Participation.mjs": {
+    "no-method-const": ["Participation.defaultPreviewFor"]
+  }
+}

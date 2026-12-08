@@ -9,6 +9,8 @@ Resolves #
 
 <!-- Summarize what shipped, why, and whether it changes public behavior or requires migration (do not copy the ticket body): -->
 
+- [ ] I'd welcome an offer of help with this PR (optional).
+  To agree to a proposed edit, reply to the offer on the PR. [How assistance works](https://github.com/neomjs/neo/blob/dev/CONTRIBUTING.md#help-with-your-pull-request)
 
 <!-- Rate achieved vs required Evidence Level L1-L4 (L1 static/docs, L2 unit/spec tests, L3 live probe, L4 operator handoff; see https://github.com/neomjs/neo-agent-brain/blob/dev/learn/agentos/process/evidence-ladder.md): -->
 Evidence: L<X> (<what you ran locally or in CI>) -> L<Y> required (<ticket ACs>).
@@ -23,6 +25,15 @@ Evidence: L<X> (<what you ran locally or in CI>) -> L<Y> required (<ticket ACs>)
 
 ## Test Evidence
 <All coverage runs in CI, or outside-CI receipts (E2E, visual, live runtime, manual checks)>
+
+<!-- Changed anything under apps/, examples/ or docs/app/, a theme stylesheet or a themed src/ class? CI's
+     `rendered surface evidence` check then needs two visible sections in this body:
+     ## Before and after
+        two image embeds, the whole page as released and as changed
+        (or the line `Zero-paint witness: <command> — 0 differences`)
+     ## Cold look
+        two context-free readers' grades of the unlabelled pair for a new or re-composed surface,
+        or only the line `Cold look: n/a — <reason>` for a change that composes nothing new -->
 
 ## Post-Merge Validation
 <None required, or - [ ] checks verifiable only after merge>

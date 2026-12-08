@@ -8,22 +8,27 @@
     }
 
     .neo-right {
-        text-align: right;
+        text-align: end;
     }
 
     .neo-table-row {
         .neo-table-cell {
             &.neo-is-modified {
                 &:after {
-                    border-color: transparent var(--neo-table-cell-ismodified-color) transparent transparent;
-                    border-style: solid;
-                    border-width: 0 var(--neo-table-cell-ismodified-size) var(--neo-table-cell-ismodified-size) 0;
-                    content     : '';
-                    height      : 0;
-                    position    : absolute;
-                    right       : 0;
-                    top         : -1px;
-                    width       : 0;
+                    border-color     : transparent var(--neo-table-cell-ismodified-color) transparent transparent;
+                    border-style     : solid;
+                    border-width     : 0 var(--neo-table-cell-ismodified-size) var(--neo-table-cell-ismodified-size) 0;
+                    content          : '';
+                    height           : 0;
+                    inset-block-start: -1px;
+                    inset-inline-end : 0;
+                    position         : absolute;
+                    width            : 0;
+                }
+
+                &:dir(rtl):after {
+                    border-color: transparent transparent transparent var(--neo-table-cell-ismodified-color);
+                    border-width: 0 0 var(--neo-table-cell-ismodified-size) var(--neo-table-cell-ismodified-size);
                 }
             }
         }

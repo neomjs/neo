@@ -156,7 +156,7 @@ class AudienceDoors extends BaseContainer {
                         flex        : 'none',
                         handler     : 'up.onScrollToBodyEntry',
                         iconCls     : 'fa fa-arrow-down',
-                        iconPosition: 'right',
+                        iconPosition: 'end',
                         reference   : 'door-build-cta',
                         text        : 'Explore the Engine',
                         ui          : 'secondary',
@@ -210,7 +210,7 @@ class AudienceDoors extends BaseContainer {
                         flex        : 'none',
                         handler     : 'up.onScrollToAgentOs',
                         iconCls     : 'fa fa-arrow-down',
-                        iconPosition: 'right',
+                        iconPosition: 'end',
                         reference   : 'door-agents-cta',
                         text        : 'Explore the Agent OS',
                         ui          : 'secondary',
@@ -263,7 +263,7 @@ class AudienceDoors extends BaseContainer {
                         cls         : ['portal-door-cta'],
                         flex        : 'none',
                         iconCls     : 'fa fa-arrow-right',
-                        iconPosition: 'right',
+                        iconPosition: 'end',
                         reference   : 'door-study-cta',
                         route       : '/learn/benefits/Introduction',
                         text        : 'Read What Is Neo.mjs?',
@@ -311,7 +311,7 @@ class AudienceDoors extends BaseContainer {
      * cue continues with Tab inside this stage instead of jumping back to the cue's siblings.
      */
     focusHeader() {
-        this.getItem('audience-header')?.focus(undefined, false, true)
+        this.getItem('audience-header')?.focus({preventScroll: true})
     }
 
     /**

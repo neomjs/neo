@@ -32,7 +32,7 @@ class Splitter extends BaseSplitter {
      * @protected
      */
     getResizeConfig() {
-        const config = super.getResizeConfig();
+        let config = super.getResizeConfig();
 
         if (config) {
             config.resizeNext = false

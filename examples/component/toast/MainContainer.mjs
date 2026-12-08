@@ -74,15 +74,15 @@ class MainContainer extends Viewport {
                     name     : 'iconCls'
                 }, {
                     module    : ComboBox,
-                    labelText : 'position = tr',
+                    labelText : 'position = top-end',
                     name      : 'position',
-                    store     : {data: [{name: 'tl'}, {name: 'tc'}, {name: 'tr'}, {name: 'bl'}, {name: 'bc'}, {name: 'br'}]},
+                    store     : {data: [{name: 'top-start'}, {name: 'top-center'}, {name: 'top-end'}, {name: 'bottom-start'}, {name: 'bottom-center'}, {name: 'bottom-end'}]},
                     valueField: 'name'
                 }, {
                     module    : ComboBox,
-                    labelText : 'slideDirection = right',
+                    labelText : 'slideDirection = end',
                     name      : 'slideDirection',
-                    store     : {data: [{name: 'down'}, {name: 'up'}, {name: 'left'}, {name: 'right'}]},
+                    store     : {data: [{name: 'down'}, {name: 'up'}, {name: 'start'}, {name: 'end'}]},
                     valueField: 'name'
                 }, {
                     module    : ComboBox,
@@ -96,7 +96,7 @@ class MainContainer extends Viewport {
                     name     : 'minHeight'
                 }, {
                     module   : NumberField,
-                    labelText: 'maxWidth = 250',
+                    labelText: 'maxWidth = 320',
                     name     : 'maxWidth'
                 }, {
                     module   : NumberField,

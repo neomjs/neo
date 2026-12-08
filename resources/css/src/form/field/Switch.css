@@ -1,14 +1,13 @@
 .neo-switchfield {
     .neo-switchfield-input {
-        background-color: var(--neo-switchfield-off-background-color);
-        border-radius   : var(--neo-switchfield-track-border-radius);
-        flex-shrink     : 0;
-        height          : var(--neo-switchfield-height);
-        margin          : 0;
-        position        : relative;
-        width           : var(--neo-switchfield-width);
-
-        -webkit-appearance         : none;
+        appearance                 : none;
+        background-color           : var(--neo-switchfield-off-background-color);
+        border-radius              : var(--neo-switchfield-track-border-radius);
+        flex-shrink                : 0;
+        height                     : var(--neo-switchfield-height);
+        margin                     : 0;
+        position                   : relative;
+        width                      : var(--neo-switchfield-width);
         -webkit-tap-highlight-color: transparent;
 
         &:after,
@@ -23,38 +22,42 @@
             border-radius   : 50%;
             height          : min(var(--neo-switchfield-knobsize), calc(100% - 4px));
             inset-block     : 2px;
-            left            : 2px;
+            inset-inline-start: 2px;
             margin-block    : auto;
             max-width       : calc(100% - 4px);
-            transition      : left 150ms ease-out, transform 150ms ease-out;
+            transition      : inset-inline-start 150ms ease-out, transform 150ms ease-out;
         }
 
         &:after {
-            border       : 1px solid var(--neo-switchfield-icon-off-border-color);
-            border-radius: 50%;
-            bottom       : 8px;
-            display      : var(--neo-switchfield-state-mark-display);
-            height       : 6px;
-            right        : 5px;
-            width        : 6px;
+            border          : 1px solid var(--neo-switchfield-icon-off-border-color);
+            border-radius   : 50%;
+            bottom          : 8px;
+            display         : var(--neo-switchfield-state-mark-display);
+            height          : 6px;
+            inset-inline-end: 5px;
+            width           : 6px;
         }
 
         &:checked {
             background-color: var(--neo-switchfield-on-background-color);
 
             &:before {
-                left     : calc(100% - 2px);
-                transform: translateX(-100%);
+                inset-inline-start: calc(100% - 2px);
+                transform         : translateX(-100%);
+            }
+
+            &:dir(rtl):before {
+                transform: translateX(100%);
             }
 
             &:after {
-                background-color: var(--neo-switchfield-icon-on-background-color);
-                border          : 0;
-                border-radius   : 0;
-                height          : 8px;
-                left            : 9px;
-                right           : auto;
-                width           : 1px;
+                background-color  : var(--neo-switchfield-icon-on-background-color);
+                border            : 0;
+                border-radius     : 0;
+                height            : 8px;
+                inset-inline-end  : auto;
+                inset-inline-start: 9px;
+                width             : 1px;
             }
 
             &:hover {
@@ -72,7 +75,7 @@
     }
 
     .neo-checkbox-value-label {
-        margin-left: 1em;
+        margin-inline-start: 1em;
     }
 }
 

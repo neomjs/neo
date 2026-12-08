@@ -1,9 +1,10 @@
 import Base from '../core/Base.mjs';
 
 /**
- * Abstract base class for plugin implementations.
+ * @summary Abstract base class for component plugins attached via `component.Base#plugins`.
+ *
  * Plugins are intended to get put into the plugins config of component.Base
- * to enhance them or add additional features
+ * to enhance them or add additional features.
  * @class Neo.plugin.Base
  * @extends Neo.core.Base
  */
@@ -21,6 +22,11 @@ class Plugin extends Base {
          */
         ntype: 'plugin',
         /**
+         * @member {String|null} appName_=null
+         * @reactive
+         */
+        appName_: null,
+        /**
          * @member {Neo.component.Base} owner=null
          * @protected
          */
@@ -33,7 +39,7 @@ class Plugin extends Base {
     }
 
     /**
-     * @summary Seeds `windowId` from `owner` and subscribes to future `owner.windowId` changes.
+     * @summary Seeds `appName` / `windowId` from `owner` and subscribes to future owner changes.
      * @param {Object} config
      */
     construct(config) {
@@ -41,6 +47,16 @@ class Plugin extends Base {
 
         let me      = this,
             {owner} = me;
+
+        if (owner?.appName && me.appName === null) {
+            me.appName = owner.appName
+        }
+
+        if (owner?.isConfig?.('appName')) {
+            me.observeConfig(owner, 'appName', value => {
+                me.appName = value
+            })
+        }
 
         if (owner?.windowId && me.windowId === null) {
             me.windowId = owner.windowId
@@ -102,10 +118,15 @@ class Plugin extends Base {
      * Override this method to apply changes to the owner Component when it is constructed
      */
     onOwnerConstructed() {
-        let {owner} = this;
+        let me      = this,
+            {owner} = me;
 
-        if (owner.windowId) {
-            this.windowId = owner.windowId
+        if (owner.appName && me.appName === null) {
+            me.appName = owner.appName
+        }
+
+        if (owner.windowId && me.windowId === null) {
+            me.windowId = owner.windowId
         }
     }
 

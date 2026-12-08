@@ -26,12 +26,15 @@
     }
 
     .neo-h3 {
-        color      : var(--neo-portal-muted-color) !important;
         font-size  : 1.5rem;
         line-height: 1.5;
         margin     : 0;
         max-width  : 800px;
         text-align : center;
+
+        &:not(.portal-home-footer-container *) {
+            color: var(--neo-portal-muted-color) !important;
+        }
     }
 
     .card-container {
@@ -89,6 +92,47 @@
             font-size  : 1rem;
             line-height: 1.6;
             margin     : 0;
+        }
+    }
+
+    .portal-home-closing-cta {
+        align-items    : center;
+        border-top     : 1px solid var(--neo-portal-subtle-border-color);
+        box-sizing     : border-box;
+        display        : flex;
+        flex-wrap      : wrap;
+        font-size      : 1.125rem;
+        gap            : 0.35rem 0.6rem;
+        justify-content: center;
+        line-height    : 1.6;
+        margin         : 1.5rem 0 0;
+        max-width      : 960px;
+        padding        : 1.75rem 1rem 0;
+        text-align     : center;
+        width          : 100%;
+    }
+
+    .portal-home-closing-copy {
+        color: var(--neo-portal-muted-color);
+    }
+
+    .portal-home-closing-link {
+        align-items    : center;
+        border-radius  : var(--neo-radius-small);
+        color          : var(--neo-portal-accent-color);
+        display        : inline-flex;
+        font-weight    : 600;
+        gap            : 0.45rem;
+        min-height     : 2.75rem;
+        text-decoration: none;
+
+        &:hover {
+            text-decoration: underline;
+        }
+
+        &:focus-visible {
+            outline       : 2px solid var(--neo-portal-glass-card-link-outline-color-focus);
+            outline-offset: 3px;
         }
     }
 }

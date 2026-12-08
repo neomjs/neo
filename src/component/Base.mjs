@@ -1,15 +1,15 @@
-import Abstract                                       from './Abstract.mjs';
-import ClassSystemUtil                                from '../util/ClassSystem.mjs';
-import ComponentManager                               from '../manager/Component.mjs';
-import KeyNavigation                                  from '../util/KeyNavigation.mjs';
-import Logger                                         from '../util/Logger.mjs';
-import NeoArray                                       from '../util/Array.mjs';
-import Rectangle                                      from '../util/Rectangle.mjs';
-import Style                                          from '../util/Style.mjs';
-import VDomUpdate                                     from '../manager/VDomUpdate.mjs';
-import VDomUtil                                       from '../util/VDom.mjs';
-import {isDescriptor}                                 from '../core/ConfigSymbols.mjs';
-import {isThemeClass, isThemeRole, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
+import Abstract                                                          from './Abstract.mjs';
+import ClassSystemUtil                                                   from '../util/ClassSystem.mjs';
+import ComponentManager                                                  from '../manager/Component.mjs';
+import KeyNavigation                                                     from '../util/KeyNavigation.mjs';
+import Logger                                                            from '../util/Logger.mjs';
+import NeoArray                                                          from '../util/Array.mjs';
+import Rectangle                                                         from '../util/Rectangle.mjs';
+import Style                                                             from '../util/Style.mjs';
+import VDomUpdate                                                        from '../manager/VDomUpdate.mjs';
+import VDomUtil                                                          from '../util/VDom.mjs';
+import {isDescriptor}                                                    from '../core/ConfigSymbols.mjs';
+import {getStartTheme, isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
 
 const
     addUnits          = value => value == null ? value : isNaN(value) ? value : `${value}px`,
@@ -292,6 +292,8 @@ class Component extends Abstract {
          * Assigning a theme to a container item gives its subtree its own theme, even when the value matches the container's current theme.
          * Assigning `null` to the item resumes inheritance from its container.
          * When the container switches themes, only inheriting items follow the switch.
+         * A theme the window cannot paint yet waits for its load: until it is in, `theme` keeps the painted one (see {@link #beforeSetTheme}).
+         * An own theme moving into such a window waits the same way, while the component paints its inherited theme (see {@link #holdOwnTheme}).
          * @member {String|null} theme_=null
          * @reactive
          */
@@ -414,6 +416,13 @@ class Component extends Abstract {
      * @private
      */
     #applyingParentTheme = false
+    /**
+     * The theme this component waits to paint, `{auto, fromParent, theme}`: a held `theme` write (`auto`, and
+     * `fromParent` when its container sent it) or a {@link #loadTheme} call.
+     * @member {Object|null} #themeIntent=null
+     * @private
+     */
+    #themeIntent = null
 
     /**
      * Tracks VDOM nodes whose scope class comes from inline roles rather than caller classes.
@@ -432,6 +441,17 @@ class Component extends Abstract {
         }
 
         super.construct(config)
+    }
+
+    /**
+     * The theme a held `theme` write waits to paint, else `null` ({@link #beforeSetTheme}).
+     * @member {String|null} heldTheme
+     * @protected
+     */
+    get heldTheme() {
+        let intent = this.#themeIntent;
+
+        return intent?.auto ? intent.theme : null
     }
 
     /**
@@ -910,8 +930,7 @@ class Component extends Abstract {
                 let plugins = me.plugins || [];
 
                 plugins.push({
-                    module : module.default,
-                    appName: me.appName,
+                    module: module.default,
                     value
                 });
 
@@ -1022,13 +1041,24 @@ class Component extends Abstract {
     }
 
     /**
-     * @summary Records who chose the theme even when its value matches the previous one.
+     * @summary Holds a theme the window cannot paint yet, and records who chose the theme even when its value matches
+     * the previous one.
+     *
+     * The hold comes first, so a held write leaves `theme` and its ownership as they were ({@link #holdTheme}). Any
+     * other write, the painted theme or `null` included, replaces what was waiting.
      * @param {String|null} value
      * @param {String|null} oldValue
-     * @returns {String|null}
+     * @returns {String|null|undefined} `undefined` holds the write
      * @protected
      */
     beforeSetTheme(value, oldValue) {
+        if (value && value !== oldValue && !this.canPaintTheme(value)) {
+            this.holdTheme(value);
+            return
+        }
+
+        this.#themeIntent = null;
+
         if (this.ownsTheme === null) {
             return value
         }
@@ -1046,6 +1076,118 @@ class Component extends Abstract {
             this.syncThemeClass(value, oldValue)
         }
         return value
+    }
+
+    /**
+     * @summary Whether this component's window can paint a theme now. Its container's theme is painted there, so an
+     * item adopting it skips the registry; any other theme asks the window ({@link Neo.worker.App#canPaintTheme}).
+     * @param {String} theme
+     * @returns {Boolean}
+     * @protected
+     */
+    canPaintTheme(theme) {
+        let me       = this,
+            parent   = me.parent,
+            windowId = me.windowId;
+
+        return parent?.theme === theme && parent.windowId === windowId || Neo.currentWorker.canPaintTheme(windowId, theme)
+    }
+
+    /**
+     * @summary Holds this component's own theme when it moves into a window that cannot paint it: its latest choice, a
+     * held write else that theme, becomes the pending intent and loads there ({@link #holdTheme}). Meanwhile the
+     * component paints its inherited theme, and the theme stays its choice, so its container's switches pass it by.
+     * @protected
+     */
+    holdOwnTheme() {
+        let me                            = this,
+            {heldTheme, ownsTheme, theme} = me;
+
+        // A `null` write by the component releases its theme to its container's; this one only stops painting it
+        me.ownsTheme &&= false;
+        me.theme       = null;
+        me.ownsTheme   = ownsTheme;
+
+        me.holdTheme(heldTheme || theme)
+    }
+
+    /**
+     * @summary Holds a `theme` write until this component's window can paint the theme. The write becomes this
+     * component's one pending intent, replacing any other, and loads once the component has a window: a component
+     * without one waits for it ({@link #afterSetWindowId}). Its load commits it as an ordinary write.
+     * @param {String} theme
+     * @protected
+     */
+    holdTheme(theme) {
+        let me     = this,
+            intent = me.#themeIntent = {auto: true, fromParent: me.#applyingParentTheme, theme};
+
+        me.#applyingParentTheme = false;
+        me.windowId && me.loadThemeIntent(intent)
+    }
+
+    /**
+     * @summary Loads a theme into this component's window for a caller that commits it itself, e.g. inside a view
+     * transition.
+     *
+     * The theme becomes this component's pending intent, and nothing commits on its own: the caller writes `theme`
+     * once the promise resolves `true`. A later `theme` write supersedes the intent. A component without a window has
+     * nothing to load into: it resolves whether it can paint the theme now ({@link #canPaintTheme}).
+     * @param {String} theme
+     * @returns {Promise<Boolean>} `true` once the theme is in and the intent is still current, `false` once a later
+     * write superseded it. Rejects when the load fails, which drops the intent.
+     */
+    async loadTheme(theme) {
+        let me = this;
+
+        if (!me.windowId) {
+            return me.canPaintTheme(theme)
+        }
+
+        return me.loadThemeIntent(me.#themeIntent = {auto: false, fromParent: false, theme})
+    }
+
+    /**
+     * @summary Loads a pending theme into this component's window and settles its intent, if it is still current. A held
+     * write commits once its theme is in: as the container's theme when the container sent it, so the item stays
+     * inheriting. A failed load drops the intent: a held write reports the failure, a {@link #loadTheme} call rejects.
+     * @param {Object} intent The pending intent, see {@link #themeIntent}
+     * @returns {Promise<Boolean>} `true` once the theme is in and the intent is still current
+     * @protected
+     */
+    async loadThemeIntent(intent) {
+        let me = this;
+
+        try {
+            await Neo.currentWorker.loadThemeFiles(me.windowId, intent.theme)
+        } catch (error) {
+            if (me.isDestroyed || me.#themeIntent !== intent) {
+                return false
+            }
+
+            me.#themeIntent = null;
+
+            if (!intent.auto) {
+                throw error
+            }
+
+            console.error(`${me.className}: theme '${intent.theme}' failed to load`, {error, id: me.id});
+            return false
+        }
+
+        if (me.isDestroyed || me.#themeIntent !== intent) {
+            return false
+        }
+
+        me.#themeIntent = null;
+
+        if (intent.fromParent) {
+            me.applyParentTheme(intent.theme)
+        } else if (intent.auto) {
+            me.theme = intent.theme
+        }
+
+        return true
     }
 
     /**
@@ -1119,6 +1261,8 @@ class Component extends Abstract {
                 })
             }
         }
+
+        Neo.ns('Neo.tooltip.Base')?.syncActiveTarget(me)
     }
 
     /**
@@ -1164,7 +1308,8 @@ class Component extends Abstract {
         super.afterSetWindowId(value, oldValue);
 
         let me         = this,
-            controller = me.controller;
+            controller = me.controller,
+            intent     = me.#themeIntent;
 
         if (controller) {
             controller.windowId = value
@@ -1179,6 +1324,21 @@ class Component extends Abstract {
         if (oldValue && me.nativeDragZone) {
             me.retireNativeDragZone();
             me.registerNativeDragZone()
+        }
+
+        // A held write that waited for a window, or loads for the one this component left, now serves this one: it
+        // commits at once when this window paints its theme, before the adopting container's next update
+        if (value && intent?.auto && !intent.fromParent && me.canPaintTheme(intent.theme)) {
+            me.theme = intent.theme
+        }
+        // An own theme this window cannot paint stops painting, and its latest choice loads here, as a write of it would
+        else if (value && !me.isConfiguring && me.ownsTheme !== false && me.theme && !me.canPaintTheme(me.theme)) {
+            me.holdOwnTheme()
+        }
+        // Any other held write loads here as a fresh intent, which the window it left cannot settle. A container's
+        // write waits for the load, since the adoption batch that delivers the window sends its own
+        else if (value && intent?.auto) {
+            me.loadThemeIntent(me.#themeIntent = {...intent})
         }
     }
 
@@ -1572,18 +1732,20 @@ class Component extends Abstract {
     }
 
     /**
-     * Calls focus() on the top level DOM node of this component or on a given node via id
-     * @param {String} id=this.id
-     * @param {Boolean} children=false
-     * @param {Boolean} preventScroll
-     * @param {String} [modality] 'pointer' | 'keyboard' — optional input modality carried across the
-     * worker→main focus seam so DomAccess can suppress the accidental ring on a pointer / programmatic
-     * focus while a keyboard focus keeps its intentional ring. Undefined preserves user-agent behavior.
-     * @param {String} [restoreFrom] The id of a departing component this focus hands back from: the main thread
-     * applies it only to a lost focus ({@link Neo.main.DomAccess#focus}).
+     * Calls focus() on the top level DOM node of this component or on a given node via id.
+     * Accepts either a target node id string or an options object.
+     * @param {Object|String} [data={}]                Target DOM node id or focus options object
+     * @param {Boolean}       [data.children=false]    True to focus the first focusable descendant when the target itself is not focusable
+     * @param {String}        [data.id=this.id]        Target DOM node id
+     * @param {String}        [data.modality]          Optional input modality ('pointer' | 'keyboard') carried across the worker-to-main seam
+     * @param {Boolean}       [data.preventScroll]     True to prevent the browser from scrolling the focused element into view
+     * @param {String}        [data.restoreFrom]       Id of a departing component this focus hands back from ({@link Neo.main.DomAccess#focus})
+     * @param {String}        [data.unlessFocusWithin] Id of a container whose current focus wins
      */
-    focus(id=this.id, children=false, preventScroll, modality, restoreFrom) {
-        Neo.main.DomAccess.focus({children, id, modality, preventScroll, restoreFrom, windowId: this.windowId})
+    focus(data={}) {
+        let {children=false, id=this.id, modality, preventScroll, restoreFrom, unlessFocusWithin} = Neo.isString(data) ? {id: data} : Neo.isObject(data) ? data : {};
+
+        Neo.main.DomAccess.focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin, windowId: this.windowId})
     }
 
     /**
@@ -1592,7 +1754,7 @@ class Component extends Abstract {
      * @protected
      */
     focusOnArrival() {
-        this.focus(this.id, true)
+        this.focus({children: true})
     }
 
     /**
@@ -1757,7 +1919,8 @@ class Component extends Abstract {
 
     /**
      * @summary Returns the closest theme: this component's own, then the nearest ancestor's along
-     * the component chain, then the window's or app's default.
+     * the component chain, then the theme the window's root last published onto the body, then the
+     * theme the window paints first (`Neo.util.Theme#getStartTheme`).
      *
      * The inherited theme travels as a config (`container.Base#afterSetTheme` propagates it), and a
      * child inside a themed scope carries no theme class of its own by design, so an explicitly
@@ -1767,11 +1930,18 @@ class Component extends Abstract {
      * up to the owning ancestor. The walk follows components, not vdom nodes: a parent's vdom holds
      * its children as component references whose `cls` says nothing about the theme, so a vdom walk
      * sees a nested scope as empty and answers the app default instead.
+     *
+     * A chain that ends outside the window's root, as a toast's does, ends under the body. It
+     * answers what the body paints: the theme the window's body last received from any of its apps'
+     * viewports (`worker.App#bodyThemes`), or before any publication the theme the window paints first.
+     * A viewport that owns the body never reads that back: its own `getTheme()` decides what it publishes,
+     * and a root themed by its class alone never publishes.
      * @returns {String}
      */
     getTheme() {
-        let me        = this,
-            component = me;
+        let me         = this,
+            component  = me,
+            {windowId} = me;
 
         while (component) {
             if (component.theme && component.ownsTheme !== false) {
@@ -1787,7 +1957,8 @@ class Component extends Abstract {
             component = component.parent
         }
 
-        return (Neo.windowConfigs?.[me.windowId] || Neo.config).themes?.[0]
+        return (!me.ownsBodySurface && Neo.currentWorker.bodyThemes?.get(windowId)) ||
+            getStartTheme(Neo.windowConfigs?.[windowId] || Neo.config)
     }
 
     /**
@@ -2081,9 +2252,7 @@ class Component extends Abstract {
     revertFocusOnDeparture() {
         let me = this;
 
-        me.containsFocus && me.getFocusReturnTarget()?.focus(
-            undefined, false, me.focusReturnPreventScroll || undefined, undefined, me.id
-        )
+        me.containsFocus && me.getFocusReturnTarget()?.focus({preventScroll: me.focusReturnPreventScroll, restoreFrom: me.id})
     }
 
     /**
@@ -2138,8 +2307,8 @@ class Component extends Abstract {
     }
 
     /**
-     * @summary Projects an inline role scope on the node that carries the style.
-     * @param {Object} node VDOM node receiving the style.
+     * @summary Projects a theme role scope on a node carrying inline role overrides or a nested density class.
+     * @param {Object} node VDOM node receiving the style or class list.
      * @param {Boolean} [explicitScope=false] The caller named the scope in its classes.
      * @protected
      */
@@ -2149,19 +2318,18 @@ class Component extends Abstract {
             return
         }
 
-        const {style} = node,
-              hasRole = Object.keys(style ?? {}).some(name => isThemeRole(name) && style[name] != null && style[name] !== ''),
-              managed = this.#inlineThemeScopes?.has(node);
+        const needsScope = needsThemeScope(node),
+              managed    = this.#inlineThemeScopes?.has(node);
 
-        if (hasRole || managed) {
+        if (needsScope || managed) {
             const cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
 
-            if (hasRole && !cls.includes(THEME_SCOPE_CLASS)) {
+            if (needsScope && !cls.includes(THEME_SCOPE_CLASS)) {
                 (this.#inlineThemeScopes ??= new WeakSet()).add(node);
                 node.cls = [...cls, THEME_SCOPE_CLASS]
-            } else if (!hasRole) {
+            } else if (!needsScope) {
                 this.#inlineThemeScopes.delete(node);
-                node.cls = cls.filter(cls => cls !== THEME_SCOPE_CLASS)
+                node.cls = cls.filter(name => name !== THEME_SCOPE_CLASS)
             }
         }
     }

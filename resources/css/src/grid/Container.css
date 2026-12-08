@@ -1,3 +1,34 @@
+/* Resolve the Classic paint defaults at their theme scope before the cells use them. */
+@property --neo-grid-theme-border-color {
+    syntax       : "<color>";
+    inherits     : true;
+    initial-value: transparent;
+}
+
+@property --neo-grid-theme-cell-background-color {
+    syntax       : "<color>";
+    inherits     : true;
+    initial-value: transparent;
+}
+
+@property --neo-grid-theme-even-cell-background-color {
+    syntax       : "<color>";
+    inherits     : true;
+    initial-value: transparent;
+}
+
+@property --neo-grid-theme-text-color {
+    syntax       : "<color>";
+    inherits     : true;
+    initial-value: transparent;
+}
+
+@property --neo-grid-theme-value-band-color {
+    syntax       : "<color>";
+    inherits     : true;
+    initial-value: transparent;
+}
+
 .neo-grid-container {
     border             : 1px solid var(--neo-grid-container-border-color);
     border-spacing     : 0;

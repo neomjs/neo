@@ -277,12 +277,12 @@ test('batch updates settle parent fields and single-parent calls return only rea
         expect(store.get('q').percentDone).toBe(50);
         expect(store.get('p').percentDone).toBe(75);
         const pending = new Map([[store.get('a'), {percentDone:100}]]);
-        const changed = store.planParentRollup(store.get('q'), pending);
+        const changed = store.planParentRollup({pending, record: store.get('q')});
         expect(changed.previous.percentDone).toBe(50);
         expect(changed.changes.percentDone).toBe(100);
         expect(store.get('q').percentDone).toBe(50);
         expect(store.planParentRollups(pending).map(item => item.record.id)).toEqual(['q','p']);
-        expect(store.planParentRollup(store.get('p'), pending).changes.percentDone).toBe(100)
+        expect(store.planParentRollup({pending, record: store.get('p')}).changes.percentDone).toBe(100)
     } finally { store.destroy() }
 });
 
@@ -319,5 +319,21 @@ test('title-only batches skip planning and a leaf edit avoids unrelated roots', 
         visits.length = 0;
         store.updateRows([{key:'a', values:{percentDone:100}}]);
         expect(visits).toEqual([])
+    } finally { store.destroy() }
+});
+
+test('a parent rollup with a task with null dates stays valid', () => {
+    const store = Neo.create(TaskStore, {rollupParents:true, data:[
+        {id:'p', isLeaf:false, startDate:'2026-01-01T00:00Z', endDate:'2026-01-02T00:00Z', percentDone:70},
+        {id:'a', parentId:'p', isLeaf:true, startDate:'2026-01-01T00:00Z', endDate:'2026-01-01T04:00Z', percentDone:50},
+        {id:'b', parentId:'p', isLeaf:true, startDate:null, endDate:null, percentDone:90}
+    ]});
+    try {
+        const parent = store.get('p');
+        expect(parent.startDate.toISOString()).toBe('2026-01-01T00:00:00.000Z');
+        expect(parent.endDate.toISOString()).toBe('2026-01-01T04:00:00.000Z');
+        expect(parent.percentDone).toBe(50);
+        expect(store.get('b').startDate).toBeNull();
+        expect(store.get('b').endDate).toBeNull()
     } finally { store.destroy() }
 });

@@ -65,9 +65,9 @@ class StripelessView extends GridView {
 
 Neo.setupClass(StripelessView);
 
-class RenderTracingBody extends GridBody {
+class RenderTracingView extends GridView {
     static config = {
-        className: 'Test.Unit.Grid.ViewConfig.RenderTracingBody'
+        className: 'Test.Unit.Grid.ViewConfig.RenderTracingView'
     }
 
     forcedRenderStates = []
@@ -82,7 +82,7 @@ class RenderTracingBody extends GridBody {
     }
 }
 
-Neo.setupClass(RenderTracingBody);
+Neo.setupClass(RenderTracingView);
 
 class ClassViewGrid extends GridContainer {
     static config = {
@@ -170,19 +170,19 @@ test.describe('grid.Container#view', () => {
     });
 
     test('initial View stripes do not force a render before the Grid finishes constructing', () => {
-        let grid         = create(GridContainer, {body: {module: RenderTracingBody}, view: {stripedRows: false}}),
+        let grid         = create(GridContainer, {view: {module: RenderTracingView, stripedRows: false}}),
             {body, view} = grid;
 
         expect(view.stripedRows).toBe(false);
         expect(body.stripedRows).toBe(false);
-        expect(body.forcedRenderStates).not.toContain(false);
+        expect(view.forcedRenderStates).not.toContain(false);
 
-        let renderCount = body.forcedRenderStates.length;
+        let renderCount = view.forcedRenderStates.length;
 
         view.stripedRows = true;
 
         expect(body.stripedRows).toBe(true);
-        expect(body.forcedRenderStates.slice(renderCount)).toEqual([true])
+        expect(view.forcedRenderStates.slice(renderCount)).toEqual([true])
     });
 
     test('on a live grid, an object merges into the existing View, which keeps its identity', async () => {
@@ -191,8 +191,9 @@ test.describe('grid.Container#view', () => {
 
         await grid.initVnode();
         grid.mounted = true;
-        // A body with rows renders on the stripes change, and its render reads grid.view mid-merge
-        grid.body.set({availableRows: 2, availableWidth: 600, containerWidth: 600});
+        // A view with rows renders on the stripes change, and its render reads grid.view mid-merge
+        grid.body.set({availableWidth: 600, containerWidth: 600});
+        view.availableRows = 2;
         await grid.timeout(20);
 
         expect(view.selectionModel.ntype).toBe('selection-grid-rowmodel');

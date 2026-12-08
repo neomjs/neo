@@ -1,23 +1,16 @@
-import Button      from '../src/button/Base.mjs';
-import CodeView    from './workbench/CodeView.mjs';
-import Container   from '../src/container/Base.mjs';
-import HashHistory from '../src/util/HashHistory.mjs';
-import Panel       from '../src/container/Panel.mjs';
-import Viewport    from '../src/container/Viewport.mjs';
+import Button        from '../src/button/Base.mjs';
+import CodeView      from './workbench/CodeView.mjs';
+import Container     from '../src/container/Base.mjs';
+import HashHistory   from '../src/util/HashHistory.mjs';
+import Panel         from '../src/container/Panel.mjs';
+import ThemeSwitcher from '../src/button/ThemeSwitcher.mjs';
+import Viewport      from '../src/container/Viewport.mjs';
 import {
     cloneConfig,
     formatExampleCode,
     parseConfigParams,
     serializeConfigParams
 } from './workbench/formatConfig.mjs';
-
-// Default themes
-const themes = [
-    {name: 'neo-theme-neo-dark',  label: 'Theme Neo-Dark'},
-    {name: 'neo-theme-neo-light', label: 'Theme Neo-Light'},
-    {name: 'neo-theme-light',     label: 'Theme Light'},
-    {name: 'neo-theme-dark',      label: 'Theme Dark'}
-];
 
 /**
  * Base class for example Apps which should be configurable (workbench stage, inspector, code view, reset)
@@ -226,32 +219,6 @@ class ConfigurationViewport extends Viewport {
      */
     createStageItems() {
         return []
-    }
-
-    /**
-     * Returns the available themes for theme switching
-     * @returns {Object[]}
-     */
-    getAvailableThemes() {
-        const configured  = Neo.config.themes;
-        const themeLabels = {
-            'neo-theme-neo-dark'      : 'Theme Neo-Dark',
-            'neo-theme-neo-light'     : 'Theme Neo-Light',
-            'neo-theme-light'         : 'Theme Light',
-            'neo-theme-dark'          : 'Theme Dark',
-            'neo-theme-cyberpunk'     : 'Theme Cyberpunk',
-            'neo-theme-material-light': 'Theme Material Light',
-            'neo-theme-material-dark' : 'Theme Material Dark'
-        };
-
-        if (Array.isArray(configured) && configured.length > 0) {
-            return configured.map(name => ({
-                name,
-                label: themeLabels[name] || name
-            }));
-        }
-
-        return themes;
     }
 
     /**
@@ -864,16 +831,11 @@ class ConfigurationViewport extends Viewport {
             return;
         }
 
-        const availableThemes = me.getAvailableThemes();
-        theme = me.theme || me.exampleComponent?.getTheme?.() || availableThemes[0]?.name;
+        theme = me.theme || me.exampleComponent?.getTheme?.() || me.getTheme();
         me.theme = theme;
         if (me.exampleComponent) {
             me.exampleComponent.theme = theme;
         }
-
-        const currentThemeObj = availableThemes.find(t => t.name === theme) || availableThemes[0];
-        const nextThemeIndex  = (availableThemes.indexOf(currentThemeObj) + 1) % availableThemes.length;
-        const nextThemeObj    = availableThemes[nextThemeIndex] || currentThemeObj;
 
         const isCompact = !me.isWideComponent();
         const stageCls  = ['neo-workbench-stage'];
@@ -949,21 +911,15 @@ class ConfigurationViewport extends Viewport {
                     cls  : ['neo-workbench-title'],
                     text : 'Inspector'
                 }, {
-                    ntype: 'component',
-                    flex : 1
-                }, {
                     module : Button,
                     cls    : ['neo-button-reset'],
                     handler: me.onReset.bind(me),
                     id     : me.id + '__resetButton',
                     text   : 'Reset'
                 }, {
-                    module : Button,
-                    cls    : ['neo-button-theme-switch'],
-                    handler: me.onSwitchTheme.bind(me),
-                    id     : me.id + '__switchThemeButton',
-                    style  : {marginLeft: '8px'},
-                    text   : nextThemeObj.label
+                    module: ThemeSwitcher,
+                    target: me.id,
+                    ui    : null
                 }]
             }],
 
@@ -996,40 +952,6 @@ class ConfigurationViewport extends Viewport {
         }
 
         HashHistory.on('change', me.onHashHistoryChange, me)
-    }
-
-    /**
-     * @param {Object} data
-     * @param {String} target
-     */
-    onSwitchTheme(data, target) {
-        let me              = this,
-            button          = data.component,
-            availableThemes = me.getAvailableThemes(),
-            countThemes     = availableThemes.length,
-            futureIndex, newTheme, themeIndex;
-
-        themeIndex = availableThemes.findIndex(t => t.label === button.text);
-        if (themeIndex === -1) {
-            themeIndex = 0;
-        }
-
-        newTheme = availableThemes[themeIndex].name;
-        futureIndex = (themeIndex + 1) % countThemes;
-
-        button.text = availableThemes[futureIndex].label;
-
-        if (target === 'cmp') {
-            me.exampleComponent.theme = newTheme;
-        } else {
-            me.theme = newTheme;
-            if (me.app?.mainView && me.app.mainView !== me) {
-                me.app.mainView.theme = newTheme;
-            }
-            if (me.exampleComponent) {
-                me.exampleComponent.theme = newTheme;
-            }
-        }
     }
 }
 

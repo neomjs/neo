@@ -46,7 +46,7 @@ async function hoverSlot(page, scope, minute) {
 
 /** @summary The start painted on the native Gantt, measured in CSS pixels from the time axis origin. */
 const startPx = (page, id) => page.locator(`${gantt} .neo-timeline-bar[data-event-id="${id}"]`)
-    .evaluate(el => parseFloat(el.style.left));
+    .evaluate(el => parseFloat(el.style.insetInlineStart));
 
 test.describe('Meridian observing night — physical card to telescope', () => {
     test.use({viewport: {width: 1600, height: 1000}, reducedMotion: 'reduce'});

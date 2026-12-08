@@ -8,18 +8,17 @@
 
         td.hljs-ln-numbers {
             background-color     : var(--neo-hljs-line-numbers-background-color);
-            border-right         : var(--neo-hljs-line-numbers-border-right);
+            border-inline-end    : var(--neo-hljs-line-numbers-border-right);
             color                : var(--neo-hljs-line-numbers-color);
-            padding-right        : 5px;
-            text-align           : right;
+            padding-inline-end   : 5px;
+            text-align           : end;
             user-select          : none;
             vertical-align       : top;
             -webkit-touch-callout: none;
         }
 
         td.hljs-ln-code {
-            padding-left : 20px !important;
-            padding-right: 20px !important;
+            padding-inline: 20px;
         }
     }
 

@@ -1,0 +1,8 @@
+{
+  "examples/tree/LibraryStore.mjs": {
+    "static-config-order": ["LibraryStore.data"]
+  },
+  "examples/tree/MainContainer.mjs": {
+    "compact-jsdoc-loss": ["MainContainer.componentName"]
+  }
+}

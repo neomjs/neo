@@ -149,7 +149,7 @@ class FooterCanvas extends Base {
             height = me.canvasSize?.height || 50,
             buffer = me.buffer,
             count  = PARTICLE_COUNT,
-            colors = me.constructor.colors[me.theme];
+            colors = me.getColors();
 
         // Auto-reinit
         if (!buffer) {

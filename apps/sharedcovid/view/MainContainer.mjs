@@ -1,3 +1,4 @@
+import Component                  from '../../../src/component/Base.mjs';
 import FooterContainer            from './FooterContainer.mjs';
 import HeaderContainer            from './HeaderContainer.mjs';
 import MainContainerController    from './MainContainerController.mjs';
@@ -29,6 +30,15 @@ class MainContainer extends Viewport {
          * @member {Object[]} items
          */
         items: [HeaderContainer, {
+            module: Component,
+            bind  : {hidden: data => !data.summaryTimedOut},
+            cls   : ['covid-summary-status'],
+            flex  : 'none',
+            html  : 'Summary data did not arrive after 2 seconds. ' +
+                    '<a href="https://disease.sh/v3/covid-19/all" target="_blank" rel="noopener noreferrer">' +
+                    'Check the summary API</a> and try again.',
+            role  : 'status'
+        }, {
             module              : TabContainer,
             activateInsertedTabs: true,
             activeIndex         : null, // mount no items initially

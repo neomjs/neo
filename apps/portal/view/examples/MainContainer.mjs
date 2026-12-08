@@ -1,5 +1,6 @@
 import Button                  from '../../../../src/button/Base.mjs';
 import Container               from '../../../../src/container/Base.mjs';
+import EnvironmentControl      from './EnvironmentControl.mjs';
 import Example                 from '../../model/Example.mjs';
 import ExampleCatalog          from '../../connection/ExampleCatalog.mjs';
 import ExampleGroupStore       from '../../store/ExampleGroups.mjs';
@@ -33,8 +34,10 @@ class MainContainer extends Container {
          * @member {Object} bind
          */
         bind: {
-            catalogMode: data => data.catalogMode,
-            findQuery  : data => data.findQuery
+            catalogMode      : data => data.catalogMode,
+            environmentFilter: data => data.environmentFilter,
+            findQuery        : data => data.findQuery,
+            viewportSize     : data => data.size
         },
         /**
          * The builds the section can open its examples in. `text` names a build in the menu and, after
@@ -65,18 +68,19 @@ class MainContainer extends Container {
          */
         controller: MainContainerController,
         /**
-         * Live cross-group search query, bound to the state provider's `findQuery`. Stays out of URL history.
-         * @member {String} findQuery_=''
+         * The selected device-environment filter, bound to the state provider's `environmentFilter`.
+         * @member {String} environmentFilter_='all'
          * @reactive
          */
-        findQuery_: '',
+        environmentFilter_: 'all',
         /**
-         * The single ordered source of the 21 example groups: id (`family`), band (`null` above the bands for Apps),
+         * The ordered source of the example groups: id (`family`), band (`null` for groups above the bands),
          * title, route, icon, sentence and optional `tileHeading`. Every value is a literal:
          * `buildScripts/docs/seo/seoJson.mjs` reads this list from the source.
          * @member {Object[]} familyDefinitions
          */
         familyDefinitions: [
+            {family: 'new-in-preview-01', band: null, title: 'New in Preview 01', route: '/examples/new-in-preview-01', iconCls: 'fa fa-book-open', sentence: 'Explore the new and redesigned examples in the illustrated edition.'},
             {family: 'apps',         band: null,         title: 'Apps',                      route: '/examples/apps',         iconCls: 'fa fa-rocket',             sentence: 'Complete applications: a web desktop, a live-price grid, an email client, this website'},
             {family: 'grid-table',   band: 'Data views', title: 'Grid & Table',              route: '/examples/grid',         iconCls: 'fa fa-table',              sentence: 'Up to 100,000 rows × 200 columns, tree grids, locked columns, header groups, cell editing'},
             {family: 'tree',         band: 'Data views', title: 'Trees',                     route: '/examples/tree',         iconCls: 'fa fa-folder-tree',        sentence: 'Tree grids, tree lists, accordion trees and a file explorer'},
@@ -100,6 +104,12 @@ class MainContainer extends Container {
             {family: 'drag-drop',    band: 'Platform',   title: 'Drag & Drop',               route: '/examples/drag-drop',    iconCls: 'fa fa-up-down-left-right', sentence: 'Cards between columns, a day re-planned, tasks linked, lists and tabs reordered, panes docked, dialogs dragged'}
         ],
         /**
+         * Live cross-group search query, bound to the state provider's `findQuery`. Stays out of URL history.
+         * @member {String} findQuery_=''
+         * @reactive
+         */
+        findQuery_: '',
+        /**
          * Shell CSS grid placing the mobile crumb across the top, the desktop group rail on the left, and the
          * card-managed stage on the right.
          * @member {Object} layout={ntype:'grid'}
@@ -120,18 +130,26 @@ class MainContainer extends Container {
         stateProvider: {
             module: StateProvider,
             data  : {
-                catalogMode    : 'dist_prod',
-                featuredCount  : 0,
-                featuredMatches: null,
-                findQuery      : '',
-                matchCounts    : null,
-                publishedCount : 0
+                catalogMode      : 'dist_prod',
+                environmentFilter: 'all',
+                featuredCount    : 0,
+                featuredMatches  : null,
+                filteredCount    : 0,
+                findQuery        : '',
+                matchCounts      : null,
+                publishedCount   : 0
             },
             stores: {
                 catalog: {module: ExampleStore, pipeline: {connection: {module: ExampleCatalog, url: '../../apps/portal/resources/data/examples/index.json'}}},
                 groups : {module: ExampleGroupStore}
             }
-        }
+        },
+        /**
+         * Current responsive Portal viewport size (`'x-small'`, `'small'`, `'medium'`, `'large'`, or `null`).
+         * @member {String|null} viewportSize_=null
+         * @reactive
+         */
+        viewportSize_: null
     }
 
     /** @summary Tracks whether `'/'` is registered with `Neo.main.DomEvents#registerPreventDefaultKeys`. */
@@ -149,7 +167,7 @@ class MainContainer extends Container {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.addDomListeners([
             {keydown: me.onDocumentKeyDown, scope: me, vnodeId: 'document.body'},
@@ -179,14 +197,43 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Re-syncs `'/'` preventDefault registration when component classes change.
+     * @param {String[]} value
+     * @param {String[]} oldValue
+     * @protected
+     */
+    afterSetCls(value, oldValue) {
+        super.afterSetCls(value, oldValue);
+        this.syncPreventDefaultKeys()
+    }
+
+    /**
+     * @summary Updates the overview and every group page's `environmentFilter` filter, republishes the groups,
+     * and refreshes the overview's actions.
+     * @param {String} value
+     * @param {String|undefined} oldValue
+     * @protected
+     */
+    afterSetEnvironmentFilter(value, oldValue) {
+        let me = this;
+
+        if (me.isConstructed) {
+            me.getOverview().getList().store.getFilter('environmentFilter').value = value;
+            me.getGroupPages().forEach(page => page.getLists().forEach(list => {list.store.getFilter('environmentFilter').value = value}));
+            me.getController().publishGroups();
+            me.getOverview().updateActions()
+        }
+    }
+
+    /**
      * @summary Synchronizes both find inputs and re-filters the examples stage when `findQuery` changes.
      * @param {String} value
      * @param {String|undefined} oldValue
      * @protected
      */
     afterSetFindQuery(value, oldValue) {
-        const me    = this,
-              query = value || '';
+        let me    = this,
+            query = value || '';
 
         if (me.isConstructed) {
             me.syncFindFields(query);
@@ -194,21 +241,14 @@ class MainContainer extends Container {
         }
     }
 
-    /** @summary Re-syncs `'/'` preventDefault registration when component classes change. */
-    afterSetCls(value, oldValue) {
-        super.afterSetCls(value, oldValue);
-        this.syncPreventDefaultKeys()
-    }
-
-    /** @summary Synchronizes `'/'` body-level preventDefault registration with mount state. */
+    /**
+     * @summary Synchronizes `'/'` body-level preventDefault registration with mount state.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
-        this.syncPreventDefaultKeys()
-    }
-
-    /** @summary Releases `'/'` preventDefault on `document.body` when card layout marks this view inactive. */
-    afterSetWrapperCls(value, oldValue) {
-        super.afterSetWrapperCls(value, oldValue);
         this.syncPreventDefaultKeys()
     }
 
@@ -221,11 +261,32 @@ class MainContainer extends Container {
     afterSetSheetOpen(value, oldValue) {
         if (oldValue === undefined) return;
 
-        const button = this.getGroupButton();
+        let button = this.getGroupButton();
 
         button.getVdomRoot()['aria-expanded'] = value;
         button.update();
         this.getSheet().hidden = !value
+    }
+
+    /**
+     * @summary Delegates viewport size changes to the controller for mobile default device filtering.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetViewportSize(value, oldValue) {
+        this.isConstructed && this.getController().onViewportSizeChange(value)
+    }
+
+    /**
+     * @summary Releases `'/'` preventDefault on `document.body` when card layout marks this view inactive.
+     * @param {String[]} value
+     * @param {String[]} oldValue
+     * @protected
+     */
+    afterSetWrapperCls(value, oldValue) {
+        super.afterSetWrapperCls(value, oldValue);
+        this.syncPreventDefaultKeys()
     }
 
     /**
@@ -242,10 +303,21 @@ class MainContainer extends Container {
             bind        : {text: data => `${data.size === 'x-small' ? 'Open' : 'Examples open'} in: ${me.buildModes.find(mode => mode.id === data.catalogMode).text}`},
             cls         : ['portal-examples-build-control'],
             iconCls     : 'fa fa-chevron-down',
-            iconPosition: 'right',
+            iconPosition: 'end',
             menu        : {items: me.buildModes.map(mode => ({...mode, handler: 'onSelectBuild'}))},
             showOnFocus : false,
             ui          : 'secondary'
+        }
+    }
+
+    /**
+     * @summary Creates the device-environment filter control shared across the overview, group pages, and search results.
+     * @returns {Object}
+     */
+    createEnvironmentControl() {
+        return {
+            module: EnvironmentControl,
+            flex  : 'none'
         }
     }
 
@@ -256,19 +328,30 @@ class MainContainer extends Container {
      * @returns {Object}
      */
     createFindField(reference, flex='none') {
+        let me = this;
+
         return {
-            module         : SearchField,
-            bind           : {placeholderText: data => data.publishedCount > 0 ? `Search ${data.publishedCount} examples…  /` : 'Search examples…  /'},
+            module: SearchField,
+            bind  : {placeholderText: data => {
+                let count   = data.filteredCount,
+                    isPhone = data.size === 'x-small',
+                    suffix  = isPhone ? '' : '  /',
+                    scope   = data.environmentFilter === 'phone'   ? 'phone-ready'
+                            : data.environmentFilter === 'desktop' ? 'desktop-only'
+                            : 'examples';
+
+                return count > 0 ? `Search ${count} ${scope}…${suffix}` : `Search ${scope}…${suffix}`
+            }},
             clearable      : true,
             cls            : ['portal-examples-find-field'],
-            domListeners   : {keydown: this.onFindFieldKeyDown, scope: this},
+            domListeners   : {keydown: me.onFindFieldKeyDown, scope: me},
             emptyValue     : '',
             flex,
             hideLabel      : true,
             listeners      : {change: 'onFindFieldChange'},
             placeholderText: 'Search examples…  /',
             reference,
-            value          : this.findQuery || ''
+            value          : me.findQuery || ''
         }
     }
 
@@ -282,22 +365,24 @@ class MainContainer extends Container {
      * @returns {Object}
      */
     createGroupPage(group) {
-        const me      = this,
-              catalog = me.getCatalogStore();
+        let me      = this,
+            catalog = me.getCatalogStore();
 
         return {
-            module      : GroupPage,
-            buildControl: me.createBuildControl(),
-            family      : group.family,
+            module            : GroupPage,
+            buildControl      : me.createBuildControl(),
+            environmentControl: me.createEnvironmentControl(),
+            family            : group.family,
             group,
-            reference   : 'examples-' + group.route.slice('/examples/'.length) + '-page',
-            listStore   : {
+            reference         : 'examples-' + group.route.slice('/examples/'.length) + '-page',
+            listStore         : {
                 module  : ExampleStore,
                 model   : catalog.model,
                 sourceId: catalog.id,
                 filters : [
-                    {property: 'family',      fields: ['alsoIn', 'family'],                    value: group.family,   filterBy: ({item, value}) => !Example.belongsTo(item, value)},
-                    {property: 'catalogMode', fields: ['hidden', 'hiddenIn', 'image', 'urls'], value: me.catalogMode, filterBy: ({item, value}) => !Example.publishes(item, value)}
+                    {property: 'family',            fields: ['alsoIn', 'family'],                    value: group.family,         filterBy: ({item, value}) => !Example.belongsTo(item, value)},
+                    {property: 'catalogMode',       fields: ['hidden', 'hiddenIn', 'image', 'urls'], value: me.catalogMode,       filterBy: ({item, value}) => !Example.publishes(item, value)},
+                    {property: 'environmentFilter', fields: ['environments'],                        value: me.environmentFilter, filterBy: ({item, value}) => !Example.matchesEnvironment(item, value)}
                 ]
             }
         }
@@ -309,8 +394,8 @@ class MainContainer extends Container {
      * @protected
      */
     createItems() {
-        const me          = this,
-              groupTitles = Object.fromEntries(me.familyDefinitions.map(definition => [definition.family, definition.title]));
+        let me          = this,
+            groupTitles = Object.fromEntries(me.familyDefinitions.map(definition => [definition.family, definition.title]));
 
         me.items = [{
             module   : Container,
@@ -375,19 +460,29 @@ class MainContainer extends Container {
             layout   : {ntype: 'card', activeIndex: 0, removeInactiveCards: false},
             reference: 'examples-stage',
             items    : [{
-                module      : Overview,
-                buildControl: me.createBuildControl(),
-                catalogMode : me.catalogMode,
-                catalogStore: me.getCatalogStore(),
-                groupStore  : me.getGroupStore(),
+                module            : Overview,
+                buildControl      : me.createBuildControl(),
+                catalogMode       : me.catalogMode,
+                catalogStore      : me.getCatalogStore(),
+                environmentControl: me.createEnvironmentControl(),
+                environmentFilter : me.environmentFilter,
+                groupStore        : me.getGroupStore(),
                 groupTitles,
-                reference   : 'examples-overview'
+                reference         : 'examples-overview'
             }, {
-                module      : SearchResults,
-                buildControl: me.createBuildControl(),
-                catalogStore: me.getCatalogStore(),
-                reference   : 'examples-search-results'
+                module            : SearchResults,
+                buildControl      : me.createBuildControl(),
+                catalogStore      : me.getCatalogStore(),
+                environmentControl: me.createEnvironmentControl(),
+                reference         : 'examples-search-results'
             }]
+        }, {
+            ntype    : 'component',
+            cls      : ['portal-examples-sr-only'],
+            flex     : 'none',
+            reference: 'environment-status',
+            role     : 'status',
+            vdom     : {tag: 'p', 'aria-live': 'polite', 'aria-atomic': 'true', text: ''}
         }];
 
         super.createItems();
@@ -400,10 +495,45 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Releases any active `'/'` preventDefault registration before destroying child items.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.syncPreventDefaultKeys(false);
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Moves focus to whichever find input (`sidebar-find` on desktop, `mobile-find` on phone) is currently visible.
+     */
+    focusFindField() {
+        let me           = this,
+            mobileField  = me.getMobileFindField(),
+            sidebarField = me.getSidebarFindField();
+
+        if (me.sheetOpen) {
+            mobileField?.focus();
+            return
+        }
+
+        if (sidebarField?.mounted && Neo.main?.DomAccess?.getBoundingClientRect) {
+            Neo.main.DomAccess.getBoundingClientRect({
+                id      : sidebarField.id,
+                windowId: me.windowId
+            }).then(rect => {
+                (rect?.width ? sidebarField : mobileField)?.focus()
+            });
+            return
+        }
+
+        sidebarField?.focus()
+    }
+
+    /**
      * @returns {Neo.container.Base}
      */
     getActivePage() {
-        const stage = this.getStage();
+        let stage = this.getStage();
 
         return stage.items[stage.layout.activeIndex]
     }
@@ -484,42 +614,24 @@ class MainContainer extends Container {
     }
 
     /**
+     * @returns {Portal.view.examples.GroupIndex}
+     */
+    getSheet() {
+        return this.down({reference: 'group-sheet'})
+    }
+
+    /**
      * @returns {Neo.form.field.Search}
      */
     getSidebarFindField() {
         return this.down({reference: 'sidebar-find'})
     }
 
-    /** @summary Releases any active `'/'` preventDefault registration before destroying child items. */
-    destroy(...args) {
-        this.syncPreventDefaultKeys(false);
-        super.destroy(...args)
-    }
-
     /**
-     * @summary Moves focus to whichever find input (`sidebar-find` on desktop, `mobile-find` on phone) is currently visible.
+     * @returns {Neo.container.Base}
      */
-    focusFindField() {
-        const me           = this,
-              mobileField  = me.getMobileFindField(),
-              sidebarField = me.getSidebarFindField();
-
-        if (me.sheetOpen) {
-            mobileField?.focus();
-            return
-        }
-
-        if (sidebarField?.mounted && Neo.main?.DomAccess?.getBoundingClientRect) {
-            Neo.main.DomAccess.getBoundingClientRect({
-                id      : sidebarField.id,
-                windowId: me.windowId
-            }).then(rect => {
-                (rect?.width ? sidebarField : mobileField)?.focus()
-            });
-            return
-        }
-
-        sidebarField?.focus()
+    getStage() {
+        return this.down({reference: 'examples-stage'})
     }
 
     /**
@@ -527,7 +639,9 @@ class MainContainer extends Container {
      * @returns {Boolean}
      */
     isActiveView() {
-        return !this.isDestroyed && !this.wrapperCls?.includes('neo-inactive-item') && !this.cls?.includes('neo-inactive-item')
+        let me = this;
+
+        return !me.isDestroyed && !me.wrapperCls?.includes('neo-inactive-item') && !me.cls?.includes('neo-inactive-item')
     }
 
     /**
@@ -535,7 +649,7 @@ class MainContainer extends Container {
      * @param {Object} data
      */
     onDocumentKeyDown(data) {
-        const me = this;
+        let me = this;
 
         if (!me.isActiveView() || data.key !== '/' || data.ctrlKey || data.metaKey || data.altKey) {
             return
@@ -563,41 +677,27 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary The group button toggles the sheet. An opened sheet takes focus.
+     */
+    async onGroupButtonClick() {
+        let me    = this,
+            sheet = me.getSheet();
+
+        me.sheetOpen = !me.sheetOpen;
+
+        if (me.sheetOpen) {
+            await sheet.waitFor(() => sheet.mounted);
+            sheet.mounted && sheet.focus({children: true})
+        }
+    }
+
+    /**
      * @summary Exits search immediately when the visitor follows a group link (including the already-open group).
      * @param {Object} data
      */
     onGroupLinkClick(data) {
         if (this.findQuery && data.path?.some(node => node.tagName === 'a')) {
             this.getController().clearFind()
-        }
-    }
-
-    /**
-     * @returns {Portal.view.examples.GroupIndex}
-     */
-    getSheet() {
-        return this.down({reference: 'group-sheet'})
-    }
-
-    /**
-     * @returns {Neo.container.Base}
-     */
-    getStage() {
-        return this.down({reference: 'examples-stage'})
-    }
-
-    /**
-     * @summary The group button toggles the sheet. An opened sheet takes focus.
-     */
-    async onGroupButtonClick() {
-        const me    = this,
-              sheet = me.getSheet();
-
-        me.sheetOpen = !me.sheetOpen;
-
-        if (me.sheetOpen) {
-            await sheet.waitFor(() => sheet.mounted);
-            sheet.mounted && sheet.focus(sheet.id, true)
         }
     }
 
@@ -627,12 +727,13 @@ class MainContainer extends Container {
      * @param {String|null} [sourceFieldId=null]
      */
     restoreFocusAfterFind(sourceFieldId=null) {
-        const me          = this,
-              returnId    = me.returnFocusId,
-              mobileField = me.getMobileFindField(),
-              index       = me.getGroupIndex(),
-              openFamily  = me.getController().openFamily,
-              button      = me.getGroupButton();
+        let me          = this,
+            returnId    = me.returnFocusId,
+            mobileField = me.getMobileFindField(),
+            index       = me.getGroupIndex(),
+            openFamily  = me.getController().openFamily,
+            button      = me.getGroupButton(),
+            fallbackLinkId;
 
         me.returnFocusId = null;
 
@@ -646,7 +747,7 @@ class MainContainer extends Container {
             return
         }
 
-        const fallbackLinkId = index ? `${index.id}__${openFamily || 'all'}` : null;
+        fallbackLinkId = index ? `${index.id}__${openFamily || 'all'}` : null;
 
         if (fallbackLinkId && index?.mounted && Neo.main?.DomAccess?.getBoundingClientRect) {
             Neo.main.DomAccess.getBoundingClientRect({
@@ -683,9 +784,9 @@ class MainContainer extends Container {
      * @param {Portal.model.ExampleGroup|null} group
      */
     syncNavigation(group) {
-        const me     = this,
-              family = group?.family || null,
-              total  = me.getGroupStore().getCount();
+        let me     = this,
+            family = group?.family || null,
+            total  = me.getGroupStore().getCount();
 
         me.getGroupIndex().activeFamily                = family;
         me.getSheet().activeFamily                     = family;
@@ -696,14 +797,24 @@ class MainContainer extends Container {
             : {iconCls: 'fa fa-table-cells-large', text: total ? `All ${total} groups` : 'Start here'}
         )
     }
-    /** @summary Registers `'/'` preventDefault on `document.body` only while mounted and active. */
-    syncPreventDefaultKeys(active=Boolean(this.mounted && this.isActiveView())) {
-        if (this.preventDefaultKeysRegistered !== active) {
-            this.preventDefaultKeysRegistered = active;
+
+    /**
+     * @summary Registers `'/'` preventDefault on `document.body` only while mounted and active.
+     * @param {Boolean} [active]
+     */
+    syncPreventDefaultKeys(active) {
+        let me = this;
+
+        if (active === undefined) {
+            active = Boolean(me.mounted && me.isActiveView())
+        }
+
+        if (me.preventDefaultKeysRegistered !== active) {
+            me.preventDefaultKeysRegistered = active;
             Neo.main?.DomEvents?.[active ? 'registerPreventDefaultKeys' : 'unregisterPreventDefaultKeys']?.({
                 id      : 'document.body',
                 keys    : ['/'],
-                windowId: this.windowId
+                windowId: me.windowId
             })
         }
     }

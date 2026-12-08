@@ -418,7 +418,7 @@ class WindowTearOut extends Base {
 
             if (!owner.isDestroyed) {
                 owner.fire('tearOutReturn', {focus});
-                focus && owner.focus(owner.id, true)
+                focus && owner.focus({children: true})
             }
         } else if (entry.target && !this.isDestroyed) {
             entry.view.setAppRecord?.(owner.record);

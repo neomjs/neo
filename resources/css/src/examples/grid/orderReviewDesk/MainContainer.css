@@ -133,7 +133,7 @@ body:has(.neo-examples-grid-order-review-desk) .neo-dragproxy [class*=neo-theme-
         color               : var(--order-desk-muted);
         font-size           : 12px;
         font-variant-numeric: tabular-nums;
-        margin-left         : auto;
+        margin-inline-start : auto;
         white-space         : nowrap;
     }
 
@@ -169,16 +169,16 @@ body:has(.neo-examples-grid-order-review-desk) .neo-dragproxy [class*=neo-theme-
         font-weight: 600;
 
         &.is-invalid {
-            background-color: var(--order-desk-warn-bg);
-            border          : 1px solid var(--order-desk-warn-border);
-            border-radius   : 6px;
-            color           : var(--order-desk-warn-text);
-            display         : inline-block;
-            font-weight     : 700;
-            line-height     : 1.2;
-            margin-left     : auto;
-            padding         : 2px 7px;
-            width           : fit-content;
+            background-color   : var(--order-desk-warn-bg);
+            border             : 1px solid var(--order-desk-warn-border);
+            border-radius      : 6px;
+            color              : var(--order-desk-warn-text);
+            display            : inline-block;
+            font-weight        : 700;
+            line-height        : 1.2;
+            margin-inline-start: auto;
+            padding            : 2px 7px;
+            width              : fit-content;
         }
     }
 
@@ -286,7 +286,7 @@ body:has(.neo-examples-grid-order-review-desk) .neo-dragproxy [class*=neo-theme-
         }
 
         .order-desk-visible-count {
-            margin-left: 0;
+            margin-inline-start: 0;
         }
     }
 }

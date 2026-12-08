@@ -31,8 +31,7 @@ class GridContainer extends BaseGridContainer {
          * @member {Object} body
          */
         body: {
-            bufferColumnRange: 3,
-            bufferRowRange   : 5
+            bufferColumnRange: 3
         },
         /**
          * Default configs for each column
@@ -55,11 +54,12 @@ class GridContainer extends BaseGridContainer {
          */
         store: MainStore,
         /**
-         * @member {Object} view={stripedRows:false}
+         * @member {Object} view={bufferRowRange:5,stripedRows:false}
          * @reactive
          */
         view: {
-            stripedRows: false
+            bufferRowRange: 5,
+            stripedRows   : false
         }
     }
 

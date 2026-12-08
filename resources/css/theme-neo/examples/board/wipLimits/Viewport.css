@@ -5,6 +5,7 @@
     --workshop-title                 : #0f172a;
     --workshop-muted                 : #475569;
     --workshop-focus                 : #0a7a6e;
+    --neo-board-card-drag-border-color: var(--workshop-focus);
 
     --workshop-overload-bg           : #fffbeb;
     --workshop-overload-border       : #d97706;
@@ -43,6 +44,7 @@
     --workshop-title                 : #f1f5f9;
     --workshop-muted                 : #94a3b8;
     --workshop-focus                 : #5eead4;
+    --neo-board-card-drag-border-color: var(--workshop-focus);
 
     --workshop-overload-bg           : #3b2106;
     --workshop-overload-border       : #f59e0b;

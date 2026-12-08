@@ -3,6 +3,7 @@
     color          : var(--neo-tree-list-color);
     display        : flex;
     flex-direction : column;
+    isolation      : isolate;
     overflow       : hidden;
     position       : relative;
 
@@ -18,6 +19,7 @@
     .neo-list-container {
         background-color: var(--neo-list-container-background-color);
         border          : var(--neo-list-container-border);
+        isolation       : isolate;
         overflow        : auto;
 
         /* Allow item's scrollIntoView upwards to avoid
@@ -28,15 +30,15 @@
     /* A tree that draws its own folder icon sets --neo-tree-list-folder-icon: this !important outranks every later layer */
     .neo-list-folder {
         .neo-list-item-content:before {
-            content    : var(--neo-tree-list-folder-icon, "\f07b") !important;
-            margin-left: 0;
+            content            : var(--neo-tree-list-folder-icon, "\f07b") !important;
+            margin-inline-start: 0;
         }
     }
 
     .neo-list-folder.neo-folder-open {
         .neo-list-item-content:before {
-            content    : var(--neo-tree-list-folder-icon, "\f07c") !important;
-            margin-left: 0;
+            content            : var(--neo-tree-list-folder-icon, "\f07c") !important;
+            margin-inline-start: 0;
         }
     }
 
@@ -44,8 +46,15 @@
         flex: 1;
     }
 
+    /* A theme may mark a selected item's leading edge, as grid rows do (`grid/Body.css`). Every item reserves the edge,
+       so a selection moves no text, and the edge follows the writing direction. */
     .neo-list-item {
-        margin-right: 10px;
+        border-inline-start: var(--neo-tree-list-item-border-inline-start);
+        margin-inline-end  : 10px;
+
+        &[aria-selected="true"] {
+            border-inline-start: var(--neo-tree-list-item-border-inline-start-selected);
+        }
 
         .neo-list-item-content:before {
             color      : var(--neo-list-item-glyph-color); /* todo: tree-list var */
@@ -64,14 +73,19 @@
     }
 
     .neo-treelist-menu-item {
-        cursor  : pointer;
-        position: absolute;
-        height  : 25px;
-        right   : 5px;
-        width   : 20px;
-        z-index : 1000;
+        align-items     : center;
+        cursor          : pointer;
+        display         : flex;
+        height          : 24px;
+        inset-inline-end: 6px;
+        justify-content : center;
+        position        : absolute;
+        width           : 24px;
+        z-index         : 1;
 
         .neo-treelist-menu-item-content {
+            display       : inline-flex;
+            line-height   : 1;
             pointer-events: none;
         }
 
@@ -80,12 +94,13 @@
             display    : inline-block;
             font-family: var(--fa-style-family-classic);
             font-weight: 900;
-            width      : 25px;
+            text-align : center;
+            width      : auto;
         }
     }
 
     .neo-treelist-collapse-all-icon {
-        top: 5px;
+        top: 6px;
 
         .neo-treelist-menu-item-content:before {
             content: "\f07b";
@@ -93,7 +108,7 @@
     }
 
     .neo-treelist-expand-all-icon {
-        top: 30px;
+        top: 32px;
 
         .neo-treelist-menu-item-content:before {
             content: "\f07c";

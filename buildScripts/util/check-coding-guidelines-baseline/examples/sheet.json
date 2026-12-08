@@ -1,0 +1,11 @@
+{
+  "examples/sheet/base/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "examples/sheet/base/PlaceModel.mjs": {
+    "class-summary-first": ["PlaceModel"]
+  },
+  "examples/sheet/base/PlaceStore.mjs": {
+    "class-summary-first": ["PlaceStore"]
+  }
+}

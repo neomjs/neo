@@ -86,7 +86,7 @@ jobs:
             try {
               if (process.env.FETCH_OUTCOME !== 'success') throw new Error(`the module fetch ended ${process.env.FETCH_OUTCOME || 'without an outcome'}`);
 
-              const {BADGES_SINCE, badgeFolder, decideMergeComment, parseOptOut} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+              const {BADGES_SINCE, badgeFolder, decideMergeComment, parseOptOut, resolveOrgMergedPrCount} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
               const {CURATED_LABELS, isOutsideHuman, isTeamPermission} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimResponse.mjs`);
 
               const pullRequest = dispatched
@@ -108,8 +108,6 @@ jobs:
               }
 
               const mergedAt = Date.parse(pullRequest.merged_at);
-              // The UTC stamp ends in Z: a `+00:00` offset reaches the search as a space, and the count reads zero
-              const stamp    = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
               // An incomplete answer undercounts, and an undercount reads as a first merge: no comment, not a wrong one
               const search   = async (q, perPage) => {
                 const {data} = await github.rest.search.issuesAndPullRequests({q, per_page: perPage});
@@ -120,7 +118,7 @@ jobs:
               };
 
               // Searches run one at a time: GitHub's secondary rate limit refuses bursts of them
-              const mergedBefore = (await search(`org:${owner} is:public is:pr is:merged author:${login} merged:<${stamp(mergedAt)}`, 1)).total_count;
+              const {count: mergedBefore} = await resolveOrgMergedPrCount({github, login, logger: core, mergedBeforeMs: mergedAt, owner});
 
               core.info(`${login} had ${mergedBefore} merged before #${pullRequest.number}.`);
               const candidates   = [];

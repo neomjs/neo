@@ -17,7 +17,7 @@ import {EXAMPLES_DIR, readExampleCatalog} from '../../../../../../buildScripts/u
 /**
  * @summary Pins `Portal.model.Example.href` on published catalog records: a local link carries the catalog's theme
  * as one `?theme=`, a theme a record pins is replaced and never doubled, a hash stays behind the query, and an
- * external link stays as the record names it.
+ * external link without configured launch themes stays as the record names it.
  *
  * A doubled parameter does not degrade quietly: `?theme=a?theme=b` reads as the theme `a?theme=b`, which matches no
  * configured theme, so the example falls back to its first theme and a dark card opens light.
@@ -52,13 +52,33 @@ test.describe('Portal.model.Example href', () => {
             .toBe(`${baseUrl}apps/sharedcovid/index.html?theme=${dark}#mainview=table`)
     });
 
-    test('leaves an external link as the record names it', () => {
-        const external = record('devindex');
+    test('leaves an external link without launch themes unchanged', () => {
+        const url = 'https://example.com/demo?theme=pinned&source=portal#step';
+
+        expect(Example.href({urls: {dist_prod: url}}, 'dist_prod', {theme: dark})).toBe(url)
+    });
+
+    test('passes a supported theme to DevIndex in every catalog mode', () => {
+        const devindex = record('devindex');
+
+        expect(devindex.hasLightCover).toBe(true);
 
         ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'].forEach(mode => {
-            expect(external.urls[mode].startsWith('http'), mode).toBe(true);
-            expect(Example.href(external, mode, {theme: dark}), mode).toBe(external.urls[mode])
+            expect(new URL(devindex.urls[mode]).origin, mode).toBe('https://neomjs.com');
+            expect(Example.href(devindex, mode), mode).toBe(devindex.urls[mode]);
+            expect(Example.href(devindex, mode, {theme: dark}), mode).toBe(`${devindex.urls[mode]}?theme=${dark}`);
+            expect(Example.href(devindex, mode, {theme: 'neo-theme-material-light'}), mode)
+                .toBe(`${devindex.urls[mode]}?theme=${light}`)
         })
+    });
+
+    test('keeps an opted-in external URL’s other parameters and hash', () => {
+        const url  = 'https://example.com/demo?theme=old&source=portal#step',
+              href = Example.href({urls: {dist_prod: url}, launchThemes: [light, dark]}, 'dist_prod', {
+                  theme: 'neo-theme-blue-slate-dark'
+              });
+
+        expect(href).toBe(`https://example.com/demo?theme=${dark}&source=portal#step`)
     });
 
     test('without a theme, keeps the record\'s link and honours baseUrl', () => {
@@ -93,5 +113,31 @@ test.describe('Portal.model.Example matchesQuery', () => {
             lookFor     : 'Drag panels to a second display',
             environments: ['Desktop']
         }, ['mobile'])).toBe(false)
+    })
+});
+
+test.describe('Portal.model.Example matchesEnvironment', () => {
+    test('filters phone-ready, desktop-only, and omitted environments against the canonical catalog', () => {
+        const published = examples.filter(rec => Example.publishes(rec, 'dist_prod')),
+              phone     = published.filter(rec => rec.environments?.includes('Mobile')),
+              desktop   = published.filter(rec => !rec.environments?.includes('Mobile'));
+
+        expect(Example.environmentFilters).toEqual(['all', 'phone', 'desktop']);
+        expect(phone.length).toBeGreaterThan(0);
+        expect(desktop.length).toBeGreaterThan(0);
+        expect(phone.length + desktop.length).toBe(published.length);
+
+        expect(published.filter(rec => Example.matchesEnvironment(rec, 'all'))).toHaveLength(published.length);
+        expect(published.filter(rec => Example.matchesEnvironment(rec))).toHaveLength(published.length);
+        expect(published.filter(rec => Example.matchesEnvironment(rec, 'unknown'))).toHaveLength(published.length);
+        expect(published.filter(rec => Example.matchesEnvironment(rec, 'phone'))).toEqual(phone);
+        expect(published.filter(rec => Example.matchesEnvironment(rec, 'desktop'))).toEqual(desktop);
+
+        // Omitted environments default to desktop-only, never phone-ready
+        const omitted = {id: 'omitted-env-probe'};
+
+        expect(Example.matchesEnvironment(omitted, 'all')).toBe(true);
+        expect(Example.matchesEnvironment(omitted, 'phone')).toBe(false);
+        expect(Example.matchesEnvironment(omitted, 'desktop')).toBe(true)
     })
 });

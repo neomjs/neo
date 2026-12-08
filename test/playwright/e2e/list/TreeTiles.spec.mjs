@@ -48,6 +48,22 @@ test.describe('Tree tiles', () => {
         // An album brings every track it holds
         await dragToPlaylist(page, 'Low Tide');
         await expect.poll(async () => (await playlist(page)).length).toBe(6);
+        await expect(page.locator('.tree-playlist')).toContainText('Playlist · 6 tracks · 22:26');
+
+        const remove = page.getByRole('button', {name: 'Remove selected track'});
+        await expect(remove).toBeDisabled();
+        await page.locator('.tree-playlist .neo-list-item').filter({hasText: 'Northbound · 4:05 · The Paper Lanterns'}).click();
+        await expect(remove).toBeEnabled();
+        await remove.focus();
+        await page.keyboard.press('Enter');
+
+        await expect.poll(async () => (await playlist(page)).length).toBe(5);
+        await expect(page.locator('.tree-playlist')).toContainText('Playlist · 5 tracks · 18:21');
+        await expect(remove).toBeDisabled();
+
+        // Removing a record clears its identity, so the same track can be added again.
+        await dragToPlaylist(page, 'Northbound');
+        await expect.poll(async () => (await playlist(page)).length).toBe(6);
         await expect(page.locator('.tree-playlist')).toContainText('Playlist · 6 tracks · 22:26')
     });
 

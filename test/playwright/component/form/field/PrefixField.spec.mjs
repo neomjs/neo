@@ -227,14 +227,10 @@ test.describe('examples/fieldWithPrefix Input masks workbench', () => {
         for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
             await page.setViewportSize(viewport);
 
-            for (const expectedTheme of ['neo-theme-light', 'neo-theme-dark']) {
-                for (let step = 0; step < 6; step++) {
-                    if (await viewportEl.evaluate((el, cls) => el.classList.contains(cls), expectedTheme)) {
-                        break;
-                    }
-                    const prevClass = await viewportEl.getAttribute('class');
-                    await page.locator('.neo-button-theme-switch').click();
-                    await expect.poll(() => viewportEl.getAttribute('class')).not.toBe(prevClass);
+            for (const [expectedTheme, label] of [['neo-theme-light', 'Classic Light'], ['neo-theme-dark', 'Classic Dark']]) {
+                if (!await viewportEl.evaluate((el, cls) => el.classList.contains(cls), expectedTheme)) {
+                    await page.locator('.neo-configuration-header-toolbar .neo-themeswitcher').click();
+                    await page.getByRole('menuitemradio', {name: label, exact: true}).click();
                 }
                 await expect(viewportEl).toHaveClass(new RegExp(`\\b${expectedTheme}\\b`));
 

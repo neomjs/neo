@@ -1,0 +1,4 @@
+/* Floor Sheet file upload: focus edge tracks the Lajvard compass point. */
+:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
+    --neo-fileuploadfield-border-color-focus: var(--neo-color-focus-ring);
+}

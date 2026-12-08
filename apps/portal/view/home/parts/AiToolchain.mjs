@@ -1,15 +1,36 @@
 import BaseContainer   from './BaseContainer.mjs';
 import ContentBox      from '../ContentBox.mjs';
 import FooterContainer from '../FooterContainer.mjs';
+import StringUtil      from '../../../../../src/util/String.mjs';
 
 // The Brain's docs live in its own repository: the portal renders the engine's learn/ tree only
 const brainDocs = 'https://github.com/neomjs/neo-agent-brain/blob/dev/learn/agentos/';
 
 /**
+ * @summary Final Home stage presenting the six Agent OS Brain pillars, a closing invitation to Connect's maintainers card, and the page footer.
  * @class Portal.view.home.parts.AiToolchain
  * @extends Portal.view.home.parts.BaseContainer
  */
 class AiToolchain extends BaseContainer {
+    /**
+     * @summary Resolves the Connect maintainers-card href for the target window's `routerMode`.
+     *
+     * Emits `/services#maintainers` in `'pathname'` mode so deployed SSG and middleware requests resolve the
+     * canonical `/services` document, and `#/services/maintainers` in `'hash'` mode where `location.hash`
+     * carries the route path.
+     * @param {Number|String} [windowId]
+     * @returns {String}
+     */
+    static resolveMaintainersRouteHref(windowId) {
+        let config = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config;
+
+        if (config?.routerMode === 'pathname') {
+            return `${StringUtil.toRouteHref('/services', windowId)}#maintainers`
+        }
+
+        return StringUtil.toRouteHref('/services/maintainers', windowId)
+    }
+
     static config = {
         /**
          * @member {String} className='Portal.view.home.parts.AiToolchain'
@@ -21,11 +42,6 @@ class AiToolchain extends BaseContainer {
          * @reactive
          */
         cls: ['portal-home-parts-aitoolchain'],
-        /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch',pack:'center'}
-         * @reactive
-         */
-        layout: {ntype: 'vbox', align: 'stretch', pack: 'center'},
         /**
          * @member {Object[]} items
          */
@@ -114,11 +130,76 @@ class AiToolchain extends BaseContainer {
                         'Correlated blind spots caught by construction.'
                     ]
                 }]
+            }, {
+                ntype    : 'component',
+                cls      : ['portal-home-closing-cta'],
+                flex     : 'none',
+                reference: 'closing-connect-cta',
+                vdom     : {
+                    tag: 'p',
+                    cn : [{
+                        tag : 'span',
+                        cls : ['portal-home-closing-copy'],
+                        text: 'Evaluating Neo.mjs for a product or an engineering team? '
+                    }, {
+                        tag : 'a',
+                        cls : ['portal-home-closing-link'],
+                        href: '/services#maintainers',
+                        cn  : [
+                            {tag: 'span', text: 'Talk to the maintainers'},
+                            {tag: 'i', cls: ['fa', 'fa-arrow-right'], 'aria-hidden': true}
+                        ]
+                    }]
+                }
             }]
         }, {
             module: FooterContainer,
             flex  : 'none'
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch',pack:'center'}
+         * @reactive
+         */
+        layout: {ntype: 'vbox', align: 'stretch', pack: 'center'}
+    }
+
+    /**
+     * @summary Re-syncs the closing Connect link href when the container attaches to a window with its own `routerMode`.
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        if (oldValue !== undefined && value != null && this.items?.length) {
+            this.syncMaintainersLink()
+        }
+    }
+
+    /**
+     * @summary Syncs the closing Connect link href with the active window's `routerMode`.
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.syncMaintainersLink()
+    }
+
+    /**
+     * @summary Updates the closing Connect invitation link href for this window.
+     */
+    syncMaintainersLink() {
+        let cta  = this.getItem('closing-connect-cta'),
+            link = cta?.vdom?.cn?.[1];
+
+        if (link) {
+            let href = AiToolchain.resolveMaintainersRouteHref(this.windowId);
+
+            if (link.href !== href) {
+                link.href = href;
+                cta.update()
+            }
+        }
     }
 }
 

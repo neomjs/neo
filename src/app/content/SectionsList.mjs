@@ -1,6 +1,7 @@
 import List from '../../list/Base.mjs';
 
 /**
+ * @summary Section heading navigation list that smoothly scrolls active article headings into view.
  * @class Neo.app.content.SectionsList
  * @extends Neo.list.Base
  */
@@ -77,11 +78,11 @@ class SectionsList extends List {
      */
     async onSelectionChange({record}) {
         if (record) {
-            const me       = this,
-                  request  = ++me.#scrollRequest,
-                  behavior = typeof record.anchor === 'string' ? 'instant' : 'smooth',
-                  heading  = `[data-record-id='${record.id}']`,
-                  selector = record.sourceId ? `#${record.sourceId} ${heading}` : heading;
+            let me       = this,
+                request  = ++me.#scrollRequest,
+                behavior = typeof record.anchor === 'string' ? 'instant' : 'smooth',
+                heading  = `[data-record-id='${record.id}']`,
+                selector = record.sourceId ? `#${record.sourceId} ${heading}` : heading;
 
             me.isAnimating = true;
 

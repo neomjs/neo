@@ -5,6 +5,7 @@
     "mainPath": "./Main.mjs",
     "useSharedWorkers": true,
     "themes": [
-        "neo-theme-dark"
+        "neo-theme-dark",
+        "neo-theme-light"
     ]
 }

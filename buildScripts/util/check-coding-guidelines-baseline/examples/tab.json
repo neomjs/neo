@@ -1,0 +1,12 @@
+{
+  "examples/tab/browser/MainContainer.mjs": {
+    "max-positional-params": ["MainContainer.createPage"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/tab/container/MainContainer.mjs": {
+    "compact-jsdoc-loss": ["MainContainer.layout"],
+    "max-positional-params": ["MainContainer.onBadgeRadioChange"],
+    "method-order": ["MainContainer.getBadgeTabHeader"],
+    "prefer-me-alias": ["MainContainer.createExampleComponent"]
+  }
+}

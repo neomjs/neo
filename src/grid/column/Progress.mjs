@@ -41,17 +41,18 @@ class Progress extends ComponentColumn {
      * @returns {Object}
      */
     applyRecordConfigs(config, record, data) {
-        let component = data?.component,
+        let me        = this,
+            component = data?.component,
             next      = {
-                value: this.getRecordValue(record),
+                value: me.getRecordValue(record),
                 ...config
             },
-            useTransition = next.useTransition ?? this.useTransition;
+            useTransition = next.useTransition ?? me.useTransition;
 
         delete next.useTransition;
 
         if (component) {
-            let animate   = Boolean(useTransition && component[this.recordProperty] === record),
+            let animate   = Boolean(useTransition && component[me.recordProperty] === record),
                 sourceCls = next.cls !== undefined ? next.cls : component.cls,
                 baseCls   = (Array.isArray(sourceCls) ? sourceCls : sourceCls ? [sourceCls] : [])
                     .filter(cls => cls !== 'neo-progress-animate');

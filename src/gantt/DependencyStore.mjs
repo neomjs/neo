@@ -68,115 +68,19 @@ class DependencyStore extends Store {
     #successors = null
 
     /**
-     * @summary Creates a zero-lag finish-to-start edge if it adds a new, acyclic relation.
-     * @param {Object}              input   Endpoints already resolved against the chart's task store.
-     * @param {Neo.gantt.TaskStore} [tasks] The chart's task store, whose phases count in a rollup plan
-     * @returns {Object} Committed edge or the reason for refusing the link.
-     */
-    addFinishToStart(input, tasks) {
-        let reason = this.getFinishToStartRefusal(input, tasks);
-        if (reason) return {status: 'refused', reason};
-
-        let edgeId = input.id;
-        if (edgeId == null) {
-            do { edgeId = Neo.getId('gantt-link') } while (this.get(edgeId))
-        }
-        let edge = {id: edgeId, fromId: String(input.fromId), toId: String(input.toId), type: 'FS'};
-        this.add(edge);
-        return {status: 'committed', edge}
-    }
-
-    /**
-     * @summary Drops cached predecessor and successor endpoint buckets.
-     * @private
-     */
-    #clearEndpointIndex() {
-        this.#indexedCount        = -1;
-        this.#indexedItems        = null;
-        this.#indexedMutations    = -1;
-        this.#indexedRecordEpochs = null;
-        this.#predecessors        = null;
-        this.#successors          = null
-    }
-
-    /**
-     * @summary Clears cached endpoints alongside a silent collection clear.
-     * @param {Boolean} [reset=true] True to also clear `allItems`.
-     */
-    clearSilent(reset=true) {
-        super.clearSilent(reset);
-        this.#clearEndpointIndex()
-    }
-
-    /**
-     * @summary Releases cached endpoint buckets before destroying the store.
-     */
-    destroy() {
-        this.#clearEndpointIndex();
-        super.destroy()
-    }
-
-    /**
-     * @summary Rebuilds predecessor and successor buckets once when membership, order, or endpoints changed.
-     * @private
-     */
-    #ensureEndpointIndex() {
-        if (this.#hasValidEndpointIndex()) {
-            return
-        }
-
-        let count         = this.getCount(),
-            items         = this._items,
-            mutations     = this.getCountMutations(),
-            predecessors  = new Map(),
-            successors    = new Map(),
-            recordClasses = new Set(),
-            recordEpochs  = new Map(),
-            pushEdge      = (map, key, edge) => {
-                let bucket = map.get(key);
-                if (!bucket) {
-                    bucket = [];
-                    map.set(key, bucket)
-                }
-                bucket.push(edge)
-            };
-
-        for (let i = 0; i < count; i++) {
-            let edge = this.getAt(i);
-            if (edge) {
-                if (RecordFactory.isRecord(edge)) {
-                    recordClasses.add(edge.constructor)
-                }
-                pushEdge(successors,   String(edge.fromId), edge);
-                pushEdge(predecessors, String(edge.toId),   edge)
-            }
-        }
-
-        for (let cls of recordClasses) {
-            recordEpochs.set(cls, RecordFactory.getWriteEpoch(cls))
-        }
-
-        this.#indexedCount        = count;
-        this.#indexedItems        = items;
-        this.#indexedMutations    = mutations;
-        this.#indexedRecordEpochs = recordEpochs;
-        this.#predecessors        = predecessors;
-        this.#successors          = successors
-    }
-
-    /**
      * @summary Checks a proposed finish-to-start link in a store of dependency records.
-     * @param {Neo.data.Store}      store             Dependency store bound to the chart.
-     * @param {Object}              input             Endpoints already resolved against the chart's task store.
-     * @param {String|Number}       input.fromId      Predecessor task key
-     * @param {String|Number}       input.toId        Successor task key
-     * @param {String|Number}       [input.id]        Key for the new edge; one that exists refuses the link
-     * @param {String}              [input.type='FS'] Dependency type; only `'FS'` is admitted
-     * @param {Number}              [input.lag=0]     Lag; only zero is admitted
-     * @param {Neo.gantt.TaskStore} [tasks]           Structural parents also depend on their children in a rollup plan.
+     * @param {Object}              data
+     * @param {Object}              data.input             Endpoints already resolved against the chart's task store.
+     * @param {String|Number}       data.input.fromId      Predecessor task key
+     * @param {String|Number}       [data.input.id]        Key for the new edge; one that exists refuses the link
+     * @param {Number}              [data.input.lag=0]     Lag; only zero is admitted
+     * @param {String|Number}       data.input.toId        Successor task key
+     * @param {String}              [data.input.type='FS'] Dependency type; only `'FS'` is admitted
+     * @param {Neo.data.Store}      data.store             Dependency store bound to the chart.
+     * @param {Neo.gantt.TaskStore} [data.tasks]           Structural parents also depend on their children in a rollup plan.
      * @returns {String|null} Refusal reason, or null when the gesture may offer this link.
      */
-    static getFinishToStartRefusal(store, {fromId, toId, id, type='FS', lag=0}, tasks) {
+    static getFinishToStartRefusal({input: {fromId, id, lag=0, toId, type='FS'}, store, tasks}) {
         let from       = String(fromId),
             to         = String(toId),
             successors = new Map(),
@@ -209,13 +113,116 @@ class DependencyStore extends Store {
     }
 
     /**
+     * @summary Creates a zero-lag finish-to-start edge if it adds a new, acyclic relation.
+     * @param {Object}              input   Endpoints already resolved against the chart's task store.
+     * @param {Neo.gantt.TaskStore} [tasks] The chart's task store, whose phases count in a rollup plan
+     * @returns {Object} Committed edge or the reason for refusing the link.
+     */
+    addFinishToStart(input, tasks) {
+        let me     = this,
+            reason = me.getFinishToStartRefusal(input, tasks);
+
+        if (reason) return {status: 'refused', reason};
+
+        let edgeId = input.id;
+        if (edgeId == null) {
+            do { edgeId = Neo.getId('gantt-link') } while (me.get(edgeId))
+        }
+        let edge = {id: edgeId, fromId: String(input.fromId), toId: String(input.toId), type: 'FS'};
+        me.add(edge);
+        return {status: 'committed', edge}
+    }
+
+    /**
+     * @summary Drops cached predecessor and successor endpoint buckets.
+     * @protected
+     */
+    clearEndpointIndex() {
+        let me = this;
+
+        me.#indexedCount        = -1;
+        me.#indexedItems        = null;
+        me.#indexedMutations    = -1;
+        me.#indexedRecordEpochs = null;
+        me.#predecessors        = null;
+        me.#successors          = null
+    }
+
+    /**
+     * @summary Clears cached endpoints alongside a silent collection clear.
+     * @param {Boolean} [reset=true] True to also clear `allItems`.
+     */
+    clearSilent(reset=true) {
+        super.clearSilent(reset);
+        this.clearEndpointIndex()
+    }
+
+    /**
+     * @summary Releases cached endpoint buckets before destroying the store.
+     */
+    destroy() {
+        this.clearEndpointIndex();
+        super.destroy()
+    }
+
+    /**
+     * @summary Rebuilds predecessor and successor buckets once when membership, order, or endpoints changed.
+     * @protected
+     */
+    ensureEndpointIndex() {
+        let me = this;
+
+        if (me.hasValidEndpointIndex()) {
+            return
+        }
+
+        let count         = me.getCount(),
+            items         = me._items,
+            mutations     = me.getCountMutations(),
+            predecessors  = new Map(),
+            successors    = new Map(),
+            recordClasses = new Set(),
+            recordEpochs  = new Map(),
+            pushEdge      = (map, key, edge) => {
+                let bucket = map.get(key);
+                if (!bucket) {
+                    bucket = [];
+                    map.set(key, bucket)
+                }
+                bucket.push(edge)
+            };
+
+        for (let i = 0; i < count; i++) {
+            let edge = me.getAt(i);
+            if (edge) {
+                if (RecordFactory.isRecord(edge)) {
+                    recordClasses.add(edge.constructor)
+                }
+                pushEdge(successors,   String(edge.fromId), edge);
+                pushEdge(predecessors, String(edge.toId),   edge)
+            }
+        }
+
+        for (let cls of recordClasses) {
+            recordEpochs.set(cls, RecordFactory.getWriteEpoch(cls))
+        }
+
+        me.#indexedCount        = count;
+        me.#indexedItems        = items;
+        me.#indexedMutations    = mutations;
+        me.#indexedRecordEpochs = recordEpochs;
+        me.#predecessors        = predecessors;
+        me.#successors          = successors
+    }
+
+    /**
      * @summary Previews the same link validation used by {@link #addFinishToStart}.
      * @param {Object}              input   Proposed link.
      * @param {Neo.gantt.TaskStore} [tasks] The chart's task store, whose phases count in a rollup plan
      * @returns {String|null} Refusal reason, or null if eligible.
      */
     getFinishToStartRefusal(input, tasks) {
-        return this.constructor.getFinishToStartRefusal(this, input, tasks)
+        return this.constructor.getFinishToStartRefusal({input, store: this, tasks})
     }
 
     /**
@@ -224,7 +231,7 @@ class DependencyStore extends Store {
      * @returns {Neo.gantt.DependencyModel[]}
      */
     getPredecessors(taskId) {
-        return this.#lookupEdges(taskId, true)
+        return this.lookupEdges(taskId, true)
     }
 
     /**
@@ -233,25 +240,27 @@ class DependencyStore extends Store {
      * @returns {Neo.gantt.DependencyModel[]}
      */
     getSuccessors(taskId) {
-        return this.#lookupEdges(taskId, false)
+        return this.lookupEdges(taskId, false)
     }
 
     /**
      * @summary Checks whether cached endpoint buckets match current store membership, order, and record epochs.
      * @returns {Boolean}
-     * @private
+     * @protected
      */
-    #hasValidEndpointIndex() {
+    hasValidEndpointIndex() {
+        let me = this;
+
         if (
-            !this.#predecessors ||
-            this.#indexedItems !== this._items ||
-            this.#indexedCount !== this.getCount() ||
-            this.#indexedMutations !== this.getCountMutations()
+            !me.#predecessors ||
+            me.#indexedItems !== me._items ||
+            me.#indexedCount !== me.getCount() ||
+            me.#indexedMutations !== me.getCountMutations()
         ) {
             return false
         }
 
-        for (let [cls, epoch] of this.#indexedRecordEpochs) {
+        for (let [cls, epoch] of me.#indexedRecordEpochs) {
             if (RecordFactory.getWriteEpoch(cls) !== epoch) {
                 return false
             }
@@ -265,15 +274,17 @@ class DependencyStore extends Store {
      * @param {String|Number} taskId   The task whose edges are read
      * @param {Boolean}       incoming True reads the edges that end at the task, false those that start at it
      * @returns {Neo.gantt.DependencyModel[]}
-     * @private
+     * @protected
      */
-    #lookupEdges(taskId, incoming) {
+    lookupEdges(taskId, incoming) {
+        let me = this;
+
         if (taskId === null || taskId === undefined) {
             return []
         }
 
-        this.#ensureEndpointIndex();
-        let edges = (incoming ? this.#predecessors : this.#successors).get(String(taskId));
+        me.ensureEndpointIndex();
+        let edges = (incoming ? me.#predecessors : me.#successors).get(String(taskId));
         return edges ? edges.slice() : []
     }
 
@@ -284,7 +295,41 @@ class DependencyStore extends Store {
      */
     move(fromIndex, toIndex) {
         super.move(fromIndex, toIndex);
-        this.#clearEndpointIndex()
+        this.clearEndpointIndex()
+    }
+
+    /**
+     * @summary Removes every dependency edge referencing any of the removed task keys.
+     * @description Scans the unfiltered source collection when filtered so hidden orphaned edges do not survive.
+     * @param {Array<String|Number>|Set<String|Number>|String|Number} taskIds Removed task keys
+     * @returns {Neo.gantt.DependencyModel[]} The removed dependency records
+     */
+    removeForTasks(taskIds) {
+        let me      = this,
+            rawList = taskIds instanceof Set ? [...taskIds] : Array.isArray(taskIds) ? taskIds : taskIds == null ? [] : [taskIds],
+            keys    = new Set(rawList.filter(id => id !== null && id !== undefined).map(id => String(id)));
+
+        if (!keys.size) {
+            return []
+        }
+
+        let source  = me.allItems || me,
+            removed = [];
+
+        for (let i = 0, len = source.getCount(); i < len; i++) {
+            let edge = source.getAt(i);
+
+            if (edge && (keys.has(String(edge.fromId)) || keys.has(String(edge.toId)))) {
+                removed.push(edge)
+            }
+        }
+
+        if (removed.length) {
+            me.remove(removed);
+            me.clearEndpointIndex()
+        }
+
+        return removed
     }
 
     /**
@@ -293,7 +338,7 @@ class DependencyStore extends Store {
      */
     reverse() {
         let items = super.reverse();
-        this.#clearEndpointIndex();
+        this.clearEndpointIndex();
         return items
     }
 
@@ -305,7 +350,7 @@ class DependencyStore extends Store {
     sortArray(arr) {
         super.sortArray(arr);
         if (arr === this._items) {
-            this.#clearEndpointIndex()
+            this.clearEndpointIndex()
         }
     }
 
@@ -316,20 +361,22 @@ class DependencyStore extends Store {
      * @protected
      */
     writeRows(rows) {
-        let touchesEndpoints = rows.some(row => row?.values && (Object.hasOwn(row.values, 'fromId') || Object.hasOwn(row.values, 'toId')));
+        let me               = this,
+            touchesEndpoints = rows.some(row => row?.values && (Object.hasOwn(row.values, 'fromId') || Object.hasOwn(row.values, 'toId')));
+
         if (touchesEndpoints) {
-            this.#clearEndpointIndex();
-            if (this.allItems instanceof DependencyStore) {
-                this.allItems.#clearEndpointIndex()
+            me.clearEndpointIndex();
+            if (me.allItems instanceof DependencyStore) {
+                me.allItems.clearEndpointIndex()
             }
         }
         try {
             return super.writeRows(rows)
         } finally {
             if (touchesEndpoints) {
-                this.#clearEndpointIndex();
-                if (this.allItems instanceof DependencyStore) {
-                    this.allItems.#clearEndpointIndex()
+                me.clearEndpointIndex();
+                if (me.allItems instanceof DependencyStore) {
+                    me.allItems.clearEndpointIndex()
                 }
             }
         }

@@ -1,7 +1,7 @@
-import GridContainer from '../../../../../src/grid/Container.mjs';
-import Model         from '../../../../../src/data/Model.mjs';
-import Store         from '../../../../../src/data/Store.mjs';
-import Viewport      from '../../../../../src/container/Viewport.mjs';
+import GridContainer    from '../../../../../src/grid/Container.mjs';
+import Model            from '../../../../../src/data/Model.mjs';
+import Store            from '../../../../../src/data/Store.mjs';
+import Viewport         from '../../../../../src/container/Viewport.mjs';
 
 /**
  * Row heights in px, repeating every six rows. Rows up to 7.5 times the 32px estimate make every row position
@@ -58,7 +58,7 @@ class GridContentSizedGrid extends GridContainer {
     }
 
     /**
-     * Applies the record heights before the first layout
+     * Hands the record heights to the View as soon as it exists; while the lazy plugin loads, the View holds them
      */
     onConstructed() {
         super.onConstructed();

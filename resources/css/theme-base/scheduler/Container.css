@@ -9,4 +9,5 @@
     --neo-scheduler-drag-preview-box-shadow   : 0 5px 18px var(--neo-color-shadow);
     --neo-scheduler-bar-handle-border-radius  : 2px;
     --neo-scheduler-drag-preview-border-radius: var(--neo-radius-small);
+    --neo-scheduler-row-header-font-family    : var(--neo-grid-cell-font-family);
 }

@@ -3,7 +3,7 @@
 
     .neo-radiofield {
         .neo-radio-input {
-            margin-right: 0;
+            margin-inline-end: 0;
 
             &::after {
                 width: 18px;
@@ -18,7 +18,7 @@
         }
 
         .neo-radio-value-label {
-            margin-right: .5em;
+            margin-inline-end: .5em;
         }
     }
 }

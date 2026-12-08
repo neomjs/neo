@@ -40,6 +40,39 @@ class Helper extends Base {
     }
 
     /**
+     * @summary Recursively flattens a VDOM `data` object into `data-*` string attributes on a VNode, omitting `null`/`undefined` entries.
+     *
+     * Plain nested objects extend the hyphenated prefix (for example `{book: {chapter: 'c1'}}` becomes
+     * `'data-book-chapter': 'c1'`). Leaf values are coerced to strings (`val + ''`) to match top-level
+     * VDOM attribute normalization and guarantee parity between `StringFromVnode` and `DomApiRenderer`.
+     *
+     * @param {Object} params
+     * @param {Object} params.attributes      Target VNode `attributes` map
+     * @param {Object} params.data            Plain object of data keys/values or nested plain objects
+     * @param {String} [params.prefix='data'] Current attribute prefix
+     * @protected
+     */
+    applyDataAttributes({attributes, data, prefix='data'}={}) {
+        let attrName, key, val;
+
+        for (key in data) {
+            if (Object.hasOwn(data, key)) {
+                val = data[key];
+
+                if (val !== undefined && val !== null) {
+                    attrName = `${prefix}-${Neo.decamel(key)}`;
+
+                    if (typeof val === 'object' && this.isPlainDataObject(val)) {
+                        this.applyDataAttributes({attributes, data: val, prefix: attrName})
+                    } else {
+                        attributes[attrName] = val + ''
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * @param {Object}         config
      * @param {Object}         config.deltas
      * @param {Neo.vdom.VNode} config.oldVnode
@@ -127,7 +160,7 @@ class Helper extends Base {
 
                             for (key in attributes) {
                                 if (Object.hasOwn(attributes, key)) {
-                                    if (attributes[key] === null || attributes[key] === '') {
+                                    if (attributes[key] === null || (attributes[key] === '' && !key.startsWith('data-'))) {
                                         delete vnode.attributes[key]
                                     }
                                 }
@@ -395,8 +428,8 @@ class Helper extends Base {
             if (Object.hasOwn(opts, key)) {
                 value = opts[key];
 
-                if (value !== undefined && value !== null && key !== 'flag' && key !== 'removeDom') {
-                    let hasUnit, newValue, style, i, len, item, dataKey;
+                if (value !== undefined && value !== null && key !== 'flag' && key !== 'i18n' && key !== 'removeDom') {
+                    let hasUnit, newValue, style, i, len, item;
 
                     switch (key) {
                         case 'tag':
@@ -436,12 +469,8 @@ class Helper extends Base {
                             break
 
                         case 'data':
-                            if (value && Neo.typeOf(value) === 'Object') {
-                                for (dataKey in value) {
-                                    if (Object.hasOwn(value, dataKey)) {
-                                        node.attributes[`data-${Neo.decamel(dataKey)}`] = value[dataKey]
-                                    }
-                                }
+                            if (value && typeof value === 'object' && me.isPlainDataObject(value)) {
+                                me.applyDataAttributes({attributes: node.attributes, data: value})
                             }
                             break;
                         case 'height':
@@ -740,6 +769,21 @@ class Helper extends Base {
             !oldVnode.vnode.componentId ||                   // the old vnode is not a reference
             vnode.componentId === oldVnode.vnode.componentId // old & new nodes are the same references
         )
+    }
+
+    /**
+     * @summary Returns true for plain data dictionaries (`{}` and `Object.create(null)`), ignoring any own `constructor` key.
+     * @param {*} value
+     * @returns {Boolean}
+     * @protected
+     */
+    isPlainDataObject(value) {
+        if (!value || typeof value !== 'object') {
+            return false
+        }
+
+        let proto = Object.getPrototypeOf(value);
+        return proto === null || Object.getPrototypeOf(proto) === null
     }
 
     /**

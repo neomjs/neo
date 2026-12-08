@@ -45,10 +45,10 @@
     display         : inline-flex;
     flex            : none;
     font-size       : 12px;
-    height          : 24px;
-    justify-content : center;
-    margin-right    : 8px;
-    width           : 24px;
+    height            : 24px;
+    justify-content   : center;
+    margin-inline-end : 8px;
+    width             : 24px;
 }
 
 /* A phone has no room for a floating window: every window fills the area above the 60px taskbar, as a maximized one

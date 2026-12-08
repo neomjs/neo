@@ -162,12 +162,10 @@ test.describe('grid column resize — header/cell width sync', () => {
         await grid.initVnode();
         grid.mounted = true;
 
-        // The single-thread unit environment has no ResizeObserver, so the body never receives its
+        // The single-thread unit environment has no ResizeObserver, so the view/body never receive their
         // measured box and would render no rows at all. Inject ONLY those two measurements.
-        grid.body.set({
-            availableHeight: 360,
-            containerWidth : 600
-        });
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 360;
 
         // Header buttons carry `flex: 'none'` (truthy), so `passSizeToBody` always takes its
         // `getLayoutRect()` branch — even for a fully fixed-width grid. That call needs main-thread
@@ -217,12 +215,12 @@ test.describe('grid column resize — header/cell width sync', () => {
     });
 
     test('CONTROL (non-vacuity): a bare updateMountedAndVisibleColumns skips the repaint when the range is unchanged', () => {
-        const {body} = grid;
+        const {body, view} = grid;
 
         let   renders                = 0;
-        const originalCreateViewData = body.createViewData;
+        const originalCreateViewData = view.createViewData;
 
-        body.createViewData = function(...args) {
+        view.createViewData = function(...args) {
             renders++;
             return originalCreateViewData.apply(this, args)
         };
@@ -234,16 +232,16 @@ test.describe('grid column resize — header/cell width sync', () => {
 
         expect(renders).toBe(0);
 
-        body.createViewData = originalCreateViewData
+        view.createViewData = originalCreateViewData
     });
 
     test('refreshColumns repaints even when the mounted column range is unchanged', () => {
-        const {body} = grid;
+        const {body, view} = grid;
 
         let   renders                = 0;
-        const originalCreateViewData = body.createViewData;
+        const originalCreateViewData = view.createViewData;
 
-        body.createViewData = function(...args) {
+        view.createViewData = function(...args) {
             renders++;
             return originalCreateViewData.apply(this, args)
         };
@@ -252,14 +250,14 @@ test.describe('grid column resize — header/cell width sync', () => {
 
         expect(renders).toBe(1);
 
-        body.createViewData = originalCreateViewData
+        view.createViewData = originalCreateViewData
     });
 
     test('REGRESSION: on drop, passSizeToBody widens the cells, not just the header', async () => {
         const {body, headerToolbar} = grid;
 
         expect(getCellStyle(body, 'col1').width).toBe('100px');
-        expect(getCellStyle(body, 'col2').left).toBe('100px');
+        expect(getCellStyle(body, 'col2').insetInlineStart).toBe('100px');
 
         // What Resizable#onDragEnd does: commit the new width onto the header button, then hand the
         // geometry to the body.
@@ -276,7 +274,7 @@ test.describe('grid column resize — header/cell width sync', () => {
         // ...and every following column shifts by the same delta. Asserting the neighbour's `left`
         // (not just the resized column's width) is what makes this a geometry check rather than a
         // single-property one: a partial repaint would leave col2 overlapping col1.
-        expect(getCellStyle(body, 'col2').left).toBe('250px')
+        expect(getCellStyle(body, 'col2').insetInlineStart).toBe('250px')
     });
 
     test('REGRESSION: shrinking a column pulls the cells back in as well', async () => {
@@ -288,6 +286,77 @@ test.describe('grid column resize — header/cell width sync', () => {
         await grid.timeout(20);
 
         expect(getCellStyle(body, 'col1').width).toBe('60px');
-        expect(getCellStyle(body, 'col2').left).toBe('60px')
+        expect(getCellStyle(body, 'col2').insetInlineStart).toBe('60px')
     });
+
+    test('REGRESSION: passSizeToBody(false, false) skips redundant refreshColumns on bit-for-bit identical geometry but repaints on any sub-pixel change', async () => {
+        const {body, headerToolbar} = grid,
+              originalRefresh       = body.refreshColumns;
+        let refreshes = 0;
+
+        body.refreshColumns = function(...args) {
+            refreshes++;
+            return originalRefresh.apply(this, args)
+        };
+
+        try {
+            // 1. ResizeObserver echo with bit-for-bit identical column geometry triggers zero body rebuilds
+            await headerToolbar.passSizeToBody(false, false);
+            expect(refreshes).toBe(0);
+
+            // 2. Default forceRefresh=true (used by Resizable#onDragEnd) still reconciles unconditionally
+            await headerToolbar.passSizeToBody();
+            await grid.timeout(20);
+            expect(refreshes).toBe(1);
+
+            // 3. Any sub-pixel column geometry change still triggers refreshColumns(true) under forceRefresh=false
+            headerToolbar.getColumn('col1').width = 100.5;
+            await headerToolbar.passSizeToBody(false, false);
+            await grid.timeout(20);
+
+            expect(refreshes).toBe(2);
+            expect(getCellStyle(body, 'col1').width).toBe('100.5px');
+            expect(getCellStyle(body, 'col2').insetInlineStart).toBe('100.5px')
+        } finally {
+            body.refreshColumns = originalRefresh
+        }
+    });
+
+    test('REGRESSION: onResize with unchanged column geometry skips refreshColumns while resuming rowGeometry measurement', async () => {
+        const {body, view}    = grid,
+              originalRefresh = body.refreshColumns,
+              originalRect    = grid.getLayoutRect;
+        let   measures  = 0,
+              refreshes = 0;
+
+        grid.contentSizedRows = true;
+        const plugin          = await view.contentSizedRowsReady,
+              originalMeasure = plugin.scheduleRowMeasure;
+
+        grid.getLayoutRect = async () => [
+            {height: 400, width: 600, top: 0},
+            {height: 40,  width: 600, top: 0},
+            {height: 360, width: 600, top: 40}
+        ];
+
+        body.refreshColumns = function(...args) {
+            refreshes++;
+            return originalRefresh.apply(this, args)
+        };
+        plugin.scheduleRowMeasure = function(...args) {
+            measures++;
+            return originalMeasure.apply(this, args)
+        };
+
+        try {
+            grid.onResize({});
+
+            await expect.poll(() => measures).toBe(1);
+            expect(refreshes).toBe(0)
+        } finally {
+            body.refreshColumns       = originalRefresh;
+            plugin.scheduleRowMeasure = originalMeasure;
+            grid.getLayoutRect        = originalRect
+        }
+    })
 });

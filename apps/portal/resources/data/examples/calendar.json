@@ -17,8 +17,8 @@
         "family": "calendar",
         "order": 100,
         "component": "Calendar",
-        "feature": "A full calendar with day, week, month and year views, a month navigator and color-coded calendars.",
-        "lookFor": "Switch between Day, Week, Month and Year views, then toggle a calendar in the left panel to filter its events.",
+        "feature": "Move and resize events on a team calendar.",
+        "lookFor": "Switch between Day, Week, Month and Year. Use the month navigator to jump to a date or toggle a color-coded calendar to filter its events.",
         "keywords": [
             "date",
             "schedule",
@@ -38,8 +38,8 @@
             "Desktop",
             "Mobile"
         ],
-        "feature": "A team's whole year in the year view: today marked, and every day with an event shaded, darker the busier.",
-        "lookFor": "Click a shaded day to open it in the day view. On a phone the year opens on the month of today.",
+        "feature": "Find a busy day and open its schedule.",
+        "lookFor": "Today is marked. Darker dates have more events. Choose a shaded date to open its day view. On a phone the year opens at the current month.",
         "image": "devmode/calendar-year-14.jpg",
         "hasLightCover": true,
         "keywords": [
@@ -65,8 +65,8 @@
         "order": 130,
         "component": "DateSelector",
         "environments": ["Desktop", "Mobile"],
-        "feature": "A recurring calendar of birthdays and the days Neo’s AI teammates accepted their names.",
-        "lookFor": "Choose Grace to meet all four peers who share June 11, then open a naming record.",
+        "feature": "Find birthdays and naming anniversaries.",
+        "lookFor": "See when Neo’s AI teammates accepted their names. Choose Grace to meet the four peers who share June 11, then open a naming record.",
         "image": "devmode/team-birthdays-14.jpg",
         "hasLightCover": true,
         "keywords": ["birthday", "team", "name", "anniversary", "date selector", "calendar"],
@@ -79,5 +79,27 @@
             "dist_prod": "dist/production/examples/calendar/birthdays/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "stay-booking-range",
+        "name": "Book a stay with a date range picker",
+        "family": "calendar",
+        "alsoIn": ["forms"],
+        "order": 995,
+        "component": "RangeSelector",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Choose dates across calendar months in English or Arabic.",
+        "lookFor": "Choose a check-in date, switch languages, then finish the same stay in the next month.",
+        "scope": "The booking is a sample. The night count excludes the checkout date.",
+        "keywords": ["date range", "date picker", "booking", "check-in", "checkout", "nights", "travel", "keyboard", "RTL", "Arabic", "English", "localization", "i18n"],
+        "image": "devmode/stay-booking-range-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/date/rangeSelector",
+        "urls": {
+            "devmode": "examples/date/rangeSelector/index.html",
+            "dist_dev": "dist/development/examples/date/rangeSelector/index.html",
+            "dist_esm": "dist/esm/examples/date/rangeSelector/index.html",
+            "dist_prod": "dist/production/examples/date/rangeSelector/index.html"
+        }
     }
 ]

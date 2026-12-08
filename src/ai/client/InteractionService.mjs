@@ -524,23 +524,18 @@ class InteractionService extends Service {
     }
 
     /**
-     * Helper to dispatch a single event to the correct window
-     * @param {Object} data
-     * @param {String} data.id
-     * @param {Object} data.options
-     * @param {String} data.type
-     * @param {String} data.windowId
+     * @summary Dispatches one event through its window's EventSimulator, imported into that window once.
+     * @param {Object} data          The event to dispatch
+     * @param {String} data.id       The target's DOM id, or `'document.body'`
+     * @param {Object} data.options  The event constructor options
+     * @param {String} data.type     The event type, e.g. `'mousemove'`
+     * @param {String} data.windowId The window that owns the target
      * @returns {Promise<Boolean>}
      */
     async dispatch({id, options, type, windowId}) {
-        await Neo.Main.importAddon({name: 'EventSimulator', windowId});
+        let EventSimulator = await Neo.currentWorker.getAddon('EventSimulator', windowId);
 
-        return await Neo.main.addon.EventSimulator.dispatch({
-            id,
-            options,
-            type,
-            windowId
-        })
+        return await EventSimulator.dispatch({id, options, type, windowId})
     }
 }
 

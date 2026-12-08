@@ -105,6 +105,7 @@ class Viewport extends BaseViewport {
                 maxValue : 1500,
                 minValue : -1500,
                 name     : 'translateY',
+                reference: 'translate-y',
                 value    : 0,
                 listeners: {
                     change: 'onRangefieldChange'
@@ -207,6 +208,7 @@ class Viewport extends BaseViewport {
     }
 
     /**
+     * @summary Creates the gallery with its first card in view and initializes the vertical control.
      * @param {Object} config
      */
     construct(config) {
@@ -215,13 +217,15 @@ class Viewport extends BaseViewport {
         let me = this;
 
         me.gallery = Neo.create({
-            module   : CountryGallery,
-            appName  : me.appName,
-            parentId : me.id,
-            reference: 'gallery',
+            module    : CountryGallery,
+            appName   : me.appName,
+            parentId  : me.id,
+            reference : 'gallery',
+            translateY: -240,
             ...me.galleryConfig
         });
 
+        me.getItem('translate-y').value = me.gallery.translateY;
         me.items[0].items = [me.gallery]
     }
 

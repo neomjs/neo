@@ -204,10 +204,10 @@ async function setupEditableScaleGrid(page, neuralLink, {consoleErrors, editor=n
     await page.mouse.wheel(0, 6000);
 
     await expect.poll(async () => {
-        const engine = await app.getComponent(gridId, ['scrollManager.scrollTop']),
+        const engine = await app.getComponent(gridId, ['view.scrollTop']),
               dom    = await page.evaluate(id => document.getElementById(id)?.scrollTop ?? 0, viewId);
 
-        return engine['scrollManager.scrollTop'] > 1000 && dom > 1000
+        return engine['view.scrollTop'] > 1000 && dom > 1000
     }, {message: 'scroll position settles in engine and DOM', timeout: 15000}).toBe(true);
 
     return {app, chrome, consoleErrors, focusId, gridId, openerWindowId, pluginId, viewId}
@@ -287,10 +287,10 @@ async function popOutAndSettle(page, {app, consoleErrors, focusId, gridId, opene
     }, {message: 'delayed focusout timer from opener settles', timeout: 10000}).toBe(null);
 
     await expect.poll(async () => {
-        const engine = await app.getComponent(gridId, ['scrollManager.scrollTop']),
+        const engine = await app.getComponent(gridId, ['view.scrollTop']),
               dom    = await popup.evaluate(id => document.getElementById(id)?.scrollTop ?? 0, viewId);
 
-        return engine['scrollManager.scrollTop'] > 1000 && dom > 1000
+        return engine['view.scrollTop'] > 1000 && dom > 1000
     }, {message: 'scroll position holds in popup DOM and engine', timeout: 15000}).toBe(true);
 
     return {popup, popupWindowId}

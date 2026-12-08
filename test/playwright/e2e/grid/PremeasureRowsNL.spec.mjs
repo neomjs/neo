@@ -62,13 +62,14 @@ const layoutReport = page => page.evaluate(grid => {
 
 test.describe('Grid native hidden premeasurement', () => {
     test.use({viewport: {width: 1200, height: 800}});
-    let app, viewId, geometryId, textColumnId, idColumnId;
+    let app, viewId, pluginId, geometryId, textColumnId, idColumnId;
 
     test.beforeEach(async ({page, neuralLink}) => {
         await page.goto('/test/playwright/component/apps/grid-wrap-text/index.html');
         await page.locator(`${GRID} .neo-grid-cell-text`).first().waitFor({state: 'visible'});
         app = await neuralLink.connectToApp('Test.Playwright.GridWrapText');
         viewId = (await app.queryComponent({ntype: 'grid-view'}, ['id']))[0].id;
+        pluginId = (await app.findInstances({className: 'Neo.grid.plugin.ContentSizedRows'}, ['id']))[0].id;
         geometryId = (await app.findInstances({className: 'Neo.grid.RowGeometry'}, ['id']))[0].id;
         textColumnId = (await app.queryComponent({ntype: 'grid-header-button', dataField: 'text'}, ['id']))[0].id;
         idColumnId = (await app.queryComponent({ntype: 'grid-header-button', dataField: 'id'}, ['id']))[0].id
@@ -130,7 +131,7 @@ test.describe('Grid native hidden premeasurement', () => {
     test('a real font arrival replaces the fallback-font height cache', async ({page}) => {
         await app.callMethod(viewId, 'promiseUpdate');
         await settleGrid(page);
-        await app.callMethod(viewId, 'measureAheadRows');
+        await app.callMethod(pluginId, 'measureAheadRows');
         await app.callMethod(viewId, 'promiseUpdate');
         await page.locator(`${GRID} .neo-grid-view`).hover();
         for (let step = 0; step < 32; step++) {
@@ -160,7 +161,7 @@ test.describe('Grid native hidden premeasurement', () => {
         await expect.poll(() => app.callMethod(geometryId, 'hasHeight', [firstId])).toBe(true);
         await app.callMethod(viewId, 'promiseUpdate');
         await settleGrid(page);
-        await app.callMethod(viewId, 'measureAheadRows');
+        await app.callMethod(pluginId, 'measureAheadRows');
         await app.callMethod(viewId, 'promiseUpdate');
         for (let step = 0; step < 100 && !(await app.callMethod(geometryId, 'hasHeight', [lastId])); step++) {
             await page.mouse.wheel(0, 200);
@@ -173,7 +174,7 @@ test.describe('Grid native hidden premeasurement', () => {
         test(`a ${relevant ? 'used' : 'unused'} font arrival never paints visible rows at the estimate`, async ({page}) => {
             const rowHeight = (await app.getComponent('grid-wrap-text', ['rowHeight'])).rowHeight;
             await page.evaluate(() => document.fonts.ready);
-            await app.callMethod(viewId, 'measureAheadRows');
+            await app.callMethod(pluginId, 'measureAheadRows');
             await app.callMethod(viewId, 'promiseUpdate');
             await settleGrid(page);
             const baseline = await page.evaluate(grid => {
@@ -204,7 +205,7 @@ test.describe('Grid native hidden premeasurement', () => {
                 await face.load();
                 await document.fonts.ready
             }, {grid: GRID, relevant});
-            await app.callMethod(viewId, 'measureAheadRows');
+            await app.callMethod(pluginId, 'measureAheadRows');
             await app.callMethod(viewId, 'promiseUpdate');
             await settleGrid(page);
             const {frames, final} = await page.evaluate(() => {
@@ -228,7 +229,7 @@ test.describe('Grid native hidden premeasurement', () => {
 
     test('a hidden mounted grid keeps a font refresh quiet and resumes when shown', async ({page}) => {
         await page.evaluate(() => document.fonts.ready);
-        await app.callMethod(viewId, 'measureAheadRows');
+        await app.callMethod(pluginId, 'measureAheadRows');
         await app.callMethod(viewId, 'promiseUpdate');
         await settleGrid(page);
         await page.evaluate(grid => {
@@ -289,7 +290,7 @@ test.describe('Grid native hidden premeasurement', () => {
         await app.callMethod(viewId, 'resetRowHeights');
         await expect.poll(() => page.evaluate(() => window.__gridIdleWitness.measurements)).toBeGreaterThan(0);
         await expect.poll(() => page.evaluate(() => window.__gridIdleWitness.updates)).toBeGreaterThan(0);
-        await app.callMethod(viewId, 'measureAheadRows');
+        await app.callMethod(pluginId, 'measureAheadRows');
         await app.callMethod(viewId, 'promiseUpdate');
         await settleGrid(page);
         const settledTraffic = await page.evaluate(async () => {
