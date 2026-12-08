@@ -31,17 +31,17 @@ class Toolbar extends BaseToolbar {
          */
         dragResortable: true,
         /**
-         * @member {String} layout='base'
-         * @reactive
-         */
-        layout: 'base',
-        /**
-         * @member {Object} itemDefaults={ntype : 'table-header-button'}
+         * @member {Object} itemDefaults={ntype:'table-header-button'}
          * @reactive
          */
         itemDefaults: {
             ntype: 'table-header-button'
         },
+        /**
+         * @member {String} layout='base'
+         * @reactive
+         */
+        layout: 'base',
         /**
          * Convenience shortcut to pass resizable to all toolbar items.
          * If set to true, header buttons can be resized via drag & drop on their right edge.

@@ -3,6 +3,7 @@ import TextField from '../../form/field/Text.mjs';
 import VdomUtil  from '../../util/VDom.mjs';
 
 /**
+ * @summary Inline cell-editing plugin mounting per-column editors on table cell double-click or keyboard activation.
  * @class Neo.table.plugin.CellEditing
  * @extends Neo.plugin.Base
  */

@@ -1,10 +1,12 @@
 import Button from './Base.mjs';
 
 /**
+ * @summary Split button pairing a primary action button with a menu-opening trigger button.
+ *
  * A wrapper div containing 2 Buttons.
- * We are extending button.Base and are using getVdomRoot() to map the main Button into the first vdom child.
+ * We are extending `button.Base` and are using `getVdomRoot()` to map the main Button into the first vdom child.
  * A click on the main button runs its handler. The trigger button opens the menu, if one is configured,
- * and runs splitButtonHandler.
+ * and runs `splitButtonHandler`.
  * @class Neo.button.Split
  * @extends Neo.button.Base
  */
@@ -39,8 +41,8 @@ class Split extends Button {
          */
         triggerButtonConfig: null,
         /**
-         * The CSS class to use for the SplitButton icon, e.g. 'fa fa-home'
-         * @member {String} triggerButtonCls_='fa fa-caret-down'
+         * The CSS class to use for the SplitButton icon, e.g. 'fa fa-home' (defaults to `'fa fa-caret-down'`).
+         * @member {String} triggerButtonIconCls_
          * @reactive
          */
         triggerButtonIconCls_: 'fa fa-caret-down',
