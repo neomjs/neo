@@ -2910,12 +2910,8 @@
   "src/list/plugin/SwipeActions.mjs": {
     "prefer-me-alias": ["SwipeActions.checkPreview","SwipeActions.clearPreview","SwipeActions.commit","SwipeActions.destroy","SwipeActions.getBoundRecord","SwipeActions.onOwnerConstructed","SwipeActions.onPanEnd","SwipeActions.onPanMove","SwipeActions.onPanStart"]
   },
-  "src/localization/Catalog.mjs": {
-    "max-positional-params": ["Catalog.formatValue","Catalog.interpolate","Catalog.selectPluralForm","Catalog.warn"]
-  },
   "src/localization/Provider.mjs": {
-    "max-positional-params": ["Provider.t"],
-    "prefer-me-alias": ["Provider.onConstructed","Provider.t"]
+    "max-positional-params": ["Provider.t"]
   },
   "src/main/DeltaUpdates.mjs": {
     "max-positional-params": ["DeltaUpdates.getFragmentSibling"],
