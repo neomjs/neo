@@ -2,6 +2,11 @@ import Process  from '../../../../src/component/Process.mjs';
 import Progress from '../../../../src/component/Progress.mjs';
 import Card     from './Base.mjs';
 
+/**
+ * @summary Kitchen Sink showcase card demonstrating `Neo.component.Progress` and `Neo.component.Process`.
+ * @class Neo.examples.theme.kitchenSink.card.ProgressProcess
+ * @extends Neo.examples.theme.kitchenSink.card.Base
+ */
 class ProgressProcessCard extends Card {
     static config = {
         /**

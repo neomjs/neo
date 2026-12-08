@@ -25,6 +25,15 @@ const choices = {store: {model: {fields: [{name: 'id', type: 'String'}, {name: '
     {id: 'draft', text: 'Draft'}, {id: 'review', text: 'In review'}, {id: 'ready', text: 'Ready'}
 ]}};
 
+/**
+ * @summary Builds a Kitchen Sink input-category card blueprint.
+ * @param {String}      title
+ * @param {String}      purpose
+ * @param {String}      docsClass
+ * @param {String|null} workbenchUrl
+ * @param {Object[]}    items
+ * @returns {Object}
+ */
 function makeFormCard(title, purpose, docsClass, workbenchUrl, items) {
     return {
         module  : Card,
