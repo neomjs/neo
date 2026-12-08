@@ -271,9 +271,11 @@ class ViewportController extends ComponentController {
             store = me.getStore('threads'),
             thread;
 
-        me.following = true;
-        me.thread    = null;
-        me.written   = 0;
+        me.set({
+            following: true,
+            thread   : null,
+            written  : 0
+        });
 
         // The cancel needs the edited record: it goes before the records do
         me.getReference('thread-grid').getPlugin('grid-cell-editing')?.cancelEdit();

@@ -68,9 +68,6 @@
     "missing-config-jsdoc": ["MainContainer.className"],
     "static-config-order": ["MainContainer.items"]
   },
-  "examples/component/galleryBook/ViewportController.mjs": {
-    "prefer-batch-set": ["ViewportController.applyEdition","ViewportController.loadEdition","ViewportController.onRouteChange"]
-  },
   "examples/component/graphScene/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.layout"],
     "method-order": ["MainContainer.onClusteredButton","MainContainer.onFlyToButton"],
@@ -112,17 +109,11 @@
   "examples/component/multiWindowCoronaGallery/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
   },
-  "examples/component/multiWindowCoronaGallery/ViewportController.mjs": {
-    "prefer-batch-set": ["ViewportController.destroy","ViewportController.onAppDisconnect"]
-  },
   "examples/component/multiWindowCoronaGallery/childapp/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
   },
   "examples/component/multiWindowHelix/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
-  },
-  "examples/component/multiWindowHelix/ViewportController.mjs": {
-    "prefer-batch-set": ["ViewportController.destroy","ViewportController.onAppDisconnect"]
   },
   "examples/component/multiWindowHelix/childapp/Viewport.mjs": {
     "class-summary-first": ["Viewport"]

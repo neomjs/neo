@@ -156,10 +156,12 @@ class ViewportController extends ComponentController {
             })),
             label        = edition?.label || me.activeEditionSlug || me.constructor.defaultEdition;
 
-        me.loadedEditionCoverStyle = me.normalizeCoverStyle(coverData.style);
-        me.loadedEditionLabel      = label;
-        me.loadedEditionSlug       = me.activeEditionSlug;
-        me.loadedPages             = pages;
+        me.set({
+            loadedEditionCoverStyle: me.normalizeCoverStyle(coverData.style),
+            loadedEditionLabel     : label,
+            loadedEditionSlug      : me.activeEditionSlug,
+            loadedPages            : pages
+        });
 
         let resolvedCover = me.resolveCoverStyle(requestedCoverStyle),
             routeCover    = resolvedCover === (me.loadedEditionCoverStyle || 'cloth') ? null : resolvedCover,
@@ -349,11 +351,13 @@ class ViewportController extends ComponentController {
             provider   = me.getStateProvider(),
             editionUrl = me.resolveEditionUrl(slug, me.getDocumentBase());
 
-        me.activeEditionSlug  = slug;
-        me.loadingEditionSlug = slug;
-        me.lastRoutePage      = requestedPageId ?? null;
-        me.lastRouteCover     = requestedCoverStyle ?? null;
-        me.syncingFromRoute   = true;
+        me.set({
+            activeEditionSlug : slug,
+            lastRouteCover    : requestedCoverStyle ?? null,
+            lastRoutePage     : requestedPageId ?? null,
+            loadingEditionSlug: slug,
+            syncingFromRoute  : true
+        });
 
         try {
             provider.setData({
@@ -401,12 +405,14 @@ class ViewportController extends ComponentController {
                 return
             }
 
-            me.loadingEditionSlug      = null;
-            me.loadedChapters          = [];
-            me.loadedEditionCoverStyle = null;
-            me.loadedEditionLabel      = null;
-            me.loadedEditionSlug       = null;
-            me.loadedPages             = [];
+            me.set({
+                loadedChapters         : [],
+                loadedEditionCoverStyle: null,
+                loadedEditionLabel     : null,
+                loadedEditionSlug      : null,
+                loadedPages            : [],
+                loadingEditionSlug     : null
+            });
 
             provider.setData({
                 editionSummary  : `Edition "${slug}" could not be loaded.`,
@@ -585,16 +591,18 @@ class ViewportController extends ComponentController {
 
         if (!slug) {
             me.loadGeneration++;
-            me.loadingEditionSlug      = null;
-            me.pendingRouteStates      = [];
-            me.loadedChapters          = [];
-            me.loadedEditionCoverStyle = null;
-            me.loadedEditionLabel      = null;
-            me.loadedEditionSlug       = null;
-            me.loadedPages             = [];
-            me.activeEditionSlug       = rawEdition;
-            me.lastRoutePage           = requestedPageId;
-            me.lastRouteCover          = requestedCoverStyle;
+            me.set({
+                activeEditionSlug      : rawEdition,
+                lastRouteCover         : requestedCoverStyle,
+                lastRoutePage          : requestedPageId,
+                loadedChapters         : [],
+                loadedEditionCoverStyle: null,
+                loadedEditionLabel     : null,
+                loadedEditionSlug      : null,
+                loadedPages            : [],
+                loadingEditionSlug     : null,
+                pendingRouteStates     : []
+            });
 
             me.getStateProvider().setData({
                 editionSummary  : 'Unsupported edition identifier.',
@@ -622,9 +630,11 @@ class ViewportController extends ComponentController {
             return
         }
 
-        me.pendingRouteStates = [];
-        me.lastRoutePage      = requestedPageId;
-        me.lastRouteCover     = requestedCoverStyle;
+        me.set({
+            lastRouteCover    : requestedCoverStyle,
+            lastRoutePage     : requestedPageId,
+            pendingRouteStates: []
+        });
 
         if (me.loadingEditionSlug === slug) {
             let book             = me.getReference('book'),
