@@ -94,12 +94,12 @@ test.describe('Neo.component.Slider unit contract (#23121)', () => {
         expect(thumbs[1]['aria-valuenow']).toBe('80');
 
         // Attempting to move thumb 0 within minDistance clamps to 65
-        slider.updateThumbValue(0, 75, true);
+        slider.updateThumbValue({nextValue: 75, snap: true, thumbIndex: 0});
         expect(slider.value).toEqual([65, 80]);
 
         // Enabling allowCross frees both thumbs and updates ARIA bounds to full range
         slider.allowCross = true;
-        slider.updateThumbValue(0, 95, true);
+        slider.updateThumbValue({nextValue: 95, snap: true, thumbIndex: 0});
         expect(slider.value).toEqual([95, 80]);
 
         const crossedThumbs = slider.vdom.cn[0].cn[1].cn;
@@ -286,8 +286,8 @@ test.describe('Neo.component.Slider unit contract (#23121)', () => {
                 className: 'Test.Unit.Component.CustomSlider'
             }
 
-            createThumbVdom(index, displayValue, committedValue, committedValues, isVertical) {
-                let node = super.createThumbVdom(index, displayValue, committedValue, committedValues, isVertical);
+            createThumbVdom(data) {
+                let node = super.createThumbVdom(data);
 
                 node['data-custom-thumb'] = 'yes';
                 return node
