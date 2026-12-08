@@ -23,7 +23,7 @@
         padding         : 4em 0;
         width           : 100%;
 
-        @media (max-width: 800px) {
+        @media (max-width: 600px) {
             flex-direction: column !important;
             gap           : 3em;
             padding       : 3em 0;

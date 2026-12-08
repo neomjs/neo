@@ -97,10 +97,10 @@ class MainContainer extends Container {
             me.timeout(50).then(() => {
                 // No root: a section comes into view in the window, whether this container or the document scrolls
                 Neo.main.addon.IntersectionObserver.register({
-                    callback : 'isVisible',
+                    callback : 'isMostInView',
                     id,
                     observe  : ['.portal-home-content-view'],
-                    threshold: .6,
+                    threshold: Array.from({length: 11}, (_, i) => i / 10),
                     windowId
                 })
             })
