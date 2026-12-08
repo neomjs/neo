@@ -911,9 +911,6 @@ class ConfigurationViewport extends Viewport {
                     cls  : ['neo-workbench-title'],
                     text : 'Inspector'
                 }, {
-                    ntype: 'component',
-                    flex : 1
-                }, {
                     module : Button,
                     cls    : ['neo-button-reset'],
                     handler: me.onReset.bind(me),
