@@ -224,3 +224,35 @@ test('a floating command resolves its Grid controller and the open menu follows 
     await popup.getByRole('menuitem', {name: 'Inspect field'}).click();
     await expect.poll(async () => (await app.getComponent(grid.id, ['lastCommandField'])).lastCommandField).toBe('title')
 });
+
+test('suppresses native contextmenu on opened header command menu and value picker frame while preserving inputs', async ({page, neuralLink}) => {
+    const {app, grid, popup} = await open(page, neuralLink),
+          typeButton         = await app.callMethod(grid.id, 'getButton', ['type']);
+
+    await page.locator(`[id="${typeButton.id}"]`).focus();
+    await page.keyboard.press('ContextMenu');
+    await expect(popup).toBeVisible();
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest?.('.neo-grid-header-commands')))).toBe(true);
+
+    // Simulates Windows Chrome firing contextmenu on keyup targeting the newly focused menu item
+    const menuPrevented = await page.evaluate(() => {
+        const event = new MouseEvent('contextmenu', {bubbles: true, cancelable: true});
+        document.activeElement.dispatchEvent(event);
+        return event.defaultPrevented
+    });
+    expect(menuPrevented, 'native contextmenu suppressed on focused header command menu').toBe(true);
+
+    await popup.getByRole('menuitem', {name: 'Filter values…'}).click();
+    const dialog = page.locator('.neo-grid-column-menu');
+    await expect(dialog).toBeVisible();
+
+    const pickerChecks = await dialog.evaluate(el => {
+        const frameEvent = new MouseEvent('contextmenu', {bubbles: true, cancelable: true});
+        el.dispatchEvent(frameEvent);
+        const input      = el.querySelector('input'),
+              inputEvent = new MouseEvent('contextmenu', {bubbles: true, cancelable: true});
+        input.dispatchEvent(inputEvent);
+        return {framePrevented: frameEvent.defaultPrevented, inputPrevented: inputEvent.defaultPrevented}
+    });
+    expect(pickerChecks).toEqual({framePrevented: true, inputPrevented: false})
+});

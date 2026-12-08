@@ -489,6 +489,7 @@ adjustTotalHeight(data, silent=false) {
     + **Name Column Width**: Determined by the longest `parameterName` + 1 space.
     + **Description Column**: Starts exactly at the `Type Column Width` + `Name Column Width` offset.
   + Do **not** use hyphens (`-`) to separate the parameter name from the description. Use whitespace for alignment.
+* (30a) Methods taking 3 or more parameters should accept a single options object (`data={}`) instead of positional arguments (e.g. `focus(data={})`). Built-in 3-argument framework callbacks — `controller.Base` route handlers referenced in `static config` (`routes`, `routes_`, `defaultRoute`) and `state.Provider#onDataPropertyChange(key, value, oldValue)` — are exempt.
 * (31) Try to define most (if not all) variables at the top of the method body.
 * (32) Variables do use block formatting
 * (33) Variables are separated by commas (file size)

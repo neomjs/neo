@@ -11,7 +11,10 @@ const opening = [
     ['0111110', '1111111', '1000001', '1000001', '1000001', '1111111', '0111110']
 ];
 
-/** @summary Returns independent row bitmasks, leftmost pixel in the low bit, for the opening N/E/O sculpture. */
+/**
+ * @summary Returns independent row bitmasks, leftmost pixel in the low bit, for the opening N/E/O sculpture.
+ * @returns {Number[][]}
+ */
 export function openingMasks() {
     return opening.map((rows) => rows.map((row) => parseInt([...row].reverse().join(''), 2)));
 }
@@ -31,10 +34,14 @@ export function encodeMasks(masks) {
  * @param {String|null} code Portable edition from the URL.
  */
 export function decodeMasks(code) {
-    if (typeof code !== 'string' || !/^[\w-]{28}$/.test(code)) return openingMasks();
-    let bytes = Array.from(atob(code.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
-    if (bytes.some((value) => value >= 1 << size)) return openingMasks();
-    return [bytes.slice(0, size), bytes.slice(size, 2 * size), bytes.slice(2 * size)];
+    if (typeof code !== 'string' || !/^[\w-]{28}$/.test(code)) {
+        return openingMasks()
+    }
+    let bytes = Array.from(atob(code.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
+    if (bytes.some(value => value >= 1 << size)) {
+        return openingMasks()
+    }
+    return [bytes.slice(0, size), bytes.slice(size, 2 * size), bytes.slice(2 * size)]
 }
 
 /**
@@ -47,10 +54,14 @@ export function carve(masks) {
     for (let row = 0; row < size; row++) {
         for (let z = 0; z < size; z++) {
             let sideBit = 1 << (size - 1 - z);
-            if (!(masks[1][row] & sideBit)) continue;
+            if (!(masks[1][row] & sideBit)) {
+                continue
+            }
             let stripe = masks[0][row] & masks[2][z];
             for (let x = 0; x < size; x++) {
-                if (!(stripe & (1 << x))) continue;
+                if (!(stripe & (1 << x))) {
+                    continue
+                }
                 cells.push([x, size - 1 - row, z]);
                 projections[0][row] |= 1 << x;
                 projections[1][row] |= sideBit;
@@ -165,7 +176,9 @@ export function surface(cells) {
         faces    = [];
     for (let [x, y, z] of cells) {
         for (let [normal, offsets] of sides) {
-            if (occupied.has([x + normal[0], y + normal[1], z + normal[2]].join(','))) continue;
+            if (occupied.has([x + normal[0], y + normal[1], z + normal[2]].join(','))) {
+                continue
+            }
             let edges = offsets.map((start, i) => {
                 let end    = offsets[(i + 1) % offsets.length],
                     step   = start.map((value, j) => (normal[j] ? 0 : value + end[j] - 1)),
@@ -189,8 +202,10 @@ export function toObj(faces) {
     for (let {corners} of faces) {
         let polygon = corners.map((point) => {
             let key = point.join(' ');
-            if (!vertices.has(key)) vertices.set(key, vertices.size + 1);
-            return vertices.get(key);
+            if (!vertices.has(key)) {
+                vertices.set(key, vertices.size + 1)
+            }
+            return vertices.get(key)
         });
         polygons.push('f ' + polygon.join(' '));
     }

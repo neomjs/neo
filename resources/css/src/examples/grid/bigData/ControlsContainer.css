@@ -3,11 +3,11 @@
     bottom     : .5em;
     flex-shrink: 0;
     min-width  : 235px;
-    overflow   : visible;
-    position   : absolute;
-    right      : -235px;
-    top        : .5em;
-    transition : right 250ms ease-out;
+    overflow        : visible;
+    position        : absolute;
+    inset-inline-end: -235px;
+    top             : .5em;
+    transition      : inset-inline-end 250ms ease-out;
     width      : 235px;
     z-index    : 100;
 
@@ -28,7 +28,7 @@
     }
 
     &.neo-expanded {
-        right: 0;
+        inset-inline-end: 0;
 
         .neo-examples-bigdata-controls-container-content {
             opacity: 1;
@@ -41,9 +41,9 @@
         display      : flex;
         height       : 35px;
         min-width    : 35px;
-        position     : absolute;
-        left         : -53px;
-        top          : .2em;
+        position          : absolute;
+        inset-inline-start: -53px;
+        top               : .2em;
         width        : 35px;
 
         .neo-button-glyph {

@@ -35,8 +35,7 @@ class PointsCanvas extends SharedCanvas {
         super.afterSetIsCanvasReady(value, oldValue);
 
         if (value) {
-            const
-                me    = this,
+            let me    = this,
                 drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
 
             if (!me.isDestroyed && me.isCanvasReady) {
@@ -51,7 +50,9 @@ class PointsCanvas extends SharedCanvas {
      * @returns {Promise<void>}
      */
     announceBlock(duration) {
-        return this.renderer.announceBlock({canvasId: this.getCanvasId(), duration, windowId: this.windowId})
+        let me = this;
+
+        return me.renderer.announceBlock({canvasId: me.getCanvasId(), duration, windowId: me.windowId})
     }
 
     /**
@@ -59,18 +60,22 @@ class PointsCanvas extends SharedCanvas {
      * @returns {Promise<Object>}
      */
     getStats() {
-        return this.renderer.getStats({canvasId: this.getCanvasId(), windowId: this.windowId})
+        let me = this;
+
+        return me.renderer.getStats({canvasId: me.getCanvasId(), windowId: me.windowId})
     }
 
     /**
      * @summary Sends the app's clock to the renderer, which draws it in the canvas. A canvas that is not ready yet
      * takes none.
-     * @param {String} text
+     * @param {String} text Formatted app clock text
      * @returns {Promise<void>|undefined}
      */
     setClock(text) {
-        if (this.isCanvasReady) {
-            return this.renderer.setClock({canvasId: this.getCanvasId(), text, windowId: this.windowId})
+        let me = this;
+
+        if (me.isCanvasReady) {
+            return me.renderer.setClock({canvasId: me.getCanvasId(), text, windowId: me.windowId})
         }
     }
 }

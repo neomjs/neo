@@ -175,7 +175,10 @@ class GalleryBook extends Component {
         me.renderBook()
     }
 
-    /** @summary Repaints the jacket when its editorial data changes. */
+    /**
+     * @summary Repaints the jacket when its editorial data changes.
+     * @protected
+     */
     afterSetCover() {
         if (this.isConstructed) this.resetBook()
     }
@@ -206,23 +209,37 @@ class GalleryBook extends Component {
      * @protected
      */
     afterSetEnableFullscreen(value) {
-        if (!this.isConstructed) return;
-        if (!value && this.fullscreen) this.fullscreen = false;
-        else this.renderBook()
+        let me = this;
+
+        if (!me.isConstructed) return;
+        if (!value && me.fullscreen) me.fullscreen = false;
+        else me.renderBook()
     }
 
-    /** @summary Projects a fullscreen change made by the host or the navigation button. */
+    /**
+     * @summary Projects a fullscreen change made by the host or the navigation button.
+     * @protected
+     */
     afterSetFullscreen() {
-        if (!this.isConstructed) return;
-        this.renderBook();
-        if (this.mounted) this.syncFullscreenFocus()
+        let me = this;
+
+        if (!me.isConstructed) return;
+        me.renderBook();
+        if (me.mounted) me.syncFullscreenFocus()
     }
 
-    /** @summary Applies an initially expanded book's focus trap on mount and retires gestures on departure. */
+    /**
+     * @summary Applies an initially expanded book's focus trap on mount and retires gestures on departure.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
     afterSetMounted(value, oldValue) {
+        let me = this;
+
         super.afterSetMounted(value, oldValue);
-        if (value && this.fullscreen) this.syncFullscreenFocus();
-        if (!value && oldValue) this.resetBook()
+        if (value && me.fullscreen) me.syncFullscreenFocus();
+        if (!value && oldValue) me.resetBook()
     }
 
     /**
@@ -231,18 +248,26 @@ class GalleryBook extends Component {
      * @param {String|null} oldValue
      */
     afterSetPageId(value, oldValue) {
-        if (this.isConstructed) {
-            this.resetBook();
-            this.fire('changePage', {pageId: value, oldPageId: oldValue})
+        let me = this;
+
+        if (me.isConstructed) {
+            me.resetBook();
+            me.fire('changePage', {pageId: value, oldPageId: oldValue})
         }
     }
 
-    /** @summary Keeps a selected ID that survives replacing the edition. */
+    /**
+     * @summary Keeps a selected ID that survives replacing the edition.
+     * @protected
+     */
     afterSetPages() {
         if (this.isConstructed) this.reconcilePages()
     }
 
-    /** @summary Refreshes the standalone spread and chapter links when the base URL changes. */
+    /**
+     * @summary Refreshes the standalone spread and chapter links when the base URL changes.
+     * @protected
+     */
     afterSetStandaloneHref() {
         if (this.isConstructed) this.renderBook()
     }
@@ -325,19 +350,20 @@ class GalleryBook extends Component {
         let me     = this,
             target = me.adjacentSpread(direction);
 
-        return me.beginTurnTo(target, me.pageIdForSpreadIndex(target), false)
+        return me.beginTurnTo({commitOnInterrupt: false, targetPageId: me.pageIdForSpreadIndex(target), targetSpread: target})
     }
 
     /**
      * @summary Mounts stationary underlays and one or more moving leaves between the current spread and `targetSpread`.
      * Adjacent moves use one leaf; distant chapter moves use a bounded stack of staggered leaves.
-     * @param {Number}      targetSpread
-     * @param {String|null} targetPageId
-     * @param {Boolean}     [commitOnInterrupt=false]
+     * @param {Object}      data
+     * @param {Boolean}     [data.commitOnInterrupt=false]
+     * @param {String|null} data.targetPageId
+     * @param {Number}      data.targetSpread
      * @returns {Object|null} Active turn.
      * @protected
      */
-    beginTurnTo(targetSpread, targetPageId, commitOnInterrupt=false) {
+    beginTurnTo({commitOnInterrupt=false, targetPageId, targetSpread}) {
         let me      = this,
             current = me.spreadIndex();
 
@@ -350,7 +376,7 @@ class GalleryBook extends Component {
             distance  = last - first,
             direction = targetSpread > current ? 1 : -1,
             leafCount = Math.min(me.constructor.maxBundleLeaves, distance),
-            leaves    = me.buildTurnLeaves(first, last, leafCount),
+            leaves    = me.buildTurnLeaves({first, last, leafCount}),
             resting   = me.turn?.resting || me.getVdomRoot().cn[0].cn.filter(node => node.cls.includes('neo-book-resting')),
             turn      = me.turn = {
                 commitOnInterrupt,
@@ -402,13 +428,14 @@ class GalleryBook extends Component {
 
     /**
      * @summary Creates staggered leaf timing and strip budgets for single-leaf and bundled multi-leaf turns.
-     * @param {Number} first
-     * @param {Number} last
-     * @param {Number} leafCount
+     * @param {Object} data
+     * @param {Number} data.first
+     * @param {Number} data.last
+     * @param {Number} data.leafCount
      * @returns {Object[]}
      * @protected
      */
-    buildTurnLeaves(first, last, leafCount) {
+    buildTurnLeaves({first, last, leafCount}) {
         if (leafCount <= 1) {
             let jacket = first < 0;
 
@@ -444,16 +471,17 @@ class GalleryBook extends Component {
      * @protected
      */
     finishTurn(turn, end) {
-        let index = end ? turn.last : turn.first;
+        let me    = this,
+            index = end ? turn.last : turn.first;
 
-        this.turn = null;
+        me.turn = null;
 
         if (index === turn.origin) {
-            this.renderBook()
+            me.renderBook()
         } else {
-            let targetId = index === turn.targetSpread ? turn.targetPageId : this.pageIdForSpreadIndex(index);
+            let targetId = index === turn.targetSpread ? turn.targetPageId : me.pageIdForSpreadIndex(index);
 
-            this.goToPage(targetId)
+            me.goToPage(targetId)
         }
     }
 
@@ -519,7 +547,9 @@ class GalleryBook extends Component {
      * @protected
      */
     getStandaloneSpreadHref() {
-        return this.buildStandaloneHref(this.standaloneHref, this.pageId)
+        let me = this;
+
+        return me.buildStandaloneHref(me.standaloneHref, me.pageId)
     }
 
     /**
@@ -554,9 +584,11 @@ class GalleryBook extends Component {
      * @protected
      */
     isValidPageId(id) {
+        let me = this;
+
         if (id == null) return false;
-        if (this.pages?.some(page => page.id === id)) return true;
-        return id === this.constructor.contentsPageId && this.hasContentsPage()
+        if (me.pages?.some(page => page.id === id)) return true;
+        return id === me.constructor.contentsPageId && me.hasContentsPage()
     }
 
     /**
@@ -575,13 +607,14 @@ class GalleryBook extends Component {
     /**
      * @summary Computes deterministic stacking order for each leaf in a bundled fan so mid-air and resting
      * leaves never clip through one another in either travel direction.
-     * @param {Object} turn
-     * @param {Number} leafIndex
-     * @param {Number} progress
+     * @param {Object} data
+     * @param {Number} data.leafIndex
+     * @param {Number} data.progress
+     * @param {Object} data.turn
      * @returns {Number}
      * @protected
      */
-    leafZIndex(turn, leafIndex, progress) {
+    leafZIndex({leafIndex, progress, turn}) {
         let count = turn.leaves.length;
 
         if (count <= 1) return 2;
@@ -629,7 +662,9 @@ class GalleryBook extends Component {
         }
     }
 
-    /** @summary Turns toward the following spread. */
+    /**
+     * @summary Turns toward the following spread.
+     */
     next() {
         this.navigate(1)
     }
@@ -650,24 +685,24 @@ class GalleryBook extends Component {
 
             if (chapterId !== undefined) {
                 if (modified) return;
-                me.focus(me.id + '-contents', false, true);
+                me.focus({id: me.id + '-contents', preventScroll: true});
                 return me.openChapter(chapterId)
             }
 
             if (action === 'contents-page') {
                 if (modified) return;
-                me.focus(me.id + '-contents', false, true);
+                me.focus({id: me.id + '-contents', preventScroll: true});
                 return me.openContents()
             }
 
             if (id !== undefined) {
                 if (modified) return;
-                me.focus(me.id + '-contents', false, true);
+                me.focus({id: me.id + '-contents', preventScroll: true});
                 return me.goToPage(id)
             }
 
             if (action === 'open') {
-                me.focus(me.id + '-next', false, true);
+                me.focus({id: me.id + '-next', preventScroll: true});
                 return me.next()
             }
 
@@ -683,7 +718,11 @@ class GalleryBook extends Component {
         }
     }
 
-    /** @summary Supports arrow and boundary keys while preserving native Enter and Space. */
+    /**
+     * @summary Supports arrow and boundary keys while preserving native Enter and Space.
+     * @param {Object} data
+     * @protected
+     */
     onBookKey({altKey, ctrlKey, key, metaKey, path, shiftKey, target}) {
         let me = this;
 
@@ -698,7 +737,7 @@ class GalleryBook extends Component {
             case 'End':        return me.goToPage(me.pages?.at(-1)?.id);
             case 'Escape':
                 if (me.contentsOpen) {
-                    me.focus(me.id + '-contents', false, true)
+                    me.focus({id: me.id + '-contents', preventScroll: true})
                 } else if (me.fullscreen) {
                     return me.toggleFullscreen()
                 }
@@ -706,7 +745,11 @@ class GalleryBook extends Component {
         }
     }
 
-    /** @summary Fits the reading mode to the actual embed width, preserving committed chapter targets on resize. */
+    /**
+     * @summary Fits the reading mode to the actual embed width, preserving committed chapter targets on resize.
+     * @param {Object} data
+     * @protected
+     */
     onBookResize({rect: {height, width}}) {
         let me      = this,
             compact = width < 650;
@@ -727,7 +770,10 @@ class GalleryBook extends Component {
         }
     }
 
-    /** @summary Builds the initial spread after the edition, chapters, and starting ID have all been applied. */
+    /**
+     * @summary Builds the initial spread after the edition, chapters, and starting ID have all been applied.
+     * @protected
+     */
     onConstructed() {
         super.onConstructed();
         this.reconcilePages()
@@ -809,9 +855,11 @@ class GalleryBook extends Component {
      * @returns {Boolean} `true` when the book has an opening contents spread.
      */
     openContents() {
-        if (!this.hasContentsPage()) return false;
+        let me = this;
 
-        this.turnToPage(this.constructor.contentsPageId);
+        if (!me.hasContentsPage()) return false;
+
+        me.turnToPage(me.constructor.contentsPageId);
         return true
     }
 
@@ -865,7 +913,7 @@ class GalleryBook extends Component {
                     id   : `${me.id}-leaf-${leafIndex}`,
                     style: {
                         '--neo-gallery-book-leaf-progress': String(lp),
-                        zIndex                            : String(me.leafZIndex(turn, leafIndex, lp))
+                        zIndex                            : String(me.leafZIndex({leafIndex, progress: lp, turn}))
                     }
                 })
             }
@@ -880,7 +928,9 @@ class GalleryBook extends Component {
         Neo.applyDeltas(me.windowId, deltas)
     }
 
-    /** @summary Turns toward the preceding spread, opening contents, or cover. */
+    /**
+     * @summary Turns toward the preceding spread, opening contents, or cover.
+     */
     previous() {
         this.navigate(-1)
     }
@@ -937,16 +987,24 @@ class GalleryBook extends Component {
         })
     }
 
-    /** @summary Clears an invalid selection after an edition or chapter replacement. */
+    /**
+     * @summary Clears an invalid selection after an edition or chapter replacement.
+     * @protected
+     */
     reconcilePages() {
-        if (this.pageId != null && !this.isValidPageId(this.pageId)) {
-            this.pageId = null
+        let me = this;
+
+        if (me.pageId != null && !me.isValidPageId(me.pageId)) {
+            me.pageId = null
         }
 
-        this.resetBook()
+        me.resetBook()
     }
 
-    /** @summary Rebuilds the semantic resting pages, bounded animation surface and persistent navigation. */
+    /**
+     * @summary Rebuilds the semantic resting pages, bounded animation surface and persistent navigation.
+     * @protected
+     */
     renderBook() {
         let me = this,
             {compact, contentsOpen, cover, pages = [], turn} = me,
@@ -982,17 +1040,17 @@ class GalleryBook extends Component {
             stage.cls.push('neo-book-moving');
             if (jacket) stage.cls.push('neo-book-opening');
             if (leaves.length > 1) stage.cls.push('neo-book-bundled');
-            if (!compact && !jacket) put('left', me.renderSlotContent(first, 'left', true));
-            put('right', me.renderSlotContent(last, 'right', true));
+            if (!compact && !jacket) put('left', me.renderSlotContent({side: 'left', spreadIndex: first, visual: true}));
+            put('right', me.renderSlotContent({side: 'right', spreadIndex: last, visual: true}));
             stage.cn.push(...leaves.map((_, index) => me.renderLeaf(turn, index)))
         } else if (current < 0) {
             stage.cls.push('neo-book-closed');
             put('right', me.renderCover())
         } else if (compact) {
-            put('right', me.renderSlotContent(current, 'right'))
+            put('right', me.renderSlotContent({side: 'right', spreadIndex: current}))
         } else {
-            put('left', me.renderSlotContent(current, 'left'));
-            put('right', me.renderSlotContent(current, 'right'))
+            put('left', me.renderSlotContent({side: 'left', spreadIndex: current}));
+            put('right', me.renderSlotContent({side: 'right', spreadIndex: current}))
         }
 
         let count = pages?.length || 0,
@@ -1333,17 +1391,17 @@ class GalleryBook extends Component {
             prefix                = leafCount > 1 ? `${me.id}-leaf-${leafIndex}-strip-` : `${me.id}-strip-`,
             front                 = () => {
                 if (leafIndex === 0) {
-                    return leaf.jacket ? me.renderCover(true) : me.renderSlotContent(first, 'right', true)
+                    return leaf.jacket ? me.renderCover(true) : me.renderSlotContent({side: 'right', spreadIndex: first, visual: true})
                 }
 
-                return me.renderBundleSheet(me.sampleIntermediatePage(first, last, leafIndex, leafCount, false))
+                return me.renderBundleSheet(me.sampleIntermediatePage({first, isBack: false, last, leafCount, leafIndex}))
             },
             back      = () => {
                 if (leafIndex === leafCount - 1) {
-                    return me.renderSlotContent(last, me.compact ? 'right' : 'left', true)
+                    return me.renderSlotContent({side: me.compact ? 'right' : 'left', spreadIndex: last, visual: true})
                 }
 
-                return me.renderBundleSheet(me.sampleIntermediatePage(first, last, leafIndex, leafCount, true))
+                return me.renderBundleSheet(me.sampleIntermediatePage({first, isBack: true, last, leafCount, leafIndex}))
             };
 
         let cn = strips.map((style, i) => {
@@ -1369,7 +1427,7 @@ class GalleryBook extends Component {
                 '--neo-gallery-book-strips': String(count),
                 ...(leafCount > 1 && {
                     '--neo-gallery-book-leaf-progress': String(lp),
-                    zIndex                            : String(me.leafZIndex(turn, leafIndex, lp))
+                    zIndex                            : String(me.leafZIndex({leafIndex, progress: lp, turn}))
                 })
             },
             cn
@@ -1401,13 +1459,14 @@ class GalleryBook extends Component {
 
     /**
      * @summary Renders the left or right page content for any resting or underlay `spreadIndex`.
-     * @param {Number}  spreadIndex
-     * @param {String}  side   `'left'` or `'right'`
-     * @param {Boolean} [visual=false]
+     * @param {Object}  data
+     * @param {String}  data.side         `'left'` or `'right'`
+     * @param {Number}  data.spreadIndex
+     * @param {Boolean} [data.visual=false]
      * @returns {Object}
      * @protected
      */
-    renderSlotContent(spreadIndex, side, visual=false) {
+    renderSlotContent({side, spreadIndex, visual=false}) {
         let me     = this,
             hasToc = me.hasContentsPage();
 
@@ -1423,23 +1482,29 @@ class GalleryBook extends Component {
         return me.renderPage(side === 'right' && !me.compact ? baseIndex + 1 : baseIndex, visual)
     }
 
-    /** @summary Discards transient geometry while keeping the host's settled selection. */
+    /**
+     * @summary Discards transient geometry while keeping the host's settled selection.
+     * @protected
+     */
     resetBook() {
-        this.turn = this.drag = null;
-        this.renderBook()
+        let me = this;
+
+        me.turn = me.drag = null;
+        me.renderBook()
     }
 
     /**
      * @summary Samples a representative intermediate page title and folio for an interior face of a bundled turn.
-     * @param {Number}  first
-     * @param {Number}  last
-     * @param {Number}  leafIndex
-     * @param {Number}  leafCount
-     * @param {Boolean} isBack
+     * @param {Object}  data
+     * @param {Number}  data.first
+     * @param {Boolean} data.isBack
+     * @param {Number}  data.last
+     * @param {Number}  data.leafCount
+     * @param {Number}  data.leafIndex
      * @returns {Object}
      * @protected
      */
-    sampleIntermediatePage(first, last, leafIndex, leafCount, isBack) {
+    sampleIntermediatePage({first, isBack, last, leafCount, leafIndex}) {
         let me         = this,
             pages      = me.pages || [],
             offset     = me.pageOffset(),
@@ -1497,9 +1562,10 @@ class GalleryBook extends Component {
      * @protected
      */
     spreadStart() {
-        let i = this.pages?.findIndex(page => page.id === this.pageId) ?? -1;
+        let me = this,
+            i  = me.pages?.findIndex(page => page.id === me.pageId) ?? -1;
 
-        return i < 0 || this.compact ? i : i - i % 2
+        return i < 0 || me.compact ? i : i - i % 2
     }
 
     /**
@@ -1508,22 +1574,27 @@ class GalleryBook extends Component {
      * @protected
      */
     async syncFullscreenFocus() {
-        let me = this, {id, fullscreen, windowId} = me;
+        let me                         = this,
+            {fullscreen, id, windowId} = me;
 
         try {
             await me.promiseUpdate();
             if (!me.mounted || me.windowId !== windowId || me.fullscreen !== fullscreen) return;
 
             Neo.main.DomAccess.trapFocus({id, trap: fullscreen, windowId});
-            me.focus(me.enableFullscreen ? id + '-fullscreen' : id, false, true)
+            me.focus({id: me.enableFullscreen ? id + '-fullscreen' : id, preventScroll: true})
         } catch (error) {
             if (error !== Neo.isDestroyed && !Neo.currentWorker.isDeparture(error, windowId)) throw error
         }
     }
 
-    /** @summary Toggles fullscreen reading in place while preserving the selected page. */
+    /**
+     * @summary Toggles fullscreen reading in place while preserving the selected page.
+     */
     toggleFullscreen() {
-        if (this.enableFullscreen) this.fullscreen = !this.fullscreen
+        let me = this;
+
+        if (me.enableFullscreen) me.fullscreen = !me.fullscreen
     }
 
     /**
@@ -1550,7 +1621,7 @@ class GalleryBook extends Component {
         }
 
         let end  = targetSpread > current ? 1 : 0,
-            turn = me.beginTurnTo(targetSpread, targetId, true);
+            turn = me.beginTurnTo({commitOnInterrupt: true, targetPageId: targetId, targetSpread});
 
         if (turn) {
             me.animateTurn(turn, end)

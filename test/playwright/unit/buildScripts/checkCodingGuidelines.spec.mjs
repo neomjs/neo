@@ -411,13 +411,16 @@ Neo.app({mainView: {ntype: 'container', data, items: [
                 }
                 #redraw() {}
                 mergeConfig() {}
+                manyThis() { return this.a + this.b + this.c }
+                manyParams(a, b, c) {}
             `));
             git('add', docsFile);
             const report = run(docsFile).stderr.split('\n');
             for (const [rule, section] of [
                 ['compact-jsdoc-loss', '§12'], ['local-reactive-tag', '§5'], ['missing-config-jsdoc', '§4'],
                 ['static-config-order', '§5'], ['redundant-vdom-div', '§6'],
-                ['no-private-methods', '§8'], ['leaf-merge-config', '§8']
+                ['no-private-methods', '§8'], ['leaf-merge-config', '§8'],
+                ['prefer-me-alias', '§8'], ['max-positional-params', '§8']
             ]) {
                 const diagnostic = report.find(line => line.includes(`[${rule}]`));
                 expect(diagnostic, rule).toContain(docsFile);
@@ -487,5 +490,68 @@ Neo.app({mainView: {ntype: 'container', data, items: [
             expect(result.status, result.stderr).toBe(1);
             expect(result.stderr).toContain('newDebt')
         })
+    });
+
+    test('enforces let me = this when a method uses this more than twice', () => {
+        expect(rules(classSource(`
+            twoUses() {
+                return this.a + this.b
+            }
+            usesMe() {
+                let me = this;
+                return me.a + me.b + me.c + [1].map(() => me.d)
+            }
+            nestedOwnThis() {
+                const fn = function() { return this.x + this.y + this.z };
+                return this.a + this.b + fn()
+            }
+        `))).toEqual([]);
+
+        expect(findViolations(classSource(`
+            threeUses() {
+                return this.a + this.b + this.c
+            }
+            arrowLeak() {
+                return this.a + [1].map(() => this.b + this.c).length
+            }
+            paramAndBody(id=this.id) {
+                return this.a + this.b + id
+            }
+        `), probeFile)).toEqual([
+            {file: probeFile, rule: 'prefer-me-alias', name: 'Probe.threeUses', line: 4},
+            {file: probeFile, rule: 'prefer-me-alias', name: 'Probe.arrowLeak', line: 7},
+            {file: probeFile, rule: 'prefer-me-alias', name: 'Probe.paramAndBody', line: 10}
+        ])
+    });
+
+    test('enforces options object for 3+ parameter methods while exempting route handlers and onDataPropertyChange', () => {
+        expect(rules(classSource(`
+            static config = {
+                /** @member {String} className='Test.Probe' */
+                className: 'Test.Probe',
+                /** @member {String} defaultRoute='onFallbackRoute' */
+                defaultRoute: 'onFallbackRoute',
+                /** @member {Object} routes */
+                routes: {
+                    '/home': 'onHomeRoute',
+                    '/item': {handler: 'onItemRoute', preHandler: 'beforeItemRoute'}
+                }
+            }
+            focus(data={}) {}
+            afterSetValue(value, oldValue) {}
+            onHomeRoute(params, value, oldValue) {}
+            onItemRoute(params, value, oldValue) {}
+            beforeItemRoute(params, value, oldValue) {}
+            onFallbackRoute(params, value, oldValue) {}
+            onDataPropertyChange(key, value, oldValue) {}
+        `))).toEqual([]);
+
+        expect(findViolations(classSource(`
+            focus(id, children, preventScroll, modality, restoreFrom) {}
+            compute(a, b, c) {}
+        `), probeFile)).toEqual([
+            {file: probeFile, rule: 'max-positional-params', name: 'Probe.focus', line: 4},
+            {file: probeFile, rule: 'max-positional-params', name: 'Probe.compute', line: 5}
+        ])
     })
 });

@@ -108,7 +108,7 @@ class HeaderMenu extends BaseMenu {
                         me.unmount();
                         gantt.addTaskColumn(key);
                         focused && (target || (ctx.field ? gantt.getButton(ctx.field) : null))
-                            ?.focus(undefined, false, true, undefined, focused.id)
+                            ?.focus({preventScroll: true, restoreFrom: focused.id})
                     }
                 }
             }

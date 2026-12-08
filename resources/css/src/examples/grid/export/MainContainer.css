@@ -98,7 +98,7 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
 
     .export-pane {
         background-color: var(--grid-export-header);
-        border-left: 1px solid var(--grid-export-border);
+        border-inline-start: 1px solid var(--grid-export-border);
         flex: 0 0 42%;
         min-width: 0;
     }
@@ -143,7 +143,7 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
         }
 
         .export-pane {
-            border-left: none;
+            border-inline-start: none;
             border-top: 1px solid var(--grid-export-border);
             flex: 0 0 45%;
         }

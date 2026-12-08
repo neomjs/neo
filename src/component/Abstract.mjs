@@ -771,8 +771,10 @@ class Abstract extends Base {
      * @protected
      */
     onLocaleChange(payload) {
-        if (this.hasVdomI18n && this.vnodeInitialized) {
-            this.update()
+        let me = this;
+
+        if (me.hasVdomI18n && me.vnodeInitialized) {
+            me.update()
         }
     }
 

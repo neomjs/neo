@@ -279,6 +279,67 @@ columns: [
 ```
 The `examples/grid/nestedRecordFields` example provides a live demonstration of this feature.
 
+### Grouped Column Headers
+
+An entry of `columns` that holds its own `columns` array is a header group. Its `text` labels one header cell that spans its columns, in a row above the column headers. Groups and ungrouped columns go in the same array, and each region shows them in the order you declare them.
+
+```javascript live-preview
+import GridContainer from '../grid/Container.mjs';
+import Viewport      from '../container/Viewport.mjs';
+
+class MainView extends Viewport {
+    static config = {
+        className: 'MainView',
+        layout   : {ntype: 'fit'},
+        items    : [{
+            module: GridContainer,
+            store : {
+                model: {
+                    fields: [
+                        {name: 'id',        type: 'Integer'},
+                        {name: 'firstname', type: 'String'},
+                        {name: 'lastname',  type: 'String'},
+                        {name: 'city',      type: 'String'},
+                        {name: 'country',   type: 'String'}
+                    ]
+                },
+                data: [
+                    {id: 1, firstname: 'Ada',    lastname: 'Lovelace', city: 'London',    country: 'United Kingdom'},
+                    {id: 2, firstname: 'Alan',   lastname: 'Turing',   city: 'Wilmslow',  country: 'United Kingdom'},
+                    {id: 3, firstname: 'Grace',  lastname: 'Hopper',   city: 'Arlington', country: 'United States'},
+                    {id: 4, firstname: 'Konrad', lastname: 'Zuse',     city: 'Hünfeld',   country: 'Germany'}
+                ]
+            },
+            columns: [
+                {dataField: 'id', text: '#', width: 60},
+                {text: 'Name', columns: [
+                    {dataField: 'firstname', text: 'First name', width: 120},
+                    {dataField: 'lastname',  text: 'Last name',  width: 120}
+                ]},
+                {text: 'Location', columns: [
+                    {dataField: 'city',    text: 'City',    width: 120},
+                    {dataField: 'country', text: 'Country', flex : 1, minWidth: 150}
+                ]}
+            ]
+        }]
+    }
+}
+export default Neo.setupClass(MainView);
+```
+
+The grid resolves each group into its columns ([Neo.grid.Columns](../../../src/grid/Columns.mjs) `flattenColumns()`), and each column remembers its group as `headerGroup`. A group takes these configs:
+
+- `text`: the label of its header cell.
+- `columns`: its columns, configured like any other.
+- `id` (optional): without one, the grid derives an id from the group's position.
+- `locked` (optional): `'start'` or `'end'` pins the whole group, and replaces the `locked` of each of its columns. A group without `locked` puts all its columns in the scrollable center, whatever they set themselves. Either way a group stays in one region, so set `locked` on the group, not on its columns.
+
+A group inside a group does not add a second row: its columns are labelled by the outer group.
+
+The group row is [Neo.grid.header.GroupRow](../../../src/grid/header/GroupRow.mjs). The header adds it while a column belongs to a group. Each group cell spans the positions of its columns, so it stays aligned when a column is resized or reordered, when flex columns re-lay out, and when the grid scrolls horizontally. Dragging a group cell moves the whole group as one unit among the other columns of its region; it never lands inside another group or leaves its region. Dragging stays on as long as the region's header toolbar keeps its default `dragResortable: true`.
+
+The [header groups example](../../../examples/grid/headerGroups/MainContainer.mjs) puts groups in every region: an ungrouped column locked at the start, four quarters of months in the scrolling center, and a `Year` group locked at the end.
+
 ### Header Filters
 
 Grids can include header filters, allowing users to filter data directly from the column headers. To enable this feature,
@@ -550,6 +611,118 @@ export default Neo.setupClass(MainView);
 
 For a larger setup, see the [issues grid example](../../../examples/grid/issues/MainContainer.mjs). It passes its own
 subclass of the menu as `module` to add a **Show all columns** command, and moves **Columns** to the top.
+
+### Locked Columns & Responsive Locking
+
+The `locked` config of a column pins it to one edge of the grid, so it stays in view while the other columns scroll
+horizontally. It takes three values:
+
+- `'start'` pins the column to the start of the row.
+- `'end'` pins the column to the end of the row.
+- `null`, the default, keeps the column in the scrollable center.
+
+The grid shows its columns in region order: locked start, center, then locked end. Inside a region, columns keep the
+order of your `columns` array. `'start'` and `'end'` are logical edges rather than left and right, so on a
+right-to-left page the start region sits on the right and the end region on the left.
+
+`locked` is reactive. Setting it at runtime, for example `grid.columns.get('country').locked = 'start'`, moves the
+column into its new region.
+
+To move columns between regions as the grid gets narrower or wider, set `responsiveLockPolicy` on
+[Neo.grid.Container](../../../src/grid/Container.mjs). It is `null` by default.
+
+```javascript readonly
+responsiveLockPolicy: {
+    hysteresis : 20,
+    breakpoints: [
+        {maxWidth: 640,  columns: {country: null}},
+        {maxWidth: 4000, columns: {country: 'start'}}
+    ]
+}
+```
+
+- `breakpoints` is an array of objects. `maxWidth` is a width in pixels. `columns` maps a column's `dataField` or `id`
+  to the region it moves to: `'start'`, `'end'`, or `null` for the center. `false` also moves it to the center.
+- Whenever the grid resizes, it measures its own width, not the browser window's, and applies the breakpoint with the
+  smallest `maxWidth` that is at least that width. The order of the array does not matter.
+- A column a breakpoint does not name keeps its region. So does a column whose value is not one of the four above, and
+  a key that matches no column is skipped. A breakpoint without a positive `maxWidth` or a `columns` object is ignored.
+- When the grid is wider than every `maxWidth`, no breakpoint applies and the columns stay where the last one put them.
+  To bring back your wide layout, end with a large breakpoint that names the original regions, as `maxWidth: 4000`
+  does above.
+- `hysteresis` is optional, in pixels, and `0` by default. After a breakpoint applies, it stays active until the grid
+  grows more than `hysteresis` past its `maxWidth`, so a width that hovers around a boundary does not move columns back
+  and forth. Shrinking below a smaller breakpoint's `maxWidth` switches at once.
+- When a breakpoint moves several columns, the grid rebuilds once for all of them
+  (`Neo.grid.Columns#applyLockChanges`).
+
+The breakpoints are evaluated by `Neo.grid.plugin.ResponsiveLockPolicy`. The grid imports and attaches that plugin only
+when `responsiveLockPolicy` is set, so a grid without a policy never loads it. Setting the config back to `null`
+disables the plugin.
+
+In the grid below, `#` and `Country` are locked to the start and `Population` to the end, and the center columns are
+wide enough to scroll between them. When the preview is 640px wide or less, `Country` moves into the center so the
+scrollable area keeps more room.
+
+```javascript live-preview
+import GridContainer from '../grid/Container.mjs';
+import Viewport      from '../container/Viewport.mjs';
+
+class MainView extends Viewport {
+    static config = {
+        className: 'MainView',
+        layout   : {ntype: 'fit'},
+        items    : [{
+            module              : GridContainer,
+            responsiveLockPolicy: {
+                hysteresis : 20,
+                breakpoints: [
+                    {maxWidth: 640,  columns: {country: null}},
+                    {maxWidth: 4000, columns: {country: 'start'}}
+                ]
+            },
+            store: {
+                model: {
+                    fields: [
+                        {name: 'id',          type: 'Number'},
+                        {name: 'country',     type: 'String'},
+                        {name: 'capital',     type: 'String'},
+                        {name: 'continent',   type: 'String'},
+                        {name: 'language',    type: 'String'},
+                        {name: 'currency',    type: 'String'},
+                        {name: 'domain',      type: 'String'},
+                        {name: 'callingCode', type: 'String'},
+                        {name: 'population',  type: 'Number'}
+                    ]
+                },
+                data: [
+                    {id: 1, country: 'Brazil',  capital: 'Brasília',  continent: 'South America', language: 'Portuguese', currency: 'Real',   domain: '.br', callingCode: '+55', population: 203000000},
+                    {id: 2, country: 'Canada',  capital: 'Ottawa',    continent: 'North America', language: 'English',    currency: 'Dollar', domain: '.ca', callingCode: '+1',  population: 40000000},
+                    {id: 3, country: 'Germany', capital: 'Berlin',    continent: 'Europe',        language: 'German',     currency: 'Euro',   domain: '.de', callingCode: '+49', population: 84000000},
+                    {id: 4, country: 'India',   capital: 'New Delhi', continent: 'Asia',          language: 'Hindi',      currency: 'Rupee',  domain: '.in', callingCode: '+91', population: 1430000000},
+                    {id: 5, country: 'Japan',   capital: 'Tokyo',     continent: 'Asia',          language: 'Japanese',   currency: 'Yen',    domain: '.jp', callingCode: '+81', population: 124000000}
+                ]
+            },
+            columns: [
+                {text: '#',            dataField: 'id',          locked: 'start', width: 60},
+                {text: 'Country',      dataField: 'country',     locked: 'start', width: 140},
+                {text: 'Capital',      dataField: 'capital',     width: 160},
+                {text: 'Continent',    dataField: 'continent',   width: 160},
+                {text: 'Language',     dataField: 'language',    width: 180},
+                {text: 'Currency',     dataField: 'currency',    width: 160},
+                {text: 'Domain',       dataField: 'domain',      width: 160},
+                {text: 'Calling code', dataField: 'callingCode', width: 160},
+                {text: 'Population',   dataField: 'population',  locked: 'end',   width: 140}
+            ]
+        }]
+    }
+}
+export default Neo.setupClass(MainView);
+```
+
+The [issues grid example](../../../examples/grid/issues/MainContainer.mjs) uses the same pattern in a full app: it
+locks `#` and `Title` to the start and `State` to the end, and its policy moves `Title` and `State` into the center at
+760px or less.
 
 ## Header label alignment
 

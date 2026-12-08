@@ -227,7 +227,7 @@ test('selecting a trade on the tape follows its symbol through chart and watchli
         // Onsemi print can rotate out before the desk pauses on a slow runner.
         await worker.evaluate(({rootId, symbol}) => {
             const market = Neo.get(rootId).stateProvider, quote = market.getStore('companies').getRow(symbol),
-                  print  = market.recordTick(symbol, quote.volume - 1, quote, Date.now());
+                  print  = market.recordTick({previousVolume: quote.volume - 1, quote, symbol, time: Date.now()});
             market.setData('prints', [print, ...market.getData('prints').slice(0, -1)])
         }, {rootId, symbol})
     } finally {await worker.close()}

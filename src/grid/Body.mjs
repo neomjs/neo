@@ -1103,7 +1103,7 @@ class GridBody extends Component {
         // View-owned focus state (bodies are render/event delegates). preventScroll keeps the
         // row-click from moving the scroll position; the View's `keys` still catch Up/Down from here.
         // 'pointer' modality suppresses the accidental focus ring — a click is not a keyboard focus.
-        view.focus(view.id, false, true, 'pointer');
+        view.focus({modality: 'pointer', preventScroll: true});
         me.fireRowEvent(data, 'rowClick')
     }
 

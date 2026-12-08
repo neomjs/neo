@@ -211,7 +211,7 @@ class GroupPage extends Container {
         const heading = this.down({reference: 'tiles-heading'});
 
         if (!heading.hidden) {
-            heading.focus(heading.id, false, true);
+            heading.focus({preventScroll: true});
             Neo.main.DomAccess.scrollIntoView({id: heading.id, behavior: 'instant', windowId: this.windowId})
         }
     }

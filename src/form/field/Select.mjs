@@ -365,11 +365,13 @@ class Select extends Field {
 
     /**
      * @summary Focuses the native control.
-     * @param {String} [id]
-     * @param {...*} args The remaining {@link Neo.component.Base#focus} arguments
+     * @param {Object|String} [data={}] Focus options object; any id is replaced by the field's input element
+     * @override
      */
-    focus(id, ...args) {
-        super.focus(this.getInputElId(), ...args)
+    focus(data={}) {
+        let options = Neo.isObject(data) ? data : {};
+
+        super.focus({...options, id: this.getInputElId()})
     }
 
     /**

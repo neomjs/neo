@@ -15,6 +15,10 @@
   "apps/colors/view/Viewport.mjs": {
     "static-config-order": ["Viewport.items"]
   },
+  "apps/colors/view/ViewportController.mjs": {
+    "max-positional-params": ["ViewportController.updateDataProperty"],
+    "prefer-me-alias": ["ViewportController.createBrowserWindow"]
+  },
   "apps/covid/model/Country.mjs": {
     "missing-config-jsdoc": ["Country.className","Country.fields"]
   },
@@ -60,11 +64,18 @@
     "compact-jsdoc-loss": ["WorldMapContainer.layout"],
     "static-config-order": ["WorldMapContainer.items"]
   },
+  "apps/covid/view/country/Gallery.mjs": {
+    "max-positional-params": ["CountryGallery.createItem"]
+  },
+  "apps/covid/view/country/Helix.mjs": {
+    "max-positional-params": ["CountryHelix.createItem"]
+  },
   "apps/covid/view/country/Table.mjs": {
     "static-config-order": ["Table.columnDefaults"]
   },
   "apps/covid/view/mapboxGl/Component.mjs": {
-    "compact-jsdoc-loss": ["Component.center"]
+    "compact-jsdoc-loss": ["Component.center"],
+    "prefer-me-alias": ["Component.onConstructed"]
   },
   "apps/covid/view/mapboxGl/Container.mjs": {
     "compact-jsdoc-loss": ["Container.layout"]
@@ -76,11 +87,16 @@
     "compact-jsdoc-loss": ["ComposeDialog.cls","ComposeDialog.title"]
   },
   "apps/email/view/Viewport.mjs": {
-    "compact-jsdoc-loss": ["Viewport.layout"]
+    "compact-jsdoc-loss": ["Viewport.layout"],
+    "prefer-me-alias": ["Viewport.onConstructed"]
   },
   "apps/email/view/WorkspaceContainer.mjs": {
     "compact-jsdoc-loss": ["WorkspaceContainer.cls"],
+    "prefer-me-alias": ["WorkspaceContainer.destroy"],
     "static-config-order": ["WorkspaceContainer.items"]
+  },
+  "apps/finance/view/Workspace.mjs": {
+    "max-positional-params": ["Workspace.onDockZoneDocumentChange"]
   },
   "apps/legit/service/Legit.mjs": {
     "no-private-methods": ["Legit.#seedFileSystem"]
@@ -94,12 +110,23 @@
     "missing-config-jsdoc": ["Viewport.layout"],
     "static-config-order": ["Viewport.items","Viewport.layout"]
   },
+  "apps/portal/canvas/FooterCanvas.mjs": {
+    "max-positional-params": ["FooterCanvas.resetParticle"]
+  },
   "apps/portal/canvas/ServicesCanvas.mjs": {
-    "compact-jsdoc-loss": ["ServicesCanvas.rotation"]
+    "compact-jsdoc-loss": ["ServicesCanvas.rotation"],
+    "max-positional-params": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawKernel","ServicesCanvas.drawStrata","ServicesCanvas.project","ServicesCanvas.resetRunner","ServicesCanvas.spawnParticles"]
+  },
+  "apps/portal/canvas/TimelineCanvas.mjs": {
+    "prefer-me-alias": ["TimelineCanvas.parseColorToRgb","TimelineCanvas.syncBasePulseColor"]
+  },
+  "apps/portal/model/Example.mjs": {
+    "max-positional-params": ["Example.href","Example.matchesQuery"]
   },
   "apps/portal/service/Seo.mjs": {
     "compact-jsdoc-loss": ["Seo.windowStates"],
-    "no-private-methods": ["Seo.#getWindowState"]
+    "no-private-methods": ["Seo.#getWindowState"],
+    "prefer-me-alias": ["Seo.onRouteChanged","Seo.setRouteTitle","Seo.setTitle"]
   },
   "apps/portal/store/BlogMedium.mjs": {
     "compact-jsdoc-loss": ["BlogMedium.sorters"]
@@ -111,27 +138,48 @@
     "static-config-order": ["Viewport.items"]
   },
   "apps/portal/view/content/TimelineCanvas.mjs": {
+    "max-positional-params": ["TimelineCanvas.buildNodes"],
     "redundant-vdom-div": ["TimelineCanvas.config._vdom"]
   },
+  "apps/portal/view/examples/GroupIndex.mjs": {
+    "prefer-me-alias": ["GroupIndex.destroy","GroupIndex.focusTabStop"]
+  },
   "apps/portal/view/examples/List.mjs": {
+    "prefer-me-alias": ["List.afterSetCatalogMode","List.afterSetMounted","List.createLink"],
     "static-config-order": ["List.selectionModel","List.sourceBaseUrl"]
   },
   "apps/portal/view/examples/ListModel.mjs": {
-    "no-private-methods": ["ListModel.#measure","ListModel.#nearestInRow"]
+    "max-positional-params": ["ListModel.#nearestInRow"],
+    "no-private-methods": ["ListModel.#measure","ListModel.#nearestInRow"],
+    "prefer-me-alias": ["ListModel.selectAndFocus"]
   },
   "apps/portal/view/examples/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.createFindField","MainContainer.isActiveView","MainContainer.syncPreventDefaultKeys"],
     "static-config-order": ["MainContainer.familyDefinitions"]
   },
+  "apps/portal/view/examples/MainContainerController.mjs": {
+    "max-positional-params": ["MainContainerController.setEnvironmentFilter"],
+    "prefer-me-alias": ["MainContainerController.publishGroups"]
+  },
   "apps/portal/view/examples/Overview.mjs": {
+    "prefer-me-alias": ["Overview.afterSetCompactLead","Overview.destroy","Overview.syncEditionLink"],
     "static-config-order": ["Overview.actions"]
+  },
+  "apps/portal/view/examples/SearchResults.mjs": {
+    "max-positional-params": ["SearchResults.createKindList"],
+    "prefer-me-alias": ["SearchResults.clearResults"]
   },
   "apps/portal/view/home/ContentBox.mjs": {
     "compact-jsdoc-loss": ["ContentBox.baseCls"],
+    "prefer-me-alias": ["ContentBox.afterSetRoute","ContentBox.afterSetWindowId"],
     "redundant-vdom-div": ["ContentBox.config._vdom"]
   },
   "apps/portal/view/home/FeatureSection.mjs": {
     "compact-jsdoc-loss": ["FeatureSection.learnMoreText_","FeatureSection.linksLabel"],
     "static-config-order": ["FeatureSection.items","FeatureSection.layout"]
+  },
+  "apps/portal/view/home/FooterCanvas.mjs": {
+    "prefer-me-alias": ["FooterCanvas.afterSetActiveId","FooterCanvas.afterSetHoverId","FooterCanvas.afterSetIsCanvasReady"]
   },
   "apps/portal/view/home/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.cls"]
@@ -140,6 +188,7 @@
     "static-config-order": ["AiToolchain.items"]
   },
   "apps/portal/view/home/parts/AudienceDoors.mjs": {
+    "prefer-me-alias": ["AudienceDoors.syncProofLinks","AudienceDoors.syncSectionTargets"],
     "redundant-vdom-div": ["AudienceDoors.config.vdom","AudienceDoors.config.vdom","AudienceDoors.config.vdom"],
     "static-config-order": ["AudienceDoors.items"]
   },
@@ -165,27 +214,49 @@
   "apps/portal/view/learn/CubeLayoutButton.mjs": {
     "compact-jsdoc-loss": ["CubeLayoutButton.activateText","CubeLayoutButton.deactivateText"]
   },
+  "apps/portal/view/learn/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.onRouteDefault","MainContainerController.onRouteLearnItem"]
+  },
   "apps/portal/view/news/TabContainer.mjs": {
     "compact-jsdoc-loss": ["NewsTabContainer.cls","NewsTabContainer.unmountConfigs"],
     "static-config-order": ["NewsTabContainer.className"]
   },
+  "apps/portal/view/news/discussions/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.getDefaultRouteId"]
+  },
   "apps/portal/view/news/medium/List.mjs": {
     "compact-jsdoc-loss": ["List.baseCls"]
+  },
+  "apps/portal/view/news/pulls/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.getDefaultRouteId"]
+  },
+  "apps/portal/view/news/tickets/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.getDefaultRouteId"]
   },
   "apps/portal/view/news/videos/List.mjs": {
     "compact-jsdoc-loss": ["List.baseCls"]
   },
   "apps/portal/view/services/Container.mjs": {
     "compact-jsdoc-loss": ["ServicesContainer.layout"],
+    "prefer-me-alias": ["ServicesContainer.syncRouteSection"],
     "static-config-order": ["ServicesContainer.items"]
+  },
+  "apps/realworld/api/Base.mjs": {
+    "prefer-me-alias": ["Base.delete","Base.get","Base.post","Base.put"]
   },
   "apps/realworld/view/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.layout"],
     "missing-config-jsdoc": ["MainContainer.items"],
     "static-config-order": ["MainContainer.items"]
   },
+  "apps/realworld/view/MainContainerController.mjs": {
+    "max-positional-params": ["MainContainerController.promiseView"]
+  },
   "apps/realworld/view/article/CreateComponent.mjs": {
     "static-config-order": ["CreateComponent.description_"]
+  },
+  "apps/realworld2/api/Base.mjs": {
+    "prefer-me-alias": ["Base.delete","Base.get","Base.post","Base.put"]
   },
   "apps/realworld2/model/ArticlePreview.mjs": {
     "missing-config-jsdoc": ["ArticlePreview.className","ArticlePreview.fields"]
@@ -205,7 +276,11 @@
     "static-config-order": ["MainContainer.items"]
   },
   "apps/realworld2/view/article/Gallery.mjs": {
+    "max-positional-params": ["Gallery.createItem"],
     "static-config-order": ["Gallery.items"]
+  },
+  "apps/realworld2/view/article/Helix.mjs": {
+    "max-positional-params": ["Helix.createItem"]
   },
   "apps/route/view/ButtonBar.mjs": {
     "missing-config-jsdoc": ["ButtonBar.baseCls","ButtonBar.cls","ButtonBar.layout"]
@@ -226,6 +301,7 @@
   "apps/route/view/MainViewController.mjs": {
     "missing-config-jsdoc": ["MainContainerController.data","MainContainerController.routes"],
     "no-private-methods": ["MainContainerController.#addButtonSelection","MainContainerController.#removeFromButtonSelection","MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername"],
+    "prefer-me-alias": ["MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername","MainContainerController.onSwitchButtonAdministration","MainContainerController.onSwitchButtonMetaReset","MainContainerController.onSwitchButtonMetaUser1","MainContainerController.onSwitchButtonMetaUser2"],
     "static-config-order": ["MainContainerController.data"]
   },
   "apps/route/view/MetaContainer.mjs": {
@@ -284,6 +360,8 @@
   },
   "apps/sharedcovid/view/MainContainerController.mjs": {
     "compact-jsdoc-loss": ["MainContainerController.mainTabs"],
+    "max-positional-params": ["MainContainerController.createPopupWindow"],
+    "prefer-me-alias": ["MainContainerController.onComponentConstructed"],
     "static-config-order": ["MainContainerController.windowChart"]
   },
   "apps/sharedcovid/view/TableContainer.mjs": {
@@ -297,6 +375,12 @@
     "compact-jsdoc-loss": ["WorldMapContainer.layout"],
     "static-config-order": ["WorldMapContainer.items"]
   },
+  "apps/sharedcovid/view/country/Gallery.mjs": {
+    "max-positional-params": ["CountryGallery.createItem"]
+  },
+  "apps/sharedcovid/view/country/Helix.mjs": {
+    "max-positional-params": ["CountryHelix.createItem"]
+  },
   "apps/sharedcovid/view/country/Table.mjs": {
     "static-config-order": ["Table.columnDefaults"]
   },
@@ -309,6 +393,12 @@
   "apps/shareddialog/view/DemoDialog.mjs": {
     "compact-jsdoc-loss": ["DemoDialog.title"],
     "static-config-order": ["DemoDialog.containerConfig"]
+  },
+  "apps/shareddialog/view/MainContainerController.mjs": {
+    "max-positional-params": ["MainContainerController.getProxyPosition"]
+  },
+  "apps/webdesktop/view/PermissionList.mjs": {
+    "max-positional-params": ["PermissionList.createItem"]
   },
   "apps/webdesktop/view/PermissionPanel.mjs": {
     "static-config-order": ["PermissionPanel.items"]
@@ -340,17 +430,29 @@
   "apps/workstation/store/Feed.mjs": {
     "compact-jsdoc-loss": ["Feed.batchCount_","Feed.destroy","Feed.intervalId","Feed.running","Feed.sequence_","Feed.started"],
     "local-reactive-tag": ["Feed.batchCount_","Feed.sequence_"],
+    "prefer-me-alias": ["Feed.stop"],
     "static-config-order": ["Feed.batchCount_"]
   },
+  "apps/workstation/store/PlanLinks.mjs": {
+    "prefer-me-alias": ["PlanLinks.construct"]
+  },
+  "apps/workstation/store/Scale.mjs": {
+    "prefer-me-alias": ["Scale.construct"]
+  },
   "apps/workstation/tour/GestureDriver.mjs": {
-    "compact-jsdoc-loss": ["GestureDriver.construct","GestureDriver.settledPromise"]
+    "compact-jsdoc-loss": ["GestureDriver.construct","GestureDriver.settledPromise"],
+    "max-positional-params": ["GestureDriver.cancelTearOutGesture","GestureDriver.createFilmCursorDot"],
+    "prefer-me-alias": ["GestureDriver.destroy","GestureDriver.runGesture","GestureDriver.simulateEvent"]
   },
   "apps/workstation/view/BoardPane.mjs": {
     "compact-jsdoc-loss": ["BoardPane.ariaLabel"],
-    "no-private-methods": ["BoardPane.#peopleListeners","BoardPane.#renderPeopleCards"]
+    "no-private-methods": ["BoardPane.#peopleListeners","BoardPane.#renderPeopleCards"],
+    "prefer-me-alias": ["BoardPane.#peopleListeners"]
   },
   "apps/workstation/view/PopupWorkspace.mjs": {
-    "compact-jsdoc-loss": ["PopupWorkspace.dockParticipation","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"]
+    "compact-jsdoc-loss": ["PopupWorkspace.dockParticipation","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"],
+    "max-positional-params": ["PopupWorkspace.projectDockZoneDocument"],
+    "prefer-me-alias": ["PopupWorkspace.destroy","PopupWorkspace.onNativeWindowDetached"]
   },
   "apps/workstation/view/StatusComponent.mjs": {
     "static-config-order": ["StatusComponent.bind"]
@@ -358,6 +460,8 @@
   "apps/workstation/view/TourController.mjs": {
     "compact-jsdoc-loss": ["TourController.activeScript","TourController.cancelTour","TourController.gestureDriver_","TourController.getGestureDriver","TourController.setTourCaption","TourController.settledPromise","TourController.tourRunner_"],
     "local-reactive-tag": ["TourController.gestureDriver_","TourController.tourRunner_"],
+    "max-positional-params": ["TourController.queueDockRefresh"],
+    "prefer-me-alias": ["TourController.beforeSetTourRunner","TourController.cancelTour","TourController.capturePerspectiveCue","TourController.continueTour","TourController.destroy","TourController.executeCue","TourController.getGestureDriver","TourController.getTourRunner","TourController.historyCue","TourController.navigateOverflowMenu","TourController.onComponentConstructed","TourController.restorePerspectiveCue","TourController.runTourSpec","TourController.setPipProgress","TourController.startTour"],
     "static-config-order": ["TourController.gestureDriver_","TourController.tourRunner_"]
   },
   "apps/workstation/view/TourToolbar.mjs": {
@@ -365,14 +469,25 @@
   },
   "apps/workstation/view/VesselWorkspace.mjs": {
     "compact-jsdoc-loss": ["VesselWorkspace.destroy","VesselWorkspace.dockParticipation","VesselWorkspace.getPlacementHints","VesselWorkspace.mixins","VesselWorkspace.popupRefusalGuidance"],
+    "max-positional-params": ["VesselWorkspace.afterNativeOwnerChange","VesselWorkspace.createPopupWorkspace","VesselWorkspace.onTearOutDocumentChange","VesselWorkspace.reparentDockPane","VesselWorkspace.resolveDockReturnDescriptor"],
+    "prefer-me-alias": ["VesselWorkspace.commitLocalWorkspaceOperation","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.mountVesselWorkspace","VesselWorkspace.onDockWorkspaceReturn","VesselWorkspace.resolveTearOutVessel","VesselWorkspace.setPopupRefusalGuidance"],
     "static-config-order": ["VesselWorkspace.dockHistoryDepth","VesselWorkspace.enableDockTearOutLifecycle"]
+  },
+  "apps/workstation/view/ViewportController.mjs": {
+    "prefer-me-alias": ["ViewportController.construct","ViewportController.destroy"]
   },
   "apps/workstation/view/Workspace.mjs": {
     "compact-jsdoc-loss": ["Workspace.perspectives"],
+    "max-positional-params": ["Workspace.configurePane","Workspace.recreateDockPane"],
+    "prefer-me-alias": ["Workspace.destroyWorkspaceContent","Workspace.getTabChromeIdentity","Workspace.pulseScaleSparkline"],
     "static-config-order": ["Workspace.activePerspective","Workspace.additionalThemeFiles"]
   },
   "apps/workstation/view/WorkspaceController.mjs": {
-    "compact-jsdoc-loss": ["WorkspaceController.onShowOperations","WorkspaceController.onShowPlanning","WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"]
+    "compact-jsdoc-loss": ["WorkspaceController.onShowOperations","WorkspaceController.onShowPlanning","WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],
+    "prefer-me-alias": ["WorkspaceController.getTopologyState","WorkspaceController.mountTopologyWorkspace"]
+  },
+  "docs/app/store/Api.mjs": {
+    "prefer-me-alias": ["Api.onConstructed"]
   },
   "docs/app/view/HeaderContainer.mjs": {
     "compact-jsdoc-loss": ["HeaderContainer.layout"],
@@ -390,7 +505,8 @@
     "static-config-order": ["MainContainer.items"]
   },
   "docs/app/view/classdetails/MembersList.mjs": {
-    "compact-jsdoc-loss": ["MembersList._vdom"]
+    "compact-jsdoc-loss": ["MembersList._vdom"],
+    "max-positional-params": ["MembersList.applyEventsHeader","MembersList.applyMethodsHeader"]
   },
   "docs/app/view/classdetails/SourceViewComponent.mjs": {
     "compact-jsdoc-loss": ["SourceViewComponent.style"]
@@ -399,7 +515,9 @@
     "compact-jsdoc-loss": ["TutorialComponent.style"]
   },
   "examples/ConfigurationViewport.mjs": {
-    "compact-jsdoc-loss": ["ConfigurationViewport.layout","ConfigurationViewport.observedExampleConfigs"]
+    "compact-jsdoc-loss": ["ConfigurationViewport.layout","ConfigurationViewport.observedExampleConfigs"],
+    "max-positional-params": ["ConfigurationViewport.onRadioChange"],
+    "prefer-me-alias": ["ConfigurationViewport.onConfigChange","ConfigurationViewport.onConfigRecordChange","ConfigurationViewport.onRadioChange"]
   },
   "examples/board/basic/Viewport.mjs": {
     "static-config-order": ["BoardViewport.items"]
@@ -413,6 +531,9 @@
   },
   "examples/board/cardEditor/Viewport.mjs": {
     "static-config-order": ["CardEditorViewport.items"]
+  },
+  "examples/board/columns/MainStore.mjs": {
+    "prefer-me-alias": ["MainStore.construct"]
   },
   "examples/board/columns/Viewport.mjs": {
     "redundant-vdom-div": ["ColumnsViewport.config.vdom","ColumnsViewport.config.vdom","ColumnsViewport.config.vdom","ColumnsViewport.config.vdom"],
@@ -434,6 +555,7 @@
   },
   "examples/board/salesPipeline/Viewport.mjs": {
     "missing-config-jsdoc": ["SalesPipelineViewport.className","SalesPipelineViewport.cls","SalesPipelineViewport.items","SalesPipelineViewport.layout","SalesPipelineViewport.stateProvider"],
+    "prefer-me-alias": ["SalesPipelineViewport.onConstructed","SalesPipelineViewport.onReset"],
     "static-config-order": ["SalesPipelineViewport.items"]
   },
   "examples/board/swimlanes/Viewport.mjs": {
@@ -442,6 +564,9 @@
   "examples/board/wipLimits/Viewport.mjs": {
     "redundant-vdom-div": ["WipLimitsViewport.config.vdom","WipLimitsViewport.config.vdom","WipLimitsViewport.config.vdom","WipLimitsViewport.config.vdom"],
     "static-config-order": ["WipLimitsViewport.items"]
+  },
+  "examples/board/wipLimits/WorkshopColumn.mjs": {
+    "prefer-me-alias": ["WorkshopColumn.construct","WorkshopColumn.onStepperButtonClick"]
   },
   "examples/button/base/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
@@ -459,21 +584,27 @@
   },
   "examples/calendar/birthdays/BirthdayPicker.mjs": {
     "local-reactive-tag": ["BirthdayPicker.occasionStore_"],
-    "missing-config-jsdoc": ["BirthdayPicker.className","BirthdayPicker.cls"]
+    "missing-config-jsdoc": ["BirthdayPicker.className","BirthdayPicker.cls"],
+    "prefer-me-alias": ["BirthdayPicker.afterSetOccasionStore","BirthdayPicker.createDayViewContent","BirthdayPicker.destroy","BirthdayPicker.onOccasionsChange"]
   },
   "examples/calendar/birthdays/BirthdayRoster.mjs": {
     "missing-config-jsdoc": ["BirthdayRoster.autoDestroyStore","BirthdayRoster.className","BirthdayRoster.cls","BirthdayRoster.disableSelection","BirthdayRoster.itemsFocusable"]
   },
   "examples/calendar/birthdays/DayDetail.mjs": {
     "local-reactive-tag": ["DayDetail.selection_"],
-    "missing-config-jsdoc": ["DayDetail._vdom","DayDetail.className","DayDetail.cls"]
+    "missing-config-jsdoc": ["DayDetail._vdom","DayDetail.className","DayDetail.cls"],
+    "prefer-me-alias": ["DayDetail.afterSetSelection"]
   },
   "examples/calendar/birthdays/MainContainer.mjs": {
-    "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.layout","MainContainer.stateProvider"]
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.layout","MainContainer.stateProvider"],
+    "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.openOccasion"]
   },
   "examples/charts/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout"],
     "static-config-order": ["MainContainer.items"]
+  },
+  "examples/code/livePreview/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"]
   },
   "examples/component/canvas/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
@@ -495,9 +626,15 @@
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
   },
+  "examples/component/coronaGallery/CountryGallery.mjs": {
+    "max-positional-params": ["CountryGallery.createItem"]
+  },
   "examples/component/coronaGallery/Viewport.mjs": {
     "compact-jsdoc-loss": ["Viewport.layout"],
     "static-config-order": ["Viewport.items"]
+  },
+  "examples/component/coronaHelix/CountryHelix.mjs": {
+    "max-positional-params": ["CountryHelix.createItem"]
   },
   "examples/component/coronaHelix/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.layout"],
@@ -510,6 +647,10 @@
   "examples/component/gallery/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.className"],
     "static-config-order": ["MainContainer.items"]
+  },
+  "examples/component/galleryBook/ViewportController.mjs": {
+    "max-positional-params": ["ViewportController.applyEdition","ViewportController.loadEdition","ViewportController.resolvePageId"],
+    "prefer-me-alias": ["ViewportController.normalizeEditionSlug"]
   },
   "examples/component/graphScene/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.layout"],
@@ -524,6 +665,12 @@
   },
   "examples/component/magicmovetext/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.layout"]
+  },
+  "examples/component/marblingRoom/Helix.mjs": {
+    "max-positional-params": ["Helix.tour"]
+  },
+  "examples/component/marblingRoom/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.stepPaper"]
   },
   "examples/component/markdown/MainContainer.mjs": {
     "static-config-order": ["MainContainer.items"]
@@ -544,6 +691,9 @@
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout"],
     "static-config-order": ["MainContainer.items"]
   },
+  "examples/component/photoStrip/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onConstructed"]
+  },
   "examples/component/process/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
     "missing-config-jsdoc": ["MainContainer.className"]
@@ -551,6 +701,7 @@
   "examples/component/process/realWorldExample/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMinWidth","MainContainer.layout"],
+    "prefer-me-alias": ["MainContainer.onRangeChange"],
     "static-config-order": ["MainContainer.configPanelFlex"]
   },
   "examples/component/progress/MainContainer.mjs": {
@@ -585,7 +736,8 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/component/wrapper/googleMaps/MapComponent.mjs": {
-    "compact-jsdoc-loss": ["MapComponent.center"]
+    "compact-jsdoc-loss": ["MapComponent.center"],
+    "max-positional-params": ["MapComponent.getIcon"]
   },
   "examples/component/wrapper/googleMaps/MarkerDialog.mjs": {
     "local-reactive-tag": ["MarkerDialog.record_"],
@@ -604,7 +756,8 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/component/wrapper/openStreetMaps/MapComponent.mjs": {
-    "compact-jsdoc-loss": ["MapComponent.center"]
+    "compact-jsdoc-loss": ["MapComponent.center"],
+    "max-positional-params": ["MapComponent.getIcon"]
   },
   "examples/component/wrapper/openStreetMaps/MarkerDialog.mjs": {
     "local-reactive-tag": ["MarkerDialog.record_"],
@@ -615,6 +768,9 @@
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.items","MainContainer.layout"],
     "static-config-order": ["MainContainer.items"]
   },
+  "examples/container/fragment/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.onHiddenChange","MainContainer.onMoveClick"]
+  },
   "examples/dashboard/base/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout","MainContainer.style"],
     "static-config-order": ["MainContainer.items"]
@@ -623,9 +779,33 @@
     "local-reactive-tag": ["ClockPane.frozenTime_"],
     "no-private-methods": ["ClockPane.#stopClock","ClockPane.#syncClock"]
   },
+  "examples/dashboard/crossWindow/CounterPane.mjs": {
+    "prefer-me-alias": ["CounterPane.destroy"]
+  },
+  "examples/dashboard/crossWindow/DemoBCrossWindowGesture.mjs": {
+    "max-positional-params": ["DemoBCrossWindowGesture.runCrossWindowGesture"]
+  },
+  "examples/dashboard/crossWindow/DemoBCrossWindowHost.mjs": {
+    "max-positional-params": ["DemoBCrossWindowHost.hitTestWorkspace"],
+    "prefer-me-alias": ["DemoBCrossWindowHost.onDockCrossZoneDragCancel","DemoBCrossWindowHost.onDockCrossZoneDragMove"]
+  },
+  "examples/dashboard/crossWindow/DemoBNativeWindowHost.mjs": {
+    "max-positional-params": ["DemoBNativeWindowHost.publishTearOutDocument","DemoBNativeWindowHost.recordDockPaneOwner","DemoBNativeWindowHost.reparentDockPane","DemoBNativeWindowHost.reserveVessel","DemoBNativeWindowHost.returnPaneFromPopup"],
+    "prefer-me-alias": ["DemoBNativeWindowHost.resolveTearOutVessel"]
+  },
+  "examples/dashboard/crossWindow/DemoBPerspectiveHost.mjs": {
+    "max-positional-params": ["DemoBPerspectiveHost.reconcileTopologyPerspective"]
+  },
+  "examples/dashboard/crossWindow/DemoBTearOutGesture.mjs": {
+    "max-positional-params": ["DemoBTearOutGesture.pollTearOutCommit","DemoBTearOutGesture.readArmingGeometry","DemoBTearOutGesture.runTearOutStep"]
+  },
   "examples/dashboard/crossWindow/DemoBWorkspace.mjs": {
     "compact-jsdoc-loss": ["DemoBWorkspace.getPlacementHints","DemoBWorkspace.mixins"],
+    "max-positional-params": ["DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onWorkspaceDocumentChange","DemoBWorkspace.projectDockModel","DemoBWorkspace.projectWorkspaceDocument","DemoBWorkspace.refreshWorkspace","DemoBWorkspace.waitForTearOutCommit"],
     "static-config-order": ["DemoBWorkspace.additionalThemeFiles"]
+  },
+  "examples/dashboard/crossWindow/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.afterSetTheme"]
   },
   "examples/dashboard/crossWindowWitness/Harness.mjs": {
     "static-config-order": ["Harness.items"]
@@ -635,6 +815,9 @@
   },
   "examples/dashboard/desk/DeskStateProvider.mjs": {
     "compact-jsdoc-loss": ["DeskStateProvider.data"]
+  },
+  "examples/dashboard/desk/FeedList.mjs": {
+    "max-positional-params": ["FeedList.createItemContent"]
   },
   "examples/dashboard/desk/InspectorPane.mjs": {
     "compact-jsdoc-loss": ["InspectorPane.layout"],
@@ -646,26 +829,52 @@
   },
   "examples/dashboard/desk/MetricsPane.mjs": {
     "local-reactive-tag": ["MetricsPane.store_"],
+    "max-positional-params": ["MetricsPane.createTile"],
     "static-config-order": ["MetricsPane.baseCls"]
   },
   "examples/dashboard/dock/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.layout"],
+    "prefer-me-alias": ["MainContainer.persistLayoutCollection"],
     "static-config-order": ["MainContainer.dockShellIndex"]
+  },
+  "examples/dashboard/dock/ReloadablePane.mjs": {
+    "prefer-me-alias": ["ReloadablePane.dockReload"]
+  },
+  "examples/dashboard/glassHouse/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.afterSetTheme"]
+  },
+  "examples/dashboard/glassHouse/ViewportController.mjs": {
+    "max-positional-params": ["ViewportController.setExportOutput"]
+  },
+  "examples/dashboard/glassHouse/engine/A2uiProtocol.mjs": {
+    "max-positional-params": ["A2uiProtocol.convertV08Contents","A2uiProtocol.mutatePointer","A2uiProtocol.normalizeComponent","A2uiProtocol.resolveValue","A2uiProtocol.setPointer"],
+    "prefer-me-alias": ["A2uiProtocol.collectBindingPaths"]
+  },
+  "examples/dashboard/glassHouse/engine/PossessionKernel.mjs": {
+    "max-positional-params": ["PossessionKernel.executeRpc","PossessionKernel.runTransaction"]
+  },
+  "examples/dashboard/glassHouse/engine/SurfaceProjector.mjs": {
+    "max-positional-params": ["SurfaceProjector.buildComponentSpec","SurfaceProjector.captureLiveComponentProps"]
   },
   "examples/dashboard/planning/Board.mjs": {
     "missing-config-jsdoc": ["PlanningBoard.ariaLabel","PlanningBoard.cardEditorConfig","PlanningBoard.cardItems","PlanningBoard.className","PlanningBoard.cls","PlanningBoard.columns","PlanningBoard.columnsResortable"]
   },
   "examples/dashboard/planning/Plan.mjs": {
+    "max-positional-params": ["Plan.task"],
     "missing-config-jsdoc": ["Plan.className","Plan.data","Plan.stores"]
   },
   "examples/dashboard/planning/Scheduler.mjs": {
-    "missing-config-jsdoc": ["PlanningScheduler.className","PlanningScheduler.cls","PlanningScheduler.resourceColumns"]
+    "max-positional-params": ["PlanningScheduler.moveEvent"],
+    "missing-config-jsdoc": ["PlanningScheduler.className","PlanningScheduler.cls","PlanningScheduler.resourceColumns"],
+    "prefer-me-alias": ["PlanningScheduler.moveEvent"]
   },
   "examples/dashboard/planning/Viewport.mjs": {
-    "missing-config-jsdoc": ["PlanningViewport.className","PlanningViewport.cls","PlanningViewport.layout"]
+    "missing-config-jsdoc": ["PlanningViewport.className","PlanningViewport.cls","PlanningViewport.layout"],
+    "prefer-me-alias": ["PlanningViewport.onConstructed"]
   },
   "examples/dashboard/planning/Workspace.mjs": {
     "missing-config-jsdoc": ["Workspace.className","Workspace.cls","Workspace.compactRows","Workspace.enableDockTearOutLifecycle","Workspace.panes","Workspace.stateProvider","Workspace.zones"],
+    "prefer-me-alias": ["Workspace.resolvePane","Workspace.selectTask"],
     "static-config-order": ["Workspace.panes"]
   },
   "examples/dashboard/sortable/KpiTile.mjs": {
@@ -673,6 +882,9 @@
   },
   "examples/dashboard/sortable/Viewport.mjs": {
     "static-config-order": ["Viewport.items"]
+  },
+  "examples/dashboard/tearOut/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.afterSetTheme"]
   },
   "examples/data/fixtures/pipeline-stage-modules/Connection.mjs": {
     "compact-jsdoc-loss": ["Connection.read"],
@@ -687,11 +899,15 @@
     "missing-config-jsdoc": ["Parser.className"]
   },
   "examples/data/pipeline/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onConstructed"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/date/selectorContainer/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
     "missing-config-jsdoc": ["MainContainer.className"]
+  },
+  "examples/desktop/basic/Calculator.mjs": {
+    "max-positional-params": ["Calculator.calculate"]
   },
   "examples/desktop/basic/Notes.mjs": {
     "static-config-order": ["Notes.items"]
@@ -699,7 +915,11 @@
   "examples/desktop/basic/Viewport.mjs": {
     "static-config-order": ["DesktopViewport.items"]
   },
+  "examples/dialog/DemoDialog.mjs": {
+    "prefer-me-alias": ["DemoDialog.afterSetAnimated","DemoDialog.createDialog","DemoDialog.save"]
+  },
   "examples/dialog/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.afterSetMounted","MainContainer.createDialog","MainContainer.onBoundaryContainerIdChange"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/fieldWithPrefix/MainContainer.mjs": {
@@ -816,6 +1036,9 @@
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
     "static-config-order": ["MainContainer.field"]
   },
+  "examples/form/field/slider/MainContainer.mjs": {
+    "max-positional-params": ["MainContainer.createRadioGroup"]
+  },
   "examples/form/field/switch/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
     "static-config-order": ["MainContainer.field"]
@@ -862,10 +1085,12 @@
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
   },
   "examples/functional/nestedComponents/MainContainer.mjs": {
-    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth"]
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth"],
+    "prefer-me-alias": ["MainContainer.applyValues","MainContainer.createConfigurationComponents"]
   },
   "examples/functional/nestedComponents/RelayContainer.mjs": {
     "missing-config-jsdoc": ["RelayContainer.className","RelayContainer.items"],
+    "prefer-me-alias": ["RelayContainer.syncChild"],
     "static-config-order": ["RelayContainer.items"]
   },
   "examples/functional/nestedTemplateComponent/MainContainer.mjs": {
@@ -876,19 +1101,29 @@
   },
   "examples/gantt/basic/Viewport.mjs": {
     "missing-config-jsdoc": ["ProjectViewport.className","ProjectViewport.items","ProjectViewport.layout"],
+    "prefer-me-alias": ["ProjectViewport.loadProject","ProjectViewport.onDay","ProjectViewport.onWeek","ProjectViewport.saveProject"],
     "static-config-order": ["ProjectViewport.items"]
   },
   "examples/gantt/bigData/Viewport.mjs": {
     "static-config-order": ["BigDataViewport.items"]
   },
+  "examples/gantt/cascade/TaskStore.mjs": {
+    "prefer-me-alias": ["TaskStore.construct"]
+  },
   "examples/gantt/cascade/Viewport.mjs": {
+    "prefer-me-alias": ["OfficeMoveCascadeViewport.onConstructed","OfficeMoveCascadeViewport.onDelayCabling","OfficeMoveCascadeViewport.onResetPlan","OfficeMoveCascadeViewport.syncReadout","OfficeMoveCascadeViewport.syncViewportDensity","OfficeMoveCascadeViewport.trackMotionSettlement"],
     "redundant-vdom-div": ["OfficeMoveCascadeViewport.config.vdom"],
     "static-config-order": ["OfficeMoveCascadeViewport.items"]
   },
   "examples/gantt/dependencies/Viewport.mjs": {
+    "prefer-me-alias": ["LaunchViewport.onLinksChange"],
     "static-config-order": ["LaunchViewport.items"]
   },
+  "examples/gantt/milestones/TaskStore.mjs": {
+    "prefer-me-alias": ["TaskStore.construct"]
+  },
   "examples/gantt/milestones/Viewport.mjs": {
+    "prefer-me-alias": ["LaunchGatesViewport.onTaskChange","LaunchGatesViewport.syncViewportDensity"],
     "redundant-vdom-div": ["LaunchGatesViewport.config.vdom"],
     "static-config-order": ["LaunchGatesViewport.items"]
   },
@@ -900,14 +1135,17 @@
   },
   "examples/gantt/taskTree/TaskStore.mjs": {
     "compact-jsdoc-loss": ["TaskStore.buildSeedTasks","TaskStore.construct"],
-    "missing-config-jsdoc": ["TaskStore.className","TaskStore.rollupParents"]
+    "missing-config-jsdoc": ["TaskStore.className","TaskStore.rollupParents"],
+    "prefer-me-alias": ["TaskStore.construct"]
   },
   "examples/gantt/taskTree/Viewport.mjs": {
     "compact-jsdoc-loss": ["TaskTreeViewport.onResize","TaskTreeViewport.syncDensity","TaskTreeViewport.taskColumns"],
     "missing-config-jsdoc": ["TaskTreeViewport.className","TaskTreeViewport.cls","TaskTreeViewport.items","TaskTreeViewport.layout","TaskTreeViewport.listeners","TaskTreeViewport.monitorSize","TaskTreeViewport.stateProvider"],
+    "prefer-me-alias": ["TaskTreeViewport.onConstructed","TaskTreeViewport.onResize","TaskTreeViewport.syncDensity"],
     "static-config-order": ["TaskTreeViewport.items"]
   },
   "examples/gantt/workingTime/Viewport.mjs": {
+    "prefer-me-alias": ["KitchenWorkingTimeViewport.onConstructed","KitchenWorkingTimeViewport.onResetPlan","KitchenWorkingTimeViewport.syncSummaryReadout","KitchenWorkingTimeViewport.syncViewportDensity"],
     "redundant-vdom-div": ["KitchenWorkingTimeViewport.config.vdom"],
     "static-config-order": ["KitchenWorkingTimeViewport.items"]
   },
@@ -918,6 +1156,7 @@
     "static-config-order": ["MainStore.data"]
   },
   "examples/grid/animatedRowSorting/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.togglePause"],
     "static-config-order": ["Viewport.items"]
   },
   "examples/grid/bigData/MainContainer.mjs": {
@@ -927,6 +1166,7 @@
     "no-private-methods": ["NestedCell.#applyLabel"]
   },
   "examples/grid/cellEditing/MainContainer.mjs": {
+    "max-positional-params": ["MainContainer.onRadioViewChange"],
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configPanelFlex","MainContainer.exampleComponentFlex","MainContainer.layout","MainContainer.stateProvider"]
   },
   "examples/grid/cellEditing/MainModel.mjs": {
@@ -937,10 +1177,16 @@
     "static-config-order": ["MainStore.data"]
   },
   "examples/grid/cellTypes/MainContainer.mjs": {
+    "max-positional-params": ["MainContainer.applySponsorshipTick"],
+    "prefer-me-alias": ["MainContainer.onFeedButtonClick","MainContainer.onResetButtonClick","MainContainer.onThemeButtonClick","MainContainer.scheduleFeed","MainContainer.stopFeedTimers","MainContainer.tickFeed"],
     "static-config-order": ["MainContainer.items"]
   },
+  "examples/grid/cellTypes/MainStore.mjs": {
+    "prefer-me-alias": ["MainStore.resetDirectory"]
+  },
   "examples/grid/container/MainContainer.mjs": {
-    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.description","MainContainer.exampleComponentFlex","MainContainer.exampleContainerConfig","MainContainer.layout"]
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.description","MainContainer.exampleComponentFlex","MainContainer.exampleContainerConfig","MainContainer.layout"],
+    "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.onRadioViewChange","MainContainer.onReset"]
   },
   "examples/grid/container/MainModel.mjs": {
     "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
@@ -953,18 +1199,23 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/countries/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/export/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick","MainContainer.storeListeners"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/filtering/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/headerGroups/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/issues/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/issues/MainStore.mjs": {
@@ -984,6 +1235,7 @@
   "examples/grid/nestedRecordFields/EditUserDialog.mjs": {
     "local-reactive-tag": ["EditUserDialog.record_"],
     "missing-config-jsdoc": ["EditUserDialog.className","EditUserDialog.closeAction","EditUserDialog.cls","EditUserDialog.containerConfig","EditUserDialog.itemDefaults","EditUserDialog.items","EditUserDialog.keys","EditUserDialog.modal","EditUserDialog.record_","EditUserDialog.style","EditUserDialog.title","EditUserDialog.trapFocus"],
+    "prefer-me-alias": ["EditUserDialog.onCancelButtonClick"],
     "static-config-order": ["EditUserDialog.containerConfig","EditUserDialog.style"]
   },
   "examples/grid/nestedRecordFields/MainModel.mjs": {
@@ -1011,10 +1263,12 @@
     "static-config-order": ["OrderModel.fields"]
   },
   "examples/grid/pinnedColumns/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/serverSide/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.items","MainContainer.layout","MainContainer.stateProvider"],
+    "prefer-me-alias": ["MainContainer.destroy","MainContainer.onRequest","MainContainer.onStoreLoad","MainContainer.onThemeButtonClick","MainContainer.setBusy"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/serverSide/MainModel.mjs": {
@@ -1027,20 +1281,32 @@
   "examples/grid/serverSide/SimulatedConnection.mjs": {
     "missing-config-jsdoc": ["SimulatedConnection.className"]
   },
+  "examples/grid/streaming/FooterToolbar.mjs": {
+    "prefer-me-alias": ["FooterToolbar.onStoreMutate"]
+  },
   "examples/grid/streaming/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/streaming/MainStore.mjs": {
+    "prefer-me-alias": ["MainStore.load"]
   },
   "examples/grid/tree/GridContainer.mjs": {
     "static-config-order": ["GridContainer.columns"]
   },
   "examples/grid/tree/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onExpandAllClick","MainContainer.onResetClick","MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/tree/MainStore.mjs": {
+    "prefer-me-alias": ["MainStore.onRecordChange"],
     "static-config-order": ["MainStore.data"]
   },
   "examples/grid/treeBigData/MainContainer.mjs": {
     "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/treeBigData/MainStore.mjs": {
+    "max-positional-params": ["MainStore.createPerson","MainStore.createUnit","MainStore.generateData"]
   },
   "examples/grid/valueBanding/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.exampleComponentFlex","MainContainer.exampleContainerConfig","MainContainer.layout"],
@@ -1053,7 +1319,8 @@
     "missing-config-jsdoc": ["MainStore.className","MainStore.keyProperty","MainStore.model","MainStore.sorters"]
   },
   "examples/layout/card/MainContainer.mjs": {
-    "compact-jsdoc-loss": ["MainContainer.componentName"]
+    "compact-jsdoc-loss": ["MainContainer.componentName"],
+    "max-positional-params": ["MainContainer.onRadioLayoutChange"]
   },
   "examples/layout/cube/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
@@ -1114,33 +1381,52 @@
     "static-config-order": ["MainStore.data"]
   },
   "examples/list/circle/MainContainer.mjs": {
-    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"],
+    "prefer-me-alias": ["MainContainer.onConstructed"]
   },
   "examples/list/color/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/list/mobileSearch/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.applyFilters"]
   },
   "examples/list/onAir/Monitor.mjs": {
     "local-reactive-tag": ["Monitor.feed_"],
     "missing-config-jsdoc": ["Monitor.className","Monitor.cls","Monitor.feed_","Monitor.vdom"]
   },
   "examples/list/onAir/Presenter.mjs": {
-    "compact-jsdoc-loss": ["Presenter.className","Presenter.construct","Presenter.destroy","Presenter.disconnectedCue","Presenter.onDirectorDisconnect"]
+    "compact-jsdoc-loss": ["Presenter.className","Presenter.construct","Presenter.destroy","Presenter.disconnectedCue","Presenter.onDirectorDisconnect"],
+    "prefer-me-alias": ["Presenter.construct","Presenter.destroy","Presenter.onDirectorDisconnect"]
   },
   "examples/list/onAir/Rundown.mjs": {
     "missing-config-jsdoc": ["Rundown.baseCls","Rundown.className","Rundown.disableSelection","Rundown.dragZoneConfig","Rundown.draggable","Rundown.store"]
   },
   "examples/list/onAir/Viewport.mjs": {
     "missing-config-jsdoc": ["Viewport.className","Viewport.cls","Viewport.items","Viewport.layout","Viewport.stateProvider"],
+    "prefer-me-alias": ["Viewport.advanceTo","Viewport.onConstructed","Viewport.onReorder","Viewport.openPresenter","Viewport.replay","Viewport.takeNext","Viewport.toggleClock","Viewport.updateDesk"],
     "static-config-order": ["Viewport.items"]
+  },
+  "examples/list/pullToRefresh/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.loadNotes","MainContainer.onConstructed","MainContainer.syncIndicator"]
   },
   "examples/list/reorder/MainContainer.mjs": {
     "static-config-order": ["MainContainer.items"]
+  },
+  "examples/list/reorder/StepList.mjs": {
+    "max-positional-params": ["StepList.createItem"]
+  },
+  "examples/list/swipeActions/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"]
+  },
+  "examples/list/swipeActions/PooledRow.mjs": {
+    "prefer-me-alias": ["PooledRow.onConstructed","PooledRow.syncRecord"]
   },
   "examples/menu/context/MainContainer.mjs": {
     "static-config-order": ["MainContainer.items"]
   },
   "examples/menu/contextFiles/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onDuplicate"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/menu/list/MainContainer.mjs": {
@@ -1172,16 +1458,22 @@
   "examples/preloadingAssets/view/MainContainer.mjs": {
     "static-config-order": ["MainContainer.items"]
   },
+  "examples/preloadingAssets/view/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.downloadProfile","MainContainerController.onMounted","MainContainerController.onProfileIntent","MainContainerController.onToggleCacheOnly","MainContainerController.showProfile"]
+  },
   "examples/remotesApi/basic/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.controller","MainContainer.items","MainContainer.layout"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/scheduler/barRenderer/Viewport.mjs": {
     "missing-config-jsdoc": ["PressModel.className","PressModel.fields","PrintJobModel.className","PrintJobModel.fields"],
+    "prefer-me-alias": ["PrintShopViewport.applyResponsiveLayout","PrintShopViewport.onConstructed","PrintShopViewport.updateSummaryLabel"],
     "static-config-order": ["PrintShopViewport.items"]
   },
   "examples/scheduler/basic/Viewport.mjs": {
+    "max-positional-params": ["StudioViewport.queueStorageWrite"],
     "missing-config-jsdoc": ["StudioViewport.className","StudioViewport.items","StudioViewport.layout"],
+    "prefer-me-alias": ["StudioViewport.loadBookings","StudioViewport.onBookingChange","StudioViewport.onDay","StudioViewport.onHour","StudioViewport.onRestoreSample","StudioViewport.queueStorageWrite"],
     "static-config-order": ["StudioViewport.items"]
   },
   "examples/scheduler/bigData/Viewport.mjs": {
@@ -1189,7 +1481,9 @@
     "static-config-order": ["BigDataViewport.items"]
   },
   "examples/scheduler/dragAndResize/Viewport.mjs": {
+    "max-positional-params": ["DepotViewport.formatGestureSummary"],
     "missing-config-jsdoc": ["StopModel.className","StopModel.fields","VanModel.className","VanModel.fields"],
+    "prefer-me-alias": ["DepotViewport.onConstructed","DepotViewport.onGestureEnd","DepotViewport.onGestureMove","DepotViewport.onSelectSnap","DepotViewport.onStopChange","DepotViewport.updateStatusDisplay"],
     "redundant-vdom-div": ["DepotViewport.config.vdom"],
     "static-config-order": ["DepotViewport.items"]
   },
@@ -1217,60 +1511,77 @@
     "missing-config-jsdoc": ["GateStore.className","GateStore.data","GateStore.keyProperty","GateStore.model"]
   },
   "examples/scheduler/liveUpdates/Viewport.mjs": {
+    "max-positional-params": ["GateOperationsViewport.canSlipFlight","GateOperationsViewport.updateTicker"],
     "missing-config-jsdoc": ["GateOperationsViewport.className","GateOperationsViewport.cls","GateOperationsViewport.items","GateOperationsViewport.layout","GateOperationsViewport.stateProvider"],
+    "prefer-me-alias": ["GateOperationsViewport.applyResponsiveScale","GateOperationsViewport.onConstructed","GateOperationsViewport.onTogglePause","GateOperationsViewport.startFeed","GateOperationsViewport.stepFeed","GateOperationsViewport.stopFeed"],
     "static-config-order": ["GateOperationsViewport.items"]
   },
   "examples/scheduler/meridian/ObservationScheduler.mjs": {
     "compact-jsdoc-loss": ["ObservationScheduler.className","ObservationScheduler.getTimelineColumnClass"],
+    "max-positional-params": ["ObservationScheduler.moveEvent","ObservationScheduler.showCandidate"],
+    "prefer-me-alias": ["ObservationScheduler.clearCandidate","ObservationScheduler.moveEvent","ObservationScheduler.showCandidate","ObservationScheduler.slotAtPointer"],
     "static-config-order": ["ObservationScheduler.barRenderer","ObservationScheduler.minorFormatter"]
   },
   "examples/scheduler/meridian/ObservationTrack.mjs": {
-    "compact-jsdoc-loss": ["ObservationTrack.className"]
+    "compact-jsdoc-loss": ["ObservationTrack.className"],
+    "prefer-me-alias": ["ObservationTrack.cellRenderer"]
   },
   "examples/scheduler/meridian/RequestBoard.mjs": {
-    "compact-jsdoc-loss": ["RequestBoard.className"]
+    "compact-jsdoc-loss": ["RequestBoard.className"],
+    "prefer-me-alias": ["RequestBoard.moveCard","RequestBoard.openCardEditor"]
   },
   "examples/scheduler/meridian/RequestCard.mjs": {
-    "compact-jsdoc-loss": ["RequestCard.className","RequestCard.startTitleEdit"]
+    "compact-jsdoc-loss": ["RequestCard.className","RequestCard.startTitleEdit"],
+    "prefer-me-alias": ["RequestCard.renderItems"]
   },
   "examples/scheduler/meridian/RequestSortZone.mjs": {
     "compact-jsdoc-loss": ["RequestSortZone.className","RequestSortZone.destroy","RequestSortZone.onDragStart"],
-    "no-private-methods": ["RequestSortZone.#cancel","RequestSortZone.#caption","RequestSortZone.#insideBoard","RequestSortZone.#returnHome"]
+    "no-private-methods": ["RequestSortZone.#cancel","RequestSortZone.#caption","RequestSortZone.#insideBoard","RequestSortZone.#returnHome"],
+    "prefer-me-alias": ["RequestSortZone.#cancel","RequestSortZone.#returnHome","RequestSortZone.invalidateRequest","RequestSortZone.onDragMove","RequestSortZone.onDragStart","RequestSortZone.processDragEnd"]
   },
   "examples/scheduler/meridian/Sequence.mjs": {
     "compact-jsdoc-loss": ["Sequence.getTimelineColumnClass","Sequence.moveTask"],
+    "max-positional-params": ["Sequence.moveTask"],
     "missing-config-jsdoc": ["Sequence.baseline","Sequence.className","Sequence.cls","Sequence.editable","Sequence.planningController","Sequence.resizableBars","Sequence.rowHeight","Sequence.taskColumns","Sequence.useInternalId"],
     "static-config-order": ["Sequence.baseline","Sequence.taskColumns"]
   },
   "examples/scheduler/meridian/SequenceColumn.mjs": {
     "compact-jsdoc-loss": ["SequenceColumn.cellRenderer"],
-    "missing-config-jsdoc": ["SequenceColumn.className"]
+    "missing-config-jsdoc": ["SequenceColumn.className"],
+    "prefer-me-alias": ["SequenceColumn.cellRenderer"]
   },
   "examples/scheduler/meridian/Signal.mjs": {
-    "compact-jsdoc-loss": ["Signal.className"]
+    "compact-jsdoc-loss": ["Signal.className"],
+    "prefer-me-alias": ["Signal.afterSetReading"]
   },
   "examples/scheduler/meridian/Viewport.mjs": {
     "compact-jsdoc-loss": ["Observatory.board","Observatory.hasBooking","Observatory.onDeskKeyDown","Observatory.scheduler","Observatory.sequence","Observatory.step"],
+    "max-positional-params": ["Observatory.editBooking"],
     "missing-config-jsdoc": ["Observatory.className","Observatory.cls","Observatory.items","Observatory.layout"],
+    "prefer-me-alias": ["Observatory.applyAllocation","Observatory.beginRequest","Observatory.book","Observatory.canEditTask","Observatory.cancelComparison","Observatory.cancelRequest","Observatory.commitRequest","Observatory.compare","Observatory.editBooking","Observatory.fitTimeline","Observatory.getNightState","Observatory.inspectSlot","Observatory.observe","Observatory.onClearance","Observatory.onConstructed","Observatory.onSequenceChange","Observatory.present","Observatory.presentLive","Observatory.previewRequest","Observatory.resetNight","Observatory.showSequence","Observatory.snapshotNight","Observatory.step","Observatory.switchScope"],
     "static-config-order": ["Observatory.items"]
   },
   "examples/scheduler/nonWorkingTime/Viewport.mjs": {
     "missing-config-jsdoc": ["CrewModel.className","CrewModel.fields","SitePlanViewport.className","SitePlanViewport.cls","SitePlanViewport.items","SitePlanViewport.layout","WorkPackageModel.className","WorkPackageModel.fields"],
+    "prefer-me-alias": ["SitePlanViewport.onConstructed","SitePlanViewport.onSelectWorkingWeek","SitePlanViewport.syncCalendarPill","SitePlanViewport.syncViewportDensity"],
     "redundant-vdom-div": ["SitePlanViewport.config.vdom"],
     "static-config-order": ["SitePlanViewport.items"]
   },
   "examples/scheduler/resourceColumns/Viewport.mjs": {
     "missing-config-jsdoc": ["FieldServiceViewport.className","FieldServiceViewport.cls","FieldServiceViewport.items","FieldServiceViewport.layout","JobModel.className","JobModel.fields","TechnicianModel.className","TechnicianModel.fields"],
+    "prefer-me-alias": ["FieldServiceViewport.onConstructed"],
     "redundant-vdom-div": ["FieldServiceViewport.config.vdom","FieldServiceViewport.config.vdom"],
     "static-config-order": ["FieldServiceViewport.items"]
   },
   "examples/scheduler/timeZones/Viewport.mjs": {
     "missing-config-jsdoc": ["AgentModel.className","AgentModel.fields","RotaViewport.className","RotaViewport.cls","RotaViewport.domListeners","RotaViewport.items","RotaViewport.layout","ShiftModel.className","ShiftModel.fields"],
+    "prefer-me-alias": ["RotaViewport.chooseShift","RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.openPlan","RotaViewport.renderReadout"],
     "redundant-vdom-div": ["RotaViewport.config.vdom"],
     "static-config-order": ["RotaViewport.items"]
   },
   "examples/scheduler/zoom/Viewport.mjs": {
     "missing-config-jsdoc": ["RoomModel.className","RoomModel.fields","SessionModel.className","SessionModel.fields","VenueViewport.className","VenueViewport.cls","VenueViewport.items","VenueViewport.layout"],
+    "prefer-me-alias": ["VenueViewport.onConstructed"],
     "static-config-order": ["VenueViewport.items"]
   },
   "examples/serverside/gridContainer/Viewport.mjs": {
@@ -1285,7 +1596,14 @@
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.layout"]
   },
   "examples/stateProvider/advanced/CompanionSurface.mjs": {
+    "prefer-me-alias": ["CompanionSurface.construct","CompanionSurface.destroy","CompanionSurface.onOwnerDisconnect"],
     "static-config-order": ["CompanionSurface.items"]
+  },
+  "examples/stateProvider/advanced/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.afterSetTheme"]
+  },
+  "examples/stateProvider/advanced/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.destroy","MainContainerController.onFlipNestedDensityClick","MainContainerController.onWorkerWindowChange","MainContainerController.syncPopupAvailability"]
   },
   "examples/stateProvider/advanced/MemberList.mjs": {
     "static-config-order": ["MemberList.activeIndex"]
@@ -1311,7 +1629,8 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/stateProvider/inlineNoStateProvider/MainContainerController.mjs": {
-    "compact-jsdoc-loss": ["MainContainerController.button1Text_","MainContainerController.button2Text_"]
+    "compact-jsdoc-loss": ["MainContainerController.button1Text_","MainContainerController.button2Text_"],
+    "max-positional-params": ["MainContainerController.updateReferences"]
   },
   "examples/stateProvider/multiWindow/EditUserDialog.mjs": {
     "compact-jsdoc-loss": ["EditUserDialog.title","EditUserDialog.wrapperStyle"],
@@ -1334,12 +1653,16 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/tab/browser/MainContainer.mjs": {
+    "max-positional-params": ["MainContainer.createPage"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/tab/container/MainContainer.mjs": {
-    "compact-jsdoc-loss": ["MainContainer.layout"]
+    "compact-jsdoc-loss": ["MainContainer.layout"],
+    "max-positional-params": ["MainContainer.onBadgeRadioChange"],
+    "prefer-me-alias": ["MainContainer.createExampleComponent"]
   },
   "examples/table/cellEditing/MainContainer.mjs": {
+    "max-positional-params": ["MainContainer.onRadioViewChange"],
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configPanelFlex","MainContainer.exampleComponentFlex","MainContainer.layout","MainContainer.stateProvider"]
   },
   "examples/table/cellEditing/MainModel.mjs": {
@@ -1372,6 +1695,7 @@
   },
   "examples/tableFiltering/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout","MainContainer.style"],
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/tableFiltering/MainModel.mjs": {
@@ -1416,6 +1740,40 @@
     "missing-config-jsdoc": ["MainContainer2.autoMount","MainContainer2.className","MainContainer2.height","MainContainer2.items","MainContainer2.layout"],
     "static-config-order": ["MainContainer2.items"]
   },
+  "examples/theme/daybook/LineStore.mjs": {
+    "prefer-me-alias": ["LineStore.afterSetData"]
+  },
+  "examples/theme/floorSheet/PoincareSheet.mjs": {
+    "prefer-me-alias": ["PoincareSheet.construct"]
+  },
+  "examples/theme/floorSheet/ViewportController.mjs": {
+    "max-positional-params": ["ViewportController.isMatchesPreset"]
+  },
+  "examples/theme/kitchenSink/Viewport.mjs": {
+    "prefer-me-alias": ["KitchenSinkViewport.afterSetRtl"]
+  },
+  "examples/theme/kitchenSink/ViewportController.mjs": {
+    "max-positional-params": ["ViewportController.showToast"],
+    "prefer-me-alias": ["ViewportController.onCardCategorySelect"]
+  },
+  "examples/theme/kitchenSink/card/Base.mjs": {
+    "prefer-me-alias": ["Card.onMetaClick"]
+  },
+  "examples/theme/lastConnection/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.openBoard","Viewport.publishBoard"]
+  },
+  "examples/theme/noteG/Viewport.mjs": {
+    "prefer-me-alias": ["NoteG.stepOnce"]
+  },
+  "examples/theme/proofDesk/Loom.mjs": {
+    "prefer-me-alias": ["Loom.onConstructed","Loom.step"]
+  },
+  "examples/theme/proofDesk/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.openProof"]
+  },
+  "examples/theme/seedLibrary/Deposit.mjs": {
+    "max-positional-params": ["Deposit.isWholeNumberWithin"]
+  },
   "examples/timeline/basic/Viewport.mjs": {
     "missing-config-jsdoc": ["TimelineViewport.className","TimelineViewport.items","TimelineViewport.layout"],
     "static-config-order": ["TimelineViewport.items"]
@@ -1438,7 +1796,11 @@
     "static-config-order": ["Tickets.data"]
   },
   "examples/tooltip/view/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onConstructed"],
     "static-config-order": ["MainContainer.items"]
+  },
+  "examples/tooltip/view/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.onOpenSecondWindowClick"]
   },
   "examples/tree/LibraryStore.mjs": {
     "static-config-order": ["LibraryStore.data"]
@@ -1462,32 +1824,66 @@
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.itemDefaults","MainContainer.items","MainContainer.layout","MainContainer.style"],
     "static-config-order": ["MainContainer.itemDefaults"]
   },
-  "examples/worker/task/MainContainer.mjs": {
-    "static-config-order": ["MainContainer.items"]
-  },
   "src/Main.mjs": {
-    "no-private-methods": ["Main.#focusWindow","Main.#getNativeWindowRoute","Main.#getNativeWindowRouteDocument","Main.#invalidateNativeWindowEntry","Main.#moveWindow","Main.#publishWindowGeometry","Main.#resizeWindow","Main.#stageNativeWindowRoute"]
+    "max-positional-params": ["Main.#moveWindow","Main.#resizeWindow"],
+    "no-private-methods": ["Main.#focusWindow","Main.#getNativeWindowRoute","Main.#getNativeWindowRouteDocument","Main.#invalidateNativeWindowEntry","Main.#moveWindow","Main.#publishWindowGeometry","Main.#resizeWindow","Main.#stageNativeWindowRoute"],
+    "prefer-me-alias": ["Main.#getNativeWindowRoute","Main.#invalidateNativeWindowEntry","Main.#moveWindow","Main.#resizeWindow","Main.#stageNativeWindowRoute","Main.consumeNativeWindowRoute","Main.releaseNativeWindowRoute","Main.windowClose","Main.windowCloseAll","Main.windowNativeClose","Main.windowNativeFocus","Main.windowNativeIsClosed","Main.windowNativeMoveTo","Main.windowNativeReleaseClosed","Main.windowNativeResizeTo","Main.windowOpen"]
+  },
+  "src/ai/Client.mjs": {
+    "max-positional-params": ["Client.handleRequest","Client.handleTestRequest","Client.sendError"],
+    "prefer-me-alias": ["Client.handleAgentDisconnected","Client.onSocketMessage","Client.onSocketOpen"]
   },
   "src/ai/TransactionService.mjs": {
+    "prefer-me-alias": ["TransactionService.record"],
     "static-config-order": ["TransactionService.maxLabelChars","TransactionService.maxOpPayloadBytes","TransactionService.maxOpsPerTransaction"]
   },
+  "src/ai/WriteGuard.mjs": {
+    "max-positional-params": ["WriteGuard.recordReceipt"],
+    "prefer-me-alias": ["WriteGuard.beginWrite","WriteGuard.endWrite","WriteGuard.heldLocks","WriteGuard.leaseReceipts","WriteGuard.recordReceipt","WriteGuard.releaseAgent","WriteGuard.releaseWrite","WriteGuard.requestWrite","WriteGuard.sweepExpired","WriteGuard.touchWrite"]
+  },
+  "src/ai/client/DockService.mjs": {
+    "max-positional-params": ["DockService.storeTopology"],
+    "prefer-me-alias": ["DockService.executeDockOperation","DockService.restoreDeclaredPerspective","DockService.restorePerspective","DockService.restoreTopologyPerspective"]
+  },
+  "src/ai/client/InstanceService.mjs": {
+    "max-positional-params": ["InstanceService.groupBatchCommand","InstanceService.moveGroupCursor","InstanceService.rejectNonDataReplayValue","InstanceService.withGroupWrite"],
+    "prefer-me-alias": ["InstanceService.callMethod","InstanceService.createInstance","InstanceService.destroyInstance","InstanceService.groupBatchCommand","InstanceService.moveLegacyCursor","InstanceService.replayTransaction","InstanceService.setInstanceProperties","InstanceService.withGroupWrite"]
+  },
+  "src/ai/client/InteractionService.mjs": {
+    "max-positional-params": ["InteractionService.resolveDescriptor"],
+    "prefer-me-alias": ["InteractionService.driveDrag","InteractionService.driveGesture","InteractionService.resolveDescriptor","InteractionService.resolveNodePoint"]
+  },
   "src/ai/client/RuntimeService.mjs": {
-    "no-private-methods": ["RuntimeService.#getKnownWindow","RuntimeService.#normalizePopupRect","RuntimeService.#resolveDashboardHost","RuntimeService.#traverseNamespace"]
+    "max-positional-params": ["RuntimeService.#traverseNamespace"],
+    "no-private-methods": ["RuntimeService.#getKnownWindow","RuntimeService.#normalizePopupRect","RuntimeService.#resolveDashboardHost","RuntimeService.#traverseNamespace"],
+    "prefer-me-alias": ["RuntimeService.closeWindow"]
+  },
+  "src/ai/client/Service.mjs": {
+    "max-positional-params": ["Service.assertTransactionDomain","Service.failWritable"]
   },
   "src/ai/client/TourRunner.mjs": {
     "no-private-methods": ["TourRunner.#abort","TourRunner.#preflight","TourRunner.#run"],
     "static-config-order": ["TourRunner.script"]
   },
+  "src/app/MotionCanvas.mjs": {
+    "prefer-me-alias": ["MotionCanvas.afterSetMounted"]
+  },
   "src/app/SharedCanvas.mjs": {
-    "local-reactive-tag": ["SharedCanvas.isCanvasReady_"]
+    "local-reactive-tag": ["SharedCanvas.isCanvasReady_"],
+    "prefer-me-alias": ["SharedCanvas.onMouseLeave"]
   },
   "src/app/content/Component.mjs": {
     "no-private-methods": ["Component.#applyRouteSection","Component.#isCurrentContentRequest","Component.#observeSections"],
+    "prefer-me-alias": ["Component.#applyRouteSection","Component.destroy","Component.modifyMarkdown","Component.onFragmentChange","Component.setRouteSection"],
     "static-config-order": ["Component.replaceTicketIds"]
   },
   "src/app/content/TreeList.mjs": {
     "local-reactive-tag": ["TreeList.currentPageRecord_"],
+    "prefer-me-alias": ["TreeList.doLoadStore","TreeList.onLeafItemClick"],
     "static-config-order": ["TreeList.lazyChildUrlField"]
+  },
+  "src/app/header/Canvas.mjs": {
+    "prefer-me-alias": ["Canvas.afterSetActiveId","Canvas.afterSetHoverId","Canvas.afterSetStill"]
   },
   "src/app/header/Toolbar.mjs": {
     "compact-jsdoc-loss": ["Toolbar.style"],
@@ -1501,84 +1897,140 @@
   },
   "src/board/CardEditor.mjs": {
     "compact-jsdoc-loss": ["CardEditor.fieldMap","CardEditor.headerConfig","CardEditor.title"],
-    "local-reactive-tag": ["CardEditor.card_","CardEditor.record_"]
+    "local-reactive-tag": ["CardEditor.card_","CardEditor.record_"],
+    "max-positional-params": ["CardEditor.parseFieldValue"],
+    "prefer-me-alias": ["CardEditor.afterSetCard"]
   },
   "src/board/Column.mjs": {
     "compact-jsdoc-loss": ["Column.windowRecords"],
     "local-reactive-tag": ["Column.collapsed_","Column.color_","Column.count_","Column.locked_","Column.maxRenderedCards_","Column.overscan_","Column.retainOffscreen_","Column.title_","Column.wipLimit_"],
+    "prefer-me-alias": ["Column.afterSetMaxRenderedCards","Column.construct","Column.get retentionLimit","Column.get windowCapacity","Column.onBodyScroll","Column.setWindowStart","Column.syncSummary"],
     "static-config-order": ["Column.layout"]
+  },
+  "src/board/ColumnBody.mjs": {
+    "prefer-me-alias": ["ColumnBody.onScrollCapture"]
+  },
+  "src/board/ColumnSortZone.mjs": {
+    "prefer-me-alias": ["ColumnSortZone.onDragEnd","ColumnSortZone.onDragMove"]
   },
   "src/board/Container.mjs": {
     "compact-jsdoc-loss": ["Board.ariaLabel_","Board.cardMap","Board.columnSortZoneConfig","Board.retainedCards","Board.sortZoneConfig"],
     "local-reactive-tag": ["Board.ariaLabel_","Board.cardItems_","Board.columnSummary_","Board.columnsResortable_","Board.columns_","Board.emptyLaneTitle_","Board.laneField_","Board.lanes_","Board.selectionModel_","Board.store_"],
+    "max-positional-params": ["Board.#recordsForColumn"],
     "no-private-methods": ["Board.#adopt","Board.#projectionRecords","Board.#recordsForColumn"],
+    "prefer-me-alias": ["Board.#projectionRecords","Board.getCard","Board.getColumn","Board.getOpenColumns"],
     "static-config-order": ["Board.ariaLabel_","Board.columns_","Board.emptyLaneTitle_"]
   },
   "src/board/LaneRow.mjs": {
-    "local-reactive-tag": ["LaneRow.collapsed_","LaneRow.count_","LaneRow.title_"]
+    "local-reactive-tag": ["LaneRow.collapsed_","LaneRow.count_","LaneRow.title_"],
+    "prefer-me-alias": ["LaneRow.construct"]
+  },
+  "src/board/SelectionModel.mjs": {
+    "max-positional-params": ["SelectionModel.annotateCard","SelectionModel.selectColumnRange"],
+    "prefer-me-alias": ["SelectionModel.onKeyDownDown","SelectionModel.onKeyDownEscape","SelectionModel.onKeyDownLeft","SelectionModel.onKeyDownRight","SelectionModel.onKeyDownUp"]
   },
   "src/board/SortZone.mjs": {
+    "max-positional-params": ["BoardSortZone.beginColumnSort","BoardSortZone.enterColumn","BoardSortZone.getEdgeScrollDelta","BoardSortZone.runColumnEntry"],
+    "prefer-me-alias": ["BoardSortZone.adjustItemCls","BoardSortZone.getIndexAt"],
     "redundant-vdom-div": ["BoardSortZone.getDragProxyConfig.vdom"]
   },
+  "src/button/Base.mjs": {
+    "prefer-me-alias": ["Button.afterSetDisabled","Button.afterSetMenu","Button.afterSetWindowId","Button.syncAriaPressedState","Button.updatePressedCls"]
+  },
+  "src/button/Effect.mjs": {
+    "prefer-me-alias": ["EffectButton.createVdomEffect","EffectButton.getVdomChildren","EffectButton.getVdomCls"]
+  },
   "src/button/Segmented.mjs": {
-    "compact-jsdoc-loss": ["Segmented.baseCls"]
+    "compact-jsdoc-loss": ["Segmented.baseCls"],
+    "prefer-me-alias": ["Segmented.afterSetChoices","Segmented.afterSetDisabled","Segmented.afterSetValue","Segmented.createChoice","Segmented.onConstructed"]
   },
   "src/button/Split.mjs": {
     "compact-jsdoc-loss": ["Split.triggerButtonIconCls_"]
   },
   "src/button/ThemeSwitcher.mjs": {
-    "compact-jsdoc-loss": ["ThemeSwitcher.choices","ThemeSwitcher.host","ThemeSwitcher.releaseTheme","ThemeSwitcher.request"]
+    "compact-jsdoc-loss": ["ThemeSwitcher.choices","ThemeSwitcher.host","ThemeSwitcher.releaseTheme","ThemeSwitcher.request"],
+    "prefer-me-alias": ["ThemeSwitcher.onLocaleChange"]
   },
   "src/calendar/view/EditEventContainer.mjs": {
+    "prefer-me-alias": ["EditEventContainer.afterSetRecord"],
     "static-config-order": ["EditEventContainer.allDayFieldConfig"]
   },
   "src/calendar/view/SettingsContainer.mjs": {
     "compact-jsdoc-loss": ["SettingsContainer.baseCls"]
   },
   "src/calendar/view/YearComponent.mjs": {
+    "max-positional-params": ["YearComponent.getCellId","YearComponent.registerTabStopKeys","YearComponent.updateDayNamesRows","YearComponent.updateMonthNameFormat"],
     "static-config-order": ["YearComponent.weekStartDay_"]
   },
   "src/calendar/view/month/Component.mjs": {
     "static-config-order": ["Component.weekStartDay_"]
   },
   "src/calendar/view/week/Component.mjs": {
+    "max-positional-params": ["Component.updateEvents"],
     "missing-config-jsdoc": ["Component.updateDepth"],
+    "prefer-me-alias": ["Component.afterSetColumnsBuffer","Component.afterSetColumnsVisible"],
     "static-config-order": ["Component.weekStartDay_"]
   },
   "src/calendar/view/week/EventDragZone.mjs": {
     "static-config-order": ["EventDragZone.axisEndTime"]
   },
   "src/calendar/view/week/TimeAxisComponent.mjs": {
+    "prefer-me-alias": ["TimeAxisComponent.afterSetLocale","TimeAxisComponent.afterSetTimeFormat"],
     "static-config-order": ["TimeAxisComponent.interval_"]
   },
+  "src/canvas/Base.mjs": {
+    "max-positional-params": ["Base.releaseCanvas","Base.waitForCanvas"],
+    "prefer-me-alias": ["Base.afterSetTheme"]
+  },
   "src/canvas/GraphScene.mjs": {
-    "compact-jsdoc-loss": ["GraphScene.camera","GraphScene.contextAttributes","GraphScene.flight","GraphScene.labelStyle","GraphScene.lod","GraphScene.nearStyle","GraphScene.sceneStyle","GraphScene.sphere","GraphScene.zoom"]
+    "compact-jsdoc-loss": ["GraphScene.camera","GraphScene.contextAttributes","GraphScene.flight","GraphScene.labelStyle","GraphScene.lod","GraphScene.nearStyle","GraphScene.sceneStyle","GraphScene.sphere","GraphScene.zoom"],
+    "max-positional-params": ["GraphScene.drawAtlas","GraphScene.nearestClusters","GraphScene.orbitMatrix","GraphScene.project","GraphScene.vertexArray"],
+    "prefer-me-alias": ["GraphScene.dispose","GraphScene.flyTo","GraphScene.normalizeScene"]
+  },
+  "src/canvas/Header.mjs": {
+    "max-positional-params": ["Header.drawAmbientBackground","Header.drawAuras","Header.drawParticles","Header.getStreamOffset"],
+    "prefer-me-alias": ["Header.afterSetStill","Header.cancelFrame","Header.updateActiveId","Header.updateHoverId","Header.updateNavRects"]
   },
   "src/canvas/RoundTable.mjs": {
-    "compact-jsdoc-loss": ["RoundTable.glows","RoundTable.remote"]
+    "compact-jsdoc-loss": ["RoundTable.glows","RoundTable.remote"],
+    "max-positional-params": ["RoundTable.drawChords","RoundTable.drawItems","RoundTable.drawSeats","RoundTable.drawStrip","RoundTable.locate","RoundTable.overlaps"],
+    "prefer-me-alias": ["RoundTable.cancelFrame"]
   },
   "src/canvas/Sparkline.mjs": {
     "compact-jsdoc-loss": ["Sparkline.activeItems","Sparkline.items"],
     "static-config-order": ["Sparkline.maxConcurrentTransitions"]
   },
   "src/code/LivePreview.mjs": {
+    "prefer-me-alias": ["LivePreview.destroy","LivePreview.doRunSource"],
     "static-config-order": ["LivePreview.items"]
   },
   "src/collection/Base.mjs": {
+    "max-positional-params": ["Collection.find","Collection.findBy","Collection.splice"],
+    "prefer-me-alias": ["Collection.evaluateFilters","Collection.findBy","Collection.get"],
     "static-config-order": ["Collection.sorters_"]
   },
   "src/collection/Filter.mjs": {
-    "no-private-methods": ["Filter.#decide","Filter.#readState"]
+    "max-positional-params": ["Filter.#decide","Filter.isFiltered"],
+    "no-private-methods": ["Filter.#decide","Filter.#readState"],
+    "prefer-me-alias": ["Filter.beforeSetOperator"]
+  },
+  "src/collection/SearchFilter.mjs": {
+    "prefer-me-alias": ["SearchFilter.get effective"]
   },
   "src/collection/Sorter.mjs": {
+    "max-positional-params": ["Sorter.compareValues"],
     "static-config-order": ["Sorter.direction_"]
   },
   "src/component/Abstract.mjs": {
-    "compact-jsdoc-loss": ["Abstract.mixins"]
+    "compact-jsdoc-loss": ["Abstract.mixins"],
+    "max-positional-params": ["Abstract.afterSetConfig","Abstract.t"],
+    "prefer-me-alias": ["Abstract.destroy"]
   },
   "src/component/Base.mjs": {
     "compact-jsdoc-loss": ["Component.align_","Component.style_","Component.tooltipSetupToken","Component.wrapperStyle_"],
     "local-reactive-tag": ["Component.isLoading_","Component.responsive_","Component.style_"],
+    "max-positional-params": ["Component.getNaturalRect"],
+    "prefer-me-alias": ["Component.applyParentTheme","Component.beforeSetTheme","Component.get isVisible","Component.getDomRect","Component.getLayoutRect","Component.getNaturalRect","Component.mergeConfig","Component.syncInlineThemeScope","Component.waitForDomRect"],
     "static-config-order": ["Component.tag_"]
   },
   "src/component/Canvas.mjs": {
@@ -1591,18 +2043,29 @@
   },
   "src/component/Circle.mjs": {
     "compact-jsdoc-loss": ["Circle.title_"],
+    "max-positional-params": ["Circle.updateItemOpacity"],
+    "prefer-me-alias": ["Circle.afterSetRotateZ","Circle.afterSetWindowId","Circle.onGesturePress","Circle.onMouseWheel"],
     "static-config-order": ["Circle.innerRadius_"]
   },
+  "src/component/DateSelector.mjs": {
+    "max-positional-params": ["DateSelector.getCellId","DateSelector.recreateContent","DateSelector.updateHeaderDays","DateSelector.updateHeaderMonth"]
+  },
   "src/component/EmptyState.mjs": {
+    "max-positional-params": ["EmptyState.syncGlyphNode"],
+    "prefer-me-alias": ["EmptyState.afterSetActionIconCls","EmptyState.afterSetActionText","EmptyState.afterSetIconCls"],
     "redundant-vdom-div": ["EmptyState.config._vdom"],
     "static-config-order": ["EmptyState.actionAriaLabel_"]
   },
   "src/component/Gallery.mjs": {
     "compact-jsdoc-loss": ["Gallery.baseCls"],
+    "max-positional-params": ["Gallery.createItem","Gallery.translate3d"],
     "no-private-methods": ["Gallery.#selectInitialItem"],
+    "prefer-me-alias": ["Gallery.afterSetMounted","Gallery.getRecordId"],
     "static-config-order": ["Gallery.amountRows_"]
   },
   "src/component/Helix.mjs": {
+    "max-positional-params": ["Helix.applyItemTransitions","Helix.createItem","Helix.recordGestureMotion"],
+    "prefer-me-alias": ["Helix.applyGestureMotion","Helix.getRecordId","Helix.onGesturePan","Helix.onGesturePinch","Helix.onKeyDownSpace","Helix.recordGestureMotion","Helix.scheduleGestureFrame"],
     "static-config-order": ["Helix.backgroundColor_","Helix.selectedItemCls"]
   },
   "src/component/Iframe.mjs": {
@@ -1614,11 +2077,12 @@
   },
   "src/component/MagicMoveText.mjs": {
     "compact-jsdoc-loss": ["MagicMoveText.fontFamily_"],
+    "prefer-me-alias": ["MagicMoveText.afterSetAutoCycle"],
     "static-config-order": ["MagicMoveText.colorFadeIn","MagicMoveText.renderSeoList_"]
   },
-  "src/component/Markdown.mjs": {
-    "compact-jsdoc-loss": ["Markdown.headOnlyFrontMatterKeys"],
-    "no-private-methods": ["Markdown.#createRenderComponent","Markdown.#isCurrentRender"]
+  "src/component/MonthYearSelector.mjs": {
+    "max-positional-params": ["MonthYearSelector.createOption"],
+    "prefer-me-alias": ["MonthYearSelector.isMonthDisabled","MonthYearSelector.isYearDisabled","MonthYearSelector.select"]
   },
   "src/component/Process.mjs": {
     "compact-jsdoc-loss": ["Process.itemLayout"],
@@ -1630,7 +2094,12 @@
   },
   "src/component/Sparkline.mjs": {
     "local-reactive-tag": ["Sparkline.usePulse_","Sparkline.useTransition_","Sparkline.values_"],
+    "prefer-me-alias": ["Sparkline.initAsync","Sparkline.onMouseLeave","Sparkline.onMouseMove"],
     "static-config-order": ["Sparkline.ntype"]
+  },
+  "src/component/Splitter.mjs": {
+    "max-positional-params": ["Splitter.applyResize"],
+    "prefer-me-alias": ["Splitter.afterSetSize","Splitter.hasSiblingMinSize"]
   },
   "src/component/StatusBadge.mjs": {
     "local-reactive-tag": ["StatusBadge.deactivateSideIcons_","StatusBadge.deactivateStateIcons_","StatusBadge.iconAlert_","StatusBadge.iconError_","StatusBadge.iconInfo_","StatusBadge.iconNeutral_","StatusBadge.iconSuccess_","StatusBadge.sideIconAlert_","StatusBadge.sideIconError_","StatusBadge.sideIconInfo_","StatusBadge.sideIconNeutral_","StatusBadge.sideIconSuccess_"],
@@ -1639,16 +2108,25 @@
   "src/component/Timer.mjs": {
     "static-config-order": ["Timer.dimensions_"]
   },
+  "src/component/Toast.mjs": {
+    "prefer-me-alias": ["Toast.onToastAction"]
+  },
   "src/component/Video.mjs": {
     "local-reactive-tag": ["Video.url_"],
     "missing-config-jsdoc": ["Video.baseCls","Video.className","Video.ntype","Video.url_"],
+    "prefer-me-alias": ["Video.handleAutoplay"],
     "static-config-order": ["Video.autoPlay"]
+  },
+  "src/component/markdown/Component.mjs": {
+    "max-positional-params": ["MarkdownComponent.rangeEstimate"],
+    "prefer-me-alias": ["MarkdownComponent.construct"]
   },
   "src/component/markdown/Parser.mjs": {
     "neo-class-setup": ["MarkdownParser"]
   },
   "src/component/wrapper/AmChart.mjs": {
-    "missing-config-jsdoc": ["AmChart.style"]
+    "missing-config-jsdoc": ["AmChart.style"],
+    "prefer-me-alias": ["AmChart.resolveTheme"]
   },
   "src/component/wrapper/GoogleMaps.mjs": {
     "compact-jsdoc-loss": ["GoogleMaps.center_"]
@@ -1666,24 +2144,31 @@
     "compact-jsdoc-loss": ["OpenStreetMaps.center_"]
   },
   "src/container/Accordion.mjs": {
-    "local-reactive-tag": ["Accordion.expandedItems_","Accordion.initialOpen_","Accordion.title_"]
+    "local-reactive-tag": ["Accordion.expandedItems_","Accordion.initialOpen_","Accordion.title_"],
+    "prefer-me-alias": ["Accordion.afterSetDisableSelection"]
   },
   "src/container/AccordionItem.mjs": {
     "local-reactive-tag": ["AccordionContainer.expanded_","AccordionContainer.iconCls_","AccordionContainer.title_"],
     "static-config-order": ["AccordionContainer.arrowCls"]
   },
   "src/container/Base.mjs": {
-    "compact-jsdoc-loss": ["Container._vdom","Container.itemDefaults_","Container.layout_"]
+    "compact-jsdoc-loss": ["Container._vdom","Container.itemDefaults_","Container.layout_"],
+    "max-positional-params": ["Container.add","Container.afterSetNeedsVdomUpdate","Container.createItem","Container.insert","Container.remove","Container.removeAt","Container.replaceAt"]
   },
   "src/container/Panel.mjs": {
     "compact-jsdoc-loss": ["Panel._layout"],
     "static-config-order": ["Panel._layout"]
   },
+  "src/container/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.afterSetMonitorSize"]
+  },
   "src/controller/Base.mjs": {
-    "no-private-methods": ["Controller.#sortRoutes"]
+    "no-private-methods": ["Controller.#sortRoutes"],
+    "prefer-me-alias": ["Controller.onHashChange"]
   },
   "src/core/Base.mjs": {
-    "compact-jsdoc-loss": ["Base.asyncRejects","Base.remote_"]
+    "compact-jsdoc-loss": ["Base.asyncRejects","Base.remote_"],
+    "max-positional-params": ["Base.beforeSetEnumValue","Base.bindCallback","Base.observeConfig"]
   },
   "src/core/Compare.mjs": {
     "neo-class-setup": ["Compare"]
@@ -1694,6 +2179,9 @@
   "src/core/Effect.mjs": {
     "neo-class-setup": ["Effect"]
   },
+  "src/core/Observable.mjs": {
+    "max-positional-params": ["Observable.addListener","Observable.callback","Observable.delayedCallback","Observable.removeListener"]
+  },
   "src/core/Util.mjs": {
     "neo-class-setup": ["Util"]
   },
@@ -1702,111 +2190,234 @@
   },
   "src/dashboard/dock/Workspace.mjs": {
     "compact-jsdoc-loss": ["Workspace.afterSetActivePerspective","Workspace.beforeSetActivePerspective","Workspace.declaredPaneItems","Workspace.dockLockIconCls","Workspace.dockPopOutIconCls","Workspace.dockRecreateInFlight","Workspace.dockReloadInFlight","Workspace.dockUnlockIconCls","Workspace.getNativeWindowOwnerWindowId","Workspace.getNativeWindowReturnPlacements","Workspace.getNativeWindowRoute","Workspace.paneDeclarations","Workspace.resetPerspective","Workspace.stateProvider"],
+    "max-positional-params": ["Workspace.afterNativeOwnerChange","Workspace.createProjectionPlaceholder","Workspace.getPaneHeaderText","Workspace.onDockProjectionFailed","Workspace.onDockZoneDocumentChange","Workspace.onTearOutDocumentChange","Workspace.projectDockModel","Workspace.projectDockZoneDocument","Workspace.recreateDockPane","Workspace.refreshDockWorkspace","Workspace.reparentDockPane","Workspace.resolveDockReturnDescriptor"],
+    "prefer-me-alias": ["Workspace.afterSetActivePerspective","Workspace.afterSetWindowId","Workspace.construct","Workspace.getDockHost","Workspace.getPerspectiveDocument","Workspace.loadTransactionManager","Workspace.materializeDockPane","Workspace.observeBoundWindowGeometry","Workspace.onDockWorkspaceReturn","Workspace.onNativeWindowDetached","Workspace.onNativeWindowRelease","Workspace.onTopologyGroupBinding","Workspace.projectDockCommit","Workspace.resolveFreshPane","Workspace.resolvePane","Workspace.resolveProjectedPane"],
     "static-config-order": ["Workspace.activePerspective_","Workspace.className","Workspace.dockActionTooltips_","Workspace.dockHeaderActionPolicy_","Workspace.dockLockIconCls","Workspace.dockParticipation","Workspace.dockPopOutIconCls","Workspace.enableDockHeaderActionsPlugin","Workspace.enableDockMaximizeAction","Workspace.enableDockPopOutAction","Workspace.nativeWindowClosePolicy"]
   },
   "src/dashboard/dock/interaction/DockSplitter.mjs": {
+    "prefer-me-alias": ["DockSplitter.createResizeDescriptor"],
     "static-config-order": ["DockSplitter.applyDockZoneOperation","DockSplitter.liveResize"]
+  },
+  "src/dashboard/dock/interaction/DragAffordances.mjs": {
+    "max-positional-params": ["DragAffordances.reportUnlanded"]
   },
   "src/dashboard/dock/interaction/DropIndicators.mjs": {
     "static-config-order": ["DropIndicators.activeCandidate_","DropIndicators.chipInset","DropIndicators.className"]
   },
   "src/dashboard/dock/interaction/PerspectiveSelection.mjs": {
-    "compact-jsdoc-loss": ["PerspectiveSelection.accept","PerspectiveSelection.committedName","PerspectiveSelection.connect","PerspectiveSelection.destroy","PerspectiveSelection.directName","PerspectiveSelection.document","PerspectiveSelection.documents","PerspectiveSelection.entry","PerspectiveSelection.groupId","PerspectiveSelection.identity","PerspectiveSelection.identityKey","PerspectiveSelection.manager","PerspectiveSelection.names","PerspectiveSelection.onIntent","PerspectiveSelection.project","PerspectiveSelection.registration","PerspectiveSelection.rejected","PerspectiveSelection.serial","PerspectiveSelection.sync","PerspectiveSelection.sync","PerspectiveSelection.workspaceKey"]
+    "compact-jsdoc-loss": ["PerspectiveSelection.accept","PerspectiveSelection.committedName","PerspectiveSelection.connect","PerspectiveSelection.destroy","PerspectiveSelection.directName","PerspectiveSelection.document","PerspectiveSelection.documents","PerspectiveSelection.entry","PerspectiveSelection.groupId","PerspectiveSelection.identity","PerspectiveSelection.identityKey","PerspectiveSelection.manager","PerspectiveSelection.names","PerspectiveSelection.onIntent","PerspectiveSelection.project","PerspectiveSelection.registration","PerspectiveSelection.rejected","PerspectiveSelection.serial","PerspectiveSelection.sync","PerspectiveSelection.sync","PerspectiveSelection.workspaceKey"],
+    "prefer-me-alias": ["PerspectiveSelection.accept","PerspectiveSelection.attachGroup","PerspectiveSelection.capture","PerspectiveSelection.connect","PerspectiveSelection.destroy","PerspectiveSelection.identity","PerspectiveSelection.onIntent","PerspectiveSelection.project","PerspectiveSelection.restore","PerspectiveSelection.sync"]
+  },
+  "src/dashboard/dock/interaction/Preview.mjs": {
+    "max-positional-params": ["Preview.affordanceGeometry"]
   },
   "src/dashboard/dock/interaction/PreviewProducer.mjs": {
+    "max-positional-params": ["PreviewProducer.buildPreview","PreviewProducer.resolvePlacementKind"],
+    "prefer-me-alias": ["PreviewProducer.produce"],
     "static-config-order": ["PreviewProducer.candidatesSchema","PreviewProducer.rootEdgeBandPx"]
   },
   "src/dashboard/dock/interaction/Rail.mjs": {
+    "max-positional-params": ["Rail.onRevealStateChange"],
+    "prefer-me-alias": ["Rail.construct"],
     "static-config-order": ["Rail.applyDockZoneOperation","Rail.dockRevealLocked_","Rail.revealDismissGraceMs_"]
   },
   "src/dashboard/dock/interaction/RevealOverlay.mjs": {
     "compact-jsdoc-loss": ["RevealOverlay.popOutIconCls"],
+    "prefer-me-alias": ["RevealOverlay.beginRevealMotion","RevealOverlay.finishRevealMotion","RevealOverlay.onPinClick","RevealOverlay.onPopOutClick"],
     "static-config-order": ["RevealOverlay.pinTooltip","RevealOverlay.revealedItem_"]
   },
   "src/dashboard/dock/interaction/RevealStateMachine.mjs": {
     "compact-jsdoc-loss": ["RevealStateMachine.DISMISS_GRACE_MS","RevealStateMachine.DWELL_MS","RevealStateMachine.className","RevealStateMachine.dwellMs_","RevealStateMachine.graceMs_","RevealStateMachine.onChange_","RevealStateMachine.pendingItemId","RevealStateMachine.revealOnHover_","RevealStateMachine.transitionController"],
-    "local-reactive-tag": ["RevealStateMachine.dwellMs_","RevealStateMachine.graceMs_","RevealStateMachine.onChange_","RevealStateMachine.revealOnHover_"]
+    "local-reactive-tag": ["RevealStateMachine.dwellMs_","RevealStateMachine.graceMs_","RevealStateMachine.onChange_","RevealStateMachine.revealOnHover_"],
+    "max-positional-params": ["RevealStateMachine.transition","RevealStateMachine.transitionAfter"],
+    "prefer-me-alias": ["RevealStateMachine.hold","RevealStateMachine.isCurrentTransition","RevealStateMachine.itemCleared","RevealStateMachine.overlayFocusEnter","RevealStateMachine.overlayPointerEnter","RevealStateMachine.overlayPointerLeave","RevealStateMachine.release","RevealStateMachine.tabClick"]
+  },
+  "src/dashboard/dock/interaction/TabEnterButton.mjs": {
+    "prefer-me-alias": ["TabEnterButton.afterSetMounted","TabEnterButton.beginTabEnterMotion","TabEnterButton.consumeTabEnterDecoration","TabEnterButton.finishTabEnterMotion","TabEnterButton.onTabEnterAnimationSettle"]
   },
   "src/dashboard/dock/interaction/TabSortZone.mjs": {
     "static-config-order": ["TabSortZone.className","TabSortZone.dockGroupNodeId","TabSortZone.dockReleaseTolerance","TabSortZone.enableCrossZoneDrag"]
   },
   "src/dashboard/dock/model/Authoring.mjs": {
-    "compact-jsdoc-loss": ["Authoring.defaultPerspectiveName"]
+    "compact-jsdoc-loss": ["Authoring.defaultPerspectiveName"],
+    "max-positional-params": ["Authoring.readNode","Authoring.toItem","Authoring.validateItemPolicy","Authoring.validateJson","Authoring.validateSplit"],
+    "prefer-me-alias": ["Authoring.fromZones","Authoring.readNode","Authoring.toItem","Authoring.validateDocument"]
+  },
+  "src/dashboard/dock/model/Operations.mjs": {
+    "max-positional-params": ["Operations.appendingReturnDescriptor","Operations.centerWellReturnDescriptor","Operations.foldPlacements","Operations.transferItem","Operations.transferNode"]
   },
   "src/dashboard/dock/model/Persistence.mjs": {
     "compact-jsdoc-loss": ["Persistence.fallbackTargetKeys","Persistence.placementHintKeys","Persistence.topologyCollectionKeys","Persistence.topologyKeys","Persistence.unsafeRecordKeys"]
   },
   "src/dashboard/dock/model/PreviewContract.mjs": {
-    "compact-jsdoc-loss": ["PreviewContract.CHIP_EDGES","PreviewContract.VALID_PLACEMENT_KINDS"]
+    "compact-jsdoc-loss": ["PreviewContract.CHIP_EDGES","PreviewContract.VALID_PLACEMENT_KINDS"],
+    "prefer-me-alias": ["PreviewContract.isValidCandidateSet","PreviewContract.isValidPreview","PreviewContract.previewToOperation"]
+  },
+  "src/dashboard/dock/model/TopologyDiff.mjs": {
+    "max-positional-params": ["TopologyDiff.diffDockDocuments","TopologyDiff.hasAutoHideFlip"],
+    "prefer-me-alias": ["TopologyDiff.diffDockDocuments"]
   },
   "src/dashboard/dock/model/TopologyReconciler.mjs": {
-    "compact-jsdoc-loss": ["TopologyReconciler.REASON_APPLY_ERROR","TopologyReconciler.REASON_NO_LIVE_WORKSPACE","TopologyReconciler.REASON_VALIDATION_FAILED"]
+    "compact-jsdoc-loss": ["TopologyReconciler.REASON_APPLY_ERROR","TopologyReconciler.REASON_NO_LIVE_WORKSPACE","TopologyReconciler.REASON_VALIDATION_FAILED"],
+    "max-positional-params": ["TopologyReconciler.validationFailure"]
+  },
+  "src/dashboard/dock/model/WorkspaceDocument.mjs": {
+    "max-positional-params": ["WorkspaceDocument.attachNode","WorkspaceDocument.findNonJsonValue","WorkspaceDocument.findUnexpectedKey","WorkspaceDocument.normalizeSplitSizes","WorkspaceDocument.restoreNodeHome","WorkspaceDocument.setZoneNodeId"]
   },
   "src/dashboard/dock/persistence/PerspectiveLibrary.mjs": {
+    "max-positional-params": ["PerspectiveLibrary.commit","PerspectiveLibrary.renamePerspective","PerspectiveLibrary.upsertSavedLayout"],
+    "prefer-me-alias": ["PerspectiveLibrary.beforeSetCollection"],
     "static-config-order": ["PerspectiveLibrary.collection_","PerspectiveLibrary.declaredPerspectives"]
   },
   "src/dashboard/dock/persistence/TopologyLibrary.mjs": {
     "compact-jsdoc-loss": ["TopologyLibrary.lastErrors"],
     "no-private-methods": ["TopologyLibrary.#clearRetry","TopologyLibrary.#enqueue","TopologyLibrary.#refuse"],
+    "prefer-me-alias": ["TopologyLibrary.#clearRetry","TopologyLibrary.#refuse","TopologyLibrary.adoptCollection","TopologyLibrary.attachGroup","TopologyLibrary.destroy","TopologyLibrary.hydrate","TopologyLibrary.persist","TopologyLibrary.persistCurrent","TopologyLibrary.retireIfHeadless","TopologyLibrary.save"],
     "static-config-order": ["TopologyLibrary.declaredPerspectives"]
   },
+  "src/dashboard/dock/plugin/HeaderActions.mjs": {
+    "max-positional-params": ["HeaderActions.recreateDockPane"],
+    "prefer-me-alias": ["HeaderActions.handleDockCloseAction","HeaderActions.recreateDockPane"]
+  },
   "src/dashboard/dock/plugin/Maximize.mjs": {
-    "compact-jsdoc-loss": ["Maximize.iconCls","Maximize.restoreIconCls"]
+    "compact-jsdoc-loss": ["Maximize.iconCls","Maximize.restoreIconCls"],
+    "max-positional-params": ["Maximize.isNeutralChange"],
+    "prefer-me-alias": ["Maximize.getDockProjectionOptions"]
+  },
+  "src/dashboard/dock/projection/Cycle.mjs": {
+    "max-positional-params": ["Cycle.run"],
+    "prefer-me-alias": ["Cycle.adopt"]
   },
   "src/dashboard/dock/projection/HeaderActionPolicy.mjs": {
-    "compact-jsdoc-loss": ["HeaderActionPolicy.lockDragState","HeaderActionPolicy.lockPaneState"]
+    "compact-jsdoc-loss": ["HeaderActionPolicy.lockDragState","HeaderActionPolicy.lockPaneState"],
+    "prefer-me-alias": ["HeaderActionPolicy.inheritRestoreState"]
+  },
+  "src/dashboard/dock/projection/LayoutAdapter.mjs": {
+    "max-positional-params": ["LayoutAdapter.createEdgeRail","LayoutAdapter.createEdgeSplitterAffordance","LayoutAdapter.createRailTab","LayoutAdapter.createSplitterAffordance","LayoutAdapter.createStackHeader","LayoutAdapter.decorateItemConfig","LayoutAdapter.decorateProjectedItem","LayoutAdapter.projectEdgeBand","LayoutAdapter.projectEdgeZoneNode","LayoutAdapter.projectItem","LayoutAdapter.projectRailFrame","LayoutAdapter.projectSplitNode","LayoutAdapter.projectTabsNode"],
+    "prefer-me-alias": ["LayoutAdapter.project","LayoutAdapter.projectEdgeZoneNode","LayoutAdapter.projectItem","LayoutAdapter.projectNode","LayoutAdapter.projectSplitNode"]
+  },
+  "src/dashboard/dock/projection/MotionSignal.mjs": {
+    "max-positional-params": ["MotionSignal.enter"],
+    "prefer-me-alias": ["MotionSignal.enter","MotionSignal.leave"]
   },
   "src/dashboard/dock/projection/PerspectiveState.mjs": {
-    "compact-jsdoc-loss": ["PerspectiveState.className"]
+    "compact-jsdoc-loss": ["PerspectiveState.className"],
+    "max-positional-params": ["PerspectiveState.isModified"]
+  },
+  "src/dashboard/dock/projection/Reconciler.mjs": {
+    "max-positional-params": ["Reconciler.prepareTabChromeProjection","Reconciler.reconcileStableTopology","Reconciler.reconcileTabChrome","Reconciler.restoreHeldReveals","Reconciler.settleFlight","Reconciler.settleHeldReveals"],
+    "prefer-me-alias": ["Reconciler.prepareTabChromeProjection","Reconciler.reconcileProjection","Reconciler.reconcileStableTopology"]
   },
   "src/dashboard/dock/window/DragTarget.mjs": {
+    "max-positional-params": ["DragTarget.resumeWindowDrag"],
+    "prefer-me-alias": ["DragTarget.awaitRemoteDragEmbodiment"],
     "static-config-order": ["DragTarget.awaitDragEmbodiment","DragTarget.awaitPreviewable","DragTarget.previewFor"]
   },
+  "src/dashboard/dock/window/NativeVesselTransaction.mjs": {
+    "max-positional-params": ["NativeVesselTransaction.closeWorkspaceWindow","NativeVesselTransaction.publishWorkspaceEffect","NativeVesselTransaction.replayWorkspaceReturn","NativeVesselTransaction.resolveAdmissions","NativeVesselTransaction.resolveVessel"],
+    "prefer-me-alias": ["NativeVesselTransaction.replayWorkspaceReturn"]
+  },
   "src/dashboard/dock/window/Participation.mjs": {
+    "prefer-me-alias": ["Participation.defaultAwaitDragEmbodiment","Participation.defaultCommitTransfer","Participation.defaultStageDragEmbodiment","Participation.get ownershipId","Participation.resolveAffordances","Participation.resolveCommitTransfer"],
     "static-config-order": ["Participation.awaitDragEmbodiment","Participation.awaitPreviewable","Participation.clearPreview","Participation.getDocument","Participation.promoteDragEmbodiment","Participation.workspaceId"]
   },
   "src/dashboard/dock/window/Placement.mjs": {
     "compact-jsdoc-loss": ["Placement.className","Placement.groupListeners","Placement.hints","Placement.listener","Placement.moveWindow","Placement.participant","Placement.pending","Placement.readGeometry","Placement.readScreen","Placement.receipts","Placement.revision"],
+    "max-positional-params": ["Placement.applyHint","Placement.moveWindow","Placement.relativeHint","Placement.resolvePosition","Placement.write"],
     "no-private-methods": ["Placement.#ingest"],
+    "prefer-me-alias": ["Placement.destroy","Placement.ingest","Placement.relativeHint","Placement.restoreBinding"],
     "static-config-order": ["Placement.initialHints"]
   },
+  "src/dashboard/dock/window/TearOut.mjs": {
+    "max-positional-params": ["TearOut.adoptPane","TearOut.createVesselIdentity","TearOut.settleReturn"],
+    "prefer-me-alias": ["TearOut.clearVessel","TearOut.destroy","TearOut.retirePaneState"]
+  },
   "src/dashboard/dock/window/VesselEmbodiment.mjs": {
-    "compact-jsdoc-loss": ["VesselEmbodiment.records"]
+    "compact-jsdoc-loss": ["VesselEmbodiment.records"],
+    "max-positional-params": ["VesselEmbodiment.settleStage"],
+    "prefer-me-alias": ["VesselEmbodiment.construct","VesselEmbodiment.reattach"]
   },
   "src/dashboard/dock/window/VesselPark.mjs": {
-    "compact-jsdoc-loss": ["VesselPark.className","VesselPark.generation","VesselPark.parked","VesselPark.parking","VesselPark.pendingRetirement","VesselPark.pendingTerminal","VesselPark.reshowing"]
+    "compact-jsdoc-loss": ["VesselPark.className","VesselPark.generation","VesselPark.parked","VesselPark.parking","VesselPark.pendingRetirement","VesselPark.pendingTerminal","VesselPark.reshowing"],
+    "max-positional-params": ["VesselPark.finishTerminal"],
+    "prefer-me-alias": ["VesselPark.clearState","VesselPark.finishTerminal","VesselPark.get transition","VesselPark.onConversionIn","VesselPark.onGestureTerminal","VesselPark.onVesselRetired","VesselPark.restore"]
   },
   "src/dashboard/dock/window/VesselPlaceholder.mjs": {
     "compact-jsdoc-loss": ["VesselPlaceholder.isLoading"]
   },
   "src/dashboard/dock/window/WorkspaceSet.mjs": {
-    "compact-jsdoc-loss": ["WorkspaceSet.className"]
+    "compact-jsdoc-loss": ["WorkspaceSet.className"],
+    "max-positional-params": ["WorkspaceSet.commit","WorkspaceSet.returnWorkspace"],
+    "prefer-me-alias": ["WorkspaceSet.ids","WorkspaceSet.register","WorkspaceSet.returnWorkspace","WorkspaceSet.unregister"]
   },
   "src/data/Model.mjs": {
-    "compact-jsdoc-loss": ["Model.calculatedFieldsMap","Model.fieldsMap"]
+    "compact-jsdoc-loss": ["Model.calculatedFieldsMap","Model.fieldsMap"],
+    "max-positional-params": ["Model.updateFieldsMap"]
   },
   "src/data/Pipeline.mjs": {
     "compact-jsdoc-loss": ["Pipeline.globalInterceptorChain","Pipeline.globalInterceptorChange","Pipeline.interceptorChain","Pipeline.interceptorChange","Pipeline.interceptorConfigured","Pipeline.pushTail","Pipeline.readCacheChains","Pipeline.remoteConnectionPromise","Pipeline.remoteInitializationError"],
+    "max-positional-params": ["Pipeline.execute","Pipeline.executeRemoteOrLocal","Pipeline.intercept","Pipeline.interceptResponse","Pipeline.measureStage","Pipeline.readCached","Pipeline.runLocal","Pipeline.runPrepared","Pipeline.runStages"],
+    "prefer-me-alias": ["Pipeline.beforeSetNormalizer","Pipeline.clearCache","Pipeline.construct","Pipeline.intercept","Pipeline.interceptResponse","Pipeline.onParserData","Pipeline.profile","Pipeline.publishPipelineEvent","Pipeline.publishTelemetry"],
     "static-config-order": ["Pipeline.logTelemetry"]
   },
   "src/data/RecordFactory.mjs": {
     "compact-jsdoc-loss": ["RecordFactory.recordClasses","RecordFactory.recordWriteEpochs"],
+    "max-positional-params": ["RecordFactory.applyPreparedFields","RecordFactory.deriveFieldValue"],
     "neo-class-setup": ["Record"],
-    "no-private-methods": ["RecordFactory.#bumpWriteEpoch"]
+    "no-private-methods": ["RecordFactory.#bumpWriteEpoch"],
+    "prefer-me-alias": ["RecordFactory.applyPreparedFields","RecordFactory.observeRecord"]
   },
   "src/data/Store.mjs": {
     "compact-jsdoc-loss": ["Store.keyChanges","Store.resolvedModel","Store.streamingReads"],
-    "no-private-methods": ["Store.#isWritableRowField","Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.#reapply"]
+    "max-positional-params": ["Store.#isWritableRowField","Store.#reads","Store.find","Store.findBy","Store.getCanonicalKey","Store.insert"],
+    "no-private-methods": ["Store.#isWritableRowField","Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.#reapply"],
+    "prefer-me-alias": ["Store.#reapply","Store.construct","Store.createAllItems","Store.findBy","Store.getCanonicalKey","Store.getRow","Store.onAllItemsRecordChange","Store.onRecordBaselineChange","Store.onRecordChange","Store.shouldReapplyFilters","Store.updateKey"]
+  },
+  "src/data/TreeMutations.mjs": {
+    "max-positional-params": ["TreeMutations.moveNode","TreeMutations.syncSubtreeDepth"]
   },
   "src/data/TreeStore.mjs": {
-    "no-private-methods": ["TreeStore.#addChild","TreeStore.#rebuildKeysAndCount"]
+    "max-positional-params": ["TreeStore.#addChild","TreeStore.splice"],
+    "no-private-methods": ["TreeStore.#addChild","TreeStore.#rebuildKeysAndCount"],
+    "prefer-me-alias": ["TreeStore.get"]
+  },
+  "src/data/connection/Fetch.mjs": {
+    "max-positional-params": ["Fetch.patch","Fetch.post","Fetch.put","Fetch.request"],
+    "prefer-me-alias": ["Fetch.read"]
+  },
+  "src/data/connection/WebSocket.mjs": {
+    "prefer-me-alias": ["Socket.onClose","Socket.onOpen"]
   },
   "src/data/interceptor/Chain.mjs": {
     "compact-jsdoc-loss": ["Chain.copyData","Chain.dispose","Chain.handlers","Chain.isPlainObject","Chain.registeredClass"],
-    "no-private-methods": ["Chain.#copyData","Chain.#dispose","Chain.#isPlainObject","Chain.#registeredClass"]
+    "max-positional-params": ["Chain.#copyData"],
+    "no-private-methods": ["Chain.#copyData","Chain.#dispose","Chain.#isPlainObject","Chain.#registeredClass"],
+    "prefer-me-alias": ["Chain.#dispose","Chain.acquire","Chain.construct","Chain.retire"]
+  },
+  "src/data/normalizer/Path.mjs": {
+    "max-positional-params": ["Path.materialize","Path.validateGrammarChar"]
+  },
+  "src/data/normalizer/Tree.mjs": {
+    "max-positional-params": ["Tree.flattenNodes"]
+  },
+  "src/date/DayViewComponent.mjs": {
+    "max-positional-params": ["DayViewComponent.getCellId"],
+    "prefer-me-alias": ["DayViewComponent.afterSetIntlFormatDay"]
+  },
+  "src/date/RangeDayViewComponent.mjs": {
+    "prefer-me-alias": ["RangeDayViewComponent.createContent","RangeDayViewComponent.decorateCells"]
+  },
+  "src/date/RangeSelector.mjs": {
+    "max-positional-params": ["RangeSelector.shiftMonth"],
+    "prefer-me-alias": ["RangeSelector.afterSetLocale","RangeSelector.afterSetValue","RangeSelector.clear","RangeSelector.construct"]
+  },
+  "src/date/SelectorContainer.mjs": {
+    "max-positional-params": ["SelectorContainer.getCellId","SelectorContainer.updateHeaderDays"],
+    "prefer-me-alias": ["SelectorContainer.formatHeaderText"]
   },
   "src/desktop/AppWindow.mjs": {
-    "no-private-methods": ["AppWindow.#canPopOut"]
+    "no-private-methods": ["AppWindow.#canPopOut"],
+    "prefer-me-alias": ["AppWindow.construct","AppWindow.destroy","AppWindow.get canPopOut","AppWindow.hide","AppWindow.popOutWindow","AppWindow.setTearOutSourceVisible"]
   },
   "src/desktop/Container.mjs": {
     "compact-jsdoc-loss": ["Container.windowClass"]
@@ -1814,12 +2425,22 @@
   "src/desktop/NativeReturnTarget.mjs": {
     "missing-config-jsdoc": ["NativeReturnTarget.className"]
   },
+  "src/desktop/PopupViewport.mjs": {
+    "prefer-me-alias": ["PopupViewport.setAppRecord","PopupViewport.setReturnHandler"]
+  },
+  "src/desktop/WindowDragZone.mjs": {
+    "max-positional-params": ["WindowDragZone.coverage","WindowDragZone.workspacePosition"],
+    "prefer-me-alias": ["WindowDragZone.onDragCancel"]
+  },
   "src/desktop/WindowManager.mjs": {
-    "no-private-methods": ["WindowManager.#admits","WindowManager.#createWindow","WindowManager.#end","WindowManager.#keeps","WindowManager.#loadWindowClass","WindowManager.#loadWindowConfig","WindowManager.#offerMinimize","WindowManager.#onWindowHeaderAction","WindowManager.#onWindowHide","WindowManager.#rebind","WindowManager.#removeTasks","WindowManager.#restack","WindowManager.#syncMinimize","WindowManager.#taskOf","WindowManager.#ticket"]
+    "no-private-methods": ["WindowManager.#admits","WindowManager.#createWindow","WindowManager.#end","WindowManager.#keeps","WindowManager.#loadWindowClass","WindowManager.#loadWindowConfig","WindowManager.#offerMinimize","WindowManager.#onWindowHeaderAction","WindowManager.#onWindowHide","WindowManager.#rebind","WindowManager.#removeTasks","WindowManager.#restack","WindowManager.#syncMinimize","WindowManager.#taskOf","WindowManager.#ticket"],
+    "prefer-me-alias": ["WindowManager.#removeTasks"]
   },
   "src/desktop/WindowTearOut.mjs": {
     "compact-jsdoc-loss": ["WindowTearOut.destroy","WindowTearOut.detachTarget","WindowTearOut.failedAdmission","WindowTearOut.isClosed","WindowTearOut.releaseNativeReturn","WindowTearOut.restorePane","WindowTearOut.unhookTarget"],
-    "no-private-methods": ["WindowTearOut.#attach","WindowTearOut.#detachTarget","WindowTearOut.#failedAdmission","WindowTearOut.#isClosed","WindowTearOut.#observeClosure","WindowTearOut.#releaseNativeReturn","WindowTearOut.#restorePane","WindowTearOut.#retire","WindowTearOut.#unhookTarget"]
+    "max-positional-params": ["WindowTearOut.#observeClosure"],
+    "no-private-methods": ["WindowTearOut.#attach","WindowTearOut.#detachTarget","WindowTearOut.#failedAdmission","WindowTearOut.#isClosed","WindowTearOut.#observeClosure","WindowTearOut.#releaseNativeReturn","WindowTearOut.#restorePane","WindowTearOut.#retire","WindowTearOut.#unhookTarget"],
+    "prefer-me-alias": ["WindowTearOut.#detachTarget","WindowTearOut.#failedAdmission","WindowTearOut.#observeClosure","WindowTearOut.#restorePane","WindowTearOut.#retire","WindowTearOut.construct","WindowTearOut.destroy","WindowTearOut.onWindowConnect","WindowTearOut.onWindowDisconnect"]
   },
   "src/desktop/store/Apps.mjs": {
     "compact-jsdoc-loss": ["Apps.catalog"],
@@ -1827,86 +2448,130 @@
   },
   "src/dialog/Base.mjs": {
     "compact-jsdoc-loss": ["Dialog.maximizeCls","Dialog.minimizeCls","Dialog.restoreCls"],
-    "no-private-methods": ["Dialog.#afterAnimation","Dialog.#fitToBoundary","Dialog.#geometry","Dialog.#hasArea","Dialog.#isGeometryHeld","Dialog.#releaseBoundaryObservation","Dialog.#syncBoundaryListener"]
+    "no-private-methods": ["Dialog.#afterAnimation","Dialog.#fitToBoundary","Dialog.#geometry","Dialog.#hasArea","Dialog.#isGeometryHeld","Dialog.#releaseBoundaryObservation","Dialog.#syncBoundaryListener"],
+    "prefer-me-alias": ["Dialog.closeOrHide","Dialog.syncDesktopResize","Dialog.syncModalMask"]
   },
   "src/dialog/header/Toolbar.mjs": {
     "local-reactive-tag": ["Toolbar.title_"]
   },
   "src/draggable/DragZone.mjs": {
+    "max-positional-params": ["DragZone.createDragProxy","DragZone.dragStart"],
+    "prefer-me-alias": ["DragZone.dragEnd","DragZone.resetData"],
     "static-config-order": ["DragZone.dragElementRect","DragZone.dragProxyCls","DragZone.resizeConfig"]
   },
   "src/draggable/container/SortZone.mjs": {
+    "prefer-me-alias": ["SortZone.isDraggableItem"],
     "static-config-order": ["SortZone.dragFocusOwner","SortZone.itemStyles","SortZone.ownerStyle"]
   },
+  "src/draggable/grid/header/toolbar/SortZone.mjs": {
+    "max-positional-params": ["SortZone.cloneProxyCell","SortZone.createDragProxy"]
+  },
   "src/draggable/list/SortZone.mjs": {
+    "max-positional-params": ["SortZone.#place","SortZone.moveRecord"],
     "no-private-methods": ["SortZone.#place"]
   },
   "src/draggable/tab/header/toolbar/SortZone.mjs": {
     "static-config-order": ["SortZone.dragHandleSelector"]
   },
   "src/draggable/tree/SortZone.mjs": {
+    "max-positional-params": ["SortZone.#setItemCls","SortZone.moveRecord"],
     "no-private-methods": ["SortZone.#getRecord","SortZone.#itemId","SortZone.#setItemCls","SortZone.#unmark"]
   },
   "src/filter/BooleanContainer.mjs": {
-    "compact-jsdoc-loss": ["BooleanContainer.layout"]
+    "compact-jsdoc-loss": ["BooleanContainer.layout"],
+    "prefer-me-alias": ["BooleanContainer.afterSetValue"]
   },
   "src/filter/NumberContainer.mjs": {
     "compact-jsdoc-loss": ["NumberContainer.layout"],
+    "prefer-me-alias": ["NumberContainer.afterSetOperator","NumberContainer.afterSetValue"],
     "static-config-order": ["NumberContainer.fieldConfig"]
   },
   "src/filter/ToggleOperatorsButton.mjs": {
     "compact-jsdoc-loss": ["ToggleOperatorsButton.operators_"]
   },
   "src/form/Container.mjs": {
-    "compact-jsdoc-loss": ["Container.fieldDefaults_","Container.vdom"]
+    "compact-jsdoc-loss": ["Container.fieldDefaults_","Container.vdom"],
+    "max-positional-params": ["Container.adjustTreeLeaves","Container.createItem"]
   },
   "src/form/Fieldset.mjs": {
     "compact-jsdoc-loss": ["Fieldset.iconClsChecked_","Fieldset.iconClsUnchecked_"]
   },
   "src/form/field/Base.mjs": {
+    "max-positional-params": ["Field.changeInputElKey","Field.doFireChangeEvent"],
     "no-private-methods": ["Field.#clearPendingFieldReferences","Field.#flushPendingFieldReferences","Field.#isCreatingItems","Field.#notifyPendingReferences","Field.#releasePendingParent","Field.#syncPendingReferenceObservers"],
+    "prefer-me-alias": ["Field.afterSetParentId"],
     "static-config-order": ["Field.isTouched_"]
   },
   "src/form/field/CheckBox.mjs": {
-    "compact-jsdoc-loss": ["CheckBox.labelIdSeparator_"]
+    "compact-jsdoc-loss": ["CheckBox.labelIdSeparator_"],
+    "max-positional-params": ["CheckBox.updateError"]
+  },
+  "src/form/field/Chip.mjs": {
+    "prefer-me-alias": ["Chip.afterSetStore","Chip.onValueRemove","Chip.resolveValueRecord","Chip.syncValueList","Chip.syncValueListRemovable"]
+  },
+  "src/form/field/Color.mjs": {
+    "max-positional-params": ["Color.afterSetValue"]
   },
   "src/form/field/ComboBox.mjs": {
     "no-private-methods": ["ComboBox.#destroyOwnedStore"]
   },
+  "src/form/field/Country.mjs": {
+    "max-positional-params": ["Country.afterSetValue"]
+  },
   "src/form/field/Date.mjs": {
-    "compact-jsdoc-loss": ["DateField.errorTextInvalidDate","DateField.triggers"]
+    "compact-jsdoc-loss": ["DateField.errorTextInvalidDate","DateField.triggers"],
+    "prefer-me-alias": ["DateField.getSubmitValue"]
   },
   "src/form/field/Email.mjs": {
     "compact-jsdoc-loss": ["Email.errorTextValidEmail"]
   },
   "src/form/field/FileUpload.mjs": {
     "local-reactive-tag": ["FileUpload.headers_","FileUpload.maxSize_","FileUpload.types_"],
+    "max-positional-params": ["FileUpload.formatSize"],
     "missing-config-jsdoc": ["FileUpload.chooseFile","FileUpload.documentDeleteError","FileUpload.documentStatusError","FileUpload.documentText","FileUpload.fileIsInAnErrorState","FileUpload.fileSizeMoreThan","FileUpload.fileWasDeleted","FileUpload.invalidFileFormat","FileUpload.isNoLongerAvailable","FileUpload.malwareFoundInFile","FileUpload.pleaseCheck","FileUpload.pleaseUseTheseTypes","FileUpload.scanning","FileUpload.successfullyUploaded","FileUpload.uploadError","FileUpload.uploadFailed","FileUpload.uploading"],
+    "prefer-me-alias": ["FileUpload.afterSetError","FileUpload.ensureStableIds","FileUpload.onUploadError","FileUpload.onUploadProgress","FileUpload.releaseUploadTransport","FileUpload.validate"],
     "static-config-order": ["FileUpload.chooseFile","FileUpload.documentDeleteError","FileUpload.documentDeleteMethod","FileUpload.documentDeleteUrl_","FileUpload.documentIdParameter","FileUpload.documentStatusError","FileUpload.documentStatusMap","FileUpload.documentStatusUrl_","FileUpload.document_","FileUpload.error_","FileUpload.fileIsInAnErrorState","FileUpload.fileSizeMoreThan","FileUpload.fileWasDeleted","FileUpload.headers_","FileUpload.malwareFoundInFile","FileUpload.maxSize_","FileUpload.scanning","FileUpload.uploadTransport_"]
   },
   "src/form/field/Number.mjs": {
     "compact-jsdoc-loss": ["Number.triggerPositions"],
     "local-reactive-tag": ["Number.triggerPosition_"]
   },
+  "src/form/field/Picker.mjs": {
+    "max-positional-params": ["Picker.onKeyDownEnter"],
+    "prefer-me-alias": ["Picker.afterSetMounted","Picker.afterSetTheme","Picker.applyParentTheme","Picker.onAppMouseDown","Picker.onKeyDownEnter"]
+  },
   "src/form/field/Select.mjs": {
-    "compact-jsdoc-loss": ["Select.errorTextMissing"]
+    "compact-jsdoc-loss": ["Select.errorTextMissing"],
+    "prefer-me-alias": ["Select.afterSetDisabled","Select.afterSetError","Select.afterSetHideLabel","Select.afterSetStore","Select.afterSetValue","Select.construct","Select.destroy","Select.refreshOptions","Select.syncLabel"]
+  },
+  "src/form/field/Slider.mjs": {
+    "prefer-me-alias": ["Slider.afterSetError"]
   },
   "src/form/field/Switch.mjs": {
     "compact-jsdoc-loss": ["Switch.baseCls"]
   },
   "src/form/field/Text.mjs": {
     "compact-jsdoc-loss": ["Text.labelIdSeparator_","Text.labelOptionalText_"],
-    "local-reactive-tag": ["Text.autoCapitalize_"]
+    "local-reactive-tag": ["Text.autoCapitalize_"],
+    "max-positional-params": ["Text.removeTrigger"],
+    "prefer-me-alias": ["Text.afterSetError","Text.afterSetMaxLength"]
   },
   "src/form/field/TextArea.mjs": {
     "compact-jsdoc-loss": ["TextArea.wrapValues"],
     "local-reactive-tag": ["TextArea.autoGrow_"]
   },
   "src/form/field/Time.mjs": {
-    "compact-jsdoc-loss": ["Time.triggers"]
+    "compact-jsdoc-loss": ["Time.triggers"],
+    "prefer-me-alias": ["Time.afterSetPickerIsMounted"]
   },
   "src/form/field/ZipCode.mjs": {
     "no-private-methods": ["ZipCode.#detachCountryField"]
+  },
+  "src/form/field/chip/ValueList.mjs": {
+    "prefer-me-alias": ["ValueList.afterSetStore","ValueList.construct","ValueList.destroy","ValueList.detachStore","ValueList.getItemId"]
+  },
+  "src/form/field/fileUpload/Xhr.mjs": {
+    "prefer-me-alias": ["Xhr.checkDocumentStatus","Xhr.deleteDocument"]
   },
   "src/form/field/trigger/Base.mjs": {
     "compact-jsdoc-loss": ["Base.alignValues"],
@@ -1937,16 +2602,75 @@
     "compact-jsdoc-loss": ["SpinUpDown.spinButtonDownIconCls","SpinUpDown.spinButtonUpIconCls"]
   },
   "src/functional/component/Base.mjs": {
+    "max-positional-params": ["FunctionalBase.diffAndSet","FunctionalBase.generateIds","FunctionalBase.processVdomForComponents"],
     "static-config-order": ["FunctionalBase.ntype"]
+  },
+  "src/functional/util/HtmlTemplateProcessor.mjs": {
+    "max-positional-params": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom"]
   },
   "src/functional/util/html.mjs": {
     "neo-class-setup": ["HtmlTemplate"]
   },
+  "src/gantt/AddColumn.mjs": {
+    "prefer-me-alias": ["AddColumn.renderTaskDate"]
+  },
+  "src/gantt/AddColumnButton.mjs": {
+    "max-positional-params": ["AddColumnButton.selectColumn"]
+  },
+  "src/gantt/Body.mjs": {
+    "prefer-me-alias": ["Body.createRowPool","Body.renderWindow"]
+  },
+  "src/gantt/Cascade.mjs": {
+    "max-positional-params": ["Cascade.addLag","Cascade.planWorkingTimeSchedule","Cascade.runDependencyCascade"]
+  },
+  "src/gantt/CascadeMotion.mjs": {
+    "max-positional-params": ["CascadeMotion.cubicBezier","CascadeMotion.step"]
+  },
+  "src/gantt/Column.mjs": {
+    "max-positional-params": ["Column.getDrawnSpan"]
+  },
+  "src/gantt/Container.mjs": {
+    "max-positional-params": ["Container.commitTimelineEdit","Container.getBarDragContext","Container.moveCascade","Container.moveEvent","Container.moveTask","Container.publishServiceResult","Container.relayTimelineConfig"],
+    "prefer-me-alias": ["Container.afterSetBarDraggable","Container.afterSetDependencyCreation","Container.afterSetDependencyStore","Container.afterSetSchedule","Container.afterSetSelectedDependencyIds","Container.afterSetStore","Container.afterSetTaskColumns","Container.afterSetTimeAxis","Container.afterSetUseWorkingTime","Container.afterSetWindowId","Container.beforeSetCascade","Container.bindTimelineSubscriptions","Container.destroy","Container.ensureKeyboardLinkStatus","Container.getBarDragContext","Container.linkTasks","Container.onBarKeyDown","Container.publishServiceResult","Container.rescheduleWorkingTime","Container.usesService"]
+  },
+  "src/gantt/DependencyLayer.mjs": {
+    "max-positional-params": ["DependencyLayer.buildPathD","DependencyLayer.chooseDropX","DependencyLayer.clipPathD","DependencyLayer.collectObstacles","DependencyLayer.indexTerminals","DependencyLayer.projectedTaskId","DependencyLayer.projectedTerminalFields"],
+    "prefer-me-alias": ["DependencyLayer.afterSetScrollLeft","DependencyLayer.afterSetViewportWidth","DependencyLayer.destroy","DependencyLayer.needsReprojection","DependencyLayer.syncScrollPage"]
+  },
+  "src/gantt/DependencyRouter.mjs": {
+    "max-positional-params": ["DependencyRouter.buildPathD","DependencyRouter.chooseDropX","DependencyRouter.clipPathD"]
+  },
+  "src/gantt/DependencyStore.mjs": {
+    "max-positional-params": ["DependencyStore.getFinishToStartRefusal"],
+    "prefer-me-alias": ["DependencyStore.addFinishToStart","DependencyStore.clearEndpointIndex","DependencyStore.ensureEndpointIndex","DependencyStore.hasValidEndpointIndex","DependencyStore.lookupEdges","DependencyStore.writeRows"]
+  },
+  "src/gantt/EventDragZone.mjs": {
+    "prefer-me-alias": ["GanttEventDragZone.clearLinkPreview","GanttEventDragZone.destroy","GanttEventDragZone.dragEnd","GanttEventDragZone.dragMove","GanttEventDragZone.dragStart","GanttEventDragZone.dropTask","GanttEventDragZone.isEligibleLinkTarget","GanttEventDragZone.refreshLinkFeedback","GanttEventDragZone.syncAdmissionStore"]
+  },
+  "src/gantt/TaskContextMenu.mjs": {
+    "max-positional-params": ["TaskContextMenu.restoreTaskFocus"]
+  },
+  "src/gantt/TaskOperations.mjs": {
+    "max-positional-params": ["TaskOperations.convertTaskToMilestone"]
+  },
+  "src/gantt/TaskStore.mjs": {
+    "max-positional-params": ["TaskStore.getRangeRecords","TaskStore.planParentRollup","TaskStore.splice","TaskStore.summary"],
+    "prefer-me-alias": ["TaskStore.afterSetRollupParents","TaskStore.destroy","TaskStore.getBookingRecords","TaskStore.getBookingStore","TaskStore.isDerivedParent","TaskStore.onBookingMutation","TaskStore.onBookingRecordChange","TaskStore.onBookingSourceMutate","TaskStore.onBookingUpdateKey","TaskStore.onConstructed","TaskStore.planParentRollups","TaskStore.rollupParentTasks","TaskStore.summary","TaskStore.syncRollupListeners","TaskStore.writeRows"]
+  },
+  "src/gantt/plugin/CellEditing.mjs": {
+    "max-positional-params": ["GanttCellEditing.writeEdit"]
+  },
   "src/grid/Body.mjs": {
+    "prefer-me-alias": ["GridBody.getRecordId"],
     "static-config-order": ["GridBody.columnPositions_","GridBody.useInternalId","GridBody.useRowRecordIds"]
+  },
+  "src/grid/Columns.mjs": {
+    "max-positional-params": ["Columns.moveHeaders"]
   },
   "src/grid/Container.mjs": {
     "compact-jsdoc-loss": ["GridContainer.layout","GridContainer.syncSearchToolbar"],
+    "max-positional-params": ["GridContainer.createOrUpdateSubGrids","GridContainer.mergeSubGridConfig"],
+    "prefer-me-alias": ["GridContainer.afterSetColumnMenu","GridContainer.afterSetHeaderMenu","GridContainer.afterSetMounted","GridContainer.afterSetTheme","GridContainer.afterSetWindowId","GridContainer.beforeSetBody","GridContainer.beforeSetSearchToolbar","GridContainer.createOrUpdateSubGrids","GridContainer.getCellValues","GridContainer.measureColumnRegions","GridContainer.syncFilteredHeaders"],
     "static-config-order": ["GridContainer.headerToolbar_","GridContainer.responsiveLockPolicy_"]
   },
   "src/grid/HorizontalScrollbar.mjs": {
@@ -1955,21 +2679,45 @@
   "src/grid/Row.mjs": {
     "compact-jsdoc-loss": ["Row._vdom"]
   },
+  "src/grid/RowGeometry.mjs": {
+    "prefer-me-alias": ["RowGeometry.clearHeights","RowGeometry.extraHeightAt","RowGeometry.get measuredMean","RowGeometry.get totalHeight","RowGeometry.heightAt","RowGeometry.sumOffsets"]
+  },
+  "src/grid/RowScroll.mjs": {
+    "prefer-me-alias": ["RowScroll.hasPageChanged"]
+  },
   "src/grid/ScrollManager.mjs": {
-    "compact-jsdoc-loss": ["ScrollManager.horizontalScrollFollowerIds"]
+    "compact-jsdoc-loss": ["ScrollManager.horizontalScrollFollowerIds"],
+    "prefer-me-alias": ["ScrollManager.afterSetDragScroll","ScrollManager.afterSetRowScrollPinning","ScrollManager.syncRowRegionAddons"]
+  },
+  "src/grid/ScrollPages.mjs": {
+    "prefer-me-alias": ["ScrollPages.get pageCount","ScrollPages.get pageStep"]
+  },
+  "src/grid/SearchToolbar.mjs": {
+    "prefer-me-alias": ["SearchToolbar.afterSetStore","SearchToolbar.bindStore","SearchToolbar.clearFilters","SearchToolbar.destroy","SearchToolbar.getScopeKey","SearchToolbar.getSearchFields","SearchToolbar.removeFilter"]
   },
   "src/grid/View.mjs": {
     "compact-jsdoc-loss": ["View.baseCls","View.layout"],
+    "max-positional-params": ["View.applyContainerSize","View.flushRowUpdates","View.getMeasureRowClass","View.getVdomUpdatePayload","View.renderMeasureCell"],
+    "prefer-me-alias": ["View.afterSetMounted","View.afterSetStripedRows","View.afterVnodeSync"],
     "static-config-order": ["View.gridContainer","View.selectedRecordField"]
   },
   "src/grid/column/AnimatedChange.mjs": {
-    "compact-jsdoc-loss": ["AnimatedChange.marks"]
+    "compact-jsdoc-loss": ["AnimatedChange.marks"],
+    "prefer-me-alias": ["AnimatedChange.getMark"]
   },
   "src/grid/column/AnimatedCurrency.mjs": {
+    "prefer-me-alias": ["AnimatedCurrency.getAnimationCls"],
     "static-config-order": ["AnimatedCurrency.compareField"]
   },
   "src/grid/column/Base.mjs": {
-    "local-reactive-tag": ["Column.hideMode_"]
+    "local-reactive-tag": ["Column.hideMode_"],
+    "prefer-me-alias": ["Column.afterSetColumnMenu","Column.afterSetHeaderMenu","Column.afterSetHidden","Column.afterSetHideable","Column.beforeSetHidden"]
+  },
+  "src/grid/column/Component.mjs": {
+    "max-positional-params": ["Component.applyRecordConfigs"]
+  },
+  "src/grid/column/CountryFlag.mjs": {
+    "prefer-me-alias": ["CountryFlag.applyRecordConfigs"]
   },
   "src/grid/column/Currency.mjs": {
     "static-config-order": ["Currency.currency"]
@@ -1983,6 +2731,10 @@
   "src/grid/column/LinkedIn.mjs": {
     "compact-jsdoc-loss": ["LinkedIn.cellIconCls"],
     "static-config-order": ["LinkedIn.cellIconCls"]
+  },
+  "src/grid/column/Progress.mjs": {
+    "max-positional-params": ["Progress.applyRecordConfigs"],
+    "prefer-me-alias": ["Progress.applyRecordConfigs"]
   },
   "src/grid/column/component/CountryFlag.mjs": {
     "local-reactive-tag": ["CountryFlag.countryCode_","CountryFlag.location_","CountryFlag.resolveCountryCode_"]
@@ -1998,14 +2750,38 @@
   },
   "src/grid/header/Button.mjs": {
     "compact-jsdoc-loss": ["Button.columnMenuSerial","Button.getVdomRoot","Button.getVnodeRoot","Button.headerFilterReady","Button.iconCls","Button.menuRootWrapped"],
+    "max-positional-params": ["Button.getVdomUpdatePayload"],
+    "prefer-me-alias": ["Button.afterSetColumnMenu","Button.afterSetWidth","Button.ensureHeaderFilterProjection","Button.getVdomUpdatePayload","Button.getVnodeRoot","Button.prepareColumnMenuWrapper","Button.syncCommandEntry","Button.updateHeaderAlignCls","Button.updateVdom","Button.wrapColumnMenuRoot"],
     "redundant-vdom-div": ["Button.wrapColumnMenuRoot._vdom"],
     "static-config-order": ["Button.columnMenu_"]
+  },
+  "src/grid/header/Menu.mjs": {
+    "max-positional-params": ["HeaderMenu.showSubMenu"],
+    "prefer-me-alias": ["HeaderMenu.afterSetMounted","HeaderMenu.destroy","HeaderMenu.getFocusReturnTarget","HeaderMenu.getSubMenuData","HeaderMenu.onLocaleChange"]
   },
   "src/grid/header/Toolbar.mjs": {
     "compact-jsdoc-loss": ["Toolbar.itemDefaults"]
   },
+  "src/grid/header/Wrapper.mjs": {
+    "max-positional-params": ["Wrapper.applyColumnButtonOrder","Wrapper.updateHeaders"],
+    "prefer-me-alias": ["Wrapper.onConstructed","Wrapper.onHeaderContextMenu","Wrapper.onHeaderKeyDown","Wrapper.syncColumnMenuState"]
+  },
   "src/grid/header/plugin/Menu.mjs": {
-    "compact-jsdoc-loss": ["Menu.className","Menu.close","Menu.closeHint","Menu.dateFormatters","Menu.destroy","Menu.domListeners","Menu.generation","Menu.getTriggerGlyph","Menu.getTriggerLabel","Menu.hintTarget","Menu.keyPrefix","Menu.labelCollator","Menu.ntype","Menu.onContextMenu","Menu.onHeaderKeyDown","Menu.onOutsidePointer","Menu.onSurfaceKeyDown","Menu.openHint","Menu.openSerial","Menu.optionsStore","Menu.outsideListener","Menu.outsideOwner","Menu.prepared","Menu.queued","Menu.refused","Menu.releaseField","Menu.releaseFiltered","Menu.releaseFilters","Menu.releaseStore","Menu.showRefusal","Menu.store","Menu.surface","Menu.syncOutsideListener","Menu.trigger","Menu.valuePicker","Menu.values"]
+    "compact-jsdoc-loss": ["Menu.className","Menu.close","Menu.closeHint","Menu.dateFormatters","Menu.destroy","Menu.domListeners","Menu.generation","Menu.getTriggerGlyph","Menu.getTriggerLabel","Menu.hintTarget","Menu.keyPrefix","Menu.labelCollator","Menu.ntype","Menu.onContextMenu","Menu.onHeaderKeyDown","Menu.onOutsidePointer","Menu.onSurfaceKeyDown","Menu.openHint","Menu.openSerial","Menu.optionsStore","Menu.outsideListener","Menu.outsideOwner","Menu.prepared","Menu.queued","Menu.refused","Menu.releaseField","Menu.releaseFiltered","Menu.releaseFilters","Menu.releaseStore","Menu.showRefusal","Menu.store","Menu.surface","Menu.syncOutsideListener","Menu.trigger","Menu.valuePicker","Menu.values"],
+    "prefer-me-alias": ["Menu.bindStore","Menu.close","Menu.destroy","Menu.onClearClick","Menu.onContextMenu","Menu.onHeaderKeyDown","Menu.onOutsidePointer","Menu.onOwnerConstructed","Menu.onSelectionChange","Menu.open","Menu.refreshOptions","Menu.scheduleRefresh","Menu.showRefusal","Menu.syncOutsideListener","Menu.syncTrigger"]
+  },
+  "src/grid/plugin/AnimateRows.mjs": {
+    "max-positional-params": ["AnimateRows.runStep2"]
+  },
+  "src/grid/plugin/CellEditing.mjs": {
+    "max-positional-params": ["CellEditing.startEdit","CellEditing.writeEdit"]
+  },
+  "src/grid/plugin/ContentSizedRows.mjs": {
+    "max-positional-params": ["ContentSizedRows.rememberMeasuredCell"],
+    "prefer-me-alias": ["ContentSizedRows.clearMeasureProjection","ContentSizedRows.onRowMeasureRequest","ContentSizedRows.rememberMeasuredCell"]
+  },
+  "src/grid/plugin/ResponsiveLockPolicy.mjs": {
+    "max-positional-params": ["ResponsiveLockPolicy.getBreakpoint"]
   },
   "src/layout/Base.mjs": {
     "static-config-order": ["Layout.containerCls_"]
@@ -2013,24 +2789,65 @@
   "src/layout/Card.mjs": {
     "compact-jsdoc-loss": ["Card.loadParticipants","Card.loadingModules","Card.loadingModulesById"],
     "local-reactive-tag": ["Card.activeIndex_","Card.slideDirection_"],
+    "max-positional-params": ["Card.applyChildAttributes"],
     "missing-config-jsdoc": ["Card.activeIndex_","Card.removeInactiveCards","Card.slideDirection_"],
     "no-private-methods": ["Card.#loadModuleOnce"]
   },
+  "src/layout/Cube.mjs": {
+    "max-positional-params": ["Cube.rotateTo"]
+  },
+  "src/layout/Flexbox.mjs": {
+    "max-positional-params": ["Flexbox.testInputValue","Flexbox.updateInputValue"]
+  },
   "src/list/Base.mjs": {
+    "max-positional-params": ["List.createItem","List.createItemContent"],
+    "prefer-me-alias": ["List.afterSetAnimate","List.afterSetDisableSelection","List.afterSetSelectionModel","List.getItemRecordId","List.getRecordId","List.hasCheckedField"],
     "static-config-order": ["List.itemsFocusable","List.useHeaders_"]
+  },
+  "src/list/Buffered.mjs": {
+    "max-positional-params": ["Buffered.assignPoolSlots","Buffered.createItemContent","Buffered.getPooledComponent"],
+    "prefer-me-alias": ["Buffered.afterSetItemHeight","Buffered.getItemRecordId","Buffered.getMaxScrollTop","Buffered.getVdomChild","Buffered.onStoreFilter","Buffered.onStoreLoad","Buffered.syncAvailableRows"]
+  },
+  "src/list/Component.mjs": {
+    "prefer-me-alias": ["Component.getItemRecordId"]
   },
   "src/list/ValuePicker.mjs": {
     "compact-jsdoc-loss": ["ValuePicker.baseCls"],
+    "max-positional-params": ["ValuePicker.createItemContent"],
+    "prefer-me-alias": ["ValuePicker.afterSetFocusIndex","ValuePicker.afterSetSelection","ValuePicker.afterSetStore","ValuePicker.construct","ValuePicker.createItems","ValuePicker.createPooledItem","ValuePicker.destroy","ValuePicker.getMaxScrollTop","ValuePicker.onItemClick","ValuePicker.onOptionKeyDown","ValuePicker.onOptionNavigate","ValuePicker.onStoreFilter","ValuePicker.onStoreLoad","ValuePicker.queueOptionsRefresh","ValuePicker.releaseOptionsFilter","ValuePicker.restoreItemFocus","ValuePicker.toggleOption","ValuePicker.updateItemFocus"],
     "static-config-order": ["ValuePicker.role"]
   },
   "src/list/plugin/Animate.mjs": {
+    "max-positional-params": ["Animate.createItem","Animate.getItemIndex"],
+    "prefer-me-alias": ["Animate.beginIndexedMotion","Animate.endIndexedMotion","Animate.syncMotionOwner","Animate.updateTransitionDetails"],
     "static-config-order": ["Animate.measuredRowHeight"]
   },
   "src/list/plugin/ItemEditing.mjs": {
     "no-private-methods": ["ItemEditing.#endEdit","ItemEditing.#getItemNode"]
   },
+  "src/list/plugin/PullToRefresh.mjs": {
+    "prefer-me-alias": ["PullToRefresh.destroy","PullToRefresh.onOwnerConstructed","PullToRefresh.onPanEnd","PullToRefresh.onPanMove","PullToRefresh.onPanStart","PullToRefresh.refresh","PullToRefresh.resetPull"]
+  },
+  "src/list/plugin/SwipeActions.mjs": {
+    "prefer-me-alias": ["SwipeActions.checkPreview","SwipeActions.clearPreview","SwipeActions.commit","SwipeActions.destroy","SwipeActions.getBoundRecord","SwipeActions.onOwnerConstructed","SwipeActions.onPanEnd","SwipeActions.onPanMove","SwipeActions.onPanStart"]
+  },
+  "src/localization/Provider.mjs": {
+    "max-positional-params": ["Provider.t"]
+  },
+  "src/main/DeltaUpdates.mjs": {
+    "max-positional-params": ["DeltaUpdates.getFragmentSibling"],
+    "prefer-me-alias": ["DeltaUpdates.insertNode","DeltaUpdates.moveNode","DeltaUpdates.removeNode"]
+  },
+  "src/main/DomAccess.mjs": {
+    "max-positional-params": ["DomAccess.loadStylesheet"]
+  },
   "src/main/DomEvents.mjs": {
+    "max-positional-params": ["DomEvents.getDistance","DomEvents.getSelectionPath","DomEvents.getTargetData","DomEvents.testPathInclusion"],
+    "prefer-me-alias": ["DomEvents.getEventData","DomEvents.onMouseDown","DomEvents.onMouseUp","DomEvents.onWheel"],
     "static-config-order": ["DomEvents.remote"]
+  },
+  "src/main/DomUtils.mjs": {
+    "max-positional-params": ["DomUtils.closest","DomUtils.createRevealAnimation"]
   },
   "src/main/addon/Base.mjs": {
     "no-private-methods": ["Base.#executeLoadFiles","Base.#processCachedMethodCalls"]
@@ -2039,7 +2856,9 @@
     "missing-config-jsdoc": ["CesiumJS.interceptRemotes"]
   },
   "src/main/addon/Clipboard.mjs": {
-    "compact-jsdoc-loss": ["Clipboard.handledEvents","Clipboard.nodes","Clipboard.pendingWrites","Clipboard.registrationTokens","Clipboard.targets"]
+    "compact-jsdoc-loss": ["Clipboard.handledEvents","Clipboard.nodes","Clipboard.pendingWrites","Clipboard.registrationTokens","Clipboard.targets"],
+    "max-positional-params": ["Clipboard.cancelPendingForOwner"],
+    "prefer-me-alias": ["Clipboard.cancelWrite","Clipboard.claimsEvent","Clipboard.destroy","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.onCopyOrCut","Clipboard.onPaste"]
   },
   "src/main/addon/CloneNode.mjs": {
     "compact-jsdoc-loss": ["CloneNode.remote"]
@@ -2049,37 +2868,59 @@
   },
   "src/main/addon/DockFlip.mjs": {
     "compact-jsdoc-loss": ["DockFlip.remote"],
-    "no-private-methods": ["DockFlip.#land","DockFlip.#nextFrame"]
+    "max-positional-params": ["DockFlip.hasAncestorLineageChanged","DockFlip.hasLandedInPlace","DockFlip.hasPreservedMarkerSet"],
+    "no-private-methods": ["DockFlip.#land","DockFlip.#nextFrame"],
+    "prefer-me-alias": ["DockFlip.#land","DockFlip.captureFirst","DockFlip.destroy","DockFlip.landFromPath","DockFlip.play"]
   },
   "src/main/addon/DragDrop.mjs": {
+    "max-positional-params": ["DragDrop.applyProxyPosition"],
+    "prefer-me-alias": ["DragDrop.destroy","DragDrop.startWindowDrag"],
     "static-config-order": ["DragDrop.dragCancelled","DragDrop.dragProxyCls","DragDrop.dropZoneIdentifier"]
   },
   "src/main/addon/EventSimulator.mjs": {
-    "neo-class-setup": ["DriveAbort"]
+    "neo-class-setup": ["DriveAbort"],
+    "prefer-me-alias": ["EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureTarget"]
   },
   "src/main/addon/FileDownload.mjs": {
     "compact-jsdoc-loss": ["FileDownload.remote"]
   },
+  "src/main/addon/Gesture.mjs": {
+    "max-positional-params": ["Gesture.cancelClaim","Gesture.createSequence","Gesture.publish","Gesture.sample"],
+    "prefer-me-alias": ["Gesture.cancelClaim","Gesture.listen","Gesture.observeDetachment","Gesture.onContextMenu","Gesture.onDragStart","Gesture.onPageHide","Gesture.onPointer","Gesture.onTouch","Gesture.onVisibility","Gesture.onWebKitGesture","Gesture.pruneClaims","Gesture.publish","Gesture.refreshPanScrollNodes","Gesture.register","Gesture.retainPressMenu","Gesture.revoke","Gesture.sample","Gesture.stopListening","Gesture.syncObserver","Gesture.syncPanScrollRegistration","Gesture.unregister"]
+  },
   "src/main/addon/GridDragScroll.mjs": {
-    "compact-jsdoc-loss": ["GridDragScroll.registrations"]
+    "compact-jsdoc-loss": ["GridDragScroll.registrations"],
+    "max-positional-params": ["GridDragScroll.startDrag"]
   },
   "src/main/addon/GridHorizontalScrollSync.mjs": {
-    "compact-jsdoc-loss": ["GridHorizontalScrollSync.nodes","GridHorizontalScrollSync.registrations"]
+    "compact-jsdoc-loss": ["GridHorizontalScrollSync.nodes","GridHorizontalScrollSync.registrations"],
+    "prefer-me-alias": ["GridHorizontalScrollSync.onDocumentScroll"]
   },
   "src/main/addon/GridRowHoverSync.mjs": {
     "compact-jsdoc-loss": ["GridRowHoverSync.registrations"]
   },
   "src/main/addon/GridRowScrollPinning.mjs": {
-    "compact-jsdoc-loss": ["GridRowScrollPinning.registrations"]
+    "compact-jsdoc-loss": ["GridRowScrollPinning.registrations"],
+    "prefer-me-alias": ["GridRowScrollPinning.construct"]
+  },
+  "src/main/addon/HighlightJS.mjs": {
+    "prefer-me-alias": ["HighlightJS.syntaxHighlight"]
   },
   "src/main/addon/InputModality.mjs": {
+    "prefer-me-alias": ["InputModality.construct","InputModality.destroy"],
     "static-config-order": ["InputModality.className"]
+  },
+  "src/main/addon/ListMotion.mjs": {
+    "prefer-me-alias": ["ListMotion.construct","ListMotion.destroy","ListMotion.onUpdate","ListMotion.onUpdated","ListMotion.unregister"]
   },
   "src/main/addon/LocalStorage.mjs": {
     "compact-jsdoc-loss": ["LocalStorage.remote"]
   },
   "src/main/addon/MainThreadBlocker.mjs": {
     "compact-jsdoc-loss": ["MainThreadBlocker.remote"]
+  },
+  "src/main/addon/MapboxGL.mjs": {
+    "max-positional-params": ["MapboxGL.applyStyleObject"]
   },
   "src/main/addon/Markdown.mjs": {
     "compact-jsdoc-loss": ["Markdown.remote"]
@@ -2091,85 +2932,186 @@
     "compact-jsdoc-loss": ["NativeDragSource.sources"]
   },
   "src/main/addon/Navigator.mjs": {
-    "compact-jsdoc-loss": ["Navigator.remote"]
+    "compact-jsdoc-loss": ["Navigator.remote"],
+    "prefer-me-alias": ["Navigator.navigateKeyDownHandler","Navigator.navigateTargetChildListChange","Navigator.unsubscribe"]
   },
   "src/main/addon/OpenStreetMaps.mjs": {
-    "missing-config-jsdoc": ["OpenStreetMaps.interceptRemotes"]
+    "missing-config-jsdoc": ["OpenStreetMaps.interceptRemotes"],
+    "prefer-me-alias": ["OpenStreetMaps.renderMarker"]
   },
   "src/main/addon/Popover.mjs": {
     "compact-jsdoc-loss": ["Popover.remote"]
   },
   "src/main/addon/PrefixField.mjs": {
-    "compact-jsdoc-loss": ["PrefixField.fields"]
+    "compact-jsdoc-loss": ["PrefixField.fields"],
+    "max-positional-params": ["PrefixField.computeSelection"],
+    "prefer-me-alias": ["PrefixField.formatElement"]
   },
   "src/main/addon/ResizeObserver.mjs": {
     "compact-jsdoc-loss": ["NeoResizeObserver.lastDispatchedSize","NeoResizeObserver.pendingEntries","NeoResizeObserver.targetIds"],
     "static-config-order": ["NeoResizeObserver.hiddenPollInterval"]
   },
   "src/main/addon/ScrollSync.mjs": {
-    "compact-jsdoc-loss": ["ScrollSync.coordinatingNodes","ScrollSync.registrations","ScrollSync.sources"]
+    "compact-jsdoc-loss": ["ScrollSync.coordinatingNodes","ScrollSync.registrations","ScrollSync.sources"],
+    "max-positional-params": ["ScrollSync.onScroll","ScrollSync.syncTo"]
   },
   "src/main/addon/Stylesheet.mjs": {
-    "compact-jsdoc-loss": ["Stylesheet.remote"]
+    "compact-jsdoc-loss": ["Stylesheet.remote"],
+    "max-positional-params": ["Stylesheet.findCssVariableRule"],
+    "prefer-me-alias": ["Stylesheet.addThemeFiles","Stylesheet.resolveThemeFolders"]
   },
   "src/main/addon/WebComponent.mjs": {
     "neo-class-setup": ["<anonymous>"]
+  },
+  "src/main/addon/WindowPosition.mjs": {
+    "prefer-me-alias": ["WindowPosition.afterSetObserveMovement"]
   },
   "src/main/draggable/Resize.mjs": {
     "neo-class-setup": ["Resize"]
   },
   "src/main/draggable/sensor/Pointer.mjs": {
+    "max-positional-params": ["Pointer.triggerStream"],
     "static-config-order": ["Pointer.pointerDownTime"]
+  },
+  "src/main/gesture/TapPress.mjs": {
+    "max-positional-params": ["TapPress.track","TapPress.trackPress","TapPress.trackTap"],
+    "prefer-me-alias": ["TapPress.trackPress","TapPress.trackTap"]
+  },
+  "src/main/gesture/Translation.mjs": {
+    "max-positional-params": ["Translation.publishPan"],
+    "prefer-me-alias": ["Translation.trackPan","Translation.trackSwipe"]
   },
   "src/manager/ClassHierarchy.mjs": {
     "compact-jsdoc-loss": ["ClassHierarchy.isAQueryMap"]
   },
   "src/manager/Component.mjs": {
-    "compact-jsdoc-loss": ["Component.childMap","Component.ownerMap","Component.wrapperNodes"]
+    "compact-jsdoc-loss": ["Component.childMap","Component.ownerMap","Component.wrapperNodes"],
+    "max-positional-params": ["Component.addToIndex","Component.down","Component.hasPrototypePropertyValue","Component.removeFromIndex","Component.up","Component.walkDown"]
   },
   "src/manager/DomEvent.mjs": {
-    "compact-jsdoc-loss": ["DomEvent.bodyListenerOwners"]
+    "compact-jsdoc-loss": ["DomEvent.bodyListenerOwners"],
+    "max-positional-params": ["DomEvent.fireGesture","DomEvent.invokeGestureListeners","DomEvent.invokeListeners","DomEvent.syncGestureRegistrations","DomEvent.updateDomListeners","DomEvent.verifyDelegationPath","DomEvent.verifyMouseEnterLeave"],
+    "prefer-me-alias": ["DomEvent.flushGestureRegistrations","DomEvent.parseCompoundSelector","DomEvent.releaseWindowGestures","DomEvent.syncGestureRegistrations"]
   },
   "src/manager/DragCoordinator.mjs": {
     "compact-jsdoc-loss": ["DragCoordinator.nativeClaimArbiters","DragCoordinator.nativeHoverTargets","DragCoordinator.nativeWindowDropCandidates","DragCoordinator.nativeWindowOrigins","DragCoordinator.sortZones"],
+    "max-positional-params": ["DragCoordinator.abandonNativeDrop","DragCoordinator.getWindowAtExcept","DragCoordinator.handleVoid","DragCoordinator.settleNativeWindowDisposition"],
+    "prefer-me-alias": ["DragCoordinator.resolveClaimedTarget"],
     "static-config-order": ["DragCoordinator.nativeWindowDispositionRetryMs","DragCoordinator.nativeWindowDropAnchorInset","DragCoordinator.nativeWindowDropDwellMs","DragCoordinator.nativeWindowParkRetryLimit","DragCoordinator.nativeWindowRetireRetryLimit"]
+  },
+  "src/manager/Focus.mjs": {
+    "prefer-me-alias": ["Focus.addToHistory"]
+  },
+  "src/manager/Toast.mjs": {
+    "max-positional-params": ["Toast.repositionToast","Toast.updatePositionStack"]
   },
   "src/manager/Transaction.mjs": {
     "compact-jsdoc-loss": ["Transaction.leaseTimers","Transaction.pendingAdmissions"],
+    "max-positional-params": ["Transaction.describe"],
+    "prefer-me-alias": ["Transaction.beginBatch"],
     "static-config-order": ["Transaction.historyDepth_"]
   },
   "src/manager/VDomUpdate.mjs": {
     "compact-jsdoc-loss": ["VDomUpdate.awaitingCollectionSet","VDomUpdate.descendantInFlightMap","VDomUpdate.preUpdateMap","VDomUpdate.watchdogTimerMap"],
-    "no-private-methods": ["VDomUpdate.#armWatchdog","VDomUpdate.#detachClaimedCallbacks","VDomUpdate.#settlePromiseCallbacks"]
+    "max-positional-params": ["VDomUpdate.addPromiseCallback","VDomUpdate.executeCallbacks","VDomUpdate.registerMerged","VDomUpdate.registerPostUpdate"],
+    "no-private-methods": ["VDomUpdate.#armWatchdog","VDomUpdate.#detachClaimedCallbacks","VDomUpdate.#settlePromiseCallbacks"],
+    "prefer-me-alias": ["VDomUpdate.#detachClaimedCallbacks","VDomUpdate.refusesMerge","VDomUpdate.registerInFlightUpdate","VDomUpdate.unregisterInFlightUpdate"]
+  },
+  "src/manager/Window.mjs": {
+    "max-positional-params": ["Window.usableViewportOffset"],
+    "prefer-me-alias": ["Window.onWindowConnect"]
+  },
+  "src/manager/rpc/Message.mjs": {
+    "max-positional-params": ["Message.onMessageStreamWebsocket"]
+  },
+  "src/manager/transaction/Commit.mjs": {
+    "max-positional-params": ["Commit.complete","Commit.run"],
+    "prefer-me-alias": ["Commit.run"]
+  },
+  "src/manager/transaction/History.mjs": {
+    "prefer-me-alias": ["History.captureState","History.destroy","History.get current","History.get rows","History.restoreState"]
+  },
+  "src/manager/transaction/NativeLifecycle.mjs": {
+    "max-positional-params": ["NativeLifecycle.clearAdmission","NativeLifecycle.recordOwner","NativeLifecycle.releaseHeld","NativeLifecycle.releaseSource","NativeLifecycle.retire"],
+    "prefer-me-alias": ["NativeLifecycle.acquire","NativeLifecycle.construct","NativeLifecycle.destroy","NativeLifecycle.isCurrentRelease","NativeLifecycle.onBind","NativeLifecycle.onLeaseExpired","NativeLifecycle.onRelease","NativeLifecycle.releaseHeld","NativeLifecycle.releaseSource","NativeLifecycle.retire"]
   },
   "src/menu/List.mjs": {
+    "max-positional-params": ["List.createItem","List.showSubMenu"],
     "no-private-methods": ["List.#bindSource","List.#hideOrphanedSubMenu","List.#releaseSource"],
+    "prefer-me-alias": ["List.afterSetZIndex","List.getSubMenu","List.isCheckableCommand","List.onAppMouseDown"],
     "static-config-order": ["List.isRoot"]
   },
   "src/menu/Model.mjs": {
     "static-config-order": ["Model.fields"]
   },
+  "src/menu/ThemePicker.mjs": {
+    "prefer-me-alias": ["ThemePicker.afterSetChoices","ThemePicker.choose","ThemePicker.detachOutsideListener","ThemePicker.onConstructed","ThemePicker.onFilterChange","ThemePicker.onFocusLeave","ThemePicker.onLocaleChange","ThemePicker.onOutsidePress","ThemePicker.refreshSelection","ThemePicker.syncLocalizedControls","ThemePicker.syncSize"]
+  },
   "src/menu/ThemeSwitcher.mjs": {
-    "compact-jsdoc-loss": ["ThemeSwitcher.pointer"]
+    "compact-jsdoc-loss": ["ThemeSwitcher.pointer"],
+    "max-positional-params": ["ThemeSwitcher.createItem"],
+    "prefer-me-alias": ["ThemeSwitcher.onCardKey","ThemeSwitcher.onConstructed","ThemeSwitcher.refreshSelection","ThemeSwitcher.syncFilteredCards"]
+  },
+  "src/mixin/VdomLifecycle.mjs": {
+    "max-positional-params": ["VdomLifecycle.carriesScope","VdomLifecycle.getVdomUpdatePayload","VdomLifecycle.isParentUpdating","VdomLifecycle.mergeIntoParentUpdate","VdomLifecycle.syncVdomState","VdomLifecycle.syncVnodeTree","VdomLifecycle.unmountRemovedChildren"]
   },
   "src/plugin/HeaderFilter.mjs": {
     "compact-jsdoc-loss": ["HeaderFilter.className","HeaderFilter.container","HeaderFilter.containerCleanup","HeaderFilter.filtersCleanup","HeaderFilter.ntype","HeaderFilter.ownerCleanups","HeaderFilter.store"],
-    "no-private-methods": ["HeaderFilter.#releaseStore"]
+    "no-private-methods": ["HeaderFilter.#releaseStore"],
+    "prefer-me-alias": ["HeaderFilter.#releaseStore","HeaderFilter.bindContainer","HeaderFilter.bindStore","HeaderFilter.destroy","HeaderFilter.onOwnerConstructed","HeaderFilter.syncField"]
   },
   "src/plugin/Popover.mjs": {
-    "local-reactive-tag": ["Popover.align_"]
+    "local-reactive-tag": ["Popover.align_"],
+    "max-positional-params": ["Popover.testInputValue"]
   },
   "src/plugin/PrefixField.mjs": {
     "static-config-order": ["PrefixField.accept_"]
   },
+  "src/plugin/Resizable.mjs": {
+    "prefer-me-alias": ["Resizable.afterSetSuspended"]
+  },
   "src/plugin/Responsive.mjs": {
     "static-config-order": ["Responsive.defaultResponsiveConfig"]
   },
+  "src/remotes/Api.mjs": {
+    "max-positional-params": ["Api.generateRemoteStream"]
+  },
   "src/scheduler/Container.mjs": {
+    "max-positional-params": ["Container.applyBarKeyStep","Container.commitTimelineEdit","Container.configureEventDragPreview","Container.getResourceEvents","Container.moveEvent","Container.normalizeMoveEventArgs","Container.relayTimelineConfig"],
+    "prefer-me-alias": ["Container.afterSetAppName","Container.afterSetBarDraggable","Container.afterSetEditable","Container.afterSetResourceColumns","Container.afterSetTheme","Container.afterSetWindowId","Container.destroy","Container.getResourceEvents","Container.onSchedulerKeyDown","Container.relayTimelineConfig"],
     "static-config-order": ["Container.barCls_"]
   },
+  "src/scheduler/EventDragZone.mjs": {
+    "prefer-me-alias": ["SchedulerEventDragZone.cancelPendingStart","SchedulerEventDragZone.destroy","SchedulerEventDragZone.dragStart"]
+  },
+  "src/selection/AccordionModel.mjs": {
+    "max-positional-params": ["AccordionModel.deselect","AccordionModel.select"],
+    "prefer-me-alias": ["AccordionModel.annotateItem","AccordionModel.deselect","AccordionModel.deselectAll","AccordionModel.select"]
+  },
+  "src/selection/DateSelectorModel.mjs": {
+    "max-positional-params": ["DateSelectorModel.select"],
+    "prefer-me-alias": ["DateSelectorModel.clearNavigation","DateSelectorModel.getCellDate","DateSelectorModel.navigate","DateSelectorModel.onKeyDownEnter","DateSelectorModel.toJSON"]
+  },
+  "src/selection/ListModel.mjs": {
+    "max-positional-params": ["ListModel.select"]
+  },
+  "src/selection/Model.mjs": {
+    "max-positional-params": ["Model.deselect","Model.select"],
+    "prefer-me-alias": ["Model.deselectAll"]
+  },
+  "src/selection/TreeAccordionModel.mjs": {
+    "max-positional-params": ["TreeAccordionModel.toggleCollapsed"]
+  },
   "src/selection/grid/BaseModel.mjs": {
-    "no-private-methods": ["BaseModel.#getItemLookup"]
+    "max-positional-params": ["BaseModel.applyCellSelection","BaseModel.deselect","BaseModel.select","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],
+    "no-private-methods": ["BaseModel.#getItemLookup"],
+    "prefer-me-alias": ["BaseModel.toJSON"]
+  },
+  "src/selection/grid/ColumnModel.mjs": {
+    "prefer-me-alias": ["ColumnModel.onNavKeyColumn"]
+  },
+  "src/sheet/Base.mjs": {
+    "prefer-me-alias": ["Sheet.afterSetSnapIndex"]
   },
   "src/sitemap/Model.mjs": {
     "missing-config-jsdoc": ["Model.className","Model.fields"]
@@ -2179,28 +3121,42 @@
   },
   "src/state/Provider.mjs": {
     "compact-jsdoc-loss": ["Provider.bindingEffects","Provider.dataKeyVersion","Provider.formulaEffects","Provider.ownedStores","Provider.recordDataBindings"],
-    "no-private-methods": ["Provider.#bindRecordData","Provider.#clearRecordDataBindings","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#findDataOwner","Provider.#onRecordDataChange","Provider.#setConfigValue","Provider.#syncRecordDataFields","Provider.#syncRecordDataValue","Provider.#syncRecordParentPath","Provider.#unbindRecordData"]
+    "max-positional-params": ["Provider.#setConfigValue","Provider.#syncRecordParentPath","Provider.createBinding","Provider.internalSetData","Provider.normalizeProviderStoreConfig","Provider.resolveStore"],
+    "no-private-methods": ["Provider.#bindRecordData","Provider.#clearRecordDataBindings","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#findDataOwner","Provider.#onRecordDataChange","Provider.#setConfigValue","Provider.#syncRecordDataFields","Provider.#syncRecordDataValue","Provider.#syncRecordParentPath","Provider.#unbindRecordData"],
+    "prefer-me-alias": ["Provider.#bindRecordData","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#onRecordDataChange","Provider.#syncRecordDataFields","Provider.#syncRecordParentPath","Provider.getProviderStoreId"]
+  },
+  "src/tab/BodyContainer.mjs": {
+    "max-positional-params": ["BodyContainer.remove"]
   },
   "src/tab/Container.mjs": {
+    "max-positional-params": ["Container.insert","Container.remove","Container.removeAt"],
+    "prefer-me-alias": ["Container.onConstructed","Container.onHeaderAction"],
     "static-config-order": ["Container.activateInsertedTabs","Container.activeIndex_","Container.headerActions_","Container.tabBarPosition_"]
   },
   "src/tab/Strip.mjs": {
     "compact-jsdoc-loss": ["Strip._vdom"]
   },
   "src/tab/header/Button.mjs": {
-    "compact-jsdoc-loss": ["Button.closeText_"]
+    "compact-jsdoc-loss": ["Button.closeText_"],
+    "prefer-me-alias": ["Button.updateCloseControl"]
   },
   "src/tab/header/EffectButton.mjs": {
-    "compact-jsdoc-loss": ["EffectTabButton.baseCls","EffectTabButton.closeText_"]
+    "compact-jsdoc-loss": ["EffectTabButton.baseCls","EffectTabButton.closeText_"],
+    "prefer-me-alias": ["EffectTabButton.getVdomChildren","EffectTabButton.updateUseActiveTabIndicator"]
   },
   "src/tab/header/Toolbar.mjs": {
+    "max-positional-params": ["Toolbar.insertTab","Toolbar.removeTabAt"],
+    "prefer-me-alias": ["Toolbar.insertTab"],
     "static-config-order": ["Toolbar.className"]
   },
   "src/tab/plugin/Overflow.mjs": {
-    "compact-jsdoc-loss": ["Overflow.buttonCaps"]
+    "compact-jsdoc-loss": ["Overflow.buttonCaps"],
+    "max-positional-params": ["Overflow.applySplit"],
+    "prefer-me-alias": ["Overflow.getActionItems","Overflow.mountFloatingControl","Overflow.onActionGeometryChange","Overflow.onActionSetChange","Overflow.onActionVisibilityChange","Overflow.releaseTabPress","Overflow.whenProjectionIdle"]
   },
   "src/table/Body.mjs": {
     "compact-jsdoc-loss": ["TableBody._vdom"],
+    "prefer-me-alias": ["TableBody.getRecordId","TableBody.onStoreRecordBaselineChange"],
     "static-config-order": ["TableBody.selectedRecordField","TableBody.useInternalId"]
   },
   "src/table/Container.mjs": {
@@ -2208,7 +3164,8 @@
     "static-config-order": ["Container.items","Container.store_"]
   },
   "src/table/header/Button.mjs": {
-    "compact-jsdoc-loss": ["Button.headerFilterReady","Button.iconCls"]
+    "compact-jsdoc-loss": ["Button.headerFilterReady","Button.iconCls"],
+    "prefer-me-alias": ["Button.ensureHeaderFilterProjection"]
   },
   "src/table/header/Toolbar.mjs": {
     "compact-jsdoc-loss": ["Toolbar.itemDefaults"],
@@ -2216,35 +3173,75 @@
   },
   "src/timeline/Column.mjs": {
     "compact-jsdoc-loss": ["Column.highlightedRecordSet"],
+    "max-positional-params": ["Column.buildBarVdom","Column.getDrawnSpan","Column.getRowBars"],
+    "prefer-me-alias": ["Column.afterSetBufferPx","Column.afterSetScrollLeft","Column.afterSetShowNonWorkingTime","Column.afterSetViewportWidth","Column.destroy","Column.get headerComponent","Column.getProjectedDateRange","Column.getVisibleDateRange","Column.needsReprojection","Column.onConstructed","Column.recordProjectedWindow","Column.refreshMountedRows"],
     "static-config-order": ["Column.barCls_","Column.dataField"]
   },
   "src/timeline/EventEditor.mjs": {
     "compact-jsdoc-loss": ["EventEditor.fieldMap","EventEditor.headerConfig","EventEditor.title"],
-    "no-private-methods": ["EventEditor.#focusBar"]
+    "max-positional-params": ["EventEditor.validateBound"],
+    "no-private-methods": ["EventEditor.#focusBar"],
+    "prefer-me-alias": ["EventEditor.get animateTarget","EventEditor.getFieldValue"]
   },
   "src/timeline/TimeAxis.mjs": {
-    "no-private-methods": ["TimeAxis.#instant"]
+    "max-positional-params": ["TimeAxis.addTick","TimeAxis.clamp","TimeAxis.getTicks","TimeAxis.parseDayKey","TimeAxis.parseDayKey","TimeAxis.rangeFromOffsets"],
+    "no-private-methods": ["TimeAxis.#instant"],
+    "prefer-me-alias": ["TimeAxis.addTick","TimeAxis.afterSetTimeZone","TimeAxis.beforeSetNonWorkingDates","TimeAxis.clamp","TimeAxis.dateToOffset","TimeAxis.dayBoundary","TimeAxis.dayKey","TimeAxis.get effectivePxPerMinute","TimeAxis.get totalSize","TimeAxis.getNonWorkingRanges","TimeAxis.getNowOffset","TimeAxis.getTickSize","TimeAxis.getTicks","TimeAxis.isNonWorkingDate","TimeAxis.offsetToDate","TimeAxis.parseDayKey","TimeAxis.snap","TimeAxis.startOfDay","TimeAxis.toDate"]
+  },
+  "src/timeline/TimeAxisHeader.mjs": {
+    "max-positional-params": ["TimeAxisHeader.formatWall"],
+    "prefer-me-alias": ["TimeAxisHeader.afterSetScrollLeft","TimeAxisHeader.destroy","TimeAxisHeader.getVisibleDateRange","TimeAxisHeader.needsReprojection","TimeAxisHeader.project","TimeAxisHeader.resolveMajorScale"]
+  },
+  "src/timeline/draggable/EventDragZone.mjs": {
+    "prefer-me-alias": ["EventDragZone.getDragElementRoot","EventDragZone.getDragProxyStyle","EventDragZone.onDragMove","EventDragZone.resetDragState"]
+  },
+  "src/timeline/store/Events.mjs": {
+    "max-positional-params": ["Events.getRangeRecords","Events.getRangeRecords","Events.intersectsRange"]
+  },
+  "src/timeline/util/IntervalPacker.mjs": {
+    "prefer-me-alias": ["IntervalPacker.pack"]
   },
   "src/toolbar/Base.mjs": {
     "compact-jsdoc-loss": ["Toolbar.actionMap_","Toolbar.dockPositions","Toolbar.layout"],
+    "max-positional-params": ["Toolbar.insert"],
+    "prefer-me-alias": ["Toolbar.createActionItemConfigs","Toolbar.onFocusSubjectMouseEnter","Toolbar.onFocusSubjectMouseLeave"],
     "static-config-order": ["Toolbar.actionDefaults","Toolbar.className"]
   },
   "src/toolbar/Breadcrumb.mjs": {
     "compact-jsdoc-loss": ["Breadcrumb.itemDefaults"]
   },
+  "src/toolbar/Navigation.mjs": {
+    "prefer-me-alias": ["Navigation.construct"]
+  },
   "src/toolbar/Paging.mjs": {
     "static-config-order": ["Paging.items"]
   },
+  "src/tooltip/Base.mjs": {
+    "max-positional-params": ["Tooltip.addTimeout"]
+  },
   "src/tree/Accordion.mjs": {
     "local-reactive-tag": ["AccordionTree.firstParentIsVisible_","AccordionTree.rootParentsAreCollapsible_","AccordionTree.selection_","AccordionTree.showIcon_"],
+    "max-positional-params": ["AccordionTree.createItems"],
     "static-config-order": ["AccordionTree.showCollapseExpandAllIcons"]
   },
   "src/tree/List.mjs": {
+    "max-positional-params": ["Tree.#setFolderOpen","Tree.createItemLevel","Tree.filter","Tree.onFolderItemClick"],
     "no-private-methods": ["Tree.#setFolderOpen"],
     "static-config-order": ["Tree.saveScrollPosition"]
   },
+  "src/util/Array.mjs": {
+    "max-positional-params": ["NeoArray.insert","NeoArray.move","NeoArray.removeAdd","NeoArray.toggle"]
+  },
+  "src/util/ClassSystem.mjs": {
+    "max-positional-params": ["ClassSystem.beforeSetInstance"]
+  },
   "src/util/Date.mjs": {
-    "compact-jsdoc-loss": ["DateUtil.dayNameFormats","DateUtil.monthNameFormats","DateUtil.weekStartDays"]
+    "compact-jsdoc-loss": ["DateUtil.dayNameFormats","DateUtil.monthNameFormats","DateUtil.weekStartDays"],
+    "max-positional-params": ["DateUtil.formatWall"]
+  },
+  "src/util/HighlightJs.mjs": {
+    "max-positional-params": ["HighlightJs.highlight","HighlightJs.highlightLine"],
+    "prefer-me-alias": ["HighlightJs.load"]
   },
   "src/util/Logger.mjs": {
     "local-reactive-tag": ["Logger.level_"]
@@ -2255,26 +3252,60 @@
   "src/util/Rectangle.mjs": {
     "neo-class-setup": ["Rectangle"]
   },
+  "src/util/VDom.mjs": {
+    "max-positional-params": ["VDom.find","VDom.getFlags","VDom.getParentNodes","VDom.insertAfterNode","VDom.insertBeforeNode","VDom.insertNode","VDom.replaceVdomChild","VDom.syncVdomState"]
+  },
+  "src/util/VNode.mjs": {
+    "max-positional-params": ["VNode.find","VNode.replaceChildVnode"]
+  },
   "src/util/vdom/TreeBuilder.mjs": {
+    "max-positional-params": ["TreeBuilder.#buildTree","TreeBuilder.applyVdomI18n","TreeBuilder.getVdomTree","TreeBuilder.getVnodeTree"],
     "no-private-methods": ["TreeBuilder.#buildTree"]
+  },
+  "src/vdom/Helper.mjs": {
+    "max-positional-params": ["Helper.applyDataAttributes"]
   },
   "src/vdom/VNode.mjs": {
     "neo-class-setup": ["VNode"]
   },
+  "src/worker/App.mjs": {
+    "max-positional-params": ["App.applyDeltas","App.insertThemeFiles","App.onCanvasChannelMessage","App.promiseMessage","App.registerThemeClass","App.requestThemeSheets","App.sendMessage"],
+    "prefer-me-alias": ["App.createThemeMap","App.onConnect","App.onDisconnect","App.promiseMessage","App.rejectVdomReplies"]
+  },
+  "src/worker/Base.mjs": {
+    "max-positional-params": ["Worker.promiseMessage","Worker.sendMessage"],
+    "prefer-me-alias": ["Worker.onConnect","Worker.onUnhandledRejection"]
+  },
+  "src/worker/Canvas.mjs": {
+    "prefer-me-alias": ["Canvas.registerCanvasDirect"]
+  },
   "src/worker/CanvasGroups.mjs": {
-    "compact-jsdoc-loss": ["CanvasGroups.groups","CanvasGroups.pending","CanvasGroups.retired","CanvasGroups.windows"]
+    "compact-jsdoc-loss": ["CanvasGroups.groups","CanvasGroups.pending","CanvasGroups.retired","CanvasGroups.windows"],
+    "max-positional-params": ["CanvasGroups.error","CanvasGroups.startError"],
+    "prefer-me-alias": ["CanvasGroups.addWindow","CanvasGroups.removeWindow","CanvasGroups.retire","CanvasGroups.setPort","CanvasGroups.whenReady"]
+  },
+  "src/worker/Data.mjs": {
+    "prefer-me-alias": ["Data.createInstance","Data.onDestroyInstance"]
   },
   "src/worker/HiddenTick.mjs": {
     "compact-jsdoc-loss": ["HiddenTick.timers"]
   },
   "src/worker/Manager.mjs": {
     "compact-jsdoc-loss": ["Manager.mixins"],
+    "max-positional-params": ["Manager.handleDomUpdate","Manager.promiseMessage","Manager.refuseForeignDomUpdate","Manager.sendMessage"],
     "static-config-order": ["Manager.applicationLoaded","Manager.topologyIdentityStorageKey"]
   },
   "src/worker/Message.mjs": {
     "neo-class-setup": ["Message"]
   },
   "src/worker/ServiceBase.mjs": {
-    "compact-jsdoc-loss": ["ServiceBase.remote"]
+    "compact-jsdoc-loss": ["ServiceBase.remote"],
+    "max-positional-params": ["ServiceBase.promiseMessage","ServiceBase.sendMessage"]
+  },
+  "src/worker/VDom.mjs": {
+    "prefer-me-alias": ["VDom.connectAppChannel","VDom.removePort","VDom.resolve"]
+  },
+  "src/worker/mixin/RemoteMethodAccess.mjs": {
+    "max-positional-params": ["RemoteMethodAccess.sendReply"]
   }
 }

@@ -31,7 +31,7 @@ function circle(c, x, y, r, fill, stroke) {
     }
 }
 
-function line(c, x, y, xx, yy, color, width = 1) {
+function line(c, x, y, xx, yy, color, width=1) {
     c.beginPath();
     c.moveTo(x, y);
     c.lineTo(xx, yy);
@@ -59,7 +59,7 @@ function brass(c, x, y, w, h) {
     ]);
 }
 
-function screw(c, x, y, r = 5, angle = -0.7) {
+function screw(c, x, y, r=5, angle=-0.7) {
     circle(c, x + 0.8, y + 1.4, r + 0.9, '#1b211a');
     circle(c, x, y, r, brass(c, x - r, y - r, 2 * r, 2 * r), '#59472a');
     c.save();
@@ -78,8 +78,11 @@ function gear(c, x, y, r, teeth, angle) {
     for (let i = 0; i < teeth * 4; i++) {
         let a = (i * tau) / (teeth * 4),
             v = r * (i % 4 === 0 || i % 4 === 3 ? 0.91 : 1);
-        if (!i) c.moveTo(v * Math.cos(a), v * Math.sin(a));
-        else c.lineTo(v * Math.cos(a), v * Math.sin(a));
+        if (!i) {
+            c.moveTo(v * Math.cos(a), v * Math.sin(a))
+        } else {
+            c.lineTo(v * Math.cos(a), v * Math.sin(a))
+        }
     }
     c.closePath();
     c.fillStyle = brass(c, -r, -r, r * 2, r * 2);
@@ -93,7 +96,9 @@ function gear(c, x, y, r, teeth, angle) {
     c.restore();
 }
 
-/** @summary The walnut plinth, enamel casting and two drive gears beneath the paper and comb. */
+/**
+ * @summary The walnut plinth, enamel casting and two drive gears beneath the paper and comb.
+ */
 function chassis(c, span, wheelX, wheelY, angle) {
     let x      = span * 0.097,
         w      = span * 0.719,
@@ -168,8 +173,9 @@ function chassis(c, span, wheelX, wheelY, angle) {
         [x + w - 18, y + 18, 1.1],
         [x + 18, y + h - 18, -1],
         [x + w - 18, y + h - 18, -0.4]
-    ])
-        screw(c, xx, yy, 5, a);
+    ]) {
+        screw(c, xx, yy, 5, a)
+    }
     // The specification is engraved into the existing front bearing plate.
     let labelX = x + w * 0.53,
         labelY = y + h - 24;
@@ -182,7 +188,9 @@ function chassis(c, span, wheelX, wheelY, angle) {
     screw(c, labelX + 57, labelY, 1.9);
 }
 
-/** @summary The roll moves through a fixed read line. All eight hole lanes use the actual editable bitmasks. */
+/**
+ * @summary The roll moves through a fixed read line. All eight hole lanes use the actual editable bitmasks.
+ */
 function paper(c, span, pitch, position, roll) {
     let read   = span * 0.548,
         y      = 100,
@@ -214,7 +222,9 @@ function paper(c, span, pitch, position, roll) {
         [1, '#9b8867']
     ]);
     c.fillRect(start, y, end - start, h);
-    for (let i = 0; i < rows; i++) line(c, start, y + 20 + i * stepY, end, y + 20 + i * stepY, '#8a795237', 0.7);
+    for (let i = 0; i < rows; i++) {
+        line(c, start, y + 20 + i * stepY, end, y + 20 + i * stepY, '#8a795237', 0.7)
+    }
     line(c, start, y + 8, end, y + 8, '#a791635c');
     line(c, start, bottom - 8, end, bottom - 8, '#a791635c');
     for (let i = first; i <= last; i++) {
@@ -228,13 +238,15 @@ function paper(c, span, pitch, position, roll) {
             c.textAlign = 'left';
             c.fillText('0' + (col / 6 + 1), x + 3, bottom - 2);
         }
-        for (let row = 0; row < 8; row++)
+        for (let row = 0; row < 8; row++) {
             if (mask & (1 << row)) {
                 let py = y + 20 + (7 - row) * stepY;
+
                 circle(c, x, py + 1, 3.8, '#fff5d5');
                 circle(c, x, py, 3.6, '#594e39');
-                circle(c, x + 0.2, py + 0.7, 2.7, '#25352b');
+                circle(c, x + 0.2, py + 0.7, 2.7, '#25352b')
             }
+        }
         // Perforated feed edges establish tempo and paper movement even through a rest.
         circle(c, x, y + 4.4, 1.3, '#9c8b69');
         circle(c, x, bottom - 4.4, 1.3, '#9c8b69');
@@ -273,7 +285,9 @@ function paper(c, span, pitch, position, roll) {
     }
 }
 
-/** @summary Each spring-steel tine meets one row of holes. A strike leaves a short decaying vibration. */
+/**
+ * @summary Each spring-steel tine meets one row of holes. A strike leaves a short decaying vibration.
+ */
 function comb(c, span, now, struck) {
     let tip    = span * 0.548,
         bridge = span * 0.667,
@@ -318,7 +332,9 @@ function comb(c, span, now, struck) {
     line(c, tip, 226, tip, 234, '#b35039', 2);
 }
 
-/** @summary A cast-brass flywheel with three counterweighted spokes and a rotating walnut grip. */
+/**
+ * @summary A cast-brass flywheel with three counterweighted spokes and a rotating walnut grip.
+ */
 function wheel(c, x, y, r, a) {
     let knobX = x + Math.cos(a) * r * 0.85,
         knobY = y + Math.sin(a) * r * 0.85;
@@ -382,9 +398,11 @@ function wheel(c, x, y, r, a) {
     circle(c, knobX, knobY, 12.5, g, '#493721');
 }
 
-/** @summary Paints the working mechanism and paper at the exact position shared with the audio transport.
+/**
+ * @summary Paints the working mechanism and paper at the exact position shared with the audio transport.
  * @param {CanvasRenderingContext2D} c Canvas Worker drawing context.
- * @param {Object} frame CSS dimensions, appearance, current paper and ringing tines. */
+ * @param {Object} frame CSS dimensions, appearance, current paper and ringing tines.
+ */
 export function paintInstrument(c, {width, height, roll, position, struck, now, palette}) {
     let l                                                       = layout(width, height),
         {span, scale, left, top, wheelX, wheelY, radius, pitch} = l,
@@ -400,8 +418,12 @@ export function paintInstrument(c, {width, height, roll, position, struck, now, 
     c.translate(left, top);
     c.scale(scale, scale);
     // Fine ruled work-mat and rubbed fibres give the moving paper a stationary frame of reference.
-    for (let x = -30; x < span + 30; x += 18) line(c, x, -40, x, 390, '#513c2810', 0.7);
-    for (let y = -26; y < 390; y += 18) line(c, -90, y, span + 90, y, '#513c2810', 0.7);
+    for (let x = -30; x < span + 30; x += 18) {
+        line(c, x, -40, x, 390, '#513c2810', 0.7)
+    }
+    for (let y = -26; y < 390; y += 18) {
+        line(c, -90, y, span + 90, y, '#513c2810', 0.7)
+    }
     chassis(c, span, wheelX, wheelY, angle);
     paper(c, span, pitch, position, roll);
     comb(c, span, now, struck);

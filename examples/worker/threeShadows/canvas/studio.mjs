@@ -1,5 +1,5 @@
-import {size}         from '../sculpture.mjs';
 import {paintFoundry} from './foundry.mjs';
+import {size}         from '../sculpture.mjs';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -10,8 +10,10 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  */
 function trace(ctx, points) {
     ctx.moveTo(...points[0]);
-    for (let i = 1; i < points.length; i++) ctx.lineTo(...points[i]);
-    ctx.closePath();
+    for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(...points[i])
+    }
+    ctx.closePath()
 }
 
 /**
@@ -93,7 +95,9 @@ function bronze(ctx, faces, point, eye, scale, w, h) {
         ctx.lineWidth = 0.8;
         ctx.stroke();
         f.edges.forEach((edge, i) => {
-            if (edge === 'flat') return;
+            if (edge === 'flat') {
+                return
+            }
             let a     = corners[i],
                 b     = corners[(i + 1) % 4],
                 glint = b[0] - a[0] + (b[1] - a[1]) * 0.7;
@@ -115,10 +119,14 @@ function bronze(ctx, faces, point, eye, scale, w, h) {
  * @param {Number} v       Vertical receiver coordinate.
  * @param {Number} [depth] Distance along the receiver normal.
  */
-function receiverPoint(axis, u, v, depth = axis === 2 ? -0.22 : -6.5) {
-    if (axis === 0) return [u, size - v, depth];
-    if (axis === 1) return [depth, size - v, size - u];
-    return [u, depth, v];
+function receiverPoint(axis, u, v, depth=axis === 2 ? -0.22 : -6.5) {
+    if (axis === 0) {
+        return [u, size - v, depth]
+    }
+    if (axis === 1) {
+        return [depth, size - v, size - u]
+    }
+    return [u, depth, v]
 }
 
 /**
@@ -132,7 +140,9 @@ function receiverPoint(axis, u, v, depth = axis === 2 ? -0.22 : -6.5) {
  * @param {Object}                   palette     Ink and paper resolved for this receiver.
  */
 function receiver(ctx, point, projections, axis, dark, palette) {
-    if (!projections || !palette) return;
+    if (!projections || !palette) {
+        return
+    }
     let quad = (x, y, w, h) =>
         [
             [x, y],
@@ -150,7 +160,9 @@ function receiver(ctx, point, projections, axis, dark, palette) {
     ctx.fillStyle = palette.ink;
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
-            if (!(projections[axis][y] & (1 << x))) continue;
+            if (!(projections[axis][y] & (1 << x))) {
+                continue
+            }
             ctx.beginPath();
             trace(ctx, quad(x, y, 1, 1));
             ctx.fill();
@@ -183,7 +195,9 @@ function receiver(ctx, point, projections, axis, dark, palette) {
  * @param {Object}                   scene Geometry, camera, receiver palette and frame dimensions.
  */
 export function paintStudio(ctx, {width: w, height: h, yaw, pitch, axis, theme, faces, projections, palette}) {
-    if (!w || !h) return;
+    if (!w || !h) {
+        return
+    }
     let dark    = theme === 'dark',
         sy      = Math.sin(yaw),
         cy      = Math.cos(yaw),
@@ -196,9 +210,19 @@ export function paintStudio(ctx, {width: w, height: h, yaw, pitch, axis, theme, 
             [base[0] - 5.9, base[1] - 5.9 * Math.abs(sp)],
             [base[0] + 5.9, base[1] + 5.9 * Math.abs(sp) + 0.14]
         ];
-    for (let x of [0, size]) for (let y of [0, size]) for (let z of [0, size]) bounds.push(project([x, y, z]));
-    for (let u of [-0.34, size + 0.34])
-        for (let v of [-0.34, size + 0.34]) bounds.push(project(receiverPoint(axis, u, v)));
+
+    for (let x of [0, size]) {
+        for (let y of [0, size]) {
+            for (let z of [0, size]) {
+                bounds.push(project([x, y, z]))
+            }
+        }
+    }
+    for (let u of [-0.34, size + 0.34]) {
+        for (let v of [-0.34, size + 0.34]) {
+            bounds.push(project(receiverPoint(axis, u, v)))
+        }
+    }
     let xs     = bounds.map((p) => p[0]),
         ys     = bounds.map((p) => p[1]),
         left   = Math.min(...xs),

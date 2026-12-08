@@ -200,7 +200,9 @@ class Studio extends Container {
      */
     onConstructed() {
         super.onConstructed();
-        const depth = this.down({reference: 'depth'});
+
+        let depth = this.down({reference: 'depth'});
+
         depth.sliderConfig = {
             ...depth.sliderConfig,
             tooltipFormatter  : ({value}) => `Cut depth · ${value}%`,

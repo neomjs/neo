@@ -910,7 +910,7 @@ class SortZone extends DragZone {
             await me.timeout(30);
 
             // The item is visible again: give focus back where a click on it would have left it, without a ring
-            reshown && !focusOwner.isDestroyed && focusOwner.focus(focusOwner.id, false, true, 'pointer');
+            reshown && !focusOwner.isDestroyed && focusOwner.focus({modality: 'pointer', preventScroll: true});
 
             me.dragEnd(data) // we do not want to trigger the super class call here
         }

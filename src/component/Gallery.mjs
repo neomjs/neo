@@ -969,19 +969,19 @@ class Gallery extends Component {
      * @returns {Promise<void>}
      */
     async onSelectionChange(value) {
-        const me             = this,
-              worker         = Neo.currentWorker,
-              {id, windowId} = me,
-              mount          = me.#mountGeneration,
-              selection      = ++me.#selectionGeneration,
-              current        = () => !me.isDestroying && !me.isDestroyed && me.windowId === windowId &&
-                  me.#mountGeneration === mount && me.#selectionGeneration === selection,
-              record         = me.store.get(value?.[0] || 0),
-              index          = Math.max(0, me.store.indexOf(record)),
-              dolly          = id + '__dolly',
-              dollyTransform = me.getCameraTransformForCell(index),
-              spacing        = me.getColumnSpacing();
-        let transform;
+        let me             = this,
+            worker         = Neo.currentWorker,
+            {id, windowId} = me,
+            mount          = me.#mountGeneration,
+            selection      = ++me.#selectionGeneration,
+            current        = () => !me.isDestroying && !me.isDestroyed && me.windowId === windowId &&
+                me.#mountGeneration === mount && me.#selectionGeneration === selection,
+            record         = me.store.get(value?.[0] || 0),
+            index          = Math.max(0, me.store.indexOf(record)),
+            dolly          = id + '__dolly',
+            dollyTransform = me.getCameraTransformForCell(index),
+            spacing        = me.getColumnSpacing(),
+            angle, cameraStyle, matrix3d, timeoutId, transform, translation;
 
         try {
             await Neo.applyDeltas(windowId, {
@@ -1006,9 +1006,9 @@ class Gallery extends Component {
             return
         }
 
-        const matrix3d    = transform.startsWith('matrix3d('),
-              translation = parseFloat(transform.slice(matrix3d ? 9 : 7, -1).split(',')[matrix3d ? 12 : 4]),
-              angle       = Math.min(Math.max((translation - dollyTransform[0]) / (spacing * 3), -1), 1) * 45;
+        matrix3d    = transform.startsWith('matrix3d(');
+        translation = parseFloat(transform.slice(matrix3d ? 9 : 7, -1).split(',')[matrix3d ? 12 : 4]);
+        angle       = Math.min(Math.max((translation - dollyTransform[0]) / (spacing * 3), -1), 1) * 45;
 
         if (!Number.isFinite(angle)) {
             return
@@ -1021,14 +1021,14 @@ class Gallery extends Component {
 
         me.transitionTimeouts.splice(0, me.transitionTimeouts.length);
 
-        const cameraStyle = me.vdom.cn[0].cn[0].style;
+        cameraStyle = me.vdom.cn[0].cn[0].style;
 
         cameraStyle.transform          = `rotateY(${angle}deg)`;
         cameraStyle.transitionDuration = '330ms';
 
         me.update();
 
-        const timeoutId = setTimeout(() => {
+        timeoutId = setTimeout(() => {
             if (me.isDestroying || me.isDestroyed) {
                 return
             }

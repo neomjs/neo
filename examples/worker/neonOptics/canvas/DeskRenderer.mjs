@@ -217,14 +217,15 @@ class DeskRenderer extends Base {
 
     /**
      * @summary Builds the flat vertex buffer for all desktop-space optical elements, receiver glow hotspots, and handles.
-     * @param {Object[]} elements
-     * @param {Object|null} traced
-     * @param {String|null} selectedId
-     * @param {Object} surface
+     * @param {Object} data
+     * @param {Object[]} data.elements
+     * @param {String|null} data.selectedId
+     * @param {Object} data.surface
+     * @param {Object|null} data.traced
      * @returns {Float32Array}
      * @protected
      */
-    buildShapeVertices(elements, traced, selectedId, surface) {
+    buildShapeVertices({elements, selectedId, surface, traced}) {
         let me      = this,
             verts   = [],
             selRing = [0.32, 0.90, 1.00, 0.98];
@@ -256,7 +257,7 @@ class DeskRenderer extends Base {
                         p0.x, p0.y, fillCol[0], fillCol[1], fillCol[2], fillCol[3],
                         p1.x, p1.y, fillCol[0], fillCol[1], fillCol[2], fillCol[3]
                     );
-                    me.pushRibbon(verts, p0, p1, selected ? 3.4 : 2.3, rimCol)
+                    me.pushRibbon({a: p0, b: p1, out: verts, rgba: rimCol, width: selected ? 3.4 : 2.3})
                 }
             } else if (el.kind === 'mirror' || el.kind === 'splitter') {
                 let pts     = getMirrorGeometry(el).points,
@@ -269,11 +270,11 @@ class DeskRenderer extends Base {
                     backCol = [0.24, 0.78, 1.00, 0.36 * dim];
 
                 for (let i = 0; i < pts.length - 1; i++) {
-                    me.pushRibbon(verts, pts[i], pts[i + 1], selected ? 5.8 : 4.6, backCol);
-                    me.pushRibbon(verts, pts[i], pts[i + 1], selected ? 3.2 : 2.4, mainCol)
+                    me.pushRibbon({a: pts[i], b: pts[i + 1], out: verts, rgba: backCol, width: selected ? 5.8 : 4.6});
+                    me.pushRibbon({a: pts[i], b: pts[i + 1], out: verts, rgba: mainCol, width: selected ? 3.2 : 2.4})
                 }
             } else if (el.kind === 'receiver') {
-                me.pushReceiverGeometry(verts, el, traced?.receivers?.[el.id] || null, selected, selRing)
+                me.pushReceiverGeometry({el, recData: traced?.receivers?.[el.id] || null, selected, selRing, verts})
             } else if (el.kind === 'well') {
                 let R = el.size || 115;
 
@@ -285,10 +286,10 @@ class DeskRenderer extends Base {
                             ? selRing
                             : [0.98 * (1 - frac) + 0.22 * frac, 0.78 * (1 - frac) + 0.84 * frac, 0.34 * (1 - frac) + 1.0 * frac, (0.28 + (1 - frac) * 0.45) * dim];
 
-                    me.pushCircle(verts, el.x, el.y, R * frac, 36, fill, false);
-                    me.pushCircle(verts, el.x, el.y, R * frac, 40, stroke, true, ring === 5 && selected ? 3.0 : 1.6)
+                    me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: R * frac, rgba: fill, ring: false, segments: 36});
+                    me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: R * frac, rgba: stroke, ring: true, ringWidth: ring === 5 && selected ? 3.0 : 1.6, segments: 40})
                 }
-                me.pushCircle(verts, el.x, el.y, 5.5, 16, [1.0, 0.86, 0.38, 0.98], false)
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 5.5, rgba: [1.0, 0.86, 0.38, 0.98], ring: false, segments: 16})
             } else if (el.kind === 'emitter') {
                 let rad  = (el.angle || 0) * Math.PI / 180,
                     cos  = Math.cos(rad),
@@ -298,18 +299,18 @@ class DeskRenderer extends Base {
                     tip  = {x: el.x + cos * 20, y: el.y + sin * 20},
                     back = {x: el.x - cos * 16, y: el.y - sin * 16};
 
-                me.pushRibbon(verts, back, tip, 22, body);
-                me.pushCircle(verts, el.x, el.y, 15, 24, body, false);
-                me.pushCircle(verts, el.x, el.y, 15, 24, rim, true, selected ? 3.0 : 2.2);
-                me.pushCircle(verts, tip.x, tip.y, 5.5, 16, [1.0, 0.96, 0.82, 1.0], false)
+                me.pushRibbon({a: back, b: tip, out: verts, rgba: body, width: 22});
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 15, rgba: body, ring: false, segments: 24});
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 15, rgba: rim, ring: true, ringWidth: selected ? 3.0 : 2.2, segments: 24});
+                me.pushCircle({cx: tip.x, cy: tip.y, out: verts, radius: 5.5, rgba: [1.0, 0.96, 0.82, 1.0], ring: false, segments: 16})
             }
 
             if (selected && el.kind !== 'well' && el.kind !== 'receiver') {
                 let h = getRotateHandle(el);
 
-                me.pushRibbon(verts, {x: el.x, y: el.y}, h, 1.4, [selRing[0], selRing[1], selRing[2], 0.45]);
-                me.pushCircle(verts, h.x, h.y, 8.0, 18, [0.06, 0.10, 0.18, 0.95], false);
-                me.pushCircle(verts, h.x, h.y, 8.0, 18, selRing, true, 2.4)
+                me.pushRibbon({a: {x: el.x, y: el.y}, b: h, out: verts, rgba: [selRing[0], selRing[1], selRing[2], 0.45], width: 1.4});
+                me.pushCircle({cx: h.x, cy: h.y, out: verts, radius: 8.0, rgba: [0.06, 0.10, 0.18, 0.95], ring: false, segments: 18});
+                me.pushCircle({cx: h.x, cy: h.y, out: verts, radius: 8.0, rgba: selRing, ring: true, ringWidth: 2.4, segments: 18})
             }
         }
 
@@ -323,11 +324,11 @@ class DeskRenderer extends Base {
 
     /**
      * @summary Releases one registered window surface (or all surfaces belonging to a departed window).
-     * @param {Object} [data]
+     * @param {Object} [data={}]
      * @param {String} [data.canvasId]
      * @param {String} [data.windowId]
      */
-    clearGraph(data = {}) {
+    clearGraph(data={}) {
         let me = this;
 
         for (let [id, surface] of me.surfaces.entries()) {
@@ -353,13 +354,14 @@ class DeskRenderer extends Base {
 
     /**
      * @summary Compiles and links a WebGL2 vertex + fragment shader pair.
-     * @param {WebGL2RenderingContext} gl
-     * @param {String} vsSrc
-     * @param {String} fsSrc
+     * @param {Object} data
+     * @param {String} data.fsSrc
+     * @param {WebGL2RenderingContext} data.gl
+     * @param {String} data.vsSrc
      * @returns {WebGLProgram}
      * @protected
      */
-    compileProgram(gl, vsSrc, fsSrc) {
+    compileProgram({fsSrc, gl, vsSrc}) {
         let compile = (type, src) => {
             let shader = gl.createShader(type);
 
@@ -405,7 +407,9 @@ class DeskRenderer extends Base {
         for (let surface of this.surfaces.values()) {
             let r = surface.viewRect;
 
-            if (!r) continue;
+            if (!r) {
+                continue
+            }
             minX = Math.min(minX, r.x);
             minY = Math.min(minY, r.y);
             maxX = Math.max(maxX, r.x + r.width);
@@ -433,11 +437,11 @@ class DeskRenderer extends Base {
 
     /**
      * @summary Returns per-surface capture telemetry and live render counters for diagnostics and E2E assertions.
-     * @param {Object} [data]
+     * @param {Object} [data={}]
      * @param {String} [data.canvasId]
      * @returns {Object}
      */
-    getDeskStats(data = {}) {
+    getDeskStats(data={}) {
         let me = this;
 
         if (data.canvasId) {
@@ -469,6 +473,80 @@ class DeskRenderer extends Base {
             surfaceCount : me.surfaces.size,
             surfaces     : summary,
             totalSegments: me.lastTrace?.segmentCount || 0
+        }
+    }
+
+    /**
+     * @summary Allocates WebGL2 shader programs and reusable GPU buffers on one window surface.
+     * @param {WebGL2RenderingContext} gl
+     * @returns {Object}
+     * @protected
+     */
+    initGlPrograms(gl) {
+        let me     = this,
+            bgProg = me.compileProgram({fsSrc: BG_SHADERS.fragment, gl, vsSrc: BG_SHADERS.vertex}),
+            bgVao  = gl.createVertexArray(),
+            bgBuf  = gl.createBuffer();
+
+        gl.bindVertexArray(bgVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        let beamProg        = me.compileProgram({fsSrc: BEAM_SHADERS.fragment, gl, vsSrc: BEAM_SHADERS.vertex}),
+            beamVao         = gl.createVertexArray(),
+            beamCornerBuf   = gl.createBuffer(),
+            beamInstanceBuf = gl.createBuffer();
+
+        gl.bindVertexArray(beamVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, beamCornerBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, beamInstanceBuf);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
+        gl.vertexAttribDivisor(1, 1);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
+        gl.vertexAttribDivisor(2, 1);
+
+        let shapeProg = me.compileProgram({fsSrc: SHAPE_SHADERS.fragment, gl, vsSrc: SHAPE_SHADERS.vertex}),
+            shapeVao  = gl.createVertexArray(),
+            shapeBuf  = gl.createBuffer();
+
+        gl.bindVertexArray(shapeVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, shapeBuf);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8);
+        gl.bindVertexArray(null);
+
+        return {
+            bg: {
+                prog      : bgProg,
+                uLightMode: gl.getUniformLocation(bgProg, 'uLightMode'),
+                uLit      : gl.getUniformLocation(bgProg, 'uLit'),
+                uViewRect : gl.getUniformLocation(bgProg, 'uViewRect'),
+                vao       : bgVao
+            },
+            beam: {
+                instanceBuf: beamInstanceBuf,
+                prog       : beamProg,
+                uHalfWidth : gl.getUniformLocation(beamProg, 'uHalfWidth'),
+                uLightMode : gl.getUniformLocation(beamProg, 'uLightMode'),
+                uViewRect  : gl.getUniformLocation(beamProg, 'uViewRect'),
+                vao        : beamVao
+            },
+            shape: {
+                buf      : shapeBuf,
+                prog     : shapeProg,
+                uViewRect: gl.getUniformLocation(shapeProg, 'uViewRect'),
+                vao      : shapeVao
+            }
         }
     }
 
@@ -512,89 +590,15 @@ class DeskRenderer extends Base {
         }
 
         surface.waitGen++;
-        me.waitForSurface(surface, surface.waitGen)
-    }
-
-    /**
-     * @summary Allocates WebGL2 shader programs and reusable GPU buffers on one window surface.
-     * @param {WebGL2RenderingContext} gl
-     * @returns {Object}
-     * @protected
-     */
-    initGlPrograms(gl) {
-        let me     = this,
-            bgProg = me.compileProgram(gl, BG_SHADERS.vertex, BG_SHADERS.fragment),
-            bgVao  = gl.createVertexArray(),
-            bgBuf  = gl.createBuffer();
-
-        gl.bindVertexArray(bgVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-        let beamProg        = me.compileProgram(gl, BEAM_SHADERS.vertex, BEAM_SHADERS.fragment),
-            beamVao         = gl.createVertexArray(),
-            beamCornerBuf   = gl.createBuffer(),
-            beamInstanceBuf = gl.createBuffer();
-
-        gl.bindVertexArray(beamVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, beamCornerBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-        gl.bindBuffer(gl.ARRAY_BUFFER, beamInstanceBuf);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
-        gl.vertexAttribDivisor(1, 1);
-        gl.enableVertexAttribArray(2);
-        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
-        gl.vertexAttribDivisor(2, 1);
-
-        let shapeProg = me.compileProgram(gl, SHAPE_SHADERS.vertex, SHAPE_SHADERS.fragment),
-            shapeVao  = gl.createVertexArray(),
-            shapeBuf  = gl.createBuffer();
-
-        gl.bindVertexArray(shapeVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, shapeBuf);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8);
-        gl.bindVertexArray(null);
-
-        return {
-            bg: {
-                prog      : bgProg,
-                uLightMode: gl.getUniformLocation(bgProg, 'uLightMode'),
-                uLit      : gl.getUniformLocation(bgProg, 'uLit'),
-                uViewRect : gl.getUniformLocation(bgProg, 'uViewRect'),
-                vao       : bgVao
-            },
-            beam: {
-                instanceBuf: beamInstanceBuf,
-                prog       : beamProg,
-                uHalfWidth : gl.getUniformLocation(beamProg, 'uHalfWidth'),
-                uLightMode : gl.getUniformLocation(beamProg, 'uLightMode'),
-                uViewRect  : gl.getUniformLocation(beamProg, 'uViewRect'),
-                vao        : beamVao
-            },
-            shape: {
-                buf      : shapeBuf,
-                prog     : shapeProg,
-                uViewRect: gl.getUniformLocation(shapeProg, 'uViewRect'),
-                vao      : shapeVao
-            }
-        }
+        me.waitForSurface({gen: surface.waitGen, surface})
     }
 
     /**
      * @summary Pauses rendering for a single hidden surface.
-     * @param {Object} [data]
+     * @param {Object} [data={}]
      * @param {String} [data.canvasId]
      */
-    pause(data = {}) {
+    pause(data={}) {
         let surface = data.canvasId && this.surfaces.get(data.canvasId);
 
         if (surface) {
@@ -604,17 +608,18 @@ class DeskRenderer extends Base {
 
     /**
      * @summary Appends a regular filled circle or ring to the flat-shaded vertex buffer.
-     * @param {Number[]} out
-     * @param {Number} cx
-     * @param {Number} cy
-     * @param {Number} radius
-     * @param {Number} segments
-     * @param {Number[]} rgba
-     * @param {Boolean} [ring=false]
-     * @param {Number} [ringWidth=2]
+     * @param {Object} data
+     * @param {Number} data.cx
+     * @param {Number} data.cy
+     * @param {Number[]} data.out
+     * @param {Number} data.radius
+     * @param {Number[]} data.rgba
+     * @param {Boolean} [data.ring=false]
+     * @param {Number} [data.ringWidth=2]
+     * @param {Number} data.segments
      * @protected
      */
-    pushCircle(out, cx, cy, radius, segments, rgba, ring = false, ringWidth = 2) {
+    pushCircle({cx, cy, out, radius, rgba, ring=false, ringWidth=2, segments}) {
         let [r, g, b, a] = rgba;
 
         for (let i = 0; i < segments; i++) {
@@ -624,7 +629,7 @@ class DeskRenderer extends Base {
                 p1 = {x: cx + Math.cos(a1) * radius, y: cy + Math.sin(a1) * radius};
 
             if (ring) {
-                this.pushRibbon(out, p0, p1, ringWidth, rgba)
+                this.pushRibbon({a: p0, b: p1, out, rgba, width: ringWidth})
             } else {
                 out.push(
                     cx, cy, r, g, b, a,
@@ -637,14 +642,15 @@ class DeskRenderer extends Base {
 
     /**
      * @summary Appends the spectral Receiver detector chassis, wavelength strip, and live beam hit glow blooms.
-     * @param {Number[]} verts
-     * @param {Object} el
-     * @param {Object|null} recData
-     * @param {Boolean} selected
-     * @param {Number[]} selRing
+     * @param {Object} data
+     * @param {Object} data.el
+     * @param {Object|null} data.recData
+     * @param {Boolean} data.selected
+     * @param {Number[]} data.selRing
+     * @param {Number[]} data.verts
      * @protected
      */
-    pushReceiverGeometry(verts, el, recData, selected, selRing) {
+    pushReceiverGeometry({el, recData, selected, selRing, verts}) {
         let me    = this,
             pts   = getMirrorGeometry(el).points,
             p0    = pts[0],
@@ -661,8 +667,8 @@ class DeskRenderer extends Base {
             faceC = selected ? selRing : lit ? [0.46, 0.96, 1.00, 0.98] : [0.36, 0.52, 0.72, 0.78];
 
         // Dark spectrometer housing behind the collector face
-        me.pushRibbon(verts, back0, back1, 18, bodyC);
-        me.pushRibbon(verts, p0, p1, selected ? 4.4 : 3.2, faceC);
+        me.pushRibbon({a: back0, b: back1, out: verts, rgba: bodyC, width: 18});
+        me.pushRibbon({a: p0, b: p1, out: verts, rgba: faceC, width: selected ? 4.4 : 3.2});
 
         // 11-band wavelength strip along the housing (670 nm red at top -> 410 nm violet at bottom to match downward Cauchy dispersion)
         let bands = recData?.bands || null,
@@ -680,7 +686,7 @@ class DeskRenderer extends Base {
                     ? [rgb[0], rgb[1], rgb[2], Math.min(1, 0.58 + pow * 0.92)]
                     : [rgb[0] * 0.25, rgb[1] * 0.25, rgb[2] * 0.25, 0.22];
 
-            me.pushRibbon(verts, a, b, 7.5, cell)
+            me.pushRibbon({a, b, out: verts, rgba: cell, width: 7.5})
         }
 
         // Luminous hit blooms directly on the exact impact coordinates along the aperture
@@ -689,22 +695,23 @@ class DeskRenderer extends Base {
                 let rgb = SPECTRAL_BANDS[hit.bandIndex]?.rgb || [1, 1, 1],
                     a   = Math.min(0.85, 0.35 + hit.intensity * 0.85);
 
-                me.pushCircle(verts, hit.x, hit.y, 11, 14, [rgb[0], rgb[1], rgb[2], a * 0.42], false);
-                me.pushCircle(verts, hit.x, hit.y, 5,  12, [rgb[0], rgb[1], rgb[2], a],        false)
+                me.pushCircle({cx: hit.x, cy: hit.y, out: verts, radius: 11, rgba: [rgb[0], rgb[1], rgb[2], a * 0.42], ring: false, segments: 14});
+                me.pushCircle({cx: hit.x, cy: hit.y, out: verts, radius: 5, rgba: [rgb[0], rgb[1], rgb[2], a], ring: false, segments: 12})
             }
         }
     }
 
     /**
      * @summary Appends a stroke ribbon (two triangles) to the vertex array `[x, y, r, g, b, a]`.
-     * @param {Number[]} out
-     * @param {{x: Number, y: Number}} a
-     * @param {{x: Number, y: Number}} b
-     * @param {Number} width
-     * @param {Number[]} rgba
+     * @param {Object} data
+     * @param {{x: Number, y: Number}} data.a
+     * @param {{x: Number, y: Number}} data.b
+     * @param {Number[]} data.out
+     * @param {Number[]} data.rgba
+     * @param {Number} data.width
      * @protected
      */
-    pushRibbon(out, a, b, width, rgba) {
+    pushRibbon({a, b, out, rgba, width}) {
         let dx             = b.x - a.x,
             dy             = b.y - a.y,
             len            = Math.hypot(dx, dy) || 1,
@@ -780,7 +787,7 @@ class DeskRenderer extends Base {
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         // Pass 2: Optical elements + Receiver spectral detector bars
-        let shapeVerts = me.buildShapeVertices(me.worldElements, traced, surface.selectedId, surface);
+        let shapeVerts = me.buildShapeVertices({elements: me.worldElements, selectedId: surface.selectedId, surface, traced});
 
         if (shapeVerts.length > 0) {
             gl.enable(gl.BLEND);
@@ -837,10 +844,10 @@ class DeskRenderer extends Base {
 
     /**
      * @summary Resumes rendering for a previously hidden surface and repaints immediately.
-     * @param {Object} [data]
+     * @param {Object} [data={}]
      * @param {String} [data.canvasId]
      */
-    resume(data = {}) {
+    resume(data={}) {
         let surface = data.canvasId && this.surfaces.get(data.canvasId);
 
         if (surface) {
@@ -856,7 +863,9 @@ class DeskRenderer extends Base {
     scheduleRender() {
         let me = this;
 
-        if (me.rafId) return;
+        if (me.rafId) {
+            return
+        }
 
         let flush = () => {
             me.rafId = 0;
@@ -869,11 +878,11 @@ class DeskRenderer extends Base {
     /**
      * @summary Updates desktop-space elements and window `viewRect`s from `DeskCoordinator`, traces once, and paints all windows.
      * @param {Object} data
-     * @param {Object[]} data.elements World-space optical elements
-     * @param {Object[]} data.surfaces Array of `{canvasId, dpr, receiverId, selectedId, viewRect}`
+     * @param {Object[]} [data.elements=[]] World-space optical elements
+     * @param {Object[]} [data.surfaces=[]] Array of `{canvasId, dpr, receiverId, selectedId, viewRect}`
      * @returns {Object} Per-canvasId capture telemetry map
      */
-    setDeskState({elements = [], surfaces = []}) {
+    setDeskState({elements=[], surfaces=[]}) {
         let me = this;
 
         me.worldElements = Array.isArray(elements) ? elements : [];
@@ -881,7 +890,9 @@ class DeskRenderer extends Base {
         for (let info of surfaces) {
             let surface = me.surfaces.get(info.canvasId);
 
-            if (!surface) continue;
+            if (!surface) {
+                continue
+            }
 
             if (info.viewRect && info.viewRect.width > 0 && info.viewRect.height > 0) {
                 surface.viewRect = {...info.viewRect}
@@ -968,12 +979,13 @@ class DeskRenderer extends Base {
 
     /**
      * @summary Polls `Neo.worker.Canvas.canvasWindowMap` until a surface's `OffscreenCanvas` transfer completes.
-     * @param {Object} surface
-     * @param {Number} gen
-     * @param {Number} [attempts=0]
+     * @param {Object} data
+     * @param {Number} [data.attempts=0]
+     * @param {Number} data.gen
+     * @param {Object} data.surface
      * @protected
      */
-    waitForSurface(surface, gen, attempts = 0) {
+    waitForSurface({attempts=0, gen, surface}) {
         let me = this;
 
         if (me.isDestroyed || surface.waitGen !== gen || me.surfaces.get(surface.canvasId) !== surface || attempts >= 500) {
@@ -1007,7 +1019,7 @@ class DeskRenderer extends Base {
 
             me.renderAll()
         } else {
-            me.timeout(40).then(() => me.waitForSurface(surface, gen, attempts + 1))
+            me.timeout(40).then(() => me.waitForSurface({attempts: attempts + 1, gen, surface}))
         }
     }
 

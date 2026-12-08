@@ -83,17 +83,22 @@ class Viewport extends BaseViewport {
         vessel: false
     }
 
-    /** @summary Selects the opening layout from this window's dimensions and connects a vessel to its own root. */
+    /**
+     * @summary Selects the opening layout from this window's dimensions and connects a vessel to its own root.
+     * @returns {Promise<void>}
+     * @protected
+     */
     async onConstructed() {
         super.onConstructed();
-        const me                        = this, {windowId} = me,
-              {innerWidth, nativeRoute} = await Neo.Main.getWindowData({windowId});
+        let me                        = this,
+            {windowId}                = me,
+            {innerWidth, nativeRoute} = await Neo.Main.getWindowData({windowId});
 
         if (me.isDestroyed) return;
 
         if (me.vessel) {
             me.addCls('finance-vessel');
-            const owner = nativeRoute?.targetWindowId === windowId && Neo.apps[nativeRoute.ownerWindowId]?.mainView;
+            let owner = nativeRoute?.targetWindowId === windowId && Neo.apps[nativeRoute.ownerWindowId]?.mainView;
             if (owner instanceof Viewport && !owner.vessel) {
                 me.theme = owner.getTheme();
                 me.observeConfig(owner, 'theme', theme => { me.theme = theme })
