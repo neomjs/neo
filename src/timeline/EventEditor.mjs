@@ -155,7 +155,7 @@ class EventEditor extends Dialog {
             return false
         }
 
-        owner.focus(barId, false, undefined, undefined, restoreFrom);
+        owner.focus({id: barId, restoreFrom});
         return true
     }
 

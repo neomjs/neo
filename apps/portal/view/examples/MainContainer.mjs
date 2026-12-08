@@ -675,7 +675,7 @@ class MainContainer extends Container {
 
         if (me.sheetOpen) {
             await sheet.waitFor(() => sheet.mounted);
-            sheet.mounted && sheet.focus(sheet.id, true)
+            sheet.mounted && sheet.focus({children: true})
         }
     }
 

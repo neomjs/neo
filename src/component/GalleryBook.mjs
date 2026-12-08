@@ -650,24 +650,24 @@ class GalleryBook extends Component {
 
             if (chapterId !== undefined) {
                 if (modified) return;
-                me.focus(me.id + '-contents', false, true);
+                me.focus({id: me.id + '-contents', preventScroll: true});
                 return me.openChapter(chapterId)
             }
 
             if (action === 'contents-page') {
                 if (modified) return;
-                me.focus(me.id + '-contents', false, true);
+                me.focus({id: me.id + '-contents', preventScroll: true});
                 return me.openContents()
             }
 
             if (id !== undefined) {
                 if (modified) return;
-                me.focus(me.id + '-contents', false, true);
+                me.focus({id: me.id + '-contents', preventScroll: true});
                 return me.goToPage(id)
             }
 
             if (action === 'open') {
-                me.focus(me.id + '-next', false, true);
+                me.focus({id: me.id + '-next', preventScroll: true});
                 return me.next()
             }
 
@@ -698,7 +698,7 @@ class GalleryBook extends Component {
             case 'End':        return me.goToPage(me.pages?.at(-1)?.id);
             case 'Escape':
                 if (me.contentsOpen) {
-                    me.focus(me.id + '-contents', false, true)
+                    me.focus({id: me.id + '-contents', preventScroll: true})
                 } else if (me.fullscreen) {
                     return me.toggleFullscreen()
                 }
@@ -1515,7 +1515,7 @@ class GalleryBook extends Component {
             if (!me.mounted || me.windowId !== windowId || me.fullscreen !== fullscreen) return;
 
             Neo.main.DomAccess.trapFocus({id, trap: fullscreen, windowId});
-            me.focus(me.enableFullscreen ? id + '-fullscreen' : id, false, true)
+            me.focus({id: me.enableFullscreen ? id + '-fullscreen' : id, preventScroll: true})
         } catch (error) {
             if (error !== Neo.isDestroyed && !Neo.currentWorker.isDeparture(error, windowId)) throw error
         }

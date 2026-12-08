@@ -261,7 +261,7 @@ class HeaderMenu extends MenuList {
         if (!me.isCurrent(ctx)) {
             const focused = me.activeSubMenu?.containsFocus ? me.activeSubMenu : me.containsFocus ? me : null;
             me.unmount();
-            if (focused) me.control?.focus(undefined, false, true, undefined, focused.id);
+            if (focused) me.control?.focus({preventScroll: true, restoreFrom: focused.id});
             return
         }
         const rows    = me.getActionItems(ctx), sub = me.activeSubMenu,

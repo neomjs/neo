@@ -743,13 +743,16 @@ class List extends Component {
 
     /**
      * Calls focus() on the top level DOM node of this component or on a given node via id
-     * @param {String} [id=this.id]
+     * @param {Object|String} [data=this.id] Target DOM node id or focus options object
      */
-    focus(id=this.id) {
-        this.mounted && Neo.main.addon.Navigator.navigateTo({
-            data    : this.navigator,
-            target  : id,
-            windowId: this.windowId
+    focus(data=this.id) {
+        let me     = this,
+            target = (Neo.isObject(data) ? data.id : data) ?? me.id;
+
+        me.mounted && Neo.main.addon.Navigator.navigateTo({
+            data    : me.navigator,
+            target,
+            windowId: me.windowId
         })
     }
 
