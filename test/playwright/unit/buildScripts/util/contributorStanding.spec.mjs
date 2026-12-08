@@ -6,7 +6,6 @@ import {test, expect} from '@playwright/test';
 import {
     BADGES_SINCE,
     INVITATIONS,
-    PORTFOLIO_INVITATION,
     RUNGS,
     badgeFolder,
     badgeLine,
@@ -183,7 +182,6 @@ test.describe('buildScripts/util/contributorStanding', () => {
                     'Merged. Thank you: this is your first merged pull request in Neo.mjs.',
                     '**Standing:** Contributor (1 merged). 4 more reach Returning Contributor.',
                     badge,
-                    PORTFOLIO_INVITATION,
                     NEXT,
                     INVITATIONS.engine,
                     'A star helps others find the project.',
@@ -200,22 +198,11 @@ test.describe('buildScripts/util/contributorStanding', () => {
                     '**Standing:** Returning Contributor (5 merged). 5 more reach Bronze Contributor. You can now hold two curated claims at once in this repository.'
                 ];
                 if (folderWritten) paragraphs.push(`**Your badge** at ${BADGE_URL} shows the new rung once a scheduled run has counted this merge.`);
-                paragraphs.push(PORTFOLIO_INVITATION, NEXT, INVITATIONS.skills, 'A star helps others find the project.', mergeMarker(20999));
+                paragraphs.push(NEXT, INVITATIONS.skills, 'A star helps others find the project.', mergeMarker(20999));
                 expect(comment(4, {folderWritten, paths: DOCS})).toBe(paragraphs.join('\n\n'))
             }
             for (const earlier of [0, 3]) expect(comment(earlier)).not.toContain('You can now hold two curated claims');
             for (const later of [5, 9, 249]) expect(comment(later)).not.toContain('You can now hold two curated claims')
-        });
-
-        test('every full form offers the portfolio, with or without a badge and in any repository; between rungs none does', () => {
-            expect(PORTFOLIO_INVITATION).not.toMatch(/badge/i);
-
-            for (const options of [{}, {paths: DOCS}, {paths: FLEET, repoUrl: INSTITUTION_URL}, {badgesSince: null}, {optOut: [4242]}]) {
-                expect(comment(0, options)).toContain(`\n\n${PORTFOLIO_INVITATION}\n\n`);
-                expect(comment(4, options)).toContain(`\n\n${PORTFOLIO_INVITATION}\n\n`)
-            }
-
-            for (const before of [1, 5, 300]) expect(comment(before)).not.toContain(PORTFOLIO_INVITATION)
         });
 
         test('a merge between rungs links a written record on the standing line', () => {
@@ -688,8 +675,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
             expect(calls.posted[0].body).toBe(comment(0, {paths: FLEET, repoUrl: INSTITUTION_URL}));
             // The words a Fleet author reads at a first merge, pinned apart from the renderer, against an Engine control
             expect(calls.posted[0].body).toContain('**Take it with you:**');
-            expect(calls.posted[0].body).not.toContain(INVITATIONS.engine);
-            expect(calls.posted[0].body).toContain(PORTFOLIO_INVITATION);
+            expect(calls.posted[0].body).not.toContain('npx neo-app');
             expect(engine.posted[0].body).toContain('`npx neo-app@latest`');
             expect(engine.posted[0].body).toContain('https://neomjs.com/examples');
             expect(engine.posted[0].body).toContain('https://github.com/neomjs/create-app#coding-agents');
