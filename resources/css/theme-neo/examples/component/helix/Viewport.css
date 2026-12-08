@@ -1,7 +1,0 @@
-:where(.neo-theme-neo-light) {
-    --helix-showcase-outline-color-focus: #3E63DD;
-}
-
-:where(.neo-theme-neo-dark) {
-    --helix-showcase-outline-color-focus: #3E63DD;
-}

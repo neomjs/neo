@@ -1,9 +1,0 @@
-{
-    "appPath"    : "examples/tab/container/app.mjs",
-    "basePath"   : "../../../",
-    "environment": "development",
-    "mainPath"   : "./Main.mjs",
-    "themeCatalog": true,
-    "themes"      : ["neo-theme-dark"],
-    "useAiClient": true
-}

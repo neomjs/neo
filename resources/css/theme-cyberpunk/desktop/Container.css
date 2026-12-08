@@ -1,7 +1,0 @@
-:where(.neo-theme-cyberpunk) { /* .neo-desktop: the --cyber-* ground under a cyan and a red light */
-    --neo-desktop-wallpaper:
-        radial-gradient(1000px 700px at 15% 15%, color-mix(in srgb, var(--neo-color-text-accent) 16%, transparent), transparent 60%),
-        radial-gradient(900px 700px at 85% 90%, color-mix(in srgb, var(--neo-color-text-danger) 10%, transparent), transparent 60%),
-        linear-gradient(160deg, var(--neo-color-background-canvas) 0%, var(--neo-color-background-surface-raised) 50%, var(--neo-color-background-canvas) 100%);
-    --neo-desktop-window-dwelling-border-radius : 8px;
-}

@@ -1,7 +1,0 @@
-:where(.neo-theme-neo-light) {
-    --neo-portal-videos-toolbar-background-color: #8BA6FF;
-}
-
-:where(.neo-theme-neo-dark) {
-    --neo-portal-videos-toolbar-background-color: #8BA6FF;
-}

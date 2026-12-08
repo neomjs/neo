@@ -1,6 +1,0 @@
-/* MagicMoveText, every theme: a dark island whose root reads its own colour scheme (rule 25 of #22295) */
-[class*="neo-theme-"] { /* .neo-magic-move-text */
-    --neo-magic-move-text-background-color: var(--neo-color-background-canvas);
-    --neo-magic-move-text-color           : var(--neo-color-text-strong);
-    --neo-magic-move-text-color-scheme    : dark;
-}

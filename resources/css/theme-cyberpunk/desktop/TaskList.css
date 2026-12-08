@@ -1,7 +1,0 @@
-:where(.neo-theme-cyberpunk) { /* .neo-desktop-task-list: the --cyber-* ink, cyan for the open task */
-    --neo-desktop-task-list-accent-color                : var(--neo-color-text-accent);
-    --neo-desktop-task-list-icon-color                  : var(--neo-color-text-strong);
-    --neo-desktop-task-list-item-background-color-active: color-mix(in srgb, var(--neo-color-background-accent) 16%, transparent);
-    --neo-desktop-task-list-item-background-color-hover : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
-    --neo-desktop-task-icon-border-radius               : 0;
-}

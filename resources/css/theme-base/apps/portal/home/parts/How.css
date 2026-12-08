@@ -1,4 +1,0 @@
-/* Portal home/parts/How, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
-[class*="neo-theme-"] {
-    --neo-portal-home-how-border-color: var(--neo-color-border-subtle);
-}

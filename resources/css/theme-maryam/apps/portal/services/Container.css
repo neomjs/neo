@@ -1,4 +1,0 @@
-/* Floor Sheet Services: crisp chalkboard/vellum headline without glow blur. */
-:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
-    --neo-portal-services-headline-text-shadow: none;
-}

@@ -1,4 +1,0 @@
-/* Portal home/parts/BaseContainer, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
-[class*="neo-theme-"] {
-    --neo-portal-home-base-background-color: var(--neo-color-background-neutral-active);
-}

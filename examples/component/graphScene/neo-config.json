@@ -1,8 +1,0 @@
-{
-    "appPath"        : "examples/component/graphScene/app.mjs",
-    "basePath"       : "../../../",
-    "environment"    : "development",
-    "mainPath"       : "./Main.mjs",
-    "themes"         : ["neo-theme-neo-light", "neo-theme-neo-dark"],
-    "useCanvasWorker": true
-}

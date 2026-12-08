@@ -1,7 +1,0 @@
-:where(.neo-theme-neo-light) { /* .covid-line-chart */
-    --covid-line-chart-background-color: #fff;
-}
-
-:where(.neo-theme-neo-dark) { /* .covid-line-chart */
-    --covid-line-chart-background-color: #0D0F12;
-}

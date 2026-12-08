@@ -1,3 +1,0 @@
-:where(.neo-theme-euclid-light, .neo-theme-euclid-dark) {
-    --neo-portal-examples-accent-box-shadow-color-selected: var(--neo-color-border-accent-hover);
-}

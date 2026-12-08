@@ -1,9 +1,0 @@
-/* A count on a button is a tag in the light of where you are: graphite at night, a gold wash by day.
-   The primary action is the one bright point: lit from above, and unlit once it is disabled or pressed. */
-:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
-    --neo-button-background-image-disabled: none;
-    --neo-button-background-image-pressed : none;
-    --neo-button-badge-background-color   : var(--neo-color-background-selected-strong);
-    --neo-button-badge-color              : var(--neo-color-text-strong);
-    --neo-button-primary-background-image : linear-gradient(180deg, color-mix(in oklch, var(--neo-color-background-accent-hover) 45%, var(--neo-color-background-accent)), var(--neo-color-background-accent));
-}

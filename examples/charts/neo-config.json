@@ -1,8 +1,0 @@
-{
-    "appPath"         : "examples/charts/app.mjs",
-    "basePath"        : "../../",
-    "environment"     : "development",
-    "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["AmCharts", "Stylesheet"],
-    "themes"          : ["neo-theme-neo-light", "neo-theme-neo-dark"]
-}

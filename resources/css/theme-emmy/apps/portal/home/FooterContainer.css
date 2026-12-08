@@ -1,4 +1,0 @@
-:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
-    --neo-portal-footer-background-color             : var(--neo-color-background-surface-raised);
-    --neo-portal-footer-highlight-color              : var(--neo-color-text-brand);
-}

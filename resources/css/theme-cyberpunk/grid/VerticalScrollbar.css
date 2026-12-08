@@ -1,6 +1,0 @@
-:root .neo-theme-cyberpunk { /* .neo-grid-vertical-scrollbar */
-    --neo-grid-scrollbar-color-scheme: dark;
-    --neo-grid-scrollbar-thumb-color : color-mix(in srgb, var(--neo-color-border-accent) 40%, transparent);
-    --neo-grid-scrollbar-touch-width : 40px;
-    --neo-grid-scrollbar-width       : 16px;
-}

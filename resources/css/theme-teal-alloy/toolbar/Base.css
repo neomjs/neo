@@ -1,3 +1,0 @@
-:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
-    --neo-toolbar-background-color: light-dark(#e9edf3, #0e131a);
-}

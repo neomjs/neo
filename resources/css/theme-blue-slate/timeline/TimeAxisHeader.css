@@ -1,4 +1,0 @@
-/* Ticks are drawn in the soft line. */
-:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
-    --neo-timeline-tick-border-color: var(--neo-color-border-subtle);
-}

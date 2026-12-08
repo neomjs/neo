@@ -1,7 +1,0 @@
-/* Floor Sheet Portal footer: raised vellum/chalkboard plinth with Saffron landmark hover and readable version ink. */
-:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
-    --neo-portal-footer-background-color             : var(--neo-color-background-surface-raised);
-    --neo-portal-footer-button-background-color-hover: var(--neo-color-background-brand-subtle);
-    --neo-portal-footer-highlight-color              : var(--neo-color-text-brand);
-    --neo-portal-footer-version-opacity              : 0.85;
-}

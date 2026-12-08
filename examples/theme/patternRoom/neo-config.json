@@ -1,8 +1,0 @@
-{
-    "appPath"     : "examples/theme/patternRoom/app.mjs",
-    "basePath"    : "../../../",
-    "environment" : "development",
-    "mainPath"    : "./Main.mjs",
-    "themeCatalog": true,
-    "themes"      : ["neo-theme-emmy-light", "neo-theme-emmy-dark"]
-}

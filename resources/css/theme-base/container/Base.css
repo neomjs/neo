@@ -1,7 +1,0 @@
-/* Container base, every theme: default and raised surface fills, lift, and text colour. */
-[class*="neo-theme-"] {
-    --neo-container-background-color       : var(--neo-color-background-surface);
-    --neo-container-color                  : var(--neo-color-text-default);
-    --neo-container-raised-background-color: var(--neo-color-background-surface-raised);
-    --neo-container-raised-box-shadow      : var(--neo-elevation-1);
-}

@@ -1,6 +1,0 @@
-/* Floor Sheet text fields: Lajvard focus edge and Saffron italic ink while a field holds unsaved edits. */
-:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
-    --neo-textfield-border-color-active    : var(--neo-color-focus-ring);
-    --neo-textfield-input-color-dirty      : var(--neo-color-text-brand);
-    --neo-textfield-input-font-style-dirty : italic;
-}

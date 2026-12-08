@@ -1,6 +1,0 @@
-:where(.neo-theme-sophie-light, .neo-theme-sophie-dark) {
-    --neo-portal-tab-color                     : var(--neo-color-text-default);
-    --neo-portal-tab-color-pressed             : var(--neo-color-text-brand);
-    --neo-portal-tab-indicator-background-color: var(--neo-color-border-brand);
-    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-surface-raised);
-}

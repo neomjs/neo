@@ -1,6 +1,0 @@
-/* The chosen entry of the index is where you are: graphite one step up at night, a wash of the thread's gold by day.
-   Its mark is the thread; the blue stays with the one who looks. */
-:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
-    --neo-portal-examples-accent-box-shadow-color-selected: var(--neo-color-border-accent);
-    --neo-portal-examples-entry-background-color-selected : var(--neo-color-background-selected);
-}

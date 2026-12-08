@@ -1,4 +1,0 @@
-:where(.neo-theme-sophie-light, .neo-theme-sophie-dark) {
-    --neo-portal-examples-accent-box-shadow-color-selected: var(--neo-color-border-strong);
-    --neo-portal-examples-entry-background-color-selected : var(--neo-color-background-surface-raised);
-}

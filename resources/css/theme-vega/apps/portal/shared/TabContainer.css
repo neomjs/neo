@@ -1,8 +1,0 @@
-/* The tabs lie on the page, not on a solid band of the accent, which in this theme would be a bar of ink. A resting
-   tab is muted, the chosen one is ink with an ink mark under it. */
-:where(.neo-theme-vega-light, .neo-theme-vega-dark) {
-    --neo-portal-tab-color                     : var(--neo-color-text-muted);
-    --neo-portal-tab-color-pressed             : var(--neo-color-text-strong);
-    --neo-portal-tab-indicator-background-color: var(--neo-color-focus-ring);
-    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-surface);
-}

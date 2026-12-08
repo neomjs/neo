@@ -1,4 +1,0 @@
-/* Campanile panel: crisp high-contrast architectural panel titles. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-panel-header-color: var(--neo-color-text-strong);
-}

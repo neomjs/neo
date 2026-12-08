@@ -1,5 +1,0 @@
-/* Floor Sheet Examples nav: Persian Lajvard active entry wash and focus indicator. */
-:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
-    --neo-portal-examples-accent-box-shadow-color-selected: var(--neo-color-border-accent-hover);
-    --neo-portal-examples-entry-background-color-selected : var(--neo-color-background-selected);
-}

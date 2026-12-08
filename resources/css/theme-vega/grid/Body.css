@@ -1,5 +1,0 @@
-/* The selected row carries an ink mark on its leading edge. With no hue at rest, a grey row alone read as one more
-   stripe beside the zebra and the hover; the mark says which row is chosen in colour and in grayscale. */
-:where(.neo-theme-vega-light, .neo-theme-vega-dark) {
-    --neo-grid-row-border-inline-start-selected: var(--neo-border-width-thick) solid var(--neo-color-focus-ring);
-}

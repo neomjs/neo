@@ -1,5 +1,0 @@
-/* Campanile grid progress column: Romanesque small-radius track with terracotta-bronze fill. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-grid-cell-progress-border-radius         : var(--neo-radius-small);
-    --neo-grid-cell-progress-value-background-color: var(--neo-color-background-brand);
-}

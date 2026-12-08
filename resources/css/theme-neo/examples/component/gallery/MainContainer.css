@@ -1,7 +1,0 @@
-:where(.neo-theme-neo-light) {
-    --gallery-showcase-outline-color-focus: #3E63DD;
-}
-
-:where(.neo-theme-neo-dark) {
-    --gallery-showcase-outline-color-focus: #3E63DD;
-}

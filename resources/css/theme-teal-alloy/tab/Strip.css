@@ -1,4 +1,0 @@
-:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
-    --neo-tab-indicator-background-color-active: var(--neo-color-focus-ring);
-    --neo-tab-strip-height                     : 2px;
-}

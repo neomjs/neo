@@ -1,4 +1,0 @@
-/* Circle list, every theme: its disc is the Circle stage's brand fill (rule 25 of #22295) */
-[class*="neo-theme-"] { /* .neo-circle-list */
-    --neo-circle-list-back-background-color: color-mix(in srgb, var(--neo-color-background-brand) 30%, transparent);
-}

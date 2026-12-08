@@ -1,5 +1,0 @@
-/* Nothing keeps score: a column of progress is thread at rest, never a lit fill. By day the line is the thread
-   itself; at night it is dimmed, as the bars of a watch are. */
-:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
-    --neo-grid-cell-progress-value-background-color: light-dark(var(--neo-color-border-accent), color-mix(in srgb, var(--neo-color-border-accent) 62%, transparent));
-}

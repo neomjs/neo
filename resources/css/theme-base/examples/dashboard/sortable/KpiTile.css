@@ -1,4 +1,0 @@
-[class*="neo-theme-"] { /* .sortable-kpi-tile */
-    --neo-sortable-kpi-bad-color : var(--neo-color-text-danger);
-    --neo-sortable-kpi-good-color: var(--neo-color-text-success);
-}

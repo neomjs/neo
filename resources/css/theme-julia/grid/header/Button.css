@@ -1,4 +1,0 @@
-/* Campanile grid header: opaque pinned-safe terracotta hover wash separates column headers from plum-iris selection. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-grid-header-button-background-color-hover: var(--neo-color-background-brand-subtle);
-}

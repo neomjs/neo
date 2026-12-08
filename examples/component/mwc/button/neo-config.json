@@ -1,9 +1,0 @@
-{
-    "appPath"         : "examples/component/mwc/button/app.mjs",
-    "basePath"        : "../../../../",
-    "environment"     : "development",
-    "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["DragDrop", "Mwc", "Stylesheet"],
-    "themeCatalog": true,
-    "themes"      : ["neo-theme-light"]
-}

@@ -1,4 +1,0 @@
-/* A pair of clipped-looking corners gives the controls the outline of a cut pattern. */
-:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
-    --neo-button-border-radius: var(--neo-radius-small) var(--neo-radius-large);
-}

@@ -1,4 +1,0 @@
-/* Campanile tab strip: terracotta-bronze threshold lintel marks the active tab. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-tab-indicator-background-color-active: var(--neo-color-border-brand);
-}

@@ -1,7 +1,0 @@
-{
-    "appPath"    : "examples/theme/campanileStudio/app.mjs",
-    "basePath"   : "../../../",
-    "environment": "development",
-    "mainPath"   : "./Main.mjs",
-    "themes"     : ["neo-theme-julia-light", "neo-theme-julia-dark", "neo-theme-neo-light", "neo-theme-neo-dark"]
-}

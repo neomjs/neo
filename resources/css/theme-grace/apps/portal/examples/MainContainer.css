@@ -1,4 +1,0 @@
-/* The chosen entry of the index is selected as a grid row is: a lightness step in the moth's cyan. */
-:where(.neo-theme-grace-light, .neo-theme-grace-dark) {
-    --neo-portal-examples-entry-background-color-selected: var(--neo-color-background-selected);
-}

@@ -1,7 +1,0 @@
-/* A clock face is a lit place and its hands are thread: no white disc in the night. */
-:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
-    --neo-clock-background-color     : var(--neo-color-background-accent-subtle);
-    --neo-clock-background-image     : none;
-    --neo-clock-disc-background-color: var(--neo-color-text-muted);
-    --neo-clock-hand-background-color: var(--neo-color-border-accent);
-}

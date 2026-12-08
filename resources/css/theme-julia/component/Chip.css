@@ -1,7 +1,0 @@
-/* Campanile chip: recessed stone/basalt metadata tags with small Romanesque radii (distinct from
-   raised 6px clickable buttons) and terracotta-bronze glyphs. */
-:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-chip-background-color: var(--neo-color-background-canvas);
-    --neo-chip-border-radius   : var(--neo-radius-small);
-    --neo-chip-glyph-color     : var(--neo-color-text-brand);
-}

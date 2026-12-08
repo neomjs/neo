@@ -1,4 +1,0 @@
-/* Portal about/MemberContainer, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
-[class*="neo-theme-"] {
-    --neo-portal-member-location-color: var(--neo-color-text-subtle);
-}
