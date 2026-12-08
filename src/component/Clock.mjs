@@ -23,12 +23,13 @@ class Clock extends Component {
          */
         baseCls: ['neo-clock'],
         /**
-         * Value in px. When a numeric `size` is configured at construction without an explicit `fontSize`,
-         * `afterSetSize` scales the default proportionally (`size / 25`, yielding `20` at `size: 500`).
-         * @member {Number} fontSize_=20
+         * Value in px. When left `null`, `beforeSetFontSize` derives it proportionally from numeric `size`
+         * (`size / 25`, yielding `20` at `size: 500`, or `20` when `size` is non-numeric). Explicit numeric
+         * values from subclass `static config`, instance configs, or runtime sets are preserved as-is.
+         * @member {Number|null} fontSize_=null
          * @reactive
          */
-        fontSize_: 20,
+        fontSize_: null,
         /**
          * Show a small disc on the center of the clock (above the pointers)
          * @member {Boolean} showDisc_=true
@@ -84,15 +85,13 @@ class Clock extends Component {
     }
 
     /**
-     * @summary Applies numeric dimensions (scaling default `fontSize` proportionally when omitted at construction)
-     * or clears them through explicit null style overrides.
+     * @summary Applies numeric dimensions or clears them through explicit null style overrides.
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue
      * @protected
      */
     afterSetSize(value, oldValue) {
-        let me      = this,
-            {style} = me;
+        let {style} = this;
 
         if (Neo.isNumber(value)) {
             style.height = `${value}px`;
@@ -102,11 +101,7 @@ class Clock extends Component {
             style.width  = null
         }
 
-        me.style = style;
-
-        if (oldValue === undefined && Neo.isNumber(value) && !('fontSize' in (me.originalConfig || {}))) {
-            me.fontSize = Number((value / 25).toFixed(2))
-        }
+        this.style = style
     }
 
     /**
@@ -125,6 +120,24 @@ class Clock extends Component {
         vdom.cn[1].style.transform = `rotate(${hoursAngle}deg)`;
 
         this.update()
+    }
+
+    /**
+     * @summary Resolves an unset (`null`) `fontSize` proportionally from numeric `size` (`size / 25`,
+     * defaulting to `20` when `size` is non-numeric) while preserving explicit class, instance, and runtime values.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @returns {Number}
+     * @protected
+     */
+    beforeSetFontSize(value, oldValue) {
+        if (value === null) {
+            let {size} = this;
+
+            return Neo.isNumber(size) ? Number((size / 25).toFixed(2)) : 20
+        }
+
+        return value
     }
 }
 
