@@ -20,6 +20,12 @@ class PrefixField extends Plugin {
          */
         ntype: 'plugin-prefixfield',
         /**
+         * Character class or RegExp deciding accepted input characters (defaults to digits `/\d/`).
+         * @member {RegExp|String|null} accept_=null
+         * @reactive
+         */
+        accept_: null,
+        /**
          * @member {String} inputCls='neo-prefixfield-input'
          */
         inputCls: 'neo-prefixfield-input',
@@ -31,12 +37,6 @@ class PrefixField extends Plugin {
          * @member {String} ownerCls='neo-prefixfield'
          */
         ownerCls: 'neo-prefixfield',
-        /**
-         * Character class or RegExp deciding accepted input characters (defaults to digits `/\d/`).
-         * @member {RegExp|String|null} accept_=null
-         * @reactive
-         */
-        accept_: null,
         /**
          * Mask template string (e.g. `'dd/mm/yyyy'`).
          * @member {String|null} pattern_=null
@@ -88,10 +88,10 @@ class PrefixField extends Plugin {
      * Adds mask classes to the owner field and its input/label VDOM nodes.
      */
     addCss() {
-        const me      = this,
-              {owner} = me,
-              inputEl = owner.getInputEl(),
-              labelEl = owner.getLabelEl();
+        let me      = this,
+            {owner} = me,
+            inputEl = owner.getInputEl(),
+            labelEl = owner.getLabelEl();
 
         owner.addCls(me.ownerCls);
         inputEl && !inputEl.cls.includes(me.inputCls) && inputEl.cls.push(me.inputCls);
@@ -152,11 +152,12 @@ class PrefixField extends Plugin {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        const me      = this,
-              {owner} = me;
+        let me      = this,
+            {owner} = me,
+            elId;
 
         if (oldValue && oldValue !== value && owner) {
-            const elId = owner.getInputElId();
+            elId = owner.getInputElId();
 
             Neo.currentWorker?.getAddon?.('PrefixField', oldValue)?.then(addon => {
                 addon?.unregister?.({id: elId, windowId: oldValue})
@@ -174,7 +175,7 @@ class PrefixField extends Plugin {
      * @protected
      */
     beforeSetSlots(value) {
-        const chars = value instanceof Set ? [...value].join('') : (value || '_');
+        let chars = value instanceof Set ? [...value].join('') : (value || '_');
 
         this.rawSlots = chars || '_';
         return new Set(this.rawSlots)
@@ -185,14 +186,14 @@ class PrefixField extends Plugin {
      * @protected
      */
     bindOwnerValueHook() {
-        const me      = this,
-              {owner} = me;
+        let me      = this,
+            {owner} = me;
 
         me.priorBeforeSetValue = Object.hasOwn(owner, 'beforeSetValue') ? owner.beforeSetValue : null;
 
-        owner.beforeSetValue = function(value, oldValue) {
-            const baseFn     = me.priorBeforeSetValue || owner.__proto__.beforeSetValue,
-                  normalized = baseFn ? baseFn.call(owner, value, oldValue) : value;
+        owner.beforeSetValue = (value, oldValue) => {
+            let baseFn     = me.priorBeforeSetValue || owner.__proto__.beforeSetValue,
+                normalized = baseFn ? baseFn.call(owner, value, oldValue) : value;
 
             if (Neo.isString(normalized) && normalized !== '' && me.pattern) {
                 return me.clean(normalized).join('')
@@ -213,19 +214,18 @@ class PrefixField extends Plugin {
      * @protected
      */
     clean(input) {
-        const me = this;
+        let me = this;
 
         if (!me.pattern) {
             return [...String(input || '')]
         }
 
-        const rawAccept = me.accept,
-              source    = rawAccept instanceof RegExp ? rawAccept.source : (rawAccept || '\\d'),
-              baseFlags = rawAccept instanceof RegExp ? rawAccept.flags  : '',
-              flags     = baseFlags.includes('g') ? baseFlags : `${baseFlags}g`,
-              accept    = new RegExp(source, flags);
-
-        let matches = String(input || '').match(accept) || [];
+        let rawAccept = me.accept,
+            source    = rawAccept instanceof RegExp ? rawAccept.source : (rawAccept || '\\d'),
+            baseFlags = rawAccept instanceof RegExp ? rawAccept.flags  : '',
+            flags     = baseFlags.includes('g') ? baseFlags : `${baseFlags}g`,
+            accept    = new RegExp(source, flags),
+            matches   = String(input || '').match(accept) || [];
 
         return Array.from(me.pattern, char =>
             matches[0] === char || me.slots.has(char) ? matches.shift() || char : char
@@ -236,8 +236,9 @@ class PrefixField extends Plugin {
      * @param {Array} args
      */
     destroy(...args) {
-        const me      = this,
-              {owner} = me;
+        let me      = this,
+            {owner} = me,
+            elId, windowId;
 
         if (owner && !owner.isDestroyed) {
             if (me.priorBeforeSetValue) {
@@ -247,10 +248,10 @@ class PrefixField extends Plugin {
             }
         }
 
-        const windowId = me.windowId || owner?.windowId;
+        windowId = me.windowId || owner?.windowId;
 
         if (owner && windowId) {
-            const elId = owner.getInputElId();
+            elId = owner.getInputElId();
 
             Neo.currentWorker?.getAddon?.('PrefixField', windowId)?.then(addon => {
                 addon?.unregister?.({id: elId, windowId})
@@ -265,7 +266,7 @@ class PrefixField extends Plugin {
      * @protected
      */
     formatOwnerValue() {
-        const {owner, pattern} = this;
+        let {owner, pattern} = this;
 
         if (pattern && Neo.isString(owner?.value) && owner.value !== '') {
             owner.value = this.clean(owner.value).join('')
@@ -277,9 +278,9 @@ class PrefixField extends Plugin {
      * @protected
      */
     getAddonPayload() {
-        const me        = this,
-              {owner}   = me,
-              rawAccept = me.accept;
+        let me        = this,
+            {owner}   = me,
+            rawAccept = me.accept;
 
         return {
             acceptFlags : rawAccept instanceof RegExp ? rawAccept.flags  : null,
@@ -295,12 +296,13 @@ class PrefixField extends Plugin {
      * Registers or re-registers the Main-Thread mask controller whenever the owner mounts.
      */
     async onOwnerMounted() {
-        const me      = this,
-              {owner} = me;
+        let me      = this,
+            {owner} = me,
+            addon;
 
         if (!owner || !owner.windowId || me.isDestroyed) return;
 
-        const addon = await Neo.currentWorker.getAddon('PrefixField', owner.windowId);
+        addon = await Neo.currentWorker.getAddon('PrefixField', owner.windowId);
 
         if (!me.isDestroyed && owner.mounted) {
             await addon?.register?.(me.getAddonPayload())
@@ -311,8 +313,8 @@ class PrefixField extends Plugin {
      * @protected
      */
     recalcFirstAndPref() {
-        const me               = this,
-              {pattern, slots} = me;
+        let me               = this,
+            {pattern, slots} = me;
 
         if (!pattern || !slots) return;
 
@@ -328,12 +330,13 @@ class PrefixField extends Plugin {
      * @protected
      */
     async syncMainAddon() {
-        const me      = this,
-              {owner} = me;
+        let me      = this,
+            {owner} = me,
+            addon;
 
         if (!owner?.mounted || !owner.windowId || me.isDestroyed) return;
 
-        const addon = await Neo.currentWorker.getAddon('PrefixField', owner.windowId);
+        addon = await Neo.currentWorker.getAddon('PrefixField', owner.windowId);
 
         if (!me.isDestroyed && owner.mounted) {
             await addon?.setConfigs?.(me.getAddonPayload())

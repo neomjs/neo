@@ -1,6 +1,7 @@
 import Plugin from './Base.mjs';
 
 /**
+ * @summary Applies responsive owner configs and document body orientation classes when the Viewport resizes.
  * @class Neo.plugin.Responsive
  * @extends Neo.plugin.Base
  */
@@ -24,15 +25,6 @@ class Responsive extends Plugin {
          */
         ntype: 'plugin-responsive',
         /**
-         * @member {Map|null} responsiveConfig=null
-         */
-        responsiveConfig: null,
-        /**
-         * @member {Neo.container.Viewport|null} viewport=null
-         * @protected
-         */
-        viewport: null,
-        /**
          * @member {Object} defaultResponsiveConfig
          */
         defaultResponsiveConfig: {
@@ -42,7 +34,16 @@ class Responsive extends Plugin {
             portrait(data) {
                 return data.width < data.height
             }
-        }
+        },
+        /**
+         * @member {Map|null} responsiveConfig=null
+         */
+        responsiveConfig: null,
+        /**
+         * @member {Neo.container.Viewport|null} viewport=null
+         * @protected
+         */
+        viewport: null
     }
 
     /**
@@ -71,12 +72,13 @@ class Responsive extends Plugin {
             let fn;
 
             if (Neo.isObject(value)) {
-                fn = function (rect) {
-                    let returnBool = true;
+                fn = rect => {
+                    let returnBool = true,
+                        isMin, testConfig;
 
                     for (const [subKey, subValue] of Object.entries(value)) {
-                        const isMin      = subKey.startsWith('min'),
-                              testConfig = subKey.substring(3).toLowerCase();
+                        isMin      = subKey.startsWith('min');
+                        testConfig = subKey.substring(3).toLowerCase();
 
                         if (isMin) {
                             returnBool = rect[testConfig] >= subValue
@@ -135,8 +137,7 @@ class Responsive extends Plugin {
      * @param {Neo.container.Viewport|null} [viewport=this.getViewport()]
      */
     handleBodyCls(viewport=this.getViewport()) {
-        const
-            me         = this,
+        let me         = this,
             {windowId} = me.owner,
             {apps}     = me.constructor;
 
@@ -186,19 +187,19 @@ class Responsive extends Plugin {
      * @param {Object} data
      */
     onResize(data) {
-        const
-            me           = this,
+        let me           = this,
             config       = {},
             configTester = me.responsiveConfig,
             {owner}      = me,
-            {responsive} = owner;
+            {responsive} = owner,
+            hasKey;
 
         if (!responsive) {
             return
         }
 
         for (const [key, value] of Object.entries(responsive)) {
-            const hasKey = configTester.get(key)?.(data.rect);
+            hasKey = configTester.get(key)?.(data.rect);
 
             if (hasKey) {
                 for (const [configKey, configValue] of Object.entries(value)) {
@@ -216,11 +217,11 @@ class Responsive extends Plugin {
     }
 
     /**
-     * Add either neo-landscape or neo-portrait to the parent viewport component
+     * Add either neo-landscape or neo-portrait to the parent viewport component.
+     * @param {Object} data
      */
     onResizeBody(data) {
-        const
-            me          = this,
+        let me          = this,
             newRect     = data.contentRect,
             isLandscape = newRect.width >= newRect.height,
             addCls      = isLandscape ? 'neo-landscape' : 'neo-portrait',

@@ -3,6 +3,7 @@ import NeoArray from '../util/Array.mjs';
 import Plugin   from './Base.mjs';
 
 /**
+ * @summary Adds directional edge and corner resize handles with live drag-proxy geometry updates to a component.
  * @class Neo.plugin.Resizable
  * @extends Neo.plugin.Base
  */
@@ -264,12 +265,14 @@ class Resizable extends Plugin {
      * @protected
      */
     afterSetSuspended(value, oldValue) {
+        let me = this;
+
         if (value && oldValue !== undefined) {
-            if (this.resizeAbortController) {
-                this.dragZone.onDragCancel({dragZoneId: this.dragZone.id})
+            if (me.resizeAbortController) {
+                me.dragZone.onDragCancel({dragZoneId: me.dragZone.id})
             } else {
-                this.isDragging = false;
-                this.removeAllNodes()
+                me.isDragging = false;
+                me.removeAllNodes()
             }
         }
     }
@@ -354,7 +357,8 @@ class Resizable extends Plugin {
      */
     onDragEnd(data) {
         let me                             = this,
-            {dragZone, owner, styleConfig} = me;
+            {dragZone, owner, styleConfig} = me,
+            style;
 
         if (!me.resizeAbortController) return;
 
@@ -363,7 +367,7 @@ class Resizable extends Plugin {
             return
         }
 
-        const style = owner[styleConfig];
+        style = owner[styleConfig];
 
         Object.assign(style, {
             transform: 'none',
@@ -470,11 +474,11 @@ class Resizable extends Plugin {
             len                                     = data.path.length,
             {appName, owner, styleConfig, windowId} = me,
             style                                   = owner[styleConfig], // todo: delegation target
-            target, vdom, vdomStyle;
+            controller, target, vdom, vdomStyle;
 
         if (me.suspended || me.resizeAbortController) return;
 
-        const controller = me.resizeAbortController = new AbortController();
+        controller = me.resizeAbortController = new AbortController();
 
         me.isDragging   = true;
         me.ownerOpacity = style.opacity;
@@ -552,6 +556,20 @@ class Resizable extends Plugin {
     /**
      * @param {Object} data
      */
+    onMouseLeave(data) {
+        let me = this;
+
+        if (!me.isDragging && !me.owner.isDragging) {
+            // limit the event to delegation targets
+            if (data.path[0].cls.includes(me.delegationCls)) {
+                me.removeAllNodes()
+            }
+        }
+    }
+
+    /**
+     * @param {Object} data
+     */
     onMouseMove(data) {
         let me  = this,
             dir = me.directions,
@@ -603,20 +621,6 @@ class Resizable extends Plugin {
                 else if (dir.includes('t')  && top)             {if (!me.nodeTop)         {h = me.addNode('top')}}
 
                 h && owner.update()
-            }
-        }
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onMouseLeave(data) {
-        let me = this;
-
-        if (!me.isDragging && !me.owner.isDragging) {
-            // limit the event to delegation targets
-            if (data.path[0].cls.includes(me.delegationCls)) {
-                me.removeAllNodes()
             }
         }
     }

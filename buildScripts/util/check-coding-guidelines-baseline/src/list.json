@@ -14,25 +14,6 @@
     "no-method-const": ["Buffered.assignPoolSlots","Buffered.captureItemFocusState","Buffered.captureScrollAnchor","Buffered.createItemContent","Buffered.createItems","Buffered.getItemId","Buffered.getItemRecordId","Buffered.getPooledComponent","Buffered.getVdomChild","Buffered.onScrollCapture","Buffered.onStoreFilter","Buffered.onStoreLoad","Buffered.restoreItemFocus","Buffered.restoreScrollAnchor","Buffered.retirePooledComponents","Buffered.scrollToIndex","Buffered.updateItemFocus"],
     "prefer-me-alias": ["Buffered.afterSetItemHeight","Buffered.getItemRecordId","Buffered.getMaxScrollTop","Buffered.getVdomChild","Buffered.onStoreFilter","Buffered.onStoreLoad","Buffered.syncAvailableRows"]
   },
-  "src/list/Chip.mjs": {
-    "class-summary-first": ["Chip"]
-  },
-  "src/list/Circle.mjs": {
-    "class-summary-first": ["Circle"]
-  },
-  "src/list/Color.mjs": {
-    "class-summary-first": ["Color"]
-  },
-  "src/list/Component.mjs": {
-    "class-summary-first": ["Component"],
-    "method-jsdoc": ["Component.destroy"],
-    "no-method-const": ["Component.sortItems"],
-    "prefer-me-alias": ["Component.getItemRecordId"]
-  },
-  "src/list/Country.mjs": {
-    "class-summary-first": ["Country"],
-    "no-function-keyword": ["Country.createItemContent"]
-  },
   "src/list/ValuePicker.mjs": {
     "compact-jsdoc-loss": ["ValuePicker.baseCls"],
     "max-positional-params": ["ValuePicker.createItemContent"],
@@ -54,17 +35,5 @@
     "method-order": ["ItemEditing.#endEdit"],
     "no-method-const": ["ItemEditing.getTextNode"],
     "no-private-methods": ["ItemEditing.#endEdit","ItemEditing.#getItemNode"]
-  },
-  "src/list/plugin/PullToRefresh.mjs": {
-    "method-jsdoc": ["PullToRefresh.onOwnerConstructed","PullToRefresh.resetPull"],
-    "method-order": ["PullToRefresh.onNativeScrollPull","PullToRefresh.onPanCancel","PullToRefresh.onPanEnd","PullToRefresh.onPanMove"],
-    "no-method-const": ["PullToRefresh.destroy","PullToRefresh.onNativeScrollPull","PullToRefresh.onOwnerConstructed","PullToRefresh.onPanStart","PullToRefresh.refresh"],
-    "prefer-me-alias": ["PullToRefresh.destroy","PullToRefresh.onOwnerConstructed","PullToRefresh.onPanEnd","PullToRefresh.onPanMove","PullToRefresh.onPanStart","PullToRefresh.refresh","PullToRefresh.resetPull"]
-  },
-  "src/list/plugin/SwipeActions.mjs": {
-    "method-jsdoc": ["SwipeActions.checkPreview","SwipeActions.clearPreview","SwipeActions.onOwnerConstructed"],
-    "method-order": ["SwipeActions.checkPreview","SwipeActions.getBinding","SwipeActions.onPanCancel","SwipeActions.onPanEnd","SwipeActions.onPanMove"],
-    "no-method-const": ["SwipeActions.commit","SwipeActions.destroy","SwipeActions.getBinding","SwipeActions.getBoundRecord","SwipeActions.onOwnerConstructed","SwipeActions.onPanEnd","SwipeActions.onPanStart"],
-    "prefer-me-alias": ["SwipeActions.checkPreview","SwipeActions.clearPreview","SwipeActions.commit","SwipeActions.destroy","SwipeActions.getBoundRecord","SwipeActions.onOwnerConstructed","SwipeActions.onPanEnd","SwipeActions.onPanMove","SwipeActions.onPanStart"]
   }
 }
