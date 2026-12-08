@@ -1210,7 +1210,7 @@ class Text extends Field {
 
     /**
      * Calls focus() on the inputEl node instead
-     * @param {Object|String} [data={}] Target DOM node id or focus options object
+     * @param {Object|String} [data={}] Focus options object; any id is replaced by the field's input element
      * @override
      */
     focus(data={}) {

@@ -1743,7 +1743,7 @@ class Component extends Abstract {
      * @param {String}        [data.unlessFocusWithin] Id of a container whose current focus wins
      */
     focus(data={}) {
-        let {children=false, id=this.id, modality, preventScroll, restoreFrom, unlessFocusWithin} = Neo.isString(data) ? {id: data} : (data || {});
+        let {children=false, id=this.id, modality, preventScroll, restoreFrom, unlessFocusWithin} = Neo.isString(data) ? {id: data} : Neo.isObject(data) ? data : {};
 
         Neo.main.DomAccess.focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin, windowId: this.windowId})
     }
@@ -2252,7 +2252,7 @@ class Component extends Abstract {
     revertFocusOnDeparture() {
         let me = this;
 
-        me.containsFocus && me.getFocusReturnTarget()?.focus({preventScroll: me.focusReturnPreventScroll || undefined, restoreFrom: me.id})
+        me.containsFocus && me.getFocusReturnTarget()?.focus({preventScroll: me.focusReturnPreventScroll, restoreFrom: me.id})
     }
 
     /**

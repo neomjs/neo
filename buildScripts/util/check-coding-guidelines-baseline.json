@@ -2093,7 +2093,7 @@
   "src/component/Base.mjs": {
     "compact-jsdoc-loss": ["Component.align_","Component.style_","Component.tooltipSetupToken","Component.wrapperStyle_"],
     "local-reactive-tag": ["Component.isLoading_","Component.responsive_","Component.style_"],
-    "max-positional-params": ["Component.focus","Component.getNaturalRect"],
+    "max-positional-params": ["Component.getNaturalRect"],
     "prefer-me-alias": ["Component.applyParentTheme","Component.beforeSetTheme","Component.get isVisible","Component.getDomRect","Component.getLayoutRect","Component.getNaturalRect","Component.mergeConfig","Component.syncInlineThemeScope","Component.waitForDomRect"],
     "static-config-order": ["Component.tag_"]
   },
@@ -2302,7 +2302,7 @@
   },
   "src/dashboard/dock/interaction/RevealOverlay.mjs": {
     "compact-jsdoc-loss": ["RevealOverlay.popOutIconCls"],
-    "prefer-me-alias": ["RevealOverlay.beginRevealMotion","RevealOverlay.finishRevealMotion","RevealOverlay.focusReveal","RevealOverlay.onPinClick","RevealOverlay.onPopOutClick"],
+    "prefer-me-alias": ["RevealOverlay.beginRevealMotion","RevealOverlay.finishRevealMotion","RevealOverlay.onPinClick","RevealOverlay.onPopOutClick"],
     "static-config-order": ["RevealOverlay.pinTooltip","RevealOverlay.revealedItem_"]
   },
   "src/dashboard/dock/interaction/RevealStateMachine.mjs": {
@@ -2880,7 +2880,7 @@
   },
   "src/list/Base.mjs": {
     "max-positional-params": ["List.createItem","List.createItemContent"],
-    "prefer-me-alias": ["List.afterSetAnimate","List.afterSetDisableSelection","List.afterSetSelectionModel","List.focus","List.getItemRecordId","List.getRecordId","List.hasCheckedField"],
+    "prefer-me-alias": ["List.afterSetAnimate","List.afterSetDisableSelection","List.afterSetSelectionModel","List.getItemRecordId","List.getRecordId","List.hasCheckedField"],
     "static-config-order": ["List.itemsFocusable","List.useHeaders_"]
   },
   "src/list/Buffered.mjs": {

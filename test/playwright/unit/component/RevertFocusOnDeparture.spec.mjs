@@ -39,14 +39,14 @@ test.describe('Neo.component.Base: focus handed back on departure', () => {
 
         departing.destroy();
 
-        expect(calls).toEqual([[{preventScroll: undefined, restoreFrom: id}]])
+        expect(calls).toEqual([[{preventScroll: false, restoreFrom: id}]])
     });
 
     test('an unmount departs too', () => {
         departing.mounted = true;
         departing.mounted = false;
 
-        expect(calls).toEqual([[{preventScroll: undefined, restoreFrom: departing.id}]]);
+        expect(calls).toEqual([[{preventScroll: false, restoreFrom: departing.id}]]);
 
         departing.containsFocus = false;
         departing.destroy()
@@ -70,10 +70,12 @@ test.describe('Neo.component.Base: focus handed back on departure', () => {
 
         try {
             target.focus();
+            target.focus(null);
             target.focus('custom-node');
             target.focus({children: true, modality: 'pointer', preventScroll: true, restoreFrom: 'old-id', unlessFocusWithin: 'shell-id'});
 
             expect(requests).toEqual([
+                {children: false, id: target.id, modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
                 {children: false, id: target.id, modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
                 {children: false, id: 'custom-node', modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
                 {children: true, id: target.id, modality: 'pointer', preventScroll: true, restoreFrom: 'old-id', unlessFocusWithin: 'shell-id', windowId: 'focus-window'}

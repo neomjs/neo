@@ -365,7 +365,7 @@ class Select extends Field {
 
     /**
      * @summary Focuses the native control.
-     * @param {Object|String} [data={}] Target DOM node id or focus options object
+     * @param {Object|String} [data={}] Focus options object; any id is replaced by the field's input element
      * @override
      */
     focus(data={}) {
