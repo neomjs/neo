@@ -1076,10 +1076,19 @@ test('multi-row obstacle-aware routing clears intervening bars, shares fan-out/f
         expect(hitsPath(byId.get('g-s').hit.d, 408, 174)).toBe(true);
         expect(hitsPath(byId.get('d-s').hit.d, 408, 174)).toBe(false);
 
-        // Selecting the earlier sibling in a shared stem paints it LAST in SVG DOM order while keeping arrows[] order
+        // Selecting the earlier sibling in a shared stem paints it LAST in a dedicated selected SVG overlay above lag
+        // labels, with a full rounded halo matching `p.d` (not the branch-only/clipped `p.hit.d`), while keeping `arrows[]` order
+        links.get('p-d').lag = 1;
         layer.selectedDependencyIds = ['p-d'];
         expect(layer.arrows.map(a => a.data.dependencyId).indexOf('p-d')).toBe(2);
+        const pdRoute = layer.arrows[2];
+        expect(layer.vdom.html).toContain(`id="${pdRoute.id}__halo" class="neo-gantt-dependency-halo neo-selected" d="${pdRoute.d}"`);
+        expect(layer.vdom.html).toContain('class="neo-gantt-dependency-svg neo-gantt-dependency-svg-selected"');
+        expect(layer.vdom.html.indexOf('neo-gantt-dependency-svg-selected')).toBeGreaterThan(layer.vdom.html.indexOf('data-dependency-lag="p-d"'));
+        expect(layer.vdom.html.indexOf('data-dependency-id="p-d"')).toBeGreaterThan(layer.vdom.html.indexOf('data-dependency-lag="p-d"'));
         expect(layer.vdom.html.indexOf('data-dependency-id="p-d"')).toBeGreaterThan(layer.vdom.html.indexOf('data-dependency-id="p-g"'));
+        layer.selectedDependencyIds = [];
+        expect(layer.vdom.html).not.toContain('neo-gantt-dependency-svg-selected');
 
         // Reversed row order (upward links) and zoomed axis both preserve zero leaf-bar crossings
         const reversed = [...tasks].reverse().map(t => ({...t, parentId: null}));

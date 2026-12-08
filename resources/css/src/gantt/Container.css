@@ -133,9 +133,18 @@
         display       : block;
         overflow      : visible;
         pointer-events: none;
+        position      : relative;
+        z-index       : 0;
 
         &:dir(rtl) {
             transform: scaleX(-1);
+        }
+
+        /* Selected links paint above resting arrows and lag labels inside the dependency layer */
+        &.neo-gantt-dependency-svg-selected {
+            inset   : 0;
+            position: absolute;
+            z-index : 2;
         }
     }
 
@@ -155,38 +164,49 @@
         }
     }
 
-    /* Dim resting links slightly while a link is hovered so shared stems read unambiguously;
+    /* Dim resting links slightly while any link is hovered so shared stems read unambiguously;
        selected links keep full prominence alongside the hovered route */
-    .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-arrow {
+    .neo-gantt-dependency-layer:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-arrow {
         opacity: 0.35;
     }
 
-    /* Prominent active stroke when hovering or selecting a link via its preceding hit path */
-    .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-arrow,
-    .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow,
-    .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-arrow,
-    .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow {
+    /* Prominent active stroke when hovering or selecting a link */
+    .neo-gantt-dependency-layer:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-halo + .neo-gantt-dependency-arrow,
+    .neo-gantt-dependency-layer:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-arrow[data-selected="true"],
+    .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-halo + .neo-gantt-dependency-arrow,
+    .neo-gantt-dependency-arrow[data-selected="true"] {
         marker-end  : var(--neo-gantt-marker-active, none);
         opacity     : 1;
         stroke      : var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
         stroke-width: 2px;
     }
 
-    /* The pointer target of a link: wider than its arrow and transparent until the link is hovered or selected */
+    /* Dedicated full-route visual highlight band, decoupled from the clipped pointer target */
+    .neo-gantt-dependency-halo {
+        fill           : none;
+        pointer-events : none;
+        stroke         : transparent;
+        stroke-linecap : butt;
+        stroke-linejoin: round;
+        stroke-width   : 8px;
+        transition     : stroke var(--neo-duration-fast) var(--neo-ease-out);
+
+        &.neo-selected {
+            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)) 32%, transparent);
+        }
+    }
+
+    .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-halo:not(.neo-selected) {
+        stroke: color-mix(in srgb, var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)) 22%, transparent);
+    }
+
+    /* Strictly invisible clipped pointer target: stays off finish dots while the sibling halo paints the visual band */
     .neo-gantt-dependency-hit {
         cursor        : pointer;
         fill          : none;
         pointer-events: stroke;
         stroke        : transparent;
         stroke-width  : 8px;
-
-        &:hover {
-            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)) 22%, transparent);
-        }
-
-        &.neo-selected {
-            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)) 32%, transparent);
-        }
     }
 
     /* A hovered bar keeps its finish dot, and a drawn or dragged link its targets: the links stand aside. Without
@@ -197,8 +217,8 @@
         .neo-gantt-dependency-hit { pointer-events: none; }
     }
 
-    /* A route crossing the label passes behind it. The text takes its direction from its own first letter, so
-       `+2d` keeps its sign in front on a right-to-left page */
+    /* A resting route crossing the label passes behind it, while selected links paint above it. The text takes its
+       direction from its own first letter, so `+2d` keeps its sign in front on a right-to-left page */
     .neo-gantt-dependency-lag {
         background  : color-mix(in srgb, var(--neo-grid-cell-background-color, Canvas) 90%, transparent);
         color       : var(--neo-gantt-label-color, CanvasText);
@@ -208,6 +228,7 @@
         transform   : translateY(calc(-100% - 3px));
         unicode-bidi: plaintext;
         white-space : nowrap;
+        z-index     : 1;
 
         /* Beside a link that rises to the bottom of its target */
         &.neo-below { transform: translateY(3px); }
