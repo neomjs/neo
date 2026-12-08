@@ -443,12 +443,12 @@ const DefaultConfig = {
     useVdomWorker: false,
     /**
      * buildScripts/injectPackageVersion.mjs will update this value
-     * @default '14.1.0'
+     * @default '14.2.0'
      * @memberOf! module:Neo
      * @name config.version
      * @type String
      */
-    version: '14.1.0'
+    version: '14.2.0'
 };
 
 Object.assign(DefaultConfig, {
