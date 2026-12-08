@@ -72,6 +72,13 @@ class Columns extends Collection {
      */
     centerColumns = []
     /**
+     * Prepared header-button config descriptors keyed by column instance, used by {@link #getRegionHeaderButtons}
+     * for initial header construction and full column replacement without parking state on `grid.Container`.
+     * @member {WeakMap<Neo.grid.column.Base, Object>} #headerButtonConfigs
+     * @private
+     */
+    #headerButtonConfigs = new WeakMap()
+    /**
      * Columns pinned to the end region in display order.
      * @member {Neo.grid.column.Base[]} lockedEndColumns=[]
      * @protected
@@ -96,13 +103,18 @@ class Columns extends Collection {
      * @protected
      */
     syncingGroupLock = false
+
     /**
-     * Prepared header-button config descriptors keyed by column instance, used by {@link #getRegionHeaderButtons}
-     * for initial header construction and full column replacement without parking state on `grid.Container`.
-     * @member {WeakMap<Neo.grid.column.Base, Object>} #headerButtonConfigs
-     * @private
+     * Whether a restore control can be reached outside this Grid's headers.
+     * @member {Boolean} canHideLastColumn
+     * @readonly
      */
-    #headerButtonConfigs = new WeakMap()
+    get canHideLastColumn() {
+        let grid    = this.gridContainer,
+            control = grid?.headerMenuInstance?.control;
+
+        return !!(grid?.allowHideLastColumn || control && !control.disabled && !control.hidden && !control.parent?.hidden)
+    }
 
     /**
      * @summary The `dataField` of every column that has one, in display order: locked start, center, locked end.
@@ -120,22 +132,6 @@ class Columns extends Collection {
      */
     get hasLockedColumns() {
         return this.lockedStartColumns.length > 0 || this.lockedEndColumns.length > 0
-    }
-
-    /** @member {Boolean} canHideLastColumn Whether a restore control can be reached outside this Grid's headers. */
-    get canHideLastColumn() {
-        const grid = this.gridContainer, control = grid?.headerMenuInstance?.control;
-        return !!(grid?.allowHideLastColumn || control && !control.disabled && !control.hidden && !control.parent?.hidden)
-    }
-
-    /**
-     * @summary A required field stays present. A view with its own restore control may allow the last choice to hide.
-     * @param {Neo.grid.column.Base} column
-     * @returns {Boolean}
-     */
-    canHide(column) {
-        return column.hideable && (this.canHideLastColumn ||
-            this.items.some(other => other !== column && other.hideable && !other.hidden))
     }
 
     /**
@@ -172,6 +168,16 @@ class Columns extends Collection {
         }
 
         return false
+    }
+
+    /**
+     * @summary A required field stays present. A view with its own restore control may allow the last choice to hide.
+     * @param {Neo.grid.column.Base} column
+     * @returns {Boolean}
+     */
+    canHide(column) {
+        return column.hideable && (this.canHideLastColumn ||
+            this.items.some(other => other !== column && other.hideable && !other.hidden))
     }
 
     /**
@@ -300,7 +306,9 @@ class Columns extends Collection {
             return 0
         }
 
-        if (me.logicalOffsets) return me.logicalOffsets[region]
+        if (me.logicalOffsets) {
+            return me.logicalOffsets[region]
+        }
 
         return region === 'end' ? me.lockedStartColumns.length + me.centerColumns.length : me.lockedStartColumns.length
     }
@@ -357,10 +365,11 @@ class Columns extends Collection {
             moving  = groupId ? me.items.filter(col => col.headerGroup?.id === groupId) : [from];
 
         if (group && group !== from.headerGroup?.id) {
-            const siblings = me.items.filter(col => col.headerGroup?.id === group);
+            let siblings = me.items.filter(col => col.headerGroup?.id === group);
             target = forward ? siblings.at(-1) : siblings[0]
         }
-        for (const column of forward ? moving : moving.reverse()) {
+
+        for (let column of forward ? moving : moving.reverse()) {
             super.move(me.indexOf(column), me.indexOf(target));
             target = column
         }
@@ -425,8 +434,11 @@ class Columns extends Collection {
         }
 
         if (!me.canHideLastColumn && !instances.some(col => col.hideable && !col.hidden)) {
-            const first = instances.find(col => col.hideable);
-            if (first) first.hidden = false
+            let first = instances.find(col => col.hideable);
+
+            if (first) {
+                first.hidden = false
+            }
         }
 
         me.clearSilent();

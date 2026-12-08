@@ -50,7 +50,9 @@ class ScrollPages extends Base {
      * @member {Number} pageCount
      */
     get pageCount() {
-        return this.paged ? Math.floor(this.extent / this.pageHeight) : 1
+        let me = this;
+
+        return me.paged ? Math.floor(me.extent / me.pageHeight) : 1
     }
 
     /**
@@ -74,8 +76,10 @@ class ScrollPages extends Base {
      * @member {Number} pageStep
      */
     get pageStep() {
-        let {pageCount} = this;
-        return pageCount > 1 ? (this.extent - this.maxExtent) / (pageCount - 1) : 0
+        let me          = this,
+            {pageCount} = me;
+
+        return pageCount > 1 ? (me.extent - me.maxExtent) / (pageCount - 1) : 0
     }
 
     /**

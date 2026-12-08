@@ -151,13 +151,6 @@ class GridContainer extends BaseContainer {
          */
         headerMenu_: false,
         /**
-         * Optional record search and filter summary above the headers. Null preserves the ordinary grid.
-         * A replacement toolbar module must implement syncFromStore().
-         * @member {Object|Neo.toolbar.Base|null} searchToolbar_=null
-         * @reactive
-         */
-        searchToolbar_: {[isDescriptor]: true, merge: 'deep', value: null},
-        /**
          * Config object (or Toolbar class shorthand) for every {@link Neo.grid.header.Toolbar} region created by
          * {@link #headerWrapper}. Reading `grid.headerToolbar` returns the live center toolbar; writing an object
          * on a live grid merges into all header toolbars.
@@ -186,17 +179,10 @@ class GridContainer extends BaseContainer {
          */
         isTreeGrid_: false,
         /**
-         * @member {Object} layout={ntype: 'vbox', align: 'stretch'}
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
          * @reactive
          */
         layout: {ntype: 'vbox', align: 'stretch'},
-        /**
-         * The outer container carries no WAI-ARIA role of its own; the `grid` (or `treegrid`) role lives on
-         * {@link #getAriaRoot} so optional chrome such as {@link #searchToolbar} remains outside the ARIA grid.
-         * @member {String|null} role=null
-         * @reactive
-         */
-        role: null,
         /**
          * Declarative width breakpoints for moving columns between locked regions.
          * Breakpoint `columns` keys match a column `dataField` or `id`; values are
@@ -206,11 +192,29 @@ class GridContainer extends BaseContainer {
          */
         responsiveLockPolicy_: null,
         /**
+         * The outer container carries no WAI-ARIA role of its own; the `grid` (or `treegrid`) role lives on
+         * {@link #getAriaRoot} so optional chrome such as {@link #searchToolbar} remains outside the ARIA grid.
+         * @member {String|null} role=null
+         * @reactive
+         */
+        role: null,
+        /**
          * Number in px
          * @member {Number} rowHeight_=32
          * @reactive
          */
         rowHeight_: 32,
+        /**
+         * Optional record search and filter summary above the headers. Null preserves the ordinary grid.
+         * A replacement toolbar module must implement syncFromStore().
+         * @member {Object|Neo.toolbar.Base|null} searchToolbar_=null
+         * @reactive
+         */
+        searchToolbar_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
         /**
          * @member {Boolean} showHeaderFilters_=false
          * @reactive
@@ -266,20 +270,33 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * Deduplicates concurrent lazy imports of {@link Neo.grid.plugin.ResponsiveLockPolicy}.
+     * @member {Promise<Neo.grid.plugin.ResponsiveLockPolicy|null>|null} #responsiveLockPolicyFlight=null
+     * @private
+     */
+    #responsiveLockPolicyFlight = null
+    /**
      * Settles with the plugin `cellEditing` creates behind an import. Null when the plugin was declared
      * in `plugins` or editing was never enabled: `getPlugin('grid-cell-editing')` then answers at once.
      * @member {Promise<Neo.grid.plugin.CellEditing>|null} cellEditingReady=null
      */
     cellEditingReady = null
-    /** @member {Neo.grid.header.Menu|null} headerMenuInstance The Grid-owned command menu, when enabled. */
-    headerMenuInstance = null
-    /** @member {Promise<Neo.grid.header.Menu|null>|null} headerMenuReady Settles after the current configuration is installed. */
-    headerMenuReady = null
     /**
-     * @member {Object|null} headerMenuOptions Configuration installed on the current instance, excluding its reactive actions.
+     * The Grid-owned command menu, when enabled.
+     * @member {Neo.grid.header.Menu|null} headerMenuInstance=null
+     */
+    headerMenuInstance = null
+    /**
+     * Configuration installed on the current instance, excluding its reactive actions.
+     * @member {Object|null} headerMenuOptions=null
      * @protected
      */
     headerMenuOptions = null
+    /**
+     * Settles after the current configuration is installed.
+     * @member {Promise<Neo.grid.header.Menu|null>|null} headerMenuReady=null
+     */
+    headerMenuReady = null
     /**
      * Settles with the plugin `responsiveLockPolicy` creates behind an import. Null when the plugin was
      * declared in `plugins` or `responsiveLockPolicy` was never enabled.
@@ -291,12 +308,6 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     scrollManager = null
-    /**
-     * Deduplicates concurrent lazy imports of {@link Neo.grid.plugin.ResponsiveLockPolicy}.
-     * @member {Promise<Neo.grid.plugin.ResponsiveLockPolicy|null>|null} #responsiveLockPolicyFlight=null
-     * @private
-     */
-    #responsiveLockPolicyFlight = null
 
     /**
      * Convenience accessor delegating to {@link Neo.grid.View#bodyEnd}, which owns the locked-end body lifecycle.
@@ -388,13 +399,26 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary The id of a region's part of the header group row. It is stable for the grid's lifetime, so the
-     * horizontal scroll sync can follow the centre part while group rows come and go.
-     * @param {String} region 'start', 'center' or 'end'
-     * @returns {String}
+     * @summary Deep-merges two class-or-config descriptor values (`body`, `headerToolbar`, or `view`) after
+     * normalizing class shorthands via {@link #toViewConfig}.
+     * @param {Object|Function|null} defaultValue
+     * @param {Object|Function|null} instanceValue
+     * @returns {Object|null}
      */
-    getGroupHeaderPartId(region) {
-        return `${this.id}__header-group-${region}`
+    static mergeModuleConfig(defaultValue, instanceValue) {
+        return Neo.mergeConfig(
+            GridContainer.toViewConfig(defaultValue), GridContainer.toViewConfig(instanceValue), 'deep'
+        )
+    }
+
+    /**
+     * @summary A View class is the shorthand for `{module: ViewClass}`. The `view` descriptor's merge normalizes both
+     * sides, so a subclass's class and an instance's object, or the reverse, merge deep instead of replacing.
+     * @param {Object|Function|null} value A View config, a View class or null
+     * @returns {Object|null}
+     */
+    static toViewConfig(value) {
+        return Neo.typeOf(value) === 'NeoClass' ? {module: value} : value
     }
 
     /**
@@ -457,7 +481,9 @@ class GridContainer extends BaseContainer {
 
         me.items = [me.ariaWrapper, me.horizontalScrollbar];
 
-        if (me.searchToolbar) me.items.unshift(me.searchToolbar);
+        if (me.searchToolbar) {
+            me.items.unshift(me.searchToolbar)
+        }
 
         if (me.footerToolbar) {
             me.items.push(me.footerToolbar)
@@ -506,7 +532,9 @@ class GridContainer extends BaseContainer {
             targets        = [me.id, me.view.id],
             ResizeObserver = await Neo.currentWorker.getAddon('ResizeObserver', windowId);
 
-        if (mounted && me.isDestroyed) return;
+        if (mounted && me.isDestroyed) {
+            return
+        }
 
         if (mounted) {
             targets.forEach(id => ResizeObserver.register({componentId: id, id, windowId}));
@@ -569,21 +597,29 @@ class GridContainer extends BaseContainer {
      * @param {Boolean} oldValue
      */
     afterSetColumnMenu(value, oldValue) {
-        if (oldValue !== undefined && this.headerWrapper) {
-            const wrapper = this.headerWrapper;
+        let me = this;
+
+        if (oldValue !== undefined && me.headerWrapper) {
+            let wrapper = me.headerWrapper;
+
             wrapper.syncingColumnMenuState = true;
+
             try {
-                this.columns?.items?.forEach(column => {
+                me.columns?.items?.forEach(column => {
                     if (column.columnMenu === null) {
-                        const button = this.getButton(column.dataField);
-                        if (button) button.columnMenu = value
+                        let button = me.getButton(column.dataField);
+
+                        if (button) {
+                            button.columnMenu = value
+                        }
                     }
                 })
             } finally {
                 wrapper.syncingColumnMenuState = false
             }
+
             wrapper.syncColumnMenuState();
-            this.headerMenuInstance?.refresh()
+            me.headerMenuInstance?.refresh()
         }
     }
 
@@ -630,7 +666,9 @@ class GridContainer extends BaseContainer {
     afterSetContentSizedRows(value, oldValue) {
         let {scrollManager, view} = this;
 
-        if (view) view.contentSizedRows = value;
+        if (view) {
+            view.contentSizedRows = value
+        }
 
         // The scroll corrections of content-sized rows need the row scroll addon, also with pinning off
         scrollManager?.mounted && scrollManager.updateRowScrollPinningAddon(scrollManager.usesRowScrollAddon)
@@ -651,85 +689,15 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Replaces optional search chrome without changing the Store-owned search intent.
-     * @param {Neo.toolbar.Base|null} value
-     * @param {Neo.toolbar.Base|null} oldValue
-     */
-    afterSetSearchToolbar(value, oldValue) {
-        const me = this;
-        me.headerMenuInstance?.placeControl(value || me);
-        if (oldValue && me.items?.includes(oldValue)) me.remove(oldValue);
-        if (value) {
-            value.gridContainer = me;
-            value.store = me.store;
-            if (me.isConstructed && !me.items.includes(value)) me.insert(0, value)
-        }
-        me.syncSearchToolbar()
-    }
-
-    /**
      * @summary Reconfigures the optional command menu on a constructed Grid.
      * @param {Boolean|Object} value
      */
     afterSetHeaderMenu(value) {
-        if (this.isConstructed) this.headerMenuReady = this.syncHeaderMenu(value)
-    }
+        let me = this;
 
-    /**
-     * @summary Keeps the detached command popup in the Grid's theme.
-     * @param {String} value
-     * @param {String} oldValue
-     */
-    afterSetTheme(value, oldValue) {
-        super.afterSetTheme(value, oldValue);
-        if (this.headerMenuInstance) this.headerMenuInstance.theme = this.getTheme()
-    }
-
-    /**
-     * @summary Loads the default command-menu class used when {@link #headerMenu} omits `module`.
-     * @returns {Promise<Function>}
-     * @protected
-     */
-    async loadHeaderMenuModule() {
-        return (await import('./header/Menu.mjs')).default
-    }
-
-    /**
-     * @summary Loads the command menu only for opted-in grids. A superseded import cannot install a retired configuration.
-     * @param {Boolean|Object} value
-     * @returns {Promise<Neo.grid.header.Menu|null>}
-     * @protected
-     */
-    async syncHeaderMenu(value) {
-        const me = this, {module, actions, ...options} = Neo.typeOf(value) === 'NeoClass' ? {module: value} : value || {};
-        if (value) {
-            const Menu = module || await me.loadHeaderMenuModule();
-            if (me.isDestroyed || me.isDestroying || me.headerMenu !== value) return null;
-            const previous = me.headerMenuInstance, open = previous?.invocation;
-            if (previous?.constructor === Menu && Neo.isEqual(me.headerMenuOptions, options)) {
-                previous.actions = actions ?? null;
-                return previous
-            }
-            previous?.destroy(true, false);
-            me.headerMenuOptions = options;
-            const menu = me.headerMenuInstance = Neo.create(Menu, {
-                ...options, actions: actions ?? null, appName: me.appName, parentComponent: me, parentId: 'document.body',
-                theme: me.getTheme(), windowId: me.windowId
-            });
-            menu.placeControl(me.searchToolbar || me);
-            if (open) menu.openFor(open.button)
-        } else {
-            const menu = me.headerMenuInstance;
-            me.headerMenuInstance = null;
-            me.headerMenuOptions = null;
-            menu?.destroy(true, false);
-            if (menu && !me.allowHideLastColumn && !me.columns.items.some(col => col.hideable && !col.hidden)) {
-                const first = me.columns.items.find(col => col.hideable);
-                if (first) first.hidden = false
-            }
+        if (me.isConstructed) {
+            me.headerMenuReady = me.syncHeaderMenu(value)
         }
-        me.headerWrapper.syncColumnMenuState();
-        return me.headerMenuInstance
     }
 
     /**
@@ -742,7 +710,7 @@ class GridContainer extends BaseContainer {
         let {view} = this;
 
         if (view) {
-            view.isLoading = value;
+            view.isLoading = value
         }
     }
 
@@ -759,31 +727,26 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary The VDOM root of the inner ARIA `grid` (or `treegrid`) container ({@link #ariaWrapper}) that
-     * holds only the header and body rows, keeping optional chrome such as {@link #searchToolbar} outside the
-     * grid's accessibility subtree.
-     * @returns {Object}
-     */
-    getAriaRoot() {
-        return this.ariaWrapper.getVdomRoot()
-    }
-
-    /**
      * Triggered after the mounted config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetMounted(value, oldValue) {
+        let me = this;
+
         super.afterSetMounted(value, oldValue);
 
         if (oldValue !== undefined) {
-            this.addResizeObserver(value);
-            this.getPlugin('grid-cell-editing')?.onOwnerMountedChange(value);
-            if (!value && this.headerMenuInstance?.invocation) this.headerMenuInstance.unmount()
+            me.addResizeObserver(value);
+            me.getPlugin('grid-cell-editing')?.onOwnerMountedChange(value);
+
+            if (!value && me.headerMenuInstance?.invocation) {
+                me.headerMenuInstance.unmount()
+            }
         }
 
-        let {scrollManager} = this;
+        let {scrollManager} = me;
 
         if (scrollManager) {
             scrollManager.mounted = value
@@ -815,7 +778,9 @@ class GridContainer extends BaseContainer {
 
             // Content-sized rows: rowHeight is the estimate for every row whose height is not known yet. It
             // changes first, so the extent updates below read it.
-            if (rowGeometry) rowGeometry.estimate = value;
+            if (rowGeometry) {
+                rowGeometry.estimate = value
+            }
 
             // rowHeight is also the floor of measured rows. Deriving them again refreshes the geometry if one changed.
             if (rowGeometry) {
@@ -828,6 +793,32 @@ class GridContainer extends BaseContainer {
                 view?.updateScrollHeight()
             }
         }
+    }
+
+    /**
+     * @summary Replaces optional search chrome without changing the Store-owned search intent.
+     * @param {Neo.toolbar.Base|null} value
+     * @param {Neo.toolbar.Base|null} oldValue
+     */
+    afterSetSearchToolbar(value, oldValue) {
+        let me = this;
+
+        me.headerMenuInstance?.placeControl(value || me);
+
+        if (oldValue && me.items?.includes(oldValue)) {
+            me.remove(oldValue)
+        }
+
+        if (value) {
+            value.gridContainer = me;
+            value.store         = me.store;
+
+            if (me.isConstructed && !me.items.includes(value)) {
+                me.insert(0, value)
+            }
+        }
+
+        me.syncSearchToolbar()
     }
 
     /**
@@ -855,18 +846,6 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered after the useTriStateSorting config got changed
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetUseTriStateSorting(value, oldValue) {
-        if (oldValue !== undefined) {
-            this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.useTriStateSorting = value})
-        }
-    }
-
-    /**
      * Triggered after the store config got changed.
      * Automatically infers the `isTreeGrid` state based on the store's type, and hands the store to the bodies,
      * scrollbar, view, toolbars and the columns that declare a `store` config.
@@ -890,7 +869,9 @@ class GridContainer extends BaseContainer {
         oldValue?.un({...listeners});
 
         // the vertical scrollbar and View follow the store (bodies read it via gridContainer)
-        if (me.verticalScrollbar) me.verticalScrollbar.store = value;
+        if (me.verticalScrollbar) {
+            me.verticalScrollbar.store = value
+        }
 
         me.view?.bindStore(value, oldValue);
 
@@ -898,13 +879,34 @@ class GridContainer extends BaseContainer {
             me.footerToolbar.store = value
         }
 
-        if (me.searchToolbar && me.searchToolbar.store !== value) me.searchToolbar.store = value;
+        if (me.searchToolbar && me.searchToolbar.store !== value) {
+            me.searchToolbar.store = value
+        }
 
         // columns that declare a store config (animatedChange) follow it; any other must not gain a property
-        me.columns?.items?.forEach(column => {if (column.isConfig('store')) column.store = value});
+        me.columns?.items?.forEach(column => {
+            if (column.isConfig('store')) {
+                column.store = value
+            }
+        });
 
         me.syncValueBandingFields();
         me.syncFilteredHeaders()
+    }
+
+    /**
+     * @summary Keeps the detached command popup in the Grid's theme.
+     * @param {String} value
+     * @param {String} oldValue
+     */
+    afterSetTheme(value, oldValue) {
+        let me = this;
+
+        super.afterSetTheme(value, oldValue);
+
+        if (me.headerMenuInstance) {
+            me.headerMenuInstance.theme = me.getTheme()
+        }
     }
 
     /**
@@ -916,27 +918,6 @@ class GridContainer extends BaseContainer {
     afterSetUseInternalId(value, oldValue) {
         if (oldValue !== undefined) {
             this.view?.applyUseInternalId(value)
-        }
-    }
-
-    /**
-     * Scans all columns for useValueBanding:true and applies the mapped fields to the store
-     * @protected
-     */
-    syncValueBandingFields() {
-        let me      = this,
-            columns = me.columns?.items,
-            store   = me.store,
-            fields  = [];
-
-        if (columns && store) {
-            columns.forEach(column => {
-                if (column.useValueBanding) {
-                    fields.push(column.dataField)
-                }
-            });
-
-            store.valueBandingFields = fields
         }
     }
 
@@ -953,6 +934,18 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * Triggered after the useTriStateSorting config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetUseTriStateSorting(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.useTriStateSorting = value})
+        }
+    }
+
+    /**
      * @summary Keeps the ScrollManager realm and the columns aligned on initial attachment and later window transfers.
      *
      * Grids can be constructed while detached, so their first real `windowId` transition is
@@ -965,21 +958,26 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     afterSetWindowId(value, oldValue) {
+        let me              = this,
+            {scrollManager} = me;
+
         super.afterSetWindowId(value, oldValue);
 
-        let {scrollManager} = this;
+        me._columns?.items?.forEach(column => {column.windowId = value});
 
-        this._columns?.items?.forEach(column => {column.windowId = value});
-        if (this.headerMenuInstance) {
-            if (this.headerMenuInstance.invocation) this.headerMenuInstance.unmount();
-            this.headerMenuInstance.windowId = value
+        if (me.headerMenuInstance) {
+            if (me.headerMenuInstance.invocation) {
+                me.headerMenuInstance.unmount()
+            }
+
+            me.headerMenuInstance.windowId = value
         }
 
         if (scrollManager) {
             scrollManager.windowId = value
         }
 
-        this.getPlugin('grid-cell-editing')?.onOwnerWindowIdChange(value, oldValue)
+        me.getPlugin('grid-cell-editing')?.onOwnerWindowIdChange(value, oldValue)
     }
 
     /**
@@ -1023,13 +1021,16 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     beforeSetBody(value, oldValue) {
-        return this.mergeSubGridConfig(value, oldValue, BODY_OWNED_KEYS, this.view ? cfg => this.view.applyBodyConfig(cfg) : null, '_body', 'body')
+        let me = this;
+
+        return me.mergeSubGridConfig(value, oldValue, BODY_OWNED_KEYS, me.view ? cfg => me.view.applyBodyConfig(cfg) : null, '_body', 'body')
     }
 
     /**
      * Triggered before the columns config gets changed.
      * @param {Object[]} value
      * @param {Object[]} oldValue
+     * @returns {Neo.grid.Columns|Object[]}
      * @protected
      */
     beforeSetColumns(value, oldValue) {
@@ -1041,34 +1042,23 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered before.footerToolbar config gets changed.
+     * Triggered before the footerToolbar config gets changed.
      * @param {Object|Neo.toolbar.Base|null} value
      * @param {Object|Neo.toolbar.Base|null} oldValue
      * @returns {Neo.toolbar.Base|null}
      * @protected
      */
     beforeSetFooterToolbar(value, oldValue) {
-        if (!value) return null;
+        if (!value) {
+            return null
+        }
 
-        const me = this;
+        let me = this;
 
         return ClassSystemUtil.beforeSetInstance(value, FooterToolbar, {
             flex    : 'none',
             parentId: me.id,
             theme   : me.theme
-        })
-    }
-
-    /**
-     * @summary Creates optional native search chrome with this grid's column and Store context.
-     * @param {Object|Neo.toolbar.Base|null} value
-     * @param {Neo.toolbar.Base|null} oldValue
-     * @returns {Neo.toolbar.Base|null}
-     */
-    beforeSetSearchToolbar(value, oldValue) {
-        if (!value) return null;
-        return ClassSystemUtil.beforeSetInstance(value, SearchToolbar, {
-            flex: 'none', gridContainer: this, parentId: this.id, store: this.store, theme: this.theme
         })
     }
 
@@ -1085,48 +1075,38 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     beforeSetHeaderToolbar(value, oldValue) {
-        return this.mergeSubGridConfig(value, oldValue, HEADER_OWNED_KEYS, this.headerWrapper?.getToolbars(), '_headerToolbar', 'headerToolbar')
+        let me = this;
+
+        return me.mergeSubGridConfig(value, oldValue, HEADER_OWNED_KEYS, me.headerWrapper?.getToolbars(), '_headerToolbar', 'headerToolbar')
     }
 
     /**
-     * @summary Normalizes a sub-grid config (`body` or `headerToolbar`), rejecting pre-created instances and
-     * merging live object writes into all mounted regions while keeping grid/orchestrator-owned keys untouched.
-     * @param {Object|Function|null} value
-     * @param {Object|null}          oldValue
-     * @param {Set<String>}          owned
-     * @param {Object[]|Function|undefined} targets Live targets array or applier callback receiving filtered config keys
-     * @param {String}                      backingKey
-     * @param {String}                      configName
-     * @returns {Object|null}
-     * @protected
+     * @summary Creates optional native search chrome with this grid's column and Store context.
+     * @param {Object|Neo.toolbar.Base|null} value
+     * @param {Neo.toolbar.Base|null}        oldValue
+     * @returns {Neo.toolbar.Base|null}
      */
-    mergeSubGridConfig(value, oldValue, owned, targets, backingKey, configName) {
-        if (Neo.typeOf(value) === 'NeoInstance') {
-            throw new Error(`grid.Container#${configName} accepts a config object (or class), not a pre-created instance`)
+    beforeSetSearchToolbar(value, oldValue) {
+        if (!value) {
+            return null
         }
 
-        let config = this.constructor.toViewConfig(value);
+        let me = this;
 
-        if (!targets) {
-            return config
-        }
-
-        if (Neo.typeOf(config) === 'Object') {
-            let filtered = Object.fromEntries(Object.entries(config).filter(([key]) => !owned.has(key))),
-                merged   = Neo.mergeConfig(oldValue, filtered, 'deep');
-
-            this[backingKey] = merged;
-            typeof targets === 'function' ? targets(filtered) : targets.forEach(target => target.set(filtered));
-            return merged
-        }
-
-        return oldValue
+        return ClassSystemUtil.beforeSetInstance(value, SearchToolbar, {
+            flex         : 'none',
+            gridContainer: me,
+            parentId     : me.id,
+            store        : me.store,
+            theme        : me.theme
+        })
     }
 
     /**
      * Triggered before the store config gets changed.
      * @param {Object|Neo.data.Store|null} value
      * @param {Neo.data.Store}             oldValue
+     * @returns {Neo.data.Store|Neo.data.TreeStore|null}
      * @protected
      */
     beforeSetStore(value, oldValue) {
@@ -1162,48 +1142,6 @@ class GridContainer extends BaseContainer {
         }
 
         return value
-    }
-
-    /**
-     * @summary Instantiates the grid's {@link Neo.grid.View} once from the merged `view` config.
-     *
-     * A 14.0 body config's row-owned keys (`animatedRowSorting`, `bufferRowRange`, `pluginAnimateRowsConfig`,
-     * `stripedRows`) seed the View's, the configured View wins over the seed, and {@link #getOwnedViewConfig}
-     * wins over both.
-     * @param {Object|Function|null} viewConfig
-     * @returns {Neo.grid.View}
-     * @protected
-     */
-    createView(viewConfig) {
-        let me         = this,
-            bodyConfig = me.getBodyConfig();
-
-        return ClassSystemUtil.beforeSetInstance({
-            ...Object.hasOwn(bodyConfig || {}, 'animatedRowSorting')      && {animatedRowSorting     : bodyConfig.animatedRowSorting},
-            ...Object.hasOwn(bodyConfig || {}, 'bufferRowRange')          && {bufferRowRange         : bodyConfig.bufferRowRange},
-            ...Object.hasOwn(bodyConfig || {}, 'pluginAnimateRowsConfig') && {pluginAnimateRowsConfig: bodyConfig.pluginAnimateRowsConfig},
-            ...Object.hasOwn(bodyConfig || {}, 'stripedRows')             && {stripedRows            : bodyConfig.stripedRows},
-            ...me.constructor.toViewConfig(viewConfig),
-            ...me.getOwnedViewConfig()
-        }, View)
-    }
-
-    /**
-     * @summary Returns the raw merged `body` config object without passing through {@link #beforeGetBody}.
-     * @returns {Object|null}
-     * @protected
-     */
-    getBodyConfig() {
-        return this._body
-    }
-
-    /**
-     * @summary Returns the raw merged `headerToolbar` config object without passing through {@link #beforeGetHeaderToolbar}.
-     * @returns {Object|null}
-     * @protected
-     */
-    getHeaderToolbarConfig() {
-        return this._headerToolbar
     }
 
     /**
@@ -1264,25 +1202,53 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     createOrUpdateSubGrids(lockedStartButtons, centerButtons, lockedEndButtons) {
-        const {view}       = this,
-              startChanged = Boolean(view.bodyStart) !== (this.lockedStartColumns.length > 0),
-              endChanged   = Boolean(view.bodyEnd) !== (this.lockedEndColumns.length > 0);
+        let me           = this,
+            {view}       = me,
+            startChanged = Boolean(view.bodyStart) !== (me.lockedStartColumns.length > 0),
+            endChanged   = Boolean(view.bodyEnd) !== (me.lockedEndColumns.length > 0);
 
-        if (startChanged) view.body?.invalidateRowProjection();
-        this.headerWrapper.updateHeaders(lockedStartButtons, centerButtons, lockedEndButtons);
+        if (startChanged) {
+            view.body?.invalidateRowProjection()
+        }
+
+        me.headerWrapper.updateHeaders(lockedStartButtons, centerButtons, lockedEndButtons);
         view.updateBodies();
         return startChanged || endChanged
     }
 
     /**
-     * @param args
+     * @summary Instantiates the grid's {@link Neo.grid.View} once from the merged `view` config.
+     *
+     * A 14.0 body config's row-owned keys (`animatedRowSorting`, `bufferRowRange`, `pluginAnimateRowsConfig`,
+     * `stripedRows`) seed the View's, the configured View wins over the seed, and {@link #getOwnedViewConfig}
+     * wins over both.
+     * @param {Object|Function|null} viewConfig
+     * @returns {Neo.grid.View}
+     * @protected
+     */
+    createView(viewConfig) {
+        let me         = this,
+            bodyConfig = me.getBodyConfig();
+
+        return ClassSystemUtil.beforeSetInstance({
+            ...Object.hasOwn(bodyConfig || {}, 'animatedRowSorting')      && {animatedRowSorting     : bodyConfig.animatedRowSorting},
+            ...Object.hasOwn(bodyConfig || {}, 'bufferRowRange')          && {bufferRowRange         : bodyConfig.bufferRowRange},
+            ...Object.hasOwn(bodyConfig || {}, 'pluginAnimateRowsConfig') && {pluginAnimateRowsConfig: bodyConfig.pluginAnimateRowsConfig},
+            ...Object.hasOwn(bodyConfig || {}, 'stripedRows')             && {stripedRows            : bodyConfig.stripedRows},
+            ...me.constructor.toViewConfig(viewConfig),
+            ...me.getOwnedViewConfig()
+        }, View)
+    }
+
+    /**
+     * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
         me.headerMenuInstance?.destroy(true, false);
         me.headerMenuInstance = null;
-        me.store = null; // remove the listeners
+        me.store              = null; // remove the listeners
 
         me._columns?.destroy?.();
 
@@ -1301,6 +1267,243 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Downloads `toCsv()` as a file. A worker cannot start a download, so the main thread's
+     * `Neo.main.addon.FileDownload` does it, loaded on demand: an app that never exports never loads it.
+     * @param {Object} [options={}] The `toCsv()` options, plus `fileName`
+     * @param {String} [options.fileName='export.csv']
+     * @returns {Promise<Boolean>} true once the browser has the download
+     */
+    async exportCsv({fileName='export.csv', ...options}={}) {
+        let me    = this,
+            addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
+
+        return addon.saveText({content: me.toCsv(options), fileName, mimeType: 'text/csv', windowId: me.windowId})
+    }
+
+    /**
+     * @summary Delegates WAI-ARIA region column offset calculation to {@link Neo.grid.Columns#getAriaColumnOffset}.
+     * @param {'start'|'center'|'end'} region
+     * @returns {Number}
+     */
+    getAriaColumnOffset(region) {
+        return this._columns?.getAriaColumnOffset(region) || 0
+    }
+
+    /**
+     * @summary The VDOM root of the inner ARIA `grid` (or `treegrid`) container ({@link #ariaWrapper}) that
+     * holds only the header and body rows, keeping optional chrome such as {@link #searchToolbar} outside the
+     * grid's accessibility subtree.
+     * @returns {Object}
+     */
+    getAriaRoot() {
+        return this.ariaWrapper.getVdomRoot()
+    }
+
+    /**
+     * @summary Returns the raw merged `body` config object without passing through {@link #beforeGetBody}.
+     * @returns {Object|null}
+     * @protected
+     */
+    getBodyConfig() {
+        return this._body
+    }
+
+    /**
+     * @param {String} dataField
+     * @returns {Neo.grid.header.Button|null}
+     * @protected
+     */
+    getButton(dataField) {
+        return this.headerWrapper.getButton(dataField)
+    }
+
+    /**
+     * @summary Reads cells as values: one array per record, one value per column.
+     *
+     * The grid's one value walk: `toCsv()` serializes it, and a reader outside the grid (a clipboard, a spreadsheet
+     * writer, an agent) calls it for the records and columns it needs, so every reader gets the same value for the
+     * same cell. A reader that needs another value extends the walk, and never walks the records itself.
+     *
+     * `mode: 'export'` yields the column's `exportRenderer({record, value})` when it has one, else the record's
+     * value. `undefined` becomes `null`, and an object or array that is not a `Date` becomes its JSON text, so a
+     * serializer formats only strings, numbers, booleans, dates and `null`. `mode: 'raw'` skips export formatting;
+     * for a raw Turbo Mode row, the Store resolves the requested model fields on a copy (`Neo.data.Store#resolveRow()`),
+     * so the column reads what the row's record holds.
+     *
+     * @example
+     *     grid.getCellValues();                                          // every record × every column
+     *     grid.getCellValues({dataFields: ['name'], records: [record]}); // [['Ada']]
+     *
+     * @param {Object}                     [options={}]
+     * @param {String[]}                   [options.dataFields=this.dataFields] The columns to read, in the order given.
+     *     A dataField no column carries yields `undefined` in `raw` mode and `null` in `export` mode
+     * @param {String}                     [options.mode='export'] 'export' or 'raw'
+     * @param {Neo.data.Record[]|Object[]} [options.records=this.store.items] The rows to read, in the order given
+     * @returns {Array[]} `values[rowIndex][columnIndex]`
+     */
+    getCellValues({dataFields, mode='export', records}={}) {
+        if (mode !== 'export' && mode !== 'raw') {
+            throw new Error(`Neo.grid.Container#getCellValues: unknown mode '${mode}'`)
+        }
+
+        let me = this;
+
+        if (dataFields === undefined) {
+            dataFields = me.dataFields
+        }
+
+        if (records === undefined) {
+            records = me.store.items
+        }
+
+        // Export sees the full inventory, including a configured column hidden on screen.
+        let columns = dataFields.map(dataField => me.columns.get(dataField));
+
+        return records.map(record => {
+            let resolvedRow = me.store.resolveRow(record, dataFields);
+
+            return columns.map(column => {
+                let value = column?.getRecordValue(resolvedRow);
+
+                if (mode === 'raw') {
+                    return value
+                }
+
+                if (column?.exportRenderer) {
+                    value = column.exportRenderer({record, value})
+                }
+
+                if (value && typeof value === 'object' && !(value instanceof Date)) {
+                    value = JSON.stringify(value)
+                }
+
+                return value ?? null
+            })
+        })
+    }
+
+    /**
+     * @summary The id of a region's part of the header group row. It is stable for the grid's lifetime, so the
+     * horizontal scroll sync can follow the centre part while group rows come and go.
+     * @param {String} region 'start', 'center' or 'end'
+     * @returns {String}
+     */
+    getGroupHeaderPartId(region) {
+        return `${this.id}__header-group-${region}`
+    }
+
+    /**
+     * @summary Returns the raw merged `headerToolbar` config object without passing through {@link #beforeGetHeaderToolbar}.
+     * @returns {Object|null}
+     * @protected
+     */
+    getHeaderToolbarConfig() {
+        return this._headerToolbar
+    }
+
+    /**
+     * @summary The View configs the grid owns. It passes them when it creates the View, and a `view` object set on a
+     * live grid cannot change them: the View's place, its bodies and its owner stay the grid's.
+     * @returns {Object}
+     * @protected
+     */
+    getOwnedViewConfig() {
+        let me = this;
+
+        return {
+            appName         : me.appName,
+            contentSizedRows: me.contentSizedRows,
+            flex            : 1,
+            gridContainer   : me,
+            isLoading       : me.isLoading,
+            theme           : me.theme,
+            windowId        : me.windowId
+        }
+    }
+
+    /**
+     * @summary Loads the plugin `cellEditing` creates. A grid whose edits write elsewhere loads a subclass of
+     * {@link Neo.grid.plugin.CellEditing} here, which keeps its ntype.
+     * @returns {Promise<Object>} the plugin's module
+     * @protected
+     */
+    importCellEditing() {
+        return import('./plugin/CellEditing.mjs')
+    }
+
+    /**
+     * @summary True while the Store holds an effective header-owned contribution, inline or picker, for the field.
+     * A cleared inline field keeps its filter with an empty value, which is not effective; application filters
+     * and the record search are not a column's own state.
+     * @param {String|null} dataField
+     * @returns {Boolean}
+     */
+    isColumnFiltered(dataField) {
+        let {store} = this;
+
+        return !!store && !!dataField && ['header-inline', 'header-picker'].some(role => store.getFilter(dataField, role)?.effective)
+    }
+
+    /**
+     * @summary Loads the default command-menu class used when {@link #headerMenu} omits `module`.
+     * @returns {Promise<Function>}
+     * @protected
+     */
+    async loadHeaderMenuModule() {
+        return (await import('./header/Menu.mjs')).default
+    }
+
+    /**
+     * @summary Sizes newly created region bodies before their View computes mounted columns and repaints.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async measureColumnRegions() {
+        let me = this;
+
+        await me.passSizeToBody();
+
+        if (!me.isDestroyed) {
+            me.view.syncColumnWindows(true)
+        }
+    }
+
+    /**
+     * @summary Normalizes a sub-grid config (`body` or `headerToolbar`), rejecting pre-created instances and
+     * merging live object writes into all mounted regions while keeping grid/orchestrator-owned keys untouched.
+     * @param {Object|Function|null}        value
+     * @param {Object|null}                 oldValue
+     * @param {Set<String>}                 owned
+     * @param {Object[]|Function|undefined} targets Live targets array or applier callback receiving filtered config keys
+     * @param {String}                      backingKey
+     * @param {String}                      configName
+     * @returns {Object|null}
+     * @protected
+     */
+    mergeSubGridConfig(value, oldValue, owned, targets, backingKey, configName) {
+        if (Neo.typeOf(value) === 'NeoInstance') {
+            throw new Error(`grid.Container#${configName} accepts a config object (or class), not a pre-created instance`)
+        }
+
+        let config = this.constructor.toViewConfig(value);
+
+        if (!targets) {
+            return config
+        }
+
+        if (Neo.typeOf(config) === 'Object') {
+            let filtered = Object.fromEntries(Object.entries(config).filter(([key]) => !owned.has(key))),
+                merged   = Neo.mergeConfig(oldValue, filtered, 'deep');
+
+            this[backingKey] = merged;
+            typeof targets === 'function' ? targets(filtered) : targets.forEach(target => target.set(filtered));
+            return merged
+        }
+
+        return oldValue
+    }
+
+    /**
      * Triggered by `grid.column.Base#afterSetEditable`. The cell editing plugin, when present, ends an edit its
      * column no longer allows, and the cells repaint their `aria-readonly`.
      * @param {Neo.grid.column.Base} column
@@ -1308,42 +1511,6 @@ class GridContainer extends BaseContainer {
     onColumnEditableChange(column) {
         this.getPlugin('grid-cell-editing')?.onColumnEditableChange(column);
         this.repaintCells()
-    }
-
-    /**
-     * @summary Reprojects the shown headers and cells, preserving resized widths and unrelated selection.
-     * @param {Neo.grid.column.Base} column
-     */
-    onColumnVisibilityChange(column) {
-        let me = this, {columns, view} = me, {dataField} = column;
-
-        if (column.hidden) {
-            let button = me.getButton(dataField),
-                editor = me.getPlugin('grid-cell-editing'),
-                model  = view.selectionModel;
-
-            if (button?.flex === 'none' && Neo.isNumber(button.width)) {
-                column.width = button.width;
-                column.flex  = 'none'
-            }
-            let editing = editor?.session?.dataField === dataField,
-                refocus = button?.containsFocus || (editing && editor.session.editor.containsFocus);
-            if (editing) editor.cancelEdit('columnHidden');
-            if (refocus) view.focus();
-            for (let id of [...view.selectedCells]) {
-                if (view.getDataField(id) === dataField) model.deselect(id)
-            }
-            if (model?.selectedColumns?.includes(dataField)) {
-                model.setSelectedColumns(model.selectedColumns.filter(field => field !== dataField))
-            }
-        }
-
-        columns.refreshRegions();
-        const regionsChanged = me.createOrUpdateSubGrids(...columns.getRegionHeaderButtons(true));
-        if (regionsChanged && me.scrollManager?.mounted) me.scrollManager.syncRowRegionAddons();
-        if (column.wrapText) view.resetRowHeights();
-        me.syncFilteredHeaders();
-        me.measureColumnRegions()
     }
 
     /**
@@ -1385,111 +1552,60 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Delegates WAI-ARIA region column offset calculation to {@link Neo.grid.Columns#getAriaColumnOffset}.
-     * @param {'start'|'center'|'end'} region
-     * @returns {Number}
+     * @summary Reprojects the shown headers and cells, preserving resized widths and unrelated selection.
+     * @param {Neo.grid.column.Base} column
      */
-    getAriaColumnOffset(region) {
-        return this._columns?.getAriaColumnOffset(region) || 0
-    }
+    onColumnVisibilityChange(column) {
+        let me              = this,
+            {columns, view} = me,
+            {dataField}     = column;
 
-    /**
-     * @param {String} dataField
-     * @returns {Neo.grid.header.Button|null}
-     * @protected
-     */
-    getButton(dataField) {
-        return this.headerWrapper.getButton(dataField)
-    }
+        if (column.hidden) {
+            let button = me.getButton(dataField),
+                editor = me.getPlugin('grid-cell-editing'),
+                model  = view.selectionModel;
 
-    /**
-     * @summary Reads cells as values: one array per record, one value per column.
-     *
-     * The grid's one value walk: `toCsv()` serializes it, and a reader outside the grid (a clipboard, a spreadsheet
-     * writer, an agent) calls it for the records and columns it needs, so every reader gets the same value for the
-     * same cell. A reader that needs another value extends the walk, and never walks the records itself.
-     *
-     * `mode: 'export'` yields the column's `exportRenderer({record, value})` when it has one, else the record's
-     * value. `undefined` becomes `null`, and an object or array that is not a `Date` becomes its JSON text, so a
-     * serializer formats only strings, numbers, booleans, dates and `null`. `mode: 'raw'` skips export formatting;
-     * for a raw Turbo Mode row, the Store resolves the requested model fields on a copy (`Neo.data.Store#resolveRow()`),
-     * so the column reads what the row's record holds.
-     *
-     * @example
-     *     grid.getCellValues();                                          // every record × every column
-     *     grid.getCellValues({dataFields: ['name'], records: [record]}); // [['Ada']]
-     *
-     * @param {Object}                     [options={}]
-     * @param {String[]}                   [options.dataFields=this.dataFields] The columns to read, in the order given.
-     *     A dataField no column carries yields `undefined` in `raw` mode and `null` in `export` mode
-     * @param {String}                     [options.mode='export'] 'export' or 'raw'
-     * @param {Neo.data.Record[]|Object[]} [options.records=this.store.items] The rows to read, in the order given
-     * @returns {Array[]} `values[rowIndex][columnIndex]`
-     */
-    getCellValues({dataFields=this.dataFields, mode='export', records=this.store.items}={}) {
-        if (mode !== 'export' && mode !== 'raw') {
-            throw new Error(`Neo.grid.Container#getCellValues: unknown mode '${mode}'`)
+            if (button?.flex === 'none' && Neo.isNumber(button.width)) {
+                column.width = button.width;
+                column.flex  = 'none'
+            }
+
+            let editing = editor?.session?.dataField === dataField,
+                refocus = button?.containsFocus || (editing && editor.session.editor.containsFocus);
+
+            if (editing) {
+                editor.cancelEdit('columnHidden')
+            }
+
+            if (refocus) {
+                view.focus()
+            }
+
+            for (let id of [...view.selectedCells]) {
+                if (view.getDataField(id) === dataField) {
+                    model.deselect(id)
+                }
+            }
+
+            if (model?.selectedColumns?.includes(dataField)) {
+                model.setSelectedColumns(model.selectedColumns.filter(field => field !== dataField))
+            }
         }
 
-        // Export sees the full inventory, including a configured column hidden on screen.
-        let me      = this,
-            columns = dataFields.map(dataField => me.columns.get(dataField));
+        columns.refreshRegions();
 
-        return records.map(record => {
-            let resolvedRow = me.store.resolveRow(record, dataFields);
+        let regionsChanged = me.createOrUpdateSubGrids(...columns.getRegionHeaderButtons(true));
 
-            return columns.map(column => {
-                let value = column?.getRecordValue(resolvedRow);
-
-                if (mode === 'raw') {
-                    return value
-                }
-
-                if (column?.exportRenderer) {
-                    value = column.exportRenderer({record, value})
-                }
-
-                if (value && typeof value === 'object' && !(value instanceof Date)) {
-                    value = JSON.stringify(value)
-                }
-
-                return value ?? null
-            })
-        })
-    }
-
-    /**
-     * @summary Re-renders every mounted row of every body in one View flush, including rows whose record and index did not change.
-     *
-     * The single public repaint entry for state a cell derives from the grid rather than from its record.
-     */
-    repaintCells() {
-        this.view?.createViewData(false, true)
-    }
-
-    /**
-     * @summary The View configs the grid owns. It passes them when it creates the View, and a `view` object set on a
-     * live grid cannot change them: the View's place, its bodies and its owner stay the grid's.
-     * @returns {Object}
-     * @protected
-     */
-    getOwnedViewConfig() {
-        let me = this;
-
-        return {
-            appName  : me.appName, contentSizedRows: me.contentSizedRows, flex: 1, gridContainer: me,
-            isLoading: me.isLoading, theme: me.theme, windowId: me.windowId
+        if (regionsChanged && me.scrollManager?.mounted) {
+            me.scrollManager.syncRowRegionAddons()
         }
-    }
 
-    /**
-     * @summary Loads the plugin `cellEditing` creates. A grid whose edits write elsewhere loads a subclass of
-     * {@link Neo.grid.plugin.CellEditing} here, which keeps its ntype.
-     * @returns {Promise<Object>} the plugin's module
-     * @protected
-     */
-    importCellEditing() {
-        return import('./plugin/CellEditing.mjs')
+        if (column.wrapText) {
+            view.resetRowHeights()
+        }
+
+        me.syncFilteredHeaders();
+        me.measureColumnRegions()
     }
 
     /**
@@ -1512,54 +1628,6 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Sizes newly created region bodies before their View computes mounted columns and repaints.
-     * @returns {Promise<void>}
-     * @protected
-     */
-    async measureColumnRegions() {
-        await this.passSizeToBody();
-        if (!this.isDestroyed) this.view.syncColumnWindows(true)
-    }
-
-    /**
-     * @summary Expands a collapsed parent row or collapses an expanded one, and fires the matching event.
-     *
-     * The single home of the tree toggle: the toggle icon of {@link Neo.grid.column.component.Tree} and the
-     * `Left` / `Right` keys of {@link Neo.selection.grid.RowModel} both end up here, so the store call and the
-     * `expand` / `collapse` event cannot drift apart. Does nothing in a grid without a tree store, on a leaf, or
-     * when `expand` is passed and the record is already expanded (and vice versa).
-     * @param {Neo.data.Record|Object} record
-     * @param {Boolean} [expand] Pass `true` to only expand, `false` to only collapse; omit to toggle.
-     * @returns {Boolean} `true` if the record changed its expansion state
-     */
-    toggleTreeNode(record, expand) {
-        let me      = this,
-            {store} = me;
-
-        if (!me.isTreeGrid || !store || !record || record.isLeaf) {
-            return false
-        }
-
-        if (expand === undefined) {
-            expand = record.collapsed
-        }
-
-        if (expand !== record.collapsed) {
-            return false
-        }
-
-        if (expand) {
-            store.expand(record);
-            me.fire('expand', {record})
-        } else {
-            store.collapse(record);
-            me.fire('collapse', {record})
-        }
-
-        return true
-    }
-
-    /**
      *
      */
     onConstructed() {
@@ -1568,15 +1636,18 @@ class GridContainer extends BaseContainer {
         let me = this;
 
         me.scrollManager = Neo.create({
-            gridBody        : me.body,
             module          : ScrollManager,
+            gridBody        : me.body,
             gridContainer   : me,
             rowScrollPinning: me.useRowScrollPinning,
             windowId        : me.windowId
         });
 
         me.responsiveLockPolicy && me.syncResponsiveLockPolicyPlugin(me.responsiveLockPolicy);
-        if (me.headerMenu) me.headerMenuReady = me.syncHeaderMenu(me.headerMenu)
+
+        if (me.headerMenu) {
+            me.headerMenuReady = me.syncHeaderMenu(me.headerMenu)
+        }
     }
 
     /**
@@ -1631,15 +1702,6 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Header, footer and search chrome can resize the body viewport without resizing the grid itself.
-     * Keep body sizing and the scrollbar overlay on that viewport's actual layout bounds.
-     * @returns {Promise<void>}
-     */
-    onViewResize() {
-        return this.passSizeToBody()
-    }
-
-    /**
      * @param {Object} data
      */
     onScrollCapture(data) {
@@ -1676,7 +1738,7 @@ class GridContainer extends BaseContainer {
      */
     onStoreLoad(data) {
         let me         = this,
-            totalCount = data.total ? data.total : this.store.count;
+            totalCount = data.total ? data.total : me.store.count;
 
         me.updateRowCount(totalCount);
         me.syncFilteredHeaders();
@@ -1687,13 +1749,22 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Header, footer and search chrome can resize the body viewport without resizing the grid itself.
+     * Keep body sizing and the scrollbar overlay on that viewport's actual layout bounds.
+     * @returns {Promise<void>}
+     */
+    onViewResize() {
+        return this.passSizeToBody()
+    }
+
+    /**
      * @summary Measures the view and the container and passes the body size downstream.
      *
      * Reads LAYOUT-box metrics (`getLayoutRect()`), never `getBoundingClientRect()`: this async
      * measurement races presentation windows (a committed dock resize triggers it while DockFlip
      * still scale-transforms the pane), and visual rects sampled mid-motion would persist as
      * poisoned `containerWidth`/`availableHeight` until an unrelated resize.
-     * @param {Boolean} silent=false
+     * @param {Boolean} [silent=false]
      * @returns {Promise<void>}
      */
     async passSizeToBody(silent=false) {
@@ -1704,26 +1775,230 @@ class GridContainer extends BaseContainer {
 
         // `view` resolves nothing once the grid is gone, as a late (buffered) resize delivery can find it
         for (let attempt = 0; attempt < 20; attempt++) {
-            if (!view || me.isDestroyed || generation !== me.passSizeToBodyGeneration) return;
+            if (!view || me.isDestroyed || generation !== me.passSizeToBodyGeneration) {
+                return
+            }
 
             [containerRect, headerRect, viewRect] = await me.getLayoutRect([me.id, headerToolbar.id, view.id]);
 
-            if (me.isDestroyed || generation !== me.passSizeToBodyGeneration || !containerRect || (containerRect.height === 0 && containerRect.width === 0)) return;
-            if (containerRect.height !== headerRect.height) break;
-            if (attempt === 19) return;
+            if (me.isDestroyed || generation !== me.passSizeToBodyGeneration || !containerRect || (containerRect.height === 0 && containerRect.width === 0)) {
+                return
+            }
+
+            if (containerRect.height !== headerRect.height) {
+                break
+            }
+
+            if (attempt === 19) {
+                return
+            }
 
             await me.timeout(100).catch(err => {
-                if (err !== Neo.isDestroyed) throw err
+                if (err !== Neo.isDestroyed) {
+                    throw err
+                }
             })
         }
 
         // The view and scrollbar share the positioned grid as their offset parent. Layout coordinates
         // also stay valid while an ancestor presents a transformed dock transition.
         scrollbar = me.verticalScrollbar;
-        scrollbar && (scrollbar.style = {...scrollbar.style, top: `${viewRect.top}px`, height: `${viewRect.height}px`, bottom: 'auto'});
+        scrollbar && (scrollbar.style = {...scrollbar.style, bottom: 'auto', height: `${viewRect.height}px`, top: `${viewRect.top}px`});
 
         // Horizontal width belongs to each body; vertical height belongs to the View once.
         view.applyContainerSize(containerRect.width, viewRect.height, silent)
+    }
+
+    /**
+     * @summary Clears the sort state of every header except `dataField`'s, in every region: the Store keeps one sorter.
+     * @param {String} [dataField]
+     * @protected
+     */
+    removeSortingCss(dataField) {
+        this.headerWrapper?.getToolbars().forEach(toolbar => {
+            toolbar.items.forEach(button => {
+                button.dataField !== dataField && button.removeSortingCss()
+            })
+        })
+    }
+
+    /**
+     * @summary Re-renders every mounted row of every body in one View flush, including rows whose record and index did not change.
+     *
+     * The single public repaint entry for state a cell derives from the grid rather than from its record.
+     */
+    repaintCells() {
+        this.view?.createViewData(false, true)
+    }
+
+    /**
+     * @summary Puts the engine's scroll position back on a DOM that lost it.
+     *
+     * A browser resets the offsets of a scroll container that stops being laid out (an inactive card) or moves in
+     * the DOM, and fires no scroll event. The engine keeps the position the user left, so the bodies render that
+     * position's rows and columns into a viewport showing the origin, and the grid reads as empty. Each resize
+     * delivery reads both offsets: an axis the DOM holds at the origin while the engine does not gets the engine's
+     * position back, and the scroll that answers keeps the header and the bodies in step. A DOM away from the
+     * origin is a live scroll the engine has not echoed yet, and stays untouched.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async restoreLostScroll() {
+        let me                                                   = this,
+            {horizontalScrollbar, scrollManager, view, windowId} = me;
+
+        if (!view || !(scrollManager.scrollLeft !== 0 || view.scrollTop > 0)) {
+            return
+        }
+
+        let [bar, viewport] = await Neo.main.DomAccess.getAttributes({
+            attributes: ['scrollLeft', 'scrollTop'],
+            id        : [horizontalScrollbar.id, view.id],
+            windowId
+        });
+
+        // The read is a round trip, so the grid can be gone by now, and the engine has the latest word
+        if (me.isDestroyed) {
+            return
+        }
+
+        let {scrollLeft} = scrollManager,
+            // The main thread's offset: the logical one less the page offset
+            scrollTop    = view.scrollTop - view.pageOffset;
+
+        scrollLeft !== 0 && bar?.scrollLeft === 0 && Neo.main.DomAccess.scrollTo({
+            direction: 'left', id: horizontalScrollbar.id, value: scrollLeft, windowId
+        });
+
+        scrollTop > 0 && viewport?.scrollTop === 0 && Neo.main.DomAccess.scrollTo({
+            direction: 'top', id: view.id, value: scrollTop, windowId
+        })
+    }
+
+    /**
+     * Keyboard navigation scrolls the column `step` along from `index` into sight, when it is out of it. Both count
+     * in {@link #columns}, the order the selection models walk; past either end the walk wraps.
+     *
+     * A locked column is always in sight. A center column is, while it lies inside what the center body shows:
+     * the container's width less the two locked regions, which the horizontal scrollbar carries as its insets. The
+     * scroll position itself belongs to that scrollbar — the bodies follow it, and the container's node does not
+     * scroll.
+     * @param {Number} index
+     * @param {Number} step
+     */
+    scrollByColumns(index, step) {
+        let me                          = this,
+            {body, horizontalScrollbar} = me,
+            {scrollLeft}                = body,
+            countColumns                = me.columns.getCount(),
+            column                      = me.columns.getAt(((index + step) % countColumns + countColumns) % countColumns),
+            position                    = !column.locked && body.columnPositions.get(column.dataField),
+            value, visibleWidth;
+
+        if (position) {
+            visibleWidth = body.containerWidth - horizontalScrollbar.startWidth - horizontalScrollbar.endWidth;
+
+            if (position.x < scrollLeft) {
+                value = position.x
+            } else if (position.x + position.width > scrollLeft + visibleWidth) {
+                value = position.x + position.width - visibleWidth
+            }
+
+            Neo.isNumber(value) && Neo.main.DomAccess.scrollTo({
+                direction: 'left',
+                id       : horizontalScrollbar.id,
+                value,
+                windowId : me.windowId
+            })
+        }
+    }
+
+    /**
+     * Delegates body scroll-synchronization to grid.View, which owns body orchestration.
+     * @param {Number} scrollTop
+     */
+    syncBodies(scrollTop) {
+        this.view.syncBodies(scrollTop)
+    }
+
+    /**
+     * @summary Projects each header's filtered state from the Store, in every header region, whichever surface or
+     * caller changed the filters.
+     * @protected
+     */
+    syncFilteredHeaders() {
+        let me = this;
+
+        me.headerWrapper?.getToolbars().forEach(toolbar => {
+            toolbar.items.forEach(button => {
+                button.isFiltered = me.isColumnFiltered(button.dataField)
+            })
+        });
+
+        me.headerMenuInstance?.refresh()
+    }
+
+    /**
+     * @summary Loads the command menu only for opted-in grids. A superseded import cannot install a retired configuration.
+     * @param {Boolean|Object} value
+     * @returns {Promise<Neo.grid.header.Menu|null>}
+     * @protected
+     */
+    async syncHeaderMenu(value) {
+        let me                            = this,
+            {actions, module, ...options} = Neo.typeOf(value) === 'NeoClass' ? {module: value} : value || {};
+
+        if (value) {
+            let Menu = module || await me.loadHeaderMenuModule();
+
+            if (me.isDestroyed || me.isDestroying || me.headerMenu !== value) {
+                return null
+            }
+
+            let previous = me.headerMenuInstance,
+                open     = previous?.invocation;
+
+            if (previous?.constructor === Menu && Neo.isEqual(me.headerMenuOptions, options)) {
+                previous.actions = actions ?? null;
+                return previous
+            }
+
+            previous?.destroy(true, false);
+            me.headerMenuOptions = options;
+
+            let menu = me.headerMenuInstance = Neo.create(Menu, {
+                ...options,
+                actions        : actions ?? null,
+                appName        : me.appName,
+                parentComponent: me,
+                parentId       : 'document.body',
+                theme          : me.getTheme(),
+                windowId       : me.windowId
+            });
+
+            menu.placeControl(me.searchToolbar || me);
+
+            if (open) {
+                menu.openFor(open.button)
+            }
+        } else {
+            let menu = me.headerMenuInstance;
+
+            me.headerMenuInstance = null;
+            me.headerMenuOptions  = null;
+            menu?.destroy(true, false);
+
+            if (menu && !me.allowHideLastColumn && !me.columns.items.some(col => col.hideable && !col.hidden)) {
+                let first = me.columns.items.find(col => col.hideable);
+
+                if (first) {
+                    first.hidden = false
+                }
+            }
+        }
+
+        me.headerWrapper.syncColumnMenuState();
+        return me.headerMenuInstance
     }
 
     /**
@@ -1777,138 +2052,36 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Puts the engine's scroll position back on a DOM that lost it.
-     *
-     * A browser resets the offsets of a scroll container that stops being laid out (an inactive card) or moves in
-     * the DOM, and fires no scroll event. The engine keeps the position the user left, so the bodies render that
-     * position's rows and columns into a viewport showing the origin, and the grid reads as empty. Each resize
-     * delivery reads both offsets: an axis the DOM holds at the origin while the engine does not gets the engine's
-     * position back, and the scroll that answers keeps the header and the bodies in step. A DOM away from the
-     * origin is a live scroll the engine has not echoed yet, and stays untouched.
-     * @returns {Promise<void>}
+     * @summary Refreshes search chrome only after its descriptor has become a constructed toolbar.
      * @protected
      */
-    async restoreLostScroll() {
-        let me                                                   = this,
-            {horizontalScrollbar, scrollManager, view, windowId} = me;
-
-        if (!view || !(scrollManager.scrollLeft !== 0 || view.scrollTop > 0)) {
-            return
-        }
-
-        const [bar, viewport] = await Neo.main.DomAccess.getAttributes({
-            attributes: ['scrollLeft', 'scrollTop'],
-            id        : [horizontalScrollbar.id, view.id],
-            windowId
-        });
-
-        // The read is a round trip, so the grid can be gone by now, and the engine has the latest word
-        if (me.isDestroyed) {
-            return
-        }
-
-        let {scrollLeft} = scrollManager,
-            // The main thread's offset: the logical one less the page offset
-            scrollTop    = view.scrollTop - view.pageOffset;
-
-        scrollLeft !== 0 && bar?.scrollLeft === 0 && Neo.main.DomAccess.scrollTo({
-            direction: 'left', id: horizontalScrollbar.id, value: scrollLeft, windowId
-        });
-
-        scrollTop > 0 && viewport?.scrollTop === 0 && Neo.main.DomAccess.scrollTo({
-            direction: 'top', id: view.id, value: scrollTop, windowId
-        })
-    }
-
-    /**
-     * @summary True while the Store holds an effective header-owned contribution, inline or picker, for the field.
-     * A cleared inline field keeps its filter with an empty value, which is not effective; application filters
-     * and the record search are not a column's own state.
-     * @param {String|null} dataField
-     * @returns {Boolean}
-     */
-    isColumnFiltered(dataField) {
-        const {store} = this;
-        return !!store && !!dataField && ['header-inline', 'header-picker'].some(role => store.getFilter(dataField, role)?.effective)
-    }
-
-    /**
-     * @summary Projects each header's filtered state from the Store, in every header region, whichever surface or
-     * caller changed the filters.
-     * @protected
-     */
-    syncFilteredHeaders() {
-        this.headerWrapper?.getToolbars().forEach(toolbar => {
-            toolbar.items.forEach(button => {
-                button.isFiltered = this.isColumnFiltered(button.dataField)
-            })
-        });
-        this.headerMenuInstance?.refresh()
-    }
-
-    /** @summary Refreshes search chrome only after its descriptor has become a constructed toolbar. @protected */
     syncSearchToolbar() {
-        const toolbar = this.searchToolbar;
-        if (toolbar?.isConstructed) toolbar.syncFromStore()
-    }
+        let toolbar = this.searchToolbar;
 
-    /**
-     * @summary Clears the sort state of every header except `dataField`'s, in every region: the Store keeps one sorter.
-     * @param {String} [dataField]
-     * @protected
-     */
-    removeSortingCss(dataField) {
-        this.headerWrapper?.getToolbars().forEach(toolbar => {
-            toolbar.items.forEach(button => {
-                button.dataField !== dataField && button.removeSortingCss()
-            })
-        })
-    }
-
-    /**
-     * Keyboard navigation scrolls the column `step` along from `index` into sight, when it is out of it. Both count
-     * in {@link #columns}, the order the selection models walk; past either end the walk wraps.
-     *
-     * A locked column is always in sight. A center column is, while it lies inside what the center body shows:
-     * the container's width less the two locked regions, which the horizontal scrollbar carries as its insets. The
-     * scroll position itself belongs to that scrollbar — the bodies follow it, and the container's node does not
-     * scroll.
-     * @param {Number} index
-     * @param {Number} step
-     */
-    scrollByColumns(index, step) {
-        let me                          = this,
-            {body, horizontalScrollbar} = me,
-            {scrollLeft}                = body,
-            countColumns                = me.columns.getCount(),
-            column                      = me.columns.getAt(((index + step) % countColumns + countColumns) % countColumns),
-            position                    = !column.locked && body.columnPositions.get(column.dataField),
-            value, visibleWidth;
-
-        if (position) {
-            visibleWidth = body.containerWidth - horizontalScrollbar.startWidth - horizontalScrollbar.endWidth;
-
-            if (position.x < scrollLeft) {
-                value = position.x
-            } else if (position.x + position.width > scrollLeft + visibleWidth) {
-                value = position.x + position.width - visibleWidth
-            }
-
-            Neo.isNumber(value) && Neo.main.DomAccess.scrollTo({
-                direction: 'left',
-                id       : horizontalScrollbar.id,
-                value,
-                windowId : me.windowId
-            })
+        if (toolbar?.isConstructed) {
+            toolbar.syncFromStore()
         }
     }
 
     /**
-     * Delegates body scroll-synchronization to grid.View, which owns body orchestration.
-     * @param {Number} scrollTop
+     * Scans all columns for useValueBanding:true and applies the mapped fields to the store
+     * @protected
      */
-    syncBodies(scrollTop) {
-        this.view.syncBodies(scrollTop)
+    syncValueBandingFields() {
+        let me      = this,
+            columns = me.columns?.items,
+            store   = me.store,
+            fields  = [];
+
+        if (columns && store) {
+            columns.forEach(column => {
+                if (column.useValueBanding) {
+                    fields.push(column.dataField)
+                }
+            });
+
+            store.valueBandingFields = fields
+        }
     }
 
     /**
@@ -1937,23 +2110,22 @@ class GridContainer extends BaseContainer {
     toCsv({delimiter=',', escapeFormulas=true, header=true}={}) {
         let me           = this,
             {dataFields} = me,
-            lines        = [];
+            lines        = [],
+            field        = value => {
+                if (value === null) {
+                    return ''
+                }
 
-        const field = value => {
-            if (value === null) {
-                return ''
-            }
+                if (value instanceof Date) {
+                    value = value.toISOString()
+                } else if (escapeFormulas && typeof value === 'string' && /^[=+\-@\t\r]/.test(value)) {
+                    value = `'${value}`
+                }
 
-            if (value instanceof Date) {
-                value = value.toISOString()
-            } else if (escapeFormulas && typeof value === 'string' && /^[=+\-@\t\r]/.test(value)) {
-                value = `'${value}`
-            }
+                value = String(value);
 
-            value = String(value);
-
-            return value.includes(delimiter) || /["\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
-        };
+                return value.includes(delimiter) || /["\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
+            };
 
         if (header) {
             lines.push(dataFields.map(dataField => field(me.getButton(dataField)?.text ?? me.columns.get(dataField)?.text ?? dataField)).join(delimiter))
@@ -1967,20 +2139,6 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Downloads `toCsv()` as a file. A worker cannot start a download, so the main thread's
-     * `Neo.main.addon.FileDownload` does it, loaded on demand: an app that never exports never loads it.
-     * @param {Object} [options={}] The `toCsv()` options, plus `fileName`
-     * @param {String} [options.fileName='export.csv']
-     * @returns {Promise<Boolean>} true once the browser has the download
-     */
-    async exportCsv({fileName='export.csv', ...options}={}) {
-        let me    = this,
-            addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
-
-        return addon.saveText({content: me.toCsv(options), fileName, mimeType: 'text/csv', windowId: me.windowId})
-    }
-
-    /**
      * Serializes the instance into a JSON-compatible object for the Neural Link.
      * @returns {Object}
      */
@@ -1989,16 +2147,15 @@ class GridContainer extends BaseContainer {
 
         return {
             ...super.toJSON(),
-            body         : me.body?.toJSON(),
-            cellEditing  : me.cellEditing,
-            columnMenu   : me.columnMenu,
-            columns      : me.columns?.items.map(item => item.toJSON()),
-            footerToolbar: me.footerToolbar?.toJSON(),
-            searchToolbar: me.searchToolbar?.toJSON(),
-            headerToolbar: me.headerToolbar?.toJSON(),
-            rowHeight    : me.rowHeight,
-
+            body              : me.body?.toJSON(),
+            cellEditing       : me.cellEditing,
+            columnMenu        : me.columnMenu,
+            columns           : me.columns?.items.map(item => item.toJSON()),
+            footerToolbar     : me.footerToolbar?.toJSON(),
+            headerToolbar     : me.headerToolbar?.toJSON(),
+            rowHeight         : me.rowHeight,
             scrollManager     : me.scrollManager?.toJSON(),
+            searchToolbar     : me.searchToolbar?.toJSON(),
             showHeaderFilters : me.showHeaderFilters,
             sortable          : me.sortable,
             store             : me.store?.toJSON(),
@@ -2007,26 +2164,41 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Deep-merges two class-or-config descriptor values (`body`, `headerToolbar`, or `view`) after
-     * normalizing class shorthands via {@link #toViewConfig}.
-     * @param {Object|Function|null} defaultValue
-     * @param {Object|Function|null} instanceValue
-     * @returns {Object|null}
+     * @summary Expands a collapsed parent row or collapses an expanded one, and fires the matching event.
+     *
+     * The single home of the tree toggle: the toggle icon of {@link Neo.grid.column.component.Tree} and the
+     * `Left` / `Right` keys of {@link Neo.selection.grid.RowModel} both end up here, so the store call and the
+     * `expand` / `collapse` event cannot drift apart. Does nothing in a grid without a tree store, on a leaf, or
+     * when `expand` is passed and the record is already expanded (and vice versa).
+     * @param {Neo.data.Record|Object} record
+     * @param {Boolean} [expand] Pass `true` to only expand, `false` to only collapse; omit to toggle.
+     * @returns {Boolean} `true` if the record changed its expansion state
      */
-    static mergeModuleConfig(defaultValue, instanceValue) {
-        return Neo.mergeConfig(
-            GridContainer.toViewConfig(defaultValue), GridContainer.toViewConfig(instanceValue), 'deep'
-        )
-    }
+    toggleTreeNode(record, expand) {
+        let me      = this,
+            {store} = me;
 
-    /**
-     * @summary A View class is the shorthand for `{module: ViewClass}`. The `view` descriptor's merge normalizes both
-     * sides, so a subclass's class and an instance's object, or the reverse, merge deep instead of replacing.
-     * @param {Object|Function|null} value A View config, a View class or null
-     * @returns {Object|null}
-     */
-    static toViewConfig(value) {
-        return Neo.typeOf(value) === 'NeoClass' ? {module: value} : value
+        if (!me.isTreeGrid || !store || !record || record.isLeaf) {
+            return false
+        }
+
+        if (expand === undefined) {
+            expand = record.collapsed
+        }
+
+        if (expand !== record.collapsed) {
+            return false
+        }
+
+        if (expand) {
+            store.expand(record);
+            me.fire('expand', {record})
+        } else {
+            store.collapse(record);
+            me.fire('collapse', {record})
+        }
+
+        return true
     }
 
     /**
