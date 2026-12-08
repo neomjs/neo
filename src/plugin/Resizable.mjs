@@ -375,7 +375,7 @@ class Resizable extends Plugin {
         dragZone.dragEnd();
         me.removeAllNodes();
 
-        owner.focus(owner.id, true)
+        owner.focus({children: true})
     }
 
     /**

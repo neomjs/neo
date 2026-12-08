@@ -1011,7 +1011,7 @@ class List extends BaseList {
         } else if (focus) {
             // Entering a preview: a mount still in flight takes focus when it lands
             subMenu.focusOnMount = true;
-            subMenu.mounted && subMenu.focus(subMenu.id, true)
+            subMenu.mounted && subMenu.focus({children: true})
         }
     }
 

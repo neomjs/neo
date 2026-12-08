@@ -1732,18 +1732,20 @@ class Component extends Abstract {
     }
 
     /**
-     * Calls focus() on the top level DOM node of this component or on a given node via id
-     * @param {String} id=this.id
-     * @param {Boolean} children=false
-     * @param {Boolean} preventScroll
-     * @param {String} [modality] 'pointer' | 'keyboard' — optional input modality carried across the
-     * worker→main focus seam so DomAccess can suppress the accidental ring on a pointer / programmatic
-     * focus while a keyboard focus keeps its intentional ring. Undefined preserves user-agent behavior.
-     * @param {String} [restoreFrom] The id of a departing component this focus hands back from: the main thread
-     * applies it only to a lost focus ({@link Neo.main.DomAccess#focus}).
+     * Calls focus() on the top level DOM node of this component or on a given node via id.
+     * Accepts either a target node id string or an options object.
+     * @param {Object|String} [data={}]                Target DOM node id or focus options object
+     * @param {Boolean}       [data.children=false]    True to focus the first focusable descendant when the target itself is not focusable
+     * @param {String}        [data.id=this.id]        Target DOM node id
+     * @param {String}        [data.modality]          Optional input modality ('pointer' | 'keyboard') carried across the worker-to-main seam
+     * @param {Boolean}       [data.preventScroll]     True to prevent the browser from scrolling the focused element into view
+     * @param {String}        [data.restoreFrom]       Id of a departing component this focus hands back from ({@link Neo.main.DomAccess#focus})
+     * @param {String}        [data.unlessFocusWithin] Id of a container whose current focus wins
      */
-    focus(id=this.id, children=false, preventScroll, modality, restoreFrom) {
-        Neo.main.DomAccess.focus({children, id, modality, preventScroll, restoreFrom, windowId: this.windowId})
+    focus(data={}) {
+        let {children=false, id=this.id, modality, preventScroll, restoreFrom, unlessFocusWithin} = Neo.isString(data) ? {id: data} : Neo.isObject(data) ? data : {};
+
+        Neo.main.DomAccess.focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin, windowId: this.windowId})
     }
 
     /**
@@ -1752,7 +1754,7 @@ class Component extends Abstract {
      * @protected
      */
     focusOnArrival() {
-        this.focus(this.id, true)
+        this.focus({children: true})
     }
 
     /**
@@ -2250,9 +2252,7 @@ class Component extends Abstract {
     revertFocusOnDeparture() {
         let me = this;
 
-        me.containsFocus && me.getFocusReturnTarget()?.focus(
-            undefined, false, me.focusReturnPreventScroll || undefined, undefined, me.id
-        )
+        me.containsFocus && me.getFocusReturnTarget()?.focus({preventScroll: me.focusReturnPreventScroll, restoreFrom: me.id})
     }
 
     /**

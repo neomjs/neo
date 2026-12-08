@@ -423,10 +423,12 @@ class RevealOverlay extends Container {
      * @returns {Promise<void>}
      */
     async focusReveal(modality) {
-        await this.promiseUpdate();
+        let me = this;
 
-        if (this.visible && !this.isDestroyed) {
-            this.focus(this.id, true, undefined, modality)
+        await me.promiseUpdate();
+
+        if (me.visible && !me.isDestroyed) {
+            me.focus({children: true, modality})
         }
     }
 
@@ -586,7 +588,7 @@ class RevealOverlay extends Container {
             return
         }
 
-        this.focus(this.id, false, true, 'pointer')
+        this.focus({modality: 'pointer', preventScroll: true})
     }
 
     /**

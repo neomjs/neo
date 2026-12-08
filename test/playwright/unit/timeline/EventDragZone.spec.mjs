@@ -413,7 +413,7 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
         // Active bar node focuses at dragStart and skips restoreFrom on same-row drop
         zone.dragElement = {id: 'row-res-1__bar__ev-focus', cls: ['neo-timeline-bar']};
         await zone.dragStart({axisOffset: 120});
-        expect(focusCalls).toEqual([['row-res-1__bar__ev-focus', false, true, 'pointer']]);
+        expect(focusCalls).toEqual([[{id: 'row-res-1__bar__ev-focus', modality: 'pointer', preventScroll: true}]]);
 
         zone.dragMove({axisOffset: 180, targetPath: [{id: 'row-1', cls: ['neo-timeline-row'], data: {resourceId: 'res-1'}}]});
         zone.dragEnd({});
@@ -427,8 +427,8 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
         zone.dragEnd({});
 
         expect(focusCalls).toEqual([
-            ['row-res-1__bar__ev-focus', false, true, 'pointer'],
-            ['row-res-2__bar__ev-focus', false, true, 'pointer', 'row-res-1__bar__ev-focus']
+            [{id: 'row-res-1__bar__ev-focus', modality: 'pointer', preventScroll: true}],
+            [{id: 'row-res-2__bar__ev-focus', modality: 'pointer', preventScroll: true, restoreFrom: 'row-res-1__bar__ev-focus'}]
         ]);
 
         zone.destroy();

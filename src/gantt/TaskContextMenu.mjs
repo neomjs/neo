@@ -404,7 +404,7 @@ class TaskContextMenu extends MenuList {
         }
 
         if (targetId) {
-            gantt.focus(targetId, false, true, modality, restoreFrom)
+            gantt.focus({id: targetId, modality, preventScroll: true, restoreFrom})
         }
     }
 
