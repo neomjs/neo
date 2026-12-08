@@ -22,16 +22,22 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           ['src/form/field/Text.mjs', 'Text']
       ]),
       RULES = {
+          'class-summary-first'  : '§4 (18): Start the class JSDoc with @summary.',
           'compact-jsdoc-loss'   : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
           'leaf-merge-config'    : '§8 (29b): Declare config merge policy on the class descriptor.',
           'local-reactive-tag'   : '§5, The @reactive Tag: A local trailing underscore requires a standalone @reactive tag. check-reactive-tags checks inherited reactivity.',
           'max-positional-params': '§8 (30a): Accept a single options object instead of 3 or more positional parameters.',
+          'method-jsdoc'         : '§8 (30) and §12: Give each method a multiline JSDoc block with an @param per parameter.',
+          'method-order'         : '§4 (19): Order class methods alphabetically after construct().',
           'missing-config-jsdoc' : '§4 (18) and §5 (21): Document this static config with JSDoc.',
           'neo-class-base'       : '§4 (20): Extend Neo.core.Base or a Neo subclass.',
           'neo-class-setup'      : '§4 (20): Register the class with Neo.setupClass.',
+          'no-function-keyword'  : '§10 (44): Use method definitions or arrow functions instead of the function keyword.',
+          'no-method-const'      : '§8 (35): Use let instead of const inside methods.',
           'no-private-methods'   : '§8 (29a): Use an overridable method for class behavior.',
           'prefer-me-alias'      : '§8 (34): Declare let me = this when using this more than 2 times in a method.',
           'redundant-vdom-div'   : "§6 (24): Omit tag: 'div' on a VDOM node that already defaults to div.",
+          'returns-tag'          : '§8 (30): Use @returns instead of @return.',
           'static-config-order'  : '§5 (21): Put className first, ntype second, other configs in alphabetical order, then vdom or _vdom.'
       };
 
@@ -363,17 +369,21 @@ function collectRouteHandlers(classBody) {
     return handlers
 }
 
+/** @summary Visits the syntax a method owns: its blocks and arrow functions, not nested function or class scopes. */
+function visitOwned(root, fn) {
+    visit(root, (node, parent) => {
+        if (/^(Class|Function)(Declaration|Expression)$/.test(node.type)) return false;
+        return fn(node, parent)
+    })
+}
+
 /** @summary Counts lexical this references belonging to a method (including arrows, excluding nested non-arrow scopes). */
 function countLexicalThis(fnNode) {
     let count = 0;
 
-    const inspect = node => visit(node, child => {
+    const inspect = node => visitOwned(node, child => {
         if (child.type === 'ThisExpression') {
             count++;
-            return false
-        }
-        if (child.type === 'FunctionExpression' || child.type === 'FunctionDeclaration' ||
-            child.type === 'ClassDeclaration' || child.type === 'ClassExpression') {
             return false
         }
     });
@@ -381,6 +391,33 @@ function countLexicalThis(fnNode) {
     fnNode.params.forEach(inspect);
     inspect(fnNode.body);
     return count
+}
+
+/** @summary Finds a const the method declares itself; a for...of or for...in head and nested scopes do not count. */
+function declaresConst(fnNode) {
+    let found = false;
+
+    visitOwned(fnNode.body, (node, parent) => {
+        if (node.type === 'VariableDeclaration' && node.kind === 'const' &&
+            !(/^For(In|Of)Statement$/.test(parent.type) && parent.left === node)) {
+            found = true
+        }
+    });
+    return found
+}
+
+/** @summary Finds the function keyword in a method; object-literal method shorthand and accessors are allowed and a nested class is its own scope. */
+function usesFunctionKeyword(fnNode) {
+    let found = false;
+
+    visit(fnNode.body, (node, parent) => {
+        if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') return false;
+        if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' &&
+            !(parent.type === 'Property' && (parent.method || parent.kind !== 'init'))) {
+            found = true
+        }
+    });
+    return found
 }
 
 /** @summary Returns the findings, or null when the parser cannot inspect the source. */
@@ -407,7 +444,14 @@ function inspectSource(source, file) {
     }
     for (const [declaration, className] of registrations) {
         const report        = (rule, name, node) => findings.push({file, rule, name: className + '.' + name, line: node.loc.start.line}),
-              routeHandlers = collectRouteHandlers(declaration.body.body);
+              routeHandlers = collectRouteHandlers(declaration.body.body),
+              // The JSDoc of an exported class precedes the export keyword, not the class keyword.
+              classDoc      = memberComment(source, comments, ast.body.find(statement => statement.declaration === declaration) ?? declaration);
+        let previousMethod = '';
+
+        if (!classDoc || /^[\s*]*@(\w+)/m.exec(classDoc.value)?.[1] !== 'summary') {
+            findings.push({file, rule: 'class-summary-first', name: classes.get(declaration).name, line: declaration.loc.start.line})
+        }
         for (const member of declaration.body.body) {
             const name = keyName(member) ?? member.key?.name ?? '<computed>',
                   doc  = memberComment(source, comments, member);
@@ -451,6 +495,16 @@ function inspectSource(source, file) {
                     }
                     if (member.value.params.length >= 3 && !routeHandlers.has(name) && name !== 'onDataPropertyChange') {
                         report('max-positional-params', memberName, member)
+                    }
+                    if (declaresConst(member.value)) report('no-method-const', memberName, member);
+                    if (usesFunctionKeyword(member.value)) report('no-function-keyword', memberName, member);
+                    if (!doc || !doc.value.includes('\n') || member.value.params.length && !/^[\s*]*@param\b/m.test(doc.value)) {
+                        report('method-jsdoc', memberName, member)
+                    }
+                    if (doc && /@return\s/.test(doc.value)) report('returns-tag', memberName, doc);
+                    if (member.kind === 'method' && !member.static && memberName !== 'construct') {
+                        if (previousMethod > name) report('method-order', memberName, member);
+                        previousMethod = name
                     }
                 }
             }
@@ -581,15 +635,41 @@ function compareBaseline({findings, unparsed}, baseline, selected, checkingPrior
     return messages
 }
 
-/** @summary Runs the repository scan or compares only the staged paths against the staged baseline. */
+/** @summary Prints the findings present now and absent at a ref, by file and rule; repeated names keep their multiplicity. */
+function reportSince(findings, prior, ref) {
+    const before = groupFindings(prior),
+          added  = findings.filter(({file, rule, name}) => {
+              const names = before[file]?.[rule], index = names?.indexOf(name) ?? -1;
+              if (index !== -1) names.splice(index, 1);
+              return index === -1
+          }),
+          groups = groupFindings(added);
+
+    for (const file of Object.keys(groups).sort()) {
+        console.log(file);
+        for (const rule of Object.keys(groups[file]).sort()) {
+            console.log(`  ${rule} (${groups[file][rule].length}): ${groups[file][rule].sort().join(', ')}`)
+        }
+    }
+    if (added.length) {
+        console.log(`check-coding-guidelines: ${added.length} finding(s) added since ${ref}.`);
+        process.exitCode = 1
+    } else {
+        console.log(`check-coding-guidelines: OK — no findings added since ${ref}.`)
+    }
+}
+
+/** @summary Runs the repository scan, compares only the staged paths against the staged baseline, or lists the findings added since a ref. */
 function main(args) {
     const root   = execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim(),
           staged = args.includes('--staged'),
           write  = args.includes('--write-baseline'),
-          paths  = args.filter(arg => !arg.startsWith('--'));
-    if (args.some(arg => arg.startsWith('--') && !['--staged', '--write-baseline'].includes(arg)) ||
-        write && (staged || paths.length)) {
-        throw new Error('Usage: check-coding-guidelines.mjs [--staged | --write-baseline | paths...]')
+          since  = args.includes('--since') ? args[args.indexOf('--since') + 1] : undefined,
+          paths  = args.filter(arg => !arg.startsWith('--') && arg !== since);
+    if (args.some(arg => arg.startsWith('--') && !['--staged', '--write-baseline', '--since'].includes(arg)) ||
+        write && (staged || paths.length) ||
+        args.includes('--since') && (!since || since.startsWith('-') || staged || write || paths.length)) {
+        throw new Error('Usage: check-coding-guidelines.mjs [--staged | --write-baseline | --since <ref> | paths...]')
     }
     let selected;
     if (staged) {
@@ -602,6 +682,10 @@ function main(args) {
     }
     const snapshot             = scanFiles(root, {staged, selected}),
           {findings, unparsed} = snapshot;
+    if (since) {
+        reportSince(findings, scanFiles(root, {ref: since}).findings, since);
+        return
+    }
     if (write) {
         if (unparsed.size) throw new Error('Cannot remeasure unparseable source: ' + [...unparsed].join(', '));
         writeFileSync(path.join(root, BASELINE), formatBaseline(groupFindings(findings)));
