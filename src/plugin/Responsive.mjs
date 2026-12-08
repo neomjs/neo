@@ -68,38 +68,13 @@ class Responsive extends Plugin {
      * @param {Object} scope
      */
     addToResponsiveMap(responsiveObj, scope) {
+        let me = this,
+            fn;
+
         for (const [key, value] of Object.entries(responsiveObj)) {
-            let fn;
+            fn = Neo.isObject(value) ? me.matchesRule.bind(me, value) : value.bind(scope);
 
-            if (Neo.isObject(value)) {
-                fn = rect => {
-                    let returnBool = true,
-                        isMin, testConfig;
-
-                    for (const [subKey, subValue] of Object.entries(value)) {
-                        isMin      = subKey.startsWith('min');
-                        testConfig = subKey.substring(3).toLowerCase();
-
-                        if (isMin) {
-                            returnBool = rect[testConfig] >= subValue
-                        } else {
-                            returnBool = rect[testConfig] <= subValue
-                        }
-
-                        if (!returnBool) {
-                            break
-                        }
-                    }
-
-                    return returnBool
-                }
-            } else {
-                fn = value
-            }
-
-            fn = fn.bind(scope);
-
-            this.responsiveConfig.set(key, fn)
+            me.responsiveConfig.set(key, fn)
         }
     }
 
@@ -150,6 +125,35 @@ class Responsive extends Plugin {
             viewport.monitorSize = true;
             viewport.on('resize', me.onResizeBody, me)
         }
+    }
+
+    /**
+     * @summary Tests whether a viewport `rect` satisfies every `min*`/`max*` constraint in a responsive rule object.
+     * @param {Object} rule
+     * @param {Object} rect
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesRule(rule, rect) {
+        let returnBool = true,
+            isMin, testConfig;
+
+        for (const [subKey, subValue] of Object.entries(rule)) {
+            isMin      = subKey.startsWith('min');
+            testConfig = subKey.substring(3).toLowerCase();
+
+            if (isMin) {
+                returnBool = rect[testConfig] >= subValue
+            } else {
+                returnBool = rect[testConfig] <= subValue
+            }
+
+            if (!returnBool) {
+                break
+            }
+        }
+
+        return returnBool
     }
 
     /**

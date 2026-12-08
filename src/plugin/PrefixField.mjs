@@ -190,17 +190,7 @@ class PrefixField extends Plugin {
             {owner} = me;
 
         me.priorBeforeSetValue = Object.hasOwn(owner, 'beforeSetValue') ? owner.beforeSetValue : null;
-
-        owner.beforeSetValue = (value, oldValue) => {
-            let baseFn     = me.priorBeforeSetValue || owner.__proto__.beforeSetValue,
-                normalized = baseFn ? baseFn.call(owner, value, oldValue) : value;
-
-            if (Neo.isString(normalized) && normalized !== '' && me.pattern) {
-                return me.clean(normalized).join('')
-            }
-
-            return normalized
-        };
+        owner.beforeSetValue   = me.onOwnerBeforeSetValue.bind(me);
 
         if (Neo.isString(owner.value) && owner.value !== '' && me.pattern) {
             me.formatOwnerValue()
@@ -290,6 +280,26 @@ class PrefixField extends Plugin {
             slots       : me.rawSlots,
             windowId    : owner.windowId
         }
+    }
+
+    /**
+     * @summary Runs the owner's prior `beforeSetValue` hook and applies the active prefix mask to non-empty string values.
+     * @param {*} value
+     * @param {*} oldValue
+     * @returns {*}
+     * @protected
+     */
+    onOwnerBeforeSetValue(value, oldValue) {
+        let me         = this,
+            {owner}    = me,
+            baseFn     = me.priorBeforeSetValue || owner.__proto__.beforeSetValue,
+            normalized = baseFn ? baseFn.call(owner, value, oldValue) : value;
+
+        if (Neo.isString(normalized) && normalized !== '' && me.pattern) {
+            return me.clean(normalized).join('')
+        }
+
+        return normalized
     }
 
     /**
