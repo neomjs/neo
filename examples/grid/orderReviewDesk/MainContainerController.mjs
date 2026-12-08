@@ -118,9 +118,10 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @summary Moves the address to `#/all`; the route handler shows all `100,000` local orders.
+     * @summary Shows all `100,000` local orders at once, then moves the address to `#/all`.
      */
     onAllOrdersClick() {
+        this.setExceptionsOnly(false);
         this.setFilterRoute('/all')
     }
 
@@ -152,9 +153,10 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @summary Moves the address to `#/exceptions`; the route handler filters the grid to the exception queue.
+     * @summary Filters the grid to the exception queue at once, then moves the address to `#/exceptions`.
      */
     onExceptionsOnlyClick() {
+        this.setExceptionsOnly(true);
         this.setFilterRoute('/exceptions')
     }
 
@@ -315,7 +317,8 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @summary Pushes a filter route. Choosing the queue already in the address changes nothing.
+     * @summary Pushes a filter route after a button has already applied the queue, so the click does not wait for
+     * the hash round trip. Choosing the queue already in the address adds no history entry.
      * @param {String} value `'/all'` or `'/exceptions'`
      */
     setFilterRoute(value) {
@@ -324,7 +327,7 @@ class MainContainerController extends ComponentController {
 
     /**
      * @summary Applies a filter route unless the desk already shows that queue, so a route that only catches the
-     * address up (deep jump) keeps the current receipt.
+     * address up (a button click or the deep jump) keeps the current receipt.
      * @param {Boolean} exceptionsOnly
      */
     showQueue(exceptionsOnly) {

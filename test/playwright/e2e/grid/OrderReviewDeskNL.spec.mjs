@@ -178,6 +178,8 @@ test.describe('Order Review Desk workflow (Neural Link)', () => {
 
         // Filter to exceptions, scroll horizontally on 390x844 keeping `orderId` pinned, and repair ORD-000004
         await page.getByRole('button', {name: 'Exceptions only (6)'}).click();
+        // ORD-000004 is visible in All orders too: wait for the six-row queue so a late filter cannot re-render under the editor
+        await expect(page.locator('.order-desk-visible-count')).toHaveText('Showing 6 of 100,000');
         const recId = await recordIdOf(page, 'ORD-000004');
 
         const mobileScrollCheck = await page.evaluate(() => {
