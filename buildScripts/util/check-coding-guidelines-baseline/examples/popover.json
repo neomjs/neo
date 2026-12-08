@@ -1,0 +1,7 @@
+{
+  "examples/popover/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"],
+    "static-config-order": ["MainContainer.cls"]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "src/collection/Base.mjs": {
+    "class-summary-first": ["Collection"],
+    "max-positional-params": ["Collection.find","Collection.findBy","Collection.splice"],
+    "method-order": ["Collection.afterSetSourceId","Collection.evaluateFilters","Collection.forEach","Collection.getKeyType","Collection.mirrorMutation"],
+    "no-function-keyword": ["Collection.clone"],
+    "no-method-const": ["Collection.afterSetSourceId","Collection.beforeSetFilters","Collection.endUpdate","Collection.evaluateFilters","Collection.filter","Collection.move","Collection.splice"],
+    "prefer-me-alias": ["Collection.evaluateFilters","Collection.findBy","Collection.get"],
+    "static-config-order": ["Collection.sorters_"]
+  },
+  "src/collection/Filter.mjs": {
+    "max-positional-params": ["Filter.#decide","Filter.isFiltered"],
+    "method-jsdoc": ["Filter.!=","Filter.!==","Filter.<","Filter.<=","Filter.==","Filter.===","Filter.>","Filter.>=","Filter.afterSetDisabled","Filter.afterSetFields","Filter.afterSetFilterBy","Filter.afterSetIsUpdating","Filter.afterSetOperator","Filter.afterSetProperty","Filter.afterSetValue","Filter.beforeSetFilterBy","Filter.doesNotStartWith","Filter.endsWith","Filter.excluded","Filter.included","Filter.isDefined","Filter.isUndefined","Filter.like","Filter.startsWith"],
+    "no-method-const": ["Filter.#readState","Filter.createEvaluator","Filter.get effective","Filter.getValueKey","Filter.typedIncluded"],
+    "no-private-methods": ["Filter.#decide","Filter.#readState"],
+    "prefer-me-alias": ["Filter.beforeSetOperator"]
+  },
+  "src/collection/SearchFilter.mjs": {
+    "method-jsdoc": ["SearchFilter.afterSetCaseSensitive","SearchFilter.afterSetFieldText","SearchFilter.afterSetValue"],
+    "no-method-const": ["SearchFilter.getDefaultText","SearchFilter.getHook","SearchFilter.getTerms","SearchFilter.isFiltered"],
+    "prefer-me-alias": ["SearchFilter.get effective"]
+  },
+  "src/collection/Sorter.mjs": {
+    "max-positional-params": ["Sorter.compareValues"],
+    "no-method-const": ["Sorter.compareValues"],
+    "static-config-order": ["Sorter.direction_"]
+  }
+}

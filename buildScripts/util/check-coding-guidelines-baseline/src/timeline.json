@@ -1,0 +1,46 @@
+{
+  "src/timeline/Column.mjs": {
+    "compact-jsdoc-loss": ["Column.highlightedRecordSet"],
+    "max-positional-params": ["Column.buildBarVdom","Column.getDrawnSpan","Column.getRowBars"],
+    "method-order": ["Column.afterSetBufferPx","Column.afterSetEventStore","Column.getDrawnSpan"],
+    "no-method-const": ["Column.afterSetEventStore","Column.afterSetTimeAxis","Column.beforeSetEventStore","Column.beforeSetTimeAxis","Column.bindGridContext","Column.buildBarVdom","Column.cellRenderer","Column.destroy","Column.formatBarDates","Column.get effectiveViewportWidth","Column.get headerComponent","Column.getBarNodeId","Column.getProjectedDateRange","Column.getResourceId","Column.getRowBars","Column.getVisibleDateRange","Column.onTimeAxisChange","Column.recordProjectedWindow","Column.syncBodyGeometry"],
+    "prefer-me-alias": ["Column.afterSetBufferPx","Column.afterSetScrollLeft","Column.afterSetShowNonWorkingTime","Column.afterSetViewportWidth","Column.destroy","Column.get headerComponent","Column.getProjectedDateRange","Column.getVisibleDateRange","Column.needsReprojection","Column.onConstructed","Column.recordProjectedWindow"],
+    "static-config-order": ["Column.barCls_","Column.dataField"]
+  },
+  "src/timeline/EventEditor.mjs": {
+    "compact-jsdoc-loss": ["EventEditor.fieldMap","EventEditor.headerConfig","EventEditor.title"],
+    "max-positional-params": ["EventEditor.validateBound"],
+    "method-order": ["EventEditor.afterSetBarId","EventEditor.formatFieldValue"],
+    "no-method-const": ["EventEditor.#focusBar","EventEditor.afterSetShowResourceField","EventEditor.cancel","EventEditor.construct","EventEditor.createDateTimeItem","EventEditor.createForm","EventEditor.formatFieldValue","EventEditor.formatLocalDateTime","EventEditor.getBoundErrorField","EventEditor.getChanges","EventEditor.getDateTimeValue","EventEditor.getFieldValues","EventEditor.getResourceOptions","EventEditor.openForRecord","EventEditor.parseDateValue","EventEditor.resolveDateField","EventEditor.save","EventEditor.setDateTimeValue","EventEditor.setFieldValue","EventEditor.syncFormFields","EventEditor.validateBound"],
+    "no-private-methods": ["EventEditor.#focusBar"],
+    "prefer-me-alias": ["EventEditor.get animateTarget","EventEditor.getFieldValue"]
+  },
+  "src/timeline/TimeAxis.mjs": {
+    "max-positional-params": ["TimeAxis.addTick","TimeAxis.clamp","TimeAxis.getTicks","TimeAxis.parseDayKey","TimeAxis.parseDayKey","TimeAxis.rangeFromOffsets"],
+    "method-jsdoc": ["TimeAxis.#instant"],
+    "method-order": ["TimeAxis.#instant","TimeAxis.addTick","TimeAxis.addWorkingMs","TimeAxis.afterSetTimeZone","TimeAxis.beforeSetTimeZone","TimeAxis.fromWallTime"],
+    "no-method-const": ["TimeAxis.addTick","TimeAxis.addWorkingMs","TimeAxis.afterSetTimeZone","TimeAxis.beforeSetNonWorkingDates","TimeAxis.clamp","TimeAxis.dateToOffset","TimeAxis.dayBoundary","TimeAxis.dayKey","TimeAxis.dayKey","TimeAxis.diffWorkingMs","TimeAxis.fromWallTimeInZone","TimeAxis.get effectivePxPerMinute","TimeAxis.getNonWorkingRanges","TimeAxis.getNowOffset","TimeAxis.getTickSize","TimeAxis.getTicks","TimeAxis.isNonWorkingDate","TimeAxis.needsReprojection","TimeAxis.offsetToDate","TimeAxis.parseDayKey","TimeAxis.parseDayKey","TimeAxis.rangeFromOffsets","TimeAxis.snap","TimeAxis.snapToWorkingTime","TimeAxis.wallTimeInZone"],
+    "no-private-methods": ["TimeAxis.#instant"],
+    "prefer-me-alias": ["TimeAxis.addTick","TimeAxis.afterSetTimeZone","TimeAxis.beforeSetNonWorkingDates","TimeAxis.clamp","TimeAxis.dateToOffset","TimeAxis.dayBoundary","TimeAxis.dayKey","TimeAxis.get effectivePxPerMinute","TimeAxis.get totalSize","TimeAxis.getNonWorkingRanges","TimeAxis.getNowOffset","TimeAxis.getTickSize","TimeAxis.getTicks","TimeAxis.isNonWorkingDate","TimeAxis.offsetToDate","TimeAxis.parseDayKey","TimeAxis.snap","TimeAxis.startOfDay","TimeAxis.toDate"]
+  },
+  "src/timeline/TimeAxisHeader.mjs": {
+    "max-positional-params": ["TimeAxisHeader.formatWall"],
+    "method-jsdoc": ["TimeAxisHeader.destroy"],
+    "method-order": ["TimeAxisHeader.afterSetBufferPx","TimeAxisHeader.afterSetViewportWidth"],
+    "no-method-const": ["TimeAxisHeader.afterSetTimeAxis","TimeAxisHeader.beforeSetTimeAxis","TimeAxisHeader.bindGridContext","TimeAxisHeader.destroy","TimeAxisHeader.formatMajorTick","TimeAxisHeader.formatMinorTick","TimeAxisHeader.get effectiveViewportWidth","TimeAxisHeader.getVisibleDateRange","TimeAxisHeader.onTimeAxisChange","TimeAxisHeader.project","TimeAxisHeader.toJSON"],
+    "prefer-me-alias": ["TimeAxisHeader.afterSetScrollLeft","TimeAxisHeader.destroy","TimeAxisHeader.getVisibleDateRange","TimeAxisHeader.needsReprojection","TimeAxisHeader.project","TimeAxisHeader.resolveMajorScale"]
+  },
+  "src/timeline/draggable/EventDragZone.mjs": {
+    "method-order": ["EventDragZone.dragStart","EventDragZone.getDragElementRect"],
+    "no-method-const": ["EventDragZone.datesFor","EventDragZone.dragEnd","EventDragZone.dragMove","EventDragZone.dragStart","EventDragZone.getDragElementRect","EventDragZone.getDragProxyStyle","EventDragZone.getDraggedBarId","EventDragZone.getMainThreadConfigs","EventDragZone.rawPointerPosition","EventDragZone.resolveTarget"],
+    "prefer-me-alias": ["EventDragZone.getDragElementRoot","EventDragZone.getDragProxyStyle","EventDragZone.onDragMove","EventDragZone.resetDragState"]
+  },
+  "src/timeline/store/Events.mjs": {
+    "max-positional-params": ["Events.getRangeRecords","Events.getRangeRecords","Events.intersectsRange"],
+    "no-method-const": ["Events.getRangeRecords"]
+  },
+  "src/timeline/util/IntervalPacker.mjs": {
+    "no-method-const": ["IntervalPacker.pack"],
+    "prefer-me-alias": ["IntervalPacker.pack"]
+  }
+}

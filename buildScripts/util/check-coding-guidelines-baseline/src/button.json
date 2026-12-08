@@ -1,0 +1,30 @@
+{
+  "src/button/Base.mjs": {
+    "method-order": ["Button.afterSetRoute","Button.afterSetText","Button.afterSetUrlTarget","Button.syncAriaPressedState","Button.toJSON"],
+    "prefer-me-alias": ["Button.afterSetDisabled","Button.afterSetMenu","Button.afterSetWindowId","Button.syncAriaPressedState","Button.updatePressedCls"]
+  },
+  "src/button/Effect.mjs": {
+    "class-summary-first": ["EffectButton"],
+    "method-order": ["EffectButton.afterSetMenu"],
+    "prefer-me-alias": ["EffectButton.createVdomEffect","EffectButton.getVdomChildren","EffectButton.getVdomCls"]
+  },
+  "src/button/FloatingAction.mjs": {
+    "method-order": ["FloatingAction.afterSetScrollTarget"]
+  },
+  "src/button/Menu.mjs": {
+    "class-summary-first": ["Menu"]
+  },
+  "src/button/Segmented.mjs": {
+    "compact-jsdoc-loss": ["Segmented.baseCls"],
+    "no-method-const": ["Segmented.afterSetChoices","Segmented.afterSetDisabled","Segmented.beforeSetChoices","Segmented.createChoice","Segmented.onConstructed","Segmented.resolveValue"],
+    "prefer-me-alias": ["Segmented.afterSetChoices","Segmented.afterSetDisabled","Segmented.afterSetValue","Segmented.createChoice","Segmented.onConstructed"]
+  },
+  "src/button/Split.mjs": {
+    "class-summary-first": ["Split"],
+    "compact-jsdoc-loss": ["Split.triggerButtonIconCls_"]
+  },
+  "src/button/ThemeSwitcher.mjs": {
+    "compact-jsdoc-loss": ["ThemeSwitcher.choices","ThemeSwitcher.host","ThemeSwitcher.releaseTheme","ThemeSwitcher.request"],
+    "no-method-const": ["ThemeSwitcher.bindThemeTarget","ThemeSwitcher.getThemeLabel","ThemeSwitcher.onClick","ThemeSwitcher.selectTheme","ThemeSwitcher.syncMenuAria","ThemeSwitcher.syncPresentation"]
+  }
+}

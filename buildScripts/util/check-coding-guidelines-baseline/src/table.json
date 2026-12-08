@@ -1,0 +1,32 @@
+{
+  "src/table/Body.mjs": {
+    "compact-jsdoc-loss": ["TableBody._vdom"],
+    "method-order": ["TableBody.getRecordByRowId","TableBody.onStoreRecordBaselineChange"],
+    "no-method-const": ["TableBody.onStoreLoad","TableBody.onStoreRecordChange","TableBody.onStoreRowsChange"],
+    "prefer-me-alias": ["TableBody.getRecordId","TableBody.onStoreRecordBaselineChange"],
+    "static-config-order": ["TableBody.selectedRecordField","TableBody.useInternalId"]
+  },
+  "src/table/Container.mjs": {
+    "compact-jsdoc-loss": ["Container._vdom"],
+    "method-order": ["Container.afterSetStore","Container.getVdomItemsRoot"],
+    "static-config-order": ["Container.items","Container.store_"]
+  },
+  "src/table/header/Button.mjs": {
+    "class-summary-first": ["Button"],
+    "compact-jsdoc-loss": ["Button.headerFilterReady","Button.iconCls"],
+    "method-jsdoc": ["Button.destroy"],
+    "method-order": ["Button.afterSetSortable"],
+    "no-method-const": ["Button.onClick"],
+    "prefer-me-alias": ["Button.ensureHeaderFilterProjection"]
+  },
+  "src/table/header/Toolbar.mjs": {
+    "compact-jsdoc-loss": ["Toolbar.itemDefaults"],
+    "static-config-order": ["Toolbar.itemDefaults"]
+  },
+  "src/table/header/plugin/Resizable.mjs": {
+    "method-order": ["Resizable.onDragEnd"]
+  },
+  "src/table/plugin/CellEditing.mjs": {
+    "class-summary-first": ["CellEditing"]
+  }
+}

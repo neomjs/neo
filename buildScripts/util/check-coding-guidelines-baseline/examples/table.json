@@ -1,0 +1,68 @@
+{
+  "examples/table/cellEditing/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "max-positional-params": ["MainContainer.onRadioViewChange"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configPanelFlex","MainContainer.exampleComponentFlex","MainContainer.layout","MainContainer.stateProvider"],
+    "no-method-const": ["MainContainer.countryRenderer","MainContainer.createConfigurationComponents"]
+  },
+  "examples/table/cellEditing/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"],
+    "method-jsdoc": ["MainContainerStateProvider.onCountryStoreLoad"],
+    "no-method-const": ["MainContainerStateProvider.onCountryStoreLoad"]
+  },
+  "examples/table/cellEditing/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/table/cellEditing/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/table/container/MainContainer.mjs": {
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.description","MainContainer.exampleComponentFlex","MainContainer.exampleContainerConfig","MainContainer.layout"]
+  },
+  "examples/table/container/MainModel.mjs": {
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/table/container/MainStore.mjs": {
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/table/covid/Model.mjs": {
+    "class-summary-first": ["Model"]
+  },
+  "examples/table/covid/Store.mjs": {
+    "class-summary-first": ["Store"]
+  },
+  "examples/table/covid/TableContainer.mjs": {
+    "class-summary-first": ["TableContainer"]
+  },
+  "examples/table/covid/TableContainerController.mjs": {
+    "class-summary-first": ["TableContainerController"]
+  },
+  "examples/table/covid/Util.mjs": {
+    "class-summary-first": ["Util"],
+    "no-method-const": ["Util.getCountryFlagUrl"]
+  },
+  "examples/table/nestedRecordFields/EditUserDialog.mjs": {
+    "class-summary-first": ["EditUserDialog"],
+    "compact-jsdoc-loss": ["EditUserDialog.title"],
+    "static-config-order": ["EditUserDialog.itemDefaults"]
+  },
+  "examples/table/nestedRecordFields/MainModel.mjs": {
+    "class-summary-first": ["MainModel"]
+  },
+  "examples/table/nestedRecordFields/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/table/nestedRecordFields/Viewport.mjs": {
+    "class-summary-first": ["Viewport"],
+    "static-config-order": ["Viewport.items"]
+  },
+  "examples/table/nestedRecordFields/ViewportStateProvider.mjs": {
+    "class-summary-first": ["ViewportStateProvider"]
+  }
+}

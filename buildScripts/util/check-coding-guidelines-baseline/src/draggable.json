@@ -1,0 +1,64 @@
+{
+  "src/draggable/DragProxyComponent.mjs": {
+    "class-summary-first": ["DragProxyComponent"]
+  },
+  "src/draggable/DragProxyContainer.mjs": {
+    "class-summary-first": ["DragProxyContainer"]
+  },
+  "src/draggable/DragZone.mjs": {
+    "class-summary-first": ["DragZone"],
+    "max-positional-params": ["DragZone.createDragProxy","DragZone.dragStart"],
+    "method-jsdoc": ["DragZone.dragEnd"],
+    "method-order": ["DragZone.afterSetWindowId","DragZone.clearDragVisuals","DragZone.createDragProxy"],
+    "no-method-const": ["DragZone.createDragProxy","DragZone.resetData"],
+    "prefer-me-alias": ["DragZone.dragEnd","DragZone.resetData"],
+    "static-config-order": ["DragZone.dragElementRect","DragZone.dragProxyCls","DragZone.resizeConfig"]
+  },
+  "src/draggable/DropZone.mjs": {
+    "class-summary-first": ["DropZone"]
+  },
+  "src/draggable/container/DragZone.mjs": {
+    "class-summary-first": ["DragZone"],
+    "method-order": ["DragZone.adjustItemCls","DragZone.onDragStart"]
+  },
+  "src/draggable/container/SortZone.mjs": {
+    "method-order": ["SortZone.afterDragStart","SortZone.checkWindowBoundary","SortZone.getDragElement","SortZone.getSortBoundaryRect","SortZone.getSortableItems","SortZone.getSwitchExtent","SortZone.isDraggableItem","SortZone.onDragMove","SortZone.processDragEnd"],
+    "no-method-const": ["SortZone.applyLiveTerminal","SortZone.checkWindowBoundary","SortZone.isItemRootDragTarget","SortZone.onDragStart","SortZone.processDragEnd","SortZone.recoverLiveTerminal","SortZone.switchItems","SortZone.traceEvent"],
+    "prefer-me-alias": ["SortZone.isDraggableItem"],
+    "static-config-order": ["SortZone.dragFocusOwner","SortZone.itemStyles","SortZone.ownerStyle"]
+  },
+  "src/draggable/dashboard/SortZone.mjs": {
+    "class-summary-first": ["DashboardSortZone"],
+    "method-order": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onDragMove","DashboardSortZone.onTerminalWindowDrop"],
+    "no-method-const": ["DashboardSortZone.getDragProxyConfig","DashboardSortZone.onRemoteDrop","DashboardSortZone.resolveFlexWeight"]
+  },
+  "src/draggable/grid/header/toolbar/SortZone.mjs": {
+    "max-positional-params": ["SortZone.cloneProxyCell"],
+    "method-order": ["SortZone.adjustProxyRectToParent","SortZone.clampProxyToGroup","SortZone.columnIndexOffset","SortZone.getDragElement","SortZone.getDraggedButtons","SortZone.getHeaderGroupId","SortZone.getNeighbourUnit","SortZone.onDragMove"]
+  },
+  "src/draggable/list/DragZone.mjs": {
+    "class-summary-first": ["DragZone"]
+  },
+  "src/draggable/list/SortZone.mjs": {
+    "max-positional-params": ["SortZone.#place","SortZone.moveRecord"],
+    "no-method-const": ["SortZone.onDragMove","SortZone.preview"],
+    "no-private-methods": ["SortZone.#place"]
+  },
+  "src/draggable/tab/header/toolbar/SortZone.mjs": {
+    "class-summary-first": ["SortZone"],
+    "method-order": ["SortZone.getDragProxyConfig","SortZone.onDragEnd","SortZone.onDragStart"],
+    "no-method-const": ["SortZone.getDragProxyConfig","SortZone.processDragEnd"],
+    "static-config-order": ["SortZone.dragHandleSelector"]
+  },
+  "src/draggable/table/header/toolbar/SortZone.mjs": {
+    "class-summary-first": ["SortZone"]
+  },
+  "src/draggable/tree/DragZone.mjs": {
+    "class-summary-first": ["DragZone"]
+  },
+  "src/draggable/tree/SortZone.mjs": {
+    "max-positional-params": ["SortZone.#setItemCls","SortZone.moveRecord"],
+    "method-order": ["SortZone.#getRecord","SortZone.getMainThreadConfigs"],
+    "no-private-methods": ["SortZone.#getRecord","SortZone.#itemId","SortZone.#setItemCls","SortZone.#unmark"]
+  }
+}

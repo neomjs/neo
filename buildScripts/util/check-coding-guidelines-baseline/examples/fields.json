@@ -1,0 +1,7 @@
+{
+  "examples/fields/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.activeIndex","MainContainer.autoMount","MainContainer.className","MainContainer.height","MainContainer.itemDefaults","MainContainer.items","MainContainer.layout","MainContainer.style"],
+    "static-config-order": ["MainContainer.itemDefaults","MainContainer.items"]
+  }
+}

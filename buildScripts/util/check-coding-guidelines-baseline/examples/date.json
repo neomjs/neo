@@ -1,0 +1,8 @@
+{
+  "examples/date/selectorContainer/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent","MainContainer.onMonthRadioChange","MainContainer.onYearRadioChange"],
+    "missing-config-jsdoc": ["MainContainer.className"]
+  }
+}

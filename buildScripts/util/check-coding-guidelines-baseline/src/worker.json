@@ -1,0 +1,69 @@
+{
+  "src/worker/App.mjs": {
+    "class-summary-first": ["App"],
+    "max-positional-params": ["App.applyDeltas","App.insertThemeFiles","App.onCanvasChannelMessage","App.promiseMessage","App.sendMessage"],
+    "method-order": ["App.onCanvasChannelMessage","App.onFontChange","App.onPipelineEvent","App.onRegisterCanvasGroup","App.onRpcStreamData","App.promiseMessage"],
+    "no-method-const": ["App.applyDeltas","App.onFragmentChange","App.onLoadApplication","App.onRegisterNeoConfig","App.onRegisterPort","App.onReply","App.onVdomTreeReply","App.promiseMessage"],
+    "prefer-me-alias": ["App.createThemeMap","App.onConnect","App.onDisconnect","App.promiseMessage","App.rejectVdomReplies"]
+  },
+  "src/worker/Base.mjs": {
+    "class-summary-first": ["Worker"],
+    "max-positional-params": ["Worker.promiseMessage","Worker.sendMessage"],
+    "method-order": ["Worker.afterConnect","Worker.forwardErrorToMainThread","Worker.getPort","Worker.onConstructed","Worker.onPing"],
+    "no-function-keyword": ["Worker.promiseMessage"],
+    "no-method-const": ["Worker.forwardErrorToMainThread","Worker.interceptConsole","Worker.onReply","Worker.onUnhandledRejection","Worker.removePort","Worker.setGlobalConfig"],
+    "prefer-me-alias": ["Worker.onConnect","Worker.onUnhandledRejection"]
+  },
+  "src/worker/Canvas.mjs": {
+    "class-summary-first": ["Canvas"],
+    "method-order": ["Canvas.onRegisterNeoConfig"],
+    "no-method-const": ["Canvas.onReleaseWindowCanvases"],
+    "prefer-me-alias": ["Canvas.registerCanvasDirect"]
+  },
+  "src/worker/CanvasGroups.mjs": {
+    "compact-jsdoc-loss": ["CanvasGroups.groups","CanvasGroups.pending","CanvasGroups.retired","CanvasGroups.windows"],
+    "max-positional-params": ["CanvasGroups.error","CanvasGroups.startError"],
+    "method-order": ["CanvasGroups.boot","CanvasGroups.groupPort","CanvasGroups.resolve"],
+    "prefer-me-alias": ["CanvasGroups.addWindow","CanvasGroups.removeWindow","CanvasGroups.retire","CanvasGroups.setPort","CanvasGroups.whenReady"]
+  },
+  "src/worker/Data.mjs": {
+    "class-summary-first": ["Data"],
+    "method-order": ["Data.createInstance","Data.onDestroyInstance"],
+    "no-method-const": ["Data.importAppSpaceModule","Data.loadDataModule","Data.loadModule"],
+    "prefer-me-alias": ["Data.createInstance","Data.onDestroyInstance"]
+  },
+  "src/worker/HiddenTick.mjs": {
+    "compact-jsdoc-loss": ["HiddenTick.timers"]
+  },
+  "src/worker/Manager.mjs": {
+    "compact-jsdoc-loss": ["Manager.mixins"],
+    "max-positional-params": ["Manager.handleDomUpdate","Manager.promiseMessage","Manager.refuseForeignDomUpdate","Manager.sendMessage"],
+    "method-order": ["Manager.handleDomUpdate"],
+    "no-method-const": ["Manager.detectFeatures","Manager.getWorker","Manager.handleDomUpdate","Manager.onWorkerMessage","Manager.readTopologyIdentity","Manager.refuseForeignDomUpdate","Manager.reloadOnce"],
+    "static-config-order": ["Manager.applicationLoaded","Manager.topologyIdentityStorageKey"]
+  },
+  "src/worker/Message.mjs": {
+    "neo-class-setup": ["Message"]
+  },
+  "src/worker/ServiceBase.mjs": {
+    "compact-jsdoc-loss": ["ServiceBase.remote"],
+    "max-positional-params": ["ServiceBase.promiseMessage","ServiceBase.sendMessage"],
+    "no-function-keyword": ["ServiceBase.promiseMessage"],
+    "no-method-const": ["ServiceBase.onFetch","ServiceBase.onMessage"]
+  },
+  "src/worker/Task.mjs": {
+    "class-summary-first": ["Task"]
+  },
+  "src/worker/VDom.mjs": {
+    "class-summary-first": ["VDom"],
+    "method-jsdoc": ["VDom.onVdomChannelReady","VDom.onVdomChannelRegistered"],
+    "method-order": ["VDom.connectAppChannel"],
+    "no-method-const": ["VDom.connectAppChannel","VDom.removePort","VDom.resolve"],
+    "prefer-me-alias": ["VDom.connectAppChannel","VDom.removePort","VDom.resolve"]
+  },
+  "src/worker/mixin/RemoteMethodAccess.mjs": {
+    "max-positional-params": ["RemoteMethodAccess.sendReply"],
+    "no-function-keyword": ["RemoteMethodAccess.generateRemote"],
+    "no-method-const": ["RemoteMethodAccess.assignPort","RemoteMethodAccess.generateRemote","RemoteMethodAccess.onRegisterRemote","RemoteMethodAccess.onRemoteMethod"]
+  }
+}

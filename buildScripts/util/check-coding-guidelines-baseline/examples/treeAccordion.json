@@ -1,0 +1,9 @@
+{
+  "examples/treeAccordion/MainContainer.mjs": {
+    "compact-jsdoc-loss": ["MainContainer.componentName"],
+    "no-function-keyword": ["MainContainer.createExampleComponent"]
+  },
+  "examples/treeAccordion/SettingsStore.mjs": {
+    "static-config-order": ["SettingsStore.data"]
+  }
+}

@@ -1,0 +1,204 @@
+{
+  "src/component/Abstract.mjs": {
+    "class-summary-first": ["Abstract"],
+    "compact-jsdoc-loss": ["Abstract.mixins"],
+    "max-positional-params": ["Abstract.afterSetConfig"],
+    "no-method-const": ["Abstract.afterSetMounted","Abstract.afterSetWindowId","Abstract.destroy","Abstract.set"],
+    "prefer-me-alias": ["Abstract.destroy"]
+  },
+  "src/component/Base.mjs": {
+    "class-summary-first": ["Component"],
+    "compact-jsdoc-loss": ["Component.align_","Component.style_","Component.tooltipSetupToken","Component.wrapperStyle_"],
+    "local-reactive-tag": ["Component.isLoading_","Component.responsive_","Component.style_"],
+    "max-positional-params": ["Component.getNaturalRect"],
+    "method-jsdoc": ["Component.set vdom"],
+    "method-order": ["Component.afterSetMounted","Component.afterSetText","Component.onFocusEnter","Component.toJSON"],
+    "no-function-keyword": ["Component.hide"],
+    "no-method-const": ["Component.afterSetFloating","Component.afterSetTooltip","Component.alignTo","Component.beforeSetTheme","Component.getBaseClass","Component.registerNativeDragZone","Component.syncInlineThemeScope"],
+    "prefer-me-alias": ["Component.applyParentTheme","Component.beforeSetTheme","Component.get isVisible","Component.getDomRect","Component.getLayoutRect","Component.getNaturalRect","Component.mergeConfig","Component.syncInlineThemeScope","Component.waitForDomRect"],
+    "static-config-order": ["Component.tag_"]
+  },
+  "src/component/BoxLabel.mjs": {
+    "class-summary-first": ["BoxLabel"]
+  },
+  "src/component/Canvas.mjs": {
+    "compact-jsdoc-loss": ["Canvas._vdom"],
+    "no-private-methods": ["Canvas.#cancelPendingRegistration","Canvas.#transferOffscreenCanvas"]
+  },
+  "src/component/Carousel.mjs": {
+    "class-summary-first": ["Carousel"],
+    "local-reactive-tag": ["Carousel.autoRun_","Carousel.itemTpl_","Carousel.store_"],
+    "method-jsdoc": ["Carousel.#arrayRotate"],
+    "method-order": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
+    "no-function-keyword": ["Carousel.onCarouselBtnClick"],
+    "no-method-const": ["Carousel.onCarouselBtnClick"],
+    "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"]
+  },
+  "src/component/Chip.mjs": {
+    "no-method-const": ["Chip.afterSetDisabled","Chip.afterSetRemoveLabel"]
+  },
+  "src/component/Circle.mjs": {
+    "compact-jsdoc-loss": ["Circle.title_"],
+    "max-positional-params": ["Circle.updateItemOpacity"],
+    "method-jsdoc": ["Circle.flipCircle"],
+    "method-order": ["Circle.afterSetDraggable","Circle.afterSetItemSize","Circle.applyInputRotation","Circle.cancelItemDrag"],
+    "prefer-me-alias": ["Circle.afterSetRotateZ","Circle.afterSetWindowId","Circle.onGesturePress","Circle.onMouseWheel"],
+    "static-config-order": ["Circle.innerRadius_"]
+  },
+  "src/component/Clock.mjs": {
+    "class-summary-first": ["Clock"]
+  },
+  "src/component/DateSelector.mjs": {
+    "class-summary-first": ["DateSelector"],
+    "max-positional-params": ["DateSelector.getCellId","DateSelector.recreateContent","DateSelector.updateHeaderDays","DateSelector.updateHeaderMonth"],
+    "method-order": ["DateSelector.afterSetSelectionModel","DateSelector.getCellId","DateSelector.onComponentWheel"]
+  },
+  "src/component/EmptyState.mjs": {
+    "max-positional-params": ["EmptyState.syncGlyphNode"],
+    "method-order": ["EmptyState.afterSetActionAriaLabel"],
+    "prefer-me-alias": ["EmptyState.afterSetActionIconCls","EmptyState.afterSetActionText","EmptyState.afterSetIconCls"],
+    "redundant-vdom-div": ["EmptyState.config._vdom"],
+    "static-config-order": ["EmptyState.actionAriaLabel_"]
+  },
+  "src/component/Gallery.mjs": {
+    "compact-jsdoc-loss": ["Gallery.baseCls"],
+    "max-positional-params": ["Gallery.createItem","Gallery.translate3d"],
+    "method-jsdoc": ["Gallery.afterSetTranslateX","Gallery.afterSetTranslateY","Gallery.afterSetTranslateZ"],
+    "method-order": ["Gallery.#selectInitialItem","Gallery.afterSetMaxItems","Gallery.afterSetOrderByRow","Gallery.beforeGetItemTpl","Gallery.getItemTransform","Gallery.getItemsRoot"],
+    "no-method-const": ["Gallery.#selectInitialItem","Gallery.syncMountedGallery"],
+    "no-private-methods": ["Gallery.#selectInitialItem"],
+    "prefer-me-alias": ["Gallery.afterSetMounted","Gallery.getRecordId"],
+    "static-config-order": ["Gallery.amountRows_"]
+  },
+  "src/component/Helix.mjs": {
+    "max-positional-params": ["Helix.applyItemTransitions","Helix.createItem","Helix.recordGestureMotion"],
+    "method-order": ["Helix.afterSetFlipped","Helix.applyGestureMotion","Helix.getItemId","Helix.getItemVnodeId","Helix.onGesturePan","Helix.refresh"],
+    "no-method-const": ["Helix.applyGestureMotion","Helix.construct","Helix.onGesturePinch","Helix.recordGestureMotion","Helix.scheduleGestureFrame"],
+    "prefer-me-alias": ["Helix.applyGestureMotion","Helix.getRecordId","Helix.onGesturePan","Helix.onGesturePinch","Helix.onKeyDownSpace","Helix.recordGestureMotion","Helix.scheduleGestureFrame"],
+    "static-config-order": ["Helix.backgroundColor_","Helix.selectedItemCls"]
+  },
+  "src/component/Icon.mjs": {
+    "class-summary-first": ["Icon"]
+  },
+  "src/component/Iframe.mjs": {
+    "class-summary-first": ["Iframe"],
+    "local-reactive-tag": ["Iframe.src_"],
+    "missing-config-jsdoc": ["Iframe._vdom","Iframe.baseCls","Iframe.className","Iframe.src_"]
+  },
+  "src/component/Label.mjs": {
+    "class-summary-first": ["Label"]
+  },
+  "src/component/Legend.mjs": {
+    "class-summary-first": ["Legend"],
+    "compact-jsdoc-loss": ["Legend.iconCls_"]
+  },
+  "src/component/MagicMoveText.mjs": {
+    "compact-jsdoc-loss": ["MagicMoveText.fontFamily_"],
+    "method-order": ["MagicMoveText.afterSetRenderSeoList"],
+    "prefer-me-alias": ["MagicMoveText.afterSetAutoCycle"],
+    "static-config-order": ["MagicMoveText.colorFadeIn","MagicMoveText.renderSeoList_"]
+  },
+  "src/component/MonthYearSelector.mjs": {
+    "class-summary-first": ["MonthYearSelector"],
+    "max-positional-params": ["MonthYearSelector.createOption"],
+    "method-order": ["MonthYearSelector.activate","MonthYearSelector.createOption","MonthYearSelector.getListType"],
+    "prefer-me-alias": ["MonthYearSelector.isMonthDisabled","MonthYearSelector.isYearDisabled","MonthYearSelector.select"]
+  },
+  "src/component/Process.mjs": {
+    "class-summary-first": ["Process"],
+    "compact-jsdoc-loss": ["Process.itemLayout"],
+    "local-reactive-tag": ["Process.arrowColor_","Process.horizontal_","Process.iconColor_","Process.items_"],
+    "static-config-order": ["Process.arrowColor_"]
+  },
+  "src/component/Progress.mjs": {
+    "class-summary-first": ["Progress"],
+    "method-order": ["Progress.afterSetLabelText"],
+    "redundant-vdom-div": ["Progress.config._vdom"]
+  },
+  "src/component/Sparkline.mjs": {
+    "class-summary-first": ["Sparkline"],
+    "local-reactive-tag": ["Sparkline.usePulse_","Sparkline.useTransition_","Sparkline.values_"],
+    "method-order": ["Sparkline.afterSetMounted","Sparkline.afterSetTheme","Sparkline.afterSetValues","Sparkline.afterSetWindowId"],
+    "prefer-me-alias": ["Sparkline.initAsync","Sparkline.onMouseLeave","Sparkline.onMouseMove"],
+    "static-config-order": ["Sparkline.ntype"]
+  },
+  "src/component/Splitter.mjs": {
+    "class-summary-first": ["Splitter"],
+    "max-positional-params": ["Splitter.applyResize"],
+    "method-order": ["Splitter.afterSetDirection","Splitter.cleanupResize","Splitter.initAsync","Splitter.onDragCancel"],
+    "prefer-me-alias": ["Splitter.afterSetSize","Splitter.hasSiblingMinSize"]
+  },
+  "src/component/StatusBadge.mjs": {
+    "local-reactive-tag": ["StatusBadge.deactivateSideIcons_","StatusBadge.deactivateStateIcons_","StatusBadge.iconAlert_","StatusBadge.iconError_","StatusBadge.iconInfo_","StatusBadge.iconNeutral_","StatusBadge.iconSuccess_","StatusBadge.sideIconAlert_","StatusBadge.sideIconError_","StatusBadge.sideIconInfo_","StatusBadge.sideIconNeutral_","StatusBadge.sideIconSuccess_"],
+    "method-jsdoc": ["StatusBadge.updateLabelNode","StatusBadge.updateStateIconNode"],
+    "method-order": ["StatusBadge.afterSetDeactivateSideIcons","StatusBadge.afterSetIconAlert","StatusBadge.afterSetLabelAlert"],
+    "static-config-order": ["StatusBadge.currentSideIcon","StatusBadge.deactivateSideIcons_"]
+  },
+  "src/component/Timer.mjs": {
+    "class-summary-first": ["Timer"],
+    "method-order": ["Timer.afterSetColorEnd","Timer.afterSetColorStart","Timer.updateProperties"],
+    "no-function-keyword": ["Timer.onTimerClick"],
+    "static-config-order": ["Timer.dimensions_"]
+  },
+  "src/component/Toast.mjs": {
+    "class-summary-first": ["Toast"],
+    "method-order": ["Toast.afterSetClosable","Toast.afterSetMounted"],
+    "no-function-keyword": ["Toast.destroy"],
+    "no-method-const": ["Toast.afterSetAction","Toast.destroy","Toast.onToastAction"],
+    "prefer-me-alias": ["Toast.onToastAction"]
+  },
+  "src/component/Video.mjs": {
+    "class-summary-first": ["Video"],
+    "local-reactive-tag": ["Video.url_"],
+    "missing-config-jsdoc": ["Video.baseCls","Video.className","Video.ntype","Video.url_"],
+    "prefer-me-alias": ["Video.handleAutoplay"],
+    "static-config-order": ["Video.autoPlay"]
+  },
+  "src/component/markdown/Component.mjs": {
+    "max-positional-params": ["MarkdownComponent.rangeEstimate"],
+    "method-order": ["MarkdownComponent.rangeEstimate"],
+    "no-method-const": ["MarkdownComponent.estimateHeight","MarkdownComponent.onTranscriptScroll","MarkdownComponent.renderWindow","MarkdownComponent.tailRange","MarkdownComponent.windowRange"],
+    "prefer-me-alias": ["MarkdownComponent.construct"]
+  },
+  "src/component/markdown/Parser.mjs": {
+    "neo-class-setup": ["MarkdownParser"]
+  },
+  "src/component/mwc/Button.mjs": {
+    "class-summary-first": ["Button"]
+  },
+  "src/component/mwc/TextField.mjs": {
+    "class-summary-first": ["TextField"]
+  },
+  "src/component/wrapper/AmChart.mjs": {
+    "missing-config-jsdoc": ["AmChart.style"],
+    "prefer-me-alias": ["AmChart.resolveTheme"]
+  },
+  "src/component/wrapper/CesiumJS.mjs": {
+    "class-summary-first": ["CesiumJS"]
+  },
+  "src/component/wrapper/GoogleMaps.mjs": {
+    "class-summary-first": ["GoogleMaps"],
+    "compact-jsdoc-loss": ["GoogleMaps.center_"],
+    "method-order": ["GoogleMaps.onMapZoomChange"]
+  },
+  "src/component/wrapper/MapboxGL.mjs": {
+    "class-summary-first": ["MapboxGL"],
+    "compact-jsdoc-loss": ["MapboxGL.center_"],
+    "local-reactive-tag": ["MapboxGL.mapboxStyle_"],
+    "no-method-const": ["MapboxGL.afterSetMounted","MapboxGL.convertToGeoJson"],
+    "static-config-order": ["MapboxGL.center_","MapboxGL.zoom_"]
+  },
+  "src/component/wrapper/Mermaid.mjs": {
+    "no-method-const": ["Mermaid.render"]
+  },
+  "src/component/wrapper/MonacoEditor.mjs": {
+    "class-summary-first": ["MonacoEditor"],
+    "compact-jsdoc-loss": ["MonacoEditor.minimap_"],
+    "method-order": ["MonacoEditor.afterSetContextmenu","MonacoEditor.afterSetEditorTheme","MonacoEditor.afterSetTheme","MonacoEditor.afterSetWindowId","MonacoEditor.toJSON"],
+    "static-config-order": ["MonacoEditor.useThemeAwareness_"]
+  },
+  "src/component/wrapper/OpenStreetMaps.mjs": {
+    "class-summary-first": ["OpenStreetMaps"],
+    "compact-jsdoc-loss": ["OpenStreetMaps.center_"]
+  }
+}

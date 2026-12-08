@@ -1,0 +1,6 @@
+{
+  "examples/workbench/CodeView.mjs": {
+    "method-order": ["CodeView.afterSetCode"],
+    "no-method-const": ["CodeView.afterSetCode","CodeView.copyCode","CodeView.onConstructed"]
+  }
+}
