@@ -986,7 +986,9 @@ class Abstract extends Base {
      * `Neo.localization.Catalog` when unattached), applying this component's `i18nOverrides` (Level 1)
      * and owning class `static i18n` defaults (Level 6). Opts this component into provider notifications.
      * @param {String} key               Message identifier
-     * @param {Object} [paramsOrOptions] Named `{param}` map or full resolution options object (e.g. `{count, default, overrides, params}`)
+     * @param {Object} [paramsOrOptions] Named `{param}` map, or an options object recognized when it carries
+     *                                   `params`, `default`, `override`, `overrides`, `ownerDefaults`, or `fallback`
+     *                                   (pass auxiliary options such as `owner` alongside one of them, e.g. `{owner, params}`)
      * @returns {String}
      */
     t(key, paramsOrOptions) {

@@ -965,7 +965,9 @@ class Provider extends Base {
     /**
      * Convenience shorthand for translating `key` with optional parameters or resolution options.
      * @param {String} key               Message identifier
-     * @param {Object} [paramsOrOptions] Named `{param}` values, or a resolution options object (`{count, default, overrides, owner, ownerDefaults, params}`)
+     * @param {Object} [paramsOrOptions] Named `{param}` values, or an options object recognized when it carries
+     *                                   `params`, `default`, `override`, `overrides`, `ownerDefaults`, or `fallback`
+     *                                   (pass auxiliary options such as `owner` alongside one of them, e.g. `{owner, params}`)
      * @returns {String}
      */
     t(key, paramsOrOptions) {
