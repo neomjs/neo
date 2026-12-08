@@ -9,20 +9,26 @@ import TimeAxis        from '../timeline/TimeAxis.mjs';
 import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
 const ARROW_STUB_PX = 12,
+      // Corner radius for orthogonal turns, clamped dynamically to half the shorter adjacent segment
+      CORNER_RADIUS_PX         = 4,
       // Space between a lag label and the arrowhead of a link that drops onto or rises to its target
-      LAG_GAP_PX    = 4,
+      LAG_GAP_PX               = 4,
       // Vertical step between the lag labels of links that arrive at the same point
-      LAG_STACK_PX  = 12,
+      LAG_STACK_PX             = 12,
       // Least distance of a bar edge departure from either end of its source bar
-      DEPART_INSET_PX = 4,
+      DEPART_INSET_PX          = 4,
       // Half the width of a link's hit band
-      HIT_HALF_PX = 4,
+      HIT_HALF_PX              = 4,
+      // Clearance outside intermediate bar edges when picking an unobstructed vertical drop lane
+      OBSTACLE_PAD_PX          = 2,
+      // Maximum extra horizontal detour tolerated to avoid crossing a summary bracket (soft obstacle)
+      SOFT_BYPASS_MAX_EXTRA_PX = 120,
       // Width of the stretches of the axis the finish terminals are indexed by
-      TERMINAL_BUCKET_PX = 64,
+      TERMINAL_BUCKET_PX       = 64,
       // A bar's finish dot, hovered (scaled 1.3): 1.5 px before the finish to 11.5 px beyond, 6.5 px above and below
       // its centre. Hit bands stay off it; they may overlap the transparent padding around it, so a link squeezed
       // beside a dot keeps a stretch of band
-      TERMINAL_DOT = {after: 11.5, before: 1.5, half: 6.5};
+      TERMINAL_DOT             = {after: 11.5, before: 1.5, half: 6.5};
 
 /**
  * @summary Single SVG dependency-arrow overlay (`Neo.gantt.DependencyLayer`) for `Neo.gantt.Container`.
@@ -518,14 +524,10 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Connects dependency anchors with an orthogonal SVG path. An adjacent edge entry rounds its single corner.
-     * @description Without an edge entry, a finish-to-start link whose target starts less than two stubs to the right — or whose source is a
-     * milestone whose label sits immediately to the right of its diamond — turns at the row boundary next to its source,
-     * where no bar or milestone label stands, and drops in a stub left of its target: a run through the source row or
-     * intermediate rows would cross milestone labels or bars starting on the same date.
-     * Start-to-finish uses the same row gap with opposite stubs, leaving left and approaching from the right.
-     * With `depart`, a finish-to-start link leaves the top or bottom edge of its source bar instead of its finish, so it
-     * shares no run with a compact link from the same source.
+     * @summary Connects dependency anchors with a rounded orthogonal SVG path.
+     * @description Every interior turn rounds via {@link #formatRoundedPath} so adjacent elbows, overlapping returns,
+     * forks, and obstacle-clear bypasses share one visual grammar. When `dropX` is supplied by {@link #chooseDropX},
+     * multi-row links drop through that unobstructed vertical lane instead of slicing across intervening bars.
      * @param {Number}  x1                    The link's start x in pixels
      * @param {Number}  y1                    The link's start y in pixels
      * @param {Number}  x2                    The link's end x in pixels
@@ -536,66 +538,231 @@ class DependencyLayer extends Component {
      * @param {Object}  [entry=null]          Optional top/bottom entry, with axis x and signed offset from target row center
      * @param {Object}  [fork=null]           Optional shared stem, as `{stemX, outX}`
      * @param {Object}  [depart=null]         Optional bar edge departure, with axis x and signed offset from source row center
+     * @param {Number}  [dropX=null]          Optional obstacle-clear vertical drop lane in axis pixels
      * @returns {String}
      */
-    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null, fork=null, depart=null) {
-        let normType  = String(type || 'FS').toUpperCase(),
-            direction = normType === 'SF' ? -1 : 1,
-            r1        = Math.round(x1 * 100) / 100,
-            ry1       = Math.round(y1 * 100) / 100,
-            r2        = Math.round(x2 * 100) / 100,
-            ry2       = Math.round(y2 * 100) / 100;
+    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null, fork=null, depart=null, dropX=null) {
+        let normType = String(type || 'FS').toUpperCase(),
+            round    = value => Math.round(value * 100) / 100,
+            r1       = round(x1),
+            ry1      = round(y1),
+            r2       = round(x2),
+            ry2      = round(y2),
+            half     = Math.max(1, this.rowHeight) / 2,
+            dir      = ry2 < ry1 ? -1 : 1;
 
         if (fork) {
-            let stemX = Math.round(fork.stemX * 100) / 100;
+            let stemX = round(fork.stemX);
             if (fork.outX !== undefined) {
-                let outX = Math.round(fork.outX * 100) / 100,
-                    jogY = Math.round((ry1 + Math.sign(ry2 - ry1) * (Math.max(1, this.rowHeight) / 2)) * 100) / 100;
-                return `M ${r1} ${ry1} L ${outX} ${ry1} L ${outX} ${jogY} L ${stemX} ${jogY} L ${stemX} ${ry2} L ${r2} ${ry2}`
+                let outX = round(fork.outX),
+                    jogY = round(ry1 + dir * half);
+                return DependencyLayer.formatRoundedPath([[r1, ry1], [outX, ry1], [outX, jogY], [stemX, jogY], [stemX, ry2], [r2, ry2]])
             }
-            return `M ${r1} ${ry1} L ${stemX} ${ry1} L ${stemX} ${ry2} L ${r2} ${ry2}`
+            return DependencyLayer.formatRoundedPath([[r1, ry1], [stemX, ry1], [stemX, ry2], [r2, ry2]])
         }
 
         if (entry) {
-            let turnX  = Math.round(entry.x * 100) / 100,
-                edgeY  = Math.round((y2 + entry.offsetY) * 100) / 100,
-                radius = Math.min(4, (turnX - r1) / 2, Math.abs(edgeY - ry1) / 2),
-                bendY  = ry1 + Math.sign(edgeY - ry1) * radius;
-            return `M ${r1} ${ry1} L ${turnX - radius} ${ry1} Q ${turnX} ${ry1} ${turnX} ${bendY} L ${turnX} ${edgeY}`
+            let turnX = round(entry.x),
+                edgeY = round(y2 + entry.offsetY);
+            return DependencyLayer.formatRoundedPath([[r1, ry1], [turnX, ry1], [turnX, edgeY]])
         }
 
         if (depart) {
-            let departX = Math.round(depart.x * 100) / 100,
-                edgeY   = Math.round((y1 + depart.offsetY) * 100) / 100,
-                inX     = Math.round((x2 - ARROW_STUB_PX) * 100) / 100,
-                turnY   = Math.round((y1 + Math.sign(depart.offsetY) * Math.max(1, this.rowHeight) / 2) * 100) / 100,
-                across  = departX === inX ? '' : ` L ${departX} ${turnY} L ${inX} ${turnY}`;
-            return `M ${departX} ${edgeY}${across} L ${inX} ${ry2} L ${r2} ${ry2}`
+            let departX = round(depart.x),
+                edgeY   = round(y1 + depart.offsetY),
+                inX     = round(x2 - ARROW_STUB_PX),
+                laneX   = dropX !== null ? round(dropX) : inX,
+                turnY   = round(y1 + Math.sign(depart.offsetY) * half);
+
+            if (laneX <= inX) {
+                let pts = departX === laneX
+                    ? [[departX, edgeY], [laneX, ry2], [r2, ry2]]
+                    : [[departX, edgeY], [departX, turnY], [laneX, turnY], [laneX, ry2], [r2, ry2]];
+                return DependencyLayer.formatRoundedPath(pts)
+            }
+            let tgtY = round(ry2 - dir * half);
+            return DependencyLayer.formatRoundedPath([[departX, edgeY], [departX, turnY], [laneX, turnY], [laneX, tgtY], [inX, tgtY], [inX, ry2], [r2, ry2]])
         }
 
         if (normType === 'SS') {
-            let turnX = Math.min(r1, r2) - ARROW_STUB_PX;
-            return `M ${r1} ${ry1} L ${turnX} ${ry1} L ${turnX} ${ry2} L ${r2} ${ry2}`
+            let turnX = dropX !== null ? round(dropX) : round(Math.min(r1, r2) - ARROW_STUB_PX);
+            return DependencyLayer.formatRoundedPath([[r1, ry1], [turnX, ry1], [turnX, ry2], [r2, ry2]])
         }
 
         if (normType === 'FF') {
-            let turnX = Math.max(r1, r2) + ARROW_STUB_PX;
-            return `M ${r1} ${ry1} L ${turnX} ${ry1} L ${turnX} ${ry2} L ${r2} ${ry2}`
+            let turnX = dropX !== null ? round(dropX) : round(Math.max(r1, r2) + ARROW_STUB_PX);
+            return DependencyLayer.formatRoundedPath([[r1, ry1], [turnX, ry1], [turnX, ry2], [r2, ry2]])
         }
 
-        if (direction > 0 && !fromMilestone && r2 >= r1 + ARROW_STUB_PX * 2) {
-            let midX = Math.round(((r1 + r2) / 2) * 100) / 100;
-            return `M ${r1} ${ry1} L ${midX} ${ry1} L ${midX} ${ry2} L ${r2} ${ry2}`
+        if (normType === 'SF') {
+            let outX   = round(r1 - ARROW_STUB_PX),
+                inX    = round(r2 + ARROW_STUB_PX),
+                laneX  = dropX !== null ? round(dropX) : inX,
+                startY = round(y1 + startOffsetY),
+                srcY   = round(ry1 + dir * half);
+
+            if (laneX >= inX) {
+                return DependencyLayer.formatRoundedPath([[r1, startY], [outX, startY], [outX, srcY], [laneX, srcY], [laneX, ry2], [r2, ry2]])
+            }
+            let tgtY = round(ry2 - dir * half);
+            return DependencyLayer.formatRoundedPath([[r1, startY], [outX, startY], [outX, srcY], [laneX, srcY], [laneX, tgtY], [inX, tgtY], [inX, ry2], [r2, ry2]])
         }
 
-        let half   = Math.max(1, this.rowHeight) / 2,
-            outX   = r1 + direction * ARROW_STUB_PX,
-            inX    = r2 - direction * ARROW_STUB_PX,
-            startY = direction < 0 ? Math.round((y1 + startOffsetY) * 100) / 100 : ry1,
-            turnY  = Math.round((ry2 < ry1 ? ry1 - half : ry1 + half) * 100) / 100;
+        let outX  = round(r1 + ARROW_STUB_PX),
+            inX   = round(r2 - ARROW_STUB_PX),
+            laneX = dropX !== null
+                ? round(dropX)
+                : (!fromMilestone && r2 >= r1 + ARROW_STUB_PX * 2 ? round((r1 + r2) / 2) : inX),
+            srcY  = round(ry1 + dir * half),
+            tgtY  = round(ry2 - dir * half),
+            pts   = !fromMilestone && laneX >= outX
+                ? [[r1, ry1], [laneX, ry1]]
+                : [[r1, ry1], [outX, ry1], [outX, srcY], [laneX, srcY]];
 
-        return `M ${r1} ${startY} L ${outX} ${startY} L ${outX} ${turnY} L ${inX} ${turnY} L ${inX} ${ry2} L ${r2} ${ry2}`
+        if (laneX <= inX) {
+            pts.push([laneX, ry2], [r2, ry2])
+        } else {
+            pts.push([laneX, tgtY], [inX, tgtY], [inX, ry2], [r2, ry2])
+        }
+
+        return DependencyLayer.formatRoundedPath(pts)
     }
+
+    /**
+     * @summary Picks the shortest unobstructed vertical drop lane for a multi-row link.
+     * @description Prefers `preferredX` or an open forward corridor when clear of intermediate leaf bars and summary
+     * brackets, then tries `fallbackX` (typically `inX`), and otherwise bypasses the blocking bar cluster left or right
+     * by minimum detour cost. Avoids summary brackets (`soft`) whenever doing so costs no more than
+     * `SOFT_BYPASS_MAX_EXTRA_PX` beyond the leaf-only bypass.
+     * @param {Number}   preferredX  Default vertical drop coordinate in axis pixels
+     * @param {Number}   x1          Source anchor x in pixels
+     * @param {Number}   x2          Target anchor x in pixels
+     * @param {Object[]} hard        Intermediate leaf-bar and milestone intervals `{left, right}`
+     * @param {Object[]} soft        Intermediate summary-bracket intervals `{left, right}`
+     * @param {Number}   [corridorMin=null] Optional forward corridor lower x bound
+     * @param {Number}   [corridorMax=null] Optional forward corridor upper x bound
+     * @param {Number}   [fallbackX=null]   Optional secondary preferred lane (e.g. target entry stub)
+     * @returns {Number} Chosen drop x coordinate in axis pixels
+     * @protected
+     */
+    chooseDropX(preferredX, x1, x2, hard, soft, corridorMin=null, corridorMax=null, fallbackX=null) {
+        if (!hard.length && !soft.length) {
+            return preferredX
+        }
+
+        let all     = [...hard, ...soft],
+            isClear = (x, boxes) => !boxes.some(box => x > box.left - OBSTACLE_PAD_PX && x < box.right + OBSTACLE_PAD_PX),
+            cost    = x => Math.abs(x - x1) + Math.abs(x - x2),
+            bypass  = (seedX, boxes) => {
+                if (isClear(seedX, boxes)) return seedX;
+
+                let leftX  = seedX,
+                    rightX = seedX;
+
+                for (let step = 0; step < boxes.length + 1; step++) {
+                    let hit = boxes.find(box => leftX > box.left - OBSTACLE_PAD_PX && leftX < box.right + OBSTACLE_PAD_PX);
+                    if (!hit) break;
+                    leftX = hit.left - ARROW_STUB_PX
+                }
+
+                for (let step = 0; step < boxes.length + 1; step++) {
+                    let hit = boxes.find(box => rightX > box.left - OBSTACLE_PAD_PX && rightX < box.right + OBSTACLE_PAD_PX);
+                    if (!hit) break;
+                    rightX = hit.right + ARROW_STUB_PX
+                }
+
+                if (leftX < 2) return rightX;
+
+                let leftCost  = cost(leftX),
+                    rightCost = cost(rightX);
+
+                return leftCost <= rightCost ? leftX : rightX
+            };
+
+        if (isClear(preferredX, all)) {
+            return preferredX
+        }
+
+        if (corridorMin !== null && corridorMax !== null && corridorMax >= corridorMin) {
+            let candidates = [preferredX];
+
+            for (let box of all) {
+                if (box.right >= corridorMin - OBSTACLE_PAD_PX && box.left <= corridorMax + OBSTACLE_PAD_PX) {
+                    if (box.left - ARROW_STUB_PX >= corridorMin && box.left - ARROW_STUB_PX <= corridorMax) candidates.push(box.left - ARROW_STUB_PX);
+                    if (box.right + ARROW_STUB_PX >= corridorMin && box.right + ARROW_STUB_PX <= corridorMax) candidates.push(box.right + ARROW_STUB_PX)
+                }
+            }
+
+            let bestAll = candidates.filter(x => isClear(x, all)).sort((a, b) => Math.abs(a - preferredX) - Math.abs(b - preferredX))[0];
+            if (bestAll !== undefined) return bestAll
+        }
+
+        if (fallbackX !== null && isClear(fallbackX, all)) {
+            return fallbackX
+        }
+
+        let hardCandidate = bypass(preferredX, hard),
+            allCandidate  = bypass(preferredX, all);
+
+        if (fallbackX !== null && isClear(fallbackX, hard) && cost(fallbackX) < cost(hardCandidate)) {
+            hardCandidate = fallbackX
+        }
+
+        if (cost(allCandidate) <= cost(hardCandidate) + SOFT_BYPASS_MAX_EXTRA_PX) {
+            return allCandidate
+        }
+
+        return hardCandidate
+    }
+
+    /**
+     * @summary Collects intermediate row bar intervals strictly between `fromRow` and `toRow` without hydrating raw rows.
+     * @param {Number}   fromRow     Source visible row index
+     * @param {Number}   toRow       Target visible row index
+     * @param {String[]} idByIndex   Projected task ids indexed by visible row
+     * @param {Object}   axis        Active {@link Neo.timeline.TimeAxis}
+     * @param {Number}   half        Half-diagonal in pixels of a milestone diamond
+     * @param {Map}      plainFields Shared per-model plain-field cache for {@link #projectedTerminalFields}
+     * @returns {{hard: Object[], soft: Object[]}} Leaf/milestone (`hard`) and summary (`soft`) bar intervals
+     * @protected
+     */
+    collectObstacles(fromRow, toRow, idByIndex, axis, half, plainFields) {
+        let me         = this,
+            hard       = [],
+            soft       = [],
+            start      = Math.min(fromRow, toRow) + 1,
+            end        = Math.max(fromRow, toRow) - 1,
+            startField = me.startDateField,
+            endField   = me.endDateField,
+            minWidth   = Math.max(1, Number(me.minBarWidthPx) || 4);
+
+        for (let rowIdx = start; rowIdx <= end; rowIdx++) {
+            let task = me.constructor.projectedTerminalFields(me.taskStore, rowIdx, startField, endField, plainFields);
+            if (!task) continue;
+
+            let rowId   = idByIndex[rowIdx],
+                rowSpan = me.drawnSpans?.get(rowId),
+                rStart  = rowSpan?.[0] ?? task[startField],
+                rEnd    = rowSpan?.[1] ?? task[endField];
+
+            if (rStart == null || rEnd == null) continue;
+
+            let isMile = Boolean(task.milestone),
+                left   = axis.dateToOffset(rStart) - (isMile ? half + 4 : 0),
+                right  = isMile
+                    ? axis.dateToOffset(rEnd) + half + 84
+                    : Math.max(left + minWidth, axis.dateToOffset(rEnd));
+
+            if (task.isLeaf === false && !isMile) {
+                soft.push({left, right})
+            } else {
+                hard.push({left, right})
+            }
+        }
+
+        return {hard, soft}
+    }
+
     /**
      * @summary Releases only inputs constructed by this layer.
      * @param {...*} args Passed on to the component
@@ -628,6 +795,68 @@ class DependencyLayer extends Component {
             key  = unit === 'day' || unit === 'days' ? 'lagDay' : unit === 'hour' || unit === 'hours' ? 'lagHour' : 'lagMinute';
 
         return String(this.labels?.[key] ?? '{lag}').replace('{lag}', `${value > 0 ? '+' : '-'}${Math.abs(value)}`)
+    }
+
+    /**
+     * @summary Formats an orthogonal polyline as an SVG `M`/`L`/`Q` path with dynamically clamped corner rounding.
+     * @param {Number[][]} points                    Ordered `[x, y]` vertices
+     * @param {Number}     [radius=CORNER_RADIUS_PX] Maximum corner radius in pixels
+     * @returns {String}
+     * @protected
+     */
+    static formatRoundedPath(points, radius=CORNER_RADIUS_PX) {
+        let round = value => Math.round(value * 100) / 100,
+            dedup = [];
+
+        for (let pt of points) {
+            if (!dedup.length || Math.hypot(pt[0] - dedup[dedup.length - 1][0], pt[1] - dedup[dedup.length - 1][1]) > 0.05) {
+                dedup.push(pt)
+            }
+        }
+
+        if (dedup.length < 2) {
+            return dedup.length ? `M ${round(dedup[0][0])} ${round(dedup[0][1])}` : ''
+        }
+
+        let clean = [dedup[0]];
+        for (let i = 1; i < dedup.length - 1; i++) {
+            let a    = clean[clean.length - 1],
+                b    = dedup[i],
+                c    = dedup[i + 1],
+                colX = Math.abs(a[0] - b[0]) < 0.05 && Math.abs(b[0] - c[0]) < 0.05,
+                colY = Math.abs(a[1] - b[1]) < 0.05 && Math.abs(b[1] - c[1]) < 0.05;
+            if (!colX && !colY) clean.push(b)
+        }
+        clean.push(dedup[dedup.length - 1]);
+
+        let out = [`M ${round(clean[0][0])} ${round(clean[0][1])}`];
+
+        for (let i = 1; i < clean.length - 1; i++) {
+            let p0   = clean[i - 1],
+                p1   = clean[i],
+                p2   = clean[i + 1],
+                dx1  = p1[0] - p0[0],
+                dy1  = p1[1] - p0[1],
+                len1 = Math.hypot(dx1, dy1),
+                dx2  = p2[0] - p1[0],
+                dy2  = p2[1] - p1[1],
+                len2 = Math.hypot(dx2, dy2),
+                r    = Math.min(radius, len1 / 2, len2 / 2);
+
+            if (r < 0.5) {
+                out.push(`L ${round(p1[0])} ${round(p1[1])}`)
+            } else {
+                let ax = round(p1[0] - (dx1 / len1) * r),
+                    ay = round(p1[1] - (dy1 / len1) * r),
+                    bx = round(p1[0] + (dx2 / len2) * r),
+                    by = round(p1[1] + (dy2 / len2) * r);
+                out.push(`L ${ax} ${ay} Q ${round(p1[0])} ${round(p1[1])} ${bx} ${by}`)
+            }
+        }
+
+        let last = clean[clean.length - 1];
+        out.push(`L ${round(last[0])} ${round(last[1])}`);
+        return out.join(' ')
     }
 
     /**
@@ -803,7 +1032,8 @@ class DependencyLayer extends Component {
             }
 
             candidates.push({
-                edge, entry, fork: null, fromId, fromIndex, fromMilestone, fromTask, index: i,
+                dropX     : null,
+                edge, entry, fork: null, fromId, fromIndex, fromMilestone, fromTask, hitMode: null, index: i,
                 fromLeft  : axis.dateToOffset(fromSpan?.[0] ?? fromStart),
                 isLeafPair: fromTask.isLeaf !== false && toTask.isLeaf !== false && !fromMilestone && !toMilestone,
                 toId, toIndex, toTask, type, x1, x2,
@@ -899,7 +1129,18 @@ class DependencyLayer extends Component {
 
         // A long link beside a compact one leaves its source bar's edge, so it does not appear to branch off the
         // compact link's target. Decided before horizontal culling, so scrolling does not change a route
-        let compact = new Set(candidates.filter(r => r.entry).map(r => `${Math.sign(r.toIndex - r.fromIndex)}|${r.fromId}`));
+        let compact             = new Set(candidates.filter(r => r.entry).map(r => `${Math.sign(r.toIndex - r.fromIndex)}|${r.fromId}`)),
+            obstaclePlainFields = new Map(),
+            obstacleCache       = new Map(),
+            getObstacles        = (a, b) => {
+                let lo  = Math.min(a, b),
+                    hi  = Math.max(a, b),
+                    key = `${lo}|${hi}`;
+                if (!obstacleCache.has(key)) {
+                    obstacleCache.set(key, me.collectObstacles(lo, hi, idByIndex, axis, half, obstaclePlainFields))
+                }
+                return obstacleCache.get(key)
+            };
 
         for (let route of candidates) {
             let {fromId, fromIndex, fromLeft, toIndex, x1, x2} = route,
@@ -912,15 +1153,102 @@ class DependencyLayer extends Component {
             }
         }
 
+        // Choose obstacle-clear vertical drop lanes for multi-row routes before culling so scroll never shifts routes
         for (let route of candidates) {
-            let minX    = route.fork
-                    ? Math.min(route.x1, route.x2, route.fork.stemX, route.fork.outX ?? route.x1)
-                    : Math.min(route.x1, route.x2),
-                maxX    = route.fork
-                    ? Math.max(route.x1, route.x2, route.fork.stemX, route.fork.outX ?? route.x1)
-                    : Math.max(route.x1, route.x2),
-                spanMin = Math.round(minX * 100) / 100 - ARROW_STUB_PX,
-                spanMax = Math.round(maxX * 100) / 100 + ARROW_STUB_PX;
+            if (route.fork || route.entry || Math.abs(route.toIndex - route.fromIndex) <= 1) {
+                continue
+            }
+
+            let {hard, soft}   = getObstacles(route.fromIndex, route.toIndex),
+                {type, x1, x2} = route;
+
+            if (type === 'FS') {
+                let wide      = !route.fromMilestone && !route.depart && x2 >= x1 + ARROW_STUB_PX * 2,
+                    preferred = wide ? (x1 + x2) / 2 : x2 - ARROW_STUB_PX;
+                route.dropX = me.chooseDropX(
+                    preferred, x1, x2, hard, soft,
+                    wide ? x1 + ARROW_STUB_PX : null,
+                    wide ? x2 - ARROW_STUB_PX : null,
+                    x2 - ARROW_STUB_PX
+                )
+            } else if (type === 'SS') {
+                let preferred = Math.min(x1, x2) - ARROW_STUB_PX;
+                route.dropX = me.chooseDropX(preferred, x1, x2, hard, soft)
+            } else if (type === 'FF') {
+                let preferred = Math.max(x1, x2) + ARROW_STUB_PX;
+                route.dropX = me.chooseDropX(preferred, x1, x2, hard, soft)
+            } else if (type === 'SF') {
+                let preferred = x2 + ARROW_STUB_PX;
+                route.dropX = me.chooseDropX(preferred, x1, x2, hard, soft)
+            }
+        }
+
+        // Assign exclusive hit segments when multiple FS routes share a fan-out or fan-in vertical bus
+        let fanOutGroups = new Map(),
+            fanInGroups  = new Map();
+
+        for (let route of candidates) {
+            if (route.type !== 'FS' || route.fork || route.entry || route.depart) continue;
+
+            let dir      = route.toIndex < route.fromIndex ? -1 : 1,
+                effDropX = route.dropX !== null
+                    ? route.dropX
+                    : (!route.fromMilestone && route.x2 >= route.x1 + ARROW_STUB_PX * 2 ? (route.x1 + route.x2) / 2 : route.x2 - ARROW_STUB_PX),
+                keyDrop  = Math.round(effDropX * 2) / 2;
+
+            if (effDropX <= route.x2 - ARROW_STUB_PX + 0.5) {
+                let key  = `${route.fromId}|${dir}|${keyDrop}`,
+                    list = fanOutGroups.get(key) || [];
+                list.push({effDropX, route});
+                fanOutGroups.set(key, list)
+            }
+
+            let fanInX = route.dropX !== null
+                ? (route.dropX > route.x2 - ARROW_STUB_PX + 0.5 ? route.dropX : null)
+                : (route.x2 < route.x1 + ARROW_STUB_PX * 2 ? route.x1 + ARROW_STUB_PX : null);
+
+            if (fanInX !== null) {
+                let key  = `${route.toId}|${dir}|${Math.round(fanInX * 2) / 2}`,
+                    list = fanInGroups.get(key) || [];
+                list.push({effDropX: fanInX, route});
+                fanInGroups.set(key, list)
+            }
+        }
+
+        for (let group of fanOutGroups.values()) {
+            if (group.length < 2) continue;
+            let dir = group[0].route.toIndex < group[0].route.fromIndex ? -1 : 1;
+            group.sort((a, b) => dir * (a.route.toIndex - b.route.toIndex));
+            group.forEach(({effDropX, route}, idx) => {
+                route.hitMode = {kind: 'fanOut', prevY: idx > 0 ? group[idx - 1].route.y2 : null, stemX: effDropX}
+            })
+        }
+
+        for (let group of fanInGroups.values()) {
+            if (group.length < 2) continue;
+            let dir = group[0].route.toIndex < group[0].route.fromIndex ? -1 : 1;
+            group.sort((a, b) => dir * (b.route.fromIndex - a.route.fromIndex));
+            group.forEach(({effDropX, route}, idx) => {
+                route.hitMode = {kind: 'fanIn', nextY: idx > 0 ? group[idx - 1].route.y1 : null, stemX: effDropX}
+            })
+        }
+
+        for (let route of candidates) {
+            let minX = Math.min(route.x1, route.x2) - ARROW_STUB_PX,
+                maxX = Math.max(route.x1, route.x2) + ARROW_STUB_PX;
+
+            if (route.dropX !== null) {
+                minX = Math.min(minX, route.dropX);
+                maxX = Math.max(maxX, route.dropX)
+            }
+
+            if (route.fork) {
+                minX = Math.min(minX, route.fork.stemX, route.fork.outX ?? route.x1);
+                maxX = Math.max(maxX, route.fork.stemX, route.fork.outX ?? route.x1)
+            }
+
+            let spanMin = Math.round(minX * 100) / 100,
+                spanMax = Math.round(maxX * 100) / 100;
 
             if (spanMax >= minPx && spanMin <= maxPx) {
                 paths.push(route)
@@ -961,14 +1289,14 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Reads the fields {@link #indexTerminals} needs (`startField`, `endField`, `milestone`) without
-     * materializing a raw row whose model declares them as plain, non-calculated fields.
+     * @summary Reads the fields {@link #indexTerminals} and {@link #collectObstacles} need (`startField`, `endField`,
+     * `milestone`, `isLeaf`) without materializing a raw row whose model declares them as plain, non-calculated fields.
      * @param {Neo.gantt.TaskStore} store       The task store that holds the row
      * @param {Number}              index       Visible row index
      * @param {String}              startField  Name of the task start-date field
      * @param {String}              endField    Name of the task end-date field
      * @param {Map}                 plainFields Per-projection cache by row model
-     * @returns {Object|null} Hydrated record or plain field view `{[startField], [endField], milestone}`
+     * @returns {Object|null} Hydrated record or plain field view `{[startField], [endField], milestone, isLeaf}`
      * @protected
      */
     static projectedTerminalFields(store, index, startField, endField, plainFields) {
@@ -981,7 +1309,7 @@ class DependencyLayer extends Component {
         let model = store.modelOf(row);
 
         if (!plainFields.has(model)) {
-            let names  = [startField, endField, 'milestone'],
+            let names  = [startField, endField, 'milestone', 'isLeaf'],
                 fields = names.map(name => model.getField(name)),
                 plain  = names.every((name, i) => {
                     let field = fields[i];
@@ -1002,7 +1330,8 @@ class DependencyLayer extends Component {
         return {
             [startField]: own[startField] !== undefined ? own[startField] : fields[0]?.defaultValue,
             [endField]  : own[endField]   !== undefined ? own[endField]   : fields[1]?.defaultValue,
-            milestone   : own.milestone   !== undefined ? own.milestone   : fields[2]?.defaultValue
+            milestone   : own.milestone   !== undefined ? own.milestone   : fields[2]?.defaultValue,
+            isLeaf      : own.isLeaf      !== undefined ? own.isLeaf      : fields[3]?.defaultValue
         }
     }
 
@@ -1240,7 +1569,7 @@ class DependencyLayer extends Component {
             round             = value => Math.round(value * 100) / 100,
             // Labels of links arriving at the same point, counted to stack them instead of drawing one over another
             lagAnchors        = new Map(),
-            paths             = me.#routes.map(({depart, edge, entry, fork, fromId, fromMilestone, fromTask, index, startOffsetY, toId, toTask, type, x1, y1, x2, y2}) => {
+            paths             = me.#routes.map(({depart, dropX, edge, entry, fork, fromId, fromMilestone, fromTask, hitMode, index, startOffsetY, toId, toTask, type, x1, y1, x2, y2}) => {
                 let id          = edge.id ?? `${fromId}-${toId}-${index}`,
                     key         = String(id),
                     // Selection and removal address the record by the store's key, which need not be `id`
@@ -1252,12 +1581,35 @@ class DependencyLayer extends Component {
                     highlighted = me.#highlightedDependencySet.has(key),
                     selected    = me.#selectedDependencySet.has(hitKey),
                     cls         = ['neo-gantt-dependency-arrow', `neo-type-${type.toLowerCase()}`],
+                    ry1         = round(y1 - me.#pageOffset),
                     ry2         = round(y2 - me.#pageOffset),
-                    d           = me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry, fork, depart),
-                    // Keep shared fork stems purely visual; only each branch's own horizontal segment takes pointer hits
-                    hitSourceD  = fork ? `M ${round(fork.stemX)} ${ry2} L ${round(x2)} ${ry2}` : d,
+                    d           = me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry, fork, depart, dropX),
+                    // Keep shared fork/fan-out/fan-in stems purely visual so each link retains an exclusive pointer target
+                    hitSourceD  = d,
                     hitD,
                     lagLabel    = null;
+
+                if (fork) {
+                    hitSourceD = `M ${round(fork.stemX)} ${ry2} L ${round(x2)} ${ry2}`
+                } else if (hitMode?.kind === 'fanOut') {
+                    let stemX = round(hitMode.stemX);
+                    if (hitMode.prevY !== null) {
+                        let startY = round(hitMode.prevY - me.#pageOffset + (y2 > y1 ? HIT_HALF_PX : -HIT_HALF_PX));
+                        hitSourceD = `M ${stemX} ${startY} L ${stemX} ${ry2} L ${round(x2)} ${ry2}`
+                    } else {
+                        hitSourceD = `M ${stemX} ${ry2} L ${round(x2)} ${ry2}`
+                    }
+                } else if (hitMode?.kind === 'fanIn') {
+                    let stemX = round(hitMode.stemX),
+                        dir   = y2 < y1 ? -1 : 1;
+                    if (hitMode.nextY !== null) {
+                        let stopY = round(hitMode.nextY - me.#pageOffset - dir * HIT_HALF_PX);
+                        hitSourceD = `M ${round(x1)} ${ry1} L ${stemX} ${ry1} L ${stemX} ${stopY}`
+                    } else {
+                        let tgtY = round(ry2 - dir * (rowHeight / 2));
+                        hitSourceD = `M ${round(x1)} ${ry1} L ${stemX} ${ry1} L ${stemX} ${tgtY}`
+                    }
+                }
 
                 if (lag) {
                     // Before the arrowhead, on the side the route arrives from: start links enter a start from the
@@ -1300,9 +1652,14 @@ class DependencyLayer extends Component {
             escHighlightMarkerId = esc(highlightMarkerId),
             escCompId            = esc(me.id),
             // The transparent hit path below each arrow takes the pointer; the arrow itself does not. Only the arrow
-            // carries `data-dependency-id`, so that attribute still finds one node per link. The hit path names its
-            // link by typed key, which keeps a link keyed `7` apart from one keyed `'7'`
-            pathHtml             = paths.map(p => (p.hit.d === null ? '' :
+            // carries `data-dependency-id`, so that attribute still finds one node per link. Paint selected and
+            // highlighted links last so active routes sit cleanly above shared stems without changing `me.arrows` order.
+            paintOrder           = [
+                ...paths.filter(p => !p.data.selected && !p.data.highlighted),
+                ...paths.filter(p => p.data.highlighted && !p.data.selected),
+                ...paths.filter(p => p.data.selected)
+            ],
+            pathHtml             = paintOrder.map(p => (p.hit.d === null ? '' :
                 `<path id="${escCompId}__hit__${esc(p.hit.key)}" class="neo-gantt-dependency-hit${p.data.selected ? ' neo-selected' : ''}" d="${esc(p.hit.d)}"` +
                 ` role="img" aria-label="${esc(p.hit.name)}" data-dependency-hit="${esc(p.hit.key)}"></path>`) +
                 `<path id="${esc(p.id)}" class="${esc(p.cls.join(' '))}" d="${esc(p.d)}" marker-end="${esc(p['marker-end'])}"` +
@@ -1325,11 +1682,11 @@ class DependencyLayer extends Component {
                 `<svg id="${escCompId}__svg" class="neo-gantt-dependency-svg" xmlns="http://www.w3.org/2000/svg"` +
                 ` width="${totalWidth}" height="${totalHeight}" viewBox="0 0 ${totalWidth} ${totalHeight}">` +
                 `<defs id="${escCompId}__defs">` +
-                `<marker id="${escMarkerId}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto" viewBox="0 0 6 6">` +
-                `<path id="${escMarkerId}__path" class="neo-gantt-dependency-arrowhead" d="M 0 0 L 6 3 L 0 6 z"></path>` +
+                `<marker id="${escMarkerId}" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="7" refX="6.2" refY="3" orient="auto" viewBox="0 0 7 6">` +
+                `<path id="${escMarkerId}__path" class="neo-gantt-dependency-arrowhead" d="M 1 0.5 L 7 3 L 1 5.5 z"></path>` +
                 `</marker>` +
-                `<marker id="${escHighlightMarkerId}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto" viewBox="0 0 6 6">` +
-                `<path id="${escHighlightMarkerId}__path" class="neo-gantt-dependency-arrowhead neo-gantt-dependency-arrowhead-highlighted" d="M 0 0 L 6 3 L 0 6 z"></path>` +
+                `<marker id="${escHighlightMarkerId}" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" refX="6.5" refY="3" orient="auto" viewBox="0 0 7 6">` +
+                `<path id="${escHighlightMarkerId}__path" class="neo-gantt-dependency-arrowhead neo-gantt-dependency-arrowhead-highlighted" d="M 1 0.5 L 7 3 L 1 5.5 z"></path>` +
                 `</marker>` +
                 `</defs>${pathHtml}</svg>${lagHtml}`,
             overflowY       = Number.isFinite(me.#pageHeight) ? 'clip' : null,
