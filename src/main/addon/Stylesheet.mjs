@@ -231,8 +231,17 @@ class Stylesheet extends Base {
         let url = new URL(href, document.baseURI).href;
 
         for (const sheet of document.styleSheets) {
-            if (sheet.href === url) {
+            if (sheet.href === url || sheet.ownerNode?.getAttribute?.('data-neo-canonical-href') === url) {
                 return true
+            }
+
+            if (sheet.href?.includes('_neo_reload=')) {
+                let canonical = new URL(sheet.href, document.baseURI);
+                canonical.searchParams.delete('_neo_reload');
+
+                if (canonical.href === url) {
+                    return true
+                }
             }
         }
 

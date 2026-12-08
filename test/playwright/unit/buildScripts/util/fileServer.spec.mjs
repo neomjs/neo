@@ -10,6 +10,9 @@ import {fileURLToPath}       from 'node:url';
 import {
     contentType,
     createFileServer,
+    DEV_RELOAD_CLIENT_PATH,
+    DEV_RELOAD_PATH,
+    devReloadClient,
     isAllowedHost,
     listen,
     main,
@@ -705,4 +708,226 @@ test.describe('fileServer --record-gestures (#22869)', () => {
         expect(parseOptions(['node', SCRIPT, '--record-gestures', traceFile], {})).toMatchObject({gestureTraces: traceFile});
         expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('gestureTraces')
     });
+});
+
+test.describe('fileServer auto-refresh (#23576)', () => {
+    const quiet = {onListening() {}, onRequest() {}};
+
+    let base, root, server;
+
+    test.beforeAll(async () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-autorefresh-root-'));
+
+        fs.mkdirSync(path.join(root, 'apps/demo'), {recursive: true});
+        fs.writeFileSync(path.join(root, 'index.html'), '<!DOCTYPE html>\n<html><head><title>dev</title></head></html>');
+        fs.writeFileSync(path.join(root, 'apps/demo/app.css'), 'body { color: red; }\n');
+        fs.writeFileSync(path.join(root, 'apps/demo/Main.mjs'), 'export default {};\n');
+        fs.writeFileSync(path.join(root, 'plain.txt'), 'plain');
+
+        server = createFileServer({
+            root,
+            freshness  : quiet,
+            autoRefresh: {debounceMs: 25}
+        });
+        base = `http://localhost:${await listen(server, {port: 0, strict: true})}`
+    });
+
+    test.afterAll(() => {
+        server.closeAllConnections();
+        server.close();
+        fs.rmSync(root, {force: true, recursive: true})
+    });
+
+    test('parseOptions honors --auto-refresh and --no-auto-refresh, and main keeps autoRefresh opt-in by default', async () => {
+        expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('autoRefresh');
+        expect(parseOptions(['node', SCRIPT, '--auto-refresh'], {})).toMatchObject({autoRefresh: true});
+        expect(parseOptions(['node', SCRIPT, '--auto-refresh', '--no-auto-refresh'], {})).toMatchObject({autoRefresh: false});
+
+        const defaultPort   = await freePort(),
+              defaultServer = await main({argv: ['node', SCRIPT, '--port', String(defaultPort), '--no-open'], env: {}, root});
+
+        try {
+            const html = await (await fetch(`http://localhost:${defaultPort}/index.html`)).text();
+            expect(html).not.toContain(DEV_RELOAD_CLIENT_PATH);
+            expect((await fetch(`http://localhost:${defaultPort}${DEV_RELOAD_CLIENT_PATH}`)).status).toBe(404);
+            expect((await fetch(`http://localhost:${defaultPort}${DEV_RELOAD_PATH}`)).status).toBe(404)
+        } finally {
+            defaultServer.close()
+        }
+
+        const optInPort   = await freePort(),
+              optInServer = await main({argv: ['node', SCRIPT, '--port', String(optInPort), '--no-open', '--auto-refresh'], env: {}, root});
+
+        try {
+            const html = await (await fetch(`http://localhost:${optInPort}/index.html`)).text();
+            expect(html).toContain(`<script src="${DEV_RELOAD_CLIENT_PATH}"></script>`)
+        } finally {
+            optInServer.close()
+        }
+    });
+
+    test('createFileServer leaves autoRefresh disabled by default', async () => {
+        const plain     = createFileServer({root, freshness: quiet}),
+              plainBase = `http://localhost:${await listen(plain, {port: 0, strict: true})}`;
+
+        try {
+            const html = await (await fetch(`${plainBase}/index.html`)).text();
+            expect(html).not.toContain(DEV_RELOAD_CLIENT_PATH);
+            expect((await fetch(`${plainBase}${DEV_RELOAD_CLIENT_PATH}`)).status).toBe(404);
+            expect((await fetch(`${plainBase}${DEV_RELOAD_PATH}`)).status).toBe(404)
+        } finally {
+            plain.closeAllConnections();
+            plain.close()
+        }
+    });
+
+    test('injects same-origin reload script tag into HTML pages, serves the client JS, and leaves static assets untouched', async () => {
+        const response = await fetch(`${base}/index.html`),
+              html     = await response.text();
+
+        expect(html.startsWith(`<!DOCTYPE html><script src="${DEV_RELOAD_CLIENT_PATH}"></script>`)).toBe(true);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await (await fetch(`${base}/plain.txt`)).text()).toBe('plain');
+
+        const clientRes  = await fetch(`${base}${DEV_RELOAD_CLIENT_PATH}`),
+              clientCode = await clientRes.text();
+
+        expect(clientRes.status).toBe(200);
+        expect(clientRes.headers.get('content-type')).toContain('text/javascript');
+        expect(clientRes.headers.get('cache-control')).toBe('no-store');
+        expect(clientCode).toContain('function devReloadClient(');
+        expect(clientCode).toContain(JSON.stringify({endpoint: DEV_RELOAD_PATH}))
+    });
+
+    test('streams css and reload SSE events when watched app files change', async () => {
+        const controller = new AbortController(),
+              response   = await fetch(`${base}${DEV_RELOAD_PATH}`, {signal: controller.signal});
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-type')).toContain('text/event-stream');
+
+        const reader  = response.body.getReader(),
+              decoder = new TextDecoder();
+
+        let buffer = '';
+        const readUntil = async predicate => {
+            const deadline = Date.now() + 5000;
+            while (!predicate(buffer)) {
+                if (Date.now() > deadline) throw new Error(`Timed out waiting for SSE data. Buffer: ${buffer}`);
+                const {done, value} = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, {stream: true})
+            }
+            return buffer
+        };
+
+        try {
+            await readUntil(text => text.includes(': connected\n\n'));
+
+            fs.writeFileSync(path.join(root, 'apps/demo/app.css'), 'body { color: blue; }\n');
+            await readUntil(text => text.includes('event: css\n'));
+
+            fs.writeFileSync(path.join(root, 'apps/demo/Main.mjs'), 'export default {v: 2};\n');
+            await readUntil(text => text.includes('event: reload\n'))
+        } finally {
+            controller.abort()
+        }
+    });
+
+    test('devReloadClient keeps one live stylesheet link across overlapping CSS notifications and preserves last loaded sheet on error', () => {
+        const savedEventSource = globalThis.EventSource,
+              savedDocument    = globalThis.document,
+              savedWindow      = globalThis.window;
+
+        const links = [];
+
+        const makeLink = (initialAttrs = {}) => {
+            const target = new EventTarget(),
+                  attrs  = new Map(Object.entries(initialAttrs));
+
+            Object.defineProperty(target, 'href', {
+                get() {return attrs.get('href') || ''},
+                set(v) {attrs.set('href', String(v))}
+            });
+            target.getAttribute    = name => attrs.has(name) ? attrs.get(name) : null;
+            target.setAttribute    = (name, value) => attrs.set(name, String(value));
+            target.removeAttribute = name => attrs.delete(name);
+            target.hasAttribute    = name => attrs.has(name);
+            target.cloneNode       = () => makeLink(Object.fromEntries(attrs));
+            target.after           = node => {
+                const idx = links.indexOf(target);
+                if (idx >= 0) links.splice(idx + 1, 0, node)
+            };
+            target.remove = () => {
+                const idx = links.indexOf(target);
+                if (idx >= 0) links.splice(idx, 1)
+            };
+            return target
+        };
+
+        let activeSource;
+        class FakeEventSource extends EventTarget {
+            constructor(url) {
+                super();
+                this.url    = url;
+                this.closed = false;
+                activeSource = this
+            }
+            close() {this.closed = true}
+        }
+
+        const original = makeLink({rel: 'stylesheet', href: 'dist/development/css/theme.css'});
+        links.push(original);
+
+        const win = new EventTarget();
+        win.location = {
+            href  : 'http://localhost:8080/apps/demo/index.html',
+            origin: 'http://localhost:8080',
+            reload: () => {}
+        };
+
+        globalThis.EventSource = FakeEventSource;
+        globalThis.window      = win;
+        globalThis.document    = {
+            baseURI         : 'http://localhost:8080/apps/demo/index.html',
+            querySelectorAll: () => [...links]
+        };
+
+        try {
+            devReloadClient({endpoint: DEV_RELOAD_PATH});
+
+            // Two overlapping CSS notifications before the first replacement finishes loading
+            activeSource.dispatchEvent(new Event('css'));
+            expect(links).toHaveLength(2);
+            const firstReplacement = links[1];
+
+            activeSource.dispatchEvent(new Event('css'));
+            // The superseded pending link is removed; original stays until the latest replacement loads
+            expect(links).toHaveLength(2);
+            expect(links[0]).toBe(original);
+            const secondReplacement = links[1];
+            expect(secondReplacement).not.toBe(firstReplacement);
+            expect(secondReplacement.getAttribute('data-neo-canonical-href')).toBe('http://localhost:8080/apps/demo/dist/development/css/theme.css');
+
+            // Late load on superseded link must not remove the active sheet
+            firstReplacement.dispatchEvent(new Event('load'));
+            expect(links).toEqual([original, secondReplacement]);
+
+            // Latest replacement loads -> settles to exactly one link
+            secondReplacement.dispatchEvent(new Event('load'));
+            expect(links).toEqual([secondReplacement]);
+            expect(secondReplacement.hasAttribute('data-neo-reload-pending')).toBe(false);
+
+            // Subsequent CSS notification that fails to load preserves the last loaded sheet
+            activeSource.dispatchEvent(new Event('css'));
+            expect(links).toHaveLength(2);
+            const failedReplacement = links[1];
+            failedReplacement.dispatchEvent(new Event('error'));
+            expect(links).toEqual([secondReplacement])
+        } finally {
+            savedEventSource === undefined ? delete globalThis.EventSource : globalThis.EventSource = savedEventSource;
+            savedDocument    === undefined ? delete globalThis.document    : globalThis.document    = savedDocument;
+            savedWindow      === undefined ? delete globalThis.window      : globalThis.window      = savedWindow
+        }
+    })
 });
