@@ -5206,24 +5206,7 @@
     "prefer-me-alias": ["NativeLifecycle.acquire","NativeLifecycle.construct","NativeLifecycle.destroy","NativeLifecycle.isCurrentRelease","NativeLifecycle.onBind","NativeLifecycle.onLeaseExpired","NativeLifecycle.onRelease","NativeLifecycle.releaseHeld","NativeLifecycle.releaseSource","NativeLifecycle.retire"]
   },
   "src/menu/List.mjs": {
-    "class-summary-first": ["List"],
-    "max-positional-params": ["List.createItem","List.showSubMenu"],
-    "method-jsdoc": ["List.destroy"],
-    "method-order": ["List.#hideOrphanedSubMenu","List.belongsToLevel","List.cancelRest","List.createItem","List.getArrowIconId","List.getRootMenu","List.hideSubMenu","List.onConstructed","List.onItemClick","List.onItemMouseEnter","List.onSourceStoreRecordChange"],
-    "no-method-const": ["List.isInteractionPath","List.showSubMenu"],
-    "no-private-methods": ["List.#bindSource","List.#hideOrphanedSubMenu","List.#releaseSource"],
-    "prefer-me-alias": ["List.afterSetZIndex","List.getSubMenu","List.isCheckableCommand","List.onAppMouseDown"],
-    "static-config-order": ["List.isRoot"]
-  },
-  "src/menu/Model.mjs": {
-    "class-summary-first": ["Model"],
-    "static-config-order": ["Model.fields"]
-  },
-  "src/menu/Panel.mjs": {
-    "class-summary-first": ["Panel"]
-  },
-  "src/menu/Store.mjs": {
-    "class-summary-first": ["Store"]
+    "max-positional-params": ["List.createItem","List.showSubMenu"]
   },
   "src/menu/ThemeSwitcher.mjs": {
     "max-positional-params": ["ThemeSwitcher.createItem"]
