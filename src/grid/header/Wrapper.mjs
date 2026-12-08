@@ -93,7 +93,7 @@ class Wrapper extends BaseContainer {
 
         if (value && (this.hasColumnMenus() || this.gridContainer?.headerMenuInstance)) {
             Neo.main.DomEvents.registerPreventDefaultTargets({
-                cls: ['neo-grid-menu-hint', 'neo-grid-command-entry'], name: 'contextmenu', windowId: value
+                cls: ['neo-grid-menu-hint', 'neo-grid-command-entry', 'neo-grid-header-commands'], name: 'contextmenu', windowId: value
             })
         }
     }
@@ -444,7 +444,7 @@ class Wrapper extends BaseContainer {
 
         if ((active || commands) && this.windowId) {
             Neo.main.DomEvents.registerPreventDefaultTargets({
-                cls: ['neo-grid-menu-hint', 'neo-grid-command-entry'], name: 'contextmenu', windowId: this.windowId
+                cls: ['neo-grid-menu-hint', 'neo-grid-command-entry', 'neo-grid-header-commands'], name: 'contextmenu', windowId: this.windowId
             })
         }
 

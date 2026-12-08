@@ -171,6 +171,19 @@ test.describe('Gantt task context menu (Neural Link)', () => {
         expect(log[0]).toEqual({defaultPrevented: true,  inRow: true,  inBar: true});
         expect(log[1]).toEqual({defaultPrevented: true,  inRow: true,  inBar: false});
         expect(log[2]).toEqual({defaultPrevented: false, inRow: false, inBar: false});
+
+        // 4. ContextMenu key moves focus into the floating task menu before keyup contextmenu arrives
+        await page.locator('.neo-timeline-bar[data-event-id="cases"]').focus();
+        await page.keyboard.press('ContextMenu');
+        await expect(page.locator(MENU_SEL)).toBeVisible();
+        await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest?.('.neo-gantt-task-context-menu')))).toBe(true);
+
+        const menuPrevented = await page.evaluate(() => {
+            const event = new MouseEvent('contextmenu', {bubbles: true, cancelable: true});
+            document.activeElement.dispatchEvent(event);
+            return event.defaultPrevented
+        });
+        expect(menuPrevented, 'native contextmenu suppressed on focused task context menu').toBe(true);
         expect(errors).toEqual([])
     })
 });
