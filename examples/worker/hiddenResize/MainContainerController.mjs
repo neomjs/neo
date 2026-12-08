@@ -53,19 +53,6 @@ class MainContainerController extends Controller {
     isHidden = false
 
     /**
-     * @summary Cleans up pending timers and window-scoped visibility listeners.
-     */
-    destroy() {
-        let me = this;
-
-        clearTimeout(me.armTimer);
-        me.armTimer = null;
-
-        Neo.apps[me.windowId]?.un('visibilitychange', me.onWindowVisibilityChange, me);
-        super.destroy()
-    }
-
-    /**
      * @summary Applies the next target size from the App Worker and records the visibility state at mutation time.
      * @param {'armed'|'visible'} mode
      * @protected
@@ -114,6 +101,19 @@ class MainContainerController extends Controller {
         if (armButton) {
             armButton.disabled = false
         }
+    }
+
+    /**
+     * @summary Cleans up pending timers and window-scoped visibility listeners.
+     */
+    destroy() {
+        let me = this;
+
+        clearTimeout(me.armTimer);
+        me.armTimer = null;
+
+        Neo.apps[me.windowId]?.un('visibilitychange', me.onWindowVisibilityChange, me);
+        super.destroy()
     }
 
     /**

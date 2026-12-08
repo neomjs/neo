@@ -54,10 +54,6 @@ class MainContainer extends Viewport {
          */
         cls: ['neo-examples-grid-issues'],
         /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -117,16 +113,11 @@ class MainContainer extends Viewport {
                 {dataField: 'created',                  text: 'Opened',  width: 96,  columnMenu: false, renderer: ({value}) => ({cls: ['issues-date'], text: value ? dayFormat.format(value) : ''})},
                 {dataField: 'state',   locked: 'end',   text: 'State',   width: 124, renderer: chipRenderer('state')}
             ]
-        }]
-    }
-
-    /**
-     * @summary Restores columns only in the invoking Issues grid.
-     * @param {Object} context
-     * @param {Neo.grid.Container} context.grid
-     */
-    showAllIssueColumns({grid}) {
-        grid.columns.items.forEach(column => {if (column.hidden) column.hidden = false})
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         */
+        layout: {ntype: 'vbox', align: 'stretch'}
     }
 
     /**
@@ -173,8 +164,8 @@ class MainContainer extends Viewport {
      * @param {Boolean} data.value
      */
     onContentSizedChange({value}) {
-        const grid = this.getReference('grid'),
-              cls  = grid.cls.filter(item => item !== 'issues-fixed-rows');
+        let grid = this.getReference('grid'),
+            cls  = grid.cls.filter(item => item !== 'issues-fixed-rows');
 
         // One set() batch, so the row mode and the text style it needs change together
         grid.set({contentSizedRows: value, cls: value ? cls : [...cls, 'issues-fixed-rows']})
@@ -201,8 +192,19 @@ class MainContainer extends Viewport {
      * @summary Switches between the light and dark neo themes.
      */
     onThemeButtonClick() {
-        this.theme = this.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
-        this.syncThemeButton()
+        let me = this;
+
+        me.theme = me.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
+        me.syncThemeButton()
+    }
+
+    /**
+     * @summary Restores columns only in the invoking Issues grid.
+     * @param {Object} context
+     * @param {Neo.grid.Container} context.grid
+     */
+    showAllIssueColumns({grid}) {
+        grid.columns.items.forEach(column => {if (column.hidden) column.hidden = false})
     }
 
     /**

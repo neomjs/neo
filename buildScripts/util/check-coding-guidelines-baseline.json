@@ -1370,10 +1370,6 @@
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.controller","MainContainer.items","MainContainer.layout","MainContainer.listeners","MainContainer.monitorSize"],
     "static-config-order": ["MainContainer.items"]
   },
-  "examples/calendar/basic/MainContainerController.mjs": {
-    "class-summary-first": ["MainContainerController"],
-    "no-method-const": ["MainContainerController.onSwitchThemeButtonClick"]
-  },
   "examples/calendar/birthdays/BirthdayPicker.mjs": {
     "local-reactive-tag": ["BirthdayPicker.occasionStore_"],
     "method-jsdoc": ["BirthdayPicker.afterSetOccasionStore","BirthdayPicker.destroy","BirthdayPicker.onOccasionsChange"],
@@ -1478,10 +1474,6 @@
     "missing-config-jsdoc": ["MainContainer.className"],
     "static-config-order": ["MainContainer.items"]
   },
-  "examples/component/galleryBook/ViewportController.mjs": {
-    "max-positional-params": ["ViewportController.applyEdition","ViewportController.loadEdition","ViewportController.resolvePageId"],
-    "prefer-me-alias": ["ViewportController.normalizeEditionSlug"]
-  },
   "examples/component/graphScene/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.layout"],
     "method-order": ["MainContainer.onClusteredButton","MainContainer.onFlyToButton"],
@@ -1516,21 +1508,6 @@
     "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.layout"]
   },
-  "examples/component/marblingRoom/Gallery.mjs": {
-    "class-summary-first": ["Gallery"]
-  },
-  "examples/component/marblingRoom/Helix.mjs": {
-    "class-summary-first": ["Helix"],
-    "max-positional-params": ["Helix.tour"],
-    "no-method-const": ["Helix.tour"]
-  },
-  "examples/component/marblingRoom/Viewport.mjs": {
-    "class-summary-first": ["Viewport"],
-    "method-jsdoc": ["Viewport.loadEdition","Viewport.nextPaper","Viewport.onConstructed","Viewport.previousPaper","Viewport.showGallery","Viewport.showHelix","Viewport.togglePanorama"],
-    "method-order": ["Viewport.loadEdition","Viewport.nextPaper","Viewport.setArrangement","Viewport.showPaper"],
-    "no-method-const": ["Viewport.loadEdition","Viewport.setArrangement","Viewport.showPaper","Viewport.stepPaper","Viewport.togglePanorama"],
-    "prefer-me-alias": ["Viewport.stepPaper"]
-  },
   "examples/component/markdown/MainContainer.mjs": {
     "method-order": ["MainContainer.onMarathonButtonClick"],
     "static-config-order": ["MainContainer.items"]
@@ -1538,19 +1515,11 @@
   "examples/component/multiWindowCoronaGallery/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
   },
-  "examples/component/multiWindowCoronaGallery/ViewportController.mjs": {
-    "class-summary-first": ["ViewportController"],
-    "no-method-const": ["ViewportController.isOwnedPopup","ViewportController.onConstructed"]
-  },
   "examples/component/multiWindowCoronaGallery/childapp/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
   },
   "examples/component/multiWindowHelix/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
-  },
-  "examples/component/multiWindowHelix/ViewportController.mjs": {
-    "class-summary-first": ["ViewportController"],
-    "no-method-const": ["ViewportController.isOwnedPopup","ViewportController.onConstructed"]
   },
   "examples/component/multiWindowHelix/childapp/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
@@ -1879,12 +1848,6 @@
   "examples/data/pipeline/HeartbeatRow.mjs": {
     "no-method-const": ["HeartbeatRow.updateBar"]
   },
-  "examples/data/pipeline/MainContainer.mjs": {
-    "method-order": ["MainContainer.createComparisonReport","MainContainer.destroy","MainContainer.onDownloadComparisonButtonClick"],
-    "no-method-const": ["MainContainer.createComparisonReport","MainContainer.createPayload","MainContainer.failRun","MainContainer.onDownloadComparisonButtonClick","MainContainer.readHeartbeat","MainContainer.run","MainContainer.runPulse","MainContainer.setButtonsDisabled","MainContainer.showRuns","MainContainer.stageDuration","MainContainer.startHeartbeat","MainContainer.stopHeartbeat"],
-    "prefer-me-alias": ["MainContainer.onConstructed"],
-    "static-config-order": ["MainContainer.items"]
-  },
   "examples/data/pipeline/Report.mjs": {
     "no-method-const": ["Report.postParse"]
   },
@@ -2081,9 +2044,6 @@
     "no-method-const": ["MainContainer.createConfigurationComponents"],
     "static-config-order": ["MainContainer.field"]
   },
-  "examples/form/field/slider/MainContainer.mjs": {
-    "max-positional-params": ["MainContainer.createRadioGroup"]
-  },
   "examples/form/field/switch/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "method-jsdoc": ["MainContainer.createConfigurationComponents"],
@@ -2195,12 +2155,6 @@
     "prefer-me-alias": ["OfficeMoveCascadeViewport.onConstructed","OfficeMoveCascadeViewport.onDelayCabling","OfficeMoveCascadeViewport.onResetPlan","OfficeMoveCascadeViewport.syncReadout","OfficeMoveCascadeViewport.syncViewportDensity","OfficeMoveCascadeViewport.trackMotionSettlement"],
     "redundant-vdom-div": ["OfficeMoveCascadeViewport.config.vdom"],
     "static-config-order": ["OfficeMoveCascadeViewport.items"]
-  },
-  "examples/gantt/dependencies/Viewport.mjs": {
-    "method-order": ["LaunchViewport.describeLink","LaunchViewport.onResetPlan"],
-    "no-method-const": ["LaunchViewport.onLinksChange"],
-    "prefer-me-alias": ["LaunchViewport.onLinksChange"],
-    "static-config-order": ["LaunchViewport.items"]
   },
   "examples/gantt/milestones/TaskStore.mjs": {
     "no-method-const": ["TaskStore.buildSeedTasks"],
@@ -2347,12 +2301,6 @@
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
-  "examples/grid/issues/MainContainer.mjs": {
-    "method-order": ["MainContainer.authorRenderer"],
-    "no-method-const": ["MainContainer.onContentSizedChange"],
-    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
-    "static-config-order": ["MainContainer.items"]
-  },
   "examples/grid/issues/MainStore.mjs": {
     "compact-jsdoc-loss": ["MainStore.sorters"]
   },
@@ -2387,11 +2335,6 @@
   "examples/grid/nestedRecordFields/Viewport.mjs": {
     "missing-config-jsdoc": ["Viewport.className","Viewport.cls","Viewport.controller","Viewport.items","Viewport.layout","Viewport.stateProvider"],
     "static-config-order": ["Viewport.items"]
-  },
-  "examples/grid/nestedRecordFields/ViewportController.mjs": {
-    "method-order": ["ViewportController.editButtonHandler","ViewportController.onComponentConstructed"],
-    "missing-config-jsdoc": ["ViewportController.className"],
-    "no-method-const": ["ViewportController.editButtonHandler","ViewportController.getAlternateTheme","ViewportController.onFloatingEditClick","ViewportController.openEditor"]
   },
   "examples/grid/nestedRecordFields/ViewportStateProvider.mjs": {
     "class-summary-first": ["ViewportStateProvider"]
@@ -2449,12 +2392,6 @@
   },
   "examples/grid/tree/GridContainer.mjs": {
     "static-config-order": ["GridContainer.columns"]
-  },
-  "examples/grid/tree/MainContainer.mjs": {
-    "method-order": ["MainContainer.focusOnceEnabled"],
-    "no-method-const": ["MainContainer.onResetClick","MainContainer.syncThemeButton"],
-    "prefer-me-alias": ["MainContainer.onExpandAllClick","MainContainer.onResetClick","MainContainer.onThemeButtonClick"],
-    "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/tree/MainStore.mjs": {
     "no-method-const": ["MainStore.onRecordChange"],
@@ -2951,10 +2888,6 @@
   "examples/stateProvider/multiWindow/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
   },
-  "examples/stateProvider/multiWindow/ViewportController.mjs": {
-    "class-summary-first": ["MainContainerController"],
-    "no-method-const": ["MainContainerController.isOwnedWindow","MainContainerController.onAppConnect"]
-  },
   "examples/stateProvider/multiWindow2/Viewport.mjs": {
     "class-summary-first": ["Viewport"]
   },
@@ -3207,15 +3140,6 @@
   "examples/workbench/CodeView.mjs": {
     "method-order": ["CodeView.afterSetCode"],
     "no-method-const": ["CodeView.afterSetCode","CodeView.copyCode","CodeView.onConstructed"]
-  },
-  "examples/worker/hiddenResize/MainContainerController.mjs": {
-    "method-order": ["MainContainerController.applyNextSize"]
-  },
-  "examples/worker/paperMusicBox/Viewport.mjs": {
-    "method-order": ["Viewport.addStrike"]
-  },
-  "examples/worker/threeShadows/SculptureCanvas.mjs": {
-    "method-order": ["SculptureCanvas.afterSetAxis"]
   },
   "src/Fetch.mjs": {
     "class-summary-first": ["Fetch"]
