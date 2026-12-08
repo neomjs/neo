@@ -317,6 +317,78 @@ test.describe('Order Review Desk workflow (Neural Link)', () => {
         expect(pageErrors).toEqual([])
     });
 
+    test('aligns the invalid quantity badge and visible count logically under dir="rtl" (#23697)', async ({page, neuralLink}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+        await expect(page.locator(`${GRID} .neo-grid-cell[data-field="orderId"]`).first()).toBeVisible({timeout: 30000});
+        await neuralLink.connectToApp('Neo.examples.grid.orderReviewDesk');
+
+        const validId   = await recordIdOf(page, 'ORD-000001'),
+              invalidId = await recordIdOf(page, 'ORD-000004');
+
+        // Verify LTR baseline first: both quantities sit on the right (inline-end) and visible count sits on the right
+        const ltr = await page.evaluate(([vId, iId]) => {
+            const validBadge   = document.querySelector(`.neo-grid-cell[data-field="quantity"][data-record-id="${vId}"] .order-desk-qty-value`),
+                  invalidBadge = document.querySelector(`.neo-grid-cell[data-field="quantity"][data-record-id="${iId}"] .order-desk-qty-value.is-invalid`),
+                  qtyCell      = invalidBadge.closest('.neo-grid-cell'),
+                  toolbar      = document.querySelector('.order-desk-toolbar'),
+                  count        = document.querySelector('.order-desk-visible-count'),
+                  resetBtn     = [...toolbar.querySelectorAll('.neo-button')].find(el => el.textContent.includes('Reset seed'));
+
+            return {
+                cellRect   : qtyCell.getBoundingClientRect().toJSON(),
+                countRect  : count.getBoundingClientRect().toJSON(),
+                invalidRect: invalidBadge.getBoundingClientRect().toJSON(),
+                resetRect  : resetBtn.getBoundingClientRect().toJSON(),
+                toolbarRect: toolbar.getBoundingClientRect().toJSON(),
+                validRect  : validBadge.getBoundingClientRect().toJSON()
+            }
+        }, [validId, invalidId]);
+
+        expect(Math.abs(ltr.invalidRect.right - ltr.validRect.right)).toBeLessThanOrEqual(8);
+        expect(ltr.countRect.left).toBeGreaterThan(ltr.resetRect.right + 40);
+
+        // Switch document direction to RTL and verify logical inline-end alignment on the left
+        await page.evaluate(() => {
+            document.documentElement.dir = 'rtl'
+        });
+
+        await expect.poll(() => page.evaluate(([vId, iId]) => {
+            const validBadge   = document.querySelector(`.neo-grid-cell[data-field="quantity"][data-record-id="${vId}"] .order-desk-qty-value`),
+                  invalidBadge = document.querySelector(`.neo-grid-cell[data-field="quantity"][data-record-id="${iId}"] .order-desk-qty-value.is-invalid`);
+
+            return {
+                invalidLeft: Math.round(invalidBadge.getBoundingClientRect().left),
+                validLeft  : Math.round(validBadge.getBoundingClientRect().left)
+            }
+        }, [validId, invalidId])).toBeTruthy();
+
+        const rtl = await page.evaluate(([vId, iId]) => {
+            const validBadge   = document.querySelector(`.neo-grid-cell[data-field="quantity"][data-record-id="${vId}"] .order-desk-qty-value`),
+                  invalidBadge = document.querySelector(`.neo-grid-cell[data-field="quantity"][data-record-id="${iId}"] .order-desk-qty-value.is-invalid`),
+                  qtyCell      = invalidBadge.closest('.neo-grid-cell'),
+                  toolbar      = document.querySelector('.order-desk-toolbar'),
+                  count        = document.querySelector('.order-desk-visible-count'),
+                  resetBtn     = [...toolbar.querySelectorAll('.neo-button')].find(el => el.textContent.includes('Reset seed'));
+
+            return {
+                cellRect   : qtyCell.getBoundingClientRect().toJSON(),
+                countRect  : count.getBoundingClientRect().toJSON(),
+                invalidRect: invalidBadge.getBoundingClientRect().toJSON(),
+                resetRect  : resetBtn.getBoundingClientRect().toJSON(),
+                toolbarRect: toolbar.getBoundingClientRect().toJSON(),
+                validRect  : validBadge.getBoundingClientRect().toJSON()
+            }
+        }, [validId, invalidId]);
+
+        // Both valid and invalid quantity values align near the inline-end (left) edge of the cell in RTL
+        expect(Math.abs(rtl.invalidRect.left - rtl.validRect.left), 'invalid pill matches valid quantity left edge in RTL').toBeLessThanOrEqual(8);
+        expect(rtl.invalidRect.left - rtl.cellRect.left, 'invalid pill sits near cell inline-end (left) edge in RTL').toBeLessThanOrEqual(16);
+        // Toolbar visible count is pushed to the inline-end (left) edge away from Reset seed in RTL
+        expect(rtl.resetRect.left - rtl.countRect.right, 'visible count separates to inline-end (left) in RTL').toBeGreaterThan(40);
+        expect(rtl.countRect.left - rtl.toolbarRect.left, 'visible count sits at toolbar left edge in RTL').toBeLessThanOrEqual(8)
+    });
+
     test('validates the released dist/esm consumer build for both the Portal catalog card and the Order Review Desk app (#22233)', async ({page}) => {
         const distExampleConfig = path.join(REPO_ROOT, 'dist/esm/examples/grid/orderReviewDesk/neo-config.json');
 
