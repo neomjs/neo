@@ -1335,8 +1335,7 @@
     "method-jsdoc": ["SalesPipelineViewport.onAdvance","SalesPipelineViewport.onConstructed","SalesPipelineViewport.onDealChange","SalesPipelineViewport.onReset"],
     "method-order": ["SalesPipelineViewport.onAdvance"],
     "missing-config-jsdoc": ["SalesPipelineViewport.className","SalesPipelineViewport.cls","SalesPipelineViewport.items","SalesPipelineViewport.layout","SalesPipelineViewport.stateProvider"],
-    "no-method-const": ["SalesPipelineViewport.onReset"],
-    "prefer-me-alias": ["SalesPipelineViewport.onConstructed","SalesPipelineViewport.onReset"],
+    "prefer-me-alias": ["SalesPipelineViewport.onConstructed"],
     "static-config-order": ["SalesPipelineViewport.items"]
   },
   "examples/board/swimlanes/Viewport.mjs": {
