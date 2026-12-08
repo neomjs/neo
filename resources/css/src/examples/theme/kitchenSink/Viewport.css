@@ -380,8 +380,16 @@
         row-gap: var(--neo-space-2);
         width  : 100%;
 
-        .neo-kitchen-sink-paging-break {
-            margin-inline-end: max(0px, calc(100% - 260px));
+        &::after {
+            content           : '';
+            flex-basis        : 100%;
+            height            : 0;
+            margin-block-start: calc(var(--neo-space-2) * -1);
+            order             : 1;
+        }
+
+        .neo-kitchen-sink-paging-break ~ * {
+            order: 2;
         }
 
         .neo-kitchen-sink-paging-label {

@@ -495,6 +495,35 @@ test.describe('Theme kitchen sink', () => {
             expect(bounds.scrollDiff, `${viewport.width}px horizontal scroll`).toBeLessThanOrEqual(1)
         }
 
+        await page.setViewportSize({width: 1440, height: 900});
+        await switchTheme(page, 'neo-theme-cyberpunk');
+        await pagingCard.scrollIntoViewIfNeeded();
+
+        const rows = await pagingCard.evaluate(card => {
+            const bar        = card.querySelector('.neo-paging-toolbar'),
+                  cardBox    = card.getBoundingClientRect(),
+                  first      = bar.querySelector('.neo-button:has(.fa-angles-left)').getBoundingClientRect(),
+                  last       = bar.querySelector('.neo-button:has(.fa-angles-right)').getBoundingClientRect(),
+                  rowLabel   = bar.querySelector('.neo-kitchen-sink-paging-label').getBoundingClientRect(),
+                  totalLabel = [...bar.querySelectorAll('.neo-label')].find(el => el.textContent.includes('Total:')).getBoundingClientRect();
+
+            return {
+                cardRight    : cardBox.right,
+                firstTop     : first.top,
+                lastTop      : last.top,
+                lastRight    : last.right,
+                rowLabelTop  : rowLabel.top,
+                totalLabelTop: totalLabel.top,
+                totalRight   : totalLabel.right
+            }
+        });
+
+        expect(Math.abs(rows.lastTop - rows.firstTop), 'Cyberpunk nav-button-last stays on row 1 with nav-button-first').toBeLessThanOrEqual(6);
+        expect(rows.rowLabelTop, 'Cyberpunk Rows per page sits on row 2 below nav buttons').toBeGreaterThan(rows.lastTop + 12);
+        expect(Math.abs(rows.totalLabelTop - rows.rowLabelTop), 'Cyberpunk Total label stays on row 2 with Rows per page').toBeLessThanOrEqual(8);
+        expect(rows.lastRight, 'Cyberpunk last button inside card').toBeLessThanOrEqual(rows.cardRight + 0.5);
+        expect(rows.totalRight, 'Cyberpunk Total label inside card').toBeLessThanOrEqual(rows.cardRight + 0.5);
+
         expect(errors).toEqual([])
     })
 });
