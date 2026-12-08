@@ -401,6 +401,7 @@
  "Neo.gantt.Container": "Neo.scheduler.Container",
  "Neo.gantt.DependencyLayer": "Neo.component.Base",
  "Neo.gantt.DependencyModel": "Neo.data.Model",
+ "Neo.gantt.DependencyRouter": "Neo.core.Base",
  "Neo.gantt.DependencyStore": "Neo.data.Store",
  "Neo.gantt.EventDragZone": "Neo.timeline.draggable.EventDragZone",
  "Neo.gantt.HeaderMenu": "Neo.grid.header.Menu",
