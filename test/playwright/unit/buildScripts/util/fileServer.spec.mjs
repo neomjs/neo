@@ -12,6 +12,7 @@ import {
     createFileServer,
     DEV_RELOAD_CLIENT_PATH,
     DEV_RELOAD_PATH,
+    devReloadClient,
     isAllowedHost,
     listen,
     main,
@@ -830,6 +831,103 @@ test.describe('fileServer auto-refresh (#23576)', () => {
             await readUntil(text => text.includes('event: reload\n'))
         } finally {
             controller.abort()
+        }
+    });
+
+    test('devReloadClient keeps one live stylesheet link across overlapping CSS notifications and preserves last loaded sheet on error', () => {
+        const savedEventSource = globalThis.EventSource,
+              savedDocument    = globalThis.document,
+              savedWindow      = globalThis.window;
+
+        const links = [];
+
+        const makeLink = (initialAttrs = {}) => {
+            const target = new EventTarget(),
+                  attrs  = new Map(Object.entries(initialAttrs));
+
+            Object.defineProperty(target, 'href', {
+                get() {return attrs.get('href') || ''},
+                set(v) {attrs.set('href', String(v))}
+            });
+            target.getAttribute    = name => attrs.has(name) ? attrs.get(name) : null;
+            target.setAttribute    = (name, value) => attrs.set(name, String(value));
+            target.removeAttribute = name => attrs.delete(name);
+            target.hasAttribute    = name => attrs.has(name);
+            target.cloneNode       = () => makeLink(Object.fromEntries(attrs));
+            target.after           = node => {
+                const idx = links.indexOf(target);
+                if (idx >= 0) links.splice(idx + 1, 0, node)
+            };
+            target.remove = () => {
+                const idx = links.indexOf(target);
+                if (idx >= 0) links.splice(idx, 1)
+            };
+            return target
+        };
+
+        let activeSource;
+        class FakeEventSource extends EventTarget {
+            constructor(url) {
+                super();
+                this.url    = url;
+                this.closed = false;
+                activeSource = this
+            }
+            close() {this.closed = true}
+        }
+
+        const original = makeLink({rel: 'stylesheet', href: 'dist/development/css/theme.css'});
+        links.push(original);
+
+        const win = new EventTarget();
+        win.location = {
+            href  : 'http://localhost:8080/apps/demo/index.html',
+            origin: 'http://localhost:8080',
+            reload: () => {}
+        };
+
+        globalThis.EventSource = FakeEventSource;
+        globalThis.window      = win;
+        globalThis.document    = {
+            baseURI         : 'http://localhost:8080/apps/demo/index.html',
+            querySelectorAll: () => [...links]
+        };
+
+        try {
+            devReloadClient({endpoint: DEV_RELOAD_PATH});
+
+            // Two overlapping CSS notifications before the first replacement finishes loading
+            activeSource.dispatchEvent(new Event('css'));
+            expect(links).toHaveLength(2);
+            const firstReplacement = links[1];
+
+            activeSource.dispatchEvent(new Event('css'));
+            // The superseded pending link is removed; original stays until the latest replacement loads
+            expect(links).toHaveLength(2);
+            expect(links[0]).toBe(original);
+            const secondReplacement = links[1];
+            expect(secondReplacement).not.toBe(firstReplacement);
+            expect(secondReplacement.getAttribute('data-neo-canonical-href')).toBe('http://localhost:8080/apps/demo/dist/development/css/theme.css');
+
+            // Late load on superseded link must not remove the active sheet
+            firstReplacement.dispatchEvent(new Event('load'));
+            expect(links).toEqual([original, secondReplacement]);
+
+            // Latest replacement loads -> settles to exactly one link
+            secondReplacement.dispatchEvent(new Event('load'));
+            expect(links).toEqual([secondReplacement]);
+            expect(secondReplacement.hasAttribute('data-neo-reload-pending')).toBe(false);
+
+            // Subsequent CSS notification that fails to load preserves the last loaded sheet
+            activeSource.dispatchEvent(new Event('css'));
+            expect(links).toHaveLength(2);
+            const failedReplacement = links[1];
+            failedReplacement.dispatchEvent(new Event('error'));
+            expect(links).toEqual([secondReplacement])
+        } finally {
+            savedEventSource === undefined ? delete globalThis.EventSource : globalThis.EventSource = savedEventSource;
+            savedDocument    === undefined ? delete globalThis.document    : globalThis.document    = savedDocument;
+            savedWindow      === undefined ? delete globalThis.window      : globalThis.window      = savedWindow
         }
     })
 });

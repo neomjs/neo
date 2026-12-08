@@ -426,4 +426,30 @@ test.describe('Neo.main.addon.Stylesheet requests each sheet once per resolved U
         expect(requested).toHaveLength(4);
         expect(requested[3]).toBe('../../dist/development/css/theme-neo/button/Base.css')
     });
+
+    test('recognizes dev-reloaded stylesheets by canonical URL without appending a duplicate link', async () => {
+        const canonicalHref = '../../dist/development/css/theme-neo/button/Base.css',
+              canonicalUrl  = new URL(canonicalHref, document.baseURI).href,
+              reloadedUrl   = `${canonicalUrl}?_neo_reload=1700000000000-1`,
+              requested     = [],
+              instance      = createInstance(({href}) => {
+                  requested.push(href);
+                  return Promise.resolve()
+              });
+
+        // Case 1: ownerNode carries data-neo-canonical-href (set by devReloadClient)
+        documentRef.styleSheets = [{
+            href     : reloadedUrl,
+            ownerNode: {getAttribute: name => name === 'data-neo-canonical-href' ? canonicalUrl : null}
+        }];
+        expect(instance.hasStyleSheet(canonicalHref)).toBe(true);
+        await instance.loadStyleSheet(canonicalHref);
+        expect(requested).toEqual([]);
+
+        // Case 2: stylesheet href carries _neo_reload query parameter without ownerNode metadata
+        documentRef.styleSheets = [{href: reloadedUrl}];
+        expect(instance.hasStyleSheet(canonicalHref)).toBe(true);
+        await instance.loadStyleSheet(canonicalHref);
+        expect(requested).toEqual([])
+    });
 });

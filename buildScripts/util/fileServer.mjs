@@ -59,25 +59,67 @@ export const DEV_RELOAD_PATH        = '/__neo-dev-reload',
 export function devReloadClient({endpoint}) {
     if (typeof EventSource !== 'function') return;
 
-    const source = new EventSource(endpoint);
+    const source             = new EventSource(endpoint),
+          pendingByCanonical = new Map();
+
+    let revision = 0;
 
     const refreshStylesheets = () => {
-        const stamp = Date.now();
-        for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
-            const href = link.getAttribute('href');
-            if (!href) continue;
-            let url;
+        const baseUri = document.baseURI || window.location.href,
+              seen    = new Set();
+
+        for (const link of [...document.querySelectorAll('link[rel="stylesheet"]')]) {
+            if (link.hasAttribute?.('data-neo-reload-pending')) continue;
+
+            const rawHref = link.getAttribute('data-neo-canonical-href') || link.getAttribute('href');
+            if (!rawHref) continue;
+
+            let canonicalUrl;
             try {
-                url = new URL(href, window.location.href)
+                canonicalUrl = new URL(rawHref, baseUri)
             } catch {
                 continue
             }
-            if (url.origin !== window.location.origin) continue;
-            url.searchParams.set('_neo_reload', String(stamp));
+            if (canonicalUrl.origin !== window.location.origin) continue;
+
+            canonicalUrl.searchParams.delete('_neo_reload');
+            const canonical = canonicalUrl.href;
+
+            if (seen.has(canonical)) continue;
+            seen.add(canonical);
+
+            const previousPending = pendingByCanonical.get(canonical);
+            if (previousPending) {
+                previousPending.remove()
+            }
+
+            const nextUrl = new URL(canonical);
+            nextUrl.searchParams.set('_neo_reload', `${Date.now()}-${++revision}`);
+
             const next = link.cloneNode();
-            next.href = url.href;
-            next.addEventListener('load', () => link.remove(), {once: true});
-            next.addEventListener('error', () => next.remove(), {once: true});
+            next.setAttribute('data-neo-canonical-href', canonical);
+            next.setAttribute('data-neo-reload-pending', '1');
+            next.href = nextUrl.href;
+
+            pendingByCanonical.set(canonical, next);
+
+            next.addEventListener('load', () => {
+                if (pendingByCanonical.get(canonical) !== next) {
+                    next.remove();
+                    return
+                }
+                pendingByCanonical.delete(canonical);
+                next.removeAttribute('data-neo-reload-pending');
+                link.remove()
+            }, {once: true});
+
+            next.addEventListener('error', () => {
+                if (pendingByCanonical.get(canonical) === next) {
+                    pendingByCanonical.delete(canonical)
+                }
+                next.remove()
+            }, {once: true});
+
             link.after(next)
         }
     };
