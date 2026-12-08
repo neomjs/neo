@@ -111,6 +111,44 @@ test.describe('Grid header filters example', () => {
         await expect(page.locator(COUNT)).toHaveText(ALL)
     });
 
+    test('the count is a polite status region, and Reset filters is enabled only while a filter holds a value (#23663)', async ({page}) => {
+        const amount = header(page, 'Amount').locator('input'),
+              count  = page.locator(COUNT),
+              labels = header(page, 'Status').locator('.neo-checkbox-label'),
+              reset  = page.getByRole('button', {name: 'Reset filters'});
+
+        // Mounted from the first render, with the count's text and format unchanged
+        await expect(count).toHaveAttribute('role', 'status');
+        await expect(count).toHaveAttribute('aria-live', 'polite');
+        await expect(page.getByRole('status').filter({hasText: ALL})).toHaveCount(1);
+        await expect(reset).toBeDisabled();
+
+        // Open orders filter on `paid === false`: a falsy value that is still a filter
+        await labels.nth(1).click();
+        await expect(count).toHaveText('2,500 of 10,000 orders');
+        await expect(reset).toBeEnabled();
+
+        await reset.click();
+        await expect(count).toHaveText(ALL);
+        await expect(reset).toBeDisabled();
+
+        // An amount of at least 0 keeps every order, yet the field holds a value Reset filters can clear
+        await amount.fill('0');
+        await expect(reset).toBeEnabled();
+        await expect(count).toHaveText(ALL);
+
+        // Clearing the only active field by hand disables the button again, as does choosing All
+        await amount.fill('');
+        await expect(reset).toBeDisabled();
+
+        await labels.nth(0).click();
+        await expect(count).toHaveText('7,500 of 10,000 orders');
+        await expect(reset).toBeEnabled();
+        await labels.nth(2).click();
+        await expect(count).toHaveText(ALL);
+        await expect(reset).toBeDisabled()
+    });
+
     test('filters combine, and reset clears every field and restores the count', async ({page}) => {
         const amount   = header(page, 'Amount').locator('input'),
               category = header(page, 'Category').locator('input[id$="__input"]'),
@@ -134,6 +172,7 @@ test.describe('Grid header filters example', () => {
 
         await page.getByRole('button', {name: 'Reset filters'}).click();
         await expect(page.locator(COUNT)).toHaveText(ALL);
+        await expect(page.getByRole('button', {name: 'Reset filters'})).toBeDisabled();
         await expect(category).toHaveValue('');
         await expect(customer).toHaveValue('');
         await expect(amount).toHaveValue('');
