@@ -5,8 +5,8 @@ import GridContainer from './GridContainer.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 
 /**
- * @summary Viewport for the Tree Grid budget roll-up example, pairing a headline/instruction bar
- * and Expand all / Reset / Theme controls with a full-stage `GridContainer`.
+ * @summary Viewport for the Tree Grid budget roll-up example, pairing a headline/instruction bar,
+ * a visible-row count and Expand all / Reset / Theme controls with a full-stage `GridContainer`.
  *
  * @class Neo.examples.grid.tree.MainContainer
  * @extends Neo.container.Viewport
@@ -50,6 +50,13 @@ class MainContainer extends Viewport {
                 flex  : 'none',
                 layout: {ntype: 'hbox', align: 'center'},
                 items : [{
+                    module   : Component,
+                    cls      : ['tree-grid-count'],
+                    reference: 'rowCount',
+                    // Mounted with the toolbar, so the first change of the count is announced, without moving focus
+                    role: 'status',
+                    vdom: {'aria-atomic': 'true', 'aria-live': 'polite'}
+                }, {
                     module   : Button,
                     handler  : 'up.onExpandAllClick',
                     iconCls  : 'fa-solid fa-maximize',
@@ -58,6 +65,7 @@ class MainContainer extends Viewport {
                     ui       : 'ghost'
                 }, {
                     module   : Button,
+                    disabled : true,
                     handler  : 'up.onResetClick',
                     iconCls  : 'fa-solid fa-rotate-left',
                     reference: 'resetButton',
@@ -81,24 +89,69 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * @summary Syncs the theme toggle label to the initial boot theme (`?theme=` or `prefersDarkTheme`).
+     * @summary Counts the nodes under a parent, collapsed branches included.
+     * @param {Neo.data.TreeStore} store
+     * @param {String|Number} [parentId='root']
+     * @returns {Number}
+     */
+    countNodes(store, parentId='root') {
+        return store.getChildren(parentId).reduce((total, record) => total + 1 + this.countNodes(store, store.getKey(record)), 0)
+    }
+
+    /**
+     * @summary Releases the page's observations of the grid's Store, which outlives the page.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.getReference('treeGrid')?.store?.un({
+            load  : me.syncHierarchyControls,
+            mutate: me.syncHierarchyControls,
+            sort  : me.syncHierarchyControls,
+            scope : me
+        });
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Keeps the row count and the Expand all / Reset buttons in step with the hierarchy, and syncs the theme
+     * toggle label to the initial boot theme (`?theme=` or `prefersDarkTheme`).
      */
     onConstructed() {
         super.onConstructed();
-        this.syncThemeButton()
+
+        let me = this;
+
+        // Expand all, collapse all and a reset load the store, a single row's toggle mutates it, a header click sorts it
+        me.getReference('treeGrid').store.on({
+            load  : me.syncHierarchyControls,
+            mutate: me.syncHierarchyControls,
+            sort  : me.syncHierarchyControls,
+            scope : me
+        });
+
+        me.syncHierarchyControls();
+        me.syncThemeButton()
     }
 
     /**
-     * @summary Expands every department and team node so all 52 rows can be inspected at once.
+     * @summary Expands every department and team node so all 52 rows can be inspected at once, then hands focus to
+     * Reset: Expand all has nothing left to do and is disabled.
+     * @returns {Promise<void>}
      */
-    onExpandAllClick() {
-        this.getReference('treeGrid').store.expandAll()
+    async onExpandAllClick() {
+        this.getReference('treeGrid').store.expandAll();
+        await this.focusOnceEnabled(this.getReference('resetButton'))
     }
 
     /**
-     * @summary Restores initial data, clears active sorters, and collapses teams back to the default first-level view.
+     * @summary Restores initial data, clears active sorters, and collapses teams back to the default first-level view,
+     * then hands focus to Expand all: Reset has nothing left to do and is disabled.
+     * @returns {Promise<void>}
      */
-    onResetClick() {
+    async onResetClick() {
         const grid = this.getReference('treeGrid');
 
         grid.store.resetHierarchy();
@@ -106,7 +159,23 @@ class MainContainer extends Viewport {
             if (column.isSorted) {
                 column.isSorted = null
             }
-        })
+        });
+
+        await this.focusOnceEnabled(this.getReference('expandAllButton'))
+    }
+
+    /**
+     * @summary Focuses a toolbar button once its render has landed: a button the click just enabled is still
+     * disabled in the DOM until then, and a disabled button does not take focus.
+     * @param {Neo.button.Base} button
+     * @returns {Promise<void>}
+     */
+    async focusOnceEnabled(button) {
+        await button.promiseUpdate();
+
+        if (!button.disabled) {
+            button.focus()
+        }
     }
 
     /**
@@ -123,6 +192,26 @@ class MainContainer extends Viewport {
 
         this.theme = this.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
         this.syncThemeButton()
+    }
+
+    /**
+     * @summary Writes how many rows are visible, of all rows, disables Expand all while every row is visible, and
+     * disables Reset while the hierarchy is in its opening shape: no sort, departments expanded, teams collapsed.
+     *
+     * Sixteen visible rows alone do not prove that shape: collapsing a department of three teams and expanding a
+     * team of three items also leaves sixteen. Every department is visible, so with every department expanded every
+     * team is visible too, and the visible rows decide.
+     */
+    syncHierarchyControls() {
+        let me      = this,
+            store   = me.getReference('treeGrid').store,
+            total   = me.countNodes(store),
+            visible = store.getCount();
+
+        me.getReference('rowCount').text = `${visible} of ${total} rows`;
+        me.getReference('expandAllButton').disabled = visible === total;
+        me.getReference('resetButton').disabled = !store.sorters?.length &&
+            store.items.every(record => record.isLeaf || record.collapsed === (record.levelKind === 'Team'))
     }
 
     /**

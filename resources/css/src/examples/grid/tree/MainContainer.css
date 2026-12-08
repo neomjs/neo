@@ -51,10 +51,19 @@
         margin-top : 4px;
     }
 
+    .tree-grid-count {
+        color               : var(--tree-grid-muted);
+        font-size           : 13px;
+        font-variant-numeric: tabular-nums;
+        font-weight         : 600;
+        white-space         : nowrap;
+    }
+
     .tree-grid-actions {
         background-color: transparent;
         flex-wrap       : wrap;
         gap             : 8px;
+        max-width       : 100%;
 
         .neo-button {
             background-color: var(--tree-grid-surface);
