@@ -75,6 +75,46 @@
         "count": 1
     },
     {
+        "file": "src/board/CardItems.mjs",
+        "name": "asList",
+        "count": 1
+    },
+    {
+        "file": "src/board/CardItems.mjs",
+        "name": "getTitleField",
+        "count": 1
+    },
+    {
+        "file": "src/board/CardItems.mjs",
+        "name": "initials",
+        "count": 1
+    },
+    {
+        "file": "src/board/CardItems.mjs",
+        "name": "isCardOverdue",
+        "count": 1
+    },
+    {
+        "file": "src/board/CardItems.mjs",
+        "name": "isDoneRecord",
+        "count": 1
+    },
+    {
+        "file": "src/board/CardItems.mjs",
+        "name": "parseDueDate",
+        "count": 1
+    },
+    {
+        "file": "src/board/CardItems.mjs",
+        "name": "registerCardItem",
+        "count": 1
+    },
+    {
+        "file": "src/board/CardItems.mjs",
+        "name": "renderCardItem",
+        "count": 1
+    },
+    {
         "file": "src/component/Base.mjs",
         "name": "addUnits",
         "count": 1
@@ -95,6 +135,11 @@
         "count": 1
     },
     {
+        "file": "src/dashboard/dock/interaction/KeyboardCommands.mjs",
+        "name": "createDockKeyboardCommands",
+        "count": 1
+    },
+    {
         "file": "src/dashboard/dock/projection/HeaderActionPolicy.mjs",
         "name": "effectiveActiveItemId",
         "count": 1
@@ -102,6 +147,16 @@
     {
         "file": "src/dashboard/dock/projection/HeaderActionPolicy.mjs",
         "name": "tabFlowItems",
+        "count": 1
+    },
+    {
+        "file": "src/dashboard/dock/window/ParticipationLifecycle.mjs",
+        "name": "retireParticipation",
+        "count": 1
+    },
+    {
+        "file": "src/dashboard/dock/window/ParticipationLifecycle.mjs",
+        "name": "syncParticipation",
         "count": 1
     },
     {
@@ -165,6 +220,11 @@
         "count": 1
     },
     {
+        "file": "src/manager/GestureClaimArbiter.mjs",
+        "name": "createGestureClaimArbiter",
+        "count": 1
+    },
+    {
         "file": "src/manager/transaction/History.mjs",
         "name": "deepFreeze",
         "count": 1
@@ -177,6 +237,16 @@
     {
         "file": "src/manager/transaction/History.mjs",
         "name": "isValidDepth",
+        "count": 1
+    },
+    {
+        "file": "src/state/createHierarchicalDataProxy.mjs",
+        "name": "createHierarchicalDataProxy",
+        "count": 1
+    },
+    {
+        "file": "src/state/createHierarchicalDataProxy.mjs",
+        "name": "createNestedProxy",
         "count": 1
     },
     {
@@ -202,6 +272,56 @@
     {
         "file": "src/util/Rectangle.mjs",
         "name": "parseEdgeValue",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaCoherenceRegistry.mjs",
+        "name": "extractInsertRootId",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaCoherenceRegistry.mjs",
+        "name": "witnessInsertSort",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaGrammar.mjs",
+        "name": "checkActionValidity",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaGrammar.mjs",
+        "name": "checkExplicitTarget",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaGrammar.mjs",
+        "name": "checkRemoveLastOrdering",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaGrammar.mjs",
+        "name": "checkRequiredFields",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaGrammar.mjs",
+        "name": "checkStructuralUniqueness",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaGrammar.mjs",
+        "name": "normalizeBatch",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaGrammar.mjs",
+        "name": "resolveAction",
+        "count": 1
+    },
+    {
+        "file": "src/vdom/util/DeltaGrammar.mjs",
+        "name": "validateBatch",
         "count": 1
     },
     {
