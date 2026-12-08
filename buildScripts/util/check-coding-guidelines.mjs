@@ -22,15 +22,17 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           ['src/form/field/Text.mjs', 'Text']
       ]),
       RULES = {
-          'compact-jsdoc-loss'  : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
-          'leaf-merge-config'   : '§8 (29b): Declare config merge policy on the class descriptor.',
-          'local-reactive-tag'  : '§5, The @reactive Tag: A local trailing underscore requires a standalone @reactive tag. check-reactive-tags checks inherited reactivity.',
-          'missing-config-jsdoc': '§4 (18) and §5 (21): Document this static config with JSDoc.',
-          'neo-class-base'      : '§4 (20): Extend Neo.core.Base or a Neo subclass.',
-          'neo-class-setup'     : '§4 (20): Register the class with Neo.setupClass.',
-          'no-private-methods'  : '§8 (29a): Use an overridable method for class behavior.',
-          'redundant-vdom-div'  : "§6 (24): Omit tag: 'div' on a VDOM node that already defaults to div.",
-          'static-config-order' : '§5 (21): Put className first, ntype second, other configs in alphabetical order, then vdom or _vdom.'
+          'compact-jsdoc-loss'   : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
+          'leaf-merge-config'    : '§8 (29b): Declare config merge policy on the class descriptor.',
+          'local-reactive-tag'   : '§5, The @reactive Tag: A local trailing underscore requires a standalone @reactive tag. check-reactive-tags checks inherited reactivity.',
+          'max-positional-params': '§8 (30a): Accept a single options object instead of 3 or more positional parameters.',
+          'missing-config-jsdoc' : '§4 (18) and §5 (21): Document this static config with JSDoc.',
+          'neo-class-base'       : '§4 (20): Extend Neo.core.Base or a Neo subclass.',
+          'neo-class-setup'      : '§4 (20): Register the class with Neo.setupClass.',
+          'no-private-methods'   : '§8 (29a): Use an overridable method for class behavior.',
+          'prefer-me-alias'      : '§8 (34): Declare let me = this when using this more than 2 times in a method.',
+          'redundant-vdom-div'   : "§6 (24): Omit tag: 'div' on a VDOM node that already defaults to div.",
+          'static-config-order'  : '§5 (21): Put className first, ntype second, other configs in alphabetical order, then vdom or _vdom.'
       };
 
 /** @summary Tracked input paths consumed by the repository's hook/CI alignment check. */
@@ -327,6 +329,60 @@ function checkConstruct(body, onCall) {
     inspect(body, false)
 }
 
+/** @summary Extracts route handler method names bound in static config (routes, routes_, defaultRoute). */
+function collectRouteHandlers(classBody) {
+    const handlers = new Set();
+
+    for (const member of classBody) {
+        if (member.type !== 'PropertyDefinition' || !member.static || keyName(member) !== 'config' ||
+            member.value?.type !== 'ObjectExpression') continue;
+
+        for (const prop of member.value.properties) {
+            const key = keyName(prop);
+
+            if (key === 'defaultRoute' && prop.value?.type === 'Literal' && typeof prop.value.value === 'string') {
+                handlers.add(prop.value.value)
+            } else if ((key === 'routes' || key === 'routes_') && prop.value?.type === 'ObjectExpression') {
+                for (const route of prop.value.properties) {
+                    if (route.value?.type === 'Literal' && typeof route.value.value === 'string') {
+                        handlers.add(route.value.value)
+                    } else if (route.value?.type === 'ObjectExpression') {
+                        for (const entry of route.value.properties) {
+                            const field = keyName(entry);
+                            if ((field === 'handler' || field === 'preHandler') &&
+                                entry.value?.type === 'Literal' && typeof entry.value.value === 'string') {
+                                handlers.add(entry.value.value)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return handlers
+}
+
+/** @summary Counts lexical this references belonging to a method (including arrows, excluding nested non-arrow scopes). */
+function countLexicalThis(fnNode) {
+    let count = 0;
+
+    const inspect = node => visit(node, child => {
+        if (child.type === 'ThisExpression') {
+            count++;
+            return false
+        }
+        if (child.type === 'FunctionExpression' || child.type === 'FunctionDeclaration' ||
+            child.type === 'ClassDeclaration' || child.type === 'ClassExpression') {
+            return false
+        }
+    });
+
+    fnNode.params.forEach(inspect);
+    inspect(fnNode.body);
+    return count
+}
+
 /** @summary Returns the findings, or null when the parser cannot inspect the source. */
 function inspectSource(source, file) {
     const comments = [], findings = [], checkedTags = new Set();
@@ -350,9 +406,10 @@ function inspectSource(source, file) {
         if (rule) findings.push({file, rule, name, line: declaration.loc.start.line})
     }
     for (const [declaration, className] of registrations) {
-        const report = (rule, name, node) => findings.push({file, rule, name: className + '.' + name, line: node.loc.start.line});
+        const report        = (rule, name, node) => findings.push({file, rule, name: className + '.' + name, line: node.loc.start.line}),
+              routeHandlers = collectRouteHandlers(declaration.body.body);
         for (const member of declaration.body.body) {
-            const name = keyName(member) ?? member.key?.name,
+            const name = keyName(member) ?? member.key?.name ?? '<computed>',
                   doc  = memberComment(source, comments, member);
             if (doc) checkMemberDoc(doc, rule => report(rule, name, doc));
 
@@ -384,6 +441,17 @@ function inspectSource(source, file) {
                 }
                 if (name === 'construct' && !(file === 'src/core/Base.mjs' && className === 'Base')) {
                     checkConstruct(member.value.body, node => report('leaf-merge-config', name, node))
+                }
+                if (member.value?.type === 'FunctionExpression') {
+                    const memberName = member.kind === 'get' || member.kind === 'set' ? `${member.kind} ${name}`
+                        : member.key.type === 'PrivateIdentifier' ? '#' + name : name;
+
+                    if (countLexicalThis(member.value) >= 3) {
+                        report('prefer-me-alias', memberName, member)
+                    }
+                    if (member.value.params.length >= 3 && !routeHandlers.has(name) && name !== 'onDataPropertyChange') {
+                        report('max-positional-params', memberName, member)
+                    }
                 }
             }
 
