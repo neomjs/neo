@@ -62,8 +62,7 @@
   "src/form/field/Number.mjs": {
     "compact-jsdoc-loss": ["Number.triggerPositions"],
     "local-reactive-tag": ["Number.triggerPosition_"],
-    "method-order": ["Number.toJSON"],
-    "prefer-batch-set": ["Number.afterSetUseLocalizedFormat"]
+    "method-order": ["Number.toJSON"]
   },
   "src/form/field/Password.mjs": {
     "class-summary-first": ["Password"]

@@ -316,9 +316,11 @@ class Number extends Text {
                 me.syncLocalizedInputValue()
             }
         } else if (oldValue === true) {
-            me.rawInputValue       = null;
-            me.localizedInputState = 'empty';
-            me.inputType           = 'number';
+            me.setSilent({
+                inputType          : 'number',
+                localizedInputState: 'empty',
+                rawInputValue      : null
+            });
             me.changeInputElKey('inputmode', null);
             me.changeInputElKey('min',       me.minValue);
             me.changeInputElKey('max',       me.maxValue);

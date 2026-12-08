@@ -4,7 +4,6 @@
     "method-jsdoc": ["Container.afterSetEventStore","Container.afterSetTimeAxis"],
     "method-order": ["Container.afterSetResourceColumns","Container.beforeSetEventStore","Container.buildSchedulerColumns","Container.commitTimelineEdit","Container.configureEventDragPreview","Container.ensureEventDragZone","Container.getBarDragContext","Container.getEventDragZoneClass","Container.getTimelineColumnClass","Container.moveEvent"],
     "no-method-const": ["Container.afterSetTheme","Container.beforeSetEventStore","Container.beforeSetTimeAxis","Container.buildSchedulerColumns","Container.commitTimelineEdit","Container.configureEventDragPreview","Container.construct","Container.createColumns","Container.destroy","Container.ensureEventDragZone","Container.ensureEventEditor","Container.extractBarTarget","Container.findBarId","Container.getResourceEvents","Container.moveEvent","Container.normalizeMoveEventArgs","Container.onBarDoubleClick","Container.onBarKeyDown","Container.openEventEditor","Container.relayTimelineConfig","Container.resolveEventRecord","Container.zoomTo"],
-    "prefer-batch-set": ["Container.destroy"],
     "prefer-me-alias": ["Container.afterSetAppName","Container.afterSetBarDraggable","Container.afterSetEditable","Container.afterSetResourceColumns","Container.afterSetTheme","Container.afterSetWindowId","Container.destroy","Container.getResourceEvents","Container.onSchedulerKeyDown","Container.relayTimelineConfig"],
     "static-config-order": ["Container.barCls_"]
   },

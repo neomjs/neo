@@ -398,9 +398,11 @@ class Columns extends Collection {
             items.forEach(column => {column.ariaColumnIndex = null})
         }
 
-        me.lockedStartColumns = shown.filter(c => c.locked === 'start');
-        me.centerColumns      = shown.filter(c => !c.locked);
-        me.lockedEndColumns   = shown.filter(c => c.locked === 'end')
+        me.set({
+            centerColumns     : shown.filter(c => !c.locked),
+            lockedEndColumns  : shown.filter(c => c.locked === 'end'),
+            lockedStartColumns: shown.filter(c => c.locked === 'start')
+        })
     }
 
     /**
