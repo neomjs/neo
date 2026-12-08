@@ -2088,7 +2088,7 @@
   "src/component/Abstract.mjs": {
     "compact-jsdoc-loss": ["Abstract.mixins"],
     "max-positional-params": ["Abstract.afterSetConfig","Abstract.t"],
-    "prefer-me-alias": ["Abstract.destroy","Abstract.onLocaleChange"]
+    "prefer-me-alias": ["Abstract.destroy"]
   },
   "src/component/Base.mjs": {
     "compact-jsdoc-loss": ["Component.align_","Component.style_","Component.tooltipSetupToken","Component.wrapperStyle_"],
@@ -2099,8 +2099,7 @@
   },
   "src/component/Canvas.mjs": {
     "compact-jsdoc-loss": ["Canvas._vdom"],
-    "no-private-methods": ["Canvas.#cancelPendingRegistration","Canvas.#transferOffscreenCanvas"],
-    "prefer-me-alias": ["Canvas.#cancelPendingRegistration"]
+    "no-private-methods": ["Canvas.#cancelPendingRegistration","Canvas.#transferOffscreenCanvas"]
   },
   "src/component/Carousel.mjs": {
     "local-reactive-tag": ["Carousel.autoRun_","Carousel.itemTpl_","Carousel.store_"],
