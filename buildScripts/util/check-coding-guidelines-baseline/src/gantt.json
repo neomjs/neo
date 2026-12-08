@@ -1,7 +1,4 @@
 {
-  "src/gantt/AddColumn.mjs": {
-    "method-order": ["AddColumn.afterSetAddColumnControl"]
-  },
   "src/gantt/Column.mjs": {
     "max-positional-params": ["Column.getDrawnSpan"]
   },

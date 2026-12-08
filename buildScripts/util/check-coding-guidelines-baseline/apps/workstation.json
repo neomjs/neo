@@ -31,7 +31,7 @@
   },
   "apps/workstation/tour/NativeGestureDriver.mjs": {
     "method-order": ["NativeGestureDriver.deriveVesselFrame","NativeGestureDriver.executeJourneyStep","NativeGestureDriver.executeNativeReturnStep","NativeGestureDriver.getTearOutCommitState"],
-    "no-method-const": ["NativeGestureDriver.deriveVesselFrame","NativeGestureDriver.executeCrossWindowDockStep","NativeGestureDriver.executeNativeReturnStep","NativeGestureDriver.executeStackReturnStep","NativeGestureDriver.executeTearOutStep","NativeGestureDriver.executeVesselResizeStep","NativeGestureDriver.getTearOutCommitState","NativeGestureDriver.waitForCrossWindowTransfer","NativeGestureDriver.waitForNativeReturnClose"]
+    "no-method-const": ["NativeGestureDriver.deriveVesselFrame","NativeGestureDriver.executeCrossWindowDockStep","NativeGestureDriver.executeNativeReturnStep","NativeGestureDriver.executeStackReturnStep","NativeGestureDriver.executeTearOutStep","NativeGestureDriver.executeVesselResizeStep","NativeGestureDriver.getTearOutCommitState","NativeGestureDriver.waitForCrossWindowTransfer"]
   },
   "apps/workstation/view/BoardPane.mjs": {
     "compact-jsdoc-loss": ["BoardPane.ariaLabel"],
