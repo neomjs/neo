@@ -519,15 +519,6 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Publishes the timeline's bars: one per thread, an open one reaching to the ship's clock.
-     */
-    publishTimeline() {
-        let me = this;
-
-        me.getReference('timeline').getEventStore().data = me.getStore('threads').getThreads().map(thread => me.createEvent(thread))
-    }
-
-    /**
      * @summary Publishes what the record pane reads from the selected thread.
      */
     publishThread() {
@@ -556,6 +547,15 @@ class ViewportController extends ComponentController {
         });
 
         me.getStore('log').data = me.createLogRows(thread)
+    }
+
+    /**
+     * @summary Publishes the timeline's bars: one per thread, an open one reaching to the ship's clock.
+     */
+    publishTimeline() {
+        let me = this;
+
+        me.getReference('timeline').getEventStore().data = me.getStore('threads').getThreads().map(thread => me.createEvent(thread))
     }
 
     /**

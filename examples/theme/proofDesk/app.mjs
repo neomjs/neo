@@ -13,13 +13,14 @@ import {readDesign}        from './bookmark.mjs';
  * @returns {Neo.controller.Application}
  */
 export const onStart = () => {
-    const config = Neo.windowConfigs?.[Neo.bootingWindowId] || Neo.config,
-          params = new URLSearchParams(config.url.search),
-          mode   = params.get('view'),
-          theme  = resolveStartTheme(config);
-    let mainView = {module: Desk, theme};
+    let config   = Neo.windowConfigs?.[Neo.bootingWindowId] || Neo.config,
+        params   = new URLSearchParams(config.url.search),
+        mode     = params.get('view'),
+        theme    = resolveStartTheme(config),
+        mainView = {module: Desk, theme};
+
     if (mode === 'loom') {
-        const design = readDesign(params.get('design'));
+        let design = readDesign(params.get('design'));
         mainView = design ? {module: Loom, design, theme} : {
             module: BaseViewport, cls: ['loom-counter'], layout: 'base', theme,
             items : [{module: Component, tag: 'h1', text: 'Unrecognized Dog-ear design'},
@@ -27,7 +28,7 @@ export const onStart = () => {
                 {module: Component, tag: 'a', text: 'Open the original counter', vdom: {href: './index.html?view=loom'}}]
         }
     } else if (mode === 'proof') {
-        const owner = Neo.apps[params.get('ownerWindowId')]?.mainView;
+        let owner = Neo.apps[params.get('ownerWindowId')]?.mainView;
         mainView = {
             module: BaseViewport, cls: ['loom-detached'], layout: 'base', theme: 'neo-theme-emmy-light',
             items : owner instanceof Desk && !owner.isDestroyed ? [{

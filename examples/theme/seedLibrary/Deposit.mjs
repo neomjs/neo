@@ -28,10 +28,10 @@ class Deposit extends Model {
      */
     static rules = {
         drawer     : value => /^[A-F]-\d{2}$/.test(value),
-        germination: value => Deposit.isWholeNumberWithin(value, 0, 100),
-        harvested  : value => Deposit.isWholeNumberWithin(value, Deposit.firstHarvest, new Date().getFullYear()),
+        germination: value => Deposit.isWholeNumberWithin({max: 100, min: 0, value}),
+        harvested  : value => Deposit.isWholeNumberWithin({max: new Date().getFullYear(), min: Deposit.firstHarvest, value}),
         kind       : () => true,
-        packets    : value => Deposit.isWholeNumberWithin(value, 1, Number.MAX_SAFE_INTEGER),
+        packets    : value => Deposit.isWholeNumberWithin({max: Number.MAX_SAFE_INTEGER, min: 1, value}),
         variety    : () => true
     }
 
@@ -109,12 +109,13 @@ class Deposit extends Model {
 
     /**
      * @summary Whether a value is a whole number inside a range: the number fields' one rule.
-     * @param {Number|String|null} value A number from a record or the text the visitor typed
-     * @param {Number}             min   The smallest whole number allowed
-     * @param {Number}             max   The largest whole number allowed
+     * @param {Object}             data
+     * @param {Number}             data.max   The largest whole number allowed
+     * @param {Number}             data.min   The smallest whole number allowed
+     * @param {Number|String|null} data.value A number from a record or the text the visitor typed
      * @returns {Boolean}
      */
-    static isWholeNumberWithin(value, min, max) {
+    static isWholeNumberWithin({max, min, value}) {
         let text = String(value ?? '').trim();
 
         return /^-?\d+$/.test(text) && +text >= min && +text <= max

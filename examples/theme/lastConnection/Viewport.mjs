@@ -10,10 +10,10 @@ import Board                      from './Board.mjs';
 import {at, calls, clock, events} from './timetable.mjs';
 
 /**
- * @class Neo.examples.theme.lastConnection.Viewport
- * @extends Neo.container.Viewport
  * @summary The Scheduler owns platform occupancy. Both boards project its committed events using
  * absolute instants, so a change of calendar day preserves order and connection arithmetic.
+ * @class Neo.examples.theme.lastConnection.Viewport
+ * @extends Neo.container.Viewport
  */
 class Viewport extends BaseViewport {
     static config = {
@@ -69,22 +69,29 @@ class Viewport extends BaseViewport {
     /** @member {Object[]} history Previous committed Scheduler field values in change order. */
     history = []
 
-    /** @summary Initializes independent event records and projects the opening station board. */
+    /**
+     * @summary Moves the incoming train using the Scheduler's ordinary commit path.
+     */
+    delayArrival() {
+        let scheduler = this.getReference('schedule'),
+            train     = scheduler.eventStore.get('22');
+
+        if (this.getStateProvider().getData('canDelay')) {
+            scheduler.moveEvent(train, {startDate: +train.startDate + 360000, endDate: +train.endDate + 360000})
+        }
+    }
+
+    /**
+     * @summary Initializes independent event records and projects the opening station board.
+     */
     onConstructed() {
         super.onConstructed();
         this.getReference('schedule').eventStore.data = events();
         this.publishBoard()
     }
 
-    /** @summary Moves the incoming train using the Scheduler's ordinary commit path. */
-    delayArrival() {
-        const scheduler = this.getReference('schedule'), train = scheduler.eventStore.get('22');
-        if (this.getStateProvider().getData('canDelay')) {
-            scheduler.moveEvent(train, {startDate: +train.startDate + 360000, endDate: +train.endDate + 360000})
-        }
-    }
-
-    /** @summary Records native and button edits after a real commit, then updates the two passenger views.
+    /**
+     * @summary Records native and button edits after a real commit, then updates the two passenger views.
      * @param {Object} data Committed event and previous values.
      */
     onServiceChange({record, previous, changeSource}) {
@@ -92,40 +99,70 @@ class Viewport extends BaseViewport {
         this.publishBoard()
     }
 
-    /** @summary Replays the prior event times or platform through the same Scheduler writer. */
-    undoChange() {
-        const item = this.history.pop();
-        if (item) this.getReference('schedule').moveEvent(item.id, item.previous, {source: 'undo'})
+    /**
+     * @summary Opens the read-only board for this desk's window in the active scheme.
+     * @returns {Promise<void>}
+     */
+    async openBoard() {
+        let me         = this,
+            {windowId} = me,
+            theme      = me.getTheme(),
+            opened     = await Neo.Main.windowOpen({
+                windowId,
+                windowName       : 'LastConnection-' + windowId,
+                url              : './index.html?board=' + encodeURIComponent(windowId) + '&theme=' + encodeURIComponent(theme),
+                stagedColorScheme: theme.endsWith('dark') ? 'dark' : 'light',
+                windowFeatures   : 'width=520,height=640'
+            });
+
+        if (!me.isDestroyed) me.getStateProvider().setData('message', opened ? '' : 'Allow pop-ups to open the passenger board.')
     }
 
-    /** @summary Projects the passenger-facing time of each call and the interval between the two connecting trains. */
+    /**
+     * @summary Projects the passenger-facing time of each call and the interval between the two connecting trains.
+     */
     publishBoard() {
-        const provider  = this.getStateProvider(), board = provider.getStore('movements'),
-              scheduler = this.getReference('schedule'), store = scheduler.eventStore,
-              inbound   = store.get('22'), outbound = store.get('41'),
-              arrival   = inbound.startDate, departure = outbound.endDate,
-              rows      = calls.map(({id, direction, place}) => {
-                  const train = store.get(id), instant = direction === 'From' ? train.startDate : train.endDate;
-                  return {id, instant: +instant, time: clock(instant), service: direction + ' ' + place, platform: train.resourceId}
-              });
+        let me        = this,
+            provider  = me.getStateProvider(),
+            board     = provider.getStore('movements'),
+            scheduler = me.getReference('schedule'),
+            store     = scheduler.eventStore,
+            inbound   = store.get('22'),
+            outbound  = store.get('41'),
+            arrival   = inbound.startDate,
+            departure = outbound.endDate,
+            rows      = calls.map(({id, direction, place}) => {
+                let train   = store.get(id),
+                    instant = direction === 'From' ? train.startDate : train.endDate;
+
+                return {id, instant: +instant, time: clock(instant), service: direction + ' ' + place, platform: train.resourceId}
+            });
+
         if (board.getCount()) {
             board.updateRows(rows.map(({id, ...values}) => ({key: id, values})))
         } else {
             board.data = rows
         }
-        provider.setData({arrival: clock(arrival), departure: clock(departure), arrivalDay: arrival.getUTCDate(), departureDay: departure.getUTCDate(),
+
+        provider.setData({
+            arrival          : clock(arrival),
+            departure        : clock(departure),
+            arrivalDay       : arrival.getUTCDate(),
+            departureDay     : departure.getUTCDate(),
             arrivalPlatform  : inbound.resourceId,
-            departurePlatform: outbound.resourceId, gap: Math.round((departure-arrival)/60000), canUndo: this.history.length > 0,
-            canDelay         : +inbound.endDate + 360000 <= +scheduler.timeAxis.end})
+            departurePlatform: outbound.resourceId,
+            gap              : Math.round((departure - arrival) / 60000),
+            canUndo          : me.history.length > 0,
+            canDelay         : +inbound.endDate + 360000 <= +scheduler.timeAxis.end
+        })
     }
 
-    /** @summary Opens the read-only board for this desk's window in the active scheme. */
-    async openBoard() {
-        const {windowId} = this, theme = this.getTheme();
-        const opened     = await Neo.Main.windowOpen({windowId, windowName: 'LastConnection-' + windowId,
-            url              : './index.html?board=' + encodeURIComponent(windowId) + '&theme=' + encodeURIComponent(theme),
-            stagedColorScheme: theme.endsWith('dark') ? 'dark' : 'light', windowFeatures: 'width=520,height=640'});
-        if (!this.isDestroyed) this.getStateProvider().setData('message', opened ? '' : 'Allow pop-ups to open the passenger board.')
+    /**
+     * @summary Replays the prior event times or platform through the same Scheduler writer.
+     */
+    undoChange() {
+        let item = this.history.pop();
+        if (item) this.getReference('schedule').moveEvent(item.id, item.previous, {source: 'undo'})
     }
 }
 
