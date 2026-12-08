@@ -559,7 +559,9 @@ fields: [{
   + Good: `let obj = {a() {/**/}};`
   + https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Method_definitions
   + `npm run check-coding-guidelines` enforces this inside class methods as `no-function-keyword`. An object-literal method
-    definition, getter or setter, and an arrow function, are fine.
+    definition, getter or setter is fine. A handler or method body defined inline inside another method, as `function` or as
+    an arrow, belongs in a class method that subclasses and `Neo.overwrites` can replace: an arrow only hides the finding.
+    A one-expression callback passed to an array method or a promise is not a handler.
 * (45) Use shorthand property names when possible
   + Bad: `let obj = {record: record}`
   + Good: `let obj = {record};`
