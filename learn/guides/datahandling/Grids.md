@@ -436,7 +436,7 @@ facets must supply that authority separately; visible buffered rows cannot estab
 
 ### Header Command Menu
 
-To sort, hide and restore columns from one menu, turn on headerMenu. It is off by default.
+To sort, hide and restore columns from one menu, turn on `headerMenu`. It is off by default.
 
 ```javascript readonly
 {
@@ -548,8 +548,8 @@ class MainView extends Viewport {
 export default Neo.setupClass(MainView);
 ```
 
-For a larger setup, see the [issues grid example](../../../examples/grid/issues/MainContainer.mjs). It moves
-**Columns** to the top and adds a **Show all columns** command of its own.
+For a larger setup, see the [issues grid example](../../../examples/grid/issues/MainContainer.mjs). It passes its own
+subclass of the menu as `module` to add a **Show all columns** command, and moves **Columns** to the top.
 
 ## Header label alignment
 
