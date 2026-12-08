@@ -605,7 +605,7 @@ class Chip extends ComboBox {
     /**
      * @summary Resolves one accepted value input through the Store's canonical key domain first.
      * @param {*} item
-     * @param {Neo.collection.Base|Neo.data.Store} [source]
+     * @param {Neo.collection.Base|Neo.data.Store} [source] Defaults to `store.allItems`, falling back to `store`.
      * @returns {Neo.data.Model|null}
      * @protected
      */
