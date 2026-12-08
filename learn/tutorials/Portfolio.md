@@ -2,7 +2,7 @@
 
 Most developer portfolios fail before a visitor reads the second paragraph. Either they stay stuck on `localhost` because deployment setup turns into a weekend detour, or they ship as a static resume clone — a wall of bullet points and dead links that says nothing about how you actually build software. In an era where coding agents can generate boilerplate in seconds, grinding disposable algorithm puzzles proves very little. What stands out to hiring teams and peers is a live public URL you own, running real interactive software you designed, iterated, and shipped yourself.
 
-This tutorial takes you from an empty terminal to a live personal portfolio on GitHub Pages at `https://<username>.github.io/portfolio/`, proves the repeatable redeploy loop with a second push, and shows how to grow that clean starting shell into a workspace that hosts live interactive Neo.mjs applications alongside your story.
+This tutorial takes you from an empty terminal to a live personal portfolio on GitHub Pages at `https://YOUR-USERNAME.github.io/portfolio/`, proves the repeatable redeploy loop with a second push, and shows how to grow that clean starting shell into a workspace that hosts live interactive Neo.mjs applications alongside your story.
 
 ## Why Start from a Real Application Engine
 
@@ -52,25 +52,33 @@ npm run server-start
 
 ## 2. Make It Yours in `apps/portfolio/profile.mjs`
 
-The generated shell is intentionally clean and uncluttered so your own voice and work take center stage rather than placeholder marketing copy. Your personal details and project entries live in one dedicated module:
+Open a second terminal (keeping the local preview server running in the first) and enter your workspace so every edit and build command runs from inside `portfolio/`:
 
 ```bash readonly
-apps/portfolio/profile.mjs
+cd portfolio
 ```
 
-Open `apps/portfolio/profile.mjs` and replace the starter fields (`name`, `role`, `introduction`, `about`, optional `email`, and `projects`) with your own:
+The generated shell is intentionally clean and uncluttered so your own voice and work take center stage rather than placeholder marketing copy. Open `apps/portfolio/profile.mjs` in your editor and replace the starter fields (`name`, `role`, `introduction`, `about`, optional `email`, and `projects`) with your own. For example, add your first project entry inside `projects`:
+
+```javascript readonly
+projects: [{
+    title      : 'Order review desk',
+    description: 'Interactive 100,000-row exception queue with live total recalculation.',
+    url        : 'https://example.com/my-demo/'
+}]
+```
 
 1. **Identity & headline:** Set `name`, `role`, `introduction`, and `about`, plus an optional `email` address if you want a contact link rendered.
-2. **Original projects:** Add at least one entry to `projects` with a `title`, `description`, and `url` pointing to a real working demo or source repository you built or meaningfully extended.
+2. **Original projects:** Replace the example entry in `projects` with at least one real project you built or meaningfully extended (`title`, `description`, and an `https://` or `http://` `url` to a working demo or source repository).
 3. **Reload in development:** Save `apps/portfolio/profile.mjs` and refresh your local browser tab to confirm your headline, links, and project entries render cleanly across both desktop and narrow mobile widths.
 
 Treat the generated shell as a starting structure, not a cage. Because it is an ordinary Neo.mjs application under `apps/portfolio/`, you can reshape `apps/portfolio/view/Viewport.mjs`, customize `resources/css/src/apps/portfolio/Viewport.css` (then run `npm run build-themes -- -n -e dev` and reload), or swap themes whenever you are ready.
 
 ## 3. Why Production Builds Work Under `/portfolio/`
 
-Deploying a multi-threaded browser application to a GitHub Pages **project site** (`https://<username>.github.io/portfolio/`) breaks many front-end setups because root-relative paths like `/assets/app.js` or `/worker.js` resolve against `<username>.github.io/` instead of `<username>.github.io/portfolio/`, producing silent `404` errors on every worker and stylesheet.
+Deploying a multi-threaded browser application to a GitHub Pages **project site** (`https://YOUR-USERNAME.github.io/portfolio/`) breaks many front-end setups because root-relative paths like `/assets/app.js` or `/worker.js` resolve against `YOUR-USERNAME.github.io/` instead of `YOUR-USERNAME.github.io/portfolio/`, producing silent `404` errors on every worker and stylesheet.
 
-Neo.mjs avoids that trap by design. When the production build runs:
+Neo.mjs avoids that trap by design. From inside `portfolio/`, run the production build:
 
 ```bash readonly
 npm run build-all
@@ -86,7 +94,7 @@ Before pushing, you can inspect the production output locally via `npm run serve
 
 ## 4. Publish to GitHub Pages
 
-Create an **ordinary public repository named `portfolio`** under your GitHub account (not a fork of another repository, and you do not need to rename your account root site). From inside `portfolio/`, initialize git and push your workspace, replacing `YOUR-USERNAME` with your GitHub login:
+Create an **empty, public repository named `portfolio`** under your GitHub account (do not initialize it with a README, license, or `.gitignore`, and do not fork another repository). From inside `portfolio/`, initialize git and push your workspace, replacing `YOUR-USERNAME` with your GitHub login:
 
 ```bash readonly
 git init -b main
