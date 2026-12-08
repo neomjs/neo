@@ -68,17 +68,24 @@
     .neo-configuration-header-toolbar {
         border       : 0;
         border-bottom: 1px solid var(--neo-panel-border-color);
-        gap          : 8px;
-        padding      : 8px 12px;
+        flex-wrap    : wrap;
+        gap          : 6px;
+        height       : auto;
+        padding      : 8px 10px;
 
+        .neo-panel-header-text,
         .neo-workbench-title {
-            font-size  : 14px;
-            font-weight: 600;
+            font-size        : 14px;
+            font-weight      : 600;
+            margin           : 0;
+            margin-inline-end: auto;
         }
 
         .neo-button-reset,
         .neo-themeswitcher {
-            font-size: 12px;
+            flex-shrink   : 0;
+            font-size     : 12px;
+            padding-inline: 10px;
         }
 
         /* The glyph keeps its 16px box on the text's 12px line, so the switcher stays as tall as Reset */
