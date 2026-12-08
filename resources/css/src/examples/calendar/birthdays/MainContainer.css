@@ -34,6 +34,9 @@
     width: 100%;
     z-index: -2;
 }
+.birthday-hero-art:dir(rtl) {
+    transform: scaleX(-1);
+}
 
 .birthday-masthead::before {
     background: linear-gradient(90deg, rgba(35, 12, 26, .94) 0%, rgba(35, 12, 26, .76) 45%, transparent 78%);
@@ -41,6 +44,9 @@
     inset: 0;
     position: absolute;
     z-index: -1;
+}
+.birthday-masthead:dir(rtl)::before {
+    background: linear-gradient(270deg, rgba(35, 12, 26, .94) 0%, rgba(35, 12, 26, .76) 45%, transparent 78%);
 }
 
 .birthday-masthead-copy { max-width: 560px; }
@@ -62,7 +68,7 @@
     margin: 8px 0;
 }
 .birthday-masthead p { color: #f2dfe2; line-height: 1.4; margin: 0; max-width: 48ch; }
-.birthday-book .birthday-theme.neo-button { position: absolute; right: 16px; top: 14px; }
+.birthday-book .birthday-theme.neo-button { inset-inline-end: 16px; position: absolute; top: 14px; }
 .birthday-book .birthday-masthead h1,
 .birthday-book .birthday-theme.neo-button,
 .birthday-book .birthday-theme.neo-button .neo-button-text,
@@ -173,7 +179,7 @@
     grid-template-columns: 34px minmax(0, 1fr);
     min-height: 60px;
     padding: 9px;
-    text-align: left;
+    text-align: start;
     width: 100%;
 }
 .birthday-person .birthday-initial { grid-row: span 2; }
@@ -196,7 +202,7 @@
     .birthday-masthead-copy { max-width: 72%; }
     .birthday-masthead h1 { font-size: 29px; }
     .birthday-masthead p { font-size: 12px; }
-    .birthday-book .birthday-theme.neo-button { right: 8px; top: 8px; }
+    .birthday-book .birthday-theme.neo-button { inset-inline-end: 8px; top: 8px; }
     .birthday-spread { gap: 12px; grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
     .birthday-detail { padding: 16px; }
     .birthday-directory { margin-top: 12px; padding: 16px; }
