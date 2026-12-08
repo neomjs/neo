@@ -314,7 +314,7 @@ Each operation is a single-writer method on the chart. All five return a receipt
 | `deleteTask(id, meta)`                 | Removes the task, its full subtree, and every dependency edge touching a removed task |
 | `indentTask(id, meta)`                 | Moves the task under its preceding sibling                             |
 | `outdentTask(id, meta)`                | Moves the task to its grandparent level, immediately after its former parent |
-| `convertTaskToMilestone(id, milestone, meta)` | Converts a leaf task to a milestone (`true`, collapsing its dates to one point) or back to a timed task (`false`) |
+| `convertTaskToMilestone({taskIdOrRecord, milestone, meta})` | Converts a leaf task to a milestone (`true`, collapsing its dates to one point) or back to a timed task (`false`) |
 
 ```javascript
 const receipt = gantt.addTask({title: 'Safety Inspection', afterId: 'task3'});

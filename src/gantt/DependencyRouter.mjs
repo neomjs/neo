@@ -48,21 +48,22 @@ class DependencyRouter extends Base {
      * @description Every interior turn rounds via {@link #formatRoundedPath} so adjacent elbows, overlapping returns,
      * forks, and obstacle-clear bypasses share one visual grammar. When `dropX` is supplied by {@link #chooseDropX},
      * multi-row links drop through that unobstructed vertical lane instead of slicing across intervening bars.
-     * @param {Number}  x1                    The link's start x in pixels
-     * @param {Number}  y1                    The link's start y in pixels
-     * @param {Number}  x2                    The link's end x in pixels
-     * @param {Number}  y2                    The link's end y in pixels
-     * @param {Number}  rowHeight             Row height in pixels
-     * @param {String}  [type='FS']           `'FS' | 'SS' | 'FF' | 'SF'`
-     * @param {Boolean} [fromMilestone=false] True when the source is a milestone, whose label stands right of its diamond
-     * @param {Number}  [startOffsetY=0]      Vertical offset from the source row center for an SF departure
-     * @param {Object}  [entry=null]          Optional top/bottom entry, with axis x and signed offset from target row center
-     * @param {Object}  [fork=null]           Optional shared stem, as `{stemX, outX}`
-     * @param {Object}  [depart=null]         Optional bar edge departure, with axis x and signed offset from source row center
-     * @param {Number}  [dropX=null]          Optional obstacle-clear vertical drop lane in axis pixels
+     * @param {Object}  data
+     * @param {Object}  [data.depart=null]         Optional bar edge departure, with axis x and signed offset from source row center
+     * @param {Number}  [data.dropX=null]          Optional obstacle-clear vertical drop lane in axis pixels
+     * @param {Object}  [data.entry=null]          Optional top/bottom entry, with axis x and signed offset from target row center
+     * @param {Object}  [data.fork=null]           Optional shared stem, as `{stemX, outX}`
+     * @param {Boolean} [data.fromMilestone=false] True when the source is a milestone, whose label stands right of its diamond
+     * @param {Number}  data.rowHeight             Row height in pixels
+     * @param {Number}  [data.startOffsetY=0]      Vertical offset from the source row center for an SF departure
+     * @param {String}  [data.type='FS']           `'FS' | 'SS' | 'FF' | 'SF'`
+     * @param {Number}  data.x1                    The link's start x in pixels
+     * @param {Number}  data.x2                    The link's end x in pixels
+     * @param {Number}  data.y1                    The link's start y in pixels
+     * @param {Number}  data.y2                    The link's end y in pixels
      * @returns {String}
      */
-    static buildPathD(x1, y1, x2, y2, rowHeight, type='FS', fromMilestone=false, startOffsetY=0, entry=null, fork=null, depart=null, dropX=null) {
+    static buildPathD({depart=null, dropX=null, entry=null, fork=null, fromMilestone=false, rowHeight, startOffsetY=0, type='FS', x1, x2, y1, y2}) {
         let stub     = DependencyRouter.ARROW_STUB_PX,
             normType = String(type || 'FS').toUpperCase(),
             round    = value => Math.round(value * 100) / 100,
@@ -163,17 +164,18 @@ class DependencyRouter extends Base {
      * brackets, then tries `fallbackX` (typically `inX`), and otherwise bypasses the blocking bar cluster left or right
      * by minimum detour cost. Avoids summary brackets (`soft`) whenever doing so costs no more than
      * {@link #SOFT_BYPASS_MAX_EXTRA_PX} beyond the leaf-only bypass.
-     * @param {Number}   preferredX         Default vertical drop coordinate in axis pixels
-     * @param {Number}   x1                 Source anchor x in pixels
-     * @param {Number}   x2                 Target anchor x in pixels
-     * @param {Object[]} hard               Intermediate leaf-bar and milestone intervals `{left, right}`
-     * @param {Object[]} soft               Intermediate summary-bracket intervals `{left, right}`
-     * @param {Number}   [corridorMin=null] Optional forward corridor lower x bound
-     * @param {Number}   [corridorMax=null] Optional forward corridor upper x bound
-     * @param {Number}   [fallbackX=null]   Optional secondary preferred lane (e.g. target entry stub)
+     * @param {Object}   data
+     * @param {Number}   [data.corridorMax=null] Optional forward corridor upper x bound
+     * @param {Number}   [data.corridorMin=null] Optional forward corridor lower x bound
+     * @param {Number}   [data.fallbackX=null]   Optional secondary preferred lane (e.g. target entry stub)
+     * @param {Object[]} data.hard               Intermediate leaf-bar and milestone intervals `{left, right}`
+     * @param {Number}   data.preferredX         Default vertical drop coordinate in axis pixels
+     * @param {Object[]} data.soft               Intermediate summary-bracket intervals `{left, right}`
+     * @param {Number}   data.x1                 Source anchor x in pixels
+     * @param {Number}   data.x2                 Target anchor x in pixels
      * @returns {Number} Chosen drop x coordinate in axis pixels
      */
-    static chooseDropX(preferredX, x1, x2, hard, soft, corridorMin=null, corridorMax=null, fallbackX=null) {
+    static chooseDropX({corridorMax=null, corridorMin=null, fallbackX=null, hard, preferredX, soft, x1, x2}) {
         if (!hard.length && !soft.length) {
             return preferredX
         }
@@ -246,12 +248,13 @@ class DependencyRouter extends Base {
      * @summary Leaves the parts of a route out where a band of `pad` pixels on each side of it would enter one of
      * the boxes, as straight runs (see {@link #pathPoints}). A run grows the boxes across its course only: a butt-capped
      * band does not reach beyond the ends of its run.
-     * @param {String}   d       An `M`, `L` and `Q` path from {@link #buildPathD}
-     * @param {Object[]} boxes   Boxes as `{x0, y0, x1, y1}`
-     * @param {Number}   [pad=0] Half the band's width
+     * @param {Object}   data
+     * @param {Object[]} data.boxes   Boxes as `{x0, y0, x1, y1}`
+     * @param {String}   data.d       An `M`, `L` and `Q` path from {@link #buildPathD}
+     * @param {Number}   [data.pad=0] Half the band's width
      * @returns {String|null} The remaining runs, one subpath per stretch, or `null` when the boxes cover the route
      */
-    static clipPathD(d, boxes, pad=0) {
+    static clipPathD({boxes, d, pad=0}) {
         let points = DependencyRouter.pathPoints(d),
             parts  = [],
             round  = value => Math.round(value * 100) / 100,

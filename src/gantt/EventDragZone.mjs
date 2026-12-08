@@ -1,6 +1,6 @@
-import EventDragZone   from '../timeline/draggable/EventDragZone.mjs';
 import Component       from '../component/Base.mjs';
 import DependencyLayer from './DependencyLayer.mjs';
+import EventDragZone   from '../timeline/draggable/EventDragZone.mjs';
 import VDom            from '../util/VDom.mjs';
 
 /**
@@ -136,19 +136,21 @@ class GanttEventDragZone extends EventDragZone {
      * @summary Removes only this gesture's floating line on drop, cancel, failure, or teardown.
      */
     clearLinkPreview() {
-        this.#ownerAdmissionCleanup?.();
-        this.#ownerAdmissionCleanup = null;
-        if (this.#admissionStore && !this.#admissionStore.isDestroyed) this.#admissionStore.un(this.#admissionListeners);
-        this.#admissionStore = this.#admissionListeners = this.#candidateTarget = this.#cachedTarget = null;
-        this.#lastLinkData = null;
-        this.#admissionValid = false;
-        this.linkTarget = null;
-        if (this.linkOrigin && !this.owner.isDestroyed) {
-            this.owner.removeCls('neo-gantt-link-over');
-            this.owner.removeCls('neo-gantt-link-drawing')
+        let me = this;
+
+        me.#ownerAdmissionCleanup?.();
+        me.#ownerAdmissionCleanup = null;
+        if (me.#admissionStore && !me.#admissionStore.isDestroyed) me.#admissionStore.un(me.#admissionListeners);
+        me.#admissionStore = me.#admissionListeners = me.#candidateTarget = me.#cachedTarget = null;
+        me.#lastLinkData = null;
+        me.#admissionValid = false;
+        me.linkTarget = null;
+        if (me.linkOrigin && !me.owner.isDestroyed) {
+            me.owner.removeCls('neo-gantt-link-over');
+            me.owner.removeCls('neo-gantt-link-drawing')
         }
-        this.preview?.destroy(true);
-        this.preview = this.linkSource = this.linkOrigin = null
+        me.preview?.destroy(true);
+        me.preview = me.linkSource = me.linkOrigin = null
     }
 
     /**
@@ -157,16 +159,18 @@ class GanttEventDragZone extends EventDragZone {
      * @returns {void}
      */
     destroy(...args) {
-        this.clearLinkPreview();
-        if (this.initialSnapshot || this.dragProxy) {
-            if (this.owner?.cls) {
-                super.dragEnd({cancelled:true})
-            } else if (this.dragProxy) {
-                this.destroyDragProxy();
-                this.dragProxy = null
+        let me = this;
+
+        me.clearLinkPreview();
+        if (me.initialSnapshot || me.dragProxy) {
+            if (me.owner?.cls) {
+                super.dragEnd({cancelled: true})
+            } else if (me.dragProxy) {
+                me.destroyDragProxy();
+                me.dragProxy = null
             }
         }
-        this.taskPreviewRecord = null;
+        me.taskPreviewRecord = null;
         super.destroy(...args)
     }
 
@@ -175,22 +179,24 @@ class GanttEventDragZone extends EventDragZone {
      * @param {Object} [data={}] Final pointer data and cancellation flag.
      * @returns {void}
      */
-    dragEnd(data = {}) {
-        let source = this.linkSource;
+    dragEnd(data={}) {
+        let me     = this,
+            source = me.linkSource;
+
         if (!source) {
             try {
                 return super.dragEnd(data)
             } finally {
-                this.taskPreviewRecord = null
+                me.taskPreviewRecord = null
             }
         }
-        let target = !data.cancelled && this.dropTask(data);
+        let target = !data.cancelled && me.dropTask(data);
         // The timeline writer must never see a link gesture as an event move.
-        this.clearLinkPreview();
-        this.pendingDrop = null;
+        me.clearLinkPreview();
+        me.pendingDrop = null;
         super.dragEnd(data);
-        if (target && this.owner.resolveTaskRecord(source) && this.owner.resolveTaskRecord(target)) {
-            this.owner.linkTasks({fromId: this.owner.store.getKey(source), toId: this.owner.store.getKey(target)})
+        if (target && me.owner.resolveTaskRecord(source) && me.owner.resolveTaskRecord(target)) {
+            me.owner.linkTasks({fromId: me.owner.store.getKey(source), toId: me.owner.store.getKey(target)})
         }
     }
 
@@ -199,11 +205,13 @@ class GanttEventDragZone extends EventDragZone {
      * @param {Object} [data={}] Current pointer and target path.
      * @returns {void}
      */
-    dragMove(data = {}) {
-        if (!this.linkSource) return super.dragMove(data);
-        this.#candidateTarget = this.dropTask(data);
-        this.#lastLinkData = data;
-        this.refreshLinkFeedback()
+    dragMove(data={}) {
+        let me = this;
+
+        if (!me.linkSource) return super.dragMove(data);
+        me.#candidateTarget = me.dropTask(data);
+        me.#lastLinkData    = data;
+        me.refreshLinkFeedback()
     }
 
     /**
@@ -212,59 +220,72 @@ class GanttEventDragZone extends EventDragZone {
      * @param {Object} [terminal] Finish terminal from the pointer path, if this is a link gesture.
      * @returns {Promise<void>}
      */
-    async dragStart(data = {}, terminal=this.getLinkTerminal(data.path || data.targetPath)) {
-        this.linkSource = terminal && this.owner.canLinkTasks(this.eventRecord) &&
-            this.owner.resolveTaskRecord(terminal.data.linkFrom) === this.eventRecord ? this.eventRecord : null;
-        if (terminal && !this.linkSource) return;
-        let useProxy = this.useProxy;
-        if (this.linkSource) {
-            this.useProxy = false;
-            this.syncAdmissionStore();
-            this.#ownerAdmissionCleanup = this.observeConfig(this.owner, 'dependencyStore', () => {
-                this.syncAdmissionStore();
-                this.refreshLinkFeedback()
+    async dragStart(data={}, terminal) {
+        let me = this;
+
+        terminal ??= me.getLinkTerminal(data.path || data.targetPath);
+        me.linkSource = terminal && me.owner.canLinkTasks(me.eventRecord) &&
+            me.owner.resolveTaskRecord(terminal.data.linkFrom) === me.eventRecord ? me.eventRecord : null;
+        if (terminal && !me.linkSource) return;
+        let useProxy = me.useProxy;
+        if (me.linkSource) {
+            me.useProxy = false;
+            me.syncAdmissionStore();
+            me.#ownerAdmissionCleanup = me.observeConfig(me.owner, 'dependencyStore', () => {
+                me.syncAdmissionStore();
+                me.refreshLinkFeedback()
             })
         } else if (useProxy) {
-            if (this._emptyTrackSeed) {
-                const seed  = this._emptyTrackSeed,
-                      axis  = this.axis,
-                      left  = axis.dateToOffset(seed.startDate),
-                      width = Math.max(1, axis.dateToOffset(seed.endDate) - left),
-                      title = String(this.eventRecord?.[this.owner.titleField] ?? '');
-                this.dragProxyConfig = {...this.dragProxyConfig, cls:['neo-gantt', 'neo-gantt-task-proxy'],
-                    vdom:this.buildTaskPreview({
+            if (me._emptyTrackSeed) {
+                let seed  = me._emptyTrackSeed,
+                    axis  = me.axis,
+                    left  = axis.dateToOffset(seed.startDate),
+                    width = Math.max(1, axis.dateToOffset(seed.endDate) - left),
+                    title = String(me.eventRecord?.[me.owner.titleField] ?? '');
+                me.dragProxyConfig = {
+                    ...me.dragProxyConfig,
+                    cls : ['neo-gantt', 'neo-gantt-task-proxy'],
+                    vdom: me.buildTaskPreview({
                         cls  : ['neo-timeline-bar'],
                         style: {insetInlineStart: `${left}px`, width: `${width}px`},
                         data : {},
                         cn   : title ? [{cls: ['neo-timeline-bar-label'], text: title}] : []
-                    })}
+                    })
+                }
             } else {
-                let row    = this.owner.body.items.find(item => item.record === this.eventRecord),
-                    source = row && VDom.find(row.vdom, this.dragElement.id)?.vdom;
+                let row    = me.owner.body.items.find(item => item.record === me.eventRecord),
+                    source = row && VDom.find(row.vdom, me.dragElement.id)?.vdom;
                 if (!source) throw new Error('Gantt task preview requires the rendered bar');
-                this.dragProxyConfig = {...this.dragProxyConfig, cls:['neo-gantt', 'neo-gantt-task-proxy'],
-                    vdom:this.buildTaskPreview(source)}
+                me.dragProxyConfig = {
+                    ...me.dragProxyConfig,
+                    cls : ['neo-gantt', 'neo-gantt-task-proxy'],
+                    vdom: me.buildTaskPreview(source)
+                }
             }
         }
-        if (this.linkSource && terminal.rect) {
-            this.owner.addCls('neo-gantt-link-drawing');
+        if (me.linkSource && terminal.rect) {
+            me.owner.addCls('neo-gantt-link-drawing');
             let rect = terminal.rect;
-            this.linkOrigin = {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
-            this.preview = Neo.create(Component, {
-                appName      : this.appName, windowId: this.windowId,
-                autoInitVnode: true, autoMount: true, cls: ['neo-gantt-link-preview'], vdom: {'aria-hidden':'true'}
+            me.linkOrigin = {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+            me.preview = Neo.create(Component, {
+                appName      : me.appName,
+                autoInitVnode: true,
+                autoMount    : true,
+                cls          : ['neo-gantt-link-preview'],
+                windowId     : me.windowId,
+                vdom         : {'aria-hidden': 'true'}
             })
         }
         try {
             await super.dragStart(data);
-            if (!this.linkSource && this.dragProxy) this.taskPreviewRecord = this.eventRecord
+            if (!me.linkSource && me.dragProxy) me.taskPreviewRecord = me.eventRecord
         } catch (error) {
-            this.clearLinkPreview();
-            if (this.owner?.cls) super.dragEnd({cancelled:true});
-            this.taskPreviewRecord = null;
+            me.clearLinkPreview();
+            if (me.owner?.cls) super.dragEnd({cancelled: true});
+            me.taskPreviewRecord = null;
             throw error
         } finally {
-            this.useProxy = useProxy
+            me.useProxy = useProxy
         }
     }
 
@@ -274,15 +295,18 @@ class GanttEventDragZone extends EventDragZone {
      * @returns {Neo.data.Model|null} The target task, if present.
      */
     dropTask(data) {
-        let path = data.targetPath || [],
-            root = path.find(node => node?.cls?.includes('neo-gantt'));
-        if (root?.id !== this.owner.id) return null;
+        let me      = this,
+            {owner} = me,
+            path    = data.targetPath || [],
+            root    = path.find(node => node?.cls?.includes('neo-gantt'));
 
-        let bar = this.owner.extractBarTarget(path).barNode;
-        if (bar) return this.owner.resolveTaskRecord(bar.data?.eventId);
+        if (root?.id !== owner.id) return null;
+
+        let bar = owner.extractBarTarget(path).barNode;
+        if (bar) return owner.resolveTaskRecord(bar.data?.eventId);
         let node = path.find(item => item?.cls?.includes('neo-grid-row')),
             row  = node?.id ? Neo.getComponent(node.id) : null;
-        return row?.parent?.gridContainer === this.owner ? this.owner.resolveTaskRecord(row.record) : null
+        return row?.parent?.gridContainer === owner ? owner.resolveTaskRecord(row.record) : null
     }
 
     /**
@@ -333,22 +357,25 @@ class GanttEventDragZone extends EventDragZone {
      * @returns {Boolean} Whether the link can be offered by the native graph.
      */
     isEligibleLinkTarget(target) {
-        this.syncAdmissionStore();
-        if (!target || this.owner.resolveTaskRecord(this.linkSource) !== this.linkSource ||
-            this.owner.resolveTaskRecord(target) !== target ||
-            !this.owner.canLinkTasks(this.linkSource, target) || !this.#admissionStore) return false;
-        let tasks             = this.owner.store,
+        let me      = this,
+            {owner} = me;
+
+        me.syncAdmissionStore();
+        if (!target || owner.resolveTaskRecord(me.linkSource) !== me.linkSource ||
+            owner.resolveTaskRecord(target) !== target ||
+            !owner.canLinkTasks(me.linkSource, target) || !me.#admissionStore) return false;
+        let tasks             = owner.store,
             hierarchyRevision = tasks?.rollupParents ? tasks.getCountMutations() : null;
-        if (!this.#admissionValid || this.#cachedTarget !== target || hierarchyRevision !== this.#hierarchyRevision) {
-            let input = {fromId:this.owner.store.getKey(this.linkSource), toId:this.owner.store.getKey(target)};
-            this.#cachedRefusal = typeof this.#admissionStore.getFinishToStartRefusal === 'function'
-                ? this.#admissionStore.getFinishToStartRefusal(input, tasks)
-                : this.#admissionStore.constructor.getFinishToStartRefusal(this.#admissionStore, input, tasks);
-            this.#hierarchyRevision = hierarchyRevision;
-            this.#cachedTarget = target;
-            this.#admissionValid = true
+        if (!me.#admissionValid || me.#cachedTarget !== target || hierarchyRevision !== me.#hierarchyRevision) {
+            let input = {fromId: tasks.getKey(me.linkSource), toId: tasks.getKey(target)};
+            me.#cachedRefusal = typeof me.#admissionStore.getFinishToStartRefusal === 'function'
+                ? me.#admissionStore.getFinishToStartRefusal(input, tasks)
+                : me.#admissionStore.constructor.getFinishToStartRefusal({input, store: me.#admissionStore, tasks});
+            me.#hierarchyRevision = hierarchyRevision;
+            me.#cachedTarget      = target;
+            me.#admissionValid    = true
         }
-        return !this.#cachedRefusal
+        return !me.#cachedRefusal
     }
 
     /**
@@ -356,21 +383,25 @@ class GanttEventDragZone extends EventDragZone {
      * @returns {void}
      */
     refreshLinkFeedback() {
-        let target = this.#candidateTarget,
-            origin = this.linkOrigin,
-            data   = this.#lastLinkData;
-        if (origin && this.preview && data) {
+        let me     = this,
+            target = me.#candidateTarget,
+            origin = me.linkOrigin,
+            data   = me.#lastLinkData;
+
+        if (origin && me.preview && data) {
             let dx       = data.clientX - origin.x,
                 dy       = data.clientY - origin.y,
-                eligible = this.isEligibleLinkTarget(target);
-            this.linkTarget = eligible ? target : null;
-            if (this.owner.cls.includes('neo-gantt-link-over') !== eligible) {
-                this.owner[eligible ? 'addCls' : 'removeCls']('neo-gantt-link-over')
+                eligible = me.isEligibleLinkTarget(target);
+            me.linkTarget = eligible ? target : null;
+            if (me.owner.cls.includes('neo-gantt-link-over') !== eligible) {
+                me.owner[eligible ? 'addCls' : 'removeCls']('neo-gantt-link-over')
             }
-            this.preview.style = {
-                left          : origin.x + 'px', top: origin.y + 'px', width: Math.hypot(dx, dy) + 'px',
+            me.preview.style = {
                 borderTopStyle: eligible ? 'solid' : 'dashed',
-                transform     : 'rotate(' + Math.atan2(dy, dx) + 'rad)'
+                left          : origin.x + 'px',
+                top           : origin.y + 'px',
+                transform     : 'rotate(' + Math.atan2(dy, dx) + 'rad)',
+                width         : Math.hypot(dx, dy) + 'px'
             }
         }
     }
@@ -389,20 +420,22 @@ class GanttEventDragZone extends EventDragZone {
      * @returns {void}
      */
     syncAdmissionStore() {
-        let store = this.owner.dependencyStore;
-        if (store === this.#admissionStore) return;
-        if (this.#admissionStore && !this.#admissionStore.isDestroyed) this.#admissionStore.un(this.#admissionListeners);
-        this.#admissionStore = store;
-        this.#admissionValid = false;
+        let me    = this,
+            store = me.owner.dependencyStore;
+
+        if (store === me.#admissionStore) return;
+        if (me.#admissionStore && !me.#admissionStore.isDestroyed) me.#admissionStore.un(me.#admissionListeners);
+        me.#admissionStore = store;
+        me.#admissionValid = false;
         if (store) {
             let changed = () => {
-                this.#admissionValid = false;
-                this.refreshLinkFeedback()
+                me.#admissionValid = false;
+                me.refreshLinkFeedback()
             };
-            this.#admissionListeners = {mutate:changed, recordChange:changed, filter:changed};
-            store.on(this.#admissionListeners)
+            me.#admissionListeners = {filter: changed, mutate: changed, recordChange: changed};
+            store.on(me.#admissionListeners)
         } else {
-            this.#admissionListeners = null
+            me.#admissionListeners = null
         }
     }
 }

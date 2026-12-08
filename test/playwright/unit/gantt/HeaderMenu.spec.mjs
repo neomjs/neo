@@ -374,12 +374,12 @@ test.describe('Neo.gantt.HeaderMenu', () => {
         // With headerMenu: false, both application-hosted AddColumnButton and standalone addColumnControl work
         expect(ganttOff.headerMenuInstance).toBeNull();
         appBtn.focus = () => {};
-        expect(appBtn.selectColumn('startDate')).toBe(true);
+        expect(appBtn.selectColumn({key: 'startDate'})).toBe(true);
         expect(fields(ganttOff)).toEqual(['title', 'owner', 'startDate', 'timeline']);
 
         const standaloneBtn = ganttOff.addColumnToolbar.getReference('add-column-button');
         standaloneBtn.focus = () => {};
-        expect(standaloneBtn.selectColumn('endDate')).toBe(true);
+        expect(standaloneBtn.selectColumn({key: 'endDate'})).toBe(true);
         expect(fields(ganttOff)).toEqual(['title', 'owner', 'startDate', 'endDate', 'timeline'])
     })
 });
