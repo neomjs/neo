@@ -6,9 +6,9 @@ import Sculpture   from './Sculpture.mjs';
 import SliderField from '../../../src/form/field/Slider.mjs';
 
 /**
+ * @summary Permanent station beneath the floating projection instrument.
  * @class Umbra.view.Turntable
  * @extends Neo.container.Base
- * @summary Permanent station beneath the floating projection instrument.
  */
 class Turntable extends Container {
     static config = {

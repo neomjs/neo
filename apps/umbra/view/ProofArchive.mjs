@@ -5,10 +5,10 @@ import Container from '../../../src/container/Base.mjs';
 import {briefs}  from '../model/Carving.mjs';
 
 /**
- * @class Umbra.view.ProofArchive
- * @extends Neo.container.Base
  * @summary The last signed proof of each commission on this device. Reopening copies its cuts
  * back to the bench; the proof itself changes only when the visitor saves again.
+ * @class Umbra.view.ProofArchive
+ * @extends Neo.container.Base
  */
 class ProofArchive extends Container {
     static config = {

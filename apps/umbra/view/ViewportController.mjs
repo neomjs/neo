@@ -3,9 +3,9 @@ import {briefs}       from '../model/Carving.mjs';
 import {compareTools} from '../model/ToolTrial.mjs';
 
 /**
+ * @summary Hash history owns navigation between commissions, the studio, saved proofs and tool trials.
  * @class Umbra.view.ViewportController
  * @extends Neo.controller.Component
- * @summary Hash history owns navigation between commissions, the studio, saved proofs and tool trials.
  */
 class ViewportController extends Controller {
     static config = {

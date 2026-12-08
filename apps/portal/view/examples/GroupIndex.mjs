@@ -134,17 +134,6 @@ class GroupIndex extends Component {
     }
 
     /**
-     * @summary Subscribes the `list` presentation to `Neo.main.addon.Navigator` while it is mounted.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetMounted(value, oldValue) {
-        super.afterSetMounted(value, oldValue);
-        this.syncKeyboardNavigation(value && this.presentation === 'list')
-    }
-
-    /**
      * @summary Marks the new open group.
      * @param {String|null} value
      * @param {String|null} oldValue
@@ -155,22 +144,22 @@ class GroupIndex extends Component {
     }
 
     /**
-     * @summary Updates the `"Start here"` resting count when the selected build changes.
-     * @param {Number} value
-     * @param {Number} oldValue
-     * @protected
-     */
-    afterSetFeaturedCount(value, oldValue) {
-        this.store && this.createEntries()
-    }
-
-    /**
      * @summary Re-renders index counts, zero-match dimming, and footer scope note when `environmentFilter` changes.
      * @param {String} value
      * @param {String|undefined} oldValue
      * @protected
      */
     afterSetEnvironmentFilter(value, oldValue) {
+        this.store && this.createEntries()
+    }
+
+    /**
+     * @summary Updates the `"Start here"` resting count when the selected build changes.
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetFeaturedCount(value, oldValue) {
         this.store && this.createEntries()
     }
 
@@ -192,6 +181,17 @@ class GroupIndex extends Component {
      */
     afterSetMatchCounts(value, oldValue) {
         this.store && this.createEntries()
+    }
+
+    /**
+     * @summary Subscribes the `list` presentation to `Neo.main.addon.Navigator` while it is mounted.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+        this.syncKeyboardNavigation(value && this.presentation === 'list')
     }
 
     /**
@@ -289,15 +289,15 @@ class GroupIndex extends Component {
             }
         });
 
-        const isFiltering = Boolean(me.matchCounts),
-              startCount  = isFiltering ? (me.featuredMatches ?? 0) : me.featuredCount,
-              startAria   = isFiltering
-                  ? `Start here, ${startCount === 1 ? '1 matching example' : `${startCount} matching examples`}`
-                  : `Start here, ${ExampleGroup.countLabel({count: startCount, crossCount: 0})}`,
-              startCls    = ['portal-examples-group-index-all', ...(startCount === 0 ? ['portal-examples-group-index-zero'] : [])],
-              scope       = me.environmentFilter === 'phone'   ? 'phone-ready '
-                          : me.environmentFilter === 'desktop' ? 'desktop-only '
-                          : '';
+        let isFiltering = Boolean(me.matchCounts),
+            startCount  = isFiltering ? (me.featuredMatches ?? 0) : me.featuredCount,
+            startAria   = isFiltering
+                ? `Start here, ${startCount === 1 ? '1 matching example' : `${startCount} matching examples`}`
+                : `Start here, ${ExampleGroup.countLabel({count: startCount, crossCount: 0})}`,
+            startCls    = ['portal-examples-group-index-all', ...(startCount === 0 ? ['portal-examples-group-index-zero'] : [])],
+            scope       = me.environmentFilter === 'phone'   ? 'phone-ready '
+                        : me.environmentFilter === 'desktop' ? 'desktop-only '
+                        : '';
 
         me.vdom.cn = [
             {
@@ -338,19 +338,19 @@ class GroupIndex extends Component {
      * @returns {Object}
      */
     createEntry(group) {
-        const me     = this,
-              counts = me.matchCounts instanceof Map ? me.matchCounts.get(group.family) : me.matchCounts?.[group.family];
-        let countText, ariaLabel, liCls;
+        let me     = this,
+            counts = me.matchCounts instanceof Map ? me.matchCounts.get(group.family) : me.matchCounts?.[group.family],
+            ariaLabel, countText, liCls;
 
         if (me.matchCounts) {
-            const total = counts?.total || 0;
+            let total = counts?.total || 0;
 
             // as without a filter, a group's number is what its page shows: its own matches and the borrowed ones
             countText = String(total);
             ariaLabel = `${group.title}, ${total === 1 ? '1 matching example' : `${total} matching examples`}`;
             liCls     = total === 0 ? ['portal-examples-group-index-zero'] : null
         } else {
-            const total = group.count + group.crossCount;
+            let total = group.count + group.crossCount;
 
             countText = ExampleGroup.countText(group);
             ariaLabel = `${group.title}, ${ExampleGroup.countLabel(group)}`;
@@ -376,7 +376,9 @@ class GroupIndex extends Component {
      * @summary Stops listening to the bound store.
      */
     destroy() {
-        this.store?.un('load', this.createEntries, this);
+        let me = this;
+
+        me.store?.un('load', me.createEntries, me);
         super.destroy()
     }
 
@@ -384,7 +386,9 @@ class GroupIndex extends Component {
      * @summary Focuses the link that holds the Tab stop: the way back from the cards.
      */
     focusTabStop() {
-        this.focus(this.id + '__' + (this.getTabStop() || 'all'))
+        let me = this;
+
+        me.focus(me.id + '__' + (me.getTabStop() || 'all'))
     }
 
     /**

@@ -4,9 +4,9 @@ import ProjectionScreen from './ProjectionScreen.mjs';
 import Turntable        from './Turntable.mjs';
 
 /**
+ * @summary Owns the projection dialog and reuses the desktop's native title-bar tear-out and return.
  * @class Umbra.view.WorkbenchDesktop
  * @extends Neo.desktop.Container
- * @summary Owns the projection dialog and reuses the desktop's native title-bar tear-out and return.
  */
 class WorkbenchDesktop extends Desktop {
     static config = {

@@ -179,13 +179,6 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @param {Object} data
-     */
-    onMediumSearchFieldChange(data) {
-        this.getReference('medium-list').filterItems(data)
-    }
-
-    /**
      * @summary The window boots in its start theme: `MicroLoader` resolves `?theme=`, the stored `portalTheme`
      * (`themeStorageKey`) and the OS scheme before Main stamps it on the body. The viewport takes it over once its
      * state provider exists, without writing it back to storage.
@@ -264,6 +257,13 @@ class ViewportController extends Controller {
     }
 
     /**
+     * @param {Object} data
+     */
+    onMediumSearchFieldChange(data) {
+        this.getReference('medium-list').filterItems(data)
+    }
+
+    /**
      * @param {Object} params
      * @param {Object} value
      * @param {Object} oldValue
@@ -281,7 +281,7 @@ class ViewportController extends Controller {
     async onServicesRoute(params, value, oldValue) {
         await this.setMainContentIndex(3);
 
-        const servicesView = this.getReference('services-container');
+        let servicesView = this.getReference('services-container');
 
         if (servicesView?.mounted) {
             servicesView.syncRouteSection(value, params)
@@ -304,11 +304,12 @@ class ViewportController extends Controller {
             viewport = me.component,
             oldTheme = viewport.getTheme(),
             newTheme = theme || oldTheme.replace(/(dark|light)$/, scheme => scheme === 'light' ? 'dark' : 'light'),
-            loaded   = false;
+            loaded   = false,
+            config   = Neo.windowConfigs?.[me.windowId] || Neo.config,
+            request;
 
-        const config = Neo.windowConfigs?.[me.windowId] || Neo.config;
         if (!config.themes?.includes(newTheme)) return;
-        const request = me.themeRequest = (me.themeRequest || 0) + 1;
+        request = me.themeRequest = (me.themeRequest || 0) + 1;
         if (newTheme === oldTheme) {
             me.setTheme(newTheme);
             return

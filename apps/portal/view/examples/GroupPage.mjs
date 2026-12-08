@@ -74,7 +74,7 @@ class GroupPage extends Container {
      * @protected
      */
     createItems() {
-        const me = this;
+        let me = this;
 
         me.items = [{
             module: Container,
@@ -173,7 +173,7 @@ class GroupPage extends Container {
      * @protected
      */
     createKindStore(tiles) {
-        const {listStore} = this;
+        let {listStore} = this;
 
         return {...listStore, ...(tiles && {sorters: [{property: 'name', direction: 'ASC'}]}), filters: [...listStore.filters, {
             property: 'kind',
@@ -208,7 +208,7 @@ class GroupPage extends Container {
      * @summary Brings the local tile heading to the top of the scroll area and makes it the keyboard starting point.
      */
     jumpToTiles() {
-        const heading = this.down({reference: 'tiles-heading'});
+        let heading = this.down({reference: 'tiles-heading'});
 
         if (!heading.hidden) {
             heading.focus({preventScroll: true});
@@ -220,21 +220,22 @@ class GroupPage extends Container {
      * @summary Writes the group's title, count and sentence into the heading.
      */
     updateHeading() {
-        const me                = this,
-              {group}           = me,
-              heading           = me.down({reference: 'group-heading'}),
-              emptyState        = me.down({reference: 'group-empty'}),
-              [title, line]     = heading.vdom.cn,
-              total             = group.count + group.crossCount,
-              environmentFilter = me.getStateProvider()?.getData('environmentFilter') || 'all';
+        let me                = this,
+            {group}           = me,
+            heading           = me.down({reference: 'group-heading'}),
+            emptyState        = me.down({reference: 'group-empty'}),
+            [title, line]     = heading.vdom.cn,
+            total             = group.count + group.crossCount,
+            environmentFilter = me.getStateProvider()?.getData('environmentFilter') || 'all',
+            both, name;
 
         title.text = group.title;
         line.text  = [ExampleGroup.countLabel(group), group.sentence].filter(Boolean).join(' · ');
         heading.update();
 
         if (total === 0) {
-            const scope = environmentFilter === 'phone' ? 'phone-ready' : 'desktop-only',
-                  other = environmentFilter === 'phone' ? 'desktop-only' : 'phone-ready';
+            let scope = environmentFilter === 'phone' ? 'phone-ready' : 'desktop-only',
+                other = environmentFilter === 'phone' ? 'desktop-only' : 'phone-ready';
 
             emptyState?.set({
                 description: environmentFilter === 'all'
@@ -254,8 +255,8 @@ class GroupPage extends Container {
         emptyState && (emptyState.hidden = true);
 
         // Each kind gets its heading only when the page shows both
-        const both = group.tileCount > 0 && total > group.tileCount,
-              name = group.tileHeading || 'Components';
+        both = group.tileCount > 0 && total > group.tileCount;
+        name = group.tileHeading || 'Components';
 
         me.down({reference: 'cards-heading'}).hidden = !both;
         me.down({reference: 'tiles-heading'}).set({hidden: !both, text: name});

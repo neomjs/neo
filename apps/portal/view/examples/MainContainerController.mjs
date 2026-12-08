@@ -77,35 +77,35 @@ class MainContainerController extends Component {
      * @protected
      */
     announceEnvironmentFilter(value) {
-        const me     = this,
-              view   = me.component,
-              status = view.down({reference: 'environment-status'});
+        let me     = this,
+            view   = me.component,
+            status = view.down({reference: 'environment-status'}),
+            terms, text;
 
         if (!status) {
             return
         }
 
-        const terms = Example.tokenizeSearchText(view.findQuery);
-        let text;
+        terms = Example.tokenizeSearchText(view.findQuery);
 
         if (terms.length > 0) {
-            const groupTitles = Object.fromEntries(view.familyDefinitions.map(definition => [definition.family, definition.title])),
-                  published   = view.getCatalogStore().items.filter(record =>
-                      Example.publishes(record, view.catalogMode) && Example.matchesEnvironment(record, value)
-                  ),
-                  totalMatches = published.filter(record => Example.matchesQuery(record, terms, groupTitles)).length,
-                  noun         = totalMatches === 1 ? 'example' : 'examples';
+            let groupTitles  = Object.fromEntries(view.familyDefinitions.map(definition => [definition.family, definition.title])),
+                published    = view.getCatalogStore().items.filter(record =>
+                    Example.publishes(record, view.catalogMode) && Example.matchesEnvironment(record, value)
+                ),
+                totalMatches = published.filter(record => Example.matchesQuery(record, terms, groupTitles)).length,
+                noun         = totalMatches === 1 ? 'example' : 'examples';
 
             text = value === 'phone'   ? `Showing ${totalMatches} matching phone-ready ${noun}`
                  : value === 'desktop' ? `Showing ${totalMatches} matching desktop-only ${noun}`
                  : `Showing ${totalMatches} matching ${noun}`
         } else {
-            const activeGroup = me.openFamily ? view.getGroupStore().get(me.openFamily) : null,
-                  count       = activeGroup
-                      ? activeGroup.count + activeGroup.crossCount
-                      : (me.getStateProvider().getData('filteredCount') ?? 0),
-                  noun        = count === 1 ? 'example' : 'examples',
-                  scope       = activeGroup?.title ? ` in ${activeGroup.title}` : '';
+            let activeGroup = me.openFamily ? view.getGroupStore().get(me.openFamily) : null,
+                count       = activeGroup
+                    ? activeGroup.count + activeGroup.crossCount
+                    : (me.getStateProvider().getData('filteredCount') ?? 0),
+                noun        = count === 1 ? 'example' : 'examples',
+                scope       = activeGroup?.title ? ` in ${activeGroup.title}` : '';
 
             text = value === 'phone'   ? `Showing ${count} phone-ready ${noun}${scope}`
                  : value === 'desktop' ? `Showing ${count} desktop-only ${noun}${scope}`
@@ -124,11 +124,12 @@ class MainContainerController extends Component {
      * @param {String} query
      */
     applyFindQuery(query) {
-        const me            = this,
-              view          = me.component,
-              terms         = Example.tokenizeSearchText(query),
-              searchResults = view.getSearchResults(),
-              stage         = view.getStage();
+        let me            = this,
+            view          = me.component,
+            terms         = Example.tokenizeSearchText(query),
+            searchResults = view.getSearchResults(),
+            stage         = view.getStage(),
+            catalogMode, environmentFilter, familyDefinitions, featuredMatches, groupTitles, matchCounts, matched, published, resultGroups;
 
         me.shareGeneration++;
         searchResults.setShareFeedback();
@@ -140,19 +141,19 @@ class MainContainerController extends Component {
             return
         }
 
-        const {catalogMode, environmentFilter, familyDefinitions} = view,
-              groupTitles                                         = Object.fromEntries(familyDefinitions.map(definition => [definition.family, definition.title])),
-              published                                           = view.getCatalogStore().items.filter(record =>
-                  Example.publishes(record, catalogMode) && Example.matchesEnvironment(record, environmentFilter)
-              ),
-              matched     = published.filter(record => Example.matchesQuery(record, terms, groupTitles)),
-              featuredMatches                  = matched.filter(record => record.featured).length,
-              matchCounts                      = new Map(),
-              resultGroups                     = [];
+        ({catalogMode, environmentFilter, familyDefinitions} = view);
+        groupTitles     = Object.fromEntries(familyDefinitions.map(definition => [definition.family, definition.title]));
+        published       = view.getCatalogStore().items.filter(record =>
+            Example.publishes(record, catalogMode) && Example.matchesEnvironment(record, environmentFilter)
+        );
+        matched         = published.filter(record => Example.matchesQuery(record, terms, groupTitles));
+        featuredMatches = matched.filter(record => record.featured).length;
+        matchCounts     = new Map();
+        resultGroups    = [];
 
         view.getGroupStore().forEach(group => {
-            const home  = matched.filter(record => record.family === group.family).length,
-                  cross = matched.filter(record => record.alsoIn?.includes(group.family)).length;
+            let home  = matched.filter(record => record.family === group.family).length,
+                cross = matched.filter(record => record.alsoIn?.includes(group.family)).length;
 
             matchCounts.set(group.family, {
                 home,
@@ -162,7 +163,7 @@ class MainContainerController extends Component {
         });
 
         familyDefinitions.forEach(definition => {
-            const records = matched.filter(record => record.family === definition.family);
+            let records = matched.filter(record => record.family === definition.family);
 
             if (records.length > 0) {
                 resultGroups.push({definition, records})
@@ -189,7 +190,7 @@ class MainContainerController extends Component {
      * @param {String|null} [opts.sourceFieldId=null]
      */
     clearFind({restoreFocus=false, sourceFieldId=null}={}) {
-        const me = this;
+        let me = this;
 
         me.getStateProvider().setData({
             featuredMatches: null,
@@ -206,16 +207,25 @@ class MainContainerController extends Component {
      * @returns {Promise<void>}
      */
     async focusCards() {
-        const page = this.component.getActivePage();
+        let page = this.component.getActivePage();
 
         // A page the route has just shown paints before a card can take focus
         await page.promiseUpdate();
 
         if (!page.isDestroyed) {
-            const lists = page.getLists().filter(list => list.selectionModel.getNavigableRecords().length);
+            let lists = page.getLists().filter(list => list.selectionModel.getNavigableRecords().length);
 
             (lists.find(list => list.selectionModel.hasSelection()) || lists[0])?.selectionModel.enter()
         }
+    }
+
+    /**
+     * @returns {String} The route of the open page: its group's route, or `/examples`
+     */
+    getOpenRoute() {
+        let {openFamily} = this;
+
+        return openFamily && this.component.familyDefinitions.find(definition => definition.family === openFamily)?.route || '/examples'
     }
 
     /**
@@ -235,15 +245,6 @@ class MainContainerController extends Component {
     }
 
     /**
-     * @returns {String} The route of the open page: its group's route, or `/examples`
-     */
-    getOpenRoute() {
-        const {openFamily} = this;
-
-        return openFamily && this.component.familyDefinitions.find(definition => definition.family === openFamily)?.route || '/examples'
-    }
-
-    /**
      * @summary Clears active filtering when clicking the SearchResults Clear button.
      */
     onClearFind() {
@@ -251,19 +252,35 @@ class MainContainerController extends Component {
     }
 
     /**
+     * @summary Publishes the groups once the canonical catalog has loaded, and again on every later load,
+     * and restores any persisted environment filter if no higher-priority source already claimed it.
+     */
+    onComponentConstructed() {
+        let me    = this,
+            store = me.component.getCatalogStore();
+
+        store.on('load', me.publishGroups, me);
+        store.getCount() && me.publishGroups();
+        me.onViewportSizeChange(me.component.viewportSize);
+        me.restoreEnvironmentFilter()
+    }
+
+    /**
      * @summary Copies the current filter as a per-window Examples link without navigating.
      * @returns {Promise<void>}
      */
     async onCopySearchLink() {
-        const me         = this,
-              view       = me.component,
-              {windowId} = view,
-              config     = Neo.windowConfigs?.[windowId] || Neo.config,
-              entry      = HashHistory.first(windowId),
-              route      = entry?.hashString || me.getOpenRoute(),
-              url        = new URL(StringUtil.toRouteHref(route, windowId), config.url.href),
-              routeMode  = view.buildModes.find(mode => `/examples/${mode.id}` === route)?.id || view.buildModes[0].id,
-              generation = ++me.shareGeneration;
+        let me         = this,
+            view       = me.component,
+            {windowId} = view,
+            config     = Neo.windowConfigs?.[windowId] || Neo.config,
+            entry      = HashHistory.first(windowId),
+            route      = entry?.hashString || me.getOpenRoute(),
+            url        = new URL(StringUtil.toRouteHref(route, windowId), config.url.href),
+            routeMode  = view.buildModes.find(mode => `/examples/${mode.id}` === route)?.id || view.buildModes[0].id,
+            generation = ++me.shareGeneration,
+            copied     = false,
+            text;
 
         url.search = config.routerMode === 'pathname' ? entry?.search || '' : config.url.search || '';
         url.searchParams.set('find', view.findQuery);
@@ -279,8 +296,7 @@ class MainContainerController extends Component {
             url.searchParams.delete('env')
         }
 
-        const text   = url.href;
-        let   copied = false;
+        text = url.href;
 
         try {
             copied = await Neo.main.DomAccess.writeClipboardText({text, windowId}) === true
@@ -294,46 +310,25 @@ class MainContainerController extends Component {
     }
 
     /**
-     * @summary Updates shared `findQuery` state as the visitor types without modifying browser history.
-     * @param {Object} data
-     */
-    onFindFieldChange(data) {
-        this.getStateProvider().setData({findQuery: data.value || ''})
-    }
-
-    /**
-     * @summary Publishes the groups once the canonical catalog has loaded, and again on every later load,
-     * and restores any persisted environment filter if no higher-priority source already claimed it.
-     */
-    onComponentConstructed() {
-        const me    = this,
-              store = me.component.getCatalogStore();
-
-        store.on('load', me.publishGroups, me);
-        store.getCount() && me.publishGroups();
-        me.onViewportSizeChange(me.component.viewportSize);
-        me.restoreEnvironmentFilter()
-    }
-
-    /**
      * @summary Restores an Examples route and its saved filter before loading the catalog. Old build routes, unknown
      * groups and groups without a card in the selected build use the overview underneath the filter.
      * @param {Object} [params={}]
      * @param {Object} [entry={}] Window route entry with its raw page query.
      */
     async onExamplesRoute(params={}, entry={}) {
-        const me         = this,
-              view       = me.component,
-              generation = ++me.routeGeneration,
-              legacyMode = view.buildModes.find(mode => mode.id === params.itemId),
-              store      = view.getCatalogStore(),
-              search     = new URLSearchParams(entry.search || ''),
-              findQuery  = search.get('find'),
-              envParam   = search.get('env'),
-              shareMode  = findQuery === null ? null : view.buildModes.find(mode => mode.id === search.get('catalogMode')),
-              mode       = shareMode || legacyMode || (findQuery !== null ? view.buildModes[0] : null),
-              route      = !legacyMode && params.itemId ? '/examples/' + params.itemId : null,
-              nextData   = {findQuery: findQuery ?? '', ...(mode ? {catalogMode: mode.id} : {})};
+        let me         = this,
+            view       = me.component,
+            generation = ++me.routeGeneration,
+            legacyMode = view.buildModes.find(mode => mode.id === params.itemId),
+            store      = view.getCatalogStore(),
+            search     = new URLSearchParams(entry.search || ''),
+            findQuery  = search.get('find'),
+            envParam   = search.get('env'),
+            shareMode  = findQuery === null ? null : view.buildModes.find(mode => mode.id === search.get('catalogMode')),
+            mode       = shareMode || legacyMode || (findQuery !== null ? view.buildModes[0] : null),
+            route      = !legacyMode && params.itemId ? '/examples/' + params.itemId : null,
+            nextData   = {findQuery: findQuery ?? '', ...(mode ? {catalogMode: mode.id} : {})},
+            fromIndex, indexPosition;
 
         if (Example.environmentFilters.includes(envParam)) {
             me.environmentFilterSource = 'url';
@@ -354,8 +349,8 @@ class MainContainerController extends Component {
         }
         if (me.isDestroyed || generation !== me.routeGeneration) return;
 
-        const indexPosition = me.indexRoutes.indexOf(me.getOpenRoute()),
-              fromIndex     = indexPosition !== -1;
+        indexPosition = me.indexRoutes.indexOf(me.getOpenRoute());
+        fromIndex     = indexPosition !== -1;
 
         if (fromIndex) {
             me.indexRoutes.splice(0, indexPosition + 1)
@@ -369,6 +364,14 @@ class MainContainerController extends Component {
     }
 
     /**
+     * @summary Updates shared `findQuery` state as the visitor types without modifying browser history.
+     * @param {Object} data
+     */
+    onFindFieldChange(data) {
+        this.getStateProvider().setData({findQuery: data.value || ''})
+    }
+
+    /**
      * @summary ArrowRight on a side nav link moves focus into the cards of its page, and opens the page first when the
      * walk has not opened it yet. Under a filter the stage shows the matches, and they take focus.
      * @param {Object}  data
@@ -376,7 +379,7 @@ class MainContainerController extends Component {
      * @param {String}  data.route
      */
     onIndexEnterCards({replace, route}) {
-        const me = this;
+        let me = this;
 
         if (me.component.findQuery || route === me.getOpenRoute()) {
             me.focusCards()
@@ -398,22 +401,6 @@ class MainContainerController extends Component {
     }
 
     /**
-     * @summary ArrowLeft on a list's first card returns focus to the side nav's current link while the side nav shows,
-     * and the card keeps its selection for ArrowRight to come back to. Without the side nav (phones) focus stays.
-     * @returns {Promise<void>}
-     */
-    async onListLeaveStart() {
-        const view  = this.component,
-              index = view.getGroupIndex();
-
-        if (index?.mounted) {
-            const rect = await Neo.main.DomAccess.getBoundingClientRect({id: index.id, windowId: view.windowId});
-
-            rect?.width && !index.isDestroyed && index.focusTabStop()
-        }
-    }
-
-    /**
      * @summary ArrowDown past a list's last row, or ArrowUp past its first, enters the page's next list with cards in
      * that direction, on the row facing the leaving card. At the outer edge of the page the card keeps its place.
      * @param {Object} data
@@ -424,10 +411,26 @@ class MainContainerController extends Component {
      * @returns {Promise<void>}
      */
     async onListLeaveRow({direction, left, right, source}) {
-        const lists = this.getPageLists(source).filter(list => list.selectionModel.getNavigableRecords().length),
-              index = lists.findIndex(list => list.id === source);
+        let lists = this.getPageLists(source).filter(list => list.selectionModel.getNavigableRecords().length),
+            index = lists.findIndex(list => list.id === source);
 
         index !== -1 && await lists[index + direction]?.selectionModel.enterRow(direction, {left, right})
+    }
+
+    /**
+     * @summary ArrowLeft on a list's first card returns focus to the side nav's current link while the side nav shows,
+     * and the card keeps its selection for ArrowRight to come back to. Without the side nav (phones) focus stays.
+     * @returns {Promise<void>}
+     */
+    async onListLeaveStart() {
+        let view  = this.component,
+            index = view.getGroupIndex();
+
+        if (index?.mounted) {
+            let rect = await Neo.main.DomAccess.getBoundingClientRect({id: index.id, windowId: view.windowId});
+
+            rect?.width && !index.isDestroyed && index.focusTabStop()
+        }
     }
 
     /**
@@ -457,7 +460,7 @@ class MainContainerController extends Component {
      * @param {Object} data Button click payload
      */
     onSelectEnvironment(data) {
-        this.setEnvironmentFilter(data.component.environmentValue, 'user', {announce: true})
+        this.setEnvironmentFilter({announce: true, source: 'user', value: data.component.environmentValue})
     }
 
     /**
@@ -465,14 +468,14 @@ class MainContainerController extends Component {
      * @param {Object} record Selected menu item record
      */
     onSelectEnvironmentMenu(record) {
-        this.setEnvironmentFilter(record.id, 'user', {announce: true})
+        this.setEnvironmentFilter({announce: true, source: 'user', value: record.id})
     }
 
     /**
      * @summary Resets the device-environment filter to `'all'` from a zero-match group empty state.
      */
     onShowAllEnvironments() {
-        this.setEnvironmentFilter('all', 'user', {announce: true})
+        this.setEnvironmentFilter({announce: true, source: 'user', value: 'all'})
     }
 
     /**
@@ -495,8 +498,8 @@ class MainContainerController extends Component {
      * @param {Boolean} [replace=false] True to replace the current history entry instead of adding one
      */
     openRoute(route, replace=false) {
-        const me   = this,
-              view = me.component;
+        let me   = this,
+            view = me.component;
 
         if (route !== me.getOpenRoute()) {
             me.indexRoutes.push(route);
@@ -516,37 +519,38 @@ class MainContainerController extends Component {
      * build selection.
      */
     publishGroups() {
-        const view                                                = this.component,
-              {catalogMode, environmentFilter, familyDefinitions} = view,
-              stage                                               = view.getStage(),
-              published                                           = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
-              filtered                                            = published.filter(record => Example.matchesEnvironment(record, environmentFilter)),
-              groupStore                                          = view.getGroupStore(),
-              groups                                              = [];
+        let me                                                    = this,
+            view                                                  = me.component,
+            {catalogMode, environmentFilter, familyDefinitions}   = view,
+            stage                                                 = view.getStage(),
+            published                                             = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
+            filtered                                              = published.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+            groupStore                                            = view.getGroupStore(),
+            groups                                                = [];
 
         familyDefinitions.forEach(definition => {
-            const {family}       = definition,
-                  homePublished  = published.filter(record => record.family === family),
-                  crossPublished = published.filter(record => record.alsoIn?.includes(family));
+            let {family}       = definition,
+                homePublished  = published.filter(record => record.family === family),
+                crossPublished = published.filter(record => record.alsoIn?.includes(family));
 
             if (homePublished.length + crossPublished.length > 0) {
-                const home  = homePublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
-                      cross = crossPublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
-                      tiles = [...home, ...cross].filter(record => record.kind === 'component');
+                let home  = homePublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+                    cross = crossPublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+                    tiles = [...home, ...cross].filter(record => record.kind === 'component');
 
                 groups.push({...definition, count: home.length, crossCount: cross.length, tileCount: tiles.length})
             }
         });
 
         groupStore.data = groups;
-        this.getStateProvider().setData({
+        me.getStateProvider().setData({
             featuredCount : filtered.filter(record => record.featured).length,
             filteredCount : filtered.length,
             publishedCount: published.length
         });
 
         view.getGroupPages().forEach(page => {
-            const group = groupStore.get(page.family);
+            let group = groupStore.get(page.family);
 
             group ? page.group = group : stage.remove(page)
         });
@@ -556,9 +560,9 @@ class MainContainerController extends Component {
         });
 
         if (Example.tokenizeSearchText(view.findQuery).length > 0) {
-            this.applyFindQuery(view.findQuery)
+            me.applyFindQuery(view.findQuery)
         } else {
-            this.showOpenGroup()
+            me.showOpenGroup()
         }
     }
 
@@ -567,18 +571,17 @@ class MainContainerController extends Component {
      * @returns {Promise<void>}
      */
     async restoreEnvironmentFilter() {
-        const me = this;
+        let me = this;
 
         try {
-            const result = await Neo.main.addon.LocalStorage?.readLocalStorageItem?.({
-                key     : MainContainerController.environmentStorageKey,
-                windowId: me.component.windowId
-            });
-
-            const value = result?.value;
+            let result = await Neo.main.addon.LocalStorage?.readLocalStorageItem?.({
+                    key     : MainContainerController.environmentStorageKey,
+                    windowId: me.component.windowId
+                }),
+                value  = result?.value;
 
             if (!me.isDestroyed && me.environmentFilterSource === 'default' && Example.environmentFilters.includes(value)) {
-                me.setEnvironmentFilter(value, 'storage')
+                me.setEnvironmentFilter({source: 'storage', value})
             }
         } catch {
             // LocalStorage addon is unavailable in unit-test or mainless contexts.
@@ -588,14 +591,14 @@ class MainContainerController extends Component {
     /**
      * @summary Sets the active device-environment filter, records its precedence source, persists user selections,
      * and optionally announces the resulting count.
-     * @param {String} value
-     * @param {String} source
-     * @param {Object} [options={}]
-     * @param {Boolean} [options.announce=false]
+     * @param {Object}  data
+     * @param {Boolean} [data.announce=false]
+     * @param {String}  data.source
+     * @param {String}  data.value
      */
-    setEnvironmentFilter(value, source, {announce=false}={}) {
-        const me   = this,
-              view = me.component;
+    setEnvironmentFilter({announce=false, source, value}={}) {
+        let me   = this,
+            view = me.component;
 
         if (!Example.environmentFilters.includes(value)) {
             return
@@ -628,10 +631,10 @@ class MainContainerController extends Component {
      * @param {Boolean} [fromIndex=true] False when the route was not initiated by the side nav
      */
     showOpenGroup(fromIndex=true) {
-        const me    = this,
-              view  = me.component,
-              stage = view.getStage(),
-              page  = me.openFamily && view.getGroupPage(me.openFamily);
+        let me    = this,
+            view  = me.component,
+            stage = view.getStage(),
+            page  = me.openFamily && view.getGroupPage(me.openFamily);
 
         view.sheetOpen = false;
         view.syncNavigation(page?.group || null);

@@ -36,12 +36,6 @@
     "class-summary-first": ["Viewport"],
     "static-config-order": ["Viewport.items"]
   },
-  "apps/colors/view/ViewportController.mjs": {
-    "max-positional-params": ["ViewportController.updateDataProperty"],
-    "method-order": ["ViewportController.onStartButtonClick"],
-    "no-method-const": ["ViewportController.createBrowserWindow","ViewportController.getWidgetPopupUrl","ViewportController.readFromBackend"],
-    "prefer-me-alias": ["ViewportController.createBrowserWindow"]
-  },
   "apps/colors/view/ViewportStateProvider.mjs": {
     "class-summary-first": ["ViewportStateProvider"]
   },
@@ -265,12 +259,6 @@
     "method-order": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawParticles","ServicesCanvas.findNearestNode","ServicesCanvas.findNeighbors","ServicesCanvas.initKernel","ServicesCanvas.project","ServicesCanvas.render","ServicesCanvas.updateProjection","ServicesCanvas.updateRotation"],
     "no-method-const": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawKernel","ServicesCanvas.drawParticles","ServicesCanvas.drawRunners","ServicesCanvas.drawStrata","ServicesCanvas.initKernel","ServicesCanvas.initNodes","ServicesCanvas.initRunners","ServicesCanvas.initStrata","ServicesCanvas.render","ServicesCanvas.spawnParticles","ServicesCanvas.updateParticles","ServicesCanvas.updatePhysics","ServicesCanvas.updateResources","ServicesCanvas.updateRunners","ServicesCanvas.updateSuperHexes"]
   },
-  "apps/portal/canvas/TimelineCanvas.mjs": {
-    "method-order": ["TimelineCanvas.afterSetTheme","TimelineCanvas.getPhysics","TimelineCanvas.render"],
-    "no-function-keyword": ["TimelineCanvas.hexToRgb"],
-    "no-method-const": ["TimelineCanvas.getPhysics","TimelineCanvas.hexToRgb","TimelineCanvas.parseColorToRgb","TimelineCanvas.render"],
-    "prefer-me-alias": ["TimelineCanvas.parseColorToRgb","TimelineCanvas.syncBasePulseColor"]
-  },
   "apps/portal/childapps/preview/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"]
   },
@@ -361,10 +349,6 @@
     "class-summary-first": ["Viewport"],
     "static-config-order": ["Viewport.items"]
   },
-  "apps/portal/view/ViewportController.mjs": {
-    "method-order": ["ViewportController.onComponentConstructed"],
-    "no-method-const": ["ViewportController.onServicesRoute","ViewportController.onSwitchTheme"]
-  },
   "apps/portal/view/ViewportStateProvider.mjs": {
     "class-summary-first": ["ViewportStateProvider"]
   },
@@ -380,14 +364,6 @@
     "method-order": ["TimelineCanvas.afterSetOffscreenRegistered","TimelineCanvas.buildNodes"],
     "redundant-vdom-div": ["TimelineCanvas.config._vdom"]
   },
-  "apps/portal/view/examples/GroupIndex.mjs": {
-    "method-order": ["GroupIndex.afterSetActiveFamily","GroupIndex.afterSetEnvironmentFilter"],
-    "no-method-const": ["GroupIndex.createEntries","GroupIndex.createEntry"],
-    "prefer-me-alias": ["GroupIndex.destroy","GroupIndex.focusTabStop"]
-  },
-  "apps/portal/view/examples/GroupPage.mjs": {
-    "no-method-const": ["GroupPage.createItems","GroupPage.createKindStore","GroupPage.jumpToTiles","GroupPage.updateHeading"]
-  },
   "apps/portal/view/examples/List.mjs": {
     "class-summary-first": ["List"],
     "method-jsdoc": ["List.createItem"],
@@ -402,26 +378,6 @@
     "no-method-const": ["ListModel.#measure","ListModel.#nearestInRow","ListModel.enter","ListModel.enterRow","ListModel.getCurrentRecordIndex","ListModel.getNavigableRecords","ListModel.onKeyDownLeft","ListModel.onListClick","ListModel.selectAndFocus","ListModel.stepLinear","ListModel.stepRow"],
     "no-private-methods": ["ListModel.#measure","ListModel.#nearestInRow"],
     "prefer-me-alias": ["ListModel.selectAndFocus"]
-  },
-  "apps/portal/view/examples/MainContainer.mjs": {
-    "method-jsdoc": ["MainContainer.afterSetCls","MainContainer.afterSetMounted","MainContainer.afterSetWrapperCls","MainContainer.destroy","MainContainer.syncPreventDefaultKeys"],
-    "method-order": ["MainContainer.afterSetCls","MainContainer.afterSetSheetOpen","MainContainer.destroy","MainContainer.getSheet"],
-    "no-method-const": ["MainContainer.afterSetFindQuery","MainContainer.afterSetSheetOpen","MainContainer.construct","MainContainer.createFindField","MainContainer.createGroupPage","MainContainer.createItems","MainContainer.focusFindField","MainContainer.getActivePage","MainContainer.onDocumentKeyDown","MainContainer.onGroupButtonClick","MainContainer.restoreFocusAfterFind","MainContainer.syncNavigation"],
-    "prefer-me-alias": ["MainContainer.createFindField","MainContainer.isActiveView","MainContainer.syncPreventDefaultKeys"],
-    "static-config-order": ["MainContainer.familyDefinitions"]
-  },
-  "apps/portal/view/examples/MainContainerController.mjs": {
-    "max-positional-params": ["MainContainerController.setEnvironmentFilter"],
-    "method-order": ["MainContainerController.getOpenRoute","MainContainerController.onComponentConstructed","MainContainerController.onListLeaveRow"],
-    "no-method-const": ["MainContainerController.announceEnvironmentFilter","MainContainerController.applyFindQuery","MainContainerController.clearFind","MainContainerController.focusCards","MainContainerController.getOpenRoute","MainContainerController.onComponentConstructed","MainContainerController.onCopySearchLink","MainContainerController.onExamplesRoute","MainContainerController.onIndexEnterCards","MainContainerController.onListLeaveRow","MainContainerController.onListLeaveStart","MainContainerController.openRoute","MainContainerController.publishGroups","MainContainerController.restoreEnvironmentFilter","MainContainerController.setEnvironmentFilter","MainContainerController.showOpenGroup"],
-    "prefer-me-alias": ["MainContainerController.publishGroups"]
-  },
-  "apps/portal/view/examples/Overview.mjs": {
-    "method-jsdoc": ["Overview.afterSetWindowId","Overview.syncEditionLink"],
-    "method-order": ["Overview.afterSetWindowId"],
-    "no-method-const": ["Overview.afterSetCompactLead","Overview.createItems","Overview.onGroupsLoad","Overview.syncEditionLink","Overview.updateActions"],
-    "prefer-me-alias": ["Overview.afterSetCompactLead","Overview.destroy","Overview.syncEditionLink"],
-    "static-config-order": ["Overview.actions"]
   },
   "apps/portal/view/examples/SearchResults.mjs": {
     "max-positional-params": ["SearchResults.createKindList"],
@@ -451,14 +407,6 @@
   },
   "apps/portal/view/home/FooterContainerController.mjs": {
     "class-summary-first": ["FooterContainerController"]
-  },
-  "apps/portal/view/home/MainContainer.mjs": {
-    "compact-jsdoc-loss": ["MainContainer.cls"],
-    "no-method-const": ["MainContainer.saveDocumentScroll","MainContainer.scrollToPart"]
-  },
-  "apps/portal/view/home/parts/AiToolchain.mjs": {
-    "no-method-const": ["AiToolchain.resolveMaintainersRouteHref","AiToolchain.syncMaintainersLink"],
-    "static-config-order": ["AiToolchain.items"]
   },
   "apps/portal/view/home/parts/AudienceDoors.mjs": {
     "method-order": ["AudienceDoors.onScrollToAgentOs"],
@@ -617,12 +565,6 @@
   },
   "apps/portal/view/news/videos/List.mjs": {
     "compact-jsdoc-loss": ["List.baseCls"]
-  },
-  "apps/portal/view/services/Container.mjs": {
-    "compact-jsdoc-loss": ["ServicesContainer.layout"],
-    "no-method-const": ["ServicesContainer.focusMaintainersCard","ServicesContainer.syncExamplesLink","ServicesContainer.syncRouteSection"],
-    "prefer-me-alias": ["ServicesContainer.syncRouteSection"],
-    "static-config-order": ["ServicesContainer.items"]
   },
   "apps/realworld/api/Article.mjs": {
     "class-summary-first": ["Article"]
@@ -934,15 +876,6 @@
   "apps/sharedcovid/view/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"]
   },
-  "apps/sharedcovid/view/MainContainerController.mjs": {
-    "class-summary-first": ["MainContainerController"],
-    "compact-jsdoc-loss": ["MainContainerController.mainTabs"],
-    "max-positional-params": ["MainContainerController.createPopupWindow"],
-    "method-order": ["MainContainerController.onTabMove"],
-    "no-method-const": ["MainContainerController.onAppConnect","MainContainerController.onAppDisconnect","MainContainerController.onSwitchThemeButtonClick","MainContainerController.selectMapboxGlCountry","MainContainerController.syncThemeChrome"],
-    "prefer-me-alias": ["MainContainerController.onComponentConstructed"],
-    "static-config-order": ["MainContainerController.windowChart"]
-  },
   "apps/sharedcovid/view/MainContainerStateProvider.mjs": {
     "class-summary-first": ["MainContainerStateProvider"]
   },
@@ -1019,48 +952,6 @@
     "max-positional-params": ["MainContainerController.getProxyPosition"],
     "method-order": ["MainContainerController.getOpenDialogButtons"],
     "returns-tag": ["MainContainerController.getOpenDockedWindowButton","MainContainerController.getOppositeSide","MainContainerController.getProxyPosition","MainContainerController.hasDockedWindow"]
-  },
-  "apps/umbra/state/Desk.mjs": {
-    "class-summary-first": ["Desk"]
-  },
-  "apps/umbra/view/CommissionBook.mjs": {
-    "class-summary-first": ["CommissionBook"]
-  },
-  "apps/umbra/view/ProjectionController.mjs": {
-    "class-summary-first": ["ProjectionController"]
-  },
-  "apps/umbra/view/ProjectionScreen.mjs": {
-    "class-summary-first": ["ProjectionScreen"]
-  },
-  "apps/umbra/view/ProofArchive.mjs": {
-    "class-summary-first": ["ProofArchive"]
-  },
-  "apps/umbra/view/Sculpture.mjs": {
-    "class-summary-first": ["Sculpture"]
-  },
-  "apps/umbra/view/Studio.mjs": {
-    "class-summary-first": ["Studio"]
-  },
-  "apps/umbra/view/StudioController.mjs": {
-    "class-summary-first": ["StudioController"]
-  },
-  "apps/umbra/view/ToolTrials.mjs": {
-    "class-summary-first": ["ToolTrials"]
-  },
-  "apps/umbra/view/Turntable.mjs": {
-    "class-summary-first": ["Turntable"]
-  },
-  "apps/umbra/view/Viewport.mjs": {
-    "class-summary-first": ["Viewport"]
-  },
-  "apps/umbra/view/ViewportController.mjs": {
-    "class-summary-first": ["ViewportController"]
-  },
-  "apps/umbra/view/WorkbenchDesktop.mjs": {
-    "class-summary-first": ["WorkbenchDesktop"]
-  },
-  "apps/umbra/view/WorkingPlate.mjs": {
-    "class-summary-first": ["WorkingPlate"]
   },
   "apps/webdesktop/view/PermissionList.mjs": {
     "max-positional-params": ["PermissionList.createItem"]

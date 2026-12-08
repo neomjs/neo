@@ -1,10 +1,10 @@
 import Image from '../../../src/component/Image.mjs';
 
 /**
- * @class Umbra.view.Sculpture
- * @extends Neo.component.Image
  * @summary Turns the desk's solid by a horizontal pan. The separate range control exposes the
  * same angle to keyboard users and follows the original desk across windows.
+ * @class Umbra.view.Sculpture
+ * @extends Neo.component.Image
  */
 class Sculpture extends Image {
     static config = {

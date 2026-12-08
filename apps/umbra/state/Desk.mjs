@@ -5,10 +5,10 @@ import {briefs, carve, difference, plate, restore, stock, targets, volume} from 
 import {proofImage, sculptureImage, shadowImage}                           from '../model/Projection.mjs';
 
 /**
- * @class Umbra.state.Desk
- * @extends Neo.state.Provider
  * @summary One studio owns its drafts and its live projection. Only signed proofs are written to
  * local storage, under separate keys so saving one commission leaves the other intact.
+ * @class Umbra.state.Desk
+ * @extends Neo.state.Provider
  */
 class Desk extends Provider {
     static config = {
