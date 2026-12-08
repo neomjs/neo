@@ -440,7 +440,16 @@ Options:
   -s, --source <value>     name of the folder containing the project (default: apps)
   -b, --baseClass <value>  The base class to extend
   -c, --className <value>  The fully qualified class name
+  --no-preview             Return after the scaffold and theme build
   -h, --help               display help for command
+```
+
+In a terminal, a `Neo.*` class ends by starting the example server on its new example. Pass `--no-preview`
+to return to the shell after the scaffold and theme build instead. App namespaces and non-TTY runs never
+start the server.
+
+```bash
+npm run create-component -- --no-preview
 ```
 
 ## `npm run server-start`
