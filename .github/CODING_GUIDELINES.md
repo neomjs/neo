@@ -482,6 +482,10 @@ adjustTotalHeight(data, silent=false) {
   defaults in `static config`. An inherited descriptor supplies its merge strategy. Use `[isDescriptor]` to
   declare one and `[mergeFrom]` to apply a named child config. In `construct(config)`, delegate
   the merge to the normal initialization path through `super.construct(config)`.
+* (29c) Keep replaceable or hot-path behavior on class methods rather than inline functions or closures (whether `function` or `=>`).
+  + **Why:** Inline closures cannot be overridden by subclasses, patched via `Neo.overwrites`, or inspected/hot-patched through Neural Link (`get_method_source`, `patch_code`), and they allocate a fresh closure per call on hot paths.
+  + **Boundary:** Trivial callbacks (`items.map(item => item.id)`) and small leaf handlers in `examples/` (e.g. a button incrementing a counter) are fine inline for simplicity. In `src/` and `apps/` (apps are live Neural Link targets, not leaf examples), put non-trivial handlers, multi-line helpers, and hot-path logic on class methods — and in `static config`, prefer declarative `handler: 'up.on...'` (`this` there is the class constructor, not the instance).
+  + **Never:** Runtime monkey-patching of another instance's methods (`other.onFoo = () => ...`).
 * (30) Each class method has JSDoc comments.
   + **No empty line** allowed between the method description and the first `@param` tag.
   + `@returns` is used instead of `@return` for consistency.
@@ -492,7 +496,7 @@ adjustTotalHeight(data, silent=false) {
     + **Description Column**: Starts exactly at the `Type Column Width` + `Name Column Width` offset.
   + Do **not** use hyphens (`-`) to separate the parameter name from the description. Use whitespace for alignment.
   + `npm run check-coding-guidelines` enforces a multiline block with an `@param` per parameter as `method-jsdoc`, and `@returns` as `returns-tag`.
-* (30a) Methods taking 3 or more parameters accept a single options object (`data={}`) instead of positional arguments (e.g. `focus(data={})`). Built-in 3-argument framework callbacks — `controller.Base` route handlers referenced in `static config` (`routes`, `routes_`, `defaultRoute`) and `state.Provider#onDataPropertyChange(key, value, oldValue)` — are exempt.
+* (30a) Methods taking 3 or more parameters accept a single options object (`data={}`) instead of positional arguments (e.g. `focus(data={})`). Built-in 3-argument framework callbacks — `controller.Base` route handlers referenced in `static config` (`routes`, `routes_`, `defaultRoute`) and `state.Provider#onDataPropertyChange(key, value, oldValue)` — are exempt. Do not unpack a `...args` rest parameter positionally (`[a, b] = args`, `args[0]`) to bypass this rule.
 * (31) Try to define most (if not all) variables at the top of the method body.
 * (32) Variables do use block formatting
 * (33) Variables are separated by commas (file size)
@@ -559,10 +563,8 @@ fields: [{
   + Good: `let obj = {a() {/**/}};`
   + https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Method_definitions
   + `npm run check-coding-guidelines` enforces this inside class methods as `no-function-keyword`. An object-literal method
-    definition, getter or setter is fine. Prefer a class method for a handler or method body defined inside another method,
-    as `function` or as an arrow. In most cases an inline definition hurts extensibility, because subclasses and
-    `Neo.overwrites` cannot replace it, and turning it into an arrow only hides the finding. A trivial callback, such as a
-    one-expression `items.map(item => item.id)`, can stay inline.
+    definition, getter, or setter is fine. Converting an inline `function` to an arrow only hides the finding — see `§8 (29c)`
+    for when inline arrows vs. class methods apply.
 * (45) Use shorthand property names when possible
   + Bad: `let obj = {record: record}`
   + Good: `let obj = {record};`
