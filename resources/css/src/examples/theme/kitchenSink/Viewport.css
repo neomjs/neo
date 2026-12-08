@@ -374,6 +374,21 @@
         width        : 100%;
     }
 
+    .neo-kitchen-sink-card .neo-paging-toolbar {
+        height : auto;
+        padding: 8px 10px;
+        row-gap: var(--neo-space-2);
+        width  : 100%;
+
+        .neo-kitchen-sink-paging-break {
+            margin-inline-end: max(0px, calc(100% - 260px));
+        }
+
+        .neo-kitchen-sink-paging-label {
+            margin-inline-end: 6px;
+        }
+    }
+
     .neo-kitchen-sink-empty {
         grid-column : 1 / -1;
         justify-self: center;

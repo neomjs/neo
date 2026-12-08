@@ -50,9 +50,17 @@ export const BreadcrumbCard = makeCard('Breadcrumb', 'Shows the current location
 export const NavigationCard = makeCard('Navigation', 'Offers three route links in a compact navigation rail.', 'Navigation', 'Neo.toolbar.Navigation', '../../toolbar/navigation/index.html', [
     {module: Navigation, items: [{ariaLabel: 'Inbox', iconCls: 'fa fa-inbox', route: '/inbox', text: 'Inbox'}, {iconCls: 'fa fa-calendar', route: '/schedule', text: 'Schedule'}, {iconCls: 'fa fa-user', route: '/account', text: 'Account'}]}
 ]);
-export const PagingCard = makeCard('Paging', 'Navigates a small data set a page at a time.', 'Navigation', 'Neo.toolbar.Paging', '../../toolbar/paging/index.html', [
-    {module: Paging, pageSize: 5, store: {module: Store, data: Array.from({length: 18}, (_, index) => ({id: index + 1, name: `Record ${index + 1}`}))}}
-]);
+export const PagingCard = makeCard('Paging', 'Navigates a small data set a page at a time.', 'Navigation', 'Neo.toolbar.Paging', '../../toolbar/paging/index.html', [{
+    module: Paging,
+    items : {
+        'nav-button-last': {cls: ['neo-kitchen-sink-paging-break']},
+        label            : {cls: ['neo-kitchen-sink-paging-label'], style: {marginLeft: 0}},
+        rowsPerPage      : {value: 10}
+    },
+    layout  : {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+    pageSize: 10,
+    store   : {module: Store, totalCount: 18, data: Array.from({length: 18}, (_, index) => ({id: index + 1, name: `Record ${index + 1}`}))}
+}]);
 export const ClockTimerCard = makeCard('Clock & Timer', 'Displays the time and a short interactive countdown.', 'Time', 'Neo.component.Clock', '../../component/clock/index.html', [{module: Row, items: [
     {module: Clock, showDisc: true, size: 110, time: '10:10'}, {module: Timer, dimensions: '6em', duration: '30s'}
 ]}]);
