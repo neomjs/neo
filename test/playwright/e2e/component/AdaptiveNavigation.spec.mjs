@@ -254,3 +254,29 @@ test('the logical Inbox badge mirrors cleanly in RTL', async ({page}) => {
     const rtl = await readGeometry();
     expect(rtl.inlineStartGap).toBeCloseTo(ltr.inlineStartGap, 1)
 });
+
+test('the destination badge clears both its label and glyph on rail and phone bar', async ({page}) => {
+    const readOverlaps = () => navigation(page).inbox.evaluate(node => {
+        const badge = node.querySelector('.neo-button-badge').getBoundingClientRect(),
+              glyph = node.querySelector('.neo-button-glyph').getBoundingClientRect(),
+              text  = node.querySelector('.neo-button-text').getBoundingClientRect(),
+              area  = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+                  * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+        return {
+            glyphOverlap: area(badge, glyph),
+            textOverlap : area(badge, text)
+        }
+    });
+
+    for (const viewport of [phone, wide]) {
+        await page.setViewportSize(viewport);
+        await page.goto(`${example}#/schedule`);
+        await expectCurrent(page, navigation(page), 'schedule');
+        await expect(navigation(page).inbox.locator('.neo-button-badge')).toBeVisible();
+        expect(await readOverlaps(), `${viewport.width}x${viewport.height}`).toEqual({
+            glyphOverlap: 0,
+            textOverlap : 0
+        })
+    }
+});
