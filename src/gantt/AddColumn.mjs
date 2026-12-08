@@ -10,6 +10,7 @@ import Toolbar         from '../toolbar/Base.mjs';
  * {@link Neo.gantt.AddColumnButton} listing the {@link #addableColumns} the chart does not show yet, without
  * adding any synthetic body column. Applications that already have a toolbar can leave {@link #addColumnControl}
  * off and place {@link Neo.gantt.AddColumnButton} directly in their own toolbar bound via `gantt`.
+ *
  * @class Neo.gantt.AddColumn
  * @extends Neo.core.Base
  */
@@ -20,9 +21,9 @@ class AddColumn extends Base {
      * @static
      */
     static defaultColumns = {
-        startDate  : {dataField: 'startDate',   text: 'Start',    width: 110, renderer: 'renderTaskDate'},
-        endDate    : {dataField: 'endDate',     text: 'End',      width: 110, renderer: 'renderTaskDate'},
-        percentDone: {dataField: 'percentDone', text: 'Progress', width: 90,  cellAlign: 'right'}
+        startDate  : {dataField: 'startDate',   renderer: 'renderTaskDate', text: 'Start',    width: 110},
+        endDate    : {dataField: 'endDate',     renderer: 'renderTaskDate', text: 'End',      width: 110},
+        percentDone: {cellAlign: 'right',       dataField: 'percentDone',   text: 'Progress', width: 90}
     }
     /**
      * @member {Object} defaultLabels
@@ -64,7 +65,7 @@ class AddColumn extends Base {
 
     /**
      * @summary Appends one of the {@link #addableColumns} to `taskColumns`, keeping what the user changed.
-     * @description The new array lists the task columns in their displayed order, so a header drag survives, and
+     * The new array lists the task columns in their displayed order, so a header drag survives, and
      * carries the width a header resize left on its button, which the descriptor does not hold.
      * @param {String} key A key of {@link #addableColumns}
      * @returns {Boolean} false for an unknown key or a column already shown
@@ -73,46 +74,21 @@ class AddColumn extends Base {
         let me          = this,
             addable     = me.getAddableColumns(),
             column      = Object.hasOwn(addable, key) ? addable[key] : null,
-            taskColumns = me.taskColumns || [];
+            taskColumns = me.taskColumns || [],
+            lockPolicy;
 
-        if (!column) return false;
+        if (!column) {
+            return false
+        }
 
         me.taskColumns = [...me.getRetainedTaskColumns(taskColumns), {...column}];
-
-        let lockPolicy = me.getPlugin?.('grid-responsive-lock-policy');
+        lockPolicy     = me.getPlugin?.('grid-responsive-lock-policy');
 
         if (Number.isFinite(lockPolicy?.activeMaxWidth)) {
             lockPolicy.apply(lockPolicy.activeMaxWidth)
         }
 
         return true
-    }
-
-    /**
-     * @summary Captures live order, visibility and resized widths at each level of the declared task header groups.
-     * @param {Object[]} descriptors
-     * @returns {Object[]}
-     */
-    getRetainedTaskColumns(descriptors) {
-        let me    = this,
-            order = new Map(me.columns.items.map((col, i) => [col.dataField, i]));
-
-        const indexOf = col => col.columns?.length ? indexOf(col.columns[0]) : order.get(col.dataField) ?? Infinity;
-        const capture = items => items.map(col => {
-            if (Array.isArray(col.columns)) return {...col, columns: capture(col.columns)};
-
-            let current = me.columns.get(col.dataField),
-                size    = me.headerWrapper.getButton(col.dataField) || current;
-
-            if (current && current.hidden !== !!col.hidden) col = {...col, hidden: current.hidden};
-            if (size?.flex === 'none' && Neo.isNumber(size.width)) {
-                let {flex, ...rest} = col;
-                return {...rest, width: size.width}
-            }
-            return col
-        }).sort((a, b) => indexOf(a) - indexOf(b));
-
-        return capture(descriptors)
     }
 
     /**
@@ -152,6 +128,39 @@ class AddColumn extends Base {
     }
 
     /**
+     * @summary Captures live order, visibility and resized widths at each level of the declared task header groups.
+     * @param {Object[]} descriptors Current task column descriptors
+     * @returns {Object[]}
+     */
+    getRetainedTaskColumns(descriptors) {
+        let me      = this,
+            order   = new Map(me.columns.items.map((col, i) => [col.dataField, i])),
+            indexOf = col => col.columns?.length ? indexOf(col.columns[0]) : order.get(col.dataField) ?? Infinity,
+            capture = items => items.map(col => {
+                if (Array.isArray(col.columns)) {
+                    return {...col, columns: capture(col.columns)}
+                }
+
+                let current = me.columns.get(col.dataField),
+                    size    = me.headerWrapper.getButton(col.dataField) || current;
+
+                if (current && current.hidden !== !!col.hidden) {
+                    col = {...col, hidden: current.hidden}
+                }
+
+                if (size?.flex === 'none' && Neo.isNumber(size.width)) {
+                    let {flex, ...rest} = col;
+
+                    return {...rest, width: size.width}
+                }
+
+                return col
+            }).sort((a, b) => indexOf(a) - indexOf(b));
+
+        return capture(descriptors)
+    }
+
+    /**
      * @summary Loads the Gantt command menu when {@link #headerMenu} enables defaults without an explicit `module`.
      * @returns {Promise<Function>}
      * @protected
@@ -163,16 +172,19 @@ class AddColumn extends Base {
     /**
      * @summary Renders a task date as its day, short month and year in the axis wall clock, for the date columns of
      * {@link #addableColumns}.
-     * @param {Object} data
-     * @param {Date|Number|String|null} data.value
-     * @returns {String} e.g. `17 May 2027`, or an empty string without a date
+     * @param {Object}                  data       Renderer payload
+     * @param {Date|Number|String|null} data.value Field value from the task record
+     * @returns {String|null} e.g. `17 May 2027`, or `null` without a valid date
      */
     renderTaskDate({value}) {
-        let date = value == null || value === '' ? null : new Date(value);
+        let me   = this,
+            date = value instanceof Date
+                ? value
+                : (value === null || value === undefined || value === '' ? null : new Date(value));
 
-        return date && !isNaN(date) && this.timeAxis
-            ? TimeAxisHeader.formatWall(this.locale, {day: 'numeric', month: 'short', year: 'numeric'}, this.timeAxis.wallTime(date))
-            : ''
+        return date && !isNaN(date) && me.timeAxis
+            ? TimeAxisHeader.formatWall(me.locale, {day: 'numeric', month: 'short', year: 'numeric'}, me.timeAxis.wallTime(date))
+            : null
     }
 
     /**
@@ -181,7 +193,8 @@ class AddColumn extends Base {
      */
     syncAddColumnControl() {
         let me      = this,
-            toolbar = me.addColumnToolbar;
+            toolbar = me.addColumnToolbar,
+            index;
 
         if (me.addColumnControl) {
             if (!toolbar || toolbar.isDestroyed) {
@@ -199,7 +212,7 @@ class AddColumn extends Base {
                     windowId: me.windowId
                 });
 
-                let index = me.searchToolbar && me.items?.includes(me.searchToolbar) ? 1 : 0;
+                index = me.searchToolbar && me.items?.includes(me.searchToolbar) ? 1 : 0;
 
                 if (me.isConstructed) {
                     me.insert(index, toolbar)

@@ -234,10 +234,33 @@ class Util {
     }
 
     /**
+     * @summary Converts a style key to a CSS property name
+     * Converts a style object key to its CSS property name.
+     * Camel-cased vendor-prefixed keys receive their vendor dash; dashed and custom properties stay unchanged.
+     * @param {String} key The style object key
+     * @returns {String} The CSS property name
+     */
+    static styleKeyToCssProperty(key) {
+        let match;
+
+        if (key.startsWith('-')) {
+            return key
+        }
+
+        match = Util.vendorStyleKeyRegEx.exec(key);
+
+        if (match) {
+            return '-' + match[1].toLowerCase() + '-' + Util.decamel(match[2])
+        }
+
+        return Util.decamel(key)
+    }
+
+    /**
      * Converts any iterable (strings, numeric indices and a length property) into a true array
      * @param {Object|String} iterable
-     * @param {Number} [start=0] start index
-     * @param {Number} [end=iterable.length] end index
+     * @param {Number}        [start=0]             start index
+     * @param {Number}        [end=iterable.length] end index
      * @returns {Array}
      */
     static toArray(iterable, start, end) {
@@ -252,27 +275,6 @@ class Util {
         }
 
         return Array.prototype.slice.call(iterable, start || 0, end || len)
-    }
-
-    /**
-     * Converts a style object key to its CSS property name.
-     * Camel-cased vendor-prefixed keys receive their vendor dash; dashed and custom properties stay unchanged.
-     * @summary Converts a style key to a CSS property name
-     * @param {String} key The style object key
-     * @returns {String} The CSS property name
-     */
-    static styleKeyToCssProperty(key) {
-        if (key.startsWith('-')) {
-            return key
-        }
-
-        const match = Util.vendorStyleKeyRegEx.exec(key);
-
-        if (match) {
-            return '-' + match[1].toLowerCase() + '-' + Util.decamel(match[2])
-        }
-
-        return Util.decamel(key)
     }
 }
 
@@ -296,7 +298,7 @@ Neo.applyFromNs(Neo, Util, {
     isRecord             : 'isRecord',
     isString             : 'isString',
     snakeToCamel         : 'snakeToCamel',
-    styleKeyToCssProperty : 'styleKeyToCssProperty',
+    styleKeyToCssProperty: 'styleKeyToCssProperty',
     toArray              : 'toArray'
 }, true);
 
