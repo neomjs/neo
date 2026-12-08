@@ -789,7 +789,7 @@ class TaskOperations extends Base {
 
         if (me.taskContextMenu !== false && me.windowId && Neo.main?.DomEvents?.registerPreventDefaultTargets) {
             Neo.main.DomEvents.registerPreventDefaultTargets({
-                cls     : 'neo-gantt-task-context-target',
+                cls     : ['neo-gantt-task-context-target', 'neo-gantt-task-context-menu'],
                 name    : 'contextmenu',
                 windowId: me.windowId
             })
