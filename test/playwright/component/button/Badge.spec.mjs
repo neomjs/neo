@@ -2,14 +2,13 @@ import {test, expect} from '@playwright/test';
 import {loadTheme}    from '../../util/loadTheme.mjs';
 
 /**
- * A button badge must be readable in every default theme: its text and its background need a
- * contrast of at least 4.5:1. The default, primary and tertiary buttons read the base badge tokens,
- * so one button of each is created. The theme switch loads the theme, then swaps the `neo-theme-*`
- * class, as `dashboard/ThemeColorSchemeStaging.spec.mjs` does, across the default themes: Light,
- * Dark and Neo Light.
+ * A button badge must be readable in every theme across all five button UI variants (default, primary, secondary,
+ * ghost, and tertiary): both badge text and badge background need non-zero opacity and a contrast of at least 4.5:1.
+ * The theme switch loads the theme, then swaps the `neo-theme-*` class, as `dashboard/ThemeColorSchemeStaging.spec.mjs`
+ * does, across light and dark schemes.
  */
 
-const uis = [null, 'primary', 'tertiary'];
+const uis = [null, 'primary', 'secondary', 'ghost', 'tertiary'];
 
 let buttonIds = [];
 
@@ -47,7 +46,7 @@ test.afterEach(async ({page}) => {
 });
 
 test.describe('Neo.button.Base badge', () => {
-    for (const theme of ['neo-theme-neo-light', 'neo-theme-light', 'neo-theme-dark']) {
+    for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark', 'neo-theme-julia-light', 'neo-theme-julia-dark']) {
         test(`every badge reads at 4.5:1 or more in ${theme}`, async ({page}) => {
             expect(await loadTheme(page, theme), `${theme} loads`).toBe(true);
 
@@ -78,18 +77,24 @@ test.describe('Neo.button.Base badge', () => {
 
                 return ids.map(id => {
                     const style    = getComputedStyle(document.querySelector(`#${id} .neo-button-badge`)),
+                          fgRgba   = parseColor(style.color),
+                          bgRgba   = parseColor(style.backgroundColor),
                           [hi, lo] = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => b - a);
 
                     return {
                         background: style.backgroundColor,
+                        bgAlpha   : bgRgba[3],
                         color     : style.color,
                         contrast  : Math.round((hi + 0.05) / (lo + 0.05) * 100) / 100,
-                        ui        : document.getElementById(id).className.match(/neo-button-(primary|tertiary)/)?.[1] || 'default'
+                        fgAlpha   : fgRgba[3],
+                        ui        : document.getElementById(id).className.match(/neo-button-(primary|secondary|ghost|tertiary)/)?.[1] || 'default'
                     }
                 })
             }, {ids: buttonIds, theme});
 
             for (const badge of badges) {
+                expect(badge.bgAlpha, `${badge.ui}: badge background must not be transparent`).toBeGreaterThan(0);
+                expect(badge.fgAlpha, `${badge.ui}: badge text must not be transparent`).toBeGreaterThan(0);
                 expect(badge.contrast, `${badge.ui}: ${badge.color} on ${badge.background}`).toBeGreaterThanOrEqual(4.5)
             }
         })
