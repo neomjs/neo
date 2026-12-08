@@ -68,6 +68,13 @@ class StudioViewport extends Viewport {
                     text     : 'Move Score mix to another room or time. Reload to see edits saved in this browser.'
                 },
                 {
+                    module   : Button,
+                    cls      : ['studio-restore'],
+                    reference: 'restore-sample',
+                    text     : 'Restore sample',
+                    handler  : 'up.onRestoreSample'
+                },
+                {
                     module: Container,
                     cls   : ['studio-zoom-group'],
                     flex  : 'none',
@@ -82,14 +89,14 @@ class StudioViewport extends Viewport {
                 {module: ThemeSwitcher}
             ]
         }, {
-            module             : Scheduler,
-            reference          : 'scheduler',
-            flex               : 1,
-            rowHeight          : 64,
-            resourceColumns    : [{dataField: 'name', text: 'Studio', width: 175, locked: 'start'}],
-            store              : {model: {fields: [{name: 'id'}, {name: 'name'}]}, data: rooms},
-            eventStore         : {},
-            barRenderer        : (bar, {vdom}) => {
+            module         : Scheduler,
+            reference      : 'scheduler',
+            flex           : 1,
+            rowHeight      : 64,
+            resourceColumns: [{dataField: 'name', text: 'Studio', width: 175, locked: 'start'}],
+            store          : {model: {fields: [{name: 'id'}, {name: 'name'}]}, data: rooms},
+            eventStore     : {},
+            barRenderer    : (bar, {vdom}) => {
                 const colors = ['violet', 'emerald', 'amber'];
                 vdom.cls.push(`neo-scheduler-bar-${colors[(Number(String(bar.resourceId).split('-').pop()) - 1) % colors.length]}`);
                 return vdom
@@ -102,8 +109,9 @@ class StudioViewport extends Viewport {
         }]
     }
 
-    #saved = new Map()
-    #write = Promise.resolve()
+    #generation = 0
+    #saved      = new Map()
+    #write      = Promise.resolve()
 
     /** @summary Loads this browser's edits before exposing bookings for interaction. */
     onConstructed() {
@@ -113,8 +121,10 @@ class StudioViewport extends Viewport {
 
     /** @summary Rebuilds the store from the sample records and previously saved edits. */
     async loadBookings() {
+        const generation = this.#generation;
         try {
             const {value} = await Neo.main.addon.LocalStorage.readLocalStorageItem({key: storageKey, windowId: this.windowId});
+            if (this.isDestroyed || this.#generation !== generation) return;
             if (value) {
                 const rows = JSON.parse(value);
                 if (Array.isArray(rows)) {
@@ -127,25 +137,58 @@ class StudioViewport extends Viewport {
                 }
             }
         } catch {
-            if (!this.isDestroyed) this.getReference('save-status').text = 'Browser storage unavailable'
+            if (!this.isDestroyed && this.#generation === generation) {
+                this.getReference('save-status').text = 'Browser storage unavailable'
+            }
         }
-        if (!this.isDestroyed) {
+        if (!this.isDestroyed && this.#generation === generation) {
             this.getReference('scheduler').eventStore.data = bookings.map(seed => ({...seed, ...this.#saved.get(seed.id)}))
         }
     }
 
-    /** @summary Saves committed bookings in edit order so a subsequent reload restores the latest change. */
-    onBookingChange({record}) {
-        const {id, resourceId, title, startDate, endDate, description, percentDone} = record;
-        this.#saved.set(id, {id, resourceId, title, startDate, endDate, description, percentDone});
-        const value = JSON.stringify([...this.#saved.values()]), windowId = this.windowId;
-        this.getReference('save-status').text = 'Saving…';
-        const write = this.#write.then(() => Neo.main.addon.LocalStorage.updateLocalStorageItem({key: storageKey, value, windowId}));
+    /**
+     * @summary Serializes browser storage updates so the latest user action wins on reload and in the status line.
+     * @param {String}   pendingText
+     * @param {Function} run
+     * @param {String}   okText
+     * @param {String}   errorText
+     */
+    queueStorageWrite(pendingText, run, okText, errorText) {
+        this.getReference('save-status').text = pendingText;
+        const write = this.#write.then(run);
         this.#write = write.catch(() => {});
         const latest = this.#write, status = text => {
             if (!this.isDestroyed && this.#write === latest) this.getReference('save-status').text = text
         };
-        write.then(() => status('Saved on this device'), () => status('Changes could not be saved'))
+        write.then(() => status(okText), () => status(errorText))
+    }
+
+    /** @summary Saves committed bookings in edit order so a subsequent reload restores the latest change. */
+    onBookingChange({record}) {
+        this.#generation += 1;
+        const {id, resourceId, title, startDate, endDate, description, percentDone} = record;
+        this.#saved.set(id, {id, resourceId, title, startDate, endDate, description, percentDone});
+        const value = JSON.stringify([...this.#saved.values()]), windowId = this.windowId;
+        this.queueStorageWrite(
+            'Saving…',
+            () => Neo.main.addon.LocalStorage.updateLocalStorageItem({key: storageKey, value, windowId}),
+            'Saved on this device',
+            'Changes could not be saved'
+        )
+    }
+
+    /** @summary Restores the sample bookings and removes saved browser edits without changing theme or time scale. */
+    onRestoreSample() {
+        this.#generation += 1;
+        const windowId = this.windowId;
+        this.#saved.clear();
+        this.getReference('scheduler').eventStore.data = bookings.map(seed => ({...seed}));
+        this.queueStorageWrite(
+            'Restoring sample…',
+            () => Neo.main.addon.LocalStorage.destroyLocalStorageItem({key: storageKey, windowId}),
+            'Sample bookings restored',
+            'Sample restored here, but saved edits could not be cleared from browser storage'
+        )
     }
 
     /** @summary Shows a tighter time scale for individual bookings. */
