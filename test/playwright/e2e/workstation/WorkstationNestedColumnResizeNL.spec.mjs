@@ -492,7 +492,8 @@ test.describe('Workstation nested dock column follows its outer splitter (#17985
             await new Promise(resolve => setTimeout(resolve, 400));
             return performance.now() - start
         });
-        expect(delayed).toBeGreaterThanOrEqual(400);
+        // Allow sub-millisecond performance.now() coarsening and Chromium timer slack around the 400ms fault.
+        expect(delayed).toBeGreaterThanOrEqual(395);
 
         await page.mouse.move(sx, sy);
         await page.mouse.down();
