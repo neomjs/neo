@@ -1250,21 +1250,6 @@ class DateSelector extends Component {
     }
 
     /**
-     * @summary Rebuilds the localized month caption, weekday headings and day names once the slide releases its VDOM.
-     * @protected
-     */
-    refreshLocale() {
-        let me = this;
-
-        me.pendingLocaleRefresh = me.isUpdating;
-        if (me.isUpdating) return;
-
-        me.intlFormat_day = new Intl.DateTimeFormat(me.locale, {weekday: me.dayNameFormat});
-        me.getHeaderMonthEl().text = new Intl.DateTimeFormat(me.locale, {month: 'short'}).format(me.currentDate);
-        me.recreateDayViewContent()
-    }
-
-    /**
      * Recreates the current centerEl
      *
      * While a month / year transition is running, the centerEl is the transition's animation
@@ -1290,6 +1275,21 @@ class DateSelector extends Component {
         syncIds && me.syncVdomState(me.vnode, me.vdom, true);
 
         me.update()
+    }
+
+    /**
+     * @summary Rebuilds the localized month caption, weekday headings and day names once the slide releases its VDOM.
+     * @protected
+     */
+    refreshLocale() {
+        let me = this;
+
+        me.pendingLocaleRefresh = me.isUpdating;
+        if (me.isUpdating) return;
+
+        me.intlFormat_day = new Intl.DateTimeFormat(me.locale, {weekday: me.dayNameFormat});
+        me.getHeaderMonthEl().text = new Intl.DateTimeFormat(me.locale, {month: 'short'}).format(me.currentDate);
+        me.recreateDayViewContent()
     }
 
     /**
