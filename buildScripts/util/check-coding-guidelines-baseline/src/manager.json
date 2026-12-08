@@ -26,6 +26,7 @@
     "max-positional-params": ["DragCoordinator.abandonNativeDrop","DragCoordinator.getWindowAtExcept","DragCoordinator.handleVoid","DragCoordinator.settleNativeWindowDisposition"],
     "method-order": ["DragCoordinator.abandonNativeDrop","DragCoordinator.admitsOwnership","DragCoordinator.commitNativeWindowDrop","DragCoordinator.getNativeWindowDropCandidate","DragCoordinator.holdsDrop","DragCoordinator.onDragCancel","DragCoordinator.onDragEnd","DragCoordinator.onDragMove","DragCoordinator.onWindowPositionChange","DragCoordinator.recordClaimResolution","DragCoordinator.recordNativeWindowOrigin","DragCoordinator.reportAbandonedGesture","DragCoordinator.resolveClaimedTarget","DragCoordinator.toJSON"],
     "no-method-const": ["DragCoordinator.abandonNativeDrop","DragCoordinator.commitNativeWindowDrop","DragCoordinator.getNativeWindowDropCandidate","DragCoordinator.onDragEnd","DragCoordinator.onDragMove","DragCoordinator.recordNativeWindowOrigin","DragCoordinator.register","DragCoordinator.reportAbandonedGesture","DragCoordinator.resolveClaimedTarget","DragCoordinator.retryNativeWindowPark","DragCoordinator.settleNativeWindowDisposition","DragCoordinator.unregister"],
+    "prefer-batch-set": ["DragCoordinator.handleVoid","DragCoordinator.unregister"],
     "prefer-me-alias": ["DragCoordinator.resolveClaimedTarget"],
     "static-config-order": ["DragCoordinator.nativeWindowDispositionRetryMs","DragCoordinator.nativeWindowDropAnchorInset","DragCoordinator.nativeWindowDropDwellMs","DragCoordinator.nativeWindowParkRetryLimit","DragCoordinator.nativeWindowRetireRetryLimit"]
   },
@@ -63,6 +64,7 @@
     "method-order": ["VDomUpdate.#armWatchdog","VDomUpdate.#detachClaimedCallbacks","VDomUpdate.escalateInFlightUpdate","VDomUpdate.getAdjustedUpdateDepth","VDomUpdate.getInFlightUpdateDepth","VDomUpdate.hasDispatchedDescendants","VDomUpdate.hasPromiseCallbacks","VDomUpdate.markMergedCollected","VDomUpdate.rejectCallbacks","VDomUpdate.rejectPromiseCallbacks"],
     "no-method-const": ["VDomUpdate.#detachClaimedCallbacks","VDomUpdate.construct","VDomUpdate.detachDisjointMerges","VDomUpdate.escalateInFlightUpdate","VDomUpdate.executeCallbacks","VDomUpdate.getMergedChildIds","VDomUpdate.hasDispatchedDescendants","VDomUpdate.isReleasable","VDomUpdate.markMergedCollected","VDomUpdate.reachesFlight","VDomUpdate.registerInFlightUpdate"],
     "no-private-methods": ["VDomUpdate.#armWatchdog","VDomUpdate.#detachClaimedCallbacks","VDomUpdate.#settlePromiseCallbacks"],
+    "prefer-batch-set": ["VDomUpdate.construct"],
     "prefer-me-alias": ["VDomUpdate.#detachClaimedCallbacks","VDomUpdate.refusesMerge","VDomUpdate.registerInFlightUpdate","VDomUpdate.unregisterInFlightUpdate"]
   },
   "src/manager/Window.mjs": {

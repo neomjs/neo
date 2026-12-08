@@ -51,6 +51,7 @@
     "class-summary-first": ["TabSortZone"],
     "method-order": ["TabSortZone.checkWindowBoundary","TabSortZone.endWindowDrag","TabSortZone.getDragProxyConfig","TabSortZone.isReleasedInside","TabSortZone.isStackHandleDrag","TabSortZone.onDockBoundaryEntry","TabSortZone.onDragCancel","TabSortZone.onDragMove","TabSortZone.onRemoteDropOut","TabSortZone.resumeWindowDrag"],
     "no-method-const": ["TabSortZone.getDragProxyConfig","TabSortZone.isReleasedInside","TabSortZone.onDragMove","TabSortZone.processDragEnd"],
+    "prefer-batch-set": ["TabSortZone.onDragStart","TabSortZone.processDragEnd"],
     "static-config-order": ["TabSortZone.className","TabSortZone.dockGroupNodeId","TabSortZone.dockReleaseTolerance","TabSortZone.enableCrossZoneDrag"]
   },
   "src/dashboard/dock/model/Authoring.mjs": {
@@ -180,6 +181,7 @@
     "max-positional-params": ["TearOut.adoptPane","TearOut.createVesselIdentity","TearOut.settleReturn"],
     "method-order": ["TearOut.adoptPane","TearOut.clearVessel","TearOut.commitDetach","TearOut.compensateFailedAdoption","TearOut.onBindingReleased","TearOut.onDockTearOutCancel","TearOut.onVesselRetired","TearOut.reparentAdopted","TearOut.retirePaneState"],
     "no-method-const": ["TearOut.adoptPane","TearOut.commitDetach","TearOut.compensateFailedAdoption","TearOut.createVesselIdentity","TearOut.getProjectionCallbacks","TearOut.invalidateAdmission","TearOut.livePane","TearOut.onBindingReleased","TearOut.onDockTearOutCancel","TearOut.onDockTearOutEntry","TearOut.onDockTearOutExit","TearOut.onDockTearOutTerminal","TearOut.onVesselRetired","TearOut.reintegrateItem","TearOut.releasePane","TearOut.reparentAdopted","TearOut.retireActiveVessel","TearOut.retirePaneState","TearOut.retireVessel","TearOut.settleReturn","TearOut.takeReturningPane"],
+    "prefer-batch-set": ["TearOut.retirePaneState"],
     "prefer-me-alias": ["TearOut.clearVessel","TearOut.destroy","TearOut.retirePaneState"]
   },
   "src/dashboard/dock/window/VesselEmbodiment.mjs": {

@@ -41,6 +41,7 @@
     "max-positional-params": ["DemoBNativeWindowHost.publishTearOutDocument","DemoBNativeWindowHost.recordDockPaneOwner","DemoBNativeWindowHost.reparentDockPane","DemoBNativeWindowHost.reserveVessel","DemoBNativeWindowHost.returnPaneFromPopup"],
     "method-order": ["DemoBNativeWindowHost.applyTearOutToWorkspace","DemoBNativeWindowHost.closeTearOutVessel","DemoBNativeWindowHost.exactTearOutVessel","DemoBNativeWindowHost.onTopologyBind","DemoBNativeWindowHost.openTearOutVessel","DemoBNativeWindowHost.publishTearOutDocument"],
     "no-method-const": ["DemoBNativeWindowHost.bindNativeWindowSources","DemoBNativeWindowHost.closeTearOutVessel","DemoBNativeWindowHost.onTopologyBind","DemoBNativeWindowHost.openPanePopup","DemoBNativeWindowHost.recordDockPaneOwner","DemoBNativeWindowHost.vesselWindowName"],
+    "prefer-batch-set": ["DemoBNativeWindowHost.routeTopologyRelease"],
     "prefer-me-alias": ["DemoBNativeWindowHost.resolveTearOutVessel"]
   },
   "examples/dashboard/crossWindow/DemoBPerspectiveHost.mjs": {
@@ -60,6 +61,7 @@
     "method-jsdoc": ["DemoBWorkspace.getPlacementHints"],
     "method-order": ["DemoBWorkspace.adoptCommittedTransferPair","DemoBWorkspace.adoptTopologyGroup","DemoBWorkspace.applyDockZoneOperation","DemoBWorkspace.applyTearOutOperation","DemoBWorkspace.applyWorkspaceOperation","DemoBWorkspace.awaitProjectionIdle","DemoBWorkspace.commitCrossWindowTransfer","DemoBWorkspace.commitWholeStackReturn","DemoBWorkspace.destroy","DemoBWorkspace.ensurePopupWorkspaceRegistered","DemoBWorkspace.enumerateKeyboardTargets","DemoBWorkspace.executeCrossWindowStep","DemoBWorkspace.measureWorkspaceGeometry","DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onDockTearOutExit","DemoBWorkspace.onDockZoneDocumentChange","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onTourComplete","DemoBWorkspace.projectDockModel","DemoBWorkspace.refreshDockWorkspace"],
     "no-method-const": ["DemoBWorkspace.onWorkspaceDocumentChange","DemoBWorkspace.projectWorkspaceDocument","DemoBWorkspace.refreshWorkspace"],
+    "prefer-batch-set": ["DemoBWorkspace.construct","DemoBWorkspace.destroy"],
     "static-config-order": ["DemoBWorkspace.additionalThemeFiles"]
   },
   "examples/dashboard/crossWindow/Viewport.mjs": {
@@ -98,6 +100,9 @@
   },
   "examples/dashboard/dock/ReloadablePane.mjs": {
     "prefer-me-alias": ["ReloadablePane.dockReload"]
+  },
+  "examples/dashboard/glassHouse/ViewportController.mjs": {
+    "prefer-batch-set": ["ViewportController.initStudio"]
   },
   "examples/dashboard/planning/Board.mjs": {
     "missing-config-jsdoc": ["PlanningBoard.ariaLabel","PlanningBoard.cardEditorConfig","PlanningBoard.cardItems","PlanningBoard.className","PlanningBoard.cls","PlanningBoard.columns","PlanningBoard.columnsResortable"]

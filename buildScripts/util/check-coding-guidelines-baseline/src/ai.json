@@ -4,6 +4,7 @@
     "max-positional-params": ["Client.handleRequest","Client.handleTestRequest","Client.sendError"],
     "method-order": ["Client.handleAgentDisconnected","Client.onSocketClose"],
     "no-method-const": ["Client.construct","Client.handleAgentDisconnected","Client.handleTestRequest","Client.isWriterPair","Client.onAppWorkerWindowConnect","Client.onSocketMessage","Client.onSocketOpen"],
+    "prefer-batch-set": ["Client.construct"],
     "prefer-me-alias": ["Client.handleAgentDisconnected","Client.onSocketMessage","Client.onSocketOpen"]
   },
   "src/ai/LockRegistry.mjs": {

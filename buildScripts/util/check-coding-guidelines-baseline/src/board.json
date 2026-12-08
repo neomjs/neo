@@ -8,6 +8,7 @@
     "local-reactive-tag": ["CardEditor.card_","CardEditor.record_"],
     "max-positional-params": ["CardEditor.parseFieldValue"],
     "no-method-const": ["CardEditor.ensureModelFields","CardEditor.formatFieldValue","CardEditor.getChanges","CardEditor.getFieldValue","CardEditor.getLaneOptions","CardEditor.labelOnTop","CardEditor.parseFieldValue","CardEditor.setFieldValue","CardEditor.syncFormFields"],
+    "prefer-batch-set": ["CardEditor.openForCard"],
     "prefer-me-alias": ["CardEditor.afterSetCard"]
   },
   "src/board/Column.mjs": {

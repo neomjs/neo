@@ -1,0 +1,5 @@
+{
+  "examples/theme/middleWatch/ViewportController.mjs": {
+    "prefer-batch-set": ["ViewportController.loadRecord"]
+  }
+}

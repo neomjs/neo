@@ -19,6 +19,9 @@
     "method-order": ["CheckBox.afterSetInputType","CheckBox.toJSON"],
     "no-method-const": ["CheckBox.getGroupItems","CheckBox.getGroupValue","CheckBox.validate"]
   },
+  "src/form/field/Chip.mjs": {
+    "prefer-batch-set": ["Chip.onListItemSelectionChange"]
+  },
   "src/form/field/Color.mjs": {
     "class-summary-first": ["Color"],
     "max-positional-params": ["Color.afterSetValue"]
@@ -59,7 +62,8 @@
   "src/form/field/Number.mjs": {
     "compact-jsdoc-loss": ["Number.triggerPositions"],
     "local-reactive-tag": ["Number.triggerPosition_"],
-    "method-order": ["Number.toJSON"]
+    "method-order": ["Number.toJSON"],
+    "prefer-batch-set": ["Number.afterSetUseLocalizedFormat"]
   },
   "src/form/field/Password.mjs": {
     "class-summary-first": ["Password"]
