@@ -61,7 +61,7 @@ class GridContainer extends BaseGridContainer {
                     return ''
                 }
 
-                const sign = value > 0 ? '+' : '';
+                let sign = value > 0 ? '+' : '';
 
                 return {
                     cls : [value > 0 ? 'finance-positive' : value < 0 ? 'finance-negative' : 'finance-flat'],
@@ -92,14 +92,18 @@ class GridContainer extends BaseGridContainer {
      * @protected
      */
     afterSetSelectedSymbol(value) {
-        const model = this.isConstructed && this.view.selectionModel;
+        let model = this.isConstructed && this.view.selectionModel;
         if (value && model && !model.isSelectedRow(value)) model.selectRow(value)
     }
 
-    /** @summary Links pointer and keyboard row selection to the same instrument, including from a detached watchlist. */
+    /**
+     * @summary Links pointer and keyboard row selection to the same instrument, including from a detached watchlist.
+     * @protected
+     */
     onConstructed() {
         super.onConstructed();
-        const me = this, model = me.view.selectionModel;
+        let me    = this,
+            model = me.view.selectionModel;
         if (me.selectedSymbol) model.selectRow(me.selectedSymbol);
         model.on('selectionChange', ({selection}) => {
             if (!selection.length && me.selectedSymbol) model.selectRow(me.selectedSymbol);

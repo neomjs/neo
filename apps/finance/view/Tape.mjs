@@ -270,7 +270,7 @@ class Tape extends Container {
             return '$0.00'
         }
 
-        const prefix = value > 0 ? '+' : '−';
+        let prefix = value > 0 ? '+' : '−';
 
         return `${prefix}$${Math.abs(value).toFixed(2)}`
     }
@@ -315,11 +315,10 @@ class Tape extends Container {
             return '—'
         }
 
-        const date = new Date(epochMs);
+        let date = new Date(epochMs);
 
         if (this.timeZone === 'UTC') {
-            const
-                hh = String(date.getUTCHours()).padStart(2, '0'),
+            let hh = String(date.getUTCHours()).padStart(2, '0'),
                 mm = String(date.getUTCMinutes()).padStart(2, '0'),
                 ss = String(date.getUTCSeconds()).padStart(2, '0');
 
@@ -340,8 +339,7 @@ class Tape extends Container {
      * @returns {Neo.state.Provider|null}
      */
     getMarketProvider() {
-        const
-            me        = this,
+        let me        = this,
             provider  = me.getStateProvider(),
             candidate = me.market || provider?.getParent?.() || provider;
 
@@ -378,8 +376,7 @@ class Tape extends Container {
      * @protected
      */
     onRowClick(data) {
-        const
-            pathEntry = (data?.path || []).find(node => node?.data?.symbol),
+        let pathEntry = (data?.path || []).find(node => node?.data?.symbol),
             symbol    = pathEntry?.data?.symbol || data?.target?.data?.symbol || null;
 
         if (symbol) {
@@ -440,8 +437,7 @@ class Tape extends Container {
             return
         }
 
-        const
-            headerRow = {
+        let headerRow = {
                 cls : ['finance-tape-columns'],
                 role: 'presentation',
                 cn  : [
@@ -454,8 +450,7 @@ class Tape extends Container {
             },
             bodyNodes = visible.length > 0
                 ? visible.map(entry => {
-                    const
-                        dir        = me.describeDirection(entry.tickDelta),
+                    let dir        = me.describeDirection(entry.tickDelta),
                         isActive   = Boolean(me.selectedSymbol && entry.symbol === me.selectedSymbol),
                         timeLabel  = me.formatTime(entry.time),
                         priceLabel = me.formatPrice(entry.price),
@@ -506,7 +501,7 @@ class Tape extends Container {
      * @param {String} symbol
      */
     selectSymbol(symbol) {
-        const market = this.getMarketProvider();
+        let market = this.getMarketProvider();
 
         if (symbol && market) {
             market.selectSymbol(symbol)
