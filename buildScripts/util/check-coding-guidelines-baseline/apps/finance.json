@@ -1,0 +1,5 @@
+{
+  "apps/finance/view/Workspace.mjs": {
+    "max-positional-params": ["Workspace.onDockZoneDocumentChange"]
+  }
+}

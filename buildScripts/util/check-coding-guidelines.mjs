@@ -3,16 +3,16 @@
  * @summary Checks the locally decidable Neo class and JSDoc rules. The baseline identifies existing
  * findings by file, rule and member so moving a line cannot create or retire debt.
  */
-import {parse}                          from 'acorn';
-import {execFileSync}                   from 'node:child_process';
-import {readFileSync, writeFileSync}    from 'node:fs';
-import path                             from 'node:path';
-import process                          from 'node:process';
-import {checkMemberDoc, hasReactiveTag} from './codingGuidelinesJsdoc.mjs';
-import isEntryModule                    from './isEntryModule.mjs';
+import {parse}                                                       from 'acorn';
+import {execFileSync}                                                from 'node:child_process';
+import {mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import path                                                          from 'node:path';
+import process                                                       from 'node:process';
+import {checkMemberDoc, hasReactiveTag}                              from './codingGuidelinesJsdoc.mjs';
+import isEntryModule                                                 from './isEntryModule.mjs';
 
 const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
-      BASELINE     = 'buildScripts/util/check-coding-guidelines-baseline.json',
+      BASELINE_DIR = 'buildScripts/util/check-coding-guidelines-baseline',
       GUIDELINES   = '.github/CODING_GUIDELINES.md',
       NEO_IMPORT   = Symbol('Neo module import'),
       MERGE_OWNERS = new Map([
@@ -42,7 +42,7 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
       };
 
 /** @summary Tracked input paths consumed by the repository's hook/CI alignment check. */
-export const SCAN_SURFACE = Object.freeze([...ROOTS.map(root => root + '/**/*.mjs'), BASELINE]);
+export const SCAN_SURFACE = Object.freeze([...ROOTS.map(root => root + '/**/*.mjs'), BASELINE_DIR + '/**']);
 
 /** @summary Iterates immediate Acorn children without visiting locations and other metadata. */
 function forEachChild(node, fn) {
@@ -555,6 +555,62 @@ function formatBaseline(groups) {
     return '{\n' + files.join(',\n') + '\n}\n'
 }
 
+/**
+ * @summary Maps a source file to its baseline shard, one per area: the first directory below a scan root.
+ * Waves are scoped by area, so two of them in different areas never edit the same shard.
+ * @param {String} file Repository-relative source path.
+ * @returns {String} Repository-relative shard path.
+ */
+export function baselineShard(file) {
+    const root  = ROOTS.find(prefix => file.startsWith(prefix + '/')),
+          parts = file.slice(root.length + 1).split('/');
+    return `${BASELINE_DIR}/${parts.length > 1 ? root + '/' + parts[0] : root}.json`
+}
+
+/**
+ * @summary Merges every baseline shard into one map keyed by source file, from the index when staged.
+ * @param {String}  root   Repository root.
+ * @param {Boolean} staged Read the staged shards instead of the working tree.
+ * @returns {Object} Recorded findings by file and rule.
+ */
+function readBaseline(root, staged) {
+    const baseline = {};
+    if (staged) {
+        const shards = execFileSync('git', ['ls-files', '-z', '--', BASELINE_DIR], {cwd: root, encoding: 'utf8'})
+            .split('\0').filter(shard => shard.endsWith('.json'));
+        for (const shard of shards) {
+            Object.assign(baseline, JSON.parse(execFileSync('git', ['show', ':' + shard], {cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024})))
+        }
+    } else {
+        const dir = path.join(root, BASELINE_DIR);
+        for (const shard of readdirSync(dir, {recursive: true}).filter(shard => shard.endsWith('.json'))) {
+            Object.assign(baseline, JSON.parse(readFileSync(path.join(dir, shard), 'utf8')))
+        }
+    }
+    return baseline
+}
+
+/**
+ * @summary Writes one shard per area with findings and deletes the shards of areas that have none left.
+ * @param {String} root   Repository root.
+ * @param {Object} groups Findings grouped by file and rule.
+ */
+function writeBaseline(root, groups) {
+    const dir    = path.join(root, BASELINE_DIR),
+          shards = Object.create(null);
+    for (const file of Object.keys(groups)) {
+        (shards[baselineShard(file)] ??= Object.create(null))[file] = groups[file]
+    }
+    mkdirSync(dir, {recursive: true});
+    for (const shard of readdirSync(dir, {recursive: true}).filter(shard => shard.endsWith('.json'))) {
+        if (!shards[`${BASELINE_DIR}/${shard.split(path.sep).join('/')}`]) rmSync(path.join(dir, shard))
+    }
+    for (const [shard, entries] of Object.entries(shards)) {
+        mkdirSync(path.dirname(path.join(root, shard)), {recursive: true});
+        writeFileSync(path.join(root, shard), formatBaseline(entries))
+    }
+}
+
 /** @summary Reads tracked sources from the selected snapshot; one batch reads the exact staged blobs. */
 function scanFiles(root, {staged, ref, selected}) {
     const options = {cwd: root, maxBuffer: 128 * 1024 * 1024},
@@ -674,7 +730,8 @@ function main(args) {
     let selected;
     if (staged) {
         const changed = execFileSync('git', ['diff', '--cached', '--name-only', '--no-renames', '-z'], {cwd: root, encoding: 'utf8'}).split('\0');
-        if (!changed.some(file => [BASELINE, 'buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs'].includes(file))) {
+        if (!changed.some(file => file.startsWith(BASELINE_DIR + '/') ||
+            ['buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs'].includes(file))) {
             selected = new Set(changed)
         }
     } else if (paths.length) {
@@ -688,19 +745,16 @@ function main(args) {
     }
     if (write) {
         if (unparsed.size) throw new Error('Cannot remeasure unparseable source: ' + [...unparsed].join(', '));
-        writeFileSync(path.join(root, BASELINE), formatBaseline(groupFindings(findings)));
-        console.log(`Recorded ${findings.length} existing coding-guideline findings in ${BASELINE}.`);
+        writeBaseline(root, groupFindings(findings));
+        console.log(`Recorded ${findings.length} existing coding-guideline findings in ${BASELINE_DIR}/.`);
         return
     }
-    const data = staged
-        ? execFileSync('git', ['show', ':' + BASELINE], {cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024})
-        : readFileSync(path.join(root, BASELINE), 'utf8');
-    const baseline = JSON.parse(data),
+    const baseline = readBaseline(root, staged),
           messages = compareBaseline(snapshot, baseline, selected);
     // A regenerated ledger can agree perfectly with a regression. When the ledger changes, prove
     // that its entries already existed in the PR base (or local HEAD) using this same analyzer.
     const ref = process.env.BASE_SHA || execFileSync('git', ['rev-parse', '--revs-only', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
-    if (!messages.length && ref && execFileSync('git', ['diff', ...(staged ? ['--cached'] : []), '--name-only', ref, '--', BASELINE],
+    if (!messages.length && ref && execFileSync('git', ['diff', ...(staged ? ['--cached'] : []), '--name-only', ref, '--', BASELINE_DIR],
         {cwd: root, encoding: 'utf8'}).trim()) {
         const recorded = new Set(Object.keys(baseline));
         messages.push(...compareBaseline(scanFiles(root, {ref, selected: recorded}), baseline, recorded, true))

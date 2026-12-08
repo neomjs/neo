@@ -1,0 +1,194 @@
+{
+  "examples/form/checkout/MainContainer.mjs": {
+    "method-order": ["MainContainer.onCountryChange"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/form/field/StatesViewport.mjs": {
+    "compact-jsdoc-loss": ["StatesViewport.states"]
+  },
+  "examples/form/field/checkbox/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/chip/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/chip/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields","MainModel.keyProperty"],
+    "static-config-order": ["MainModel.fields"]
+  },
+  "examples/form/field/chip/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.autoLoad","MainStore.className","MainStore.keyProperty","MainStore.model","MainStore.sorters","MainStore.url"],
+    "static-config-order": ["MainStore.sorters"]
+  },
+  "examples/form/field/color/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/color/MainModel.mjs": {
+    "class-summary-first": ["MainModel"]
+  },
+  "examples/form/field/color/MainStore.mjs": {
+    "class-summary-first": ["MainStore"]
+  },
+  "examples/form/field/combobox/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.componentName","MainContainer.exampleContainerConfig","MainContainer.field","MainContainer.states"],
+    "no-method-const": ["MainContainer.createConfigurationComponents"]
+  },
+  "examples/form/field/combobox/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields","MainModel.keyProperty"],
+    "static-config-order": ["MainModel.fields"]
+  },
+  "examples/form/field/combobox/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.autoLoad","MainStore.className","MainStore.keyProperty","MainStore.model","MainStore.sorters","MainStore.url"],
+    "static-config-order": ["MainStore.sorters"]
+  },
+  "examples/form/field/country/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/currency/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/date/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/display/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/email/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/fileupload/MainContainer.mjs": {
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.configItemWidth","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/iban/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/number/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/password/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/phone/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/picker/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.layout"]
+  },
+  "examples/form/field/radio/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/range/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/search/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/select/FruitSelect.mjs": {
+    "missing-config-jsdoc": ["FruitSelect.className","FruitSelect.options"]
+  },
+  "examples/form/field/select/MainContainer.mjs": {
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "no-method-const": ["MainContainer.createConfigurationComponents"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/switch/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/text/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/textarea/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/time/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/trigger/copyToClipboard/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/url/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/field/zipcode/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
+    "static-config-order": ["MainContainer.field"]
+  },
+  "examples/form/fieldset/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.layout"]
+  },
+  "examples/form/settings/MainContainer.mjs": {
+    "method-order": ["MainContainer.onRevertSettings","MainContainer.onSettingChange"],
+    "no-method-const": ["MainContainer.beforeSetStateProvider"]
+  },
+  "examples/form/validation/MainContainer.mjs": {
+    "compact-jsdoc-loss": ["MainContainer.engagedFields","MainContainer.passwordMismatchText"],
+    "static-config-order": ["MainContainer.items"]
+  }
+}

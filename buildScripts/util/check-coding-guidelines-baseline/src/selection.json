@@ -1,0 +1,97 @@
+{
+  "src/selection/AccordionModel.mjs": {
+    "max-positional-params": ["AccordionModel.deselect","AccordionModel.select"],
+    "prefer-me-alias": ["AccordionModel.annotateItem","AccordionModel.deselect","AccordionModel.deselectAll","AccordionModel.select"]
+  },
+  "src/selection/CircleModel.mjs": {
+    "class-summary-first": ["CircleModel"]
+  },
+  "src/selection/DateSelectorModel.mjs": {
+    "class-summary-first": ["DateSelectorModel"],
+    "max-positional-params": ["DateSelectorModel.select"],
+    "method-order": ["DateSelectorModel.clearNavigation","DateSelectorModel.navigate"],
+    "prefer-me-alias": ["DateSelectorModel.clearNavigation","DateSelectorModel.getCellDate","DateSelectorModel.navigate","DateSelectorModel.onKeyDownEnter","DateSelectorModel.toJSON"]
+  },
+  "src/selection/GalleryModel.mjs": {
+    "class-summary-first": ["GalleryModel"],
+    "method-order": ["GalleryModel.getItemVdomId"],
+    "no-method-const": ["GalleryModel.navigateHorizontal","GalleryModel.onNavKeyColumn","GalleryModel.onNavKeyRow"]
+  },
+  "src/selection/HelixModel.mjs": {
+    "class-summary-first": ["HelixModel"],
+    "method-order": ["HelixModel.getItemVdomId"]
+  },
+  "src/selection/ListModel.mjs": {
+    "class-summary-first": ["ListModel"],
+    "max-positional-params": ["ListModel.select"],
+    "method-order": ["ListModel.onKeyDownDown"]
+  },
+  "src/selection/Model.mjs": {
+    "class-summary-first": ["Model"],
+    "max-positional-params": ["Model.deselect","Model.select"],
+    "method-jsdoc": ["Model.beforeSetView","Model.destroy"],
+    "method-order": ["Model.addDomListener","Model.getItemVdomId","Model.getSelectionItemId","Model.getSelectionRecord","Model.toJSON"],
+    "no-method-const": ["Model.toJSON"],
+    "prefer-me-alias": ["Model.deselectAll"]
+  },
+  "src/selection/TreeAccordionModel.mjs": {
+    "class-summary-first": ["TreeAccordionModel"],
+    "max-positional-params": ["TreeAccordionModel.toggleCollapsed"],
+    "no-method-const": ["TreeAccordionModel.checkForChild","TreeAccordionModel.checkForSibling","TreeAccordionModel.onNavKey","TreeAccordionModel.selectRoot"]
+  },
+  "src/selection/TreeModel.mjs": {
+    "class-summary-first": ["TreeModel"]
+  },
+  "src/selection/grid/BaseModel.mjs": {
+    "class-summary-first": ["BaseModel"],
+    "max-positional-params": ["BaseModel.applyCellSelection","BaseModel.deselect","BaseModel.select","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],
+    "method-order": ["BaseModel.deselect","BaseModel.deselectAllRows","BaseModel.getCellCls","BaseModel.getRowComponent","BaseModel.selectRow","BaseModel.toJSON","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],
+    "no-method-const": ["BaseModel.updateColumns","BaseModel.updateRenderedCells"],
+    "no-private-methods": ["BaseModel.#getItemLookup"],
+    "prefer-me-alias": ["BaseModel.toJSON"]
+  },
+  "src/selection/grid/CellColumnModel.mjs": {
+    "class-summary-first": ["CellColumnModel"]
+  },
+  "src/selection/grid/CellColumnRowModel.mjs": {
+    "class-summary-first": ["CellColumnRowModel"]
+  },
+  "src/selection/grid/CellModel.mjs": {
+    "class-summary-first": ["CellModel"]
+  },
+  "src/selection/grid/CellRowModel.mjs": {
+    "class-summary-first": ["CellRowModel"]
+  },
+  "src/selection/grid/ColumnModel.mjs": {
+    "class-summary-first": ["ColumnModel"]
+  },
+  "src/selection/grid/RowModel.mjs": {
+    "class-summary-first": ["RowModel"],
+    "method-order": ["RowModel.onNavKeyRow"]
+  },
+  "src/selection/menu/ListModel.mjs": {
+    "class-summary-first": ["ListModel"]
+  },
+  "src/selection/table/BaseModel.mjs": {
+    "class-summary-first": ["BaseModel"]
+  },
+  "src/selection/table/CellColumnModel.mjs": {
+    "class-summary-first": ["CellColumnModel"]
+  },
+  "src/selection/table/CellColumnRowModel.mjs": {
+    "class-summary-first": ["CellColumnRowModel"]
+  },
+  "src/selection/table/CellModel.mjs": {
+    "class-summary-first": ["CellModel"]
+  },
+  "src/selection/table/CellRowModel.mjs": {
+    "class-summary-first": ["CellRowModel"]
+  },
+  "src/selection/table/ColumnModel.mjs": {
+    "class-summary-first": ["ColumnModel"]
+  },
+  "src/selection/table/RowModel.mjs": {
+    "class-summary-first": ["RowModel"],
+    "method-order": ["RowModel.addDomListener"]
+  }
+}

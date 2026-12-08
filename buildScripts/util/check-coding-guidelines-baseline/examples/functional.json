@@ -1,0 +1,38 @@
+{
+  "examples/functional/button/base/MainContainer.mjs": {
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"],
+    "no-method-const": ["MainContainer.createExampleComponent"]
+  },
+  "examples/functional/defineComponent/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/functional/hostComponent/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"],
+    "no-method-const": ["MainContainer.createConfigurationComponents"]
+  },
+  "examples/functional/nestedComponents/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.applyValues"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth"],
+    "prefer-me-alias": ["MainContainer.applyValues","MainContainer.createConfigurationComponents"]
+  },
+  "examples/functional/nestedComponents/RelayContainer.mjs": {
+    "method-jsdoc": ["RelayContainer.afterSetMessage","RelayContainer.afterSetValue","RelayContainer.onConstructed","RelayContainer.syncChild"],
+    "missing-config-jsdoc": ["RelayContainer.className","RelayContainer.items"],
+    "prefer-me-alias": ["RelayContainer.syncChild"],
+    "static-config-order": ["RelayContainer.items"]
+  },
+  "examples/functional/nestedTemplateComponent/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/functional/templateComponent/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  }
+}

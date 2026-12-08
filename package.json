@@ -208,7 +208,7 @@
         "{apps,examples}/**/*.html": [
             "node ./buildScripts/util/check-theme-class-prefix.mjs"
         ],
-        "{{apps,docs/app,examples,src}/**/*.mjs,buildScripts/util/{check-coding-guidelines.mjs,check-coding-guidelines-baseline.json,codingGuidelinesJsdoc.mjs}}": [
+        "{{apps,docs/app,examples,src}/**/*.mjs,buildScripts/util/check-coding-guidelines-baseline/**,buildScripts/util/{check-coding-guidelines.mjs,codingGuidelinesJsdoc.mjs}}": [
             "node ./buildScripts/util/check-coding-guidelines.mjs --staged"
         ],
         "resources/css/**/*.css": [

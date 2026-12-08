@@ -44,7 +44,7 @@ function ruleFindings(rule, source, file = probeFile) {
 function withRecordedDebt(check) {
     const cwd      = fs.mkdtempSync(path.join(tmpdir(), 'neo guideline test ')),
           oldFile  = 'src/Probe.mjs',
-          baseline = 'buildScripts/util/check-coding-guidelines-baseline.json',
+          baseline = 'buildScripts/util/check-coding-guidelines-baseline/src.json',
           original = classSource('#redraw() {}'),
           git      = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {cwd}),
           commit   = message => git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.org',
@@ -729,6 +729,34 @@ Neo.app({mainView: {ntype: 'container', data, items: [
             {file: probeFile, rule: 'returns-tag', name: 'Probe.read', line: 4},
             {file: probeFile, rule: 'returns-tag', name: 'Probe.readAgain', line: 9}
         ])
+    });
+
+    test('writes one baseline shard per area and deletes the shard of an area left without findings', () => {
+        withRecordedDebt(({cwd, original, baseline, git, commit, run}) => {
+            const gridFile  = 'src/grid/Probe.mjs',
+                  gridShard = 'buildScripts/util/check-coding-guidelines-baseline/src/grid.json',
+                  before    = fs.readFileSync(path.join(cwd, baseline));
+
+            fs.mkdirSync(path.join(cwd, 'src/grid'));
+            fs.writeFileSync(path.join(cwd, gridFile), original);
+            git('add', gridFile);
+            commit('Grid source');
+            expect(run('--write-baseline').status).toBe(0);
+            expect(JSON.parse(fs.readFileSync(path.join(cwd, gridShard), 'utf8'))).toHaveProperty([gridFile]);
+            // A change in one area leaves every other area's shard byte-identical.
+            expect(fs.readFileSync(path.join(cwd, baseline))).toEqual(before);
+            git('add', gridShard);
+            commit('Record grid debt');
+            expect(run().status).toBe(0);
+
+            git('rm', '-q', gridFile);
+            expect(run('--write-baseline').status).toBe(0);
+            expect(fs.existsSync(path.join(cwd, gridShard))).toBe(false);
+            expect(fs.readFileSync(path.join(cwd, baseline))).toEqual(before);
+            git('add', '-A', 'buildScripts');
+            const staged = run('--staged');
+            expect(staged.status, staged.stderr).toBe(0)
+        })
     });
 
     test('--since lists the findings added after a ref, without reading or writing the baseline', () => {

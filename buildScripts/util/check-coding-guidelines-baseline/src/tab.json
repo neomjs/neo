@@ -1,0 +1,45 @@
+{
+  "src/tab/BodyContainer.mjs": {
+    "class-summary-first": ["BodyContainer"],
+    "max-positional-params": ["BodyContainer.remove"]
+  },
+  "src/tab/Container.mjs": {
+    "max-positional-params": ["Container.insert","Container.remove","Container.removeAt"],
+    "method-order": ["Container.afterSetActiveIndex","Container.afterSetDragResortable","Container.getAction","Container.getActionItems","Container.getTabButtonConfig","Container.getTabStrip","Container.onCardLoaded"],
+    "no-method-const": ["Container.afterSetActiveIndex","Container.closeTab","Container.onTabButtonClick","Container.removeAt"],
+    "prefer-me-alias": ["Container.onConstructed","Container.onHeaderAction"],
+    "static-config-order": ["Container.activateInsertedTabs","Container.activeIndex_","Container.headerActions_","Container.tabBarPosition_"]
+  },
+  "src/tab/Strip.mjs": {
+    "class-summary-first": ["Strip"],
+    "compact-jsdoc-loss": ["Strip._vdom"]
+  },
+  "src/tab/header/Button.mjs": {
+    "class-summary-first": ["Button"],
+    "compact-jsdoc-loss": ["Button.closeText_"],
+    "method-jsdoc": ["Button.afterSetClosable","Button.afterSetCloseText","Button.updateCloseControl"],
+    "method-order": ["Button.afterSetPressed","Button.isCloseTarget"],
+    "no-method-const": ["Button.updateCloseControl"],
+    "prefer-me-alias": ["Button.updateCloseControl"]
+  },
+  "src/tab/header/EffectButton.mjs": {
+    "class-summary-first": ["EffectTabButton"],
+    "compact-jsdoc-loss": ["EffectTabButton.baseCls","EffectTabButton.closeText_"],
+    "method-order": ["EffectTabButton.afterSetUseActiveTabIndicator","EffectTabButton.getVdomChildren","EffectTabButton.showRipple"],
+    "prefer-me-alias": ["EffectTabButton.getVdomChildren","EffectTabButton.updateUseActiveTabIndicator"]
+  },
+  "src/tab/header/Toolbar.mjs": {
+    "max-positional-params": ["Toolbar.insertTab","Toolbar.removeTabAt"],
+    "method-order": ["Toolbar.afterSetDock","Toolbar.getLayoutConfig","Toolbar.getTabButtons","Toolbar.insertTab"],
+    "prefer-me-alias": ["Toolbar.insertTab"],
+    "static-config-order": ["Toolbar.className"]
+  },
+  "src/tab/plugin/Overflow.mjs": {
+    "compact-jsdoc-loss": ["Overflow.buttonCaps"],
+    "max-positional-params": ["Overflow.applySplit"],
+    "method-jsdoc": ["Overflow.get remountArming","Overflow.onTabSetChange"],
+    "method-order": ["Overflow.applySplit","Overflow.createActionControl","Overflow.destroy","Overflow.drainOpenMenuProjection","Overflow.getActionItems","Overflow.getControlAlign","Overflow.getOwnerDomListeners","Overflow.getTabButtons","Overflow.hasFrozenDragButton","Overflow.mountFloatingControl","Overflow.observeMenuListLifecycle","Overflow.onActionGeometryChange","Overflow.onActiveIndexChange","Overflow.onControlClick","Overflow.onControlPointerDown","Overflow.onOwnerThemeChange","Overflow.onResize","Overflow.onTabDragStart","Overflow.ownsCap","Overflow.publishProjectionState","Overflow.restoreOpenMenuPartition"],
+    "no-method-const": ["Overflow.computeOverflow","Overflow.project","Overflow.syncControl"],
+    "prefer-me-alias": ["Overflow.getActionItems","Overflow.mountFloatingControl","Overflow.onActionGeometryChange","Overflow.onActionSetChange","Overflow.onActionVisibilityChange","Overflow.releaseTabPress","Overflow.whenProjectionIdle"]
+  }
+}

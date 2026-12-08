@@ -1,0 +1,22 @@
+{
+  "apps/shareddialog/childapps/shareddialog2/view/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/shareddialog/childapps/shareddialog2/view/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"]
+  },
+  "apps/shareddialog/view/DemoDialog.mjs": {
+    "class-summary-first": ["DemoDialog"],
+    "compact-jsdoc-loss": ["DemoDialog.title"],
+    "static-config-order": ["DemoDialog.containerConfig"]
+  },
+  "apps/shareddialog/view/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/shareddialog/view/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "max-positional-params": ["MainContainerController.getProxyPosition"],
+    "method-order": ["MainContainerController.getOpenDialogButtons"],
+    "returns-tag": ["MainContainerController.getOpenDockedWindowButton","MainContainerController.getOppositeSide","MainContainerController.getProxyPosition","MainContainerController.hasDockedWindow"]
+  }
+}

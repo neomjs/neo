@@ -1,0 +1,15 @@
+{
+  "examples/tableStore/MainContainer.mjs": {
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout","MainContainer.style"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/tableStore/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/tableStore/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  }
+}

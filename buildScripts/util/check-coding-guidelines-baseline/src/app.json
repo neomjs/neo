@@ -1,0 +1,62 @@
+{
+  "src/app/MotionCanvas.mjs": {
+    "method-jsdoc": ["MotionCanvas.afterSetIsCanvasReady","MotionCanvas.afterSetMounted","MotionCanvas.afterSetWindowId","MotionCanvas.construct","MotionCanvas.destroy","MotionCanvas.onWindowVisibility"],
+    "no-method-const": ["MotionCanvas.readMotion"],
+    "prefer-me-alias": ["MotionCanvas.afterSetMounted"]
+  },
+  "src/app/SharedCanvas.mjs": {
+    "local-reactive-tag": ["SharedCanvas.isCanvasReady_"],
+    "method-jsdoc": ["SharedCanvas.get canTransferOffscreenCanvas"],
+    "method-order": ["SharedCanvas.afterSetWindowId","SharedCanvas.clearRendererGraph","SharedCanvas.destroy","SharedCanvas.forwardPointer","SharedCanvas.getPointerPosition","SharedCanvas.initAsync","SharedCanvas.onDomResize","SharedCanvas.onMouseLeave"],
+    "no-method-const": ["SharedCanvas.afterSetOffscreenRegistered","SharedCanvas.clearRendererGraph","SharedCanvas.getPointerPosition","SharedCanvas.onCanvasLoadFailed"],
+    "prefer-me-alias": ["SharedCanvas.onMouseLeave"]
+  },
+  "src/app/content/Component.mjs": {
+    "method-jsdoc": ["Component.#observeSections"],
+    "method-order": ["Component.#applyRouteSection","Component.afterSetMounted","Component.getContentPath","Component.onHeadline"],
+    "no-method-const": ["Component.#applyRouteSection","Component.#observeSections","Component.afterSetRecord","Component.doFetchContent","Component.modifyMarkdown","Component.onFragmentChange","Component.resolveContentId","Component.rewriteLinks"],
+    "no-private-methods": ["Component.#applyRouteSection","Component.#isCurrentContentRequest","Component.#observeSections"],
+    "prefer-me-alias": ["Component.#applyRouteSection","Component.destroy","Component.modifyMarkdown","Component.onFragmentChange","Component.setRouteSection"],
+    "static-config-order": ["Component.replaceTicketIds"]
+  },
+  "src/app/content/Container.mjs": {
+    "no-method-const": ["MainContainer.onConstructed"]
+  },
+  "src/app/content/PageContainer.mjs": {
+    "method-order": ["PageContainer.afterSetNextPageRecord"]
+  },
+  "src/app/content/SectionsContainer.mjs": {
+    "class-summary-first": ["SectionsContainer"]
+  },
+  "src/app/content/SectionsList.mjs": {
+    "class-summary-first": ["SectionsList"],
+    "no-method-const": ["SectionsList.onSelectionChange"]
+  },
+  "src/app/content/Splitter.mjs": {
+    "no-method-const": ["Splitter.getResizeConfig"]
+  },
+  "src/app/content/TreeList.mjs": {
+    "class-summary-first": ["TreeList"],
+    "local-reactive-tag": ["TreeList.currentPageRecord_"],
+    "method-order": ["TreeList.afterSetContentPath"],
+    "prefer-me-alias": ["TreeList.doLoadStore","TreeList.onLeafItemClick"],
+    "static-config-order": ["TreeList.lazyChildUrlField"]
+  },
+  "src/app/header/Canvas.mjs": {
+    "method-order": ["Canvas.afterSetActiveId","Canvas.afterSetOffscreenRegistered"],
+    "prefer-me-alias": ["Canvas.afterSetActiveId","Canvas.afterSetHoverId","Canvas.afterSetStill"]
+  },
+  "src/app/header/Toolbar.mjs": {
+    "class-summary-first": ["Toolbar"],
+    "compact-jsdoc-loss": ["Toolbar.style"],
+    "method-order": ["Toolbar.onCanvasReady"],
+    "static-config-order": ["Toolbar.activeId_"]
+  },
+  "src/app/header/ToolbarController.mjs": {
+    "class-summary-first": ["ToolbarController"]
+  },
+  "src/app/roundtable/Canvas.mjs": {
+    "compact-jsdoc-loss": ["Canvas.watched"],
+    "no-method-const": ["Canvas.afterSetIsCanvasReady","Canvas.afterSetLook","Canvas.afterSetRecord","Canvas.afterSetRecordUrl","Canvas.afterSetStill","Canvas.destroy","Canvas.measureStatement","Canvas.readStats","Canvas.watchStatement"]
+  }
+}

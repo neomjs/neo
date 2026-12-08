@@ -1,0 +1,17 @@
+{
+  "src/gantt/AddColumn.mjs": {
+    "method-order": ["AddColumn.afterSetAddColumnControl"]
+  },
+  "src/gantt/Column.mjs": {
+    "max-positional-params": ["Column.getDrawnSpan"]
+  },
+  "src/gantt/Container.mjs": {
+    "max-positional-params": ["Container.commitTimelineEdit","Container.getBarDragContext","Container.moveEvent","Container.moveTask","Container.relayTimelineConfig"]
+  },
+  "src/gantt/TaskStore.mjs": {
+    "max-positional-params": ["TaskStore.getRangeRecords","TaskStore.splice"]
+  },
+  "src/gantt/plugin/CellEditing.mjs": {
+    "max-positional-params": ["GanttCellEditing.writeEdit"]
+  }
+}

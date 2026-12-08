@@ -1,0 +1,36 @@
+{
+  "src/plugin/Base.mjs": {
+    "class-summary-first": ["Plugin"]
+  },
+  "src/plugin/HeaderFilter.mjs": {
+    "compact-jsdoc-loss": ["HeaderFilter.className","HeaderFilter.container","HeaderFilter.containerCleanup","HeaderFilter.filtersCleanup","HeaderFilter.ntype","HeaderFilter.ownerCleanups","HeaderFilter.store"],
+    "method-order": ["HeaderFilter.destroy","HeaderFilter.onOwnerConstructed"],
+    "no-method-const": ["HeaderFilter.syncField"],
+    "no-private-methods": ["HeaderFilter.#releaseStore"],
+    "prefer-me-alias": ["HeaderFilter.#releaseStore","HeaderFilter.bindContainer","HeaderFilter.bindStore","HeaderFilter.destroy","HeaderFilter.onOwnerConstructed","HeaderFilter.syncField"]
+  },
+  "src/plugin/Popover.mjs": {
+    "class-summary-first": ["Popover"],
+    "local-reactive-tag": ["Popover.align_"],
+    "max-positional-params": ["Popover.testInputValue"],
+    "no-method-const": ["Popover.addListeners","Popover.addPopover","Popover.preparePopoverTarget","Popover.testInputValue"]
+  },
+  "src/plugin/PrefixField.mjs": {
+    "no-function-keyword": ["PrefixField.bindOwnerValueHook"],
+    "no-method-const": ["PrefixField.addCss","PrefixField.afterSetWindowId","PrefixField.beforeSetSlots","PrefixField.bindOwnerValueHook","PrefixField.clean","PrefixField.destroy","PrefixField.formatOwnerValue","PrefixField.getAddonPayload","PrefixField.onOwnerMounted","PrefixField.recalcFirstAndPref","PrefixField.syncMainAddon"],
+    "static-config-order": ["PrefixField.accept_"]
+  },
+  "src/plugin/Resizable.mjs": {
+    "class-summary-first": ["Resizable"],
+    "method-order": ["Resizable.onMouseLeave"],
+    "no-method-const": ["Resizable.onDragEnd","Resizable.onDragStart"],
+    "prefer-me-alias": ["Resizable.afterSetSuspended"]
+  },
+  "src/plugin/Responsive.mjs": {
+    "class-summary-first": ["Responsive"],
+    "method-jsdoc": ["Responsive.onResizeBody"],
+    "no-function-keyword": ["Responsive.addToResponsiveMap"],
+    "no-method-const": ["Responsive.handleBodyCls","Responsive.onResize","Responsive.onResizeBody"],
+    "static-config-order": ["Responsive.defaultResponsiveConfig"]
+  }
+}

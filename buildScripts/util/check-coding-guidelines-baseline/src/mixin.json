@@ -1,0 +1,16 @@
+{
+  "src/mixin/DomEvents.mjs": {
+    "class-summary-first": ["DomEvents"],
+    "method-order": ["DomEvents.removeDomEvents"]
+  },
+  "src/mixin/StoreLoading.mjs": {
+    "no-method-const": ["StoreLoading.afterSetStore","StoreLoading.syncStoreLoading"]
+  },
+  "src/mixin/VdomLifecycle.mjs": {
+    "class-summary-first": ["VdomLifecycle"],
+    "max-positional-params": ["VdomLifecycle.carriesScope","VdomLifecycle.getVdomUpdatePayload","VdomLifecycle.isParentUpdating","VdomLifecycle.mergeIntoParentUpdate","VdomLifecycle.syncVdomState","VdomLifecycle.syncVnodeTree","VdomLifecycle.unmountRemovedChildren"],
+    "method-order": ["VdomLifecycle.afterSetUpdateDepth","VdomLifecycle.createVdomReference","VdomLifecycle.getVdomChild"],
+    "no-function-keyword": ["VdomLifecycle.initVnode","VdomLifecycle.updateVdom"],
+    "no-method-const": ["VdomLifecycle.createVnodeTree","VdomLifecycle.ensureStableIds","VdomLifecycle.executeVdomUpdate","VdomLifecycle.getVdomUpdatePayload","VdomLifecycle.initVnode","VdomLifecycle.isParentUpdating","VdomLifecycle.promiseUpdate","VdomLifecycle.resolveVdomUpdate","VdomLifecycle.syncVnodeTree","VdomLifecycle.updateVdom"]
+  }
+}
