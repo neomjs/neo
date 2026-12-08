@@ -31,15 +31,16 @@ class Transport extends Component {
      */
     display({column, direction, muted, strikes}) {
         let me     = this,
+            {id}   = me,
             root   = me.getVdomRoot(),
             button = ({action, attrs={}, label, text}) => ({
-                id          : me.id + '-' + action,
                 tag         : 'button',
-                type        : 'button',
-                text,
+                'aria-label': label,
                 cls         : ['pm-control', 'pm-' + action],
                 data        : {boxAction: action},
-                'aria-label': label,
+                id          : id + '-' + action,
+                text,
+                type        : 'button',
                 ...attrs
             });
 
@@ -48,6 +49,7 @@ class Transport extends Component {
         root['data-strikes'] = JSON.stringify(strikes);
         root.cn              = [{
             cls: ['pm-transport-buttons'],
+            id : id + '-buttons',
             cn : [
                 button({
                     action: 'play',
@@ -72,11 +74,14 @@ class Transport extends Component {
             ]
         }, {
             cls: ['pm-reading'],
+            id : id + '-reading',
             cn : [{
                 tag : 'span',
+                id  : id + '-reading-label',
                 text: 'Read head'
             }, {
                 tag : 'strong',
+                id  : id + '-reading-value',
                 text: String(column + 1).padStart(2, '0') + ' / ' + columns
             }]
         }, button({
@@ -87,6 +92,7 @@ class Transport extends Component {
         }), {
             tag : 'span',
             cls : ['pm-audio-failure'],
+            id  : id + '-audio-failure',
             role: 'status',
             text: 'Audio unavailable. The roll can still be exported.'
         }];
