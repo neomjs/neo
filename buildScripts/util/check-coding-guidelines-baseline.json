@@ -2739,15 +2739,6 @@
     "prefer-me-alias": ["PrintShopViewport.applyResponsiveLayout","PrintShopViewport.onConstructed","PrintShopViewport.updateSummaryLabel"],
     "static-config-order": ["PrintShopViewport.items"]
   },
-  "examples/scheduler/basic/Viewport.mjs": {
-    "max-positional-params": ["StudioViewport.queueStorageWrite"],
-    "method-jsdoc": ["StudioViewport.loadBookings","StudioViewport.onBookingChange","StudioViewport.onConstructed","StudioViewport.onDay","StudioViewport.onHour","StudioViewport.onRestoreSample"],
-    "method-order": ["StudioViewport.loadBookings","StudioViewport.onBookingChange","StudioViewport.onDay","StudioViewport.onHour"],
-    "missing-config-jsdoc": ["StudioViewport.className","StudioViewport.items","StudioViewport.layout"],
-    "no-method-const": ["StudioViewport.loadBookings","StudioViewport.onBookingChange","StudioViewport.onRestoreSample","StudioViewport.queueStorageWrite"],
-    "prefer-me-alias": ["StudioViewport.loadBookings","StudioViewport.onBookingChange","StudioViewport.onDay","StudioViewport.onHour","StudioViewport.onRestoreSample","StudioViewport.queueStorageWrite"],
-    "static-config-order": ["StudioViewport.items"]
-  },
   "examples/scheduler/bigData/Viewport.mjs": {
     "method-jsdoc": ["BigDataViewport.onDay","BigDataViewport.onThreeWeeks","BigDataViewport.onWeek"],
     "method-order": ["BigDataViewport.applyZoom","BigDataViewport.onThreeWeeks"],
@@ -2768,12 +2759,6 @@
   },
   "examples/scheduler/eventEditor/RoomModel.mjs": {
     "missing-config-jsdoc": ["RoomModel.className","RoomModel.fields"]
-  },
-  "examples/scheduler/eventEditor/Viewport.mjs": {
-    "missing-config-jsdoc": ["PracticeViewport.className","PracticeViewport.cls","PracticeViewport.items","PracticeViewport.layout"],
-    "no-method-const": ["PracticeViewport.afterSetMounted","PracticeViewport.onAppointmentChange"],
-    "redundant-vdom-div": ["PracticeViewport.config.vdom"],
-    "static-config-order": ["PracticeViewport.items"]
   },
   "examples/scheduler/liveUpdates/FlightModel.mjs": {
     "missing-config-jsdoc": ["FlightModel.className","FlightModel.fields"]
@@ -2849,16 +2834,6 @@
     "compact-jsdoc-loss": ["Signal.className"],
     "no-method-const": ["Signal.afterSetReading"],
     "prefer-me-alias": ["Signal.afterSetReading"]
-  },
-  "examples/scheduler/meridian/Viewport.mjs": {
-    "compact-jsdoc-loss": ["Observatory.board","Observatory.hasBooking","Observatory.onDeskKeyDown","Observatory.scheduler","Observatory.sequence","Observatory.step"],
-    "max-positional-params": ["Observatory.editBooking"],
-    "method-jsdoc": ["Observatory.applyAllocation","Observatory.beginRequest","Observatory.book","Observatory.canEditTask","Observatory.cancelComparison","Observatory.cancelRequest","Observatory.commitRequest","Observatory.compare","Observatory.destroy","Observatory.earlier","Observatory.editBooking","Observatory.fitTimeline","Observatory.get board","Observatory.get hasBooking","Observatory.get scheduler","Observatory.get sequence","Observatory.getNightState","Observatory.inspectSlot","Observatory.later","Observatory.notice","Observatory.observe","Observatory.onClearance","Observatory.onConstructed","Observatory.onDeskKeyDown","Observatory.onSequenceChange","Observatory.present","Observatory.presentLive","Observatory.previewRequest","Observatory.publishSchedule","Observatory.resetNight","Observatory.showSequence","Observatory.snapshotNight","Observatory.step","Observatory.switchScope"],
-    "method-order": ["Observatory.applyAllocation","Observatory.beginRequest","Observatory.book","Observatory.canEditTask","Observatory.cancelRequest","Observatory.commitRequest","Observatory.compare","Observatory.destroy","Observatory.earlier","Observatory.fitTimeline","Observatory.inspectSlot","Observatory.notice","Observatory.onClearance","Observatory.present","Observatory.publishSchedule","Observatory.resetNight","Observatory.step"],
-    "missing-config-jsdoc": ["Observatory.className","Observatory.cls","Observatory.items","Observatory.layout"],
-    "no-method-const": ["Observatory.beginRequest","Observatory.canEditTask","Observatory.commitRequest","Observatory.compare","Observatory.destroy","Observatory.editBooking","Observatory.fitTimeline","Observatory.getNightState","Observatory.inspectSlot","Observatory.observe","Observatory.onClearance","Observatory.onConstructed","Observatory.present","Observatory.presentLive","Observatory.previewRequest","Observatory.publishSchedule","Observatory.showSequence","Observatory.step","Observatory.switchScope"],
-    "prefer-me-alias": ["Observatory.applyAllocation","Observatory.beginRequest","Observatory.book","Observatory.canEditTask","Observatory.cancelComparison","Observatory.cancelRequest","Observatory.commitRequest","Observatory.compare","Observatory.editBooking","Observatory.fitTimeline","Observatory.getNightState","Observatory.inspectSlot","Observatory.observe","Observatory.onClearance","Observatory.onConstructed","Observatory.onSequenceChange","Observatory.present","Observatory.presentLive","Observatory.previewRequest","Observatory.resetNight","Observatory.showSequence","Observatory.snapshotNight","Observatory.step","Observatory.switchScope"],
-    "static-config-order": ["Observatory.items"]
   },
   "examples/scheduler/nonWorkingTime/Viewport.mjs": {
     "missing-config-jsdoc": ["CrewModel.className","CrewModel.fields","SitePlanViewport.className","SitePlanViewport.cls","SitePlanViewport.items","SitePlanViewport.layout","WorkPackageModel.className","WorkPackageModel.fields"],
