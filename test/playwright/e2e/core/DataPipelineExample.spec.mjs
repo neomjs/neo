@@ -1,5 +1,5 @@
 import {expect, test} from '../../fixtures.mjs';
-import {readFile} from 'node:fs/promises';
+import {readFile}     from 'node:fs/promises';
 
 /**
  * @summary `examples/data/pipeline`: one data pipeline run on the data worker and on the app worker. The page is read
@@ -33,15 +33,15 @@ test.describe('examples/data/pipeline — one pipeline on either worker, every s
         await page.goto(EXAMPLE);
 
         const
-            runApp    = page.getByRole('button', {name: 'Run on the app worker'}),
-            runData   = page.getByRole('button', {name: 'Run on the data worker'}),
+            runApp             = page.getByRole('button', {name: 'Run on the app worker'}),
+            runData            = page.getByRole('button', {name: 'Run on the data worker'}),
             downloadComparison = page.getByRole('button', {name: 'Download comparison'}),
-            stages    = page.locator('.neo-examples-data-pipeline-stages .neo-list-item'),
-            rows      = page.locator('.neo-examples-data-pipeline-report tbody tr'),
-            beat      = mode => page.locator('.neo-examples-data-pipeline-heartbeat', {hasText: `workerExecution: '${mode}'`}),
-            paused    = async mode => Number(await beat(mode).getAttribute('data-paused')),
-            durations = mode => page.locator(`.neo-examples-data-pipeline-stage-run:has(.neo-ran-on-${mode}) .neo-examples-data-pipeline-stage-duration`),
-            duration  = async (mode, index) => parseFloat(await durations(mode).nth(index).textContent());
+            stages             = page.locator('.neo-examples-data-pipeline-stages .neo-list-item'),
+            rows               = page.locator('.neo-examples-data-pipeline-report tbody tr'),
+            beat               = mode => page.locator('.neo-examples-data-pipeline-heartbeat', {hasText: `workerExecution: '${mode}'`}),
+            paused             = async mode => Number(await beat(mode).getAttribute('data-paused')),
+            durations          = mode => page.locator(`.neo-examples-data-pipeline-stage-run:has(.neo-ran-on-${mode}) .neo-examples-data-pipeline-stage-duration`),
+            duration           = async (mode, index) => parseFloat(await durations(mode).nth(index).textContent());
 
         await expect(beat('data'), 'the page opens with a run on the data worker').toHaveAttribute('data-run', '1', {timeout: 30000});
         await expect(runApp, 'the buttons are free').toBeEnabled();
@@ -95,6 +95,7 @@ test.describe('examples/data/pipeline — one pipeline on either worker, every s
 
         const report = JSON.parse(await readFile(await download.path(), 'utf8'));
 
+        expect(Object.keys(report)).toEqual(['formatVersion', 'input', 'workers']);
         expect(report.formatVersion).toBe(1);
         expect(report.input.orderCount).toBeGreaterThan(0);
         expect(report.input.payloadBytes).toBeGreaterThan(0);
@@ -143,9 +144,9 @@ test.describe('examples/data/pipeline — one pipeline on either worker, every s
         await page.goto(EXAMPLE);
 
         const
-            runApp = page.getByRole('button', {name: 'Run on the app worker'}),
-            beat   = mode => page.locator('.neo-examples-data-pipeline-heartbeat', {hasText: `workerExecution: '${mode}'`}),
-            notice = page.locator('.neo-examples-data-pipeline-error'),
+            runApp             = page.getByRole('button', {name: 'Run on the app worker'}),
+            beat               = mode => page.locator('.neo-examples-data-pipeline-heartbeat', {hasText: `workerExecution: '${mode}'`}),
+            notice             = page.locator('.neo-examples-data-pipeline-error'),
             downloadComparison = page.getByRole('button', {name: 'Download comparison'});
 
         await expect(beat('data')).toHaveAttribute('data-run', '1', {timeout: 30000});
@@ -156,12 +157,10 @@ test.describe('examples/data/pipeline — one pipeline on either worker, every s
             inView = fn => worker.evaluate(`(${fn})(Neo.manager.Component.items.find(item => item.className === 'Neo.examples.data.pipeline.MainContainer'))`);
 
         // A load that throws: the payload's address answers no more
-    await inView(view => {
-    view.realUrl    = view.payloadUrl;
-    view.payloadUrl = `${view.payloadUrl}-gone`;
-    view.mode       = null
-});
-
+        await inView(view => {
+            view.realUrl    = view.payloadUrl;
+            view.payloadUrl = `${view.payloadUrl}-gone`
+        });
 
         await runApp.click();
 
@@ -212,34 +211,42 @@ test.describe('examples/data/pipeline — one pipeline on either worker, every s
 
         await expect(beat('app')).toHaveAttribute('data-run', '3', {timeout: 30000});
         await expect(notice).toHaveCount(0);
-        expect(uncaught).toEqual([])
 
-        // A successful comparison remains available after a failed rerun
+        // A successful comparison remains available and unchanged after a failed rerun
         await expect(downloadComparison).toBeEnabled();
 
+        const beforeDownloadPromise = page.waitForEvent('download');
+
+        await downloadComparison.click();
+
+        const
+            beforeDownload = await beforeDownloadPromise,
+            beforeReport   = JSON.parse(await readFile(await beforeDownload.path(), 'utf8'));
+
         await inView(view => {
-             view.payloadUrl = `${view.payloadUrl}-gone`;
-             view.mode = null
-      });
+            view.payloadUrl = `${view.payloadUrl}-gone`;
+            view.mode       = null
+        });
 
-       await runApp.click();
+        await runApp.click();
 
-       await expect(notice).toContainText('The run on the app worker did not finish');
-       await expect(runApp).toBeEnabled();
-       await expect(downloadComparison, 'the previous successful comparison is preserved').toBeEnabled();
+        await expect(notice).toContainText('The run on the app worker did not finish');
+        await expect(runApp).toBeEnabled();
+        await expect(downloadComparison, 'the previous successful comparison is preserved').toBeEnabled();
 
-       const downloadPromise = page.waitForEvent('download');
+        const afterDownloadPromise = page.waitForEvent('download');
 
-       await downloadComparison.click();
+        await downloadComparison.click();
 
-       const download = await downloadPromise;
+        const afterDownload = await afterDownloadPromise;
 
-       expect(download.suggestedFilename()).toBe('data-pipeline-comparison.json');
-       const report = JSON.parse(await readFile(await download.path(), 'utf8'));
- 
-       expect(report.workers.app.worker).toBe('app');
-       expect(report.workers.data.worker).toBe('data');
-     });
+        expect(afterDownload.suggestedFilename()).toBe('data-pipeline-comparison.json');
+
+        const afterReport = JSON.parse(await readFile(await afterDownload.path(), 'utf8'));
+
+        expect(afterReport).toEqual(beforeReport);
+        expect(uncaught).toEqual([])
+    });
 
     test('a gap between two beats is a pause from 20 ms on, and its length is the gap', async ({page}) => {
         await page.goto(EXAMPLE);
