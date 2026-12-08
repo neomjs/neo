@@ -178,7 +178,9 @@ class AddColumn extends Base {
      */
     renderTaskDate({value}) {
         let me   = this,
-            date = value instanceof Date ? value : value ? new Date(value) : null;
+            date = value instanceof Date
+                ? value
+                : (value === null || value === undefined || value === '' ? null : new Date(value));
 
         return date && !isNaN(date) && me.timeAxis
             ? TimeAxisHeader.formatWall(me.locale, {day: 'numeric', month: 'short', year: 'numeric'}, me.timeAxis.wallTime(date))

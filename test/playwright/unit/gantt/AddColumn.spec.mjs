@@ -310,8 +310,12 @@ test.describe('Neo.gantt.Container add-column control', () => {
     test('renderTaskDate shows the day in the axis time zone and returns null when empty', () => {
         create();
 
+        let epochFormatted = gantt.renderTaskDate({value: new Date(0)});
+
         expect(gantt.renderTaskDate({value: new Date('2027-05-17T00:00:00Z')})).toMatch(/17/);
         expect(gantt.renderTaskDate({value: '2027-05-17T00:00:00Z'})).toMatch(/17/);
+        expect(epochFormatted).toBeTruthy();
+        expect(gantt.renderTaskDate({value: 0})).toBe(epochFormatted);
         expect(gantt.renderTaskDate({value: null})).toBe(null);
         expect(gantt.renderTaskDate({value: ''})).toBe(null)
     })

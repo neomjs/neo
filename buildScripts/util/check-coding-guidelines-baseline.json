@@ -4745,6 +4745,9 @@
   "src/functional/util/html.mjs": {
     "neo-class-setup": ["HtmlTemplate"]
   },
+  "src/gantt/AddColumn.mjs": {
+    "method-order": ["AddColumn.afterSetAddColumnControl"]
+  },
   "src/gantt/AddColumnButton.mjs": {
     "max-positional-params": ["AddColumnButton.selectColumn"]
   },
@@ -5472,6 +5475,12 @@
     "class-summary-first": ["Model"],
     "static-config-order": ["Model.fields"]
   },
+  "src/menu/Panel.mjs": {
+    "class-summary-first": ["Panel"]
+  },
+  "src/menu/Store.mjs": {
+    "class-summary-first": ["Store"]
+  },
   "src/menu/ThemeSwitcher.mjs": {
     "max-positional-params": ["ThemeSwitcher.createItem"]
   },
@@ -5534,7 +5543,7 @@
     "method-jsdoc": ["Container.afterSetEventStore","Container.afterSetTimeAxis"],
     "method-order": ["Container.afterSetResourceColumns","Container.applyBarKeyStep","Container.beforeSetEventStore","Container.buildSchedulerColumns","Container.commitTimelineEdit","Container.configureEventDragPreview","Container.ensureEventDragZone","Container.getBarDragContext","Container.getEventDragZoneClass","Container.getTimelineColumnClass","Container.moveEvent"],
     "no-function-keyword": ["Container.onBarDragStart"],
-    "no-method-const": ["Container.afterSetTheme","Container.applyBarKeyStep","Container.beforeSetEventStore","Container.beforeSetTimeAxis","Container.buildSchedulerColumns","Container.commitTimelineEdit","Container.configureEventDragPreview","Container.construct","Container.createColumns","Container.destroy","Container.ensureEventDragZone","Container.ensureEventEditor","Container.extractBarTarget","Container.findBarId","Container.getResourceEvents","Container.moveEvent","Container.normalizeMoveEventArgs","Container.onBarDoubleClick","Container.onBarDragStart","Container.onBarKeyDown","Container.openEventEditor","Container.relayTimelineConfig","Container.resolveEventRecord","Container.scrollToDate","Container.syncRtlDirection","Container.zoomTo"],
+    "no-method-const": ["Container.afterSetTheme","Container.applyBarKeyStep","Container.beforeSetEventStore","Container.beforeSetTimeAxis","Container.buildSchedulerColumns","Container.commitTimelineEdit","Container.configureEventDragPreview","Container.construct","Container.createColumns","Container.destroy","Container.ensureEventDragZone","Container.ensureEventEditor","Container.extractBarTarget","Container.findBarId","Container.getResourceEvents","Container.moveEvent","Container.normalizeMoveEventArgs","Container.onBarDoubleClick","Container.onBarKeyDown","Container.openEventEditor","Container.relayTimelineConfig","Container.resolveEventRecord","Container.zoomTo"],
     "prefer-me-alias": ["Container.afterSetAppName","Container.afterSetBarDraggable","Container.afterSetEditable","Container.afterSetResourceColumns","Container.afterSetTheme","Container.afterSetWindowId","Container.destroy","Container.getResourceEvents","Container.onSchedulerKeyDown","Container.relayTimelineConfig"],
     "static-config-order": ["Container.barCls_"]
   },
