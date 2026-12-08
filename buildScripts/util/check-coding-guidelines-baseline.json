@@ -1178,18 +1178,8 @@
     "prefer-me-alias": ["VesselWorkspace.commitLocalWorkspaceOperation","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.mountVesselWorkspace","VesselWorkspace.onDockWorkspaceReturn","VesselWorkspace.resolveTearOutVessel","VesselWorkspace.setPopupRefusalGuidance"],
     "static-config-order": ["VesselWorkspace.dockHistoryDepth","VesselWorkspace.enableDockTearOutLifecycle"]
   },
-  "apps/workstation/view/ViewportController.mjs": {
-    "method-order": ["ViewportController.createRoot","ViewportController.decide","ViewportController.onAdmissionRefused","ViewportController.onStartBlankRoot"],
-    "no-method-const": ["ViewportController.createRoot","ViewportController.decide","ViewportController.onComponentConstructed","ViewportController.onStartBlankRoot","ViewportController.rootOf"],
-    "prefer-me-alias": ["ViewportController.construct","ViewportController.destroy"]
-  },
   "apps/workstation/view/Workspace.mjs": {
-    "compact-jsdoc-loss": ["Workspace.perspectives"],
-    "max-positional-params": ["Workspace.configurePane","Workspace.recreateDockPane"],
-    "method-order": ["Workspace.afterSetPreviewLanguage","Workspace.attachTopologyLibrary","Workspace.captureTopology","Workspace.commitArrangement","Workspace.configurePane","Workspace.createPane","Workspace.destroyWorkspaceContent","Workspace.getPaneHeaderText","Workspace.getPaneIdentity","Workspace.getTabChromeIdentity","Workspace.recreateDockPane","Workspace.resolveFreshPane"],
-    "no-method-const": ["Workspace.attachTopologyLibrary","Workspace.captureTopology","Workspace.commitArrangement","Workspace.createPane","Workspace.getTabChromeIdentity","Workspace.recreateDockPane","Workspace.resetTopology","Workspace.saveTopology","Workspace.setWorkspaceTheme","Workspace.syncThemeToggle","Workspace.toggleWorkspaceTheme"],
-    "prefer-me-alias": ["Workspace.destroyWorkspaceContent","Workspace.getTabChromeIdentity","Workspace.pulseScaleSparkline"],
-    "static-config-order": ["Workspace.activePerspective","Workspace.additionalThemeFiles"]
+    "max-positional-params": ["Workspace.recreateDockPane"]
   },
   "apps/workstation/view/WorkspaceController.mjs": {
     "compact-jsdoc-loss": ["WorkspaceController.onShowOperations","WorkspaceController.onShowPlanning","WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],

@@ -1,34 +1,34 @@
 import BoardPane                           from './BoardPane.mjs';
 import Container                           from '../../../src/container/Base.mjs';
-import VesselWorkspace                     from './VesselWorkspace.mjs';
-import Feed                                from '../store/Feed.mjs';
-import FeedPane                            from './FeedPane.mjs';
-import GanttPane                           from './GanttPane.mjs';
-import People                              from '../store/People.mjs';
-import PlanLinks                           from '../store/PlanLinks.mjs';
-import PlanTasks                           from '../store/PlanTasks.mjs';
-import ResidentComponent                   from './ResidentComponent.mjs';
-import SchedulerPane                       from './SchedulerPane.mjs';
-import StatusComponent                     from './StatusComponent.mjs';
-import Scale                               from '../store/Scale.mjs';
-import ScalePane                           from './ScalePane.mjs';
-import WorkItems                           from '../store/WorkItems.mjs';
-import {planningAxis}                      from './planningCalendar.mjs';
 import DockDropIndicators                  from '../../../src/dashboard/dock/interaction/DropIndicators.mjs';
-import PerspectiveLibrary                  from '../../../src/dashboard/dock/persistence/PerspectiveLibrary.mjs';
-import TopologyLibrary                     from '../../../src/dashboard/dock/persistence/TopologyLibrary.mjs';
 import DockPreview                         from '../../../src/dashboard/dock/interaction/Preview.mjs';
 import DockProjectionReconciler            from '../../../src/dashboard/dock/projection/Reconciler.mjs';
 import DockService                         from '../../../src/ai/client/DockService.mjs';
+import Feed                                from '../store/Feed.mjs';
+import FeedPane                            from './FeedPane.mjs';
+import GanttPane                           from './GanttPane.mjs';
 import NativeVesselTransaction             from '../../../src/dashboard/dock/window/NativeVesselTransaction.mjs';
-import WorkspaceDocument                   from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
-import WorkspaceController                 from './WorkspaceController.mjs';
+import People                              from '../store/People.mjs';
 import Persistence                         from '../../../src/dashboard/dock/model/Persistence.mjs';
+import PerspectiveLibrary                  from '../../../src/dashboard/dock/persistence/PerspectiveLibrary.mjs';
+import PlanLinks                           from '../store/PlanLinks.mjs';
+import PlanTasks                           from '../store/PlanTasks.mjs';
+import ResidentComponent                   from './ResidentComponent.mjs';
+import Scale                               from '../store/Scale.mjs';
+import ScalePane                           from './ScalePane.mjs';
+import SchedulerPane                       from './SchedulerPane.mjs';
 import StateProvider                       from '../../../src/state/Provider.mjs';
-import TourToolbar                         from './TourToolbar.mjs';
+import StatusComponent                     from './StatusComponent.mjs';
+import TopologyLibrary                     from '../../../src/dashboard/dock/persistence/TopologyLibrary.mjs';
 import TopologyToolbar                     from './TopologyToolbar.mjs';
+import TourToolbar                         from './TourToolbar.mjs';
 import TransactionManager                  from '../../../src/manager/Transaction.mjs';
+import VesselWorkspace                     from './VesselWorkspace.mjs';
+import WorkItems                           from '../store/WorkItems.mjs';
+import WorkspaceController                 from './WorkspaceController.mjs';
+import WorkspaceDocument                   from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
 import {initialTourState, initialDocument} from '../tour/denseWorkstation.mjs';
+import {planningAxis}                      from './planningCalendar.mjs';
 import '../../../src/button/Base.mjs';
 import '../../../src/tab/Container.mjs';
 import '../../../src/toolbar/Base.mjs';
@@ -71,15 +71,16 @@ const planningDocument = Object.freeze({
  * @extends Workstation.view.VesselWorkspace
  */
 class Workspace extends VesselWorkspace {
-
     static config = {
         /**
          * @member {String} className='Workstation.view.Workspace'
          * @protected
          */
         className: 'Workstation.view.Workspace',
-        /** @member {Neo.controller.Component} controller */
-        controller: WorkspaceController,
+        /**
+         * @member {String} activePerspective='shipped'
+         */
+        activePerspective: 'shipped',
         /**
          * @member {String[]} additionalThemeFiles
          */
@@ -93,12 +94,18 @@ class Workspace extends VesselWorkspace {
          */
         cls: ['workstation-workspace'],
         /**
+         * @member {Neo.controller.Component} controller
+         */
+        controller: WorkspaceController,
+        /**
          * The projection mounts into the dock-host child built in `construct` — the preview
          * renderer and drop indicators live beside the projected shell as persistent siblings.
          * @member {String|null} dockHostReference='dock-host'
          */
         dockHostReference: 'dock-host',
-        /** @member {Object} domListeners */
+        /**
+         * @member {Object} domListeners
+         */
         domListeners: {keyup: 'onCommandsShortcut'},
         /**
          * @member {String} flipMarkerPrefix='workstation-pane-'
@@ -113,13 +120,9 @@ class Workspace extends VesselWorkspace {
          * `dock.perspective.modified` reads live-versus-declared while a torn-out pane stays owned by
          * its vessel. A cold boot without a saved main document starts from `shipped`, and
          * {@link #resetTopology} restores the active one, so a subclass declares its own here.
-         * @member {Object} perspectives={shipped: initialDocument, planning: planningDocument}
+         * @member {Object} perspectives
          */
         perspectives: {shipped: initialDocument, planning: planningDocument},
-        /**
-         * @member {String} activePerspective='shipped'
-         */
-        activePerspective: 'shipped',
         /**
          * The preview design-language switch (the design-exploration selector): the value maps to a
          * `neo-preview-lang-<value>` modifier cls on the dock host, so skin variants swap live — on
@@ -156,42 +159,11 @@ class Workspace extends VesselWorkspace {
          * @member {Class} statusModule=StatusComponent
          */
         statusModule: StatusComponent,
-        /** @member {Object} vdom */
+        /**
+         * @member {Object} vdom
+         */
         vdom: {'aria-keyshortcuts': 'Alt+Shift+K'}
     }
-
-    /**
-     * @member {Neo.ai.client.DockService|null} dockService=null
-     */
-    dockService = null
-    /**
-     * The named-layout home for the Neural Link perspective trio — the client DockService
-     * resolves `holder.perspectiveStore`, so instantiating it here activates capture (stored),
-     * list, and restore for this one Workspace. Restore rides the store's fail-closed
-     * `loadPerspective` plus this view's `onDockZoneDocumentChange`
-     * commit seam — the same path `execute_dock_operation` commits through.
-     * @member {Neo.dashboard.dock.persistence.PerspectiveLibrary|null} perspectiveStore=null
-     */
-    perspectiveStore = null
-    /**
-     * One Group's durable keyed records, independent of the single-Workspace perspective library.
-     * @member {Neo.dashboard.dock.persistence.TopologyLibrary|null} topologyLibrary=null
-     */
-    topologyLibrary = null
-
-    /**
-     * @member {Object} paneCache={}
-     * @protected
-     */
-    paneCache = {}
-
-    /**
-     * Identifies the latest theme selection, so a toggle still loading or revealing commits only while it is current.
-     * @member {Number} themeRequest=0
-     * @protected
-     */
-    themeRequest = 0
-
 
     /**
      * @summary A valid document for a workspace that owns no panes.
@@ -208,165 +180,61 @@ class Workspace extends VesselWorkspace {
     }
 
     /**
-     * @summary Returns the workspace to a declared arrangement, by default the one it is in, in one undoable commit.
-     *
-     * @description The arrangement's captured document is committed for `main`, and every other
-     * workspace gives back the panes it lists, or on a switch all of them — in the SAME write. Both
-     * halves matter:
-     *
-     * - **Give the panes back, do not just restore main.** A pane torn into a window is still listed
-     *   by the declared document, so restoring that document beside an untouched popup would leave it
-     *   owned twice — an invalid topology `Persistence` refuses to capture, making a reset that
-     *   reports success unpersistable.
-     * - **A workspace left with nothing becomes the empty edge-root, not a pruned tree.** Detaching
-     *   a workspace's last pane prunes its final tabs node and leaves `root` dangling; replacing the
-     *   document with `{root: 'root', items: {}, nodes: {root: {type: 'edge-zone', zones: {}}}}`
-     *   validates and projects as an empty container.
-     *
-     * **Every participant is retained, and that is what makes the reset undoable.** Unregistering
-     * one would happen outside the transaction, so `undo` could not restore it: the commit would
-     * roll back to a document whose panes lived in a workspace that no longer exists, and the torn-out
-     * pane would end up owned by nobody. Keeping every key in the write keeps the whole reset inside
-     * the one history row that reverses it.
-     *
-     * Committing through the Group rather than assigning `dockModel` is what makes the result
-     * durable: a direct field write fires no commit event, so the auto-save never runs and the old
-     * topology returns on the next reload. `WorkspaceSet.write` appends, so this is one ordinary
-     * history row — which is why it needs no confirmation ceremony.
-     *
-     * Not `startBlankRoot()`: that admits `{topologyIdentity: {}}` for the load-failure path, and
-     * blank is not default.
-     *
-     * Naming another arrangement switches to it, and every window then gives back every pane: one the
-     * next arrangement does not list belongs to the arrangement being left, which lists it in main again
-     * when the viewer returns, so its window can never dock it into the wrong one. The same write carries
-     * the arrangement's name ({@link #commitArrangement}), so undo restores both and a save records it.
-     *
-     * **A window the write empties closes** once the projections have landed its panes, as an undo or
-     * redo closes one ({@link Neo.dashboard.dock.window.NativeVesselTransaction#closeWorkspaceWindow}),
-     * so no window is left on screen blank; undo fills its workspace again and the replay re-opens a window.
-     * @param {String} [name] A declared perspective; defaults to the active one
-     * @returns {Promise<{errors: String[], reset: Boolean, transactionId: String|null}>}
+     * @summary Whether two trends draw the same normalised sparkline: same length and same deltas.
+     * @param {Number[]} [a]
+     * @param {Number[]} [b]
+     * @returns {Boolean}
      */
-    async resetTopology(name) {
-        const me         = this,
-              workspaces = me.getDockTopologyWorkspaces();
-
-        // Not a defensive guard: with no main workspace registered there is no entry for the declared
-        // document to replace, so the commit would ADD a key and be refused for naming something
-        // unregistered. Refusing here names the actual cause instead of the seam's generic shape.
-        if (!Object.hasOwn(workspaces, Workspace.MAIN_WORKSPACE_ID)) {
-            return {errors: ['the main workspace is not registered'], reset: false, transactionId: null}
-        }
-
-        const active   = me.perspectiveSelection.committedName,
-              declared = me.perspectiveSelection.document(name ??= active);
-
-        if (!declared) return {errors: [`"${name}" is not a declared arrangement`], reset: false, transactionId: null};
-
-        const listed    = new Set(Object.keys(declared.items ?? {})),
-              switching = name !== active,
-              next      = {[Workspace.MAIN_WORKSPACE_ID]: declared},
-              emptied   = [],
-              refusals  = [];
-
-        for (const [workspaceKey, document] of Object.entries(workspaces)) {
-            if (workspaceKey === Workspace.MAIN_WORKSPACE_ID) continue;
-
-            const owned   = Object.keys(document?.items ?? {}),
-                  reclaim = switching ? owned : owned.filter(itemId => listed.has(itemId));
-
-            if (!reclaim.length) {
-                next[workspaceKey] = document;
-                continue
-            }
-
-            if (reclaim.length === owned.length) {
-                next[workspaceKey] = Workspace.createEmptyWorkspaceDocument();
-                emptied.push(workspaceKey);
-                continue
-            }
-
-            // Partial reclaim: the same two steps `Operations.transferItem` performs on its source
-            // side, then through the shared fail-closed commit so the result is normalized and
-            // validated rather than assumed well-formed.
-            const working = WorkspaceDocument.clone(document);
-
-            reclaim.forEach(itemId => {
-                WorkspaceDocument.detachFromTabs(working, itemId);
-                delete working.items[itemId]
-            });
-
-            const result = WorkspaceDocument.commit(document, working);
-
-            result.errors.length ? refusals.push(...result.errors) : next[workspaceKey] = result.document
-        }
-
-        // A workspace that cannot give a declared pane back is a refusal, not something to commit
-        // around: committing the rest would restore main while leaving the duplicate in place.
-        if (refusals.length) return {errors: refusals, reset: false, transactionId: null};
-
-        const {errors, transactionId} = switching
-            ? await me.commitArrangement(next, name)
-            : await me.commitDockTopologyWorkspaces(next, {name: 'default', provenance: {origin: 'human'}});
-
-        if (errors.length) return {errors, reset: false, transactionId: transactionId ?? null};
-
-        // Bound participants settle their own projections. Headless owners retain the committed
-        // document, but their rendering waits for a future mount and cannot gate this reset.
-        await Promise.all([
-            me.refreshPromise,
-            ...me.getPopupStates().filter(state => state.host?.windowId != null).map(state => state.host.refreshPromise)
-        ].map(promise => Promise.resolve(promise).catch(() => {})));
-
-        // Only then does a window this write emptied close, its panes landed, through its Group binding as an
-        // undo's does. Its vessel's ownership retires with it, as after a transfer home, so the item's next
-        // tear-out takes this workspace again rather than minting another beside it.
-        await Promise.all(emptied.map(async workspaceKey => {
-            if (await NativeVesselTransaction.closeWorkspaceWindow(me.workspaceSet, workspaceKey)) {
-                me.nativeWindows?.recordOwner(me.id, workspaceKey, null)
-            }
-        }));
-
-        return {errors, reset: true, transactionId: transactionId ?? null}
+    static sameSparklineShape(a, b) {
+        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.length > 1
+            && a.every((value, index) => index === 0 || value - a[index - 1] === b[index] - b[index - 1])
     }
 
     /**
-     * @summary Commits the documents of another declared arrangement together with its name, as one Group row.
-     *
-     * @description The engine's perspective selection owns the name as a Group participant and adopts it
-     * from the write that names it. Writing the documents and the name together keeps the switch a single
-     * history row, and the descriptor names both sides of it, so undo projects the previous arrangement
-     * by name as well as by document.
-     * @param {Object} workspaces One document per registered workspace key
-     * @param {String} name The declared arrangement the write switches to
-     * @returns {Promise<Object>} `{errors, transactionId}`; a rolled-back write names its cause in `errors`
+     * @member {Neo.ai.client.DockService|null} dockService=null
+     */
+    dockService = null
+    /**
+     * @member {Object} paneCache={}
      * @protected
      */
-    async commitArrangement(workspaces, name) {
-        const me        = this,
-              selection = me.perspectiveSelection;
+    paneCache = {}
+    /**
+     * The named-layout home for the Neural Link perspective trio — the client DockService
+     * resolves `holder.perspectiveStore`, so instantiating it here activates capture (stored),
+     * list, and restore for this one Workspace. Restore rides the store's fail-closed
+     * `loadPerspective` plus this view's `onDockZoneDocumentChange`
+     * commit seam — the same path `execute_dock_operation` commits through.
+     * @member {Neo.dashboard.dock.persistence.PerspectiveLibrary|null} perspectiveStore=null
+     */
+    perspectiveStore = null
+    /**
+     * Identifies the latest theme selection, so a toggle still loading or revealing commits only while it is current.
+     * @member {Number} themeRequest=0
+     * @protected
+     */
+    themeRequest = 0
+    /**
+     * One Group's durable keyed records, independent of the single-Workspace perspective library.
+     * @member {Neo.dashboard.dock.persistence.TopologyLibrary|null} topologyLibrary=null
+     */
+    topologyLibrary = null
 
-        try {
-            await selection.attachGroup();
-
-            const result = await TransactionManager.write({
-                cause  : 'perspective',
-                changes: [
-                    ...Object.entries(workspaces).map(([workspaceKey, input]) => ({workspaceKey, input})),
-                    me.perspectiveOriginChange({declaredPerspective: name})
-                ],
-                descriptor: {operation: 'restorePerspective', workspaceKey: selection.workspaceKey(), before: selection.committedName, after: name},
-                groupId   : me.topologyGroupId,
-                provenance: {origin: 'human'}
-            });
-
-            return {errors: [], transactionId: result.transactionId}
-        } catch (error) {
-            return {errors: [`arrangement commit rolled back: ${error.message}`]}
-        }
+    /**
+     * @summary The topology collection belongs to the Group library, including writes from DockService.
+     * @returns {Object|null}
+     */
+    get topologyCollection() {
+        return this.topologyLibrary?.collection ?? null
     }
 
+    /**
+     * @summary Routes a validated collection adoption through its one owner.
+     * @param {Object} value
+     */
+    set topologyCollection(value) {
+        this.topologyLibrary.collection = value
+    }
 
     /**
      * @summary Creates all cold semantic owners before constructing their presentation.
@@ -434,9 +302,9 @@ class Workspace extends VesselWorkspace {
     }
 
     /**
-     * Swaps the preview design-language modifier cls on the dock host. Fires before the host
-     * exists during construction — the construct-time add path re-applies the active value once
-     * the host is live, so both orders resolve to the same cls state.
+     * @summary Swaps the preview design-language modifier cls on the dock host.
+     * Fires before the host exists during construction — the construct-time add path re-applies the
+     * active value once the host is live, so both orders resolve to the same cls state.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -448,6 +316,192 @@ class Workspace extends VesselWorkspace {
             oldValue && host.removeCls(`neo-preview-lang-${oldValue}`);
             value    && host.addCls(`neo-preview-lang-${value}`)
         }
+    }
+
+    /**
+     * @summary Lets the Group library own the reconnect lease and durable disposal of this root.
+     * @returns {Boolean}
+     */
+    attachTopologyLibrary() {
+        let me = this;
+
+        return me.topologyLibrary.attachGroup({
+            capture: () => me.captureTopology(),
+            dispose: () => me.destroy(),
+            groupId: me.topologyGroupId,
+            manager: TransactionManager
+        })
+    }
+
+    /**
+     * @summary Captures the full keyed composition under its explicit active layout identity.
+     * The record's declared origin is the accepted-write identity, never the collection's pointer.
+     * @param {String} [layoutId] Defaults to the collection's save pointer, or the new-root name `default`.
+     * @returns {Object} The finite topology producer receipt.
+     */
+    captureTopology(layoutId=this.topologyCollection?.activeLayoutId ?? 'default') {
+        let me       = this,
+            selected = me.topologyCollection?.topologies?.[layoutId];
+
+        return Persistence.captureTopologyPerspective(me.getDockTopologyWorkspaces(), {
+            layoutId,
+            metadata      : {...selected?.metadata, ...me.perspectiveProvenance()},
+            placementHints: me.getPlacementHints(),
+            title         : selected?.title ?? layoutId,
+            ...(selected && Object.hasOwn(selected, 'revision') && {revision: selected.revision}),
+            ...(selected && Object.hasOwn(selected, 'perspectiveName') && {perspectiveName: selected.perspectiveName})
+        })
+    }
+
+    /**
+     * @summary Commits the documents of another declared arrangement together with its name, as one Group row.
+     *
+     * @description The engine's perspective selection owns the name as a Group participant and adopts it
+     * from the write that names it. Writing the documents and the name together keeps the switch a single
+     * history row, and the descriptor names both sides of it, so undo projects the previous arrangement
+     * by name as well as by document.
+     * @param {Object} workspaces One document per registered workspace key
+     * @param {String} name The declared arrangement the write switches to
+     * @returns {Promise<Object>} `{errors, transactionId}`; a rolled-back write names its cause in `errors`
+     * @protected
+     */
+    async commitArrangement(workspaces, name) {
+        let me        = this,
+            selection = me.perspectiveSelection;
+
+        try {
+            await selection.attachGroup();
+
+            let result = await TransactionManager.write({
+                cause  : 'perspective',
+                changes: [
+                    ...Object.entries(workspaces).map(([workspaceKey, input]) => ({workspaceKey, input})),
+                    me.perspectiveOriginChange({declaredPerspective: name})
+                ],
+                descriptor: {operation: 'restorePerspective', workspaceKey: selection.workspaceKey(), before: selection.committedName, after: name},
+                groupId   : me.topologyGroupId,
+                provenance: {origin: 'human'}
+            });
+
+            return {errors: [], transactionId: result.transactionId}
+        } catch (error) {
+            return {errors: [`arrangement commit rolled back: ${error.message}`]}
+        }
+    }
+
+    /**
+     * @summary Applies the model-owned presentation shared by cached and fresh panes.
+     * @param {Object} data
+     * @param {Object} data.item
+     * @param {String} data.itemId
+     * @param {Neo.component.Base} data.pane
+     * @returns {Neo.component.Base}
+     * @protected
+     */
+    configurePane({item, itemId, pane}) {
+        // The adapter can decorate plain configs, but this showcase deliberately returns LIVE
+        // instances. Carry the canonical tab header on the instance itself so tab.Container and
+        // Neo.tab.plugin.Overflow receive a meaningful title.
+        pane.header = {text: this.getPaneHeaderText(itemId, item)};
+        pane.addCls(`workstation-pane-${itemId}`);
+
+        return pane
+    }
+
+    /**
+     * @summary Creates one view; data panes borrow the provider's stores, and the planning panes share
+     * the planning calendar of the day their plan was seeded from.
+     * @param {String} itemId
+     * @param {Object} item
+     * @returns {Neo.component.Base}
+     * @protected
+     */
+    createPane(itemId, item) {
+        let provider = this.getStateProvider();
+
+        if (itemId === 'scale') return Neo.create(ScalePane, {store: provider.getStore('scale')});
+        if (itemId === 'feed') return Neo.create(FeedPane, {store: provider.getStore('feed')});
+        if (itemId === 'board') return Neo.create(BoardPane, {people: provider.getStore('people'), store: provider.getStore('workItems')});
+
+        if (itemId === 'scheduler') {
+            let workItems = provider.getStore('workItems');
+
+            return Neo.create(SchedulerPane, {
+                ...planningAxis(workItems.baseDate),
+                eventStore: workItems,
+                store     : provider.getStore('people')
+            })
+        }
+
+        if (itemId === 'gantt') {
+            let tasks = provider.getStore('planTasks');
+
+            return Neo.create(GanttPane, {
+                ...planningAxis(tasks.baseDate),
+                dependencyStore: provider.getStore('planLinks'),
+                store          : tasks
+            })
+        }
+
+        return Neo.create(ResidentComponent, {itemId, title: item?.title ?? itemId})
+    }
+
+    /**
+     * @summary Releases content owned by this composition after vessel resources have retired.
+     * The provider's own teardown destroys its created stores; passed-in stores remain borrowed.
+     * @protected
+     */
+    destroyWorkspaceContent() {
+        let me = this;
+
+        me.dockService?.destroy();
+        me.perspectiveStore?.destroy();
+        me.topologyLibrary?.destroy();
+        Object.values(me.paneCache).forEach(pane => pane?.isDestroyed || pane?.destroy?.());
+        me.paneCache = {}
+    }
+
+    /**
+     * @summary Returns the model-owned tab label used by both staged projection shells and live panes.
+     * The shared resolver keeps a placeholder-built tab bar structurally identical to the one
+     * a live pane would have produced, including natural widths for the overflow plugin.
+     * @param {String} itemId
+     * @param {Object} item
+     * @returns {String}
+     */
+    getPaneHeaderText(itemId, item) {
+        return {
+            audit    : 'Audit',
+            commits  : 'Commits',
+            graph    : 'Graph',
+            inspector: 'Inspector',
+            metrics  : 'Metrics',
+            queues   : 'Queues',
+            scale    : '100k Matrix'
+        }[itemId] ?? item?.title ?? itemId
+    }
+
+    /**
+     * @summary Returns one cached pane identity for Neural Link continuity receipts.
+     * @param {String} itemId
+     * @returns {String|null}
+     */
+    getPaneIdentity(itemId) {
+        let me   = this,
+            pane = me.paneCache[itemId],
+            item = me.dockModel.items[itemId];
+
+        if (pane && !pane.isDestroyed) return pane.id;
+
+        if (!item) {
+            for (let state of me.getPopupStates()) {
+                item = state.document?.items?.[itemId];
+
+                if (item) break
+            }
+        }
+
+        return item ? me.resolvePane(itemId, item).id : null
     }
 
     /**
@@ -464,121 +518,42 @@ class Workspace extends VesselWorkspace {
     }
 
     /**
-     * Returns one cached pane identity for Neural Link continuity receipts.
-     * @param {String} itemId
-     * @returns {String|null}
-     */
-    getPaneIdentity(itemId) {
-        let me   = this,
-            pane = me.paneCache[itemId],
-            item = me.dockModel.items[itemId];
-
-        if (pane && !pane.isDestroyed) return pane.id;
-
-        if (!item) {
-            for (const state of me.getPopupStates()) {
-                item = state.document?.items?.[itemId];
-
-                if (item) break
-            }
-        }
-
-        return item ? me.resolvePane(itemId, item).id : null
-    }
-
-    /**
-     * @summary The topology collection belongs to the Group library, including writes from DockService.
+     * @summary Returns a serializable identity receipt for one live logical tab surface. During a staged
+     * projection's visibility swap it reads the incoming shell, which by then holds the projected tabs.
+     * @param {String} nodeId
      * @returns {Object|null}
      */
-    get topologyCollection() {
-        return this.topologyLibrary?.collection ?? null
-    }
+    getTabChromeIdentity(nodeId) {
+        let me    = this,
+            shell = DockProjectionReconciler.liveShell(me.getDockHost(), me.dockShellIndex),
+            tab   = DockProjectionReconciler.collectProjectedTabs(shell).get(nodeId);
 
-    /**
-     * @summary Routes a validated collection adoption through its one owner.
-     * @param {Object} value
-     */
-    set topologyCollection(value) {
-        this.topologyLibrary.collection = value
-    }
+        if (!tab) return null;
 
-    /**
-     * @summary Captures the full keyed composition under its explicit active layout identity.
-     * The record's declared origin is the accepted-write identity, never the collection's pointer.
-     * @param {String} [layoutId] Defaults to the collection's save pointer, or the new-root name `default`.
-     * @returns {Object} The finite topology producer receipt.
-     */
-    captureTopology(layoutId=this.topologyCollection?.activeLayoutId ?? 'default') {
-        const me       = this,
-              selected = me.topologyCollection?.topologies?.[layoutId];
+        let bar     = tab.getTabBar(),
+            body    = tab.getCardContainer(),
+            plugin  = bar.getPlugin('tab-overflow'),
+            buttons = {};
 
-        return Persistence.captureTopologyPerspective(me.getDockTopologyWorkspaces(), {
-            layoutId,
-            metadata      : {...selected?.metadata, ...me.perspectiveProvenance()},
-            placementHints: me.getPlacementHints(),
-            title         : selected?.title ?? layoutId,
-            ...(selected && Object.hasOwn(selected, 'revision') && {revision: selected.revision}),
-            ...(selected && Object.hasOwn(selected, 'perspectiveName') && {perspectiveName: selected.perspectiveName})
-        })
-    }
+        Object.entries(me.paneCache).forEach(([itemId, pane]) => {
+            let index = body.items.indexOf(pane);
 
-    /**
-     * @summary Saves a named multi-workspace composition and waits for durable acknowledgement.
-     *
-     * A command on the component, beside the state it reads — the keyed documents, the placement
-     * hints, the library and the Group — and the address the Neural Link already uses.
-     * @param {String} [layoutId]
-     * @returns {Promise<Object>}
-     */
-    async saveTopology(layoutId) {
-        const me    = this,
-              group = TransactionManager.get(me.topologyGroupId);
-
-        if (!group || me.isDestroyed) return {persisted: false, current: false, errors: ['workspace is no longer open']};
-
-        const queue = group.queue;
-
-        await queue;
-
-        if (TransactionManager.get(group.id) !== group || group.queue !== queue) {
-            return {persisted: false, current: false, errors: ['workspace changed while waiting to save']}
-        }
-
-        const {topology, errors} = me.captureTopology(layoutId);
-
-        if (errors.length) return {persisted: false, errors};
-
-        const saved = me.topologyLibrary.save(topology, {activate: true, replace: true});
-
-        if (saved.errors.length) return {persisted: false, errors: saved.errors};
-
-        const result  = await me.topologyLibrary.persist(),
-              current = me.captureTopology(topology.layoutId);
+            index > -1 && (buttons[itemId] = bar.items[index]?.id || null)
+        });
 
         return {
-            ...result,
-            current: result.current && group.queue === queue && !current.errors.length &&
-                JSON.stringify(current.topology) === JSON.stringify(topology)
+            bodyId           : body.id,
+            buttons,
+            containerId      : tab.id,
+            headerId         : bar.id,
+            overflowControlId: plugin?.control?.id || null,
+            overflowPluginId : plugin?.id || null,
+            stripId          : tab.getTabStrip().id
         }
     }
 
     /**
-     * @summary Lets the Group library own the reconnect lease and durable disposal of this root.
-     * @returns {Boolean}
-     */
-    attachTopologyLibrary() {
-        const me = this;
-
-        return me.topologyLibrary.attachGroup({
-            capture: () => me.captureTopology(),
-            dispose: () => me.destroy(),
-            groupId: me.topologyGroupId,
-            manager: TransactionManager
-        })
-    }
-
-    /**
-     * Assigns a new trend array to a registered visible scale record and refreshes the
+     * @summary Assigns a new trend array to a registered visible scale record and refreshes the
      * viewport pool. Coarse dock projection preserves cached pane identities, while a resized
      * viewport pool can allocate new Canvas cells whose registration settles asynchronously;
      * the bounded wait observes that lifecycle fact instead of guessing with a screenplay delay.
@@ -586,7 +561,8 @@ class Workspace extends VesselWorkspace {
      * @returns {Promise<Object|Boolean>}
      */
     async pulseScaleSparkline(componentId=null) {
-        let pane = this.paneCache.scale,
+        let me   = this,
+            pane = me.paneCache.scale,
             sparkline,
             record;
 
@@ -602,13 +578,13 @@ class Workspace extends VesselWorkspace {
 
             if (record && sparkline.offscreenRegistered) break;
 
-            await this.timeout(50)
+            await me.timeout(50)
         }
 
         if (!record || !sparkline?.offscreenRegistered) return false;
 
         let previous = record.trend,
-            sequence = this.getStateProvider().getStore('feed').sequence,
+            sequence = me.getStateProvider().getStore('feed').sequence,
             trend;
 
         // The seed (`store/Scale.mjs`) and this pulse draw their deltas from one family of nine
@@ -635,129 +611,161 @@ class Workspace extends VesselWorkspace {
     }
 
     /**
-     * @summary Whether two trends draw the same normalised sparkline: same length and same deltas.
-     * @param {Number[]} [a]
-     * @param {Number[]} [b]
-     * @returns {Boolean}
-     */
-    static sameSparklineShape(a, b) {
-        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.length > 1
-            && a.every((value, index) => index === 0 || value - a[index - 1] === b[index] - b[index - 1])
-    }
-
-    /**
-     * @summary Returns a serializable identity receipt for one live logical tab surface. During a staged
-     * projection's visibility swap it reads the incoming shell, which by then holds the projected tabs.
-     * @param {String} nodeId
-     * @returns {Object|null}
-     */
-    getTabChromeIdentity(nodeId) {
-        const
-            shell = DockProjectionReconciler.liveShell(this.getDockHost(), this.dockShellIndex),
-            tab   = DockProjectionReconciler.collectProjectedTabs(shell).get(nodeId);
-
-        if (!tab) return null;
-
-        const
-            bar     = tab.getTabBar(),
-            body    = tab.getCardContainer(),
-            plugin  = bar.getPlugin('tab-overflow'),
-            buttons = {};
-
-        Object.entries(this.paneCache).forEach(([itemId, pane]) => {
-            const index = body.items.indexOf(pane);
-
-            index > -1 && (buttons[itemId] = bar.items[index]?.id || null)
-        });
-
-        return {
-            bodyId           : body.id,
-            buttons,
-            containerId      : tab.id,
-            headerId         : bar.id,
-            overflowControlId: plugin?.control?.id || null,
-            overflowPluginId : plugin?.id || null,
-            stripId          : tab.getTabStrip().id
-        }
-    }
-
-    /**
-     * Returns the model-owned tab label used by both staged projection shells and live panes.
-     * The shared resolver keeps a placeholder-built tab bar structurally identical to the one
-     * a live pane would have produced, including natural widths for the overflow plugin.
+     * @summary Adopts only the exact replacement committed by the base recreate transaction.
      * @param {String} itemId
-     * @param {Object} item
-     * @returns {String}
+     * @param {Neo.component.Base} livePane
+     * @param {Object} [options]
+     * @returns {{errors:String[],pane:?Neo.component.Base}|null}
+     * @protected
      */
-    getPaneHeaderText(itemId, item) {
-        return {
-            audit    : 'Audit',
-            commits  : 'Commits',
-            graph    : 'Graph',
-            inspector: 'Inspector',
-            metrics  : 'Metrics',
-            queues   : 'Queues',
-            scale    : '100k Matrix'
-        }[itemId] ?? item?.title ?? itemId
+    recreateDockPane(itemId, livePane, options) {
+        let result = super.recreateDockPane(itemId, livePane, options);
+
+        if (result?.pane && result.errors.length === 0) {
+            this.paneCache[itemId] = result.pane
+        }
+
+        return result
     }
 
     /**
-     * @summary Creates one view; data panes borrow the provider's stores, and the planning panes share
-     * the planning calendar of the day their plan was seeded from.
+     * @summary Returns the workspace to a declared arrangement, by default the one it is in, in one undoable commit.
+     *
+     * @description The arrangement's captured document is committed for `main`, and every other
+     * workspace gives back the panes it lists, or on a switch all of them — in the SAME write. Both
+     * halves matter:
+     *
+     * - **Give the panes back, do not just restore main.** A pane torn into a window is still listed
+     *   by the declared document, so restoring that document beside an untouched popup would leave it
+     *   owned twice — an invalid topology `Persistence` refuses to capture, making a reset that
+     *   reports success unpersistable.
+     * - **A workspace left with nothing becomes the empty edge-root, not a pruned tree.** Detaching
+     *   a workspace's last pane prunes its final tabs node and leaves `root` dangling; replacing the
+     *   document with `{root: 'root', items: {}, nodes: {root: {type: 'edge-zone', zones: {}}}}`
+     *   validates and projects as an empty container.
+     *
+     * **Every participant is retained, and that is what makes the reset undoable.** Unregistering
+     * one would happen outside the transaction, so `undo` could not restore it: the commit would
+     * roll back to a document whose panes lived in a workspace that no longer exists, and the torn-out
+     * pane would end up owned by nobody. Keeping every key in the write keeps the whole reset inside
+     * the one history row that reverses it.
+     *
+     * Committing through the Group rather than assigning `dockModel` is what makes the result
+     * durable: a direct field write fires no commit event, so the auto-save never runs and the old
+     * topology returns on the next reload. `WorkspaceSet.write` appends, so this is one ordinary
+     * history row — which is why it needs no confirmation ceremony.
+     *
+     * Not `startBlankRoot()`: that admits `{topologyIdentity: {}}` for the load-failure path, and
+     * blank is not default.
+     *
+     * Naming another arrangement switches to it, and every window then gives back every pane: one the
+     * next arrangement does not list belongs to the arrangement being left, which lists it in main again
+     * when the viewer returns, so its window can never dock it into the wrong one. The same write carries
+     * the arrangement's name ({@link #commitArrangement}), so undo restores both and a save records it.
+     *
+     * **A window the write empties closes** once the projections have landed its panes, as an undo or
+     * redo closes one ({@link Neo.dashboard.dock.window.NativeVesselTransaction#closeWorkspaceWindow}),
+     * so no window is left on screen blank; undo fills its workspace again and the replay re-opens a window.
+     * @param {String} [name] A declared perspective; defaults to the active one
+     * @returns {Promise<{errors: String[], reset: Boolean, transactionId: String|null}>}
+     */
+    async resetTopology(name) {
+        let me         = this,
+            workspaces = me.getDockTopologyWorkspaces();
+
+        // Not a defensive guard: with no main workspace registered there is no entry for the declared
+        // document to replace, so the commit would ADD a key and be refused for naming something
+        // unregistered. Refusing here names the actual cause instead of the seam's generic shape.
+        if (!Object.hasOwn(workspaces, Workspace.MAIN_WORKSPACE_ID)) {
+            return {errors: ['the main workspace is not registered'], reset: false, transactionId: null}
+        }
+
+        let active   = me.perspectiveSelection.committedName,
+            declared = me.perspectiveSelection.document(name ??= active);
+
+        if (!declared) return {errors: [`"${name}" is not a declared arrangement`], reset: false, transactionId: null};
+
+        let listed    = new Set(Object.keys(declared.items ?? {})),
+            switching = name !== active,
+            next      = {[Workspace.MAIN_WORKSPACE_ID]: declared},
+            emptied   = [],
+            refusals  = [];
+
+        for (let [workspaceKey, document] of Object.entries(workspaces)) {
+            if (workspaceKey === Workspace.MAIN_WORKSPACE_ID) continue;
+
+            let owned   = Object.keys(document?.items ?? {}),
+                reclaim = switching ? owned : owned.filter(itemId => listed.has(itemId));
+
+            if (!reclaim.length) {
+                next[workspaceKey] = document;
+                continue
+            }
+
+            if (reclaim.length === owned.length) {
+                next[workspaceKey] = Workspace.createEmptyWorkspaceDocument();
+                emptied.push(workspaceKey);
+                continue
+            }
+
+            // Partial reclaim: the same two steps `Operations.transferItem` performs on its source
+            // side, then through the shared fail-closed commit so the result is normalized and
+            // validated rather than assumed well-formed.
+            let working = WorkspaceDocument.clone(document);
+
+            reclaim.forEach(itemId => {
+                WorkspaceDocument.detachFromTabs(working, itemId);
+                delete working.items[itemId]
+            });
+
+            let result = WorkspaceDocument.commit(document, working);
+
+            result.errors.length ? refusals.push(...result.errors) : next[workspaceKey] = result.document
+        }
+
+        // A workspace that cannot give a declared pane back is a refusal, not something to commit
+        // around: committing the rest would restore main while leaving the duplicate in place.
+        if (refusals.length) return {errors: refusals, reset: false, transactionId: null};
+
+        let {errors, transactionId} = switching
+            ? await me.commitArrangement(next, name)
+            : await me.commitDockTopologyWorkspaces(next, {name: 'default', provenance: {origin: 'human'}});
+
+        if (errors.length) return {errors, reset: false, transactionId: transactionId ?? null};
+
+        // Bound participants settle their own projections. Headless owners retain the committed
+        // document, but their rendering waits for a future mount and cannot gate this reset.
+        await Promise.all([
+            me.refreshPromise,
+            ...me.getPopupStates().filter(state => state.host?.windowId != null).map(state => state.host.refreshPromise)
+        ].map(promise => Promise.resolve(promise).catch(() => {})));
+
+        // Only then does a window this write emptied close, its panes landed, through its Group binding as an
+        // undo's does. Its vessel's ownership retires with it, as after a transfer home, so the item's next
+        // tear-out takes this workspace again rather than minting another beside it.
+        await Promise.all(emptied.map(async workspaceKey => {
+            if (await NativeVesselTransaction.closeWorkspaceWindow(me.workspaceSet, workspaceKey)) {
+                me.nativeWindows?.recordOwner(me.id, workspaceKey, null)
+            }
+        }));
+
+        return {errors, reset: true, transactionId: transactionId ?? null}
+    }
+
+    /**
+     * @summary Creates a replacement without publishing it to the live pane cache.
      * @param {String} itemId
      * @param {Object} item
      * @returns {Neo.component.Base}
-     * @protected
      */
-    createPane(itemId, item) {
-        const provider = this.getStateProvider();
-        if (itemId === 'scale') return Neo.create(ScalePane, {store: provider.getStore('scale')});
-        if (itemId === 'feed') return Neo.create(FeedPane, {store: provider.getStore('feed')});
-        if (itemId === 'board') return Neo.create(BoardPane, {people: provider.getStore('people'), store: provider.getStore('workItems')});
+    resolveFreshPane(itemId, item) {
+        let me = this;
 
-        if (itemId === 'scheduler') {
-            const workItems = provider.getStore('workItems');
-
-            return Neo.create(SchedulerPane, {
-                ...planningAxis(workItems.baseDate),
-                eventStore: workItems,
-                store     : provider.getStore('people')
-            })
-        }
-
-        if (itemId === 'gantt') {
-            const tasks = provider.getStore('planTasks');
-
-            return Neo.create(GanttPane, {
-                ...planningAxis(tasks.baseDate),
-                dependencyStore: provider.getStore('planLinks'),
-                store          : tasks
-            })
-        }
-
-        return Neo.create(ResidentComponent, {itemId, title: item?.title ?? itemId})
+        return me.configurePane({item, itemId, pane: me.createPane(itemId, item)})
     }
 
     /**
-     * @summary Applies the model-owned presentation shared by cached and fresh panes.
-     * @param {Neo.component.Base} pane
-     * @param {String} itemId
-     * @param {Object} item
-     * @returns {Neo.component.Base}
-     * @protected
-     */
-    configurePane(pane, itemId, item) {
-        // The adapter can decorate plain configs, but this showcase deliberately returns LIVE
-        // instances. Carry the canonical tab header on the instance itself so tab.Container and
-        // Neo.tab.plugin.Overflow receive a meaningful title.
-        pane.header = {text: this.getPaneHeaderText(itemId, item)};
-        pane.addCls(`workstation-pane-${itemId}`);
-
-        return pane
-    }
-
-    /**
-     * Returns the one live pane instance for an item id.
+     * @summary Returns the one live pane instance for an item id.
      * @param {String} itemId
      * @param {Object} item
      * @returns {Neo.component.Base}
@@ -771,39 +779,51 @@ class Workspace extends VesselWorkspace {
             pane = cache[itemId] = me.createPane(itemId, item)
         }
 
-        return me.configurePane(pane, itemId, item)
+        return me.configurePane({item, itemId, pane})
     }
 
     /**
-     * @summary Creates a replacement without publishing it to the live pane cache.
-     * @param {String} itemId
-     * @param {Object} item
-     * @returns {Neo.component.Base}
+     * @summary Saves a named multi-workspace composition and waits for durable acknowledgement.
+     *
+     * A command on the component, beside the state it reads — the keyed documents, the placement
+     * hints, the library and the Group — and the address the Neural Link already uses.
+     * @param {String} [layoutId]
+     * @returns {Promise<Object>}
      */
-    resolveFreshPane(itemId, item) {
-        return this.configurePane(this.createPane(itemId, item), itemId, item)
-    }
+    async saveTopology(layoutId) {
+        let me    = this,
+            group = TransactionManager.get(me.topologyGroupId);
 
-    /**
-     * @summary Adopts only the exact replacement committed by the base recreate transaction.
-     * @param {String} itemId
-     * @param {Neo.component.Base} livePane
-     * @param {Object} [options]
-     * @returns {{errors:String[],pane:?Neo.component.Base}|null}
-     * @protected
-     */
-    recreateDockPane(itemId, livePane, options) {
-        const result = super.recreateDockPane(itemId, livePane, options);
+        if (!group || me.isDestroyed) return {persisted: false, current: false, errors: ['workspace is no longer open']};
 
-        if (result?.pane && result.errors.length === 0) {
-            this.paneCache[itemId] = result.pane
+        let {queue} = group;
+
+        await queue;
+
+        if (TransactionManager.get(group.id) !== group || group.queue !== queue) {
+            return {persisted: false, current: false, errors: ['workspace changed while waiting to save']}
         }
 
-        return result
+        let {topology, errors} = me.captureTopology(layoutId);
+
+        if (errors.length) return {persisted: false, errors};
+
+        let saved = me.topologyLibrary.save(topology, {activate: true, replace: true});
+
+        if (saved.errors.length) return {persisted: false, errors: saved.errors};
+
+        let result  = await me.topologyLibrary.persist(),
+            current = me.captureTopology(topology.layoutId);
+
+        return {
+            ...result,
+            current: result.current && group.queue === queue && !current.errors.length &&
+                JSON.stringify(current.topology) === JSON.stringify(topology)
+        }
     }
 
     /**
-     * Applies the theme to every render target of this app, not only to the workspace.
+     * @summary Applies the theme to every render target of this app, not only to the workspace.
      *
      * A theme in Neo is a CSS class an ancestor carries, and `afterSetTheme` writes it onto the
      * component it was set on — so setting it here reaches this window's subtree and nothing else.
@@ -828,7 +848,8 @@ class Workspace extends VesselWorkspace {
      * @returns {String}
      */
     setWorkspaceTheme(theme) {
-        const me = this, previousTheme = me.theme;
+        let me            = this,
+            previousTheme = me.theme;
 
         me.themeRequest++;
         me.theme = theme;
@@ -841,7 +862,7 @@ class Workspace extends VesselWorkspace {
         });
 
         (Neo.appsByName?.[me.appName] || []).forEach(app => {
-            const view = app?.mainView;
+            let view = app?.mainView;
 
             view && view !== me && view.theme !== theme && (view.theme = theme)
         });
@@ -850,12 +871,11 @@ class Workspace extends VesselWorkspace {
     }
 
     /**
-     * Keeps the one theme control phrased as the available action. A theme's scheme is its name's suffix.
+     * @summary Keeps the one theme control phrased as the available action. A theme's scheme is its name's suffix.
      * @param {String} theme
      */
     syncThemeToggle(theme) {
-        const
-            button  = this.getReference('theme-toggle'),
+        let button  = this.getReference('theme-toggle'),
             isLight = theme?.endsWith('-light');
 
         if (button) {
@@ -891,13 +911,11 @@ class Workspace extends VesselWorkspace {
      * the toggle flipped nothing.
      */
     async toggleWorkspaceTheme(data) {
-        const
-            me      = this,
+        let me      = this,
             request = ++me.themeRequest,
             {theme} = me,
-            next    = theme.endsWith('-light') ? theme.replace(/-light$/, '-dark') : theme.replace(/-dark$/, '-light');
-
-        let loaded = false;
+            next    = theme.endsWith('-light') ? theme.replace(/-light$/, '-dark') : theme.replace(/-dark$/, '-light'),
+            loaded  = false;
 
         try {
             loaded = await me.loadTheme(next)
@@ -919,19 +937,6 @@ class Workspace extends VesselWorkspace {
         }).catch(() => {});
 
         return me.isDestroyed || me.themeRequest !== request ? me.theme : me.setWorkspaceTheme(next)
-    }
-
-    /**
-     * @summary Releases content owned by this composition after vessel resources have retired.
-     * The provider's own teardown destroys its created stores; passed-in stores remain borrowed.
-     * @protected
-     */
-    destroyWorkspaceContent() {
-        this.dockService?.destroy();
-        this.perspectiveStore?.destroy();
-        this.topologyLibrary?.destroy();
-        Object.values(this.paneCache).forEach(pane => pane?.isDestroyed || pane?.destroy?.());
-        this.paneCache = {}
     }
 }
 
