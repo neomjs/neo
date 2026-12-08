@@ -1781,11 +1781,6 @@
     "method-order": ["DemoBPerspectiveHost.commitTopologyRestore"],
     "no-method-const": ["DemoBPerspectiveHost.capturePerspective","DemoBPerspectiveHost.loadPerspectiveByName"]
   },
-  "examples/dashboard/crossWindow/DemoBTearOutGesture.mjs": {
-    "class-summary-first": ["DemoBTearOutGesture"],
-    "max-positional-params": ["DemoBTearOutGesture.pollTearOutCommit","DemoBTearOutGesture.readArmingGeometry","DemoBTearOutGesture.runTearOutStep"],
-    "method-order": ["DemoBTearOutGesture.cancelTearOutGesture","DemoBTearOutGesture.hasTearOutVessel","DemoBTearOutGesture.pollTearOutCommit","DemoBTearOutGesture.readArmingGeometry"]
-  },
   "examples/dashboard/crossWindow/DemoBTourHost.mjs": {
     "class-summary-first": ["DemoBTourHost"],
     "method-order": ["DemoBTourHost.onTourError"],
@@ -1801,11 +1796,6 @@
   },
   "examples/dashboard/crossWindow/Viewport.mjs": {
     "prefer-me-alias": ["Viewport.afterSetTheme"]
-  },
-  "examples/dashboard/crossWindowWitness/Harness.mjs": {
-    "class-summary-first": ["Harness"],
-    "no-method-const": ["Harness.runWitness"],
-    "static-config-order": ["Harness.items"]
   },
   "examples/dashboard/desk/AgentGrid.mjs": {
     "local-reactive-tag": ["AgentGrid.agentId_"]
@@ -1840,38 +1830,6 @@
   },
   "examples/dashboard/dock/ReloadablePane.mjs": {
     "prefer-me-alias": ["ReloadablePane.dockReload"]
-  },
-  "examples/dashboard/glassHouse/Viewport.mjs": {
-    "no-method-const": ["Viewport.onConstructed"],
-    "prefer-me-alias": ["Viewport.afterSetTheme"]
-  },
-  "examples/dashboard/glassHouse/ViewportController.mjs": {
-    "max-positional-params": ["ViewportController.setExportOutput"],
-    "method-order": ["ViewportController.destroy","ViewportController.executeNextStep","ViewportController.onExportBlueprint","ViewportController.onLoadMalformedPreset"],
-    "no-method-const": ["ViewportController.appendTapeEntry","ViewportController.executeNextStep","ViewportController.getPaneControl","ViewportController.initStudio","ViewportController.onApplyJsonl","ViewportController.onExportBlueprint","ViewportController.onExportLiveTree","ViewportController.onExportModule","ViewportController.onExportVdomVnode","ViewportController.onLoadMalformedPreset","ViewportController.onLoadTelemetryPreset","ViewportController.onLoadV08Preset","ViewportController.onPlayChoreography","ViewportController.onRedoGemini","ViewportController.onReleaseLocks","ViewportController.onResetSession","ViewportController.onShareUrl","ViewportController.onSpawnLiveCopy","ViewportController.onUndoGemini","ViewportController.onUndoGpt","ViewportController.syncCockpit"]
-  },
-  "examples/dashboard/glassHouse/Workspace.mjs": {
-    "no-method-const": ["Workspace.getStudioPane"]
-  },
-  "examples/dashboard/glassHouse/engine/A2uiProtocol.mjs": {
-    "max-positional-params": ["A2uiProtocol.convertV08Contents","A2uiProtocol.mutatePointer","A2uiProtocol.normalizeComponent","A2uiProtocol.resolveValue","A2uiProtocol.setPointer"],
-    "no-method-const": ["A2uiProtocol.collectBindingPaths","A2uiProtocol.convertV08Contents","A2uiProtocol.evaluateCall","A2uiProtocol.getPointer","A2uiProtocol.mutatePointer","A2uiProtocol.normalizeComponent","A2uiProtocol.normalizeEnvelope","A2uiProtocol.parseJsonl","A2uiProtocol.parsePointerTokens","A2uiProtocol.pointerIntersects","A2uiProtocol.resolveValue","A2uiProtocol.validatePointer"],
-    "prefer-me-alias": ["A2uiProtocol.collectBindingPaths"]
-  },
-  "examples/dashboard/glassHouse/engine/ArtifactCodec.mjs": {
-    "no-method-const": ["ArtifactCodec.buildGridSpec","ArtifactCodec.decodeSession","ArtifactCodec.encodeSession","ArtifactCodec.exportLiveInstanceTree","ArtifactCodec.exportNeoBlueprint","ArtifactCodec.exportNeoModule","ArtifactCodec.exportVdomVnode","ArtifactCodec.prepareBlueprintForMount","ArtifactCodec.sanitizeJsonValue"]
-  },
-  "examples/dashboard/glassHouse/engine/PossessionKernel.mjs": {
-    "max-positional-params": ["PossessionKernel.executeRpc","PossessionKernel.runTransaction"],
-    "no-method-const": ["PossessionKernel.executeRpc","PossessionKernel.listTransactions","PossessionKernel.resolveWriter","PossessionKernel.runTransaction"]
-  },
-  "examples/dashboard/glassHouse/engine/PossessionScenario.mjs": {
-    "no-method-const": ["PossessionScenario.createDefaultSteps","PossessionScenario.createTelemetryRows"]
-  },
-  "examples/dashboard/glassHouse/engine/SurfaceProjector.mjs": {
-    "max-positional-params": ["SurfaceProjector.buildComponentSpec","SurfaceProjector.captureLiveComponentProps"],
-    "method-order": ["SurfaceProjector.captureLiveComponentProps","SurfaceProjector.forgetSubtreeInstances"],
-    "no-method-const": ["SurfaceProjector.buildComponentSpec","SurfaceProjector.captureLiveComponentProps","SurfaceProjector.forgetSubtreeInstances","SurfaceProjector.getSurfaceSnapshot","SurfaceProjector.handleCreateSurface","SurfaceProjector.handleUpdateComponents","SurfaceProjector.handleUpdateDataModel","SurfaceProjector.reconcileTree","SurfaceProjector.statusCellRenderer"]
   },
   "examples/dashboard/planning/Board.mjs": {
     "missing-config-jsdoc": ["PlanningBoard.ariaLabel","PlanningBoard.cardEditorConfig","PlanningBoard.cardItems","PlanningBoard.className","PlanningBoard.cls","PlanningBoard.columns","PlanningBoard.columnsResortable"]

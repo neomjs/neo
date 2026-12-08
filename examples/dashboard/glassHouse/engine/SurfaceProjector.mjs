@@ -82,8 +82,8 @@ class SurfaceProjector extends Base {
      * @returns {Object|String}
      */
     static statusCellRenderer({value}) {
-        const raw     = value === null || value === undefined ? '' : String(value);
-        const escaped = StringUtil.escapeHtml(raw);
+        let raw     = value === null || value === undefined ? '' : String(value),
+            escaped = StringUtil.escapeHtml(raw);
 
         if (!STATUS_STATES.has(raw)) {
             return escaped
@@ -165,13 +165,14 @@ class SurfaceProjector extends Base {
 
     /**
      * @summary Translates one normalized A2UI component definition into a Neo config patch (and optional Store).
-     * @param {Object} surface
-     * @param {Object} def
-     * @param {Boolean} isUpdate
+     * @param {Object} data
+     * @param {Object} data.def
+     * @param {Boolean} data.isUpdate
+     * @param {Object} data.surface
      * @returns {Object}
      * @protected
      */
-    buildComponentSpec(surface, def, isUpdate) {
+    buildComponentSpec({def, isUpdate, surface}) {
         let me    = this,
             props = def.props || {},
             data  = surface.dataModel,
@@ -196,7 +197,7 @@ class SurfaceProjector extends Base {
         }
 
         if (Object.hasOwn(props, 'disabled')) {
-            const resolvedDisabled = me.protocol.resolveValue(props.disabled, data);
+            let resolvedDisabled = me.protocol.resolveValue({dataModel: data, value: props.disabled});
             if (typeof resolvedDisabled === 'boolean') {
                 cfg.disabled = resolvedDisabled
             }
@@ -229,13 +230,13 @@ class SurfaceProjector extends Base {
                 };
 
             case 'Card': {
-                const title   = props.title !== undefined ? me.protocol.resolveValue(props.title, data) : undefined;
-                const cardCfg = {
-                    ...cfg,
-                    cls   : ['gh-a2ui-card', ...(cfg.cls || [])],
-                    flex  : props.flex ?? 'none',
-                    layout: {align: 'stretch', ntype: 'vbox'}
-                };
+                let title   = props.title !== undefined ? me.protocol.resolveValue({dataModel: data, value: props.title}) : undefined,
+                    cardCfg = {
+                        ...cfg,
+                        cls   : ['gh-a2ui-card', ...(cfg.cls || [])],
+                        flex  : props.flex ?? 'none',
+                        layout: {align: 'stretch', ntype: 'vbox'}
+                    };
 
                 if (!isUpdate && title) {
                     cardCfg.headers = [{
@@ -258,8 +259,8 @@ class SurfaceProjector extends Base {
                 };
 
             case 'Text': {
-                const text    = me.protocol.resolveValue(props.text, data);
-                const variant = props.variant || 'body';
+                let text    = me.protocol.resolveValue({dataModel: data, value: props.text}),
+                    variant = props.variant || 'body';
 
                 return {
                     config: {
@@ -273,13 +274,13 @@ class SurfaceProjector extends Base {
             }
 
             case 'Button': {
-                const label  = me.protocol.resolveValue(props.label ?? props.text, data);
-                const btnCfg = {
-                    ...cfg,
-                    cls : ['gh-a2ui-button', ...(cfg.cls || [])],
-                    flex: props.flex ?? 'none',
-                    text: label === undefined ? '' : String(label)
-                };
+                let label  = me.protocol.resolveValue({dataModel: data, value: props.label ?? props.text}),
+                    btnCfg = {
+                        ...cfg,
+                        cls : ['gh-a2ui-button', ...(cfg.cls || [])],
+                        flex: props.flex ?? 'none',
+                        text: label === undefined ? '' : String(label)
+                    };
 
                 if (props.iconCls) {
                     btnCfg.iconCls = props.iconCls
@@ -291,7 +292,7 @@ class SurfaceProjector extends Base {
 
                 if (!isUpdate && props.action && typeof me.onAction === 'function') {
                     btnCfg.handler = () => me.onAction({
-                        action   : me.protocol.resolveValue(props.action, surface.dataModel),
+                        action   : me.protocol.resolveValue({dataModel: surface.dataModel, value: props.action}),
                         component: surface.instances.get(def.id),
                         surfaceId: surface.surfaceId
                     })
@@ -301,13 +302,13 @@ class SurfaceProjector extends Base {
             }
 
             case 'TextField': {
-                const label       = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
-                const placeholder = props.placeholder !== undefined ? me.protocol.resolveValue(props.placeholder, data) : undefined;
-                const fieldCfg    = {
-                    ...cfg,
-                    cls : ['gh-a2ui-textfield', ...(cfg.cls || [])],
-                    flex: props.flex ?? 'none'
-                };
+                let label       = props.label !== undefined ? me.protocol.resolveValue({dataModel: data, value: props.label}) : undefined,
+                    placeholder = props.placeholder !== undefined ? me.protocol.resolveValue({dataModel: data, value: props.placeholder}) : undefined,
+                    fieldCfg    = {
+                        ...cfg,
+                        cls : ['gh-a2ui-textfield', ...(cfg.cls || [])],
+                        flex: props.flex ?? 'none'
+                    };
 
                 if (props.labelWidth !== undefined) {
                     fieldCfg.labelWidth = props.labelWidth
@@ -326,7 +327,7 @@ class SurfaceProjector extends Base {
                 }
 
                 if (Object.hasOwn(props, 'value')) {
-                    const resolved = me.protocol.resolveValue(props.value, data);
+                    let resolved = me.protocol.resolveValue({dataModel: data, value: props.value});
                     if (resolved !== undefined) {
                         fieldCfg.value = String(resolved)
                     }
@@ -336,21 +337,21 @@ class SurfaceProjector extends Base {
             }
 
             case 'CheckBox': {
-                const label  = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
-                const boxCfg = {
-                    ...cfg,
-                    cls       : ['gh-a2ui-checkbox', ...(cfg.cls || [])],
-                    flex      : props.flex ?? 'none',
-                    labelWidth: props.labelWidth ?? 'auto'
-                };
+                let label  = props.label !== undefined ? me.protocol.resolveValue({dataModel: data, value: props.label}) : undefined,
+                    boxCfg = {
+                        ...cfg,
+                        cls       : ['gh-a2ui-checkbox', ...(cfg.cls || [])],
+                        flex      : props.flex ?? 'none',
+                        labelWidth: props.labelWidth ?? 'auto'
+                    };
 
                 if (label !== undefined) {
                     boxCfg.labelText = String(label)
                 }
 
                 if (Object.hasOwn(props, 'value') || Object.hasOwn(props, 'checked')) {
-                    const raw = Object.hasOwn(props, 'checked') ? props.checked : props.value;
-                    boxCfg.checked = Boolean(me.protocol.resolveValue(raw, data))
+                    let raw = Object.hasOwn(props, 'checked') ? props.checked : props.value;
+                    boxCfg.checked = Boolean(me.protocol.resolveValue({dataModel: data, value: raw}))
                 }
 
                 return {config: boxCfg, module: CheckBox}
@@ -358,18 +359,18 @@ class SurfaceProjector extends Base {
 
             case 'Badge':
             case 'StatusBadge': {
-                const rawState = String(me.protocol.resolveValue(props.state, data) || 'neutral');
-                const state    = STATUS_STATES.has(rawState) ? rawState : 'neutral';
-                const label    = me.protocol.resolveValue(props.label ?? props.text, data);
-                const badgeCfg = {
-                    ...cfg,
-                    cls : ['gh-a2ui-badge', ...(cfg.cls || [])],
-                    flex: props.flex ?? 'none',
-                    state
-                };
+                let rawState = String(me.protocol.resolveValue({dataModel: data, value: props.state}) || 'neutral'),
+                    state    = STATUS_STATES.has(rawState) ? rawState : 'neutral',
+                    label    = me.protocol.resolveValue({dataModel: data, value: props.label ?? props.text}),
+                    badgeCfg = {
+                        ...cfg,
+                        cls : ['gh-a2ui-badge', ...(cfg.cls || [])],
+                        flex: props.flex ?? 'none',
+                        state
+                    };
 
                 if (label !== undefined) {
-                    const key = `label${state[0].toUpperCase()}${state.slice(1)}`;
+                    let key = `label${state[0].toUpperCase()}${state.slice(1)}`;
                     badgeCfg[key] = String(label)
                 }
 
@@ -377,12 +378,12 @@ class SurfaceProjector extends Base {
             }
 
             case 'NumberField': {
-                const label  = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
-                const numCfg = {
-                    ...cfg,
-                    cls : ['gh-a2ui-numberfield', ...(cfg.cls || [])],
-                    flex: props.flex ?? 'none'
-                };
+                let label  = props.label !== undefined ? me.protocol.resolveValue({dataModel: data, value: props.label}) : undefined,
+                    numCfg = {
+                        ...cfg,
+                        cls : ['gh-a2ui-numberfield', ...(cfg.cls || [])],
+                        flex: props.flex ?? 'none'
+                    };
 
                 if (props.labelWidth !== undefined) {
                     numCfg.labelWidth = props.labelWidth
@@ -393,11 +394,11 @@ class SurfaceProjector extends Base {
                 }
 
                 if (Object.hasOwn(props, 'value')) {
-                    const num = me.protocol.resolveValue(props.value, data);
+                    let num = me.protocol.resolveValue({dataModel: data, value: props.value});
                     if (num === null || num === '') {
                         numCfg.value = null
                     } else if (num !== undefined) {
-                        const parsed = Number(num);
+                        let parsed = Number(num);
                         if (Number.isFinite(parsed)) {
                             numCfg.value = parsed
                         }
@@ -420,7 +421,7 @@ class SurfaceProjector extends Base {
             }
 
             case 'Sparkline': {
-                const values = me.protocol.resolveValue(props.values, data);
+                let values = me.protocol.resolveValue({dataModel: data, value: props.values});
                 return {
                     config: {
                         ...cfg,
@@ -435,9 +436,9 @@ class SurfaceProjector extends Base {
             }
 
             case 'Grid': {
-                const rows    = me.protocol.resolveValue(props.rows ?? props.data, data);
-                const rowData = Array.isArray(rows) ? rows : [];
-                let   store   = surface.stores.get(def.id);
+                let rows    = me.protocol.resolveValue({dataModel: data, value: props.rows ?? props.data}),
+                    rowData = Array.isArray(rows) ? rows : [],
+                    store   = surface.stores.get(def.id);
 
                 if (!store) {
                     store = Neo.create(Store, {
@@ -450,9 +451,9 @@ class SurfaceProjector extends Base {
                     store.data = rowData
                 }
 
-                const sanitizeColumn = col => {
-                    const isStatus = col?.dataField === 'status';
-                    const clean    = {renderer: isStatus ? SurfaceProjector.statusCellRenderer : SurfaceProjector.escapeCellRenderer};
+                let sanitizeColumn = col => {
+                    let isStatus = col?.dataField === 'status',
+                        clean    = {renderer: isStatus ? SurfaceProjector.statusCellRenderer : SurfaceProjector.escapeCellRenderer};
 
                     if (col && typeof col === 'object') {
                         Object.entries(col).forEach(([key, val]) => {
@@ -465,21 +466,20 @@ class SurfaceProjector extends Base {
                     return clean
                 };
 
-                const columns = Array.isArray(props.columns) && props.columns.length > 0
-                    ? props.columns.map(sanitizeColumn)
-                    : [
-                        {dataField: 'service',   renderer: SurfaceProjector.escapeCellRenderer, text: 'Service'},
-                        {dataField: 'region',    renderer: SurfaceProjector.escapeCellRenderer, text: 'Region'},
-                        {dataField: 'latencyMs', renderer: SurfaceProjector.escapeCellRenderer, text: 'Latency (ms)'},
-                        {dataField: 'status',    renderer: SurfaceProjector.escapeCellRenderer, text: 'Status'}
-                    ];
-
-                const gridCfg = {
-                    ...cfg,
-                    cls      : ['gh-a2ui-grid', ...(cfg.cls || [])],
-                    columns,
-                    rowHeight: props.rowHeight ?? 32
-                };
+                let columns = Array.isArray(props.columns) && props.columns.length > 0
+                        ? props.columns.map(sanitizeColumn)
+                        : [
+                            {dataField: 'service',   renderer: SurfaceProjector.escapeCellRenderer, text: 'Service'},
+                            {dataField: 'region',    renderer: SurfaceProjector.escapeCellRenderer, text: 'Region'},
+                            {dataField: 'latencyMs', renderer: SurfaceProjector.escapeCellRenderer, text: 'Latency (ms)'},
+                            {dataField: 'status',    renderer: SurfaceProjector.escapeCellRenderer, text: 'Status'}
+                        ],
+                    gridCfg = {
+                        ...cfg,
+                        cls      : ['gh-a2ui-grid', ...(cfg.cls || [])],
+                        columns,
+                        rowHeight: props.rowHeight ?? 32
+                    };
 
                 if (!isUpdate) {
                     gridCfg.store = store
@@ -501,53 +501,21 @@ class SurfaceProjector extends Base {
     }
 
     /**
-     * @summary Destroys all projected surfaces, state providers, stores, and components cleanly.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        let me = this;
-
-        [...me.surfaces.keys()].forEach(surfaceId => me.handleDeleteSurface({surfaceId}));
-        me.protocol?.destroy?.();
-
-        super.destroy(...args)
-    }
-
-    /**
-     * @summary Returns the live Neo component instance for `(surfaceId, a2uiId)` if projected.
-     * @param {String} surfaceId
-     * @param {String} a2uiId
-     * @returns {Neo.component.Base|null}
-     */
-    getComponent(surfaceId, a2uiId) {
-        return this.surfaces.get(surfaceId)?.instances.get(a2uiId) ?? null
-    }
-
-    /**
-     * @summary Returns the live surface record for `surfaceId`.
-     * @param {String} surfaceId
-     * @returns {Object|null}
-     */
-    getSurface(surfaceId) {
-        return this.surfaces.get(surfaceId) ?? null
-    }
-
-    /**
      * @summary Reads a non-mutating live-state property overlay from one mounted projected component instance.
      *
      * Reads live public configs and `store` records into fresh plain values without mutating any live
      * `toJSON()`, `vdom`, or `itemDefaults` references owned by the running instance.
      *
-     * @param {Object} surface
-     * @param {Object} def Cloned normalized A2UI definition
-     * @param {Neo.component.Base} inst Live mounted instance
-     * @param {Object} [options={}]
-     * @param {Number} [options.maxGridRows=25]
+     * @param {Object} data
+     * @param {Object} data.def Cloned normalized A2UI definition
+     * @param {Neo.component.Base} data.inst Live mounted instance
+     * @param {Number} [data.maxGridRows=25]
+     * @param {Object} data.surface
      * @returns {Object} Fresh overlay props map
      * @protected
      */
-    captureLiveComponentProps(surface, def, inst, {maxGridRows=25}={}) {
-        const live = {};
+    captureLiveComponentProps({def, inst, maxGridRows=25, surface}) {
+        let live = {};
 
         if (!inst || inst.isDestroyed) {
             return live
@@ -580,7 +548,7 @@ class SurfaceProjector extends Base {
                 if (inst.value === undefined || inst.value === null || inst.value === '') {
                     live.value = null
                 } else {
-                    const num = Number(inst.value);
+                    let num = Number(inst.value);
                     live.value = Number.isFinite(num) ? num : null
                 }
                 if (inst.labelText != null) live.label = String(inst.labelText);
@@ -598,8 +566,8 @@ class SurfaceProjector extends Base {
 
             case 'Badge':
             case 'StatusBadge': {
-                const state          = STATUS_STATES.has(inst.state) ? inst.state : 'neutral';
-                const activeLabelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
+                let state          = STATUS_STATES.has(inst.state) ? inst.state : 'neutral',
+                    activeLabelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
                 live.state = state;
 
                 if (inst[activeLabelKey] != null) {
@@ -627,7 +595,7 @@ class SurfaceProjector extends Base {
                 break;
 
             case 'Card': {
-                const headerLabel = inst.headers?.[0]?.items?.[0]?.text;
+                let headerLabel = inst.headers?.[0]?.items?.[0]?.text;
                 if (typeof headerLabel === 'string' && headerLabel.length > 0) {
                     live.title = headerLabel
                 }
@@ -635,15 +603,15 @@ class SurfaceProjector extends Base {
             }
 
             case 'Grid': {
-                const store = surface.stores.get(def.id) || inst.store;
-                const limit = Number.isInteger(maxGridRows) && maxGridRows >= 0 ? maxGridRows : 25;
+                let store = surface.stores.get(def.id) || inst.store,
+                    limit = Number.isInteger(maxGridRows) && maxGridRows >= 0 ? maxGridRows : 25;
 
                 if (store) {
-                    const sourceItems = Array.isArray(store.items) ? store.items : [];
+                    let sourceItems = Array.isArray(store.items) ? store.items : [];
                     live.totalRows = store.count ?? sourceItems.length;
                     live.rows      = sourceItems.slice(0, limit).map(record => {
-                        const raw = typeof record?.toJSON === 'function' ? record.toJSON() : record;
-                        const row = {};
+                        let raw = typeof record?.toJSON === 'function' ? record.toJSON() : record,
+                            row = {};
 
                         if (raw && typeof raw === 'object') {
                             SurfaceRecord.config.fields.forEach(({name}) => {
@@ -668,6 +636,76 @@ class SurfaceProjector extends Base {
     }
 
     /**
+     * @summary Destroys all projected surfaces, state providers, stores, and components cleanly.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        [...me.surfaces.keys()].forEach(surfaceId => me.handleDeleteSurface({surfaceId}));
+        me.protocol?.destroy?.();
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Forgets `instance` and all live descendant instances from `surface` tracking maps before destruction.
+     * @param {Object} surface
+     * @param {Neo.component.Base} instance
+     * @protected
+     */
+    forgetSubtreeInstances(surface, instance) {
+        let doomedNeoIds = new Set(),
+            walk         = node => {
+                if (!node) {
+                    return
+                }
+
+                if (node.id) {
+                    doomedNeoIds.add(node.id)
+                }
+
+                if (Array.isArray(node.items)) {
+                    node.items.forEach(walk)
+                }
+            };
+
+        walk(instance);
+
+        [...surface.instances.entries()].forEach(([a2uiId, tracked]) => {
+            if (tracked === instance || doomedNeoIds.has(tracked?.id)) {
+                surface.instances.delete(a2uiId);
+                surface.types.delete(a2uiId);
+
+                let store = surface.stores.get(a2uiId);
+                if (store) {
+                    !store.isDestroyed && store.destroy();
+                    surface.stores.delete(a2uiId)
+                }
+            }
+        })
+    }
+
+    /**
+     * @summary Returns the live Neo component instance for `(surfaceId, a2uiId)` if projected.
+     * @param {String} surfaceId
+     * @param {String} a2uiId
+     * @returns {Neo.component.Base|null}
+     */
+    getComponent(surfaceId, a2uiId) {
+        return this.surfaces.get(surfaceId)?.instances.get(a2uiId) ?? null
+    }
+
+    /**
+     * @summary Returns the live surface record for `surfaceId`.
+     * @param {String} surfaceId
+     * @returns {Object|null}
+     */
+    getSurface(surfaceId) {
+        return this.surfaces.get(surfaceId) ?? null
+    }
+
+    /**
      * @summary Returns a serializable snapshot of a surface's normalized definitions, data model, and live IDs.
      *
      * When `includeLiveState` is `true`, overlays current live mutated values from every mounted instance
@@ -688,12 +726,12 @@ class SurfaceProjector extends Base {
             return null
         }
 
-        const components = [...surface.definitions.values()].map(def => {
-            const cloned = structuredClone(def);
+        let components = [...surface.definitions.values()].map(def => {
+            let cloned = structuredClone(def);
 
             if (includeLiveState) {
-                const inst = surface.instances.get(def.id);
-                const live = me.captureLiveComponentProps(surface, cloned, inst, {maxGridRows});
+                let inst = surface.instances.get(def.id),
+                    live = me.captureLiveComponentProps({def: cloned, inst, maxGridRows, surface});
 
                 cloned.props = {...(cloned.props || {}), ...live};
 
@@ -710,7 +748,7 @@ class SurfaceProjector extends Base {
             return cloned
         });
 
-        const snapshot = {
+        let snapshot = {
             catalogId      : surface.catalogId,
             components,
             dataModel      : structuredClone(surface.dataModel),
@@ -722,7 +760,7 @@ class SurfaceProjector extends Base {
         };
 
         if (includeLiveState) {
-            const rawProviderData = surface.stateProvider?.toJSON?.()?.data ?? surface.dataModel ?? {};
+            let rawProviderData = surface.stateProvider?.toJSON?.()?.data ?? surface.dataModel ?? {};
             snapshot.capturedAt        = new Date().toISOString();
             snapshot.includeLiveState  = true;
             snapshot.stateProviderData = JSON.parse(JSON.stringify(rawProviderData))
@@ -741,24 +779,23 @@ class SurfaceProjector extends Base {
         let me = this;
 
         if (me.surfaces.has(envelope.surfaceId)) {
-            const existing = me.surfaces.get(envelope.surfaceId);
+            let existing = me.surfaces.get(envelope.surfaceId);
             existing.catalogId = envelope.catalogId || existing.catalogId;
             existing.rootId    = envelope.rootId || existing.rootId;
             return {applied: true, created: false, surfaceId: envelope.surfaceId}
         }
 
-        const stateProvider = Neo.create(StateProvider, {
-            data: {},
-            id  : `${me.idPrefix}-${envelope.surfaceId}-state`
-        });
-
-        const surfaceContainer = Neo.create(Container, {
-            appName: me.appName,
-            cls    : ['gh-a2ui-surface'],
-            id     : `${me.idPrefix}-${envelope.surfaceId}`,
-            layout : {align: 'stretch', ntype: 'vbox'},
-            stateProvider
-        });
+        let stateProvider = Neo.create(StateProvider, {
+                data: {},
+                id  : `${me.idPrefix}-${envelope.surfaceId}-state`
+            }),
+            surfaceContainer = Neo.create(Container, {
+                appName: me.appName,
+                cls    : ['gh-a2ui-surface'],
+                id     : `${me.idPrefix}-${envelope.surfaceId}`,
+                layout : {align: 'stretch', ntype: 'vbox'},
+                stateProvider
+            });
 
         me.hostContainer?.add(surfaceContainer);
 
@@ -783,45 +820,6 @@ class SurfaceProjector extends Base {
             surfaceContainer: surfaceContainer.id,
             surfaceId       : envelope.surfaceId
         }
-    }
-
-    /**
-     * @summary Forgets `instance` and all live descendant instances from `surface` tracking maps before destruction.
-     * @param {Object} surface
-     * @param {Neo.component.Base} instance
-     * @protected
-     */
-    forgetSubtreeInstances(surface, instance) {
-        const doomedNeoIds = new Set();
-
-        const walk = node => {
-            if (!node) {
-                return
-            }
-
-            if (node.id) {
-                doomedNeoIds.add(node.id)
-            }
-
-            if (Array.isArray(node.items)) {
-                node.items.forEach(walk)
-            }
-        };
-
-        walk(instance);
-
-        [...surface.instances.entries()].forEach(([a2uiId, tracked]) => {
-            if (tracked === instance || doomedNeoIds.has(tracked?.id)) {
-                surface.instances.delete(a2uiId);
-                surface.types.delete(a2uiId);
-
-                const store = surface.stores.get(a2uiId);
-                if (store) {
-                    !store.isDestroyed && store.destroy();
-                    surface.stores.delete(a2uiId)
-                }
-            }
-        })
     }
 
     /**
@@ -882,25 +880,24 @@ class SurfaceProjector extends Base {
             })
         }
 
-        const
-            surface = me.surfaces.get(envelope.surfaceId),
+        let surface = me.surfaces.get(envelope.surfaceId),
             created = [],
             updated = [];
 
         envelope.components.forEach(def => {
-            const prevDef = surface.definitions.get(def.id);
-            const merged  = prevDef && prevDef.type === def.type
-                ? {...def, props: {...prevDef.props, ...def.props}}
-                : def;
+            let prevDef = surface.definitions.get(def.id),
+                merged  = prevDef && prevDef.type === def.type
+                    ? {...def, props: {...prevDef.props, ...def.props}}
+                    : def;
 
             surface.definitions.set(def.id, merged);
             surface.bindings.set(def.id, me.protocol.collectBindingPaths(merged.props));
 
-            const existing = surface.instances.get(def.id);
-            const sameType = existing && !existing.isDestroyed && surface.types.get(def.id) === merged.type;
+            let existing = surface.instances.get(def.id),
+                sameType = existing && !existing.isDestroyed && surface.types.get(def.id) === merged.type;
 
             if (sameType) {
-                const {config} = me.buildComponentSpec(surface, merged, true);
+                let {config} = me.buildComponentSpec({def: merged, isUpdate: true, surface});
 
                 // Never overwrite a user's live input draft if this update did not supply a new value.
                 if ((merged.type === 'TextField' || merged.type === 'NumberField') && !Object.hasOwn(def.props, 'value')) {
@@ -911,7 +908,7 @@ class SurfaceProjector extends Base {
                 updated.push(def.id)
             } else {
                 if (existing) {
-                    const parentContainer = existing.parentId ? Neo.getComponent(existing.parentId) : null;
+                    let parentContainer = existing.parentId ? Neo.getComponent(existing.parentId) : null;
                     if (parentContainer && !parentContainer.isDestroyed && typeof parentContainer.remove === 'function') {
                         parentContainer.remove(existing, false)
                     }
@@ -920,8 +917,8 @@ class SurfaceProjector extends Base {
                     !existing.isDestroyed && existing.destroy(true)
                 }
 
-                const {config, module} = me.buildComponentSpec(surface, merged, false);
-                const instance         = Neo.create(module, config);
+                let {config, module} = me.buildComponentSpec({def: merged, isUpdate: false, surface}),
+                    instance         = Neo.create(module, config);
 
                 surface.instances.set(def.id, instance);
                 surface.types.set(def.id, merged.type);
@@ -957,8 +954,8 @@ class SurfaceProjector extends Base {
             })
         }
 
-        const surface  = me.surfaces.get(envelope.surfaceId);
-        const mutation = me.protocol.mutatePointer(surface.dataModel, envelope.path, envelope.value);
+        let surface  = me.surfaces.get(envelope.surfaceId),
+            mutation = me.protocol.mutatePointer({data: surface.dataModel, pointer: envelope.path, value: envelope.value});
 
         if (!mutation.ok) {
             return {
@@ -972,22 +969,22 @@ class SurfaceProjector extends Base {
         surface.dataModel = mutation.data;
         surface.stateProvider.setData(structuredClone(surface.dataModel));
 
-        const refreshed = [];
+        let refreshed = [];
 
         surface.definitions.forEach((def, a2uiId) => {
-            const paths = surface.bindings.get(a2uiId) || [];
+            let paths = surface.bindings.get(a2uiId) || [];
 
             if (!paths.some(path => me.protocol.pointerIntersects(envelope.path, path))) {
                 return
             }
 
-            const existing = surface.instances.get(a2uiId);
+            let existing = surface.instances.get(a2uiId);
 
             if (!existing || existing.isDestroyed) {
                 return
             }
 
-            const {config} = me.buildComponentSpec(surface, def, true);
+            let {config} = me.buildComponentSpec({def, isUpdate: true, surface});
             existing.set(config);
             refreshed.push(a2uiId)
         });
@@ -1011,14 +1008,14 @@ class SurfaceProjector extends Base {
                 return
             }
 
-            const parent   = surface.instances.get(a2uiId);
-            const children = Array.isArray(def.props.children) ? def.props.children : [];
+            let parent   = surface.instances.get(a2uiId),
+                children = Array.isArray(def.props.children) ? def.props.children : [];
 
             if (!parent || parent.isDestroyed || typeof parent.add !== 'function') {
                 return
             }
 
-            const desiredInstances = new Set(
+            let desiredInstances = new Set(
                 children
                     .map(childId => surface.instances.get(childId))
                     .filter(child => child && !child.isDestroyed)
@@ -1026,7 +1023,7 @@ class SurfaceProjector extends Base {
 
             if (Array.isArray(parent.items) && typeof parent.remove === 'function') {
                 [...parent.items].forEach(existingChild => {
-                    const isPanelHeader = existingChild?.cls?.includes('neo-panel-header-toolbar') ||
+                    let isPanelHeader = existingChild?.cls?.includes('neo-panel-header-toolbar') ||
                         parent.headers?.includes(existingChild);
 
                     if (!isPanelHeader && !desiredInstances.has(existingChild)) {
@@ -1036,7 +1033,7 @@ class SurfaceProjector extends Base {
             }
 
             children.forEach(childId => {
-                const child = surface.instances.get(childId);
+                let child = surface.instances.get(childId);
 
                 if (child && !child.isDestroyed && child.parentId !== parent.id) {
                     parent.add(child)
@@ -1044,7 +1041,7 @@ class SurfaceProjector extends Base {
             })
         });
 
-        const rootInstance = surface.instances.get(surface.rootId);
+        let rootInstance = surface.instances.get(surface.rootId);
 
         if (Array.isArray(surface.surfaceContainer?.items) && typeof surface.surfaceContainer.remove === 'function') {
             [...surface.surfaceContainer.items].forEach(existingRoot => {

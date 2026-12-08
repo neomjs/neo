@@ -108,7 +108,7 @@ class Workspace extends DockWorkspace {
      * @returns {Neo.component.Base|null}
      */
     getStudioPane(key) {
-        const declaration = this.getPaneDeclaration(key);
+        let declaration = this.getPaneDeclaration(key);
         return (declaration && Neo.get(declaration.id)) || null
     }
 }
