@@ -189,9 +189,6 @@
     "method-order": ["WorkspaceController.onCompose"],
     "no-method-const": ["WorkspaceController.onComponentConstructed","WorkspaceController.onCompose","WorkspaceController.openInWindow","WorkspaceController.selectInitialEmail","WorkspaceController.syncWindowControls"]
   },
-  "apps/finance/view/Workspace.mjs": {
-    "max-positional-params": ["Workspace.onDockZoneDocumentChange"]
-  },
   "apps/form/model/SideNav.mjs": {
     "class-summary-first": ["SideNav"]
   },
