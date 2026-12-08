@@ -434,6 +434,123 @@ Remote projections, incomplete data, trees, unknown fields, complex raw records 
 be compared display an explanation instead of applying a partial filter. An application needing server
 facets must supply that authority separately; visible buffered rows cannot establish complete counts.
 
+### Header Command Menu
+
+To sort, hide and restore columns from one menu, turn on headerMenu. It is off by default.
+
+```javascript readonly
+{
+    module    : GridContainer,
+    headerMenu: true,
+    store,
+    columns   : [
+        {dataField: 'city',       text: 'City'},
+        {dataField: 'population', text: 'Population'},
+        {dataField: 'notes',      text: 'Notes', headerMenu: false}
+    ]
+}
+```
+
+Right click a column header, or focus it and press `Shift+F10` or the context-menu key, to open
+[Neo.grid.header.Menu](../../../src/grid/header/Menu.mjs). The grid also gets a **Columns** button, which lists every
+column with a checkbox. It sits in the search toolbar when the grid has one, and above the headers otherwise.
+A column with `headerMenu: false` has no command menu of its own, but stays in that list.
+
+`headerMenu` and `columnMenu` do different jobs, and you can use either or both. `columnMenu` filters a column by its
+values. `headerMenu` is a list of commands. With both on, right clicking the header opens the commands,
+**Filter values…** opens the value picker, and the header's arrow button still opens the picker directly.
+
+The menu starts with the commands in `Neo.grid.header.Menu.defaultActions`. A lower `weight` places a command higher.
+
+| Key | Weight | Command | Shown when |
+|---|---|---|---|
+| `sortAsc` | 10 | Sort ascending | The column is sortable |
+| `sortDesc` | 20 | Sort descending | The column is sortable |
+| `filterValues` | 30 | Filter values… | The column has `columnMenu` on |
+| `columns` | 40 | Columns | You open the menu from a header |
+| `clearFilters` | 50 | Clear (column name) filter | A hidden column still has a header filter |
+
+To change them, give `headerMenu` an `actions` object instead of `true`. Refer to a command by its key: `null` removes
+it, and a new `weight` moves it. A new key adds a command of your own.
+
+```javascript readonly
+headerMenu: {
+    actions: {
+        columns   : {weight: 5},
+        sortDesc  : null,
+        hideColumn: {
+            text      : 'Hide this column',
+            weight    : 35,
+            columnOnly: true,
+            handler   : ({column}) => column.hidden = true
+        }
+    }
+}
+```
+
+A `handler` receives `{grid, column, button, menu, record}`, where `button` is the column header and `record` is the
+menu item you clicked. A command can also have an icon (`iconCls`) and be `disabled`, either with `true` or with a
+function that receives `{grid, column, button}`.
+
+The **Columns** button shows your commands too, but it has no current column. Set `columnOnly: true` on any command
+that needs one. Removing `columns` only takes it out of the header menu; the button still lists every column.
+
+The grid below has `columnMenu` on and uses the `actions` shown above, so right click any header.
+
+```javascript live-preview
+import GridContainer from '../grid/Container.mjs';
+import Viewport      from '../container/Viewport.mjs';
+
+class MainView extends Viewport {
+    static config = {
+        className: 'MainView',
+        layout   : {ntype: 'fit'},
+        items    : [{
+            module    : GridContainer,
+            columnMenu: true,
+            headerMenu: {
+                actions: {
+                    columns   : {weight: 5},
+                    sortDesc  : null,
+                    hideColumn: {
+                        text      : 'Hide this column',
+                        weight    : 35,
+                        columnOnly: true,
+                        handler   : ({column}) => column.hidden = true
+                    }
+                }
+            },
+            store: {
+                model: {
+                    fields: [
+                        {name: 'city',       type: 'String'},
+                        {name: 'state',      type: 'String'},
+                        {name: 'population', type: 'Number'}
+                    ]
+                },
+                data: [
+                    {city: 'New York',    state: 'New York',   population: 8419000},
+                    {city: 'Los Angeles', state: 'California', population: 3980000},
+                    {city: 'Chicago',     state: 'Illinois',   population: 2716000},
+                    {city: 'Houston',     state: 'Texas',      population: 2320000},
+                    {city: 'San Diego',   state: 'California', population: 1424000}
+                ]
+            },
+            columnDefaults: {width: 160},
+            columns: [
+                {text: 'City',       dataField: 'city'},
+                {text: 'State',      dataField: 'state'},
+                {text: 'Population', dataField: 'population'}
+            ]
+        }]
+    }
+}
+export default Neo.setupClass(MainView);
+```
+
+For a larger setup, see the [issues grid example](../../../examples/grid/issues/MainContainer.mjs). It moves
+**Columns** to the top and adds a **Show all columns** command of its own.
+
 ## Header label alignment
 
 By default every column header label sits at its left edge.
