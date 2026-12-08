@@ -121,6 +121,32 @@ class WipLimitsViewport extends Viewport {
     }
 
     /**
+     * @summary Refreshes the stage summary and announces the new limit through the board's live region, so steps
+     * that leave the overload pill unchanged still reach screen reader users.
+     * @param {Object}           data
+     * @param {Neo.board.Column} data.column
+     * @param {Number|null}      data.value
+     */
+    onColumnWipLimitChange({column, value}) {
+        let
+            me    = this,
+            board = me.getReference('board');
+
+        me.syncStageSummary();
+
+        if (!board || value == null) {
+            return
+        }
+
+        let
+            {count} = column,
+            title   = column.title ?? column.status,
+            state   = count > value ? `over limit by ${count - value}` : count === value ? 'at limit' : 'within limit';
+
+        board.announce(`${title} limit set to ${value} (${count} of ${value}, ${state})`)
+    }
+
+    /**
      * @summary Wires store and column-limit listeners once constructed and renders the initial stage strip.
      */
     onConstructed() {
@@ -144,32 +170,6 @@ class WipLimitsViewport extends Viewport {
         });
 
         me.syncStageSummary()
-    }
-
-    /**
-     * @summary Refreshes the stage summary and announces the new limit through the board's live region, so steps
-     * that leave the overload pill unchanged still reach screen reader users.
-     * @param {Object}           data
-     * @param {Neo.board.Column} data.column
-     * @param {Number|null}      data.value
-     */
-    onColumnWipLimitChange({column, value}) {
-        const
-            me    = this,
-            board = me.getReference('board');
-
-        me.syncStageSummary();
-
-        if (!board || value == null) {
-            return
-        }
-
-        const
-            {count} = column,
-            title   = column.title ?? column.status,
-            state   = count > value ? `over limit by ${count - value}` : count === value ? 'at limit' : 'within limit';
-
-        board.announce(`${title} limit set to ${value} (${count} of ${value}, ${state})`)
     }
 
     /**
