@@ -67,10 +67,13 @@ class WipLimitsViewport extends Viewport {
                 module   : Component,
                 cls      : ['workshop-overload-pill'],
                 reference: 'overloadPill',
+                role     : 'status',
                 vdom     : {
-                    tag: 'div',
-                    cn : [
-                        {tag: 'span', cls: ['workshop-overload-dot'],    text: '▲'},
+                    tag          : 'div',
+                    'aria-live'  : 'polite',
+                    'aria-atomic': 'true',
+                    cn           : [
+                        {tag: 'span', cls: ['workshop-overload-dot'], 'aria-hidden': 'true', text: '▲'},
                         {tag: 'span', cls: ['workshop-overload-text'],   text: '1 stage over limit'},
                         {tag: 'span', cls: ['workshop-overload-detail'], text: ' · On the bench (4/3)'}
                     ]
@@ -136,11 +139,37 @@ class WipLimitsViewport extends Viewport {
 
         board.on({
             cardsMove           : me.syncStageSummary,
-            columnWipLimitChange: me.syncStageSummary,
+            columnWipLimitChange: me.onColumnWipLimitChange,
             scope               : me
         });
 
         me.syncStageSummary()
+    }
+
+    /**
+     * @summary Refreshes the stage summary and announces the new limit through the board's live region, so steps
+     * that leave the overload pill unchanged still reach screen reader users.
+     * @param {Object}           data
+     * @param {Neo.board.Column} data.column
+     * @param {Number|null}      data.value
+     */
+    onColumnWipLimitChange({column, value}) {
+        const
+            me    = this,
+            board = me.getReference('board');
+
+        me.syncStageSummary();
+
+        if (!board || value == null) {
+            return
+        }
+
+        const
+            {count} = column,
+            title   = column.title ?? column.status,
+            state   = count > value ? `over limit by ${count - value}` : count === value ? 'at limit' : 'within limit';
+
+        board.announce(`${title} limit set to ${value} (${count} of ${value}, ${state})`)
     }
 
     /**
@@ -182,10 +211,11 @@ class WipLimitsViewport extends Viewport {
                     ...(status === 'pickup' ? ['is-pickup'] : [])
                 ],
                 cn: [{
-                    tag : 'span',
-                    id  : `${stageStrip.id}__chip-mark-${status}`,
-                    cls : ['workshop-stage-chip-mark'],
-                    text: exceeded ? '▲' : atLimit ? '◆' : '●'
+                    tag          : 'span',
+                    id           : `${stageStrip.id}__chip-mark-${status}`,
+                    cls          : ['workshop-stage-chip-mark'],
+                    'aria-hidden': 'true',
+                    text         : exceeded ? '▲' : atLimit ? '◆' : '●'
                 }, {
                     tag : 'span',
                     id  : `${stageStrip.id}__chip-name-${status}`,
