@@ -335,12 +335,16 @@ class DragZone extends Base {
      * @param {Number|null} [data.boundaryGestureId] Physical gesture whose popup boundary depends on this particular proxy.
      * @param {AbortSignal} [data.signal]            Cancels setup of a proxy and its placeholder.
      * @param {Boolean}     [createComponent=true]
+     * @param {AbortSignal} [signal]                 Released 14.1.0 positional abort signal; normalized with `data.signal`.
      * @returns {Object|Neo.draggable.DragProxyComponent}
      */
-    async createDragProxy(data, createComponent=true) {
-        let {boundaryGestureId=null, signal} = data || {};
+    async createDragProxy(data, createComponent=true, signal) {
+        let {boundaryGestureId=null, signal: dataSignal} = data || {},
+            effectiveSignal                              = signal && dataSignal && signal !== dataSignal
+                ? AbortSignal.any([signal, dataSignal])
+                : (signal || dataSignal);
 
-        if (signal?.aborted) return;
+        if (effectiveSignal?.aborted) return;
         let me          = this,
             component   = Neo.getComponent(me.getDragElementRoot().id) || me.owner,
             rect        = me.dragElementRect,
@@ -412,7 +416,7 @@ class DragZone extends Base {
 
             if (isContainer) {
                 await proxy.mountedPromise;
-                if (signal?.aborted) return;
+                if (effectiveSignal?.aborted) return;
 
                 me.dragPlaceholder = Neo.create({
                     module: Component,
@@ -428,7 +432,7 @@ class DragZone extends Base {
 
                 // Fetch the vnode from the vdom worker, without mounting it.
                 const {vnode} = await Neo.vdom.Helper.create({vdom: me.dragPlaceholder.vdom});
-                if (signal?.aborted) return;
+                if (effectiveSignal?.aborted) return;
 
                 // Manual DOM manipulation to preserve Component state (e.g., Canvas or Charts)
                 await Neo.applyDeltas(me.windowId, [{
@@ -443,7 +447,7 @@ class DragZone extends Base {
                     parentId: proxy.id
                 }]);
 
-                if (signal?.aborted) return;
+                if (effectiveSignal?.aborted) return;
                 me.dragPlaceholder.set({
                     vnode,
                     mounted         : true,

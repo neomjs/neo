@@ -4408,7 +4408,7 @@
   },
   "src/draggable/DragZone.mjs": {
     "class-summary-first": ["DragZone"],
-    "max-positional-params": ["DragZone.dragStart"],
+    "max-positional-params": ["DragZone.createDragProxy","DragZone.dragStart"],
     "method-jsdoc": ["DragZone.dragEnd"],
     "method-order": ["DragZone.afterSetWindowId","DragZone.clearDragVisuals","DragZone.createDragProxy"],
     "no-method-const": ["DragZone.createDragProxy","DragZone.resetData"],
