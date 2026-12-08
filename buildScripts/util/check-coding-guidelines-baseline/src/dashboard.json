@@ -1,9 +1,4 @@
 {
-  "src/dashboard/Container.mjs": {
-    "compact-jsdoc-loss": ["Container.detachedItems"],
-    "method-order": ["Container.onDragBoundaryExit","Container.onWindowConnect"],
-    "no-method-const": ["Container.onWindowDisconnect"]
-  },
   "src/dashboard/dock/Workspace.mjs": {
     "compact-jsdoc-loss": ["Workspace.afterSetActivePerspective","Workspace.beforeSetActivePerspective","Workspace.declaredPaneItems","Workspace.dockLockIconCls","Workspace.dockPopOutIconCls","Workspace.dockRecreateInFlight","Workspace.dockReloadInFlight","Workspace.dockUnlockIconCls","Workspace.getNativeWindowOwnerWindowId","Workspace.getNativeWindowReturnPlacements","Workspace.getNativeWindowRoute","Workspace.paneDeclarations","Workspace.resetPerspective","Workspace.stateProvider"],
     "max-positional-params": ["Workspace.afterNativeOwnerChange","Workspace.createProjectionPlaceholder","Workspace.getPaneHeaderText","Workspace.onDockProjectionFailed","Workspace.onDockZoneDocumentChange","Workspace.onTearOutDocumentChange","Workspace.projectDockModel","Workspace.projectDockZoneDocument","Workspace.recreateDockPane","Workspace.refreshDockWorkspace","Workspace.reparentDockPane","Workspace.resolveDockReturnDescriptor"],
@@ -13,27 +8,11 @@
     "prefer-me-alias": ["Workspace.afterSetActivePerspective","Workspace.afterSetWindowId","Workspace.construct","Workspace.getDockHost","Workspace.getPerspectiveDocument","Workspace.loadTransactionManager","Workspace.materializeDockPane","Workspace.observeBoundWindowGeometry","Workspace.onDockWorkspaceReturn","Workspace.onNativeWindowDetached","Workspace.onNativeWindowRelease","Workspace.onTopologyGroupBinding","Workspace.projectDockCommit","Workspace.resolveFreshPane","Workspace.resolvePane","Workspace.resolveProjectedPane"],
     "static-config-order": ["Workspace.activePerspective_","Workspace.className","Workspace.dockActionTooltips_","Workspace.dockHeaderActionPolicy_","Workspace.dockLockIconCls","Workspace.dockParticipation","Workspace.dockPopOutIconCls","Workspace.enableDockHeaderActionsPlugin","Workspace.enableDockMaximizeAction","Workspace.enableDockPopOutAction","Workspace.nativeWindowClosePolicy"]
   },
-  "src/dashboard/dock/interaction/DockSplitter.mjs": {
-    "method-order": ["DockSplitter.afterSetBoundaryIndex","DockSplitter.getBaseClass","DockSplitter.getSizeAxis","DockSplitter.onDragCancel"],
-    "no-method-const": ["DockSplitter.getBaseClass","DockSplitter.projectProxyTokens","DockSplitter.resolveEdgeExtent"],
-    "prefer-me-alias": ["DockSplitter.createResizeDescriptor"],
-    "static-config-order": ["DockSplitter.applyDockZoneOperation","DockSplitter.liveResize"]
-  },
   "src/dashboard/dock/interaction/DragAffordances.mjs": {
     "class-summary-first": ["DragAffordances"],
     "max-positional-params": ["DragAffordances.reportUnlanded"],
     "method-order": ["DragAffordances.destroy","DragAffordances.guardEmptyWrap","DragAffordances.onDragCancel","DragAffordances.reportTearOut"],
     "no-method-const": ["DragAffordances.ensureGeometry","DragAffordances.getGeometrySignature","DragAffordances.guardEmptyWrap","DragAffordances.onDragMove","DragAffordances.previewAt","DragAffordances.renderPreview","DragAffordances.resolvePreview"]
-  },
-  "src/dashboard/dock/interaction/DropIndicators.mjs": {
-    "static-config-order": ["DropIndicators.activeCandidate_","DropIndicators.chipInset","DropIndicators.className"]
-  },
-  "src/dashboard/dock/interaction/PerspectiveSelection.mjs": {
-    "compact-jsdoc-loss": ["PerspectiveSelection.accept","PerspectiveSelection.committedName","PerspectiveSelection.connect","PerspectiveSelection.destroy","PerspectiveSelection.directName","PerspectiveSelection.document","PerspectiveSelection.documents","PerspectiveSelection.entry","PerspectiveSelection.groupId","PerspectiveSelection.identity","PerspectiveSelection.identityKey","PerspectiveSelection.manager","PerspectiveSelection.names","PerspectiveSelection.onIntent","PerspectiveSelection.project","PerspectiveSelection.registration","PerspectiveSelection.rejected","PerspectiveSelection.serial","PerspectiveSelection.sync","PerspectiveSelection.sync","PerspectiveSelection.workspaceKey"],
-    "method-jsdoc": ["PerspectiveSelection.accept","PerspectiveSelection.connect","PerspectiveSelection.destroy","PerspectiveSelection.document","PerspectiveSelection.get committedName","PerspectiveSelection.get names","PerspectiveSelection.identity","PerspectiveSelection.identityKey","PerspectiveSelection.onIntent","PerspectiveSelection.project","PerspectiveSelection.sync","PerspectiveSelection.workspaceKey"],
-    "method-order": ["PerspectiveSelection.accept","PerspectiveSelection.attachGroup","PerspectiveSelection.capture","PerspectiveSelection.connect","PerspectiveSelection.destroy","PerspectiveSelection.identity","PerspectiveSelection.originChange","PerspectiveSelection.project"],
-    "no-method-const": ["PerspectiveSelection.attachGroup","PerspectiveSelection.capture","PerspectiveSelection.connect","PerspectiveSelection.identity","PerspectiveSelection.onIntent","PerspectiveSelection.originChange","PerspectiveSelection.project","PerspectiveSelection.restore","PerspectiveSelection.workspaceKey"],
-    "prefer-me-alias": ["PerspectiveSelection.accept","PerspectiveSelection.attachGroup","PerspectiveSelection.capture","PerspectiveSelection.connect","PerspectiveSelection.destroy","PerspectiveSelection.identity","PerspectiveSelection.onIntent","PerspectiveSelection.project","PerspectiveSelection.restore","PerspectiveSelection.sync"]
   },
   "src/dashboard/dock/interaction/Preview.mjs": {
     "class-summary-first": ["Preview"],
@@ -68,13 +47,6 @@
     "no-method-const": ["RevealStateMachine.beforeSetDwellMs","RevealStateMachine.beforeSetGraceMs","RevealStateMachine.tabHoverIn","RevealStateMachine.tabHoverOut","RevealStateMachine.transition","RevealStateMachine.transitionAfter"],
     "prefer-me-alias": ["RevealStateMachine.hold","RevealStateMachine.isCurrentTransition","RevealStateMachine.itemCleared","RevealStateMachine.overlayFocusEnter","RevealStateMachine.overlayPointerEnter","RevealStateMachine.overlayPointerLeave","RevealStateMachine.release","RevealStateMachine.tabClick"]
   },
-  "src/dashboard/dock/interaction/TabContainer.mjs": {
-    "no-method-const": ["TabContainer.afterSetDockLockedItemIds","TabContainer.presentDockLock"]
-  },
-  "src/dashboard/dock/interaction/TabEnterButton.mjs": {
-    "method-order": ["TabEnterButton.beginTabEnterMotion","TabEnterButton.consumeTabEnterDecoration","TabEnterButton.destroy"],
-    "prefer-me-alias": ["TabEnterButton.afterSetMounted","TabEnterButton.beginTabEnterMotion","TabEnterButton.consumeTabEnterDecoration","TabEnterButton.finishTabEnterMotion","TabEnterButton.onTabEnterAnimationSettle"]
-  },
   "src/dashboard/dock/interaction/TabSortZone.mjs": {
     "class-summary-first": ["TabSortZone"],
     "method-order": ["TabSortZone.checkWindowBoundary","TabSortZone.endWindowDrag","TabSortZone.getDragProxyConfig","TabSortZone.isReleasedInside","TabSortZone.isStackHandleDrag","TabSortZone.onDockBoundaryEntry","TabSortZone.onDragCancel","TabSortZone.onDragMove","TabSortZone.onRemoteDropOut","TabSortZone.resumeWindowDrag"],
@@ -98,12 +70,6 @@
     "compact-jsdoc-loss": ["Persistence.fallbackTargetKeys","Persistence.placementHintKeys","Persistence.topologyCollectionKeys","Persistence.topologyKeys","Persistence.unsafeRecordKeys"],
     "no-method-const": ["Persistence.capturePerspective","Persistence.captureTopologyPerspective","Persistence.createTopologyCollection","Persistence.reservedNameErrors","Persistence.restoreActiveTopology","Persistence.restoreTopology","Persistence.validateDeclaredOrigin","Persistence.validateTopology","Persistence.validateTopologyCollection"]
   },
-  "src/dashboard/dock/model/PreviewContract.mjs": {
-    "compact-jsdoc-loss": ["PreviewContract.CHIP_EDGES","PreviewContract.VALID_PLACEMENT_KINDS"],
-    "method-order": ["PreviewContract.crossPlacementMatchesPosition","PreviewContract.edgeSplitPosition","PreviewContract.newNodeFraction","PreviewContract.previewToOperation"],
-    "no-method-const": ["PreviewContract.newNodeFraction"],
-    "prefer-me-alias": ["PreviewContract.isValidCandidateSet","PreviewContract.isValidPreview","PreviewContract.previewToOperation"]
-  },
   "src/dashboard/dock/model/TopologyDiff.mjs": {
     "class-summary-first": ["TopologyDiff"],
     "max-positional-params": ["TopologyDiff.diffDockDocuments","TopologyDiff.hasAutoHideFlip"],
@@ -126,10 +92,6 @@
     "method-order": ["PerspectiveLibrary.afterSetCollection","PerspectiveLibrary.commit","PerspectiveLibrary.exists","PerspectiveLibrary.hydrate","PerspectiveLibrary.loadPerspective","PerspectiveLibrary.persist","PerspectiveLibrary.removePerspective"],
     "prefer-me-alias": ["PerspectiveLibrary.beforeSetCollection"],
     "static-config-order": ["PerspectiveLibrary.collection_","PerspectiveLibrary.declaredPerspectives"]
-  },
-  "src/dashboard/dock/persistence/RestorePlanner.mjs": {
-    "class-summary-first": ["RestorePlanner"],
-    "no-method-const": ["RestorePlanner.planRestore"]
   },
   "src/dashboard/dock/persistence/TopologyLibrary.mjs": {
     "compact-jsdoc-loss": ["TopologyLibrary.lastErrors"],
@@ -220,11 +182,6 @@
     "no-method-const": ["TearOut.adoptPane","TearOut.commitDetach","TearOut.compensateFailedAdoption","TearOut.createVesselIdentity","TearOut.getProjectionCallbacks","TearOut.invalidateAdmission","TearOut.livePane","TearOut.onBindingReleased","TearOut.onDockTearOutCancel","TearOut.onDockTearOutEntry","TearOut.onDockTearOutExit","TearOut.onDockTearOutTerminal","TearOut.onVesselRetired","TearOut.reintegrateItem","TearOut.releasePane","TearOut.reparentAdopted","TearOut.retireActiveVessel","TearOut.retirePaneState","TearOut.retireVessel","TearOut.settleReturn","TearOut.takeReturningPane"],
     "prefer-me-alias": ["TearOut.clearVessel","TearOut.destroy","TearOut.retirePaneState"]
   },
-  "src/dashboard/dock/window/TopologySeams.mjs": {
-    "class-summary-first": ["TopologySeams"],
-    "method-order": ["TopologySeams.commitDockTopologyWorkspaces"],
-    "no-method-const": ["TopologySeams.commitDockTopologyWorkspaces"]
-  },
   "src/dashboard/dock/window/VesselEmbodiment.mjs": {
     "compact-jsdoc-loss": ["VesselEmbodiment.records"],
     "max-positional-params": ["VesselEmbodiment.settleStage"],
@@ -239,14 +196,6 @@
     "method-order": ["VesselPark.callEffect","VesselPark.clearState","VesselPark.finishTerminal","VesselPark.restore"],
     "no-method-const": ["VesselPark.construct","VesselPark.finishTerminal","VesselPark.onConversionIn","VesselPark.onGestureTerminal","VesselPark.onVesselRetired","VesselPark.restore"],
     "prefer-me-alias": ["VesselPark.clearState","VesselPark.finishTerminal","VesselPark.get transition","VesselPark.onConversionIn","VesselPark.onGestureTerminal","VesselPark.onVesselRetired","VesselPark.restore"]
-  },
-  "src/dashboard/dock/window/VesselPlaceholder.mjs": {
-    "class-summary-first": ["VesselPlaceholder"],
-    "compact-jsdoc-loss": ["VesselPlaceholder.isLoading"]
-  },
-  "src/dashboard/dock/window/VesselProxyEmbodiment.mjs": {
-    "method-order": ["VesselProxyEmbodiment.reportUnresolved"],
-    "no-method-const": ["VesselProxyEmbodiment.construct","VesselProxyEmbodiment.destroy","VesselProxyEmbodiment.isStaged","VesselProxyEmbodiment.move","VesselProxyEmbodiment.openProxy","VesselProxyEmbodiment.promote","VesselProxyEmbodiment.reportUnresolved","VesselProxyEmbodiment.resolveRecord","VesselProxyEmbodiment.restore","VesselProxyEmbodiment.restoreByWindow","VesselProxyEmbodiment.snapshot","VesselProxyEmbodiment.whenSettled"]
   },
   "src/dashboard/dock/window/WorkspaceSet.mjs": {
     "compact-jsdoc-loss": ["WorkspaceSet.className"],

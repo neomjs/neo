@@ -66,14 +66,14 @@ class DockSplitter extends Splitter {
          */
         ntype: 'dashboard-dock-splitter',
         /**
-         * @member {String[]} baseCls=['neo-dashboard-dock-splitter','neo-draggable']
-         */
-        baseCls: ['neo-dashboard-dock-splitter', 'neo-draggable'],
-        /**
          * Callback for an owning dashboard reducer. Receives `(descriptor, splitter)`.
          * @member {Function|null} applyDockZoneOperation=null
          */
         applyDockZoneOperation: null,
+        /**
+         * @member {String[]} baseCls=['neo-dashboard-dock-splitter','neo-draggable']
+         */
+        baseCls: ['neo-dashboard-dock-splitter', 'neo-draggable'],
         /**
          * Index of the split boundary between adjacent model children.
          * @member {Number|null} boundaryIndex_=null
@@ -87,17 +87,17 @@ class DockSplitter extends Splitter {
          */
         dockZoneDocument_: null,
         /**
-         * View-sync callback. Notified after a successful local document commit.
-         * @member {Function|null} onDockZoneDocumentChange=null
-         */
-        onDockZoneDocumentChange: null,
-        /**
          * Dock affordances default to the proxy-free main-thread preview (default override of the
          * inherited reactive config): edge bands resize live, split boundaries preview the
          * conserved adjacent pair. `false` restores the deferred proxy-and-commit presentation.
          * @member {Boolean} liveResize=true
          */
         liveResize: true,
+        /**
+         * View-sync callback. Notified after a successful local document commit.
+         * @member {Function|null} onDockZoneDocumentChange=null
+         */
+        onDockZoneDocumentChange: null,
         /**
          * Split orientation from the dock-zone model (`horizontal` means side-by-side children).
          * Maps onto the generic `direction` config as its inverse.
@@ -123,59 +123,6 @@ class DockSplitter extends Splitter {
      * @protected
      */
     dragStartState = null
-
-    /**
-     * @summary Carries the splitter's resolved paint onto its drag proxy, which mounts outside the
-     * cascade that produced it.
-     *
-     * The proxy is a clone mounted at `document.body` ({@link Neo.draggable.DragZone#proxyParentId}),
-     * so it keeps the splitter's classes and loses every ancestor. That breaks the paint twice over:
-     * the engine declares its `--dock-splitter-*` defaults on `.neo-dashboard`, and each consumer
-     * declares its values as a DESCENDANT rule. Detached from both, every token resolves empty and
-     * the proxy renders transparent with a zero-sized handle — the affordance disappears at exactly
-     * the moment it is telling the user they are moving something.
-     *
-     * Reading the SOURCE element's computed values is what makes this consumer-agnostic: the source
-     * has already been through the real cascade, so the projection never needs to know which class
-     * carried a value or how deeply it was nested.
-     *
-     * Best-effort by contract: a failed read must never block a drag. Losing the paint costs an
-     * affordance; throwing here would cost the gesture.
-     *
-     * @returns {Promise<void>}
-     * @protected
-     */
-    async projectProxyTokens() {
-        let me = this;
-
-        try {
-            const styles = await Neo.main.DomAccess.getComputedStyle({
-                id   : me.id,
-                style: DockSplitter.proxyProjectedTokens
-            });
-
-            const projected = Object.entries(styles || {}).reduce((acc, [token, value]) => {
-                // An unresolved custom property reads as an empty string. Projecting it would pin
-                // the proxy to "explicitly nothing" and shadow the engine floor it could otherwise
-                // still inherit, so an absent value must stay absent.
-                value?.trim() && (acc[token] = value.trim());
-                return acc
-            }, {});
-
-            Object.keys(projected).length > 0 && me.dragZone?.set({
-                dragProxyConfig: {
-                    ...(me.dragZone.dragProxyConfig || {}),
-                    style: {
-                        ...(me.dragZone.dragProxyConfig?.style || {}),
-                        ...projected
-                    }
-                }
-            })
-        } catch {
-            // Unmounted, destroyed, or a main-thread round trip that lost its node: the drag
-            // proceeds unpainted rather than not at all.
-        }
-    }
 
     /**
      * @param {Number|null} value
@@ -308,9 +255,11 @@ class DockSplitter extends Splitter {
      * @protected
      */
     createResizeDescriptor(data={}) {
-        return this.isEdgeZoneResize()
-            ? Neo.dashboard.dock.projection.LayoutAdapter.createResizeEdgeZoneOperation(this, this.resolveEdgeExtent(data))
-            : this.createResizeSplitDescriptor(data)
+        let me = this;
+
+        return me.isEdgeZoneResize()
+            ? Neo.dashboard.dock.projection.LayoutAdapter.createResizeEdgeZoneOperation(me, me.resolveEdgeExtent(data))
+            : me.createResizeSplitDescriptor(data)
     }
 
     /**
@@ -320,6 +269,20 @@ class DockSplitter extends Splitter {
      */
     createResizeSplitDescriptor(data={}) {
         return Neo.dashboard.dock.projection.LayoutAdapter.createResizeSplitOperation(this, this.resolveSizeVector(data))
+    }
+
+    /**
+     * The orientation modifier rides the read-time class union rather than a stored cls write:
+     * construct-order between this class's configs and the inherited direction processing must
+     * never decide whether the paint-bearing modifier exists.
+     * @returns {String[]}
+     */
+    getBaseClass() {
+        let result = super.getBaseClass();
+
+        result.push(`neo-dashboard-dock-splitter-${this.getValidatedOrientation(this.orientation)}`);
+
+        return result
     }
 
     /**
@@ -389,15 +352,6 @@ class DockSplitter extends Splitter {
     }
 
     /**
-     * @summary Whether this projection commits the extent of an edge-zone descriptor.
-     * @returns {Boolean}
-     * @protected
-     */
-    isEdgeZoneResize() {
-        return typeof this.edgeZoneId === 'string' && typeof this.edge === 'string'
-    }
-
-    /**
      * @returns {String}
      * @protected
      */
@@ -414,26 +368,33 @@ class DockSplitter extends Splitter {
     }
 
     /**
-     * The orientation modifier rides the read-time class union rather than a stored cls write:
-     * construct-order between this class's configs and the inherited direction processing must
-     * never decide whether the paint-bearing modifier exists.
-     * @returns {String[]}
-     */
-    getBaseClass() {
-        const result = super.getBaseClass();
-
-        result.push(`neo-dashboard-dock-splitter-${this.getValidatedOrientation(this.orientation)}`);
-
-        return result
-    }
-
-    /**
      * @param {String} orientation
      * @returns {String}
      * @protected
      */
     getValidatedOrientation(orientation) {
         return orientation === 'vertical' ? 'vertical' : 'horizontal'
+    }
+
+    /**
+     * @summary Whether this projection commits the extent of an edge-zone descriptor.
+     * @returns {Boolean}
+     * @protected
+     */
+    isEdgeZoneResize() {
+        return typeof this.edgeZoneId === 'string' && typeof this.edge === 'string'
+    }
+
+    /**
+     * Clears the dock-only geometry snapshot when Escape closes the logical gesture. The generic
+     * parent restores presentation; the native sensor suppresses its later drag:end after cancel,
+     * so this state cannot rely on the cancelled onDragEnd() branch for retirement.
+     * @param {Object} data
+     * @protected
+     */
+    onDragCancel(data={}) {
+        super.onDragCancel(data);
+        this.dragStartState = null
     }
 
     /**
@@ -493,38 +454,6 @@ class DockSplitter extends Splitter {
     }
 
     /**
-     * Routes the semantic terminal verdict to the generation-scoped main-thread preview owner.
-     * @param {Object} data
-     * @param {Number} data.resizeGeneration
-     * @param {String} data.resizeTargetId
-     * @param {Boolean} restore
-     * @protected
-     */
-    settleMainThreadResize(data, restore) {
-        if (!Number.isInteger(data.resizeGeneration)) return;
-
-        this.dragZone?.settleResize?.({
-            resizeGeneration: data.resizeGeneration,
-            resizeTargetId  : data.resizeTargetId,
-            restore
-        })?.catch?.(error => {
-            error !== Neo.isDestroyed && console.error('DockSplitter: main-thread resize settlement failed', error)
-        })
-    }
-
-    /**
-     * Clears the dock-only geometry snapshot when Escape closes the logical gesture. The generic
-     * parent restores presentation; the native sensor suppresses its later drag:end after cancel,
-     * so this state cannot rely on the cancelled onDragEnd() branch for retirement.
-     * @param {Object} data
-     * @protected
-     */
-    onDragCancel(data={}) {
-        super.onDragCancel(data);
-        this.dragStartState = null
-    }
-
-    /**
      * @summary Captures dock semantics after Main has admitted physical resize.
      *
      * Captures adjacent-pair geometry and projects proxy paint before the generic parent refreshes
@@ -561,14 +490,68 @@ class DockSplitter extends Splitter {
     }
 
     /**
+     * @summary Carries the splitter's resolved paint onto its drag proxy, which mounts outside the
+     * cascade that produced it.
+     *
+     * The proxy is a clone mounted at `document.body` ({@link Neo.draggable.DragZone#proxyParentId}),
+     * so it keeps the splitter's classes and loses every ancestor. That breaks the paint twice over:
+     * the engine declares its `--dock-splitter-*` defaults on `.neo-dashboard`, and each consumer
+     * declares its values as a DESCENDANT rule. Detached from both, every token resolves empty and
+     * the proxy renders transparent with a zero-sized handle — the affordance disappears at exactly
+     * the moment it is telling the user they are moving something.
+     *
+     * Reading the SOURCE element's computed values is what makes this consumer-agnostic: the source
+     * has already been through the real cascade, so the projection never needs to know which class
+     * carried a value or how deeply it was nested.
+     *
+     * Best-effort by contract: a failed read must never block a drag. Losing the paint costs an
+     * affordance; throwing here would cost the gesture.
+     *
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async projectProxyTokens() {
+        let me = this,
+            projected, styles;
+
+        try {
+            styles = await Neo.main.DomAccess.getComputedStyle({
+                id   : me.id,
+                style: DockSplitter.proxyProjectedTokens
+            });
+
+            projected = Object.entries(styles || {}).reduce((acc, [token, value]) => {
+                // An unresolved custom property reads as an empty string. Projecting it would pin
+                // the proxy to "explicitly nothing" and shadow the engine floor it could otherwise
+                // still inherit, so an absent value must stay absent.
+                value?.trim() && (acc[token] = value.trim());
+                return acc
+            }, {});
+
+            Object.keys(projected).length > 0 && me.dragZone?.set({
+                dragProxyConfig: {
+                    ...(me.dragZone.dragProxyConfig || {}),
+                    style: {
+                        ...(me.dragZone.dragProxyConfig?.style || {}),
+                        ...projected
+                    }
+                }
+            })
+        } catch {
+            // Unmounted, destroyed, or a main-thread round trip that lost its node: the drag
+            // proceeds unpainted rather than not at all.
+        }
+    }
+
+    /**
      * @summary Normalizes the CSS-bounded terminal pixel size against the captured parent axis.
      * @param {Object} data Main-thread terminal payload.
      * @returns {Number} Fractional extent; invalid geometry deliberately reaches the reducer as `NaN`.
      * @protected
      */
     resolveEdgeExtent(data={}) {
-        const parentSize = Number(this.dragStartState?.parentSize),
-              size       = Number(data.resizeSize);
+        let parentSize = Number(this.dragStartState?.parentSize),
+            size       = Number(data.resizeSize);
 
         return Number.isFinite(parentSize) && parentSize > 0 && Number.isFinite(size)
             ? size / parentSize
@@ -615,6 +598,26 @@ class DockSplitter extends Splitter {
         output[boundaryIndex + 1] -= delta;
 
         return output
+    }
+
+    /**
+     * Routes the semantic terminal verdict to the generation-scoped main-thread preview owner.
+     * @param {Object} data
+     * @param {Number} data.resizeGeneration
+     * @param {String} data.resizeTargetId
+     * @param {Boolean} restore
+     * @protected
+     */
+    settleMainThreadResize(data, restore) {
+        if (!Number.isInteger(data.resizeGeneration)) return;
+
+        this.dragZone?.settleResize?.({
+            resizeGeneration: data.resizeGeneration,
+            resizeTargetId  : data.resizeTargetId,
+            restore
+        })?.catch?.(error => {
+            error !== Neo.isDestroyed && console.error('DockSplitter: main-thread resize settlement failed', error)
+        })
     }
 }
 
