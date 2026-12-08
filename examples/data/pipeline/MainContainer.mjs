@@ -15,11 +15,19 @@ import '../../../src/data/normalizer/Base.mjs';
 
 const
     /** How far apart the app's heartbeats are, in milliseconds. */
-    BEAT  = 5,
+    BEAT   = 5,
     /** A gap between two beats counts as a pause, and gets its mark in the bar, from this many milliseconds on. */
-    PAUSE = 20,
+    PAUSE  = 20,
+    /** The pipeline stages reported on the page and in the downloaded comparison. */
+    STAGES = [
+        {id: 'request',    name: 'Request hook'},
+        {id: 'connection', name: 'Connection'},
+        {id: 'response',   name: 'Response hook'},
+        {id: 'postParse',  name: 'Post-parse hook'},
+        {id: 'normalizer', name: 'Normalizer'}
+    ],
     /** How long the heartbeat goes on after a run, in milliseconds, so that a bar ends on a living app. */
-    TAIL  = 60;
+    TAIL   = 60;
 
 /**
  * @summary One data pipeline, run on the data worker or on the app worker, with every stage on the page.
@@ -61,7 +69,7 @@ class MainContainer extends Viewport {
             flex  : 'none',
             vdom  : {tag: 'header', cn: [
                 {tag: 'h1', cls: ['neo-examples-data-pipeline-title'],       text: 'Where a data pipeline runs decides whether the app stands still'},
-                {tag: 'p',  cls: ['neo-examples-data-pipeline-instruction'], text: 'This app runs in a worker, the app worker. The report below was just built by a data pipeline in a second one, the data worker. Run the same pipeline on the app worker and watch the pulse: the two runs differ in one config value, workerExecution.'}
+                {tag: 'p',  cls: ['neo-examples-data-pipeline-instruction'], text: 'This app runs in a worker, the app worker. The report below was just built by a data pipeline in a second one, the data worker. Run the same pipeline on the app worker and watch the pulse: the two runs differ in one config value, workerExecution. Download comparison saves both workers\' last stage times and heartbeats as JSON once each has run.'}
             ]}
         }, {
             module: Container,
@@ -84,6 +92,13 @@ class MainContainer extends Viewport {
                 iconCls  : 'fa-solid fa-play',
                 reference: 'run-data',
                 text     : 'Run on the data worker'
+            }, {
+                module   : Button,
+                disabled : true,
+                handler  : 'up.onDownloadComparisonButtonClick',
+                iconCls  : 'fa-solid fa-download',
+                reference: 'download-comparison',
+                text     : 'Download comparison'
             }, {
                 module   : Component,
                 cls      : ['neo-examples-data-pipeline-pulse'],
@@ -195,6 +210,21 @@ class MainContainer extends Viewport {
         }
 
         return {duration: beats.at(-1) - start, paused, pauses}
+    }
+
+    /**
+     * @summary Reads one stage's elapsed milliseconds from a published telemetry sample, or `null` if absent.
+     * @param {Object|null} sample
+     * @param {String}      stageId
+     * @returns {Number|null}
+     * @static
+     */
+    static stageDuration(sample, stageId) {
+        const
+            start = sample?.[`${stageId}Start`],
+            end   = sample?.[`${stageId}End`];
+
+        return start == null || end == null ? null : end - start
     }
 
     /**
@@ -321,6 +351,76 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * @summary Downloads the comparison of the last successful runs.
+     * @returns {Promise<Boolean|undefined>}
+     */
+    async onDownloadComparisonButtonClick() {
+        const
+            me     = this,
+            report = me.createComparisonReport();
+
+        if (!report) {
+            return
+        }
+
+        const addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
+
+        return addon.saveText({
+            content : JSON.stringify(report, null, 4),
+            fileName: 'data-pipeline-comparison.json',
+            mimeType: 'application/json',
+            windowId: me.windowId
+        })
+    }
+
+    /**
+     * @summary Builds a comparison report from the last successful runs.
+     * @returns {Object|null}
+     * @protected
+     */
+    createComparisonReport() {
+        const me = this;
+
+        if (!me.samples.app || !me.samples.data || !me.runs.app || !me.runs.data) {
+            return null
+        }
+
+        const createWorkerReport = worker => {
+            const
+                sample = me.samples[worker],
+                run    = me.runs[worker];
+
+            return {
+                worker: sample.worker,
+
+                stages: STAGES.map(({id, name}) => ({
+                    name,
+                    durationMs: MainContainer.stageDuration(sample, id)
+                })),
+
+                heartbeat: {
+                    durationMs: run.duration,
+                    pausedMs  : run.paused
+                }
+            }
+        };
+
+        return {
+            formatVersion: 1,
+
+            input: {
+                orderCount  : me.orderCount,
+                payloadBytes: me.payloadBytes
+            },
+
+            workers: {
+                app : createWorkerReport('app'),
+                data: createWorkerReport('data')
+            }
+        }
+    }
+
+    /**
      * @summary Keeps the sample of the attempt in flight. `run()` files it once the store's load has succeeded.
      * @param {Object} data
      * @protected
@@ -432,8 +532,17 @@ class MainContainer extends Viewport {
      * @protected
      */
     setButtonsDisabled(disabled) {
-        this.getReference('run-app') .disabled = disabled;
-        this.getReference('run-data').disabled = disabled
+        const me = this;
+
+        me.getReference('run-app') .disabled = disabled;
+        me.getReference('run-data').disabled = disabled;
+
+        me.getReference('download-comparison').disabled =
+            disabled ||
+            !me.samples.app ||
+            !me.samples.data ||
+            !me.runs.app ||
+            !me.runs.data
     }
 
     /**
@@ -465,9 +574,7 @@ class MainContainer extends Viewport {
             {runs, samples} = me,
             sample          = samples[me.mode],
             megabytes       = (me.payloadBytes / 1048576).toFixed(1),
-            scale           = Math.max(...Object.values(runs).map(run => run.duration)),
-            // A stage that did not run has no times, and neither has a worker that has not run yet
-            duration        = (mode, stage) => samples[mode]?.[`${stage}Start`] == null ? null : samples[mode][`${stage}End`] - samples[mode][`${stage}Start`];
+            scale           = Math.max(...Object.values(runs).map(run => run.duration));
 
         for (const mode of ['app', 'data']) {
             me.getReference(`heartbeat-${mode}`).set({run: runs[mode] || null, scale})
@@ -477,16 +584,22 @@ class MainContainer extends Viewport {
 
         if (sample) {
             const
-                orders = MainContainer.formatNumber(sample.rawSize.records),
-                rows   = MainContainer.formatNumber(sample.parsedSize.records);
+                orders  = MainContainer.formatNumber(sample.rawSize.records),
+                rows    = MainContainer.formatNumber(sample.parsedSize.records),
+                details = {
+                    request   : 'took the paging params off the request',
+                    connection: `read ${megabytes} MB from memory and parsed their JSON`,
+                    response  : `unwrapped ${orders} orders from the response`,
+                    postParse : `turned ${orders} orders into ${rows} report rows, parsing every order's date`,
+                    normalizer: `handed ${rows} rows and their count to the store`
+                };
 
-            me.getReference('stages').store.data = [
-                {id: 'request',    name: 'Request hook',    detail: 'took the paging params off the request'},
-                {id: 'connection', name: 'Connection',      detail: `read ${megabytes} MB from memory and parsed their JSON`},
-                {id: 'response',   name: 'Response hook',   detail: `unwrapped ${orders} orders from the response`},
-                {id: 'postParse',  name: 'Post-parse hook', detail: `turned ${orders} orders into ${rows} report rows, parsing every order's date`},
-                {id: 'normalizer', name: 'Normalizer',      detail: `handed ${rows} rows and their count to the store`}
-            ].map(stage => ({...stage, app: duration('app', stage.id), data: duration('data', stage.id)}))
+            me.getReference('stages').store.data = STAGES.map(stage => ({
+                ...stage,
+                detail: details[stage.id],
+                app   : MainContainer.stageDuration(samples.app,  stage.id),
+                data  : MainContainer.stageDuration(samples.data, stage.id)
+            }))
         }
     }
 
