@@ -166,6 +166,7 @@
     .neo-gantt-dependency-svg:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow,
     .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-arrow,
     .neo-gantt-dependency-hit.neo-selected + .neo-gantt-dependency-arrow {
+        marker-end  : var(--neo-gantt-marker-active);
         opacity     : 1;
         stroke      : var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
         stroke-width: 2px;
@@ -214,8 +215,8 @@
 
     .neo-gantt-dependency-arrowhead {
         fill: var(--neo-gantt-arrow-color);
-        fill: context-stroke;
 
+        &.neo-gantt-dependency-arrowhead-active      { fill: var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)); }
         &.neo-gantt-dependency-arrowhead-highlighted { fill: var(--neo-gantt-highlight-color); }
     }
 

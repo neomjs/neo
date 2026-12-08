@@ -1049,8 +1049,10 @@ test('multi-row obstacle-aware routing clears intervening bars, shares fan-out/f
         const routes = layer.project(),
               byId   = new Map(routes.map(r => [r.data.dependencyId, r]));
 
-        // Fixed-size userSpaceOnUse arrowheads stay crisp across compact rows and hover states
+        // Fixed-size userSpaceOnUse resting and active markers avoid SVG2 context-stroke incompatibilities (Safari/WebKit)
         expect(layer.vdom.html).toContain('markerUnits="userSpaceOnUse"');
+        expect(layer.vdom.html).toContain(`id="${layer.id}__arrowhead-active"`);
+        expect(layer.vdom.html).toContain(`--neo-gantt-marker-active:url(#${layer.id}__arrowhead-active)`);
 
         // Zero intermediate leaf-bar crossings across the full plan
         assertZeroLeafCrossings(routes, tasks);

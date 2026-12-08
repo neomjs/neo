@@ -1301,6 +1301,7 @@ class DependencyLayer extends Component {
             totalHeight       = Math.min(me.#pageHeight, Math.max(rowHeight, me.taskStore.getCount() * rowHeight)),
             totalWidth        = Math.max(1, me.timeAxis.totalSize || 1),
             markerId          = `${me.id}__arrowhead`,
+            activeMarkerId    = `${me.id}__arrowhead-active`,
             highlightMarkerId = `${me.id}__arrowhead-highlighted`,
             esc               = val => StringUtil.escapeHtml(String(val)),
             round             = value => Math.round(value * 100) / 100,
@@ -1386,6 +1387,7 @@ class DependencyLayer extends Component {
                 }
             }),
             escMarkerId          = esc(markerId),
+            escActiveMarkerId    = esc(activeMarkerId),
             escHighlightMarkerId = esc(highlightMarkerId),
             escCompId            = esc(me.id),
             // The transparent hit path below each arrow takes the pointer; the arrow itself does not. Only the arrow
@@ -1417,10 +1419,14 @@ class DependencyLayer extends Component {
             nextHeight      = `${totalHeight}px`,
             nextHtml        =
                 `<svg id="${escCompId}__svg" class="neo-gantt-dependency-svg" xmlns="http://www.w3.org/2000/svg"` +
+                ` style="--neo-gantt-marker-active:url(#${escActiveMarkerId})"` +
                 ` width="${totalWidth}" height="${totalHeight}" viewBox="0 0 ${totalWidth} ${totalHeight}">` +
                 `<defs id="${escCompId}__defs">` +
                 `<marker id="${escMarkerId}" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="7" refX="6.2" refY="3" orient="auto" viewBox="0 0 7 6">` +
                 `<path id="${escMarkerId}__path" class="neo-gantt-dependency-arrowhead" d="M 1 0.5 L 7 3 L 1 5.5 z"></path>` +
+                `</marker>` +
+                `<marker id="${escActiveMarkerId}" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" refX="6.5" refY="3" orient="auto" viewBox="0 0 7 6">` +
+                `<path id="${escActiveMarkerId}__path" class="neo-gantt-dependency-arrowhead neo-gantt-dependency-arrowhead-active" d="M 1 0.5 L 7 3 L 1 5.5 z"></path>` +
                 `</marker>` +
                 `<marker id="${escHighlightMarkerId}" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" refX="6.5" refY="3" orient="auto" viewBox="0 0 7 6">` +
                 `<path id="${escHighlightMarkerId}__path" class="neo-gantt-dependency-arrowhead neo-gantt-dependency-arrowhead-highlighted" d="M 1 0.5 L 7 3 L 1 5.5 z"></path>` +
