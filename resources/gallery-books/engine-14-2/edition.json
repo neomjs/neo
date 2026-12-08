@@ -423,7 +423,7 @@
             "title": "Trace the festival’s dependencies",
             "caption": "Brackets span groups. Arrows trace task dependencies. Add a field in the toolbar, or drag across an unscheduled row to give it dates.",
             "image": "images/festival-links.jpg",
-            "alt": "Festival production plan with an outline and date columns on the left and blue dependency arrows joining scheduled bars on the right.",
+            "alt": "Festival production plan with an outline and date columns on the left and rounded slate dependency arrows joining scheduled bars on the right.",
             "linkText": "Open the festival plan",
             "theme": "neo-theme-neo-light",
             "targetPath": "examples/gantt/taskColumns/index.html",
