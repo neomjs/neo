@@ -92,7 +92,7 @@ test('all link types route outside both endpoint bars in both horizontal orders'
                       target = type[1] === 'S'
                           ? {left: x2, right: x2 + 60, top: 44, bottom: 76}
                           : {left: x2 - 60, right: x2, top: 44, bottom: 76},
-                      path   = layer.buildPathD(x1, 20, x2, 60, type, false, type === 'SF' ? 8 : 0),
+                      path   = layer.buildPathD({startOffsetY: type === 'SF' ? 8 : 0, type, x1, x2, y1: 20, y2: 60}),
                       points = DependencyLayer.pathPoints(path);
 
                 expect(points.length).toBeGreaterThan(1);
@@ -227,7 +227,7 @@ test('links into and out of a milestone meet the left and right points of its di
 
         // When a successor starts just past a milestone's exit stub (inX within 2*r of outX), drop straight down at outX
         // instead of inserting a tiny stair-step jog on the row boundary
-        const straightDrop = layer.buildPathD(160 + half, 60, 160 + half + 26, 100, 'FS', true);
+        const straightDrop = layer.buildPathD({fromMilestone: true, type: 'FS', x1: 160 + half, x2: 160 + half + 26, y1: 60, y2: 100});
         expect(straightDrop).toBe(`M ${160 + half} 60 L ${160 + half + 8} 60 Q ${160 + half + 12} 60 ${160 + half + 12} 64 L ${160 + half + 12} 96 Q ${160 + half + 12} 100 ${160 + half + 16} 100 L ${160 + half + 26} 100`)
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
@@ -432,16 +432,16 @@ test('a lag label stands beside the last run of a link that drops onto or rises 
 
 test('clipPathD leaves out the stretches of a route inside its boxes, through a rounded corner, at either end or between', () => {
     const box = (x0, y0, x1, y1) => ({x0, y0, x1, y1});
-    expect(DependencyLayer.clipPathD('M 0 0 L 10 0 L 10 40', [box(-5, -5, 20, 18)])).toBe('M 10 18 L 10 40');
-    expect(DependencyLayer.clipPathD('M 0 0 L 10 0 L 10 40', [box(5, 30, 15, 50)])).toBe('M 0 0 L 10 0 L 10 30');
-    expect(DependencyLayer.clipPathD('M 0 0 L 6 0 Q 10 0 10 4 L 10 30', [box(-5, -5, 8, 2)])).toBe('M 8 0 L 10 0 L 10 4 L 10 30');
+    expect(DependencyLayer.clipPathD({boxes: [box(-5, -5, 20, 18)], d: 'M 0 0 L 10 0 L 10 40'})).toBe('M 10 18 L 10 40');
+    expect(DependencyLayer.clipPathD({boxes: [box(5, 30, 15, 50)], d: 'M 0 0 L 10 0 L 10 40'})).toBe('M 0 0 L 10 0 L 10 30');
+    expect(DependencyLayer.clipPathD({boxes: [box(-5, -5, 8, 2)], d: 'M 0 0 L 6 0 Q 10 0 10 4 L 10 30'})).toBe('M 8 0 L 10 0 L 10 4 L 10 30');
     // A box in the middle splits the route in two
-    expect(DependencyLayer.clipPathD('M 0 0 L 40 0', [box(10, -5, 20, 5)])).toBe('M 0 0 L 10 0 M 20 0 L 40 0');
-    expect(DependencyLayer.clipPathD('M 0 0 L 20 0', [box(-6, -11, 20, 11)])).toBeNull();
+    expect(DependencyLayer.clipPathD({boxes: [box(10, -5, 20, 5)], d: 'M 0 0 L 40 0'})).toBe('M 0 0 L 10 0 M 20 0 L 40 0');
+    expect(DependencyLayer.clipPathD({boxes: [box(-6, -11, 20, 11)], d: 'M 0 0 L 20 0'})).toBeNull();
     // A band grows each box across its run only: 4 px above and below a horizontal run, beside a vertical one
-    expect(DependencyLayer.clipPathD('M 0 0 L 40 0', [box(10, 2, 20, 8)], 4)).toBe('M 0 0 L 10 0 M 20 0 L 40 0');
-    expect(DependencyLayer.clipPathD('M 0 0 L 40 0', [box(10, 5, 20, 8)], 4)).toBe('M 0 0 L 40 0');
-    expect(DependencyLayer.clipPathD('M 0 0 L 0 40', [box(2, 10, 8, 20)], 4)).toBe('M 0 0 L 0 10 M 0 20 L 0 40')
+    expect(DependencyLayer.clipPathD({boxes: [box(10, 2, 20, 8)], d: 'M 0 0 L 40 0', pad: 4})).toBe('M 0 0 L 10 0 M 20 0 L 40 0');
+    expect(DependencyLayer.clipPathD({boxes: [box(10, 5, 20, 8)], d: 'M 0 0 L 40 0', pad: 4})).toBe('M 0 0 L 40 0');
+    expect(DependencyLayer.clipPathD({boxes: [box(2, 10, 8, 20)], d: 'M 0 0 L 0 40', pad: 4})).toBe('M 0 0 L 0 10 M 0 20 L 0 40')
 });
 
 /**
@@ -650,8 +650,8 @@ function hitsPath(d, px, py) {
 }
 
 test('consecutive aligned finish-to-start successors share a visual-only fork stem with branch-only hit targets', () => {
-    const date  = x => new Date(epoch + x * 60_000);
-    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
     // Zero-gap aligned successors (a spans x=0..20, b and c start at x=20 on rows 1 and 2)
     const store = Neo.create(TaskStore, {data: [task('a', 0, 20), task('b', 20, 50), task('c', 20, 40)]});
     const links = Neo.create(DependencyStore, {data: [
@@ -698,8 +698,8 @@ test('consecutive aligned finish-to-start successors share a visual-only fork st
 });
 
 test('fork routing works when the predecessor row sits below its consecutive aligned successors', () => {
-    const date  = x => new Date(epoch + x * 60_000);
-    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
     // Predecessor 'a' (x=0..20) is below successors 'b' and 'c' (starting at x=20 on rows 0 and 1)
     const store = Neo.create(TaskStore, {data: [task('c', 20, 40), task('b', 20, 50), task('a', 0, 20)]});
     const links = Neo.create(DependencyStore, {data: [
@@ -722,8 +722,8 @@ test('fork routing works when the predecessor row sits below its consecutive ali
 });
 
 test('wide-gap consecutive aligned successors fork down the midpoint stem', () => {
-    const date = x => new Date(epoch + x * 60_000);
-    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const date  = x => new Date(epoch + x * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
     const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('b', 60, 90), task('c', 60, 80)]});
     const links = Neo.create(DependencyStore, {data: [
         {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
@@ -797,7 +797,7 @@ test('fork routing remains invariant under horizontal scrolling and prepares lab
     try {
         const before = layer.project().map(r => r.d);
         layer.scrollLeft = 25;
-        const after  = layer.project().map(r => r.d);
+        const after = layer.project().map(r => r.d);
         expect(after).toEqual(before);
 
         // 1,500 links with only 1 inside the visible viewport invokes formatLag once
@@ -812,7 +812,7 @@ test('fork routing remains invariant under horizontal scrolling and prepares lab
         links.data = bulkEdges;
         layer.scrollLeft = 0;
 
-        let lagCalls = 0;
+        let   lagCalls      = 0;
         const origFormatLag = layer.formatLag.bind(layer);
         layer.formatLag = (...args) => (lagCalls++, origFormatLag(...args));
 

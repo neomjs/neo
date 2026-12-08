@@ -356,14 +356,18 @@ class TaskOperations extends Base {
 
     /**
      * @summary Converts a leaf task to a milestone (collapsing dates in one call) or back to a timed task.
-     * @param {Neo.data.Model|String|Number} taskIdOrRecord
-     * @param {Boolean}                      [milestone]    Target milestone state; defaults to toggling current flag
-     * @param {Object}                       [meta={}]      Edit metadata (`source`, `cascade`, `clamp`)
+     * @param {Object|Neo.data.Model|String|Number} [data={}]
+     * @param {Object}                              [data.meta={}]        Edit metadata (`source`, `cascade`, `clamp`)
+     * @param {Boolean}                             [data.milestone]      Target milestone state; defaults to toggling current flag
+     * @param {Neo.data.Model|String|Number}        [data.taskIdOrRecord] Task record or key
      * @returns {Object} Receipt `{status: 'committed'|'refused'|'unchanged'|'pending', ...}`
      */
-    convertTaskToMilestone(taskIdOrRecord, milestone, meta={}) {
-        let me       = this,
-            mismatch = me.refuseScheduleMismatch();
+    convertTaskToMilestone(data={}) {
+        let me = this,
+            {meta={}, milestone, taskIdOrRecord} = Neo.isObject(data) && !data.isRecord && ('meta' in data || 'milestone' in data || 'taskIdOrRecord' in data)
+                ? data
+                : {taskIdOrRecord: data},
+            mismatch                             = me.refuseScheduleMismatch();
 
         if (mismatch) {
             return mismatch
@@ -859,7 +863,7 @@ class TaskOperations extends Base {
 
                 if (movedParents.length && me.cascadeDependencies && meta.cascade !== false && me.dependencyStore) {
                     for (let entry of movedParents) {
-                        let downstream = me.cascade.runDependencyCascade(entry.record, cycles);
+                        let downstream = me.cascade.runDependencyCascade({cyclesOut: cycles, rootRecord: entry.record});
 
                         for (let item of downstream) {
                             let itemKey  = String(store.getKey(item.record)),

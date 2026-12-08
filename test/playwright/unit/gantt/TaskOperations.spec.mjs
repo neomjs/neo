@@ -211,10 +211,10 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
 
         // Summary task refused
         expect(gantt.canConvertToMilestone('p1')).toBe(false);
-        expect(gantt.convertTaskToMilestone('p1', true).status).toBe('refused');
+        expect(gantt.convertTaskToMilestone({milestone: true, taskIdOrRecord: 'p1'}).status).toBe('refused');
 
         // Convert to milestone in one call: endDate collapses onto startDate, duration -> 0, successor b cascades earlier
-        const toMilestone = gantt.convertTaskToMilestone('a', true);
+        const toMilestone = gantt.convertTaskToMilestone({milestone: true, taskIdOrRecord: 'a'});
         expect(toMilestone.status).toBe('committed');
         expect(store.get('a').milestone).toBe(true);
         expect(store.get('a').startDate.toISOString()).toBe('2026-11-02T00:00:00.000Z');
@@ -224,7 +224,7 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         expect(store.get('b').endDate.toISOString()).toBe('2026-11-05T00:00:00.000Z');
 
         // Convert milestone back to task in one call: restores positive span and pushes successor b later
-        const toTask = gantt.convertTaskToMilestone('a', false);
+        const toTask = gantt.convertTaskToMilestone({milestone: false, taskIdOrRecord: 'a'});
         expect(toTask.status).toBe('committed');
         expect(store.get('a').milestone).toBe(false);
         expect(store.get('a').endDate.getTime()).toBeGreaterThan(store.get('a').startDate.getTime());
@@ -545,7 +545,7 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         expect(gantt.indentTask('b')).toEqual(expectedRefusal);
         expect(gantt.outdentTask('a')).toEqual(expectedRefusal);
         expect(gantt.deleteTask('a')).toEqual(expectedRefusal);
-        expect(gantt.convertTaskToMilestone('a', true)).toEqual(expectedRefusal);
+        expect(gantt.convertTaskToMilestone({milestone: true, taskIdOrRecord: 'a'})).toEqual(expectedRefusal);
 
         // Both stores remain completely untouched
         expect(store.getCount()).toBe(3);

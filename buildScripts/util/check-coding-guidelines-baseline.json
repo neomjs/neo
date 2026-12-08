@@ -4759,56 +4759,15 @@
     "no-method-const": ["AddColumn.getRetainedTaskColumns"],
     "prefer-me-alias": ["AddColumn.renderTaskDate"]
   },
-  "src/gantt/AddColumnButton.mjs": {
-    "max-positional-params": ["AddColumnButton.selectColumn"]
-  },
-  "src/gantt/BarTooltip.mjs": {
-    "method-order": ["BarTooltip.onBarTooltipTargetOver"]
-  },
-  "src/gantt/Body.mjs": {
-    "method-order": ["Body.onFocusLeave"],
-    "prefer-me-alias": ["Body.createRowPool","Body.renderWindow"]
-  },
-  "src/gantt/Cascade.mjs": {
-    "max-positional-params": ["Cascade.addLag","Cascade.planWorkingTimeSchedule","Cascade.runDependencyCascade"]
-  },
-  "src/gantt/CascadeMotion.mjs": {
-    "max-positional-params": ["CascadeMotion.cubicBezier","CascadeMotion.step"]
-  },
   "src/gantt/Column.mjs": {
     "max-positional-params": ["Column.getDrawnSpan"]
   },
   "src/gantt/Container.mjs": {
-    "max-positional-params": ["Container.commitTimelineEdit","Container.getBarDragContext","Container.moveCascade","Container.moveEvent","Container.moveTask","Container.publishServiceResult","Container.relayTimelineConfig"],
-    "method-order": ["Container.canLinkTasks","Container.onSchedulerKeyDown"],
-    "prefer-me-alias": ["Container.afterSetBarDraggable","Container.afterSetDependencyCreation","Container.afterSetDependencyStore","Container.afterSetSchedule","Container.afterSetSelectedDependencyIds","Container.afterSetStore","Container.afterSetTaskColumns","Container.afterSetTimeAxis","Container.afterSetUseWorkingTime","Container.afterSetWindowId","Container.beforeSetCascade","Container.bindTimelineSubscriptions","Container.destroy","Container.ensureKeyboardLinkStatus","Container.getBarDragContext","Container.linkTasks","Container.onBarKeyDown","Container.publishServiceResult","Container.rescheduleWorkingTime","Container.usesService"]
-  },
-  "src/gantt/DependencyLayer.mjs": {
-    "max-positional-params": ["DependencyLayer.buildPathD","DependencyLayer.chooseDropX","DependencyLayer.clipPathD","DependencyLayer.collectObstacles","DependencyLayer.indexTerminals","DependencyLayer.projectedTaskId","DependencyLayer.projectedTerminalFields"],
-    "method-order": ["DependencyLayer.afterSetDependencyStore","DependencyLayer.indexTerminals","DependencyLayer.releaseOwnedInput"],
-    "no-method-const": ["DependencyLayer.project"],
-    "prefer-me-alias": ["DependencyLayer.afterSetScrollLeft","DependencyLayer.afterSetViewportWidth","DependencyLayer.destroy","DependencyLayer.needsReprojection","DependencyLayer.syncScrollPage"]
-  },
-  "src/gantt/DependencyRouter.mjs": {
-    "max-positional-params": ["DependencyRouter.buildPathD","DependencyRouter.chooseDropX","DependencyRouter.clipPathD"]
-  },
-  "src/gantt/DependencyStore.mjs": {
-    "max-positional-params": ["DependencyStore.getFinishToStartRefusal"],
-    "prefer-me-alias": ["DependencyStore.addFinishToStart","DependencyStore.clearEndpointIndex","DependencyStore.ensureEndpointIndex","DependencyStore.hasValidEndpointIndex","DependencyStore.lookupEdges","DependencyStore.writeRows"]
-  },
-  "src/gantt/EventDragZone.mjs": {
-    "no-method-const": ["GanttEventDragZone.dragStart"],
-    "prefer-me-alias": ["GanttEventDragZone.clearLinkPreview","GanttEventDragZone.destroy","GanttEventDragZone.dragEnd","GanttEventDragZone.dragMove","GanttEventDragZone.dragStart","GanttEventDragZone.dropTask","GanttEventDragZone.isEligibleLinkTarget","GanttEventDragZone.refreshLinkFeedback","GanttEventDragZone.syncAdmissionStore"]
-  },
-  "src/gantt/TaskContextMenu.mjs": {
-    "max-positional-params": ["TaskContextMenu.restoreTaskFocus"]
-  },
-  "src/gantt/TaskOperations.mjs": {
-    "max-positional-params": ["TaskOperations.convertTaskToMilestone"]
+    "max-positional-params": ["Container.commitTimelineEdit","Container.getBarDragContext","Container.moveEvent","Container.moveTask","Container.relayTimelineConfig"],
+    "method-order": ["Container.canLinkTasks"]
   },
   "src/gantt/TaskStore.mjs": {
-    "max-positional-params": ["TaskStore.getRangeRecords","TaskStore.planParentRollup","TaskStore.splice","TaskStore.summary"],
-    "prefer-me-alias": ["TaskStore.afterSetRollupParents","TaskStore.destroy","TaskStore.getBookingRecords","TaskStore.getBookingStore","TaskStore.isDerivedParent","TaskStore.onBookingMutation","TaskStore.onBookingRecordChange","TaskStore.onBookingSourceMutate","TaskStore.onBookingUpdateKey","TaskStore.onConstructed","TaskStore.planParentRollups","TaskStore.rollupParentTasks","TaskStore.summary","TaskStore.syncRollupListeners","TaskStore.writeRows"]
+    "max-positional-params": ["TaskStore.getRangeRecords","TaskStore.splice"]
   },
   "src/gantt/plugin/CellEditing.mjs": {
     "max-positional-params": ["GanttCellEditing.writeEdit"]

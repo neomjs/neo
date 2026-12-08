@@ -206,14 +206,16 @@ class AddColumnButton extends Button {
 
     /**
      * @summary Appends the chosen column on the target chart and restores focus to this button.
-     * @param {String} key
-     * @param {Neo.gantt.Container|null} [expectedGantt=null]
-     * @param {String|null} [expectedDataField=null]
+     * @param {Object|String}            data
+     * @param {String|null}              [data.expectedDataField=null] Expected `dataField` for stale-click guard
+     * @param {Neo.gantt.Container|null} [data.expectedGantt=null]     Expected target chart for stale-click guard
+     * @param {String}                   data.key                      Addable column key
      * @returns {Boolean}
      */
-    selectColumn(key, expectedGantt=null, expectedDataField=null) {
-        let me    = this,
-            gantt = me.resolveGantt();
+    selectColumn(data) {
+        let me = this,
+            {expectedDataField=null, expectedGantt=null, key}     = Neo.isObject(data) ? data : {key: data},
+            gantt                                                 = me.resolveGantt();
 
         if (!gantt || (expectedGantt && gantt !== expectedGantt)) {
             return false
@@ -255,7 +257,7 @@ class AddColumnButton extends Button {
             items      = Object.entries(gantt?.getAddableColumns() || {}).map(([key, column]) => ({
                 id     : key,
                 text   : column.text,
-                handler: () => me.selectColumn(key, gantt, column.dataField)
+                handler: () => me.selectColumn({expectedDataField: column.dataField, expectedGantt: gantt, key})
             })),
             apply      = list => {
                 if (generation === me.menuGeneration && list && !list.isDestroyed && !me.isDestroyed) {

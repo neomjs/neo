@@ -277,12 +277,12 @@ test('batch updates settle parent fields and single-parent calls return only rea
         expect(store.get('q').percentDone).toBe(50);
         expect(store.get('p').percentDone).toBe(75);
         const pending = new Map([[store.get('a'), {percentDone:100}]]);
-        const changed = store.planParentRollup(store.get('q'), pending);
+        const changed = store.planParentRollup({pending, record: store.get('q')});
         expect(changed.previous.percentDone).toBe(50);
         expect(changed.changes.percentDone).toBe(100);
         expect(store.get('q').percentDone).toBe(50);
         expect(store.planParentRollups(pending).map(item => item.record.id)).toEqual(['q','p']);
-        expect(store.planParentRollup(store.get('p'), pending).changes.percentDone).toBe(100)
+        expect(store.planParentRollup({pending, record: store.get('p')}).changes.percentDone).toBe(100)
     } finally { store.destroy() }
 });
 

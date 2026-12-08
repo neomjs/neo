@@ -193,7 +193,7 @@ test('Gantt helper methods dispatch through subclass overrides', async () => {
             store           : {getKey: record => record.id}
         };
         motion = Neo.create(CustomCascadeMotion, {chart});
-        motion.step(0, performance.now(), 10000, progress => progress);
+        motion.step({duration: 10000, ease: progress => progress, run: 0, startTime: performance.now()});
         await expect.poll(() => seamCalls.cascadeStep).toBeGreaterThan(1);
         motion.stop();
 

@@ -90,9 +90,7 @@ class HeaderMenu extends BaseMenu {
             let {dataField} = column;
 
             return {
-                id  : `${me.opening}-add-${key}`,
-                text: column.text || dataField || key,
-                handler(record) {
+                handler: record => {
                     let level = me.activeSubMenu;
 
                     if (
@@ -110,7 +108,9 @@ class HeaderMenu extends BaseMenu {
                         focused && (target || (ctx.field ? gantt.getButton(ctx.field) : null))
                             ?.focus({preventScroll: true, restoreFrom: focused.id})
                     }
-                }
+                },
+                id  : `${me.opening}-add-${key}`,
+                text: column.text || dataField || key
             }
         })
     }

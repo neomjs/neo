@@ -287,7 +287,7 @@ test.describe('Neo.gantt.Container add-column control', () => {
         expect(fields(chartB)).toEqual(['title', 'owner', 'timeline']);
 
         // Mismatched expectedDataField is also fenced even when expectedGantt matches
-        expect(button.selectColumn('extra', chartB, 'startDate')).toBe(false);
+        expect(button.selectColumn({expectedDataField: 'startDate', expectedGantt: chartB, key: 'extra'})).toBe(false);
         expect(fields(chartB)).toEqual(['title', 'owner', 'timeline']);
 
         // (c) Rebuilding/opening menu on chartB shows chartB's descriptor and adds chartB's endDate column
