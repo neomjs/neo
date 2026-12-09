@@ -262,7 +262,7 @@ class DueDatesViewport extends Viewport {
         me.syncSummary();
 
         board?.announce('Due dates board reset to its initial state.');
-        lateFilterButton?.focus({restoreFrom: board.cardEditor?.id})
+        lateFilterButton?.focus({restoreFrom: resetButton?.id})
     }
 
     /**

@@ -165,7 +165,11 @@ test.describe('Board dueDates example', () => {
         await expect(lateBtn).toHaveText('Late only (3)');
 
         // 4. Reset restores all 20 relative-to-today deliverables and disables Reset
-        await resetBtn.click();
+        await resetBtn.focus();
+        await resetBtn.press('Enter');
+        await expect(lateBtn).toBeFocused();
+        await expect(page.locator('.due-board .neo-board-live-region')).toHaveText('Due dates board reset to its initial state.');
+
         await expect(lateBtn).toHaveAttribute('aria-pressed', 'false');
         await expect(lateBtn).toHaveText('Late only (5)');
         await expect(page.locator('.due-board .neo-board-card')).toHaveCount(20);
@@ -247,7 +251,7 @@ test.describe('Board dueDates example', () => {
         await expect(summary).toHaveAttribute('aria-live', 'polite');
     });
 
-    test('Reset closes the CardEditor, restores focus, and announces the reset', async ({page}) => {
+    test('Reset closes the CardEditor and announces the reset', async ({page}) => {
         await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
 
         const
@@ -275,7 +279,6 @@ test.describe('Board dueDates example', () => {
         });
 
         await expect(editor).toBeHidden();
-        await expect(lateBtn).toBeFocused();
         await expect(resetBtn).toHaveClass(/neo-disabled/);
 
         await expect(page.locator('.due-board .neo-board-live-region'))
