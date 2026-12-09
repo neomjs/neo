@@ -25,15 +25,25 @@ class ViewportFullscreen extends Base {
     }
 
     /**
-     * @summary Writes the given inline style map onto the component's VDOM root without dropping unrelated keys.
+     * @summary Writes the given inline style map onto the component's VDOM root and backing style configs without
+     * dropping unrelated keys, so layout or theme `updateStyle()` passes cannot resurrect superseded keys mid-fullscreen.
      * @param {Object} styles
      * @protected
      */
     applyViewportFullscreenStyle(styles) {
-        let root = this.getVdomRoot();
+        let me   = this,
+            root = me.getVdomRoot();
 
         root.style = root.style || {};
-        Object.assign(root.style, styles)
+        Object.assign(root.style, styles);
+
+        if (me._style) {
+            Object.assign(me._style, styles)
+        }
+
+        if (me._wrapperStyle && root === me.vdom) {
+            Object.assign(me._wrapperStyle, styles)
+        }
     }
 
     /**
@@ -47,7 +57,11 @@ class ViewportFullscreen extends Base {
         if (!state) return;
 
         state.transitionId++;
-        me.restoreViewportFullscreenStyle(state.savedStyle);
+
+        if (state.active) {
+            me.restoreViewportFullscreenStyle(state.savedStyle)
+        }
+
         me.getVdomRoot()[motionAttr] = null;
         state.active     = false;
         state.rect       = null;
@@ -151,12 +165,12 @@ class ViewportFullscreen extends Base {
             root[motionAttr] = null;
 
             if (fullscreen) {
-                if (keepFixed) {
-                    if (!state.active) {
-                        state.savedStyle = me.snapshotViewportFullscreenStyle();
-                        state.active     = true
-                    }
+                if (!state.active) {
+                    state.savedStyle = me.snapshotViewportFullscreenStyle();
+                    state.active     = true
+                }
 
+                if (keepFixed) {
                     me.applyViewportFullscreenStyle({
                         height  : '100dvh',
                         left    : '0px',
@@ -167,13 +181,13 @@ class ViewportFullscreen extends Base {
                         zIndex
                     })
                 } else {
-                    me.restoreViewportFullscreenStyle(state.savedStyle);
-                    state.active     = false;
-                    state.rect       = null;
-                    state.savedStyle = null
+                    me.restoreViewportFullscreenStyle(null)
                 }
             } else {
-                me.restoreViewportFullscreenStyle(state.savedStyle);
+                if (state.active) {
+                    me.restoreViewportFullscreenStyle(state.savedStyle)
+                }
+
                 state.active     = false;
                 state.rect       = null;
                 state.savedStyle = null
@@ -245,7 +259,7 @@ class ViewportFullscreen extends Base {
                 if (keepFixed) {
                     me.applyViewportFullscreenStyle({overflow: state.savedStyle?.overflow ?? null})
                 } else {
-                    me.restoreViewportFullscreenStyle(state.savedStyle)
+                    me.restoreViewportFullscreenStyle(null)
                 }
 
                 await me.promiseUpdate();

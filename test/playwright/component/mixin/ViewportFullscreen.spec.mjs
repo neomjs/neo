@@ -1,13 +1,50 @@
 import {expect, test} from '../../fixtures.mjs';
 
-const EMPTY_URL     = '/test/playwright/component/apps/empty-viewport/index.html',
-      MONACO_URL    = '/test/playwright/component/apps/monaco-editor/index.html',
-      COVER_SRC     = '/resources/gallery-books/preview-01/images/cover.jpg',
-      BOOK_FRAGMENT = [
+const EMPTY_URL    = '/test/playwright/component/apps/empty-viewport/index.html',
+      MONACO_URL   = '/test/playwright/component/apps/monaco-editor/index.html',
+      COVER_SRC    = '/resources/gallery-books/preview-01/images/cover.jpg',
+      PRE_EXISTING = {
+          height       : '420px',
+          left         : '16px',
+          outlineOffset: '4px',
+          overflow     : 'clip',
+          position     : 'relative',
+          top          : '12px',
+          width        : '760px',
+          zIndex       : '5'
+      },
+      CLEARED_MANAGED = {
+          height       : '',
+          left         : '',
+          outlineOffset: '4px',
+          overflow     : '',
+          position     : '',
+          top          : '',
+          width        : '',
+          zIndex       : ''
+      },
+      BOOK_PAGES      = [
+          {id: 'plate-1', title: 'Plate I',  image: COVER_SRC, alt: 'Plate I'},
+          {id: 'plate-2', title: 'Plate II', image: COVER_SRC, alt: 'Plate II'}
+      ],
+      BOOK_FRAGMENT   = [
           '<!-- neo-gallery-book: preview-01 -->',
           '',
           `[![Theme studies](${COVER_SRC})](https://neomjs.com/examples/component/galleryBook/index.html?edition=preview-01#spread)`
       ].join('\n');
+
+async function readManagedInlineStyles(locator) {
+    return locator.evaluate(el => ({
+        height       : el.style.height,
+        left         : el.style.left,
+        outlineOffset: el.style.outlineOffset,
+        overflow     : el.style.overflow,
+        position     : el.style.position,
+        top          : el.style.top,
+        width        : el.style.width,
+        zIndex       : el.style.zIndex
+    }))
+}
 
 test.describe('Neo.mixin.ViewportFullscreen', () => {
     test('smoothly expands and collapses GalleryBook in normal motion and clears transient inline styles', async ({page}) => {
@@ -241,5 +278,142 @@ test.describe('Neo.mixin.ViewportFullscreen', () => {
         } finally {
             await neo.destroyComponent('live-preview-reduced-test')
         }
+    });
+
+    test('preserves all seven pre-existing inline style keys across GalleryBook reduced-motion fullscreen toggle', async ({page}) => {
+        const errors = [];
+
+        page.on('pageerror', err => errors.push(String(err)));
+        await page.setViewportSize({width: 1280, height: 800});
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.goto(EMPTY_URL);
+        await page.locator('#component-test-viewport').waitFor();
+
+        const created = await page.evaluate(({pages, style}) => Neo.worker.App.createNeoInstance({
+            importPath      : '../component/GalleryBook.mjs',
+            ntype           : 'gallery-book',
+            id              : 'book-reduced-inline',
+            parentId        : 'component-test-viewport',
+            cover           : {title: 'Reduced motion book', image: pages[0].image, alt: 'Cover'},
+            enableFullscreen: true,
+            pages,
+            style
+        }), {pages: BOOK_PAGES, style: PRE_EXISTING});
+
+        expect(created.success, JSON.stringify(created)).toBe(true);
+
+        const book = page.locator('#book-reduced-inline');
+        await book.waitFor();
+        expect(await readManagedInlineStyles(book)).toEqual(PRE_EXISTING);
+
+        await book.getByRole('button', {name: 'Fullscreen', exact: true}).click();
+        await expect(book).toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book).not.toHaveAttribute('data-neo-fullscreen-motion', 'true');
+        await expect(book).toHaveCSS('position', 'fixed');
+        await expect(book).toHaveCSS('z-index', '103');
+        expect(await readManagedInlineStyles(book)).toEqual(CLEARED_MANAGED);
+
+        const expandedRect = await book.boundingBox();
+        expect(expandedRect.x).toBeLessThanOrEqual(1);
+        expect(expandedRect.y).toBeLessThanOrEqual(1);
+        expect(expandedRect.width).toBeCloseTo(1280, 0);
+        expect(expandedRect.height).toBeCloseTo(800, 0);
+
+        await book.getByRole('button', {name: 'Exit fullscreen'}).click();
+        await expect(book).not.toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book).toHaveCSS('position', 'relative');
+        expect(await readManagedInlineStyles(book)).toEqual(PRE_EXISTING);
+        expect(errors).toEqual([])
+    });
+
+    test('applies fullscreen on mount and restores all seven inline style keys when GalleryBook starts with fullscreen: true', async ({page}) => {
+        const errors = [];
+
+        page.on('pageerror', err => errors.push(String(err)));
+        await page.setViewportSize({width: 1280, height: 800});
+        await page.emulateMedia({reducedMotion: 'no-preference'});
+        await page.goto(EMPTY_URL);
+        await page.locator('#component-test-viewport').waitFor();
+
+        const created = await page.evaluate(({pages, style}) => Neo.worker.App.createNeoInstance({
+            importPath      : '../component/GalleryBook.mjs',
+            ntype           : 'gallery-book',
+            id              : 'book-initial-fullscreen',
+            parentId        : 'component-test-viewport',
+            cover           : {title: 'Initial fullscreen book', image: pages[0].image, alt: 'Cover'},
+            enableFullscreen: true,
+            fullscreen      : true,
+            pages,
+            style
+        }), {pages: BOOK_PAGES, style: PRE_EXISTING});
+
+        expect(created.success, JSON.stringify(created)).toBe(true);
+
+        const book = page.locator('#book-initial-fullscreen');
+        await book.waitFor();
+        await expect(book).toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book).not.toHaveAttribute('data-neo-fullscreen-motion', 'true');
+        await expect(book).toHaveCSS('position', 'fixed');
+        await expect(book).toHaveCSS('z-index', '103');
+        await expect(book.getByRole('button', {name: 'Exit fullscreen'})).toBeFocused();
+        expect(await readManagedInlineStyles(book)).toEqual(CLEARED_MANAGED);
+
+        const expandedRect = await book.boundingBox();
+        expect(expandedRect.x).toBeLessThanOrEqual(1);
+        expect(expandedRect.y).toBeLessThanOrEqual(1);
+        expect(expandedRect.width).toBeCloseTo(1280, 0);
+        expect(expandedRect.height).toBeCloseTo(800, 0);
+
+        await book.getByRole('button', {name: 'Exit fullscreen'}).click();
+        await expect(book).not.toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book).toHaveCSS('position', 'relative');
+        expect(await readManagedInlineStyles(book)).toEqual(PRE_EXISTING);
+        expect(errors).toEqual([])
+    });
+
+    test('preserves all seven pre-existing inline style keys across normal-motion GalleryBook expand and collapse', async ({page}) => {
+        const errors = [];
+
+        page.on('pageerror', err => errors.push(String(err)));
+        await page.setViewportSize({width: 1280, height: 800});
+        await page.emulateMedia({reducedMotion: 'no-preference'});
+        await page.goto(EMPTY_URL);
+        await page.locator('#component-test-viewport').waitFor();
+
+        const created = await page.evaluate(({pages, style}) => Neo.worker.App.createNeoInstance({
+            importPath      : '../component/GalleryBook.mjs',
+            ntype           : 'gallery-book',
+            id              : 'book-animated-inline',
+            parentId        : 'component-test-viewport',
+            cover           : {title: 'Animated inline-styled book', image: pages[0].image, alt: 'Cover'},
+            enableFullscreen: true,
+            pages,
+            style
+        }), {pages: BOOK_PAGES, style: PRE_EXISTING});
+
+        expect(created.success, JSON.stringify(created)).toBe(true);
+
+        const book = page.locator('#book-animated-inline');
+        await book.waitFor();
+        expect(await readManagedInlineStyles(book)).toEqual(PRE_EXISTING);
+
+        await book.getByRole('button', {name: 'Fullscreen', exact: true}).click();
+        await expect(book).toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book).toHaveAttribute('data-neo-fullscreen-motion', 'true');
+        await expect(book).not.toHaveAttribute('data-neo-fullscreen-motion', 'true');
+        await expect(book).toHaveCSS('position', 'fixed');
+        expect(await readManagedInlineStyles(book)).toEqual(CLEARED_MANAGED);
+
+        const expandedRect = await book.boundingBox();
+        expect(expandedRect.width).toBeCloseTo(1280, 0);
+        expect(expandedRect.height).toBeCloseTo(800, 0);
+
+        await book.getByRole('button', {name: 'Exit fullscreen'}).click();
+        await expect(book).toHaveAttribute('data-neo-fullscreen-motion', 'true');
+        await expect(book).not.toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book).not.toHaveAttribute('data-neo-fullscreen-motion', 'true');
+        await expect(book).toHaveCSS('position', 'relative');
+        expect(await readManagedInlineStyles(book)).toEqual(PRE_EXISTING);
+        expect(errors).toEqual([])
     })
 });

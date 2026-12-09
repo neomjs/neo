@@ -231,16 +231,11 @@ class GalleryBook extends Component {
 
         if (!me.isConstructed) return;
 
-        if (!me.mounted) {
-            me.renderBook();
-            return
-        }
-
         me.transitionViewportFullscreen({
             fullscreen  : Boolean(value),
             onApplyState: () => me.renderBook(true),
             onEnterStart: () => me.syncFullscreenFocus(),
-            onSettled   : () => me.syncFullscreenFocus()
+            onSettled   : () => me.mounted && me.syncFullscreenFocus()
         })
     }
 
@@ -791,12 +786,22 @@ class GalleryBook extends Component {
     }
 
     /**
-     * @summary Builds the initial spread after the edition, chapters, and starting ID have all been applied.
+     * @summary Builds the initial spread after the edition, chapters, and starting ID have all been applied,
+     * entering fullscreen immediately when constructed with `fullscreen: true`.
      * @protected
      */
     onConstructed() {
+        let me = this;
+
         super.onConstructed();
-        this.reconcilePages()
+        me.reconcilePages();
+
+        if (me.fullscreen) {
+            me.transitionViewportFullscreen({
+                fullscreen  : true,
+                onApplyState: () => me.renderBook(true)
+            })
+        }
     }
 
     /**
