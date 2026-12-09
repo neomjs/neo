@@ -8,10 +8,6 @@
         "outOfScope": "Only `lint-staged` carriers are governed here. A `buildScripts/util/check-*.mjs` script that no lint-staged glob invokes has its own coverage question and is NOT covered by an entry below. Recorded so the boundary is explicit rather than implied by omission."
     },
     "clientOnly": {
-        "buildScripts/util/check-block-alignment.mjs": {
-            "reason": "A CI mirror reds on pre-existing drift across the tree; the two known files are repaired in this ticket, but the guard checks whole files rather than changed lines, so a merge stages files the author never touched.",
-            "witness": "compactGraphLog.mjs 17 violations and HeavyMaintenanceLeaseService.spec.mjs 14 at origin/dev 14c8f7dccb, with src/Neo.mjs at 0 as a firing control; PR #16703's merge required --no-verify."
-        },
         "buildScripts/util/check-derived-domain.mjs": {
             "reason": "Scoped to test/**/*.mjs only; no measurement yet of how many existing specs a cold mirror would red.",
             "witness": "package.json lint-staged: listed under the `test/**/*.mjs` glob, not the repo-wide `*.mjs` one."
