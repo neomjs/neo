@@ -299,6 +299,24 @@ test.describe('Gantt working days example (#21623)', () => {
         await expect.poll(async () => (await readScheduleState(page)).t12.startDate).toBe('2026-11-20');
         await expect(reset).toBeDisabled();
 
+        // Edits that keep every date on seed (title, completion, another seeded field) are changes too
+        const readT1 = () => page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
+            const {percentDone, title, trade} = Neo.manager.Instance.findFirst({ntype: 'gantt'}).store.get('t1');
+            return {percentDone, title, trade}
+        });
+
+        for (const changes of [{title: 'Strip old cabinets'}, {percentDone: 50}, {fields: {trade: 'mep'}}]) {
+            await page.workers().find(w => w.url().includes('worker/App')).evaluate(changes => {
+                Neo.manager.Instance.findFirst({ntype: 'gantt'}).moveTask('t1', changes)
+            }, changes);
+            await expect.poll(readT1).not.toEqual({percentDone: 0, title: 'Strip old units', trade: 'prep'});
+            await expect(reset).toBeEnabled();
+
+            await reset.click();
+            await expect.poll(readT1).toEqual({percentDone: 0, title: 'Strip old units', trade: 'prep'});
+            await expect(reset).toBeDisabled()
+        }
+
         expect(errors).toEqual([])
     });
 });

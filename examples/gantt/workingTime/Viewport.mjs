@@ -25,7 +25,7 @@ const
         mep   : 'kitchen-bar-mep',
         prep  : 'kitchen-bar-prep'
     },
-    SEED_SPANS     = new Map(buildSeedTasks().map(({endDate, id, startDate}) => [id, [Date.parse(startDate), Date.parse(endDate)]]));
+    SEED_BY_ID     = new Map(buildSeedTasks().map(task => [task.id, task]));
 
 /**
  * @summary Formats a task's `[startValue, endValue)` span as its inclusive last active UTC day
@@ -241,6 +241,22 @@ class KitchenWorkingTimeViewport extends Viewport {
     #isCompact = null
 
     /**
+     * @summary Returns `true` when a task is not a seed task or any field `buildSeedTasks()` sets differs from its seed
+     * (dates compare as instants, so a `Date` and `'2026-11-05T00:00:00Z'` are equal).
+     * @param {Neo.data.Model} task
+     * @returns {Boolean}
+     */
+    deviatesFromSeed(task) {
+        let seed = SEED_BY_ID.get(task.id);
+
+        return !seed || Object.entries(seed).some(([field, value]) =>
+            field === 'startDate' || field === 'endDate'
+                ? new Date(task[field]).getTime() !== Date.parse(value)
+                : task[field] !== value
+        )
+    }
+
+    /**
      * @summary Observes grid width so desktop (`53px/day`) and compact mobile (`18px/day`) keep integer day gridlines.
      */
     onConstructed() {
@@ -323,12 +339,10 @@ class KitchenWorkingTimeViewport extends Viewport {
             signOff    = store.get('t12');
 
         // Same count and every id a seed id: no seed task is missing and none was added
-        let isDirty = !useWorking || store.getCount() !== SEED_SPANS.size;
+        let isDirty = !useWorking || store.getCount() !== SEED_BY_ID.size;
 
         store.forEach(task => {
-            const seed = SEED_SPANS.get(task.id);
-
-            if (!seed || new Date(task.startDate).getTime() !== seed[0] || new Date(task.endDate).getTime() !== seed[1]) {
+            if (this.deviatesFromSeed(task)) {
                 isDirty = true
             }
         });
