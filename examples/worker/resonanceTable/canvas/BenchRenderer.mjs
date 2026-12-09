@@ -259,6 +259,7 @@ class BenchRenderer extends Base {
             let gl = me.context;
             gl.deleteProgram(me.glProgs.display.prog);
             gl.deleteVertexArray(me.glProgs.display.vao);
+            gl.deleteBuffer(me.glProgs.display.buf);
             gl.deleteProgram(me.glProgs.shape.prog);
             gl.deleteVertexArray(me.glProgs.shape.vao);
             gl.deleteBuffer(me.glProgs.shape.buf)
@@ -394,6 +395,7 @@ class BenchRenderer extends Base {
 
         me.glProgs = {
             display: {
+                buf        : displayBuf,
                 prog       : displayProg,
                 uLightMode : gl.getUniformLocation(displayProg, 'uLightMode'),
                 uMedium    : gl.getUniformLocation(displayProg, 'uMedium'),

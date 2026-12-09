@@ -56,6 +56,8 @@ class BenchCanvas extends SharedCanvas {
     pendingPlaying = true
     /** @member {Object|null} pendingScene=null */
     pendingScene = null
+    /** @member {Boolean} sceneDirty=false */
+    sceneDirty = false
 
     /**
      * @param {Object} config
@@ -85,9 +87,9 @@ class BenchCanvas extends SharedCanvas {
     async afterSetIsCanvasReady(value, oldValue) {
         super.afterSetIsCanvasReady(value, oldValue);
 
-        if (value) {
-            let me = this;
+        let me = this;
 
+        if (value) {
             if (me.pendingOptions) {
                 await me.renderer.setSimOptions({
                     canvasId: me.getCanvasId(),
@@ -102,7 +104,7 @@ class BenchCanvas extends SharedCanvas {
                 windowId: me.windowId
             });
 
-            if (me.pendingScene) {
+            if (me.sceneDirty && me.pendingScene) {
                 await me.pushScene({
                     clearWave : me.pendingScene.clearWave,
                     elements  : me.pendingScene.elements,
@@ -111,6 +113,8 @@ class BenchCanvas extends SharedCanvas {
             }
 
             await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId})
+        } else if (me.pendingScene) {
+            me.sceneDirty = true
         }
     }
 
@@ -123,6 +127,10 @@ class BenchCanvas extends SharedCanvas {
 
         if (me.isCanvasReady) {
             return me.renderer.clearWave({canvasId: me.getCanvasId(), windowId: me.windowId})
+        }
+
+        if (me.pendingScene) {
+            me.pendingScene.clearWave = true
         }
     }
 
@@ -317,9 +325,10 @@ class BenchCanvas extends SharedCanvas {
     pushScene({clearWave=false, elements, selectedId}) {
         let me = this;
 
-        me.pendingScene = {clearWave: false, elements, selectedId};
-
         if (me.isCanvasReady) {
+            me.pendingScene = {clearWave: false, elements, selectedId};
+            me.sceneDirty   = false;
+
             return me.renderer.setScene({
                 canvasId: me.getCanvasId(),
                 clearWave,
@@ -328,6 +337,13 @@ class BenchCanvas extends SharedCanvas {
                 windowId: me.windowId
             })
         }
+
+        me.pendingScene = {
+            clearWave: Boolean(clearWave || me.pendingScene?.clearWave),
+            elements,
+            selectedId
+        };
+        me.sceneDirty = true
     }
 
     /**

@@ -140,6 +140,8 @@ class WaveSolver extends Base {
     pendingImpulse = null
     /** @member {Number} pingIdx=0 */
     pingIdx = 0
+    /** @member {WebGLBuffer|null} quadBuf=null */
+    quadBuf = null
     /** @member {Number} simTime=0 */
     simTime = 0
     /** @member {Number} stepCount=0 */
@@ -179,8 +181,12 @@ class WaveSolver extends Base {
         let me = this,
             gl = me.gl;
 
-        me.simTime   = 0;
-        me.stepCount = 0;
+        Object.assign(me, {
+            pendingImpulse: null,
+            pingIdx       : 0,
+            simTime       : 0,
+            stepCount     : 0
+        });
 
         if (!gl) {
             return
@@ -245,16 +251,26 @@ class WaveSolver extends Base {
         for (let fbo of me.fbos) gl.deleteFramebuffer(fbo);
         for (let tex of me.stateTexs) gl.deleteTexture(tex);
         if (me.mediumTex) gl.deleteTexture(me.mediumTex);
+        if (me.quadBuf) gl.deleteBuffer(me.quadBuf);
         if (me.vao) gl.deleteVertexArray(me.vao);
         if (me.stepProg?.prog) gl.deleteProgram(me.stepProg.prog);
 
         Object.assign(me, {
-            fbos     : [],
-            gl       : null,
-            mediumTex: null,
-            stateTexs: [],
-            stepProg : null,
-            vao      : null
+            cpuCurr       : null,
+            cpuEnergy     : null,
+            cpuNext       : null,
+            cpuPack       : null,
+            cpuPrev       : null,
+            fbos          : [],
+            gl            : null,
+            mediumData    : null,
+            mediumTex     : null,
+            pendingImpulse: null,
+            pingIdx       : 0,
+            quadBuf       : null,
+            stateTexs     : [],
+            stepProg      : null,
+            vao           : null
         })
     }
 
@@ -262,23 +278,26 @@ class WaveSolver extends Base {
      * @summary Allocates WebGL2 PDE textures, framebuffers (if float render targets are supported), and buffers.
      * @param {Object} data
      * @param {Function} data.compileProgram Helper from parent renderer
+     * @param {Boolean} [data.forceCpu=false] Force the Float32Array CPU backend even when float FBOs exist
      * @param {WebGL2RenderingContext} data.gl
+     * @param {Number} [data.gridH] Optional simulation grid height override
+     * @param {Number} [data.gridW] Optional simulation grid width override
      */
-    setup({compileProgram, gl}) {
-        let me       = this,
-            floatExt = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'),
-            useGpu   = Boolean(floatExt),
-            gridW    = useGpu ? 360 : 240,
-            gridH    = useGpu ? 224 : 148;
+    setup({compileProgram, forceCpu=false, gl, gridH, gridW}) {
+        let me        = this,
+            floatExt  = !forceCpu && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')),
+            useGpu    = Boolean(floatExt),
+            resolvedW = gridW ?? (useGpu ? 360 : 240),
+            resolvedH = gridH ?? (useGpu ? 224 : 148);
 
         gl.getExtension('OES_texture_float_linear');
         gl.getExtension('OES_texture_half_float_linear');
 
         Object.assign(me, {
             gl,
-            gridH,
-            gridW,
-            mediumData: new Uint8Array(gridW * gridH * 4),
+            gridH     : resolvedH,
+            gridW     : resolvedW,
+            mediumData: new Uint8Array(resolvedW * resolvedH * 4),
             useGpuFbo : useGpu
         });
 
@@ -305,6 +324,7 @@ class WaveSolver extends Base {
 
             Object.assign(me, {
                 fbos     : [],
+                quadBuf  : buf,
                 stateTexs: [],
                 stepProg : {
                     prog,
@@ -336,7 +356,22 @@ class WaveSolver extends Base {
                 gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
 
                 if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-                    me.useGpuFbo = false;
+                    gl.deleteFramebuffer(fbo);
+                    gl.deleteTexture(tex);
+                    for (let prevFbo of me.fbos) gl.deleteFramebuffer(prevFbo);
+                    for (let prevTex of me.stateTexs) gl.deleteTexture(prevTex);
+                    gl.deleteBuffer(me.quadBuf);
+                    gl.deleteVertexArray(me.vao);
+                    gl.deleteProgram(me.stepProg.prog);
+
+                    Object.assign(me, {
+                        fbos     : [],
+                        quadBuf  : null,
+                        stateTexs: [],
+                        stepProg : null,
+                        useGpuFbo: false,
+                        vao      : null
+                    });
                     break
                 }
 
@@ -398,101 +433,148 @@ class WaveSolver extends Base {
         let me       = this,
             w        = me.gridW,
             h        = me.gridH,
+            count    = w * h,
             curr     = me.cpuCurr,
             prev     = me.cpuPrev,
             next     = me.cpuNext,
             energy   = me.cpuEnergy,
             med      = me.mediumData,
             baseDamp = me.damping,
-            aspect   = Presets.TANK_HEIGHT / Presets.TANK_WIDTH;
+            aspect   = Presets.TANK_HEIGHT / Presets.TANK_WIDTH,
+            emCount  = Math.min(me.emitters.length, MAX_EMITTERS),
+            emitters = [];
+
+        for (let i = 0; i < emCount; i++) {
+            let em     = me.emitters[i],
+                ePosX  = em.x / Presets.TANK_WIDTH,
+                ePosY  = 1.0 - em.y / Presets.TANK_HEIGHT,
+                eRad   = Math.max(((em.radius || 16) / Presets.TANK_WIDTH) * 0.55, 0.004),
+                r2     = eRad * eRad,
+                cutoff = r2 * 4.5,
+                spanX  = Math.sqrt(cutoff),
+                spanY  = spanX / aspect;
+
+            emitters.push({
+                amp  : em.amplitude || 1.0,
+                cutoff,
+                ePosX,
+                ePosY,
+                freq : em.frequency || 0.36,
+                phase: em.phase || 0,
+                r2,
+                xMax : Math.min(w - 1, Math.ceil((ePosX + spanX) * w)),
+                xMin : Math.max(0, Math.floor((ePosX - spanX) * w - 1)),
+                yMax : Math.min(h - 1, Math.ceil((ePosY + spanY) * h)),
+                yMin : Math.max(0, Math.floor((ePosY - spanY) * h - 1))
+            })
+        }
 
         for (let s = 0; s < substeps; s++) {
             me.simTime += 0.65;
             me.stepCount++;
 
-            for (let y = 1; y < h - 1; y++) {
-                let row = y * w;
+            for (let y = 0; y < h; y++) {
+                let row = y * w,
+                    yD  = (y > 0 ? y - 1 : 0) * w,
+                    yU  = (y < h - 1 ? y + 1 : h - 1) * w;
 
-                for (let x = 1; x < w - 1; x++) {
+                for (let x = 0; x < w; x++) {
                     let idx  = row + x,
                         mIdx = idx * 4;
 
                     if (med[mIdx] > 127) {
-                        next[idx]   = 0;
-                        energy[idx] = 0;
+                        next[idx] = 0;
                         continue
                     }
 
-                    let cSq  = (med[mIdx + 1] / 255) * MAX_C_SQ,
-                        damp = Math.min(0.24, baseDamp + (med[mIdx + 2] / 255) * 0.16),
+                    let xL   = x > 0 ? x - 1 : 0,
+                        xR   = x < w - 1 ? x + 1 : w - 1,
+                        cSq  = (med[mIdx + 1] / 255) * MAX_C_SQ,
+                        damp = Math.max(0.0005, Math.min(0.24, baseDamp + (med[mIdx + 2] / 255) * 0.16)),
                         u    = curr[idx],
-                        lap  = curr[idx - 1] + curr[idx + 1] + curr[idx - w] + curr[idx + w] - 4 * u,
-                        val  = (2 - damp) * u - (1 - damp) * prev[idx] + cSq * lap;
+                        lap  = (curr[row + xL] + curr[row + xR] + curr[yD + x] + curr[yU + x]) - 4 * u;
 
-                    next[idx] = val > 2.5 ? 2.5 : val < -2.5 ? -2.5 : val
+                    next[idx] = (2 - damp) * u - (1 - damp) * prev[idx] + cSq * lap
                 }
             }
 
-            for (let em of me.emitters) {
-                let cx  = Math.round((em.x / Presets.TANK_WIDTH) * (w - 1)),
-                    cy  = Math.round((1 - em.y / Presets.TANK_HEIGHT) * (h - 1)),
-                    rad = Math.max(2, Math.round((em.radius || 16) / Presets.TANK_WIDTH * w)),
-                    sig = Math.sin(me.simTime * (em.frequency || 0.36) + (em.phase || 0)) * (em.amplitude || 1.0),
-                    r2  = rad * rad;
+            for (let em of emitters) {
+                let sig = Math.sin(me.simTime * em.freq + em.phase) * em.amp;
 
-                for (let dy = -rad * 2; dy <= rad * 2; dy++) {
-                    let py = cy + dy;
+                for (let py = em.yMin; py <= em.yMax; py++) {
+                    let dy  = ((py + 0.5) / h - em.ePosY) * aspect,
+                        dy2 = dy * dy,
+                        row = py * w;
 
-                    if (py < 1 || py >= h - 1) continue;
+                    for (let px = em.xMin; px <= em.xMax; px++) {
+                        let idx = row + px;
 
-                    for (let dx = -rad * 2; dx <= rad * 2; dx++) {
-                        let px = cx + dx;
+                        if (med[idx * 4] > 127) continue;
 
-                        if (px < 1 || px >= w - 1) continue;
+                        let dx = (px + 0.5) / w - em.ePosX,
+                            d2 = dx * dx + dy2;
 
-                        let d2 = dx * dx + dy * dy;
-
-                        if (d2 < r2 * 4) {
-                            let idx = py * w + px;
-
-                            if (med[idx * 4] <= 127) {
-                                let env = Math.exp(-d2 / r2) * 0.72;
-                                next[idx] = next[idx] * (1 - env) + sig * env
-                            }
+                        if (d2 < em.cutoff) {
+                            let env = Math.exp(-d2 / em.r2) * 0.72;
+                            next[idx] = next[idx] * (1 - env) + sig * env
                         }
                     }
                 }
             }
 
             if (s === 0 && me.pendingImpulse) {
-                let imp = me.pendingImpulse,
-                    cx  = Math.round(imp.u * (w - 1)),
-                    cy  = Math.round(imp.v * (h - 1)),
-                    rad = Math.max(3, Math.round(imp.radius * w)),
-                    r2  = rad * rad;
+                let imp = me.pendingImpulse;
 
-                for (let dy = -rad * 2; dy <= rad * 2; dy++) {
-                    let py = cy + dy;
-                    if (py < 1 || py >= h - 1) continue;
+                me.pendingImpulse = null;
 
-                    for (let dx = -rad * 2; dx <= rad * 2; dx++) {
-                        let px = cx + dx;
-                        if (px < 1 || px >= w - 1) continue;
-                        let d2 = dx * dx + (dy * aspect / (h / w)) ** 2;
-                        if (d2 < r2 * 4) {
-                            let idx = py * w + px;
-                            if (med[idx * 4] <= 127) {
-                                next[idx] = Math.max(-2.5, Math.min(2.5, next[idx] + Math.exp(-d2 / r2) * imp.strength))
+                if (imp.strength > 0.001 && imp.radius > 0) {
+                    let r2     = imp.radius * imp.radius,
+                        cutoff = r2 * 5.0,
+                        spanX  = Math.sqrt(cutoff),
+                        spanY  = spanX / aspect,
+                        xMin   = Math.max(0, Math.floor((imp.u - spanX) * w - 1)),
+                        xMax   = Math.min(w - 1, Math.ceil((imp.u + spanX) * w)),
+                        yMin   = Math.max(0, Math.floor((imp.v - spanY) * h - 1)),
+                        yMax   = Math.min(h - 1, Math.ceil((imp.v + spanY) * h));
+
+                    for (let py = yMin; py <= yMax; py++) {
+                        let dy  = ((py + 0.5) / h - imp.v) * aspect,
+                            dy2 = dy * dy,
+                            row = py * w;
+
+                        for (let px = xMin; px <= xMax; px++) {
+                            let idx = row + px;
+
+                            if (med[idx * 4] > 127) continue;
+
+                            let dx = (px + 0.5) / w - imp.u,
+                                d2 = dx * dx + dy2;
+
+                            if (d2 < cutoff) {
+                                next[idx] += Math.exp(-d2 / r2) * imp.strength
                             }
                         }
                     }
                 }
-
-                me.pendingImpulse = null
             }
 
-            for (let i = 0; i < w * h; i++) {
+            for (let i = 0; i < count; i++) {
+                if (med[i * 4] > 127) {
+                    curr[i]   = 0;
+                    next[i]   = 0;
+                    energy[i] = 0;
+                    continue
+                }
+
                 let v = next[i];
+
+                if (v > 2.5) {
+                    v = 2.5
+                } else if (v < -2.5) {
+                    v = -2.5
+                }
+
+                next[i]   = v;
                 energy[i] = energy[i] * 0.968 + v * v * 0.032
             }
 
