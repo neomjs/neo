@@ -94,8 +94,8 @@ for (const {example, visit, colorScheme, query, theme} of [
     {example: 'gantt/basic',           visit: 'a dark-OS visit', colorScheme: 'dark', query: '', theme: 'neo-theme-neo-dark'},
     {example: 'scheduler/eventEditor', visit: 'a dark-OS visit', colorScheme: 'dark', query: '', theme: 'neo-theme-neo-dark'},
     {example: 'toolbar/application',   visit: 'a dark-OS visit', colorScheme: 'dark', query: '', theme: 'neo-theme-neo-dark'},
-    {example: 'gantt/bigData',         visit: 'a link carrying an unlisted Moth Light', colorScheme: 'light', query: '?theme=neo-theme-grace-light', theme: 'neo-theme-neo-light'},
-    {example: 'scheduler/bigData',     visit: 'a link carrying an unlisted Moth Light', colorScheme: 'light', query: '?theme=neo-theme-grace-light', theme: 'neo-theme-neo-light'}
+    {example: 'gantt/bigData',         visit: 'a link carrying an unlisted theme', colorScheme: 'light', query: '?theme=neo-theme-unlisted', theme: 'neo-theme-neo-light'},
+    {example: 'scheduler/bigData',     visit: 'a link carrying an unlisted theme', colorScheme: 'light', query: '?theme=neo-theme-unlisted', theme: 'neo-theme-neo-light'}
 ]) {
     test(`${example}: ${visit} paints one theme from the first paint on`, async ({page}) => {
         await page.emulateMedia({colorScheme});

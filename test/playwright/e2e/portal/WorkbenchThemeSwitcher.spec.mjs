@@ -6,8 +6,40 @@ import {expect, test} from '../../fixtures.mjs';
  */
 
 const
-    classic = {'neo-theme-light': 'Classic Light', 'neo-theme-dark': 'Classic Dark'},
-    labelOf = theme => classic[theme] ?? theme.slice('neo-theme-'.length).split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' '),
+    canonicalLabels = {
+        'neo-theme-neo-light'       : 'Neo Light',
+        'neo-theme-neo-dark'        : 'Neo Dark',
+        'neo-theme-light'           : 'Classic Light',
+        'neo-theme-dark'            : 'Classic Dark',
+        'neo-theme-cyberpunk'       : 'Cyberpunk',
+        'neo-theme-material-light'  : 'Material Light',
+        'neo-theme-material-dark'   : 'Material Dark',
+        'neo-theme-blue-slate-light': 'Blue Slate Light',
+        'neo-theme-blue-slate-dark' : 'Blue Slate Dark',
+        'neo-theme-teal-alloy-light': 'Teal Alloy Light',
+        'neo-theme-teal-alloy-dark' : 'Teal Alloy Dark',
+        'neo-theme-emmy-light'      : 'Amber Thread Light',
+        'neo-theme-emmy-dark'       : 'Amber Thread Dark',
+        'neo-theme-julia-light'     : 'Campanile Light',
+        'neo-theme-julia-dark'      : 'Campanile Dark',
+        'neo-theme-sophie-light'    : 'Copper Threshold Light',
+        'neo-theme-sophie-dark'     : 'Copper Threshold Dark',
+        'neo-theme-euclid-light'    : 'Margin Rule Light',
+        'neo-theme-euclid-dark'     : 'Margin Rule Dark',
+        'neo-theme-maryam-light'    : 'Floor Sheet Light',
+        'neo-theme-maryam-dark'     : 'Floor Sheet Dark',
+        'neo-theme-clio-light'      : 'In Order Light',
+        'neo-theme-clio-dark'       : 'In Order Dark',
+        'neo-theme-mnemosyne-light' : 'Kept Knot Light',
+        'neo-theme-mnemosyne-dark'  : 'Kept Knot Dark',
+        'neo-theme-grace-light'     : 'Moth Light',
+        'neo-theme-grace-dark'      : 'Moth Light Dark',
+        'neo-theme-vega-light'      : 'Seam and Sprig Light',
+        'neo-theme-vega-dark'       : 'Seam and Sprig Dark',
+        'neo-theme-ada-light'       : 'Two Pans Light',
+        'neo-theme-ada-dark'        : 'Two Pans Dark'
+    },
+    labelOf = theme => canonicalLabels[theme] ?? theme.slice('neo-theme-'.length).split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' '),
     // The theme a node's custom properties resolve against: the closest theme class at or above it
     themeOf = node => [...(node.closest('[class*="neo-theme-"]')?.classList ?? [])].find(cls => cls.startsWith('neo-theme-')) ?? null;
 
@@ -135,10 +167,10 @@ test.describe('Workbench Inspector ThemeSwitcher', () => {
         await assertContained('Classic Light');
 
         await switcher.click();
-        await menu.getByRole('menuitemradio', {name: 'Mnemosyne Light', exact: true}).click();
-        await expect(switcher).toHaveText('Mnemosyne Light');
+        await menu.getByRole('menuitemradio', {name: 'Kept Knot Light', exact: true}).click();
+        await expect(switcher).toHaveText('Kept Knot Light');
 
-        await assertContained('Mnemosyne Light');
+        await assertContained('Kept Knot Light');
         expect(errors).toEqual([])
     })
 });
