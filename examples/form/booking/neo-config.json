@@ -1,8 +1,8 @@
 {
-    "appPath"    : "examples/form/booking/app.mjs",
-    "basePath"   : "../../../",
-    "environment": "development",
-    "mainPath"   : "./Main.mjs",
+    "appPath"     : "examples/form/booking/app.mjs",
+    "basePath"    : "../../../",
+    "environment" : "development",
+    "mainPath"    : "./Main.mjs",
     "themeCatalog": true,
-    "themes"     : ["neo-theme-neo-light", "neo-theme-neo-dark", "neo-theme-material-light", "neo-theme-material-dark"]
+    "themes"      : ["neo-theme-neo-light", "neo-theme-neo-dark", "neo-theme-material-light", "neo-theme-material-dark"]
 }
