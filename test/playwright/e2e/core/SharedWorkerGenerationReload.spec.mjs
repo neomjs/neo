@@ -23,6 +23,7 @@ import {expect, test} from '../../fixtures.mjs';
  */
 const
     APP            = '/apps/colors/index.html',
+    CONFIG         = '/apps/colors/neo-config.json',
     VIEW           = '.neo-viewport',
     WORKER         = '/worker/App.mjs',
     HEADER_TOOLBAR = '/apps/colors/view/HeaderToolbar.mjs',
@@ -35,7 +36,7 @@ const
  * @param {Object} state Mutable `{generation: String|null}` holder
  * @returns {Promise<void>}
  */
-const serveGeneration = (context, state) => context.route('**/apps/colors/neo-config.json', async route => {
+const serveGeneration = (context, state) => context.route(`**${CONFIG}`, async route => {
     const response = await route.fetch(),
           config   = await response.json();
 
@@ -122,8 +123,9 @@ const startProxy = async ({baseURL, state}) => {
         const {pathname} = new URL(request.url, target.origin);
 
         try {
-            if (pathname === '/apps/colors/neo-config.json') {
-                const upstream = await fetch(new URL(request.url, target.origin)),
+            if (pathname === CONFIG) {
+                // Fixed upstream path: the proxy never forwards a caller-chosen URL to the dev server.
+                const upstream = await fetch(`${target.origin}${CONFIG}`),
                       config   = await upstream.json();
 
                 state.generation === null ? delete config.workerGeneration : config.workerGeneration = state.generation;
@@ -134,7 +136,8 @@ const startProxy = async ({baseURL, state}) => {
             }
 
             if (pathname === HEADER_TOOLBAR) {
-                const upstream = await fetch(new URL(request.url, target.origin)),
+                // Fixed upstream path: the proxy never forwards a caller-chosen URL to the dev server.
+                const upstream = await fetch(`${target.origin}${HEADER_TOOLBAR}`),
                       source   = await upstream.text(),
                       body     = state.updatedModule ? source.replace(START, START_V2) : source;
 
@@ -152,8 +155,10 @@ const startProxy = async ({baseURL, state}) => {
 
             await forward(request, response)
         } catch (error) {
+            // The response carries no error detail; the server log keeps it for a failing run's reader.
+            console.error('SharedWorker generation proxy failed:', error);
             response.writeHead(502, {'content-type': 'text/plain'});
-            response.end(String(error))
+            response.end('The test proxy could not answer this request')
         }
     });
 
