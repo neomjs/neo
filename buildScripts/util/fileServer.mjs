@@ -342,11 +342,20 @@ async function sendWithScript(request, response, file, script) {
  * @returns {String}
  */
 function resolveTraceFile(file, servedRoots) {
-    const target = path.resolve(file);
+    const target = path.resolve(file),
+          // POSIX answers a path below a file with ENOTDIR, Windows with ENOENT: both mean the entry is missing.
+          exists = entry => {
+              try {
+                  return Boolean(fs.lstatSync(entry, {throwIfNoEntry: false}))
+              } catch (error) {
+                  if (error.code === 'ENOTDIR') return false;
+                  throw error
+              }
+          };
 
     let existing = target;
 
-    while (!fs.lstatSync(existing, {throwIfNoEntry: false}) && path.dirname(existing) !== existing) {
+    while (!exists(existing) && path.dirname(existing) !== existing) {
         existing = path.dirname(existing)
     }
 

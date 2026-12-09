@@ -814,7 +814,25 @@ test.describe('fileServer --record-gestures (#22869)', () => {
             // A path that cannot become a directory fails with the flag's name, not a raw ENOENT.
             fs.writeFileSync(path.join(created, 'file'), '');
             expect(() => createFileServer({root, freshness: quiet, gestureTraces: path.join(created, 'file', 'sub', 'traces.ndjson')}))
-                .toThrow('--record-gestures cannot create the directory of')
+                .toThrow('--record-gestures cannot create the directory of');
+
+            // POSIX lstat answers a path below a file with ENOTDIR, where Windows answers ENOENT: the same message either way.
+            const originalLstat = fs.lstatSync,
+                  belowFile     = path.join(created, 'file') + path.sep;
+
+            fs.lstatSync = (entry, ...rest) => {
+                if (String(entry).startsWith(belowFile)) {
+                    throw Object.assign(new Error(`ENOTDIR: not a directory, lstat '${entry}'`), {code: 'ENOTDIR'})
+                }
+                return originalLstat(entry, ...rest)
+            };
+
+            try {
+                expect(() => createFileServer({root, freshness: quiet, gestureTraces: path.join(created, 'file', 'sub', 'traces.ndjson')}))
+                    .toThrow('--record-gestures cannot create the directory of')
+            } finally {
+                fs.lstatSync = originalLstat
+            }
         } finally {
             traced?.closeAllConnections();
             traced?.close();
