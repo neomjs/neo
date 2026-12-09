@@ -223,7 +223,8 @@ class Stylesheet extends Base {
      *
      * `document.styleSheets` lists absolute URLs, while theme hrefs are relative (`../../dist/development/css/…`,
      * `../../css/…`), so `href` is resolved before the comparison. A sheet still in flight is not listed yet:
-     * `loadStyleSheet()` joins those.
+     * `loadStyleSheet()` joins those. A sheet whose `<link>` carries `data-neo-canonical-href` with that URL matches
+     * too: the attribute is the dev server's marker for a stylesheet it reloaded.
      * @param {String} href Relative or absolute
      * @returns {Boolean}
      */
@@ -233,15 +234,6 @@ class Stylesheet extends Base {
         for (const sheet of document.styleSheets) {
             if (sheet.href === url || sheet.ownerNode?.getAttribute?.('data-neo-canonical-href') === url) {
                 return true
-            }
-
-            if (sheet.href?.includes('_neo_reload=')) {
-                let canonical = new URL(sheet.href, document.baseURI);
-                canonical.searchParams.delete('_neo_reload');
-
-                if (canonical.href === url) {
-                    return true
-                }
             }
         }
 
