@@ -1,11 +1,11 @@
-import Button        from '../../../src/button/Base.mjs';
-import Component     from '../../../src/component/Base.mjs';
-import Container     from '../../../src/container/Base.mjs';
-import GridContainer from '../../../src/grid/Container.mjs';
-import MainStore     from './MainStore.mjs';
-import Radio         from '../../../src/form/field/Radio.mjs';
-import TextField     from '../../../src/form/field/Text.mjs';
-import Viewport      from '../../../src/container/Viewport.mjs';
+import Button            from '../../../src/button/Base.mjs';
+import Component         from '../../../src/component/Base.mjs';
+import Container         from '../../../src/container/Base.mjs';
+import GridContainer     from '../../../src/grid/Container.mjs';
+import MainStore, {ROWS} from './MainStore.mjs';
+import Radio             from '../../../src/form/field/Radio.mjs';
+import TextField         from '../../../src/form/field/Text.mjs';
+import Viewport          from '../../../src/container/Viewport.mjs';
 
 /**
  * The number of CSV lines the preview pane shows: the header line and the first 19 rows
@@ -13,6 +13,7 @@ import Viewport      from '../../../src/container/Viewport.mjs';
 export const PREVIEW_LINES = 20;
 
 const
+    count    = new Intl.NumberFormat('en-US').format,
     currency = new Intl.NumberFormat('en-US', {currency: 'USD', style: 'currency'}).format,
     dateText = new Intl.DateTimeFormat('en-US', {day: 'numeric', month: 'short', timeZone: 'UTC', year: 'numeric'}).format;
 
@@ -112,6 +113,22 @@ class MainContainer extends Viewport {
                     valueLabel: 'Semicolon'
                 }]
             }, {
+                module   : Component,
+                cls      : ['export-count'],
+                reference: 'count',
+                // Mounted with the controls, so the first narrowed count is announced, without moving focus
+                role: 'status',
+                vdom: {'aria-live': 'polite'}
+            }, {
+                module   : Button,
+                disabled : true,
+                handler  : 'up.onResetClick',
+                iconCls  : 'fa-solid fa-rotate-left',
+                reference: 'resetButton',
+                text     : 'Reset',
+                tooltip  : 'Clear the filter, the sort and the delimiter',
+                ui       : 'ghost'
+            }, {
                 // One box, so a narrow screen wraps both actions together
                 module: Container,
                 cls   : ['export-actions'],
@@ -120,6 +137,7 @@ class MainContainer extends Viewport {
                     module   : Button,
                     handler  : 'up.onShowCsvClick',
                     iconCls  : 'fa-solid fa-eye',
+                    pressed  : false,
                     reference: 'showCsvButton',
                     text     : 'Show CSV',
                     ui       : 'secondary'
@@ -190,7 +208,7 @@ class MainContainer extends Viewport {
      */
     #store = null;
 
-    /** @summary Reflects the effective boot theme, and keeps an open pane in step with the store. */
+    /** @summary Reflects the effective boot theme, and keeps the count and an open pane in step with the store. */
     onConstructed() {
         super.onConstructed();
 
@@ -198,6 +216,7 @@ class MainContainer extends Viewport {
 
         me.#store = me.getReference('grid').store;
         me.#store.on(me.storeListeners());
+        me.updateStatus();
         me.syncThemeButton()
     }
 
@@ -221,7 +240,10 @@ class MainContainer extends Viewport {
      * @protected
      */
     afterSetDelimiter(value, oldValue) {
-        oldValue && this.updateCsvPane()
+        if (oldValue) {
+            this.updateCsvPane();
+            this.updateStatus()
+        }
     }
 
     /**
@@ -251,6 +273,28 @@ class MainContainer extends Viewport {
         this.getReference('grid').store.getFilter('customer').value = value || null
     }
 
+    /**
+     * @summary Returns to all invoices in their original order with the comma delimiter, and moves focus to the
+     * filter, since the button disables itself.
+     */
+    onResetClick() {
+        let me    = this,
+            store = me.#store;
+
+        // A change event clears the store filter (onFilterChange) and the delimiter (onDelimiterChange)
+        me.getReference('filter').value = null;
+        me.getReference('delimiter-comma').checked = true;
+
+        if (store.sorters.length > 0) {
+            // sort() without a direction restores the original order. Clearing the sorters afterwards keeps that
+            // order and lets the grid clear the header's sort arrow.
+            store.sort();
+            store.sorters = []
+        }
+
+        me.getReference('filter').focus({restoreFrom: me.getReference('resetButton').id})
+    }
+
     /** @summary Opens or closes the preview pane. */
     onShowCsvClick() {
         let me     = this,
@@ -261,10 +305,19 @@ class MainContainer extends Viewport {
 
         me.getReference('showCsvButton').set({
             iconCls: hidden ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash',
+            pressed: !hidden,
             text   : hidden ? 'Show CSV' : 'Hide CSV'
         });
 
         me.updateCsvPane()
+    }
+
+    /**
+     * @summary Keeps the count, the buttons and an open pane in step with a filter or a sort.
+     */
+    onStoreChange() {
+        this.updateCsvPane();
+        this.updateStatus()
     }
 
     /**
@@ -290,7 +343,7 @@ class MainContainer extends Viewport {
      * @returns {Object}
      */
     storeListeners() {
-        return {filter: this.updateCsvPane, load: this.updateCsvPane, scope: this}
+        return {filter: this.onStoreChange, load: this.onStoreChange, scope: this}
     }
 
     /** @summary Labels the button with the theme its next click will select. */
@@ -311,6 +364,22 @@ class MainContainer extends Viewport {
             me.getReference('csvText').text = me.getReference('grid').toCsv({delimiter: me.delimiter})
                 .split('\r\n').slice(0, PREVIEW_LINES).join('\n')
         }
+    }
+
+    /**
+     * @summary Writes how many invoices the export holds, disables "Export CSV" while it holds none, and enables
+     * "Reset" while the filter, the sort or the delimiter differs from the start.
+     */
+    updateStatus() {
+        let me     = this,
+            store  = me.#store,
+            amount = store.getCount();
+
+        me.getReference('count').text = `${count(amount)} of ${count(ROWS)} invoices${amount === 0 ? ' — no rows to export' : ''}`;
+        me.getReference('exportCsvButton').disabled = amount === 0;
+
+        me.getReference('resetButton').disabled =
+            !me.getReference('filter').value && store.sorters.length === 0 && me.delimiter === ','
     }
 }
 
