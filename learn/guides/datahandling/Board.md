@@ -25,12 +25,13 @@ that record.
 
 ## 2. A Minimal Board
 
-A working board needs a store of cards and, optionally, the list of its columns:
+A working board needs a store of cards and, optionally, the list of its columns. Open Preview to run it here, and drag
+cards across columns (including hitting `wipLimit: 2` on **In progress**):
 
-```javascript
-import Board     from '../../../src/board/Container.mjs';
-import CardModel from '../../../src/board/CardModel.mjs';
-import Viewport  from '../../../src/container/Viewport.mjs';
+```javascript live-preview
+import Board     from '../board/Container.mjs';
+import CardModel from '../board/CardModel.mjs';
+import Viewport  from '../container/Viewport.mjs';
 
 const cards = [
     {id: 1, title: 'Design the login form', status: 'backlog',     tags: ['ux']},
@@ -175,6 +176,57 @@ from one row of columns to one `Neo.board.LaneRow` per lane, each holding the fu
 
 `CardModel` declares `lane` with a default of `null`, so a store that never sets it shows the unassigned lane only.
 With `laneField: null` (the default), the board is a single row.
+
+Open Preview below to try swimlanes combined with `columnSummary` totals across lanes:
+
+```javascript live-preview
+import Board     from '../board/Container.mjs';
+import CardModel from '../board/CardModel.mjs';
+import Viewport  from '../container/Viewport.mjs';
+
+class DealModel extends CardModel {
+    static config = {
+        className: 'MyApp.model.SwimlaneDeal',
+        fields   : [{name: 'amount', type: 'Float'}]
+    }
+}
+DealModel = Neo.setupClass(DealModel);
+
+const deals = [
+    {id: 1, title: 'Web checkout redesign', status: 'backlog',     lane: 'web',    amount: 2400},
+    {id: 2, title: 'Search latency fix',    status: 'in-progress', lane: 'web',    amount: 1800, assignees: ['Avery']},
+    {id: 3, title: 'iOS offline sync',      status: 'backlog',     lane: 'mobile', amount: 3200},
+    {id: 4, title: 'Push notifications',    status: 'done',        lane: 'mobile', amount: 1500, progress: 100}
+];
+
+class MainViewport extends Viewport {
+    static config = {
+        className: 'MyApp.view.SwimlaneBoardViewport',
+        layout   : {ntype: 'fit'},
+        items    : [{
+            module   : Board,
+            reference: 'board',
+            store    : {model: DealModel, data: deals},
+            columns  : [
+                {status: 'backlog',     title: 'Backlog'},
+                {status: 'in-progress', title: 'In progress'},
+                {status: 'done',        title: 'Done'}
+            ],
+            columnSummary: {
+                field    : 'amount',
+                formatter: sum => `$${sum.toFixed(0)}`
+            },
+            laneField: 'lane',
+            lanes    : [
+                {value: 'web',    title: 'Web'},
+                {value: 'mobile', title: 'Mobile'}
+            ]
+        }]
+    }
+}
+
+export default Neo.setupClass(MainViewport);
+```
 
 ## 5. Moving Cards
 
