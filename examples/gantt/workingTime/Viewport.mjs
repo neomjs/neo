@@ -304,7 +304,7 @@ class KitchenWorkingTimeViewport extends Viewport {
 
     /**
      * @summary Updates the sub-toolbar pill and task finish readout to reflect current `t3` and `t12` dates, and disables
-     * Reset while working days are on and every task is on its seed dates.
+     * Reset while working days are on and the store holds exactly the seed tasks on their seed dates.
      */
     syncSummaryReadout() {
         const
@@ -322,12 +322,13 @@ class KitchenWorkingTimeViewport extends Viewport {
             plumbing   = store.get('t3'),
             signOff    = store.get('t12');
 
-        let isDirty = !useWorking;
+        // Same count and every id a seed id: no seed task is missing and none was added
+        let isDirty = !useWorking || store.getCount() !== SEED_SPANS.size;
 
         store.forEach(task => {
             const seed = SEED_SPANS.get(task.id);
 
-            if (seed && (new Date(task.startDate).getTime() !== seed[0] || new Date(task.endDate).getTime() !== seed[1])) {
+            if (!seed || new Date(task.startDate).getTime() !== seed[0] || new Date(task.endDate).getTime() !== seed[1]) {
                 isDirty = true
             }
         });

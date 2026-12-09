@@ -260,6 +260,45 @@ test.describe('Gantt working days example (#21623)', () => {
         await expect(reset).toBeDisabled();
         await expect(workingSwitch).toBeFocused();
 
+        // Deleting a task (the task context menu's action) leaves the other dates on seed but is still a change
+        const countTasks = () => page.workers().find(w => w.url().includes('worker/App')).evaluate(() =>
+            Neo.manager.Instance.findFirst({ntype: 'gantt'}).store.getCount()
+        );
+
+        await page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
+            Neo.manager.Instance.findFirst({ntype: 'gantt'}).deleteTask('t12')
+        });
+        await expect.poll(countTasks).toBe(11);
+        await expect(reset).toBeEnabled();
+
+        await reset.click();
+        await expect.poll(countTasks).toBe(12);
+        await expect(reset).toBeDisabled();
+
+        // So is adding one (the context menu's "add task"), which leaves every seed task in place
+        await page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
+            Neo.manager.Instance.findFirst({ntype: 'gantt'}).addTask({afterId: 't12', parentId: null})
+        });
+        await expect.poll(countTasks).toBe(13);
+        await expect(reset).toBeEnabled();
+
+        await reset.click();
+        await expect.poll(countTasks).toBe(12);
+        await expect(reset).toBeDisabled();
+
+        // Deleting one and adding another keeps the count at 12; the new id still counts as a change
+        await page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
+            const gantt = Neo.manager.Instance.findFirst({ntype: 'gantt'});
+            gantt.deleteTask('t12');
+            gantt.addTask({afterId: 't11', parentId: null})
+        });
+        await expect.poll(countTasks).toBe(12);
+        await expect(reset).toBeEnabled();
+
+        await reset.click();
+        await expect.poll(async () => (await readScheduleState(page)).t12.startDate).toBe('2026-11-20');
+        await expect(reset).toBeDisabled();
+
         expect(errors).toEqual([])
     });
 });
