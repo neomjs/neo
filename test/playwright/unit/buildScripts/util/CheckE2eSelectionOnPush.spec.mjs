@@ -141,7 +141,6 @@ test('pre-push validates changed E2E registrations in the pushed commit', () => 
         write(renamedSpec, '// Unregistered E2E spec on orphan branch\n');
         git(['add', renamedSpec]);
         commit('test(ci): add orphan branch with unregistered E2E spec (#23843)');
-        const orphanHead = git(['rev-parse', 'HEAD']);
 
         // Return to dev so .husky/pre-push has buildScripts/util in the working tree.
         git(['switch', 'dev']);
@@ -155,11 +154,13 @@ test('pre-push validates changed E2E registrations in the pushed commit', () => 
         expect(orphanInvalidPush.stderr).toContain(`Missing from RUN_PATHS: ${renamedSpec}.`);
 
         // AC-3: missing origin/dev (git exit 128) still throws and fails closed.
+        const assetsHead = git(['rev-parse', 'evidence/23843-frames']);
+
         git(['update-ref', '-d', 'refs/remotes/origin/dev']);
         expect(() => checkPushedSelection(
-            `refs/heads/orphan-invalid-e2e ${orphanHead} refs/heads/orphan-invalid-e2e ${'0'.repeat(40)}\n`,
+            `refs/heads/evidence/23843-frames ${assetsHead} refs/heads/evidence/23843-frames ${'0'.repeat(40)}\n`,
             repo
-        )).toThrow()
+        )).toThrow(/origin\/dev/)
     } finally {
         fs.rmSync(root, {recursive: true, force: true})
     }
