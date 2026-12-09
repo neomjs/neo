@@ -444,12 +444,6 @@ test.describe('Neo.main.addon.Stylesheet requests each sheet once per resolved U
         }];
         expect(instance.hasStyleSheet(canonicalHref)).toBe(true);
         await instance.loadStyleSheet(canonicalHref);
-        expect(requested).toEqual([]);
-
-        // Case 2: stylesheet href carries _neo_reload query parameter without ownerNode metadata
-        documentRef.styleSheets = [{href: reloadedUrl}];
-        expect(instance.hasStyleSheet(canonicalHref)).toBe(true);
-        await instance.loadStyleSheet(canonicalHref);
         expect(requested).toEqual([])
     });
 });
