@@ -95,11 +95,66 @@ test.describe('Neo.util.Logger', () => {
             expect(grouped[1][0]).toContain('crash');
             expect(logged.some(call => call[0] === err)).toBe(true);
             expect(groupEndCount).toBe(2);
+            expect(logged.some(call => call[0] === '#')).toBe(false);
         } finally {
             Logger.level           = Logger.logLevels[originalLevel];
             console.log            = originalLog;
             console.groupCollapsed = originalGroup;
             console.groupEnd       = originalGroupEnd;
+        }
+    });
+
+    test('onContextMenu follows the component logger production policy', () => {
+        let originalEnvironment            = Neo.config.environment,
+            originalEnableLogsInProduction = Neo.config.enableLogsInProduction,
+            originalEnableComponentLogger  = Neo.config.enableComponentLogger,
+            originalGetComponent           = Neo.getComponent,
+            originalLog                    = console.log,
+            originalGroup                  = console.group,
+            originalGroupEnd               = console.groupEnd,
+            logged                         = [],
+            grouped                        = [],
+            groupEndCount                  = 0;
+
+        Neo.getComponent = () => ({ntype: 'test-component'});
+        console.log       = (...args) => logged.push(args);
+        console.group     = (...args) => grouped.push(args);
+        console.groupEnd  = () => {groupEndCount++};
+
+        try {
+            Neo.config.enableComponentLogger = true;
+            Neo.config.enableLogsInProduction = false;
+            Neo.config.environment = 'development';
+            Logger.onContextMenu({path: [{id: 'development-component'}]});
+
+            expect(grouped.length).toBe(1);
+            expect(logged.length).toBe(1);
+            expect(groupEndCount).toBe(1);
+
+            logged.length = 0;
+            grouped.length = 0;
+            groupEndCount = 0;
+            Neo.config.environment = 'dist/production';
+            Logger.onContextMenu({path: [{id: 'production-component'}]});
+
+            expect(grouped.length).toBe(0);
+            expect(logged.length).toBe(0);
+            expect(groupEndCount).toBe(0);
+
+            Neo.config.enableLogsInProduction = true;
+            Logger.onContextMenu({path: [{id: 'enabled-production-component'}]});
+
+            expect(grouped.length).toBe(1);
+            expect(logged.length).toBe(1);
+            expect(groupEndCount).toBe(1);
+        } finally {
+            Neo.config.environment = originalEnvironment;
+            Neo.config.enableLogsInProduction = originalEnableLogsInProduction;
+            Neo.config.enableComponentLogger = originalEnableComponentLogger;
+            Neo.getComponent = originalGetComponent;
+            console.log = originalLog;
+            console.group = originalGroup;
+            console.groupEnd = originalGroupEnd;
         }
     });
 });
