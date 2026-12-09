@@ -116,30 +116,45 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Writes a valid, changed draft to its record and ends the session. An invalid draft shows its error and keeps
-     * the edit open.
-     * @returns {Boolean} false while the draft is invalid
+     * Writes a valid, changed draft to its record ({@link #writeEdit}) and ends the session. An invalid draft shows
+     * its error and keeps the edit open, and so does a draft the write refuses: the refusal becomes the editor's error.
+     * @returns {Boolean} false while the draft is invalid or refused
      */
     completeEdit() {
         let me        = this,
             {session} = me;
 
-        if (!session) {
+        // A listener of the write in progress that starts another edit finds this one already committing
+        if (!session || session.writing) {
             return true
         }
 
         let {dataField, editor} = session,
-            record;
+            record, refusal;
 
         if (!editor.validate(false)) {
             return false
         }
 
         record = me.getRecord(session);
-        me.setSession(null);
 
-        // A write repaints the record's rows through the store, and the explicit repaint covers an unchanged draft
-        editor.isDirty && record?.set({[dataField]: editor.getSubmitValue()});
+        session.writing = true;
+
+        try {
+            refusal = editor.isDirty && record ? me.writeEdit({dataField, record, value: editor.getSubmitValue()}) : null
+        } finally {
+            session.writing = false
+        }
+
+        // A refused write changed nothing: the session goes on with its draft
+        if (refusal) {
+            editor.error = refusal;
+            return false
+        }
+
+        // A write repaints the record's rows through the store, and the explicit repaint covers an unchanged draft.
+        // A listener of the write may have started the next edit: that session stays.
+        me.session === session && me.setSession(null);
         me.repaint(session);
         me.destroyEditor(editor);
 
@@ -782,7 +797,7 @@ class CellEditing extends Plugin {
 
         row.createVdom(true, false);
 
-        return view.flushRowUpdates([row], true, {forceFullDepth: true, returnPromise: true}).catch(reason => {
+        return view.flushRowUpdates({forceFullDepth: true, includeComponents: true, returnPromise: true, rows: [row]}).catch(reason => {
             reason !== Neo.isDestroyed && console.error('grid.plugin.CellEditing: repaint failed', {id: row.id, reason})
         })
     }
@@ -907,6 +922,24 @@ class CellEditing extends Plugin {
         me.repaint(me.session);
 
         return true
+    }
+
+    /**
+     * @summary The one write of a committed draft, run while the session is still open. This `record.set` ends the
+     * session first, so the rows the store repaints render without the editor. A subclass that routes the write
+     * elsewhere, and can be refused there, overrides it and returns the refusal's message: {@link #completeEdit} then
+     * keeps the session, its draft and its editor as they are.
+     * @param {Object}         data
+     * @param {String}         data.dataField Field name being edited
+     * @param {Neo.data.Model} data.record    Target record for the edit
+     * @param {*}              data.value     The editor's submit value
+     * @returns {String|null} why the write was refused, or null once it is written
+     * @protected
+     */
+    writeEdit({dataField, record, value}) {
+        this.setSession(null);
+        record.set({[dataField]: value});
+        return null
     }
 }
 

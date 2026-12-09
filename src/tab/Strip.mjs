@@ -1,6 +1,8 @@
 import Component from '../component/Base.mjs';
 
 /**
+ * @summary Renders the active-tab indicator strip positioned beneath a Neo.tab.Container header.
+ *
  * @class Neo.tab.Strip
  * @extends Neo.component.Base
  */
@@ -30,7 +32,7 @@ class Strip extends Component {
          */
         useActiveTabIndicator_: true,
         /**
-         * @member {Object} _vdom={cn: [{cls: 'neo-active-tab-indicator'}]}
+         * @member {Object} _vdom
          */
         _vdom:
         {cn: [

@@ -1011,7 +1011,7 @@ class DemoBWorkspace extends Container {
      * @see Neo.examples.dashboard.crossWindow.DemoBTearOutGesture#runTearOutStep
      */
     executeTearOutStep(step, options) {
-        return this.runTearOutStep(step, options, DemoBWorkspace.MAIN_WORKSPACE_ID)
+        return this.runTearOutStep({...options, step, workspaceId: DemoBWorkspace.MAIN_WORKSPACE_ID})
     }
 
     /**
@@ -1023,7 +1023,7 @@ class DemoBWorkspace extends Container {
      * @protected
      */
     waitForTearOutCommit(itemId, sourceNodeId, options) {
-        return this.pollTearOutCommit(itemId, sourceNodeId, options, DemoBWorkspace.MAIN_WORKSPACE_ID)
+        return this.pollTearOutCommit({...options, itemId, sourceNodeId, workspaceId: DemoBWorkspace.MAIN_WORKSPACE_ID})
     }
 
     /**

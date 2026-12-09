@@ -1,0 +1,13 @@
+{
+  "src/sitemap/Component.mjs": {
+    "class-summary-first": ["Component"]
+  },
+  "src/sitemap/Model.mjs": {
+    "class-summary-first": ["Model"],
+    "missing-config-jsdoc": ["Model.className","Model.fields"]
+  },
+  "src/sitemap/Store.mjs": {
+    "class-summary-first": ["Store"],
+    "missing-config-jsdoc": ["Store.className","Store.model"]
+  }
+}

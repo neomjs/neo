@@ -5,10 +5,10 @@ import Container from '../../../src/container/Base.mjs';
 import {briefs}  from '../model/Carving.mjs';
 
 /**
- * @class Umbra.view.ProofArchive
- * @extends Neo.container.Base
  * @summary The last signed proof of each commission on this device. Reopening copies its cuts
  * back to the bench; the proof itself changes only when the visitor saves again.
+ * @class Umbra.view.ProofArchive
+ * @extends Neo.container.Base
  */
 class ProofArchive extends Container {
     static config = {
@@ -46,11 +46,12 @@ class ProofArchive extends Container {
                         {
                             module: Component,
                             bind  : {
-                                text: (data) => {
-                                    const p = data.saved[b.id];
+                                text: data => {
+                                    let p = data.saved[b.id];
+
                                     return p
                                         ? `${p.count} accepted cut${p.count === 1 ? '' : 's'} · ${p.removed} cubic units removed · both plates matched`
-                                        : 'No signed proof yet.';
+                                        : 'No signed proof yet.'
                                 }
                             }
                         },

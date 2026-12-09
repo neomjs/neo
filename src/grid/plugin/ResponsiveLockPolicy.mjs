@@ -93,7 +93,7 @@ class ResponsiveLockPolicy extends Base {
         }
 
         let hysteresis = Math.max(0, Number(policy.hysteresis) || 0),
-            breakpoint = me.getBreakpoint(width, breakpoints, hysteresis),
+            breakpoint = me.getBreakpoint({breakpoints, hysteresis, width}),
             columns    = breakpoint?.columns;
 
         me.activeMaxWidth = breakpoint?.maxWidth ?? null;
@@ -118,17 +118,17 @@ class ResponsiveLockPolicy extends Base {
 
     /**
      * @summary Picks the active breakpoint for `width`, holding the active breakpoint while inside `hysteresis`.
-     * @param {Number}   width
-     * @param {Object[]} breakpoints
-     * @param {Number}   hysteresis
+     * @param {Object}   data
+     * @param {Object[]} data.breakpoints Sorted breakpoint descriptors
+     * @param {Number}   data.hysteresis  Width buffer in pixels before leaving the active breakpoint
+     * @param {Number}   data.width       Current container width in pixels
      * @returns {Object|null}
      * @protected
      */
-    getBreakpoint(width, breakpoints, hysteresis) {
-        let me             = this,
-            activeMaxWidth = me.activeMaxWidth,
-            active         = breakpoints.find(breakpoint => breakpoint.maxWidth === activeMaxWidth),
-            candidate      = breakpoints.find(breakpoint => width <= breakpoint.maxWidth) || null;
+    getBreakpoint({breakpoints, hysteresis, width}) {
+        let {activeMaxWidth} = this,
+            active           = breakpoints.find(breakpoint => breakpoint.maxWidth === activeMaxWidth),
+            candidate        = breakpoints.find(breakpoint => width <= breakpoint.maxWidth) || null;
 
         if (active && (!candidate || candidate.maxWidth > active.maxWidth) && width <= active.maxWidth + hysteresis) {
             return active

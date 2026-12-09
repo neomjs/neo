@@ -1,6 +1,8 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Logs formatted messages and component details to the browser console.
+ *
  * @class Neo.util.Logger
  * @extends Neo.core.Base
  * @singleton
@@ -19,18 +21,19 @@ class Logger extends Base {
          *     Neo.util.Logger.level = 'error'
          *
          * @member {String} level='info'
+         * @reactive
          * @protected
          */
         level_: 'info',
         /**
-         * @member {Boolean} enableLogs=true
-         * @protected
+         * @member {Boolean} singleton=true
+         * @static
          */
         singleton: true
     }
 
     /**
-     * @member {Object} logChar
+     * @member {Object} logChars
      */
     logChars  = {
         error: 'E',
@@ -39,7 +42,7 @@ class Logger extends Base {
         warn : 'W'
     }
     /**
-     * @member {Object} colors
+     * @member {Object} logColors
      */
     logColors = {
         error: 'indianred',
@@ -158,7 +161,7 @@ class Logger extends Base {
     onContextMenu(data) {
         let {config} = Neo;
 
-        if (config.enableComponentLogger && !(config.env === 'dist/production' && config.enableLogsInProduction)) {
+        if (config.enableComponentLogger && !(config.environment === 'dist/production' && !config.enableLogsInProduction)) {
             let isGroupSet = false,
                 component;
 
@@ -180,24 +183,34 @@ class Logger extends Base {
     }
 
     /**
-     * Internal helper for args
-     * @param {Array} args
+     * Internal helper for normalizing logger arguments into `{msg, data}`
+     * @param {*} [identifier]
+     * @param {...*} rest
      * @returns {Object}
      * @protected
      */
-    resolveArgs(...args) {
-        let identifier = args[0],
-            argsObject = {};
+    resolveArgs(identifier, ...rest) {
+        let argsObject = {};
 
-        if (args.length === 1) {
+        if (rest.length > 0) {
+            argsObject.msg  = identifier;
+            argsObject.data = rest.length === 1 ? rest.at(0) : rest
+        } else if (identifier !== undefined) {
             if (Neo.isString(identifier)) {
-                argsObject.msg = args[0]
+                argsObject.msg = identifier
+            } else if (identifier instanceof Error) {
+                argsObject.msg  = identifier.message || String(identifier);
+                argsObject.data = identifier
             } else if (Neo.isObject(identifier)) {
-                argsObject = identifier
+                if ('msg' in identifier) {
+                    argsObject = identifier
+                } else {
+                    argsObject.msg  = String(identifier);
+                    argsObject.data = identifier
+                }
+            } else {
+                argsObject.msg = String(identifier)
             }
-        } else if (args.length > 2) {
-            argsObject.msg  = args[0];
-            argsObject.data = args.slice(1)
         }
 
         return argsObject
@@ -223,8 +236,6 @@ class Logger extends Base {
         if (me.beforeSetLevel(level) < me.level) {
             return
         }
-
-        console.log('#', args.msg, level);
 
         let logColor = me.logColors[level],
             logChar  = me.logChars[level],

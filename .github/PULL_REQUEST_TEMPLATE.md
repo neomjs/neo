@@ -26,6 +26,15 @@ Evidence: L<X> (<what you ran locally or in CI>) -> L<Y> required (<ticket ACs>)
 ## Test Evidence
 <All coverage runs in CI, or outside-CI receipts (E2E, visual, live runtime, manual checks)>
 
+<!-- Changed anything under apps/, examples/ or docs/app/, a theme stylesheet or a themed src/ class? CI's
+     `rendered surface evidence` check then needs two visible sections in this body:
+     ## Before and after
+        two image embeds, the whole page as released and as changed
+        (or the line `Zero-paint witness: <command> — 0 differences`)
+     ## Cold look
+        two context-free readers' grades of the unlabelled pair for a new or re-composed surface,
+        or only the line `Cold look: n/a — <reason>` for a change that composes nothing new -->
+
 ## Post-Merge Validation
 <None required, or - [ ] checks verifiable only after merge>
 

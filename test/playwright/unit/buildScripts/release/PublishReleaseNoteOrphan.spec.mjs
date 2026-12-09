@@ -58,6 +58,38 @@ test.describe('Release-note lifecycle', () => {
         expect(src).toContain("getReleaseNoteParts(read(['git', 'show', `${mergeCommit}:${notePathInRepo}`]))");
     });
 
+    test('release-book checks run before prepare and finish effects and appear in rehearsal (#23638)', () => {
+        const src       = publish(),
+              prepare   = src.slice(src.indexOf('function prepare('), src.indexOf('function finish(')),
+              finish    = src.slice(src.indexOf('function finish('), src.indexOf('function rehearse(')),
+              rehearsal = src.slice(src.indexOf('function rehearse('));
+
+        expect(prepare.indexOf('getReleaseBookProblems(')).toBeGreaterThan(-1);
+        expect(prepare.indexOf('getReleaseBookProblems(')).toBeLessThan(prepare.indexOf('git switch -c'));
+        expect(prepare).toContain('checkCommittedReleaseBook(state.localBranchSha)');
+        expect(finish.indexOf('checkCommittedReleaseBook(mergeCommit)')).toBeLessThan(finish.indexOf('git push --no-verify'));
+        expect(finish.indexOf('checkCommittedReleaseBook(mergeCommit)')).toBeGreaterThan(-1);
+        expect(rehearsal).toContain("'release book'");
+        expect(rehearsal).toContain('checkCommittedReleaseBook(revision)');
+        expect(rehearsal).toContain('getReleaseBookProblems(')
+    });
+
+    test('release-mention checks run before prepare and finish effects and appear in rehearsal (#23828)', () => {
+        const src       = publish(),
+              prepare   = src.slice(src.indexOf('function prepare('), src.indexOf('function finish(')),
+              finish    = src.slice(src.indexOf('function finish('), src.indexOf('function rehearse(')),
+              rehearsal = src.slice(src.indexOf('function rehearse('));
+
+        expect(prepare.indexOf('getReleaseMentionProblems(')).toBeGreaterThan(-1);
+        expect(prepare.indexOf('getReleaseMentionProblems(')).toBeLessThan(prepare.indexOf('git switch -c'));
+        expect(prepare).toContain('checkCommittedReleaseMentions(state.localBranchSha)');
+        expect(finish.indexOf('checkCommittedReleaseMentions(mergeCommit)')).toBeGreaterThan(-1);
+        expect(finish.indexOf('checkCommittedReleaseMentions(mergeCommit)')).toBeLessThan(finish.indexOf('git push --no-verify'));
+        expect(rehearsal).toContain("'release mentions'");
+        expect(rehearsal).toContain('checkCommittedReleaseMentions(revision)');
+        expect(rehearsal).toContain('getReleaseMentionProblems(')
+    });
+
     test('the release commit sets the version first, before the note drop and before prepare.mjs carries it on', () => {
         const
             src        = publish(),

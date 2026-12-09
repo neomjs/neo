@@ -38,7 +38,9 @@ export async function studySheet(masks) {
         {cells, missing, pieces, projections} = carve(masks),
         faces                                 = surface(cells),
         layers                                = Array.from({length: size}, () => Array(size).fill(0));
-    for (let [x, y, z] of cells) layers[y][z] |= 1 << x;
+    for (let [x, y, z] of cells) {
+        layers[y][z] |= 1 << x
+    }
     paintStudio(frame.getContext('2d'), {
         axis  : 0,
         faces,

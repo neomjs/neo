@@ -30,15 +30,15 @@ const SOUNDINGS = [
  * @returns {String}
  */
 export function chartMarkup(index = 1, showSoundings = true) {
-    const lines = TRANSECTS.map((transect, i) => {
-        const [x1, y1] = transect.from,
-              [x2, y2] = transect.to;
+    let lines = TRANSECTS.map((transect, i) => {
+            let [x1, y1] = transect.from,
+                [x2, y2] = transect.to;
 
-        return `<line class="shore-transect${i === index ? ' shore-transect-selected' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle class="shore-transect-origin${i === index ? ' shore-transect-selected' : ''}" cx="${x1}" cy="${y1}" r="4"/>`
-    }).join(''),
-          soundings = showSoundings ? SOUNDINGS.map(([x, y, depth]) =>
-              `<text class="shore-sounding" x="${x}" y="${y}">${depth}</text>`
-          ).join('') : '';
+            return `<line class="shore-transect${i === index ? ' shore-transect-selected' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle class="shore-transect-origin${i === index ? ' shore-transect-selected' : ''}" cx="${x1}" cy="${y1}" r="4"/>`
+        }).join(''),
+        soundings = showSoundings ? SOUNDINGS.map(([x, y, depth]) =>
+            `<text class="shore-sounding" x="${x}" y="${y}">${depth}</text>`
+        ).join('') : '';
 
     return `<svg class="shore-chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" role="img" aria-label="Coastal survey chart with four transects">
         <rect class="shore-water" width="960" height="560"/>
@@ -68,10 +68,10 @@ export function chartMarkup(index = 1, showSoundings = true) {
  * @returns {String}
  */
 export function profileMarkup(index = 1) {
-    const transect = TRANSECTS[index] || TRANSECTS[1],
-          points   = transect.depths.map((depth, i) => [48 + i * 64, 24 + depth * 3]),
-          path     = points.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' '),
-          dots     = points.map(([x, y]) => `<circle class="shore-profile-point" cx="${x}" cy="${y}" r="3"/>`).join('');
+    let transect = TRANSECTS[index] || TRANSECTS[1],
+        points   = transect.depths.map((depth, i) => [48 + i * 64, 24 + depth * 3]),
+        path     = points.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' '),
+        dots     = points.map(([x, y]) => `<circle class="shore-profile-point" cx="${x}" cy="${y}" r="3"/>`).join('');
 
     return `<svg class="shore-profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 180" role="img" aria-label="Depth profile for ${transect.name}, zero to forty metres">
         <path class="shore-profile-grid" d="M 48 24 H 368 M 48 84 H 368 M 48 144 H 368"/>

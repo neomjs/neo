@@ -146,3 +146,161 @@ test('bookings move by keyboard and pointer and survive a reload', async ({page,
     }).toEqual(['2026-11-09T02:30:00.000Z', '2026-11-09T07:00:00.000Z', 'r-2']);
     await expect(bar).toHaveCSS('left', '75px')
 });
+
+test('Restore sample resets edits by keyboard, survives reload, preserves theme/scale/other storage, and allows later saves', async ({page, neuralLink}) => {
+    const storageKey   = 'neo-examples-scheduler-studio-bookings-v1';
+    const unrelatedKey = 'neo-examples-scheduler-unrelated-test-key';
+
+    await page.goto('/examples/scheduler/basic/index.html?theme=neo-theme-neo-dark');
+    const scoreMix = page.locator('.neo-timeline-bar[data-event-id="ev-3"]');
+    const quartet  = page.locator('.neo-timeline-bar[data-event-id="ev-1"]');
+    await expect(scoreMix).toBeVisible();
+    await expect(quartet).toBeVisible();
+
+    await page.evaluate(([key]) => window.localStorage.setItem(key, 'keep'), [unrelatedKey]);
+
+    const hourBtn    = page.getByRole('button', {name: 'Hour'});
+    const restoreBtn = page.getByRole('button', {name: 'Restore sample'});
+    await expect(restoreBtn).toBeVisible();
+    await hourBtn.click();
+    await expect(hourBtn).toHaveClass(/pressed/);
+
+    const app         = await neuralLink.connectToApp('SchedulerBasic');
+    const [scheduler] = await app.findInstances({className: 'Neo.scheduler.Container'}, ['id']);
+    const readRecord  = async (instance, schedId, eventId) => {
+        const record = await instance.callMethod(schedId, 'resolveEventRecord', [eventId]);
+        return [record?.startDate, record?.endDate, record?.resourceId]
+    };
+
+    const originalScoreMix = await readRecord(app, scheduler.id, 'ev-3');
+    const originalQuartet  = await readRecord(app, scheduler.id, 'ev-1');
+
+    // Move and resize bookings in Hour scale (15-minute snap), confirm saved in storage.
+    await scoreMix.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(() => readRecord(app, scheduler.id, 'ev-3'))
+        .toEqual(['2026-11-09T05:15:00.000Z', '2026-11-09T08:30:00.000Z', 'r-2']);
+
+    await quartet.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => readRecord(app, scheduler.id, 'ev-1'))
+        .toEqual(['2026-11-09T00:15:00.000Z', '2026-11-09T04:15:00.000Z', 'r-1']);
+    await expect(page.getByText('Saved on this device')).toBeVisible();
+
+    // Activate Restore sample via keyboard.
+    await restoreBtn.focus();
+    await expect(restoreBtn).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Sample bookings restored')).toBeVisible();
+
+    // Verify immediate restore, preserved theme & time scale, and surgical storage deletion.
+    await expect.poll(() => readRecord(app, scheduler.id, 'ev-3')).toEqual(originalScoreMix);
+    await expect.poll(() => readRecord(app, scheduler.id, 'ev-1')).toEqual(originalQuartet);
+    await expect(hourBtn).toHaveClass(/pressed/);
+    await expect.poll(() => page.locator('.neo-scheduler').first().evaluate(el => !!el.closest('.neo-theme-neo-dark'))).toBe(true);
+    expect(await page.evaluate(([key]) => window.localStorage.getItem(key), [storageKey])).toBeNull();
+    expect(await page.evaluate(([key]) => window.localStorage.getItem(key), [unrelatedKey])).toBe('keep');
+
+    // Reload and verify the restored sample schedule persists.
+    await page.reload();
+    await expect(scoreMix).toBeVisible();
+    const afterReloadApp         = await neuralLink.connectToApp('SchedulerBasic');
+    const [afterReloadScheduler] = await afterReloadApp.findInstances({className: 'Neo.scheduler.Container'}, ['id']);
+    await expect.poll(() => readRecord(afterReloadApp, afterReloadScheduler.id, 'ev-3')).toEqual(originalScoreMix);
+    await expect.poll(() => readRecord(afterReloadApp, afterReloadScheduler.id, 'ev-1')).toEqual(originalQuartet);
+
+    // A later intentional move saves and reloads normally without bringing back older cleared edits.
+    await scoreMix.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => readRecord(afterReloadApp, afterReloadScheduler.id, 'ev-3'))
+        .toEqual(['2026-11-09T05:30:00.000Z', '2026-11-09T08:30:00.000Z', 'r-2']);
+    await expect(page.getByText('Saved on this device')).toBeVisible();
+
+    await page.reload();
+    await expect(scoreMix).toBeVisible();
+    const finalApp         = await neuralLink.connectToApp('SchedulerBasic');
+    const [finalScheduler] = await finalApp.findInstances({className: 'Neo.scheduler.Container'}, ['id']);
+    await expect.poll(() => readRecord(finalApp, finalScheduler.id, 'ev-3'))
+        .toEqual(['2026-11-09T05:30:00.000Z', '2026-11-09T08:30:00.000Z', 'r-2']);
+    await expect.poll(() => readRecord(finalApp, finalScheduler.id, 'ev-1')).toEqual(originalQuartet);
+});
+
+test('Restore sample wins over an in-flight save and reports storage removal failures honestly', async ({page, neuralLink}) => {
+    const storageKey = 'neo-examples-scheduler-studio-bookings-v1';
+
+    await page.goto('/examples/scheduler/basic/index.html');
+    const scoreMix   = page.locator('.neo-timeline-bar[data-event-id="ev-3"]');
+    const restoreBtn = page.getByRole('button', {name: 'Restore sample'});
+    await expect(scoreMix).toBeVisible();
+    await expect(restoreBtn).toBeVisible();
+
+    const app         = await neuralLink.connectToApp('SchedulerBasic');
+    const [scheduler] = await app.findInstances({className: 'Neo.scheduler.Container'}, ['id']);
+    const readScore   = async (instance, schedId) => {
+        const record = await instance.callMethod(schedId, 'resolveEventRecord', ['ev-3']);
+        return [record?.startDate, record?.endDate, record?.resourceId]
+    };
+    const originalScoreMix = await readScore(app, scheduler.id);
+
+    // Hold the first storage write open so Restore sample is genuinely activated while saving is still in progress.
+    await page.evaluate(() => {
+        const addon = Neo.main.addon.LocalStorage;
+        const orig  = addon.updateLocalStorageItem.bind(addon);
+        window.__holdNextSave = true;
+        window.__releaseSave  = null;
+        addon.updateLocalStorageItem = opts => {
+            if (window.__holdNextSave) {
+                window.__holdNextSave = false;
+                return new Promise(resolve => {
+                    window.__releaseSave = () => {
+                        orig(opts);
+                        resolve()
+                    }
+                })
+            }
+            return orig(opts)
+        }
+    });
+
+    await scoreMix.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => readScore(app, scheduler.id))
+        .toEqual(['2026-11-09T05:30:00.000Z', '2026-11-09T08:30:00.000Z', 'r-2']);
+    await expect(page.getByText('Saving…')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => typeof window.__releaseSave === 'function')).toBe(true);
+
+    // Activate Restore sample via keyboard (Space) while the earlier save is still pending.
+    await restoreBtn.focus();
+    await expect(restoreBtn).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect.poll(() => readScore(app, scheduler.id)).toEqual(originalScoreMix);
+
+    // Release the slow save; the queued destroy must run after it and win on reload and in the status line.
+    await page.evaluate(() => window.__releaseSave());
+    await expect(page.getByText('Sample bookings restored')).toBeVisible();
+    expect(await page.evaluate(([key]) => window.localStorage.getItem(key), [storageKey])).toBeNull();
+
+    await page.reload();
+    await expect(scoreMix).toBeVisible();
+    const reloadedApp         = await neuralLink.connectToApp('SchedulerBasic');
+    const [reloadedScheduler] = await reloadedApp.findInstances({className: 'Neo.scheduler.Container'}, ['id']);
+    await expect.poll(() => readScore(reloadedApp, reloadedScheduler.id)).toEqual(originalScoreMix);
+
+    // Move again so browser storage holds an edit, then force localStorage.removeItem to refuse.
+    await scoreMix.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText('Saved on this device')).toBeVisible();
+
+    await page.evaluate(() => {
+        Storage.prototype.removeItem = () => {
+            throw new DOMException('Storage blocked', 'SecurityError')
+        };
+    });
+
+    await restoreBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Sample restored here, but saved edits could not be cleared from browser storage')).toBeVisible();
+    await expect(page.getByText('Sample bookings restored')).toHaveCount(0);
+    await expect.poll(() => readScore(reloadedApp, reloadedScheduler.id)).toEqual(originalScoreMix);
+});

@@ -170,13 +170,15 @@ test('a link takes the pointer on a band wider than its stroke, stays selected w
     await openPlan(page);
     const id     = 'submit-golive',
           arrow  = page.locator(`.neo-gantt-dependency-arrow[data-dependency-id="${id}"]`),
+          halo   = page.locator(`.neo-gantt-dependency-halo[id$="__dep__${id}__halo"]`),
           hit    = page.locator(`[data-dependency-hit="string:${id}"]`),
           scroll = left => page.evaluate(left => { document.querySelector('.neo-grid-horizontal-scrollbar').scrollLeft = left }, left);
 
     await scroll(10_000);
     await expect.poll(() => bar(page, 'golive').evaluate(node => node.getBoundingClientRect().right <= innerWidth)).toBe(true);
 
-    expect(await arrow.evaluate(node => getComputedStyle(node).strokeWidth)).toBe('1.75px');
+    const restingStroke = await arrow.evaluate(node => getComputedStyle(node).stroke);
+    expect(await arrow.evaluate(node => getComputedStyle(node).strokeWidth)).toBe('1.35px');
     expect(parseFloat(await hit.evaluate(node => getComputedStyle(node).strokeWidth))).toBeGreaterThanOrEqual(8);
     await expect(hit).toHaveAttribute('role', 'img');
     await expect(hit).toHaveAttribute('aria-label', /^Link from .+ to .+$/);
@@ -189,19 +191,86 @@ test('a link takes the pointer on a band wider than its stroke, stays selected w
               length = Math.hypot(b.x - a.x, b.y - a.y);
         return {x: a.x - (b.y - a.y) / length * 3.5, y: a.y + (b.x - a.x) / length * 3.5}
     });
-    // The grid takes the pointer from its rows' content until a scroll settles: move until the band is hovered
+    // The grid takes the pointer from its rows' content until a scroll settles: move until the band is hovered.
+    // The pointer target stays transparent while the dedicated halo paints the full rounded route.
     let nudge = 0;
     await expect.poll(async () => {
         nudge = 0.5 - nudge;
         await page.mouse.move(point.x, point.y + nudge);
-        return hit.evaluate(node => node.matches(':hover') && getComputedStyle(node).stroke !== 'rgba(0, 0, 0, 0)')
+        return hit.evaluate(node => {
+            const haloNode = node.nextElementSibling;
+            return node.matches(':hover') &&
+                getComputedStyle(node).stroke === 'rgba(0, 0, 0, 0)' &&
+                haloNode?.classList.contains('neo-gantt-dependency-halo') &&
+                getComputedStyle(haloNode).stroke !== 'rgba(0, 0, 0, 0)'
+        })
     }).toBe(true);
+    // Hovering promotes the arrow stroke from muted resting slate (1.35px) to prominent active accent (2px)
+    // and switches to the dedicated active marker (compatible across Chromium, Safari/WebKit, and Firefox)
+    await expect.poll(() => arrow.evaluate((node, resting) => {
+        const style = getComputedStyle(node);
+        return style.strokeWidth === '2px' && style.stroke !== resting && style.markerEnd.includes('__arrowhead-active')
+    }, restingStroke)).toBe(true);
     await page.mouse.click(point.x, point.y);
     await expect(arrow).toHaveAttribute('data-selected', 'true');
     await expect(page.locator('[data-selected="true"]')).toHaveCount(1);
-    // The band shows the selection; the arrow keeps its stroke
+    // Selection keeps the full rounded halo in the top selected SVG overlay (above lag labels), transparent hit band,
+    // 2px active stroke, active marker, and resolved non-black marker fills
     await expect(hit).toHaveClass(/neo-selected/);
-    expect(await arrow.evaluate(node => getComputedStyle(node).strokeWidth)).toBe('1.75px');
+    await expect(halo).toHaveClass(/neo-selected/);
+    const stacking = await page.evaluate(depId => {
+        const arrowEl     = document.querySelector(`.neo-gantt-dependency-arrow[data-dependency-id="${depId}"]`),
+              haloEl      = document.querySelector(`.neo-gantt-dependency-halo[id$="__dep__${depId}__halo"]`),
+              hitEl       = document.querySelector(`[data-dependency-hit="string:${depId}"]`),
+              selectedSvg = arrowEl?.closest('.neo-gantt-dependency-svg-selected'),
+              baseSvg     = document.querySelector('.neo-gantt-dependency-svg:not(.neo-gantt-dependency-svg-selected)'),
+              lagEl       = document.querySelector(`.neo-gantt-dependency-lag[data-dependency-lag="${depId}"]`);
+        return {
+            arrowD          : arrowEl?.getAttribute('d'),
+            baseZ           : Number(getComputedStyle(baseSvg).zIndex),
+            haloD           : haloEl?.getAttribute('d'),
+            haloStroke      : getComputedStyle(haloEl).stroke,
+            hitStroke       : getComputedStyle(hitEl).stroke,
+            inSelectedSvg   : Boolean(selectedSvg),
+            lagZ            : Number(getComputedStyle(lagEl).zIndex),
+            selectedAfterLag: Boolean(selectedSvg && lagEl && (lagEl.compareDocumentPosition(selectedSvg) & Node.DOCUMENT_POSITION_FOLLOWING)),
+            selectedZ       : selectedSvg ? Number(getComputedStyle(selectedSvg).zIndex) : -1
+        }
+    }, id);
+    expect(stacking.inSelectedSvg).toBe(true);
+    expect(stacking.selectedAfterLag).toBe(true);
+    expect(stacking.selectedZ).toBeGreaterThan(stacking.lagZ);
+    expect(stacking.lagZ).toBeGreaterThan(stacking.baseZ);
+    expect(stacking.haloD).toBe(stacking.arrowD);
+    expect(stacking.haloD).toContain(' Q ');
+    expect(stacking.haloStroke).not.toBe('rgba(0, 0, 0, 0)');
+    expect(stacking.hitStroke).toBe('rgba(0, 0, 0, 0)');
+    await expect.poll(() => arrow.evaluate(node => {
+        const style      = getComputedStyle(node),
+              restHead   = document.querySelector('.neo-gantt-dependency-arrowhead:not(.neo-gantt-dependency-arrowhead-active):not(.neo-gantt-dependency-arrowhead-highlighted)'),
+              activeHead = document.querySelector('.neo-gantt-dependency-arrowhead-active');
+        return {
+            activeFill: getComputedStyle(activeHead).fill,
+            markerEnd : style.markerEnd,
+            restFill  : getComputedStyle(restHead).fill,
+            width     : style.strokeWidth
+        }
+    })).toMatchObject({
+        activeFill: expect.not.stringMatching(/^rgb\(0, 0, 0\)$/),
+        markerEnd : expect.stringContaining('__arrowhead-active'),
+        restFill  : restingStroke,
+        width     : '2px'
+    });
+
+    // Hovering a different link keeps the already-selected link at full opacity (never dimmed to 0.35)
+    const siblingHit   = page.locator('[data-dependency-hit="string:landing-golive"]'),
+          siblingPoint = await siblingHit.evaluate(path => {
+              const p = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+              return {x: p.x, y: p.y}
+          });
+    await page.mouse.move(siblingPoint.x, siblingPoint.y);
+    await expect.poll(() => siblingHit.evaluate(node => node.matches(':hover'))).toBe(true);
+    await expect.poll(() => arrow.evaluate(node => getComputedStyle(node).opacity)).toBe('1');
 
     // Scroll out of the projected window and back: the layer redraws its links from the stores
     await arrow.evaluate(node => { node.dataset.before = 'true' });
@@ -234,6 +303,56 @@ test('Escape and a click beside the links clear the selection, and Delete then r
     await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
     await page.keyboard.press('Delete');
     expect(await links(page)).toEqual(SEED)
+});
+
+test('the status line names the selected link, and returns to the hint when Escape, Delete or Reset clears it', async ({page}) => {
+    await openPlan(page);
+    const status = page.locator('.launch-status'),
+          hit    = id => page.locator(`[data-dependency-hit="string:${id}"]`),
+          select = async id => {
+              await clickLink(page, hit(id));
+              await expect(page.locator(`.neo-gantt-dependency-arrow[data-dependency-id="${id}"]`)).toHaveAttribute('data-selected', 'true')
+          };
+
+    await expect(status).toHaveAttribute('role', 'status');
+
+    // The two links from the video to the landing page share a name: the status line tells them apart by type, and
+    // keeps saying so once the pointer leaves the link
+    await select('video-landing-ss');
+    await page.mouse.move(1, 1);
+    await expect(status).toHaveText('Selected link: “Shoot the video” to “Build landing page”, start to start. Press Delete to remove it.');
+    await select('video-landing-ff');
+    await expect(status).toHaveText('Selected link: “Shoot the video” to “Build landing page”, finish to finish. Press Delete to remove it.');
+    await select('bugs-submit');
+    await expect(status).toHaveText('Selected link: “Fix the beta bugs” to “Submit to stores”, finish to start, with a 1-day lag. Press Delete to remove it.');
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
+    await expect(status).toContainText('Drag the dot at a task');
+
+    await select('bugs-submit');
+    await page.keyboard.press('Delete');
+    await expect(page.locator('[data-dependency-id="bugs-submit"]')).toHaveCount(0);
+    await expect(status).toContainText('Drag the dot at a task');
+
+    await page.getByRole('button', {name: 'Reset', exact: true}).click();
+    await expect.poll(() => links(page)).toEqual(SEED);
+    await select('video-landing-ss');
+    await page.getByRole('button', {name: 'Reset', exact: true}).click();
+    await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
+    await expect(status).toContainText('Drag the dot at a task');
+
+    // A link added while another is selected is confirmed as before, and clearing the selection afterwards keeps
+    // the confirmation
+    await select('freeze-bugs');
+    await bar(page, 'press').focus();
+    await page.keyboard.press('l');
+    await bar(page, 'retro').focus();
+    await page.keyboard.press('l');
+    await expect(status).toHaveText('Linked “Brief the press” to “Retrospective”, finish to start.');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
+    await expect(status).toHaveText('Linked “Brief the press” to “Retrospective”, finish to start.')
 });
 
 test.describe('on a touch screen, without hover', () => {

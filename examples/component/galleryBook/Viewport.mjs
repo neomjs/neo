@@ -95,7 +95,8 @@ class Viewport extends BaseViewport {
                         vdom  : {'aria-label': 'Editions'},
                         items : [
                             ['preview-01', 'Preview 01'],
-                            ['working-light', 'Working Light']
+                            ['working-light', 'Working Light'],
+                            ['engine-14-2', 'Neo.mjs 14.2']
                         ].map(([slug, text]) => ({
                             module: Button,
                             bind  : {

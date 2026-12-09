@@ -1,0 +1,7 @@
+{
+  "examples/charts/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout"],
+    "static-config-order": ["MainContainer.items"]
+  }
+}

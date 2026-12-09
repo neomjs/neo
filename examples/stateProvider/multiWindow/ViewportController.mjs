@@ -3,9 +3,9 @@ import NeoArray            from '../../../src/util/Array.mjs';
 import StateProvider       from '../../../src/state/Provider.mjs';
 
 /**
+ * @summary Coordinates shared state provider bindings and theme synchronization strictly across this example's windows.
  * @class Neo.examples.stateProvider.multiWindow.ViewportController
  * @extends Neo.controller.Component
- * @summary Coordinates shared state provider bindings and theme synchronization strictly across this example's windows.
  */
 class MainContainerController extends ComponentController {
     /**
@@ -73,7 +73,7 @@ class MainContainerController extends ComponentController {
     destroy(...args) {
         let me = this;
 
-        for (const cleanup of me.themeCleanups.values()) {
+        for (let cleanup of me.themeCleanups.values()) {
             cleanup?.()
         }
 
@@ -98,10 +98,11 @@ class MainContainerController extends ComponentController {
      * @protected
      */
     isOwnedWindow(data) {
-        const me                                 = this,
-              {appName, windowId}                = data,
-              ownerWindowId                      = me.windowId ?? me.component?.windowId,
-              {companionAppName, primaryAppName} = me.constructor;
+        let me                                 = this,
+            {appName, windowId}                = data,
+            ownerWindowId                      = me.windowId ?? me.component?.windowId,
+            {companionAppName, primaryAppName} = me.constructor,
+            companionView, requestedOwner;
 
         if (appName === primaryAppName) {
             return windowId === ownerWindowId
@@ -111,13 +112,13 @@ class MainContainerController extends ComponentController {
             return false
         }
 
-        const requestedOwner = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).get('ownerWindowId');
+        requestedOwner = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).get('ownerWindowId');
 
         if (requestedOwner) {
             return requestedOwner === String(ownerWindowId)
         }
 
-        const companionView = Neo.apps[windowId]?.mainView;
+        companionView = Neo.apps[windowId]?.mainView;
 
         return Boolean(companionView && (!companionView.ownerWindowId || companionView.ownerWindowId === ownerWindowId))
     }
@@ -165,9 +166,9 @@ class MainContainerController extends ComponentController {
                 return
             }
 
-            const app          = Neo.apps[windowId],
-                  mainView     = app?.mainView,
-                  primaryTheme = mainView && mainView !== me.component ? me.component?.getTheme() : null;
+            let app          = Neo.apps[windowId],
+                mainView     = app?.mainView,
+                primaryTheme = mainView && mainView !== me.component ? me.component?.getTheme() : null;
 
             if (!mainView || mainView.isDestroyed) {
                 return
@@ -185,7 +186,7 @@ class MainContainerController extends ComponentController {
                     return
                 }
 
-                for (const otherView of me.windowViews.values()) {
+                for (let otherView of me.windowViews.values()) {
                     if (otherView && !otherView.isDestroyed && otherView !== mainView && otherView.theme !== theme) {
                         otherView.theme = theme
                     }

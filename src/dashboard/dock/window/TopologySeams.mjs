@@ -1,9 +1,6 @@
 import Base from '../../../core/Base.mjs';
 
 /**
- * @class Neo.dashboard.dock.window.TopologySeams
- * @extends Neo.core.Base
- *
  * @summary The holder seam pair a multi-window perspective restore reaches an app through.
  *
  * `Neo.ai.client.DockService` routes a topology record through
@@ -22,6 +19,8 @@ import Base from '../../../core/Base.mjs';
  *
  * **A workspace with no set has no topology key.** It answers an empty record rather than inventing
  * identity from a component id or runtime window id; the topology producer then fails closed.
+ * @class Neo.dashboard.dock.window.TopologySeams
+ * @extends Neo.core.Base
  */
 class TopologySeams extends Base {
     static config = {
@@ -30,22 +29,6 @@ class TopologySeams extends Base {
          * @protected
          */
         className: 'Neo.dashboard.dock.window.TopologySeams'
-    }
-
-    /**
-     * @summary The live committed documents keyed by semantic workspace identity.
-     * @returns {Object<String,Object>}
-     */
-    getDockTopologyWorkspaces() {
-        let me  = this,
-            set = me.workspaceSet,
-            ids = typeof set?.ids === 'function' ? set.ids() : [];
-
-        if (!ids.length) {
-            return {}
-        }
-
-        return Object.fromEntries(ids.map(workspaceKey => [workspaceKey, set.getDocument(workspaceKey)]))
     }
 
     /**
@@ -62,7 +45,8 @@ class TopologySeams extends Base {
      */
     async commitDockTopologyWorkspaces(workspaces, context={}) {
         let me  = this,
-            set = me.workspaceSet;
+            set = me.workspaceSet,
+            keys, result;
 
         if (
             !workspaces || typeof workspaces !== 'object' || Array.isArray(workspaces) ||
@@ -75,20 +59,37 @@ class TopologySeams extends Base {
             return {errors: ['this workspace exposes no registered workspace key for topology adoption']}
         }
 
-        const keys = set.ids();
+        keys = set.ids();
         if (Object.keys(workspaces).length !== keys.length || keys.some(key => !Object.hasOwn(workspaces, key))) {
             return {errors: ['the topology must name exactly the registered workspace keys']}
         }
 
         try {
-            const result = await set.write(workspaces, {
-                cause: 'restore-topology', provenance: context.provenance ?? {origin: 'human'},
-                descriptor: {operation: 'restorePerspective', ...(context.name && {name: context.name})}
+            result = await set.write(workspaces, {
+                cause     : 'restore-topology',
+                descriptor: {operation: 'restorePerspective', ...(context.name && {name: context.name})},
+                provenance: context.provenance ?? {origin: 'human'}
             });
             return {errors: [], transactionId: result.transactionId}
         } catch (error) {
             return {errors: [`topology commit rolled back: ${error.message}`]}
         }
+    }
+
+    /**
+     * @summary The live committed documents keyed by semantic workspace identity.
+     * @returns {Object<String,Object>}
+     */
+    getDockTopologyWorkspaces() {
+        let me  = this,
+            set = me.workspaceSet,
+            ids = typeof set?.ids === 'function' ? set.ids() : [];
+
+        if (!ids.length) {
+            return {}
+        }
+
+        return Object.fromEntries(ids.map(workspaceKey => [workspaceKey, set.getDocument(workspaceKey)]))
     }
 }
 

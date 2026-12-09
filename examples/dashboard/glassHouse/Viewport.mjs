@@ -62,9 +62,11 @@ class Viewport extends BaseViewport {
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
 
-        if (this.isConstructed && value) {
-            ComponentManager.find({appName: this.appName, ntype: 'viewport'}).forEach(viewport => {
-                if (viewport !== this && !viewport.isDestroyed && viewport.theme !== value) {
+        let me = this;
+
+        if (me.isConstructed && value) {
+            ComponentManager.find({appName: me.appName, ntype: 'viewport'}).forEach(viewport => {
+                if (viewport !== me && !viewport.isDestroyed && viewport.theme !== value) {
                     viewport.theme = value
                 }
             })
@@ -90,7 +92,7 @@ class Viewport extends BaseViewport {
             me.theme = sibling.getTheme()
         }
 
-        const parsedUrl = new URL(url);
+        let parsedUrl = new URL(url);
 
         if (parsedUrl.searchParams.has('tearout')) {
             me.isTearOutTarget = true;

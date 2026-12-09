@@ -107,7 +107,7 @@ test('ResourceModel and AssignmentModel defaults and store two-way O(1) index pa
         expect(hiddenAda.length).toBeGreaterThan(0);
 
         assignments.filters = [{property: 'resourceId', value: 'ada'}];
-        assignments.setTaskAssignments(0, [2]);
+        assignments.setTaskAssignments(0, {resourceIds: [2]});
         assignments.clearFilters();
         expect(assignments.getTaskAssignments(0).map(r => r.resourceId)).toEqual([2]);
         expect(assignments.getTaskAssignments(0)).toContain(hiddenEli)

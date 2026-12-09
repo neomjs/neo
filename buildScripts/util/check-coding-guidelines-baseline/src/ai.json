@@ -1,0 +1,75 @@
+{
+  "src/ai/Client.mjs": {
+    "class-summary-first": ["Client"],
+    "max-positional-params": ["Client.handleRequest","Client.handleTestRequest","Client.sendError"],
+    "method-order": ["Client.handleAgentDisconnected","Client.onSocketClose"],
+    "no-method-const": ["Client.construct","Client.handleAgentDisconnected","Client.handleTestRequest","Client.isWriterPair","Client.onAppWorkerWindowConnect","Client.onSocketMessage","Client.onSocketOpen"],
+    "prefer-batch-set": ["Client.construct"],
+    "prefer-me-alias": ["Client.handleAgentDisconnected","Client.onSocketMessage","Client.onSocketOpen"]
+  },
+  "src/ai/LockRegistry.mjs": {
+    "no-method-const": ["LockRegistry.acquire","LockRegistry.normalizeLock","LockRegistry.pathsOverlap","LockRegistry.release","LockRegistry.releaseAll"]
+  },
+  "src/ai/TransactionService.mjs": {
+    "method-order": ["TransactionService.abort","TransactionService.commit","TransactionService.openTxId","TransactionService.redo","TransactionService.sweep"],
+    "no-method-const": ["TransactionService.abort","TransactionService.begin","TransactionService.commit","TransactionService.record","TransactionService.redo","TransactionService.stackOf","TransactionService.sweep","TransactionService.timeout","TransactionService.undo"],
+    "prefer-me-alias": ["TransactionService.record"],
+    "static-config-order": ["TransactionService.maxLabelChars","TransactionService.maxOpPayloadBytes","TransactionService.maxOpsPerTransaction"]
+  },
+  "src/ai/WriteGuard.mjs": {
+    "max-positional-params": ["WriteGuard.recordReceipt"],
+    "method-order": ["WriteGuard.beginWrite","WriteGuard.findCurrent","WriteGuard.hasValidTtl","WriteGuard.heldLocks","WriteGuard.recordReceipt","WriteGuard.releaseAgent","WriteGuard.releaseWrite"],
+    "no-method-const": ["WriteGuard.beginWrite","WriteGuard.endWrite","WriteGuard.findCurrent","WriteGuard.heldLocks","WriteGuard.leaseReceipts","WriteGuard.readNow","WriteGuard.recordReceipt","WriteGuard.releaseAgent","WriteGuard.releaseWrite","WriteGuard.requestWrite","WriteGuard.sweepExpired","WriteGuard.touchWrite"],
+    "prefer-me-alias": ["WriteGuard.beginWrite","WriteGuard.endWrite","WriteGuard.heldLocks","WriteGuard.leaseReceipts","WriteGuard.recordReceipt","WriteGuard.releaseAgent","WriteGuard.releaseWrite","WriteGuard.requestWrite","WriteGuard.sweepExpired","WriteGuard.touchWrite"]
+  },
+  "src/ai/client/ComponentService.mjs": {
+    "class-summary-first": ["ComponentService"],
+    "method-order": ["ComponentService.discoverThemeHookNames","ComponentService.getComponentRoot","ComponentService.getComponentTree","ComponentService.getVdomVnode","ComponentService.highlightComponent"],
+    "no-method-const": ["ComponentService.diffChildSurfaces","ComponentService.discoverThemeHookNames","ComponentService.getComponentRoot","ComponentService.getComputedStyles","ComponentService.getDomRect","ComponentService.getVdomTree","ComponentService.getVdomVnode","ComponentService.getVnodeTree","ComponentService.highlightComponent","ComponentService.observeMotion","ComponentService.queryComponent","ComponentService.queryVdom","ComponentService.serializeComponent","ComponentService.verifyComponentConsistency"]
+  },
+  "src/ai/client/DataService.mjs": {
+    "class-summary-first": ["DataService"],
+    "no-method-const": ["DataService.getRecord","DataService.inspectStateProvider","DataService.inspectStore","DataService.modifyStateProvider"]
+  },
+  "src/ai/client/DockService.mjs": {
+    "class-summary-first": ["DockService"],
+    "max-positional-params": ["DockService.storeTopology"],
+    "method-order": ["DockService.capturePerspective","DockService.diffDockTopology","DockService.executeDockOperation","DockService.getDockTopology","DockService.readDocument","DockService.restoreDeclaredPerspective"],
+    "no-method-const": ["DockService.capturePerspective","DockService.diffDockTopology","DockService.executeDockOperation","DockService.getDockTopology","DockService.listPerspectives","DockService.resolveHolder","DockService.resolveTopologyEntry","DockService.restoreDeclaredPerspective","DockService.restorePerspective","DockService.restoreTopologyPerspective","DockService.storeTopology"],
+    "prefer-me-alias": ["DockService.executeDockOperation","DockService.restoreDeclaredPerspective","DockService.restorePerspective","DockService.restoreTopologyPerspective"]
+  },
+  "src/ai/client/InstanceService.mjs": {
+    "class-summary-first": ["InstanceService"],
+    "max-positional-params": ["InstanceService.groupBatchCommand","InstanceService.moveGroupCursor","InstanceService.rejectNonDataReplayValue","InstanceService.withGroupWrite"],
+    "method-order": ["InstanceService.abortTransaction","InstanceService.beginTransaction","InstanceService.buildCreateInstanceConfig","InstanceService.buildCreateInstanceReverse","InstanceService.buildCreateReverse","InstanceService.buildSetReverse","InstanceService.callMethod","InstanceService.createInstance","InstanceService.findInstances","InstanceService.listTransactions","InstanceService.moveGroupCursor","InstanceService.moveLegacyCursor","InstanceService.redo","InstanceService.replayTransaction"],
+    "no-method-const": ["InstanceService.abortTransaction","InstanceService.beginTransaction","InstanceService.buildCreateInstanceConfig","InstanceService.buildCreateInstanceReverse","InstanceService.buildCreateReverse","InstanceService.buildRemoveReverse","InstanceService.buildSetReverse","InstanceService.callMethod","InstanceService.commitTransaction","InstanceService.createInstance","InstanceService.destroyInstance","InstanceService.findInstances","InstanceService.getInstanceProperties","InstanceService.groupBatchCommand","InstanceService.listTransactions","InstanceService.moveGroupCursor","InstanceService.moveLegacyCursor","InstanceService.rejectNonDataReplayValue","InstanceService.replayTransaction","InstanceService.saveTransaction","InstanceService.setInstanceProperties","InstanceService.withGroupWrite"],
+    "prefer-me-alias": ["InstanceService.callMethod","InstanceService.createInstance","InstanceService.destroyInstance","InstanceService.groupBatchCommand","InstanceService.moveLegacyCursor","InstanceService.replayTransaction","InstanceService.setInstanceProperties","InstanceService.withGroupWrite"]
+  },
+  "src/ai/client/InteractionService.mjs": {
+    "class-summary-first": ["InteractionService"],
+    "max-positional-params": ["InteractionService.resolveDescriptor"],
+    "method-order": ["InteractionService.dispatch","InteractionService.driveDrag","InteractionService.normalizeAnchor","InteractionService.resolveDescriptor","InteractionService.resolveDomRect","InteractionService.resolveNodePoint","InteractionService.resolveWindow"],
+    "no-method-const": ["InteractionService.cancelWriterGestures","InteractionService.driveDrag","InteractionService.driveGesture","InteractionService.resolveDescriptor","InteractionService.resolveDomRect","InteractionService.resolveNodePoint","InteractionService.resolvePoint","InteractionService.resolveWindow","InteractionService.simulateEvent"],
+    "prefer-me-alias": ["InteractionService.driveDrag","InteractionService.driveGesture","InteractionService.resolveDescriptor","InteractionService.resolveNodePoint"]
+  },
+  "src/ai/client/RuntimeService.mjs": {
+    "class-summary-first": ["RuntimeService"],
+    "max-positional-params": ["RuntimeService.#traverseNamespace"],
+    "method-order": ["RuntimeService.#getKnownWindow","RuntimeService.#normalizePopupRect","RuntimeService.closeWindow","RuntimeService.focusWindow"],
+    "no-method-const": ["RuntimeService.#normalizePopupRect","RuntimeService.#resolveDashboardHost","RuntimeService.#traverseNamespace","RuntimeService.closeWindow","RuntimeService.focusWindow","RuntimeService.getDomEventListeners","RuntimeService.getDomEventSummary","RuntimeService.getDragState","RuntimeService.getDragTrace","RuntimeService.getMethodSource","RuntimeService.getNamespaceTree","RuntimeService.getRouteHistory","RuntimeService.getWindowInfo","RuntimeService.inspectClass","RuntimeService.openComponentWindow","RuntimeService.patchCode","RuntimeService.positionWindow"],
+    "no-private-methods": ["RuntimeService.#getKnownWindow","RuntimeService.#normalizePopupRect","RuntimeService.#resolveDashboardHost","RuntimeService.#traverseNamespace"],
+    "prefer-me-alias": ["RuntimeService.closeWindow"]
+  },
+  "src/ai/client/Service.mjs": {
+    "class-summary-first": ["Service"],
+    "max-positional-params": ["Service.assertTransactionDomain","Service.failWritable"],
+    "method-order": ["Service.assertTransactionDomain","Service.failWritable"],
+    "no-method-const": ["Service.assertTransactionDomain","Service.assertWritable","Service.recordUndo","Service.safeSerialize"]
+  },
+  "src/ai/client/TourRunner.mjs": {
+    "method-order": ["TourRunner.#abort","TourRunner.#run"],
+    "no-method-const": ["TourRunner.#abort","TourRunner.#preflight","TourRunner.#run","TourRunner.start"],
+    "no-private-methods": ["TourRunner.#abort","TourRunner.#preflight","TourRunner.#run"],
+    "static-config-order": ["TourRunner.script"]
+  }
+}

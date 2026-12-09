@@ -74,3 +74,38 @@ test('content sections follow live heading positions when observer entries arriv
         originalDomAccess === undefined ? delete Neo.main.DomAccess : Neo.main.DomAccess = originalDomAccess
     }
 });
+
+test('isMostInView reports targets filling most of the viewport even when taller than it', async () => {
+    const originalDocument = globalThis.document,
+          originalWindow   = globalThis.window,
+          messages         = [],
+          addon            = {sendMessage: message => messages.push(message)},
+          observer         = {rootId: 'home-main'},
+          makeTarget       = id => ({id, dataset: {}, parentElement: null});
+
+    globalThis.document = new EventTarget();
+    globalThis.window   = new EventTarget();
+
+    try {
+        const {default: IntersectionObserverAddon} = await import('../../../../../src/main/addon/IntersectionObserver.mjs'),
+              {isMostInView}                       = IntersectionObserverAddon.prototype;
+
+        isMostInView.call(addon, [
+            // Sideways phone (330px tall) with a 920px tall section: 36% of section, 60% of root -> triggers
+            {target: makeTarget('tall-in-view'), isIntersecting: true, intersectionRatio: 0.215, rootBounds: {height: 330}, intersectionRect: {height: 198}},
+            // Sideways phone with < 60% of root -> ignored
+            {target: makeTarget('tall-partial'), isIntersecting: true, intersectionRatio: 0.18, rootBounds: {height: 330}, intersectionRect: {height: 165}},
+            // Short section on desktop (800px tall): >= 60% of itself -> triggers
+            {target: makeTarget('short-in-view'), isIntersecting: true, intersectionRatio: 0.6, rootBounds: {height: 800}, intersectionRect: {height: 120}},
+            // Short section below 60% -> ignored
+            {target: makeTarget('short-partial'), isIntersecting: true, intersectionRatio: 0.5, rootBounds: {height: 800}, intersectionRect: {height: 100}},
+            // Not intersecting -> ignored
+            {target: makeTarget('hidden'), isIntersecting: false, intersectionRatio: 1, rootBounds: {height: 330}, intersectionRect: {height: 330}}
+        ], observer);
+
+        expect(messages.map(m => m.targetId)).toEqual(['tall-in-view', 'short-in-view'])
+    } finally {
+        originalDocument === undefined ? delete globalThis.document : globalThis.document = originalDocument;
+        originalWindow   === undefined ? delete globalThis.window   : globalThis.window   = originalWindow
+    }
+});

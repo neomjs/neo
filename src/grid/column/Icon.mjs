@@ -2,6 +2,8 @@ import ComponentColumn from './Component.mjs';
 import IconComponent   from '../../component/Icon.mjs';
 
 /**
+ * @summary Renders a FontAwesome or CSS icon inside a grid cell.
+ *
  * @class Neo.grid.column.Icon
  * @extends Neo.grid.column.Component
  */
@@ -13,16 +15,16 @@ class Icon extends ComponentColumn {
          */
         className: 'Neo.grid.column.Icon',
         /**
+         * @member {String|null} cellIconCls=null
+         */
+        cellIconCls: null,
+        /**
          * @member {Object} defaults
          * @protected
          */
         defaults: {
             module: IconComponent
         },
-        /**
-         * @member {String|null} cellIconCls=null
-         */
-        cellIconCls: null,
         /**
          * @member {String} type='icon'
          * @protected

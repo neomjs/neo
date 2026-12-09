@@ -26,6 +26,7 @@ export const RUNTIME_PROPERTIES = Object.freeze({
     '--fa-style-family-classic'                         : 'Font Awesome sets it in its own stylesheet',
     '--neo-grid-animate-rows-transition-duration'       : 'grid.plugin.AnimateRows sets it on the grid',
     '--neo-grid-animate-rows-transition-timing-function': 'grid.plugin.AnimateRows sets it on the grid',
+    '--neo-grid-row-cell-height'                        : 'grid.Row sets it on every row from the row height',
     '--neo-tree-list-level'                             : 'tree.List sets it per item from the record level',
     '--neo-fileuploadfield-upload-progress'             : 'form.field.FileUpload sets it while a file uploads'
 });

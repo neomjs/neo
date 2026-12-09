@@ -35,6 +35,7 @@ class MainContainer extends Viewport {
         cls: ['neo-examples-worker-canvas'],
         /**
          * @member {Object[]} items
+         * @reactive
          */
         items: [{
             module: Container,
@@ -45,7 +46,8 @@ class MainContainer extends Viewport {
             items: [{
                 module: Component,
                 cls   : ['neo-examples-worker-canvas-intro'],
-                vdom  : {tag: 'header', cn: [
+                vdom  :
+                {tag: 'header', cn: [
                     {tag: 'h1', cls: ['neo-examples-worker-canvas-title'],       text: 'A canvas keeps moving while the main thread is blocked'},
                     {tag: 'p',  cls: ['neo-examples-worker-canvas-instruction'], text: 'Press the button. The page clock is ordinary page text, so it stops for 5 seconds. The app runs in a worker and sends the same time to the canvas, where it runs on. Try the theme button meanwhile: the page answers only when the 5 seconds are over.'}
                 ]}
@@ -80,9 +82,17 @@ class MainContainer extends Viewport {
         }],
         /**
          * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         * @reactive
          */
         layout: {ntype: 'vbox', align: 'stretch'}
     }
+
+    /**
+     * How often the clock's text has been set. The app runs in the App Worker, so the count goes on while the
+     * main thread is blocked.
+     * @member {Number} clockWrites=0
+     */
+    clockWrites = 0
 
     /**
      * @summary Blocks the main thread and says what happened meanwhile. The canvas is told first, so it can count
@@ -91,17 +101,17 @@ class MainContainer extends Viewport {
      * The engine reports an update that stays in flight for five seconds as wedged, its reply as lost. This page
      * stops its main thread on purpose, so the clock's write that leaves as the block begins is late, not lost:
      * the watchdog gets room for the block that is about to come, and its own value back afterwards.
-     * @param {Object} data
+     * @param {Object} data Click handler payload containing the clicked button component
      */
     async onBlockButtonClick(data) {
-        const
-            me        = this,
+        let me        = this,
             button    = data.component,
             canvas    = me.getReference('canvas'),
             result    = me.getReference('result'),
             duration  = me.blockDuration,
             updates   = Neo.manager.VDomUpdate,
-            threshold = updates.watchdogThreshold;
+            threshold = updates.watchdogThreshold,
+            after, before, blocked, clock, clockGap, clockWrites, frames, writes;
 
         updates.watchdogThreshold = Math.max(threshold, duration * 2);
 
@@ -111,20 +121,18 @@ class MainContainer extends Viewport {
             // The disabled button and the clock's last tick reach the screen before the page stops
             await me.timeout(100);
 
-            const
-                before = await canvas.getStats(),
-                writes = me.clockWrites;
+            before = await canvas.getStats();
+            writes = me.clockWrites;
 
             await canvas.announceBlock(duration);
 
-            const
-                {duration: blocked} = await Neo.main.addon.MainThreadBlocker.block({duration, windowId: me.windowId}),
-                clockWrites         = me.clockWrites - writes,
-                after               = await canvas.getStats(),
-                {clockGap}          = after,
-                frames              = after.frames - before.frames,
-                // Two ticks in a row may be late; a clock that missed more than that stood
-                clock               = clockGap < 500 ? `the app's clock never stopped` : `the app's clock stood for ${(clockGap / 1000).toFixed(1)} s`;
+            ({duration: blocked} = await Neo.main.addon.MainThreadBlocker.block({duration, windowId: me.windowId}));
+            clockWrites          = me.clockWrites - writes;
+            after                = await canvas.getStats();
+            ({clockGap}          = after);
+            frames               = after.frames - before.frames;
+            // Two ticks in a row may be late; a clock that missed more than that stood
+            clock                = clockGap < 500 ? `the app's clock never stopped` : `the app's clock stood for ${(clockGap / 1000).toFixed(1)} s`;
 
             result.vdom['data-result'] = JSON.stringify({blockedMs: Math.round(blocked), clockGap, clockWrites, frames});
             result.text = `The main thread was blocked for ${(blocked / 1000).toFixed(1)} s. Meanwhile the canvas worker painted ${frames} frames, and ${clock}. The page caught up when its main thread came back.`;
@@ -134,13 +142,6 @@ class MainContainer extends Viewport {
             updates.watchdogThreshold = threshold
         }
     }
-
-    /**
-     * How often the clock's text has been set. The app runs in the App Worker, so the count goes on while the
-     * main thread is blocked.
-     * @member {Number} clockWrites=0
-     */
-    clockWrites = 0
 
     /**
      * Starts the clock once the items exist.
@@ -158,16 +159,15 @@ class MainContainer extends Viewport {
      * @protected
      */
     async runClock() {
-        const
-            me     = this,
+        let me     = this,
             canvas = me.getReference('canvas'),
-            clock  = me.getReference('clock');
+            clock  = me.getReference('clock'),
+            now, time;
 
         try {
             for (;;) {
-                const
-                    now  = new Date(),
-                    time = `${now.toTimeString().slice(0, 8)}.${Math.floor(now.getMilliseconds() / 100)}`;
+                now  = new Date();
+                time = `${now.toTimeString().slice(0, 8)}.${Math.floor(now.getMilliseconds() / 100)}`;
 
                 clock.text = `Page clock ${time}`;
                 canvas.setClock(time);

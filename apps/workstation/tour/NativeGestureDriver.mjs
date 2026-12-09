@@ -73,11 +73,11 @@ class NativeGestureDriver extends GestureDriver {
      * @protected
      */
     async waitForNativeReturnClose(transfer, {attempts, isSourceWindowGone, workspace, settle}) {
-        const observer = settle ? workspace : this,
-              id       = transfer?.transactionId;
+        let observer = settle ? workspace : this,
+            id       = transfer?.transactionId;
 
         for (let attempt = 0; attempt <= attempts && !workspace.isDestroyed; attempt++) {
-            const latest = workspace.lastCrossWindowTransfer;
+            let latest = workspace.lastCrossWindowTransfer;
 
             if (id && latest?.transactionId === id) transfer = latest;
             if (isSourceWindowGone() && (!transfer || transfer.closeRequested && transfer.topologyExited)) break;

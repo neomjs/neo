@@ -7,6 +7,7 @@ import Neo             from '../../../../src/Neo.mjs';
 import * as core       from '../../../../src/core/_export.mjs';
 import InstanceManager from '../../../../src/manager/Instance.mjs';
 import SharedCanvas    from '../../../../src/app/SharedCanvas.mjs';
+import Canvas          from '../../../../src/component/Canvas.mjs';
 import Sparkline       from '../../../../src/component/Sparkline.mjs';
 import CanvasGroups    from '../../../../src/worker/CanvasGroups.mjs';
 
@@ -87,5 +88,71 @@ test.describe('canvas components boot against a canvas worker that never becomes
                 component.destroy()
             })
         }
+    }
+});
+
+test('a posted canvas with no worker acknowledgement fails once and clears its pending transfer', async () => {
+    const errors       = [],
+          failures     = [],
+          originalDom  = Neo.main.DomAccess,
+          consoleError = console.error,
+          canvas       = Neo.create(Canvas, {
+              id                          : 'canvas-without-ack',
+              appName                     : 'CanvasBootstrapTest',
+              monitorSize                 : false,
+              offscreenRegistrationTimeout: 20,
+              windowId                    : 'w1'
+          });
+
+    Neo.main.DomAccess = {...originalDom, transferCanvasToWorker: () => ({transferred: true})};
+    console.error     = (...args) => errors.push(args);
+
+    try {
+        await canvas.ready();
+        canvas.on('canvasLoadFailed', failure => failures.push(failure));
+        canvas.mounted = true;
+
+        await expect.poll(() => failures.length).toBe(1);
+        expect(failures[0]).toMatchObject({reason: 'registration-timeout', windowId: 'w1'});
+        expect(errors).toHaveLength(1);
+        expect(canvas.registerCanvasCallbacks).toEqual({});
+        expect(canvas.offscreenRegistered).toBe(false)
+    } finally {
+        canvas.destroy();
+        Neo.main.DomAccess = originalDom;
+        console.error     = consoleError
+    }
+});
+
+test('a local refusal to retransfer an owned canvas clears the callback without a worker failure', async () => {
+    const failures     = [],
+          originalDom  = Neo.main.DomAccess,
+          consoleError = console.error,
+          errors       = [],
+          canvas       = Neo.create(Canvas, {appName: 'CanvasBootstrapTest', id: 'retained-canvas', monitorSize: false, windowId: 'w1'});
+    let attempts = 0;
+
+    Neo.main.DomAccess = {
+        ...originalDom,
+        transferCanvasToWorker() {
+            attempts++;
+            return {transferred: false, reason: 'invalid-canvas-state'}
+        }
+    };
+    console.error = (...args) => errors.push(args);
+
+    try {
+        await canvas.ready();
+        canvas.on('canvasLoadFailed', failure => failures.push(failure));
+        canvas.mounted = true;
+
+        await expect.poll(() => attempts).toBe(1);
+        expect(canvas.registerCanvasCallbacks).toEqual({});
+        expect(failures).toEqual([]);
+        expect(errors).toEqual([])
+    } finally {
+        canvas.destroy();
+        Neo.main.DomAccess = originalDom;
+        console.error     = consoleError
     }
 });

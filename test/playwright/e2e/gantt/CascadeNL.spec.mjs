@@ -255,5 +255,34 @@ test.describe('Gantt office-move cascade example', () => {
         }
 
         expect(errors).toEqual([])
+    });
+
+    test('Reset is disabled on the baseline plan, hands focus back to Delay, and the readout is a polite status', async ({page, neuralLink}) => {
+        const errors = [];
+        page.on('pageerror', err => errors.push(err.message));
+        page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) });
+
+        await openCascadePlan(page, neuralLink, '0ms');
+
+        const
+            delay   = page.getByRole('button', {name: 'Delay the cabling by a week'}),
+            reset   = page.getByRole('button', {name: 'Reset'}),
+            readout = page.locator('.cascade-readout-text');
+
+        await expect(readout).toHaveAttribute('role', 'status');
+        await expect(readout).toHaveAttribute('aria-live', 'polite');
+        await expect(reset).toBeDisabled();
+
+        await delay.click();
+        await expect(page.locator('.cascade-move-pill')).toHaveText('Move day: Mon 16 Nov to Mon 23 Nov (+7d)');
+        await expect(reset).toBeEnabled();
+
+        await reset.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.cascade-move-pill')).toHaveText('Move day: Mon 16 Nov');
+        await expect(reset).toBeDisabled();
+        await expect(delay).toBeFocused();
+
+        expect(errors).toEqual([])
     })
 });

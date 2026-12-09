@@ -125,13 +125,14 @@ class ViewportController extends ComponentController {
 
     /**
      * Resolves edition assets and launch links for the active build and binds them to `GalleryBook`.
-     * @param {Object}      edition             Parsed `edition.json` payload.
-     * @param {String}      editionUrl          Absolute URL of the fetched `edition.json`.
-     * @param {String|null} requestedPageId     Target page id from `?page=`, or `null` for the cover.
-     * @param {String|null} requestedCoverStyle Target cover style from `?cover=`, or `null` when omitted/invalid.
+     * @param {Object}      data
+     * @param {Object}      data.edition                  Parsed `edition.json` payload.
+     * @param {String}      data.editionUrl               Absolute URL of the fetched `edition.json`.
+     * @param {String|null} [data.requestedCoverStyle=null] Target cover style from `?cover=`, or `null` when omitted/invalid.
+     * @param {String|null} data.requestedPageId          Target page id from `?page=`, or `null` for the cover.
      * @protected
      */
-    applyEdition(edition, editionUrl, requestedPageId, requestedCoverStyle = null) {
+    applyEdition({edition, editionUrl, requestedCoverStyle=null, requestedPageId}={}) {
         let me           = this,
             book         = me.getReference('book'),
             documentBase = me.getDocumentBase(),
@@ -144,6 +145,7 @@ class ViewportController extends ComponentController {
             },
             pages        = rawPages.map(page => ({
                 alt      : page.alt || page.title || '',
+                caption  : page.caption || '',
                 exampleId: page.exampleId || null,
                 href     : me.buildPageHref(page, documentBase),
                 id       : page.id,
@@ -154,15 +156,17 @@ class ViewportController extends ComponentController {
             })),
             label        = edition?.label || me.activeEditionSlug || me.constructor.defaultEdition;
 
-        me.loadedEditionCoverStyle = me.normalizeCoverStyle(coverData.style);
-        me.loadedEditionLabel      = label;
-        me.loadedEditionSlug       = me.activeEditionSlug;
-        me.loadedPages             = pages;
+        me.set({
+            loadedEditionCoverStyle: me.normalizeCoverStyle(coverData.style),
+            loadedEditionLabel     : label,
+            loadedEditionSlug      : me.activeEditionSlug,
+            loadedPages            : pages
+        });
 
         let resolvedCover = me.resolveCoverStyle(requestedCoverStyle),
             routeCover    = resolvedCover === (me.loadedEditionCoverStyle || 'cloth') ? null : resolvedCover,
             chapters      = me.buildEditionChapters(edition?.chapters, routeCover),
-            resolvedPage  = me.resolvePageId(requestedPageId, pages, chapters);
+            resolvedPage  = me.resolvePageId({chapters, pages, requestedPageId});
 
         me.loadedChapters = chapters;
 
@@ -334,23 +338,26 @@ class ViewportController extends ComponentController {
 
     /**
      * Fetches and validates the versioned edition manifest for `slug`, guarding against stale responses.
-     * @param {String}      slug                Validated edition slug.
-     * @param {String|null} requestedPageId     Initial or navigated page id.
-     * @param {String|null} requestedCoverStyle Optional `?cover=` binding preset.
+     * @param {Object}      data
+     * @param {String|null} [data.requestedCoverStyle=null] Optional `?cover=` binding preset.
+     * @param {String|null} data.requestedPageId          Initial or navigated page id.
+     * @param {String}      data.slug                     Validated edition slug.
      * @returns {Promise<void>}
      * @protected
      */
-    async loadEdition(slug, requestedPageId, requestedCoverStyle = null) {
+    async loadEdition({requestedCoverStyle=null, requestedPageId, slug}={}) {
         let me         = this,
             generation = ++me.loadGeneration,
             provider   = me.getStateProvider(),
             editionUrl = me.resolveEditionUrl(slug, me.getDocumentBase());
 
-        me.activeEditionSlug  = slug;
-        me.loadingEditionSlug = slug;
-        me.lastRoutePage      = requestedPageId ?? null;
-        me.lastRouteCover     = requestedCoverStyle ?? null;
-        me.syncingFromRoute   = true;
+        me.set({
+            activeEditionSlug : slug,
+            lastRouteCover    : requestedCoverStyle ?? null,
+            lastRoutePage     : requestedPageId ?? null,
+            loadingEditionSlug: slug,
+            syncingFromRoute  : true
+        });
 
         try {
             provider.setData({
@@ -387,18 +394,25 @@ class ViewportController extends ComponentController {
             }
 
             me.loadingEditionSlug = null;
-            me.applyEdition(edition, editionUrl, me.lastRoutePage, me.lastRouteCover)
+            me.applyEdition({
+                edition,
+                editionUrl,
+                requestedCoverStyle: me.lastRouteCover,
+                requestedPageId    : me.lastRoutePage
+            })
         } catch {
             if (me.isDestroyed || me.isDestroying || generation !== me.loadGeneration) {
                 return
             }
 
-            me.loadingEditionSlug      = null;
-            me.loadedChapters          = [];
-            me.loadedEditionCoverStyle = null;
-            me.loadedEditionLabel      = null;
-            me.loadedEditionSlug       = null;
-            me.loadedPages             = [];
+            me.set({
+                loadedChapters         : [],
+                loadedEditionCoverStyle: null,
+                loadedEditionLabel     : null,
+                loadedEditionSlug      : null,
+                loadedPages            : [],
+                loadingEditionSlug     : null
+            });
 
             provider.setData({
                 editionSummary  : `Edition "${slug}" could not be loaded.`,
@@ -429,13 +443,14 @@ class ViewportController extends ComponentController {
      * @protected
      */
     normalizeEditionSlug(value) {
-        let raw = this.normalizeQueryParam(value);
+        let me  = this,
+            raw = me.normalizeQueryParam(value);
 
         if (!raw) {
-            return this.constructor.defaultEdition
+            return me.constructor.defaultEdition
         }
 
-        return this.constructor.editionSlugPattern.test(raw) ? raw : null
+        return me.constructor.editionSlugPattern.test(raw) ? raw : null
     }
 
     /**
@@ -542,7 +557,11 @@ class ViewportController extends ComponentController {
         let me   = this,
             slug = me.activeEditionSlug || me.constructor.defaultEdition;
 
-        me.loadEdition(slug, me.lastRoutePage, me.lastRouteCover)
+        me.loadEdition({
+            requestedCoverStyle: me.lastRouteCover,
+            requestedPageId    : me.lastRoutePage,
+            slug
+        })
     }
 
     /**
@@ -572,16 +591,18 @@ class ViewportController extends ComponentController {
 
         if (!slug) {
             me.loadGeneration++;
-            me.loadingEditionSlug      = null;
-            me.pendingRouteStates      = [];
-            me.loadedChapters          = [];
-            me.loadedEditionCoverStyle = null;
-            me.loadedEditionLabel      = null;
-            me.loadedEditionSlug       = null;
-            me.loadedPages             = [];
-            me.activeEditionSlug       = rawEdition;
-            me.lastRoutePage           = requestedPageId;
-            me.lastRouteCover          = requestedCoverStyle;
+            me.set({
+                activeEditionSlug      : rawEdition,
+                lastRouteCover         : requestedCoverStyle,
+                lastRoutePage          : requestedPageId,
+                loadedChapters         : [],
+                loadedEditionCoverStyle: null,
+                loadedEditionLabel     : null,
+                loadedEditionSlug      : null,
+                loadedPages            : [],
+                loadingEditionSlug     : null,
+                pendingRouteStates     : []
+            });
 
             me.getStateProvider().setData({
                 editionSummary  : 'Unsupported edition identifier.',
@@ -609,9 +630,11 @@ class ViewportController extends ComponentController {
             return
         }
 
-        me.pendingRouteStates = [];
-        me.lastRoutePage      = requestedPageId;
-        me.lastRouteCover     = requestedCoverStyle;
+        me.set({
+            lastRouteCover    : requestedCoverStyle,
+            lastRoutePage     : requestedPageId,
+            pendingRouteStates: []
+        });
 
         if (me.loadingEditionSlug === slug) {
             let book             = me.getReference('book'),
@@ -633,7 +656,7 @@ class ViewportController extends ComponentController {
         }
 
         if (me.loadedEditionSlug !== slug) {
-            await me.loadEdition(slug, requestedPageId, requestedCoverStyle);
+            await me.loadEdition({requestedCoverStyle, requestedPageId, slug});
             return
         }
 
@@ -645,7 +668,7 @@ class ViewportController extends ComponentController {
             resolvedCover = me.resolveCoverStyle(requestedCoverStyle),
             routeCover    = resolvedCover === (me.loadedEditionCoverStyle || 'cloth') ? null : resolvedCover,
             chapters      = me.loadedChapters.length ? me.buildEditionChapters(me.loadedChapters, routeCover) : me.loadedChapters,
-            resolvedPage  = me.resolvePageId(requestedPageId, me.loadedPages, chapters);
+            resolvedPage  = me.resolvePageId({chapters, pages: me.loadedPages, requestedPageId});
 
         me.loadedChapters = chapters;
         me.applyLoadedEditionState(resolvedCover);
@@ -684,13 +707,14 @@ class ViewportController extends ComponentController {
 
     /**
      * Resolves an incoming `?page=` value to a valid page id, opening contents id (when chaptered), or `null` (cover).
-     * @param {String|null} requestedPageId Candidate page id from the URL query.
-     * @param {Object[]}    pages           Loaded edition page records.
-     * @param {Object[]}    [chapters]      Loaded edition chapter records.
+     * @param {Object}      data
+     * @param {Object[]}    [data.chapters=this.loadedChapters] Loaded edition chapter records.
+     * @param {Object[]}    data.pages                          Loaded edition page records.
+     * @param {String|null} data.requestedPageId                Candidate page id from the URL query.
      * @returns {String|null}
      * @protected
      */
-    resolvePageId(requestedPageId, pages, chapters = this.loadedChapters) {
+    resolvePageId({chapters=this.loadedChapters, pages, requestedPageId}={}) {
         if (!requestedPageId) {
             return null
         }

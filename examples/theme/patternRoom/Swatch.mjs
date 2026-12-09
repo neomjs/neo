@@ -55,14 +55,14 @@ class Swatch extends Component {
     afterSetDraft(value) {
         if (!value) return;
 
-        const rows = {};
+        let rows = {};
 
         for (let row = 0; row < 4; row++) {
-            const stops = [];
+            let stops = [];
 
             for (let column = 0; column < 4; column++) {
-                const start = column * 25,
-                      yarn  = column === 3 ? '--pattern-tracer' : '--pattern-warp';
+                let start = column * 25,
+                    yarn  = column === 3 ? '--pattern-tracer' : '--pattern-warp';
 
                 if (value[row * 4 + column] === '1') {
                     stops.push(

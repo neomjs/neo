@@ -1,0 +1,14 @@
+{
+  "src/tab/BodyContainer.mjs": {
+    "max-positional-params": ["BodyContainer.remove"]
+  },
+  "src/tab/Container.mjs": {
+    "max-positional-params": ["Container.insert","Container.remove","Container.removeAt"]
+  },
+  "src/tab/header/Toolbar.mjs": {
+    "max-positional-params": ["Toolbar.insertTab","Toolbar.removeTabAt"]
+  },
+  "src/tab/plugin/Overflow.mjs": {
+    "max-positional-params": ["Overflow.applySplit"]
+  }
+}

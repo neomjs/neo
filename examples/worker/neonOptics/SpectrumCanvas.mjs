@@ -2,6 +2,7 @@ import SharedCanvas from '../../../src/app/SharedCanvas.mjs';
 
 /**
  * @summary App Worker host for the Spectral & Caustic Analyzer OffscreenCanvas pane.
+ *
  * Survives cross-window tear-out via `Neo.dashboard.dock.Workspace` and repaints on every bench change.
  *
  * @class Neo.examples.worker.neonOptics.SpectrumCanvas
@@ -46,13 +47,14 @@ class SpectrumCanvas extends SharedCanvas {
         super.afterSetIsCanvasReady(value, oldValue);
 
         if (value) {
-            const me = this;
+            let me = this,
+                drawn;
 
             if (me.pendingSnapshot) {
                 await me.pushSnapshot(me.pendingSnapshot)
             }
 
-            const drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
+            drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
 
             if (!me.isDestroyed && me.isCanvasReady) {
                 me.drawn = drawn
@@ -62,11 +64,11 @@ class SpectrumCanvas extends SharedCanvas {
 
     /**
      * @summary Sends traced spectral power bins, angular caustic histogram, and stats to `SpectrumRenderer`.
-     * @param {Object} snapshot
+     * @param {Object} snapshot Spectral trace snapshot payload
      * @returns {Promise<void>|undefined}
      */
     pushSnapshot(snapshot) {
-        const me = this;
+        let me = this;
 
         me.pendingSnapshot = snapshot;
 

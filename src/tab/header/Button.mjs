@@ -1,6 +1,8 @@
 import BaseButton from '../../button/Base.mjs';
 
 /**
+ * @summary Semantic tab header button (`role="tab"`) with optional close control and active-tab indicator.
+ *
  * @class Neo.tab.header.Button
  * @extends Neo.button.Base
  */
@@ -34,8 +36,8 @@ class Button extends BaseButton {
          */
         closable_: false,
         /**
-         * The close mark's tooltip; the mark is hidden from the tab's accessible name.
-         * @member {String} closeText_='Close tab'
+         * The close mark's tooltip (defaults to `'Close tab'`); the mark is hidden from the tab's accessible name.
+         * @member {String} closeText_
          * @reactive
          */
         closeText_: 'Close tab',
@@ -76,41 +78,24 @@ class Button extends BaseButton {
         this.changeVdomRootKey('aria-controls', value)
     }
 
-    /** @summary Synchronizes the opt-in close mark and keyboard shortcut. */
-    afterSetClosable() {
+    /**
+     * @summary Synchronizes the opt-in close mark and keyboard shortcut.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetClosable(value, oldValue) {
         this.updateCloseControl()
     }
 
-    /** @summary Updates the close tooltip without changing the tab's accessible name. */
-    afterSetCloseText() {
+    /**
+     * @summary Updates the close tooltip without changing the tab's accessible name.
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetCloseText(value, oldValue) {
         this.updateCloseControl()
-    }
-
-    /** @summary Presents closing as a pointer mark and the tab's Delete shortcut, with no nested button. */
-    updateCloseControl() {
-        const node = this.vdom.cn.find(item => item.cls?.includes('neo-tab-close'));
-
-        node.id        = `${this.id}__close`;
-        node.removeDom = !this.closable;
-        node.title     = this.closeText;
-        this.changeVdomRootKey('aria-keyshortcuts', this.closable ? 'Delete' : null)
-    }
-
-    /**
-     * @summary Identifies a close-mark click independently of its position among other header children.
-     * @param {Object} data Serialized DOM event.
-     * @returns {Boolean}
-     */
-    isCloseTarget(data) {
-        return this.closable && data.path?.some(node => node.id === `${this.id}__close`)
-    }
-
-    /**
-     * @summary Leaves close intent to the TabContainer without running button handlers, routes or ripples.
-     * @param {Object} data Serialized DOM event.
-     */
-    onClick(data) {
-        !this.isCloseTarget(data) && super.onClick(data)
     }
 
     /**
@@ -141,10 +126,40 @@ class Button extends BaseButton {
     }
 
     /**
+     * @summary Identifies a close-mark click independently of its position among other header children.
+     * @param {Object} data Serialized DOM event.
+     * @returns {Boolean}
+     */
+    isCloseTarget(data) {
+        return this.closable && data.path?.some(node => node.id === `${this.id}__close`)
+    }
+
+    /**
+     * @summary Leaves close intent to the TabContainer without running button handlers, routes or ripples.
+     * @param {Object} data Serialized DOM event.
+     */
+    onClick(data) {
+        !this.isCloseTarget(data) && super.onClick(data)
+    }
+
+    /**
      * @param {Object} data
      */
     showRipple(data) {
         !this.pressed && super.showRipple(data)
+    }
+
+    /**
+     * @summary Presents closing as a pointer mark and the tab's Delete shortcut, with no nested button.
+     */
+    updateCloseControl() {
+        let me   = this,
+            node = me.vdom.cn.find(item => item.cls?.includes('neo-tab-close'));
+
+        node.id        = `${me.id}__close`;
+        node.removeDom = !me.closable;
+        node.title     = me.closeText;
+        me.changeVdomRootKey('aria-keyshortcuts', me.closable ? 'Delete' : null)
     }
 
     /**

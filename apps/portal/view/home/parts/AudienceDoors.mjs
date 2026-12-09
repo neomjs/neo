@@ -311,7 +311,7 @@ class AudienceDoors extends BaseContainer {
      * cue continues with Tab inside this stage instead of jumping back to the cue's siblings.
      */
     focusHeader() {
-        this.getItem('audience-header')?.focus(undefined, false, true)
+        this.getItem('audience-header')?.focus({preventScroll: true})
     }
 
     /**

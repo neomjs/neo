@@ -1,0 +1,23 @@
+{
+  "src/toolbar/Base.mjs": {
+    "class-summary-first": ["Toolbar"],
+    "compact-jsdoc-loss": ["Toolbar.actionMap_","Toolbar.dockPositions","Toolbar.layout"],
+    "max-positional-params": ["Toolbar.insert"],
+    "method-jsdoc": ["Toolbar.bindActionItems"],
+    "method-order": ["Toolbar.addActionContribution","Toolbar.afterSetActions","Toolbar.afterSetShowOnHover","Toolbar.applyContextualActionState","Toolbar.assertUniqueActionNames","Toolbar.bindActionItems","Toolbar.createActionItemConfig","Toolbar.destroy","Toolbar.getAction","Toolbar.getLayoutConfig","Toolbar.getNavigatorConfig","Toolbar.isFocusGatedAction","Toolbar.onFocusSubjectMouseEnter"],
+    "prefer-me-alias": ["Toolbar.createActionItemConfigs","Toolbar.onFocusSubjectMouseEnter","Toolbar.onFocusSubjectMouseLeave"],
+    "static-config-order": ["Toolbar.actionDefaults","Toolbar.className"]
+  },
+  "src/toolbar/Breadcrumb.mjs": {
+    "compact-jsdoc-loss": ["Breadcrumb.itemDefaults"],
+    "method-jsdoc": ["Breadcrumb.destroy"]
+  },
+  "src/toolbar/Navigation.mjs": {
+    "no-method-const": ["Navigation.getNavigatorConfig","Navigation.getRouteKey","Navigation.syncCurrentDestination"],
+    "prefer-me-alias": ["Navigation.construct"]
+  },
+  "src/toolbar/Paging.mjs": {
+    "class-summary-first": ["Paging"],
+    "static-config-order": ["Paging.items"]
+  }
+}

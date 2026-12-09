@@ -1,9 +1,9 @@
 import Controller from '../helix/ViewportController.mjs';
 
 /**
+ * @summary Synchronizes the detached HelixControls window lifecycle and theme with its owning helix viewport.
  * @class Neo.examples.component.multiWindowHelix.ViewportController
  * @extends Neo.examples.component.helix.ViewportController
- * @summary Synchronizes the detached HelixControls window lifecycle and theme with its owning helix viewport.
  */
 class ViewportController extends Controller {
     static config = {
@@ -81,9 +81,11 @@ class ViewportController extends Controller {
         let me = this;
 
         me.releaseControlsTheme?.();
-        me.releaseControlsTheme = null;
-        me.controlsView         = null;
-        me.controlsWindowId     = null;
+        me.set({
+            controlsView        : null,
+            controlsWindowId    : null,
+            releaseControlsTheme: null
+        });
 
         Neo.currentWorker.un({
             connect   : me.onAppConnect,
@@ -103,10 +105,10 @@ class ViewportController extends Controller {
      * @protected
      */
     isOwnedPopup(data) {
-        const me            = this,
-              {windowId}    = data,
-              mainView      = Neo.apps[windowId]?.mainView,
-              ownerWindowId = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).get('ownerWindowId');
+        let me            = this,
+            {windowId}    = data,
+            mainView      = Neo.apps[windowId]?.mainView,
+            ownerWindowId = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).get('ownerWindowId');
 
         if (data.appName !== 'HelixControls' || !mainView || me.isDestroyed || me.component?.isDestroyed) {
             return false
@@ -166,9 +168,11 @@ class ViewportController extends Controller {
 
         if (appName === 'HelixControls' && windowId === me.controlsWindowId) {
             me.releaseControlsTheme?.();
-            me.releaseControlsTheme = null;
-            me.controlsView         = null;
-            me.controlsWindowId     = null;
+            me.set({
+                controlsView        : null,
+                controlsWindowId    : null,
+                releaseControlsTheme: null
+            });
             me.component.add(me.getReference('controls-panel'));
             me.getReference('maximise-button').hidden = false
         }
@@ -193,7 +197,7 @@ class ViewportController extends Controller {
         });
 
         me.observeConfig(me.component, 'theme', theme => {
-            const {controlsView} = me;
+            let {controlsView} = me;
 
             if (theme && controlsView && !controlsView.isDestroyed && controlsView.theme !== theme) {
                 controlsView.theme = theme

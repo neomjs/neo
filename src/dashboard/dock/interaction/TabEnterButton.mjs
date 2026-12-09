@@ -92,15 +92,69 @@ class TabEnterButton extends TabHeaderButton {
      * @protected
      */
     afterSetMounted(value, oldValue) {
+        let me = this;
+
         super.afterSetMounted(value, oldValue);
 
         if (oldValue !== undefined) {
             if (value) {
-                this.syncRenderedTabEnterMotion()
+                me.syncRenderedTabEnterMotion()
             } else {
-                this.finishTabEnterMotion();
-                this.consumeTabEnterDecoration()
+                me.finishTabEnterMotion();
+                me.consumeTabEnterDecoration()
             }
+        }
+    }
+
+    /**
+     * Opens this producer's one counted motion entry.
+     * @protected
+     */
+    beginTabEnterMotion() {
+        let me = this;
+
+        if (!me.tabEnterMotionActive) {
+            me.tabEnterMotionActive = true;
+            MotionSignal.enter(me)
+        }
+    }
+
+    /**
+     * Removes the one-use animation class and its item-correlation marker without disturbing
+     * stable header classes. Identity reconciliation keeps this instance alive across later
+     * projections, so the producer itself owns consumption instead of relying on teardown.
+     * @protected
+     */
+    consumeTabEnterDecoration() {
+        let me      = this,
+            cls     = Array.isArray(me.cls) ? me.cls : me.cls ? [me.cls] : [],
+            nextCls = cls.filter(value => value !== 'neo-dashboard-dock-tab-enter'
+                && !value.startsWith('dock-tab-enter-item-'));
+
+        if (nextCls.length !== cls.length) {
+            me.cls = nextCls
+        }
+    }
+
+    /**
+     * Replacement or teardown may remove the animated node before the browser emits an end event.
+     * Settle while the instance is still live, then continue the ordinary component lifecycle.
+     */
+    destroy() {
+        this.finishTabEnterMotion();
+        super.destroy()
+    }
+
+    /**
+     * Settles this producer's owned motion entry exactly once.
+     * @protected
+     */
+    finishTabEnterMotion() {
+        let me = this;
+
+        if (me.tabEnterMotionActive) {
+            me.tabEnterMotionActive = false;
+            MotionSignal.leave(me)
         }
     }
 
@@ -114,40 +168,18 @@ class TabEnterButton extends TabHeaderButton {
     }
 
     /**
-     * Removes the one-use animation class and its item-correlation marker without disturbing
-     * stable header classes. Identity reconciliation keeps this instance alive across later
-     * projections, so the producer itself owns consumption instead of relying on teardown.
-     * @protected
+     * Settles only for this button's root event. Descendant animations bubble through the same
+     * local listener but retain their own config-aware target id and cannot close this producer.
+     * Both `animationend` and `animationcancel` route here. An end without a matching rendered
+     * motion entry is an intentional safe no-op (the zero-duration / missing-animation path).
+     * @param {Object} data
      */
-    consumeTabEnterDecoration() {
-        let cls     = Array.isArray(this.cls) ? this.cls : this.cls ? [this.cls] : [],
-            nextCls = cls.filter(value => value !== 'neo-dashboard-dock-tab-enter'
-                && !value.startsWith('dock-tab-enter-item-'));
+    onTabEnterAnimationSettle(data) {
+        let me = this;
 
-        if (nextCls.length !== cls.length) {
-            this.cls = nextCls
-        }
-    }
-
-    /**
-     * Opens this producer's one counted motion entry.
-     * @protected
-     */
-    beginTabEnterMotion() {
-        if (!this.tabEnterMotionActive) {
-            this.tabEnterMotionActive = true;
-            MotionSignal.enter(this)
-        }
-    }
-
-    /**
-     * Settles this producer's owned motion entry exactly once.
-     * @protected
-     */
-    finishTabEnterMotion() {
-        if (this.tabEnterMotionActive) {
-            this.tabEnterMotionActive = false;
-            MotionSignal.leave(this)
+        if (data?.target?.id === (me.vdom?.id || me.id)) {
+            me.finishTabEnterMotion();
+            me.consumeTabEnterDecoration()
         }
     }
 
@@ -193,29 +225,6 @@ class TabEnterButton extends TabHeaderButton {
             } else {
                 me.consumeTabEnterDecoration()
             }
-        }
-    }
-
-    /**
-     * Replacement or teardown may remove the animated node before the browser emits an end event.
-     * Settle while the instance is still live, then continue the ordinary component lifecycle.
-     */
-    destroy() {
-        this.finishTabEnterMotion();
-        super.destroy()
-    }
-
-    /**
-     * Settles only for this button's root event. Descendant animations bubble through the same
-     * local listener but retain their own config-aware target id and cannot close this producer.
-     * Both `animationend` and `animationcancel` route here. An end without a matching rendered
-     * motion entry is an intentional safe no-op (the zero-duration / missing-animation path).
-     * @param {Object} data
-     */
-    onTabEnterAnimationSettle(data) {
-        if (data?.target?.id === (this.vdom?.id || this.id)) {
-            this.finishTabEnterMotion();
-            this.consumeTabEnterDecoration()
         }
     }
 }

@@ -74,7 +74,7 @@ class AssignedResources extends Column {
             return ''
         }
 
-        const
+        let
             resourceStore = gridContainer?.resourceStore,
             assignments   = typeof gridContainer?.getTaskAssignments === 'function'
                 ? gridContainer.getTaskAssignments(record)
@@ -85,7 +85,7 @@ class AssignedResources extends Column {
                 return ''
             }
 
-            const
+            let
                 resource = resourceStore?.get(assignment.resourceId),
                 name     = resource?.name || String(assignment.resourceId),
                 units    = assignment.units,

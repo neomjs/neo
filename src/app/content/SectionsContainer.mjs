@@ -2,6 +2,7 @@ import Container    from '../../container/Base.mjs';
 import SectionsList from './SectionsList.mjs';
 
 /**
+ * @summary Aside container hosting the table-of-contents sections list and its disclosure trigger.
  * @class Neo.app.content.SectionsContainer
  * @extends Neo.container.Base
  */

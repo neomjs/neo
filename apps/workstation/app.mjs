@@ -1,5 +1,5 @@
-import Viewport            from './view/Viewport.mjs';
 import Transaction         from '../../src/manager/Transaction.mjs';
+import Viewport            from './view/Viewport.mjs';
 import {getStartTheme}     from '../../src/util/Theme.mjs';
 import {resolveBootIntent} from './BootIntent.mjs';
 
@@ -9,8 +9,7 @@ import {resolveBootIntent} from './BootIntent.mjs';
  * @returns {Neo.controller.Application}
  */
 export const onStart = () => {
-    const
-        windowId = Neo.bootingWindowId,
+    let windowId = Neo.bootingWindowId,
         config   = Neo.windowConfigs?.[windowId] || Neo.config,
         theme    = getStartTheme(config),
         carried  = config.topologyIdentity;

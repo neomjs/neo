@@ -1,0 +1,11 @@
+{
+  "src/state/Provider.mjs": {
+    "class-summary-first": ["Provider"],
+    "compact-jsdoc-loss": ["Provider.bindingEffects","Provider.dataKeyVersion","Provider.formulaEffects","Provider.ownedStores","Provider.recordDataBindings"],
+    "max-positional-params": ["Provider.#setConfigValue","Provider.#syncRecordParentPath","Provider.createBinding","Provider.internalSetData","Provider.normalizeProviderStoreConfig","Provider.resolveStore"],
+    "method-order": ["Provider.#bindRecordData","Provider.#clearRecordDataBindings","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#findDataOwner","Provider.#syncRecordDataValue","Provider.createBinding","Provider.getTopLevelDataKeys","Provider.setData"],
+    "no-method-const": ["Provider.#bindRecordData","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#findDataOwner","Provider.#onRecordDataChange","Provider.#syncRecordDataFields","Provider.#syncRecordParentPath","Provider.#unbindRecordData","Provider.afterSetFormulas","Provider.beforeSetStores","Provider.createBinding","Provider.destroy","Provider.getData","Provider.getProviderStoreId","Provider.getTopLevelDataKeys","Provider.hasNestedDataStartingWith","Provider.internalSetData","Provider.normalizeProviderStoreConfig","Provider.processDataObject","Provider.toJSON"],
+    "no-private-methods": ["Provider.#bindRecordData","Provider.#clearRecordDataBindings","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#findDataOwner","Provider.#onRecordDataChange","Provider.#setConfigValue","Provider.#syncRecordDataFields","Provider.#syncRecordDataValue","Provider.#syncRecordParentPath","Provider.#unbindRecordData"],
+    "prefer-me-alias": ["Provider.#bindRecordData","Provider.#collectTopLevelDataKeys","Provider.#createDataConfig","Provider.#onRecordDataChange","Provider.#syncRecordDataFields","Provider.#syncRecordParentPath","Provider.getProviderStoreId"]
+  }
+}

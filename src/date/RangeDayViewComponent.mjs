@@ -14,10 +14,10 @@ class RangeDayViewComponent extends DayViewComponent {
      * @static
      */
     static i18n = {
-        'neo.date.rangeDay.anchor': {default: '{date}, range start, choose an end date', context: 'Check-in selected; checkout is still open', params: ['date']},
-        'neo.date.rangeDay.start' : {default: '{date}, range start', context: 'First date in a committed interval', params: ['date']},
-        'neo.date.rangeDay.end'   : {default: '{date}, range end', context: 'Final date in a committed interval', params: ['date']},
-        'neo.date.rangeDay.single': {default: '{date}, range start and end', context: 'A single date is both endpoints', params: ['date']}
+        'neo.date.rangeDay.anchor': {context: 'Check-in selected; checkout is still open', default: '{date}, range start, choose an end date', params: ['date']},
+        'neo.date.rangeDay.end'   : {context: 'Final date in a committed interval', default: '{date}, range end', params: ['date']},
+        'neo.date.rangeDay.single': {context: 'A single date is both endpoints', default: '{date}, range start and end', params: ['date']},
+        'neo.date.rangeDay.start' : {context: 'First date in a committed interval', default: '{date}, range start', params: ['date']}
     }
 
     static config = {
@@ -48,7 +48,8 @@ class RangeDayViewComponent extends DayViewComponent {
         /**
          * @member {Object} _vdom
          */
-        _vdom: {
+        _vdom:
+        {
             'aria-multiselectable': true,
             'data-neo-worker-keys': 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End PageUp PageDown Enter Escape',
             cn                    : []
@@ -85,49 +86,53 @@ class RangeDayViewComponent extends DayViewComponent {
 
     /**
      * @summary Builds the ordinary month grid before decorating the enabled range cells.
-     * @param {Boolean} [silent=false]
-     * @param {Object} [containerEl]
+     * @param {Boolean} [silent=false]       True to suppress the update call
+     * @param {Object}  [containerEl=vdom]   Target VDOM container node
      */
     createContent(silent=false, containerEl=this.vdom) {
+        let me = this;
+
         super.createContent(true, containerEl);
-        this.decorateCells(containerEl);
-        !silent && this.update()
+        me.decorateCells(containerEl);
+        !silent && me.update()
     }
 
     /**
      * @summary Marks the draft or committed interval and assigns the shared day tab stop.
-     * @param {Object} grid
+     * @param {Object} grid Month grid VDOM node
      * @protected
      */
     decorateCells(grid) {
-        const presentation = this.presentation;
+        let me           = this,
+            presentation = me.presentation,
+            activeDate, anchor, boundary, date, day, earliest, end, formatDate, heading, latest, overrides, rangeClasses, selected, start;
 
         if (!presentation) {
             return
         }
 
-        const {activeDate, anchor, end, formatDate, heading, start} = presentation,
-              overrides                                             = this.rangeI18nOverrides && {...this.rangeI18nOverrides, ...this.i18nOverrides},
-              earliest                                              = anchor && (anchor < activeDate ? anchor : activeDate),
-              latest                                                = anchor && (anchor > activeDate ? anchor : activeDate),
-              rangeClasses                                          = ['neo-range-anchor', 'neo-range-day', 'neo-range-end', 'neo-range-preview', 'neo-range-start'];
+        ({activeDate, anchor, end, formatDate, heading, start} = presentation);
+
+        overrides    = me.rangeI18nOverrides && {...me.rangeI18nOverrides, ...me.i18nOverrides};
+        earliest     = anchor && (anchor < activeDate ? anchor : activeDate);
+        latest       = anchor && (anchor > activeDate ? anchor : activeDate);
+        rangeClasses = ['neo-range-anchor', 'neo-range-day', 'neo-range-end', 'neo-range-preview', 'neo-range-start'];
 
         grid['aria-label'] = heading;
 
-        for (const row of grid.cn.slice(1)) {
-            for (const cell of row.cn) {
+        for (let row of grid.cn.slice(1)) {
+            for (let cell of row.cn) {
                 if (cell['aria-disabled'] || cell.removeDom) {
                     continue
                 }
 
-                const day      = cell.id.split('__').at(-1),
-                      selected = !anchor && start && day >= start && day <= end;
+                day      = cell.id.split('__').at(-1);
+                selected = !anchor && start && day >= start && day <= end;
+                date     = formatDate.format(DateUtil.toLocalNoon(day));
+                boundary = null;
 
-                const date = formatDate.format(DateUtil.toLocalNoon(day));
-                let boundary;
-
-                cell.cls = cell.cls.filter(cls => !rangeClasses.includes(cls));
-                cell.tabIndex = day === activeDate ? 0 : -1;
+                cell.cls              = cell.cls.filter(cls => !rangeClasses.includes(cls));
+                cell.tabIndex         = day === activeDate ? 0 : -1;
                 cell['aria-selected'] = Boolean(selected);
 
                 if (anchor && day >= earliest && day <= latest) {
@@ -153,6 +158,7 @@ class RangeDayViewComponent extends DayViewComponent {
                 }
 
                 cell['aria-label'] = date;
+
                 if (boundary) {
                     cell.i18n = {'aria-label': {key: 'neo.date.rangeDay.' + boundary, params: {date}}, overrides}
                 } else {
@@ -171,6 +177,7 @@ class RangeDayViewComponent extends DayViewComponent {
         if (payload.reason === 'overrides') {
             this.decorateCells(this.vdom)
         }
+
         super.onLocaleChange(payload)
     }
 }

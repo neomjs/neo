@@ -1,0 +1,228 @@
+{
+  "examples/grid/animatedRowSorting/MainStore.mjs": {
+    "no-method-const": ["MainStore.updateRankings"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/grid/animatedRowSorting/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.togglePause"],
+    "static-config-order": ["Viewport.items"]
+  },
+  "examples/grid/bigData/ControlsContainer.mjs": {
+    "class-summary-first": ["ControlsContainer"],
+    "method-jsdoc": ["ControlsContainer.get grid","ControlsContainer.onConstructed"],
+    "method-order": ["ControlsContainer.onConstructed","ControlsContainer.onFilterFieldChange"]
+  },
+  "examples/grid/bigData/FooterToolbar.mjs": {
+    "method-jsdoc": ["FooterToolbar.onConstructed"]
+  },
+  "examples/grid/bigData/MainContainer.mjs": {
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/bigData/MainModel.mjs": {
+    "class-summary-first": ["MainModel"]
+  },
+  "examples/grid/bigData/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "method-order": ["MainStore.afterSetAmountColumns"]
+  },
+  "examples/grid/bigData/NestedCell.mjs": {
+    "class-summary-first": ["NestedCell"],
+    "method-order": ["NestedCell.afterSetFirstname"],
+    "no-private-methods": ["NestedCell.#applyLabel"]
+  },
+  "examples/grid/cellEditing/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "max-positional-params": ["MainContainer.onRadioViewChange"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configPanelFlex","MainContainer.exampleComponentFlex","MainContainer.layout","MainContainer.stateProvider"],
+    "no-method-const": ["MainContainer.createConfigurationComponents"]
+  },
+  "examples/grid/cellEditing/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"],
+    "method-jsdoc": ["MainContainerStateProvider.onCountryStoreLoad"]
+  },
+  "examples/grid/cellEditing/MainModel.mjs": {
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/grid/cellEditing/MainStore.mjs": {
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/grid/cellTypes/MainContainer.mjs": {
+    "max-positional-params": ["MainContainer.applySponsorshipTick"],
+    "method-jsdoc": ["MainContainer.destroy","MainContainer.onConstructed","MainContainer.onFeedButtonClick","MainContainer.onResetButtonClick","MainContainer.stopFeedTimers","MainContainer.syncThemeButton","MainContainer.tickFeed"],
+    "method-order": ["MainContainer.applySponsorshipTick","MainContainer.destroy"],
+    "no-method-const": ["MainContainer.onResetButtonClick","MainContainer.syncThemeButton","MainContainer.tickFeed"],
+    "prefer-me-alias": ["MainContainer.onFeedButtonClick","MainContainer.onResetButtonClick","MainContainer.onThemeButtonClick","MainContainer.scheduleFeed","MainContainer.stopFeedTimers","MainContainer.tickFeed"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/cellTypes/MainStore.mjs": {
+    "prefer-me-alias": ["MainStore.resetDirectory"]
+  },
+  "examples/grid/container/MainContainer.mjs": {
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.description","MainContainer.exampleComponentFlex","MainContainer.exampleContainerConfig","MainContainer.layout"],
+    "no-method-const": ["MainContainer.createConfigurationComponents"],
+    "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.onRadioViewChange","MainContainer.onReset"]
+  },
+  "examples/grid/container/MainModel.mjs": {
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/grid/container/MainStore.mjs": {
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/grid/contentSizedRows/MainContainer.mjs": {
+    "no-method-const": ["MainContainer.onContentSizedChange"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/countries/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.syncThemeButton"],
+    "no-method-const": ["MainContainer.syncThemeButton"],
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/export/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onShowCsvClick","MainContainer.syncThemeButton","MainContainer.updateCsvPane"],
+    "method-order": ["MainContainer.afterSetDelimiter","MainContainer.destroy"],
+    "no-method-const": ["MainContainer.syncThemeButton"],
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick","MainContainer.storeListeners"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/filtering/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onResetClick","MainContainer.syncThemeButton"],
+    "no-method-const": ["MainContainer.syncThemeButton"],
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/headerGroups/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.syncThemeButton"],
+    "no-method-const": ["MainContainer.syncThemeButton"],
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/issues/MainStore.mjs": {
+    "compact-jsdoc-loss": ["MainStore.sorters"]
+  },
+  "examples/grid/lockedColumns/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/lockedColumns/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/grid/lockedColumns/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/grid/nestedRecordFields/EditUserDialog.mjs": {
+    "local-reactive-tag": ["EditUserDialog.record_"],
+    "missing-config-jsdoc": ["EditUserDialog.className","EditUserDialog.closeAction","EditUserDialog.cls","EditUserDialog.containerConfig","EditUserDialog.itemDefaults","EditUserDialog.items","EditUserDialog.keys","EditUserDialog.modal","EditUserDialog.record_","EditUserDialog.style","EditUserDialog.title","EditUserDialog.trapFocus"],
+    "prefer-me-alias": ["EditUserDialog.onCancelButtonClick"],
+    "static-config-order": ["EditUserDialog.containerConfig","EditUserDialog.style"]
+  },
+  "examples/grid/nestedRecordFields/MainModel.mjs": {
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields","MainModel.trackModifiedFields"],
+    "static-config-order": ["MainModel.fields"]
+  },
+  "examples/grid/nestedRecordFields/MainStore.mjs": {
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/grid/nestedRecordFields/Viewport.mjs": {
+    "missing-config-jsdoc": ["Viewport.className","Viewport.cls","Viewport.controller","Viewport.items","Viewport.layout","Viewport.stateProvider"],
+    "static-config-order": ["Viewport.items"]
+  },
+  "examples/grid/nestedRecordFields/ViewportStateProvider.mjs": {
+    "class-summary-first": ["ViewportStateProvider"]
+  },
+  "examples/grid/orderReviewDesk/MainContainer.mjs": {
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/orderReviewDesk/MainContainerController.mjs": {
+    "compact-jsdoc-loss": ["MainContainerController.exceptionKeys"]
+  },
+  "examples/grid/orderReviewDesk/OrderModel.mjs": {
+    "static-config-order": ["OrderModel.fields"]
+  },
+  "examples/grid/pinnedColumns/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.syncThemeButton"],
+    "no-method-const": ["MainContainer.syncThemeButton"],
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/serverSide/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onStoreLoad","MainContainer.onThemeButtonClick","MainContainer.syncThemeButton"],
+    "method-order": ["MainContainer.describeRequest","MainContainer.destroy","MainContainer.onThemeButtonClick"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.items","MainContainer.layout","MainContainer.stateProvider"],
+    "no-method-const": ["MainContainer.describeRequest","MainContainer.destroy","MainContainer.onConstructed","MainContainer.onCountryChange","MainContainer.onStoreLoad","MainContainer.setBusy","MainContainer.syncThemeButton"],
+    "prefer-me-alias": ["MainContainer.destroy","MainContainer.onRequest","MainContainer.onStoreLoad","MainContainer.onThemeButtonClick","MainContainer.setBusy"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/serverSide/MainModel.mjs": {
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/grid/serverSide/MainStore.mjs": {
+    "missing-config-jsdoc": ["MainStore.className","MainStore.model","MainStore.pageSize","MainStore.pipeline","MainStore.remoteFilter","MainStore.remoteSort","MainStore.sorters"],
+    "static-config-order": ["MainStore.pipeline"]
+  },
+  "examples/grid/serverSide/SimulatedConnection.mjs": {
+    "missing-config-jsdoc": ["SimulatedConnection.className"],
+    "no-function-keyword": ["SimulatedConnection.generateRows"],
+    "no-method-const": ["SimulatedConnection.generateRows","SimulatedConnection.read"]
+  },
+  "examples/grid/streaming/FooterToolbar.mjs": {
+    "no-method-const": ["FooterToolbar.beforeSetStore","FooterToolbar.syncProgress"],
+    "prefer-me-alias": ["FooterToolbar.onStoreMutate"]
+  },
+  "examples/grid/streaming/MainContainer.mjs": {
+    "no-method-const": ["MainContainer.syncThemeButton"],
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/streaming/MainStore.mjs": {
+    "no-method-const": ["MainStore.load","MainStore.reloadStream"],
+    "prefer-me-alias": ["MainStore.load"]
+  },
+  "examples/grid/streaming/StreamConnection.mjs": {
+    "no-method-const": ["StreamConnection.read"]
+  },
+  "examples/grid/tree/GridContainer.mjs": {
+    "static-config-order": ["GridContainer.columns"]
+  },
+  "examples/grid/tree/MainStore.mjs": {
+    "no-method-const": ["MainStore.onRecordChange"],
+    "prefer-me-alias": ["MainStore.onRecordChange"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/grid/treeBigData/ControlsContainer.mjs": {
+    "class-summary-first": ["ControlsContainer"],
+    "method-jsdoc": ["ControlsContainer.get grid","ControlsContainer.onConstructed"],
+    "method-order": ["ControlsContainer.onBufferColumnRangeChange","ControlsContainer.onCollapseAllClick","ControlsContainer.onConstructed","ControlsContainer.onFilterFieldChange"]
+  },
+  "examples/grid/treeBigData/FooterToolbar.mjs": {
+    "method-jsdoc": ["FooterToolbar.onConstructed"]
+  },
+  "examples/grid/treeBigData/MainContainer.mjs": {
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/grid/treeBigData/MainStore.mjs": {
+    "max-positional-params": ["MainStore.createPerson","MainStore.createUnit","MainStore.generateData"],
+    "method-jsdoc": ["MainStore.onConstructed"],
+    "method-order": ["MainStore.afterSetAmountColumns","MainStore.afterSetMaxDepth","MainStore.createPerson","MainStore.generateData"],
+    "no-method-const": ["MainStore.generateData"]
+  },
+  "examples/grid/valueBanding/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.exampleComponentFlex","MainContainer.exampleContainerConfig","MainContainer.layout"],
+    "static-config-order": ["MainContainer.configPanelMaxWidth"]
+  },
+  "examples/grid/valueBanding/MainModel.mjs": {
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/grid/valueBanding/MainStore.mjs": {
+    "missing-config-jsdoc": ["MainStore.className","MainStore.keyProperty","MainStore.model","MainStore.sorters"],
+    "no-method-const": ["MainStore.construct"]
+  }
+}

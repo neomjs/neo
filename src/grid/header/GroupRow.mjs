@@ -55,24 +55,21 @@ class GroupRow extends Component {
     }
 
     /**
+     * True once the first projection has reached the DOM and the centre part has taken the grid's scroll position
+     * @member {Boolean} #aligned=false
+     */
+    #aligned = false
+    /**
      * The group, region and leaf count of each rendered group cell, by the cell's id. A drag resolves its group here.
      * @member {Map<String, {groupId: String, length: Number, region: String}>} cellGroups
      * @protected
      */
     cellGroups = new Map()
-
-    /**
-     * True once the first projection has reached the DOM and the centre part has taken the grid's scroll position
-     * @member {Boolean} #aligned=false
-     */
-    #aligned = false
-
     /**
      * The drag zone each region part is registered under with the main thread, by part id
      * @member {Map<String, String>} #parts
      */
     #parts = new Map()
-
     /**
      * The part ids whose registration is on its way to the main thread
      * @member {Set<String>} #partsPending
@@ -154,35 +151,6 @@ class GroupRow extends Component {
     }
 
     /**
-     * @summary Registers a region's part with the main thread under its toolbar's drag zone, so a group cell's gesture
-     * resolves to that zone from its first frame on: Escape reaches it even while the drag's start is pending. The
-     * part's cells turn draggable once the registration has landed.
-     * @param {String}                 partId
-     * @param {Neo.draggable.DragZone} zone
-     * @returns {Promise<void>}
-     */
-    async registerPart(partId, zone) {
-        let me = this;
-
-        me.#partsPending.add(partId);
-
-        // Optional like the zones' own registration: a worker without the main-thread addon registers nothing
-        await Neo.main.addon.DragDrop?.registerZone?.({
-            appName          : me.appName,
-            dragElementRootId: partId,
-            dragZoneId       : zone.id,
-            windowId         : me.windowId
-        });
-
-        me.#partsPending.delete(partId);
-
-        if (!me.isDestroyed) {
-            me.#parts.set(partId, zone.id);
-            me.project()
-        }
-    }
-
-    /**
      * @summary Rebuilds every region's group cells from its columns and its body's `columnPositions`.
      *
      * One part per region toolbar, in the toolbars' order, so the parts and the toolbars occupy the same grid columns.
@@ -218,9 +186,11 @@ class GroupRow extends Component {
                 zone   = toolbar.dragResortable && toolbar.sortZone,
                 ready  = !!zone && me.#parts.get(id) === zone.id,
                 // A dragged group's proxy carries its cell, so the cell leaves the row until the drop
-                dragged = zone?.dragUnit?.groupId,
-                cls     = ready ? ['neo-grid-header-group-cell', 'neo-draggable'] : ['neo-grid-header-group-cell'],
-                cells   = GroupRow.getUnits(me.getRegionColumns(region), toolbar.body?.columnPositions).filter(unit => unit.group);
+                dragged  = zone?.dragUnit?.groupId,
+                cls      = ready ? ['neo-grid-header-group-cell', 'neo-draggable'] : ['neo-grid-header-group-cell'],
+                units    = GroupRow.getUnits(me.getRegionColumns(region), toolbar.body?.columnPositions),
+                lastUnit = units.at(-1),
+                cells    = units.filter(unit => unit.group);
 
             zone && !ready && !me.#partsPending.has(id) && unregistered.push([id, zone]);
 
@@ -234,20 +204,22 @@ class GroupRow extends Component {
                     cls  : ['neo-grid-header-group-track'],
                     role : 'none',
                     style: {width: `${toolbar.body?.availableWidth || 0}px`}
-                }, ...cells.map(({columns, group, index, width, x}) => {
-                    let cellId = `${group.id}__cell`,
-                        first  = columns[0].ariaColumnIndex ?? offset + index + 1,
-                        last   = columns.at(-1).ariaColumnIndex ?? first + columns.length - 1;
+                }, ...cells.map(unit => {
+                    let {columns, group, index, width, x} = unit,
+                        cellCls                           = unit === lastUnit ? [...cls, 'neo-grid-header-group-cell-last'] : [...cls],
+                        cellId                            = `${group.id}__cell`,
+                        first                             = columns[0].ariaColumnIndex ?? offset + index + 1,
+                        last                              = columns.at(-1).ariaColumnIndex ?? first + columns.length - 1;
 
                     me.cellGroups.set(cellId, {groupId: group.id, length: columns.length, region});
 
                     return {
                         id             : cellId,
-                        cls            : [...cls],
+                        cls            : cellCls,
                         role           : 'columnheader',
                         'aria-colindex': first,
                         'aria-colspan' : last - first + 1,
-                        style          : {left: `${x}px`, visibility: group.id === dragged ? 'hidden' : null, width: `${width}px`},
+                        style          : {insetInlineStart: `${x}px`, visibility: group.id === dragged ? 'hidden' : null, width: `${width}px`},
                         text           : group.text
                     }
                 })]
@@ -264,7 +236,7 @@ class GroupRow extends Component {
             if (!me.#aligned && !me.isDestroyed) {
                 me.#aligned = true;
 
-                scrollLeft > 0 && Neo.main.DomAccess.scrollTo({
+                scrollLeft !== 0 && Neo.main.DomAccess.scrollTo({
                     direction: 'left',
                     id       : gridContainer.getGroupHeaderPartId('center'),
                     value    : scrollLeft,
@@ -272,6 +244,35 @@ class GroupRow extends Component {
                 })
             }
         })
+    }
+
+    /**
+     * @summary Registers a region's part with the main thread under its toolbar's drag zone, so a group cell's gesture
+     * resolves to that zone from its first frame on: Escape reaches it even while the drag's start is pending. The
+     * part's cells turn draggable once the registration has landed.
+     * @param {String}                 partId
+     * @param {Neo.draggable.DragZone} zone
+     * @returns {Promise<void>}
+     */
+    async registerPart(partId, zone) {
+        let me = this;
+
+        me.#partsPending.add(partId);
+
+        // Optional like the zones' own registration: a worker without the main-thread addon registers nothing
+        await Neo.main.addon.DragDrop?.registerZone?.({
+            appName          : me.appName,
+            dragElementRootId: partId,
+            dragZoneId       : zone.id,
+            windowId         : me.windowId
+        });
+
+        me.#partsPending.delete(partId);
+
+        if (!me.isDestroyed) {
+            me.#parts.set(partId, zone.id);
+            me.project()
+        }
     }
 }
 

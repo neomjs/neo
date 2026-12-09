@@ -1,5 +1,5 @@
-import TaskModel from './TaskModel.mjs';
 import Events    from '../timeline/store/Events.mjs';
+import TaskModel from './TaskModel.mjs';
 import TreeStore from '../data/TreeStore.mjs';
 
 const derivedFields = ['startDate', 'endDate', 'percentDone'];
@@ -84,6 +84,12 @@ class TaskStore extends TreeStore {
      * @private
      */
     #rollupListeners = null
+    /**
+     * True while a silent {@link #splice} runs so leaf-state syncing suppresses recordChange emissions.
+     * @member {Boolean} #silentSplice=false
+     * @private
+     */
+    #silentSplice = false
 
     /**
      * @summary Recomputes the plan when the opt-in policy is enabled.
@@ -92,9 +98,11 @@ class TaskStore extends TreeStore {
      * @protected
      */
     afterSetRollupParents(value, oldValue) {
-        if (oldValue !== undefined && this.isConstructed) {
-            this.syncRollupListeners();
-            if (value) this.rollupParentTasks()
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed) {
+            me.syncRollupListeners();
+            if (value) me.rollupParentTasks()
         }
     }
 
@@ -102,19 +110,21 @@ class TaskStore extends TreeStore {
      * @summary Clears all tasks while recording removed subtree keys for the outgoing `mutate` event.
      */
     clear() {
-        this.ensureRemovedTaskHook();
-        for (let root of this.getChildren()) {
+        let me = this;
+
+        me.ensureRemovedTaskHook();
+        for (let root of me.getChildren()) {
             let subtree = [];
-            this.collectAllDescendants(root, subtree);
+            me.collectAllDescendants(root, subtree);
             for (let node of subtree) {
-                let key = this.getKey(node);
-                if (key != null) this.#pendingRemovedTaskIds.add(key)
+                let key = me.getKey(node);
+                if (key != null) me.#pendingRemovedTaskIds.add(key)
             }
         }
         try {
             super.clear()
         } finally {
-            if (!this.updating) this.#pendingRemovedTaskIds.clear()
+            if (!me.updating) me.#pendingRemovedTaskIds.clear()
         }
     }
 
@@ -122,11 +132,13 @@ class TaskStore extends TreeStore {
      * @summary Retires the owned booking view and detaches its source listeners.
      */
     destroy() {
-        if (this.#bookingListeners) this.un(this.#bookingListeners);
-        this.#bookingListeners = null;
-        if (this.#bookingStore && !this.#bookingStore.isDestroyed) this.#bookingStore.destroy();
-        this.#bookingStore = null;
-        this.#pendingRemovedTaskIds.clear();
+        let me = this;
+
+        if (me.#bookingListeners) me.un(me.#bookingListeners);
+        me.#bookingListeners = null;
+        if (me.#bookingStore && !me.#bookingStore.isDestroyed) me.#bookingStore.destroy();
+        me.#bookingStore = null;
+        me.#pendingRemovedTaskIds.clear();
         super.destroy()
     }
 
@@ -147,9 +159,11 @@ class TaskStore extends TreeStore {
      * @protected
      */
     ensureRemovedTaskHook() {
-        if (!this.#removeListenerAttached) {
-            this.#removeListenerAttached = true;
-            this.on({mutate: {fn: this.onTaskMutateBefore, order: 'before'}, scope: this})
+        let me = this;
+
+        if (!me.#removeListenerAttached) {
+            me.#removeListenerAttached = true;
+            me.on({mutate: {fn: me.onTaskMutateBefore, order: 'before'}, scope: me})
         }
     }
 
@@ -159,16 +173,17 @@ class TaskStore extends TreeStore {
      * @protected
      */
     getBookingRecords() {
-        let result = [],
+        let me     = this,
+            result = [],
             walk   = children => {
                 for (let record of children) {
-                    let key      = this.getKey(record),
-                        children = this.getChildren(key);
-                    if (children.length) walk(children);
+                    let key  = me.getKey(record),
+                        kids = me.getChildren(key);
+                    if (kids.length) walk(kids);
                     else if (record.isLeaf !== false) result.push(record)
                 }
             };
-        walk(this.getChildren());
+        walk(me.getChildren());
         return result
     }
 
@@ -180,22 +195,31 @@ class TaskStore extends TreeStore {
      * @returns {Neo.timeline.store.Events}
      */
     getBookingStore() {
-        let view = this.#bookingStore;
+        let me   = this,
+            view = me.#bookingStore;
 
         if (!view || view.isDestroyed) {
-            let config = Neo.clone(this.model.originalConfig || {}, true, true);
+            let config = Neo.clone(me.model.originalConfig || {}, true, true);
             delete config.id;
             delete config.storeId;
             delete config.ntype;
             delete config.className;
-            config.module = this.model.constructor;
-            view = this.#bookingStore = Neo.create(Events, {
-                data: this.getBookingRecords(), keyProperty: this.getKeyProperty(), model: config, sorters: []
+            config.module = me.model.constructor;
+            view = me.#bookingStore = Neo.create(Events, {
+                data       : me.getBookingRecords(),
+                keyProperty: me.getKeyProperty(),
+                model      : config,
+                sorters    : []
             });
-            if (!this.#bookingListeners) {
-                this.#bookingListeners = {recordChange: this.onBookingRecordChange, rowsChange: this.onBookingRowsChange,
-                    updateKey: this.onBookingUpdateKey, mutate: {fn: this.onBookingSourceMutate, order: 'before'}, scope: this};
-                this.on(this.#bookingListeners)
+            if (!me.#bookingListeners) {
+                me.#bookingListeners = {
+                    mutate      : {fn: me.onBookingSourceMutate, order: 'before'},
+                    recordChange: me.onBookingRecordChange,
+                    rowsChange  : me.onBookingRowsChange,
+                    scope       : me,
+                    updateKey   : me.onBookingUpdateKey
+                };
+                me.on(me.#bookingListeners)
             }
         }
         return view
@@ -243,7 +267,9 @@ class TaskStore extends TreeStore {
      * @returns {Boolean}
      */
     isDerivedParent(record) {
-        return !!(this.rollupParents && record && this.getChildren(this.getKey(record)).length)
+        let me = this;
+
+        return !!(me.rollupParents && record && me.getChildren(me.getKey(record)).length)
     }
 
     /**
@@ -251,14 +277,16 @@ class TaskStore extends TreeStore {
      * @param {Boolean} [silent=false] True reconciles the view without its `mutate` event
      */
     onBookingMutation(silent=false) {
-        let view = this.#bookingStore;
+        let me   = this,
+            view = me.#bookingStore;
+
         if (!view || view.isDestroyed) return;
 
-        let records = this.getBookingRecords(),
-            next    = new Map(records.map(record => [this.getKey(record), record])),
+        let records = me.getBookingRecords(),
+            next    = new Map(records.map(record => [me.getKey(record), record])),
             current = (view.allItems || view).items,
-            removed = current.filter(record => next.get(this.getKey(record)) !== record),
-            added   = records.filter(record => view.getRow(this.getKey(record)) !== record);
+            removed = current.filter(record => next.get(me.getKey(record)) !== record),
+            added   = records.filter(record => view.getRow(me.getKey(record)) !== record);
 
         if (removed.length || added.length) view.splice(null, removed, added, silent)
     }
@@ -268,12 +296,14 @@ class TaskStore extends TreeStore {
      * @param {Object} event The store's `recordChange` event
      */
     onBookingRecordChange(event) {
-        let view = this.#bookingStore;
+        let me   = this,
+            view = me.#bookingStore;
+
         if (!view || view.isDestroyed) return;
         if (event.fields?.some(field => (typeof field === 'string' ? field : field.name) === 'isLeaf')) {
-            this.onBookingMutation()
+            me.onBookingMutation()
         }
-        if (view.getRow(this.getKey(event.record)) === event.record) {
+        if (view.getRow(me.getKey(event.record)) === event.record) {
             view.onRecordChange(event)
         }
     }
@@ -296,16 +326,18 @@ class TaskStore extends TreeStore {
      * @param {Object[]} [event.removedItems=[]] The items that left them
      */
     onBookingSourceMutate({addedItems=[], removedItems=[]}) {
-        let view = this.#bookingStore;
+        let me   = this,
+            view = me.#bookingStore;
+
         if (!view || view.isDestroyed) return;
-        this.#bookingMutationVersion++;
+        me.#bookingMutationVersion++;
         let differs = item => {
-            let key       = this.getKey(item),
+            let key       = me.getKey(item),
                 current   = view.getRow(key),
-                canonical = this.get(key);
+                canonical = me.get(key);
             return current ? current !== canonical : canonical?.isLeaf !== false && !!canonical
         };
-        if (addedItems.some(differs) || removedItems.some(differs)) this.onBookingMutation()
+        if (addedItems.some(differs) || removedItems.some(differs)) me.onBookingMutation()
     }
 
     /**
@@ -316,7 +348,9 @@ class TaskStore extends TreeStore {
      * @param {String|Number} event.newKey Its key after the commit
      */
     onBookingUpdateKey({item, oldKey, newKey}) {
-        let view = this.#bookingStore;
+        let me   = this,
+            view = me.#bookingStore;
+
         if (!view || view.isDestroyed || (view.allItems || view).map.get(oldKey) !== item) return;
 
         for (let collection of [view, view.allItems].filter(Boolean)) {
@@ -325,8 +359,11 @@ class TaskStore extends TreeStore {
                 collection.map.set(newKey, item)
             }
         }
-        view.onRecordChange({record: item, model: this.model,
-            fields: [{name: this.getKeyProperty(), oldValue: oldKey, value: newKey}]});
+        view.onRecordChange({
+            fields: [{name: me.getKeyProperty(), oldValue: oldKey, value: newKey}],
+            model : me.model,
+            record: item
+        });
         view.fire('updateKey', {item, oldKey, newKey, scope: view})
     }
 
@@ -334,9 +371,11 @@ class TaskStore extends TreeStore {
      * @summary Subscribes once to direct edits and structural changes, independent of chart count.
      */
     onConstructed() {
+        let me = this;
+
         super.onConstructed();
-        this.syncRollupListeners();
-        if (this.rollupParents) this.rollupParentTasks()
+        me.syncRollupListeners();
+        if (me.rollupParents) me.rollupParentTasks()
     }
 
     /**
@@ -365,12 +404,14 @@ class TaskStore extends TreeStore {
      * @protected
      */
     onTaskMutateBefore(data) {
-        if (this.#pendingRemovedTaskIds.size) {
-            let keys = new Set(this.#pendingRemovedTaskIds);
-            this.#pendingRemovedTaskIds.clear();
+        let me = this;
+
+        if (me.#pendingRemovedTaskIds.size) {
+            let keys = new Set(me.#pendingRemovedTaskIds);
+            me.#pendingRemovedTaskIds.clear();
             if (Array.isArray(data?.removedItems)) {
                 for (let item of data.removedItems) {
-                    let key = Neo.isObject(item) ? this.getKey(item) : item;
+                    let key = Neo.isObject(item) ? me.getKey(item) : item;
                     if (key != null) keys.add(key)
                 }
             }
@@ -380,20 +421,21 @@ class TaskStore extends TreeStore {
 
     /**
      * @summary Plans one phase using pending leaf values without mutating records.
-     * @param {Object} record    Parent task.
-     * @param {Map}    [pending] Staged model fields keyed by task.
-     * @param {Map}    [cache]   Subtree summaries for this set of staged fields.
+     * @param {Object} data
+     * @param {Map}    [data.cache=new Map()]   Subtree summaries for this set of staged fields.
+     * @param {Map}    [data.pending=new Map()] Staged model fields keyed by task.
+     * @param {Object} data.record              Parent task.
      * @returns {Object|null} Changed parent receipt.
      */
-    planParentRollup(record, pending=new Map(), cache=new Map()) {
+    planParentRollup({cache=new Map(), pending=new Map(), record}) {
         if (!this.isDerivedParent(record)) return null;
-        let total    = this.summary(record, cache, pending),
+        let total    = this.summary({cache, pending, record}),
             changes  = {},
             previous = {},
             values   = {percentDone: total.weight ? total.completed / total.weight : 0};
         if (Number.isFinite(total.start) && Number.isFinite(total.end)) {
             values.startDate = new Date(total.start);
-            values.endDate = new Date(total.end)
+            values.endDate   = new Date(total.end)
         }
         for (let [field, value] of Object.entries(values)) {
             let old  = record[field],
@@ -411,7 +453,9 @@ class TaskStore extends TreeStore {
      * @returns {Object[]}
      */
     planParentRollups(pending=new Map(), changed) {
-        if (!this.rollupParents) return [];
+        let me = this;
+
+        if (!me.rollupParents) return [];
         let parents  = [],
             cache    = new Map(),
             affected = changed ? new Set() : null;
@@ -420,15 +464,15 @@ class TaskStore extends TreeStore {
                 let node = record;
                 while (node && !affected.has(node)) {
                     affected.add(node);
-                    node = node.parentId == null || node.parentId === 'root' ? null : this.get(node.parentId)
+                    node = node.parentId == null || node.parentId === 'root' ? null : me.get(node.parentId)
                 }
             }
         }
         // A subtree enters the cache after its children, giving every receipt its dependency order.
-        for (let record of affected || this.getChildren()) this.summary(record, cache, pending);
+        for (let record of affected || me.getChildren()) me.summary({cache, pending, record});
         for (let record of cache.keys()) {
             if (affected && !affected.has(record)) continue;
-            let receipt = this.planParentRollup(record, pending, cache);
+            let receipt = me.planParentRollup({cache, pending, record});
             if (receipt) parents.push(receipt)
         }
         return parents
@@ -441,22 +485,24 @@ class TaskStore extends TreeStore {
      * @protected
      */
     recordRemovedSubtrees(index, removeCountOrToRemoveArray) {
+        let me = this;
+
         let targets = Array.isArray(removeCountOrToRemoveArray)
             ? removeCountOrToRemoveArray
             : (Neo.isNumber(index) && Neo.isNumber(removeCountOrToRemoveArray)
-                ? this._items.slice(index, index + removeCountOrToRemoveArray)
+                ? me._items.slice(index, index + removeCountOrToRemoveArray)
                 : []);
 
         if (!targets.length) return;
 
         let removed = [];
         for (let entry of targets) {
-            let node = this.isItem(entry) ? entry : this.get(entry);
-            node && this.collectAllDescendants(node, removed)
+            let node = me.isItem(entry) ? entry : me.get(entry);
+            node && me.collectAllDescendants(node, removed)
         }
         for (let node of removed) {
-            let key = this.getKey(node);
-            if (key != null) this.#pendingRemovedTaskIds.add(key)
+            let key = me.getKey(node);
+            if (key != null) me.#pendingRemovedTaskIds.add(key)
         }
     }
 
@@ -466,12 +512,14 @@ class TaskStore extends TreeStore {
      * @returns {Object[]}
      */
     rollupParentTasks(changed) {
-        if (!this.rollupParents || this.#rollingUp || this.isUpdatingRows) return [];
-        let parents = this.planParentRollups(new Map(), changed ? [changed] : undefined);
-        this.#rollingUp = true;
+        let me = this;
+
+        if (!me.rollupParents || me.#rollingUp || me.isUpdatingRows) return [];
+        let parents = me.planParentRollups(new Map(), changed ? [changed] : undefined);
+        me.#rollingUp = true;
         try {
-            if (parents.length) this.updateRows(parents.map(({record, changes}) => ({key: this.getKey(record), values: changes})))
-        } finally { this.#rollingUp = false }
+            if (parents.length) me.updateRows(parents.map(({record, changes}) => ({key: me.getKey(record), values: changes})))
+        } finally { me.#rollingUp = false }
         return parents
     }
 
@@ -484,42 +532,56 @@ class TaskStore extends TreeStore {
      * @returns {Object} An object containing the addedItems & removedItems arrays
      */
     splice(index, removeCountOrToRemoveArray, toAddArray, silent=false) {
-        this.ensureRemovedTaskHook();
+        let me      = this,
+            version = me.#bookingMutationVersion,
+            prev    = me.#silentSplice,
+            result;
+
+        me.ensureRemovedTaskHook();
         if (removeCountOrToRemoveArray && !silent) {
-            this.recordRemovedSubtrees(index, removeCountOrToRemoveArray);
+            me.recordRemovedSubtrees(index, removeCountOrToRemoveArray);
             if (toAddArray) {
                 for (let entry of Array.isArray(toAddArray) ? toAddArray : [toAddArray]) {
-                    let key = this.getKey(entry);
-                    if (key != null) this.#pendingRemovedTaskIds.delete(key)
+                    let key = me.getKey(entry);
+                    if (key != null) me.#pendingRemovedTaskIds.delete(key)
                 }
             }
         }
-        let version = this.#bookingMutationVersion,
-            result  = super.splice(index, removeCountOrToRemoveArray, toAddArray, silent);
-        if (!this.updating) this.#pendingRemovedTaskIds.clear();
-        if (version === this.#bookingMutationVersion) this.onBookingMutation(silent);
+
+        me.#silentSplice = Boolean(silent);
+
+        try {
+            result = super.splice(index, removeCountOrToRemoveArray, toAddArray, silent)
+        } finally {
+            me.#silentSplice = prev
+        }
+
+        if (!me.updating) me.#pendingRemovedTaskIds.clear();
+        if (version === me.#bookingMutationVersion) me.onBookingMutation(silent);
         return result
     }
 
     /**
      * @summary Returns leaf work and the structural envelope for a subtree, regardless of visibility.
-     * @param {Object} record  Task record.
-     * @param {Map}    cache   Subtree summaries computed so far, by record
-     * @param {Map}    pending Staged field values by record, which win over a record's own
+     * @param {Object} data
+     * @param {Map}    data.cache   Subtree summaries computed so far, by record
+     * @param {Map}    data.pending Staged field values by record, which win over a record's own
+     * @param {Object} data.record  Task record.
      * @returns {Object} Envelope and weighted completion.
      * @protected
      */
-    summary(record, cache, pending) {
+    summary({cache, pending, record}) {
         if (cache.has(record)) return cache.get(record);
-        let children = this.getChildren(this.getKey(record)),
+        let me       = this,
+            children = me.getChildren(me.getKey(record)),
             result;
         if (children.length) {
             result = {start: Infinity, end: -Infinity, weight: 0, completed: 0};
             for (let child of children) {
-                let part = this.summary(child, cache, pending);
-                result.start = Math.min(result.start, part.start);
-                result.end = Math.max(result.end, part.end);
-                result.weight += part.weight;
+                let part = me.summary({cache, pending, record: child});
+                result.start     = Math.min(result.start, part.start);
+                result.end       = Math.max(result.end, part.end);
+                result.weight    += part.weight;
                 result.completed += part.completed
             }
         } else {
@@ -542,10 +604,51 @@ class TaskStore extends TreeStore {
      * @summary Attaches derivation only while the opt-in policy is enabled.
      */
     syncRollupListeners() {
-        if (this.#rollupListeners) this.un(this.#rollupListeners);
-        this.#rollupListeners = this.rollupParents ? {recordChange: this.onRollupRecordChange,
-            mutate: this.onRollupMutation, load: this.onRollupMutation, scope: this} : null;
-        if (this.#rollupListeners) this.on(this.#rollupListeners)
+        let me = this;
+
+        if (me.#rollupListeners) me.un(me.#rollupListeners);
+        me.#rollupListeners = me.rollupParents ? {
+            load        : me.onRollupMutation,
+            mutate      : me.onRollupMutation,
+            recordChange: me.onRollupRecordChange,
+            scope       : me
+        } : null;
+        if (me.#rollupListeners) me.on(me.#rollupListeners)
+    }
+
+    /**
+     * @summary Keeps each structurally affected Gantt parent's `isLeaf` synchronized with its children.
+     * @description Unlike filesystem folders in {@link Neo.data.TreeStore}, a Gantt task is a summary bar only
+     * while it holds subtasks; when its last child leaves, `isLeaf` resets to `true` and notifies observers.
+     * @param {String|Number} parentId The parent node key, or `'root'`.
+     * @protected
+     */
+    updateSiblingStats(parentId) {
+        super.updateSiblingStats(parentId);
+
+        if (parentId !== 'root') {
+            let me     = this,
+                parent = me.getRow(parentId);
+
+            if (parent) {
+                let nextLeaf = me.getChildCount(parentId) === 0;
+
+                if (parent.isLeaf !== nextLeaf) {
+                    let oldValue = parent.isLeaf;
+
+                    if (parent.isRecord) {
+                        parent.setSilent({isLeaf: nextLeaf});
+                        !me.#silentSplice && me.onRecordChange({
+                            fields: [{name: 'isLeaf', oldValue, value: nextLeaf}],
+                            model : me.model,
+                            record: parent
+                        })
+                    } else {
+                        parent.isLeaf = nextLeaf
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -555,23 +658,25 @@ class TaskStore extends TreeStore {
      * @protected
      */
     writeRows(rows) {
-        let scheduled = this.rollupParents && !this.#rollingUp &&
-            rows.filter(({values}) => derivedFields.some(field => Object.hasOwn(values, field)));
+        let me        = this,
+            scheduled = me.rollupParents && !me.#rollingUp &&
+                rows.filter(({values}) => derivedFields.some(field => Object.hasOwn(values, field)));
+
         if (scheduled?.length) {
             // getChildren hydrates Turbo rows. Bind staged inputs to those same identities before planning.
-            for (let row of rows) row.item = this.get(row.key) || row.item;
+            for (let row of rows) row.item = me.get(row.key) || row.item;
             let pending  = new Map(rows.map(({item, values}) => [item, values])),
                 existing = new Map(rows.map(row => [row.item, row])),
                 changed  = scheduled.map(({item}) => item);
             for (let {item, values} of scheduled) {
-                if (this.isDerivedParent(item)) {
+                if (me.isDerivedParent(item)) {
                     for (let field of derivedFields) delete values[field]
                 }
             }
-            for (let {record, changes} of this.planParentRollups(pending, changed)) {
+            for (let {record, changes} of me.planParentRollups(pending, changed)) {
                 let row = existing.get(record);
                 if (row) Object.assign(row.values, changes);
-                else rows.push({item: record, key: this.getKey(record), values: changes})
+                else rows.push({item: record, key: me.getKey(record), values: changes})
             }
         }
         return super.writeRows(rows)

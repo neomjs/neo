@@ -408,4 +408,43 @@ test.describe('Neo.draggable.DragZone', () => {
             !zone.isDestroyed && zone.destroy()
         }
     });
+
+    test('createDragProxy honors both the released 14.1.0 positional signal and data.signal (#23776)', async () => {
+        const
+            dragElement = {id: 'abort-tab', cls: ['neo-tab-header-button'], cn: [{id: 'abort-text', tag: 'span', text: 'Signal'}]},
+            owner       = {
+                cls      : [],
+                getTheme : () => 'neo-theme-neo-light',
+                removeCls: Component.prototype.removeCls
+            },
+            zone        = Neo.create(DragZone, {
+                appName    : 'DraggableDragZoneTest',
+                dragElement,
+                owner,
+                windowId   : 'test-window-1'
+            }),
+            rect        = {height: 32, width: 48, x: 0, y: 0},
+            abortedPos  = new AbortController(),
+            abortedData = new AbortController(),
+            live        = new AbortController();
+
+        abortedPos.abort();
+        abortedData.abort();
+
+        try {
+            expect(await zone.createDragProxy(rect, true, abortedPos.signal), 'aborted positional 3rd-arg signal skips proxy creation').toBeUndefined();
+            expect(zone.dragProxy, 'aborted positional signal allocates no proxy').toBeNull();
+
+            expect(await zone.createDragProxy({...rect, signal: abortedData.signal}, true), 'aborted data.signal skips proxy creation').toBeUndefined();
+            expect(zone.dragProxy, 'aborted data.signal allocates no proxy').toBeNull();
+
+            const proxy = await zone.createDragProxy({...rect, signal: live.signal}, true, live.signal);
+
+            expect(proxy, 'uncanceled signal creates the drag proxy').toBeTruthy();
+            expect(zone.dragProxy).toBe(proxy)
+        } finally {
+            zone.dragProxy && !zone.dragProxy.isDestroyed && zone.dragProxy.destroy();
+            !zone.isDestroyed && zone.destroy()
+        }
+    });
 });

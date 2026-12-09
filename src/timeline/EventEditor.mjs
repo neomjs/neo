@@ -156,7 +156,7 @@ class EventEditor extends Dialog {
             return false
         }
 
-        owner.focus(barId, false, undefined, undefined, restoreFrom);
+        owner.focus({id: barId, restoreFrom});
         return true
     }
 
@@ -466,6 +466,42 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Resolves unique assigned resource keys for `record`, aligned to the picker options' typed keys.
+     * @param {Neo.data.Model|Object|null} [record=this.record]
+     * @param {Array<{id: *, name: String}>} [options=this.getResourceOptions(record)]
+     * @returns {Array}
+     */
+    getAssignmentResourceIds(record, options) {
+        let me = this;
+
+        record  ??= me.record;
+        options ??= me.getResourceOptions(record);
+
+        if (!record) {
+            return []
+        }
+
+        let
+            owner       = me.owner,
+            assignments = typeof owner?.getTaskAssignments === 'function'
+                ? owner.getTaskAssignments(record)
+                : record.resourceId != null ? [{resourceId: record.resourceId}] : [],
+            seen        = new Set(),
+            ids         = [];
+
+        assignments.forEach(item => {
+            let rawId = item?.resourceId;
+            if (rawId != null && !seen.has(String(rawId))) {
+                seen.add(String(rawId));
+                let option = options.find(opt => Events.sameResourceId(opt.id, rawId));
+                ids.push(option ? option.id : rawId)
+            }
+        });
+
+        return ids
+    }
+
+    /**
      * @summary The field of one bound that a refused save marks: its time field when only its time changed since
      * the editor opened, else its date field. As in {@link #validateBound}, the field the person has to fix carries
      * the error.
@@ -644,37 +680,6 @@ class EventEditor extends Dialog {
         }
 
         return values
-    }
-
-    /**
-     * @summary Resolves unique assigned resource keys for `record`, aligned to the picker options' typed keys.
-     * @param {Neo.data.Model|Object|null} [record=this.record]
-     * @param {Array<{id: *, name: String}>} [options=this.getResourceOptions(record)]
-     * @returns {Array}
-     */
-    getAssignmentResourceIds(record=this.record, options=this.getResourceOptions(record)) {
-        if (!record) {
-            return []
-        }
-
-        const
-            owner       = this.owner,
-            assignments = typeof owner?.getTaskAssignments === 'function'
-                ? owner.getTaskAssignments(record)
-                : record.resourceId != null ? [{resourceId: record.resourceId}] : [],
-            seen        = new Set(),
-            ids         = [];
-
-        assignments.forEach(item => {
-            const rawId = item?.resourceId;
-            if (rawId != null && !seen.has(String(rawId))) {
-                seen.add(String(rawId));
-                const option = options.find(opt => Events.sameResourceId(opt.id, rawId));
-                ids.push(option ? option.id : rawId)
-            }
-        });
-
-        return ids
     }
 
     /**
@@ -868,6 +873,17 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Compares two resource-id lists across numeric model keys and string values.
+     * @param {Array} [a=[]]
+     * @param {Array} [b=[]]
+     * @returns {Boolean}
+     * @protected
+     */
+    sameResourceIdList(a=[], b=[]) {
+        return a.length === b.length && a.every((id, index) => Events.sameResourceId(id, b[index]))
+    }
+
+    /**
      * @summary Validates and commits changed fields through the owner hook or the record. Each attempt starts
      * without the last one's errors, so a refusal marks only the field it names, never beside an older one.
      * @returns {Object|Boolean|null}
@@ -975,17 +991,6 @@ class EventEditor extends Dialog {
             }
         }
         return this
-    }
-
-    /**
-     * @summary Compares two resource-id lists across numeric model keys and string values.
-     * @param {Array} [a=[]]
-     * @param {Array} [b=[]]
-     * @returns {Boolean}
-     * @protected
-     */
-    sameResourceIdList(a=[], b=[]) {
-        return a.length === b.length && a.every((id, index) => Events.sameResourceId(id, b[index]))
     }
 
     /**

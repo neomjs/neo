@@ -59,6 +59,24 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         }
     });
 
+    test('forwards optional page captions to the standalone book', () => {
+        controller = createController();
+        controller.getReference = () => null;
+        controller.applyLoadedEditionState = () => {};
+        controller.syncBookPage = (book, configs) => {
+            expect(configs.pages.map(page => page.caption)).toEqual(['A short caption.', ''])
+        };
+
+        controller.applyEdition({
+            edition        : {pages: [
+                {id: 'one', title: 'One', caption: 'A short caption.'},
+                {id: 'two', title: 'Two'}
+            ]},
+            editionUrl     : 'http://localhost:8080/resources/gallery-books/example/edition.json',
+            requestedPageId: null
+        })
+    });
+
     test('resolves launch hrefs against every active build root and falls back to public href', () => {
         controller = createController();
 
@@ -115,12 +133,12 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         const pages    = [{id: 'finance-light'}, {id: 'finance-dark'}],
               chapters = [{id: 'ch-1', pageId: 'finance-light', title: 'Chapter 1'}];
 
-        expect(controller.resolvePageId('finance-dark', pages)).toBe('finance-dark');
-        expect(controller.resolvePageId('contents', pages, [])).toBeNull();
-        expect(controller.resolvePageId('contents', pages, [{id: 'bad', pageId: 'missing', title: 'Ghost'}])).toBeNull();
-        expect(controller.resolvePageId('contents', pages, chapters)).toBe('contents');
-        expect(controller.resolvePageId('missing-page', pages, chapters)).toBeNull();
-        expect(controller.resolvePageId(null, pages, chapters)).toBeNull()
+        expect(controller.resolvePageId({pages, requestedPageId: 'finance-dark'})).toBe('finance-dark');
+        expect(controller.resolvePageId({chapters: [], pages, requestedPageId: 'contents'})).toBeNull();
+        expect(controller.resolvePageId({chapters: [{id: 'bad', pageId: 'missing', title: 'Ghost'}], pages, requestedPageId: 'contents'})).toBeNull();
+        expect(controller.resolvePageId({chapters, pages, requestedPageId: 'contents'})).toBe('contents');
+        expect(controller.resolvePageId({chapters, pages, requestedPageId: 'missing-page'})).toBeNull();
+        expect(controller.resolvePageId({chapters, pages, requestedPageId: null})).toBeNull()
     });
 
     test('builds shareable chapter hrefs preserving edition, explicit cover, page, and theme', () => {
@@ -428,10 +446,10 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         expect(entry.environments).toEqual(['Desktop', 'Mobile']);
         expect(entry.sourceUrl).toBe('examples/component/galleryBook');
         expect(entry.urls).toEqual({
-            devmode  : 'examples/component/galleryBook/index.html?edition=working-light',
-            dist_dev : 'dist/development/examples/component/galleryBook/index.html?edition=working-light',
-            dist_esm : 'dist/esm/examples/component/galleryBook/index.html?edition=working-light',
-            dist_prod: 'dist/production/examples/component/galleryBook/index.html?edition=working-light'
+            devmode  : 'examples/component/galleryBook/index.html?edition=engine-14-2',
+            dist_dev : 'dist/development/examples/component/galleryBook/index.html?edition=engine-14-2',
+            dist_esm : 'dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2',
+            dist_prod: 'dist/production/examples/component/galleryBook/index.html?edition=engine-14-2'
         })
     })
 });

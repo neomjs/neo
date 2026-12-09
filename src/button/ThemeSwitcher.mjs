@@ -225,7 +225,10 @@ class ThemeSwitcher extends Button {
             : theme.replace(/^neo-theme-/, '').replaceAll('-', ' ').replace(/(^|\s)[a-z]/g, part => part.toUpperCase())
     }
 
-    /** @summary Loads the searchable picker for multi-theme windows. Two-choice toggles never import it. */
+    /**
+     * @summary Loads the searchable picker for multi-theme windows. Two-choice toggles never import it.
+     * @returns {Promise<Object>}
+     */
     loadMenuModule() {
         return import('../menu/ThemePicker.mjs')
     }
@@ -264,8 +267,10 @@ class ThemeSwitcher extends Button {
     onLocaleChange(payload) {
         super.onLocaleChange(payload);
 
-        if (this.isConstructed && !this.isDestroying && !this.isDestroyed) {
-            this.syncPresentation()
+        let me = this;
+
+        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
+            me.syncPresentation()
         }
     }
 
@@ -394,9 +399,11 @@ class ThemeSwitcher extends Button {
             }
             me.menuList?.refreshSelection()
         } else if (menuItems || me.menu) {
+            // The picker aligns to this button, and its theme reveal grows from the button's center too
             me.menu = menuItems ? {
-                align  : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
-                choices: menuItems
+                align       : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
+                choices     : menuItems,
+                revealOrigin: me.id
             } : null
         }
 

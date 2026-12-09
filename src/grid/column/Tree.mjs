@@ -2,6 +2,8 @@ import ComponentColumn from './Component.mjs';
 import TreeComponent   from './component/Tree.mjs';
 
 /**
+ * @summary Renders a hierarchical tree cell with expand/collapse controls and optional helper lines.
+ *
  * @class Neo.grid.column.Tree
  * @extends Neo.grid.column.Component
  */
@@ -36,7 +38,9 @@ class Tree extends ComponentColumn {
         defaults: {
             module: TreeComponent
         },
-        /** @member {Boolean} hideable=false */
+        /**
+         * @member {Boolean} hideable=false
+         */
         hideable: false,
         /**
          * @member {Boolean} showHelperLines_=true

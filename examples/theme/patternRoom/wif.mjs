@@ -11,13 +11,14 @@
  * @returns {String} A CRLF-delimited weaving information file.
  */
 export function createWif({draft, palette, reversed, title}) {
-    const straight = ['1=1', '2=2', '3=3', '4=4'],
-          tieup    = [],
-          warp     = reversed ? 2 : 1,
-          weft     = reversed ? 1 : 2;
+    let straight = ['1=1', '2=2', '3=3', '4=4'],
+        tieup    = [],
+        warp     = reversed ? 2 : 1,
+        weft     = reversed ? 1 : 2,
+        sections, lines;
 
     for (let pick = 0; pick < 4; pick++) {
-        const shafts = [];
+        let shafts = [];
         for (let end = 0; end < 4; end++) {
             if (draft[pick * 4 + end] === '1') shafts.push(end + 1)
         }
@@ -25,7 +26,7 @@ export function createWif({draft, palette, reversed, title}) {
         if (shafts.length) tieup.push(`${pick + 1}=${shafts.join(',')}`)
     }
 
-    const sections = {
+    sections = {
         TEXT           : ['Title=' + title],
         WEAVING        : ['Shafts=4', 'Treadles=4', 'Rising Shed=true'],
         'COLOR PALETTE': ['Entries=3', 'Range=0,255'],
@@ -40,13 +41,13 @@ export function createWif({draft, palette, reversed, title}) {
             '2=Choose yarn size and sett for your loom. Screen thread spacing is a preview setting.']
     };
 
-    const lines = [
+    lines = [
         '[WIF]', 'Version=1.1', 'Date=April 20, 1997', 'Developers=wif@mhsoft.com',
         'Source Program=Neo Pattern Room', '', '[CONTENTS]',
         ...Object.keys(sections).map(section => section + '=true')
     ];
 
-    for (const [section, entries] of Object.entries(sections)) {
+    for (let [section, entries] of Object.entries(sections)) {
         lines.push('', '[' + section + ']', ...entries)
     }
     return lines.join('\r\n') + '\r\n'

@@ -1,6 +1,7 @@
 [class*="neo-theme-"] {
     --neo-navigation-toolbar-background-color                : var(--neo-color-background-surface-raised);
-    --neo-navigation-toolbar-badge-inline-offset             : var(--neo-space-2);
+    --neo-navigation-toolbar-badge-font-size                 : var(--neo-font-size-caption);
+    --neo-navigation-toolbar-badge-inline-offset             : var(--neo-space-3);
     --neo-navigation-toolbar-badge-top                       : var(--neo-space-1);
     --neo-navigation-toolbar-border-color                    : var(--neo-color-border-default);
     --neo-navigation-toolbar-border-width                    : var(--neo-border-width-thin);

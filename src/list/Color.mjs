@@ -1,6 +1,7 @@
 import List from './Base.mjs';
 
 /**
+ * @summary List rendering color swatches formatted from a configurable model field.
  * @class Neo.list.Color
  * @extends Neo.list.Base
  */

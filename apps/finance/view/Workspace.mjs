@@ -46,20 +46,61 @@ class Workspace extends DockWorkspace {
         }
     }
 
-    /** @summary The Finance opener delegates to the Engine's SharedWorker-backed vessel. */
+    /**
+     * @summary The Finance opener delegates to the Engine's SharedWorker-backed vessel.
+     * @returns {Boolean}
+     */
     get canOpenTearOutVessel() {
         return Neo.config.useSharedWorkers === true
     }
 
-    /** @summary Keeps sortable panes within their originating root, including its native windows. */
+    /**
+     * @summary Keeps sortable panes within their originating root, including its native windows.
+     * @returns {Object}
+     */
     getDockProjectionOptions() {
         return {...super.getDockProjectionOptions(), crossWindowSortGroup: this.id}
     }
 
-    /** @summary Mounts the desk's perspective controls above the dock's projected shell. */
+    /**
+     * @summary Mounts the desk's perspective controls above the dock's projected shell.
+     * @protected
+     */
     onAfterConstructed() {
         super.onAfterConstructed();
         this.add({module: PerspectiveBar, reference: 'perspectiveBar', workspace: this})
+    }
+
+    /**
+     * @summary Changes the home of each detached pane with the perspective while its live instance stays in its window.
+     * @param {Object}                  document
+     * @param {Object|null}             [descriptor=null]
+     * @param {Neo.component.Base|null} [source=null]
+     * @returns {Promise}
+     */
+    onDockZoneDocumentChange(document, descriptor=null, source=null) {
+        let me = this;
+
+        if (descriptor?.operation === 'restorePerspective' || descriptor?.declaredPerspective) {
+            let homes  = new Map(),
+                target = document;
+
+            for (let id of Object.keys(me.getNativeWindowReturnPlacements())) {
+                let home = WorkspaceDocument.captureItemPlacement(target, id);
+
+                if (!home) throw new Error('Return the detached pane before applying this layout.');
+
+                let result = Operations.detachItem(document, {itemId: id});
+
+                if (result.errors.length) throw new Error(result.errors.join(', '));
+                homes.set(id, home);
+                document = result.document
+            }
+
+            homes.forEach((home, id) => me.tearOutHandlers.recordPlacement(id, home))
+        }
+
+        return super.onDockZoneDocumentChange(document, descriptor, source)
     }
 
     /**
@@ -68,35 +109,13 @@ class Workspace extends DockWorkspace {
      * @returns {Promise<Object|null>}
      */
     async openTearOutVessel(request) {
-        const vessel = await super.openTearOutVessel(request);
+        let vessel = await super.openTearOutVessel(request);
+
         if (!vessel && !this.isDestroyed) {
             this.getReference('perspectiveBar').showFeedback('Window unavailable. Allow pop-ups to detach this pane.')
         }
-        return vessel
-    }
 
-    /**
-     * @summary Changes the home of each detached pane with the perspective while its live instance stays in its window.
-     * @param {Object} document
-     * @param {Object|null} descriptor
-     * @param {Neo.component.Base|null} source
-     * @returns {Promise}
-     */
-    onDockZoneDocumentChange(document, descriptor=null, source=null) {
-        const me = this;
-        if (descriptor?.operation === 'restorePerspective' || descriptor?.declaredPerspective) {
-            const homes = new Map(), target = document;
-            for (const id of Object.keys(me.getNativeWindowReturnPlacements())) {
-                const home = WorkspaceDocument.captureItemPlacement(target, id);
-                if (!home) throw new Error('Return the detached pane before applying this layout.');
-                const result = Operations.detachItem(document, {itemId: id});
-                if (result.errors.length) throw new Error(result.errors.join(', '));
-                homes.set(id, home);
-                document = result.document
-            }
-            homes.forEach((home, id) => me.tearOutHandlers.recordPlacement(id, home))
-        }
-        return super.onDockZoneDocumentChange(document, descriptor, source)
+        return vessel
     }
 
     /**
@@ -106,13 +125,20 @@ class Workspace extends DockWorkspace {
      * @returns {Object|Neo.component.Base}
      */
     resolvePane(id, item) {
-        const pane = super.resolvePane(id, item);
+        let pane = super.resolvePane(id, item);
+
         if (!this.getPaneDeclaration(id) || Neo.typeOf(pane) === 'NeoInstance') return pane;
-        const market = this.stateProvider.getParent();
+
+        let market = this.stateProvider.getParent();
         return {...pane, market, stateProvider: {parent: market}}
     }
 
-    /** @summary Distinguishes two independent desks that pop out the same type of pane. */
+    /**
+     * @summary Distinguishes two independent desks that pop out the same type of pane.
+     * @param {String} itemId
+     * @param {String} workspaceKey
+     * @returns {String}
+     */
     tearOutWindowName(itemId, workspaceKey) {
         return this.id + '-' + super.tearOutWindowName(itemId, workspaceKey)
     }

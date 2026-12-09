@@ -1,8 +1,10 @@
 import Split from './Split.mjs';
 
 /**
- * A split button that opens its menu from the trigger button. button.Split does this for any split button
- * with a menu, so this class adds no behavior and keeps the 'menu-button' ntype.
+ * @summary Split button preserving the `'menu-button'` ntype for menu-trigger buttons.
+ *
+ * A split button that opens its menu from the trigger button. `button.Split` does this for any split button
+ * with a menu, so this class adds no behavior and keeps the `'menu-button'` ntype.
  * @class Neo.button.Menu
  * @extends Neo.button.Split
  */

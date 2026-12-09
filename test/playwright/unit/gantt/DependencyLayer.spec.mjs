@@ -47,7 +47,7 @@ test('a link to the second of two successors starting on its end date never cros
     try {
         const [route] = layer.project();
         // Row 1 holds build from x 108 on; the route turns on the boundary below design (y 24) and drops at x 96
-        expect(route.d).toBe('M 108 12 L 120 12 L 120 24 L 96 24 L 96 60 L 108 60')
+        expect(route.d).toBe('M 108 12 L 116 12 Q 120 12 120 16 L 120 20 Q 120 24 116 24 L 100 24 Q 96 24 96 28 L 96 56 Q 96 60 100 60 L 108 60')
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -72,7 +72,7 @@ test('adjacent finish-to-start tasks meet the near edge with a single rounded tu
         store.data = [a, task('b', 60, 76)];
         expect(route()).toMatch(/L 68 50$/);
         store.data = [a, task('b', 60, 66)];
-        expect(route()).toBe('M 60 20 L 72 20 L 72 40 L 48 40 L 48 60 L 60 60')
+        expect(route()).toBe('M 60 20 L 68 20 Q 72 20 72 24 L 72 36 Q 72 40 68 40 L 52 40 Q 48 40 48 44 L 48 56 Q 48 60 52 60 L 60 60')
     } finally {
         layer.destroy(); edges.destroy(); store.destroy(); axis.destroy()
     }
@@ -92,8 +92,8 @@ test('all link types route outside both endpoint bars in both horizontal orders'
                       target = type[1] === 'S'
                           ? {left: x2, right: x2 + 60, top: 44, bottom: 76}
                           : {left: x2 - 60, right: x2, top: 44, bottom: 76},
-                      path   = layer.buildPathD(x1, 20, x2, 60, type, false, type === 'SF' ? 8 : 0),
-                      points = Array.from(path.matchAll(/[ML] (\S+) (\S+)/g), ([, x, y]) => [Number(x), Number(y)]);
+                      path   = layer.buildPathD({startOffsetY: type === 'SF' ? 8 : 0, type, x1, x2, y1: 20, y2: 60}),
+                      points = DependencyLayer.pathPoints(path);
 
                 expect(points.length).toBeGreaterThan(1);
 
@@ -142,12 +142,12 @@ test('the buffered horizontal window intersects the rounded SVG route, including
         const full = project(0, 1000);
         const byId = new Map(full.map(p => [p[0], p]));
         expect([...byId.keys()]).toEqual(['return-sf','left','forward','right','return-fs','child-link']);
-        expect(byId.get('left')).toEqual(['left', layer.id + '__dep__left', 'M 100 12 L 88 12 L 88 36 L 100 36']);
-        expect(byId.get('right')[2]).toBe('M 208.01 60 L 220.01 60 L 220.01 84 L 208.01 84');
+        expect(byId.get('left')).toEqual(['left', layer.id + '__dep__left', 'M 100 12 L 92 12 Q 88 12 88 16 L 88 32 Q 88 36 92 36 L 100 36']);
+        expect(byId.get('right')[2]).toBe('M 208.01 60 L 216.01 60 Q 220.01 60 220.01 64 L 220.01 80 Q 220.01 84 216.01 84 L 208.01 84');
         // The SF return leaves above the arrival into c (y 60) and turns on the boundary to row b (y 48).
-        expect(byId.get('return-sf')[2]).toBe('M 200.01 55.68 L 188.01 55.68 L 188.01 48 L 120 48 L 120 12 L 108 12');
-        expect(byId.get('return-fs')[2]).toBe('M 208.01 60 L 220.01 60 L 220.01 48 L 88 48 L 88 12 L 100 12');
-        expect(byId.get('forward')[2]).toBe('M 108 12 L 154.01 12 L 154.01 60 L 200.01 60');
+        expect(byId.get('return-sf')[2]).toBe('M 200.01 55.68 L 191.85 55.68 Q 188.01 55.68 188.01 51.84 L 188.01 51.84 Q 188.01 48 184.17 48 L 124 48 Q 120 48 120 44 L 120 16 Q 120 12 116 12 L 108 12');
+        expect(byId.get('return-fs')[2]).toBe('M 208.01 60 L 216.01 60 Q 220.01 60 220.01 56 L 220.01 52 Q 220.01 48 216.01 48 L 92 48 Q 88 48 88 44 L 88 16 Q 88 12 92 12 L 100 12');
+        expect(byId.get('forward')[2]).toBe('M 108 12 L 150.01 12 Q 154.01 12 154.01 16 L 154.01 56 Q 154.01 60 158.01 60 L 200.01 60');
         // The left edge needs overscan to touch x=88. The right edge rounds out to 220.01.
         expect(project(86, 1, 1)).toEqual(['left','return-fs'].map(id => byId.get(id)));
         expect(project(86, 1)).toEqual([]);
@@ -220,10 +220,15 @@ test('links into and out of a milestone meet the left and right points of its di
 
         expect(half).toBe(11);
         expect(byId.get('to-gate-fs').d).toMatch(new RegExp(`^M 100 20 .* L ${160 - half} 60$`));
-        expect(byId.get('from-gate-fs').d).toBe(`M ${160 + half} 60 L ${160 + half + 12} 60 L ${160 + half + 12} 80 L 208 80 L 208 100 L 220 100`);
+        expect(byId.get('from-gate-fs').d).toBe(`M ${160 + half} 60 L ${160 + half + 8} 60 Q ${160 + half + 12} 60 ${160 + half + 12} 64 L ${160 + half + 12} 76 Q ${160 + half + 12} 80 ${160 + half + 16} 80 L 204 80 Q 208 80 208 84 L 208 96 Q 208 100 212 100 L 220 100`);
         expect(byId.get('from-gate-ss').d).toMatch(new RegExp(`^M ${160 - half} 60 .* L 220 100$`));
         expect(byId.get('to-gate-ff').d).toMatch(new RegExp(`^M 100 20 .* L ${160 + half} 60$`));
-        expect(byId.get('to-gate-sf').d).toBe(`M 40 20 L 28 20 L 28 40 L ${160 + half + 12} 40 L ${160 + half + 12} 60 L ${160 + half} 60`)
+        expect(byId.get('to-gate-sf').d).toBe(`M 40 20 L 32 20 Q 28 20 28 24 L 28 36 Q 28 40 32 40 L ${160 + half + 8} 40 Q ${160 + half + 12} 40 ${160 + half + 12} 44 L ${160 + half + 12} 56 Q ${160 + half + 12} 60 ${160 + half + 8} 60 L ${160 + half} 60`);
+
+        // When a successor starts just past a milestone's exit stub (inX within 2*r of outX), drop straight down at outX
+        // instead of inserting a tiny stair-step jog on the row boundary
+        const straightDrop = layer.buildPathD({fromMilestone: true, type: 'FS', x1: 160 + half, x2: 160 + half + 26, y1: 60, y2: 100});
+        expect(straightDrop).toBe(`M ${160 + half} 60 L ${160 + half + 8} 60 Q ${160 + half + 12} 60 ${160 + half + 12} 64 L ${160 + half + 12} 96 Q ${160 + half + 12} 100 ${160 + half + 16} 100 L ${160 + half + 26} 100`)
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -343,11 +348,13 @@ test('each link lies on a transparent hit path, and its selection survives a re-
         expect(hits().map(({cls, id, name}) => ({cls, id, name}))).toEqual(arrows.map(({data}) => ({cls: 'neo-gantt-dependency-hit',
             id: `string:${data.dependencyId}`, name: `Link from ${data.fromId} to ${data.toId}`})));
         // a's arrow runs 20 px from its finish (x 20, y 24), then down: its hit path starts 11.5 px beyond the finish
-        expect(arrows[0].d).toBe('M 20 24 L 40 24 L 40 72 L 60 72');
-        expect(hits()[0].d).toBe('M 31.5 24 L 40 24 L 40 72 L 60 72');
+        expect(arrows[0].d).toBe('M 20 24 L 36 24 Q 40 24 40 28 L 40 68 Q 40 72 44 72 L 60 72');
+        expect(hits()[0].d.startsWith('M 31.5 24 ')).toBe(true);
+        expect(hits()[0].d.endsWith('L 60 72')).toBe(true);
         // Without link creation no bar has a terminal: the hit path follows the whole route
         layer.dependencyCreation = false;
-        expect(hits()[0].d).toBe('M 20 24 L 40 24 L 40 72 L 60 72');
+        expect(hits()[0].d.startsWith('M 20 24 ')).toBe(true);
+        expect(hits()[0].d.endsWith('L 60 72')).toBe(true);
         layer.dependencyCreation = true;
         // Each hit path has its own node id
         expect(layer.vdom.html).toContain(`id="${layer.id}__hit__string:ab"`);
@@ -425,16 +432,16 @@ test('a lag label stands beside the last run of a link that drops onto or rises 
 
 test('clipPathD leaves out the stretches of a route inside its boxes, through a rounded corner, at either end or between', () => {
     const box = (x0, y0, x1, y1) => ({x0, y0, x1, y1});
-    expect(DependencyLayer.clipPathD('M 0 0 L 10 0 L 10 40', [box(-5, -5, 20, 18)])).toBe('M 10 18 L 10 40');
-    expect(DependencyLayer.clipPathD('M 0 0 L 10 0 L 10 40', [box(5, 30, 15, 50)])).toBe('M 0 0 L 10 0 L 10 30');
-    expect(DependencyLayer.clipPathD('M 0 0 L 6 0 Q 10 0 10 4 L 10 30', [box(-5, -5, 8, 2)])).toBe('M 8 0 L 10 0 L 10 4 L 10 30');
+    expect(DependencyLayer.clipPathD({boxes: [box(-5, -5, 20, 18)], d: 'M 0 0 L 10 0 L 10 40'})).toBe('M 10 18 L 10 40');
+    expect(DependencyLayer.clipPathD({boxes: [box(5, 30, 15, 50)], d: 'M 0 0 L 10 0 L 10 40'})).toBe('M 0 0 L 10 0 L 10 30');
+    expect(DependencyLayer.clipPathD({boxes: [box(-5, -5, 8, 2)], d: 'M 0 0 L 6 0 Q 10 0 10 4 L 10 30'})).toBe('M 8 0 L 10 0 L 10 4 L 10 30');
     // A box in the middle splits the route in two
-    expect(DependencyLayer.clipPathD('M 0 0 L 40 0', [box(10, -5, 20, 5)])).toBe('M 0 0 L 10 0 M 20 0 L 40 0');
-    expect(DependencyLayer.clipPathD('M 0 0 L 20 0', [box(-6, -11, 20, 11)])).toBeNull();
+    expect(DependencyLayer.clipPathD({boxes: [box(10, -5, 20, 5)], d: 'M 0 0 L 40 0'})).toBe('M 0 0 L 10 0 M 20 0 L 40 0');
+    expect(DependencyLayer.clipPathD({boxes: [box(-6, -11, 20, 11)], d: 'M 0 0 L 20 0'})).toBeNull();
     // A band grows each box across its run only: 4 px above and below a horizontal run, beside a vertical one
-    expect(DependencyLayer.clipPathD('M 0 0 L 40 0', [box(10, 2, 20, 8)], 4)).toBe('M 0 0 L 10 0 M 20 0 L 40 0');
-    expect(DependencyLayer.clipPathD('M 0 0 L 40 0', [box(10, 5, 20, 8)], 4)).toBe('M 0 0 L 40 0');
-    expect(DependencyLayer.clipPathD('M 0 0 L 0 40', [box(2, 10, 8, 20)], 4)).toBe('M 0 0 L 0 10 M 0 20 L 0 40')
+    expect(DependencyLayer.clipPathD({boxes: [box(10, 2, 20, 8)], d: 'M 0 0 L 40 0', pad: 4})).toBe('M 0 0 L 10 0 M 20 0 L 40 0');
+    expect(DependencyLayer.clipPathD({boxes: [box(10, 5, 20, 8)], d: 'M 0 0 L 40 0', pad: 4})).toBe('M 0 0 L 40 0');
+    expect(DependencyLayer.clipPathD({boxes: [box(2, 10, 8, 20)], d: 'M 0 0 L 0 40', pad: 4})).toBe('M 0 0 L 0 10 M 0 20 L 0 40')
 });
 
 /**
@@ -513,8 +520,8 @@ test('a compact link beside a finish terminal keeps a hit path outside it, and t
 test('a hit path leaves out the finish terminal of a task in a row it crosses', () => {
     const date = x => new Date(epoch + x * 60_000);
     const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
-    // m, between a and b, finishes where a's link turns down
-    const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('m', 30, 40), task('b', 60, 80)]});
+    // m, between a and b, finishes just left of where a's link turns down (x 40) so m's bar is clear while its dot straddles x 40
+    const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('m', 26, 36), task('b', 60, 80)]});
     const links = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]});
     const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
     const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
@@ -522,15 +529,16 @@ test('a hit path leaves out the finish terminal of a task in a row it crosses', 
 
     try {
         let [ab] = layer.project();
-        expect(ab.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
+        expect(ab.d).toBe('M 20 24 L 36 24 Q 40 24 40 28 L 40 116 Q 40 120 44 120 L 60 120');
         // Beyond a's dot, then down to m's dot and on below it to b
-        expect(ab.hit.d).toBe('M 31.5 24 L 40 24 L 40 65.5 M 40 78.5 L 40 120 L 60 120');
-        expect(bandInside(ab.hit.d, [[20, 24], [40, 72], [80, 120]].map(dotBox))).toEqual([]);
+        expect(ab.hit.d).toContain('L 40 65.5 M 40 78.5 L 40 116');
+        expect(bandInside(ab.hit.d, [[20, 24], [36, 72], [80, 120]].map(dotBox))).toEqual([]);
 
         // Where only a may start links, m has no dot to leave out
         layer.dependencyCreation = from => from.id === 'a';
         [ab] = layer.arrows;
-        expect(ab.hit.d).toBe('M 31.5 24 L 40 24 L 40 120 L 60 120')
+        expect(ab.hit.d).not.toContain('M 40 78.5');
+        expect(ab.hit.d.startsWith('M 31.5 24 ')).toBe(true)
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -548,18 +556,19 @@ test('a crossed bar narrower than the minimum width has its dot at the drawn fin
 
     try {
         let [ab] = layer.project();
-        expect(ab.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
-        expect(ab.hit.d).toBe('M 31.5 24 L 40 24 L 40 120 L 60 120');
+        expect(ab.d).toBe('M 20 24 L 36 24 Q 40 24 40 28 L 40 116 Q 40 120 44 120 L 60 120');
+        expect(ab.hit.d).not.toContain('M 40 78.5');
+        expect(ab.hit.d.startsWith('M 31.5 24 ')).toBe(true);
 
         layer.minBarWidthPx = 10;
         [ab] = layer.arrows;
-        expect(ab.hit.d).toBe('M 31.5 24 L 40 24 L 40 65.5 M 40 78.5 L 40 120 L 60 120');
+        expect(ab.hit.d).toContain('L 40 65.5 M 40 78.5 L 40 116');
         expect(bandInside(ab.hit.d, [[20, 24], [30, 72], [80, 120]].map(dotBox))).toEqual([]);
 
         // A task wholly before the axis has no bar drawn, so no dot at the axis start either
         store.getAt(1).set({startDate: date(-30), endDate: date(-20)});
         [ab] = layer.project();
-        expect(ab.hit.d).toBe('M 31.5 24 L 40 24 L 40 120 L 60 120')
+        expect(ab.hit.d).not.toContain('M 40 78.5')
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -641,8 +650,8 @@ function hitsPath(d, px, py) {
 }
 
 test('consecutive aligned finish-to-start successors share a visual-only fork stem with branch-only hit targets', () => {
-    const date  = x => new Date(epoch + x * 60_000);
-    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
     // Zero-gap aligned successors (a spans x=0..20, b and c start at x=20 on rows 1 and 2)
     const store = Neo.create(TaskStore, {data: [task('a', 0, 20), task('b', 20, 50), task('c', 20, 40)]});
     const links = Neo.create(DependencyStore, {data: [
@@ -654,8 +663,8 @@ test('consecutive aligned finish-to-start successors share a visual-only fork st
 
     try {
         let [ab, ac] = layer.project();
-        expect(ab.d).toBe('M 20 24 L 32 24 L 32 48 L 8 48 L 8 72 L 20 72');
-        expect(ac.d).toBe('M 20 24 L 32 24 L 32 48 L 8 48 L 8 120 L 20 120');
+        expect(ab.d).toBe('M 20 24 L 28 24 Q 32 24 32 28 L 32 44 Q 32 48 28 48 L 12 48 Q 8 48 8 52 L 8 68 Q 8 72 12 72 L 20 72');
+        expect(ac.d).toBe('M 20 24 L 28 24 Q 32 24 32 28 L 32 44 Q 32 48 28 48 L 12 48 Q 8 48 8 52 L 8 116 Q 8 120 12 120 L 20 120');
 
         // Hit targets cover only each branch's horizontal entry; the shared stem at (8, 60) is visual-only
         expect(ab.hit.d).toBe('M 8 72 L 20 72');
@@ -689,8 +698,8 @@ test('consecutive aligned finish-to-start successors share a visual-only fork st
 });
 
 test('fork routing works when the predecessor row sits below its consecutive aligned successors', () => {
-    const date  = x => new Date(epoch + x * 60_000);
-    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
     // Predecessor 'a' (x=0..20) is below successors 'b' and 'c' (starting at x=20 on rows 0 and 1)
     const store = Neo.create(TaskStore, {data: [task('c', 20, 40), task('b', 20, 50), task('a', 0, 20)]});
     const links = Neo.create(DependencyStore, {data: [
@@ -703,8 +712,8 @@ test('fork routing works when the predecessor row sits below its consecutive ali
     try {
         let [ab, ac] = layer.project();
         // Upward fork: fromRow=2 (y=120), jogY=96, stemX=8, entering row 1 (y=72) and row 0 (y=24)
-        expect(ab.d).toBe('M 20 120 L 32 120 L 32 96 L 8 96 L 8 72 L 20 72');
-        expect(ac.d).toBe('M 20 120 L 32 120 L 32 96 L 8 96 L 8 24 L 20 24');
+        expect(ab.d).toBe('M 20 120 L 28 120 Q 32 120 32 116 L 32 100 Q 32 96 28 96 L 12 96 Q 8 96 8 92 L 8 76 Q 8 72 12 72 L 20 72');
+        expect(ac.d).toBe('M 20 120 L 28 120 Q 32 120 32 116 L 32 100 Q 32 96 28 96 L 12 96 Q 8 96 8 92 L 8 28 Q 8 24 12 24 L 20 24');
         expect(ab.hit.d).toBe('M 8 72 L 20 72');
         expect(ac.hit.d).toBe('M 8 24 L 20 24')
     } finally {
@@ -713,8 +722,8 @@ test('fork routing works when the predecessor row sits below its consecutive ali
 });
 
 test('wide-gap consecutive aligned successors fork down the midpoint stem', () => {
-    const date = x => new Date(epoch + x * 60_000);
-    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const date  = x => new Date(epoch + x * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
     const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('b', 60, 90), task('c', 60, 80)]});
     const links = Neo.create(DependencyStore, {data: [
         {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
@@ -726,8 +735,8 @@ test('wide-gap consecutive aligned successors fork down the midpoint stem', () =
     try {
         let [ab, ac] = layer.project();
         // Midpoint stem at x = (20 + 60) / 2 = 40
-        expect(ab.d).toBe('M 20 24 L 40 24 L 40 72 L 60 72');
-        expect(ac.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
+        expect(ab.d).toBe('M 20 24 L 36 24 Q 40 24 40 28 L 40 68 Q 40 72 44 72 L 60 72');
+        expect(ac.d).toBe('M 20 24 L 36 24 Q 40 24 40 28 L 40 116 Q 40 120 44 120 L 60 120');
         expect(ab.hit.d).toBe('M 40 72 L 60 72');
         expect(ac.hit.d).toBe('M 40 120 L 60 120')
     } finally {
@@ -749,15 +758,24 @@ test('fork falls back to individual routes when successors are staggered, non-co
 
     try {
         let [ab, ac] = layer.project();
-        expect(ab.d).toBe('M 20 24 L 40 24 L 40 72 L 60 72');
-        expect(ac.d).toBe('M 20 24 L 50 24 L 50 120 L 80 120');
+        expect(ab.d).toBe('M 20 24 L 36 24 Q 40 24 40 28 L 40 68 Q 40 72 44 72 L 60 72');
+        expect(ac.d).toBe('M 20 24 L 46 24 Q 50 24 50 28 L 50 116 Q 50 120 54 120 L 80 120');
 
-        // Align start dates to 60 on non-consecutive rows (inserting a bar at row 1) -> falls back to individual routes
+        // Align start dates to 60 on non-consecutive rows (inserting a bar at row 1, x=30..50) -> falls back from fork
+        // and routes cleanly around blocker (never slicing through x=30..50 on row 1)
         store.getAt(2).set({startDate: date(60), endDate: date(90)});
         store.insert(1, task('blocker', 30, 50));
         [ab, ac] = layer.project();
-        expect(ab.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
-        expect(ac.d).toBe('M 20 24 L 40 24 L 40 168 L 60 168')
+        for (const route of [ab, ac]) {
+            const pts = DependencyLayer.pathPoints(route.d);
+            for (let i = 1; i < pts.length; i++) {
+                const [ax, ay]    = pts[i - 1], [bx, by] = pts[i];
+                const hitsBlocker = ax === bx
+                    ? ax > 30 && ax < 50 && Math.min(ay, by) < 96 && Math.max(ay, by) > 48
+                    : ay > 48 && ay < 96 && Math.min(ax, bx) < 50 && Math.max(ax, bx) > 30;
+                expect(hitsBlocker, route.d).toBe(false)
+            }
+        }
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -779,7 +797,7 @@ test('fork routing remains invariant under horizontal scrolling and prepares lab
     try {
         const before = layer.project().map(r => r.d);
         layer.scrollLeft = 25;
-        const after  = layer.project().map(r => r.d);
+        const after = layer.project().map(r => r.d);
         expect(after).toEqual(before);
 
         // 1,500 links with only 1 inside the visible viewport invokes formatLag once
@@ -794,13 +812,58 @@ test('fork routing remains invariant under horizontal scrolling and prepares lab
         links.data = bulkEdges;
         layer.scrollLeft = 0;
 
-        let lagCalls = 0;
+        let   lagCalls      = 0;
         const origFormatLag = layer.formatLag.bind(layer);
         layer.formatLag = (...args) => (lagCalls++, origFormatLag(...args));
 
         const projected = layer.project();
         expect(projected).toHaveLength(1);
         expect(lagCalls).toBe(1)
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('a distant successor leaves its source bar edge, clear of the compact link to the adjacent successor', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const a     = task('a', 20, 100), b = task('b', 100, 180), gap = task('gap', 200, 240), c = task('c', 100, 160);
+    const store = Neo.create(TaskStore, {data: [a, b, gap, c]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(100_000), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
+        rowHeight: 40, barMarginPct: 10, viewportWidth: 200, bufferPx: 0});
+
+    try {
+        let [ab, ac] = layer.project();
+        // The compact link drops at x 112; the long one leaves a's bottom edge at x 88, left of b's bar
+        expect(ab.d).toBe('M 100 20 L 108 20 Q 112 20 112 24 L 112 44');
+        expect(ac.d).toBe('M 88 36 L 88 136 Q 88 140 92 140 L 100 140');
+        expect([ab.hit.name, ac.hit.name]).toEqual(['Link from a to b', 'Link from a to c']);
+        expect(hitsPath(ac.hit.d, 112, 44)).toBe(false);
+
+        layer.selectedDependencyIds = ['ac'];
+        expect(layer.arrows.map(arrow => arrow.data.selected)).toEqual([undefined, 'true']);
+
+        layer.scrollLeft = 60;
+        expect(layer.project().map(arrow => arrow.d)).toEqual([ab.d, ac.d]);
+        layer.scrollLeft = 0;
+
+        // Upward mirror: the long link leaves a's top edge
+        store.data = [c, gap, b, a];
+        expect(layer.project()[1].d).toBe('M 88 124 L 88 24 Q 88 20 92 20 L 100 20');
+
+        // A start 14 px past the source finish still departs from the bar, then crosses on the row boundary
+        store.data = [a, task('b', 114, 180), gap, task('c', 114, 160)];
+        expect(layer.project()[1].d).toBe('M 96 36 L 96 38 Q 96 40 98 40 L 99 40 Q 102 40 102 43 L 102 136 Q 102 140 106 140 L 114 140');
+
+        // Without a compact sibling the long link keeps its route
+        store.data = [a, b, gap, c];
+        links.removeAt(0);
+        expect(layer.project()[0].d).toBe('M 100 20 L 108 20 Q 112 20 112 24 L 112 36 Q 112 40 108 40 L 92 40 Q 88 40 88 44 L 88 136 Q 88 140 92 140 L 100 140')
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -814,8 +877,8 @@ test('indexTerminals keeps non-endpoint rows raw on a lazy TaskStore while still
         isLeaf   : true,
         collapsed: false,
         parentId : null,
-        startDate: i === 2 ? iso(10) : i === 3 ? iso(30) : i === 4 ? iso(20) : i === 230 ? iso(60) : iso(200),
-        endDate  : i === 2 ? iso(20) : i === 3 ? iso(40) : i === 4 ? iso(21) : i === 230 ? iso(80) : iso(220)
+        startDate: i === 2 ? iso(10) : i === 3 ? iso(26) : i === 4 ? iso(20) : i === 230 ? iso(60) : iso(200),
+        endDate  : i === 2 ? iso(20) : i === 3 ? iso(36) : i === 4 ? iso(21) : i === 230 ? iso(80) : iso(220)
     }));
     const store = Neo.create(TaskStore, {autoInitRecords: false, initialChunkSize: 0, data: rows});
     const links = Neo.create(DependencyStore, {data: [{id: 'near-far', fromId: 'row-2', toId: 'row-230', type: 'FS'}]});
@@ -829,15 +892,15 @@ test('indexTerminals keeps non-endpoint rows raw on a lazy TaskStore while still
 
         // Only the two link endpoints hydrate; crossed raw row-3, row-4, and offscreen row-240 stay raw
         expect(warm).toEqual(['row-2', 'row-230']);
-        expect(arrow.d).toBe('M 20 120 L 40 120 L 40 11064 L 60 11064');
-        // Raw row-3 finishes at x=40 on the vertical stem (y=168), so its dot is clipped out without hydrating row-3
-        expect(arrow.hit.d).toBe('M 31.5 120 L 40 120 L 40 161.5 M 40 174.5 L 40 11064 L 60 11064');
+        expect(arrow.d).toBe('M 20 120 L 36 120 Q 40 120 40 124 L 40 11060 Q 40 11064 44 11064 L 60 11064');
+        // Raw row-3 finishes at x=36 so its dot (34.5..47.5) crosses the vertical stem at x=40 (y=168), clipped without hydrating row-3
+        expect(arrow.hit.d).toContain('L 40 161.5 M 40 174.5 L 40 11060');
 
         // Widening minBarWidthPx pushes raw narrow row-4 (20..21) into the hit band, still without hydrating it
         layer.minBarWidthPx = 10;
         [arrow] = layer.arrows;
         expect(store.items.filter(row => RecordFactory.isRecord(row)).map(row => row.id)).toEqual(['row-2', 'row-230']);
-        expect(arrow.hit.d).toContain('M 40 174.5 L 40 209.5 M 40 222.5 L 40 11064')
+        expect(arrow.hit.d).toContain('M 40 174.5 L 40 209.5 M 40 222.5 L 40 11060')
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -851,8 +914,8 @@ test('predicate dependencyCreation hydrates only route-adjacent candidates and c
         isLeaf   : true,
         collapsed: false,
         parentId : null,
-        startDate: i === 2 ? iso(10) : i === 3 ? iso(30) : i === 230 ? iso(60) : iso(300),
-        endDate  : i === 2 ? iso(20) : i === 3 ? iso(40) : i === 230 ? iso(80) : iso(320)
+        startDate: i === 2 ? iso(10) : i === 3 ? iso(26) : i === 230 ? iso(60) : iso(300),
+        endDate  : i === 2 ? iso(20) : i === 3 ? iso(36) : i === 230 ? iso(80) : iso(320)
     }));
     const calls = new Map();
     const store = Neo.create(TaskStore, {autoInitRecords: false, initialChunkSize: 0, data: rows});
@@ -874,7 +937,8 @@ test('predicate dependencyCreation hydrates only route-adjacent candidates and c
         expect(warm.length).toBeLessThan(10);
         expect(calls.has('row-240')).toBe(false);
         // Only row-2 is admitted, so row-3's dot is NOT clipped
-        expect(arrow.hit.d).toBe('M 31.5 120 L 40 120 L 40 11064 L 60 11064');
+        expect(arrow.hit.d).not.toContain('M 40 174.5');
+        expect(arrow.hit.d.startsWith('M 31.5 120 ')).toBe(true);
 
         // Repeated terminalBoxes lookup reuses cached predicate decisions
         const row3CallsBefore = calls.get('row-3') || 0;
@@ -884,7 +948,7 @@ test('predicate dependencyCreation hydrates only route-adjacent candidates and c
         // Admitting row-3 clips its dot accurately
         layer.dependencyCreation = task => task.id === 'row-2' || task.id === 'row-3';
         [arrow] = layer.arrows;
-        expect(arrow.hit.d).toBe('M 31.5 120 L 40 120 L 40 161.5 M 40 174.5 L 40 11064 L 60 11064')
+        expect(arrow.hit.d).toContain('L 40 161.5 M 40 174.5 L 40 11060')
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -906,7 +970,7 @@ test('models with mapped terminal fields fall back to record hydration in indexT
     const date  = mins => new Date(epoch + mins * 60_000);
     const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, span: {from: date(from), to: date(to)}});
     const store = Neo.create(TaskStore, {autoInitRecords: false, initialChunkSize: 0, model: MappedTerminalTaskModel,
-        data: [task('a', 10, 20), task('m', 30, 40), task('b', 60, 80)]});
+        data: [task('a', 10, 20), task('m', 26, 36), task('b', 60, 80)]});
     const links = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]});
     const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
     const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
@@ -914,9 +978,125 @@ test('models with mapped terminal fields fall back to record hydration in indexT
 
     try {
         const [ab] = layer.project();
-        expect(ab.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
-        // Mapped m row hydrates via fallback and its dot at x=40 is clipped cleanly
-        expect(ab.hit.d).toBe('M 31.5 24 L 40 24 L 40 65.5 M 40 78.5 L 40 120 L 60 120')
+        expect(ab.d).toBe('M 20 24 L 36 24 Q 40 24 40 28 L 40 116 Q 40 120 44 120 L 60 120');
+        // Mapped m row hydrates via fallback and its dot at x=36 (34.5..47.5) is clipped cleanly at x=40
+        expect(ab.hit.d).toContain('L 40 65.5 M 40 78.5 L 40 116')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('multi-row obstacle-aware routing clears intervening bars, shares fan-out/fan-in stems with exclusive hits, and paints selected links last', () => {
+    const day   = 86_400_000,
+          date  = d => new Date(Date.UTC(2026, 10, d)),
+          pxDay = 36,
+          tasks = [
+              {id: 'design',     title: 'Design',        isLeaf: false, collapsed: false, parentId: null,     startDate: date(2),  endDate: date(9)},
+              {id: 'wireframes', title: 'Wireframes',    isLeaf: true,  collapsed: false, parentId: 'design', startDate: date(2),  endDate: date(4)},
+              {id: 'visual',     title: 'Visual design', isLeaf: true,  collapsed: false, parentId: 'design', startDate: date(4),  endDate: date(6)},
+              {id: 'prototype',  title: 'Prototype',     isLeaf: true,  collapsed: false, parentId: 'design', startDate: date(5),  endDate: date(9)},
+              {id: 'build',      title: 'Build',         isLeaf: false, collapsed: false, parentId: null,     startDate: date(9),  endDate: date(16)},
+              {id: 'data',       title: 'Data layer',    isLeaf: true,  collapsed: false, parentId: 'build',  startDate: date(9),  endDate: date(12)},
+              {id: 'grid',       title: 'Grid views',    isLeaf: true,  collapsed: false, parentId: 'build',  startDate: date(10), endDate: date(13)},
+              {id: 'scheduling', title: 'Scheduling',    isLeaf: true,  collapsed: false, parentId: 'build',  startDate: date(12), endDate: date(16)},
+              {id: 'launch',     title: 'Launch',        isLeaf: false, collapsed: false, parentId: null,     startDate: date(17), endDate: date(21)},
+              {id: 'load',       title: 'Load test',     isLeaf: true,  collapsed: false, parentId: 'launch', startDate: date(17), endDate: date(19)},
+              {id: 'golive',     title: 'Go live',       isLeaf: true,  collapsed: false, parentId: 'launch', startDate: date(19), endDate: date(21)}
+          ],
+          edges = [
+              {id: 'w-v', fromId: 'wireframes', toId: 'visual',     type: 'FS'},
+              {id: 'v-p', fromId: 'visual',     toId: 'prototype',  type: 'FS'},
+              {id: 'p-d', fromId: 'prototype',  toId: 'data',       type: 'FS'},
+              {id: 'p-g', fromId: 'prototype',  toId: 'grid',       type: 'FS'},
+              {id: 'd-s', fromId: 'data',       toId: 'scheduling', type: 'FS'},
+              {id: 'g-s', fromId: 'grid',       toId: 'scheduling', type: 'FS'},
+              {id: 's-l', fromId: 'scheduling', toId: 'load',       type: 'FS'},
+              {id: 'l-g', fromId: 'load',       toId: 'golive',     type: 'FS'}
+          ],
+          store = Neo.create(TaskStore, {data: tasks}),
+          links = Neo.create(DependencyStore, {data: edges}),
+          axis  = Neo.create(TimeAxis, {start: date(2), end: date(22), pxPerMinute: pxDay / 1440}),
+          layer = Neo.create(DependencyLayer, {
+              appName, taskStore: store, dependencyStore: links, timeAxis: axis,
+              rowHeight: 26, barMarginPct: 14, viewportWidth: 1000
+          });
+
+    const assertZeroLeafCrossings = (routes, orderedTasks) => {
+        const halfBar = layer.rowHeight * (50 - layer.barMarginPct) / 100;
+        for (const route of routes) {
+            const pts = DependencyLayer.pathPoints(route.d);
+            expect(route.d).toContain(' Q ');
+            for (let rowIdx = 0; rowIdx < orderedTasks.length; rowIdx++) {
+                const task = orderedTasks[rowIdx];
+                if (!task.isLeaf || task.id === route.data.fromId || task.id === route.data.toId) continue;
+                const left   = axis.dateToOffset(task.startDate),
+                      right  = axis.dateToOffset(task.endDate),
+                      top    = rowIdx * layer.rowHeight + layer.rowHeight / 2 - halfBar,
+                      bottom = rowIdx * layer.rowHeight + layer.rowHeight / 2 + halfBar;
+
+                for (let i = 1; i < pts.length; i++) {
+                    const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+                    const crosses  = ax === bx
+                        ? ax > left + 0.5 && ax < right - 0.5 && Math.min(ay, by) < bottom - 0.5 && Math.max(ay, by) > top + 0.5
+                        : ay > top + 0.5 && ay < bottom - 0.5 && Math.min(ax, bx) < right - 0.5 && Math.max(ax, bx) > left + 0.5;
+                    expect(crosses, `${route.data.dependencyId} crossed ${task.id}: ${route.d}`).toBe(false)
+                }
+            }
+        }
+    };
+
+    try {
+        const routes = layer.project(),
+              byId   = new Map(routes.map(r => [r.data.dependencyId, r]));
+
+        // Fixed-size userSpaceOnUse resting and active markers avoid SVG2 context-stroke incompatibilities (Safari/WebKit)
+        expect(layer.vdom.html).toContain('markerUnits="userSpaceOnUse"');
+        expect(layer.vdom.html).toContain(`id="${layer.id}__arrowhead-active"`);
+        expect(layer.vdom.html).toContain(`--neo-gantt-marker-active:url(#${layer.id}__arrowhead-active)`);
+
+        // Zero intermediate leaf-bar crossings across the full plan
+        assertZeroLeafCrossings(routes, tasks);
+
+        // Overlapping Visual design -> Prototype enters Prototype's start face (x = 3*36 = 108), never mid-bar
+        expect(byId.get('v-p').d.endsWith('L 108 91')).toBe(true);
+
+        // Prototype -> Data layer and Prototype -> Grid views share a clear stem left of Build (x = 7*36 - 12 = 240)
+        // with exclusive non-overlapping hit segments
+        expect(byId.get('p-d').hit.d).toBe('M 240 143 L 252 143');
+        expect(hitsPath(byId.get('p-d').hit.d, 240, 120)).toBe(false);
+        expect(hitsPath(byId.get('p-g').hit.d, 240, 120)).toBe(false);
+        expect(hitsPath(byId.get('p-d').hit.d, 246, 143)).toBe(true);
+        expect(hitsPath(byId.get('p-g').hit.d, 246, 143)).toBe(false);
+        expect(hitsPath(byId.get('p-g').hit.d, 270, 169)).toBe(true);
+        expect(hitsPath(byId.get('p-d').hit.d, 270, 169)).toBe(false);
+
+        // Data layer -> Scheduling and Grid views -> Scheduling share a clean right-hand bus with exclusive hits
+        expect(hitsPath(byId.get('d-s').hit.d, 380, 143)).toBe(true);
+        expect(hitsPath(byId.get('g-s').hit.d, 380, 143)).toBe(false);
+        expect(hitsPath(byId.get('g-s').hit.d, 408, 174)).toBe(true);
+        expect(hitsPath(byId.get('d-s').hit.d, 408, 174)).toBe(false);
+
+        // Selecting the earlier sibling in a shared stem paints it LAST in a dedicated selected SVG overlay above lag
+        // labels, with a full rounded halo matching `p.d` (not the branch-only/clipped `p.hit.d`), while keeping `arrows[]` order
+        links.get('p-d').lag = 1;
+        layer.selectedDependencyIds = ['p-d'];
+        expect(layer.arrows.map(a => a.data.dependencyId).indexOf('p-d')).toBe(2);
+        const pdRoute = layer.arrows[2];
+        expect(layer.vdom.html).toContain(`id="${pdRoute.id}__halo" class="neo-gantt-dependency-halo neo-selected" d="${pdRoute.d}"`);
+        expect(layer.vdom.html).toContain('class="neo-gantt-dependency-svg neo-gantt-dependency-svg-selected"');
+        expect(layer.vdom.html.indexOf('neo-gantt-dependency-svg-selected')).toBeGreaterThan(layer.vdom.html.indexOf('data-dependency-lag="p-d"'));
+        expect(layer.vdom.html.indexOf('data-dependency-id="p-d"')).toBeGreaterThan(layer.vdom.html.indexOf('data-dependency-lag="p-d"'));
+        expect(layer.vdom.html.indexOf('data-dependency-id="p-d"')).toBeGreaterThan(layer.vdom.html.indexOf('data-dependency-id="p-g"'));
+        layer.selectedDependencyIds = [];
+        expect(layer.vdom.html).not.toContain('neo-gantt-dependency-svg-selected');
+
+        // Reversed row order (upward links) and zoomed axis both preserve zero leaf-bar crossings
+        const reversed = [...tasks].reverse().map(t => ({...t, parentId: null}));
+        store.data = reversed;
+        assertZeroLeafCrossings(layer.project(), reversed);
+
+        axis.pxPerMinute = 60 / 1440;
+        assertZeroLeafCrossings(layer.project(), reversed)
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }

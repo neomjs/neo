@@ -30,6 +30,7 @@ class ElementsPane extends Container {
         cls: ['neon-optics-elements-pane'],
         /**
          * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         * @reactive
          */
         layout: {ntype: 'vbox', align: 'stretch'},
         /**
@@ -47,10 +48,19 @@ class ElementsPane extends Container {
     selectedId = null
 
     /**
+     * @summary Forwards an Add Element toolbar click to the owning workspace.
+     * @param {Object} data Click payload
+     */
+    onAddElementClick(data) {
+        this.fire('elementAdd', {kind: data.component.kind})
+    }
+
+    /**
      * @summary Builds the add-element strip, reactive `Neo.grid.Container`, and selected-element inspector.
      */
     onConstructed() {
-        const me = this;
+        let me = this,
+            grid;
 
         me.items = [{
             module: Container,
@@ -242,7 +252,7 @@ class ElementsPane extends Container {
 
         super.onConstructed();
 
-        const grid = me.getReference('elements-grid');
+        grid = me.getReference('elements-grid');
         grid?.view?.on('select', ({record}) => {
             if (record?.id && record.id !== me.selectedId) {
                 me.selectedId = record.id;
@@ -253,93 +263,95 @@ class ElementsPane extends Container {
     }
 
     /**
-     * @summary Forwards an Add Element toolbar click to the owning workspace.
-     * @param {Object} data
-     */
-    onAddElementClick(data) {
-        this.fire('elementAdd', {kind: data.component.kind})
-    }
-
-    /**
      * @summary Deletes the selected optical element (retaining at least one emitter).
      */
     onDeleteClick() {
-        if (this.selectedId) {
-            this.fire('elementDelete', {id: this.selectedId})
+        let me = this;
+
+        if (me.selectedId) {
+            me.fire('elementDelete', {id: me.selectedId})
         }
     }
 
     /**
      * @summary Steps Cauchy dispersion `B` on the selected refractive element or GRIN well.
-     * @param {Object} data
+     * @param {Object} data Click payload
      */
     onDispersionStepClick(data) {
-        const
-            me  = this,
-            rec = me.store?.get(me.selectedId);
+        let me  = this,
+            rec = me.store?.get(me.selectedId),
+            next;
 
-        if (!rec) return;
+        if (!rec) {
+            return
+        }
 
-        const next = Math.round(Math.max(0, Math.min(0.10, (rec.dispersion || 0) + data.component.delta)) * 10000) / 10000;
+        next = Math.round(Math.max(0, Math.min(0.10, (rec.dispersion || 0) + data.component.delta)) * 10000) / 10000;
         me.fire('elementMutate', {id: rec.id, patch: {dispersion: next}})
     }
 
     /**
      * @summary Steps refractive index `n0` (or GRIN `strength` / mirror `curvature`) on the selected element.
-     * @param {Object} data
+     * @param {Object} data Click payload
      */
     onIndexStepClick(data) {
-        const
-            me    = this,
+        let me    = this,
             rec   = me.store?.get(me.selectedId),
-            delta = data.component.delta;
+            delta = data.component.delta,
+            curvature, n0, strength;
 
-        if (!rec) return;
+        if (!rec) {
+            return
+        }
 
         if (rec.kind === 'well') {
-            const strength = Math.round(Math.max(0.15, Math.min(2.2, (rec.strength || 0.95) + delta * 1.5)) * 100) / 100;
-            me.fire('elementMutate', {id: rec.id, patch: {strength, n0: Math.round((1 + strength) * 100) / 100}})
+            strength = Math.round(Math.max(0.15, Math.min(2.2, (rec.strength || 0.95) + delta * 1.5)) * 100) / 100;
+            me.fire('elementMutate', {id: rec.id, patch: {n0: Math.round((1 + strength) * 100) / 100, strength}})
         } else if (rec.kind === 'mirror') {
-            const curvature = Math.round(Math.max(-0.006, Math.min(0.006, (rec.curvature || 0) + delta * 0.008)) * 10000) / 10000;
+            curvature = Math.round(Math.max(-0.006, Math.min(0.006, (rec.curvature || 0) + delta * 0.008)) * 10000) / 10000;
             me.fire('elementMutate', {id: rec.id, patch: {curvature}})
         } else {
-            const n0 = Math.round(Math.max(1.10, Math.min(2.80, (rec.n0 || 1.52) + delta)) * 100) / 100;
+            n0 = Math.round(Math.max(1.10, Math.min(2.80, (rec.n0 || 1.52) + delta)) * 100) / 100;
             me.fire('elementMutate', {id: rec.id, patch: {n0}})
         }
     }
 
     /**
      * @summary Applies one of the physical optical glass presets (Crown, Flint, Sapphire, Diamond) to the selected element.
-     * @param {Object} data
+     * @param {Object} data Click payload
      */
     onMaterialClick(data) {
-        const
-            me  = this,
+        let me  = this,
             mat = MATERIALS[data.component.material],
-            rec = me.store?.get(me.selectedId);
+            rec = me.store?.get(me.selectedId),
+            strength;
 
-        if (!mat || !rec) return;
+        if (!mat || !rec) {
+            return
+        }
 
         if (rec.kind === 'well') {
-            const strength = Math.round((mat.n0 - 1) * 100) / 100;
-            me.fire('elementMutate', {id: rec.id, patch: {n0: mat.n0, strength, dispersion: mat.dispersion}})
+            strength = Math.round((mat.n0 - 1) * 100) / 100;
+            me.fire('elementMutate', {id: rec.id, patch: {dispersion: mat.dispersion, n0: mat.n0, strength}})
         } else {
-            me.fire('elementMutate', {id: rec.id, patch: {n0: mat.n0, dispersion: mat.dispersion}})
+            me.fire('elementMutate', {id: rec.id, patch: {dispersion: mat.dispersion, n0: mat.n0}})
         }
     }
 
     /**
      * @summary Rotates the selected optical element by the button's `delta` degrees.
-     * @param {Object} data
+     * @param {Object} data Click payload
      */
     onRotateClick(data) {
-        const
-            me  = this,
-            rec = me.store?.get(me.selectedId);
+        let me  = this,
+            rec = me.store?.get(me.selectedId),
+            angle;
 
-        if (!rec) return;
+        if (!rec) {
+            return
+        }
 
-        const angle = Math.round(((rec.angle || 0) + data.component.delta) * 10) / 10;
+        angle = Math.round(((rec.angle || 0) + data.component.delta) * 10) / 10;
         me.fire('elementMutate', {id: rec.id, patch: {angle}})
     }
 
@@ -347,33 +359,35 @@ class ElementsPane extends Container {
      * @summary Toggles the selected optical element active/inactive on the bench.
      */
     onToggleActiveClick() {
-        const
-            me  = this,
+        let me  = this,
             rec = me.store?.get(me.selectedId);
 
-        if (!rec) return;
+        if (!rec) {
+            return
+        }
 
         me.fire('elementMutate', {id: rec.id, patch: {active: rec.active === false}})
     }
 
     /**
      * @summary Syncs row highlight and inspector summary text with the workspace's selected element.
-     * @param {String|null} id
+     * @param {String|null} id Selected element id
      */
     syncSelection(id) {
-        const
-            me   = this,
+        let me   = this,
             rec  = id ? me.store?.get(id) : null,
             grid = me.getReference('elements-grid'),
             view = grid?.view,
-            sm   = view?.selectionModel;
+            sm   = view?.selectionModel,
+            recordId;
 
         me.selectedId = id;
         me.updateSummary(rec);
 
         if (sm) {
             if (rec) {
-                const recordId = view.getRecordId(rec);
+                recordId = view.getRecordId(rec);
+
                 if (recordId != null && !sm.isSelectedRow(recordId)) {
                     sm.selectRow(recordId)
                 }
@@ -385,18 +399,21 @@ class ElementsPane extends Container {
 
     /**
      * @summary Updates the compact inspector readout line for the selected element.
-     * @param {Object|null} rec
+     * @param {Object|null} rec Selected element record
      * @protected
      */
     updateSummary(rec) {
-        const label = this.getReference('inspector-summary');
-        if (!label) return;
+        let label = this.getReference('inspector-summary'),
+            matRow, off, refractive;
 
-        const
-            refractive = Boolean(rec && (rec.kind === 'prism' || rec.kind === 'lens' || rec.kind === 'well')),
-            matRow     = this.getReference('material-row');
+        if (!label) {
+            return
+        }
 
-        for (const item of (matRow?.items || [])) {
+        refractive = Boolean(rec && (rec.kind === 'prism' || rec.kind === 'lens' || rec.kind === 'well'));
+        matRow     = this.getReference('material-row');
+
+        for (let item of (matRow?.items || [])) {
             if (item.material) {
                 item.disabled = !refractive
             }
@@ -407,7 +424,7 @@ class ElementsPane extends Container {
             return
         }
 
-        const off = rec.active === false ? ' [OFF]' : '';
+        off        = rec.active === false ? ' [OFF]' : '';
         label.text = `${rec.label} · (${Math.round(rec.x)}, ${Math.round(rec.y)}) · ${Math.round(rec.angle || 0)}° · ${rec.materialLabel}${off}`
     }
 }

@@ -23,12 +23,16 @@ class ViewportController extends Controller {
         this.getStore('companies').getFilter(null, 'finance-search').value = value ?? ''
     }
 
-    /** @summary Resumes the current desk's simulation. */
+    /**
+     * @summary Resumes the current desk's simulation.
+     */
     onStartButtonClick() {
         this.component.getStateProvider().start()
     }
 
-    /** @summary Pauses the current desk's simulation. */
+    /**
+     * @summary Pauses the current desk's simulation.
+     */
     onStopButtonClick() {
         this.component.getStateProvider().stop()
     }

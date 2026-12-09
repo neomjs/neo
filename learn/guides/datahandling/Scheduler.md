@@ -139,6 +139,19 @@ listeners: {
     }
 }
 ```
+- **Programmatic Editing (`moveEvent`):** Applications can also reschedule bookings directly through `Neo.scheduler.Container#moveEvent`:
+
+```javascript
+const scheduler = this.getReference('scheduler');
+
+const updates = scheduler.moveEvent('ev-1', {
+    startDate : '2026-11-10T00:00:00Z',
+    endDate   : '2026-11-10T04:00:00Z',
+    resourceId: 'r-2'
+});
+```
+
+The method returns the applied updates, or `null` if the edit is invalid or produces no changes. The optional third argument accepts metadata; its `source` value sets `eventChange.changeSource` (default: `'api'`). The event's `source` remains the scheduler component ID.
 
 ## 6. A Bar's Content with `barRenderer`
 

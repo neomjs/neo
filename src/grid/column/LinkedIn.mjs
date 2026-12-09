@@ -2,6 +2,8 @@ import ComponentColumn   from './Component.mjs';
 import IconLinkComponent from './component/IconLink.mjs';
 
 /**
+ * @summary Renders a LinkedIn profile link icon inside a grid cell.
+ *
  * @class Neo.grid.column.LinkedIn
  * @extends Neo.grid.column.Component
  */
@@ -13,16 +15,17 @@ class LinkedIn extends ComponentColumn {
          */
         className: 'Neo.grid.column.LinkedIn',
         /**
+         * Defaults to `'fa-brands fa-linkedin'`.
+         * @member {String|null} cellIconCls
+         */
+        cellIconCls: 'fa-brands fa-linkedin',
+        /**
          * @member {Object} defaults
          * @protected
          */
         defaults: {
             module: IconLinkComponent
         },
-        /**
-         * @member {String|null} cellIconCls='fa-brands fa-linkedin'
-         */
-        cellIconCls: 'fa-brands fa-linkedin',
         /**
          * @member {String} type='linkedin'
          * @protected

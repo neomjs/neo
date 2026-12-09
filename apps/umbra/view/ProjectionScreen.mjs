@@ -6,9 +6,9 @@ import ProjectionController from './ProjectionController.mjs';
 import SliderField          from '../../../src/form/field/Slider.mjs';
 
 /**
+ * @summary A live inspection instrument. Its owner-specific provider survives a native tear-out.
  * @class Umbra.view.ProjectionScreen
  * @extends Neo.container.Base
- * @summary A live inspection instrument. Its owner-specific provider survives a native tear-out.
  */
 class ProjectionScreen extends Container {
     static config = {

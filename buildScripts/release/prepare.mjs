@@ -16,6 +16,7 @@ import {extractFrontmatterDateOnly, getChangedGitPaths, getGitPath} from '../doc
 import {getSeoJson}                                                 from '../docs/seo/seoJson.mjs';
 import {getEngineReleaseNotesRoot}                                  from '../util/contentRoot.mjs';
 import {stampReleaseSeoSources}                                     from './releaseNoteFrontmatter.mjs';
+import {getReleaseBookProblems}                                     from './releaseBook.mjs';
 
 const
     root             = path.resolve(),
@@ -29,6 +30,10 @@ const
     releaseDate      = releaseNote && extractFrontmatterDateOnly(releaseNote, ['publishedAt']);
 
 if (releaseNotePath && !releaseDate) throw new Error(`Missing publishedAt in ${releaseNotePath}`);
+if (releaseNotePath) {
+    const problems = getReleaseBookProblems(releaseNote, packageJson.version, root);
+    if (problems.length) throw new Error(`Release book is not ready:\n  - ${problems.join('\n  - ')}`)
+}
 
 let startDate     = new Date(),
     configPath    = path.join(root, 'src/DefaultConfig.mjs'),
@@ -90,27 +95,6 @@ if (insideNeo) {
         }
 
         fs.writeFileSync(footerPath, footerContentArray.join(os.EOL));
-    }
-
-    // Update the datePublished in apps/portal/index.html for SEO purposes.
-    // This ensures the structured data reflects the latest publication date.
-    const indexPath = path.join(root, 'apps/portal/index.html');
-    if (fs.existsSync(indexPath)) {
-        let   indexContent = fs.readFileSync(indexPath, 'utf-8');
-        const today        = releaseDate || new Date().toISOString().slice(0, 10);
-        indexContent = indexContent.replace(/"datePublished": "\d{4}-\d{2}-\d{2}"/, `"datePublished": "${today}"`);
-        fs.writeFileSync(indexPath, indexContent);
-        console.log('Updated apps/portal/index.html datePublished');
-    }
-
-    // Keep the Neural Link guide's version proof line in sync with package.json.
-    const neuralLinkPath = path.join(root, 'learn/agentos/NeuralLink.md');
-    if (fs.existsSync(neuralLinkPath)) {
-        const neuralLinkContent = fs.readFileSync(neuralLinkPath, 'utf-8')
-            .replace(/Neo\.mjs v\d+\.\d+\.\d+\./, `Neo.mjs v${packageJson.version}.`);
-
-        fs.writeFileSync(neuralLinkPath, neuralLinkContent);
-        console.log('Updated learn/agentos/NeuralLink.md version');
     }
 }
 

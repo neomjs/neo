@@ -1,6 +1,8 @@
 import Component from '../component/Base.mjs';
 
 /**
+ * @summary Dedicated vertical scrollbar overlay for the dual-pipeline multi-body grid scrolling architecture.
+ *
  * # The "Dual-Pipeline" Scrolling Architecture
  *
  * We do not use native vertical scrollbars on the `neo-grid-view` itself for several absolutely
@@ -96,7 +98,9 @@ class VerticalScrollbar extends Component {
             ScrollSync = await Neo.currentWorker.getAddon('ScrollSync', windowId),
             params     = {id: me.id, windowId};
 
-        if (mounted && me.isDestroyed) return;
+        if (mounted && me.isDestroyed) {
+            return
+        }
 
         if (mounted) {
             ScrollSync.register({
@@ -154,7 +158,7 @@ class VerticalScrollbar extends Component {
     /**
      * @summary Retires the scroll sync this scrollbar registered on mount. The grid destroys it directly,
      * never through an unmount, so `afterSetMounted()` retires nothing here.
-     * @param args
+     * @param {...*} args
      */
     destroy(...args) {
         this.mounted && this.addScrollSync(false);

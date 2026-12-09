@@ -71,14 +71,15 @@ class AssignmentStore extends Store {
 
     /**
      * @summary Resolves all explicit assignments for a resource plus implicit `task.resourceId` fallback entries.
-     * @param {Neo.gantt.AssignmentStore|null}    assignmentStore
-     * @param {Neo.gantt.TaskStore|null}          taskStore
-     * @param {Neo.data.Store|null}               resourceStore
-     * @param {Neo.data.Model|Object|String|Number} resourceIdOrRecord
-     * @param {Neo.data.Model[]}                  [tasks=[]]
+     * @param {Object}                              opts
+     * @param {Neo.gantt.AssignmentStore|null}      opts.assignmentStore
+     * @param {Neo.data.Store|null}                 opts.resourceStore
+     * @param {Neo.data.Model|Object|String|Number} opts.resourceIdOrRecord
+     * @param {Neo.data.Model[]}                    [opts.tasks=[]]
+     * @param {Neo.gantt.TaskStore|null}            opts.taskStore
      * @returns {Array<Neo.gantt.AssignmentModel|Object>}
      */
-    static resolveResourceAssignments(assignmentStore, taskStore, resourceStore, resourceIdOrRecord, tasks=[]) {
+    static resolveResourceAssignments({assignmentStore, resourceIdOrRecord, resourceStore, tasks=[], taskStore}) {
         let resourceKey = resourceIdOrRecord !== null && typeof resourceIdOrRecord === 'object'
             ? (resourceStore?.getKey(resourceIdOrRecord) ?? resourceIdOrRecord.id)
             : resourceIdOrRecord;
@@ -105,13 +106,14 @@ class AssignmentStore extends Store {
 
     /**
      * @summary Resolves explicit assignments for a task or an implicit `record.resourceId` fallback entry.
-     * @param {Neo.gantt.AssignmentStore|null}    assignmentStore
-     * @param {Neo.gantt.TaskStore|null}          taskStore
-     * @param {Neo.data.Model|Object|String|Number} taskIdOrRecord
-     * @param {Neo.data.Model|null}               [record=null]
+     * @param {Object}                              opts
+     * @param {Neo.gantt.AssignmentStore|null}      opts.assignmentStore
+     * @param {Neo.data.Model|null}                 [opts.record=null]
+     * @param {Neo.data.Model|Object|String|Number} opts.taskIdOrRecord
+     * @param {Neo.gantt.TaskStore|null}            opts.taskStore
      * @returns {Array<Neo.gantt.AssignmentModel|Object>}
      */
-    static resolveTaskAssignments(assignmentStore, taskStore, taskIdOrRecord, record=null) {
+    static resolveTaskAssignments({assignmentStore, record=null, taskIdOrRecord, taskStore}) {
         let resolved = record || (taskIdOrRecord !== null && typeof taskIdOrRecord === 'object'
                 ? taskStore?.get(taskStore.getKey(taskIdOrRecord))
                 : taskStore?.get(taskIdOrRecord)),
@@ -143,12 +145,14 @@ class AssignmentStore extends Store {
      * @protected
      */
     clearAssignmentIndex() {
-        this.#byResource          = null;
-        this.#byTask              = null;
-        this.#indexedCount        = -1;
-        this.#indexedItems        = null;
-        this.#indexedMutations    = -1;
-        this.#indexedRecordEpochs = null
+        let me = this;
+
+        me.#byResource          = null;
+        me.#byTask              = null;
+        me.#indexedCount        = -1;
+        me.#indexedItems        = null;
+        me.#indexedMutations    = -1;
+        me.#indexedRecordEpochs = null
     }
 
     /**
@@ -173,13 +177,15 @@ class AssignmentStore extends Store {
      * @protected
      */
     ensureAssignmentIndex() {
-        if (this.hasValidAssignmentIndex()) {
+        let me = this;
+
+        if (me.hasValidAssignmentIndex()) {
             return
         }
 
-        let count         = this.getCount(),
-            items         = this._items,
-            mutations     = this.getCountMutations(),
+        let count         = me.getCount(),
+            items         = me._items,
+            mutations     = me.getCountMutations(),
             byResource    = new Map(),
             byTask        = new Map(),
             recordClasses = new Set(),
@@ -194,7 +200,7 @@ class AssignmentStore extends Store {
             };
 
         for (let i = 0; i < count; i++) {
-            let record = this.getAt(i);
+            let record = me.getAt(i);
             if (record) {
                 if (RecordFactory.isRecord(record)) {
                     recordClasses.add(record.constructor)
@@ -212,12 +218,12 @@ class AssignmentStore extends Store {
             recordEpochs.set(cls, RecordFactory.getWriteEpoch(cls))
         }
 
-        this.#byResource          = byResource;
-        this.#byTask              = byTask;
-        this.#indexedCount        = count;
-        this.#indexedItems        = items;
-        this.#indexedMutations    = mutations;
-        this.#indexedRecordEpochs = recordEpochs
+        me.#byResource          = byResource;
+        me.#byTask              = byTask;
+        me.#indexedCount        = count;
+        me.#indexedItems        = items;
+        me.#indexedMutations    = mutations;
+        me.#indexedRecordEpochs = recordEpochs
     }
 
     /**
@@ -244,17 +250,19 @@ class AssignmentStore extends Store {
      * @protected
      */
     hasValidAssignmentIndex() {
+        let me = this;
+
         if (
-            !this.#byTask ||
-            !this.#byResource ||
-            this.#indexedItems !== this._items ||
-            this.#indexedCount !== this.getCount() ||
-            this.#indexedMutations !== this.getCountMutations()
+            !me.#byTask ||
+            !me.#byResource ||
+            me.#indexedItems !== me._items ||
+            me.#indexedCount !== me.getCount() ||
+            me.#indexedMutations !== me.getCountMutations()
         ) {
             return false
         }
 
-        for (let [cls, epoch] of this.#indexedRecordEpochs) {
+        for (let [cls, epoch] of me.#indexedRecordEpochs) {
             if (RecordFactory.getWriteEpoch(cls) !== epoch) {
                 return false
             }
@@ -271,12 +279,14 @@ class AssignmentStore extends Store {
      * @protected
      */
     lookupAssignments(key, byTask) {
+        let me = this;
+
         if (key === null || key === undefined) {
             return []
         }
 
-        this.ensureAssignmentIndex();
-        let records = (byTask ? this.#byTask : this.#byResource).get(String(key));
+        me.ensureAssignmentIndex();
+        let records = (byTask ? me.#byTask : me.#byResource).get(String(key));
         return records ? records.slice() : []
     }
 
@@ -296,12 +306,14 @@ class AssignmentStore extends Store {
      * @returns {Neo.gantt.AssignmentModel[]} Removed assignment records
      */
     removeTaskAssignments(taskIds) {
+        let me = this;
+
         if (!Array.isArray(taskIds) || !taskIds.length) {
             return []
         }
 
         let keys    = new Set(taskIds.filter(id => id != null).map(id => String(id))),
-            source  = this.allItems || this,
+            source  = me.allItems || me,
             removed = [];
 
         if (!keys.size) {
@@ -316,13 +328,13 @@ class AssignmentStore extends Store {
         }
 
         if (removed.length) {
-            let visibleSet = new Set(this.items || []),
+            let visibleSet = new Set(me.items || []),
                 visible    = removed.filter(record => visibleSet.has(record)),
                 hidden     = removed.filter(record => !visibleSet.has(record));
 
-            visible.length && this.remove(visible);
-            hidden.length  && this.allItems?.remove(hidden);
-            this.clearAssignmentIndex()
+            visible.length && me.remove(visible);
+            hidden.length  && me.allItems?.remove(hidden);
+            me.clearAssignmentIndex()
         }
 
         return removed
@@ -341,12 +353,15 @@ class AssignmentStore extends Store {
     /**
      * @summary Replaces explicit assignments for `taskKey`, preserving kept records' `units` and optionally syncing
      * `record.resourceId`.
-     * @param {String|Number}         taskKey
-     * @param {Array<String|Number>}  [resourceIds=[]]
-     * @param {Neo.data.Model|null}   [record=null]
+     * @param {String|Number}        taskKey
+     * @param {Object}               [opts]
+     * @param {Neo.data.Model|null}  [opts.record=null]
+     * @param {Array<String|Number>} [opts.resourceIds=[]]
      * @returns {Neo.gantt.AssignmentModel[]}
      */
-    setTaskAssignments(taskKey, resourceIds=[], record=null) {
+    setTaskAssignments(taskKey, {record=null, resourceIds=[]}={}) {
+        let me = this;
+
         if (taskKey === null || taskKey === undefined) {
             return []
         }
@@ -362,7 +377,7 @@ class AssignmentStore extends Store {
         });
 
         // Reconcile against the unfiltered collection so rows hidden by an active filter are preserved/removed instead of duplicated.
-        let source   = this.allItems || this,
+        let source   = me.allItems || me,
             existing = [],
             keep     = new Set(),
             toAdd    = [];
@@ -388,8 +403,8 @@ class AssignmentStore extends Store {
         let toRemove = existing.filter(item => !keep.has(item));
 
         if (toRemove.length || toAdd.length) {
-            this.splice(null, toRemove.length ? toRemove : null, toAdd.length ? toAdd : null);
-            this.clearAssignmentIndex()
+            me.splice(null, toRemove.length ? toRemove : null, toAdd.length ? toAdd : null);
+            me.clearAssignmentIndex()
         }
 
         if (record) {
@@ -399,8 +414,8 @@ class AssignmentStore extends Store {
             }
         }
 
-        if (!this.allItems) {
-            return this.getTaskAssignments(taskKey)
+        if (!me.allItems) {
+            return me.getTaskAssignments(taskKey)
         }
 
         let result = [];
@@ -432,20 +447,22 @@ class AssignmentStore extends Store {
      * @protected
      */
     writeRows(rows) {
+        let me = this;
+
         let touchesKeys = rows.some(row => row?.values && (Object.hasOwn(row.values, 'taskId') || Object.hasOwn(row.values, 'resourceId')));
         if (touchesKeys) {
-            this.clearAssignmentIndex();
-            if (this.allItems instanceof AssignmentStore) {
-                this.allItems.clearAssignmentIndex()
+            me.clearAssignmentIndex();
+            if (me.allItems instanceof AssignmentStore) {
+                me.allItems.clearAssignmentIndex()
             }
         }
         try {
             return super.writeRows(rows)
         } finally {
             if (touchesKeys) {
-                this.clearAssignmentIndex();
-                if (this.allItems instanceof AssignmentStore) {
-                    this.allItems.clearAssignmentIndex()
+                me.clearAssignmentIndex();
+                if (me.allItems instanceof AssignmentStore) {
+                    me.allItems.clearAssignmentIndex()
                 }
             }
         }
