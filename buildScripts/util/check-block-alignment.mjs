@@ -1,7 +1,8 @@
-import fs                                                              from 'fs';
-import {execFileSync}                                                  from 'node:child_process';
-import isEntryModule                                                   from './isEntryModule.mjs';
-import {getBaseAddedLines, getStagedAddedLines, isWorkingTreeCleanFor} from './stagedDiff.mjs';
+import fs                                                                                         from 'fs';
+import path                                                                                       from 'path';
+import {execFileSync}                                                                             from 'node:child_process';
+import isEntryModule                                                                              from './isEntryModule.mjs';
+import {getBaseAddedLines, getStagedAddedLines, isWorkingTreeCleanFor, isWorkingTreeCleanForHead} from './stagedDiff.mjs';
 
 /**
  * Glob surface scanned by this guard in CI (`ScanSurfaceAlignment.spec.mjs`).
@@ -31,10 +32,12 @@ export const SCAN_SURFACE = Object.freeze(['**/*.mjs', '**/neo-config.json']);
  * never touches an un-alignable shape and cannot false-positive. The column math is the entire point.
  *
  * Usage:
- *   node buildScripts/util/check-block-alignment.mjs <file.mjs> [...]                # check; exit 1 on drift
- *   node buildScripts/util/check-block-alignment.mjs --staged <file.mjs> [...]       # check, scoped to runs the author touched
- *   node buildScripts/util/check-block-alignment.mjs --fix <file.mjs> [...]          # rewrite whole-file (deliberate pass)
- *   node buildScripts/util/check-block-alignment.mjs --fix --staged <file.mjs> [...] # pre-commit repair: rewrite runs the author touched
+ *   node buildScripts/util/check-block-alignment.mjs <file.mjs> [...]                   # check; exit 1 on drift
+ *   node buildScripts/util/check-block-alignment.mjs --staged <file.mjs> [...]          # check, scoped to runs the author touched
+ *   node buildScripts/util/check-block-alignment.mjs --base <ref> [<file.mjs> ...]      # check, scoped to runs changed since <ref>...HEAD
+ *   node buildScripts/util/check-block-alignment.mjs --fix <file.mjs> [...]             # rewrite whole-file (deliberate pass)
+ *   node buildScripts/util/check-block-alignment.mjs --fix --staged <file.mjs> [...]    # pre-commit repair: rewrite runs the author touched
+ *   node buildScripts/util/check-block-alignment.mjs --fix --base <ref> [<file.mjs>...] # repair runs changed since <ref>...HEAD (requires clean HEAD)
  */
 
 // ───────────────────────────── import-`from` (v1) ─────────────────────────────
@@ -751,7 +754,7 @@ function processFile(file, fix, gitRoot = null, scopedFix = false, baseRef = nul
             // So the precondition is checked rather than assumed, and it fails the same CLOSED way a
             // missing staged-line set does: report, never rewrite — a git hiccup, or a half-staged
             // file, must not silently become an edit to somebody's unstaged work.
-            const coordinatesAgree = Boolean(added) && (Boolean(baseRef) || isWorkingTreeCleanFor(file, gitRoot));
+            const coordinatesAgree = Boolean(added) && (baseRef ? isWorkingTreeCleanForHead(file, gitRoot) : isWorkingTreeCleanFor(file, gitRoot));
 
             if (!coordinatesAgree) {
                 for (const violation of allViolations.sort((a, b) => a.lineIndex - b.lineIndex)) {
@@ -817,9 +820,19 @@ if (isEntryModule(import.meta.url)) {
         const arg = args[i];
         if (arg === '--fix' || arg === '--staged') continue;
         if (arg === '--base') {
-            baseRef = args[++i] ?? null;
+            const next = args[++i];
+            if (!next || next.startsWith('--')) {
+                console.error('Error: --base requires a non-empty git ref');
+                process.exit(1);
+            }
+            baseRef = next;
         } else if (arg.startsWith('--base=')) {
-            baseRef = arg.slice('--base='.length);
+            const val = arg.slice('--base='.length);
+            if (!val || val.startsWith('--')) {
+                console.error('Error: --base requires a non-empty git ref');
+                process.exit(1);
+            }
+            baseRef = val;
         } else {
             files.push(arg);
         }
@@ -848,8 +861,9 @@ if (isEntryModule(import.meta.url)) {
         }).trim();
         if (changed) {
             for (const f of changed.split('\n')) {
-                if ((f.endsWith('.mjs') || f === 'neo-config.json' || f.endsWith('/neo-config.json')) && fs.existsSync(f)) {
-                    files.push(f);
+                const resolved = path.resolve(gitRoot, f);
+                if ((f.endsWith('.mjs') || f === 'neo-config.json' || f.endsWith('/neo-config.json')) && fs.existsSync(resolved)) {
+                    files.push(resolved);
                 }
             }
         }

@@ -1080,4 +1080,52 @@ test.describe('--base diff-scope', () => {
         const passResult = run(['--base', baseSha]);
         expect(passResult.status).toBe(0);
     });
+
+    test('fails closed when --base is missing a ref, empty, or given another flag', () => {
+        for (const args of [['--base'], ['--base='], ['--base', '--fix']]) {
+            const res = run(args);
+            expect(res.status).toBe(1);
+            expect(res.output).toContain('--base requires a non-empty git ref');
+        }
+    });
+
+    test('discovers and checks changed files relative to gitRoot when invoked from a subdirectory', () => {
+        const
+            subDir  = path.join(baseDir, 'examples', 'demo'),
+            appFile = path.join(subDir, 'app.mjs');
+
+        fs.mkdirSync(subDir, {recursive: true});
+        fs.writeFileSync(appFile, "import a from 'a';\n\nexport const x = 1;\n", 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'base');
+        const baseSha = git('rev-parse', 'HEAD').trim();
+
+        fs.writeFileSync(appFile, "import a from 'a';\nimport bb from 'b';\n\nexport const x = 1;\n", 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'drift');
+
+        const res = spawnSync('node', [scriptPath, '--base', baseSha], {cwd: subDir, encoding: 'utf8'});
+        expect(res.status).toBe(1);
+        expect((res.stdout ?? '') + (res.stderr ?? '')).toContain('examples/demo/app.mjs');
+    });
+
+    test('--fix --base refuses to rewrite a file with uncommitted working-tree edits', () => {
+        const dirtyFile = path.join(baseDir, 'dirty.mjs');
+
+        fs.writeFileSync(dirtyFile, "import a from 'a';\n\nexport const x = 1;\n", 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'base');
+        const baseSha = git('rev-parse', 'HEAD').trim();
+
+        fs.writeFileSync(dirtyFile, "import a from 'a';\nimport bb from 'b';\n\nexport const x = 1;\n", 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'drift');
+
+        const dirtyContent = "import a from 'a';\nimport bb from 'b';\n\nexport const x = 2;\n";
+        fs.writeFileSync(dirtyFile, dirtyContent, 'utf8');
+
+        const res = run(['--fix', '--base', baseSha, 'dirty.mjs']);
+        expect(res.status).toBe(1);
+        expect(fs.readFileSync(dirtyFile, 'utf8')).toBe(dirtyContent);
+    });
 });

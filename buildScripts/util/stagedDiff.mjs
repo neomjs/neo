@@ -118,3 +118,24 @@ export function isWorkingTreeCleanFor(file, gitRoot) {
         return false;
     }
 }
+
+/**
+ * @summary Whether a file's working-tree content matches `HEAD`.
+ *
+ * The line numbers {@link getBaseAddedLines} returns are `HEAD` coordinates (`git diff <base>...HEAD`).
+ * A `--fix --base <ref>` rewrite operates on disk, so it is safe only when the working tree matches
+ * `HEAD` for `file`. Fails CLOSED: returns `false` on any difference or git error.
+ *
+ * @param {String} file    Path to the file.
+ * @param {String} gitRoot Repository root (cwd for the git invocation).
+ * @returns {Boolean} `true` only when git confirms the working tree matches `HEAD` for this file.
+ */
+export function isWorkingTreeCleanForHead(file, gitRoot) {
+    try {
+        execFileSync('git', ['diff', '--quiet', 'HEAD', '--', file], {cwd: gitRoot, encoding: 'utf-8'});
+
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
