@@ -536,6 +536,7 @@
  "Neo.manager.DomEvent": "Neo.core.Base",
  "Neo.manager.DragCoordinator": "Neo.manager.Base",
  "Neo.manager.Focus": "Neo.core.Base",
+ "Neo.manager.GestureClaimArbiter": "Neo.core.Base",
  "Neo.manager.Instance": "Neo.manager.Base",
  "Neo.manager.Store": "Neo.manager.Base",
  "Neo.manager.Task": "Neo.manager.Base",
