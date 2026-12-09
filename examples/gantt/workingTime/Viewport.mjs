@@ -24,7 +24,8 @@ const
         finish: 'kitchen-bar-finish',
         mep   : 'kitchen-bar-mep',
         prep  : 'kitchen-bar-prep'
-    };
+    },
+    SEED_SPANS     = new Map(buildSeedTasks().map(({endDate, id, startDate}) => [id, [Date.parse(startDate), Date.parse(endDate)]]));
 
 /**
  * @summary Formats a task's `[startValue, endValue)` span as its inclusive last active UTC day
@@ -139,6 +140,7 @@ class KitchenWorkingTimeViewport extends Viewport {
             }, {
                 module   : Button,
                 cls      : ['kitchen-reset-btn'],
+                disabled : true,
                 handler  : 'up.onResetPlan',
                 reference: 'reset-btn',
                 text     : 'Reset',
@@ -160,7 +162,9 @@ class KitchenWorkingTimeViewport extends Viewport {
                 module   : Label,
                 cls      : ['kitchen-summary-text'],
                 reference: 'summary-text',
-                text     : 'Rough plumbing & gas (5d): Thu 5 Nov → Wed 11 Nov · Sign-off: Fri 20 Nov'
+                role     : 'status',
+                text     : 'Rough plumbing & gas (5d): Thu 5 Nov → Wed 11 Nov · Sign-off: Fri 20 Nov',
+                vdom     : {'aria-live': 'polite'}
             }]
         }, {
             module        : Gantt,
@@ -256,23 +260,25 @@ class KitchenWorkingTimeViewport extends Viewport {
     }
 
     /**
-     * @summary Restores the 12 seeded kitchen tasks and re-applies the active working-days setting through the chart.
+     * @summary Restores the opening plan: working days on and the 12 seeded kitchen tasks, then hands focus to the working-days switch.
      */
     onResetPlan() {
         const
-            gantt = this.getReference('gantt'),
-            store = this.getStateProvider().getStore('tasks');
+            gantt         = this.getReference('gantt'),
+            store         = this.getStateProvider().getStore('tasks'),
+            workingSwitch = this.getReference('working-switch');
+
+        // Switch back first, so the chart reschedules the edited tasks and the seeds below are not converted again
+        workingSwitch.pressed = true;
+        gantt.useWorkingTime  = true;
 
         store.data = buildSeedTasks();
 
-        if (!gantt.useWorkingTime) {
-            gantt.rescheduleWorkingTime(false, true)
-        } else {
-            gantt.timelineColumn?.refreshMountedRows();
-            gantt.syncDependencyLayer()
-        }
+        gantt.timelineColumn?.refreshMountedRows();
+        gantt.syncDependencyLayer();
+        this.syncSummaryReadout();
 
-        this.syncSummaryReadout()
+        workingSwitch.focus({restoreFrom: this.getReference('reset-btn')?.id})
     }
 
     /**
@@ -297,7 +303,8 @@ class KitchenWorkingTimeViewport extends Viewport {
     }
 
     /**
-     * @summary Updates the sub-toolbar pill and task finish readout to reflect current `t3` and `t12` dates.
+     * @summary Updates the sub-toolbar pill and task finish readout to reflect current `t3` and `t12` dates, and disables
+     * Reset while working days are on and every task is on its seed dates.
      */
     syncSummaryReadout() {
         const
@@ -314,6 +321,22 @@ class KitchenWorkingTimeViewport extends Viewport {
             useWorking = Boolean(gantt.useWorkingTime),
             plumbing   = store.get('t3'),
             signOff    = store.get('t12');
+
+        let isDirty = !useWorking;
+
+        store.forEach(task => {
+            const seed = SEED_SPANS.get(task.id);
+
+            if (seed && (new Date(task.startDate).getTime() !== seed[0] || new Date(task.endDate).getTime() !== seed[1])) {
+                isDirty = true
+            }
+        });
+
+        const resetBtn = this.getReference('reset-btn');
+
+        if (resetBtn) {
+            resetBtn.disabled = !isDirty
+        }
 
         modePill.set({
             cls : ['kitchen-mode-pill', useWorking ? 'is-working' : 'is-calendar'],
