@@ -246,7 +246,7 @@ class Manager extends Base {
      *
      * The dev (source) mode has no build to key by, so it carries an opt-in `workerGeneration` instead: rotating it in
      * the app's `neo-config.json` and reloading one window starts a fresh shared worker generation for that window,
-     * while the tabs still open keep theirs. See `Neo.util.WorkerGeneration#getWorkerGenerationQuery`.
+     * while the tabs still open keep theirs. See `getWorkerGenerationQuery` in `src/util/WorkerGeneration.mjs`.
      * @param {Object} opts
      * @returns {SharedWorker|Worker}
      */

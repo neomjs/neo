@@ -1,5 +1,3 @@
-import Base from '../core/Base.mjs';
-
 /**
  * @summary The query a worker script URL carries, so generations of a worker stay apart.
  *
