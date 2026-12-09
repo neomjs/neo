@@ -10,35 +10,67 @@ Start with the part and state you want to change. In `resources/css/src/button/B
 
 Search for **primary** to find the Button variant. The **accent** roles supply its action colors. Set the variant's component variable on the button itself to change a single state.
 
-```javascript readonly
-{
-    ntype: 'button',
-    text : 'Publish',
-    ui   : 'primary',
-    style: {
-        '--neo-button-primary-background-color-hover': 'var(--neo-color-background-accent-active)'
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Container from '../container/Base.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Example.view.MainView',
+        layout   : {ntype: 'hbox', align: 'start'},
+        style    : {gap: '12px'},
+        items    : [{
+            module: Button,
+            text  : 'Default hover',
+            ui    : 'primary'
+        }, {
+            module: Button,
+            text  : 'Publish',
+            ui    : 'primary',
+            style : {
+                '--neo-button-primary-background-color-hover': 'var(--neo-color-background-accent-active)'
+            }
+        }]
     }
 }
+
+export default Neo.setupClass(MainView);
 ```
 
-Hover Publish. Its fill changes from the resting accent to the active accent for the current scheme. In Neo, you’ll see the color normally used when pressing the button. Material uses the same color for hover and active.
+Open the Preview tab and hover Publish, then the button beside it, which keeps the default. Publish's fill changes from the resting accent to the active accent for the current scheme. In Neo, you’ll see the color normally used when pressing the button. Material uses the same color for hover and active.
 
 ### A group of controls
 
 If you look for **focus-color**, the shared role is `--neo-color-focus-ring`. Set it on the container when related controls should share a focus color. The inline role gives that container a local CSS scope in its current theme.
 
-```javascript readonly
-{
-    ntype: 'container',
-    style: {'--neo-color-focus-ring': 'var(--neo-color-border-warning)'},
-    items: [
-        {ntype: 'button', text: 'Publish', ui: 'primary'},
-        {ntype: 'button', text: 'Preview'}
-    ]
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Container from '../container/Base.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Example.view.MainView',
+        layout   : {ntype: 'hbox', align: 'start'},
+        style    : {gap: '24px'},
+        items    : [{
+            module: Container,
+            layout: {ntype: 'hbox', align: 'start'},
+            style : {'--neo-color-focus-ring': 'var(--neo-color-border-warning)', gap: '8px'},
+            items : [
+                {module: Button, text: 'Publish', ui: 'primary'},
+                {module: Button, text: 'Preview'}
+            ]
+        }, {
+            module: Button,
+            text  : 'Outside the group'
+        }]
+    }
 }
+
+export default Neo.setupClass(MainView);
 ```
 
-Tab through the two buttons to see the warning-colored outline. Set the role to `null` in the container's `style` config to restore its inherited value. A descendant with an explicitly assigned theme starts its own theme boundary.
+Click into the Preview, then Tab through the two buttons to see the warning-colored outline. The third button sits outside the container and keeps the theme's focus color. Set the role to `null` in the container's `style` config to restore its inherited value. A descendant with an explicitly assigned theme starts its own theme boundary.
 
 For defaults that apply throughout a theme, set roles in that theme's `Global.css`. Set widget-specific values in its component file, using its declared theme class.
 
@@ -139,6 +171,30 @@ For example, if you have a button:
 ```
 
 This will add the class `neo-button-primary` to the button's element, allowing you to target it with specific styles in your theme.
+
+The themes style four Button variants (`resources/css/src/button/Base.css` and `resources/css/theme-base/button/Base.css`). Compare them with the default, then switch the Portal theme to see each theme's version:
+
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Container from '../container/Base.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Example.view.MainView',
+        layout   : {ntype: 'hbox', align: 'start'},
+        style    : {flexWrap: 'wrap', gap: '12px'},
+        items    : [
+            {module: Button, text: 'Default'},
+            {module: Button, text: 'Primary',   ui: 'primary'},
+            {module: Button, text: 'Secondary', ui: 'secondary'},
+            {module: Button, text: 'Tertiary',  ui: 'tertiary'},
+            {module: Button, text: 'Ghost',     ui: 'ghost'}
+        ]
+    }
+}
+
+export default Neo.setupClass(MainView);
+```
 
 #### Implementing a Custom `ui` Style
 
@@ -483,6 +539,41 @@ cls: ['my-viewport', 'neo-density-compact']
     cls   : ['neo-density-compact'],
     items : [/* buttons, fields, and toolbars inherit the compact --neo-control-* scale */]
 }
+```
+
+The three columns below hold the same button and field. Only the class on each column differs:
+
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Container from '../container/Base.mjs';
+import TextField from '../form/field/Text.mjs';
+
+const column = (title, cls) => ({
+    module: Container,
+    cls,
+    layout: {ntype: 'vbox', align: 'start'},
+    style : {gap: '8px'},
+    items : [
+        // size 'medium' reads the density's control heights; the Portal itself uses large buttons
+        {module: Button,    text: title, ui: 'primary', size: 'medium'},
+        {module: TextField, hideLabel: true, placeholderText: 'Name', width: 160}
+    ]
+});
+
+class MainView extends Container {
+    static config = {
+        className: 'Example.view.MainView',
+        layout   : {ntype: 'hbox', align: 'start'},
+        style    : {gap: '24px'},
+        items    : [
+            column('Default',     []),
+            column('Compact',     ['neo-density-compact']),
+            column('Comfortable', ['neo-density-comfortable'])
+        ]
+    }
+}
+
+export default Neo.setupClass(MainView);
 ```
 
 When a nested `Neo.component.Base` carries a density class without its own `neo-theme-*` class, the engine automatically attaches `neo-theme-scope` to that node so `theme-base` and enclosing `@scope` widget bindings re-evaluate against the local `--neo-control-*` values (for plain DOM elements outside a Neo component, pair the density class with `neo-theme-scope` explicitly). To preview all three densities live across every registered theme, open the Display Settings popover in `examples/theme/kitchenSink/index.html`.
