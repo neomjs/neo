@@ -354,6 +354,78 @@ test.describe('Scheduler dragAndResize example', () => {
         })
     });
 
+    test('restores sample stops and snap preset, restores focus to 15m, and announces committed changes only', async ({page}) => {
+        const consoleErrors = [];
+        page.on('console', msg => {
+            if (msg.type() === 'error') {
+                consoleErrors.push(msg.text())
+            }
+        });
+        page.on('pageerror', err => consoleErrors.push(err.message));
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(EXAMPLE_URL);
+
+        const
+            restoreBtn = page.locator('.depot-restore-btn'),
+            liveRegion = page.locator('.depot-sr-only[role="status"][aria-live="polite"]'),
+            snap15Btn  = page.locator('.depot-snap-btn', {hasText: '15m'}),
+            snap30Btn  = page.locator('.depot-snap-btn', {hasText: '30m'});
+
+        await expect(page.locator('.neo-scheduler .neo-grid-cell.neo-locked-start')).toHaveCount(10);
+        await expect(restoreBtn).toBeDisabled();
+        await expect(liveRegion).toHaveText('');
+
+        // Selecting a non-default snap preset enables Restore sample
+        await snap30Btn.click();
+        await expect(snap30Btn).toHaveClass(/pressed/);
+        await expect(restoreBtn).toBeEnabled();
+
+        // Clicking Restore sample resets snap preset to 15m, disables itself, announces, and focuses 15m
+        await restoreBtn.click();
+        await expect(restoreBtn).toBeDisabled();
+        await expect(snap15Btn).toHaveClass(/pressed/);
+        await expect(liveRegion).toHaveText('Sample schedule restored.');
+        await expect(snap15Btn).toBeFocused();
+
+        // Drag Stop 14 onto Van 3: live region must NOT update mid-drag during Moving preview
+        const
+            stop14  = page.locator('.neo-timeline-bar[data-event-id="stop-14"]'),
+            van3Row = page.locator('.neo-scheduler .neo-grid-row').filter({hasText: 'Van 3'}).first(),
+            stopBox = await stop14.boundingBox(),
+            van3Box = await van3Row.boundingBox(),
+            startX  = stopBox.x + stopBox.width / 2,
+            startY  = stopBox.y + stopBox.height / 2,
+            dropX   = startX + 401,
+            dropY   = van3Box.y + van3Box.height / 2;
+
+        await page.mouse.move(startX, startY);
+        await page.mouse.down();
+        await page.mouse.move(dropX, dropY, {steps: 14});
+        await expect(page.locator('.depot-status-pill')).toHaveText('Moving');
+        await expect(liveRegion).toHaveText('Sample schedule restored.');
+
+        await page.mouse.up();
+        await expect(page.locator('.depot-status-pill')).toHaveText('Moved');
+        await expect(liveRegion).toHaveText('Moved: Stop 14 → Van 3, 10:15 to 10:45');
+        await expect(restoreBtn).toBeEnabled();
+
+        // Restore sample resets Stop 14, status bar, button state, live region, and focus
+        await restoreBtn.click();
+        await expect.poll(() => readWorkerBooking(page, 'stop-14')).toMatchObject({
+            endDate    : '2026-11-20T07:45:00.000Z',
+            resourceId : 'van-4',
+            snapMinutes: 15,
+            startDate  : '2026-11-20T07:15:00.000Z'
+        });
+        await expect(page.locator('.depot-status-pill')).toHaveText('Ready');
+        await expect(page.locator('.depot-status-text')).toContainText('Drag Stop 14 onto Van 3');
+        await expect(restoreBtn).toBeDisabled();
+        await expect(liveRegion).toHaveText('Sample schedule restored.');
+        await expect(snap15Btn).toBeFocused();
+        expect(consoleErrors).toEqual([])
+    });
+
     test('renders cleanly at 390x844 mobile and across all five shipped themes without console errors', async ({page}) => {
         const consoleErrors = [];
         page.on('console', msg => {
