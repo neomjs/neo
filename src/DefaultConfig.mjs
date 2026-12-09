@@ -468,6 +468,18 @@ Object.assign(DefaultConfig, {
      * @type String
      */
     workerBasePath: `${Neo.config.basePath || DefaultConfig.basePath}src/worker/`,
+    /**
+     * Development-only worker generation token. A browser keys a SharedWorker by its script URL, and a built mode
+     * separates worker generations through its `buildId`, which the dev (source) mode has none of: an edited module is
+     * served by the dev server while a shared worker another tab keeps alive still runs the earlier code.
+     * Rotate this value in the app's `neo-config.json` and reload one window to start a fresh worker generation for
+     * that window; a built mode ignores it, because its worker URL stays keyed by `buildId`.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.workerGeneration
+     * @type String|null
+     */
+    workerGeneration: null,
 });
 
 export default DefaultConfig;

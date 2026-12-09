@@ -26,10 +26,14 @@ async function readPageAppWorkerUrl(page) {
                 return null
             }
 
-            const {buildId, workerBasePath} = neo.config,
-                  buildQuery                = buildId ? `?buildId=${encodeURIComponent(buildId)}` : '';
+            const {buildId, environment, workerBasePath, workerGeneration} = neo.config,
+                  generationQuery                                          = buildId
+                      ? `?buildId=${encodeURIComponent(buildId)}`
+                      : environment === 'development' && workerGeneration
+                          ? `?workerGeneration=${encodeURIComponent(workerGeneration)}`
+                          : '';
 
-            return new URL((app.basePath || workerBasePath) + app.fileName + buildQuery, document.baseURI).href
+            return new URL((app.basePath || workerBasePath) + app.fileName + generationQuery, document.baseURI).href
         })
     } catch {
         return null
