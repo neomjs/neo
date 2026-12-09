@@ -237,4 +237,83 @@ test.describe('Board dueDates example', () => {
 
         expect(consoleErrors).toEqual([])
     })
+
+    test('exposes the summary pill as an accessible status region', async ({page}) => {
+        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+
+        const summary = page.locator('.due-summary-pill');
+
+        await expect(summary).toHaveAttribute('role', 'status');
+        await expect(summary).toHaveAttribute('aria-live', 'polite');
+    });
+
+    test('Reset closes the CardEditor, restores focus, and announces the reset', async ({page}) => {
+        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+
+        const
+            lateBtn  = page.locator('.due-late-toggle'),
+            resetBtn = page.locator('.due-reset-button'),
+            editor   = page.locator('.neo-board-card-editor'),
+            overdueCard = page.locator('.due-board .neo-board-card-overdue').first();
+
+        await lateBtn.click();
+
+        await overdueCard.locator('.neo-board-card-menu-button').click();
+        await expect(editor).toBeVisible();
+
+        await expect(resetBtn).toBeEnabled();
+
+        await expect.poll(() => page.workers().some(worker => worker.url().includes('worker/App'))).toBe(true);
+
+        const worker = page.workers().find(candidate => candidate.url().includes('worker/App'));
+
+        await worker.evaluate(() => {
+            const viewport = [...globalThis.Neo.manager.Instance.items.values()]
+                .find(inst => inst.className === 'Neo.examples.board.dueDates.Viewport');
+
+            viewport.onResetBoard();
+        });
+
+        await expect(editor).toBeHidden();
+        await expect(lateBtn).toBeFocused();
+        await expect(resetBtn).toHaveClass(/neo-disabled/);
+
+        await expect(page.locator('.due-board .neo-board-live-region'))
+            .toHaveText('Due dates board reset to its initial state.');
+    });
+
+    test('announces when no overdue items remain in the Late only filter', async ({page}) => {
+        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+
+        const
+            lateBtn      = page.locator('.due-late-toggle'),
+            editor       = page.locator('.neo-board-card-editor'),
+            dateInput    = editor.locator('input[type="date"]'),
+            overdueCards = page.locator('.due-board .neo-board-card-overdue'),
+            liveRegion   = page.locator('.due-board .neo-board-live-region'),
+            futureIso    = await pageOffsetIso(page, 5);
+
+        await lateBtn.click();
+
+        await expect(overdueCards).toHaveCount(5);
+
+        const initialOverdueCount = await overdueCards.count();
+
+        for (let i = 0; i < initialOverdueCount; i++) {
+            const card = overdueCards.first();
+
+            await card.locator('.neo-board-card-menu-button').click();
+            await expect(editor).toBeVisible();
+
+            await dateInput.fill(futureIso);
+            await editor.locator('.neo-board-card-editor-save').click();
+
+            await expect(editor).toBeHidden();
+        }
+
+        await expect(page.locator('.due-board .neo-board-card')).toHaveCount(0);
+
+        await expect(liveRegion)
+            .toHaveText('There are no overdue items remaining.');
+    });
 });

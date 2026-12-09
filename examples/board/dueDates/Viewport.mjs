@@ -87,6 +87,8 @@ class DueDatesViewport extends Viewport {
                 module   : Label,
                 cls      : ['due-summary-pill'],
                 reference: 'summary-pill',
+                role     : 'status',
+                vdom     : {'aria-live': 'polite'},
                 text     : '5 overdue · 2 today · 20 cards'
             }, {
                 module: Component,
@@ -170,6 +172,13 @@ class DueDatesViewport extends Viewport {
     #baselineSnapshot = null
 
     /**
+     * Tracks whether the zero-overdue announcement has already been made.
+     * @member {Boolean} #zeroOverdueAnnounced=false
+     * @private
+     */
+    #zeroOverdueAnnounced = false
+
+    /**
      * @summary Applies or clears the store's overdue filter and synchronizes toolbar controls when `lateOnly` changes.
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -233,8 +242,13 @@ class DueDatesViewport extends Viewport {
      */
     onResetBoard() {
         const
-            me    = this,
-            store = me.#getDeliverablesStore();
+            me               = this,
+            board            = me.getReference('board'),
+            store            = me.#getDeliverablesStore(),
+            resetButton      = me.getReference('reset-button'),
+            lateFilterButton = me.getReference('late-filter-button');
+
+        board?.cardEditor?.cancel();
 
         if (me.lateOnly) {
             me.lateOnly = false
@@ -245,7 +259,10 @@ class DueDatesViewport extends Viewport {
             me.#captureBaseline(store)
         }
 
-        me.syncSummary()
+        me.syncSummary();
+
+        board?.announce('Due dates board reset to its initial state.');
+        lateFilterButton?.focus({restoreFrom: board.cardEditor?.id})
     }
 
     /**
@@ -266,7 +283,8 @@ class DueDatesViewport extends Viewport {
             todayIso   = DateUtil.convertToyyyymmdd(new Date()),
             pill       = me.getReference('summary-pill'),
             toggle     = me.getReference('late-filter-button'),
-            resetBtn   = me.getReference('reset-button');
+            resetBtn   = me.getReference('reset-button'),
+            board      = me.getReference('board');
 
         let overdueCount = 0,
             todayCount   = 0;
@@ -285,6 +303,15 @@ class DueDatesViewport extends Viewport {
 
         if (toggle) {
             toggle.text = `Late only (${overdueCount})`
+        }
+
+        if (me.lateOnly && overdueCount === 0) {
+            if (!me.#zeroOverdueAnnounced) {
+                board?.announce('There are no overdue items remaining.');
+                me.#zeroOverdueAnnounced = true
+            }
+        } else {
+            me.#zeroOverdueAnnounced = false
         }
 
         if (resetBtn) {
