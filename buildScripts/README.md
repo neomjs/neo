@@ -460,6 +460,7 @@ Starts the development server: it serves the working directory as files, the way
 - Opens the browser on the served root. `-- --open <path>` opens a path under it, `-- --no-open` opens nothing.
 - Listens on `--port <n>`, else on `PORT`, and fails if that port is taken. With neither, it listens on
   `8080` or the next free port.
+- Prints the `localhost` URL and, for a phone on the same network, one URL per LAN IPv4 address.
 - Serves `.mjs` and `.wasm` with their MIME types and honors range requests. A directory answers with its
   `index.html`, or else with a listing.
 - Serves the engine's release notes at `/.github/RELEASE_NOTES/` and no other dot-path.
