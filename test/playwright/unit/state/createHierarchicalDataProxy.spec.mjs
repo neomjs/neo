@@ -1,11 +1,11 @@
-import {test, expect}                from '@playwright/test';
-import Neo                           from '../../../../src/Neo.mjs';
-import * as core                     from '../../../../src/core/_export.mjs';
+import {test, expect}        from '@playwright/test';
+import Neo                   from '../../../../src/Neo.mjs';
+import * as core             from '../../../../src/core/_export.mjs';
 import HierarchicalDataProxy from '../../../../src/state/HierarchicalDataProxy.mjs';
-import Effect                        from '../../../../src/core/Effect.mjs';
-import EffectManager                 from '../../../../src/core/EffectManager.mjs';
-import Config                        from '../../../../src/core/Config.mjs';
-import Base                          from '../../../../src/core/Base.mjs';
+import Effect                from '../../../../src/core/Effect.mjs';
+import EffectManager         from '../../../../src/core/EffectManager.mjs';
+import Config                from '../../../../src/core/Config.mjs';
+import Base                  from '../../../../src/core/Base.mjs';
 
 // Mock StateProvider for testing purposes
 class MockStateProvider extends Base {
