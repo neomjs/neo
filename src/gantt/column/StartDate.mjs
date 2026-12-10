@@ -50,7 +50,7 @@ class StartDate extends Column {
      * @param {Object}             data
      * @param {Neo.grid.Container} data.gridContainer
      * @param {Object}             data.record
-     * @returns {String}
+     * @returns {String|null}
      */
     cellRenderer({gridContainer, record}) {
         return this.formatTaskDate(record, gridContainer || this.parent)
@@ -61,25 +61,26 @@ class StartDate extends Column {
      * before it, the last day the bar covers.
      * @param {Neo.data.Record|Object} record The task
      * @param {Neo.gantt.Container}    [gantt] The owning chart
-     * @returns {String} e.g. `Apr 26`, or `''` for a task without the date
+     * @returns {String|null} e.g. `Apr 26`, or `null` for a task without a valid date on this edge
      */
     formatTaskDate(record, gantt) {
-        let me         = this,
-            timeline   = gantt?.timelineColumn,
-            axis       = timeline?.timeAxis || TimeAxis,
-            locale     = me.locale || timeline?.locale || Neo.config.locale,
-            startValue = me.getRecordValue(record, gantt?.startDateField || 'startDate'),
-            endValue   = me.getRecordValue(record, gantt?.endDateField   || 'endDate'),
-            isEnd      = me.edge === 'end',
-            value      = isEnd ? endValue : startValue,
-            startDate, endDate, wall, wallEnd, allDay;
+        let me        = this,
+            timeline  = gantt?.timelineColumn,
+            axis      = timeline?.timeAxis || TimeAxis,
+            locale    = me.locale || timeline?.locale || Neo.config.locale,
+            startDate = me.toTaskDate(axis, me.getRecordValue(record, gantt?.startDateField || 'startDate')),
+            endDate   = me.toTaskDate(axis, me.getRecordValue(record, gantt?.endDateField   || 'endDate')),
+            isEnd     = me.edge === 'end',
+            date      = isEnd ? endDate : startDate,
+            wall, wallEnd, allDay;
 
-        if (value == null || value === '') {
-            return ''
+        if (!date) {
+            return null
         }
 
-        startDate = axis.toDate(startValue ?? value);
-        endDate   = axis.toDate(endValue   ?? value);
+        // A missing or invalid other edge reads as this one, so a half-cleared task keeps its day format
+        startDate ??= date;
+        endDate   ??= date;
         wall      = axis.wallTime(startDate);
         wallEnd   = axis.wallTime(endDate);
         allDay    = +wall % dayMs === 0 && +wallEnd % dayMs === 0;
@@ -104,6 +105,23 @@ class StartDate extends Column {
             ...super.toJSON(),
             locale: this.locale
         }
+    }
+
+    /**
+     * @summary Reads a record's date value on the axis calendar.
+     * @param {Neo.timeline.TimeAxis|Function} axis  The chart's axis, or the TimeAxis class
+     * @param {Date|Number|String|null}         value The record's value
+     * @returns {Date|null} `null` for a missing, empty or unparseable value
+     * @protected
+     */
+    toTaskDate(axis, value) {
+        if (value == null || value === '') {
+            return null
+        }
+
+        let date = axis.toDate(value);
+
+        return Number.isNaN(+date) ? null : date
     }
 }
 

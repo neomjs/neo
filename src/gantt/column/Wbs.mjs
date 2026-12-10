@@ -31,7 +31,7 @@ class Wbs extends Column {
      * @param {Object}         data
      * @param {Object}         data.record
      * @param {Neo.data.Store} data.store
-     * @returns {String}
+     * @returns {String|null}
      */
     cellRenderer({record, store}) {
         return this.getWbsCode(record, store || this.parent?.store)
@@ -41,7 +41,7 @@ class Wbs extends Column {
      * @summary The task's 1-based position among its siblings at each level, from the top level down, joined by dots.
      * @param {Neo.data.Record|Object}  record The task
      * @param {Neo.data.TreeStore|null} store  The tree store that holds it
-     * @returns {String} e.g. `1.2.3`, or `''` for a task the store does not hold
+     * @returns {String|null} e.g. `1.2.3`, or `null` for a task the store does not hold
      */
     getWbsCode(record, store) {
         let me    = this,
@@ -50,7 +50,7 @@ class Wbs extends Column {
             key, parentKey, index;
 
         if (!node || !store?.getRawChildren) {
-            return ''
+            return null
         }
 
         while (node) {
@@ -59,7 +59,7 @@ class Wbs extends Column {
             index     = store.getRawChildren(parentKey).findIndex(item => store.getKey(item) === key);
 
             if (index < 0) {
-                return ''
+                return null
             }
 
             parts.unshift(index + 1);

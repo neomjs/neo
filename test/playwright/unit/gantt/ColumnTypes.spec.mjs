@@ -192,7 +192,39 @@ test.describe('Neo.gantt.Container column types', () => {
         expect(cell('endDate', 'shortlist')).toBe('Apr 28');
 
         gantt.store.get('permits').set({startDate: null, endDate: null});
-        expect(cell('startDate', 'permits')).toBe('');
-        expect(cell('endDate', 'permits')).toBe('')
+        expect(cell('startDate', 'permits')).toBeNull();
+        expect(cell('endDate', 'permits')).toBeNull()
+    });
+
+    test('an unparseable date leaves its cell empty, and a missing other edge keeps the day format', () => {
+        create();
+
+        const
+            start = gantt.columns.get('startDate'),
+            end   = gantt.columns.get('endDate'),
+            // Plain rows, as Turbo Mode hands them to a column, carry the values unconverted
+            format = (column, startDate, endDate) => column.formatTaskDate({startDate, endDate}, gantt);
+
+        // An invalid value on the shown edge renders nothing instead of throwing a RangeError
+        expect(format(start, 'invalid', tokyoDay(29))).toBeNull();
+        expect(format(start, new Date(NaN), tokyoDay(29))).toBeNull();
+        expect(format(end, tokyoDay(26), 'invalid')).toBeNull();
+
+        // A cleared or invalid other edge reads as the shown one: a Tokyo midnight stays a day, not `00:00`
+        expect(format(start, tokyoDay(26), '')).toBe('Apr 26');
+        expect(format(start, tokyoDay(26), 'invalid')).toBe('Apr 26');
+        expect(format(end, '', tokyoDay(29))).toBe('Apr 29');
+        expect(format(end, null, tokyoDay(29))).toBe('Apr 29')
+    });
+
+    test('WBS and sequence cells stay empty for a task the store does not hold', () => {
+        create();
+
+        const stray = {id: 'stray', parentId: null};
+
+        expect(gantt.columns.get('wbs').getWbsCode(stray, gantt.store)).toBeNull();
+        expect(gantt.columns.get('sequence').getSequence(stray, gantt.store)).toBeNull();
+        expect(gantt.columns.get('wbs').getWbsCode(gantt.store.get('survey'), null)).toBeNull();
+        expect(gantt.columns.get('sequence').getSequence(gantt.store.get('survey'), null)).toBeNull()
     });
 });

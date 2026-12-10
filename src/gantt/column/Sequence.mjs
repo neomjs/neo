@@ -33,7 +33,7 @@ class Sequence extends Column {
      * @param {Object}         data
      * @param {Object}         data.record
      * @param {Neo.data.Store} data.store
-     * @returns {Number|String}
+     * @returns {Number|null}
      */
     cellRenderer({record, store}) {
         return this.getSequence(record, store || this.parent?.store)
@@ -60,7 +60,7 @@ class Sequence extends Column {
      * its ancestor, plus every earlier sibling with all of its subtasks.
      * @param {Neo.data.Record|Object}  record The task
      * @param {Neo.data.TreeStore|null} store  The tree store that holds it
-     * @returns {Number|String} The 1-based sequence, or `''` for a task the store does not hold
+     * @returns {Number|null} The 1-based sequence, or `null` for a task the store does not hold
      */
     getSequence(record, store) {
         let me       = this,
@@ -69,7 +69,7 @@ class Sequence extends Column {
             found, key, parentKey, siblingKey;
 
         if (!node || !store?.getRawChildren) {
-            return ''
+            return null
         }
 
         while (node) {
@@ -89,7 +89,7 @@ class Sequence extends Column {
             }
 
             if (!found) {
-                return ''
+                return null
             }
 
             sequence += 1;
