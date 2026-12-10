@@ -1,7 +1,6 @@
 import Base from '../../../core/Base.mjs';
 
 /**
- * @module Neo.dashboard.dock.window.ParticipationLifecycle
  * @summary The lifecycle of the cross-window participation a dock Workspace composes for a published
  * `crossWindowSortGroup` (docking design record §2.3) — the one place that decides WHEN that
  * participation exists, beside the façade that owns the seams it reads.
@@ -60,8 +59,8 @@ class ParticipationLifecycle extends Base {
     syncParticipation(workspace, {recompose=false}={}) {
         let me = this;
 
-        const BINDING_KEYS = ['sortGroup', 'windowId', 'workspaceId', 'workspaceSet'];
-        let declaration = workspace.dockParticipation,
+        let BINDING_KEYS = ['sortGroup', 'windowId', 'workspaceId', 'workspaceSet'];
+        let declaration  = workspace.dockParticipation,
             options     = declaration ? workspace.getDockProjectionOptions() : null,
             sortGroup   = options?.crossWindowSortGroup ?? null,
             windowId    = workspace.windowId,
@@ -99,7 +98,7 @@ class ParticipationLifecycle extends Base {
 
         me.retireParticipation(workspace);
 
-        const adopt = instance => {
+        let adopt = instance => {
             workspace.participation      = instance;
             workspace.participationOwned = true;
 
@@ -116,7 +115,7 @@ class ParticipationLifecycle extends Base {
             return promise
         }
 
-        const {module, ...declared} = declaration;
+        let {module, ...declared} = declaration;
 
         return workspace.participationPromise = Promise.resolve(
             adopt(Neo.create(module, {...declared, ...workspace.getDockParticipationConfig(), ...bindings}))

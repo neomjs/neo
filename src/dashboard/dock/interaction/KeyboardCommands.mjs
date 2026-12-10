@@ -1,7 +1,6 @@
 import Base from '../../../core/Base.mjs';
 
 /**
- * @module Neo.dashboard.dock.interaction.KeyboardCommands
  * @summary The keyboard command surface for the multi-window docking choreography — the a11y
  * parity path, and the always-works acquisition fallback (a keystroke IS a user activation, so
  * the command path acquires popups by definition where a platform's boundary-acquisition fails).
@@ -131,7 +130,7 @@ class KeyboardCommands extends Base {
 
         if (!me.activeCycle) return;
 
-        const {itemId, label} = me.activeCycle;
+        let {itemId, label} = me.activeCycle;
 
         me.activeCycle = null;
         me.highlightTarget(null);
@@ -196,7 +195,7 @@ class KeyboardCommands extends Base {
             return {focusTransferred: false, itemId, terminal: 'REJECTED'}
         }
 
-        const focusTransferred = !!(await me.focusWorkspace({workspaceId: target.workspaceId}));
+        let focusTransferred = !!(await me.focusWorkspace({workspaceId: target.workspaceId}));
 
         me.announce({
             command: 'transfer',
@@ -293,11 +292,11 @@ class KeyboardCommands extends Base {
     async detachItem({itemId, itemLabel}) {
         let me = this;
 
-        const label = itemLabel ?? itemId;
+        let label = itemLabel ?? itemId;
 
         // admission-first, fail-closed: the host performs the platform work (URL, geometry,
         // Boolean windowOpen) — falsy means blocked/refused, and the command degrades IN PLACE
-        const vessel = await me.openVessel({itemId, proxyRect: null, sortZone: null});
+        let vessel = await me.openVessel({itemId, proxyRect: null, sortZone: null});
 
         if (!vessel) {
             me.announce({
@@ -310,7 +309,7 @@ class KeyboardCommands extends Base {
             return {focusTransferred: false, itemId, terminal: 'REJECTED'}
         }
 
-        const operation = {operation: 'detachItem', itemId};
+        let operation = {operation: 'detachItem', itemId};
         let   result;
 
         try {
@@ -341,7 +340,7 @@ class KeyboardCommands extends Base {
         me.onDocumentChange(result.document, operation);
 
         // focus-transfer denial is a TERMINAL, not an exception: Boolean admission, announced
-        const focusTransferred = !!(await me.focusVessel(vessel));
+        let focusTransferred = !!(await me.focusVessel(vessel));
 
         me.announce({
             command: 'detach',

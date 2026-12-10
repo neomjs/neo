@@ -9,9 +9,9 @@ setup({
 import {test, expect}               from '@playwright/test';
 // This spec must populate the Neo namespace setup() touches. Without these imports the file
 // can pass in a shared worker and fail when run alone.
-import Neo                          from '../../../../src/Neo.mjs';
-import * as core                    from '../../../../src/core/_export.mjs';
-import KeyboardCommands             from '../../../../src/dashboard/dock/interaction/KeyboardCommands.mjs';
+import Neo              from '../../../../src/Neo.mjs';
+import * as core        from '../../../../src/core/_export.mjs';
+import KeyboardCommands from '../../../../src/dashboard/dock/interaction/KeyboardCommands.mjs';
 
 /**
  * @summary The keyboard detach command machine, driven end-to-end through its injected seams —
