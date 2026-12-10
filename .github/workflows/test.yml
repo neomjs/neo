@@ -215,6 +215,26 @@ jobs:
           path: test/playwright/test-results/unit-family/
           retention-days: 14
 
+      - name: Build unit pass manifest
+        if: ${{ success() && steps.head.outputs.current == 'true' }}
+        run: |
+          node test/playwright/buildPassManifest.mjs \
+            --run-id '${{ github.run_id }}' \
+            --job-id '${{ job.check_run_id }}' \
+            --run-attempt '${{ github.run_attempt }}' \
+            --job-name 'unit' \
+            --root 'test/playwright/test-results/unit-family' \
+            --out 'test/playwright/test-results/unit-family/pass-manifest.json'
+
+      - name: Upload unit pass manifest on success
+        if: ${{ success() && steps.head.outputs.current == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pass-manifest-unit-${{ job.check_run_id }}
+          path: test/playwright/test-results/unit-family/pass-manifest.json
+          if-no-files-found: error
+          retention-days: 7
+
   # Advisory falsifier: head specs meet the merge parent's source with head dependencies kept.
   # Warnings are not failures. Missing reports fail this optional job; it is never a merge gate.
   # Its runner starts only when the classifier reports a changed unit spec and a path outside test/.
