@@ -40,7 +40,7 @@ class ContentBox extends Base {
         _vdom:
         {tag: 'a', cn: [
             {tag: 'h4', cls: ['portal-content-box-headline']},
-            {tag: 'div', cls: ['portal-content-box-content'], cn: [
+            {cls: ['portal-content-box-content'], cn: [
                 {tag: 'ul', cn: []}
             ]}
         ]}

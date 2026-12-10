@@ -73,6 +73,9 @@ jobs:
     name: unit
     runs-on: ubuntu-latest
     needs: changes
+    permissions:
+      contents: read
+      pull-requests: read
     if: ${{ needs.changes.outputs.run_unit == 'true' && (github.event_name != 'workflow_dispatch' || (inputs.suite != 'components' && inputs.suite != 'e2e')) }}
     steps:
       - &current-pr-head
@@ -257,6 +260,9 @@ jobs:
     name: components (${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-latest
     needs: changes
+    permissions:
+      contents: read
+      pull-requests: read
     # A ruled-out tier starts no runner, and neither does a dispatch probe of another suite. Its
     # shards then report one SKIPPED check, and `components-gate` turns that into the required
     # context's green, with the classifier's reason.
@@ -434,6 +440,7 @@ jobs:
     needs: [changes, components]
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    permissions: {}
     steps:
       - name: Every shard succeeded, or the classifier ruled the tier out
         env:
@@ -486,6 +493,9 @@ jobs:
     name: e2e-engine (${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-latest
     needs: changes
+    permissions:
+      contents: read
+      pull-requests: read
     # A ruled-out tier starts no runner, and neither does a dispatch probe of another suite: its
     # shards report SKIPPED, and `e2e-engine-gate` turns that into the context's green, with the
     # classifier's reason.
@@ -776,6 +786,7 @@ jobs:
     needs: [changes, e2e-engine]
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    permissions: {}
     steps:
       - name: Every shard succeeded, or the classifier ruled the tier out
         env:

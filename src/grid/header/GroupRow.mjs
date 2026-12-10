@@ -231,9 +231,9 @@ class GroupRow extends Component {
         me.promiseUpdate().then(() => {
             // The scroll sync moves the centre part from the next scroll on. A row created while the grid is already
             // scrolled starts where the header is.
-            let {scrollLeft} = gridContainer.headerToolbar;
+            let scrollLeft = gridContainer?.headerToolbar?.scrollLeft;
 
-            if (!me.#aligned && !me.isDestroyed) {
+            if (!me.#aligned && !me.isDestroyed && scrollLeft !== undefined) {
                 me.#aligned = true;
 
                 scrollLeft !== 0 && Neo.main.DomAccess.scrollTo({
@@ -242,6 +242,10 @@ class GroupRow extends Component {
                     value    : scrollLeft,
                     windowId : me.windowId
                 })
+            }
+        }, err => {
+            if (err !== Neo.isDestroyed && err?.message !== 'VDOM batch canceled by a destroyed component') {
+                throw err
             }
         })
     }

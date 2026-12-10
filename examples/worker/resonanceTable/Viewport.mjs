@@ -1,11 +1,14 @@
+import AudioSynth         from './AudioSynth.mjs';
 import BaseViewport       from '../../../src/container/Viewport.mjs';
 import BenchCanvas        from './BenchCanvas.mjs';
 import Button             from '../../../src/button/Base.mjs';
 import Component          from '../../../src/component/Base.mjs';
 import Container          from '../../../src/container/Base.mjs';
 import Label              from '../../../src/component/Label.mjs';
+import OscilloscopeCanvas from './OscilloscopeCanvas.mjs';
 import Presets            from './Presets.mjs';
 import RangeField         from '../../../src/form/field/Range.mjs';
+import TelemetryGrid      from './TelemetryGrid.mjs';
 import ThemeSwitcher      from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar            from '../../../src/toolbar/Base.mjs';
 import ViewportController from './ViewportController.mjs';
@@ -59,6 +62,25 @@ class Viewport extends BaseViewport {
                         ]
                     }
                 }, {
+                    module   : Button,
+                    cls      : ['resonance-audio-btn'],
+                    flex     : 'none',
+                    handler  : 'onToggleAudio',
+                    iconCls  : 'fa fa-volume-xmark',
+                    pressed  : false,
+                    reference: 'audio-toggle',
+                    text     : 'Listen',
+                    ui       : 'secondary'
+                }, {
+                    module   : Button,
+                    cls      : ['resonance-share-btn'],
+                    flex     : 'none',
+                    handler  : 'onShareLinkClick',
+                    iconCls  : 'fa fa-link',
+                    reference: 'share-link',
+                    text     : 'Copy Share Link',
+                    ui       : 'secondary'
+                }, {
                     module   : Label,
                     cls      : ['resonance-worker-badge'],
                     flex     : 'none',
@@ -67,6 +89,13 @@ class Viewport extends BaseViewport {
                 }, {
                     module: ThemeSwitcher,
                     flex  : 'none'
+                }, {
+                    module   : AudioSynth,
+                    flex     : 'none',
+                    listeners: {
+                        audioStateChange: 'onAudioStateChange'
+                    },
+                    reference: 'audio-synth'
                 }]
             }, {
                 module: Toolbar,
@@ -185,13 +214,23 @@ class Viewport extends BaseViewport {
                     module: Label,
                     cls   : ['resonance-section-label'],
                     flex  : 'none',
-                    text  : 'Apparatus'
+                    text  : 'Hydrophone Oscilloscope'
                 }, {
-                    module   : Container,
-                    cls      : ['resonance-chip-list'],
+                    module   : OscilloscopeCanvas,
                     flex     : 'none',
-                    layout   : {ntype: 'hbox', wrap: 'wrap'},
-                    reference: 'element-chips'
+                    reference: 'oscilloscope-canvas'
+                }, {
+                    module: Label,
+                    cls   : ['resonance-section-label'],
+                    flex  : 'none',
+                    text  : 'Apparatus & Telemetry'
+                }, {
+                    module   : TelemetryGrid,
+                    flex     : 'none',
+                    listeners: {
+                        elementSelect: 'onCanvasElementSelect'
+                    },
+                    reference: 'telemetry-grid'
                 }, {
                     module   : Label,
                     cls      : ['resonance-selected-title'],
@@ -280,7 +319,7 @@ class Viewport extends BaseViewport {
                     module: Component,
                     cls   : ['resonance-hint'],
                     flex  : 'none',
-                    text  : 'Click open water to stir ripples. Drag apparatus to move, drag the gold handle or scroll wheel to rotate.'
+                    text  : 'Drag Probe A / B across bright and dark fringes to measure & hear interference. Click water to stir; drag the gold handle to rotate.'
                 }]
             }]
         }],

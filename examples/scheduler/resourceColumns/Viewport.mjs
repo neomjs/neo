@@ -125,7 +125,6 @@ class FieldServiceViewport extends Viewport {
                 module: Component,
                 cls   : ['fs-legend'],
                 vdom  : {
-                    tag: 'div',
                     cn : Object.keys(SKILLS).map(skill => ({
                         tag : 'span',
                         cls : ['fs-legend-item', `fs-legend-${skill.toLowerCase().replace(/\s+/g, '-')}`],
@@ -136,7 +135,6 @@ class FieldServiceViewport extends Viewport {
                 module: Component,
                 cls   : ['fs-hint'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['fs-hint-wide'],   text: 'Sort by Booked to see who has room'},
                         {tag: 'span', cls: ['fs-hint-narrow'], text: 'Swipe right for skill, region and booked hours'}

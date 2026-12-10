@@ -709,7 +709,7 @@ class MembersList extends Base {
 
         me.store.sorters = [{
             // Configs => Methods => Events
-            sortBy: function(a, b) {
+            sortBy(a, b) {
                 a = a.kind === 'member' ? 0 : a.kind === 'function' ? 1 : 2;
                 b = b.kind === 'member' ? 0 : b.kind === 'function' ? 1 : 2;
 

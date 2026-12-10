@@ -6,7 +6,6 @@
     "static-config-order": ["BigDataViewport.items"]
   },
   "examples/board/cardDesigns/Viewport.mjs": {
-    "redundant-vdom-div": ["CardDesignsViewport.config.vdom"],
     "static-config-order": ["CardDesignsViewport.items"]
   },
   "examples/board/cardEditor/Viewport.mjs": {
@@ -16,13 +15,11 @@
     "prefer-me-alias": ["MainStore.construct"]
   },
   "examples/board/columns/Viewport.mjs": {
-    "redundant-vdom-div": ["ColumnsViewport.config.vdom","ColumnsViewport.config.vdom","ColumnsViewport.config.vdom","ColumnsViewport.config.vdom"],
     "static-config-order": ["ColumnsViewport.items"]
   },
   "examples/board/dueDates/Viewport.mjs": {
     "method-order": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#getDeliverablesStore"],
     "no-private-methods": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#getDeliverablesStore","DueDatesViewport.#isStoreDirty"],
-    "redundant-vdom-div": ["DueDatesViewport.config.vdom"],
     "static-config-order": ["DueDatesViewport.items"]
   },
   "examples/board/multiSelect/Viewport.mjs": {
@@ -47,7 +44,6 @@
     "static-config-order": ["SwimlanesViewport.items"]
   },
   "examples/board/wipLimits/Viewport.mjs": {
-    "redundant-vdom-div": ["WipLimitsViewport.config.vdom","WipLimitsViewport.config.vdom","WipLimitsViewport.config.vdom","WipLimitsViewport.config.vdom"],
     "static-config-order": ["WipLimitsViewport.items"]
   },
   "examples/board/wipLimits/WorkshopColumn.mjs": {

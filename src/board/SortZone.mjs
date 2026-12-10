@@ -579,7 +579,6 @@ class BoardSortZone extends SortZone {
             ...base,
             cls : [...base.cls, 'neo-board-stack-proxy'],
             vdom: {
-                tag: 'div',
                 cls: ['neo-board-stack'],
                 cn
             }

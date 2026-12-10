@@ -39,8 +39,7 @@
   },
   "examples/component/coronaGallery/ViewportController.mjs": {
     "class-summary-first": ["ViewportController"],
-    "method-jsdoc": ["ViewportController.onCollapseButtonClick"],
-    "no-function-keyword": ["ViewportController.onRangefieldMounted"]
+    "method-jsdoc": ["ViewportController.onCollapseButtonClick"]
   },
   "examples/component/coronaHelix/CountryHelix.mjs": {
     "max-positional-params": ["CountryHelix.createItem"]
@@ -87,8 +86,7 @@
   },
   "examples/component/helix/ViewportController.mjs": {
     "class-summary-first": ["ViewportController"],
-    "method-jsdoc": ["ViewportController.onFlipItemsButtonClick","ViewportController.onFollowSelectionButtonClick"],
-    "no-function-keyword": ["ViewportController.onRangefieldMounted"]
+    "method-jsdoc": ["ViewportController.onFlipItemsButtonClick","ViewportController.onFollowSelectionButtonClick"]
   },
   "examples/component/magicmovetext/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],

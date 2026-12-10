@@ -69,7 +69,7 @@ class ViewportController extends Controller {
     onRangefieldMounted(id) {
         let field = Neo.getComponent(id);
 
-        this.gallery.on('change' + Neo.capitalize(field.name), function(value) {
+        this.gallery.on('change' + Neo.capitalize(field.name), (value) => {
             value = Math.min(Math.max(value, field.minValue), field.maxValue);
             field.value = value
         })

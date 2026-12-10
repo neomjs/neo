@@ -16,7 +16,6 @@
   "apps/shareddialog/view/MainContainerController.mjs": {
     "class-summary-first": ["MainContainerController"],
     "max-positional-params": ["MainContainerController.getProxyPosition"],
-    "method-order": ["MainContainerController.getOpenDialogButtons"],
-    "returns-tag": ["MainContainerController.getOpenDockedWindowButton","MainContainerController.getOppositeSide","MainContainerController.getProxyPosition","MainContainerController.hasDockedWindow"]
+    "method-order": ["MainContainerController.getOpenDialogButtons"]
   }
 }

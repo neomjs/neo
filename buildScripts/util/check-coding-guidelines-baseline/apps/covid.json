@@ -34,8 +34,7 @@
   },
   "apps/covid/view/GalleryContainerController.mjs": {
     "class-summary-first": ["GalleryContainerController"],
-    "method-jsdoc": ["GalleryContainerController.onCollapseButtonClick"],
-    "no-function-keyword": ["GalleryContainerController.onRangefieldMounted"]
+    "method-jsdoc": ["GalleryContainerController.onCollapseButtonClick"]
   },
   "apps/covid/view/HeaderContainer.mjs": {
     "class-summary-first": ["HeaderContainer"],
@@ -49,8 +48,7 @@
   },
   "apps/covid/view/HelixContainerController.mjs": {
     "class-summary-first": ["HelixContainerController"],
-    "method-jsdoc": ["HelixContainerController.onCollapseButtonClick","HelixContainerController.onFlipItemsButtonClick","HelixContainerController.onFollowSelectionButtonClick"],
-    "no-function-keyword": ["HelixContainerController.onRangefieldMounted"]
+    "method-jsdoc": ["HelixContainerController.onCollapseButtonClick","HelixContainerController.onFlipItemsButtonClick","HelixContainerController.onFollowSelectionButtonClick"]
   },
   "apps/covid/view/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],

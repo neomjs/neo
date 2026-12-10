@@ -325,8 +325,8 @@ class Cube extends Card {
         me.#cachedVdomItemsRoot = container.getVdomItemsRoot;
 
         // Override
-        container.getVdomItemsRoot = function() {
-            return this.vdom.cn[0].cn[0]
+        container.getVdomItemsRoot = () => {
+            return container.vdom.cn[0].cn[0]
         }
 
         me.timeout(50).then(() => {

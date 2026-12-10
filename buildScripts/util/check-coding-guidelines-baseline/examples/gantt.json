@@ -16,7 +16,6 @@
   },
   "examples/gantt/cascade/Viewport.mjs": {
     "prefer-me-alias": ["OfficeMoveCascadeViewport.onConstructed","OfficeMoveCascadeViewport.onDelayCabling","OfficeMoveCascadeViewport.onResetPlan","OfficeMoveCascadeViewport.syncReadout","OfficeMoveCascadeViewport.syncViewportDensity","OfficeMoveCascadeViewport.trackMotionSettlement"],
-    "redundant-vdom-div": ["OfficeMoveCascadeViewport.config.vdom"],
     "static-config-order": ["OfficeMoveCascadeViewport.items"]
   },
   "examples/gantt/milestones/TaskStore.mjs": {
@@ -24,7 +23,6 @@
   },
   "examples/gantt/milestones/Viewport.mjs": {
     "prefer-me-alias": ["LaunchGatesViewport.onTaskChange","LaunchGatesViewport.syncViewportDensity"],
-    "redundant-vdom-div": ["LaunchGatesViewport.config.vdom"],
     "static-config-order": ["LaunchGatesViewport.items"]
   },
   "examples/gantt/taskColumns/Viewport.mjs": {
@@ -49,7 +47,6 @@
   },
   "examples/gantt/workingTime/Viewport.mjs": {
     "prefer-me-alias": ["KitchenWorkingTimeViewport.onConstructed","KitchenWorkingTimeViewport.onResetPlan","KitchenWorkingTimeViewport.syncSummaryReadout","KitchenWorkingTimeViewport.syncViewportDensity"],
-    "redundant-vdom-div": ["KitchenWorkingTimeViewport.config.vdom"],
     "static-config-order": ["KitchenWorkingTimeViewport.items"]
   },
   "examples/gantt/zoom/Viewport.mjs": {

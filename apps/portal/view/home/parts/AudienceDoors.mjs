@@ -128,7 +128,6 @@ class AudienceDoors extends BaseContainer {
                                 cls : ['portal-door-copy'],
                                 text: 'Ship desktop and mobile web apps on an off-main-thread runtime — 514 classes across 44 namespaces, persistent JSON-first components in Web Workers, zero runtime dependencies, and zero build step in dev mode.'
                             }, {
-                                tag: 'div',
                                 cls: ['portal-door-command'],
                                 cn : [{
                                     tag : 'code',
@@ -185,7 +184,6 @@ class AudienceDoors extends BaseContainer {
                                 cls : ['portal-door-copy'],
                                 text: 'Deploy the open-source Agent OS and Agent Institution on your own repository and infrastructure — persistent session memory, Hybrid GraphRAG, cross-family peer review, and live Neural Link runtime inspection.'
                             }, {
-                                tag: 'div',
                                 cls: ['portal-door-command'],
                                 cn : [{
                                     tag : 'code',
@@ -239,7 +237,6 @@ class AudienceDoors extends BaseContainer {
                                 cls : ['portal-door-copy'],
                                 text: 'Examine how an autopoietic software organism governs itself in public — Model Experience (MX), two-hemisphere embodiment, and gated recursive self-improvement with human merge authority.'
                             }, {
-                                tag: 'div',
                                 cls: ['portal-door-command'],
                                 cn : [{
                                     tag : 'code',

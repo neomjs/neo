@@ -7,22 +7,10 @@
     "method-order": ["Base.assertFieldsShadowNoConfig","Base.getMixins","Base.registerAsync","Base.trap"],
     "no-method-const": ["Base.assertFieldsShadowNoConfig","Base.bindCallback","Base.mergeConfig","Base.observeConfig","Base.timeout","Base.trap"]
   },
-  "src/core/Compare.mjs": {
-    "neo-class-setup": ["Compare"]
-  },
-  "src/core/Config.mjs": {
-    "neo-class-setup": ["Config"]
-  },
-  "src/core/Effect.mjs": {
-    "neo-class-setup": ["Effect"]
-  },
   "src/core/Observable.mjs": {
     "class-summary-first": ["Observable"],
     "max-positional-params": ["Observable.addListener","Observable.callback","Observable.delayedCallback","Observable.removeListener"],
     "method-order": ["Observable.toJSON"],
     "no-method-const": ["Observable.callback","Observable.fire","Observable.removeListener"]
-  },
-  "src/core/Util.mjs": {
-    "neo-class-setup": ["Util"]
   }
 }

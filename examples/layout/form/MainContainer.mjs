@@ -42,7 +42,7 @@ class MainContainer extends ConfigurationViewport {
             labelText: 'gap (row column)',
             listeners: {
                 change: {
-                    fn: function (data) {
+                    fn(data) {
                         const comp = this.exampleComponent;
 
                         comp.layout.gap = data.value;
