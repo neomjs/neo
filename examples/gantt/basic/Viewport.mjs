@@ -183,7 +183,7 @@ class ProjectViewport extends Viewport {
             me.#loading = false
         }
 
-        let clear  = me.#write.then(() => Neo.main.addon.LocalStorage.destroyLocalStorageItem({key: storageKey, windowId}));
+        let clear = me.#write.then(() => Neo.main.addon.LocalStorage.destroyLocalStorageItem({key: storageKey, windowId}));
         me.#write  = clear.catch(() => {});
         let latest = me.#write;
 
