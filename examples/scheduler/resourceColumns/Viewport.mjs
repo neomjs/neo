@@ -214,10 +214,10 @@ class FieldServiceViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const scheduler = this.getReference('scheduler');
+        let scheduler = this.getReference('scheduler');
 
         if (scheduler) {
-            const {body} = scheduler;
+            let {body} = scheduler;
 
             // Once the body is measured, then on every new column layout: availableWidth follows the new positions
             this.observeConfig(body, 'containerWidth', width => {
@@ -236,7 +236,7 @@ class FieldServiceViewport extends Viewport {
      * @returns {Promise<void>}
      */
     async openAtWorkday() {
-        const
+        let
             scheduler = this.getReference('scheduler'),
             position  = scheduler?.body.columnPositions.get(scheduler.timelineColumn?.dataField);
 

@@ -9,14 +9,14 @@ class MarkerDialog extends DialogBase {
         className: 'Neo.examples.component.wrapper.OpenStreetMaps.MarkerDialog',
 
         // turn off dragging and resizing
-        draggable           : false,
-        resizable           : false,
+        draggable: false,
+        resizable: false,
 
         // custom property
         record_: null,
 
         containerConfig: {style: {padding: '10px'}},
-        headerConfig: {actions: ['close']},
+        headerConfig   : {actions: ['close']},
         // custom config used to align the popup
         offsetConfig: {x: -15,y: -15},
 
@@ -60,7 +60,7 @@ class MarkerDialog extends DialogBase {
     }
 
     calcVisualDate(dateString) {
-        const
+        let
             date   = new Date(dateString),
             day    = date.toLocaleDateString('en-US', {day: 'numeric'}),
             month  = date.toLocaleDateString('en-US', {month: 'short'}),

@@ -36,7 +36,7 @@ class BirthdayPicker extends DateSelector {
     createDayViewContent(silent=false, containerEl) {
         super.createDayViewContent(true, containerEl);
 
-        const center  = containerEl || this.getCenterContentEl(),
+        let center    = containerEl || this.getCenterContentEl(),
               date    = this.currentDate,
               records = this.occasionStore?.items || [];
 
@@ -44,10 +44,10 @@ class BirthdayPicker extends DateSelector {
             if (row.role !== 'row' || row.cls?.includes('neo-header-row')) continue;
             for (const cell of row.cn || []) {
                 if (cell.role !== 'gridcell' || cell.cls?.includes('neo-disabled')) continue;
-                const day     = Number(cell.cn?.[0]?.text),
+                let day       = Number(cell.cn?.[0]?.text),
                       matches = records.filter(record => occursOn(record, date.getFullYear(), date.getMonth() + 1, day));
                 if (!matches.length) continue;
-                const names = matches.map(record => String(record.name));
+                let names = matches.map(record => String(record.name));
                 cell.cls.push('birthday-marked');
                 cell['aria-label'] = `${cell['aria-label']}: ${names.join(', ')}`;
                 cell.cn.push({

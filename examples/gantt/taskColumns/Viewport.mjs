@@ -156,13 +156,13 @@ class TaskColumnsViewport extends Viewport {
      * @returns {Object[]} The task store's records: each phase, then its tasks
      */
     static buildTasks() {
-        const
+        let
             byId   = new Map(PHASES.flatMap(phase => phase.tasks.map(task => [task[0], task]))),
             starts = new Map(),
             iso    = day => new Date(START + day * DAY_MS).toISOString(),
             start  = id => {
                 if (!starts.has(id)) {
-                    const [, , , , , follows, earliest=0] = byId.get(id);
+                    let [, , , , , follows, earliest=0] = byId.get(id);
                     starts.set(id, Math.max(earliest, ...follows.map(key => start(key) + byId.get(key)[3])))
                 }
                 return starts.get(id)
@@ -171,8 +171,8 @@ class TaskColumnsViewport extends Viewport {
         return PHASES.flatMap(phase => {
             let done = 0, total = 0;
 
-            const rows = phase.tasks.map(([id, title, owner, days, percentDone]) => {
-                const first = start(id);
+            let rows = phase.tasks.map(([id, title, owner, days, percentDone]) => {
+                let first = start(id);
 
                 done  += days * percentDone;
                 total += days;
@@ -212,7 +212,7 @@ class TaskColumnsViewport extends Viewport {
      * @returns {Object}
      */
     ownerRenderer({value}) {
-        const name = OWNERS[value];
+        let name = OWNERS[value];
 
         return {cls: ['tc-owner'], cn: [
             {tag: 'span', cls: ['tc-badge', `tc-badge-${value}`], 'aria-hidden': true, text: name.split(' ').map(part => part[0]).join('')},

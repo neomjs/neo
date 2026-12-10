@@ -293,7 +293,7 @@ class SitePlanViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const body = this.getReference('scheduler')?.body;
+        let body = this.getReference('scheduler')?.body;
 
         if (body) {
             this.observeConfig(body, 'containerWidth', width => this.syncViewportDensity(width));
@@ -309,7 +309,7 @@ class SitePlanViewport extends Viewport {
      * @param {Object} data
      */
     onSelectWorkingWeek({component}) {
-        const scheduler = this.getReference('scheduler');
+        let scheduler = this.getReference('scheduler');
 
         this.#activeSummary               = component.summaryText;
         scheduler.timeAxis.nonWorkingDays = [...component.nonWorkingDays];
@@ -326,7 +326,7 @@ class SitePlanViewport extends Viewport {
      * @param {Object} data
      */
     onToggleShading({component}) {
-        const
+        let
             scheduler = this.getReference('scheduler'),
             next      = !scheduler.showNonWorkingTime;
 
@@ -339,7 +339,7 @@ class SitePlanViewport extends Viewport {
      * @summary Reflects the active working-week preset and shading state in the status pill.
      */
     syncCalendarPill() {
-        const
+        let
             shaded = Boolean(this.getReference('scheduler')?.showNonWorkingTime),
             pill   = this.getReference('calendar-pill');
 
@@ -358,7 +358,7 @@ class SitePlanViewport extends Viewport {
             return
         }
 
-        const compact = width < 768;
+        let compact = width < 768;
 
         if (compact === this.#isCompact) {
             return
@@ -368,14 +368,14 @@ class SitePlanViewport extends Viewport {
         this.toggleCls('site-is-compact', compact);
 
         for (const entry of WORKING_WEEKS) {
-            const btn = this.getReference(`week-${entry.key}`);
+            let btn = this.getReference(`week-${entry.key}`);
 
             if (btn) {
                 btn.text = compact ? entry.shortText : entry.text
             }
         }
 
-        const axis = this.getReference('scheduler')?.timeAxis;
+        let axis = this.getReference('scheduler')?.timeAxis;
 
         if (axis) {
             axis.size = TOTAL_DAYS * (compact ? COMPACT_DAY_PX : DESKTOP_DAY_PX)

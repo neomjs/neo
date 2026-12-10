@@ -304,7 +304,7 @@ class DepotViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const zone = this.getReference('scheduler')?.ensureEventDragZone();
+        let zone = this.getReference('scheduler')?.ensureEventDragZone();
 
         zone?.on({
             dragCancel: this.onGestureCancel,
@@ -323,7 +323,7 @@ class DepotViewport extends Viewport {
      * @returns {{durationMinutes: Number, summary: String}}
      */
     formatGestureSummary(record, startDate, endDate, resourceId) {
-        const
+        let
             start           = startDate instanceof Date ? startDate : new Date(startDate),
             end             = endDate   instanceof Date ? endDate   : new Date(endDate),
             vanName         = this.getReference('scheduler')?.store.get(resourceId)?.name || resourceId,
@@ -344,7 +344,7 @@ class DepotViewport extends Viewport {
      * @summary Clears resize preview state and restores the last committed status unless `eventChange` supersedes it.
      */
     onGestureEnd() {
-        const {meta, pill, pillCls, text} = this.#lastCommittedStatus;
+        let {meta, pill, pillCls, text} = this.#lastCommittedStatus;
         this.toggleCls('depot-is-resizing', false);
         this.updateStatusDisplay({meta, pill, pillCls, text})
     }
@@ -354,7 +354,7 @@ class DepotViewport extends Viewport {
      * @param {Object} data
      */
     onGestureMove(data) {
-        const
+        let
             zone   = this.getReference('scheduler')?.eventDragZone,
             record = zone?.eventRecord;
 
@@ -362,7 +362,7 @@ class DepotViewport extends Viewport {
             return
         }
 
-        const
+        let
             isResize                   = Boolean(zone.resizeEdge),
             snapMinutes                = this.getReference('scheduler').timeAxis.snapMinutes,
             {durationMinutes, summary} = this.formatGestureSummary(record, data.startDate, data.endDate, data.resourceId);
@@ -381,7 +381,7 @@ class DepotViewport extends Viewport {
      * @param {Object} data
      */
     onSelectSnap({component}) {
-        const
+        let
             minutes   = component.snapStep,
             scheduler = this.getReference('scheduler');
 
@@ -391,7 +391,7 @@ class DepotViewport extends Viewport {
             this.getReference(`snap-${step}`).pressed = step === minutes
         }
 
-        const nextMeta = `${minutes}-min grid · ${MIN_DURATION}-min min`;
+        let nextMeta = `${minutes}-min grid · ${MIN_DURATION}-min min`;
         this.#lastCommittedStatus = {
             ...this.#lastCommittedStatus,
             meta: nextMeta
@@ -405,7 +405,7 @@ class DepotViewport extends Viewport {
      * @param {Object} payload
      */
     onStopChange({action, endDate, record, resourceId, startDate}) {
-        const
+        let
             snapMinutes                = this.getReference('scheduler').timeAxis.snapMinutes,
             {durationMinutes, summary} = this.formatGestureSummary(record, startDate, endDate, resourceId),
             isResize                   = action === 'resize',
@@ -426,7 +426,7 @@ class DepotViewport extends Viewport {
      * @param {{meta: String, pill: String, pillCls: String, text: String}} state
      */
     updateStatusDisplay({meta, pill, pillCls, text}) {
-        const pillCmp = this.getReference('status-pill');
+        let pillCmp = this.getReference('status-pill');
 
         pillCmp.set({
             cls : ['depot-status-pill', pillCls],

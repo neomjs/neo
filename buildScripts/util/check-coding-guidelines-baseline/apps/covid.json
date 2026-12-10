@@ -1,7 +1,6 @@
 {
   "apps/covid/Util.mjs": {
-    "class-summary-first": ["Util"],
-    "no-method-const": ["Util.getCountryFlagUrl"]
+    "class-summary-first": ["Util"]
   },
   "apps/covid/model/Country.mjs": {
     "class-summary-first": ["Country"],
@@ -31,14 +30,12 @@
     "class-summary-first": ["GalleryContainer"],
     "compact-jsdoc-loss": ["GalleryContainer.layout"],
     "method-jsdoc": ["GalleryContainer.destroy"],
-    "no-method-const": ["GalleryContainer.construct"],
     "static-config-order": ["GalleryContainer.items"]
   },
   "apps/covid/view/GalleryContainerController.mjs": {
     "class-summary-first": ["GalleryContainerController"],
     "method-jsdoc": ["GalleryContainerController.onCollapseButtonClick"],
-    "no-function-keyword": ["GalleryContainerController.onRangefieldMounted"],
-    "no-method-const": ["GalleryContainerController.onCollapseButtonClick","GalleryContainerController.onOrderButtonClick","GalleryContainerController.onRangefieldMounted"]
+    "no-function-keyword": ["GalleryContainerController.onRangefieldMounted"]
   },
   "apps/covid/view/HeaderContainer.mjs": {
     "class-summary-first": ["HeaderContainer"],
@@ -53,8 +50,7 @@
   "apps/covid/view/HelixContainerController.mjs": {
     "class-summary-first": ["HelixContainerController"],
     "method-jsdoc": ["HelixContainerController.onCollapseButtonClick","HelixContainerController.onFlipItemsButtonClick","HelixContainerController.onFollowSelectionButtonClick"],
-    "no-function-keyword": ["HelixContainerController.onRangefieldMounted"],
-    "no-method-const": ["HelixContainerController.onCollapseButtonClick","HelixContainerController.onFollowSelectionButtonClick","HelixContainerController.onRangefieldChange","HelixContainerController.onRangefieldMounted"]
+    "no-function-keyword": ["HelixContainerController.onRangefieldMounted"]
   },
   "apps/covid/view/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
@@ -63,8 +59,7 @@
   "apps/covid/view/MainContainerController.mjs": {
     "class-summary-first": ["MainContainerController"],
     "compact-jsdoc-loss": ["MainContainerController.mainTabs"],
-    "method-order": ["MainContainerController.onTabMove"],
-    "no-method-const": ["MainContainerController.selectMapboxGlCountry"]
+    "method-order": ["MainContainerController.onTabMove"]
   },
   "apps/covid/view/MainContainerStateProvider.mjs": {
     "class-summary-first": ["MainContainerStateProvider"]
@@ -89,8 +84,7 @@
   },
   "apps/covid/view/WorldMapContainerController.mjs": {
     "class-summary-first": ["WorldMapContainerController"],
-    "method-jsdoc": ["WorldMapContainerController.changeHeatRule"],
-    "no-method-const": ["WorldMapContainerController.onHeatRuleFieldChange"]
+    "method-jsdoc": ["WorldMapContainerController.changeHeatRule"]
   },
   "apps/covid/view/country/Gallery.mjs": {
     "class-summary-first": ["CountryGallery"],
@@ -120,7 +114,6 @@
     "compact-jsdoc-loss": ["Container.layout"]
   },
   "apps/covid/view/mapboxGl/ContainerController.mjs": {
-    "class-summary-first": ["ContainerController"],
-    "no-method-const": ["ContainerController.onDetailCirclesChange"]
+    "class-summary-first": ["ContainerController"]
   }
 }

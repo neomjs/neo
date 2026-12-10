@@ -1,6 +1,5 @@
 {
   "examples/grid/animatedRowSorting/MainStore.mjs": {
-    "no-method-const": ["MainStore.updateRankings"],
     "static-config-order": ["MainStore.data"]
   },
   "examples/grid/animatedRowSorting/Viewport.mjs": {
@@ -33,8 +32,7 @@
   "examples/grid/cellEditing/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "max-positional-params": ["MainContainer.onRadioViewChange"],
-    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configPanelFlex","MainContainer.exampleComponentFlex","MainContainer.layout","MainContainer.stateProvider"],
-    "no-method-const": ["MainContainer.createConfigurationComponents"]
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configPanelFlex","MainContainer.exampleComponentFlex","MainContainer.layout","MainContainer.stateProvider"]
   },
   "examples/grid/cellEditing/MainContainerStateProvider.mjs": {
     "class-summary-first": ["MainContainerStateProvider"],
@@ -51,7 +49,6 @@
     "max-positional-params": ["MainContainer.applySponsorshipTick"],
     "method-jsdoc": ["MainContainer.destroy","MainContainer.onConstructed","MainContainer.onFeedButtonClick","MainContainer.onResetButtonClick","MainContainer.stopFeedTimers","MainContainer.syncThemeButton","MainContainer.tickFeed"],
     "method-order": ["MainContainer.applySponsorshipTick","MainContainer.destroy"],
-    "no-method-const": ["MainContainer.onResetButtonClick","MainContainer.syncThemeButton","MainContainer.tickFeed"],
     "prefer-me-alias": ["MainContainer.onFeedButtonClick","MainContainer.onResetButtonClick","MainContainer.onThemeButtonClick","MainContainer.scheduleFeed","MainContainer.stopFeedTimers","MainContainer.tickFeed"],
     "static-config-order": ["MainContainer.items"]
   },
@@ -60,7 +57,6 @@
   },
   "examples/grid/container/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMaxWidth","MainContainer.configPanelMinWidth","MainContainer.description","MainContainer.exampleComponentFlex","MainContainer.exampleContainerConfig","MainContainer.layout"],
-    "no-method-const": ["MainContainer.createConfigurationComponents"],
     "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.onRadioViewChange","MainContainer.onReset"]
   },
   "examples/grid/container/MainModel.mjs": {
@@ -71,31 +67,26 @@
     "static-config-order": ["MainStore.data"]
   },
   "examples/grid/contentSizedRows/MainContainer.mjs": {
-    "no-method-const": ["MainContainer.onContentSizedChange"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/countries/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.syncThemeButton"],
-    "no-method-const": ["MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/export/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onShowCsvClick","MainContainer.syncThemeButton","MainContainer.updateCsvPane"],
     "method-order": ["MainContainer.afterSetDelimiter","MainContainer.destroy"],
-    "no-method-const": ["MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick","MainContainer.storeListeners"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/filtering/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onResetClick","MainContainer.syncThemeButton"],
-    "no-method-const": ["MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/headerGroups/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.syncThemeButton"],
-    "no-method-const": ["MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
@@ -148,7 +139,6 @@
   },
   "examples/grid/pinnedColumns/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.syncThemeButton"],
-    "no-method-const": ["MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
@@ -156,7 +146,6 @@
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onStoreLoad","MainContainer.onThemeButtonClick","MainContainer.syncThemeButton"],
     "method-order": ["MainContainer.describeRequest","MainContainer.destroy","MainContainer.onThemeButtonClick"],
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.items","MainContainer.layout","MainContainer.stateProvider"],
-    "no-method-const": ["MainContainer.describeRequest","MainContainer.destroy","MainContainer.onConstructed","MainContainer.onCountryChange","MainContainer.onStoreLoad","MainContainer.setBusy","MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.destroy","MainContainer.onRequest","MainContainer.onStoreLoad","MainContainer.onThemeButtonClick","MainContainer.setBusy"],
     "static-config-order": ["MainContainer.items"]
   },
@@ -169,30 +158,22 @@
   },
   "examples/grid/serverSide/SimulatedConnection.mjs": {
     "missing-config-jsdoc": ["SimulatedConnection.className"],
-    "no-function-keyword": ["SimulatedConnection.generateRows"],
-    "no-method-const": ["SimulatedConnection.generateRows","SimulatedConnection.read"]
+    "no-function-keyword": ["SimulatedConnection.generateRows"]
   },
   "examples/grid/streaming/FooterToolbar.mjs": {
-    "no-method-const": ["FooterToolbar.beforeSetStore","FooterToolbar.syncProgress"],
     "prefer-me-alias": ["FooterToolbar.onStoreMutate"]
   },
   "examples/grid/streaming/MainContainer.mjs": {
-    "no-method-const": ["MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },
   "examples/grid/streaming/MainStore.mjs": {
-    "no-method-const": ["MainStore.load","MainStore.reloadStream"],
     "prefer-me-alias": ["MainStore.load"]
-  },
-  "examples/grid/streaming/StreamConnection.mjs": {
-    "no-method-const": ["StreamConnection.read"]
   },
   "examples/grid/tree/GridContainer.mjs": {
     "static-config-order": ["GridContainer.columns"]
   },
   "examples/grid/tree/MainStore.mjs": {
-    "no-method-const": ["MainStore.onRecordChange"],
     "prefer-me-alias": ["MainStore.onRecordChange"],
     "static-config-order": ["MainStore.data"]
   },
@@ -210,8 +191,7 @@
   "examples/grid/treeBigData/MainStore.mjs": {
     "max-positional-params": ["MainStore.createPerson","MainStore.createUnit","MainStore.generateData"],
     "method-jsdoc": ["MainStore.onConstructed"],
-    "method-order": ["MainStore.afterSetAmountColumns","MainStore.afterSetMaxDepth","MainStore.createPerson","MainStore.generateData"],
-    "no-method-const": ["MainStore.generateData"]
+    "method-order": ["MainStore.afterSetAmountColumns","MainStore.afterSetMaxDepth","MainStore.createPerson","MainStore.generateData"]
   },
   "examples/grid/valueBanding/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
@@ -222,7 +202,6 @@
     "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
   },
   "examples/grid/valueBanding/MainStore.mjs": {
-    "missing-config-jsdoc": ["MainStore.className","MainStore.keyProperty","MainStore.model","MainStore.sorters"],
-    "no-method-const": ["MainStore.construct"]
+    "missing-config-jsdoc": ["MainStore.className","MainStore.keyProperty","MainStore.model","MainStore.sorters"]
   }
 }

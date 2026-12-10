@@ -75,18 +75,18 @@ const SUNDAY = [
 
 // Titles by kind, handed out in order through the week
 const TITLES = {
-    demos    : ['Hack day demos'],
-    hack     : ['Hack day'],
-    keynote  : ['Opening keynote: the week ahead', 'Keynote: software that explains itself', 'Keynote: the cost of a millisecond',
+    demos  : ['Hack day demos'],
+    hack   : ['Hack day'],
+    keynote: ['Opening keynote: the week ahead', 'Keynote: software that explains itself', 'Keynote: the cost of a millisecond',
                 'Keynote: building for every network', 'Keynote: shipping every week'],
     lightning: ['Lightning talks'],
     meetup   : ['Community meetup'],
     openSpace: ['Open space: topics from the wall', 'Open space: hiring and growing', 'Open space: tools we love', 'Open space: on-call and rest'],
     panel    : ['Panel: open source after the hype', 'Panel: accessibility as a release gate', 'Panel: teams that own their pager',
                 'Panel: data residency in practice', 'Closing panel and awards'],
-    standup  : ['Organisers\' stand-up'],
-    studio   : ['Speaker interviews, recorded'],
-    talk     : ['Streaming data without a queue', 'Grids with a million rows', 'Typed configs, fewer bugs', 'Workers in the browser',
+    standup: ['Organisers\' stand-up'],
+    studio : ['Speaker interviews, recorded'],
+    talk   : ['Streaming data without a queue', 'Grids with a million rows', 'Typed configs, fewer bugs', 'Workers in the browser',
                 'Designing for screen readers', 'Caching that survives a deploy', 'Zero-downtime migrations', 'Profiling the main thread',
                 'Offline-first forms', 'State machines for UI', 'Security reviews that scale', 'From monolith to modules',
                 'Testing time zones', 'Observability on a budget', 'Error budgets in practice', 'Shipping a design system',
@@ -142,12 +142,12 @@ function buildSessions() {
                 count  = handedOut[kind] = (handedOut[kind] || 0) + 1;
 
             return {
-                id        : `${day}-${index + 1}`,
-                endDate   : new Date(Date.parse(`${day}T${end}:00Z`) + late).toISOString(),
+                id       : `${day}-${index + 1}`,
+                endDate  : new Date(Date.parse(`${day}T${end}:00Z`) + late).toISOString(),
                 kind,
                 resourceId,
-                startDate : new Date(Date.parse(`${day}T${start}:00Z`) + late).toISOString(),
-                title     : titles[(count - 1) % titles.length]
+                startDate: new Date(Date.parse(`${day}T${start}:00Z`) + late).toISOString(),
+                title    : titles[(count - 1) % titles.length]
             }
         })
     })
@@ -233,8 +233,8 @@ class VenueViewport extends Viewport {
                 reference: 'levels',
                 role     : 'group',
                 items    : LEVELS.map(({preset, text}) => ({
-                    module   : Button,
-                    cls      : ['venue-level'],
+                    module: Button,
+                    cls   : ['venue-level'],
                     // Equal shares: on a phone the control spans the toolbar
                     flex     : 1,
                     handler  : 'up.onLevel',
@@ -308,7 +308,7 @@ class VenueViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const scheduler = this.getReference('scheduler');
+        let scheduler = this.getReference('scheduler');
 
         this.getReference('levels').changeVdomRootKey('aria-label', 'Zoom');
 
@@ -326,7 +326,7 @@ class VenueViewport extends Viewport {
      * @param {Neo.button.Base} data.component
      */
     onLevel({component}) {
-        const preset = component.reference.split('-').pop();
+        let preset = component.reference.split('-').pop();
 
         LEVELS.forEach(level => this.getReference(`level-${level.preset}`).pressed = level.preset === preset);
         this.getReference('scheduler').zoomTo(preset)

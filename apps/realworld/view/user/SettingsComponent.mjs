@@ -217,7 +217,7 @@ class SettingsComponent extends Component {
                     }
                 })
             }).then(data => {
-                const errors = data.json.errors;
+                let errors = data.json.errors;
 
                 if (errors) {
                     me.errors = errors;

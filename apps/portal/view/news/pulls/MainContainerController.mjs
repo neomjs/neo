@@ -115,7 +115,7 @@ class MainContainerController extends Controller {
         let me = this;
 
         if (me.idMapPromise === undefined) {
-            const tree = me.getReference('tree');
+            let tree = me.getReference('tree');
 
             me.idMapPromise = fetch(`${tree.lazyChildUrlPrefix}pulls/idMap.json`)
                 .then(response => response.ok ? response.json() : null)
@@ -148,7 +148,7 @@ class MainContainerController extends Controller {
 
         // Deterministic single-chunk resolution: the build-emitted id map names the chunk
         // folder containing the item, so one targeted load replaces the sequential scan.
-        const
+        let
             idMap  = await me.getIdMap(),
             folder = idMap?.[itemId] && store.get(idMap[itemId]);
 
@@ -186,7 +186,7 @@ class MainContainerController extends Controller {
         let me    = this,
             store = me.getStateProvider().getStore('tree');
 
-        const navigate = async () => {
+        let navigate = async () => {
             let id = await me.getDefaultRouteId();
 
             if (id) {
@@ -222,7 +222,7 @@ class MainContainerController extends Controller {
             tree.routePrefix = '/news/pulls'
         }
 
-        const select = async () => {
+        let select = async () => {
             let record = await me.ensureRecordLoaded(itemId);
 
             if (!record) {

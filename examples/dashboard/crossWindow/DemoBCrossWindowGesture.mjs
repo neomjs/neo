@@ -703,7 +703,7 @@ class DemoBCrossWindowGesture extends Base {
                 remoteSnapshot = me.readCrossWindowRemoteSnapshot(me.crossWindowGestureContext);
 
                 if (remoteSnapshot.ready) {
-                    const target = me.crossWindowParticipations.get(targetWorkspaceId)?.target;
+                    let target = me.crossWindowParticipations.get(targetWorkspaceId)?.target;
                     remoteSnapshot.ready = await target?.awaitRemoteDragEmbodiment(sourceZone.dragComponent) === true;
                     remoteSnapshot.embodiment = me.vesselProxyEmbodiment.snapshot(itemId)
                 }

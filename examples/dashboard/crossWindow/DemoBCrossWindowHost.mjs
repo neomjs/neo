@@ -38,11 +38,11 @@ class DemoBCrossWindowHost extends Base {
             } = data;
 
         if (descriptor?.operation === 'transferNode') {
-            const result = await me.commitWholeStackReturn(data);
+            let result = await me.commitWholeStackReturn(data);
             return result?.applied === true
         }
 
-        const
+        let
             context       = me.crossWindowGestureContext,
             generation    = me.crossWindowStageGeneration,
             itemId        = descriptor.itemId,

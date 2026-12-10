@@ -106,7 +106,7 @@ class ContentBox extends Base {
         super.afterSetWindowId(value, oldValue);
 
         if (value != null && this.route && !this.route.startsWith('http')) {
-            const nextHref = StringUtil.toRouteHref(this.route, value);
+            let nextHref = StringUtil.toRouteHref(this.route, value);
 
             if (this.vdom.href !== nextHref) {
                 this.vdom.href = nextHref;

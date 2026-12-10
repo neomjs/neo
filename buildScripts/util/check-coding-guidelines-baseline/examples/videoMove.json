@@ -3,7 +3,6 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/videoMove/MainContainerController.mjs": {
-    "compact-jsdoc-loss": ["MainContainerController.activePanel"],
-    "no-method-const": ["MainContainerController.formatTime","MainContainerController.getMediaNodeId","MainContainerController.onMounted","MainContainerController.onMoveVideoButtonClick","MainContainerController.readPlaybackState","MainContainerController.startPositionTicker","MainContainerController.updatePostMoveReadout"]
+    "compact-jsdoc-loss": ["MainContainerController.activePanel"]
   }
 }

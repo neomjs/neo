@@ -1,10 +1,10 @@
 import Base from '../../../src/canvas/Base.mjs';
 
 const
-    hasRaf          = typeof requestAnimationFrame === 'function',
-    HEX_SIZE        = 30,
-    STRIDE          = 8,  // q, r, x, y, scale, energy, buildCharge, colorIdx
-    RUNNER_COUNT    = 30,
+    hasRaf       = typeof requestAnimationFrame === 'function',
+    HEX_SIZE     = 30,
+    STRIDE       = 8,  // q, r, x, y, scale, energy, buildCharge, colorIdx
+    RUNNER_COUNT = 30,
     /**
      * Agent Buffer Layout (Float32Array):
      * - 0: x (Current X)
@@ -246,11 +246,11 @@ class ServicesCanvas extends Base {
         ctx.beginPath();
 
         for (let i = 0; i < 6; i++) {
-            const angle_deg = 60 * i + 30;
-            const angle_rad = Math.PI / 180 * angle_deg;
+            let angle_deg = 60 * i + 30;
+            let angle_rad = Math.PI / 180 * angle_deg;
 
-            const px = x + size * Math.cos(angle_rad);
-            const py = y + size * Math.sin(angle_rad);
+            let px = x + size * Math.cos(angle_rad);
+            let py = y + size * Math.sin(angle_rad);
 
             p = me.project(px, py, z);
 
@@ -277,7 +277,7 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const
+        let
             buffer      = me.kernelBuffer,
             count       = buffer.length / 2,
             s           = me.scale,
@@ -313,7 +313,7 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const
+        let
             buffer      = me.strataBuffer,
             count       = STRATA_COUNT,
             s           = me.scale,
@@ -353,7 +353,7 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const
+        let
             buffer      = me.cellBuffer,
             count       = buffer.length / STRIDE,
             themeColors = me.getColors(),
@@ -477,7 +477,7 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const
+        let
             buffer      = me.runnerBuffer,
             count       = RUNNER_COUNT,
             themeColors = me.getColors(),
@@ -525,8 +525,8 @@ class ServicesCanvas extends Base {
 
                     // Project Tail
                     me.project(tailX, tailY, 0);
-                    let p1x   = pp.x,
-                        p1y   = pp.y;
+                    let p1x = pp.x,
+                        p1y = pp.y;
 
                     let g = ctx.createLinearGradient(p1x, p1y, headX, headY);
                     g.addColorStop(0, 'rgba(0,0,0,0)');
@@ -589,7 +589,7 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const
+        let
             buffer      = me.particleBuffer,
             count       = PARTICLE_COUNT,
             themeColors = me.getColors(),
@@ -638,8 +638,8 @@ class ServicesCanvas extends Base {
      * @param {Number} height
      */
     initKernel(width, height) {
-        let me      = this;
-        const
+        let me = this;
+        let
             s       = me.scale,
             size    = KERNEL_HEX_SIZE * s,
             colStep = size * 1.5,
@@ -677,7 +677,7 @@ class ServicesCanvas extends Base {
     initNodes(width, height) {
         let me = this;
 
-        const
+        let
             s       = me.scale,
             size    = HEX_SIZE * s,
             colStep = size * 1.5,
@@ -691,7 +691,7 @@ class ServicesCanvas extends Base {
             me.cellBuffer = new Float32Array(count * STRIDE);
         }
 
-        const buffer = me.cellBuffer;
+        let buffer = me.cellBuffer;
 
         let i = 0;
         // Start 10 rows higher up to fill the distance
@@ -703,7 +703,7 @@ class ServicesCanvas extends Base {
                     y += rowStep / 2;
                 }
 
-                let idx         = i * STRIDE;
+                let idx = i * STRIDE;
                 buffer[idx]     = c;
                 buffer[idx + 1] = r;
                 buffer[idx + 2] = x;
@@ -732,12 +732,12 @@ class ServicesCanvas extends Base {
             me.runnerBuffer = new Float32Array(RUNNER_COUNT * RUNNER_STRIDE);
         }
 
-        const
+        let
             buffer = me.runnerBuffer;
 
         for (let i = 0; i < RUNNER_COUNT; i++) {
             me.resetRunner(i, width, height);
-            let idx         = i * RUNNER_STRIDE;
+            let idx = i * RUNNER_STRIDE;
             buffer[idx + 4] = Math.random(); // Random start progress
             buffer[idx + 8] = 0; // State: Moving
             buffer[idx + 9] = 0; // ScanTime
@@ -754,10 +754,10 @@ class ServicesCanvas extends Base {
         let me = this;
 
         me.strataBuffer = new Float32Array(STRATA_COUNT * STRATA_STRIDE);
-        const buffer    = me.strataBuffer;
+        let buffer = me.strataBuffer;
 
         for (let i = 0; i < STRATA_COUNT; i++) {
-            let idx         = i * STRATA_STRIDE;
+            let idx = i * STRATA_STRIDE;
             buffer[idx]     = (Math.random() - 0.5) * width * 2;
             buffer[idx + 1] = (Math.random() - 0.5) * height * 3;
             buffer[idx + 2] = 150 + Math.random() * 150; // Z depth 150-300
@@ -840,7 +840,7 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const
+        let
             buffer = me.particleBuffer,
             total  = PARTICLE_COUNT,
             s      = me.scale;
@@ -857,7 +857,7 @@ class ServicesCanvas extends Base {
 
                 if (type === 'implode') {
                     // Start OUTSIDE, move IN
-                    let radius      = 60 * s;
+                    let radius = 60 * s;
                     buffer[idx]     = x + Math.cos(angle) * radius;
                     buffer[idx + 1] = y + Math.sin(angle) * radius;
                     buffer[idx + 2] = 0; // z
@@ -912,7 +912,7 @@ class ServicesCanvas extends Base {
             return
         }
 
-        const
+        let
             ctx    = me.context,
             width  = me.canvasSize?.width || 100,
             height = me.canvasSize?.height || 50;
@@ -971,8 +971,8 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const buffer = me.particleBuffer,
-              count  = PARTICLE_COUNT;
+        let buffer  = me.particleBuffer,
+              count = PARTICLE_COUNT;
 
         for (let i = 0; i < count; i++) {
             let idx = i * PARTICLE_STRIDE;
@@ -1002,8 +1002,8 @@ class ServicesCanvas extends Base {
         }
 
         if (me.superHexes.length < SUPER_HEX_MAX) {
-            const buffer = me.cellBuffer,
-                  count  = buffer.length / STRIDE;
+            let buffer  = me.cellBuffer,
+                  count = buffer.length / STRIDE;
 
             for (let i = 0; i < 20; i++) {
                 let idx    = Math.floor(Math.random() * count) * STRIDE,
@@ -1112,7 +1112,7 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const
+        let
             buffer = me.cellBuffer,
             count  = buffer.length / STRIDE,
             mx     = me.mouse.x,
@@ -1186,15 +1186,15 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const
+        let
             runners = me.runnerBuffer,
             nodes   = me.cellBuffer,
             count   = RUNNER_COUNT,
             s       = me.scale;
 
         for (let i = 0; i < count; i++) {
-            let idx      = i * RUNNER_STRIDE,
-                state    = runners[idx + 8];
+            let idx   = i * RUNNER_STRIDE,
+                state = runners[idx + 8];
 
             // STATE 0: MOVING
             if (state === 0) {
@@ -1415,7 +1415,7 @@ class ServicesCanvas extends Base {
             return;
         }
 
-        const
+        let
             themeColors = me.getColors(),
             gradient    = ctx.createLinearGradient(0, 0, width, height);
 
@@ -1433,7 +1433,7 @@ class ServicesCanvas extends Base {
      * @param {Number} size.width
      */
     updateSize(size) {
-        let me        = this;
+        let me = this;
         me.canvasSize = size;
         me.scale      = Math.sqrt((size.width * size.height) / 2073600);
 

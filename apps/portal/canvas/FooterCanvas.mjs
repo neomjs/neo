@@ -1,7 +1,7 @@
 import Base from '../../../src/canvas/Base.mjs';
 
 const
-    hasRaf = typeof requestAnimationFrame === 'function',
+    hasRaf         = typeof requestAnimationFrame === 'function',
     PARTICLE_COUNT = 800, // High density for the "Well"
     STRIDE         = 6;   // x, y, angle, radius, speed, size
 
@@ -23,16 +23,16 @@ const
 class FooterCanvas extends Base {
     static colors = {
         dark: {
-            core  : '#FFFFFF',
-            inner : '#00BFFF', // Cyan
-            outer : '#3E63DD', // Neo Blue
-            void  : 'rgba(0,0,0,0)'
+            core : '#FFFFFF',
+            inner: '#00BFFF', // Cyan
+            outer: '#3E63DD', // Neo Blue
+            void : 'rgba(0,0,0,0)'
         },
         light: {
-            core  : '#3E63DD', // Neo Blue
-            inner : '#536DFE', // Indigo
-            outer : '#8BA6FF', // Light Blue
-            void  : 'rgba(255,255,255,0)'
+            core : '#3E63DD', // Neo Blue
+            inner: '#536DFE', // Indigo
+            outer: '#8BA6FF', // Light Blue
+            void : 'rgba(255,255,255,0)'
         }
     }
 
@@ -107,7 +107,7 @@ class FooterCanvas extends Base {
      * @param {Number} height
      */
     initParticles(width, height) {
-        let me = this,
+        let me    = this,
             count = PARTICLE_COUNT;
 
         me.buffer = new Float32Array(count * STRIDE);
@@ -125,8 +125,8 @@ class FooterCanvas extends Base {
      * @param {Boolean} randomRad Random radius (for initial fill)
      */
     resetParticle(i, w, h, randomRad=false) {
-        let me = this,
-            idx = i * STRIDE,
+        let me   = this,
+            idx  = i * STRIDE,
             maxR = Math.max(w, h) * 0.7;
 
         me.buffer[idx + 2] = Math.random() * Math.PI * 2; // Angle
@@ -143,7 +143,7 @@ class FooterCanvas extends Base {
 
         if (!me.canRender) return;
 
-        const
+        let
             ctx    = me.context,
             width  = me.canvasSize?.width  || 100,
             height = me.canvasSize?.height || 50,
@@ -164,14 +164,14 @@ class FooterCanvas extends Base {
 
         ctx.clearRect(0, 0, width, height);
 
-        const
+        let
             cx = width / 2,
             cy = height * 0.8; // Center low
 
         // 1. Draw "The Core" (Glow)
         // Global Engine Rev: Pulse the core radius based on gravityBoost
         let coreRadius = 200 * (1 + (me.gravityBoost - 1) * 0.1);
-        let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreRadius);
+        let g          = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreRadius);
         g.addColorStop(0, colors.inner);
         g.addColorStop(1, colors.void);
 
@@ -216,12 +216,12 @@ class FooterCanvas extends Base {
 
             // GRAVITY INTERACTION
             if (attractor) {
-                let dx = attractor.x - x,
-                    dy = attractor.y - y,
+                let dx   = attractor.x - x,
+                    dy   = attractor.y - y,
                     dist = Math.sqrt(dx*dx + dy*dy);
 
                 // Boosted capture radius
-                const captureRadius = 150 * (1 + (me.gravityBoost - 1) * 0.5);
+                let captureRadius = 150 * (1 + (me.gravityBoost - 1) * 0.5);
 
                 // Partial Capture: Capture 33% of particles (indices divisible by 3)
                 // Balance between maintaining core structure and creating a visible swarm.
@@ -265,7 +265,7 @@ class FooterCanvas extends Base {
 
             // --- DRAW ---
             let distRatio = rad / (Math.max(width, height) * 0.6);
-            let alpha = 1 - distRatio;
+            let alpha     = 1 - distRatio;
 
             ctx.beginPath();
             // Use 'inner' (Cyan/Indigo) for captured particles instead of 'core' (White)

@@ -193,8 +193,8 @@ class RotaViewport extends Viewport {
             {click  : 'onShiftClick',   delegate: '.neo-timeline-bar'},
             {keydown: 'onShiftKeyDown', delegate: '.neo-timeline-bar'}
         ],
-        layout      : {ntype: 'vbox', align: 'stretch'},
-        items       : [{
+        layout: {ntype: 'vbox', align: 'stretch'},
+        items : [{
             module: Toolbar,
             cls   : ['tz-toolbar'],
             flex  : 'none',
@@ -300,7 +300,7 @@ class RotaViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const {body} = this.getReference('scheduler');
+        let {body} = this.getReference('scheduler');
 
         this.getReference('zones').changeVdomRootKey('aria-label', 'Time zone');
         this.renderReadout();
@@ -308,7 +308,7 @@ class RotaViewport extends Viewport {
         // Once the body is measured, then on every new column layout: availableWidth follows the new positions
         this.observeConfig(body, 'containerWidth', width => {
             if (width > 0) {
-                const scheduler = this.getReference('scheduler'), narrow = width < 720;
+                let scheduler = this.getReference('scheduler'), narrow = width < 720;
 
                 // A phone shows ten hours of the plan instead of five, each hour labelled by its number alone
                 scheduler.minorFormatter       = narrow ? formatHour : null;
@@ -338,7 +338,7 @@ class RotaViewport extends Viewport {
      * @returns {Promise<void>}
      */
     async openPlan() {
-        const
+        let
             scheduler = this.getReference('scheduler'),
             position  = scheduler?.body.columnPositions.get(scheduler.timelineColumn?.dataField),
             timeAxis  = scheduler?.timeAxis;
@@ -347,7 +347,7 @@ class RotaViewport extends Viewport {
             return
         }
 
-        const offset = this.isNarrow()
+        let offset = this.isNarrow()
             ? timeAxis.dateToOffset(+scheduler.resolveEventRecord(this.#chosenShiftId).startDate - 3_600_000)
             : OPEN_AT * timeAxis.pxPerMinute;
 
@@ -384,7 +384,7 @@ class RotaViewport extends Viewport {
      * @param {Object} data
      */
     onZone({component}) {
-        const index = Number(component.reference.split('-').pop());
+        let index = Number(component.reference.split('-').pop());
 
         CHOICES.forEach((choice, i) => this.getReference(`zone-${i}`).pressed = i === index);
         // One set(): the range's day keys resolve in the new zone
@@ -398,7 +398,7 @@ class RotaViewport extends Viewport {
      * @param {Object[]} path
      */
     chooseShift(path=[]) {
-        const
+        let
             scheduler = this.getReference('scheduler'),
             eventId   = scheduler.extractBarTarget(path).barNode?.data?.eventId;
 
@@ -414,7 +414,7 @@ class RotaViewport extends Viewport {
      * stored with.
      */
     renderReadout() {
-        const
+        let
             scheduler                   = this.getReference('scheduler'),
             readout                     = this.getReference('readout'),
             {timeZone}                  = scheduler.timeAxis,

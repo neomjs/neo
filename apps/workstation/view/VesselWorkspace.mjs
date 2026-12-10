@@ -245,7 +245,7 @@ class VesselWorkspace extends DockWorkspace {
      * @protected
      */
     initializeWorkspaceTopology() {
-        const me = this;
+        let me = this;
 
         me.workspaceSet = Neo.create(WorkspaceSet, {documentModel: WorkspaceDocument, manager: TransactionManager, getGroupId: () => me.topologyGroupId});
 
@@ -263,7 +263,7 @@ class VesselWorkspace extends DockWorkspace {
      * @protected
      */
     initializeVesselResources() {
-        const me = this;
+        let me = this;
 
         // The shared gesture controller composes the overlays it just created — the same
         // app-neutral owner Demo-A rides; the flagship adds zero orchestration of its own.
@@ -284,11 +284,11 @@ class VesselWorkspace extends DockWorkspace {
             resolvePane: itemId => me.paneCache[itemId]
                 ?? (me.dockModel?.items?.[itemId] && me.resolvePane(itemId, me.dockModel.items[itemId])),
             resolveProxyConfig: ({sourceSortZone, targetWindowId}) => {
-                const
+                let
                     sourceConfig = sourceSortZone?.getDragProxyConfig?.() ?? {cls: []},
                     targetApp    = Neo.apps[targetWindowId];
 
-                const cls = [...new Set([
+                let cls = [...new Set([
                     ...(sourceConfig.cls || []),
                     'neo-dock-dragproxy',
                     'workstation-vessel-dragproxy'
@@ -387,9 +387,9 @@ class VesselWorkspace extends DockWorkspace {
      * @protected
      */
     registerMainWorkspace() {
-        const me = this, firstRegistration = !me.workspaceSet.has(VesselWorkspace.MAIN_WORKSPACE_ID);
+        let me = this, firstRegistration = !me.workspaceSet.has(VesselWorkspace.MAIN_WORKSPACE_ID);
 
-        const registered = me.workspaceSet.register(VesselWorkspace.MAIN_WORKSPACE_ID, me.getDockParticipantSeams('main'));
+        let registered = me.workspaceSet.register(VesselWorkspace.MAIN_WORKSPACE_ID, me.getDockParticipantSeams('main'));
         if (registered) {
             firstRegistration && TransactionManager.setHistoryDepth({groupId: me.topologyGroupId, depth: me.dockHistoryDepth});
             me.dockPlacement ??= Placement.forGroup({
@@ -502,7 +502,7 @@ class VesselWorkspace extends DockWorkspace {
      * @returns {Object}
      */
     getDockParticipationConfig() {
-        const me = this, workspaceId = VesselWorkspace.MAIN_WORKSPACE_ID;
+        let me = this, workspaceId = VesselWorkspace.MAIN_WORKSPACE_ID;
 
         return {
             affordances           : me.dragAffordances,
@@ -519,7 +519,7 @@ class VesselWorkspace extends DockWorkspace {
                 outcome: 'committed'
             }),
             suspendNativeWindowDrag: (itemId, data) => {
-                const vessel = me.resolveTearOutVessel(itemId);
+                let vessel = me.resolveTearOutVessel(itemId);
 
                 me.vesselConversionTargetWindowId = data?.targetWindowId ?? null;
 
@@ -541,7 +541,7 @@ class VesselWorkspace extends DockWorkspace {
      * @returns {Promise<Object|null>}
      */
     async registerVesselWorkspaceTarget({app, itemId, windowId, workspaceKey}) {
-        const state = this.getPopupState(workspaceKey);
+        let state = this.getPopupState(workspaceKey);
         if (!state?.host || !app?.mainView) return null;
         state.itemId = itemId;
         if (state.windowId === windowId && (state.mountInFlight || state.host.parent === app.mainView)) {
@@ -552,7 +552,7 @@ class VesselWorkspace extends DockWorkspace {
         state.windowId = windowId;
         state.nativeRoute = WindowManager.get(windowId)?.nativeRoute ?? state.nativeRoute ?? null;
         state.renderTarget = app.mainView;
-        const mount = state.mountPromise = this.mountVesselWorkspace(state.workspaceId);
+        let mount = state.mountPromise = this.mountVesselWorkspace(state.workspaceId);
         state.mountInFlight = true;
         try {
             await mount
@@ -605,7 +605,7 @@ class VesselWorkspace extends DockWorkspace {
      * @protected
      */
     resolveItemWorkspaceId(itemId) {
-        const me = this;
+        let me = this;
 
         return [VesselWorkspace.MAIN_WORKSPACE_ID, ...(me.workspaceSet?.ids() ?? [])]
             .find(key => Object.hasOwn(me.getWorkspaceDocument(key)?.items ?? {}, itemId)) ?? null
@@ -617,8 +617,8 @@ class VesselWorkspace extends DockWorkspace {
      * @returns {Object|null}
      */
     getPopupState(workspaceId) {
-        const id    = TransactionManager.getParticipant(this.topologyGroupId, workspaceId)?.componentId;
-        const owner = id && Neo.getComponent(id);
+        let id    = TransactionManager.getParticipant(this.topologyGroupId, workspaceId)?.componentId;
+        let owner = id && Neo.getComponent(id);
         return owner?.rootWorkspace === this ? owner.runtimeState ?? null : null
     }
 
@@ -643,7 +643,7 @@ class VesselWorkspace extends DockWorkspace {
      * @returns {Object} The runtime state; its `host` is the new owner.
      */
     createPopupWorkspace(workspaceId, dockModel, fields) {
-        const me    = this,
+        let me      = this,
               state = {
                   ...fields, disconnected: true, host: null, workspaceId,
                   get document() { return state.host.dockModel },
@@ -703,22 +703,22 @@ class VesselWorkspace extends DockWorkspace {
      * @returns {Promise<Boolean>}
      */
     async commitCrossWindowTransfer({descriptor, sourceWorkspaceId, targetWorkspaceId} = {}) {
-        const me = this;
+        let me = this;
         if (!descriptor || !me.workspaceSet.has(sourceWorkspaceId) || !me.workspaceSet.has(targetWorkspaceId)) return false;
         // Read before the transfer: afterwards an emptied vessel no longer says which items it held.
-        const departing = Object.keys(me.getPopupState(sourceWorkspaceId)?.document?.items ?? {});
+        let departing = Object.keys(me.getPopupState(sourceWorkspaceId)?.document?.items ?? {});
         try {
-            const committed = await me.workspaceSet.transfer(descriptor, {provenance: {origin: 'human'}});
-            const receipt   = me.lastCrossWindowTransfer = {
+            let committed = await me.workspaceSet.transfer(descriptor, {provenance: {origin: 'human'}});
+            let receipt   = me.lastCrossWindowTransfer = {
                 applied      : true, descriptor, sourceWorkspaceId, targetWorkspaceId,
                 transactionId: committed.transactionId, phases: ['documents-adopted'],
                 reconciled   : false, closeRequested: false, topologyExited: false
             };
-            const source   = me.getPopupState(sourceWorkspaceId), target = me.getPopupState(targetWorkspaceId);
-            let   departed = null;
+            let source   = me.getPopupState(sourceWorkspaceId), target = me.getPopupState(targetWorkspaceId);
+            let departed = null;
             if (descriptor.operation === 'transferNode' && targetWorkspaceId === VesselWorkspace.MAIN_WORKSPACE_ID
                 && source && !Object.keys(source.document.items).length) {
-                const viewport = source.app?.mainView;
+                let viewport = source.app?.mainView;
                 if (viewport && !viewport.isDestroyed) {
                     viewport.addCls('workstation-vessel-departing');
                     // The designed exit (Viewport.css): the theme-ground overlay fades in over `--neo-duration-panel`
@@ -740,12 +740,12 @@ class VesselWorkspace extends DockWorkspace {
             // the reconcile lands; main's FLIP motion and the chrome settle that afterRefreshDockWorkspace
             // trails are presentation the emptied vessel need not outlive. A cycle that adopted nothing
             // (skipped, superseded, repaired) settles null, and the settled surface stays the gate.
-            const adopted = await me.projectionCycle?.adoption;
+            let adopted = await me.projectionCycle?.adoption;
             await Promise.all([adopted == null ? me.refreshPromise : null, source?.host?.refreshPromise, target?.host?.refreshPromise, departed]);
             receipt.reconciled = true;
             receipt.phases.push('projections-settled');
             if (source && !Object.keys(source.document.items).length) {
-                const closed = await me.retireReturnedVessel(sourceWorkspaceId);
+                let closed = await me.retireReturnedVessel(sourceWorkspaceId);
 
                 // Home again means main's catalog owns the returned items, so their vessel ownership retires
                 // with the vessel. The registry keeps an owner through a release this host retains (the emptied
@@ -771,10 +771,10 @@ class VesselWorkspace extends DockWorkspace {
      * @protected
      */
     async mountVesselWorkspace(workspaceId) {
-        const state  = this.getPopupState(workspaceId), host = state?.host;
-        const target = state?.renderTarget ?? state?.app?.mainView;
+        let state  = this.getPopupState(workspaceId), host = state?.host;
+        let target = state?.renderTarget ?? state?.app?.mainView;
         if (!host || host.isDestroyed || !target || target.isDestroyed) return false;
-        const chrome = this.provisionalVesselChromes[state.windowId],
+        let chrome   = this.provisionalVesselChromes[state.windowId],
               body   = chrome && !chrome.isDestroyed ? chrome.getCardContainer() : null,
               moving = chrome?.parent === target && Boolean(body?.items.length);
 
@@ -915,8 +915,8 @@ class VesselWorkspace extends DockWorkspace {
 
         // Through the engine's retirement, not the platform seam directly: the fence it holds keeps a
         // late bind for the same item cleanup-only while the close is in flight.
-        const windowId = state.windowId,
-              closed   = vessel
+        let windowId = state.windowId,
+              closed = vessel
             ? await me.nativeWindows.retire(me.id, vessel)
             : await NativeVesselTransaction.closeWorkspaceWindow(me.workspaceSet, workspaceId);
 
@@ -970,7 +970,7 @@ class VesselWorkspace extends DockWorkspace {
                 // Native reparenting keeps each toolbar DOM node, but CSS animations restart when it
                 // re-enters the document. Retained indicators settle immediately; new chrome still enters.
                 [...plans.values()].filter(plan => plan.tab).forEach(plan => {
-                    const bar = plan.tab.getTabBar();
+                    let bar = plan.tab.getTabBar();
 
                     if (!bar.cls.includes('neo-no-animation')) {
                         bar.setSilent({cls: [...bar.cls, 'neo-no-animation']});
@@ -1031,14 +1031,14 @@ class VesselWorkspace extends DockWorkspace {
         let me   = this,
             host = me.getDockHost();
 
-        const heavyOverflow = result?.nextShell?.down({dockNodeId: 'heavy-tabs'})
+        let heavyOverflow = result?.nextShell?.down({dockNodeId: 'heavy-tabs'})
             ?.getTabBar()?.getPlugin('tab-overflow');
 
         await me.waitForOverflowMenu(heavyOverflow);
 
         // Changing only animation-duration keeps the same CSS Animation object. Waiting out the
         // theme's 260ms window before restoring it prevents a delayed replay on retained indicators.
-        const chromeAnimationSettle = me.timeout(300);
+        let chromeAnimationSettle = me.timeout(300);
 
         await played;
         await chromeAnimationSettle;
@@ -1065,7 +1065,7 @@ class VesselWorkspace extends DockWorkspace {
         if (!plugin) return null;
 
         for (let attempt = 0; attempt < 100; attempt++) {
-            const control = plugin.control;
+            let control = plugin.control;
 
             if (!plugin.measuring && !plugin.projectQueued
                 && control?.mounted && control.menuList) {
@@ -1205,7 +1205,7 @@ class VesselWorkspace extends DockWorkspace {
      * @param {Boolean} visible
      */
     setPopupRefusalGuidance(visible) {
-        const active  = Boolean(visible),
+        let active    = Boolean(visible),
               message = active ? this.constructor.POPUP_REFUSAL_MESSAGE : null;
 
         this.popupRefusalGuidance = {message, visible: active};
@@ -1226,7 +1226,7 @@ class VesselWorkspace extends DockWorkspace {
      * @protected
      */
     async closeTearOutVessel(vessel) {
-        const me = this;
+        let me = this;
 
         return NativeVesselTransaction.closeVessel({
             embodiment    : me.tearOutEmbodiment,
@@ -1235,7 +1235,7 @@ class VesselWorkspace extends DockWorkspace {
             publishReceipt: receipt => me.lastTearOutClose = receipt,
             sourceId      : me.id,
             sourceOwns    : itemId => {
-                const owner = me.resolveItemWorkspaceId(itemId);
+                let owner = me.resolveItemWorkspaceId(itemId);
 
                 // Laid out by the gesture's source, main or a popup, until a committed transfer moves it into its vessel
                 return owner !== null && owner !== vessel.workspaceKey &&
@@ -1316,7 +1316,7 @@ class VesselWorkspace extends DockWorkspace {
             targetRect   = targetWindow?.innerRect,
             targetOuter  = targetWindow?.outerRect ?? targetRect;
 
-        const
+        let
             sourceArgs   = {ownerWindowId: me.windowId, route, targetWindowId: entry?.windowId ?? null},
             targetArgs   = {ownerWindowId: me.windowId, route: targetRoute, targetWindowId: me.vesselConversionTargetWindowId ?? null},
             sourcePos    = WindowManager.resolveNativeRoute({...sourceArgs, capability: 'position'}),
@@ -1372,7 +1372,7 @@ class VesselWorkspace extends DockWorkspace {
 
         // The owner focuses a popup target through the handle it minted; a main-window target
         // returned satisfied above.
-        const focusTarget = () => Neo.Main.windowNativeFocus({
+        let focusTarget = () => Neo.Main.windowNativeFocus({
             nativeHandleKey: targetRoute.nativeHandleKey,
             targetWindowId : targetRoute.targetWindowId,
             windowId       : me.windowId
@@ -1411,7 +1411,7 @@ class VesselWorkspace extends DockWorkspace {
             me.lastVesselParkReceipt.refocused = refocused;
 
             if (!refocused) {
-                const restoreData = {
+                let restoreData = {
                     nativeHandleKey: route.nativeHandleKey,
                     targetWindowId : route.targetWindowId,
                     windowId       : me.windowId,
@@ -1468,7 +1468,7 @@ class VesselWorkspace extends DockWorkspace {
      * @protected
      */
     applyTearOutOperation(descriptor) {
-        const me = this, owner = me.resolveItemWorkspaceId(descriptor?.itemId);
+        let me = this, owner = me.resolveItemWorkspaceId(descriptor?.itemId);
 
         return owner && owner !== VesselWorkspace.MAIN_WORKSPACE_ID
             ? me.getPopupState(owner).host.applyDockZoneOperation(descriptor)
@@ -1484,15 +1484,15 @@ class VesselWorkspace extends DockWorkspace {
      * @returns {Promise<Boolean>}
      */
     async onTearOutDocumentChange(document, operation, vessel) {
-        const me = this, itemId = operation?.itemId;
+        let me = this, itemId = operation?.itemId;
         if (operation?.operation !== 'detachItem') {
             await me.onDockZoneDocumentChange({descriptor: operation, document});
             return true
         }
-        const workspaceId       = vessel.workspaceKey;
-        const sourceWorkspaceId = me.resolveItemWorkspaceId(itemId);
-        const existing          = me.getPopupState(workspaceId);
-        let   state             = existing, committed = false;
+        let workspaceId       = vessel.workspaceKey;
+        let sourceWorkspaceId = me.resolveItemWorkspaceId(itemId);
+        let existing          = me.getPopupState(workspaceId);
+        let state             = existing, committed = false;
         try {
             if (!me.tearOutHandlers.capturePane(itemId)) throw new Error(`No live pane for ${itemId}`);
             if (!state) {
@@ -1508,14 +1508,14 @@ class VesselWorkspace extends DockWorkspace {
             }, {provenance: {origin: 'human'}});
             state.committed = committed = true;
             me.tearOutHandlers.adoptPane(itemId, vessel, me.nativeWindows?.getConnection(me.id, workspaceId) || null);
-            const source = sourceWorkspaceId !== VesselWorkspace.MAIN_WORKSPACE_ID && me.getPopupState(sourceWorkspaceId);
+            let source = sourceWorkspaceId !== VesselWorkspace.MAIN_WORKSPACE_ID && me.getPopupState(sourceWorkspaceId);
             if (source) {
                 // Before the vessel mounts, so the vessel's own outcome cannot keep an emptied popup open. The
                 // retirement reads the popup's projected document, which the transfer's projection lands first.
                 await source.host?.refreshPromise;
                 await me.retireReturnedVessel(sourceWorkspaceId)
             }
-            const connection = me.nativeWindows?.getOwner(me.id, workspaceId);
+            let connection = me.nativeWindows?.getOwner(me.id, workspaceId);
             if (connection?.windowId) await me.registerVesselWorkspaceTarget({
                 app: Neo.apps[connection.windowId], itemId, windowId: connection.windowId, workspaceKey: workspaceId
             });
@@ -1541,7 +1541,7 @@ class VesselWorkspace extends DockWorkspace {
      * @returns {Neo.component.Base|null}
      */
     resolveLivePane(itemId) {
-        const pane = this.paneCache[itemId];
+        let pane = this.paneCache[itemId];
         return pane && !pane.isDestroyed ? pane : super.resolveLivePane(itemId)
     }
 
@@ -1629,7 +1629,7 @@ class VesselWorkspace extends DockWorkspace {
             return
         }
 
-        const staged = await me.tearOutEmbodiment.stage({itemId, windowId});
+        let staged = await me.tearOutEmbodiment.stage({itemId, windowId});
 
         // A re-entry, cancel or physical death may retire the vessel while the cross-window render
         // transaction is still painting; the connection this stage began for is then gone, and a dead
@@ -1649,7 +1649,7 @@ class VesselWorkspace extends DockWorkspace {
      * @returns {Promise<Object|Boolean>}
      */
     async onNativeWindowRelease(data) {
-        const me = this, {windowId} = data;
+        let me = this, {windowId} = data;
         if (me.isDestroyed || data.groupId !== me.topologyGroupId) return;
         if (windowId) {
             Neo.manager.DragCoordinator?.clearNativeWindowDropCandidate(windowId, {restoreSource: false});
@@ -1670,7 +1670,7 @@ class VesselWorkspace extends DockWorkspace {
      * @protected
      */
     retireReleasedPark({windowId, workspaceKey}) {
-        const park   = this.nativeVesselParkHandlers,
+        let park     = this.nativeVesselParkHandlers,
               vessel = park?.transition?.vessel ?? park?.parkedVessel,
               itemId = vessel?.itemId;
 
@@ -1685,7 +1685,7 @@ class VesselWorkspace extends DockWorkspace {
      * @returns {Object}
      */
     getNativeWindowOpenConfig(reservation) {
-        const params   = new URLSearchParams({workspace: reservation.workspaceKey, theme: this.theme}),
+        let params     = new URLSearchParams({workspace: reservation.workspaceKey, theme: this.theme}),
               hint     = this.getPlacementHints()[reservation.workspaceKey],
               frame    = WindowManager.get(this.windowId)?.outerRect,
               placed   = [frame?.x, frame?.y, hint?.dx, hint?.dy].every(Number.isFinite),
@@ -1733,7 +1733,7 @@ class VesselWorkspace extends DockWorkspace {
 
     /** @summary Retires window resources before root content and the engine view tree. @param {...*} args */
     destroy(...args) {
-        const me = this;
+        let me = this;
 
         me.getPopupStates().forEach(state => state.host?.destroy());
         me.workspaceSet?.destroy();

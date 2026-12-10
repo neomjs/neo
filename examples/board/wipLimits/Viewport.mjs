@@ -152,7 +152,7 @@ class WipLimitsViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             me    = this,
             board = me.getReference('board'),
             store = me.getStateProvider().getStore('repairs');
@@ -176,7 +176,7 @@ class WipLimitsViewport extends Viewport {
      * @summary Synchronizes the sub-toolbar stage chips and top overload indicator with live column counts and limits.
      */
     syncStageSummary() {
-        const
+        let
             me           = this,
             board        = me.getReference('board'),
             stageStrip   = me.getReference('stageStrip'),
@@ -186,12 +186,12 @@ class WipLimitsViewport extends Viewport {
             return
         }
 
-        const
+        let
             columns       = board.getColumns(),
             exceededNames = [];
 
         stageStrip.vdom.cn = columns.map(col => {
-            const
+            let
                 {count, status, wipLimit} = col,
                 title                     = col.title ?? status,
                 exceeded                  = wipLimit != null && count > wipLimit,
@@ -231,7 +231,7 @@ class WipLimitsViewport extends Viewport {
         });
         stageStrip.update();
 
-        const hasOverload = exceededNames.length > 0;
+        let hasOverload = exceededNames.length > 0;
 
         overloadPill.toggleCls('is-clear', !hasOverload);
         overloadPill.vdom.cn[0].text = hasOverload ? '▲' : '✓';

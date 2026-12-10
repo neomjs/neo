@@ -106,9 +106,9 @@ class MainContainer extends ConfigurationViewport {
                 labelText: 'Small Label',
                 name     : 2
             }, {
-                module      : Fieldset,
-                title       : 'Fieldset with Layout',
-                layout      : {
+                module: Fieldset,
+                title : 'Fieldset with Layout',
+                layout: {
                     ntype: 'layout-form',
                     gap  : '0 .5rem'
                 },
@@ -134,7 +134,7 @@ class MainContainer extends ConfigurationViewport {
      * @param {Object} data
      */
     updateLabelFromTextField(index, data) {
-        const comp      = this.exampleComponent,
+        let comp        = this.exampleComponent,
               textfield = comp.down({ntype: 'textfield', name: index});
 
         textfield.labelText = data.value

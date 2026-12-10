@@ -44,7 +44,7 @@ class WorldMapContainerController extends ComponentController {
      * @param {Object} data
      */
     onHeatRuleFieldChange(data) {
-        const me = this;
+        let me = this;
 
         clearTimeout(me.heatRuleChangeTimeout);
 

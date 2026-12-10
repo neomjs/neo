@@ -63,7 +63,7 @@ class WorkItems extends EventStore {
      * @returns {Object[]}
      */
     generateData(baseDate) {
-        const
+        let
             base     = baseDate.getTime(),
             msPerDay = 86_400_000,
             ranks    = {};

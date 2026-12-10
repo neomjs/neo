@@ -11,7 +11,7 @@ class SequenceColumn extends GanttColumn {
 
     /** @summary Adds a reference tick to the projected track when its date differs. @param {Object} data @returns {Object} */
     cellRenderer(data) {
-        const cell     = super.cellRenderer(data), {gridContainer, record} = data,
+        let cell       = super.cellRenderer(data), {gridContainer, record} = data,
               baseline = gridContainer?.baseline?.get(record?.id);
         if (this.timeAxis) cell.cn[0].cn.unshift(eventBand(this.timeAxis));
         if (baseline && +baseline.startDate !== +record.startDate) {

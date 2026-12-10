@@ -247,7 +247,7 @@ class List extends BaseList {
 
     /** @summary Marks a card whose published opening frame and caption can follow the Portal theme. */
     createItem(record, ...args) {
-        const item = super.createItem(record, ...args);
+        let item = super.createItem(record, ...args);
         if (item && record.hasLightCover) item.cls.push('portal-example-paired-cover');
         return item
     }
@@ -404,7 +404,7 @@ class List extends BaseList {
      */
     getBackgroundImageStyle(record) {
         if (!record.image) return {};
-        const path  = `${this.imageBasePath}/${record.image}`,
+        let path    = `${this.imageBasePath}/${record.image}`,
               style = {'--portal-example-cover': `url('${path}')`};
         if (record.hasLightCover) {
             style['--portal-example-cover-light'] = `url('${path.replace(/(\.[^./?#]+)(?=[?#]|$)/, '-light$1')}')`

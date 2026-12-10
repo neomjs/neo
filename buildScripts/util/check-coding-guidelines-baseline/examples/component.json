@@ -40,8 +40,7 @@
   "examples/component/coronaGallery/ViewportController.mjs": {
     "class-summary-first": ["ViewportController"],
     "method-jsdoc": ["ViewportController.onCollapseButtonClick"],
-    "no-function-keyword": ["ViewportController.onRangefieldMounted"],
-    "no-method-const": ["ViewportController.onCollapseButtonClick","ViewportController.onOrderButtonClick","ViewportController.onRangefieldMounted"]
+    "no-function-keyword": ["ViewportController.onRangefieldMounted"]
   },
   "examples/component/coronaHelix/CountryHelix.mjs": {
     "max-positional-params": ["CountryHelix.createItem"]
@@ -71,15 +70,10 @@
   "examples/component/graphScene/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.layout"],
     "method-order": ["MainContainer.onClusteredButton","MainContainer.onFlyToButton"],
-    "no-method-const": ["MainContainer.onStatsButton"],
     "static-config-order": ["MainContainer.items"]
   },
-  "examples/component/graphScene/SceneCanvas.mjs": {
-    "no-method-const": ["SceneCanvas.construct","SceneCanvas.drawScene"]
-  },
   "examples/component/graphScene/canvas/Renderer.mjs": {
-    "compact-jsdoc-loss": ["Renderer.nearStyle"],
-    "no-method-const": ["Renderer.getStats","Renderer.loseContext","Renderer.pause","Renderer.render","Renderer.startLodLap","Renderer.stepLap"]
+    "compact-jsdoc-loss": ["Renderer.nearStyle"]
   },
   "examples/component/helix/ImageModel.mjs": {
     "class-summary-first": ["ImageModel"]
@@ -94,8 +88,7 @@
   "examples/component/helix/ViewportController.mjs": {
     "class-summary-first": ["ViewportController"],
     "method-jsdoc": ["ViewportController.onFlipItemsButtonClick","ViewportController.onFollowSelectionButtonClick"],
-    "no-function-keyword": ["ViewportController.onRangefieldMounted"],
-    "no-method-const": ["ViewportController.onFollowSelectionButtonClick"]
+    "no-function-keyword": ["ViewportController.onRangefieldMounted"]
   },
   "examples/component/magicmovetext/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
@@ -143,22 +136,19 @@
   "examples/component/photoStrip/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onAddPhoto","MainContainer.onConstructed","MainContainer.onFinishUpload","MainContainer.onNextPhoto","MainContainer.onPreviousPhoto"],
     "method-order": ["MainContainer.onAddPhoto","MainContainer.onNextPhoto"],
-    "no-method-const": ["MainContainer.onAddPhoto","MainContainer.onFinishUpload"],
     "prefer-me-alias": ["MainContainer.onConstructed"]
   },
   "examples/component/process/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
     "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
-    "missing-config-jsdoc": ["MainContainer.className"],
-    "no-method-const": ["MainContainer.onConfigChange"]
+    "missing-config-jsdoc": ["MainContainer.className"]
   },
   "examples/component/process/realWorldExample/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
     "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.configPanelFlex","MainContainer.configPanelMinWidth","MainContainer.layout"],
-    "no-method-const": ["MainContainer.createExampleComponent","MainContainer.onConfigChange","MainContainer.onConstructed","MainContainer.onRangeChange","MainContainer.onSaveClick"],
     "prefer-me-alias": ["MainContainer.onRangeChange"],
     "static-config-order": ["MainContainer.configPanelFlex"]
   },
@@ -171,9 +161,6 @@
   "examples/component/sparkline/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.layout"],
     "static-config-order": ["MainContainer.items"]
-  },
-  "examples/component/sparkline/MainContainerController.mjs": {
-    "no-method-const": ["MainContainerController.publish","MainContainerController.restart","MainContainerController.startFeed","MainContainerController.stopFeed","MainContainerController.tick"]
   },
   "examples/component/splitter/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.layout"]
@@ -188,8 +175,7 @@
     "class-summary-first": ["MainContainer"],
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
     "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
-    "missing-config-jsdoc": ["MainContainer.className"],
-    "no-method-const": ["MainContainer.onConfigChange"]
+    "missing-config-jsdoc": ["MainContainer.className"]
   },
   "examples/component/timer/MainContainerController.mjs": {
     "class-summary-first": ["MainContainerController"],
@@ -224,15 +210,13 @@
     "class-summary-first": ["MapComponent"],
     "compact-jsdoc-loss": ["MapComponent.center"],
     "max-positional-params": ["MapComponent.getIcon"],
-    "method-order": ["MapComponent.createMarkersAndAddToMarkerStore","MapComponent.getIcon"],
-    "no-method-const": ["MapComponent.createMarkersAndAddToMarkerStore"]
+    "method-order": ["MapComponent.createMarkersAndAddToMarkerStore","MapComponent.getIcon"]
   },
   "examples/component/wrapper/googleMaps/MarkerDialog.mjs": {
     "class-summary-first": ["MarkerDialog"],
     "local-reactive-tag": ["MarkerDialog.record_"],
     "method-jsdoc": ["MarkerDialog.calcVisualDate","MarkerDialog.onInitVnode"],
     "missing-config-jsdoc": ["MarkerDialog.className","MarkerDialog.containerConfig","MarkerDialog.draggable","MarkerDialog.headerConfig","MarkerDialog.itemTpl","MarkerDialog.items","MarkerDialog.offsetConfig","MarkerDialog.record_","MarkerDialog.resizable"],
-    "no-method-const": ["MarkerDialog.calcVisualDate"],
     "static-config-order": ["MarkerDialog.containerConfig","MarkerDialog.items","MarkerDialog.record_"]
   },
   "examples/component/wrapper/mermaid/MainContainer.mjs": {
@@ -256,15 +240,13 @@
     "class-summary-first": ["MapComponent"],
     "compact-jsdoc-loss": ["MapComponent.center"],
     "max-positional-params": ["MapComponent.getIcon"],
-    "method-order": ["MapComponent.createMarkersAndAddToMarkerStore","MapComponent.getIcon"],
-    "no-method-const": ["MapComponent.createMarkersAndAddToMarkerStore"]
+    "method-order": ["MapComponent.createMarkersAndAddToMarkerStore","MapComponent.getIcon"]
   },
   "examples/component/wrapper/openStreetMaps/MarkerDialog.mjs": {
     "class-summary-first": ["MarkerDialog"],
     "local-reactive-tag": ["MarkerDialog.record_"],
     "method-jsdoc": ["MarkerDialog.calcVisualDate","MarkerDialog.onInitVnode"],
     "missing-config-jsdoc": ["MarkerDialog.className","MarkerDialog.containerConfig","MarkerDialog.draggable","MarkerDialog.headerConfig","MarkerDialog.itemTpl","MarkerDialog.items","MarkerDialog.offsetConfig","MarkerDialog.record_","MarkerDialog.resizable"],
-    "no-method-const": ["MarkerDialog.calcVisualDate"],
     "static-config-order": ["MarkerDialog.containerConfig","MarkerDialog.items","MarkerDialog.record_"]
   }
 }

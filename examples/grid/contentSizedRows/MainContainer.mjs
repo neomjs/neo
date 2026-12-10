@@ -99,7 +99,7 @@ class MainContainer extends Viewport {
      * @param {Boolean} data.value
      */
     onContentSizedChange({value}) {
-        const
+        let
             grid = this.getReference('grid'),
             cls  = grid.cls.filter(item => item !== 'content-sized-rows-fixed');
 
