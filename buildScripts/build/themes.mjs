@@ -120,6 +120,7 @@ if (programOpts.info) {
               trimEngineDemos      = !insideNeo && !programOpts.framework,
               hasWorkspaceExamples = hasDirectoryEntries(path.join(cwd, 'examples')),
               hasWorkspaceDocsApp  = Boolean(fs.statSync(path.join(cwd, 'docs/app'), {throwIfNoEntry: false})?.isDirectory()),
+              keepEngineExamples   = hasWorkspaceExamples || hasWorkspaceDocsApp,
               verbose              = Boolean(programOpts.verbose),
               startDate            = new Date(),
               fileCount            = {development: 0, esm: 0, production: 0};
@@ -247,14 +248,15 @@ if (programOpts.info) {
          * @summary Decides whether a directory under the Engine's own `resources/css/<target>/` root is omitted in a
          * consumer workspace build. Fresh consumer workspaces skip Engine-internal `apps/` and `examples/` sheets;
          * workspaces with copied examples (`examples/`) keep Engine `examples/**`, and workspaces with a copied docs
-         * app (`docs/app`) keep Engine `apps/docs/**`, because both create-app copiers copy modules without sheets.
+         * app (`docs/app`) keep both Engine `apps/docs/**` and `examples/**`, because the docs app mounts Engine
+         * examples by reference in its Examples tab while neither create-app copier copies stylesheets.
          * @param {String} relativePath Path relative to the target root (`''`, `'/apps'`, …).
          * @param {String} dirName      Immediate subdirectory name being entered.
          * @returns {Boolean}
          */
         function shouldSkipEngineDir(relativePath, dirName) {
             if (relativePath === '') {
-                return (dirName === 'examples' && !hasWorkspaceExamples)
+                return (dirName === 'examples' && !keepEngineExamples)
                     || (dirName === 'apps'     && !hasWorkspaceDocsApp)
             }
 
@@ -422,7 +424,7 @@ if (programOpts.info) {
                 delete engineSeedMap.apps
             }
 
-            if (!hasWorkspaceExamples && engineSeedMap.Neo) {
+            if (!keepEngineExamples && engineSeedMap.Neo) {
                 delete engineSeedMap.Neo.examples
             }
         }

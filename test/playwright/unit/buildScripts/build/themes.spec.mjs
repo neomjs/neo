@@ -674,10 +674,11 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(map.apps.docs).toBeUndefined();
     });
 
-    test('a consumer workspace with a copied docs app keeps engine apps/docs/** CSS and apps.docs keys while skipping other engine apps', () => {
+    test('a consumer workspace with a copied docs app keeps engine apps/docs/** and examples/** CSS and seed keys while skipping other engine apps', () => {
         seedConsumerWorkspace('neo-themes-consumer-docs-');
 
-        // Matches `npx neo-app --docs`: copies `docs/app` modules and zero stylesheets into `resources/css/`.
+        // Matches `npx neo-app --docs`: copies `docs/app` modules (whose Examples tab mounts `node_modules/neo.mjs/examples/`)
+        // and zero stylesheets into `resources/css/`.
         fs.mkdirSync(path.join(root, 'docs/app/view'), {recursive: true});
         fs.writeFileSync(path.join(root, 'docs/app/view/MainContainer.mjs'), 'export default {};\n');
 
@@ -688,16 +689,17 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
 
             expect(fs.existsSync(path.join(cssDir, 'src/apps/docs/MainContainer.css')), mode).toBe(true);
             expect(fs.existsSync(path.join(cssDir, 'theme-base/apps/docs/MainContainer.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'src/examples/grid/Demo.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'theme-neo/examples/grid/Demo.css')), mode).toBe(true);
             expect(fs.existsSync(path.join(cssDir, 'src/apps/portal/Hero.css')), mode).toBe(false);
             expect(fs.existsSync(path.join(cssDir, 'theme-neo/apps/portal/Hero.css')), mode).toBe(false);
-            expect(fs.existsSync(path.join(cssDir, 'src/examples/grid/Demo.css')), mode).toBe(false);
         }
 
         const map = readMap(root);
 
         expect(map.apps.docs.MainContainer).toEqual(expect.arrayContaining(['src', 'theme-base']));
+        expect(map.Neo.examples.grid.Demo).toEqual(expect.arrayContaining(['src', 'theme-neo']));
         expect(map.apps.demo.Widget).toEqual(['src']);
         expect(map.apps.portal).toBeUndefined();
-        expect(map.Neo.examples).toBeUndefined();
     });
 });
