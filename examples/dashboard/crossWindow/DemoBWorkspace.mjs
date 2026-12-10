@@ -23,7 +23,7 @@ import WorkspaceDocument                  from '../../../src/dashboard/dock/mode
 import Operations                         from '../../../src/dashboard/dock/model/Operations.mjs';
 import Persistence                        from '../../../src/dashboard/dock/model/Persistence.mjs';
 import InteractionService                 from '../../../src/ai/client/InteractionService.mjs';
-import {createDockKeyboardCommands}       from '../../../src/dashboard/dock/interaction/KeyboardCommands.mjs';
+import KeyboardCommands                   from '../../../src/dashboard/dock/interaction/KeyboardCommands.mjs';
 import TearOut                            from '../../../src/dashboard/dock/window/TearOut.mjs';
 import VesselEmbodiment                   from '../../../src/dashboard/dock/window/VesselEmbodiment.mjs';
 import VesselProxyEmbodiment              from '../../../src/dashboard/dock/window/VesselProxyEmbodiment.mjs';
@@ -594,7 +594,7 @@ class DemoBWorkspace extends Container {
         // (transferItem → adoptTransfer → target-first reconcile) rather than the pointer path's
         // gesture-witness wrapper: that wrapper's context/generation predicates and proof
         // machinery belong to the continuous gesture, not to a discrete command.
-        me.keyboardCommands = createDockKeyboardCommands({
+        me.keyboardCommands = Neo.create(KeyboardCommands, {
             announce        : announcement => me.announceKeyboardOutcome(announcement),
             applyOperation  : descriptor => me.applyWorkspaceOperation(DemoBWorkspace.MAIN_WORKSPACE_ID, descriptor),
             closeVessel     : vessel => me.nativeWindows?.retire(me.vesselSourceId, me.exactTearOutVessel(vessel)) ?? false,
@@ -1490,6 +1490,7 @@ class DemoBWorkspace extends Container {
         me.crossWindowGestureResolve = null;
         me.crossWindowGestureContext = null;
 
+        me.keyboardCommands?.destroy();
         me.tourRunner?.destroy();
         me.dockService?.destroy();
         me.dockPreviewProducer?.destroy();
