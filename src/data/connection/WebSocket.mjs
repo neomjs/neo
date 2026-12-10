@@ -296,12 +296,12 @@ class Socket extends Base {
         switch (socket.readyState) {
             case WebSocket.CLOSED:
             case WebSocket.CLOSING:
-                me.attemptReconnect(function() {
+                me.attemptReconnect(() => {
                     me.sendMessage(d);
                 });
                 break;
             case WebSocket.CONNECTING:
-                me.on('open', function() {
+                me.on('open', () => {
                     me.sendMessage(d)
                 }, me, {once: true});
                 break;

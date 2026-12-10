@@ -1972,7 +1972,7 @@ class Component extends Abstract {
         let me = this;
 
         if (me.hideMode !== 'visibility') {
-            let removeFn = function () {
+            let removeFn = () => {
                 if (me.parentId !== 'document.body') {
                     me.vdom.removeDom = true;
                     me.parent.updateDepth = 2;

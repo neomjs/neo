@@ -159,7 +159,6 @@ class SitePlanViewport extends Viewport {
                     module: Component,
                     cls   : ['site-legend'],
                     vdom  : {
-                        tag: 'div',
                         cn : [
                             {tag: 'span', cls: ['site-legend-item', 'site-legend-weekend'], text: 'Weekend'},
                             {tag: 'span', cls: ['site-legend-item', 'site-legend-holiday'], text: HOLIDAY_LABEL},

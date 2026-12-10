@@ -19,7 +19,6 @@
   "examples/gantt/cascade/Viewport.mjs": {
     "no-method-const": ["OfficeMoveCascadeViewport.onConstructed","OfficeMoveCascadeViewport.onDelayCabling","OfficeMoveCascadeViewport.onResetPlan","OfficeMoveCascadeViewport.syncAxisSize","OfficeMoveCascadeViewport.syncReadout","OfficeMoveCascadeViewport.syncViewportDensity","OfficeMoveCascadeViewport.trackMotionSettlement"],
     "prefer-me-alias": ["OfficeMoveCascadeViewport.onConstructed","OfficeMoveCascadeViewport.onDelayCabling","OfficeMoveCascadeViewport.onResetPlan","OfficeMoveCascadeViewport.syncReadout","OfficeMoveCascadeViewport.syncViewportDensity","OfficeMoveCascadeViewport.trackMotionSettlement"],
-    "redundant-vdom-div": ["OfficeMoveCascadeViewport.config.vdom"],
     "static-config-order": ["OfficeMoveCascadeViewport.items"]
   },
   "examples/gantt/milestones/TaskStore.mjs": {
@@ -29,7 +28,6 @@
   "examples/gantt/milestones/Viewport.mjs": {
     "no-method-const": ["LaunchGatesViewport.onConstructed","LaunchGatesViewport.onResetPlan","LaunchGatesViewport.onSlipFirmware","LaunchGatesViewport.syncParentSpans","LaunchGatesViewport.syncReadout","LaunchGatesViewport.syncViewportDensity"],
     "prefer-me-alias": ["LaunchGatesViewport.onTaskChange","LaunchGatesViewport.syncViewportDensity"],
-    "redundant-vdom-div": ["LaunchGatesViewport.config.vdom"],
     "static-config-order": ["LaunchGatesViewport.items"]
   },
   "examples/gantt/taskColumns/Viewport.mjs": {
@@ -59,7 +57,6 @@
   "examples/gantt/workingTime/Viewport.mjs": {
     "no-method-const": ["KitchenWorkingTimeViewport.onConstructed","KitchenWorkingTimeViewport.onResetPlan","KitchenWorkingTimeViewport.onToggleWorkingDays","KitchenWorkingTimeViewport.syncSummaryReadout","KitchenWorkingTimeViewport.syncViewportDensity"],
     "prefer-me-alias": ["KitchenWorkingTimeViewport.onConstructed","KitchenWorkingTimeViewport.onResetPlan","KitchenWorkingTimeViewport.syncSummaryReadout","KitchenWorkingTimeViewport.syncViewportDensity"],
-    "redundant-vdom-div": ["KitchenWorkingTimeViewport.config.vdom"],
     "static-config-order": ["KitchenWorkingTimeViewport.items"]
   },
   "examples/gantt/zoom/Viewport.mjs": {

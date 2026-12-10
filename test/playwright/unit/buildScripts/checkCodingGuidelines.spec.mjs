@@ -128,6 +128,19 @@ Neo.setupClass(Probe);`)).toEqual(['neo-class-base', 'neo-class-base'])
         expect(rules('export default class Base {}', 'src/core/Base.mjs')).toEqual(['neo-class-setup'])
     });
 
+    test('accepts gatekept plain classes and platform subclasses', () => {
+        expect(rules(`class Probe {}
+            export default Neo.gatekeep(Probe, 'Test.Probe');`)).toEqual([]);
+        expect(rules(`export default Neo.gatekeep(class Probe {}, 'Test.Probe');`)).toEqual([]);
+        expect(rules('class Probe extends Error {}')).toEqual([]);
+        expect(rules('class Probe extends DOMRect {}')).toEqual([]);
+        expect(rules(`customElements.define('probe-element', class extends HTMLElement {});`)).toEqual([]);
+        expect(rules(`class Error {}
+            class Probe extends Error {}`)).toEqual(['neo-class-setup', 'neo-class-setup']);
+        expect(rules(`/** @summary Plain. @plain-module */
+            export default class Probe {}`)).toEqual([])
+    });
+
     test('ignores lookalike setup calls and preserves class binding identity', () => {
         expect(rules(`class Probe extends Base {}
             function register(Neo) {return Neo.setupClass(Probe)}`)).toEqual(['neo-class-setup']);

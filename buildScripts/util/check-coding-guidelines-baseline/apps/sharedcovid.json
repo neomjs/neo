@@ -49,7 +49,6 @@
   "apps/sharedcovid/view/GalleryContainerController.mjs": {
     "class-summary-first": ["GalleryContainerController"],
     "method-jsdoc": ["GalleryContainerController.onCollapseButtonClick"],
-    "no-function-keyword": ["GalleryContainerController.onRangefieldMounted"],
     "no-method-const": ["GalleryContainerController.onCollapseButtonClick","GalleryContainerController.onOrderButtonClick","GalleryContainerController.onRangefieldMounted"]
   },
   "apps/sharedcovid/view/HeaderContainer.mjs": {
@@ -65,7 +64,6 @@
   "apps/sharedcovid/view/HelixContainerController.mjs": {
     "class-summary-first": ["HelixContainerController"],
     "method-jsdoc": ["HelixContainerController.onCollapseButtonClick","HelixContainerController.onFlipItemsButtonClick","HelixContainerController.onFollowSelectionButtonClick"],
-    "no-function-keyword": ["HelixContainerController.onRangefieldMounted"],
     "no-method-const": ["HelixContainerController.onCollapseButtonClick","HelixContainerController.onFollowSelectionButtonClick","HelixContainerController.onRangefieldChange","HelixContainerController.onRangefieldMounted"]
   },
   "apps/sharedcovid/view/MainContainer.mjs": {

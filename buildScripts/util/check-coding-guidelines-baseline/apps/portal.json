@@ -120,8 +120,7 @@
   },
   "apps/portal/view/content/TimelineCanvas.mjs": {
     "max-positional-params": ["TimelineCanvas.buildNodes"],
-    "method-order": ["TimelineCanvas.afterSetOffscreenRegistered","TimelineCanvas.buildNodes"],
-    "redundant-vdom-div": ["TimelineCanvas.config._vdom"]
+    "method-order": ["TimelineCanvas.afterSetOffscreenRegistered","TimelineCanvas.buildNodes"]
   },
   "apps/portal/view/examples/List.mjs": {
     "class-summary-first": ["List"],
@@ -148,8 +147,7 @@
     "class-summary-first": ["ContentBox"],
     "compact-jsdoc-loss": ["ContentBox.baseCls"],
     "no-method-const": ["ContentBox.afterSetWindowId"],
-    "prefer-me-alias": ["ContentBox.afterSetRoute","ContentBox.afterSetWindowId"],
-    "redundant-vdom-div": ["ContentBox.config._vdom"]
+    "prefer-me-alias": ["ContentBox.afterSetRoute","ContentBox.afterSetWindowId"]
   },
   "apps/portal/view/home/FeatureSection.mjs": {
     "compact-jsdoc-loss": ["FeatureSection.learnMoreText_","FeatureSection.linksLabel"],
@@ -171,7 +169,6 @@
     "method-order": ["AudienceDoors.onScrollToAgentOs"],
     "no-method-const": ["AudienceDoors.resolveBigDataExampleUrl","AudienceDoors.resolveSectionAnchorUrl","AudienceDoors.syncProofLinks","AudienceDoors.syncSectionTargets"],
     "prefer-me-alias": ["AudienceDoors.syncProofLinks","AudienceDoors.syncSectionTargets"],
-    "redundant-vdom-div": ["AudienceDoors.config.vdom","AudienceDoors.config.vdom","AudienceDoors.config.vdom"],
     "static-config-order": ["AudienceDoors.items"]
   },
   "apps/portal/view/home/parts/BaseContainer.mjs": {

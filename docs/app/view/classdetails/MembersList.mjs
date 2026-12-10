@@ -270,8 +270,8 @@ class MembersList extends Base {
             vdom.cn.push({
                 // scrolling placeholder
             }, {
-                cls : ['neo-docs-memberlist-group-header'],
-                html: 'Configs',
+                cls               : ['neo-docs-memberlist-group-header'],
+                html              : 'Configs',
                 'data-list-header': 'Configs'
             })
         }
@@ -295,9 +295,9 @@ class MembersList extends Base {
             vdom.cn.push({
                 // scrolling placeholder
             }, {
-                cls  : ['neo-docs-memberlist-group-header'],
-                html : 'Events',
-                style: {zIndex: 3},
+                cls               : ['neo-docs-memberlist-group-header'],
+                html              : 'Events',
+                style             : {zIndex: 3},
                 'data-list-header': 'Events'
             })
         }
@@ -325,9 +325,9 @@ class MembersList extends Base {
             vdom.cn.push({
                 // scrolling placeholder
             }, {
-                cls  : ['neo-docs-memberlist-group-header'],
-                html : 'Methods',
-                style: {zIndex: 2},
+                cls               : ['neo-docs-memberlist-group-header'],
+                html              : 'Methods',
+                style             : {zIndex: 2},
                 'data-list-header': 'Methods'
             })
         }
@@ -709,7 +709,7 @@ class MembersList extends Base {
 
         me.store.sorters = [{
             // Configs => Methods => Events
-            sortBy: function(a, b) {
+            sortBy(a, b) {
                 a = a.kind === 'member' ? 0 : a.kind === 'function' ? 1 : 2;
                 b = b.kind === 'member' ? 0 : b.kind === 'function' ? 1 : 2;
 

@@ -1949,7 +1949,7 @@ class Store extends Collection {
               keyProperty = me.getKeyProperty(),
               {model}     = me;
 
-        function collect(data, values, prefix='') {
+        let collect = (data, values, prefix='') => {
             for (const [name, value] of Object.entries(data)) {
                 const path  = prefix + name,
                       field = model.getField(path);

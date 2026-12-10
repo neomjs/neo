@@ -30,9 +30,9 @@ class AnalyticsByGoogle extends Base {
     insertGoogleAnalyticsScript() {
         window.dataLayer = window.dataLayer || [];
 
-        function gtag() {
+        let {gtag} = {gtag() {
             dataLayer.push(arguments)
-        }
+        }};
 
         gtag('js', new Date());
         gtag('config', Neo.config.gtagId);

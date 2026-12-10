@@ -117,7 +117,6 @@ class KitchenWorkingTimeViewport extends Viewport {
                 module: Component,
                 cls   : ['kitchen-legend'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['kitchen-legend-pill', 'is-weekend'], text: 'Weekend · Sat–Sun'},
                         {tag: 'span', cls: ['kitchen-legend-pill', 'is-holiday'], text: 'Holiday · Thu 12 Nov'},

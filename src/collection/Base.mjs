@@ -209,8 +209,8 @@ class Collection extends Base {
      */
     afterSetItems(value, oldValue) {
         if (value) {
-            let me = this,
-                i  = 0,
+            let me  = this,
+                i   = 0,
                 len = value.length,
                 internalId, item;
 
@@ -327,7 +327,7 @@ class Collection extends Base {
             value = value ? [value] : []
         }
 
-        const tuples       = new Map(), previous = oldValue?.slice() || [], created = [],
+        const tuples = new Map(), previous = oldValue?.slice() || [], created = [],
             // `module` selects the class at creation; matching compares the constructor instead.
             runtimeConfigs = new Set(['id', 'isConstructed', 'isDestroying', 'isReady', 'listenerApplied', 'listeners', 'module']),
             matchesConfig  = (filter, name, expected) => {
@@ -530,8 +530,8 @@ class Collection extends Base {
         }
 
         if (items) {
-            let i    = startIndex,
-                len  = items.length,
+            let i     = startIndex,
+                len   = items.length,
                 bands = {},
                 prev  = {},
                 item, isRecord, key, val;
@@ -540,8 +540,8 @@ class Collection extends Base {
                 let prevItem = items[startIndex - 1];
 
                 if (prevItem) {
-                    let prevKey  = me.getKey(prevItem),
-                        prevMap  = me.valueBandsMap.get(prevKey),
+                    let prevKey      = me.getKey(prevItem),
+                        prevMap      = me.valueBandsMap.get(prevKey),
                         prevIsRecord = Neo.isRecord(prevItem);
 
                     if (prevMap) {
@@ -684,11 +684,11 @@ class Collection extends Base {
 
         // todo: filters & sorters should push their current state and not the original one
 
-        filters.forEach(function(filter) {
+        filters.forEach((filter) => {
             config.filters.push(filter.originalConfig)
         });
 
-        sorters.forEach(function(sorter) {
+        sorters.forEach((sorter) => {
             config.sorters.push(sorter.originalConfig)
         });
 

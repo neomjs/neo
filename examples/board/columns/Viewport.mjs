@@ -62,7 +62,6 @@ class ColumnsViewport extends Viewport {
                 module: Component,
                 cls   : ['studio-brand'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['studio-title'],    text: 'Atelier Nord · Commissions'},
                         {tag: 'span', cls: ['studio-subtitle'], text: '20 studio commissions · Reorder, fold & lock stages'}
@@ -73,7 +72,6 @@ class ColumnsViewport extends Viewport {
                 cls      : ['studio-state-pill'],
                 reference: 'statePill',
                 vdom     : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['studio-state-folded'], text: '1 folded (Archive)'},
                         {tag: 'span', cls: ['studio-state-sep'],    text: '·'},
@@ -101,7 +99,6 @@ class ColumnsViewport extends Viewport {
                 reference: 'orderReadout',
                 role     : 'status',
                 vdom     : {
-                    tag        : 'div',
                     'aria-live': 'polite',
                     cn         : [
                         {tag: 'span', cls: ['studio-order-label'], text: 'Stage order:'},
@@ -116,7 +113,6 @@ class ColumnsViewport extends Viewport {
                 module: Component,
                 cls   : ['studio-hint'],
                 vdom  : {
-                    tag: 'div',
                     cn : [{
                         tag : 'span',
                         text: 'Drag Review in front of In work · Open the Archive strip · Delivered stays locked'

@@ -80,7 +80,7 @@ class DemoBCrossWindowGesture extends Base {
             stats    = me.crossWindowStats,
             hadOwn   = Object.hasOwn(sourceZone, 'onRemoteDropOut'),
             original = sourceZone.onRemoteDropOut,
-            probe    = function(draggedItem) {
+            probe    = (draggedItem) => {
                 stats.remoteDropOutFires++;
                 return original.call(sourceZone, draggedItem)
             };

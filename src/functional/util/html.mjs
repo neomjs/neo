@@ -25,8 +25,10 @@ class HtmlTemplate {
  * @param {Array<*>} values
  * @returns {Neo.functional.util.HtmlTemplate} An instance of HtmlTemplate
  */
+let RegisteredHtmlTemplate = Neo.gatekeep(HtmlTemplate, 'Neo.functional.util.HtmlTemplate');
+
 const html = (strings, ...values) => {
-    return new HtmlTemplate(strings, values);
+    return new RegisteredHtmlTemplate(strings, values);
 };
 
-export { html, isHtmlTemplate, HtmlTemplate };
+export { html, isHtmlTemplate, RegisteredHtmlTemplate as HtmlTemplate };

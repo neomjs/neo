@@ -193,8 +193,8 @@ class RotaViewport extends Viewport {
             {click  : 'onShiftClick',   delegate: '.neo-timeline-bar'},
             {keydown: 'onShiftKeyDown', delegate: '.neo-timeline-bar'}
         ],
-        layout      : {ntype: 'vbox', align: 'stretch'},
-        items       : [{
+        layout: {ntype: 'vbox', align: 'stretch'},
+        items : [{
             module: Toolbar,
             cls   : ['tz-toolbar'],
             flex  : 'none',
@@ -228,7 +228,7 @@ class RotaViewport extends Viewport {
             cls      : ['tz-readout'],
             flex     : 'none',
             reference: 'readout',
-            vdom     : {tag: 'div', 'aria-live': 'polite', cn: [
+            vdom     : {'aria-live': 'polite', cn: [
                 {tag: 'span', cls: ['tz-readout-shift']},
                 {tag: 'span', cls: ['tz-readout-clocks']},
                 {tag: 'span', cls: ['tz-readout-stored']}

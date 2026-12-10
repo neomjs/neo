@@ -131,9 +131,9 @@ class HeaderActionPolicy extends Base {
      * @returns {Function} `() => String[]`
      */
     createNodeLockBinding(nodeId) {
-        return function() {
+        return {binding() {
             return (this.getData(`dock.nodes.${nodeId}.items`) || []).filter(itemId => this.getData(`dock.items.${itemId}.locked`) === true)
-        }
+        }}.binding
     }
 
     /**
@@ -159,11 +159,11 @@ class HeaderActionPolicy extends Base {
      * @returns {Function}
      */
     createRailLockBinding(railId) {
-        return function() {
+        return {binding() {
             const itemId = this.getData(`dock.rails.${railId}.revealed`);
 
             return !!itemId && this.getData(`dock.items.${itemId}.locked`) === true
-        }
+        }}.binding
     }
 
     /**
@@ -175,11 +175,11 @@ class HeaderActionPolicy extends Base {
      * @returns {Function}
      */
     createRailPopOutBinding(railId) {
-        return function() {
+        return {binding() {
             return !!this.getData(`dock.rails.${railId}.revealed`)
                 && this.getData('dock.popOutAvailable') === true
                 && this.getData('dockActionPolicy.pop-out') !== false
-        }
+        }}.binding
     }
 
     /**
