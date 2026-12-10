@@ -55,7 +55,7 @@ import VdomUtil  from '../util/Vdom.mjs';
 
 class CounterButton extends Component {
     static config = {
-        className: 'Example.view.CounterButton',
+        className: 'Guides.vdom1.CounterButton',
 
         // Define internal DOM structure for this component
         vdom:
@@ -92,7 +92,7 @@ CounterButton = Neo.setupClass(CounterButton);
 
 class MainView extends Container {
     static config = {
-        className: 'Example.view.MainView',
+        className: 'Guides.vdom1.MainView',
         layout   : {ntype: 'vbox', align: 'start'},
         items    : [{
             module: CounterButton
@@ -123,7 +123,7 @@ import VdomUtil  from '../util/Vdom.mjs'; // For accessing VDom nodes by flag
 
 class InteractiveComponent extends Component {
     static config = {
-        className: 'Example.view.InteractiveComponent',
+        className: 'Guides.vdom2.InteractiveComponent',
         // Classes for the root node go into baseCls (or cls): the component owns the root node's cls
         baseCls  : ['neo-interactive-box'],
 
@@ -163,7 +163,7 @@ class InteractiveComponent extends Component {
     }
 
     onHoverAreaEnter(data) {
-        this.hoverArea.style = {...this.hoverArea.style, backgroundColor: '#f0f0f0'};
+        this.hoverArea.style = {...this.hoverArea.style, backgroundColor: 'var(--neo-color-background-neutral-hover)'};
         this.update()
     }
 
@@ -178,7 +178,7 @@ InteractiveComponent = Neo.setupClass(InteractiveComponent);
 
 class MainView extends Container {
     static config = {
-        className: 'Example.view.MainView',
+        className: 'Guides.vdom2.MainView',
         layout   : {ntype: 'vbox', align: 'start'},
         items    : [{
             module: InteractiveComponent
@@ -253,8 +253,8 @@ Your code only touches the first two boxes. Everything after `this.update()` is 
 
 ### Advanced Approach: `Neo.applyDeltas()`
 
-For performance-critical scenarios, you can bypass the VDom worker's diffing engine and send manually crafted deltas
-directly from the App Worker to the Main Thread. This offers precise control but requires careful manual delta construction.
+For performance-critical scenarios, you can skip the VDOM diff (and, with `useVdomWorker: true`, the round trip to the
+VDom worker) and send manually crafted deltas directly from the App Worker to the Main Thread. This offers precise control but requires careful manual delta construction.
 
 ```javascript readonly
 import Component from '../component/Base.mjs';
@@ -282,7 +282,7 @@ class AdvancedComponent extends Component {
     }];
 
     // Apply deltas directly to the Main Thread of this component's window.
-    // This bypasses the VDom worker's diffing process and worker roundtrip.
+    // This skips the VDOM diff, and the VDom worker round trip when useVdomWorker is true.
     Neo.applyDeltas(me.windowId, deltas)
   }
 }
@@ -297,8 +297,8 @@ export default Neo.setupClass(AdvancedComponent);
     once they are written.
 
 **When to use `Neo.applyDeltas()` (Primary use cases):**
-* **Extreme Transient Animations**: For highly frequent, localized visual updates (e.g., continuous animations of 300-600 items' transforms, reaching ~40,000 real DOM updates per second via mousewheel events). Here, the benefit of bypassing diffing and worker roundtrips is paramount.
-* **Buffered Rendering / Virtualized Lists**: For scenarios like virtualized lists or data grids where elements are precisely manipulated (e.g., `shift`/`unshift` operations to recycle DOM nodes). This allows you to generate a single `move` delta directly, completely avoiding the overhead of full tree parsing and worker roundtrips that the standard VDom diffing process would incur.
+* **Extreme Transient Animations**: For highly frequent, localized visual updates (e.g., continuous animations of 300-600 items' transforms, reaching ~40,000 real DOM updates per second via mousewheel events). Here, the benefit of skipping the diff (and any VDom worker round trip) is paramount.
+* **Buffered Rendering / Virtualized Lists**: For scenarios like virtualized lists or data grids where elements are precisely manipulated (e.g., `shift`/`unshift` operations to recycle DOM nodes). This allows you to generate a single `move` delta directly, completely avoiding the full diff that a standard `this.update()` would run (plus the VDom worker round trip when `useVdomWorker: true`).
 * **Precise Control**: When you have full knowledge of the exact DOM changes needed and require ultimate control over the update timing.
 
 **Important Limitations and Considerations:**
@@ -336,7 +336,7 @@ import VdomUtil  from '../util/Vdom.mjs';
 
 class IconLabel extends Component {
     static config = {
-        className: 'Example.view.IconLabel',
+        className: 'Guides.vdom3.IconLabel',
         baseCls  : ['example-icon-label'],
 
         vdom:
@@ -388,7 +388,7 @@ IconLabel = Neo.setupClass(IconLabel);
 
 class MainView extends Container {
     static config = {
-        className: 'Example.view.MainView',
+        className: 'Guides.vdom3.MainView',
         layout   : {ntype: 'vbox', align: 'start'},
         items    : [{
             module   : IconLabel,
@@ -604,7 +604,7 @@ class Helix extends Component {
         }
 
         // --- ADVANCED: Directly apply calculated deltas to the DOM ---
-        // This bypasses the VDom worker's diffing engine, sending changes
+        // This skips the VDOM diff, sending changes
         // directly from the App Worker to the Main Thread for immediate application.
         // It's used for scenarios requiring extreme performance or precise control.
         Neo.applyDeltas(me.windowId, deltas); // 'Neo' is globally available
@@ -710,7 +710,7 @@ class PerformantComponent extends Component {
             if (node) { // Ensure node exists
                 node.text = item.name;
             }
-            this.update(); // Too many VDom worker round-trips!
+            this.update(); // One diff and one Main thread write per item!
         });
     }
 
@@ -898,7 +898,7 @@ import Container from '../container/Base.mjs';
 
 class ListComponent extends Component {
     static config = {
-        className: 'Example.view.ListComponent',
+        className: 'Guides.vdom4.ListComponent',
         baseCls  : ['neo-list'],
 
         // Reactive config holding the list records
@@ -959,7 +959,7 @@ ListComponent = Neo.setupClass(ListComponent);
 
 class MainView extends Container {
     static config = {
-        className: 'Example.view.MainView',
+        className: 'Guides.vdom4.MainView',
         layout   : {ntype: 'vbox', align: 'start'},
         items    : [{
             module : Button,
