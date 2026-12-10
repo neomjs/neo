@@ -252,4 +252,19 @@
         height   : auto;
         max-width: 100%;
     }
+
+    .neo-markdown-live-preview {
+        &:has(> .neo-code-live-preview) > .neo-live-preview-fallback {
+            display: none;
+        }
+    }
+
+    .neo-live-preview-fallback {
+        background-color: var(--neo-markdown-code-background-color);
+        border          : thin solid var(--neo-markdown-pre-border);
+        border-radius   : var(--neo-markdown-code-block-border-radius);
+        letter-spacing  : 0;
+        overflow-x      : auto;
+        padding         : 12px;
+    }
 }
