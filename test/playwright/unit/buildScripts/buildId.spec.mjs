@@ -186,5 +186,30 @@ test.describe('buildScripts: a build publishes its id only once it succeeded', (
 
         expect(run(script, args).status).toBe(0);
         expect(published(), 'a partial build on its own publishes its id').toEqual(['run1', 'run1', 'previous'])
+    });
+
+    test('build-all emits zero DEP0190 warnings, forwards -v to themes/esmodules, and splits copyFolder args (#23958)', () => {
+        fs.mkdirSync(path.join(workspace, 'docs/app'), {recursive: true});
+
+        const log = path.join(workspace, 'steps-verbose.log'),
+              res = spawnSync(
+                  process.execPath,
+                  ['--import', preload, path.join(repoRoot, 'buildScripts/build/all.mjs'), '-e', 'all', '-n', '-l', 'no', '-t', 'yes', '-p', 'yes', '-w', 'yes', '-v'],
+                  {
+                      cwd     : workspace,
+                      encoding: 'utf8',
+                      env     : {...process.env, NEO_BUILD_ID: 'run1', NEO_STUB_LOG: log}
+                  }
+              );
+
+        expect(res.status, res.stderr).toBe(0);
+        expect(res.stderr).not.toContain('DEP0190');
+
+        const steps = fs.readFileSync(log, 'utf8');
+
+        expect(steps).toMatch(/themes\.mjs -e all -n -v/);
+        expect(steps).toMatch(/esmodules\.mjs --no-stamp --no-docs-output -v/);
+        expect(steps).not.toMatch(/buildThreads\.mjs[^\n]*-v/);
+        expect(steps).toMatch(/copyFolder\.mjs -s [^\n]+ -t [^\n]+dist\/development\/docs\/output/);
     })
 });
