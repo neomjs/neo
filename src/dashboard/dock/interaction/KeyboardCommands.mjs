@@ -105,7 +105,7 @@ class KeyboardCommands extends Base {
     announceCandidate() {
         let me = this;
 
-        const
+        let
             {candidates, index, instructions, label} = me.activeCycle,
             target                                   = candidates[index];
 
@@ -160,7 +160,7 @@ class KeyboardCommands extends Base {
 
         if (!me.activeCycle) return;
 
-        const
+        let
             {itemId, label} = me.activeCycle,
             target          = me.activeCycle.candidates[me.activeCycle.index];
 
@@ -250,7 +250,7 @@ class KeyboardCommands extends Base {
     cycleStart({instructions, itemId, itemLabel}) {
         let me = this;
 
-        const
+        let
             label      = itemLabel ?? itemId,
             candidates = me.enumerateTargets({itemId}) || [];
 
