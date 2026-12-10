@@ -188,28 +188,58 @@ test.describe('buildScripts: a build publishes its id only once it succeeded', (
         expect(published(), 'a partial build on its own publishes its id').toEqual(['run1', 'run1', 'previous'])
     });
 
-    test('build-all emits zero DEP0190 warnings, forwards -v to themes/esmodules, and splits copyFolder args (#23958)', () => {
+    test('build-all avoids shell+args (DEP0190), forwards -v to themes/esmodules, and splits copyFolder argv', () => {
         fs.mkdirSync(path.join(workspace, 'docs/app'), {recursive: true});
 
-        const log = path.join(workspace, 'steps-verbose.log'),
-              res = spawnSync(
+        const log      = path.join(workspace, 'steps-verbose.log'),
+              callsLog = path.join(workspace, 'steps-calls.jsonl'),
+              res      = spawnSync(
                   process.execPath,
-                  ['--import', preload, path.join(repoRoot, 'buildScripts/build/all.mjs'), '-e', 'all', '-n', '-l', 'no', '-t', 'yes', '-p', 'yes', '-w', 'yes', '-v'],
+                  ['--import', preload, path.join(repoRoot, 'buildScripts/build/all.mjs'), '-e', 'all', '-n', '-l', 'yes', '-t', 'yes', '-p', 'yes', '-w', 'yes', '-v'],
                   {
                       cwd     : workspace,
                       encoding: 'utf8',
-                      env     : {...process.env, NEO_BUILD_ID: 'run1', NEO_STUB_LOG: log}
+                      env     : {...process.env, NEO_BUILD_ID: 'run1', NEO_STUB_CALLS_LOG: callsLog, NEO_STUB_LOG: log}
                   }
               );
 
         expect(res.status, res.stderr).toBe(0);
-        expect(res.stderr).not.toContain('DEP0190');
 
-        const steps = fs.readFileSync(log, 'utf8');
+        const calls = fs.readFileSync(callsLog, 'utf8')
+            .trim()
+            .split('\n')
+            .map(line => JSON.parse(line));
 
-        expect(steps).toMatch(/themes\.mjs -e all -n -v/);
-        expect(steps).toMatch(/esmodules\.mjs --no-stamp --no-docs-output -v/);
-        expect(steps).not.toMatch(/buildThreads\.mjs[^\n]*-v/);
-        expect(steps).toMatch(/copyFolder\.mjs -s [^\n]+ -t [^\n]+dist\/development\/docs\/output/);
+        expect(calls.length).toBeGreaterThan(0);
+
+        // Node DEP0190 fires whenever `shell: true` is paired with a non-empty `args` array.
+        expect(calls.filter(call => call.shell && call.args.length > 0), 'no step passes shell:true with args').toEqual([]);
+        expect(calls.filter(call => /node(?:\.exe)?$/i.test(call.command) && call.shell), 'node steps never enable shell').toEqual([]);
+
+        // Both npm steps ran (install + docs json) without violating the DEP0190 invariant.
+        expect(calls.some(call => call.command.startsWith('npm') && (call.args[0] === 'i' || call.command.endsWith(' i')))).toBe(true);
+        expect(calls.some(call => call.command.startsWith('npm') && (call.args.includes('generate-docs-json') || call.command.includes('generate-docs-json')))).toBe(true);
+
+        // Verbose flag is forwarded only to themes.mjs and esmodules.mjs, never to buildThreads.mjs.
+        const themesCall  = calls.find(call => call.args[0]?.endsWith('themes.mjs')),
+              esmCall     = calls.find(call => call.args[0]?.endsWith('esmodules.mjs')),
+              threadsCall = calls.find(call => call.args[0]?.endsWith('buildThreads.mjs'));
+
+        expect(themesCall?.args).toContain('-v');
+        expect(esmCall?.args).toContain('-v');
+        expect(threadsCall?.args).not.toContain('-v');
+
+        // Each copyFolder.mjs step receives 5 discrete argv elements rather than one shell-parsed string.
+        const copyCalls = calls.filter(call => call.args.some(arg => arg.includes('copyFolder.mjs')));
+
+        expect(copyCalls).toHaveLength(4);
+
+        for (const call of copyCalls) {
+            expect(call.shell).toBe(false);
+            expect(call.args).toHaveLength(5);
+            expect(call.args[0]).toMatch(/copyFolder\.mjs$/);
+            expect(call.args[1]).toBe('-s');
+            expect(call.args[3]).toBe('-t')
+        }
     })
 });

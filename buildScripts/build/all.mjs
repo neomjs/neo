@@ -28,6 +28,17 @@ const __dirname   = path.resolve(),
       programName = `${packageJson.name} buildAll`,
       questions   = [];
 
+/**
+ * @summary Builds a `[command, args, options]` tuple for static `npm` invocations without triggering Node `DEP0190`.
+ * On Windows, `npm.cmd` requires a shell, so static arguments are joined into the command string with an empty `args`
+ * array; on POSIX, `npm` runs directly with `args` and no shell.
+ * @param {String[]} args
+ * @returns {[String, String[], Object]}
+ */
+function npmStep(args) {
+    return isWin ? [`${npmCmd} ${args.join(' ')}`, [], npmCpOpts] : [npmCmd, args, cpOpts]
+}
+
 program
     .name(programName)
     .version(packageJson.version)
@@ -143,7 +154,7 @@ if (programOpts.info) {
         console.log(chalk.green(`Build id: ${BuildId.getBuildId()}`));
 
         if (npminstall === 'yes') {
-            childProcess = spawnSync(npmCmd, ['i'], npmCpOpts);
+            childProcess = spawnSync(...npmStep(['i']));
             childProcess.status && process.exit(childProcess.status);
         }
 
@@ -191,7 +202,7 @@ if (programOpts.info) {
             }
         }
 
-        hasDocs && parsedocs === 'yes' && steps.push(['docs json', npmCmd, ['run', 'generate-docs-json'], npmCpOpts]);
+        hasDocs && parsedocs === 'yes' && steps.push(['docs json', ...npmStep(['run', 'generate-docs-json'])]);
 
         const failed = (await runSteps(steps, cpOpts)).find(result => result.status);
 

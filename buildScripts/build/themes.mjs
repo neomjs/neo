@@ -114,13 +114,15 @@ if (programOpts.info) {
     });
 
     (questions.length ? inquirer.prompt(questions) : Promise.resolve({})).then(async answers => {
-        const env                    = answers.env      || programOpts.env    || 'all',
-              themes                 = answers.themes   || programOpts.themes || 'all',
-              activeRoots            = programOpts.framework ? [frameworkCssPath] : cssRoots,
-              skipEngineAppsExamples = !insideNeo && !programOpts.framework,
-              verbose                = Boolean(programOpts.verbose),
-              startDate              = new Date(),
-              fileCount              = {development: 0, esm: 0, production: 0};
+        const env                  = answers.env      || programOpts.env    || 'all',
+              themes               = answers.themes   || programOpts.themes || 'all',
+              activeRoots          = programOpts.framework ? [frameworkCssPath] : cssRoots,
+              trimEngineDemos      = !insideNeo && !programOpts.framework,
+              hasWorkspaceExamples = hasDirectoryEntries(path.join(cwd, 'examples')),
+              hasWorkspaceDocsApp  = Boolean(fs.statSync(path.join(cwd, 'docs/app'), {throwIfNoEntry: false})?.isDirectory()),
+              verbose              = Boolean(programOpts.verbose),
+              startDate            = new Date(),
+              fileCount            = {development: 0, esm: 0, production: 0};
 
         // A folder no theme class maps to is never built: name it, so sheets left behind by a moved theme are not lost silently
         skippedCssFolders(activeRoots).forEach(({folder, root}) => console.warn(chalk.yellow(
@@ -229,27 +231,63 @@ if (programOpts.info) {
         }
 
         /**
+         * @summary Returns whether a workspace directory exists and contains at least one entry.
+         * @param {String} dirPath
+         * @returns {Boolean}
+         */
+        function hasDirectoryEntries(dirPath) {
+            try {
+                return fs.statSync(dirPath).isDirectory() && fs.readdirSync(dirPath).length > 0
+            } catch {
+                return false
+            }
+        }
+
+        /**
+         * @summary Decides whether a directory under the Engine's own `resources/css/<target>/` root is omitted in a
+         * consumer workspace build. Fresh consumer workspaces skip Engine-internal `apps/` and `examples/` sheets;
+         * workspaces with copied examples (`examples/`) keep Engine `examples/**`, and workspaces with a copied docs
+         * app (`docs/app`) keep Engine `apps/docs/**`, because both create-app copiers copy modules without sheets.
+         * @param {String} relativePath Path relative to the target root (`''`, `'/apps'`, …).
+         * @param {String} dirName      Immediate subdirectory name being entered.
+         * @returns {Boolean}
+         */
+        function shouldSkipEngineDir(relativePath, dirName) {
+            if (relativePath === '') {
+                return (dirName === 'examples' && !hasWorkspaceExamples)
+                    || (dirName === 'apps'     && !hasWorkspaceDocsApp)
+            }
+
+            if (relativePath === '/apps') {
+                return dirName !== 'docs'
+            }
+
+            return false
+        }
+
+        /**
+         * @summary Collects all stylesheet descriptors across the active CSS roots for one target (`src` or a theme).
          * @param {String} target
          * @returns {Object[]}
          */
         function getAllCssFiles(target) {
             return activeRoots.flatMap(root => {
-                const targetPath  = path.resolve(root, target),
-                      skipTopDirs = skipEngineAppsExamples && root === frameworkCssPath
-                          ? new Set(['apps', 'examples'])
-                          : null;
-                return fs.existsSync(targetPath) ? getCssFiles(targetPath, [], '', skipTopDirs) : [];
+                const targetPath    = path.resolve(root, target),
+                      shouldSkipDir = trimEngineDemos && root === frameworkCssPath ? shouldSkipEngineDir : null;
+                return fs.existsSync(targetPath) ? getCssFiles(targetPath, [], '', shouldSkipDir) : [];
             });
         }
 
         /**
-         * @param {String} dirPath
-         * @param [arrayOfFiles=[]]
-         * @param [relativePath='']
-         * @param {Set<String>|null} [skipTopDirs=null]
+         * @summary Recursively collects `.css` files under `dirPath` and derives each sheet's theme-map class name.
+         * @param {String}        dirPath
+         * @param {Object[]}      [arrayOfFiles=[]]
+         * @param {String}        [relativePath='']
+         * @param {Function|null} [shouldSkipDir=null] Optional `(relativePath, dirName) => Boolean` predicate to prune
+         * unused Engine demo directories in consumer workspace builds.
          * @returns {Object[]}
          */
-        function getCssFiles(dirPath, arrayOfFiles=[], relativePath='', skipTopDirs=null) {
+        function getCssFiles(dirPath, arrayOfFiles=[], relativePath='', shouldSkipDir=null) {
             let files = fs.readdirSync(dirPath),
                 className, fileInfo, filePath;
 
@@ -257,10 +295,10 @@ if (programOpts.info) {
                 filePath = path.join(dirPath + '/' + file);
 
                 if (fs.statSync(filePath).isDirectory()) {
-                    if (relativePath === '' && skipTopDirs?.has(file)) {
+                    if (shouldSkipDir?.(relativePath, file)) {
                         return
                     }
-                    arrayOfFiles = getCssFiles(filePath, arrayOfFiles, relativePath + '/' + file, skipTopDirs);
+                    arrayOfFiles = getCssFiles(filePath, arrayOfFiles, relativePath + '/' + file, shouldSkipDir);
                 } else {
                     fileInfo = path.parse(file);
 
@@ -377,9 +415,16 @@ if (programOpts.info) {
             ? requireJson(path.resolve(neoPath, themeMapFile))
             : null;
 
-        if (engineSeedMap && skipEngineAppsExamples) {
-            delete engineSeedMap.apps;
-            engineSeedMap.Neo && delete engineSeedMap.Neo.examples
+        if (engineSeedMap && trimEngineDemos) {
+            if (hasWorkspaceDocsApp && engineSeedMap.apps?.docs) {
+                engineSeedMap.apps = {docs: engineSeedMap.apps.docs}
+            } else {
+                delete engineSeedMap.apps
+            }
+
+            if (!hasWorkspaceExamples && engineSeedMap.Neo) {
+                delete engineSeedMap.Neo.examples
+            }
         }
 
         const themesByClass = resolveThemeClassMap({
@@ -419,7 +464,7 @@ if (programOpts.info) {
             fs.copySync(path.join(cwd, '/dist/esm/resources/theme-map.json'), path.join(cwd, '/dist/production/resources/theme-map.json'));
             copyFontFaces('production');
             publishThemeHookManifest(path.join(cwd, 'dist/production', THEME_HOOK_MANIFEST_PATH), hookManifest);
-            console.log(chalk.blue(`${programName} dist/production: copied ${fileCount.esm} files from dist/esm`))
+            console.log(chalk.blue(`${programName} dist/production: copied dist/esm/css (${fileCount.esm} compiled this run)`))
         }
 
         publishThemeHookManifest(path.join(cwd, THEME_HOOK_MANIFEST_PATH), hookManifest);
