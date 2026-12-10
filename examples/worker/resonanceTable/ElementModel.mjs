@@ -44,6 +44,18 @@ class ElementModel extends Model {
             type        : 'String',
             defaultValue: ''
         }, {
+            name        : 'phase',
+            type        : 'Float',
+            defaultValue: 0
+        }, {
+            name        : 'phaseDeg',
+            type        : 'Integer',
+            defaultValue: 0
+        }, {
+            name        : 'phaseText',
+            type        : 'String',
+            defaultValue: '—'
+        }, {
             name        : 'posText',
             type        : 'String',
             defaultValue: ''

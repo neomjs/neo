@@ -32,7 +32,7 @@ class TelemetryGrid extends GridContainer {
             columnMenu: false,
             dataField : 'label',
             flex      : 1,
-            minWidth  : 108,
+            minWidth  : 112,
             renderer  : 'up.renderLabelCell',
             sortable  : false,
             text      : 'Element'
@@ -42,7 +42,14 @@ class TelemetryGrid extends GridContainer {
             renderer  : 'up.renderSignalCell',
             sortable  : false,
             text      : 'Value',
-            width     : 76
+            width     : 72
+        }, {
+            columnMenu: false,
+            dataField : 'phaseText',
+            renderer  : 'up.renderPhaseCell',
+            sortable  : false,
+            text      : 'φ°',
+            width     : 56
         }, {
             columnMenu: false,
             dataField : 'posText',
@@ -108,6 +115,26 @@ class TelemetryGrid extends GridContainer {
                 {tag: 'span', cls: ['resonance-grid-dot', dotCls]},
                 {tag: 'span', cls: ['resonance-grid-name'], text: value || record?.id || ''}
             ]
+        }
+    }
+
+    /**
+     * @summary Renders live probe or emitter phase readout in tabular monospace.
+     * @param {Object} data
+     * @param {Object} data.record
+     * @param {String} data.value
+     * @returns {Object}
+     */
+    renderPhaseCell({record, value}) {
+        let cls = ['resonance-grid-phase'];
+
+        if (record?.kind === 'probe' && value && value !== '—') {
+            cls.push(record.channel === 'B' ? 'is-probe-b' : 'is-probe-a')
+        }
+
+        return {
+            cls,
+            text: value || '—'
         }
     }
 

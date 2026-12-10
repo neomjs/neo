@@ -32,6 +32,22 @@
             this.oscA   = null;
             this.oscB   = null;
             this.owner  = null;
+            this.value  = 'closed';
+        }
+
+        isAudioLive() {
+            return Boolean(this.audio && this.audio.state !== 'closed');
+        }
+
+        setAudioState(state, notify = false) {
+            const prev = this.getAttribute('data-audio-state');
+
+            this.value = state;
+            this.setAttribute('data-audio-state', state);
+
+            if (notify || prev !== state) {
+                this.dispatchEvent(new Event('change', {bubbles: true}));
+            }
         }
 
         connectedCallback() {
@@ -43,13 +59,14 @@
 
             const onGesture = event => {
                 if (!event.isTrusted) return;
+                if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
                 const toggle = event.target?.closest?.('.resonance-audio-btn, [data-rt-audio-toggle]');
                 if (!toggle) return;
 
-                // When the user clicks the currently-muted Listen button, unlock synchronously
-                // inside the trusted gesture turn; if already enabled, the VDOM attribute flip to
-                // `data-enabled="false"` will close the audio graph cleanly.
-                if (this.getAttribute('data-enabled') !== 'true') {
+                // When the user activates the Listen control while muted or after shutdown, unlock
+                // synchronously inside the trusted gesture turn; when already live, the App Worker
+                // click flips `data-enabled="false"` to close cleanly.
+                if (this.getAttribute('data-enabled') !== 'true' || !this.isAudioLive()) {
                     this.unlock();
                 }
             };
@@ -60,19 +77,19 @@
 
             document.addEventListener('visibilitychange', () => {
                 if (document.hidden) {
-                    this.closeAudio();
+                    this.closeAudio('closed', true);
                 }
             }, {signal});
 
             window.addEventListener('pagehide', () => {
-                this.closeAudio();
+                this.closeAudio('closed', true);
             }, {signal});
         }
 
         disconnectedCallback() {
             this.abort?.abort();
             this.abort = null;
-            this.closeAudio();
+            this.closeAudio('closed', false);
         }
 
         attributeChangedCallback(name, oldValue, newValue) {
@@ -80,7 +97,13 @@
 
             if (name === 'data-enabled') {
                 if (newValue !== 'true') {
-                    this.closeAudio();
+                    this.closeAudio('closed', false);
+                    return;
+                }
+
+                if (!this.isAudioLive()) {
+                    const reason = this.getAttribute('data-audio-state') === 'unavailable' ? 'unavailable' : 'closed';
+                    this.setAudioState(reason, true);
                     return;
                 }
             }
@@ -89,9 +112,11 @@
         }
 
         unlock() {
-            if (this.audio && this.audio.state !== 'closed') {
+            if (this.isAudioLive()) {
                 if (this.audio.state === 'suspended') {
-                    this.audio.resume().catch(() => this.closeAudio());
+                    this.audio.resume().then(() => {
+                        if (this.isAudioLive()) this.applyModulation();
+                    }).catch(() => this.closeAudio('unavailable', true));
                 }
                 this.applyModulation();
                 return;
@@ -99,7 +124,7 @@
 
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (typeof AudioCtx !== 'function') {
-                this.setAttribute('data-audio-state', 'unavailable');
+                this.setAudioState('unavailable', true);
                 return;
             }
 
@@ -141,16 +166,24 @@
                 this.gainB  = gainB;
                 this.oscA   = oscA;
                 this.oscB   = oscB;
-                this.setAttribute('data-audio-state', 'active');
+
+                ctx.addEventListener?.('statechange', () => {
+                    if (this.audio === ctx && ctx.state === 'closed') {
+                        this.closeAudio('closed', true);
+                    }
+                });
+
+                this.setAudioState('active');
 
                 if (ctx.state === 'suspended') {
-                    ctx.resume().catch(() => this.closeAudio());
+                    ctx.resume().then(() => {
+                        if (this.audio === ctx) this.applyModulation();
+                    }).catch(() => this.closeAudio('unavailable', true));
                 }
 
                 this.applyModulation();
             } catch {
-                this.setAttribute('data-audio-state', 'unavailable');
-                this.closeAudio();
+                this.closeAudio('unavailable', true);
             }
         }
 
@@ -185,11 +218,12 @@
             this.master.gain.setTargetAtTime(MASTER_GAIN_CAP, now, RAMP_TIME_SEC);
         }
 
-        closeAudio() {
-            const ctx    = this.audio,
-                  master = this.master,
-                  oscA   = this.oscA,
-                  oscB   = this.oscB;
+        closeAudio(reason = 'closed', notify = true) {
+            const ctx        = this.audio,
+                  master     = this.master,
+                  oscA       = this.oscA,
+                  oscB       = this.oscB,
+                  wasEnabled = this.getAttribute('data-enabled') === 'true';
 
             this.audio  = null;
             this.master = null;
@@ -199,24 +233,26 @@
             this.oscA   = null;
             this.oscB   = null;
 
-            if (!ctx) return;
+            if (ctx) {
+                try {
+                    if (master && ctx.state !== 'closed') {
+                        master.gain.setTargetAtTime(0, ctx.currentTime, MUTE_RAMP_SEC);
+                    }
+                } catch { /* ignore teardown race */ }
 
-            try {
-                if (master && ctx.state !== 'closed') {
-                    master.gain.setTargetAtTime(0, ctx.currentTime, MUTE_RAMP_SEC);
+                try { oscA?.stop(); } catch { /* already stopped */ }
+                try { oscB?.stop(); } catch { /* already stopped */ }
+                try { oscA?.disconnect(); } catch { /* noop */ }
+                try { oscB?.disconnect(); } catch { /* noop */ }
+
+                if (ctx.state !== 'closed') {
+                    ctx.close().catch(() => {});
                 }
-            } catch { /* ignore teardown race */ }
-
-            try { oscA?.stop(); } catch { /* already stopped */ }
-            try { oscB?.stop(); } catch { /* already stopped */ }
-            try { oscA?.disconnect(); } catch { /* noop */ }
-            try { oscB?.disconnect(); } catch { /* noop */ }
-
-            if (ctx.state !== 'closed') {
-                ctx.close().catch(() => {});
             }
 
-            this.setAttribute('data-audio-state', 'closed');
+            if (ctx || wasEnabled || reason === 'unavailable') {
+                this.setAudioState(reason, notify);
+            }
         }
     }
 

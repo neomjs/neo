@@ -226,6 +226,8 @@ class BenchRenderer extends Base {
     glProgs = null
     /** @member {Boolean} isPlaying=true */
     isPlaying = true
+    /** @member {Number} lastSampledStep=-1 */
+    lastSampledStep = -1
     /** @member {Object|null} lastTelemetry=null */
     lastTelemetry = null
     /** @member {Boolean} mountedDrawn=false */
@@ -276,9 +278,10 @@ class BenchRenderer extends Base {
         }
 
         me.set({
-            glProgs      : null,
-            lastTelemetry: null,
-            mountedDrawn : false
+            glProgs        : null,
+            lastSampledStep: -1,
+            lastTelemetry  : null,
+            mountedDrawn   : false
         });
         me.probeHistories.clear();
         super.clearGraph(data)
@@ -291,21 +294,24 @@ class BenchRenderer extends Base {
         let me = this;
 
         me.probeHistories.clear();
-        me.lastTelemetry = null;
+        me.lastSampledStep = -1;
+        me.lastTelemetry   = null;
         me.solver?.clearWave()
     }
 
     /**
-     * @summary Samples active hydrophone probes, updates rolling waveform buffers, and feeds `OscilloscopeRenderer`.
+     * @summary Samples active hydrophone probes, updates rolling waveform buffers when solver time advances, and feeds `OscilloscopeRenderer`.
      * @returns {Object}
      * @protected
      */
     collectTelemetry() {
-        let me      = this,
-            probes  = me.elements.filter(el => el.kind === 'probe'),
-            samples = me.solver ? me.solver.sampleProbes(probes) : [],
-            emitter = me.elements.find(el => el.kind === 'emitter'),
-            out     = [];
+        let me           = this,
+            probes       = me.elements.filter(el => el.kind === 'probe'),
+            stepCount    = me.solver?.stepCount || 0,
+            shouldAppend = Boolean(me.solver && stepCount !== me.lastSampledStep),
+            samples      = me.solver ? me.solver.sampleProbes(probes) : [],
+            emitter      = me.elements.find(el => el.kind === 'emitter'),
+            out          = [];
 
         for (let sample of samples) {
             let hist = me.probeHistories.get(sample.id);
@@ -315,15 +321,21 @@ class BenchRenderer extends Base {
                 me.probeHistories.set(sample.id, hist)
             }
 
-            hist.push(sample.u);
-            if (hist.length > HISTORY_LEN) {
-                hist.shift()
+            if (shouldAppend || !hist.length) {
+                hist.push(sample.u);
+                if (hist.length > HISTORY_LEN) {
+                    hist.shift()
+                }
             }
 
             out.push({
                 ...sample,
                 history: hist.slice()
             })
+        }
+
+        if (shouldAppend) {
+            me.lastSampledStep = stepCount
         }
 
         let coherence    = 0,
@@ -867,7 +879,10 @@ class BenchRenderer extends Base {
                     seedSteps  = seedFrames * stepBatch;
 
                 me.probeHistories.clear();
-                me.lastTelemetry = null;
+                me.set({
+                    lastSampledStep: -1,
+                    lastTelemetry  : null
+                });
                 me.solver.clearWave();
                 me.solver.step(Math.max(0, totalSteps - seedSteps));
 
@@ -891,8 +906,11 @@ class BenchRenderer extends Base {
                     }
                 }
 
-                me.fpsFrames = 0;
-                me.fpsStamp  = 0
+                me.set({
+                    fpsFrames      : 0,
+                    fpsStamp       : 0,
+                    lastSampledStep: me.solver.stepCount
+                })
             }
             me.collectTelemetry()
         }

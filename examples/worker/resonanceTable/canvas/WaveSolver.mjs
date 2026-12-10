@@ -5,7 +5,8 @@ const
     DEG_TO_RAD   = Math.PI / 180,
     MAX_EMITTERS = 8,
     MAX_C_SQ     = 0.44,
-    SPONGE_CELLS = 18;
+    SPONGE_CELLS = 18,
+    TIME_STEP    = 0.65;
 
 const STEP_VS = `#version 300 es
 layout(location = 0) in vec2 aPos;
@@ -234,6 +235,32 @@ class WaveSolver extends Base {
     }
 
     /**
+     * @summary Returns the active amplitude-weighted drive frequency (rad per unit simTime) for phase extraction.
+     * @returns {Number}
+     * @protected
+     */
+    getDriveFrequency() {
+        let emitters = this.emitters;
+
+        if (!emitters.length) {
+            return 0.36
+        }
+
+        let freqSum   = 0,
+            weightSum = 0;
+
+        for (let em of emitters) {
+            let freq   = typeof em.frequency === 'number' && em.frequency > 0 ? em.frequency : 0.36,
+                weight = typeof em.amplitude === 'number' && em.amplitude > 0 ? em.amplitude : 1;
+
+            freqSum   += freq * weight;
+            weightSum += weight
+        }
+
+        return weightSum > 0 ? freqSum / weightSum : 0.36
+    }
+
+    /**
      * @summary Returns the active state texture storing `(u_curr, u_prev, energy, velocity)`.
      * @returns {WebGLTexture|null}
      */
@@ -299,7 +326,10 @@ class WaveSolver extends Base {
             return results
         }
 
-        let gpuReadable = Boolean(me.useGpuFbo && gl && me.fbos[me.pingIdx] && typeof gl.readPixels === 'function');
+        let gpuReadable = Boolean(me.useGpuFbo && gl && me.fbos[me.pingIdx] && typeof gl.readPixels === 'function'),
+            omega       = Math.max(0.05, Math.min(Math.PI - 0.05, me.getDriveFrequency() * TIME_STEP)),
+            cosOmega    = Math.cos(omega),
+            sinOmega    = Math.sin(omega);
 
         if (gpuReadable) {
             gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[me.pingIdx])
@@ -309,6 +339,7 @@ class WaveSolver extends Base {
             let gx     = Math.max(0, Math.min(w - 1, Math.round((probe.x / Presets.TANK_WIDTH) * (w - 1)))),
                 gy     = Math.max(0, Math.min(h - 1, Math.round((1 - probe.y / Presets.TANK_HEIGHT) * (h - 1)))),
                 u      = 0,
+                uPrev  = 0,
                 energy = 0,
                 vel    = 0;
 
@@ -322,21 +353,26 @@ class WaveSolver extends Base {
                 try {
                     gl.readPixels(gx, gy, 1, 1, gl.RGBA, gl.FLOAT, buf);
                     u      = Number.isFinite(buf[0]) ? buf[0] : 0;
-                    energy = Number.isFinite(buf[2]) ? Math.max(0, buf[2]) : 0;
-                    vel    = Number.isFinite(buf[3]) ? buf[3] : 0
+                    vel    = Number.isFinite(buf[3]) ? buf[3] : 0;
+                    uPrev  = Number.isFinite(buf[1]) ? buf[1] : u - vel;
+                    energy = Number.isFinite(buf[2]) ? Math.max(0, buf[2]) : 0
                 } catch {
                     gpuReadable = false
                 }
             } else if (me.cpuCurr && me.cpuPrev && me.cpuEnergy) {
                 let idx = gy * w + gx;
                 u      = me.cpuCurr[idx]   || 0;
-                vel    = u - (me.cpuPrev[idx] || 0);
+                uPrev  = me.cpuPrev[idx]   || 0;
+                vel    = u - uPrev;
                 energy = Math.max(0, me.cpuEnergy[idx] || 0)
             }
 
-            let rms   = Math.sqrt(energy),
-                rmsDb = rms > 0.001 ? Math.max(-60, 20 * Math.log10(rms)) : -60,
-                phase = Math.atan2(vel * 3.5, u);
+            let quad     = (u * cosOmega - uPrev) / sinOmega,
+                rms      = Math.sqrt(energy),
+                rmsDb    = rms > 0.001 ? Math.max(-60, 20 * Math.log10(rms)) : -60,
+                phase    = (u === 0 && uPrev === 0) ? 0 : Math.atan2(u, quad),
+                rawDeg   = Math.round(phase * (180 / Math.PI)),
+                phaseDeg = rawDeg === -180 ? 180 : (rawDeg === 0 ? 0 : rawDeg);
 
             results.push({
                 channel : probe.channel || 'A',
@@ -344,6 +380,7 @@ class WaveSolver extends Base {
                 id      : probe.id,
                 label   : probe.label || probe.id,
                 phase,
+                phaseDeg,
                 rms,
                 rmsDb,
                 u,
@@ -556,7 +593,7 @@ class WaveSolver extends Base {
         }
 
         for (let s = 0; s < substeps; s++) {
-            me.simTime += 0.65;
+            me.simTime += TIME_STEP;
             me.stepCount++;
 
             for (let y = 0; y < h; y++) {
@@ -718,7 +755,7 @@ class WaveSolver extends Base {
                 dstIdx = 1 - srcIdx,
                 imp    = s === 0 ? me.pendingImpulse : null;
 
-            me.simTime += 0.65;
+            me.simTime += TIME_STEP;
             me.stepCount++;
 
             gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[dstIdx]);

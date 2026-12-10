@@ -17,6 +17,7 @@ import AudioSynth                         from '../../../../../examples/worker/r
 import BenchCanvas                        from '../../../../../examples/worker/resonanceTable/BenchCanvas.mjs';
 import ElementStore                       from '../../../../../examples/worker/resonanceTable/ElementStore.mjs';
 import Presets                            from '../../../../../examples/worker/resonanceTable/Presets.mjs';
+import TelemetryGrid                      from '../../../../../examples/worker/resonanceTable/TelemetryGrid.mjs';
 import ViewportController                 from '../../../../../examples/worker/resonanceTable/ViewportController.mjs';
 import BenchRenderer                      from '../../../../../examples/worker/resonanceTable/canvas/BenchRenderer.mjs';
 import OscilloscopeRenderer               from '../../../../../examples/worker/resonanceTable/canvas/OscilloscopeRenderer.mjs';
@@ -501,6 +502,7 @@ test.describe('Resonance Table #23861 — Hydrophone probes, oscilloscope, audio
             expect(store.count).toBe(preset.elements.length);
             expect(store.get('probe-a').kind).toBe('probe');
             expect(store.get('probe-a').paramText).toContain('dB');
+            expect(store.get('probe-a').phaseText).toMatch(/^[+−]?\d+°$/);
 
             let strokeCalls = 0,
                 textCalls   = 0;
@@ -581,10 +583,196 @@ test.describe('Resonance Table #23861 — Hydrophone probes, oscilloscope, audio
             expect(controller.audioEnabled).toBe(false);
             expect(btnState.pressed).toBe(false);
             expect(btnState.text).toBe('Listen');
+            expect(synth.getVdomRoot()['data-enabled']).toBe('false');
+
+            // Main-thread shutdown/failure sync: AudioSynth change event resets Listen state so one click restores sound.
+            synth.on('audioStateChange', data => controller.onAudioStateChange(data));
+            controller.onToggleAudio();
+            expect(controller.audioEnabled).toBe(true);
+            expect(btnState.text).toBe('Listening');
+
+            synth.onDomChange({value: 'closed'});
+            expect(controller.audioEnabled).toBe(false);
+            expect(btnState.pressed).toBe(false);
+            expect(btnState.text).toBe('Listen');
+            expect(synth.getVdomRoot()['data-enabled']).toBe('false');
+
+            // Next single click immediately re-enables listening instead of requiring a second click.
+            controller.onToggleAudio();
+            expect(controller.audioEnabled).toBe(true);
+            expect(btnState.pressed).toBe(true);
+            expect(btnState.text).toBe('Listening');
+            expect(synth.getVdomRoot()['data-enabled']).toBe('true');
+
+            // Startup failure ('unavailable') also synchronizes the button back to Listen.
+            synth.onDomChange({value: 'unavailable'});
+            expect(controller.audioEnabled).toBe(false);
+            expect(btnState.pressed).toBe(false);
+            expect(btnState.text).toBe('Listen');
             expect(synth.getVdomRoot()['data-enabled']).toBe('false')
         } finally {
             controller.destroy();
             synth.destroy()
+        }
+    });
+
+    test('AC-1 phase calibration: fixed 90° sinusoid pair stays exact across a full cycle and supported drive frequencies, and phase-only changes reach TelemetryGrid', () => {
+        const {gl}   = createTrackingGl({floatExt: false});
+        const solver = Neo.create(WaveSolver, {gl});
+        const store  = Neo.create(ElementStore);
+        const grid   = Neo.create(TelemetryGrid, {appName: 'ResonanceTableUnitTest'});
+        const probes = [
+            {channel: 'A', id: 'probe-a', kind: 'probe', label: 'Probe A', x: 300, y: 310},
+            {channel: 'B', id: 'probe-b', kind: 'probe', label: 'Probe B', x: 700, y: 310}
+        ];
+
+        try {
+            solver.setup({compileProgram: () => ({}), forceCpu: true, gl, gridH: 16, gridW: 24});
+            const w    = solver.gridW,
+                  h    = solver.gridH,
+                  idxA = Math.round((1 - probes[0].y / Presets.TANK_HEIGHT) * (h - 1)) * w + Math.round((probes[0].x / Presets.TANK_WIDTH) * (w - 1)),
+                  idxB = Math.round((1 - probes[1].y / Presets.TANK_HEIGHT) * (h - 1)) * w + Math.round((probes[1].x / Presets.TANK_WIDTH) * (w - 1));
+
+            for (const freq of [0.12, 0.36, 0.38, 0.70]) {
+                const dtOmega = freq * 0.65;
+                solver.emitters = [{amplitude: 1, frequency: freq, kind: 'emitter', phase: 0, x: 150, y: 310}];
+
+                for (let k = 0; k < 24; k++) {
+                    const thetaA = (k / 24) * Math.PI * 2;
+                    const thetaB = thetaA + Math.PI / 2;
+
+                    solver.cpuCurr[idxA]   = Math.sin(thetaA);
+                    solver.cpuPrev[idxA]   = Math.sin(thetaA - dtOmega);
+                    solver.cpuEnergy[idxA] = 0.5;
+
+                    solver.cpuCurr[idxB]   = Math.sin(thetaB);
+                    solver.cpuPrev[idxB]   = Math.sin(thetaB - dtOmega);
+                    solver.cpuEnergy[idxB] = 0.5;
+
+                    const sampled = solver.sampleProbes(probes);
+                    const rawDiff = sampled[1].phase - sampled[0].phase;
+                    const diffDeg = Math.abs(Math.atan2(Math.sin(rawDiff), Math.cos(rawDiff))) * (180 / Math.PI);
+
+                    expect(diffDeg, `freq=${freq} instant=${k} must report exact 90°`).toBeCloseTo(90, 3)
+                }
+            }
+
+            // Equal RMS (-20.0 dB) with different phases must emit distinct phase fields and update on phase-only change.
+            store.syncElements({
+                elements : probes,
+                probeById: {
+                    'probe-a': {id: 'probe-a', phase: 0,           rms: 0.1, rmsDb: -20},
+                    'probe-b': {id: 'probe-b', phase: Math.PI / 2, rms: 0.1, rmsDb: -20}
+                }
+            });
+
+            expect(store.get('probe-a').paramText).toBe('-20.0 dB');
+            expect(store.get('probe-b').paramText).toBe('-20.0 dB');
+            expect(store.get('probe-a').phaseText).toBe('0°');
+            expect(store.get('probe-b').phaseText).toBe('+90°');
+            expect(grid.renderPhaseCell({record: store.get('probe-b'), value: store.get('probe-b').phaseText}).text).toBe('+90°');
+
+            let recordChanges = 0;
+            store.on('recordChange', () => recordChanges++);
+
+            store.syncElements({
+                elements : probes,
+                probeById: {
+                    'probe-a': {id: 'probe-a', phase: 0,            rms: 0.1, rmsDb: -20},
+                    'probe-b': {id: 'probe-b', phase: -Math.PI / 4, rms: 0.1, rmsDb: -20}
+                }
+            });
+
+            expect(recordChanges).toBe(1);
+            expect(store.get('probe-b').phaseDeg).toBe(-45);
+            expect(store.get('probe-b').phaseText).toBe('−45°');
+            expect(grid.renderPhaseCell({record: store.get('probe-b'), value: store.get('probe-b').phaseText}).text).toBe('−45°')
+        } finally {
+            grid.destroy();
+            store.destroy();
+            solver.release();
+            solver.destroy()
+        }
+    });
+
+    test('Pause preserves waveform history, coherence, and LIVE badge across >48 paused redraws and resumes cleanly on play', () => {
+        const {gl}   = createTrackingGl({floatExt: false});
+        const preset = Presets.buildPreset('double-slit');
+
+        BenchRenderer.clearGraph();
+        OscilloscopeRenderer.telemetry = null;
+
+        try {
+            BenchRenderer.canvas     = {height: 600, width: 1000};
+            BenchRenderer.context    = gl;
+            BenchRenderer.elements   = preset.elements;
+            BenchRenderer.selectedId = preset.selectedId;
+            BenchRenderer.onGraphMounted();
+            BenchRenderer.stopLoop();
+
+            // Seed two quadrature (coherence ~0) 48-sample histories at fixed step 120 with balanced RMS.
+            const solver = BenchRenderer.solver;
+            const histA  = [];
+            const histB  = [];
+
+            for (let i = 0; i < 48; i++) {
+                const a = (i / 48) * Math.PI * 4;
+                histA.push(Math.sin(a) * 0.4);
+                histB.push(Math.cos(a) * 0.4)
+            }
+
+            const w      = solver.gridW,
+                  h      = solver.gridH,
+                  probes = preset.elements.filter(el => el.kind === 'probe'),
+                  idxA   = Math.round((1 - probes[0].y / Presets.TANK_HEIGHT) * (h - 1)) * w + Math.round((probes[0].x / Presets.TANK_WIDTH) * (w - 1)),
+                  idxB   = Math.round((1 - probes[1].y / Presets.TANK_HEIGHT) * (h - 1)) * w + Math.round((probes[1].x / Presets.TANK_WIDTH) * (w - 1));
+
+            solver.stepCount       = 120;
+            solver.cpuCurr[idxA]   = 0.35;
+            solver.cpuPrev[idxA]   = 0.25;
+            solver.cpuEnergy[idxA] = 0.08;
+            solver.cpuCurr[idxB]   = -0.35;
+            solver.cpuPrev[idxB]   = -0.25;
+            solver.cpuEnergy[idxB] = 0.08;
+
+            BenchRenderer.probeHistories.set('probe-a', histA.slice());
+            BenchRenderer.probeHistories.set('probe-b', histB.slice());
+            BenchRenderer.lastSampledStep = 120;
+            BenchRenderer.setPlaying({playing: false});
+
+            const baseline   = BenchRenderer.collectTelemetry();
+            const baseStatus = OscilloscopeRenderer.getInterferenceStatus(baseline.probes[0], baseline.probes[1]);
+
+            expect(Math.abs(baseline.coherence)).toBeLessThan(0.05);
+            expect(baseStatus.label).toBe('LIVE');
+
+            // Redraw 60 paused frames (>48 HISTORY_LEN) at fixed step 120.
+            for (let f = 0; f < 60; f++) {
+                BenchRenderer.render()
+            }
+
+            const paused       = BenchRenderer.lastTelemetry;
+            const pausedStatus = OscilloscopeRenderer.getInterferenceStatus(paused.probes[0], paused.probes[1]);
+            const uniqueA      = new Set(paused.probes[0].history.map(v => v.toFixed(4))).size;
+            const uniqueB      = new Set(paused.probes[1].history.map(v => v.toFixed(4))).size;
+
+            expect(solver.stepCount).toBe(120);
+            expect(paused.probes[0].history).toEqual(baseline.probes[0].history);
+            expect(paused.probes[1].history).toEqual(baseline.probes[1].history);
+            expect(uniqueA).toBeGreaterThan(10);
+            expect(uniqueB).toBeGreaterThan(10);
+            expect(paused.coherence).toBeCloseTo(baseline.coherence, 6);
+            expect(pausedStatus.label).toBe('LIVE');
+
+            // Resuming play advances solver stepCount and resumes appending fresh samples.
+            BenchRenderer.setPlaying({playing: true});
+            BenchRenderer.render();
+            expect(solver.stepCount).toBeGreaterThan(120);
+            expect(BenchRenderer.lastSampledStep).toBe(solver.stepCount)
+        } finally {
+            BenchRenderer.setPlaying({playing: true});
+            BenchRenderer.clearGraph();
+            OscilloscopeRenderer.telemetry = null
         }
     });
 

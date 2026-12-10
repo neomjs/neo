@@ -92,6 +92,9 @@ class Viewport extends BaseViewport {
                 }, {
                     module   : AudioSynth,
                     flex     : 'none',
+                    listeners: {
+                        audioStateChange: 'onAudioStateChange'
+                    },
                     reference: 'audio-synth'
                 }]
             }, {

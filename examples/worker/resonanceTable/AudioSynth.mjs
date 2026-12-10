@@ -23,6 +23,12 @@ class AudioSynth extends Component {
          */
         cls: ['resonance-audio-synth'],
         /**
+         * @member {Object[]} domListeners
+         */
+        domListeners: [{
+            change: 'onDomChange'
+        }],
+        /**
          * @member {Object} _vdom
          */
         _vdom: {
@@ -34,6 +40,20 @@ class AudioSynth extends Component {
             'data-probe-b': '0',
             tag           : 'wave-audio'
         }
+    }
+
+    /**
+     * @summary Relays main-thread `<wave-audio>` lifecycle changes (`'active'`, `'closed'`, `'unavailable'`) to App Worker listeners.
+     * @param {Object} data Delegated DOM `change` payload from `Neo.main.DomEvents`
+     * @protected
+     */
+    onDomChange(data) {
+        let state = data?.value || data?.target?.data?.audioState || 'closed';
+
+        this.fire('audioStateChange', {
+            component: this,
+            state
+        })
     }
 
     /**

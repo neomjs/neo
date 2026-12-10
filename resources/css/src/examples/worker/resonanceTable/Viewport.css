@@ -117,12 +117,12 @@
     .resonance-inspector {
         background         : var(--rt-panel);
         border-inline-start: 1px solid var(--rt-border);
-        flex               : 0 0 320px;
+        flex               : 0 0 364px;
         gap                : 10px;
-        inline-size        : 320px;
+        inline-size        : 364px;
         overflow-y         : auto;
         padding-block      : 12px;
-        padding-inline     : 14px;
+        padding-inline     : 10px;
     }
 
     .resonance-oscilloscope-canvas {
@@ -136,22 +136,23 @@
     }
 
     .resonance-telemetry-grid {
-        border       : 1px solid var(--rt-border);
-        border-radius: 8px;
-        font-size    : 12px;
-        height       : 168px;
-        min-height   : 148px;
-        overflow     : hidden;
+        --neo-grid-header-button-padding: 4px 6px;
+        border                          : 1px solid var(--rt-border);
+        border-radius                   : 8px;
+        font-size                       : 12px;
+        height                          : 168px;
+        min-height                      : 148px;
+        overflow                        : hidden;
 
         .neo-grid-header-button {
             font-size: 11px;
-            padding  : 4px 6px;
         }
 
         .neo-grid-cell {
             font-size           : 11.5px;
             font-variant-numeric: tabular-nums;
             padding             : 2px 6px;
+            white-space         : nowrap;
         }
     }
 
@@ -206,6 +207,19 @@
         }
     }
 
+    .resonance-grid-phase {
+        color      : var(--rt-muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+        &.is-probe-a {
+            color: var(--neo-color-text-info, #34dcff);
+        }
+
+        &.is-probe-b {
+            color: var(--rt-gold);
+        }
+    }
+
     .resonance-preset-caption {
         background    : var(--rt-bg);
         border        : 1px solid var(--rt-border);
@@ -238,18 +252,6 @@
         font-size           : 11px;
         font-variant-numeric: tabular-nums;
         margin-block-start  : -6px;
-    }
-
-    .resonance-audio-synth {
-        display: none;
-    }
-
-    .resonance-audio-btn,
-    .resonance-share-btn {
-        font-size     : 12px;
-        padding-block : 4px;
-        padding-inline: 10px;
-        white-space   : nowrap;
     }
 
     .resonance-hint {

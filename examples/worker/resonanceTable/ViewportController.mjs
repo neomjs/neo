@@ -149,6 +149,17 @@ class ViewportController extends Component {
     }
 
     /**
+     * @summary Synchronizes the Listen control when main-thread `<wave-audio>` shuts down or fails to start.
+     * @param {Object} data
+     * @param {String} data.state Reported main-thread audio state (`'active'`, `'closed'`, `'unavailable'`)
+     */
+    onAudioStateChange({state}) {
+        if (state !== 'active') {
+            this.setAudioEnabled(false)
+        }
+    }
+
+    /**
      * @summary Handles element selection initiated by pointer click inside `BenchCanvas` or `TelemetryGrid`.
      * @param {Object} data
      */
@@ -358,18 +369,7 @@ class ViewportController extends Component {
      * @summary Toggles audible Web Audio interferometer synthesis (starts muted; unlocked by trusted click).
      */
     onToggleAudio() {
-        let me  = this,
-            btn = me.getReference('audio-toggle');
-
-        me.audioEnabled = !me.audioEnabled;
-
-        btn?.set({
-            iconCls: me.audioEnabled ? 'fa fa-volume-high' : 'fa fa-volume-xmark',
-            pressed: me.audioEnabled,
-            text   : me.audioEnabled ? 'Listening' : 'Listen'
-        });
-
-        me.syncAudio()
+        this.setAudioEnabled(!this.audioEnabled)
     }
 
     /**
@@ -468,6 +468,27 @@ class ViewportController extends Component {
         } catch {
             return false
         }
+    }
+
+    /**
+     * @summary Updates `audioEnabled`, the `Listen` button presentation, and `<wave-audio>` together.
+     * @param {Boolean} enabled
+     * @protected
+     */
+    setAudioEnabled(enabled) {
+        let me   = this,
+            next = Boolean(enabled),
+            btn  = me.getReference('audio-toggle');
+
+        me.audioEnabled = next;
+
+        btn?.set({
+            iconCls: next ? 'fa fa-volume-high' : 'fa fa-volume-xmark',
+            pressed: next,
+            text   : next ? 'Listening' : 'Listen'
+        });
+
+        me.syncAudio()
     }
 
     /**
