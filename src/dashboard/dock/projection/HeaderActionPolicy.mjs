@@ -131,9 +131,14 @@ class HeaderActionPolicy extends Base {
      * @returns {Function} `() => String[]`
      */
     createNodeLockBinding(nodeId) {
-        return {binding() {
-            return (this.getData(`dock.nodes.${nodeId}.items`) || []).filter(itemId => this.getData(`dock.items.${itemId}.locked`) === true)
-        }}.binding
+        let me = this;
+
+        return () => {
+            let provider = me.workspace?.stateProvider;
+
+            return (provider?.getData(`dock.nodes.${nodeId}.items`) || [])
+                .filter(itemId => provider?.getData(`dock.items.${itemId}.locked`) === true)
+        }
     }
 
     /**
@@ -159,11 +164,14 @@ class HeaderActionPolicy extends Base {
      * @returns {Function}
      */
     createRailLockBinding(railId) {
-        return {binding() {
-            const itemId = this.getData(`dock.rails.${railId}.revealed`);
+        let me = this;
 
-            return !!itemId && this.getData(`dock.items.${itemId}.locked`) === true
-        }}.binding
+        return () => {
+            let provider = me.workspace?.stateProvider,
+                itemId   = provider?.getData(`dock.rails.${railId}.revealed`);
+
+            return !!itemId && provider?.getData(`dock.items.${itemId}.locked`) === true
+        }
     }
 
     /**
@@ -175,11 +183,15 @@ class HeaderActionPolicy extends Base {
      * @returns {Function}
      */
     createRailPopOutBinding(railId) {
-        return {binding() {
-            return !!this.getData(`dock.rails.${railId}.revealed`)
-                && this.getData('dock.popOutAvailable') === true
-                && this.getData('dockActionPolicy.pop-out') !== false
-        }}.binding
+        let me = this;
+
+        return () => {
+            let provider = me.workspace?.stateProvider;
+
+            return !!provider?.getData(`dock.rails.${railId}.revealed`)
+                && provider?.getData('dock.popOutAvailable') === true
+                && provider?.getData('dockActionPolicy.pop-out') !== false
+        }
     }
 
     /**

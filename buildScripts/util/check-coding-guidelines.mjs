@@ -25,6 +25,10 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           ['src/core/Base.mjs', new Set(['construct', 'initConfig', 'set', 'setFields'])],
           ['src/component/Abstract.mjs', new Set(['set', 'setSilent'])]
       ]),
+      PLAIN_CLASSES = new Map([
+          ['src/component/markdown/Parser.mjs', 'MarkdownParser'],
+          ['src/functional/util/html.mjs', 'HtmlTemplate']
+      ]),
       RULES = {
           'class-summary-first'     : '§4 (18): Start the class JSDoc with @summary.',
           'compact-jsdoc-loss'      : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
@@ -782,10 +786,8 @@ function inspectSource(source, file) {
             platformBase = parent?.type === 'Identifier' &&
                 ['DOMRect', 'Error', 'HTMLElement'].includes(parent.name) &&
                 scopeBinding(scope, parent.name) === undefined,
-            plainModule  = memberComment(source, comments,
-                ast.body.find(statement => statement.declaration === declaration) ?? declaration)
-                ?.value.includes('@plain-module'),
-            rule         = gatekept.has(declaration) || plainModule ||
+            plainClass   = PLAIN_CLASSES.get(file) === name,
+            rule         = gatekept.has(declaration) || plainClass ||
                 platformBase && !registrations.has(declaration) ? null :
                 !registrations.has(declaration) ? 'neo-class-setup' :
                 hasNonNeoBase(declaration, classes, file) ? 'neo-class-base' : null;

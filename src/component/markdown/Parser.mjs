@@ -106,7 +106,6 @@ const REGEX_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!?\[([^\]]*)\]\(([^)\s]
  *
  * Plain ES class on purpose — instances are trivially constructable in any realm; the owning
  * component (or a Node-side prerenderer) holds one instance per rendered source lifetime.
- * @plain-module
  */
 export default class MarkdownParser {
     /**

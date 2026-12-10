@@ -137,8 +137,10 @@ Neo.setupClass(Probe);`)).toEqual(['neo-class-base', 'neo-class-base'])
         expect(rules(`customElements.define('probe-element', class extends HTMLElement {});`)).toEqual([]);
         expect(rules(`class Error {}
             class Probe extends Error {}`)).toEqual(['neo-class-setup', 'neo-class-setup']);
-        expect(rules(`/** @summary Plain. @plain-module */
-            export default class Probe {}`)).toEqual([])
+        expect(rules('export default class MarkdownParser {}', 'src/component/markdown/Parser.mjs')).toEqual([]);
+        expect(rules('export class HtmlTemplate {}', 'src/functional/util/html.mjs')).toEqual([]);
+        expect(rules('export default class Probe {}')).toEqual(['neo-class-setup']);
+        expect(rules('export default class Probe {}', 'src/component/markdown/Parser.mjs')).toEqual(['neo-class-setup'])
     });
 
     test('ignores lookalike setup calls and preserves class binding identity', () => {

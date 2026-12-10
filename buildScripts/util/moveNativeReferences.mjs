@@ -14,7 +14,7 @@ import {keyName, visitNodes} from './moveSourceTransforms.mjs';
 export const nativeReaderContracts = [{
     root  : 'workspace', file: 'docs/app/view/MainContainerController.mjs', owner: 'MainContainerController',
     method: 'onExamplesListLeafClick', carrier: 'docs/examples.json:path', expressions: ['record.path', 'path'],
-    hash  : 'b49f3bf9143b7c74887eb16b980a473b8e656ca20a3ec10980f6944b0ed09ab3'
+    hash  : 'cfa992355f1f550f449023587d2f41a08478403c6cc5713f45df18083bd5d4e1'
 }, {
     root  : 'engine', file: 'src/container/Base.mjs', owner: 'Container',
     method: 'loadItems', carrier: 'loadItems:modules', expressions: ['modulePath'],
