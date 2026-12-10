@@ -18,6 +18,7 @@ import EventDragZone      from './EventDragZone.mjs';
 import ResourceStore      from './ResourceStore.mjs';
 import TaskOperations     from './TaskOperations.mjs';
 import TaskStore          from './TaskStore.mjs';
+import * as ganttColumn   from './column/_export.mjs';
 
 const GanttColumn = Column, GanttBody = Body,
     MS_PER_MINUTE = 60_000, MS_PER_HOUR = 3_600_000, MS_PER_DAY = 86_400_000;
@@ -35,14 +36,22 @@ const GanttColumn = Column, GanttBody = Body,
  */
 class Container extends SchedulerContainer {
     /**
-     * Built-in column `type` map extending {@link Neo.scheduler.Container.columnTypes} with Gantt-specific types.
+     * The grid's column types and the Gantt's own: `assignedResources`, `startdate`, `enddate`, `milestone`, `note`,
+     * `sequence` and `wbs`, so `taskColumns: [{type: 'wbs'}]` resolves without a `module`
+     * ({@link Neo.grid.Columns#resolveColumnClass}).
      * @member {Object} columnTypes
      * @protected
      * @static
      */
     static columnTypes = {
         ...SchedulerContainer.columnTypes,
-        assignedResources: AssignedResources
+        assignedResources: AssignedResources,
+        enddate          : ganttColumn.EndDate,
+        milestone        : ganttColumn.Milestone,
+        note             : ganttColumn.Note,
+        sequence         : ganttColumn.Sequence,
+        startdate        : ganttColumn.StartDate,
+        wbs              : ganttColumn.Wbs
     }
 
     /**

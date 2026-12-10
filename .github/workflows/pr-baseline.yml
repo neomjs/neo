@@ -54,7 +54,7 @@ permissions:
 # theirs. It lives in the Brain and is read at the Brain's `dev`, never from the pull request under review.
 jobs:
   baseline:
-    uses: neomjs/neo-agent-skills/.github/workflows/reusable-pr-baseline.yml@v2.22.1
+    uses: neomjs/neo-agent-skills/.github/workflows/reusable-pr-baseline.yml@v2.23.0
     with:
       required_base: dev
       guides: true
@@ -65,6 +65,7 @@ jobs:
       guards: |
         [
           {"name": "guard CI parity",           "run": "node ./buildScripts/util/check-guard-ci-parity.mjs"},
+          {"name": "block alignment",           "run": "node ./buildScripts/util/check-block-alignment.mjs --base \"$BASE_SHA\""},
           {"name": "class module scope",        "run": "node ./buildScripts/util/check-class-module-scope.mjs"},
           {"name": "coding guidelines",         "run": "node ./buildScripts/util/check-coding-guidelines.mjs"},
           {"name": "content root derivations",  "run": "node ./buildScripts/util/check-content-root-derivations.mjs"},

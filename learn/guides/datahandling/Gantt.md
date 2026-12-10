@@ -78,6 +78,25 @@ export default Neo.setupClass(MainViewport);
 
 The `taskChange` listener receives `changeSource` for the edit origin (`keyboard`, `drag`, `resize`, `editor`, or the caller's `meta.source`, defaulting to `api`). Its `source` remains the Gantt's component id.
 
+Besides the grid's column types, `taskColumns` accepts the Gantt's own:
+
+- **`startdate` & `enddate`:** The task's dates on the time axis clock, as the bar's label shows them. A task that ends at midnight shows its last day, since `endDate` is exclusive.
+- **`milestone`:** A check mark in each milestone's row.
+- **`note`:** The task's `description`.
+- **`wbs`:** The outline code from the task's place in the tree (`1`, `1.2`, `1.2.3`).
+- **`sequence`:** The task's position in the whole tree, counted depth first.
+
+WBS codes and sequence numbers count every task the store holds, so collapsing a phase keeps them, and indenting, outdenting, adding or deleting a task renumbers the tasks after it.
+
+```javascript
+taskColumns: [
+    {type: 'wbs',       text: 'WBS',    width: 60,  locked: 'start'},
+    {type: 'tree',      text: 'Task',   width: 220, locked: 'start', dataField: 'title'},
+    {type: 'startdate', text: 'Start',  width: 90,  locked: 'start'},
+    {type: 'enddate',   text: 'Finish', width: 90,  locked: 'start'}
+]
+```
+
 ## 3. The Task Record
 
 The data model for tasks is `Neo.gantt.TaskModel`. It extends `Neo.data.TreeModel` and incorporates timeline fields:

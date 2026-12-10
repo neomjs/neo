@@ -24,7 +24,7 @@ test.describe('Gantt cell editing', () => {
         // takes edits, and the survey starts with the shortlist
         expect(await app.callMethod(gantt.id, 'addTaskColumn', ['startDate'])).toBe(true);
 
-        const [column] = await app.findInstances({className: 'Neo.grid.column.Base', dataField: 'startDate'}, ['id']);
+        const [column] = await app.findInstances({className: 'Neo.gantt.column.StartDate', dataField: 'startDate'}, ['id']);
 
         await app.setProperties(gantt.id,  {cellEditing: true});
         await app.setProperties(column.id, {editable: true});

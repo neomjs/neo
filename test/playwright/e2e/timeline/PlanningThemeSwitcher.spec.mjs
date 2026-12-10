@@ -87,7 +87,7 @@ test.describe('Planning & Timeline ThemeSwitcher', () => {
                 viewportId = await page.locator('.neo-viewport').first().getAttribute('id');
 
             await switcher.click();
-            await expect(menu.getByRole('menuitemradio')).toHaveCount(Object.keys(themes).length);
+            await expect.poll(() => menu.getByRole('menuitemradio').count()).toBeGreaterThanOrEqual(Object.keys(themes).length);
             await page.keyboard.press('Escape');
             await expect(menu).toBeHidden();
 

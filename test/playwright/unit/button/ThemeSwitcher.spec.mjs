@@ -312,6 +312,56 @@ test.describe('ThemeSwitcher with themes loaded on demand', () => {
     });
 });
 
+test('resolves all 31 built-in theme classes to their canonical display names', () => {
+    const expected = {
+        'neo-theme-neo-light'       : 'Neo Light',
+        'neo-theme-neo-dark'        : 'Neo Dark',
+        'neo-theme-light'           : 'Classic Light',
+        'neo-theme-dark'            : 'Classic Dark',
+        'neo-theme-cyberpunk'       : 'Cyberpunk',
+        'neo-theme-material-light'  : 'Material Light',
+        'neo-theme-material-dark'   : 'Material Dark',
+        'neo-theme-blue-slate-light': 'Blue Slate Light',
+        'neo-theme-blue-slate-dark' : 'Blue Slate Dark',
+        'neo-theme-teal-alloy-light': 'Teal Alloy Light',
+        'neo-theme-teal-alloy-dark' : 'Teal Alloy Dark',
+        'neo-theme-emmy-light'      : 'Amber Thread Light',
+        'neo-theme-emmy-dark'       : 'Amber Thread Dark',
+        'neo-theme-julia-light'     : 'Campanile Light',
+        'neo-theme-julia-dark'      : 'Campanile Dark',
+        'neo-theme-sophie-light'    : 'Copper Threshold Light',
+        'neo-theme-sophie-dark'     : 'Copper Threshold Dark',
+        'neo-theme-euclid-light'    : 'Margin Rule Light',
+        'neo-theme-euclid-dark'     : 'Margin Rule Dark',
+        'neo-theme-maryam-light'    : 'Floor Sheet Light',
+        'neo-theme-maryam-dark'     : 'Floor Sheet Dark',
+        'neo-theme-clio-light'      : 'In Order Light',
+        'neo-theme-clio-dark'       : 'In Order Dark',
+        'neo-theme-mnemosyne-light' : 'Kept Knot Light',
+        'neo-theme-mnemosyne-dark'  : 'Kept Knot Dark',
+        'neo-theme-grace-light'     : 'Moth Light',
+        'neo-theme-grace-dark'      : 'Moth Light Dark',
+        'neo-theme-vega-light'      : 'Seam and Sprig Light',
+        'neo-theme-vega-dark'       : 'Seam and Sprig Dark',
+        'neo-theme-ada-light'       : 'Two Pans Light',
+        'neo-theme-ada-dark'        : 'Two Pans Dark'
+    };
+
+    const host     = Neo.create(Container, {appName, theme: light}),
+          switcher = Neo.create(ThemeSwitcher, {appName, target: host});
+
+    try {
+        expect(Object.keys(expected)).toHaveLength(31);
+
+        for (const [themeId, label] of Object.entries(expected)) {
+            expect(switcher.getThemeLabel(themeId)).toBe(label);
+        }
+    } finally {
+        switcher.destroy();
+        host.destroy()
+    }
+});
+
 /**
  * @summary Lets a settled load run its continuations.
  * @returns {Promise<void>}

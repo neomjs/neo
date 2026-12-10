@@ -188,6 +188,9 @@
             "node ./buildScripts/util/check-block-alignment.mjs --fix --staged",
             "node ./buildScripts/util/check-parse.mjs"
         ],
+        "**/neo-config.json": [
+            "node ./buildScripts/util/check-block-alignment.mjs --fix --staged"
+        ],
         "test/**/*.mjs": [
             "node ./buildScripts/util/check-derived-domain.mjs",
             "node ./buildScripts/util/check-fixed-sleeps.mjs"

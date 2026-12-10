@@ -58,24 +58,8 @@ class Viewport extends BaseViewport {
                     reference: 'stop-button',
                     text     : 'Stop'
                 }, {
-                    module     : ThemeSwitcher,
-                    showText   : false,
-                    themeLabels: {
-                        'neo-theme-dark'           : 'Classic Dark',
-                        'neo-theme-light'          : 'Classic Light',
-                        'neo-theme-emmy-dark'      : 'Amber Thread Dark',
-                        'neo-theme-emmy-light'     : 'Amber Thread Light',
-                        'neo-theme-euclid-dark'    : 'Margin Rule Dark',
-                        'neo-theme-euclid-light'   : 'Margin Rule Light',
-                        'neo-theme-julia-dark'     : 'Campanile Dark',
-                        'neo-theme-julia-light'    : 'Campanile Light',
-                        'neo-theme-maryam-dark'    : 'Floor Sheet Dark',
-                        'neo-theme-maryam-light'   : 'Floor Sheet Light',
-                        'neo-theme-mnemosyne-dark' : 'Kept Knot Dark',
-                        'neo-theme-mnemosyne-light': 'Kept Knot Light',
-                        'neo-theme-sophie-dark'    : 'Copper Threshold Dark',
-                        'neo-theme-sophie-light'   : 'Copper Threshold Light'
-                    }
+                    module  : ThemeSwitcher,
+                    showText: false
                 }]
             }
         },

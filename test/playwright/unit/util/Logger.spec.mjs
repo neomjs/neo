@@ -104,6 +104,56 @@ test.describe('Neo.util.Logger', () => {
         }
     });
 
+    test('write enforces the production policy synchronously without clobbering the method', () => {
+        let originalEnvironment            = Neo.config.environment,
+            originalEnableLogsInProduction = Neo.config.enableLogsInProduction,
+            originalLevel                  = Logger.level,
+            originalLog                    = console.log,
+            originalGroup                  = console.groupCollapsed,
+            originalGroupEnd               = console.groupEnd,
+            logged                         = [],
+            grouped                        = [],
+            groupEndCount                  = 0;
+
+        console.log            = (...args) => logged.push(args);
+        console.groupCollapsed = (...args) => grouped.push(args);
+        console.groupEnd       = () => {groupEndCount++};
+
+        try {
+            Logger.level                      = 'info';
+            Neo.config.environment            = 'dist/production';
+            Neo.config.enableLogsInProduction = false;
+            Logger.logError('prod muted', {code: 1});
+
+            expect(grouped.length).toBe(0);
+            expect(logged.length).toBe(0);
+            expect(groupEndCount).toBe(0);
+            expect(Object.hasOwn(Logger, 'write')).toBe(false);
+
+            Neo.config.enableLogsInProduction = true;
+            Logger.logError('prod enabled', {code: 2});
+
+            expect(grouped.length).toBe(1);
+            expect(grouped[0][0]).toContain('prod enabled');
+            expect(groupEndCount).toBe(1);
+
+            Neo.config.environment            = 'development';
+            Neo.config.enableLogsInProduction = false;
+            Logger.logError('dev restored', {code: 3});
+
+            expect(grouped.length).toBe(2);
+            expect(grouped[1][0]).toContain('dev restored');
+            expect(groupEndCount).toBe(2)
+        } finally {
+            Neo.config.environment            = originalEnvironment;
+            Neo.config.enableLogsInProduction = originalEnableLogsInProduction;
+            Logger.level                      = Logger.logLevels[originalLevel];
+            console.log                       = originalLog;
+            console.groupCollapsed            = originalGroup;
+            console.groupEnd                  = originalGroupEnd
+        }
+    });
+
     test('onContextMenu follows the component logger production policy', () => {
         let originalEnvironment            = Neo.config.environment,
             originalEnableLogsInProduction = Neo.config.enableLogsInProduction,
