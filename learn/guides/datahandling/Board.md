@@ -43,8 +43,9 @@ const cards = [
 
 class MainViewport extends Viewport {
     static config = {
-        className: 'MyApp.view.MainViewport',
+        className: 'Guides.board.MinimalViewport',
         layout   : {ntype: 'fit'},
+        style    : {minHeight: 0},
         items    : [{
             module   : Board,
             reference: 'board',
@@ -186,7 +187,7 @@ import Viewport  from '../container/Viewport.mjs';
 
 class DealModel extends CardModel {
     static config = {
-        className: 'MyApp.model.SwimlaneDeal',
+        className: 'Guides.board.SwimlaneDeal',
         fields   : [{name: 'amount', type: 'Float'}]
     }
 }
@@ -201,8 +202,9 @@ const deals = [
 
 class MainViewport extends Viewport {
     static config = {
-        className: 'MyApp.view.SwimlaneBoardViewport',
+        className: 'Guides.board.SwimlaneViewport',
         layout   : {ntype: 'fit'},
+        style    : {minHeight: 0},
         items    : [{
             module   : Board,
             reference: 'board',
