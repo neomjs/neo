@@ -672,7 +672,7 @@ class ViewportController extends Component {
                     closeResult     = workspace.applyDockZoneOperation(closeDescriptor);
 
                 if (!closeResult.errors.length) {
-                    await workspace.onDockZoneDocumentChange(closeResult.document, closeDescriptor, workspace)
+                    await workspace.onDockZoneDocumentChange({descriptor: closeDescriptor, document: closeResult.document, source: workspace})
                 }
             }
 
@@ -789,7 +789,7 @@ class ViewportController extends Component {
                     return
                 }
 
-                await workspace.onDockZoneDocumentChange(splitResult.document, descriptor, workspace);
+                await workspace.onDockZoneDocumentChange({descriptor, document: splitResult.document, source: workspace});
 
                 if (me.isDestroyed || me.sessionEpoch !== epoch) {
                     return

@@ -163,7 +163,7 @@ test('an equal assignment does not reset; the explicit reset restores the captur
               descriptor = {operation: 'moveItem', itemId: 'editor', targetNodeId: Document.findContainingTabsId(initial, 'editor'), index: 1},
               changed    = workspace.applyDockZoneOperation(descriptor);
         expect(changed.errors).toEqual([]);
-        await workspace.onDockZoneDocumentChange(changed.document, descriptor);
+        await workspace.onDockZoneDocumentChange({descriptor, document: changed.document});
         await workspace.refreshPromise;
         expect(workspace.dockModel).not.toEqual(initial);
         workspace.activePerspective = 'operator';

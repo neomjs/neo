@@ -1,6 +1,7 @@
-import Container    from '../container/Base.mjs';
-import MonacoEditor from '../component/wrapper/MonacoEditor.mjs'
-import TabContainer from '../tab/Container.mjs';
+import Container          from '../container/Base.mjs';
+import MonacoEditor       from '../component/wrapper/MonacoEditor.mjs';
+import TabContainer       from '../tab/Container.mjs';
+import ViewportFullscreen from '../mixin/ViewportFullscreen.mjs';
 
 const configSymbol = Symbol.for('configSymbol');
 
@@ -102,6 +103,10 @@ class LivePreview extends Container {
                 reference: 'preview'
             }]
         }],
+        /**
+         * @member {Array} mixins=[ViewportFullscreen]
+         */
+        mixins: [ViewportFullscreen],
         /**
          * The code to display inside the Monaco editor
          * @member {String|null} value_=null
@@ -233,68 +238,20 @@ class LivePreview extends Container {
     }
 
     /**
+     * @summary Expands or collapses the live preview between its inline rect and the viewport.
      * @param {Object} data
      */
     async collapseExpand(data) {
         let me       = this,
             button   = data.component,
-            collapse = button.iconCls === 'fas fa-compress',
-            {vdom}   = me,
-            rect;
+            collapse = button.iconCls === 'fas fa-compress';
 
-        if (collapse) {
-            button.iconCls = 'fas fa-expand';
+        button.iconCls = collapse ? 'fas fa-expand' : 'fas fa-compress';
 
-            rect = me.collapseRect;
-
-            delete me.collapseRect;
-
-            Object.assign(vdom.style, {
-                height: rect.height + 'px',
-                left  : rect.x      + 'px',
-                top   : rect.y      + 'px',
-                width : rect.width  + 'px'
-            });
-
-            me.update();
-
-            await me.timeout(300);
-
-            Object.assign(vdom.style, {
-                position: null,
-                zIndex  : null
-            })
-        } else {
-            button.iconCls = 'fas fa-compress';
-
-            rect = await me.getDomRect();
-
-            me.collapseRect = rect;
-
-            vdom.style = vdom.style || {};
-
-            Object.assign(vdom.style, {
-                height  : rect.height + 'px',
-                left    : rect.x      + 'px',
-                position: 'fixed',
-                top     : rect.y      + 'px',
-                width   : rect.width  + 'px',
-                zIndex  : 103
-            });
-
-            me.update();
-
-            await me.timeout(50);
-
-            Object.assign(vdom.style, {
-                height: '100%',
-                left  : 0,
-                top   : 0,
-                width : '100%'
-            })
-        }
-
-        me.update()
+        await me.transitionViewportFullscreen({
+            fullscreen: !collapse,
+            keepFixed : true
+        })
     }
 
     /**
@@ -324,13 +281,16 @@ class LivePreview extends Container {
      * @param {...*} args
      */
     destroy(...args) {
-        this.runSourceId++;
+        let me = this;
 
-        if (this.connectedWindowId) {
-            Neo.Main.windowClose({names: [this.id], windowId: this.windowId})
+        me.clearViewportFullscreenTransition();
+        me.runSourceId++;
+
+        if (me.connectedWindowId) {
+            Neo.Main.windowClose({names: [me.id], windowId: me.windowId})
         }
 
-        this.neoExecutor?.destroy();
+        me.neoExecutor?.destroy();
 
         super.destroy(...args)
     }

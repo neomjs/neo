@@ -553,7 +553,7 @@ class DockService extends Service {
         }
 
         if (typeof holder.onDockZoneDocumentChange === 'function') {
-            await holder.onDockZoneDocumentChange(document, {name, operation: 'restorePerspective'}, this)
+            await holder.onDockZoneDocumentChange({descriptor: {name, operation: 'restorePerspective'}, document, source: this})
         }
 
         return {captureScope: 'window', document, errors: [], schema: Persistence.LAYOUT_SCHEMA, switched: true}
@@ -774,7 +774,7 @@ class DockService extends Service {
             }
 
             if (typeof holder.onDockZoneDocumentChange === 'function') {
-                holder.onDockZoneDocumentChange(result.document, descriptor, this)
+                holder.onDockZoneDocumentChange({descriptor, document: result.document, source: this})
             }
 
         }
