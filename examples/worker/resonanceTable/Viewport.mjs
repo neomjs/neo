@@ -1,0 +1,295 @@
+import BaseViewport       from '../../../src/container/Viewport.mjs';
+import BenchCanvas        from './BenchCanvas.mjs';
+import Button             from '../../../src/button/Base.mjs';
+import Component          from '../../../src/component/Base.mjs';
+import Container          from '../../../src/container/Base.mjs';
+import Label              from '../../../src/component/Label.mjs';
+import Presets            from './Presets.mjs';
+import RangeField         from '../../../src/form/field/Range.mjs';
+import ThemeSwitcher      from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar            from '../../../src/toolbar/Base.mjs';
+import ViewportController from './ViewportController.mjs';
+
+/**
+ * @summary Main responsive studio viewport for Resonance Table — WebGL2 2D Wave-Equation PDE & Interferometer.
+ *
+ * Hosts a compact themed studio header, 5 playable physics presets, visualization and pointer-mode toggles,
+ * the full-bleed `OffscreenCanvas` wave tank, and a live apparatus inspector panel.
+ *
+ * @class Neo.examples.worker.resonanceTable.Viewport
+ * @extends Neo.container.Viewport
+ */
+class Viewport extends BaseViewport {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.worker.resonanceTable.Viewport'
+         * @protected
+         */
+        className: 'Neo.examples.worker.resonanceTable.Viewport',
+        /**
+         * @member {String[]} baseCls=['resonance-table-viewport','neo-viewport']
+         */
+        baseCls: ['resonance-table-viewport', 'neo-viewport'],
+        /**
+         * @member {Neo.controller.Component} controller=ViewportController
+         * @reactive
+         */
+        controller: ViewportController,
+        /**
+         * @member {Object[]} items
+         */
+        items: [{
+            module: Container,
+            cls   : ['resonance-header'],
+            flex  : 'none',
+            layout: {ntype: 'vbox', align: 'stretch'},
+            items : [{
+                module: Toolbar,
+                cls   : ['resonance-topbar'],
+                flex  : 'none',
+                layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                items : [{
+                    module: Component,
+                    cls   : ['resonance-brand'],
+                    flex  : 1,
+                    vdom  : {
+                        cn: [
+                            {tag: 'h1', text: 'Resonance Table'},
+                            {tag: 'span', cls: ['resonance-tagline'], text: 'WebGL2 2D Wave PDE · Canvas Worker'}
+                        ]
+                    }
+                }, {
+                    module   : Label,
+                    cls      : ['resonance-worker-badge'],
+                    flex     : 'none',
+                    reference: 'worker-badge',
+                    text     : 'Starting GPU PDE…'
+                }, {
+                    module: ThemeSwitcher,
+                    flex  : 'none'
+                }]
+            }, {
+                module: Toolbar,
+                cls   : ['resonance-controls-bar'],
+                flex  : 'none',
+                layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                items : [
+                    ...Presets.getList().map(preset => ({
+                        module   : Button,
+                        cls      : ['resonance-preset-btn'],
+                        handler  : 'onPresetClick',
+                        presetId : preset.id,
+                        reference: `preset-${preset.id}`,
+                        text     : preset.label,
+                        ui       : 'secondary'
+                    })),
+                    {module: Component, cls: ['resonance-bar-spacer'], flex: 1},
+                    {
+                        module: Container,
+                        cls   : ['resonance-btn-group'],
+                        layout: {ntype: 'hbox', align: 'center'},
+                        role  : 'group',
+                        vdom  : {'aria-label': 'Visualization mode', cn: []},
+                        items : [{
+                            module   : Button,
+                            handler  : 'onVizModeClick',
+                            pressed  : true,
+                            reference: 'viz-wave',
+                            text     : 'Wave',
+                            ui       : 'secondary',
+                            vizMode  : 'wave'
+                        }, {
+                            module   : Button,
+                            handler  : 'onVizModeClick',
+                            pressed  : false,
+                            reference: 'viz-energy',
+                            text     : 'Energy',
+                            ui       : 'secondary',
+                            vizMode  : 'energy'
+                        }, {
+                            module   : Button,
+                            handler  : 'onVizModeClick',
+                            pressed  : false,
+                            reference: 'viz-phase',
+                            text     : 'Phase',
+                            ui       : 'secondary',
+                            vizMode  : 'phase'
+                        }]
+                    },
+                    {
+                        module: Container,
+                        cls   : ['resonance-btn-group'],
+                        layout: {ntype: 'hbox', align: 'center'},
+                        role  : 'group',
+                        vdom  : {'aria-label': 'Pointer mode', cn: []},
+                        items : [{
+                            module     : Button,
+                            handler    : 'onPointerModeClick',
+                            pointerMode: 'move',
+                            pressed    : true,
+                            reference  : 'mode-move',
+                            text       : 'Move & Stir',
+                            ui         : 'secondary'
+                        }, {
+                            module     : Button,
+                            handler    : 'onPointerModeClick',
+                            pointerMode: 'stir',
+                            pressed    : false,
+                            reference  : 'mode-stir',
+                            text       : 'Stir Only',
+                            ui         : 'secondary'
+                        }]
+                    },
+                    {
+                        module   : Button,
+                        handler  : 'onTogglePlay',
+                        iconCls  : 'fa fa-pause',
+                        reference: 'play-toggle',
+                        text     : 'Pause',
+                        ui       : 'secondary'
+                    },
+                    {
+                        module   : Button,
+                        handler  : 'onClearTank',
+                        iconCls  : 'fa fa-rotate-left',
+                        reference: 'clear-tank',
+                        text     : 'Clear',
+                        ui       : 'secondary'
+                    }
+                ]
+            }]
+        }, {
+            module: Container,
+            cls   : ['resonance-workspace'],
+            flex  : 1,
+            layout: 'base',
+            items : [{
+                module   : BenchCanvas,
+                listeners: {
+                    elementSelect   : 'onCanvasElementSelect',
+                    elementTransform: 'onCanvasElementTransform'
+                },
+                reference: 'bench-canvas'
+            }, {
+                module: Container,
+                cls   : ['resonance-inspector'],
+                layout: {ntype: 'vbox', align: 'stretch'},
+                items : [{
+                    module   : Component,
+                    cls      : ['resonance-preset-caption'],
+                    flex     : 'none',
+                    reference: 'preset-caption',
+                    role     : 'status',
+                    vdom     : {'aria-live': 'polite'}
+                }, {
+                    module: Label,
+                    cls   : ['resonance-section-label'],
+                    flex  : 'none',
+                    text  : 'Apparatus'
+                }, {
+                    module   : Container,
+                    cls      : ['resonance-chip-list'],
+                    flex     : 'none',
+                    layout   : {ntype: 'hbox', wrap: 'wrap'},
+                    reference: 'element-chips'
+                }, {
+                    module   : Label,
+                    cls      : ['resonance-selected-title'],
+                    flex     : 'none',
+                    reference: 'inspector-title',
+                    text     : 'Double-Slit Baffle'
+                }, {
+                    module   : Label,
+                    cls      : ['resonance-selected-coords'],
+                    flex     : 'none',
+                    reference: 'inspector-coords',
+                    text     : 'x: 390 mm · y: 310 mm · 0°'
+                }, {
+                    module       : RangeField,
+                    flex         : 'none',
+                    labelPosition: 'top',
+                    labelText    : 'Emitter Frequency · 38 Hz',
+                    listeners    : {change: 'onFrequencyChange'},
+                    maxValue     : 70,
+                    minValue     : 12,
+                    reference    : 'field-frequency',
+                    stepSize     : 2,
+                    useInputEvent: true,
+                    value        : 38
+                }, {
+                    module       : RangeField,
+                    flex         : 'none',
+                    labelPosition: 'top',
+                    labelText    : 'Phase Offset · 0°',
+                    listeners    : {change: 'onPhaseChange'},
+                    maxValue     : 360,
+                    minValue     : 0,
+                    reference    : 'field-phase',
+                    stepSize     : 5,
+                    useInputEvent: true,
+                    value        : 0
+                }, {
+                    module       : RangeField,
+                    flex         : 'none',
+                    labelPosition: 'top',
+                    labelText    : 'Rotation Angle · 0°',
+                    listeners    : {change: 'onAngleChange'},
+                    maxValue     : 360,
+                    minValue     : 0,
+                    reference    : 'field-angle',
+                    stepSize     : 2,
+                    useInputEvent: true,
+                    value        : 0
+                }, {
+                    module       : RangeField,
+                    flex         : 'none',
+                    labelPosition: 'top',
+                    labelText    : 'Slit Spacing · 120 mm',
+                    listeners    : {change: 'onSlitGapChange'},
+                    maxValue     : 220,
+                    minValue     : 56,
+                    reference    : 'field-slit-gap',
+                    stepSize     : 4,
+                    useInputEvent: true,
+                    value        : 120
+                }, {
+                    module       : RangeField,
+                    flex         : 'none',
+                    labelPosition: 'top',
+                    labelText    : 'Refractive Index · n = 1.75',
+                    listeners    : {change: 'onRefractiveIndexChange'},
+                    maxValue     : 230,
+                    minValue     : 120,
+                    reference    : 'field-refractive-index',
+                    stepSize     : 5,
+                    useInputEvent: true,
+                    value        : 175
+                }, {
+                    module       : RangeField,
+                    flex         : 'none',
+                    labelPosition: 'top',
+                    labelText    : 'Tank Damping · 0.0022',
+                    listeners    : {change: 'onDampingChange'},
+                    maxValue     : 20,
+                    minValue     : 1,
+                    reference    : 'field-damping',
+                    stepSize     : 1,
+                    useInputEvent: true,
+                    value        : 2
+                }, {
+                    module: Component,
+                    cls   : ['resonance-hint'],
+                    flex  : 'none',
+                    text  : 'Click open water to stir ripples. Drag apparatus to move, drag the gold handle or scroll wheel to rotate.'
+                }]
+            }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         * @reactive
+         */
+        layout: {ntype: 'vbox', align: 'stretch'}
+    }
+}
+
+export default Neo.setupClass(Viewport);
