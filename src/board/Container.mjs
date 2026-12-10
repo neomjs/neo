@@ -1,6 +1,6 @@
 import Card            from './Card.mjs';
 import CardEditor      from './CardEditor.mjs';
-import {getTitleField} from './CardItems.mjs';
+import CardItems       from './CardItems.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Column          from './Column.mjs';
 import ColumnSortZone  from './ColumnSortZone.mjs';
@@ -1067,7 +1067,7 @@ class Board extends Container {
         const
             to           = me.getCardPosition(record),
             targetColumn = me.getColumn(to.status, to.lane),
-            titleField   = getTitleField(me.cardItems),
+            titleField   = CardItems.getTitleField(me.cardItems),
             title        = record[titleField] ?? me.getKey(record),
             columnTitle  = targetColumn?.title ?? targetColumn?.status ?? status,
             totalCount   = targetColumn?.count ?? me.getColumnRecords(to.status, to.lane).length;

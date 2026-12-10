@@ -1,16 +1,16 @@
-import Button          from '../button/Base.mjs';
-import CheckBox        from '../form/field/CheckBox.mjs';
-import DateField       from '../form/field/Date.mjs';
-import DateUtil        from '../util/Date.mjs';
-import Dialog          from '../dialog/Base.mjs';
-import FormContainer   from '../form/Container.mjs';
-import NumberField     from '../form/field/Number.mjs';
-import SelectField     from '../form/field/Select.mjs';
-import TextAreaField   from '../form/field/TextArea.mjs';
-import TextField       from '../form/field/Text.mjs';
-import Toolbar         from '../toolbar/Base.mjs';
-import {getTitleField} from './CardItems.mjs';
-import {isDescriptor}  from '../core/ConfigSymbols.mjs';
+import Button         from '../button/Base.mjs';
+import CardItems      from './CardItems.mjs';
+import CheckBox       from '../form/field/CheckBox.mjs';
+import DateField      from '../form/field/Date.mjs';
+import DateUtil       from '../util/Date.mjs';
+import Dialog         from '../dialog/Base.mjs';
+import FormContainer  from '../form/Container.mjs';
+import NumberField    from '../form/field/Number.mjs';
+import SelectField    from '../form/field/Select.mjs';
+import TextAreaField  from '../form/field/TextArea.mjs';
+import TextField      from '../form/field/Text.mjs';
+import Toolbar        from '../toolbar/Base.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * The model field types a Number field edits
@@ -720,7 +720,7 @@ class CardEditor extends Dialog {
      * @returns {String}
      */
     getTitleField() {
-        return getTitleField(this.card?.getCardItems?.() || this.board?.cardItems)
+        return CardItems.getTitleField(this.card?.getCardItems?.() || this.board?.cardItems)
     }
 
     /**

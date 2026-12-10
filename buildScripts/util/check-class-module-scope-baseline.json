@@ -75,46 +75,6 @@
         "count": 1
     },
     {
-        "file": "src/board/CardItems.mjs",
-        "name": "asList",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "getTitleField",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "initials",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "isCardOverdue",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "isDoneRecord",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "parseDueDate",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "registerCardItem",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "renderCardItem",
-        "count": 1
-    },
-    {
         "file": "src/component/Base.mjs",
         "name": "addUnits",
         "count": 1

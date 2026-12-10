@@ -1,10 +1,10 @@
-import Board              from '../../../src/board/Container.mjs';
-import {registerCardItem} from '../../../src/board/CardItems.mjs';
+import Board     from '../../../src/board/Container.mjs';
+import CardItems from '../../../src/board/CardItems.mjs';
 
 const days  = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'}),
       years = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
 
-registerCardItem('planning-dates', record => {
+CardItems.registerCardItem('planning-dates', record => {
     if (record.startDate == null || record.endDate == null) return null;
     const start = new Date(record.startDate), end = new Date(record.endDate);
     if (!Number.isFinite(+start) || !Number.isFinite(+end)) return null;
@@ -15,7 +15,7 @@ registerCardItem('planning-dates', record => {
     return {cls: ['planning-card-dates'], text: `${format.formatRange(start, end)} UTC`}
 });
 
-registerCardItem('planning-person', (record, item, card) => {
+CardItems.registerCardItem('planning-person', (record, item, card) => {
     const person = card.board?.peopleStore?.get(record.resourceId);
     return {cls: ['planning-card-person'], data: {person: String(record.resourceId ?? '')}, text: person?.name || 'Unassigned'}
 });
