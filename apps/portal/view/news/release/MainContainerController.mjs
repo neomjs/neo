@@ -36,9 +36,9 @@ class MainContainerController extends Controller {
      * @param {Object} data
      */
     onIntersect(data) {
-        let panel    = this.getReference('page-sections-container'),
-            list     = panel.list,
-            record   = list.store.get(parseInt(data.data.recordId));
+        let panel  = this.getReference('page-sections-container'),
+            list   = panel.list,
+            record = list.store.get(parseInt(data.data.recordId));
 
         if (record && !list.isAnimating) {
             list.selectionModel.select(record)
@@ -107,8 +107,8 @@ class MainContainerController extends Controller {
             tree.routePrefix = '/news/releases'
         }
 
-        const select = async () => {
-            const record = store.get(recordId);
+        let select = async () => {
+            let record = store.get(recordId);
 
             stateProvider.data.currentPageRecord = record;
 

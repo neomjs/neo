@@ -88,14 +88,15 @@ class Navigator extends Base {
     }
 
     /**
+     * @summary Ensures exactly one navigable descendant inside `data.subject` is tabbable (`tabIndex = 0`).
+     *
      * The navigables we are dealing with, if they are focusable must *not* be tabbable.
      * Only *one* must be tabbable, so that tabbing into the subject element goes to the
-     * one active element.
+     * one active element. Tabbing *from* that must exit the subject element.
      *
-     * Tabbing *from* that must exit the subject element.
-     *
-     * So we must ensure that all the focusable elements except the first are not tabbable.
-     * @param {Object} data
+     * When re-running after a subtree DOM mutation (such as a button ripple clearing), preserve
+     * the currently focused, active, or already-tabbable item instead of resetting to the first item.
+     * @param {Object} data Navigator subscription descriptor
      */
     fixItemFocusability(data) {
         // The subscriber renders its own Tab stop
@@ -110,20 +111,42 @@ class Navigator extends Base {
             return
         }
 
-        const
-            // Extract all our navigable items, and find the focusable within
-            focusables = Array.from(data.subject.querySelectorAll(data.selector)).reduce((value,item ) => {
-                const f = DomUtils.query(item, DomUtils.isFocusable);
-                if (f){
-                    value.push(f);
+        let activeEl   = data.subject.ownerDocument?.activeElement,
+            items      = Array.from(data.subject.querySelectorAll(data.selector)),
+            focusables = items.reduce((value, item) => {
+                let f = DomUtils.query(item, DomUtils.isFocusable);
+
+                if (f) {
+                    value.push(f)
                 }
                 return value
             }, []),
-            defaultActiveItem = focusables[0] || data.subject.querySelector(data.selector);
+            activeFocusable   = data.activeItem && data.subject.contains(data.activeItem)
+                ? DomUtils.query(data.activeItem, DomUtils.isFocusable)
+                : null,
+            focusedItem       = focusables.find(e => e === activeEl || e.contains(activeEl)),
+            preservedItem     = focusedItem
+                || (activeFocusable && focusables.includes(activeFocusable) ? activeFocusable : null)
+                || focusables.find(e => e.tabIndex === 0),
+            defaultActiveItem = preservedItem || focusables[0] || items.find(el => !DomUtils.isInert(el));
 
         // Ensure the items are not tabbable.
         // TAB navigates out of the subject.
         focusables.forEach(e => e !== defaultActiveItem && (e.tabIndex = -1));
+
+        // Demote any formerly tabbable item that lost eligibility (e.g. became inert) so restoring it
+        // later cannot leave duplicate tab stops in the group.
+        items.forEach(item => {
+            if (item !== defaultActiveItem && item.tabIndex === 0) {
+                item.tabIndex = -1
+            }
+
+            item.querySelectorAll?.('[tabindex="0"]').forEach(el => {
+                if (el !== defaultActiveItem) {
+                    el.tabIndex = -1
+                }
+            })
+        });
 
         // Make at least one thing tabbable so focus can move into the subject element
         if (defaultActiveItem) {

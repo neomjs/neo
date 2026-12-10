@@ -787,7 +787,7 @@ class DeltaUpdates extends Base {
      * Handler for global Neo.config changes.
      * If the `Neo.config.useDomApiRenderer` value changes, this method dynamically loads the renderer.
      * @param {Object} config
-     * @return {Promise<void>}
+     * @returns {Promise<void>}
      */
     async onNeoConfigChange(config) {
         let me = this;

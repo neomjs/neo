@@ -1483,7 +1483,7 @@ class Main extends core.Base {
      * @param {Boolean} [data.useTotalHeight=true] Using this flag will set outerHeight to innerHeight, ignoring header tools
      * @param {String}  data.windowFeatures
      * @param {String}  data.windowName
-     * @return {Boolean}
+     * @returns {Boolean}
      */
     windowOpen({nativeCapabilities, renewNativeRouteOnReload=false, stagedColorScheme, topologyIdentity=null, url, useTotalHeight=true, windowFeatures, windowName}) {
         let existingWin = this.openWindows[windowName],

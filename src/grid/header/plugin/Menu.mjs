@@ -556,6 +556,15 @@ class Menu extends Plugin {
                 if (!me.isDestroyed && !me.isDestroying) {
                     owner.addDomListeners(me.#domListeners)
                 }
+            }, err => {
+                if (err === Neo.isDestroyed || err?.message === 'VDOM batch canceled by a destroyed component') {
+                    if (!me.isDestroyed && !me.isDestroying && !owner.isDestroyed) {
+                        owner.addDomListeners(me.#domListeners)
+                    }
+                    return
+                }
+
+                throw err
             })
         } else {
             owner.addDomListeners(me.#domListeners)

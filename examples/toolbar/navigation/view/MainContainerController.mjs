@@ -36,8 +36,8 @@ class MainContainerController extends Controller {
      * @param {String} params.destination
      */
     showDestination({destination}) {
-        const content = this.getReference('route-content'),
-              index   = content.items.findIndex(item => item.reference === `${destination}-card`);
+        let content = this.getReference('route-content'),
+              index = content.items.findIndex(item => item.reference === `${destination}-card`);
 
         if (index >= 0) {
             content.layout.activeIndex = index

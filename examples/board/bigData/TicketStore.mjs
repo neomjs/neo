@@ -90,7 +90,7 @@ class TicketStore extends Store {
      * @returns {Object[]}
      */
     generateData() {
-        const
+        let
             next    = this.createRandom(21627),
             pick    = list => list[Math.floor(next() * list.length)],
             records = [],
@@ -98,7 +98,7 @@ class TicketStore extends Store {
 
         for (const [status, count] of Object.entries(statusCounts)) {
             for (let i = 0; i < count; i++) {
-                const
+                let
                     priority = next() < .12 ? 'urgent' : next() < .4 ? 'high' : 'normal',
                     area     = pick(areas);
 

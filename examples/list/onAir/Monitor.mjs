@@ -32,11 +32,11 @@ class Monitor extends Component {
      * @param {String} value
      */
     afterSetFeed(value) {
-        const screen              = this.getVdomRoot().cn[1],
+        let screen                = this.getVdomRoot().cn[1],
               [label, title, sub] = feeds[value];
 
         screen.cls   = ['air-screen', 'air-' + value];
-        const image = {titles: 'onAir/night-edition.jpg', film: 'onAir/night-service.jpg'}[value];
+        let image = {titles: 'onAir/night-edition.jpg', film: 'onAir/night-service.jpg'}[value];
         screen.style = image ? {backgroundImage: `url("${Neo.config.resourcesPath}examples/${image}")`} : {};
         screen.cn = [
             {cls: ['air-screen-art'], 'aria-hidden': 'true'},

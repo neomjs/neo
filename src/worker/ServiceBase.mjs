@@ -620,7 +620,7 @@ class ServiceBase extends Base {
     promiseMessage(dest, opts, transfer) {
         let me = this;
 
-        return new Promise(function(resolve, reject) {
+        return new Promise((resolve, reject) => {
             let message = me.sendMessage(dest, opts, transfer),
                 msgId   = message.id;
 

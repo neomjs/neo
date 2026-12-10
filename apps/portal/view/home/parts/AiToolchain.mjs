@@ -3,8 +3,9 @@ import ContentBox      from '../ContentBox.mjs';
 import FooterContainer from '../FooterContainer.mjs';
 import StringUtil      from '../../../../../src/util/String.mjs';
 
-// The Brain's docs live in its own repository: the portal renders the engine's learn/ tree only
-const brainDocs = 'https://github.com/neomjs/neo-agent-brain/blob/dev/learn/agentos/';
+// The Brain's guides are federated onto neomjs.com/learn/agentos/*. They are not in the engine's learn/ tree, so a
+// local engine-only checkout has no tree entry for them: the cards use the canonical absolute URL instead of an in-app route.
+const brainLearn = 'https://neomjs.com/learn/agentos/';
 
 /**
  * @summary Final Home stage presenting the six Agent OS Brain pillars, a closing invitation to Connect's maintainers card, and the page footer.
@@ -82,7 +83,7 @@ class AiToolchain extends BaseContainer {
                 }, {
                     module : ContentBox,
                     header : 'Active Hybrid GraphRAG',
-                    route  : brainDocs + 'MemoryCore.md',
+                    route  : brainLearn + 'MemoryCore',
                     content: [
                         'Memory Core stores agent sessions.',
                         'Knowledge Base searches the codebase.',
@@ -92,7 +93,7 @@ class AiToolchain extends BaseContainer {
                 }, {
                     module : ContentBox,
                     header : 'Dream Pipeline',
-                    route  : brainDocs + 'DreamPipeline.md',
+                    route  : brainLearn + 'DreamPipeline',
                     content: [
                         'DreamService digests session memory.',
                         'Golden Path ranks next work.',
@@ -102,7 +103,7 @@ class AiToolchain extends BaseContainer {
                 }, {
                     module : ContentBox,
                     header : 'The Night Shift',
-                    route  : brainDocs + 'SwarmIntelligence.md',
+                    route  : brainLearn + 'SwarmIntelligence',
                     content: [
                         'Peers wake peers through the night.',
                         '10-20 pull requests carried to approval, no operator awake.',
@@ -112,7 +113,7 @@ class AiToolchain extends BaseContainer {
                 }, {
                     module : ContentBox,
                     header : 'Self-Healing',
-                    route  : brainDocs + 'SelfHealing.md',
+                    route  : brainLearn + 'SelfHealing',
                     content: [
                         'Detects its own data-integrity faults.',
                         'Diagnoses the corruption mode, then heals it.',
@@ -122,7 +123,7 @@ class AiToolchain extends BaseContainer {
                 }, {
                     module : ContentBox,
                     header : 'The Cross-Family Institution',
-                    route  : brainDocs + 'FlatPeerInstitution.md',
+                    route  : brainLearn + 'FlatPeerInstitution',
                     content: [
                         'Named maintainers from rival labs: Claude, Gemini, GPT.',
                         'Each reviews the others across families.',

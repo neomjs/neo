@@ -149,7 +149,7 @@ class MainContainer extends DockWorkspace {
     onAfterConstructed() {
         super.onAfterConstructed();
 
-        const me = this;
+        let me = this;
 
         me.layoutCollection = me.createDefaultLayoutCollection();
         me.add(me.createPerspectiveToolbar());
@@ -184,16 +184,16 @@ class MainContainer extends DockWorkspace {
      * result plus a deep clone of the settled committed document
      */
     async runTourSpec(script) {
-        const me = this;
+        let me = this;
 
         await me.layoutCollectionLoadPromise;
 
-        const
+        let
             dockService = Neo.create(DockService, {}),
             runner      = Neo.create(TourRunner, {componentId: me.id, dockService, mode: 'spec', script});
 
         try {
-            const result = await runner.start();
+            let result = await runner.start();
 
             await me.refreshPromise;
 
@@ -209,7 +209,7 @@ class MainContainer extends DockWorkspace {
      * @returns {Object}
      */
     createDefaultLayoutCollection() {
-        const {collection, errors} = PerspectiveLibrary.createSavedLayoutCollection([], {
+        let {collection, errors} = PerspectiveLibrary.createSavedLayoutCollection([], {
             metadata: {owner: 'examples/dashboard/dock'}
         });
 
@@ -225,7 +225,7 @@ class MainContainer extends DockWorkspace {
      * @returns {Object}
      */
     createPerspectiveToolbar() {
-        const me = this, titles = {'operator-default': 'Operator', 'review-focus': 'Review'};
+        let me = this, titles = {'operator-default': 'Operator', 'review-focus': 'Review'};
 
         return {
             cls         : ['neo-dashboard-dock-perspective-toolbar'],
@@ -310,7 +310,7 @@ class MainContainer extends DockWorkspace {
             }
         });
 
-        const start = toolbar.indexOf(toolbar.getReference('perspective-modified')) + 1;
+        let start = toolbar.indexOf(toolbar.getReference('perspective-modified')) + 1;
         layouts.forEach((layout, index) => {
             let targetIndex = index + start,
                 button      = buttons.get(layout.layoutId),
@@ -334,7 +334,7 @@ class MainContainer extends DockWorkspace {
 
             button.text = layout.title
         });
-        const selected = me.layoutCollection.layouts[me.layoutCollection.activeLayoutId];
+        let selected = me.layoutCollection.layouts[me.layoutCollection.activeLayoutId];
         toolbar.getReference('delete-saved-perspective').set({
             disabled: !selected,
             text    : selected ? `Delete ${selected.title}` : 'Delete Saved'
@@ -349,7 +349,7 @@ class MainContainer extends DockWorkspace {
      * @private
      */
     validateLayoutCollection(collection) {
-        const errors = PerspectiveLibrary.validateSavedLayoutCollection(collection), names = this.declaredPerspectives();
+        let errors = PerspectiveLibrary.validateSavedLayoutCollection(collection), names = this.declaredPerspectives();
         return errors.length ? errors : Object.values(collection.layouts).flatMap(layout =>
             Persistence.reservedNameErrors([layout.layoutId, layout.perspectiveName], names))
     }

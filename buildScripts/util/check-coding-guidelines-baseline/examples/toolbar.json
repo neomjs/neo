@@ -3,11 +3,7 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/toolbar/application/view/MainContainerController.mjs": {
-    "method-order": ["MainContainerController.appendToDraft","MainContainerController.onClearDraft","MainContainerController.onInsertChecklistItem"],
-    "no-method-const": ["MainContainerController.appendToDraft","MainContainerController.loadToolbar","MainContainerController.onClearDraft","MainContainerController.onToggleMonospace"]
-  },
-  "examples/toolbar/navigation/view/MainContainerController.mjs": {
-    "no-method-const": ["MainContainerController.showDestination"]
+    "method-order": ["MainContainerController.appendToDraft","MainContainerController.onClearDraft","MainContainerController.onInsertChecklistItem"]
   },
   "examples/toolbar/paging/model/User.mjs": {
     "class-summary-first": ["User"]

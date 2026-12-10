@@ -117,7 +117,6 @@ class KitchenWorkingTimeViewport extends Viewport {
                 module: Component,
                 cls   : ['kitchen-legend'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['kitchen-legend-pill', 'is-weekend'], text: 'Weekend · Sat–Sun'},
                         {tag: 'span', cls: ['kitchen-legend-pill', 'is-holiday'], text: 'Holiday · Thu 12 Nov'},
@@ -262,7 +261,7 @@ class KitchenWorkingTimeViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const gantt = this.getReference('gantt');
+        let gantt = this.getReference('gantt');
 
         if (gantt?.body) {
             this.observeConfig(gantt.body, 'containerWidth', width => this.syncViewportDensity(width));
@@ -279,7 +278,7 @@ class KitchenWorkingTimeViewport extends Viewport {
      * @summary Restores the opening plan: working days on and the 12 seeded kitchen tasks, then hands focus to the working-days switch.
      */
     onResetPlan() {
-        const
+        let
             gantt         = this.getReference('gantt'),
             store         = this.getStateProvider().getStore('tasks'),
             workingSwitch = this.getReference('working-switch');
@@ -309,7 +308,7 @@ class KitchenWorkingTimeViewport extends Viewport {
      * @param {Object} data
      */
     onToggleWorkingDays({component}) {
-        const
+        let
             gantt = this.getReference('gantt'),
             next  = !gantt.useWorkingTime;
 
@@ -323,7 +322,7 @@ class KitchenWorkingTimeViewport extends Viewport {
      * Reset while working days are on and the store holds exactly the seed tasks on their seed dates.
      */
     syncSummaryReadout() {
-        const
+        let
             gantt       = this.getReference('gantt'),
             store       = this.getStateProvider()?.getStore('tasks'),
             modePill    = this.getReference('mode-pill'),
@@ -333,7 +332,7 @@ class KitchenWorkingTimeViewport extends Viewport {
             return
         }
 
-        const
+        let
             useWorking = Boolean(gantt.useWorkingTime),
             plumbing   = store.get('t3'),
             signOff    = store.get('t12');
@@ -347,7 +346,7 @@ class KitchenWorkingTimeViewport extends Viewport {
             }
         });
 
-        const resetBtn = this.getReference('reset-btn');
+        let resetBtn = this.getReference('reset-btn');
 
         if (resetBtn) {
             resetBtn.disabled = !isDirty
@@ -359,7 +358,7 @@ class KitchenWorkingTimeViewport extends Viewport {
         });
 
         if (plumbing && signOff) {
-            const
+            let
                 pDays  = Math.max(1, Math.round(Number(plumbing.duration) || 5)),
                 pStart = SHORT_DATE_FMT.format(new Date(plumbing.startDate)),
                 pEnd   = formatInclusiveFinish(plumbing.startDate, plumbing.endDate),
@@ -379,7 +378,7 @@ class KitchenWorkingTimeViewport extends Viewport {
             return
         }
 
-        const compact = width < 520;
+        let compact = width < 520;
 
         if (compact === this.#isCompact) {
             return
@@ -388,12 +387,12 @@ class KitchenWorkingTimeViewport extends Viewport {
         this.#isCompact = compact;
         this.toggleCls('kitchen-is-compact', compact);
 
-        const switchBtn = this.getReference('working-switch');
+        let switchBtn = this.getReference('working-switch');
         if (switchBtn) {
             switchBtn.text = compact ? 'Working days' : 'Count working days only'
         }
 
-        const axis = this.getReference('gantt')?.timeAxis;
+        let axis = this.getReference('gantt')?.timeAxis;
 
         if (axis) {
             axis.size = TOTAL_DAYS * (compact ? COMPACT_DAY_PX : DESKTOP_DAY_PX)

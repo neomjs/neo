@@ -44,14 +44,14 @@ class MainContainerController extends Controller {
     async onOpenSecondWindowClick() {
         if (this.#openingCompanion) return;
 
-        const {component} = this,
-              {windowId}  = component,
-              windowName  = 'NeoTooltipCompanion';
+        let {component}  = this,
+              {windowId} = component,
+              windowName = 'NeoTooltipCompanion';
 
         this.#openingCompanion = true;
 
         try {
-            const closed = await Neo.Main.getByPath({
+            let closed = await Neo.Main.getByPath({
                 path: ['Neo', 'Main', 'openWindows', windowName, 'win', 'closed'], windowId
             });
 
@@ -62,7 +62,7 @@ class MainContainerController extends Controller {
                 return Neo.Main.windowFocus({windowId, windowName})
             }
 
-            const url = new URL(Neo.windowConfigs[windowId].url.href);
+            let url = new URL(Neo.windowConfigs[windowId].url.href);
             url.searchParams.set('companion', '1');
             url.searchParams.set('theme', component.getTheme());
 

@@ -39,7 +39,7 @@ class Component extends ContentComponent {
      * @protected
      */
     resolveContentId(target) {
-        const id = super.resolveContentId(target);
+        let id = super.resolveContentId(target);
 
         if (!id) {
             return null

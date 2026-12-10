@@ -17,11 +17,11 @@ class ObservationTrack extends TimelineColumn {
      * @returns {Object} The timeline cell's VDOM.
      */
     cellRenderer(data) {
-        const cell = super.cellRenderer(data), candidate = data.gridContainer.candidate;
+        let cell = super.cellRenderer(data), candidate = data.gridContainer.candidate;
         if (this.timeAxis) cell.cn[0].cn.unshift(eventBand(this.timeAxis));
         if (!candidate || !data.record || this.getResourceId(data.record) !== candidate.resourceId) return cell;
 
-        const track = cell.cn[0], axis = this.timeAxis,
+        let track   = cell.cn[0], axis = this.timeAxis,
               left  = Math.max(0, axis.dateToOffset(candidate.start)),
               right = Math.min(axis.totalSize, axis.dateToOffset(candidate.end));
         if (right > left) track.cn.push({

@@ -130,18 +130,18 @@ class ProjectViewport extends Viewport {
     /** @summary Saves all task and dependency records in edit order. */
     saveProject() {
         if (this.#loading || this.isDestroyed) return;
-        const gantt    = this.getReference('gantt');
-        const taskRows = gantt.collectAllTasks().map(task => ({
+        let gantt    = this.getReference('gantt');
+        let taskRows = gantt.collectAllTasks().map(task => ({
             id       : task.id, parentId: task.parentId, isLeaf: task.isLeaf, collapsed: task.collapsed,
             title    : task.title, description: task.description, percentDone: task.percentDone, milestone: task.milestone,
             startDate: task.startDate, endDate: task.endDate, duration: task.duration, durationUnit: task.durationUnit
         }));
-        const links = gantt.dependencyStore.items.map(({id,fromId,toId,type,lag,lagUnit}) => ({id,fromId,toId,type,lag,lagUnit}));
-        const value = JSON.stringify({tasks:taskRows, dependencies:links}), windowId = this.windowId;
+        let links = gantt.dependencyStore.items.map(({id,fromId,toId,type,lag,lagUnit}) => ({id,fromId,toId,type,lag,lagUnit}));
+        let value = JSON.stringify({tasks:taskRows, dependencies:links}), windowId = this.windowId;
         this.getReference('save-status').text = 'Saving…';
-        const write = this.#write.then(() => Neo.main.addon.LocalStorage.updateLocalStorageItem({key:storageKey,value,windowId}));
+        let write = this.#write.then(() => Neo.main.addon.LocalStorage.updateLocalStorageItem({key:storageKey,value,windowId}));
         this.#write = write.catch(() => {});
-        const latest = this.#write;
+        let latest = this.#write;
         write.then(() => {
             if (!this.isDestroyed && this.#write === latest) this.getReference('save-status').text = 'Saved on this device'
         }, () => {
@@ -151,14 +151,14 @@ class ProjectViewport extends Viewport {
 
     /** @summary Toggles the row stripes of every grid body, the locked Task column's included. */
     onStripes() {
-        const {view} = this.getReference('gantt');
+        let {view} = this.getReference('gantt');
         view.stripedRows = !view.stripedRows;
         this.getReference('stripes').pressed = view.stripedRows
     }
 
     /** @summary Toggles use of the project's working calendar. */
     onWorking() {
-        const gantt = this.getReference('gantt');
+        let gantt = this.getReference('gantt');
         gantt.useWorkingTime = !gantt.useWorkingTime;
         this.getReference('working').pressed = gantt.useWorkingTime
     }

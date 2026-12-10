@@ -115,10 +115,10 @@ class Viewport extends BaseViewport {
 
     /** @summary Reprojects the two planned time slots against the fixed moment the remote line opens. */
     onReorder() {
-        const plan = this.getReference('timing'), records = this.getReference('rundown').store.items;
+        let plan = this.getReference('timing'), records = this.getReference('rundown').store.items;
         if (records.length !== 2) return;
 
-        const span        = records.reduce((sum, record) => sum + record.duration, 0),
+        let span          = records.reduce((sum, record) => sum + record.duration, 0),
               guestOffset = records[0].id === 'guest' ? 0 : records[0].duration,
               margin      = titlesDuration + guestOffset - guestReadyAt,
               available   = studioTime(guestReadyAt),
@@ -147,7 +147,7 @@ class Viewport extends BaseViewport {
 
     /** @summary Provides a keyboard-operable equivalent to moving the second segment ahead of the first. */
     swapCues() {
-        const list            = this.getReference('rundown'),
+        let list              = this.getReference('rundown'),
               [first, second] = list.store.items;
 
         if (second) list.dragZone?.moveRecord(second, first, true)
@@ -189,10 +189,10 @@ class Viewport extends BaseViewport {
     advanceTo(seconds) {
         if (seconds <= this.#elapsed || this.#end === null) return;
 
-        const store = this.getReference('rundown').store, monitor = this.getReference('monitor');
+        let store = this.getReference('rundown').store, monitor = this.getReference('monitor');
 
         while (this.#end !== null && seconds >= this.#end) {
-            const next = store.items[0];
+            let next = store.items[0];
             this.#elapsed = this.#end;
             if (!next || (next.id === 'guest' && this.#elapsed < guestReadyAt)) {
                 monitor.feed = next ? 'black' : 'end';
@@ -211,7 +211,7 @@ class Viewport extends BaseViewport {
 
     /** @summary Projects the current rundown and clock into the program desk and both presenter views. */
     updateDesk() {
-        const list     = this.getReference('rundown'),
+        let list       = this.getReference('rundown'),
               monitor  = this.getReference('monitor'),
               next     = list.store.items[0],
               stopped  = this.#end === null,

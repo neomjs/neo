@@ -123,7 +123,6 @@
   "src/dashboard/dock/projection/HeaderActionPolicy.mjs": {
     "compact-jsdoc-loss": ["HeaderActionPolicy.lockDragState","HeaderActionPolicy.lockPaneState"],
     "method-order": ["HeaderActionPolicy.createActionBindings","HeaderActionPolicy.createNodeLockBinding","HeaderActionPolicy.createRailLockBinding","HeaderActionPolicy.destroy"],
-    "no-function-keyword": ["HeaderActionPolicy.createNodeLockBinding","HeaderActionPolicy.createRailLockBinding","HeaderActionPolicy.createRailPopOutBinding"],
     "no-method-const": ["HeaderActionPolicy.createActionBindings","HeaderActionPolicy.publishDocument"],
     "prefer-me-alias": ["HeaderActionPolicy.inheritRestoreState"]
   },

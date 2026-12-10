@@ -339,7 +339,7 @@ class DemoAWorkspace extends DockWorkspace {
      * @param {Number} count
      */
     setPipProgress(count) {
-        const pips = this.getReference('tour-pips');
+        let pips = this.getReference('tour-pips');
 
         if (pips) {
             let {vdom} = pips;
@@ -359,7 +359,7 @@ class DemoAWorkspace extends DockWorkspace {
      * @param {String} text
      */
     setTourCaption(text) {
-        const caption = this.getReference('tour-caption');
+        let caption = this.getReference('tour-caption');
 
         caption && (caption.html = text)
     }
