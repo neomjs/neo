@@ -100,8 +100,7 @@ class LaunchGatesViewport extends Viewport {
                 module: Component,
                 cls   : ['milestones-legend'],
                 vdom  : {
-                    tag: 'div',
-                    cn : [
+                    cn: [
                         {tag: 'span', cls: ['milestones-legend-item', 'is-gate'],    text: 'Release gate'},
                         {tag: 'span', cls: ['milestones-legend-item', 'is-trigger'], text: 'Trigger task'},
                         {tag: 'span', cls: ['milestones-legend-item', 'is-done'],    text: 'Signed off'},

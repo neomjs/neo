@@ -25,17 +25,21 @@ class AnalyticsByGoogle extends Base {
     }
 
     /**
+     * Pushes an Arguments object onto the global Google Analytics dataLayer.
+     * @protected
+     */
+    gtag() {
+        window.dataLayer.push(arguments)
+    }
+
+    /**
      * @protected
      */
     insertGoogleAnalyticsScript() {
         window.dataLayer = window.dataLayer || [];
 
-        function gtag() {
-            dataLayer.push(arguments)
-        }
-
-        gtag('js', new Date());
-        gtag('config', Neo.config.gtagId);
+        this.gtag('js', new Date());
+        this.gtag('config', Neo.config.gtagId);
 
         let script = document.createElement('script');
 

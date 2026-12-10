@@ -186,6 +186,24 @@ ${statement}`), statement).toEqual(['neo-class-setup'])
             export default Neo.setupClass(class extends Base {});`)).toEqual([])
     });
 
+    test('accepts Neo.gatekeep non-Base classes and native Error/HTMLElement subclasses outside Neo.setupClass', () => {
+        expect(rules(`class Probe {}
+export default Neo.gatekeep(Probe, 'Neo.test.Probe');`)).toEqual([]);
+        expect(rules(`class Probe extends DOMRect {}
+export default Neo.gatekeep(Probe, 'Neo.test.Probe');`)).toEqual([]);
+        expect(rules(`class Probe {}
+export default Neo.gatekeep(Probe, 'Bad.Probe');`)).toEqual(['neo-class-setup']);
+        expect(rules(`class Probe {}
+function register(Neo) { return Neo.gatekeep(Probe, 'Neo.test.Probe') }`)).toEqual(['neo-class-setup']);
+
+        expect(rules(`class DriveAbort extends Error {}`)).toEqual([]);
+        expect(rules(`customElements.define('x-probe', class extends HTMLElement {});`)).toEqual([]);
+        expect(rules(`class Probe extends AbortController {}`)).toEqual(['neo-class-setup']);
+
+        expect(rules(`export default class MarkdownParser {}`, 'src/component/markdown/Parser.mjs')).toEqual([]);
+        expect(rules(`export default class MarkdownParser {}`, 'src/other/Parser.mjs')).toEqual(['neo-class-setup'])
+    });
+
     test('flags the documented forms that lose a default, description or tag in the generated API', () => {
         const invalid = [
             "/** @member {String[]} option=['a','b'] */",

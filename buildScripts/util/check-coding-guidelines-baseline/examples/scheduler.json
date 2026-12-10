@@ -9,7 +9,6 @@
   "examples/scheduler/bigData/Viewport.mjs": {
     "method-jsdoc": ["BigDataViewport.onDay","BigDataViewport.onThreeWeeks","BigDataViewport.onWeek"],
     "method-order": ["BigDataViewport.applyZoom","BigDataViewport.onThreeWeeks"],
-    "redundant-vdom-div": ["BigDataViewport.config.vdom"],
     "static-config-order": ["BigDataViewport.items"]
   },
   "examples/scheduler/dragAndResize/Viewport.mjs": {
@@ -18,7 +17,6 @@
     "missing-config-jsdoc": ["StopModel.className","StopModel.fields","VanModel.className","VanModel.fields"],
     "no-method-const": ["DepotViewport.formatGestureSummary","DepotViewport.onConstructed","DepotViewport.onGestureEnd","DepotViewport.onGestureMove","DepotViewport.onSelectSnap","DepotViewport.onStopChange","DepotViewport.updateStatusDisplay"],
     "prefer-me-alias": ["DepotViewport.onConstructed","DepotViewport.onGestureEnd","DepotViewport.onGestureMove","DepotViewport.onSelectSnap","DepotViewport.onStopChange","DepotViewport.updateStatusDisplay"],
-    "redundant-vdom-div": ["DepotViewport.config.vdom"],
     "static-config-order": ["DepotViewport.items"]
   },
   "examples/scheduler/eventEditor/AppointmentEditor.mjs": {
@@ -106,14 +104,12 @@
     "missing-config-jsdoc": ["CrewModel.className","CrewModel.fields","SitePlanViewport.className","SitePlanViewport.cls","SitePlanViewport.items","SitePlanViewport.layout","WorkPackageModel.className","WorkPackageModel.fields"],
     "no-method-const": ["SitePlanViewport.onConstructed","SitePlanViewport.onSelectWorkingWeek","SitePlanViewport.onToggleShading","SitePlanViewport.syncCalendarPill","SitePlanViewport.syncViewportDensity"],
     "prefer-me-alias": ["SitePlanViewport.onConstructed","SitePlanViewport.onSelectWorkingWeek","SitePlanViewport.syncCalendarPill","SitePlanViewport.syncViewportDensity"],
-    "redundant-vdom-div": ["SitePlanViewport.config.vdom"],
     "static-config-order": ["SitePlanViewport.items"]
   },
   "examples/scheduler/resourceColumns/Viewport.mjs": {
     "missing-config-jsdoc": ["FieldServiceViewport.className","FieldServiceViewport.cls","FieldServiceViewport.items","FieldServiceViewport.layout","JobModel.className","JobModel.fields","TechnicianModel.className","TechnicianModel.fields"],
     "no-method-const": ["FieldServiceViewport.onConstructed","FieldServiceViewport.openAtWorkday"],
     "prefer-me-alias": ["FieldServiceViewport.onConstructed"],
-    "redundant-vdom-div": ["FieldServiceViewport.config.vdom","FieldServiceViewport.config.vdom"],
     "static-config-order": ["FieldServiceViewport.items"]
   },
   "examples/scheduler/timeZones/Viewport.mjs": {
@@ -121,7 +117,6 @@
     "missing-config-jsdoc": ["AgentModel.className","AgentModel.fields","RotaViewport.className","RotaViewport.cls","RotaViewport.domListeners","RotaViewport.items","RotaViewport.layout","ShiftModel.className","ShiftModel.fields"],
     "no-method-const": ["RotaViewport.chooseShift","RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.openPlan","RotaViewport.renderReadout"],
     "prefer-me-alias": ["RotaViewport.chooseShift","RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.openPlan","RotaViewport.renderReadout"],
-    "redundant-vdom-div": ["RotaViewport.config.vdom"],
     "static-config-order": ["RotaViewport.items"]
   },
   "examples/scheduler/zoom/Viewport.mjs": {

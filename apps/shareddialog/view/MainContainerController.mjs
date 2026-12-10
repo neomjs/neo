@@ -181,7 +181,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @return {Neo.button.Base}
+     * @returns {Neo.button.Base}
      */
     getOpenDockedWindowButton() {
         return this.component.down({iconCls: 'far fa-window-restore'})
@@ -196,7 +196,7 @@ class MainContainerController extends ComponentController {
 
     /**
      * @param {String} side
-     * @return {String}
+     * @returns {String}
      */
     getOppositeSide(side) {
         return {
@@ -211,7 +211,7 @@ class MainContainerController extends ComponentController {
      * @param {Object} proxyRect
      * @param {String} side
      * @param {Boolean} [fullyIncludeIntoWindow=false]
-     * @return {{left: String, top: String}}
+     * @returns {{left: String, top: String}}
      */
     getProxyPosition(proxyRect, side, fullyIncludeIntoWindow=false) {
         let me                                      = this,
@@ -241,7 +241,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @return {Boolean}
+     * @returns {Boolean}
      */
     hasDockedWindow() {
         return this.connectedApps.includes(this.dockedWindowAppName)
@@ -450,7 +450,7 @@ class MainContainerController extends ComponentController {
                         appName         : dockedWindowAppName,
                         cls             : ['neo-dialog', 'neo-panel', 'neo-container'],
                         moveInMainThread: false,
-                        vdom            : vdom,
+                        vdom,
                         windowId        : dockedWindowId
                     });
 

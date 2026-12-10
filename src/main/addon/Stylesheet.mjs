@@ -168,11 +168,11 @@ class Stylesheet extends Base {
                 link.id = id
             }
 
-            link.addEventListener('error', function() {
+            link.addEventListener('error', () => {
                 removeOnError && link.remove();
                 reject(new Error(`Stylesheet failed to load: ${url}`))
             })
-            link.addEventListener('load',  function() {resolve()})
+            link.addEventListener('load',  () => {resolve()})
 
             document.head.appendChild(link)
         })

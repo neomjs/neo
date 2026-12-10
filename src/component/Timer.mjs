@@ -192,18 +192,18 @@ class Timer extends Component {
             // prepare
             me.timer.startTime = new Date().getTime();
 
-            me.timer.intervalId = setInterval(function () {
-                const startTime = me.timer.startTime,
-                      curTime   = new Date().getTime(),
-                      totalTime = me.duration,
-                      endTime   = startTime + totalTime;
+            me.timer.intervalId = setInterval(() => {
+                let startTime = me.timer.startTime,
+                    curTime   = new Date().getTime(),
+                    totalTime = me.duration,
+                    endTime   = startTime + totalTime;
 
                 if (curTime > endTime) {
                     me.toggleTimer(false);
                     me.resetTimer()
                 } else {
-                    const milliseconds = endTime - curTime,
-                          secondsLeft  = Math.floor(milliseconds / 1000);
+                    let milliseconds = endTime - curTime,
+                        secondsLeft  = Math.floor(milliseconds / 1000);
                     let secondsNow = secondsLeft % 60,
                         minutesNow = Math.floor(secondsLeft / 60)
 

@@ -40,7 +40,6 @@
   "examples/component/coronaGallery/ViewportController.mjs": {
     "class-summary-first": ["ViewportController"],
     "method-jsdoc": ["ViewportController.onCollapseButtonClick"],
-    "no-function-keyword": ["ViewportController.onRangefieldMounted"],
     "no-method-const": ["ViewportController.onCollapseButtonClick","ViewportController.onOrderButtonClick","ViewportController.onRangefieldMounted"]
   },
   "examples/component/coronaHelix/CountryHelix.mjs": {
@@ -94,7 +93,6 @@
   "examples/component/helix/ViewportController.mjs": {
     "class-summary-first": ["ViewportController"],
     "method-jsdoc": ["ViewportController.onFlipItemsButtonClick","ViewportController.onFollowSelectionButtonClick"],
-    "no-function-keyword": ["ViewportController.onRangefieldMounted"],
     "no-method-const": ["ViewportController.onFollowSelectionButtonClick"]
   },
   "examples/component/magicmovetext/MainContainer.mjs": {

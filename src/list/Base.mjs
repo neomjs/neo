@@ -653,7 +653,7 @@ class List extends Component {
             filter = me.store.getFilter(me.displayField, null);
 
             if (filter && filter.value !== null && filter.value !== '') {
-                itemText = itemText.replace(new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'), function(match) {
+                itemText = itemText.replace(new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'), match => {
                     return '<span class="neo-highlight-search">' + match + '</span>'
                 })
             }

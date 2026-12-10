@@ -178,8 +178,7 @@ class DepotViewport extends Viewport {
                     module: Component,
                     cls   : ['depot-legend'],
                     vdom  : {
-                        tag: 'div',
-                        cn : [
+                        cn: [
                             {tag: 'span', cls: ['depot-legend-item', 'depot-legend-parcel'],  text: 'Parcel'},
                             {tag: 'span', cls: ['depot-legend-item', 'depot-legend-cold'],    text: 'Cold chain'},
                             {tag: 'span', cls: ['depot-legend-item', 'depot-legend-freight'], text: 'Liftgate'}

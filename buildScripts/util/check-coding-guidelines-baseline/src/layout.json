@@ -14,9 +14,7 @@
   },
   "src/layout/Cube.mjs": {
     "class-summary-first": ["Cube"],
-    "max-positional-params": ["Cube.rotateTo"],
-    "no-function-keyword": ["Cube.nestVdom"],
-    "no-instance-method-patch": ["Cube.nestVdom"]
+    "max-positional-params": ["Cube.rotateTo"]
   },
   "src/layout/Fit.mjs": {
     "class-summary-first": ["Fit"]

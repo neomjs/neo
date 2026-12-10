@@ -25,6 +25,13 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           ['src/core/Base.mjs', new Set(['construct', 'initConfig', 'set', 'setFields'])],
           ['src/component/Abstract.mjs', new Set(['set', 'setSilent'])]
       ]),
+      // Intentional realm-pure or dynamic plain ES classes that cannot import Neo.mjs or extend Neo.core.Base.
+      PLAIN_ES_CLASSES = new Map([
+          ['src/component/markdown/Parser.mjs', new Set(['MarkdownParser'])],
+          ['src/functional/util/html.mjs', new Set(['HtmlTemplate'])],
+          ['src/data/RecordFactory.mjs', new Set(['Record'])]
+      ]),
+      NATIVE_PLATFORM_BASES = new Set(['Error', 'HTMLElement']),
       RULES = {
           'class-summary-first'     : '§4 (18): Start the class JSDoc with @summary.',
           'compact-jsdoc-loss'      : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
@@ -92,9 +99,9 @@ function scopeBinding(scope, name) {
     return scope?.bindings.get(name)
 }
 
-/** @summary Matches registrations to the visible class in the same execution context. */
+/** @summary Matches registrations and gatekeep exemptions to the visible class in the same execution context. */
 function scanClasses(ast, file) {
-    const calls = [], classes = new Map(), registrations = new Map();
+    const calls = [], gatekeepCalls = [], classes = new Map(), registrations = new Map(), gatekept = new Set();
 
     function scan(statements, parent, {execution = parent?.execution ?? ast, parameters = [], inactive = false,
         inactiveNodes = [], ownVarScope = false} = {}) {
@@ -180,8 +187,14 @@ function scanClasses(ast, file) {
 
             const callee = node.callee;
             if (!dormant && node.type === 'CallExpression' && callee?.type === 'MemberExpression' &&
-                callee.object.name === 'Neo' && keyName(callee) === 'setupClass') {
-                calls.push({argument: node.arguments[0], scope})
+                callee.object.name === 'Neo') {
+                const method = keyName(callee);
+                if (method === 'setupClass') {
+                    calls.push({argument: node.arguments[0], scope})
+                } else if (method === 'gatekeep' && node.arguments[1]?.type === 'Literal' &&
+                    typeof node.arguments[1].value === 'string' && /^Neo\.[A-Za-z0-9_.]+$/.test(node.arguments[1].value)) {
+                    gatekeepCalls.push({argument: node.arguments[0], scope})
+                }
             }
 
             forEachChild(node, child => inspect(child, node, dormant))
@@ -191,18 +204,25 @@ function scanClasses(ast, file) {
     }
 
     scan(ast.body, null);
-    for (const {argument, scope} of calls) {
+    function resolveRegistration(argument, scope, onMatch) {
         const receiver = scopeBinding(scope, 'Neo');
-        if (receiver !== undefined && receiver !== NEO_IMPORT) continue;
+        if (receiver !== undefined && receiver !== NEO_IMPORT) return;
 
         if (argument?.type === 'ClassExpression') {
-            registrations.set(argument, argument.id?.name || 'default')
+            onMatch(argument, argument.id?.name || 'default')
         } else if (argument?.type === 'Identifier') {
             const declaration = scopeBinding(scope, argument.name);
-            if (classes.get(declaration)?.scope.execution === scope.execution) registrations.set(declaration, argument.name)
+            if (classes.get(declaration)?.scope.execution === scope.execution) onMatch(declaration, argument.name)
         }
     }
-    return {classes, registrations}
+
+    for (const {argument, scope} of calls) {
+        resolveRegistration(argument, scope, (declaration, name) => registrations.set(declaration, name))
+    }
+    for (const {argument, scope} of gatekeepCalls) {
+        resolveRegistration(argument, scope, declaration => gatekept.add(declaration))
+    }
+    return {classes, registrations, gatekept}
 }
 
 /** @summary Detects absent or unbound superclasses and follows known same-module class bindings. */
@@ -228,6 +248,20 @@ function hasNonNeoBase(declaration, classes, file) {
             return parent.type === 'MemberExpression' && ['globalThis', 'self', 'window'].includes(parent.object.name) &&
                 scopeBinding(scope, parent.object.name) === undefined
         }
+    }
+    return false
+}
+
+/** @summary Reports whether an unregistered class intentionally stays outside Neo.setupClass (native Error/HTMLElement subclass or documented plain ES class). */
+function isExemptPlainClass(declaration, name, scope, plainClasses) {
+    if (plainClasses?.has(name) && !declaration.superClass) return true;
+    const parent = declaration.superClass;
+    if (!parent) return false;
+    if (parent.type === 'Identifier') {
+        return NATIVE_PLATFORM_BASES.has(parent.name) && scopeBinding(scope, parent.name) === undefined
+    }
+    if (parent.type === 'MemberExpression' && ['globalThis', 'self', 'window'].includes(parent.object.name)) {
+        return NATIVE_PLATFORM_BASES.has(keyName(parent)) && scopeBinding(scope, parent.object.name) === undefined
     }
     return false
 }
@@ -770,10 +804,13 @@ function inspectSource(source, file) {
             checkedTags.add(tag)
         }
     }
-    const {classes, registrations} = scanClasses(ast, file);
-    for (const [declaration, {name}] of classes) {
-        const rule = !registrations.has(declaration) ? 'neo-class-setup' :
-            hasNonNeoBase(declaration, classes, file) ? 'neo-class-base' : null;
+    const {classes, registrations, gatekept} = scanClasses(ast, file),
+          plainClasses                       = PLAIN_ES_CLASSES.get(file);
+    for (const [declaration, {name, scope}] of classes) {
+        if (gatekept.has(declaration)) continue;
+        const rule = !registrations.has(declaration)
+            ? (isExemptPlainClass(declaration, name, scope, plainClasses) ? null : 'neo-class-setup')
+            : hasNonNeoBase(declaration, classes, file) ? 'neo-class-base' : null;
         if (rule) findings.push({file, rule, name, line: declaration.loc.start.line})
     }
     for (const [declaration, className] of registrations) {

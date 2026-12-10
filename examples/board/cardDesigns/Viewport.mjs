@@ -132,8 +132,7 @@ class CardDesignsViewport extends Viewport {
                 module: Component,
                 cls   : ['editorial-desk-legend'],
                 vdom  : {
-                    tag: 'div',
-                    cn : [
+                    cn: [
                         {tag: 'span', cls: ['editorial-desk-dot', 'is-climate'], text: 'Climate'},
                         {tag: 'span', cls: ['editorial-desk-dot', 'is-cities'],  text: 'Cities'},
                         {tag: 'span', cls: ['editorial-desk-dot', 'is-science'], text: 'Science'},

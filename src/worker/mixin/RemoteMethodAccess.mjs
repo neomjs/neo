@@ -143,7 +143,7 @@ class RemoteMethodAccess extends Base {
         let me       = this,
             {origin} = remote;
 
-        const proxy = function(data, buffer) {
+        const proxy = (data, buffer) => {
             let opts = {
                 action         : 'remoteMethod',
                 data,

@@ -169,8 +169,7 @@ class BigDataViewport extends Viewport {
                     module: Component,
                     cls   : ['year-plan-legend'],
                     vdom  : {
-                        tag: 'div',
-                        cn : [
+                        cn: [
                             {tag: 'span', cls: ['year-plan-legend-item', 'year-plan-legend-delivery'], text: 'Delivery'},
                             {tag: 'span', cls: ['year-plan-legend-item', 'year-plan-legend-review'],   text: 'Review'},
                             {tag: 'span', cls: ['year-plan-legend-item', 'year-plan-legend-oncall'],   text: 'On-call'}

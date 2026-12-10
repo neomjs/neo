@@ -684,11 +684,11 @@ class Collection extends Base {
 
         // todo: filters & sorters should push their current state and not the original one
 
-        filters.forEach(function(filter) {
+        filters.forEach(filter => {
             config.filters.push(filter.originalConfig)
         });
 
-        sorters.forEach(function(sorter) {
+        sorters.forEach(sorter => {
             config.sorters.push(sorter.originalConfig)
         });
 

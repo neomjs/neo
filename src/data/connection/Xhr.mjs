@@ -127,7 +127,7 @@ class Xhr extends Base {
         let me = this;
 
         return new Promise((resolve, reject) => {
-            opts.callback = function(data, success) {
+            opts.callback = (data, success) => {
                 if (success) {
                     let json;
                     try {
@@ -162,7 +162,7 @@ class Xhr extends Base {
         let me = this;
 
         return new Promise((resolve, reject) => {
-            opts.callback = function(data, success) {
+            opts.callback = (data, success) => {
                 if (success) {
                     resolve(data)
                 } else {

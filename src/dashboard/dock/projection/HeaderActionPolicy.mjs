@@ -131,9 +131,11 @@ class HeaderActionPolicy extends Base {
      * @returns {Function} `() => String[]`
      */
     createNodeLockBinding(nodeId) {
-        return function() {
-            return (this.getData(`dock.nodes.${nodeId}.items`) || []).filter(itemId => this.getData(`dock.items.${itemId}.locked`) === true)
-        }
+        return ({
+            format() {
+                return (this.getData(`dock.nodes.${nodeId}.items`) || []).filter(itemId => this.getData(`dock.items.${itemId}.locked`) === true)
+            }
+        }).format
     }
 
     /**
@@ -159,11 +161,13 @@ class HeaderActionPolicy extends Base {
      * @returns {Function}
      */
     createRailLockBinding(railId) {
-        return function() {
-            const itemId = this.getData(`dock.rails.${railId}.revealed`);
+        return ({
+            format() {
+                const itemId = this.getData(`dock.rails.${railId}.revealed`);
 
-            return !!itemId && this.getData(`dock.items.${itemId}.locked`) === true
-        }
+                return !!itemId && this.getData(`dock.items.${itemId}.locked`) === true
+            }
+        }).format
     }
 
     /**
@@ -175,11 +179,13 @@ class HeaderActionPolicy extends Base {
      * @returns {Function}
      */
     createRailPopOutBinding(railId) {
-        return function() {
-            return !!this.getData(`dock.rails.${railId}.revealed`)
-                && this.getData('dock.popOutAvailable') === true
-                && this.getData('dockActionPolicy.pop-out') !== false
-        }
+        return ({
+            format() {
+                return !!this.getData(`dock.rails.${railId}.revealed`)
+                    && this.getData('dock.popOutAvailable') === true
+                    && this.getData('dockActionPolicy.pop-out') !== false
+            }
+        }).format
     }
 
     /**

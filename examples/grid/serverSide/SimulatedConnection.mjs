@@ -40,7 +40,7 @@ class SimulatedConnection extends Connection {
                            'Union Paper', 'Vale Music', 'Willow Home', 'Yarrow Co'];
 
         /** @summary Advances the fixed seed and samples using its full unsigned range, avoiding low-bit cycles. */
-        function draw(length) {
+        let draw = length => {
             seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
             return Math.floor(seed / 4294967296 * length)
         }

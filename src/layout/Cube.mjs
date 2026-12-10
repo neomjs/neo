@@ -300,6 +300,14 @@ class Cube extends Card {
     }
 
     /**
+     * Returns the nested box VDOM node used as items root when bound onto the container.
+     * @returns {Object}
+     */
+    getContainerVdomItemsRoot() {
+        return this.vdom.cn[0].cn[0]
+    }
+
+    /**
      * @returns {String}
      */
     getPlaneId() {
@@ -325,9 +333,7 @@ class Cube extends Card {
         me.#cachedVdomItemsRoot = container.getVdomItemsRoot;
 
         // Override
-        container.getVdomItemsRoot = function() {
-            return this.vdom.cn[0].cn[0]
-        }
+        container.getVdomItemsRoot = me.getContainerVdomItemsRoot.bind(container)
 
         me.timeout(50).then(() => {
             // Important when switching from a card layout to this one

@@ -99,8 +99,7 @@ class OfficeMoveCascadeViewport extends Viewport {
                 module: Component,
                 cls   : ['cascade-legend'],
                 vdom  : {
-                    tag: 'div',
-                    cn : [
+                    cn: [
                         {tag: 'span', cls: ['cascade-legend-dot', 'is-trigger'], text: 'Cabling'},
                         {tag: 'span', cls: ['cascade-legend-dot', 'is-chain'],   text: 'Dependent chain'},
                         {tag: 'span', cls: ['cascade-legend-dot', 'is-goal'],    text: 'Move day'},

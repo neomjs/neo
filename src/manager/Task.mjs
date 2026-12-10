@@ -99,7 +99,7 @@ class Task extends Manager {
         }
 
         try {
-            let fn = function(task) {
+            let fn = task => {
                 task.runCount++;
 
                 if (task.addCountToArgs) {

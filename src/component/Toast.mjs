@@ -340,7 +340,7 @@ class Toast extends Component {
         const superDestroy = super.destroy.bind(me);
 
         me.addDomListeners({
-            animationend: function () {
+            animationend() {
                 ToastManager.removeToast(me.id);
                 ToastManager.unregister(me);
                 superDestroy(updateParentVdom, silent);

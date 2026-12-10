@@ -278,28 +278,25 @@ class Util {
     }
 }
 
-const ns = Neo.ns('Neo.core', true);
-ns.Util = Util;
-
-// aliases
-Neo.applyFromNs(Neo, Util, {
-    bindMethods          : 'bindMethods',
-    createStyleObject    : 'createStyleObject',
-    createStyles         : 'createStyles',
-    decamel              : 'decamel',
-    isArray              : 'isArray',
-    isBoolean            : 'isBoolean',
-    isDefined            : 'isDefined',
-    isEmpty              : 'isEmpty',
-    isFunction           : 'isFunction',
-    isNumber             : 'isNumber',
-    isObject             : 'isObject',
-    isPromise            : 'isPromise',
-    isRecord             : 'isRecord',
-    isString             : 'isString',
-    snakeToCamel         : 'snakeToCamel',
-    styleKeyToCssProperty: 'styleKeyToCssProperty',
-    toArray              : 'toArray'
-}, true);
-
-export default Util;
+export default Neo.gatekeep(Util, 'Neo.core.Util', () => {
+    // aliases
+    Neo.applyFromNs(Neo, Util, {
+        bindMethods          : 'bindMethods',
+        createStyleObject    : 'createStyleObject',
+        createStyles         : 'createStyles',
+        decamel              : 'decamel',
+        isArray              : 'isArray',
+        isBoolean            : 'isBoolean',
+        isDefined            : 'isDefined',
+        isEmpty              : 'isEmpty',
+        isFunction           : 'isFunction',
+        isNumber             : 'isNumber',
+        isObject             : 'isObject',
+        isPromise            : 'isPromise',
+        isRecord             : 'isRecord',
+        isString             : 'isString',
+        snakeToCamel         : 'snakeToCamel',
+        styleKeyToCssProperty: 'styleKeyToCssProperty',
+        toArray              : 'toArray'
+    }, true)
+});

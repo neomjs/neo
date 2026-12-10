@@ -129,7 +129,6 @@ class DueDatesViewport extends Viewport {
                 module: Component,
                 cls   : ['due-legend'],
                 vdom  : {
-                    tag         : 'div',
                     'aria-label': 'Deadline states',
                     cn          : [
                         {tag: 'span', cls: ['due-legend-chip', 'is-overdue'], text: '! Overdue'},
