@@ -21,8 +21,7 @@
   "src/main/DomUtils.mjs": {
     "class-summary-first": ["DomUtils"],
     "max-positional-params": ["DomUtils.closest","DomUtils.createRevealAnimation"],
-    "method-jsdoc": ["DomUtils.isFocusable","DomUtils.isTabbable"],
-    "no-method-const": ["DomUtils.createRevealAnimation","DomUtils.isTabbable"]
+    "no-method-const": ["DomUtils.createRevealAnimation"]
   },
   "src/main/addon/AmCharts.mjs": {
     "class-summary-first": ["AmCharts"]

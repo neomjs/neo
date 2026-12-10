@@ -112,7 +112,8 @@ class Navigator extends Base {
         }
 
         let activeEl   = data.subject.ownerDocument?.activeElement,
-            focusables = Array.from(data.subject.querySelectorAll(data.selector)).reduce((value, item) => {
+            items      = Array.from(data.subject.querySelectorAll(data.selector)),
+            focusables = items.reduce((value, item) => {
                 let f = DomUtils.query(item, DomUtils.isFocusable);
 
                 if (f) {
@@ -127,11 +128,25 @@ class Navigator extends Base {
             preservedItem     = focusedItem
                 || (activeFocusable && focusables.includes(activeFocusable) ? activeFocusable : null)
                 || focusables.find(e => e.tabIndex === 0),
-            defaultActiveItem = preservedItem || focusables[0] || data.subject.querySelector(data.selector);
+            defaultActiveItem = preservedItem || focusables[0] || items.find(el => !DomUtils.isInert(el));
 
         // Ensure the items are not tabbable.
         // TAB navigates out of the subject.
         focusables.forEach(e => e !== defaultActiveItem && (e.tabIndex = -1));
+
+        // Demote any formerly tabbable item that lost eligibility (e.g. became inert) so restoring it
+        // later cannot leave duplicate tab stops in the group.
+        items.forEach(item => {
+            if (item !== defaultActiveItem && item.tabIndex === 0) {
+                item.tabIndex = -1
+            }
+
+            item.querySelectorAll?.('[tabindex="0"]').forEach(el => {
+                if (el !== defaultActiveItem) {
+                    el.tabIndex = -1
+                }
+            })
+        });
 
         // Make at least one thing tabbable so focus can move into the subject element
         if (defaultActiveItem) {
