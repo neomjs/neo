@@ -3,12 +3,13 @@ import CanvasGroups, {
     CANVAS_GROUP_STORAGE_KEY,
     CANVAS_WORKER_NAME_PREFIX
 }                         from './CanvasGroups.mjs';
-import DomAccess          from '../main/DomAccess.mjs';
-import DomEvents          from '../main/DomEvents.mjs';
-import {generateUUID}     from '../util/UUID.mjs';
-import Message            from './Message.mjs';
-import Observable         from '../core/Observable.mjs';
-import RemoteMethodAccess from './mixin/RemoteMethodAccess.mjs';
+import DomAccess                  from '../main/DomAccess.mjs';
+import DomEvents                  from '../main/DomEvents.mjs';
+import {generateUUID}             from '../util/UUID.mjs';
+import Message                    from './Message.mjs';
+import Observable                 from '../core/Observable.mjs';
+import RemoteMethodAccess         from './mixin/RemoteMethodAccess.mjs';
+import {getWorkerGenerationQuery} from '../util/WorkerGeneration.mjs';
 
 const NeoConfig   = Neo.config,
       useMjsFiles = NeoConfig.environment === 'development' || NeoConfig.environment === 'dist/esm';
@@ -153,8 +154,7 @@ class Manager extends Base {
      */
     serviceWorker = null
     /**
-     * @summary This window's canvas group, which names the canvas SharedWorker it shares. Resolved once per boot
-     * by {@link Neo.worker.CanvasGroups.resolveCarrier}.
+     * @summary This window's canvas worker group, resolved once per boot by {@link #resolveCanvasGroup}.
      * @member {String|null} canvasGroup=null
      */
     canvasGroup = null
@@ -243,6 +243,10 @@ class Manager extends Base {
      * A build's worker URL carries its `buildId`: a shared worker is keyed by its URL and name, so a page of a new
      * build starts its own workers instead of joining those another tab of the previous build still runs. The name
      * stays as it is, since a canvas worker reads its group from it.
+     *
+     * The dev (source) mode has no build to key by, so it carries an opt-in `workerGeneration` instead: rotating it in
+     * the app's `neo-config.json` and reloading one window starts a fresh shared worker generation for that window,
+     * while the tabs still open keep theirs. See `getWorkerGenerationQuery` in `src/util/WorkerGeneration.mjs`.
      * @param {Object} opts
      * @returns {SharedWorker|Worker}
      */
@@ -250,11 +254,10 @@ class Manager extends Base {
         let me            = this,
             {canvasGroup} = me,
             {fileName}    = opts,
-            {buildId}     = Neo.config,
-            filePath      = (opts.basePath || Neo.config.workerBasePath) + fileName + (buildId ? `?buildId=${encodeURIComponent(buildId)}` : ''),
+            filePath      = (opts.basePath || Neo.config.workerBasePath) + fileName + getWorkerGenerationQuery(Neo.config),
             isCanvas      = opts === me.workers.canvas,
             name          = isCanvas ? CANVAS_WORKER_NAME_PREFIX + canvasGroup : `neomjs-${fileName.substring(0, fileName.indexOf('.')).toLowerCase()}-worker`,
-            isShared      = me.sharedWorkersEnabled && NeoConfig.useSharedWorkers,
+            isShared      = me.sharedWorkersEnabled && NeoConfig.useSharedWorkers && !(isCanvas && me.usesDedicatedCanvasWorker),
             cls           = isShared ? SharedWorker : Worker,
             worker;
 
@@ -776,6 +779,10 @@ class Manager extends Base {
      * @protected
      */
     resolveCanvasGroup() {
+        if (this.usesDedicatedCanvasWorker) {
+            return CanvasGroups.mint()
+        }
+
         let stored, group;
 
         try {stored = sessionStorage.getItem(CANVAS_GROUP_STORAGE_KEY)} catch {}
@@ -790,6 +797,16 @@ class Manager extends Base {
         try {sessionStorage.setItem(CANVAS_GROUP_STORAGE_KEY, group)} catch {}
 
         return group
+    }
+
+    /**
+     * @summary Safari can deserialize a transferred DOM canvas in a dedicated worker on network HTTP pages
+     * where its SharedWorker rejects the transfer. Give each dedicated worker its own group and App port.
+     * @returns {Boolean}
+     * @protected
+     */
+    get usesDedicatedCanvasWorker() {
+        return location.protocol === 'http:' && window.isSecureContext === false && navigator.vendor === 'Apple Computer, Inc.'
     }
 
     /**

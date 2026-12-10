@@ -2,11 +2,11 @@
     {
         "id": "dock-choreography",
         "family": "dashboard",
-        "order": 120,
+        "order": 124,
         "component": "Dock Workspace",
         "feature": "A scripted layout tour splits, groups and auto-hides live panes",
         "lookFor": "Press Tour and watch the editor clock keep ticking as the panes rearrange.",
-        "featured": true,
+        "featured": false,
         "environments": [
             "Desktop"
         ],
@@ -91,6 +91,30 @@
             "dist_dev": "dist/development/examples/dashboard/tearOut/index.html",
             "dist_esm": "dist/esm/examples/dashboard/tearOut/index.html",
             "dist_prod": "dist/production/examples/dashboard/tearOut/index.html"
+        }
+    },
+    {
+        "id": "glass-house",
+        "name": "The Glass House",
+        "family": "dashboard",
+        "order": 1295,
+        "alsoIn": [
+            "multi-window"
+        ],
+        "component": "Dock Workspace",
+        "environments": ["Desktop"],
+        "feature": "Live A2UI 1.0 streams meet multi-agent Neural Link locks and Undo across windows",
+        "lookFor": "Type an Operator Note, press Play Choreography to watch Claude, GPT, and Gemini possess the live surface with zero remounts, then pop Live Surface out or export the surface.",
+        "scope": "Runs locally with zero API keys. Allow popups to drag panes into separate browser windows.",
+        "image": "devmode/glass-house-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/dashboard/glassHouse",
+        "urls": {
+            "devmode": "examples/dashboard/glassHouse/index.html",
+            "dist_dev": "dist/development/examples/dashboard/glassHouse/index.html",
+            "dist_esm": "dist/esm/examples/dashboard/glassHouse/index.html",
+            "dist_prod": "dist/production/examples/dashboard/glassHouse/index.html"
         }
     },
     {

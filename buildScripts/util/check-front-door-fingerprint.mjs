@@ -41,10 +41,16 @@ export function parseFingerprint(content) {
 
 /**
  * @summary Computes the guide's actual dimensions and structural checksums.
+ *
+ * Measured on LF line endings: a Windows checkout with `core.autocrlf` reads the guide with CRLF, which
+ * would add one byte per line, so every platform checks and `--fix` writes the numbers CI measures.
+ *
  * @param {String} content Guide markdown.
  * @returns {{bytes: Number, lines: Number, sections: Number, endsWithSalute: Boolean, hasClaimsRegister: Boolean}}
  */
 export function computeActual(content) {
+    content = content.replace(/\r\n/g, '\n');
+
     return {
         bytes            : Buffer.byteLength(content, 'utf8'),
         lines            : content.split('\n').length - (content.endsWith('\n') ? 1 : 0),

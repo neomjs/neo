@@ -121,4 +121,71 @@ test.describe('Grid export example', () => {
 
         expect((await readFile(await download.path(), 'utf8')).split('\r\n')[0]).toBe('Invoice,Customer,Date,Amount,Status')
     });
+
+    test('a polite status counts the invoices the filter keeps', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await ready(page);
+
+        const status = page.getByRole('status');
+
+        await expect(status).toHaveAttribute('aria-live', 'polite');
+        await expect(status).toHaveText('300 of 300 invoices');
+
+        await page.getByRole('textbox', {name: 'Filter customer'}).fill('Acme');
+
+        await expect(status).toHaveText(/^\d+ of 300 invoices$/);
+        await expect.poll(async () => Number((await status.textContent()).split(' ')[0])).toBeLessThan(300)
+    });
+
+    test('a filter without matches disables the export, and Reset brings back all invoices', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await ready(page);
+
+        const exportButton = page.locator('.neo-button', {hasText: 'Export CSV'}),
+              filter       = page.getByRole('textbox', {name: 'Filter customer'}),
+              reset        = page.locator('.neo-button', {hasText: 'Reset'});
+
+        await expect(reset).toBeDisabled();
+
+        await page.locator(`${GRID} .neo-grid-header-button`, {hasText: 'Amount'}).click();
+        await page.getByText('Semicolon', {exact: true}).click();
+        await filter.fill('no such customer');
+
+        await expect(page.getByRole('status')).toHaveText('0 of 300 invoices — no rows to export');
+        await expect(page.locator(`${GRID} [aria-sort]`)).toHaveCount(1);
+        await expect(exportButton).toBeDisabled();
+        await expect(reset).toBeEnabled();
+
+        await reset.click();
+
+        await expect(page.getByRole('status')).toHaveText('300 of 300 invoices');
+        await expect(exportButton).toBeEnabled();
+        await expect(reset).toBeDisabled();
+        await expect(filter).toHaveValue('');
+        await expect(filter).toBeFocused();
+        await expect(page.getByRole('radio', {name: 'Comma'})).toBeChecked();
+        await expect(page.locator(`${GRID} [aria-sort]`)).toHaveCount(0);
+        await expect.poll(async () => (await gridInvoices(page))[0]).toBe('INV-1001');
+
+        await page.locator('.neo-button', {hasText: 'Show CSV'}).click();
+        await expect.poll(async () => (await paneLines(page))[0]).toBe('Invoice,Customer,Date,Amount,Status')
+    });
+
+    test('Show CSV reports its pressed state', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await ready(page);
+
+        const button = page.locator('.neo-examples-grid-export .export-actions .neo-button-secondary');
+
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+        await expect(button).toHaveText('Show CSV');
+
+        await button.click();
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await expect(button).toHaveText('Hide CSV');
+
+        await button.click();
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+        await expect(button).toHaveText('Show CSV')
+    });
 });

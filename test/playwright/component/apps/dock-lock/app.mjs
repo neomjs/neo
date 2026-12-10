@@ -166,7 +166,7 @@ class LockFixtureWorkspace extends DockWorkspace {
               result     = this.applyDockZoneOperation(descriptor);
 
         if (result && !result.errors?.length && result.document) {
-            this.onDockZoneDocumentChange(result.document, descriptor, this)
+            this.onDockZoneDocumentChange({descriptor, document: result.document, source: this})
         }
 
         this.operationResultJson = JSON.stringify({
@@ -197,16 +197,17 @@ class LockFixtureWorkspace extends DockWorkspace {
         super.construct(config);
 
         this.add(this.projectDockModel());
-        this.onDockZoneDocumentChange(structuredClone(fixtureDocument))
+        this.onDockZoneDocumentChange({document: structuredClone(fixtureDocument)})
     }
 
     /**
-     * @param {Object} document
-     * @param {Object} [descriptor]
-     * @param {Object} [source]
+     * @param {Object}      [data={}]
+     * @param {Object|null} [data.descriptor=null]
+     * @param {Object|null} [data.document=null]
+     * @param {Object|null} [data.source=null]
      */
-    onDockZoneDocumentChange(document, descriptor, source) {
-        super.onDockZoneDocumentChange(document, descriptor, source);
+    onDockZoneDocumentChange({descriptor=null, document=null, source=null}={}) {
+        super.onDockZoneDocumentChange({descriptor, document, source});
         this.docJson = JSON.stringify(this.dockModel)
     }
 

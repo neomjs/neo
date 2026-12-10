@@ -184,48 +184,38 @@ class PatternRoom extends Viewport {
      * @returns {Promise<void>}
      */
     async downloadDraft() {
-        const me       = this,
-              provider = me.getStateProvider(),
-              draft    = provider.getData('draft'),
-              weave    = provider.getData('weave'),
-              reversed = provider.getData('reversed'),
-              edited   = draft !== weaves[weave].draft,
-              windowId = me.windowId;
+        let me       = this,
+            provider = me.getStateProvider(),
+            draft    = provider.getData('draft'),
+            weave    = provider.getData('weave'),
+            reversed = provider.getData('reversed'),
+            edited   = draft !== weaves[weave].draft,
+            windowId = me.windowId;
 
         try {
-            const colors = await Promise.all(['warp', 'weft', 'tracer'].map(key =>
-                Neo.main.DomAccess.getComputedStyle({id: me.getReference('pigment-' + key).id, style: 'color', windowId})));
-            const pixel   = new OffscreenCanvas(1, 1).getContext('2d', {colorSpace: 'srgb', willReadFrequently: true});
-            const palette = colors.map(({color}) => {
-                pixel.clearRect(0, 0, 1, 1);
-                pixel.fillStyle = 'transparent';
-                pixel.fillStyle = color;
-                pixel.fillRect(0, 0, 1, 1);
-                const [r, g, b, alpha] = pixel.getImageData(0, 0, 1, 1).data;
-                if (alpha !== 255) throw new Error('The yarn color could not be resolved to opaque RGB.');
-                return [r, g, b]
-            });
-            const content = createWif({draft, palette, reversed, title: 'Pattern Room - ' + (edited ? 'Edited ' : '') + weaves[weave].name}),
-                  addon   = await Neo.currentWorker.getAddon('FileDownload', windowId);
+            let colors  = await Promise.all(['warp', 'weft', 'tracer'].map(key =>
+                    Neo.main.DomAccess.getComputedStyle({id: me.getReference('pigment-' + key).id, style: 'color', windowId}))),
+                pixel   = new OffscreenCanvas(1, 1).getContext('2d', {colorSpace: 'srgb', willReadFrequently: true}),
+                palette = colors.map(({color}) => {
+                    pixel.clearRect(0, 0, 1, 1);
+                    pixel.fillStyle = 'transparent';
+                    pixel.fillStyle = color;
+                    pixel.fillRect(0, 0, 1, 1);
+                    let [r, g, b, alpha] = pixel.getImageData(0, 0, 1, 1).data;
+                    if (alpha !== 255) throw new Error('The yarn color could not be resolved to opaque RGB.');
+                    return [r, g, b]
+                }),
+                content = createWif({draft, palette, reversed, title: 'Pattern Room - ' + (edited ? 'Edited ' : '') + weaves[weave].name}),
+                addon   = await Neo.currentWorker.getAddon('FileDownload', windowId);
 
             if (!me.isDestroyed) {
                 await addon.saveText({content, fileName: `pattern-room-${edited ? 'edited-' : ''}${weave}.wif`, mimeType: 'text/plain', windowId})
             }
         } catch (error) {
             if (!me.isDestroyed) {
-                Neo.toast({appName: me.appName, msg: 'Could not download the weaving draft.', theme: me.getTheme(), windowId});
+                Neo.toast({appName: me.appName, msg: 'Could not download the weaving draft.', windowId});
                 console.error('Pattern Room WIF export failed', error)
             }
-        }
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onWeaveChange({value}) {
-        const provider = this.getStateProvider();
-        if (value !== provider.getData('weave')) {
-            provider.setData({weave: value, draft: weaves[value].draft})
         }
     }
 
@@ -239,6 +229,16 @@ class PatternRoom extends Viewport {
     /**
      * @param {Object} data
      */
+    onWeaveChange({value}) {
+        let provider = this.getStateProvider();
+        if (value !== provider.getData('weave')) {
+            provider.setData({weave: value, draft: weaves[value].draft})
+        }
+    }
+
+    /**
+     * @param {Object} data
+     */
     onYarnChange({component}) {
         this.getStateProvider().setData('reversed', component.checked)
     }
@@ -247,7 +247,7 @@ class PatternRoom extends Viewport {
      * @summary Restores the selected base weave while retaining the spacing and yarn order.
      */
     restoreDraft() {
-        const provider = this.getStateProvider();
+        let provider = this.getStateProvider();
         provider.setData('draft', weaves[provider.getData('weave')].draft)
     }
 
@@ -255,9 +255,9 @@ class PatternRoom extends Viewport {
      * @param {Number} index Crossing in the 4 × 4 repeat, in reading order
      */
     toggleCrossing(index) {
-        const provider = this.getStateProvider(),
-              draft    = provider.getData('draft'),
-              crossing = draft[index] === '1' ? '0' : '1';
+        let provider = this.getStateProvider(),
+            draft    = provider.getData('draft'),
+            crossing = draft[index] === '1' ? '0' : '1';
 
         provider.setData('draft', draft.slice(0, index) + crossing + draft.slice(index + 1))
     }

@@ -24,20 +24,27 @@ class Column extends TimelineColumn {
     buildBarVdom(descriptor, context) {
         let record = descriptor.bar,
             grid   = context.gridContainer,
-            node   = super.buildBarVdom(descriptor, context, !grid?.store?.isDerivedParent(record));
+            node   = super.buildBarVdom(descriptor, context, !grid?.store?.isDerivedParent(record)),
+            bracket, half, progress, size;
+
         if (record.isLeaf === false) {
             node.cls.push('neo-gantt-bar-summary');
             // Clip the existing progress fill to the bracket without clipping labels, handles or the link terminal.
-            let progress = node.cn.findIndex(child => child.cls?.includes('neo-timeline-bar-progress')),
-                bracket  = {id: node.id + '__bracket', cls: ['neo-gantt-summary-bracket'], 'aria-hidden': 'true'};
-            if (progress !== -1) bracket.cn = node.cn.splice(progress, 1);
+            progress = node.cn.findIndex(child => child.cls?.includes('neo-timeline-bar-progress'));
+            bracket  = {'aria-hidden': 'true', cls: ['neo-gantt-summary-bracket'], id: node.id + '__bracket'};
+
+            if (progress !== -1) {
+                bracket.cn = node.cn.splice(progress, 1)
+            }
+
             node.cn.unshift(bracket)
         }
+
         if (record.isLeaf !== false && record.milestone) {
-            let half = grid?.dependencyLayer?.constructor?.milestoneHalfSize?.(grid?.rowHeight)
-                    ?? grid?.dependencyLayerConfig?.module?.milestoneHalfSize?.(grid?.rowHeight)
-                    ?? DependencyLayer.milestoneHalfSize(grid?.rowHeight),
-                size = half * 2;
+            half = grid?.dependencyLayer?.constructor?.milestoneHalfSize?.(grid?.rowHeight)
+                ?? grid?.dependencyLayerConfig?.module?.milestoneHalfSize?.(grid?.rowHeight)
+                ?? DependencyLayer.milestoneHalfSize(grid?.rowHeight);
+            size = half * 2;
 
             node.cls.push('neo-gantt-bar-milestone');
             node.style = {
@@ -52,14 +59,14 @@ class Column extends TimelineColumn {
             node.cn = [
                 {
                     tag          : 'svg',
-                    id           : `${node.id}__diamond`,
-                    cls          : ['neo-gantt-milestone-diamond'],
-                    viewBox      : `0 0 ${size} ${size}`,
                     'aria-hidden': 'true',
+                    cls          : ['neo-gantt-milestone-diamond'],
+                    id           : `${node.id}__diamond`,
+                    viewBox      : `0 0 ${size} ${size}`,
                     cn           : [{
                         tag   : 'polygon',
-                        id    : `${node.id}__diamond-shape`,
                         cls   : ['neo-gantt-milestone-shape'],
+                        id    : `${node.id}__diamond-shape`,
                         points: `${half},1 ${size - 1},${half} ${half},${size - 1} 1,${half}`
                     }]
                 },
@@ -70,24 +77,45 @@ class Column extends TimelineColumn {
                         : child)
             ]
         }
-        if (!grid) return node;
-        if (grid.eventDragZone?.taskPreviewRecord === record) node.cls.push('neo-gantt-task-source');
-        if (grid.eventDragZone?.linkTarget === record) node.cls.push('neo-gantt-link-target');
+
+        if (!grid) {
+            return node
+        }
+
+        if (grid.taskContextMenu !== false) {
+            node.cls.push('neo-gantt-task-context-target')
+        }
+
+        if (grid.eventDragZone?.taskPreviewRecord === record) {
+            node.cls.push('neo-gantt-task-source')
+        }
+
+        if (grid.eventDragZone?.linkTarget === record) {
+            node.cls.push('neo-gantt-link-target')
+        }
+
         if (grid.canLinkTasks(context.record)) {
             node.cls = [].concat(node.cls || [], 'neo-gantt-linkable');
+
             if (grid.isKeyboardLinkSource(context.record, node.id)) {
                 node.cls.push('neo-gantt-link-armed')
             }
+
             node['aria-keyshortcuts'] = 'L';
-            node.title ||= 'Press L on the predecessor, then L on the successor to link the tasks';
+
+            if (grid.barTooltip === false) {
+                node.title ||= 'Press L on the predecessor, then L on the successor to link the tasks'
+            }
+
             node.cn.push({
-                id           : node.id + '__link-finish',
+                'aria-hidden': 'true',
                 cls          : ['neo-gantt-link-terminal', 'neo-draggable'],
                 data         : {linkFrom: String(descriptor.barKey)},
-                title        : grid.labels.linkTerminal,
-                'aria-hidden': 'true'
-            });
+                id           : node.id + '__link-finish',
+                ...(grid.barTooltip === false ? {title: grid.labels.linkTerminal} : {})
+            })
         }
+
         return node
     }
 

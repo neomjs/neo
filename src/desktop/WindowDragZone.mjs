@@ -213,7 +213,7 @@ class WindowDragZone extends DragZone {
         owner.style = {...style, opacity: 1};
         owner.isDragging = false;
         me.dragEnd(data);
-        if (!gesture.vessel) owner.focus(owner.id, true)
+        if (!gesture.vessel) owner.focus({children: true})
     }
 
     /**

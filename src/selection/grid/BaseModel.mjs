@@ -89,7 +89,7 @@ class BaseModel extends Model {
      * @member {String[]} dataFields
      */
     get dataFields() {
-        return this.view.gridContainer.columns.items.map(column => column.dataField)
+        return this.view.gridContainer.columns.items.filter(column => !column.hidden).map(column => column.dataField)
     }
 
     /**
@@ -215,7 +215,7 @@ class BaseModel extends Model {
         // The single View-owned model spans bodyStart/body/bodyEnd directly and flushes all
         // touched rows across bodies in one sparse depth-2 View VDOM batch.
         me.view.bodies.forEach(body => me.updateBodyRows(body, recordIds, true, dirtyRows));
-        !silent && me.view.flushRowUpdates(dirtyRows)
+        !silent && me.view.flushRowUpdates({rows: dirtyRows})
     }
 
     /**
@@ -249,7 +249,7 @@ class BaseModel extends Model {
                     if (dirtyRows) {
                         dirtyRows.push(row)
                     } else if (!silent) {
-                        me.view.flushRowUpdates([row])
+                        me.view.flushRowUpdates({rows: [row]})
                     }
                 }
             }
@@ -272,7 +272,7 @@ class BaseModel extends Model {
             dirtyRows = [];
 
         me.view.bodies.forEach(body => me.updateBodyCells(body, logicalIds, true, dirtyRows));
-        !silent && me.view.flushRowUpdates(dirtyRows)
+        !silent && me.view.flushRowUpdates({rows: dirtyRows})
     }
 
     /**
@@ -302,7 +302,7 @@ class BaseModel extends Model {
                     if (dirtyRows) {
                         dirtyRows.push(row)
                     } else if (!silent) {
-                        me.view.flushRowUpdates([row])
+                        me.view.flushRowUpdates({rows: [row]})
                     }
                 }
             }
@@ -355,6 +355,8 @@ class BaseModel extends Model {
     }
 
     /**
+     * @summary Clears the row selection and repaints the rows it clears, in every body, in one View batch: a single
+     * {@link #updateRows} pass, since the row writer reports only a change and a silent pass would consume it.
      * @param {Boolean} [silent=false] true to prevent a vdom update
      */
     deselectAllRows(silent=false) {
@@ -362,14 +364,8 @@ class BaseModel extends Model {
             items = [...me.selectedRows];
 
         if (items.length) {
-            items.forEach(item => {
-                me.deselectRow(item, true)
-            });
-
-            if (!silent) {
-                me.updateRows(items)
-            }
-
+            me.selectedRows.length = 0;
+            me.updateRows(items, silent);
             me.fireRowSelectionChange()
         } else if (!silent) {
             me.fire('noChange')
@@ -643,7 +639,7 @@ class BaseModel extends Model {
             count        = dataFields.length,
             fromIndex    = dataFields.indexOf(me.selectedColumns[0] ?? dataFields[0]);
 
-        me.setSelectedColumns([dataFields[((fromIndex + step) % count + count) % count]]);
+        if (count) me.setSelectedColumns([dataFields[((fromIndex + step) % count + count) % count]]);
 
         return fromIndex
     }
@@ -793,7 +789,7 @@ class BaseModel extends Model {
             })
         });
 
-        !silent && me.view.flushRowUpdates(dirtyRows)
+        !silent && me.view.flushRowUpdates({rows: dirtyRows})
     }
 
     /**
@@ -822,7 +818,7 @@ class BaseModel extends Model {
             })
         });
 
-        !silent && me.view.flushRowUpdates(dirtyRows)
+        !silent && me.view.flushRowUpdates({rows: dirtyRows})
     }
 }
 

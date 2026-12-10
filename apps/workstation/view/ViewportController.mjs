@@ -41,6 +41,19 @@ class ViewportController extends Controller {
     }
 
     /**
+     * @summary The live root a Group participant resolves to: the participant's own component when it is a root, its
+     * `rootWorkspace` when it is a popup owner, `null` when it resolves to nothing live.
+     * @param {Object|null} participant
+     * @returns {Neo.component.Base|null}
+     */
+    static rootOf(participant) {
+        let owner = participant?.componentId && Neo.getComponent(participant.componentId),
+            root  = owner?.rootWorkspace ?? owner;
+
+        return root && !root.isDestroyed ? root : null
+    }
+
+    /**
      * Whether this window's boot has been decided. One window, one decision: a `bind` arriving after a held
      * identity already decided the boot — a blank-root restart re-admits the same window — must not decide it
      * again.
@@ -48,32 +61,6 @@ class ViewportController extends Controller {
      * @private
      */
     #decided = false
-
-    /**
-     * @param {Object} config
-     */
-    construct(config) {
-        super.construct(config);
-
-        Transaction.on({
-            admissionRefused: this.onAdmissionRefused,
-            bind            : this.onGroupBind,
-            scope           : this
-        })
-    }
-
-    /**
-     * @param {...*} args
-     */
-    destroy(...args) {
-        Transaction.un({
-            admissionRefused: this.onAdmissionRefused,
-            bind            : this.onGroupBind,
-            scope           : this
-        });
-
-        super.destroy(...args)
-    }
 
     /**
      * What this window booted FOR, read from the URL the main thread registered for it: the mode by a
@@ -85,96 +72,18 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary Marks a pop-out host and decides a boot whose binding already settled.
-     *
-     * A held identity binds synchronously at app registration, before the viewport constructs, so its binding
-     * is readable now. A minted identity is still awaiting its carrier; {@link #onGroupBind} decides that one.
+     * @param {Object} config
      */
-    onComponentConstructed() {
-        const me = this;
+    construct(config) {
+        super.construct(config);
 
-        if (me.bootIntent.mode === 'popout') {
-            me.component.addCls('workstation-popout-host')
-        }
+        let me = this;
 
-        me.decide(Transaction.findByWindow(me.component.windowId))
-    }
-
-    /**
-     * @summary The carrier refused this window's identity: nothing can own it, so the window says so.
-     * @param {Object} data
-     * @param {String} data.windowId
-     */
-    onAdmissionRefused({windowId}) {
-        windowId === this.component.windowId && this.decide(null, true)
-    }
-
-    /**
-     * @summary A minted identity's carrier accepted: this window's binding exists now.
-     * @param {Object} data
-     * @param {String} data.windowId
-     */
-    onGroupBind({windowId}) {
-        windowId === this.component.windowId && this.decide(Transaction.findByWindow(windowId))
-    }
-
-    /**
-     * @summary Refuses what no owner can adopt, creates a root where none exists, and otherwise renders nothing.
-     *
-     * | URL                 | the binding says                            | this window does                                                   |
-     * |---------------------|---------------------------------------------|--------------------------------------------------------------------|
-     * | `?popout=<id>`      | anything                                    | nothing — the owner's tear-out lifecycle or its `connect` adoption mounts the vessel |
-     * | `?workspace=<key>`  | bound under `key`, with a live root         | nothing — the root adopts on `connect`                             |
-     * | `?workspace=<key>`  | anything else                               | the refusal, fail-closed                                            |
-     * | default             | `main`, and the Group holds a live root     | nothing — the retained root moves in on `connect`                   |
-     * | default             | `main`, no root                             | creates the root                                                   |
-     * | default             | not `main`, or refused                      | the waiting notice {@link #createRoot} renders for a non-root slot  |
-     *
-     * @param {Object|null} binding The window's Group binding, `null` while none exists.
-     * @param {Boolean} [refused=false] Whether the carrier refused the identity, which is final.
-     * @returns {Promise<void>|undefined} The root creation, when this window creates one.
-     */
-    decide(binding, refused=false) {
-        const me = this, {component} = me;
-
-        if (me.#decided || component.isDestroyed || (!binding && !refused)) return;
-
-        me.#decided = true;
-
-        const intent = me.bootIntent;
-
-        if (intent.mode === 'popout') return;
-
-        if (intent.mode === 'workspace') {
-            const root = binding && ViewportController.rootOf(Transaction.getParticipant(binding.groupId, binding.workspaceKey));
-
-            if (!root || binding.workspaceKey !== intent.key) {
-                component.add({ntype: 'component', html: 'This saved window is waiting for its original workspace.'})
-            }
-
-            return
-        }
-
-        if (binding?.workspaceKey === 'main' && ViewportController.rootOf(Transaction.getParticipant(binding.groupId, Workspace.MAIN_WORKSPACE_ID))) {
-            return
-        }
-
-        return me.createRoot(binding, intent.params.get('layout') ?? undefined).catch(error => {
-            console.error('[Workstation] root creation failed', error)
+        Transaction.on({
+            admissionRefused: me.onAdmissionRefused,
+            bind            : me.onGroupBind,
+            scope           : me
         })
-    }
-
-    /**
-     * The live root a Group participant resolves to: the participant's own component when it is a root, its
-     * `rootWorkspace` when it is a popup owner, `null` when it resolves to nothing live.
-     * @param {Object|null} participant
-     * @returns {Neo.component.Base|null}
-     */
-    static rootOf(participant) {
-        const owner = participant?.componentId && Neo.getComponent(participant.componentId),
-              root  = owner?.rootWorkspace ?? owner;
-
-        return root && !root.isDestroyed ? root : null
     }
 
     /**
@@ -186,23 +95,26 @@ class ViewportController extends Controller {
      * @returns {Promise<void>}
      */
     async createRoot(binding, layoutId) {
-        const me = this, view = me.component;
+        let me   = this,
+            view = me.component;
 
         if (!binding || binding.workspaceKey !== 'main') {
             view.add({ntype: 'component', html: 'This window is waiting for its original workspace.'});
             return
         }
 
-        const {default: TopologyLibrary} = await import('../../../src/dashboard/dock/persistence/TopologyLibrary.mjs'),
-              library                    = Neo.create(TopologyLibrary, {
-                  persistenceAdapter: TopologyLibrary.createIndexedDBAdapter(binding.groupId)
-              }),
-              loaded = await library.hydrate();
+        let {default: TopologyLibrary} = await import('../../../src/dashboard/dock/persistence/TopologyLibrary.mjs'),
+            library                    = Neo.create(TopologyLibrary, {
+                persistenceAdapter: TopologyLibrary.createIndexedDBAdapter(binding.groupId)
+            }),
+            loaded    = await library.hydrate(),
+            selection = {topology: null, errors: []},
+            workspace;
 
-        let selection = {topology: null, errors: []}, workspace;
         if (loaded.hydrated || layoutId !== undefined) selection = library.prepareSelection(layoutId);
 
-        const errors = [...loaded.errors, ...selection.errors];
+        let errors = [...loaded.errors, ...selection.errors];
+
         if (selection.topology && !selection.topology.workspaces[Workspace.MAIN_WORKSPACE_ID]) {
             errors.push('saved topology has no Workstation root')
         }
@@ -224,7 +136,7 @@ class ViewportController extends Controller {
 
             if (selection.topology) {
                 // A snapshot captured under a declared perspective adopts that name with its documents.
-                const origin = workspace.perspectiveOriginChange(selection.topology.metadata);
+                let origin = workspace.perspectiveOriginChange(selection.topology.metadata);
 
                 await Transaction.write({
                     cause       : 'cold-hydrate',
@@ -268,13 +180,99 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary Offers an explicit fresh root when a persisted selection cannot be used.
+     * @summary Refuses what no owner can adopt, creates a root where none exists, and otherwise renders nothing.
+     *
+     * | URL                 | the binding says                            | this window does                                                   |
+     * |---------------------|---------------------------------------------|--------------------------------------------------------------------|
+     * | `?popout=<id>`      | anything                                    | nothing — the owner's tear-out lifecycle or its `connect` adoption mounts the vessel |
+     * | `?workspace=<key>`  | bound under `key`, with a live root         | nothing — the root adopts on `connect`                             |
+     * | `?workspace=<key>`  | anything else                               | the refusal, fail-closed                                            |
+     * | default             | `main`, and the Group holds a live root     | nothing — the retained root moves in on `connect`                   |
+     * | default             | `main`, no root                             | creates the root                                                   |
+     * | default             | not `main`, or refused                      | the waiting notice {@link #createRoot} renders for a non-root slot  |
+     *
+     * @param {Object|null} binding The window's Group binding, `null` while none exists.
+     * @param {Boolean} [refused=false] Whether the carrier refused the identity, which is final.
+     * @returns {Promise<void>|undefined} The root creation, when this window creates one.
      */
-    showRootFailure() {
-        this.component.add([
-            {ntype: 'component', html: 'The saved workspace could not be loaded.'},
-            {ntype: 'button', text: 'Start a new workspace', handler: 'onStartBlankRoot'}
-        ])
+    decide(binding, refused=false) {
+        let me          = this,
+            {component} = me;
+
+        if (me.#decided || component.isDestroyed || (!binding && !refused)) return;
+
+        me.#decided = true;
+
+        let intent = me.bootIntent;
+
+        if (intent.mode === 'popout') return;
+
+        if (intent.mode === 'workspace') {
+            let root = binding && ViewportController.rootOf(Transaction.getParticipant(binding.groupId, binding.workspaceKey));
+
+            if (!root || binding.workspaceKey !== intent.key) {
+                component.add({ntype: 'component', html: 'This saved window is waiting for its original workspace.'})
+            }
+
+            return
+        }
+
+        if (binding?.workspaceKey === 'main' && ViewportController.rootOf(Transaction.getParticipant(binding.groupId, Workspace.MAIN_WORKSPACE_ID))) {
+            return
+        }
+
+        return me.createRoot(binding, intent.params.get('layout') ?? undefined).catch(error => {
+            console.error('[Workstation] root creation failed', error)
+        })
+    }
+
+    /**
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        Transaction.un({
+            admissionRefused: me.onAdmissionRefused,
+            bind            : me.onGroupBind,
+            scope           : me
+        });
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary The carrier refused this window's identity: nothing can own it, so the window says so.
+     * @param {Object} data
+     * @param {String} data.windowId
+     */
+    onAdmissionRefused({windowId}) {
+        windowId === this.component.windowId && this.decide(null, true)
+    }
+
+    /**
+     * @summary Marks a pop-out host and decides a boot whose binding already settled.
+     *
+     * A held identity binds synchronously at app registration, before the viewport constructs, so its binding
+     * is readable now. A minted identity is still awaiting its carrier; {@link #onGroupBind} decides that one.
+     */
+    onComponentConstructed() {
+        let me = this;
+
+        if (me.bootIntent.mode === 'popout') {
+            me.component.addCls('workstation-popout-host')
+        }
+
+        me.decide(Transaction.findByWindow(me.component.windowId))
+    }
+
+    /**
+     * @summary A minted identity's carrier accepted: this window's binding exists now.
+     * @param {Object} data
+     * @param {String} data.windowId
+     */
+    onGroupBind({windowId}) {
+        windowId === this.component.windowId && this.decide(Transaction.findByWindow(windowId))
     }
 
     /**
@@ -285,16 +283,28 @@ class ViewportController extends Controller {
      * @returns {Promise<void>}
      */
     async onStartBlankRoot() {
-        const me = this, view = me.component, {windowId} = view;
+        let me         = this,
+            view       = me.component,
+            {windowId} = view;
 
         Transaction.release(windowId);
 
-        const binding = await Transaction.admit({topologyIdentity: {}, windowId});
+        let binding = await Transaction.admit({topologyIdentity: {}, windowId});
 
         if (binding.outcome === 'refused' || view.isDestroyed) return;
 
         view.removeAll();
         await me.createRoot(binding)
+    }
+
+    /**
+     * @summary Offers an explicit fresh root when a persisted selection cannot be used.
+     */
+    showRootFailure() {
+        this.component.add([
+            {ntype: 'component', html: 'The saved workspace could not be loaded.'},
+            {ntype: 'button', text: 'Start a new workspace', handler: 'onStartBlankRoot'}
+        ])
     }
 }
 

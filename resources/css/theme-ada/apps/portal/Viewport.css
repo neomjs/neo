@@ -1,0 +1,26 @@
+/* Theme Ada's Portal: brass is the primary action and nothing else, so a card is opaque paper with one hairline,
+   and the pointer draws its edge in ink. Nothing glints, sweeps, glows or lifts. A card's link is ink at full
+   strength and underlines under the pointer. */
+:where(.neo-theme-ada-light, .neo-theme-ada-dark) {
+    --neo-portal-content-box-headline-color             : var(--neo-color-text-strong);
+    --neo-portal-decorative-canvas-opacity              : 0.15;
+    --neo-portal-feature-headline-color                 : var(--neo-color-text-strong);
+    --neo-portal-glass-card-background-color            : var(--neo-color-background-surface-raised);
+    --neo-portal-glass-card-border                      : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-portal-glass-card-border-color-hover          : var(--neo-color-focus-ring);
+    --neo-portal-glass-card-box-shadow                  : none;
+    --neo-portal-glass-card-box-shadow-hover            : none;
+    --neo-portal-glass-card-glint-core-background-color : transparent;
+    --neo-portal-glass-card-glint-edge-background-color : transparent;
+    --neo-portal-glass-card-light-background-color-hover: transparent;
+    --neo-portal-glass-card-link-color                  : var(--neo-color-text-strong);
+    --neo-portal-glass-card-link-color-hover            : var(--neo-color-text-strong);
+    --neo-portal-glass-card-sweep-background-color      : transparent;
+    --neo-portal-glass-card-sweep-head-background-color : transparent;
+    --neo-portal-glass-card-sweep-padding               : var(--neo-border-width-thin);
+    --neo-portal-glass-card-text-opacity                : 1;
+    --neo-portal-headline-primary-color                 : var(--neo-color-text-strong);
+    --neo-portal-main-background-image                  : none;
+    --neo-portal-scrollbar-thumb-background-color       : var(--neo-color-background-track);
+    --neo-portal-subtle-border-color                    : var(--neo-color-border-default);
+}

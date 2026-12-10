@@ -10,6 +10,10 @@ import Viewport                from '../../../src/container/Viewport.mjs';
 
 /**
  * @summary Compares how the same calculation affects the UI in two different workers.
+ *
+ * Runs identical prime-counting workloads in the Task Worker and the App Worker beside a live
+ * heartbeat bar and text input so visitors can feel main-app responsiveness directly.
+ *
  * @class Neo.examples.worker.task.MainContainer
  * @extends Neo.container.Viewport
  */
@@ -22,6 +26,7 @@ class MainContainer extends Viewport {
         className: 'Neo.examples.worker.task.MainContainer',
         /**
          * @member {String[]} cls=['neo-task-worker-example']
+         * @reactive
          */
         cls: ['neo-task-worker-example'],
         /**
@@ -30,16 +35,8 @@ class MainContainer extends Viewport {
          */
         controller: MainContainerController,
         /**
-         * @member {Object} layout
-         * @reactive
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
-        /**
-         * @member {Object} listeners
-         */
-        listeners: {mounted: 'onMounted'},
-        /**
          * @member {Object[]} items
+         * @reactive
          */
         items: [{
             module: Container,
@@ -58,16 +55,23 @@ class MainContainer extends Viewport {
             module: Component,
             flex  : 'none',
             tag   : 'p',
-            text  : 'Run the same prime count in each worker. Watch the heartbeat and try typing during each run.'
+            text  : 'Run the same prime count in each worker. Watch the heartbeat and try typing during each run. ' +
+                    'A Task Worker run can be stopped between its batches.'
         }, {
             module: Container,
             cls   : ['neo-task-worker-lanes'],
             flex  : 1,
             layout: null,
-            items : [
-                {name: 'Task Worker', prefix: 'task', handler: 'onRunTaskButtonClick'},
-                {name: 'App Worker', prefix: 'app', handler: 'onRunAppButtonClick'}
-            ].map(({name, prefix, handler}) => ({
+            items : [{
+                handler  : 'onRunTaskButtonClick',
+                name     : 'Task Worker',
+                prefix   : 'task',
+                stoppable: true
+            }, {
+                handler: 'onRunAppButtonClick',
+                name   : 'App Worker',
+                prefix : 'app'
+            }].map(({name, prefix, handler, stoppable}) => ({
                 module: Container,
                 cls   : ['neo-task-worker-card', 'neo-task-worker-lane'],
                 layout: {ntype: 'vbox', align: 'stretch'},
@@ -76,11 +80,22 @@ class MainContainer extends Viewport {
                     tag   : 'h2',
                     text  : name
                 }, {
-                    module   : Button,
-                    flex     : 'none',
-                    handler,
-                    reference: `${prefix}-run`,
-                    text     : `Run in ${name}`
+                    module: Container,
+                    cls   : ['neo-task-worker-actions'],
+                    flex  : 'none',
+                    layout: {ntype: 'hbox', wrap: 'wrap'},
+                    items : [{
+                        module   : Button,
+                        handler,
+                        reference: `${prefix}-run`,
+                        text     : `Run in ${name}`
+                    }, stoppable && {
+                        module   : Button,
+                        disabled : true,
+                        handler  : 'onStopTaskButtonClick',
+                        reference: `${prefix}-stop`,
+                        text     : `Stop ${name} run`
+                    }].filter(Boolean)
                 }, {
                     module   : Progress,
                     labelText: 'Numbers checked',
@@ -124,7 +139,16 @@ class MainContainer extends Viewport {
                 reference: 'echo',
                 text     : 'App Worker received 0 characters.'
             }]
-        }]
+        }],
+        /**
+         * @member {Object} layout
+         * @reactive
+         */
+        layout: {ntype: 'vbox', align: 'stretch'},
+        /**
+         * @member {Object} listeners
+         */
+        listeners: {mounted: 'onMounted'}
     }
 }
 

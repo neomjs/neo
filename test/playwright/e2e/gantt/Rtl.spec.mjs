@@ -220,6 +220,79 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
         await expect(page.locator('[data-from-id="translate"][data-to-id="emails"][data-type="FS"]')).toHaveCount(1)
     });
 
+    test('Gantt dependencies: lag labels read left to right and sit before the arrowheads of their mirrored routes', async ({page}) => {
+        await enableRtl(page);
+        await page.goto('/examples/gantt/dependencies/index.html');
+
+        await expect(page.locator('.neo-gantt-dependency-lag')).toHaveCount(3, {timeout: 30000});
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+        const labels = await page.evaluate(() => [...document.querySelectorAll('.neo-gantt-dependency-lag')].map(label => {
+            const arrow  = document.querySelector(`[data-dependency-id="${label.dataset.dependencyLag}"]`),
+                  matrix = arrow.getScreenCTM(),
+                  end    = arrow.getPointAtLength(arrow.getTotalLength()).matrixTransform(matrix),
+                  box    = label.getBoundingClientRect();
+            let mirrored = false;
+            for (let node = label; node; node = node.parentElement) {
+                if (new DOMMatrix(getComputedStyle(node).transform).a < 0) mirrored = true
+            }
+            // The order the glyphs are drawn in, left to right, as a reader sees them
+            const text   = label.firstChild,
+                  glyphs = [...text.data].map((char, i) => {
+                      const range = document.createRange();
+                      range.setStart(text, i);
+                      range.setEnd(text, i + 1);
+                      return {char, x: range.getBoundingClientRect().left}
+                  }).sort((a, b) => a.x - b.x).map(({char}) => char).join('');
+            return {id: label.dataset.dependencyLag, text: label.textContent, glyphs, mirrored, left: box.left, bottom: box.bottom, endX: end.x, endY: end.y}
+        }));
+
+        expect(labels.map(({id, text}) => `${id}:${text}`).sort()).toEqual(['bugs-submit:+1d', 'landing-golive:+2d', 'submit-golive:+1d']);
+        for (const label of labels) {
+            // Not inside the mirrored SVG, and on the inline-start side of the arrowhead, which is its right in RTL
+            expect(label.mirrored, label.id).toBe(false);
+            // On a right-to-left page the sign stays in front: `+1d`, never `1d+`
+            expect(label.glyphs, label.id).toBe(label.text);
+            expect(Math.abs(label.left - (label.endX + 12)), label.id).toBeLessThanOrEqual(1);
+            expect(label.bottom, label.id).toBeLessThanOrEqual(label.endY)
+        }
+    });
+
+    test('Gantt dependencies: a lag label stands beside the mirrored last run of a link into an adjacent task', async ({page}) => {
+        await enableRtl(page);
+        await page.goto('/examples/gantt/dependencies/index.html');
+        await expect(page.locator('.neo-gantt-dependency-lag')).toHaveCount(3, {timeout: 30000});
+
+        // A finish-to-start link into the next row turns down onto its target's top edge (final run is vertical)
+        const id = await page.evaluate(() => [...document.querySelectorAll('.neo-gantt-dependency-arrow')]
+            .find(path => {
+                const len  = path.getTotalLength(),
+                      prev = path.getPointAtLength(Math.max(0, len - 2)),
+                      end  = path.getPointAtLength(len);
+                return Math.abs(end.x - prev.x) < 0.5 && Math.abs(end.y - prev.y) > 0.5
+            })?.dataset.dependencyId);
+        expect(id).toBeTruthy();
+
+        await expect.poll(() => page.workers().some(worker => worker.url().includes('worker/App'))).toBe(true);
+        await page.workers().find(worker => worker.url().includes('worker/App')).evaluate(id => {
+            const gantt = [...globalThis.Neo.manager.Instance.items.values()].find(item => item.ntype === 'gantt');
+            gantt.dependencyStore.get(id).set({lag: 3, lagUnit: 'hour'})
+        }, id);
+        const label = page.locator(`[data-dependency-lag="${id}"]`);
+        await expect(label).toHaveText('+3h');
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+        const {box, end} = await page.evaluate(id => {
+            const arrow = document.querySelector(`[data-dependency-id="${id}"]`),
+                  end   = arrow.getPointAtLength(arrow.getTotalLength()).matrixTransform(arrow.getScreenCTM()),
+                  box   = document.querySelector(`[data-dependency-lag="${id}"]`).getBoundingClientRect();
+            return {box: {left: box.left, bottom: box.bottom}, end: {x: end.x, y: end.y}}
+        }, id);
+        // 4 px to the right of the mirrored run, the inline-start side on this page, ending above its tip
+        expect(Math.abs(box.left - (end.x + 4))).toBeLessThanOrEqual(1);
+        expect(box.bottom).toBeLessThanOrEqual(end.y)
+    });
+
     test('Scheduler dragAndResize: drag, start/end edge resize, and keyboard ArrowLeft/ArrowRight mirror cleanly in RTL', async ({page}) => {
         await enableRtl(page);
         await page.goto('/examples/scheduler/dragAndResize/index.html');

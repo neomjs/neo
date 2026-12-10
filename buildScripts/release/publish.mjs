@@ -42,9 +42,11 @@ import os                                  from 'os';
 import path                                from 'path';
 import semver                              from 'semver';
 import {
+    getReleaseMentionProblems,
     getReleaseNoteParts,
     stampReleaseNote
 } from './releaseNoteFrontmatter.mjs';
+import {getCommittedReleaseBookProblems, getReleaseBookProblems} from './releaseBook.mjs';
 import {
     getBindingProblems,
     getFinishStep,
@@ -147,6 +149,21 @@ function checkCommittedThemes(revision) {
     } finally {
         fs.removeSync(dir)
     }
+}
+
+/** @summary Validates the release note and book from the exact committed candidate. */
+function checkCommittedReleaseBook(revision) {
+    if (semver.lt(`${semver.major(newVersion)}.${semver.minor(newVersion)}.${semver.patch(newVersion)}`, '14.2.0')) return;
+    const note     = execFileSync('git', ['show', `${revision}:${notePathInRepo}`], {cwd: root, encoding: 'utf8'}),
+          problems = getCommittedReleaseBookProblems(note, newVersion, revision, root);
+    if (problems.length) throw new Error(`Release book is not ready:\n  - ${problems.join('\n  - ')}`)
+}
+
+/** @summary Validates contributor `@handle` mentions in the exact committed release note. */
+function checkCommittedReleaseMentions(revision) {
+    const note     = execFileSync('git', ['show', `${revision}:${notePathInRepo}`], {cwd: root, encoding: 'utf8'}),
+          problems = getReleaseMentionProblems(note);
+    if (problems.length) throw new Error(`Release mentions are not ready:\n  - ${problems.join('\n  - ')}`)
 }
 
 /**
@@ -298,6 +315,12 @@ function prepare(ticket, bodyFile) {
 
         blockers.length && fail(`Preflight failed:\n  - ${blockers.join('\n  - ')}`);
 
+        const noteContent     = fs.readFileSync(releaseNotePath, 'utf8'),
+              bookProblems    = getReleaseBookProblems(noteContent, newVersion, root),
+              mentionProblems = getReleaseMentionProblems(noteContent);
+        bookProblems.length    && fail(`Release book is not ready:\n  - ${bookProblems.join('\n  - ')}`);
+        mentionProblems.length && fail(`Release mentions are not ready:\n  - ${mentionProblems.join('\n  - ')}`);
+
         // Refuse incomplete themes on dev before opening a release branch or changing the version.
         runCommand('npm run check-theme-completeness', 'Theme completeness preflight failed');
         console.log(`📦 Preparing v${newVersion} on ${releaseBranch}...`);
@@ -321,7 +344,11 @@ function prepare(ticket, bodyFile) {
         runCommand(`git commit --no-verify -m "chore(release): v${newVersion} (#${ticket})"`, 'Failed to commit the release (nothing staged?)')
     }
 
-    if (step === 'push' || step === 'open-pr') checkCommittedThemes(state.localBranchSha);
+    if (step === 'push' || step === 'open-pr') {
+        checkCommittedThemes(state.localBranchSha);
+        checkCommittedReleaseBook(state.localBranchSha);
+        checkCommittedReleaseMentions(state.localBranchSha)
+    }
 
     if (step === 'build' || step === 'push') {
         // The branch push keeps the pre-push guards: the branch carries one ordinary commit for them to judge
@@ -353,6 +380,8 @@ function finish() {
 
     const mergeCommit = state.pr.mergeCommit;
     checkCommittedThemes(mergeCommit);
+    checkCommittedReleaseBook(mergeCommit);
+    checkCommittedReleaseMentions(mergeCommit);
     let mainCommit = read(['git', 'rev-parse', 'origin/main']);
 
     if (step === 'squash') {
@@ -449,6 +478,34 @@ function rehearse(phase, ticket, bodyFile) {
                 report(true, 'theme completeness', `all paired themes resolve Engine reads at ${revision}`)
             } catch (error) {
                 report(false, 'theme completeness', error.message)
+            }
+        }
+    }
+
+    if (phase === 'prepare' && state && getPrepareStep(state) === 'build') {
+        try {
+            const noteContent  = fs.readFileSync(releaseNotePath, 'utf8'),
+                  bookProblems = getReleaseBookProblems(noteContent, newVersion, root);
+            report(!bookProblems.length, 'release book', bookProblems.join('; ') || 'ready');
+            const mentionProblems = getReleaseMentionProblems(noteContent);
+            report(!mentionProblems.length, 'release mentions', mentionProblems.join('; ') || 'ready')
+        } catch (error) {
+            report(false, 'release book', error.message)
+        }
+    } else if (state) {
+        const revision = phase === 'finish' ? state.pr?.mergeCommit : state.localBranchSha;
+        if (revision) {
+            try {
+                checkCommittedReleaseBook(revision);
+                report(true, 'release book', `valid at ${revision}`)
+            } catch (error) {
+                report(false, 'release book', error.message)
+            }
+            try {
+                checkCommittedReleaseMentions(revision);
+                report(true, 'release mentions', `valid at ${revision}`)
+            } catch (error) {
+                report(false, 'release mentions', error.message)
             }
         }
     }

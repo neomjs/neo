@@ -124,7 +124,7 @@ class Viewport extends BaseViewport {
                                 cls   : ['shore-metric'],
                                 bind  : {
                                     text: data => {
-                                        const {from, to} = TRANSECTS[data.activeIndex];
+                                        let {from, to} = TRANSECTS[data.activeIndex];
 
                                         return (Math.hypot(to[0] - from[0], to[1] - from[1]) / 60).toFixed(2) + ' km'
                                     }
@@ -184,7 +184,7 @@ class Viewport extends BaseViewport {
      * @summary Toggles numeric depth soundings on the chart.
      */
     toggleSoundings() {
-        const provider = this.getStateProvider();
+        let provider = this.getStateProvider();
 
         provider.setData('showSoundings', !provider.getData('showSoundings'))
     }

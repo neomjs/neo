@@ -1732,18 +1732,20 @@ class Component extends Abstract {
     }
 
     /**
-     * Calls focus() on the top level DOM node of this component or on a given node via id
-     * @param {String} id=this.id
-     * @param {Boolean} children=false
-     * @param {Boolean} preventScroll
-     * @param {String} [modality] 'pointer' | 'keyboard' — optional input modality carried across the
-     * worker→main focus seam so DomAccess can suppress the accidental ring on a pointer / programmatic
-     * focus while a keyboard focus keeps its intentional ring. Undefined preserves user-agent behavior.
-     * @param {String} [restoreFrom] The id of a departing component this focus hands back from: the main thread
-     * applies it only to a lost focus ({@link Neo.main.DomAccess#focus}).
+     * Calls focus() on the top level DOM node of this component or on a given node via id.
+     * Accepts either a target node id string or an options object.
+     * @param {Object|String} [data={}]                Target DOM node id or focus options object
+     * @param {Boolean}       [data.children=false]    True to focus the first focusable descendant when the target itself is not focusable
+     * @param {String}        [data.id=this.id]        Target DOM node id
+     * @param {String}        [data.modality]          Optional input modality ('pointer' | 'keyboard') carried across the worker-to-main seam
+     * @param {Boolean}       [data.preventScroll]     True to prevent the browser from scrolling the focused element into view
+     * @param {String}        [data.restoreFrom]       Id of a departing component this focus hands back from ({@link Neo.main.DomAccess#focus})
+     * @param {String}        [data.unlessFocusWithin] Id of a container whose current focus wins
      */
-    focus(id=this.id, children=false, preventScroll, modality, restoreFrom) {
-        Neo.main.DomAccess.focus({children, id, modality, preventScroll, restoreFrom, windowId: this.windowId})
+    focus(data={}) {
+        let {children=false, id=this.id, modality, preventScroll, restoreFrom, unlessFocusWithin} = Neo.isString(data) ? {id: data} : Neo.isObject(data) ? data : {};
+
+        Neo.main.DomAccess.focus({children, id, modality, preventScroll, restoreFrom, unlessFocusWithin, windowId: this.windowId})
     }
 
     /**
@@ -1752,7 +1754,7 @@ class Component extends Abstract {
      * @protected
      */
     focusOnArrival() {
-        this.focus(this.id, true)
+        this.focus({children: true})
     }
 
     /**
@@ -1917,7 +1919,8 @@ class Component extends Abstract {
 
     /**
      * @summary Returns the closest theme: this component's own, then the nearest ancestor's along
-     * the component chain, then the theme the window paints first (`Neo.util.Theme#getStartTheme`).
+     * the component chain, then the theme the window's root last published onto the body, then the
+     * theme the window paints first (`Neo.util.Theme#getStartTheme`).
      *
      * The inherited theme travels as a config (`container.Base#afterSetTheme` propagates it), and a
      * child inside a themed scope carries no theme class of its own by design, so an explicitly
@@ -1927,11 +1930,18 @@ class Component extends Abstract {
      * up to the owning ancestor. The walk follows components, not vdom nodes: a parent's vdom holds
      * its children as component references whose `cls` says nothing about the theme, so a vdom walk
      * sees a nested scope as empty and answers the app default instead.
+     *
+     * A chain that ends outside the window's root, as a toast's does, ends under the body. It
+     * answers what the body paints: the theme the window's body last received from any of its apps'
+     * viewports (`worker.App#bodyThemes`), or before any publication the theme the window paints first.
+     * A viewport that owns the body never reads that back: its own `getTheme()` decides what it publishes,
+     * and a root themed by its class alone never publishes.
      * @returns {String}
      */
     getTheme() {
-        let me        = this,
-            component = me;
+        let me         = this,
+            component  = me,
+            {windowId} = me;
 
         while (component) {
             if (component.theme && component.ownsTheme !== false) {
@@ -1947,7 +1957,8 @@ class Component extends Abstract {
             component = component.parent
         }
 
-        return getStartTheme(Neo.windowConfigs?.[me.windowId] || Neo.config)
+        return (!me.ownsBodySurface && Neo.currentWorker.bodyThemes?.get(windowId)) ||
+            getStartTheme(Neo.windowConfigs?.[windowId] || Neo.config)
     }
 
     /**
@@ -2241,9 +2252,7 @@ class Component extends Abstract {
     revertFocusOnDeparture() {
         let me = this;
 
-        me.containsFocus && me.getFocusReturnTarget()?.focus(
-            undefined, false, me.focusReturnPreventScroll || undefined, undefined, me.id
-        )
+        me.containsFocus && me.getFocusReturnTarget()?.focus({preventScroll: me.focusReturnPreventScroll, restoreFrom: me.id})
     }
 
     /**

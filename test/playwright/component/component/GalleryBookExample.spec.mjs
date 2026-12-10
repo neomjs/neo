@@ -3,6 +3,25 @@ import {expect, test} from '@playwright/test';
 const route = '/examples/component/galleryBook/index.html';
 
 test.describe('Standalone GalleryBook example', () => {
+    for (const width of [1440, 390]) {
+        test(`Engine 14.2 opens a chapter, shows its caption and launches the pictured example at ${width}px`, async ({page}) => {
+            await page.setViewportSize({width, height: 900});
+            await page.emulateMedia({reducedMotion: 'reduce'});
+            await page.goto(route + '?edition=engine-14-2');
+
+            const book = page.locator('.neo-gallery-book');
+            await book.getByRole('button', {name: 'Open book'}).click();
+            await book.locator('.neo-book-contents-page').getByRole('link', {name: /Take the night shift/}).click();
+            await expect(page).toHaveURL(/page=north-jetty-light/);
+            const plate = book.locator('article').filter({has: page.getByRole('heading', {name: /Mark a sound/})});
+            await expect(plate.locator('.neo-book-caption')).toContainText('25-second passage');
+            await expect.poll(() => plate.locator('img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+            await plate.getByRole('link', {name: 'Open Copper Signal Desk'}).click();
+            await expect(page).toHaveURL(/copperSignalDesk\/index\.html\?theme=neo-theme-sophie-light$/);
+            await expect(page.locator('body')).toHaveClass(/neo-theme-sophie-light/)
+        })
+    }
+
     test('a reader can choose Working Light, share a chapter and return to Preview 01', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.goto(route + '?theme=neo-theme-neo-dark');
@@ -19,13 +38,6 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(next).toHaveAttribute('aria-current', 'page');
         await book.getByRole('button', {name: 'Open book'}).click();
 
-        const list = book.locator('.neo-book-contents-page .neo-book-chapter-list');
-        await expect(list).toBeVisible();
-        for (const width of [390, 1280]) {
-            await page.setViewportSize({width, height: 844});
-            await expect.poll(() => list.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
-        }
-
         const chapter = book.locator('.neo-book-contents-page').getByRole('link', {name: /Revise the tower/});
         await chapter.click();
         await expect(book.getByRole('link', {name: 'Open Campanile Studio'}).first())
@@ -39,6 +51,156 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(book.getByRole('heading', {name: 'Theme studies'})).toBeVisible();
         await page.goBack();
         await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible()
+    });
+
+    test('the original seven Working Light chapters fit in Contents without scrolling', async ({page}) => {
+        const original = new Set(['shoreline', 'north-jetty', 'campanile', 'floor-sheet', 'note-g', 'last-connection', 'middle-watch']);
+        await page.route('**/working-light/edition.json', async request => {
+            const response = await request.fetch(),
+                  edition  = await response.json();
+
+            edition.chapters = edition.chapters.filter(chapter => original.has(chapter.id));
+            await request.fulfill({response, json: edition})
+        });
+        await page.goto(route + '?edition=working-light&page=contents');
+
+        const list = page.locator('.neo-book-contents-page .neo-book-chapter-list');
+        await expect(list.getByRole('link')).toHaveCount(7);
+        for (const width of [390, 1280]) {
+            await page.setViewportSize({width, height: 844});
+            await expect.poll(() => list.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
+        }
+    });
+
+    test.describe('Working Light chapter targets', () => {
+        test.use({hasTouch: true});
+
+        for (const [width, height] of [[390, 844], [1440, 900], [960, 540]]) {
+            test(`the final chapter is reachable at ${width} × ${height}`, async ({page}) => {
+                await page.setViewportSize({width, height});
+                await page.emulateMedia({reducedMotion: 'reduce'});
+                await page.goto(route + '?edition=working-light&page=contents');
+
+                const list  = page.locator('.neo-book-contents-page .neo-book-chapter-list'),
+                      links = list.getByRole('link'),
+                      last  = links.last();
+
+                await expect(last).toContainText('Hand over the watch');
+                const heights = await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height));
+                expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+
+                const overflow = await list.evaluate(node => node.scrollHeight - node.clientHeight);
+                if (height === 540) {
+                    expect(overflow).toBeGreaterThan(0)
+                } else {
+                    expect(overflow).toBeLessThanOrEqual(1);
+                    await expect(last).toBeInViewport({ratio: 0.99});
+                    await expect(page.getByRole('navigation', {name: 'Book navigation'})).toBeInViewport({ratio: 0.99})
+                }
+
+                if (width === 390) {
+                    await last.tap()
+                } else {
+                    await links.first().focus();
+                    for (let i = 1; i < heights.length; i++) {
+                        await page.keyboard.press('Tab')
+                    }
+                    await expect(last).toBeFocused();
+                    await expect(last).toBeInViewport({ratio: 0.99});
+                    await page.keyboard.press('Enter')
+                }
+
+                await expect(page).toHaveURL(/[?&]page=middle-watch-night(?:&|$)/);
+                await expect(page.getByRole('link', {name: 'Open Middle Watch'}).first()).toBeVisible()
+            })
+        }
+    });
+
+    test.describe('Short-window book navigation', () => {
+        for (const [width, height] of [[960, 540], [844, 390]]) {
+            test(`Previous, Next and Contents are reachable by mouse wheel at ${width} × ${height}`, async ({page}) => {
+                await page.setViewportSize({width, height});
+                await page.emulateMedia({reducedMotion: 'reduce'});
+                await page.goto(route + '?edition=working-light&page=contents');
+
+                const nav      = page.getByRole('navigation', {name: 'Book navigation'}),
+                      previous = nav.getByRole('button', {name: 'Previous'}),
+                      next     = nav.getByRole('button', {name: 'Next'}),
+                      contents = nav.getByRole('button', {name: 'Contents'});
+
+                await expect(page.locator('.neo-book-contents-page')).toBeVisible();
+                await expect(nav).toBeVisible();
+
+                // Roll a mouse wheel over the non-scrolling left half of the spread to bring the bar into view.
+                const stageBox = await page.locator('.neo-book-stage').boundingBox();
+                await page.mouse.move(stageBox.x + stageBox.width * 0.25, Math.min(height - 24, stageBox.y + stageBox.height * 0.5));
+                await page.mouse.wheel(0, 600);
+
+                for (const button of [previous, next, contents]) {
+                    await expect(button).toBeInViewport({ratio: 0.99})
+                }
+
+                await next.click();
+                await expect(page).toHaveURL(/[?&]page=shoreline-light(?:&|$)/)
+            })
+        }
+    });
+
+    test.describe('Short-window book navigation (touch)', () => {
+        test.use({hasTouch: true, isMobile: true});
+
+        for (const [width, height] of [[960, 540], [844, 390]]) {
+            test(`Previous, Next and Contents are reachable by touch drag at ${width} × ${height}`, async ({page}) => {
+                await page.setViewportSize({width, height});
+                await page.emulateMedia({reducedMotion: 'reduce'});
+                await page.goto(route + '?edition=working-light&page=contents');
+
+                const nav      = page.getByRole('navigation', {name: 'Book navigation'}),
+                      previous = nav.getByRole('button', {name: 'Previous'}),
+                      next     = nav.getByRole('button', {name: 'Next'}),
+                      contents = nav.getByRole('button', {name: 'Contents'}),
+                      stage    = page.locator('.neo-book-stage');
+
+                await expect(page.locator('.neo-book-contents-page')).toBeVisible();
+                await expect(nav).toBeVisible();
+                await expect.poll(() => stage.evaluate(node => {
+                    const gesture = Neo.main.addon.Gesture;
+                    if (!gesture || node.clientHeight < 100) return false;
+                    const sequence = gesture.createSequence({
+                        composedPath: () => [node], isTrusted: false, target: node, timeStamp: performance.now(), type: 'touchstart'
+                    }, 'touch');
+                    return sequence.claims.get('pan')?.node === node
+                })).toBe(true);
+
+                const cdp   = await page.context().newCDPSession(page),
+                      rect  = await stage.boundingBox(),
+                      x     = Math.round(rect.x + rect.width * 0.25),
+                      y0    = Math.round(Math.min(height - 24, rect.y + rect.height - 24)),
+                      span  = Math.max(120, y0 - 24),
+                      touch = (type, px, py) => cdp.send('Input.dispatchTouchEvent', {
+                          type, touchPoints: type === 'touchEnd' ? [] : [{x: px, y: py}]
+                      });
+
+                try {
+                    for (let pass = 0; pass < 2; pass++) {
+                        await touch('touchStart', x, y0);
+                        for (let step = 1; step <= 12; step++) {
+                            await touch('touchMove', x, Math.round(y0 - (span * step) / 12))
+                        }
+                        await touch('touchEnd')
+                    }
+                } finally {
+                    await cdp.detach()
+                }
+
+                for (const button of [previous, next, contents]) {
+                    await expect(button).toBeInViewport({ratio: 0.99})
+                }
+
+                await next.tap();
+                await expect(page).toHaveURL(/[?&]page=shoreline-light(?:&|$)/)
+            })
+        }
     });
 
     test('opens Preview 01 cover by default, navigates via controls and Contents, and keeps history duplicate-free', async ({page}) => {
@@ -588,5 +750,86 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(book.locator('.neo-book-folio')).toHaveText('3–4 / 6');
         await expect(book.getByRole('link', {name: 'Open Copper Signal Desk'}).first())
             .toHaveAttribute('href', /\/examples\/theme\/copperSignalDesk\/index\.html\?theme=neo-theme-sophie-light$/)
+    });
+
+    test.describe('The host shows the page canvas around the book', () => {
+        const tall = {width: 1145, height: 1190};
+
+        /**
+         * @summary Points on the page margin, in the header's lower padding and in the empty main area below the book.
+         * @param {import('@playwright/test').Page} page
+         * @returns {Promise<Object>} `{margin, header, main}` in viewport coordinates, and `gap`: main's empty height below the book
+         */
+        function backdropPoints(page) {
+            return page.evaluate(() => {
+                const rect   = selector => document.querySelector(selector).getBoundingClientRect(),
+                      header = rect('.neo-gallery-book-example-header'),
+                      main   = rect('.neo-gallery-book-example-main'),
+                      book   = rect('.neo-gallery-book-example-main > .neo-gallery-book');
+
+                return {
+                    gap   : main.bottom - book.bottom,
+                    header: {x: header.left + 2, y: header.bottom - 4},
+                    main  : {x: main.left + 2, y: (book.bottom + main.bottom) / 2},
+                    margin: {x: 4, y: 4}
+                }
+            })
+        }
+
+        /**
+         * @summary Asserts that the browser paints the page margin's pixel in the header and below the book, and,
+         * unless `control`, that the header, its layout wrappers and main fill nothing themselves.
+         * @param {import('@playwright/test').Page} page
+         * @param {String} theme
+         * @param {Boolean} [control=false] A theme whose canvas and surface match, so only the pixels are compared
+         */
+        async function expectCanvasBackdrop(page, theme, control=false) {
+            await expect(page.locator('body')).toHaveClass(new RegExp(`\\b${theme}\\b`));
+
+            const points = await backdropPoints(page),
+                  pixel  = async ({x, y}) => (await page.screenshot({clip: {x, y, width: 1, height: 1}})).toString('base64');
+
+            expect(points.gap, 'main leaves an empty area below the book').toBeGreaterThan(40);
+
+            // A transparent wrapper reads rgba(0, 0, 0, 0) whatever shows through it, so the screenshot decides
+            await expect.poll(async () => {
+                const margin = await pixel(points.margin);
+                return [await pixel(points.header) === margin, await pixel(points.main) === margin]
+            }, `${theme}: the header and the area below the book paint the page canvas`).toEqual([true, true]);
+
+            if (!control) {
+                expect(await page.evaluate(() => [...document.querySelectorAll(
+                    '.neo-gallery-book-example-header, .neo-gallery-book-example-header > .neo-container, .neo-gallery-book-example-main'
+                )].map(node => getComputedStyle(node).backgroundColor))).toEqual(Array(5).fill('rgba(0, 0, 0, 0)'))
+            }
+        }
+
+        for (const theme of ['neo-theme-blue-slate-light', 'neo-theme-blue-slate-dark', 'neo-theme-neo-light']) {
+            test(`a fresh load in ${theme} shows the canvas behind the header and below the book`, async ({page}) => {
+                await page.setViewportSize(tall);
+                await page.goto(`${route}?edition=working-light&cover=jacket&theme=${theme}`);
+                await expect(page.locator('.neo-gallery-book')).toBeVisible();
+                await expectCanvasBackdrop(page, theme, theme === 'neo-theme-neo-light')
+            })
+        }
+
+        test('the canvas stays behind the host after Contents closes and through theme switches both ways', async ({page}) => {
+            await page.setViewportSize(tall);
+            await page.goto(`${route}?edition=working-light&cover=jacket&theme=neo-theme-blue-slate-light`);
+
+            const contents = page.locator('.neo-gallery-book [data-book-action="contents"]');
+
+            await contents.click();
+            await expect(contents).toHaveAttribute('aria-expanded', 'true');
+            await contents.click();
+            await expect(contents).toHaveAttribute('aria-expanded', 'false');
+            await expectCanvasBackdrop(page, 'neo-theme-blue-slate-light');
+
+            for (const [name, theme] of [['Blue Slate Dark', 'neo-theme-blue-slate-dark'], ['Blue Slate Light', 'neo-theme-blue-slate-light']]) {
+                await page.locator('.neo-themeswitcher').click();
+                await page.getByRole('dialog', {name: 'Choose a theme'}).getByRole('menuitemradio', {name, exact: true}).click();
+                await expectCanvasBackdrop(page, theme)
+            }
+        })
     })
 });

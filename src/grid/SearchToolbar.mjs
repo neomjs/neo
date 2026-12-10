@@ -84,6 +84,11 @@ class SearchToolbar extends Toolbar {
     }
 
     /**
+     * @member {String|null} refusal=null
+     * @protected
+     */
+    refusal = null
+    /**
      * Active summary chip and notice instances keyed by stable filter/notice identity for in-place reconciliation.
      * @member {Map.<Object|String, Neo.component.Base>} #summaryEntries
      * @private
@@ -94,11 +99,6 @@ class SearchToolbar extends Toolbar {
      * @protected
      */
     syncing = false
-    /**
-     * @member {String|null} refusal=null
-     * @protected
-     */
-    refusal = null
 
     /**
      * @summary Builds native controls once; `onConstructed` projects localized strings and subsequent Store and locale changes update in place.
@@ -107,7 +107,7 @@ class SearchToolbar extends Toolbar {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.items = [{
             module: Toolbar,
@@ -127,7 +127,8 @@ class SearchToolbar extends Toolbar {
                 iconCls     : 'fa-solid fa-angle-down',
                 iconPosition: 'end',
                 handler     : () => me.updateScopeMenu(),
-                menu        : {cls: ['neo-grid-search-scope-menu'], items: []}
+                menu        : {cls: ['neo-grid-search-scope-menu'], role: 'listbox', itemRole: 'option', items: []},
+                vdom        : {'aria-haspopup': 'listbox'}
             }, {
                 module   : Button,
                 reference: 'case',
@@ -158,30 +159,18 @@ class SearchToolbar extends Toolbar {
     }
 
     /**
-     * @summary Subscribes after child controls exist and projects without creating a search contribution.
-     * @protected
-     */
-    onConstructed() {
-        super.onConstructed();
-
-        const me = this;
-
-        me.syncLocalizedChrome();
-        me.bindStore(me.store);
-        me.syncFromStore()
-    }
-
-    /**
      * @summary Moves observation to the new Store without retiring the old Store's intent.
      * @param {Neo.data.Store|null} value
      * @param {Neo.data.Store|null} oldValue
      * @protected
      */
     afterSetStore(value, oldValue) {
-        if (this.isConstructed) {
-            this.bindStore(value, oldValue);
-            this.refusal = null;
-            this.syncFromStore()
+        let me = this;
+
+        if (me.isConstructed) {
+            me.bindStore(value, oldValue);
+            me.refusal = null;
+            me.syncFromStore()
         }
     }
 
@@ -191,25 +180,37 @@ class SearchToolbar extends Toolbar {
      * @param {Neo.data.Store|null} oldValue
      */
     bindStore(value, oldValue) {
-        const listeners = {filter: this.syncFromStore, load: this.syncFromStore, scope: this};
+        let me        = this,
+            listeners = {filter: me.syncFromStore, load: me.syncFromStore, scope: me};
+
         oldValue?.un({...listeners});
         value?.on({...listeners})
     }
 
     /**
-     * @summary Returns the one columnless search contribution, independent of either grid's columns.
-     * @returns {Neo.collection.SearchFilter|null}
+     * @summary Clears only the three grid UI roles; application and future roles remain intact.
      */
-    getSearchFilter() {
-        return this.store?.getFilter(null, 'grid-search') || null
+    clearFilters() {
+        let me = this;
+
+        if (me.store) {
+            me.store.filters = me.store.filters.filter(filter => !me.isOwnedFilter(filter))
+        }
+
+        me.refusal = null;
+        me.syncFromStore()
     }
 
     /**
-     * @summary Reads the stored scope; a new grid search starts with its declared columns, including locked ones.
-     * @returns {String[]}
+     * @summary Releases observation and child controls; the borrowed Store and its search remain alive.
+     * @param {...*} args
      */
-    getSearchFields() {
-        return this.getSearchFilter()?.fields ?? this.resolveScope(this.gridContainer ? 'columns' : 'all')
+    destroy(...args) {
+        let me = this;
+
+        me.#summaryEntries.clear();
+        me.bindStore(null, me.store);
+        super.destroy(...args)
     }
 
     /**
@@ -218,8 +219,8 @@ class SearchToolbar extends Toolbar {
      * @returns {String}
      */
     getFieldLabel(name) {
-        const me     = this,
-              column = me.gridContainer?.columns?.items?.find(column => column.dataField === name);
+        let me     = this,
+            column = me.gridContainer?.columns?.items?.find(column => column.dataField === name);
 
         return column
             ? column.text || me.t('neo.grid.searchToolbar.scope.unnamedColumn')
@@ -232,13 +233,24 @@ class SearchToolbar extends Toolbar {
      * @returns {String|null}
      */
     getScopeKey(fields=this.getSearchFields()) {
-        const matches = scope => {
-            const resolved = this.resolveScope(scope);
-            return fields.length === resolved.length && fields.every(name => resolved.includes(name))
-        };
-        if (!fields.length) return null;
-        if (this.gridContainer && matches('columns')) return 'columns';
-        if (matches('all')) return 'all';
+        let me      = this,
+            matches = scope => {
+                let resolved = me.resolveScope(scope);
+                return fields.length === resolved.length && fields.every(name => resolved.includes(name))
+            };
+
+        if (!fields.length) {
+            return null
+        }
+
+        if (me.gridContainer && matches('columns')) {
+            return 'columns'
+        }
+
+        if (matches('all')) {
+            return 'all'
+        }
+
         return fields.length === 1 ? `field:${fields[0]}` : null
     }
 
@@ -248,160 +260,42 @@ class SearchToolbar extends Toolbar {
      * @returns {String}
      */
     getScopeLabel(fields=this.getSearchFields()) {
-        const me  = this,
-              key = me.getScopeKey(fields);
+        let me  = this,
+            key = me.getScopeKey(fields);
 
-        if (!fields.length) return me.t('neo.grid.searchToolbar.scope.none');
-        if (key === 'columns') return me.t('neo.grid.searchToolbar.scope.columns');
-        if (key === 'all') return me.t('neo.grid.searchToolbar.scope.all');
+        if (!fields.length) {
+            return me.t('neo.grid.searchToolbar.scope.none')
+        }
+
+        if (key === 'columns') {
+            return me.t('neo.grid.searchToolbar.scope.columns')
+        }
+
+        if (key === 'all') {
+            return me.t('neo.grid.searchToolbar.scope.all')
+        }
+
         return fields.length === 1
             ? me.getFieldLabel(fields[0])
             : me.t('neo.grid.searchToolbar.scope.selected', {count: fields.length})
     }
 
     /**
-     * @summary Resolves a user-chosen scope, including locked columns, without using viewport visibility.
-     * @param {String} scope 'all', 'columns', or a Model field name
+     * @summary Reads the stored scope; a new grid search starts with its declared columns, including locked ones.
      * @returns {String[]}
      */
-    resolveScope(scope) {
-        const me    = this, store = me.store,
-              hooks = me.getSearchFilter()?.fieldText ?? me.fieldText;
-        if (!store?.model) return [];
-        if (scope !== 'all' && scope !== 'columns') return [scope];
-        const names = scope === 'all' ? [...store.model.fieldsMap.keys()] : scope === 'columns' ?
-            (me.gridContainer?.columns?.items || []).map(column => column.dataField) : [scope];
-        return [...new Set(names)].filter(name => name && store.model.getField(name) &&
-            !store.getSearchRefusal([name], hooks))
+    getSearchFields() {
+        let me = this;
+
+        return me.getSearchFilter()?.fields ?? me.resolveScope(me.gridContainer ? 'columns' : 'all')
     }
 
     /**
-     * @summary Refreshes the already-owned menu when opened or localized, so changed columns never silently rewrite search.
+     * @summary Returns the one columnless search contribution, independent of either grid's columns.
+     * @returns {Neo.collection.SearchFilter|null}
      */
-    updateScopeMenu() {
-        const me      = this,
-              button  = me.getItem('scope'),
-              fields  = me.getSearchFields(),
-              columns = me.gridContainer?.columns?.items || [],
-              hooks   = me.getSearchFilter()?.fieldText ?? me.fieldText,
-              active  = me.getScopeKey(fields),
-              choice  = (id, text, resolveFields) => ({
-                  id,
-                  text,
-                  iconCls: active === id ? 'fa-solid fa-check' : '',
-                  handler: () => me.writeSearch({fields: resolveFields()})
-              }),
-              items   = [
-                  choice('columns', me.t('neo.grid.searchToolbar.scope.columns'), () => me.resolveScope('columns')),
-                  choice('all', me.t('neo.grid.searchToolbar.scope.all'), () => me.resolveScope('all')),
-                  {text: me.t('neo.grid.searchToolbar.scope.allHint'), disabled: true},
-                  {separator: true}
-              ],
-              seen    = new Set();
-
-        for (const column of columns) {
-            const name = column.dataField;
-
-            if (name && !seen.has(name)) {
-                seen.add(name);
-
-                const label = me.getFieldLabel(name),
-                      item  = choice(`field:${name}`, label, () => [name]);
-
-                if (me.store?.getSearchRefusal([name], hooks)) {
-                    item.text     = me.t('neo.grid.searchToolbar.scope.notSearchable', {column: label});
-                    item.disabled = true
-                }
-
-                items.push(item)
-            }
-        }
-
-        const separator    = me.t('neo.grid.searchToolbar.scope.fieldSeparator'),
-              activeFields = fields.map(name => me.getFieldLabel(name)).join(separator) || me.t('neo.grid.searchToolbar.scope.searchingNone');
-
-        items.push(
-            {separator: true},
-            {text: me.t('neo.grid.searchToolbar.scope.searching', {fields: activeFields}), disabled: true}
-        );
-
-        const applyItems = menu => {
-            if (!button.isDestroyed && menu && !menu.isDestroyed) {
-                menu.align = {edgeAlign: 't0-b0', target: button.id, constrainTo: me.gridContainer?.id || 'document.body'};
-                menu.selectionModel.deselectAll(true);
-                menu.items = items;
-
-                const selected = items.find(item => item.iconCls);
-
-                if (selected) {
-                    menu.selectionModel.select(menu.store.get(selected.id))
-                }
-            }
-        };
-
-        // Button owns this menu and its teardown; keep that instance instead of resetting its menu config.
-        if (button.menuList) {
-            applyItems(button.menuList)
-        } else {
-            button.menuListReady?.then(() => applyItems(button.menuList))
-        }
-    }
-
-    /**
-     * @summary Writes user input only; Store projection must not become a second user edit.
-     * @param {Object} data
-     * @param {*}      data.value
-     */
-    onSearchChange({value}) {
-        if (!this.syncing) this.writeSearch({value})
-    }
-
-    /**
-     * @summary Validates and writes one shared search, preserving application-owned disabled state and unrelated filters.
-     * @param {Object} changes Query value, case sensitivity or an explicitly resolved fields list
-     * @returns {Object} Written or refused result
-     */
-    writeSearch(changes) {
-        const me = this, store = me.store, filter = me.getSearchFilter();
-        if (!store) return {status: 'refused', reason: 'store-unavailable'};
-        const fields    = changes.fields ?? me.getSearchFields().filter(name => store.model?.getField(name)),
-              fieldText = filter?.fieldText ?? me.fieldText,
-              reason    = store.getSearchRefusal(fields, fieldText);
-        me.refusal = reason;
-        if (reason) {
-            me.syncFromStore();
-            return {status: 'refused', reason}
-        }
-        const settings = {fields, fieldText, ...changes};
-        settings.fields = fields;
-        if (filter) {
-            filter.set(settings)
-        } else {
-            store.filters = [...(store.filters || []), {
-                module: SearchFilter, ownerRole: 'grid-search', property: null, value: '', ...settings
-            }]
-        }
-        me.syncFromStore();
-        return {status: 'written'}
-    }
-
-    /**
-     * @summary Clears only the three grid UI roles; application and future roles remain intact.
-     */
-    clearFilters() {
-        if (this.store) this.store.filters = this.store.filters.filter(filter => !this.isOwnedFilter(filter));
-        this.refusal = null;
-        this.syncFromStore()
-    }
-
-    /**
-     * @summary Removes one owned contribution by identity, never another role on the same property.
-     * @param {Object} filter
-     */
-    removeFilter(filter) {
-        if (this.store && this.isOwnedFilter(filter)) {
-            this.store.filters = this.store.filters.filter(item => item !== filter)
-        }
+    getSearchFilter() {
+        return this.store?.getFilter(null, 'grid-search') || null
     }
 
     /**
@@ -411,6 +305,20 @@ class SearchToolbar extends Toolbar {
      */
     isOwnedFilter(filter) {
         return ['header-inline', 'header-picker', 'grid-search'].includes(filter.ownerRole)
+    }
+
+    /**
+     * @summary Subscribes after child controls exist and projects without creating a search contribution.
+     * @protected
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        me.syncLocalizedChrome();
+        me.bindStore(me.store);
+        me.syncFromStore()
     }
 
     /**
@@ -424,21 +332,13 @@ class SearchToolbar extends Toolbar {
     }
 
     /**
-     * @summary Re-resolves all localized chrome, filter summaries, and initialized scope menu items in place.
-     * @protected
+     * @summary Writes user input only; Store projection must not become a second user edit.
+     * @param {Object} data
+     * @param {*}      data.value
      */
-    refreshLocalizedUi() {
-        const me = this;
-
-        if (!me.isConstructed || me.isDestroying || me.isDestroyed) {
-            return
-        }
-
-        me.syncLocalizedChrome();
-        me.syncFromStore();
-
-        if (me.getItem('scope')?.menuList) {
-            me.updateScopeMenu()
+    onSearchChange({value}) {
+        if (!this.syncing) {
+            this.writeSearch({value})
         }
     }
 
@@ -449,13 +349,12 @@ class SearchToolbar extends Toolbar {
      * @protected
      */
     reconcileSummaryEntries(holder, specs) {
-        const entryMap    = this.#summaryEntries,
-              desiredKeys = new Set(specs.map(spec => spec.key));
+        let entryMap         = this.#summaryEntries,
+            desiredKeys      = new Set(specs.map(spec => spec.key)),
+            structuralChange = false;
 
-        let structuralChange = false;
-
-        for (const [key, existing] of [...entryMap.entries()]) {
-            const spec = desiredKeys.has(key) ? specs.find(candidate => candidate.key === key) : null;
+        for (let [key, existing] of [...entryMap.entries()]) {
+            let spec = desiredKeys.has(key) ? specs.find(candidate => candidate.key === key) : null;
 
             if (!spec || existing.isDestroyed || !(existing instanceof spec.module)) {
                 entryMap.delete(key);
@@ -468,13 +367,13 @@ class SearchToolbar extends Toolbar {
         }
 
         for (let i = 0, len = specs.length; i < len; i++) {
-            const spec  = specs[i];
-            let   entry = entryMap.get(spec.key);
+            let spec  = specs[i],
+                entry = entryMap.get(spec.key);
 
             if (entry && !entry.isDestroyed && entry instanceof spec.module) {
                 entry.set(spec.updates);
 
-                const currentIndex = holder.items.indexOf(entry);
+                let currentIndex = holder.items.indexOf(entry);
 
                 if (currentIndex !== -1 && currentIndex !== i) {
                     holder.moveTo(currentIndex, i);
@@ -494,69 +393,103 @@ class SearchToolbar extends Toolbar {
     }
 
     /**
-     * @summary Updates reactive configs and accessible names on child controls without rebuilding `SearchField` or dropping state.
+     * @summary Re-resolves all localized chrome, filter summaries, and initialized scope menu items in place.
      * @protected
      */
-    syncLocalizedChrome() {
-        const me    = this,
-              query = me.getItem('query');
+    refreshLocalizedUi() {
+        let me = this;
 
-        if (!(query instanceof SearchField) || me.isDestroying || me.isDestroyed) {
+        if (!me.isConstructed || me.isDestroying || me.isDestroyed) {
             return
         }
 
-        const queryLabel       = me.t('neo.grid.searchToolbar.query.label'),
-              queryPlaceholder = me.t('neo.grid.searchToolbar.query.placeholder'),
-              caseLabel        = me.t('neo.grid.searchToolbar.case.label'),
-              caseTooltip      = me.t('neo.grid.searchToolbar.case.tooltip'),
-              clearLabel       = me.t('neo.grid.searchToolbar.clear'),
-              caseButton       = me.getItem('case'),
-              clearButton      = me.getItem('clear');
+        me.syncLocalizedChrome();
+        me.syncFromStore();
 
-        query.set({labelText: queryLabel, placeholderText: queryPlaceholder});
+        if (me.getItem('scope')?.menuList) {
+            me.updateScopeMenu()
+        }
+    }
 
-        if (query.getInputEl()?.['aria-label'] !== queryLabel) {
-            query.changeInputElKey('aria-label', queryLabel)
+    /**
+     * @summary Removes one owned contribution by identity, never another role on the same property.
+     * @param {Object} filter
+     */
+    removeFilter(filter) {
+        let me = this;
+
+        if (me.store && me.isOwnedFilter(filter)) {
+            me.store.filters = me.store.filters.filter(item => item !== filter)
+        }
+    }
+
+    /**
+     * @summary Resolves a user-chosen scope, including locked columns, without using viewport visibility.
+     * @param {String} scope 'all', 'columns', or a Model field name
+     * @returns {String[]}
+     */
+    resolveScope(scope) {
+        let me      = this,
+            {store} = me,
+            hooks   = me.getSearchFilter()?.fieldText ?? me.fieldText;
+
+        if (!store?.model) {
+            return []
         }
 
-        caseButton.set({ariaLabel: caseTooltip, text: caseLabel, tooltip: caseTooltip});
-        clearButton.text = clearLabel
+        if (scope !== 'all' && scope !== 'columns') {
+            return [scope]
+        }
+
+        let names = scope === 'all'
+            ? [...store.model.fieldsMap.keys()]
+            : (me.gridContainer?.columns?.items || []).map(column => column.dataField);
+
+        return [...new Set(names)].filter(name =>
+            name && store.model.getField(name) && !store.getSearchRefusal([name], hooks)
+        )
     }
 
     /**
      * @summary Projects shared settings and every effective predicate without rebuilding the input or losing chip focus.
      */
     syncFromStore() {
-        const me    = this,
-              query = me.getItem('query');
+        let me    = this,
+            query = me.getItem('query');
 
-        if (!(query instanceof SearchField) || me.isDestroying || me.isDestroyed) return;
+        if (!(query instanceof SearchField) || me.isDestroying || me.isDestroyed) {
+            return
+        }
 
-        const filter    = me.getSearchFilter(),
-              fields    = me.getSearchFields(),
-              filters   = me.store?.filters || [],
-              effective = filters.filter(item => item.effective),
-              specs     = [];
+        let filter    = me.getSearchFilter(),
+            fields    = me.getSearchFields(),
+            filters   = me.store?.filters || [],
+            effective = filters.filter(item => item.effective),
+            specs     = [];
 
         me.syncing = true;
+
         try {
-            query.set({value: filter?.value ?? '', disabled: !me.store});
-            me.getItem('case').set({pressed: filter?.caseSensitive === true, disabled: !me.store});
-            me.getItem('scope').set({text: me.getScopeLabel(fields), disabled: !me.store});
-            const hasHeaders = effective.some(item => ['header-inline', 'header-picker'].includes(item.ownerRole));
-            me.getItem('clear').set({hidden: !hasHeaders, disabled: !hasHeaders})
+            let hasHeaders = effective.some(item => ['header-inline', 'header-picker'].includes(item.ownerRole));
+
+            query.set({disabled: !me.store, value: filter?.value ?? ''});
+            me.getItem('case').set({disabled: !me.store, pressed: filter?.caseSensitive === true});
+            me.getItem('scope').set({disabled: !me.store, text: me.getScopeLabel(fields)});
+            me.getItem('clear').set({disabled: !hasHeaders, hidden: !hasHeaders})
         } finally {
             me.syncing = false
         }
 
-        for (const item of effective) {
-            if (item.ownerRole === 'grid-search') continue;
+        for (let item of effective) {
+            if (item.ownerRole === 'grid-search') {
+                continue
+            }
 
-            const name = me.gridContainer?.columns?.items?.find(column => column.dataField === item.property)?.text || item.property;
+            let name = me.gridContainer?.columns?.items?.find(column => column.dataField === item.property)?.text || item.property;
 
             if (me.isOwnedFilter(item)) {
-                const text      = me.t('neo.grid.searchToolbar.chip.label', {column: name, value: String(item.value)}),
-                      ariaLabel = me.t('neo.grid.searchToolbar.chip.remove', {column: name});
+                let text      = me.t('neo.grid.searchToolbar.chip.label', {column: name, value: String(item.value)}),
+                    ariaLabel = me.t('neo.grid.searchToolbar.chip.remove', {column: name});
 
                 specs.push({
                     key    : item,
@@ -573,7 +506,7 @@ class SearchToolbar extends Toolbar {
                     }
                 })
             } else {
-                const text = !item.filterBy && name
+                let text = !item.filterBy && name
                     ? me.t('neo.grid.searchToolbar.restrictionField', {column: name})
                     : me.t('neo.grid.searchToolbar.restriction');
 
@@ -587,7 +520,7 @@ class SearchToolbar extends Toolbar {
         }
 
         if (!fields.length) {
-            const text = me.t('neo.grid.searchToolbar.status.noSearchableField');
+            let text = me.t('neo.grid.searchToolbar.status.noSearchableField');
 
             specs.push({
                 key    : 'notice:no-searchable-field',
@@ -598,7 +531,7 @@ class SearchToolbar extends Toolbar {
         }
 
         if (filter?.disabled) {
-            const text = me.t('neo.grid.searchToolbar.status.disabled');
+            let text = me.t('neo.grid.searchToolbar.status.disabled');
 
             specs.push({
                 key    : 'notice:disabled',
@@ -609,7 +542,7 @@ class SearchToolbar extends Toolbar {
         }
 
         if (filter && !filter.effective && !filter.disabled && fields.length && String(filter.value ?? '').length) {
-            const text = me.t('neo.grid.searchToolbar.status.enterTerm');
+            let text = me.t('neo.grid.searchToolbar.status.enterTerm');
 
             specs.push({
                 key    : 'notice:enter-term',
@@ -620,7 +553,7 @@ class SearchToolbar extends Toolbar {
         }
 
         if (me.refusal) {
-            const text = me.t(me.constructor.refusalMessageKeys[me.refusal] || 'neo.grid.searchToolbar.refusal.unavailable');
+            let text = me.t(me.constructor.refusalMessageKeys[me.refusal] || 'neo.grid.searchToolbar.refusal.unavailable');
 
             specs.push({
                 key    : 'notice:refusal',
@@ -630,21 +563,159 @@ class SearchToolbar extends Toolbar {
             })
         }
 
-        const summary = me.getItem('summary'),
-              holder  = me.getItem('entries');
+        let summary = me.getItem('summary'),
+            holder  = me.getItem('entries');
 
         me.reconcileSummaryEntries(holder, specs);
         summary.hidden = !specs.length
     }
 
     /**
-     * @summary Releases observation and child controls; the borrowed Store and its search remain alive.
-     * @param {...*} args
+     * @summary Updates reactive configs and accessible names on child controls without rebuilding `SearchField` or dropping state.
+     * @protected
      */
-    destroy(...args) {
-        this.#summaryEntries.clear();
-        this.bindStore(null, this.store);
-        super.destroy(...args)
+    syncLocalizedChrome() {
+        let me    = this,
+            query = me.getItem('query');
+
+        if (!(query instanceof SearchField) || me.isDestroying || me.isDestroyed) {
+            return
+        }
+
+        let queryLabel       = me.t('neo.grid.searchToolbar.query.label'),
+            queryPlaceholder = me.t('neo.grid.searchToolbar.query.placeholder'),
+            caseLabel        = me.t('neo.grid.searchToolbar.case.label'),
+            caseTooltip      = me.t('neo.grid.searchToolbar.case.tooltip'),
+            clearLabel       = me.t('neo.grid.searchToolbar.clear'),
+            caseButton       = me.getItem('case'),
+            clearButton      = me.getItem('clear');
+
+        query.set({labelText: queryLabel, placeholderText: queryPlaceholder});
+
+        if (query.getInputEl()?.['aria-label'] !== queryLabel) {
+            query.changeInputElKey('aria-label', queryLabel)
+        }
+
+        caseButton.set({ariaLabel: caseTooltip, text: caseLabel, tooltip: caseTooltip});
+        clearButton.text = clearLabel
+    }
+
+    /**
+     * @summary Refreshes the already-owned menu when opened or localized, so changed columns never silently rewrite search.
+     */
+    updateScopeMenu() {
+        let me      = this,
+            button  = me.getItem('scope'),
+            fields  = me.getSearchFields(),
+            columns = me.gridContainer?.columns?.items || [],
+            hooks   = me.getSearchFilter()?.fieldText ?? me.fieldText,
+            active  = me.getScopeKey(fields),
+            choice  = (id, text, resolveFields) => ({
+                id,
+                text,
+                iconCls: active === id ? 'fa-solid fa-check' : '',
+                handler: () => me.writeSearch({fields: resolveFields()})
+            }),
+            items   = [
+                choice('columns', me.t('neo.grid.searchToolbar.scope.columns'), () => me.resolveScope('columns')),
+                choice('all', me.t('neo.grid.searchToolbar.scope.all'), () => me.resolveScope('all')),
+                {text: me.t('neo.grid.searchToolbar.scope.allHint'), disabled: true},
+                {separator: true}
+            ],
+            seen    = new Set();
+
+        for (let column of columns) {
+            let name = column.dataField;
+
+            if (name && !seen.has(name)) {
+                seen.add(name);
+
+                let label = me.getFieldLabel(name),
+                    item  = choice(`field:${name}`, label, () => [name]);
+
+                if (me.store?.getSearchRefusal([name], hooks)) {
+                    item.text     = me.t('neo.grid.searchToolbar.scope.notSearchable', {column: label});
+                    item.disabled = true
+                }
+
+                items.push(item)
+            }
+        }
+
+        let separator    = me.t('neo.grid.searchToolbar.scope.fieldSeparator'),
+            activeFields = fields.map(name => me.getFieldLabel(name)).join(separator) || me.t('neo.grid.searchToolbar.scope.searchingNone');
+
+        items.push(
+            {separator: true},
+            {text: me.t('neo.grid.searchToolbar.scope.searching', {fields: activeFields}), disabled: true}
+        );
+
+        let applyItems = menu => {
+            if (!button.isDestroyed && menu && !menu.isDestroyed) {
+                menu.changeVdomRootKey('aria-labelledby', button.id);
+                menu.align = {edgeAlign: 't0-b0', target: button.id, constrainTo: me.gridContainer?.id || 'document.body'};
+                menu.selectionModel.deselectAll(true);
+                menu.items = items;
+
+                let selected = items.find(item => item.iconCls);
+
+                if (selected) {
+                    menu.selectionModel.select(menu.store.get(selected.id))
+                }
+            }
+        };
+
+        // Button owns this menu and its teardown; keep that instance instead of resetting its menu config.
+        if (button.menuList) {
+            applyItems(button.menuList)
+        } else {
+            button.menuListReady?.then(() => applyItems(button.menuList))
+        }
+    }
+
+    /**
+     * @summary Validates and writes one shared search, preserving application-owned disabled state and unrelated filters.
+     * @param {Object} changes Query value, case sensitivity or an explicitly resolved fields list
+     * @returns {Object} Written or refused result
+     */
+    writeSearch(changes) {
+        let me      = this,
+            {store} = me,
+            filter  = me.getSearchFilter();
+
+        if (!store) {
+            return {status: 'refused', reason: 'store-unavailable'}
+        }
+
+        let fields    = changes.fields ?? me.getSearchFields().filter(name => store.model?.getField(name)),
+            fieldText = filter?.fieldText ?? me.fieldText,
+            reason    = store.getSearchRefusal(fields, fieldText);
+
+        me.refusal = reason;
+
+        if (reason) {
+            me.syncFromStore();
+            return {status: 'refused', reason}
+        }
+
+        let settings = {fields, fieldText, ...changes};
+
+        settings.fields = fields;
+
+        if (filter) {
+            filter.set(settings)
+        } else {
+            store.filters = [...(store.filters || []), {
+                module   : SearchFilter,
+                ownerRole: 'grid-search',
+                property : null,
+                value    : '',
+                ...settings
+            }]
+        }
+
+        me.syncFromStore();
+        return {status: 'written'}
     }
 }
 

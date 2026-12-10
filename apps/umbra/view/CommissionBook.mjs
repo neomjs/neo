@@ -6,9 +6,9 @@ import {briefs, stock} from '../model/Carving.mjs';
 import {shadowImage}   from '../model/Projection.mjs';
 
 /**
+ * @summary Two commissions on the same physical blank, each protecting the other view.
  * @class Umbra.view.CommissionBook
  * @extends Neo.container.Base
- * @summary Two commissions on the same physical blank, each protecting the other view.
  */
 class CommissionBook extends Container {
     static config = {

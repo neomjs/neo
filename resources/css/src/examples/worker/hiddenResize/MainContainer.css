@@ -1,0 +1,101 @@
+.neo-hidden-resize-example {
+    background: var(--worker-hidden-resize-surface-background-color);
+    color: var(--worker-hidden-resize-text-color);
+    gap: 16px;
+    min-height: 100%;
+    overflow: auto;
+    padding: clamp(12px, 4vmin, 40px);
+
+    > * {
+        margin-inline: auto;
+        max-width: 66rem;
+        width: 100%;
+    }
+
+    h1 {
+        font-size: clamp(24px, 4vw, 44px);
+        line-height: 1.12;
+        margin: 0;
+    }
+
+    h2 {
+        font-size: clamp(18px, 3vmin, 24px);
+        line-height: 1.25;
+        margin: 0;
+    }
+
+    p {
+        color: var(--worker-hidden-resize-muted-text-color);
+        line-height: 1.5;
+        margin-block: 0;
+    }
+
+    .neo-hidden-resize-header,
+    .neo-hidden-resize-controls {
+        gap: 12px;
+    }
+
+    .neo-hidden-resize-card {
+        background: var(--worker-hidden-resize-raised-background-color);
+        border: 1px solid var(--worker-hidden-resize-border-color);
+        border-radius: 12px;
+        gap: 10px;
+        min-width: 0;
+        padding: clamp(12px, 3vmin, 24px);
+    }
+
+    .neo-hidden-resize-grid {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        min-height: min-content;
+    }
+
+    .neo-hidden-resize-status {
+        font-size: clamp(16px, 2vmin, 20px);
+        font-weight: 600;
+        line-height: 1.4;
+        white-space: normal;
+    }
+
+    .neo-hidden-resize-readout {
+        color: var(--worker-hidden-resize-muted-text-color);
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.4;
+        white-space: normal;
+    }
+
+    .neo-hidden-resize-target {
+        align-items: center;
+        background: var(--worker-hidden-resize-primary-background-color);
+        border-radius: 10px;
+        color: #FFFFFF;
+        display: flex;
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        justify-content: center;
+    }
+
+    .neo-hidden-resize-history {
+        display: grid;
+        gap: 6px;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+
+        li {
+            border-bottom: 1px solid var(--worker-hidden-resize-border-color);
+            font-size: 14px;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.4;
+            padding-block: 4px;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .neo-hidden-resize-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+}

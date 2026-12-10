@@ -1,9 +1,10 @@
 import Base from '../core/Base.mjs';
 
 /**
- * Abstract base class for plugin implementations.
+ * @summary Abstract base class for component plugins attached via `component.Base#plugins`.
+ *
  * Plugins are intended to get put into the plugins config of component.Base
- * to enhance them or add additional features
+ * to enhance them or add additional features.
  * @class Neo.plugin.Base
  * @extends Neo.core.Base
  */

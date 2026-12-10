@@ -24,7 +24,8 @@ const
         finish: 'kitchen-bar-finish',
         mep   : 'kitchen-bar-mep',
         prep  : 'kitchen-bar-prep'
-    };
+    },
+    SEED_BY_ID     = new Map(buildSeedTasks().map(task => [task.id, task]));
 
 /**
  * @summary Formats a task's `[startValue, endValue)` span as its inclusive last active UTC day
@@ -139,6 +140,7 @@ class KitchenWorkingTimeViewport extends Viewport {
             }, {
                 module   : Button,
                 cls      : ['kitchen-reset-btn'],
+                disabled : true,
                 handler  : 'up.onResetPlan',
                 reference: 'reset-btn',
                 text     : 'Reset',
@@ -160,7 +162,9 @@ class KitchenWorkingTimeViewport extends Viewport {
                 module   : Label,
                 cls      : ['kitchen-summary-text'],
                 reference: 'summary-text',
-                text     : 'Rough plumbing & gas (5d): Thu 5 Nov → Wed 11 Nov · Sign-off: Fri 20 Nov'
+                role     : 'status',
+                text     : 'Rough plumbing & gas (5d): Thu 5 Nov → Wed 11 Nov · Sign-off: Fri 20 Nov',
+                vdom     : {'aria-live': 'polite'}
             }]
         }, {
             module        : Gantt,
@@ -237,6 +241,22 @@ class KitchenWorkingTimeViewport extends Viewport {
     #isCompact = null
 
     /**
+     * @summary Returns `true` when a task is not a seed task or any field `buildSeedTasks()` sets differs from its seed
+     * (dates compare as instants, so a `Date` and `'2026-11-05T00:00:00Z'` are equal).
+     * @param {Neo.data.Model} task
+     * @returns {Boolean}
+     */
+    deviatesFromSeed(task) {
+        let seed = SEED_BY_ID.get(task.id);
+
+        return !seed || Object.entries(seed).some(([field, value]) =>
+            field === 'startDate' || field === 'endDate'
+                ? new Date(task[field]).getTime() !== Date.parse(value)
+                : task[field] !== value
+        )
+    }
+
+    /**
      * @summary Observes grid width so desktop (`53px/day`) and compact mobile (`18px/day`) keep integer day gridlines.
      */
     onConstructed() {
@@ -256,23 +276,25 @@ class KitchenWorkingTimeViewport extends Viewport {
     }
 
     /**
-     * @summary Restores the 12 seeded kitchen tasks and re-applies the active working-days setting through the chart.
+     * @summary Restores the opening plan: working days on and the 12 seeded kitchen tasks, then hands focus to the working-days switch.
      */
     onResetPlan() {
         const
-            gantt = this.getReference('gantt'),
-            store = this.getStateProvider().getStore('tasks');
+            gantt         = this.getReference('gantt'),
+            store         = this.getStateProvider().getStore('tasks'),
+            workingSwitch = this.getReference('working-switch');
+
+        // Switch back first, so the chart reschedules the edited tasks and the seeds below are not converted again
+        workingSwitch.pressed = true;
+        gantt.useWorkingTime  = true;
 
         store.data = buildSeedTasks();
 
-        if (!gantt.useWorkingTime) {
-            gantt.rescheduleWorkingTime(false, true)
-        } else {
-            gantt.timelineColumn?.refreshMountedRows();
-            gantt.syncDependencyLayer()
-        }
+        gantt.timelineColumn?.refreshMountedRows();
+        gantt.syncDependencyLayer();
+        this.syncSummaryReadout();
 
-        this.syncSummaryReadout()
+        workingSwitch.focus({restoreFrom: this.getReference('reset-btn')?.id})
     }
 
     /**
@@ -297,7 +319,8 @@ class KitchenWorkingTimeViewport extends Viewport {
     }
 
     /**
-     * @summary Updates the sub-toolbar pill and task finish readout to reflect current `t3` and `t12` dates.
+     * @summary Updates the sub-toolbar pill and task finish readout to reflect current `t3` and `t12` dates, and disables
+     * Reset while working days are on and the store holds exactly the seed tasks on their seed dates.
      */
     syncSummaryReadout() {
         const
@@ -314,6 +337,21 @@ class KitchenWorkingTimeViewport extends Viewport {
             useWorking = Boolean(gantt.useWorkingTime),
             plumbing   = store.get('t3'),
             signOff    = store.get('t12');
+
+        // Same count and every id a seed id: no seed task is missing and none was added
+        let isDirty = !useWorking || store.getCount() !== SEED_BY_ID.size;
+
+        store.forEach(task => {
+            if (this.deviatesFromSeed(task)) {
+                isDirty = true
+            }
+        });
+
+        const resetBtn = this.getReference('reset-btn');
+
+        if (resetBtn) {
+            resetBtn.disabled = !isDirty
+        }
 
         modePill.set({
             cls : ['kitchen-mode-pill', useWorking ? 'is-working' : 'is-calendar'],

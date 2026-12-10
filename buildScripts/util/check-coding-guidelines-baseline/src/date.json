@@ -1,0 +1,9 @@
+{
+  "src/date/DayViewComponent.mjs": {
+    "max-positional-params": ["DayViewComponent.getCellId"]
+  },
+  "src/date/SelectorContainer.mjs": {
+    "max-positional-params": ["SelectorContainer.getCellId","SelectorContainer.updateHeaderDays"],
+    "prefer-me-alias": ["SelectorContainer.formatHeaderText"]
+  }
+}

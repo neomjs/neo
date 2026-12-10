@@ -164,17 +164,18 @@ class Toast extends Manager {
             }
         }
 
-        me.updatePositionStack(appName, position, windowId)
+        me.updatePositionStack({appName, position, targetWindowId: windowId})
     }
 
     /**
      * @summary Moves a running toast between logical position stacks, clears its obsolete vertical offset, and reflows both stacks in its window.
-     * @param {Neo.component.Toast} toast
-     * @param {String} oldPosition
-     * @param {String} newPosition
+     * @param {Object}              data
+     * @param {String}              data.newPosition
+     * @param {String}              data.oldPosition
+     * @param {Neo.component.Toast} data.toast
      * @returns {Promise<void>}
      */
-    async repositionToast(toast, oldPosition, newPosition) {
+    async repositionToast({newPosition, oldPosition, toast}={}) {
         let me = this;
 
         if (!toast?.appName || !oldPosition || !newPosition || oldPosition === newPosition) {
@@ -200,8 +201,8 @@ class Toast extends Manager {
         }
 
         await Promise.all([
-            me.updatePositionStack(toast.appName, oldPosition, toast.windowId),
-            me.updatePositionStack(toast.appName, newPosition, toast.windowId)
+            me.updatePositionStack({appName: toast.appName, position: oldPosition, targetWindowId: toast.windowId}),
+            me.updatePositionStack({appName: toast.appName, position: newPosition, targetWindowId: toast.windowId})
         ]);
 
         me.runQueue()
@@ -260,17 +261,18 @@ class Toast extends Manager {
             return
         }
 
-        return me.updatePositionStack(toast.appName, toast.position)
+        return me.updatePositionStack({appName: toast.appName, position: toast.position})
     }
 
     /**
      * @summary Reflows running toasts for a given `appName` and logical `position`, optionally scoped to one `windowId` realm.
-     * @param {String} appName
-     * @param {String} position
-     * @param {Number|String|null} [targetWindowId=null]
+     * @param {Object}             data
+     * @param {String}             data.appName
+     * @param {String}             data.position
+     * @param {Number|String|null} [data.targetWindowId=null]
      * @returns {Promise<void>}
      */
-    async updatePositionStack(appName, position, targetWindowId=null) {
+    async updatePositionStack({appName, position, targetWindowId=null}={}) {
         let me            = this,
             positionArray = me.running[appName]?.[position] ?? [];
 

@@ -413,7 +413,7 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
         // Active bar node focuses at dragStart and skips restoreFrom on same-row drop
         zone.dragElement = {id: 'row-res-1__bar__ev-focus', cls: ['neo-timeline-bar']};
         await zone.dragStart({axisOffset: 120});
-        expect(focusCalls).toEqual([['row-res-1__bar__ev-focus', false, true, 'pointer']]);
+        expect(focusCalls).toEqual([[{id: 'row-res-1__bar__ev-focus', modality: 'pointer', preventScroll: true}]]);
 
         zone.dragMove({axisOffset: 180, targetPath: [{id: 'row-1', cls: ['neo-timeline-row'], data: {resourceId: 'res-1'}}]});
         zone.dragEnd({});
@@ -427,8 +427,8 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
         zone.dragEnd({});
 
         expect(focusCalls).toEqual([
-            ['row-res-1__bar__ev-focus', false, true, 'pointer'],
-            ['row-res-2__bar__ev-focus', false, true, 'pointer', 'row-res-1__bar__ev-focus']
+            [{id: 'row-res-1__bar__ev-focus', modality: 'pointer', preventScroll: true}],
+            [{id: 'row-res-2__bar__ev-focus', modality: 'pointer', preventScroll: true, restoreFrom: 'row-res-1__bar__ev-focus'}]
         ]);
 
         zone.destroy();
@@ -673,6 +673,37 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
         } finally {
             zone.destroy();
             store.destroy();
+            axis.destroy()
+        }
+    });
+
+    // Empty-track drag-create sets useProxy false so Gantt dragStart does not require a rendered bar
+    test('allows Gantt dragStart without a rendered bar when useProxy is false', async () => {
+        const axis = Neo.create(TimeAxis, {
+            start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z', pxPerMinute: 1
+        });
+        const record = {
+            id: 'unsched', startDate: new Date('2026-11-09T01:00Z'), endDate: new Date('2026-11-09T02:00Z')
+        };
+        const zone = Neo.create(GanttEventDragZone, {
+            appName,
+            axis,
+            useProxy   : false,
+            dragElement: {id: 'track-only', cls: ['neo-timeline-track', 'neo-draggable']},
+            eventRecord: record,
+            resizeEdge : 'end',
+            owner      : {
+                cls             : ['neo-is-dragging'],
+                removeCls       : Component.prototype.removeCls,
+                canLinkTasks    : () => false,
+                resolveTaskRecord: () => record
+            }
+        });
+
+        try {
+            await expect(zone.dragStart({axisOffset: 60})).resolves.toBeUndefined()
+        } finally {
+            zone.destroy();
             axis.destroy()
         }
     });

@@ -7,9 +7,10 @@ import TimelineColumn from '../../../src/timeline/Column.mjs';
  *
  * It is the same record as the open threads, read along time, so it is a plain grid with a timeline column and
  * nothing here is dragged, resized or moved by a key. A click on a bar, or Enter on a focused one, reports its
- * thread (`barPick`), and `highlight()` marks the selected thread's bar. The time axis holds a fixed `now`, 03:12,
- * so a frame and a spec see the same watch on every run. A bar carries its thread's state in the event's `cls` (`mw-bar-open`,
- * `mw-bar-carried`, `mw-bar-tied`).
+ * thread (`barPick`), and `highlight()` marks the selected thread's bar. The time axis opens with its `now` at 03:12
+ * and the desk moves it with the ship's clock (`setClock()`); while that clock is held, a frame and a spec see the
+ * same watch on every run. A bar carries its thread's state in the event's `cls` (`mw-bar-open`, `mw-bar-carried`,
+ * `mw-bar-tied`).
  *
  * @class Neo.examples.theme.middleWatch.WatchTimeline
  * @extends Neo.grid.Container
@@ -33,6 +34,8 @@ class WatchTimeline extends GridContainer {
          */
         cls: ['mw-watch'],
         /**
+         * The time axis's `pxPerMinute` ends its four hours at the grid's right edge in the desk's three columns, as
+         * the axis has no option that fills its column.
          * @member {Object[]} columns
          */
         columns: [{
@@ -50,7 +53,7 @@ class WatchTimeline extends GridContainer {
             timeAxis: {
                 end        : new Date(WatchTimeline.midnight + 4 * 3600000),
                 now        : new Date(WatchTimeline.midnight + 192 * 60000),
-                pxPerMinute: 1.2,
+                pxPerMinute: 1.325,
                 snapMinutes: 1,
                 start      : new Date(WatchTimeline.midnight),
                 tickStep   : 1,
@@ -115,6 +118,27 @@ class WatchTimeline extends GridContainer {
     }
 
     /**
+     * @summary An instant as a time on the ship's clock.
+     * @param {Date|Number} instant
+     * @returns {String} `HH:MM`
+     */
+    static format(instant) {
+        let date = new Date(instant);
+
+        return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`
+    }
+
+    /**
+     * @summary Whether the ship's clock has reached a time: a check planned for it is due.
+     * @param {String} time  `HH:MM`, or empty when nothing is planned
+     * @param {String} clock `HH:MM`
+     * @returns {Boolean}
+     */
+    static isDue(time, clock) {
+        return !!time && +WatchTimeline.at(time) <= +WatchTimeline.at(clock)
+    }
+
+    /**
      * @summary The id of the thread whose bar a DOM event happened on.
      * @param {Object}   data
      * @param {Object[]} data.path
@@ -141,25 +165,6 @@ class WatchTimeline extends GridContainer {
     }
 
     /**
-     * @summary Whether the ship's clock has reached a time: a check planned for it is due.
-     * @param {String} time  `HH:MM`, or empty when nothing is planned
-     * @param {String} clock `HH:MM`
-     * @returns {Boolean}
-     */
-    static isDue(time, clock) {
-        return !!time && +WatchTimeline.at(time) <= +WatchTimeline.at(clock)
-    }
-
-    /**
-     * @summary Moves the time axis's now to a time on the ship's clock. The watch's last minute, 04:00, lies past
-     * the axis, so the handed-over watch shows no now line and no hours still to stand.
-     * @param {String} time `HH:MM`
-     */
-    setClock(time) {
-        this.columns.get('timeline').timeAxis.now = WatchTimeline.at(time)
-    }
-
-    /**
      * @summary Reports the thread whose bar was clicked with a `barPick` event.
      * @param {Object} data
      * @protected
@@ -178,6 +183,15 @@ class WatchTimeline extends GridContainer {
      */
     onBarKeyDown(data) {
         (data.key === 'Enter' || data.key === ' ') && this.onBarClick(data)
+    }
+
+    /**
+     * @summary Moves the time axis's now to a time on the ship's clock. The watch's last minute, 04:00, lies past
+     * the axis, so the handed-over watch shows no now line and no hours still to stand.
+     * @param {String} time `HH:MM`
+     */
+    setClock(time) {
+        this.columns.get('timeline').timeAxis.now = WatchTimeline.at(time)
     }
 }
 

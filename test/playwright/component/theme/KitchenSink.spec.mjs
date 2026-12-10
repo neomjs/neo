@@ -20,7 +20,7 @@ async function openKitchenSink(page, theme) {
 
     const view = page.locator('.neo-kitchen-sink');
 
-    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(23);
+    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(48, {timeout: 30000});
 
     return {errors, view}
 }
@@ -174,13 +174,41 @@ test.describe('Theme kitchen sink', () => {
     test('the filter narrows the cards by family or purpose', async ({page}) => {
         const {errors, view} = await openKitchenSink(page, DARK),
               filter         = view.getByPlaceholder('Filter by family or purpose'),
-              visible        = view.locator('.neo-kitchen-sink-card:visible h2');
+              visible        = view.locator('.neo-kitchen-sink-card:visible .neo-kitchen-sink-card-heading');
 
         await filter.fill('time');
-        await expect(visible).toHaveText(['Calendar', 'Gantt', 'Scheduler', 'Timeline'], {useInnerText: true});
+        for (const title of ['Calendar', 'Gantt', 'Scheduler', 'Timeline', 'Clock & Timer', 'Date & Time']) {
+            await expect(visible.filter({hasText: title})).toHaveCount(1)
+        }
 
         await filter.fill('');
-        await expect(visible).toHaveCount(23);
+        await expect(visible).toHaveCount(48);
+        expect(errors).toEqual([])
+    });
+
+    test('catalogs the focused fields and shipped widget families and filters them by category', async ({page}) => {
+        const {errors, view} = await openKitchenSink(page, DARK),
+              categoryBar    = view.locator('.neo-segmented-button[aria-label="Filter by category"]'),
+              visibleCards   = view.locator('.neo-kitchen-sink-card:visible');
+
+        for (const title of [
+            'Text & Email', 'Number & Password', 'Select & ComboBox', 'ChipField & SearchField', 'Date & Time',
+            'File, Color & Country', 'CheckBox & Radio', 'Switch & Range', 'Fieldset & TextArea',
+            'Chip', 'StatusBadge', 'Progress & Process', 'EmptyState', 'Markdown', 'Sparkline', 'Splitter', 'Toast',
+            'FloatingAction', 'CommandPalette', 'Popover', 'DateSelector', 'MonthYearSelector', 'Toolbar',
+            'Breadcrumb', 'Navigation', 'Paging', 'Clock & Timer', 'Nested Theme Scope'
+        ]) {
+            await expect.poll(() => view.locator('.neo-kitchen-sink-card-heading').evaluateAll((nodes, title) =>
+                nodes.filter(node => node.textContent.trim() === title).length, title)).toBe(1)
+        }
+
+        await expect(view.locator('.neo-status-badge')).toHaveCount(5);
+        await expect(view.locator('.neo-progress')).toHaveCount(1);
+
+        await categoryBar.getByRole('button', {name: 'Inputs', exact: true}).click();
+        await expect(visibleCards).toHaveCount(12);
+        await expect(view.locator('.neo-kitchen-sink-card-heading').filter({hasText: 'Fieldset & TextArea'})).toBeVisible();
+        await expect(view.locator('.neo-kitchen-sink-card-heading').filter({hasText: 'CommandPalette'})).toBeHidden();
         expect(errors).toEqual([])
     });
 
@@ -190,12 +218,12 @@ test.describe('Theme kitchen sink', () => {
         const {errors, view} = await openKitchenSink(page, LIGHT),
               cards          = view.locator('.neo-kitchen-sink-cards');
 
-        await expect(view.locator('.neo-kitchen-sink-card-span-2x2')).toHaveCount(7);
+        await expect(view.locator('.neo-kitchen-sink-card-span-2x2')).toHaveCount(6);
         await expect(view.locator('.neo-kitchen-sink-card-span-2x1')).toHaveCount(4);
-        await expect(view.locator('.neo-kitchen-sink-card-span-1x2')).toHaveCount(4);
-        await expect(view.locator('.neo-kitchen-sink-card-category')).toHaveCount(23);
-        await expect(view.locator('.neo-kitchen-sink-card-docs-link')).toHaveCount(23);
-        await expect(view.locator('.neo-kitchen-sink-card-workbench')).toHaveCount(23);
+        await expect(view.locator('.neo-kitchen-sink-card-span-1x2')).toHaveCount(3);
+        await expect(view.locator('.neo-kitchen-sink-card-category')).toHaveCount(48);
+        await expect(view.locator('.neo-kitchen-sink-card-docs-link')).toHaveCount(48);
+        await expect(view.locator('.neo-kitchen-sink-card-workbench')).toHaveCount(45);
 
         const surface = await cards.evaluate(node => {
             const card  = node.querySelector('.neo-kitchen-sink-card'),
@@ -249,35 +277,35 @@ test.describe('Theme kitchen sink', () => {
               filter         = view.getByPlaceholder('Filter by family or purpose'),
               visibleCards   = view.locator('.neo-kitchen-sink-card:visible');
 
-        await expect(count).toHaveText('23 of 23');
+        await expect(count).toHaveText('48 of 48');
         await expect(emptyState).toBeHidden();
         await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
 
         await categoryBar.getByRole('button', {name: 'Scheduling', exact: true}).click();
         await expect(categoryBar.getByRole('button', {name: 'Scheduling', exact: true})).toHaveAttribute('aria-pressed', 'true');
         await expect(visibleCards).toHaveCount(4);
-        await expect(count).toHaveText('4 of 23');
+        await expect(count).toHaveText('4 of 48');
 
         await filter.fill('nonexistent-widget-xyz');
         await expect(visibleCards).toHaveCount(0);
-        await expect(count).toHaveText('0 of 23');
+        await expect(count).toHaveText('0 of 48');
         await expect(emptyState).toBeVisible();
 
         await emptyState.getByRole('button', {name: 'Clear filters'}).click();
         await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
-        await expect(visibleCards).toHaveCount(23);
-        await expect(count).toHaveText('23 of 23');
+        await expect(visibleCards).toHaveCount(48);
+        await expect(count).toHaveText('48 of 48');
         await expect(emptyState).toBeHidden();
 
         await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
         await expect(categoryBar.getByRole('button', {name: 'Data', exact: true})).toHaveAttribute('aria-pressed', 'true');
         await expect(visibleCards).toHaveCount(6);
-        await expect(count).toHaveText('6 of 23');
+        await expect(count).toHaveText('6 of 48');
 
         // Clicking the same active card pill resets back to All
         await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
         await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
-        await expect(visibleCards).toHaveCount(23);
+        await expect(visibleCards).toHaveCount(48);
         expect(errors).toEqual([])
     });
 
@@ -366,19 +394,143 @@ test.describe('Theme kitchen sink', () => {
         await popover.locator('.neo-switchfield label').click();
         await expect(view).toHaveAttribute('dir', 'rtl');
 
-        const chromeGeometry = await view.evaluate(root => {
+        await expect.poll(() => view.evaluate(root => {
             const chrome = root.querySelector('.neo-kitchen-sink-chrome').getBoundingClientRect(),
                   pop    = root.querySelector('.neo-kitchen-sink-settings-popover').getBoundingClientRect();
 
-            return {chromeBottom: chrome.bottom, chromeTop: chrome.top, popTop: pop.top}
-        });
-
-        expect(chromeGeometry.chromeTop).toBe(0);
-        expect(chromeGeometry.popTop).toBeGreaterThanOrEqual(chromeGeometry.chromeBottom);
+            return {chromeTop: chrome.top, popBelowChrome: pop.top >= chrome.bottom}
+        })).toEqual({chromeTop: 0, popBelowChrome: true});
 
         await page.keyboard.press('Escape');
         await expect(popover).toBeHidden();
         await expect(settingsButton).toHaveAttribute('aria-expanded', 'false');
+        expect(errors).toEqual([])
+    });
+
+    test('theme Mnemosyne lights its primary action and leaves a disabled one unlit', async ({page}) => {
+        for (const theme of ['neo-theme-mnemosyne-dark', 'neo-theme-mnemosyne-light']) {
+            const {errors, view} = await openKitchenSink(page, theme),
+                  image          = selector => view.locator(selector).first().evaluate(node => getComputedStyle(node).backgroundImage);
+
+            await expect(view.locator('.neo-button-primary.neo-disabled').first()).toBeVisible();
+            await expect.poll(() => image('.neo-button-primary:not(.neo-disabled)'), `${theme}: a primary button`).toContain('linear-gradient');
+            await expect.poll(() => image('.neo-button-primary.neo-disabled'), `${theme}: a disabled primary button`).toBe('none');
+            expect(errors).toEqual([])
+        }
+    });
+
+    test('FloatingAction stays staged inside its own card without overlapping Progress & Process', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        const {errors, view} = await openKitchenSink(page, DARK),
+              fab            = view.locator('.neo-floating-action-button'),
+              fabCard        = view.locator('.neo-kitchen-sink-card', {hasText: 'FloatingAction'}).first(),
+              progressCard   = view.locator('.neo-kitchen-sink-card', {hasText: 'Progress & Process'}).first();
+
+        await expect(fab).toHaveCount(1);
+        await fabCard.scrollIntoViewIfNeeded();
+        await expect(fab).toBeVisible();
+
+        const measure = async () => ({
+            card    : await fabCard.boundingBox(),
+            fab     : await fab.boundingBox(),
+            progress: await progressCard.boundingBox()
+        });
+
+        const ltr = await measure();
+        expect(ltr.fab.x).toBeGreaterThanOrEqual(ltr.card.x);
+        expect(ltr.fab.x + ltr.fab.width).toBeLessThanOrEqual(ltr.card.x + ltr.card.width + 0.5);
+        expect(ltr.fab.y).toBeGreaterThanOrEqual(ltr.card.y);
+        expect(ltr.fab.y + ltr.fab.height).toBeLessThanOrEqual(ltr.card.y + ltr.card.height + 0.5);
+
+        const overlapsProgress = !(
+            ltr.fab.x + ltr.fab.width <= ltr.progress.x ||
+            ltr.fab.x >= ltr.progress.x + ltr.progress.width ||
+            ltr.fab.y + ltr.fab.height <= ltr.progress.y ||
+            ltr.fab.y >= ltr.progress.y + ltr.progress.height
+        );
+        expect(overlapsProgress).toBe(false);
+
+        // In RTL, position:'end' mirrors to the left half of the staged card while staying contained
+        await view.evaluate(el => { el.setAttribute('dir', 'rtl') });
+        const rtl = await measure();
+        expect(rtl.fab.x).toBeGreaterThanOrEqual(rtl.card.x);
+        expect(rtl.fab.x + rtl.fab.width).toBeLessThanOrEqual(rtl.card.x + rtl.card.width + 0.5);
+        expect(rtl.fab.x - rtl.card.x).toBeLessThan(ltr.fab.x - ltr.card.x);
+        expect(errors).toEqual([])
+    });
+
+    test('Paging card stays inside its own bounds without overflowing Clock & Timer and reflects local store totals honestly', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        const {errors, view} = await openKitchenSink(page, DARK),
+              pagingCard     = view.locator('.neo-kitchen-sink-card', {hasText: 'Paging'}).first(),
+              pagingBar      = pagingCard.locator('.neo-paging-toolbar');
+
+        await pagingCard.scrollIntoViewIfNeeded();
+        await expect(pagingBar).toBeVisible();
+        await expect(pagingBar).toContainText('Page 1 / 1');
+        await expect(pagingBar).toContainText('Total: 18 rows');
+        await expect(pagingBar.locator('input[role="combobox"]')).toHaveValue('10');
+        await expect(pagingBar.locator('.neo-button:has(.fa-angles-left)')).toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angle-left)')).toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angle-right)')).toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angles-right)')).toHaveClass(/neo-disabled/);
+
+        for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+            await page.setViewportSize(viewport);
+            await pagingCard.scrollIntoViewIfNeeded();
+
+            const bounds = await pagingCard.evaluate(card => {
+                const cardBox  = card.getBoundingClientRect(),
+                      bar      = card.querySelector('.neo-paging-toolbar'),
+                      children = [...bar.children].map(el => el.getBoundingClientRect());
+
+                return {
+                    cardRight    : cardBox.right,
+                    maxChildRight: Math.max(...children.map(r => r.right)),
+                    scrollDiff   : bar.scrollWidth - bar.clientWidth
+                }
+            });
+
+            expect(bounds.maxChildRight, `${viewport.width}px child right`).toBeLessThanOrEqual(bounds.cardRight + 0.5);
+            expect(bounds.scrollDiff, `${viewport.width}px horizontal scroll`).toBeLessThanOrEqual(1)
+        }
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await switchTheme(page, 'neo-theme-cyberpunk');
+        await pagingCard.scrollIntoViewIfNeeded();
+
+        const rows = await pagingCard.evaluate(card => {
+            const bar        = card.querySelector('.neo-paging-toolbar'),
+                  cardBox    = card.getBoundingClientRect(),
+                  first      = bar.querySelector('.neo-button:has(.fa-angles-left)').getBoundingClientRect(),
+                  last       = bar.querySelector('.neo-button:has(.fa-angles-right)').getBoundingClientRect(),
+                  rowLabel   = bar.querySelector('.neo-kitchen-sink-paging-label').getBoundingClientRect(),
+                  totalLabel = [...bar.querySelectorAll('.neo-label')].find(el => el.textContent.includes('Total:')).getBoundingClientRect(),
+                  row1Bottom = Math.max(...[...bar.children].filter(el => !el.matches('.neo-kitchen-sink-paging-break ~ *')).map(el => el.getBoundingClientRect().bottom)),
+                  row2Top    = Math.min(...[...bar.querySelectorAll('.neo-kitchen-sink-paging-break ~ *')].map(el => el.getBoundingClientRect().top));
+
+            return {
+                cardRight    : cardBox.right,
+                firstTop     : first.top,
+                lastTop      : last.top,
+                lastRight    : last.right,
+                rowGap       : row2Top - row1Bottom,
+                rowLabelTop  : rowLabel.top,
+                totalLabelTop: totalLabel.top,
+                totalRight   : totalLabel.right
+            }
+        });
+
+        expect(Math.abs(rows.lastTop - rows.firstTop), 'Cyberpunk nav-button-last stays on row 1 with nav-button-first').toBeLessThanOrEqual(6);
+        expect(rows.rowLabelTop, 'Cyberpunk Rows per page sits on row 2 below nav buttons').toBeGreaterThan(rows.lastTop + 12);
+        expect(rows.rowGap, 'Cyberpunk row gap matches --neo-space-2 (8px) rather than doubling to 16px').toBeGreaterThanOrEqual(6);
+        expect(rows.rowGap, 'Cyberpunk row gap matches --neo-space-2 (8px) rather than doubling to 16px').toBeLessThanOrEqual(10);
+        expect(Math.abs(rows.totalLabelTop - rows.rowLabelTop), 'Cyberpunk Total label stays on row 2 with Rows per page').toBeLessThanOrEqual(8);
+        expect(rows.lastRight, 'Cyberpunk last button inside card').toBeLessThanOrEqual(rows.cardRight + 0.5);
+        expect(rows.totalRight, 'Cyberpunk Total label inside card').toBeLessThanOrEqual(rows.cardRight + 0.5);
+
         expect(errors).toEqual([])
     })
 });

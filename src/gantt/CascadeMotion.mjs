@@ -67,13 +67,14 @@ class CascadeMotion extends Base {
 
     /**
      * @summary Returns CSS `cubic-bezier(x1, y1, x2, y2)` as a function from elapsed fraction to progress.
-     * @param {Number} x1 The first control point's x, in [0, 1]
-     * @param {Number} y1 The first control point's y
-     * @param {Number} x2 The second control point's x, in [0, 1]
-     * @param {Number} y2 The second control point's y
+     * @param {Object} data
+     * @param {Number} data.x1 The first control point's x, in [0, 1]
+     * @param {Number} data.x2 The second control point's x, in [0, 1]
+     * @param {Number} data.y1 The first control point's y
+     * @param {Number} data.y2 The second control point's y
      * @returns {Function}
      */
-    static cubicBezier(x1, y1, x2, y2) {
+    static cubicBezier({x1, x2, y1, y2}) {
         let curve = (t, p1, p2) => 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3;
 
         return x => {
@@ -149,7 +150,9 @@ class CascadeMotion extends Base {
 
             tokens = {
                 duration: !Number.isFinite(value) ? 0 : tier.endsWith('ms') ? value : tier.endsWith('s') ? value * 1000 : value,
-                ease    : points?.length === 4 && points.every(Number.isFinite) ? CascadeMotion.cubicBezier(...points) : x => x
+                ease    : points?.length === 4 && points.every(Number.isFinite)
+                    ? CascadeMotion.cubicBezier({x1: points[0], x2: points[2], y1: points[1], y2: points[3]})
+                    : x => x
             }
         } catch {}
 
@@ -196,7 +199,7 @@ class CascadeMotion extends Base {
                 startTime = performance.now();
 
             me.paint();
-            me.#timer = setTimeout(() => me.step(run, startTime, duration, ease), STEP_MS)
+            me.#timer = setTimeout(() => me.step({duration, ease, run, startTime}), STEP_MS)
         }
 
         me.readTokens()
@@ -204,13 +207,14 @@ class CascadeMotion extends Base {
 
     /**
      * @summary Draws the moving tasks at the eased progress of the elapsed time, until the duration has passed.
-     * @param {Number}   run       The run this step belongs to; a later start or end retires it
-     * @param {Number}   startTime `performance.now()` when the move started
-     * @param {Number}   duration  The move's duration in ms
-     * @param {Function} ease      Maps the elapsed fraction to progress
+     * @param {Object}   data
+     * @param {Number}   data.duration  The move's duration in ms
+     * @param {Function} data.ease      Maps the elapsed fraction to progress
+     * @param {Number}   data.run       The run this step belongs to; a later start or end retires it
+     * @param {Number}   data.startTime `performance.now()` when the move started
      * @protected
      */
-    step(run, startTime, duration, ease) {
+    step({duration, ease, run, startTime}) {
         let me      = this,
             elapsed = (performance.now() - startTime) / duration;
 
@@ -228,7 +232,7 @@ class CascadeMotion extends Base {
         }
 
         me.paint();
-        me.#timer = setTimeout(() => me.step(run, startTime, duration, ease), STEP_MS)
+        me.#timer = setTimeout(() => me.step({duration, ease, run, startTime}), STEP_MS)
     }
 
     /**

@@ -1,0 +1,5 @@
+{
+  "src/sheet/Base.mjs": {
+    "prefer-me-alias": ["Sheet.afterSetSnapIndex"]
+  }
+}

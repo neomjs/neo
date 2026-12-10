@@ -109,7 +109,8 @@ test.describe('Neo.grid.Container: a DOM that lost its scroll offsets', () => {
     }
 
     test('an axis the DOM holds at the origin gets the engine\'s position back', async () => {
-        Object.assign(grid.scrollManager, {scrollLeft: 500, scrollTop: 1200});
+        grid.scrollManager.scrollLeft = 500;
+        grid.view.scrollTop           = 1200;
 
         expect((await resizeWith({left: 0, top: 0})).scrolls).toEqual([
             {direction: 'left', id: grid.horizontalScrollbar.id, value: 500,  windowId: grid.windowId},
@@ -118,7 +119,8 @@ test.describe('Neo.grid.Container: a DOM that lost its scroll offsets', () => {
     });
 
     test('controls: a DOM at the engine\'s position or away from the origin stays, and an engine at the origin reads nothing', async () => {
-        Object.assign(grid.scrollManager, {scrollLeft: 500, scrollTop: 1200});
+        grid.scrollManager.scrollLeft = 500;
+        grid.view.scrollTop           = 1200;
 
         expect((await resizeWith({left: 500, top: 1200})).scrolls, 'nothing was lost').toEqual([]);
 
@@ -127,7 +129,8 @@ test.describe('Neo.grid.Container: a DOM that lost its scroll offsets', () => {
             {direction: 'top', id: grid.view.id, value: 1200, windowId: grid.windowId}
         ]);
 
-        Object.assign(grid.scrollManager, {scrollLeft: 0, scrollTop: 0});
+        grid.scrollManager.scrollLeft = 0;
+        grid.view.scrollTop           = 0;
 
         expect(await resizeWith({left: 0, top: 0}), 'an engine at the origin has nothing to restore').toEqual({reads: 0, scrolls: []})
     })

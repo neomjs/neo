@@ -2,6 +2,7 @@ import '../../../src/component/Toast.mjs';
 import Component           from '../../../src/component/Base.mjs';
 import ComponentController from '../../../src/controller/Component.mjs';
 import Dialog              from '../../../src/dialog/Base.mjs';
+import {declaredScheme}    from '../../../src/util/Theme.mjs';
 import TextField           from '../../../src/form/field/Text.mjs';
 
 /**
@@ -27,6 +28,12 @@ class ViewportController extends ComponentController {
      * @member {String} activeCategory='All'
      */
     activeCategory = 'All'
+    /**
+     * The open command palette.
+     * @member {Neo.dialog.CommandPalette|null} commandPalette=null
+     * @protected
+     */
+    commandPalette = null
     /**
      * The dialog card's open dialog.
      * @member {Neo.dialog.Base|null} dialog=null
@@ -113,6 +120,8 @@ class ViewportController extends ComponentController {
             })
         }
 
+        me.commandPalette?.destroy(me.commandPalette.mounted);
+        me.commandPalette = null;
         super.destroy(...args)
     }
 
@@ -136,10 +145,28 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Hydrates a lazy card when it intersects the cards stage scroll viewport.
+     * @summary Toggles filtering by the clicked card's category pill (clicking the active category resets to `'All'`).
      * @param {Object} data
+     * @param {String} data.category
+     */
+    onCardCategorySelect({category}) {
+        let me   = this,
+            next = me.activeCategory === category ? 'All' : category,
+            bar  = me.getReference('category-bar');
+
+        if (bar) {
+            bar.value = next
+        } else {
+            me.activeCategory = next;
+            me.applyFilters()
+        }
+    }
+
+    /**
+     * @summary Hydrates a lazy card when it intersects the cards stage scroll viewport.
+     * @param {Object}  data
      * @param {Boolean} data.isIntersecting
-     * @param {String} data.targetId
+     * @param {String}  data.targetId
      */
     onCardIntersect({isIntersecting, targetId}) {
         if (!isIntersecting || !targetId) return;
@@ -147,6 +174,45 @@ class ViewportController extends ComponentController {
         let card = Neo.getComponent(targetId);
 
         card?.lazy && !card.hydrated && card.hydrate()
+    }
+
+    /**
+     * @summary Applies the category selected in the header segmented control.
+     * @param {Object}      data
+     * @param {String|null} data.value
+     */
+    onCategoryChange({value}) {
+        this.activeCategory = value || 'All';
+        this.applyFilters()
+    }
+
+    /**
+     * @summary Resets both the keyword filter and category filter from the empty state.
+     */
+    onClearFilters() {
+        let me     = this,
+            bar    = me.getReference('category-bar'),
+            filter = me.getReference('filter');
+
+        me.filterQuery    = '';
+        me.activeCategory = 'All';
+
+        if (filter && filter.value) {
+            filter.value = ''
+        }
+
+        if (bar && bar.value !== 'All') {
+            bar.value = 'All'
+        }
+
+        me.applyFilters()
+    }
+
+    /**
+     * @summary Closes the open dialog from its footer.
+     */
+    onCloseDialog() {
+        this.dialog?.close(false)
     }
 
     /**
@@ -162,30 +228,23 @@ class ViewportController extends ComponentController {
             viewport = me.component;
 
         me.observeConfig(viewport, 'theme', value => {
-            if (me.dialog) {
-                me.dialog.theme = value
-            }
+            if (me.dialog) me.dialog.theme = value;
+            if (me.commandPalette) me.commandPalette.theme = value;
+            me.syncNestedThemeScope(value);
             me.syncSchemeToggle()
         });
 
         me.observeConfig(viewport, 'density', (value, oldValue) => {
-            if (me.dialog) {
-                me.dialog.removeAddCls(
-                    oldValue && oldValue !== 'default' ? `neo-density-${oldValue}` : null,
-                    value    && value    !== 'default' ? `neo-density-${value}`    : null
-                )
-            }
+            let remove = oldValue && oldValue !== 'default' ? `neo-density-${oldValue}` : null,
+                add    = value && value !== 'default' ? `neo-density-${value}` : null;
+
+            me.dialog?.removeAddCls(remove, add);
+            me.commandPalette?.removeAddCls(remove, add)
         });
 
         me.observeConfig(viewport, 'rtl', value => {
-            if (me.dialog) {
-                if (value) {
-                    me.dialog.vdom.dir = 'rtl'
-                } else {
-                    delete me.dialog.vdom.dir
-                }
-                me.dialog.update()
-            }
+            me.dialog?.changeVdomRootKey('dir', value ? 'rtl' : null);
+            me.commandPalette?.changeVdomRootKey('dir', value ? 'rtl' : null)
         });
 
         if (cards) {
@@ -239,63 +298,9 @@ class ViewportController extends ComponentController {
         });
 
         me.syncSchemeToggle();
+        me.syncNestedThemeScope();
+        me.getReference('invalid-email')?.validate(false);
         me.applyFilters()
-    }
-
-    /**
-     * @summary Toggles filtering by the clicked card's category pill (clicking the active category resets to `'All'`).
-     * @param {Object} data
-     * @param {String} data.category
-     */
-    onCardCategorySelect({category}) {
-        let next = this.activeCategory === category ? 'All' : category,
-            bar  = this.getReference('category-bar');
-
-        if (bar) {
-            bar.value = next
-        } else {
-            this.activeCategory = next;
-            this.applyFilters()
-        }
-    }
-
-    /**
-     * @summary Applies the category selected in the header segmented control.
-     * @param {Object} data
-     * @param {String|null} data.value
-     */
-    onCategoryChange({value}) {
-        this.activeCategory = value || 'All';
-        this.applyFilters()
-    }
-
-    /**
-     * @summary Resets both the keyword filter and category filter from the empty state.
-     */
-    onClearFilters() {
-        let me     = this,
-            bar    = me.getReference('category-bar'),
-            filter = me.getReference('filter');
-
-        me.filterQuery    = '';
-        me.activeCategory = 'All';
-
-        if (filter && filter.value) {
-            filter.value = ''
-        }
-
-        if (bar && bar.value !== 'All') {
-            bar.value = 'All'
-        }
-
-        me.applyFilters()
-    }
-
-    /**
-     * @summary Closes the open dialog from its footer.
-     */
-    onCloseDialog() {
-        this.dialog?.close(false)
     }
 
     /**
@@ -330,6 +335,39 @@ class ViewportController extends ComponentController {
     onFilterChange({value}) {
         this.filterQuery = value?.trim().toLowerCase() || '';
         this.applyFilters()
+    }
+
+    /**
+     * @summary Opens the demonstration command palette in the viewport's theme and direction.
+     */
+    async onOpenCommandPalette() {
+        let me                        = this,
+            {default: CommandPalette} = await import('../../../src/dialog/CommandPalette.mjs');
+
+        if (me.isDestroyed) return;
+
+        me.commandPalette?.destroy(me.commandPalette.mounted);
+
+        let viewport = me.component,
+            palette  = Neo.create({
+                module         : CommandPalette,
+                appName        : viewport.appName,
+                parentComponent: viewport,
+                theme          : viewport.getTheme(),
+                title          : 'Kitchen sink commands',
+                vdom           : viewport.rtl ? {dir: 'rtl'} : {},
+                windowId       : viewport.windowId,
+                commands       : [
+                    {id: 'saved', name: 'Show saved notification', handler: 'onShowSuccessToast'},
+                    {id: 'clear', name: 'Clear filters', handler: 'onClearFilters'}
+                ]
+            });
+
+        me.commandPalette = palette;
+        if (viewport.density !== 'default') palette.addCls('neo-density-' + viewport.density);
+        palette.on('close', () => {
+            if (me.commandPalette === palette) me.commandPalette = null
+        })
     }
 
     /**
@@ -392,12 +430,40 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary Shows the error toast demo.
+     */
+    onShowErrorToast() {
+        this.showToast({iconCls: 'fa fa-circle-xmark', msg: 'The action could not be completed', title: 'Error'})
+    }
+
+    /**
+     * @summary Shows the informational toast demo.
+     */
+    onShowInfoToast() {
+        this.showToast({iconCls: 'fa fa-circle-info', msg: 'Information saved', title: 'Info'})
+    }
+
+    /**
+     * @summary Shows the success toast demo.
+     */
+    onShowSuccessToast() {
+        this.showToast({iconCls: 'fa fa-circle-check', msg: 'Changes saved', title: 'Success'})
+    }
+
+    /**
      * @summary Shows a closable toast in the page's theme.
      */
     onShowToast() {
         let {appName, windowId} = this.component;
 
-        Neo.toast({appName, closable: true, msg: 'Changes saved', theme: this.component.getTheme(), title: 'Toast', windowId})
+        Neo.toast({appName, closable: true, msg: 'Changes saved', title: 'Toast', windowId})
+    }
+
+    /**
+     * @summary Shows the warning toast demo.
+     */
+    onShowWarningToast() {
+        this.showToast({iconCls: 'fa fa-triangle-exclamation', msg: 'Review this update', title: 'Warning'})
     }
 
     /**
@@ -526,6 +592,29 @@ class ViewportController extends ComponentController {
         }).catch(() => {
             me.hydrateAllCards()
         })
+    }
+
+    /**
+     * @summary Shows a closable notification in the current theme.
+     * @param {Object} data
+     * @param {String} data.iconCls
+     * @param {String} data.msg
+     * @param {String} data.title
+     */
+    showToast({iconCls, msg, title}) {
+        let {appName, windowId} = this.component;
+
+        Neo.toast({appName, closable: true, iconCls, msg, theme: this.component.getTheme(), title, windowId})
+    }
+
+    /**
+     * @summary Applies the loaded Neo theme opposite the viewport scheme to the preview island.
+     * @param {String} [theme]
+     */
+    syncNestedThemeScope(theme=this.component.getTheme()) {
+        let preview = this.getReference('nested-theme-preview');
+
+        if (preview) preview.theme = declaredScheme(theme) === 'dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark'
     }
 
     /**

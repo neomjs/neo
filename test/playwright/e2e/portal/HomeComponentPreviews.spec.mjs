@@ -395,5 +395,51 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         const planning = await openPage(page, '.portal-home-parts-planning', '.neo-timeline-bar');
 
         expect((await readLayout(planning)).window.scrollWidth).toBeLessThanOrEqual(layout.window.width)
+    });
+
+    test('phone landscape: previews start on scroll, grid fills its pane after rotation, and footer uses columns', async ({browser}) => {
+        const context = await browser.newContext({hasTouch: true, viewport: {width: 750, height: 330}}),
+              page    = await context.newPage();
+
+        try {
+            await page.goto(HOME_URL);
+
+            // AC-1: scrolling planning and grid into view at 750x330 switches each to Preview
+            const planning = await openPage(page, '.portal-home-parts-planning', '.neo-timeline-bar');
+            await expect(planning.locator('.neo-monaco-editor')).toBeHidden();
+
+            const grid = await openPage(page, '.portal-home-parts-grid', '.neo-grid-row');
+            await expect(grid.locator('.neo-monaco-editor')).toBeHidden();
+
+            // AC-2: rotate upright (402x714) -> sideways (750x330) and verify the grid still fills its pane
+            await page.setViewportSize({width: 402, height: 714});
+            await grid.evaluate(node => node.scrollIntoView());
+            await page.setViewportSize({width: 750, height: 330});
+
+            await expect.poll(async () => {
+                return grid.evaluate(node => {
+                    const pane    = node.querySelector('.page-live-preview')?.getBoundingClientRect(),
+                          gridBox = node.querySelector('.neo-grid-container')?.getBoundingClientRect();
+
+                    return pane && gridBox ? Math.round(pane.bottom - gridBox.bottom) : null
+                })
+            }).toBeLessThanOrEqual(4);
+
+            // AC-3: at 750x330 the footer lays its link sections out in more than one column
+            const footer = page.locator('.portal-home-footer-container');
+            await footer.evaluate(node => node.scrollIntoView());
+
+            const sectionBoxes = await footer.locator('.portal-home-footer-section').evaluateAll(nodes =>
+                nodes.map(node => {
+                    const r = node.getBoundingClientRect();
+                    return {left: Math.round(r.left), top: Math.round(r.top)}
+                })
+            );
+
+            expect(sectionBoxes.length).toBeGreaterThan(1);
+            expect(new Set(sectionBoxes.map(b => b.left)).size).toBeGreaterThan(1)
+        } finally {
+            await context.close()
+        }
     })
 });

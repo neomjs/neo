@@ -1,6 +1,8 @@
 import Container from '../container/Base.mjs';
 
 /**
+ * @summary Card-layout container holding the content panels of a Neo.tab.Container.
+ *
  * @class Neo.tab.BodyContainer
  * @extends Neo.container.Base
  */

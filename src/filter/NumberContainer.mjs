@@ -3,6 +3,7 @@ import Number                from '../form/field/Number.mjs';
 import ToggleOperatorsButton from './ToggleOperatorsButton.mjs';
 
 /**
+ * @summary Composite numeric filter field pairing a comparison-operator button with a value input.
  * @class Neo.filter.NumberContainer
  * @extends Neo.container.Base
  */
@@ -28,19 +29,19 @@ class NumberContainer extends Container {
          */
         buttonConfig: null,
         /**
-         * @member {Neo.form.field.Base} fieldModule=Number
-         */
-        fieldModule: Number,
-        /**
-         * @member {Object} layout={ntype: 'hbox', align: 'stretch'}
-         * @reactive
-         */
-        layout: {ntype: 'hbox', align: 'stretch'},
-        /**
          * Pass config to the Number Field
          * @member {Object|null} fieldConfig=null
          */
         fieldConfig: null,
+        /**
+         * @member {Neo.form.field.Base} fieldModule=Number
+         */
+        fieldModule: Number,
+        /**
+         * @member {Object} layout={ntype:'hbox',align:'stretch'}
+         * @reactive
+         */
+        layout: {ntype: 'hbox', align: 'stretch'},
         /**
          * @member {String|null} operator_=null
          * @reactive
@@ -59,10 +60,13 @@ class NumberContainer extends Container {
      * @param {String|null} oldValue
      */
     afterSetOperator(value, oldValue) {
-        this.projectChildValue(0, value);
+        let me = this;
+
+        me.projectChildValue(0, value);
+
         if (oldValue !== undefined) {
-            this.fire('operatorChange', {
-                component: this,
+            me.fire('operatorChange', {
+                component: me,
                 oldValue,
                 value
             })
@@ -75,31 +79,16 @@ class NumberContainer extends Container {
      * @param {Boolean|null} oldValue
      */
     afterSetValue(value, oldValue) {
-        this.projectChildValue(1, value);
+        let me = this;
+
+        me.projectChildValue(1, value);
+
         if (oldValue !== undefined) {
-            this.fire('change', {
-                component: this,
+            me.fire('change', {
+                component: me,
                 oldValue,
                 value
             })
-        }
-    }
-
-    /**
-     * @summary Paints the composite's public value into its child without echoing a second input event.
-     * @param {Number} index
-     * @param {*} value
-     */
-    projectChildValue(index, value) {
-        const child = this.items?.[index];
-        if (child?.isConstructed) {
-            const suspended = child.suspendEvents;
-            child.suspendEvents = true;
-            try {
-                child.value = value
-            } finally {
-                child.suspendEvents = suspended
-            }
         }
     }
 
@@ -139,6 +128,27 @@ class NumberContainer extends Container {
      */
     onValueChange(data) {
         this.value = data.component.value
+    }
+
+    /**
+     * @summary Paints the composite's public value into its child without echoing a second input event.
+     * @param {Number} index
+     * @param {*} value
+     */
+    projectChildValue(index, value) {
+        let child = this.items?.[index],
+            suspended;
+
+        if (child?.isConstructed) {
+            suspended           = child.suspendEvents;
+            child.suspendEvents = true;
+
+            try {
+                child.value = value
+            } finally {
+                child.suspendEvents = suspended
+            }
+        }
     }
 }
 

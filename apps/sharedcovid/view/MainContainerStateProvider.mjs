@@ -23,7 +23,12 @@ class MainContainerStateProvider extends StateProvider {
              * We are storing the currently selected record of the SharedCovid.view.HeaderContainer SelectField
              * @member {Object} data.countryRecord=null
              */
-            countryRecord: null
+            countryRecord: null,
+            /**
+             * @member {Boolean} data.summaryTimedOut=false
+             * @summary Whether the summary request missed the time budget without any summary data.
+             */
+            summaryTimedOut: false
         }
     }
 

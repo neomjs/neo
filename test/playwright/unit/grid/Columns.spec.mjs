@@ -143,6 +143,56 @@ test.describe.serial('Grid Columns & ResponsiveLockPolicy ownership', () => {
         expect(grid.dataFields).toEqual(['a', 'c', 'b', 'd'])
     });
 
+    test('hiding a resized field preserves its inventory, width and logical position across lock changes', async () => {
+        await createGrid();
+
+        const owner = grid.columns.get('b'), otherButton = grid.getButton('c');
+        grid.getButton('b').set({flex: 'none', width: 137});
+        owner.hidden = true;
+
+        expect(grid.columns.get('b')).toBe(owner);
+        expect(grid.columns.count).toBe(4);
+        expect(grid.centerColumns.map(column => column.dataField)).toEqual(['c']);
+        expect(grid.getButton('b')).toBeNull();
+        expect(grid.getButton('c')).toBe(otherButton);
+        expect(otherButton.vdom['aria-colindex']).toBe(3);
+        expect(grid.getAriaRoot()['aria-colcount']).toBe(4);
+
+        owner.locked = 'end';
+        owner.hidden = false;
+        expect(grid.lockedEndColumns.map(column => column.dataField)).toEqual(['b', 'd']);
+        expect(grid.headerWrapper.headerEnd.getColumn('b').width).toBe(137);
+        expect(grid.getButton('b').vdom['aria-colindex']).toBe(3)
+    });
+
+    test('retained header buttons keep their own sorting settings when a sibling hides and returns', async () => {
+        await createGrid({columns: [
+            {dataField: 'a', width: 100}, {dataField: 'b', width: 100, sortable: false},
+            {dataField: 'c', width: 100, useTriStateSorting: true}
+        ]});
+        const b = grid.getButton('b'), c = grid.getButton('c');
+        for (const hidden of [false, true, false]) {
+            grid.columns.get('a').hidden = hidden;
+            expect(grid.getButton('b')).toBe(b);
+            expect(grid.getButton('c')).toBe(c);
+            expect([b.sortable, c.useTriStateSorting]).toEqual([false, true])
+        }
+    });
+
+    test('dragging a group carries its hidden siblings and a leaf dropped past another group clears its hidden edge', async () => {
+        await createGrid({columns: [
+            {id: 'pair', text: 'Pair', columns: [{dataField: 'a', hidden: true}, {dataField: 'b'}]},
+            {id: 'other', text: 'Other', columns: [{dataField: 'c'}, {dataField: 'd', hidden: true}]},
+            {dataField: 'e'}
+        ]});
+        grid.columns.moveHeaders({fromField: 'b', groupId: 'pair', toField: 'c'});
+        expect(grid.dataFields).toEqual(['c', 'd', 'a', 'b', 'e']);
+        grid.columns.moveHeaders({fromField: 'e', toField: 'b'});
+        expect(grid.dataFields).toEqual(['c', 'd', 'e', 'a', 'b']);
+        grid.columns.moveHeaders({fromField: 'b', groupId: 'pair', toField: 'c'});
+        expect(grid.dataFields).toEqual(['a', 'b', 'c', 'd', 'e'])
+    });
+
     test('a new column set takes the grid\'s current columnDefaults, a cleared value included', async () => {
         await createGrid({columnDefaults: {cellCls: 'first'}});
 
@@ -157,6 +207,51 @@ test.describe.serial('Grid Columns & ResponsiveLockPolicy ownership', () => {
         grid.columns = [{dataField: 'b', text: 'B', width: 100}];
         await grid.timeout(50);
         expect(grid.columns.get('b').cellCls).toBe('second')
+    });
+
+    test('a hidden filtered column remains configured in both grids sharing the Issues store', async () => {
+        const columns = [
+            {dataField: 'type', text: 'Type', locked: 'start', width: 90},
+            {dataField: 'title', text: 'Title', width: 180},
+            {dataField: 'owner', text: 'Owner', locked: 'end', width: 120}
+        ];
+        await createGrid({columns, searchToolbar: {}});
+        store.model = {fields: ['id', 'type', 'title', 'owner'].map(name => ({name}))};
+        store.data = [{id: '1', type: 'Bug', title: 'Grid menu'}, {id: '2', type: 'Feature', title: 'Grid menu'}];
+        const peer = Neo.create(GridContainer, {appName: grid.appName, columns, store});
+        try {
+            grid.searchToolbar.writeSearch({value: 'Grid', fields: ['title']});
+            store.filters = [...store.filters, {ownerRole: 'header-picker', property: 'type', operator: 'typedIncluded', value: ['Bug']}];
+            const type = grid.columns.get('type');
+            type.hidden = true;
+            expect(grid.getButton('type')).toBeNull();
+            expect(peer.getButton('type')).toBeTruthy();
+            expect(store.items.map(row => row.id)).toEqual(['1']);
+            expect(grid.searchToolbar.getSearchFields()).toEqual(['title']);
+            expect(grid.columns.count).toBe(3);
+            type.hidden = false;
+            expect(grid.getButton('type').isFiltered).toBe(true);
+            store.filters = store.filters.filter(filter => filter.ownerRole !== 'header-picker');
+            expect(store.count).toBe(2)
+        } finally {
+            peer.destroy()
+        }
+    });
+
+    test('required columns and the last hideable field stay reachable without an independent restore control', async () => {
+        await createGrid({columns: [
+            {dataField: 'a', type: 'tree', hidden: true}, {dataField: 'b', hidden: true}, {dataField: 'c'}
+        ]});
+        const [tree, hidden, last] = grid.columns.items;
+        expect(tree.hidden).toBe(false);
+        expect(hidden.hidden).toBe(true);
+        last.hidden = true;
+        expect(last.hidden).toBe(false);
+        grid.allowHideLastColumn = true;
+        last.hidden = true;
+        expect(grid.centerColumns).toEqual([tree]);
+        hidden.hideable = false;
+        expect(hidden.hidden).toBe(false)
     });
 
     test('a grid subclass with its own static columnTypes resolves its types', async () => {

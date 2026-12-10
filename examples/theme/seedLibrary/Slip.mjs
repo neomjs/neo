@@ -1,27 +1,25 @@
 import Button        from '../../../src/button/Base.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
+import Deposit       from './Deposit.mjs';
 import FormContainer from '../../../src/form/Container.mjs';
+import Note          from './Note.mjs';
 import TextField     from '../../../src/form/field/Text.mjs';
 
 /**
- * @summary The deposit slip: seven fields, each with the sentence that says how to mend it.
+ * @summary The deposit slip: seven fields and, under its actions, the note that says how to mend each failing one.
  *
- * The slip owns its rules. A returned slip arrives with the values it was written with, and the form's `validate()`
- * shows every failing field at once. The number fields are text fields with validators, not `form.field.Number`:
- * a Number field clamps its value into range when it loses focus, and a value the page corrects by itself is a repair
- * nobody made. What the visitor does with the slip belongs to {@link Neo.examples.theme.seedLibrary.ViewportController}.
+ * The slip shows the record's rules ({@link Neo.examples.theme.seedLibrary.Deposit.rules Deposit.rules}) as fields
+ * that say how to mend them. A returned slip arrives with the values it was written with, and the form's `validate()`
+ * shows every failing field at once: the same values the ledger shows as cracks, since both read one table. Every
+ * field but From is required, and From says so. The number fields are text fields with validators, not
+ * `form.field.Number`: a Number field clamps its value into range when it loses focus, and a value the page corrects
+ * by itself is a repair nobody made. What the visitor does with the slip belongs to
+ * {@link Neo.examples.theme.seedLibrary.ViewportController}.
  * @class Neo.examples.theme.seedLibrary.Slip
  * @extends Neo.form.Container
  */
 class Slip extends FormContainer {
-    /**
-     * The earliest harvest year the library takes
-     * @member {Number} firstHarvest=2000
-     * @static
-     */
-    static firstHarvest = 2000
-
     static config = {
         /**
          * @member {String} className='Neo.examples.theme.seedLibrary.Slip'
@@ -33,7 +31,7 @@ class Slip extends FormContainer {
          */
         cls: ['seed-library-slip'],
         /**
-         * The heading, the seven fields, the note and the actions
+         * The heading, the seven fields, the actions and the note
          * @member {Object[]} items
          */
         items: [{
@@ -42,53 +40,58 @@ class Slip extends FormContainer {
             cls   : ['seed-library-slip-title'],
             tag   : 'h2'
         }, {
-            module           : TextField,
-            clearable        : false,
-            errorTextRequired: 'Name the variety.',
-            labelPosition    : 'top',
-            labelText        : 'Variety',
-            name             : 'variety',
-            required         : true
+            module               : TextField,
+            clearable            : false,
+            errorPositionAbsolute: true,
+            errorTextRequired    : 'Name the variety.',
+            labelPosition        : 'top',
+            labelText            : 'Variety',
+            name                 : 'variety',
+            required             : true
         }, {
-            module           : TextField,
-            clearable        : false,
-            errorTextRequired: 'Name the kind.',
-            labelPosition    : 'top',
-            labelText        : 'Kind',
-            name             : 'kind',
-            required         : true
+            module               : TextField,
+            clearable            : false,
+            errorPositionAbsolute: true,
+            errorTextRequired    : 'Name the kind.',
+            labelPosition        : 'top',
+            labelText            : 'Kind',
+            name                 : 'kind',
+            required             : true
         }, {
             module: Container,
             cls   : ['seed-library-slip-row'],
             layout: 'base',
 
             items: [{
-                module           : TextField,
-                clearable        : false,
-                errorTextRequired: 'A harvest year from 2000 to this year.',
-                labelPosition    : 'top',
-                labelText        : 'Harvested',
-                name             : 'harvested',
-                required         : true,
-                validator        : 'up.validateHarvested'
+                module               : TextField,
+                clearable            : false,
+                errorPositionAbsolute: true,
+                errorTextRequired    : 'A harvest year from 2000 to this year.',
+                labelPosition        : 'top',
+                labelText            : 'Harvested',
+                name                 : 'harvested',
+                required             : true,
+                validator            : 'up.validateHarvested'
             }, {
-                module           : TextField,
-                clearable        : false,
-                errorTextRequired: 'How many of 100 seeds sprouted: 0 to 100.',
-                labelPosition    : 'top',
-                labelText        : 'Germination',
-                name             : 'germination',
-                required         : true,
-                validator        : 'up.validateGermination'
+                module               : TextField,
+                clearable            : false,
+                errorPositionAbsolute: true,
+                errorTextRequired    : 'How many of 100 seeds sprouted: 0 to 100.',
+                labelPosition        : 'top',
+                labelText            : 'Germination',
+                name                 : 'germination',
+                required             : true,
+                validator            : 'up.validateGermination'
             }, {
-                module           : TextField,
-                clearable        : false,
-                errorTextRequired: 'At least one packet.',
-                labelPosition    : 'top',
-                labelText        : 'Packets',
-                name             : 'packets',
-                required         : true,
-                validator        : 'up.validatePackets'
+                module               : TextField,
+                clearable            : false,
+                errorPositionAbsolute: true,
+                errorTextRequired    : 'At least one packet.',
+                labelPosition        : 'top',
+                labelText            : 'Packets',
+                name                 : 'packets',
+                required             : true,
+                validator            : 'up.validatePackets'
             }]
         }, {
             module: Container,
@@ -98,26 +101,22 @@ class Slip extends FormContainer {
             items: [{
                 module               : TextField,
                 clearable            : false,
-                errorTextInputPattern: () => 'A letter A to F, a dash, two digits: B-04.',
+                errorPositionAbsolute: true,
                 errorTextRequired    : 'A letter A to F, a dash, two digits: B-04.',
-                inputPattern         : /^[A-F]-\d{2}$/,
                 labelPosition        : 'top',
                 labelText            : 'Drawer',
                 name                 : 'drawer',
-                required             : true
+                required             : true,
+                validator            : 'up.validateDrawer'
             }, {
-                module       : TextField,
-                clearable    : false,
-                cls          : ['seed-library-from'],
-                labelPosition: 'top',
-                labelText    : 'From',
-                name         : 'source'
+                module          : TextField,
+                clearable       : false,
+                cls             : ['seed-library-from'],
+                labelPosition   : 'top',
+                labelText       : 'From',
+                name            : 'source',
+                showOptionalText: true
             }]
-        }, {
-            module   : Component,
-            bind     : {text: data => data.note},
-            cls      : ['seed-library-slip-note'],
-            reference: 'slip-note'
         }, {
             module: Container,
             cls   : ['seed-library-slip-actions'],
@@ -125,7 +124,7 @@ class Slip extends FormContainer {
 
             items: [{
                 module   : Button,
-                bind     : {disabled: data => data.returned < 1},
+                bind     : {hidden: data => data.returned < 1},
                 handler  : 'onNextReturnedClick',
                 reference: 'next-returned-button',
                 text     : 'Next returned slip',
@@ -143,6 +142,10 @@ class Slip extends FormContainer {
                 text     : 'Deposit',
                 ui       : 'primary'
             }]
+        }, {
+            module   : Note,
+            bind     : {count: data => data.note, errors: data => data.errors},
+            reference: 'slip-note'
         }],
         /**
          * @member {String} layout='base'
@@ -151,16 +154,21 @@ class Slip extends FormContainer {
     }
 
     /**
-     * @summary Whether a field's value is a whole number inside a range: the number fields' one rule.
-     * @param {Number|String|null} value The field's value, a number from a record or the text the visitor typed
-     * @param {Number}             min   The smallest whole number allowed
-     * @param {Number}             max   The largest whole number allowed
-     * @returns {Boolean}
+     * @summary Shows a record as the slip it was written on: each field takes the record's value of its name.
+     * @param {Neo.examples.theme.seedLibrary.Deposit} record
+     * @returns {Promise<void>}
      */
-    isWholeNumberWithin(value, min, max) {
-        let text = String(value ?? '').trim();
+    async showRecord(record) {
+        await this.reset(Object.fromEntries((await this.getFields()).map(field => [field.name, record[field.name]])))
+    }
 
-        return /^-?\d+$/.test(text) && +text >= min && +text <= max
+    /**
+     * @summary A drawer is named by a letter A to F, a dash and two digits.
+     * @param {Neo.form.field.Text} field
+     * @returns {Boolean|String} true, or the sentence that says how to mend the field
+     */
+    validateDrawer(field) {
+        return Deposit.rules.drawer(field.value) || 'A letter A to F, a dash, two digits: B-04.'
     }
 
     /**
@@ -169,7 +177,7 @@ class Slip extends FormContainer {
      * @returns {Boolean|String} true, or the sentence that says how to mend the field
      */
     validateGermination(field) {
-        return this.isWholeNumberWithin(field.value, 0, 100) || 'How many of 100 seeds sprouted: 0 to 100.'
+        return Deposit.rules.germination(field.value) || 'How many of 100 seeds sprouted: 0 to 100.'
     }
 
     /**
@@ -178,8 +186,7 @@ class Slip extends FormContainer {
      * @returns {Boolean|String} true, or the sentence that says how to mend the field
      */
     validateHarvested(field) {
-        return this.isWholeNumberWithin(field.value, Slip.firstHarvest, new Date().getFullYear()) ||
-            'A harvest year from 2000 to this year.'
+        return Deposit.rules.harvested(field.value) || 'A harvest year from 2000 to this year.'
     }
 
     /**
@@ -188,7 +195,7 @@ class Slip extends FormContainer {
      * @returns {Boolean|String} true, or the sentence that says how to mend the field
      */
     validatePackets(field) {
-        return this.isWholeNumberWithin(field.value, 1, Number.MAX_SAFE_INTEGER) || 'At least one packet.'
+        return Deposit.rules.packets(field.value) || 'At least one packet.'
     }
 }
 

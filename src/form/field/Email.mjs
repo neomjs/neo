@@ -1,6 +1,7 @@
 import Text from './Text.mjs';
 
 /**
+ * @summary Text field configured for email input with client-side address validation.
  * @class Neo.form.field.Email
  * @extends Neo.form.field.Text
  */
@@ -25,7 +26,8 @@ class Email extends Text {
          */
         ntype: 'emailfield',
         /**
-         * @member {String} errorTextValidEmail='Not a valid email address'
+         * Error message shown when the value is not a valid email address (defaults to `'Not a valid email address'`).
+         * @member {String} errorTextValidEmail
          */
         errorTextValidEmail: 'Not a valid email address',
         /**

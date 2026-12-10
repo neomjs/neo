@@ -1,0 +1,14 @@
+{
+  "examples/fileExplorer/DetailPane.mjs": {
+    "method-order": ["DetailPane.afterSetDetails"]
+  },
+  "examples/fileExplorer/FileTree.mjs": {
+    "compact-jsdoc-loss": ["FileTree.loading"]
+  },
+  "examples/fileExplorer/Viewport.mjs": {
+    "static-config-order": ["Viewport.items"]
+  },
+  "examples/fileExplorer/ViewportController.mjs": {
+    "method-order": ["ViewportController.formatSize"]
+  }
+}

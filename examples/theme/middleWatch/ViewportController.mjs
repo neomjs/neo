@@ -1,17 +1,23 @@
-import ComponentController  from '../../../src/controller/Component.mjs';
-import ThreadModel          from './ThreadModel.mjs';
-import ThreadStore          from './ThreadStore.mjs';
-import WatchTimeline        from './WatchTimeline.mjs';
-import {areas, now, relief} from './logbook.mjs';
-import {declaredScheme}     from '../../../src/util/Theme.mjs';
+import ComponentController          from '../../../src/controller/Component.mjs';
+import ThreadModel                  from './ThreadModel.mjs';
+import ThreadStore                  from './ThreadStore.mjs';
+import WatchTimeline                from './WatchTimeline.mjs';
+import {areas, now, relief, script} from './logbook.mjs';
+import {declaredScheme}             from '../../../src/util/Theme.mjs';
 
 /**
  * @summary Stands the watch: selects a thread, writes edits to its record, ties it, and hands the watch over.
  *
  * The thread store is the one record. Everything else on the desk is a projection the controller publishes from
  * it: the counts, the kept list, the timeline's events, and the selected thread's kicker, readings and log. The
- * watch is a state of the desk: stood at 03:12, or handed over and read by the relief at 04:00. The scheme tells
+ * watch is a state of the desk: stood from 03:12, or handed over and read by the relief at 04:00. The scheme tells
  * the same story where the theme has both: a dark theme is the watch being stood, a light one is the relief.
+ *
+ * The ship's clock is part of that state. Held, it stands at 03:12. Running, it moves a minute at a time and the
+ * watch writes what the logbook's script holds for each minute (`standTo()`); at 04:00 it hands the watch over by
+ * itself. A handover that comes earlier, by the button or by the scheme, stands the remaining minutes at once, so
+ * the relief always reads the same record. While the visitor has picked no thread, the desk follows the lines the
+ * script marks; the first thread they pick, or value they edit, makes the desk theirs.
  *
  * @class Neo.examples.theme.middleWatch.ViewportController
  * @extends Neo.controller.Component
@@ -51,6 +57,18 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * True while the desk turns to the threads the watch writes about. The visitor's first pick or edit ends it
+     * until the next watch.
+     * @member {Boolean} following=true
+     */
+    following = true
+    /**
+     * The id of the thread the desk selected itself last, which tells its own selection from the visitor's.
+     * @member {String|null} picked=null
+     * @protected
+     */
+    picked = null
+    /**
      * True while the desk writes record values into the form, so those writes are not read as edits.
      * @member {Boolean} syncing=false
      * @protected
@@ -61,6 +79,18 @@ class ViewportController extends ComponentController {
      * @member {Neo.data.Record|null} thread=null
      */
     thread = null
+    /**
+     * Cancels the wait for the ship's clock's next minute.
+     * @member {AbortController|null} tickAbort=null
+     * @protected
+     */
+    tickAbort = null
+    /**
+     * How many lines of the logbook's script the watch has written.
+     * @member {Number} written=0
+     * @protected
+     */
+    written = 0
 
     /**
      * @summary One timeline event for a thread: from when it was opened, or midnight, to when it was tied, or now.
@@ -134,11 +164,11 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary The ship's clock: 03:12 while the watch is stood, 04:00 once it is handed over.
+     * @summary The ship's clock as `HH:MM`: from 03:12 while the watch is stood, 04:00 once it is handed over.
      * @returns {String}
      */
     getClock() {
-        return this.getStateProvider().getData('day') ? relief : now
+        return this.getStateProvider().getData('clock')
     }
 
     /**
@@ -175,12 +205,88 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary Hands the watch over, or opens a new one. Where the theme has the other scheme, the scheme turns and
+     * takes the watch with it (`onThemeChange()`): the day rises from the bottom edge, and a new watch's night falls
+     * from the top. A theme with one scheme keeps its look, and the watch still changes hands.
+     * @param {Boolean} day True for the relief at 04:00, false for a new watch at 03:12
+     * @returns {Promise<void>}
+     */
+    async handOver(day) {
+        let me     = this,
+            view   = me.component,
+            target = me.getSchemeSibling(view.theme, day);
+
+        me.holdWatch();
+
+        if (!target) {
+            me.setWatch(day);
+            return
+        }
+
+        if (!Neo.config.prefersReducedMotion && Neo.main.DomAccess?.startViewTransition) {
+            try {
+                await Neo.main.DomAccess.startViewTransition({
+                    delay   : 100,
+                    reveal  : {duration: 2400, edge: day ? 'bottom' : 'top'},
+                    windowId: view.windowId
+                })
+            } catch {
+                // The reveal is decoration: without it the scheme still changes
+            }
+        }
+
+        if (!view.isDestroyed) {
+            view.theme = target
+        }
+    }
+
+    /**
+     * @summary Holds the ship's clock where it stands.
+     */
+    holdWatch() {
+        let me = this;
+
+        me.tickAbort?.abort();
+        me.tickAbort = null;
+
+        me.getStateProvider().setData('running', false)
+    }
+
+    /**
      * @summary Whether a theme is a light one: the relief's paper.
      * @param {String} theme
      * @returns {Boolean}
      */
     isDayTheme(theme) {
         return (declaredScheme(theme) || (theme?.endsWith('-light') ? 'light' : 'dark')) === 'light'
+    }
+
+    /**
+     * @summary Opens the logbook's record as it stands at 03:12: one value changed and not kept yet, the port
+     * generator's thread selected, no line of the script written, the desk following the watch, and no cell edit of
+     * the last watch left open.
+     */
+    loadRecord() {
+        let me    = this,
+            store = me.getStore('threads'),
+            thread;
+
+        me.set({
+            following: true,
+            thread   : null,
+            written  : 0
+        });
+
+        // The cancel needs the edited record: it goes before the records do
+        me.getReference('thread-grid').getPlugin('grid-cell-editing')?.cancelEdit();
+
+        store.data = ThreadStore.createNodes();
+        store.snapshotAll();
+
+        thread = store.get('eng-1');
+        thread.set({nextCheck: '03:30'});
+
+        me.pickThread(thread)
     }
 
     /**
@@ -205,12 +311,11 @@ class ViewportController extends ComponentController {
      */
     onBarPick({id}) {
         let me     = this,
-            thread = me.getStore('threads').get(id),
-            {view} = me.getReference('thread-grid');
+            thread = me.getStore('threads').get(id);
 
         if (thread) {
-            view.selectionModel.selectRow(view.getRecordId(thread));
-            me.selectThread(thread)
+            me.following = false;
+            me.pickThread(thread)
         }
     }
 
@@ -237,6 +342,9 @@ class ViewportController extends ComponentController {
             return
         }
 
+        // A value the visitor edits makes the desk theirs: it stays on this thread
+        me.following = false;
+
         if (name === 'state' && value === 'tied') {
             me.tieThread()
         } else {
@@ -251,38 +359,20 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary The handover moves the watch on: to the relief at 04:00, and from there back to 03:12. Where the
-     * theme has the other scheme, the scheme turns and takes the watch with it (`onThemeChange()`). A theme with
-     * one scheme keeps its look, and the watch still changes hands.
-     * @param {Object} data The click
+     * @summary The handover moves the watch on: to the relief at 04:00, and from there to a new watch at 03:12.
      * @returns {Promise<void>}
      */
-    async onHandoverClick(data) {
-        let me     = this,
-            view   = me.component,
-            day    = !me.getStateProvider().getData('day'),
-            target = me.getSchemeSibling(view.theme, day);
+    async onHandoverClick() {
+        await this.handOver(!this.getStateProvider().getData('day'))
+    }
 
-        if (!target) {
-            me.setWatch(day);
-            return
-        }
+    /**
+     * @summary Puts the lamp out, or lights it again. Out, the night is the wall alone, as it was without a lamp.
+     */
+    onLampToggle() {
+        let provider = this.getStateProvider();
 
-        if (!Neo.config.prefersReducedMotion && Neo.main.DomAccess?.startViewTransition) {
-            try {
-                await Neo.main.DomAccess.startViewTransition({
-                    delay   : 100,
-                    reveal  : {x: data?.clientX, y: data?.clientY},
-                    windowId: view.windowId
-                })
-            } catch {
-                // The reveal is decoration: without it the scheme still changes
-            }
-        }
-
-        if (!view.isDestroyed) {
-            view.theme = target
-        }
+        provider.setData('lampOn', !provider.getData('lampOn'))
     }
 
     /**
@@ -295,14 +385,28 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary Holds the ship's clock, or lets it run again from where it stands.
+     */
+    onRunToggle() {
+        let me = this;
+
+        me.getStateProvider().getData('running') ? me.holdWatch() : me.runWatch()
+    }
+
+    /**
      * @summary Follows the theme. The theme the desk opens in, and every step from one scheme to the other, moves
      * the watch: a light theme is the relief reading the record at 04:00. Another look in the same scheme does not.
+     * Every theme names the lamp's sibling anew: a dark theme's light one, which the lit pane takes at night while
+     * the lamp is on.
      * @param {String}      theme
      * @param {String|null} [oldTheme]
      */
     onThemeChange(theme, oldTheme) {
         let me  = this,
             day = me.isDayTheme(theme);
+
+        // A lamp needs a dark theme's light sibling: by day, and under a theme with one scheme, there is none
+        me.getStateProvider().setData('lampSibling', me.getSchemeSibling(theme, true));
 
         if (!oldTheme || me.isDayTheme(oldTheme) !== day) {
             me.setWatch(day)
@@ -342,6 +446,11 @@ class ViewportController extends ComponentController {
             record   = recordId == null ? null : model.getRowRecord(recordId);
 
         if (record?.isLeaf) {
+            // A thread the desk did not select itself is the visitor's pick: the desk stays with them
+            if (record.id !== me.picked) {
+                me.following = false
+            }
+
             me.selectThread(record)
         } else if (recordId == null && me.thread) {
             model.selectRow(view.getRecordId(me.thread))
@@ -356,35 +465,37 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Opens the watch as it stands at 03:12: the record loaded, one value changed and not kept yet, and
-     * the port generator's thread selected.
+     * @summary Opens the desk: its lanes and its listeners, then the watch the theme names. A dark theme opens the
+     * watch at 03:12, a light one the relief reading the record the watch left at 04:00.
      */
     openWatch() {
-        let me       = this,
-            store    = me.getStore('threads'),
-            grid     = me.getReference('thread-grid'),
-            timeline = me.getReference('timeline'),
-            thread;
+        let me = this;
 
-        store.data = ThreadStore.createNodes();
-        store.snapshotAll();
+        me.getReference('timeline').store.data = areas.map(({id, lane}) => ({id, lane}));
 
-        thread = store.get('eng-1');
-        thread.set({nextCheck: '03:30'});
-
-        timeline.store.data = areas.map(({id, lane}) => ({id, lane}));
-
-        store.on({
+        me.getStore('threads').on({
             recordBaselineChange: me.onThreadChange,
             recordChange        : me.onThreadChange,
             scope               : me
         });
 
-        grid.view.selectionModel.on('selectionChange', me.onThreadSelect, me);
-        grid.view.selectionModel.selectRow(grid.view.getRecordId(thread));
+        me.getReference('thread-grid').view.selectionModel.on('selectionChange', me.onThreadSelect, me);
 
-        me.selectThread(thread);
         me.onThemeChange(me.component.theme)
+    }
+
+    /**
+     * @summary Selects a thread in the grid and shows its record, as the desk's own choice.
+     * @param {Neo.data.Record} thread
+     */
+    pickThread(thread) {
+        let me     = this,
+            {view} = me.getReference('thread-grid');
+
+        me.picked = thread.id;
+
+        view.selectionModel.selectRow(view.getRecordId(thread));
+        me.selectThread(thread)
     }
 
     /**
@@ -406,7 +517,7 @@ class ViewportController extends ComponentController {
             .sort((a, b) => b.tiedAt.localeCompare(a.tiedAt))
             .map(({id, keptAs, tiedAt}) => ({id, keptAs, tiedAt}));
 
-        me.getReference('timeline').getEventStore().data = threads.map(thread => me.createEvent(thread))
+        me.publishTimeline()
     }
 
     /**
@@ -441,6 +552,60 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary Publishes the timeline's bars: one per thread, an open one reaching to the ship's clock.
+     */
+    publishTimeline() {
+        let me = this;
+
+        me.getReference('timeline').getEventStore().data = me.getStore('threads').getThreads().map(thread => me.createEvent(thread))
+    }
+
+    /**
+     * @summary Lets the ship's clock run from where it stands: a minute per `minuteMs`, each minute stood as it
+     * comes, and at 04:00 the handover. Holding the clock, a handover or the end of the desk ends the run.
+     * @param {Number} [rest=0] Milliseconds the clock stands still before its first minute, for a new watch
+     * @returns {Promise<void>}
+     */
+    async runWatch(rest=0) {
+        let me       = this,
+            provider = me.getStateProvider(),
+            signal, time, written;
+
+        if (provider.getData('day')) {
+            return
+        }
+
+        // One run at a time: a second call takes the clock over
+        me.tickAbort?.abort();
+
+        ({signal} = me.tickAbort = new AbortController());
+
+        provider.setData('running', true);
+
+        try {
+            rest > 0 && await me.timeout(rest, {signal});
+
+            while (me.getClock() !== relief) {
+                await me.timeout(me.component.minuteMs, {signal});
+
+                time    = WatchTimeline.format(+WatchTimeline.at(me.getClock()) + 60000);
+                written = me.written;
+
+                me.setClock(time);
+                me.standTo(time);
+
+                // A minute nothing was written in still moves the open bars
+                me.written === written && me.publishTimeline()
+            }
+        } catch {
+            // Held, handed over, or the desk is gone
+            return
+        }
+
+        await me.handOver(true)
+    }
+
+    /**
      * @summary Makes a thread the selected one and shows its record.
      * @param {Neo.data.Record} thread
      */
@@ -456,27 +621,73 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Moves the watch: stood at 03:12, or handed over and read by the relief at 04:00. A watch that was
-     * handed over has nothing open, so every edit is kept.
+     * @summary Moves the ship's clock, and with it the rows whose check it has reached and the timeline's now.
+     * @param {String} time `HH:MM`
+     */
+    setClock(time) {
+        let me = this;
+
+        me.getStateProvider().setData('clock', time);
+
+        me.getReference('thread-grid').body.clock = time;
+        me.getReference('timeline').setClock(time)
+    }
+
+    /**
+     * @summary Moves the watch. A new watch opens the logbook's record at 03:12 and, on a desk that runs, starts
+     * the ship's clock. The relief reads the record at 04:00: the minutes the clock had not reached are stood at
+     * once, every open edit is kept, a valid draft still open in a grid cell included, and the desk, if the visitor
+     * left it to the watch, shows the port generator, whose check is due.
      * @param {Boolean} day True for the relief
      */
     setWatch(day) {
-        let me = this,
-            clock;
+        let me    = this,
+            store = me.getStore('threads');
+
+        me.holdWatch();
+
+        // The relief may open a desk no watch was stood on: it reads the same record
+        (!day || !me.thread) && me.loadRecord();
 
         me.getStateProvider().setData('day', day);
+        me.setClock(day ? relief : now);
 
-        clock = me.getClock();
+        if (day) {
+            me.standTo(relief);
 
-        me.getReference('thread-grid').body.clock = clock;
-        me.getReference('timeline').setClock(clock);
+            // An open cell edit is checked and written as Enter does
+            me.getReference('thread-grid').getPlugin('grid-cell-editing')?.completeEdit();
+            store.keepAll();
 
-        if (me.thread) {
-            day && me.getStore('threads').keepAll();
+            me.following && me.pickThread(store.get('eng-1'))
+        }
 
-            me.publishDesk();
-            me.publishThread();
-            me.syncFields(true)
+        me.publishDesk();
+        me.publishThread();
+        me.syncFields(true);
+
+        !day && me.component.running && me.runWatch(me.component.restMs)
+    }
+
+    /**
+     * @summary Stands the watch up to a time: writes every line of the script that has fallen due by then, each
+     * once. A line marked `look` that is written in its own minute turns the desk to its thread, while the visitor
+     * has picked none.
+     * @param {String} time `HH:MM` on the ship's clock
+     */
+    standTo(time) {
+        let me    = this,
+            store = me.getStore('threads'),
+            entry, thread;
+
+        while ((entry = script[me.written]) && WatchTimeline.isDue(entry.at, time)) {
+            me.written++;
+
+            thread = store.write(entry);
+
+            if (thread && entry.look && entry.at === time && me.following) {
+                me.pickThread(thread)
+            }
         }
     }
 

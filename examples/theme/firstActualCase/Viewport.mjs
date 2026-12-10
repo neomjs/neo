@@ -42,6 +42,8 @@ class Viewport extends BaseViewport {
         items: [{
             module: Container,
             cls   : ['fac-shell'],
+            // Its content's height: held to the desk's, it would clip what a short window cannot show, unscrollably
+            flex  : 'none',
             layout: 'base',
             items : [{
                 module: Container,

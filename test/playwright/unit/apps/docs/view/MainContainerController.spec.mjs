@@ -422,7 +422,9 @@ test.describe('Docs.view.MainContainerController tab header tooltips', () => {
 
             // 2. Embedded DocsMainContainer inside a Portal host: inherits Portal theme without publishing to document.body,
             //    hides the Docs theme button (Portal header owns the page theme), and syncs/toggles the source-view theme button.
+            //    The Portal is another page: its body has received nothing from the standalone view above.
             bodyCalls.length = 0;
+            Neo.currentWorker.bodyThemes.clear();
             Neo.config.themes = ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-light', 'neo-theme-dark'];
 
             portalHost = Neo.create(Container, {

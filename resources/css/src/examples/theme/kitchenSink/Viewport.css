@@ -1,6 +1,7 @@
 .neo-kitchen-sink {
     background: var(--neo-kitchen-sink-background-color);
     color     : var(--neo-kitchen-sink-text-color);
+    overflow  : clip;
     position  : relative;
 
     .neo-kitchen-sink-chrome {
@@ -360,6 +361,39 @@
     .neo-kitchen-sink-popover-copy {
         max-width: 15em;
         padding  : 10px 12px;
+    }
+
+    /* Establish a containing block so the fixed FloatingAction button stays staged inside its preview card */
+    .neo-kitchen-sink-fab-stage {
+        border       : 1px dashed var(--neo-kitchen-sink-card-border-color);
+        border-radius: var(--neo-kitchen-sink-card-border-radius);
+        contain      : layout;
+        min-height   : 108px;
+        position     : relative;
+        transform    : translateZ(0);
+        width        : 100%;
+    }
+
+    .neo-kitchen-sink-card .neo-paging-toolbar {
+        height : auto;
+        padding: 8px 10px;
+        row-gap: 0;
+        width  : 100%;
+
+        &::after {
+            content   : '';
+            flex-basis: 100%;
+            height    : var(--neo-space-2);
+            order     : 1;
+        }
+
+        .neo-kitchen-sink-paging-break ~ * {
+            order: 2;
+        }
+
+        .neo-kitchen-sink-paging-label {
+            margin-inline-end: 6px;
+        }
     }
 
     .neo-kitchen-sink-empty {

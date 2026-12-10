@@ -15,11 +15,19 @@ import '../../../src/data/normalizer/Base.mjs';
 
 const
     /** How far apart the app's heartbeats are, in milliseconds. */
-    BEAT  = 5,
+    BEAT   = 5,
     /** A gap between two beats counts as a pause, and gets its mark in the bar, from this many milliseconds on. */
-    PAUSE = 20,
+    PAUSE  = 20,
+    /** The pipeline stages reported on the page and in the downloaded comparison. */
+    STAGES = [
+        {id: 'request',    name: 'Request hook'},
+        {id: 'connection', name: 'Connection'},
+        {id: 'response',   name: 'Response hook'},
+        {id: 'postParse',  name: 'Post-parse hook'},
+        {id: 'normalizer', name: 'Normalizer'}
+    ],
     /** How long the heartbeat goes on after a run, in milliseconds, so that a bar ends on a living app. */
-    TAIL  = 60;
+    TAIL   = 60;
 
 /**
  * @summary One data pipeline, run on the data worker or on the app worker, with every stage on the page.
@@ -47,12 +55,6 @@ class MainContainer extends Viewport {
          */
         cls: ['neo-examples-data-pipeline'],
         /**
-         * How many orders the payload holds. `null` takes a million where the device reports 8 GB of memory or
-         * more, and half a million elsewhere.
-         * @member {Number|null} orderCount=null
-         */
-        orderCount: null,
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -61,7 +63,7 @@ class MainContainer extends Viewport {
             flex  : 'none',
             vdom  : {tag: 'header', cn: [
                 {tag: 'h1', cls: ['neo-examples-data-pipeline-title'],       text: 'Where a data pipeline runs decides whether the app stands still'},
-                {tag: 'p',  cls: ['neo-examples-data-pipeline-instruction'], text: 'This app runs in a worker, the app worker. The report below was just built by a data pipeline in a second one, the data worker. Run the same pipeline on the app worker and watch the pulse: the two runs differ in one config value, workerExecution.'}
+                {tag: 'p',  cls: ['neo-examples-data-pipeline-instruction'], text: 'This app runs in a worker, the app worker. The report below was just built by a data pipeline in a second one, the data worker. Run the same pipeline on the app worker and watch the pulse: the two runs differ in one config value, workerExecution. Download comparison saves both workers\' last stage times and heartbeats as JSON once each has run.'}
             ]}
         }, {
             module: Container,
@@ -84,6 +86,13 @@ class MainContainer extends Viewport {
                 iconCls  : 'fa-solid fa-play',
                 reference: 'run-data',
                 text     : 'Run on the data worker'
+            }, {
+                module   : Button,
+                disabled : true,
+                handler  : 'up.onDownloadComparisonButtonClick',
+                iconCls  : 'fa-solid fa-download',
+                reference: 'download-comparison',
+                text     : 'Download comparison'
             }, {
                 module   : Component,
                 cls      : ['neo-examples-data-pipeline-pulse'],
@@ -156,7 +165,13 @@ class MainContainer extends Viewport {
         /**
          * @member {Object} layout={ntype:'vbox',align:'stretch'}
          */
-        layout: {ntype: 'vbox', align: 'stretch'}
+        layout: {ntype: 'vbox', align: 'stretch'},
+        /**
+         * How many orders the payload holds. `null` takes a million where the device reports 8 GB of memory or
+         * more, and half a million elsewhere.
+         * @member {Number|null} orderCount=null
+         */
+        orderCount: null
     }
 
     /**
@@ -180,13 +195,12 @@ class MainContainer extends Viewport {
      * @static
      */
     static readHeartbeat(beats) {
-        const
-            start  = beats[0],
-            pauses = [];
-        let paused = 0;
+        let start  = beats[0],
+            pauses = [],
+            paused = 0;
 
         for (let index = 1; index < beats.length; index++) {
-            const duration = beats[index] - beats[index - 1];
+            let duration = beats[index] - beats[index - 1];
 
             if (duration >= PAUSE) {
                 paused += duration;
@@ -195,6 +209,20 @@ class MainContainer extends Viewport {
         }
 
         return {duration: beats.at(-1) - start, paused, pauses}
+    }
+
+    /**
+     * @summary Reads one stage's elapsed milliseconds from a published telemetry sample, or `null` if absent.
+     * @param {Object|null} sample
+     * @param {String}      stageId
+     * @returns {Number|null}
+     * @static
+     */
+    static stageDuration(sample, stageId) {
+        let start = sample?.[`${stageId}Start`],
+            end   = sample?.[`${stageId}End`];
+
+        return start == null || end == null ? null : end - start
     }
 
     /**
@@ -242,17 +270,65 @@ class MainContainer extends Viewport {
     samples = {}
 
     /**
+     * @summary Builds a comparison report from the last successful runs.
+     * @returns {Object|null}
+     * @protected
+     */
+    createComparisonReport() {
+        let me = this,
+            createWorkerReport;
+
+        if (!me.samples.app || !me.samples.data || !me.runs.app || !me.runs.data) {
+            return null
+        }
+
+        createWorkerReport = worker => {
+            let sample = me.samples[worker],
+                run    = me.runs[worker];
+
+            return {
+                worker: sample.worker,
+
+                stages: STAGES.map(({id, name}) => ({
+                    name,
+                    durationMs: MainContainer.stageDuration(sample, id)
+                })),
+
+                heartbeat: {
+                    durationMs: run.duration,
+                    pausedMs  : run.paused
+                }
+            }
+        };
+
+        return {
+            formatVersion: 1,
+
+            input: {
+                orderCount  : me.orderCount,
+                payloadBytes: me.payloadBytes
+            },
+
+            workers: {
+                app : createWorkerReport('app'),
+                data: createWorkerReport('data')
+            }
+        }
+    }
+
+    /**
      * @summary Generates the payload and gives it an address, then builds the report once on the data worker.
      * @returns {Promise<void>}
      * @protected
      */
     async createPayload() {
-        const me = this;
+        let me = this,
+            blob;
 
         try {
             me.orderCount ??= navigator.deviceMemory >= 8 ? 1000000 : 500000;
 
-            const blob = await createOrdersBlob(me.orderCount, () => me.timeout(0));
+            blob = await createOrdersBlob(me.orderCount, () => me.timeout(0));
 
             // The view can be gone by now, and an address made after `destroy()` would never be taken back
             if (me.isDestroyed) {
@@ -273,20 +349,6 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * @summary Leaves the page as it was before a run that did not finish, and says so. The store's pipeline is
-     * given up, so the next run builds a new one.
-     * @param {String} mode 'app' or 'data'
-     * @param {String} reason
-     * @protected
-     */
-    failRun(mode, reason) {
-        const me = this;
-
-        me.mode = null;
-        me.showError(`The run on the ${mode} worker did not finish: ${reason}. The numbers on this page are from the runs before it. Press a button to run again.`)
-    }
-
-    /**
      * @summary Lets the payload go.
      * @param {...*} args
      */
@@ -296,14 +358,53 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * @summary Leaves the page as it was before a run that did not finish, and says so. The store's pipeline is
+     * given up, so the next run builds a new one.
+     * @param {String} mode 'app' or 'data'
+     * @param {String} reason
+     * @protected
+     */
+    failRun(mode, reason) {
+        let me = this;
+
+        me.mode = null;
+        me.showError(`The run on the ${mode} worker did not finish: ${reason}. The numbers on this page are from the runs before it. Press a button to run again.`)
+    }
+
+    /**
      * Starts the pulse and the payload once the items exist.
      */
     onConstructed() {
         super.onConstructed();
 
-        this.runPulse();
-        this.showLegend();
-        this.createPayload()
+        let me = this;
+
+        me.runPulse();
+        me.showLegend();
+        me.createPayload()
+    }
+
+    /**
+     * @summary Downloads the comparison of the last successful runs.
+     * @returns {Promise<Boolean|undefined>}
+     */
+    async onDownloadComparisonButtonClick() {
+        let me     = this,
+            report = me.createComparisonReport(),
+            addon;
+
+        if (!report) {
+            return
+        }
+
+        addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
+
+        return addon.saveText({
+            content : JSON.stringify(report, null, 4),
+            fileName: 'data-pipeline-comparison.json',
+            mimeType: 'application/json',
+            windowId: me.windowId
+        })
     }
 
     /**
@@ -346,9 +447,9 @@ class MainContainer extends Viewport {
      * @returns {Promise<void>}
      */
     async run(mode) {
-        const
-            me      = this,
-            {store} = me.getReference('report');
+        let me      = this,
+            {store} = me.getReference('report'),
+            report, run, sample;
 
         me.setButtonsDisabled(true);
         me.showError(null);
@@ -371,13 +472,12 @@ class MainContainer extends Viewport {
             me.attempt   = null;
             me.heartbeat = me.startHeartbeat();
 
-            const report = await store.load();
+            report = await store.load();
             // A few beats after the run, so the bar shows the app alive again
             await me.timeout(TAIL);
 
-            const
-                run    = me.stopHeartbeat(),
-                sample = me.attempt;
+            run    = me.stopHeartbeat();
+            sample = me.attempt;
 
             if (report == null) {
                 me.failRun(mode, 'its load brought no report')
@@ -407,8 +507,7 @@ class MainContainer extends Viewport {
      * @protected
      */
     async runPulse() {
-        const
-            me    = this,
+        let me    = this,
             pulse = me.getReference('pulse'),
             dot   = pulse.vdom.cn[1].cn[0];
 
@@ -432,8 +531,17 @@ class MainContainer extends Viewport {
      * @protected
      */
     setButtonsDisabled(disabled) {
-        this.getReference('run-app') .disabled = disabled;
-        this.getReference('run-data').disabled = disabled
+        let me = this;
+
+        me.getReference('run-app') .disabled = disabled;
+        me.getReference('run-data').disabled = disabled;
+
+        me.getReference('download-comparison').disabled =
+            disabled ||
+            !me.samples.app ||
+            !me.samples.data ||
+            !me.runs.app ||
+            !me.runs.data
     }
 
     /**
@@ -460,33 +568,35 @@ class MainContainer extends Viewport {
      * @protected
      */
     showRuns() {
-        const
-            me              = this,
+        let me              = this,
             {runs, samples} = me,
             sample          = samples[me.mode],
             megabytes       = (me.payloadBytes / 1048576).toFixed(1),
-            scale           = Math.max(...Object.values(runs).map(run => run.duration)),
-            // A stage that did not run has no times, and neither has a worker that has not run yet
-            duration        = (mode, stage) => samples[mode]?.[`${stage}Start`] == null ? null : samples[mode][`${stage}End`] - samples[mode][`${stage}Start`];
+            scale           = Math.max(...Object.values(runs).map(run => run.duration));
 
-        for (const mode of ['app', 'data']) {
+        for (let mode of ['app', 'data']) {
             me.getReference(`heartbeat-${mode}`).set({run: runs[mode] || null, scale})
         }
 
         me.showLegend(scale);
 
         if (sample) {
-            const
-                orders = MainContainer.formatNumber(sample.rawSize.records),
-                rows   = MainContainer.formatNumber(sample.parsedSize.records);
+            let orders  = MainContainer.formatNumber(sample.rawSize.records),
+                rows    = MainContainer.formatNumber(sample.parsedSize.records),
+                details = {
+                    request   : 'took the paging params off the request',
+                    connection: `read ${megabytes} MB from memory and parsed their JSON`,
+                    response  : `unwrapped ${orders} orders from the response`,
+                    postParse : `turned ${orders} orders into ${rows} report rows, parsing every order's date`,
+                    normalizer: `handed ${rows} rows and their count to the store`
+                };
 
-            me.getReference('stages').store.data = [
-                {id: 'request',    name: 'Request hook',    detail: 'took the paging params off the request'},
-                {id: 'connection', name: 'Connection',      detail: `read ${megabytes} MB from memory and parsed their JSON`},
-                {id: 'response',   name: 'Response hook',   detail: `unwrapped ${orders} orders from the response`},
-                {id: 'postParse',  name: 'Post-parse hook', detail: `turned ${orders} orders into ${rows} report rows, parsing every order's date`},
-                {id: 'normalizer', name: 'Normalizer',      detail: `handed ${rows} rows and their count to the store`}
-            ].map(stage => ({...stage, app: duration('app', stage.id), data: duration('data', stage.id)}))
+            me.getReference('stages').store.data = STAGES.map(stage => ({
+                ...stage,
+                detail: details[stage.id],
+                app   : MainContainer.stageDuration(samples.app,  stage.id),
+                data  : MainContainer.stageDuration(samples.data, stage.id)
+            }))
         }
     }
 
@@ -499,10 +609,9 @@ class MainContainer extends Viewport {
      * @protected
      */
     startHeartbeat() {
-        const
-            me    = this,
-            beats = [performance.now()];
-        let running = true;
+        let me      = this,
+            beats   = [performance.now()],
+            running = true;
 
         (async () => {
             try {
@@ -532,8 +641,7 @@ class MainContainer extends Viewport {
      * @protected
      */
     stopHeartbeat() {
-        const
-            me   = this,
+        let me   = this,
             read = me.heartbeat?.stop() || null;
 
         me.heartbeat = null;

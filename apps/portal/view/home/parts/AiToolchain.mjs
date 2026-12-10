@@ -22,7 +22,7 @@ class AiToolchain extends BaseContainer {
      * @returns {String}
      */
     static resolveMaintainersRouteHref(windowId) {
-        const config = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config;
+        let config = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config;
 
         if (config?.routerMode === 'pathname') {
             return `${StringUtil.toRouteHref('/services', windowId)}#maintainers`
@@ -42,11 +42,6 @@ class AiToolchain extends BaseContainer {
          * @reactive
          */
         cls: ['portal-home-parts-aitoolchain'],
-        /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch',pack:'center'}
-         * @reactive
-         */
-        layout: {ntype: 'vbox', align: 'stretch', pack: 'center'},
         /**
          * @member {Object[]} items
          */
@@ -160,7 +155,12 @@ class AiToolchain extends BaseContainer {
         }, {
             module: FooterContainer,
             flex  : 'none'
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch',pack:'center'}
+         * @reactive
+         */
+        layout: {ntype: 'vbox', align: 'stretch', pack: 'center'}
     }
 
     /**
@@ -189,12 +189,11 @@ class AiToolchain extends BaseContainer {
      * @summary Updates the closing Connect invitation link href for this window.
      */
     syncMaintainersLink() {
-        const
-            cta  = this.getItem('closing-connect-cta'),
+        let cta  = this.getItem('closing-connect-cta'),
             link = cta?.vdom?.cn?.[1];
 
         if (link) {
-            const href = AiToolchain.resolveMaintainersRouteHref(this.windowId);
+            let href = AiToolchain.resolveMaintainersRouteHref(this.windowId);
 
             if (link.href !== href) {
                 link.href = href;

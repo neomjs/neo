@@ -2,14 +2,14 @@ import Component from '../../../component/Base.mjs';
 import NeoArray  from '../../../util/Array.mjs';
 
 /**
- * Base class for form field Triggers
+ * @summary Base class for inline action triggers rendered inside form fields.
  * @class Neo.form.field.trigger.Base
  * @extends Neo.component.Base
  */
 class Base extends Component {
     /**
      * Valid values for align
-     * @member {String[]} alignValues=['end', 'start']
+     * @member {String[]} alignValues=['end','start']
      * @protected
      * @static
      */
@@ -36,7 +36,8 @@ class Base extends Component {
          */
         baseCls: ['neo-field-trigger'],
         /**
-         * @member {Neo.form.field.Base|null} field=null
+         * @member {Neo.form.field.Base|null} field_=null
+         * @reactive
          */
         field_: null,
         /**

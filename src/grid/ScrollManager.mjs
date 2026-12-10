@@ -1,6 +1,7 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Coordinates vertical and horizontal main-thread scroll addons and scroll-state mirroring for Neo.grid.Container.
  * @class Neo.grid.ScrollManager
  * @extends Neo.core.Base
  */
@@ -11,8 +12,8 @@ class ScrollManager extends Base {
      * @static
      */
     static delayable = {
-        onScrollEnd: { type: 'buffer', timer: 150 },
-        syncGridBody: { type: 'throttle', timer: 16 }
+        onScrollEnd : {type: 'buffer',   timer: 150},
+        syncGridBody: {type: 'throttle', timer: 16}
     }
 
     static config = {
@@ -51,12 +52,6 @@ class ScrollManager extends Base {
          */
         scrollLeft_: 0,
         /**
-         * @member {Number} scrollTop_=0
-         * @protected
-         * @reactive
-         */
-        scrollTop_: 0,
-        /**
          * @member {String|null} windowId_=null
          * @protected
          * @reactive
@@ -77,19 +72,9 @@ class ScrollManager extends Base {
     /**
      * Element ids of follower rows mounted outside grid.body (e.g. summary or footer rows)
      * that should stay in sync with the horizontal scrollbar.
-     * @member {Set<String>} horizontalScrollFollowerIds=new Set()
+     * @member {Set<String>} horizontalScrollFollowerIds
      */
     horizontalScrollFollowerIds = new Set()
-
-    /**
-     * True while the grid needs the `GridRowScrollPinning` addon: to pin rows during thumb drags, or to apply the
-     * scroll corrections of content-sized rows and of scroll pages, which it does with pinning off as well.
-     * @member {Boolean} usesRowScrollAddon
-     */
-    get usesRowScrollAddon() {
-        let {gridContainer} = this;
-        return this.rowScrollPinning || !!gridContainer?.contentSizedRows || !!gridContainer?.view?.rowGeometry || !!gridContainer?.view?.paged
-    }
 
     /**
      * True while the grid needs the `GridRowHoverSync` addon: a row spans several bodies once columns are locked,
@@ -101,20 +86,33 @@ class ScrollManager extends Base {
     }
 
     /**
+     * True while the grid needs the `GridRowScrollPinning` addon: to pin rows during thumb drags, or to apply the
+     * scroll corrections of content-sized rows and of scroll pages, which it does with pinning off as well.
+     * @member {Boolean} usesRowScrollAddon
+     */
+    get usesRowScrollAddon() {
+        let me              = this,
+            {gridContainer} = me;
+
+        return me.rowScrollPinning || !!gridContainer?.contentSizedRows || !!gridContainer?.view?.rowGeometry || !!gridContainer?.view?.paged
+    }
+
+    /**
      * @param {Boolean} value
      * @param {Boolean} oldValue
      */
     afterSetDragScroll(value, oldValue) {
-        let cls = 'neo-mouse-drag-scroll';
+        let me  = this,
+            cls = 'neo-mouse-drag-scroll';
 
         if (value) {
-            this.gridBody.addCls(cls)
+            me.gridBody.addCls(cls)
         } else if (oldValue) {
-            this.gridBody.removeCls(cls)
+            me.gridBody.removeCls(cls)
         }
 
-        if (this.mounted) {
-            this.updateDragScrollAddon(value)
+        if (me.mounted) {
+            me.updateDragScrollAddon(value)
         }
     }
 
@@ -145,8 +143,10 @@ class ScrollManager extends Base {
      * @param {Boolean} oldValue
      */
     afterSetRowScrollPinning(value, oldValue) {
-        if (this.mounted) {
-            this.updateRowScrollPinningAddon(this.usesRowScrollAddon)
+        let me = this;
+
+        if (me.mounted) {
+            me.updateRowScrollPinningAddon(me.usesRowScrollAddon)
         }
     }
 
@@ -166,108 +166,8 @@ class ScrollManager extends Base {
             me.dragScroll && me.updateDragScrollAddon(true, value);
             me.usesRowScrollAddon && me.updateRowScrollPinningAddon(true, value);
             me.usesRowHoverSyncAddon && me.updateGridRowHoverSyncAddon(true, value);
-            me.updateGridHorizontalScrollSyncAddon(true, value);
+            me.updateGridHorizontalScrollSyncAddon(true, value)
         }
-    }
-
-    /**
-     * @summary Retires every addon registration this manager can hold, whatever its flags say now.
-     *
-     * The grid destroys this manager directly, never through an unmount, so `afterSetMounted()` retires
-     * nothing here, and a flag switched off after registering does not always unregister by itself. An
-     * addon ignores an id it does not hold. An unregister needs only `id` and `windowId`, which outlive
-     * destruction, while a register still awaiting its addon returns once it finds this manager destroyed.
-     * @param args
-     */
-    destroy(...args) {
-        let me = this;
-
-        me.updateDragScrollAddon(false);
-        me.updateGridRowHoverSyncAddon(false);
-        me.updateRowScrollPinningAddon(false);
-        me.updateGridHorizontalScrollSyncAddon(false);
-        me.horizontalScrollFollowerIds.clear();
-        super.destroy(...args)
-    }
-
-
-
-    /**
-     * @param {Object} data
-     * @param {Number} [data.gridScrollLeft] Centre scrollbar offset sampled on a registered view event
-     * @param {Number} data.scrollLeft
-     * @param {Number} data.scrollTop
-     * @param {Object} data.target
-     */
-    onContainerScroll({ gridScrollLeft, scrollLeft, scrollTop, target }) {
-        let me        = this,
-            container = me.gridContainer,
-            isView    = target.id === container.view?.id;
-
-        if (isView) {
-            if (Number.isFinite(gridScrollLeft)) {
-                me.scrollLeft = gridScrollLeft;
-                container.headerToolbar && (container.headerToolbar.scrollLeft = gridScrollLeft);
-            }
-
-            me.scrollTop = container.view.reconcileScrollTop(target.scrollTop ?? scrollTop, target.data?.scrollEpoch);
-
-            let startedScrolling = !container.body.isScrolling;
-
-            me.#setBodyScrolling(true);
-
-            if (startedScrolling && me.rowHoverSync) {
-                me.suspendGridRowHoverSyncAddon();
-            }
-
-            me.onScrollEnd();
-            me.syncGridBody()
-        } else if (target.id === container.horizontalScrollbar?.id || target.id.includes('grid-container')) {
-            me.scrollLeft = target.scrollLeft ?? scrollLeft;
-
-            // Mirror into the center header toolbar's reactive config. Its afterSetScrollLeft
-            // feeds the drag SortZone's scroll-correction term — without this write the config
-            // (and the term) never move, corrupting post-scroll drag math. The DOM-side header
-            // sync happens main-thread in Neo.main.addon.GridHorizontalScrollSync; this is the
-            // worker-side state mirror.
-            container.headerToolbar && (container.headerToolbar.scrollLeft = me.scrollLeft);
-
-            let startedScrolling = !container.body.isScrolling;
-
-            me.#setBodyScrolling(true);
-
-            if (startedScrolling && me.rowHoverSync) {
-                me.suspendGridRowHoverSyncAddon();
-            }
-
-            me.onScrollEnd();
-            me.syncGridBody()
-        }
-    }
-
-    /**
-     * @protected
-     */
-    onScrollEnd() {
-        let me = this;
-
-        me.#setBodyScrolling(false);
-
-        me.syncGridBody();
-
-        if (me.rowHoverSync) {
-            me.resumeGridRowHoverSyncAddon();
-        }
-    }
-
-    /**
-     * Updates `isScrolling` on every grid body silently via {@link Neo.grid.View#setBodiesScrolling}
-     * so `neo-is-scrolling` ships inside the immediately following `View#syncBodies` transaction.
-     * @param {Boolean} isScrolling
-     * @private
-     */
-    #setBodyScrolling(isScrolling) {
-        this.gridContainer.view?.setBodiesScrolling(isScrolling)
     }
 
     /**
@@ -291,97 +191,89 @@ class ScrollManager extends Base {
     }
 
     /**
-     * @param {String|null} [windowId=this.windowId]
-     * @returns {Promise<void>}
+     * @summary Retires every addon registration this manager can hold, whatever its flags say now.
+     *
+     * The grid destroys this manager directly, never through an unmount, so `afterSetMounted()` retires
+     * nothing here, and a flag switched off after registering does not always unregister by itself. An
+     * addon ignores an id it does not hold. An unregister needs only `id` and `windowId`, which outlive
+     * destruction, while a register still awaiting its addon returns once it finds this manager destroyed.
+     * @param {...*} args
      */
-    resumeGridRowHoverSyncAddon(windowId = this.windowId) {
-        return this.callGridRowHoverSyncAddon('resumeHover', windowId)
+    destroy(...args) {
+        let me = this;
+
+        me.updateDragScrollAddon(false);
+        me.updateGridRowHoverSyncAddon(false);
+        me.updateRowScrollPinningAddon(false);
+        me.updateGridHorizontalScrollSyncAddon(false);
+        me.horizontalScrollFollowerIds.clear();
+        super.destroy(...args)
     }
 
     /**
-     * @param {String|null} [windowId=this.windowId]
-     * @returns {Promise<void>}
+     * @param {Object} data
+     * @param {Number} [data.gridScrollLeft] Centre scrollbar offset sampled on a registered view event
+     * @param {Number} data.scrollLeft
+     * @param {Number} data.scrollTop
+     * @param {Object} data.target
      */
-    suspendGridRowHoverSyncAddon(windowId = this.windowId) {
-        return this.callGridRowHoverSyncAddon('suspendHover', windowId)
+    onContainerScroll({gridScrollLeft, scrollLeft, scrollTop, target}) {
+        let me        = this,
+            container = me.gridContainer,
+            isView    = target.id === container.view?.id;
+
+        if (isView) {
+            if (Number.isFinite(gridScrollLeft)) {
+                me.scrollLeft = gridScrollLeft;
+                container.headerToolbar && (container.headerToolbar.scrollLeft = gridScrollLeft)
+            }
+
+            container.view.scrollTop = container.view.reconcileScrollTop(target.scrollTop ?? scrollTop, target.data?.scrollEpoch);
+
+            let startedScrolling = !container.body.isScrolling;
+
+            me.setBodyScrolling(true);
+
+            if (startedScrolling && me.rowHoverSync) {
+                me.suspendGridRowHoverSyncAddon()
+            }
+
+            me.onScrollEnd();
+            me.syncGridBody()
+        } else if (target.id === container.horizontalScrollbar?.id || target.id.includes('grid-container')) {
+            me.scrollLeft = target.scrollLeft ?? scrollLeft;
+
+            // Mirror into the center header toolbar's reactive config. Its afterSetScrollLeft
+            // feeds the drag SortZone's scroll-correction term — without this write the config
+            // (and the term) never move, corrupting post-scroll drag math. The DOM-side header
+            // sync happens main-thread in Neo.main.addon.GridHorizontalScrollSync; this is the
+            // worker-side state mirror.
+            container.headerToolbar && (container.headerToolbar.scrollLeft = me.scrollLeft);
+
+            let startedScrolling = !container.body.isScrolling;
+
+            me.setBodyScrolling(true);
+
+            if (startedScrolling && me.rowHoverSync) {
+                me.suspendGridRowHoverSyncAddon()
+            }
+
+            me.onScrollEnd();
+            me.syncGridBody()
+        }
     }
 
     /**
      * @protected
      */
-    syncGridBody() {
-        this.gridContainer.syncBodies(this.scrollTop)
-    }
+    onScrollEnd() {
+        let me = this;
 
-    /**
-     * @param {Boolean} active
-     * @param {String|null} [windowId=this.windowId]
-     * @returns {Promise<void>}
-     */
-    async updateDragScrollAddon(active, windowId = this.windowId) {
-        let me = this,
-            addon = await Neo.currentWorker.getAddon('GridDragScroll', windowId);
+        me.setBodyScrolling(false);
+        me.syncGridBody();
 
-        if (active && me.isDestroyed) return;
-
-        if (active) {
-            let scrollerId = me.gridContainer.horizontalScrollbar?.id;
-
-            addon.register({
-                viewId: me.gridContainer.view.id,
-                containerId: scrollerId || me.gridContainer.id,
-                id: me.id,
-                windowId
-            })
-        } else {
-            addon.unregister({ id: me.id, windowId })
-        }
-    }
-
-    /**
-     * @param {Boolean} active
-     * @param {String|null} [windowId=this.windowId]
-     * @returns {Promise<void>}
-     */
-    async updateRowScrollPinningAddon(active, windowId = this.windowId) {
-        let me = this,
-            addon = await Neo.currentWorker.getAddon('GridRowScrollPinning', windowId);
-
-        if (active && me.isDestroyed) return;
-
-        if (active) {
-            addon.register({
-                bodyIds            : [me.gridContainer.bodyStart?.id, me.gridContainer.body?.id, me.gridContainer.bodyEnd?.id].filter(Boolean),
-                verticalScrollbarId: me.gridContainer.verticalScrollbar?.id,
-                viewId             : me.gridContainer.view.id,
-                id                 : me.id,
-                pin                : me.rowScrollPinning,
-                windowId
-            })
-        } else {
-            addon.unregister({ id: me.id, windowId })
-        }
-    }
-
-    /**
-     * @param {Boolean} active
-     * @param {String|null} [windowId=this.windowId]
-     * @returns {Promise<void>}
-     */
-    async updateGridRowHoverSyncAddon(active, windowId = this.windowId) {
-        let me = this,
-            addon = await Neo.currentWorker.getAddon('GridRowHoverSync', windowId);
-
-        if (active && me.isDestroyed) return;
-
-        if (active) {
-            addon.register({
-                viewId  : me.gridContainer.view.id,
-                id      : me.id,
-                windowId
-            })
-        } else {
-            addon.unregister({ id: me.id, windowId })
+        if (me.rowHoverSync) {
+            me.resumeGridRowHoverSyncAddon()
         }
     }
 
@@ -405,13 +297,97 @@ class ScrollManager extends Base {
         if (me.mounted && windowId && !me.isDestroyed) {
             let addon = await Neo.currentWorker.getAddon('GridHorizontalScrollSync', windowId);
 
-            if (me.isDestroyed || !me.mounted || me.windowId !== windowId || !me.horizontalScrollFollowerIds.has(nodeId)) return;
+            if (me.isDestroyed || !me.mounted || me.windowId !== windowId || !me.horizontalScrollFollowerIds.has(nodeId)) {
+                return
+            }
 
             addon.registerFollower({
-                id        : me.id + '__h_scroll',
                 followerId: nodeId,
+                id        : me.id + '__h_scroll',
                 windowId
-            });
+            })
+        }
+    }
+
+    /**
+     * @param {String|null} [windowId=this.windowId]
+     * @returns {Promise<void>}
+     */
+    resumeGridRowHoverSyncAddon(windowId=this.windowId) {
+        return this.callGridRowHoverSyncAddon('resumeHover', windowId)
+    }
+
+    /**
+     * Updates `isScrolling` on every grid body silently via {@link Neo.grid.View#setBodiesScrolling}
+     * so `neo-is-scrolling` ships inside the immediately following `View#syncBodies` transaction.
+     * @param {Boolean} isScrolling
+     * @protected
+     */
+    setBodyScrolling(isScrolling) {
+        this.gridContainer.view?.setBodiesScrolling(isScrolling)
+    }
+
+    /**
+     * @param {String|null} [windowId=this.windowId]
+     * @returns {Promise<void>}
+     */
+    suspendGridRowHoverSyncAddon(windowId=this.windowId) {
+        return this.callGridRowHoverSyncAddon('suspendHover', windowId)
+    }
+
+    /**
+     * @protected
+     */
+    syncGridBody() {
+        let {view} = this.gridContainer;
+
+        view?.syncBodies(view.scrollTop)
+    }
+
+    /**
+     * @summary Re-syncs the horizontal header and followers from the live Main-thread scrollbar position.
+     * @param {String|null} [windowId=this.windowId]
+     * @returns {Promise<void>}
+     */
+    async syncHorizontalScroll(windowId=this.windowId) {
+        let me = this;
+
+        if (me.mounted && windowId && !me.isDestroyed) {
+            let addon = await Neo.currentWorker.getAddon('GridHorizontalScrollSync', windowId);
+
+            if (me.isDestroyed || !me.mounted || me.windowId !== windowId) {
+                return
+            }
+
+            await addon.sync({
+                id: me.id + '__h_scroll',
+                windowId
+            })
+        }
+    }
+
+    /**
+     * @summary Registers the current body IDs for row pinning and reconciles hover across the installed regions.
+     */
+    syncRowRegionAddons() {
+        let me = this;
+
+        if (me.usesRowScrollAddon) {
+            me.updateRowScrollPinningAddon(true)
+        }
+
+        if (me.rowHoverSync) {
+            me.updateGridRowHoverSyncAddon(me.usesRowHoverSyncAddon)
+        }
+    }
+
+    /**
+     * @returns {Object}
+     */
+    toJSON() {
+        return {
+            ...super.toJSON(),
+            scrollLeft: this.scrollLeft
         }
     }
 
@@ -434,31 +410,13 @@ class ScrollManager extends Base {
         if (me.mounted && windowId && !me.isDestroyed) {
             let addon = await Neo.currentWorker.getAddon('GridHorizontalScrollSync', windowId);
 
-            if (me.isDestroyed || me.horizontalScrollFollowerIds.has(nodeId)) return;
+            if (me.isDestroyed || me.horizontalScrollFollowerIds.has(nodeId)) {
+                return
+            }
 
             addon.unregisterFollower({
-                id        : me.id + '__h_scroll',
                 followerId: nodeId,
-                windowId
-            });
-        }
-    }
-
-    /**
-     * @summary Re-syncs the horizontal header and followers from the live Main-thread scrollbar position.
-     * @param {String|null} [windowId=this.windowId]
-     * @returns {Promise<void>}
-     */
-    async syncHorizontalScroll(windowId = this.windowId) {
-        let me = this;
-
-        if (me.mounted && windowId && !me.isDestroyed) {
-            let addon = await Neo.currentWorker.getAddon('GridHorizontalScrollSync', windowId);
-
-            if (me.isDestroyed || !me.mounted || me.windowId !== windowId) return;
-
-            await addon.sync({
-                id: me.id + '__h_scroll',
+                id        : me.id + '__h_scroll',
                 windowId
             })
         }
@@ -469,46 +427,113 @@ class ScrollManager extends Base {
      * @param {String|null} [windowId=this.windowId]
      * @returns {Promise<void>}
      */
-    async updateGridHorizontalScrollSyncAddon(active, windowId = this.windowId) {
-        let me = this,
-            addon = await Neo.currentWorker.getAddon('GridHorizontalScrollSync', windowId);
+    async updateDragScrollAddon(active, windowId=this.windowId) {
+        let me    = this,
+            addon = await Neo.currentWorker.getAddon('GridDragScroll', windowId);
 
-        if (active && me.isDestroyed) return;
+        if (active && me.isDestroyed) {
+            return
+        }
 
         if (active) {
-            let scrollerId = me.gridContainer.horizontalScrollbar?.id,
-                bodyId = me.gridContainer.body?.id,
-                viewId = me.gridContainer.view?.id,
-                headerId = me.gridContainer.headerToolbar?.id;
+            let scrollerId = me.gridContainer.horizontalScrollbar?.id;
 
-            if (scrollerId && bodyId && headerId) {
-                addon.register({
-                    id         : me.id + '__h_scroll',
-                    scrollerId,
-                    bodyId,
-                    viewId,
-                    headerId,
-                    followerIds: Array.from(me.horizontalScrollFollowerIds),
-                    // One id for the grid's lifetime, so a group row that appears later needs no new registration
-                    groupHeaderId: me.gridContainer.getGroupHeaderPartId('center'),
-                    windowId
-                });
-            }
+            addon.register({
+                containerId: scrollerId || me.gridContainer.id,
+                id         : me.id,
+                viewId     : me.gridContainer.view.id,
+                windowId
+            })
         } else {
-            addon.unregister({ id: me.id + '__h_scroll', windowId })
+            addon.unregister({id: me.id, windowId})
         }
     }
 
+    /**
+     * @param {Boolean} active
+     * @param {String|null} [windowId=this.windowId]
+     * @returns {Promise<void>}
+     */
+    async updateGridHorizontalScrollSyncAddon(active, windowId=this.windowId) {
+        let me    = this,
+            addon = await Neo.currentWorker.getAddon('GridHorizontalScrollSync', windowId);
 
+        if (active && me.isDestroyed) {
+            return
+        }
+
+        if (active) {
+            let bodyId     = me.gridContainer.body?.id,
+                headerId   = me.gridContainer.headerToolbar?.id,
+                scrollerId = me.gridContainer.horizontalScrollbar?.id,
+                viewId     = me.gridContainer.view?.id;
+
+            if (scrollerId && bodyId && headerId) {
+                addon.register({
+                    bodyId,
+                    followerIds  : Array.from(me.horizontalScrollFollowerIds),
+                    // One id for the grid's lifetime, so a group row that appears later needs no new registration
+                    groupHeaderId: me.gridContainer.getGroupHeaderPartId('center'),
+                    headerId,
+                    id           : me.id + '__h_scroll',
+                    scrollerId,
+                    viewId,
+                    windowId
+                })
+            }
+        } else {
+            addon.unregister({id: me.id + '__h_scroll', windowId})
+        }
+    }
 
     /**
-     * @returns {Object}
+     * @param {Boolean} active
+     * @param {String|null} [windowId=this.windowId]
+     * @returns {Promise<void>}
      */
-    toJSON() {
-        return {
-            ...super.toJSON(),
-            scrollLeft: this.scrollLeft,
-            scrollTop: this.scrollTop
+    async updateGridRowHoverSyncAddon(active, windowId=this.windowId) {
+        let me    = this,
+            addon = await Neo.currentWorker.getAddon('GridRowHoverSync', windowId);
+
+        if (active && me.isDestroyed) {
+            return
+        }
+
+        if (active) {
+            addon.register({
+                id    : me.id,
+                viewId: me.gridContainer.view.id,
+                windowId
+            })
+        } else {
+            addon.unregister({id: me.id, windowId})
+        }
+    }
+
+    /**
+     * @param {Boolean} active
+     * @param {String|null} [windowId=this.windowId]
+     * @returns {Promise<void>}
+     */
+    async updateRowScrollPinningAddon(active, windowId=this.windowId) {
+        let me    = this,
+            addon = await Neo.currentWorker.getAddon('GridRowScrollPinning', windowId);
+
+        if (active && me.isDestroyed) {
+            return
+        }
+
+        if (active) {
+            addon.register({
+                bodyIds            : [me.gridContainer.bodyStart?.id, me.gridContainer.body?.id, me.gridContainer.bodyEnd?.id].filter(Boolean),
+                id                 : me.id,
+                pin                : me.rowScrollPinning,
+                verticalScrollbarId: me.gridContainer.verticalScrollbar?.id,
+                viewId             : me.gridContainer.view.id,
+                windowId
+            })
+        } else {
+            addon.unregister({id: me.id, windowId})
         }
     }
 }

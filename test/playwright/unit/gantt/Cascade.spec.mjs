@@ -87,7 +87,7 @@ test('a cascade uses task keys and scans the dependency population once', () => 
     };
     const cascade = Neo.create(Cascade, {chart: owner});
     try {
-        const changed = cascade.runDependencyCascade(tasks.get('key-0'));
+        const changed = cascade.runDependencyCascade({rootRecord: tasks.get('key-0')});
         expect(changed).toHaveLength(count - 1);
         expect(reads).toBe(count - 1);
         expect(tasks.get('key-1').startDate.getTime()).toBe(epoch + 6 * 60_000);
@@ -251,5 +251,33 @@ test('manuallyScheduled tasks keep their dates during cascade and working-time r
         expect(tasks.get('b').startDate.toISOString()).toBe(at(14));
         expect(tasks.get('b').endDate.toISOString()).toBe(at(15));
         expect(tasks.get('c').startDate.toISOString()).toBe(at(16))
+    } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
+});
+
+test('a cascade with a task with null dates moves nothing', () => {
+    Neo.ns('Neo.main.addon.DragDrop', true);
+    Neo.main.addon.DragDrop = {setConfigs: async () => ({}), setDragProxyElement: async () => ({})};
+    const at    = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`;
+    const tasks = Neo.create(TaskStore, {data: [
+        {id: 'a', isLeaf: true, startDate: at(9),  endDate: at(10)},
+        {id: 'b', isLeaf: true, startDate: null, endDate: null}
+    ]});
+    const edges = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}
+    ]});
+    const chart = Neo.create(Gantt, {
+        appName        : 'GanttCascadeTest',
+        store          : tasks,
+        dependencyStore: edges,
+        timeAxis       : {timeZone: 'UTC', start: at(8), end: at(20)}
+    });
+
+    try {
+        const res = chart.moveTask('a', {startDate: at(12), endDate: at(13)});
+        expect(res.cascaded).toEqual([]);
+        expect(tasks.get('b').startDate).toBeNull();
+        expect(tasks.get('b').endDate).toBeNull();
+        expect(tasks.get('a').startDate.toISOString()).toBe(at(12));
+        expect(tasks.get('a').endDate.toISOString()).toBe(at(13))
     } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
 });

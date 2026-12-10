@@ -1,7 +1,9 @@
-import ComponentColumn from './Component.mjs';
+import ComponentColumn   from './Component.mjs';
 import IconLinkComponent from './component/IconLink.mjs';
 
 /**
+ * @summary Renders a clickable icon link inside a grid cell with optional label and URL formatters.
+ *
  * @class Neo.grid.column.IconLink
  * @extends Neo.grid.column.Component
  */
@@ -13,16 +15,16 @@ class IconLink extends ComponentColumn {
          */
         className: 'Neo.grid.column.IconLink',
         /**
+         * @member {String|null} cellIconCls=null
+         */
+        cellIconCls: null,
+        /**
          * @member {Object} defaults
          * @protected
          */
         defaults: {
             module: IconLinkComponent
         },
-        /**
-         * @member {String|null} cellIconCls=null
-         */
-        cellIconCls: null,
         /**
          * @member {String|null} labelField=null
          */

@@ -297,7 +297,7 @@ class EventDragZone extends DragZone {
                     const nextBarId = owner.findBarId(record.id);
 
                     if (nextBarId && nextBarId !== prevBarId) {
-                        owner.focus(nextBarId, false, true, 'pointer', prevBarId)
+                        owner.focus({id: nextBarId, modality: 'pointer', preventScroll: true, restoreFrom: prevBarId})
                     }
                 }
 
@@ -441,17 +441,18 @@ class EventDragZone extends DragZone {
         const barId = me.getDraggedBarId();
 
         if (barId && typeof me.owner?.focus === 'function') {
-            me.owner.focus(barId, false, true, 'pointer')
+            me.owner.focus({id: barId, modality: 'pointer', preventScroll: true})
         }
 
+        const seed = me._emptyTrackSeed;
         me.initialSnapshot = {
-            startDate : DateUtil.clone(record.startDate),
-            endDate   : DateUtil.clone(record.endDate),
+            startDate : DateUtil.clone(record.startDate ?? seed?.startDate),
+            endDate   : DateUtil.clone(record.endDate ?? seed?.endDate),
             resourceId: record.resourceId
         };
 
         const
-            barStartOffset = axis.dateToOffset(record.startDate),
+            barStartOffset = axis.dateToOffset(record.startDate ?? seed?.startDate),
             rawPointer     = me.rawPointerPosition(data);
 
         // When resizing an edge, the pointer drives the active edge directly (grabOffset = 0);
@@ -613,7 +614,8 @@ class EventDragZone extends DragZone {
         this.initialSnapshot   = null;
         this.pendingDrop       = null;
         this.grabOffset        = 0;
-        this.resizeEdge        = null
+        this.resizeEdge        = null;
+        this._emptyTrackSeed   = null
     }
 
     /**

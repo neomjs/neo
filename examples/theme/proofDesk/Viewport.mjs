@@ -44,7 +44,7 @@ class Viewport extends BaseViewport {
                             items : [
                                 {module: Component, cls: ['loom-treadle-name'], text: 'T' + (row+1)},
                                 ...Array.from({length: 4}, (_, col) => {
-                                    const index = row * 4 + col;
+                                    let index = row * 4 + col;
                                     return {
                                         module   : Button, cls: ['loom-shaft'], text: String(col+1),
                                         ariaLabel: `Treadle ${row+1}, shaft ${col+1}`,
@@ -70,22 +70,15 @@ class Viewport extends BaseViewport {
         }
     }
 
-    /** @summary Gives both papers the public address of this desk in its own distribution. */
+    /**
+     * @summary Gives both papers the public address of this desk in its own distribution.
+     */
     onConstructed() {
         super.onConstructed();
-        const config = Neo.windowConfigs?.[this.windowId] || Neo.config;
+
+        let config = Neo.windowConfigs?.[this.windowId] || Neo.config;
+
         this.getStateProvider().setData('loomPage', new URL('index.html', config.url.href).href)
-    }
-
-    /**
-     * @summary Toggles one shaft in the tie-up used by both paper views.
-     * @param {Number} index Zero-based crossing index.
-     */
-    toggleShaft(index) {
-        const provider = this.getStateProvider(),
-              draft    = provider.getData('draft');
-
-        provider.setData('draft', draft.slice(0, index) + (draft[index] === '1' ? '0' : '1') + draft.slice(index+1))
     }
 
     /**
@@ -93,15 +86,31 @@ class Viewport extends BaseViewport {
      * @returns {Promise<void>}
      */
     async openProof() {
-        const {windowId} = this,
-              name       = 'DogEarProof-' + windowId;
-        const opened = await Neo.Main.windowOpen({
-            url              : './index.html?view=proof&ownerWindowId=' + encodeURIComponent(windowId),
-            stagedColorScheme: 'light', windowFeatures: 'width=610,height=780', windowId, windowName: name
-        });
-        if (!this.isDestroyed) {
-            this.getStateProvider().setData('windowMessage', opened ? '' : 'Allow pop-ups to open the proof window.')
+        let me         = this,
+            {windowId} = me,
+            name       = 'DogEarProof-' + windowId,
+            opened     = await Neo.Main.windowOpen({
+                url              : './index.html?view=proof&ownerWindowId=' + encodeURIComponent(windowId),
+                stagedColorScheme: 'light',
+                windowFeatures   : 'width=610,height=780',
+                windowId,
+                windowName       : name
+            });
+
+        if (!me.isDestroyed) {
+            me.getStateProvider().setData('windowMessage', opened ? '' : 'Allow pop-ups to open the proof window.')
         }
+    }
+
+    /**
+     * @summary Toggles one shaft in the tie-up used by both paper views.
+     * @param {Number} index Zero-based crossing index.
+     */
+    toggleShaft(index) {
+        let provider = this.getStateProvider(),
+            draft    = provider.getData('draft');
+
+        provider.setData('draft', draft.slice(0, index) + (draft[index] === '1' ? '0' : '1') + draft.slice(index + 1))
     }
 }
 

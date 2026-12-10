@@ -116,62 +116,19 @@ class Catalog extends Base {
     }
 
     /**
-     * Formats a resolved message value (string template or plural map) using target-locale `Intl.PluralRules`
-     * and named `{param}` interpolation, never throwing on invalid counts or missing placeholders.
-     * @param {String}            key                       Message identifier for diagnostics
-     * @param {String|Object}     rawValue                  Resolved string template or plural map
-     * @param {Object}            [options={}]              Formatting options
-     * @param {Number}            [options.count]           Explicit numeric count for plural selection
-     * @param {function(Object):void} [options.diagnosticHandler] Optional diagnostic callback
-     * @param {String}            [options.locale='en']     Target BCP 47 locale for `Intl.PluralRules`
-     * @param {String|null}       [options.owner=null]      Owning class or component context
-     * @param {Object|null}       [options.params=null]     Named interpolation parameters
-     * @param {Set.<String>|null} [options.warnedSet=null]  Optional per-provider warning deduplication set
-     * @returns {String}
-     */
-    formatValue(key, rawValue, options={}) {
-        let me       = this,
-            value    = me.extractEntryValue(rawValue),
-            locale   = me.normalizeLocale(options.locale) || 'en',
-            template = value;
-
-        if (Neo.isObject(value)) {
-            template = me.selectPluralForm(value, options.count, locale, {
-                diagnosticHandler: options.diagnosticHandler,
-                key,
-                owner            : options.owner ?? null,
-                params           : options.params ?? null,
-                warnedSet        : options.warnedSet ?? null
-            })
-        }
-
-        if (typeof template !== 'string') {
-            return template == null ? String(key) : String(template)
-        }
-
-        return me.interpolate(template, options.params, {
-            diagnosticHandler: options.diagnosticHandler,
-            key,
-            locale,
-            owner            : options.owner ?? null,
-            warnedSet        : options.warnedSet ?? null
-        })
-    }
-
-    /**
      * Formats a key without a provider instance using explicit override, registered Engine catalog, or owner default.
-     * @param {String}            key                       Message identifier
-     * @param {Object}            [options={}]              Resolution and formatting options
-     * @param {Number}            [options.count]           Optional explicit plural count
-     * @param {String|Object}     [options.default]         Inline fallback default template or plural map
+     * @param {String}                key                       Message identifier
+     * @param {Object}                [options={}]              Resolution and formatting options
+     * @param {Number}                [options.count]           Optional explicit plural count
+     * @param {String|Object}         [options.default]         Inline fallback default template or plural map
      * @param {function(Object):void} [options.diagnosticHandler] Optional diagnostic callback
-     * @param {String}            [options.fallback]        Safe fallback string when key is missing
-     * @param {String}            [options.locale]          Active BCP 47 locale tag
-     * @param {String|Object}     [options.override]        Explicit instance override for this key
-     * @param {Object|null}       [options.overrides]       Explicit instance override map
-     * @param {String|null}       [options.owner=null]      Owning class or component context
-     * @param {Object|null}       [options.ownerDefaults]   Owner class default map
-     * @param {Object|null}       [options.params=null]     Named interpolation parameters
+     * @param {String}                [options.fallback]        Safe fallback string when key is missing
+     * @param {String}                [options.locale]          Active BCP 47 locale tag
+     * @param {String|Object}         [options.override]        Explicit instance override for this key
+     * @param {Object|null}           [options.overrides]       Explicit instance override map
+     * @param {String|null}           [options.owner=null]      Owning class or component context
+     * @param {Object|null}           [options.ownerDefaults]   Owner class default map
+     * @param {Object|null}           [options.params=null]     Named interpolation parameters
      * @returns {String}
      */
     format(key, options={}) {
@@ -217,14 +174,66 @@ class Catalog extends Base {
                 locale : exactLocale,
                 message: `Missing localization key "${key}" for locale "${exactLocale}".`,
                 owner  : options.owner ?? null
-            }, options.diagnosticHandler);
+            }, {diagnosticHandler: options.diagnosticHandler});
 
             return options.fallback ?? String(key)
         }
 
-        return me.formatValue(key, value, {
+        return me.formatValue({
             ...options,
-            locale: resolvedLocale
+            key,
+            locale  : resolvedLocale,
+            rawValue: value
+        })
+    }
+
+    /**
+     * Formats a resolved message value (string template or plural map) using target-locale `Intl.PluralRules`
+     * and named `{param}` interpolation, never throwing on invalid counts or missing placeholders.
+     * @param {Object}                [data={}]                Formatting options
+     * @param {Number}                [data.count]             Explicit numeric count for plural selection
+     * @param {function(Object):void} [data.diagnosticHandler] Optional diagnostic callback
+     * @param {String}                data.key                 Message identifier for diagnostics
+     * @param {String}                [data.locale='en']       Target BCP 47 locale for `Intl.PluralRules`
+     * @param {String|null}           [data.owner=null]        Owning class or component context
+     * @param {Object|null}           [data.params=null]       Named interpolation parameters
+     * @param {String|Object}         data.rawValue            Resolved string template or plural map
+     * @param {Set.<String>|null}     [data.warnedSet=null]    Optional per-provider warning deduplication set
+     * @returns {String}
+     */
+    formatValue(data={}) {
+        let {count, diagnosticHandler, key, locale='en', owner=null, params=null, rawValue, warnedSet=null} = data;
+
+        let me       = this,
+            value    = me.extractEntryValue(rawValue),
+            norm     = me.normalizeLocale(locale) || 'en',
+            template = value;
+
+        if (Neo.isObject(value)) {
+            template = me.selectPluralForm({
+                count,
+                diagnosticHandler,
+                key,
+                locale   : norm,
+                owner    : owner ?? null,
+                params   : params ?? null,
+                pluralMap: value,
+                warnedSet: warnedSet ?? null
+            })
+        }
+
+        if (typeof template !== 'string') {
+            return template == null ? String(key) : String(template)
+        }
+
+        return me.interpolate({
+            diagnosticHandler,
+            key,
+            locale   : norm,
+            owner    : owner ?? null,
+            params   : params ?? null,
+            template,
+            warnedSet: warnedSet ?? null
         })
     }
 
@@ -318,17 +327,19 @@ class Catalog extends Base {
     /**
      * Interpolates named `{param}` placeholders into `template`. Unbound or positional tokens emit
      * structured development diagnostics and remain intact rather than throwing.
-     * @param {String}            template                  Template string containing `{param}` placeholders
-     * @param {Object|null}       [params=null]             Named placeholder values
-     * @param {Object}            [options={}]              Diagnostic metadata
-     * @param {function(Object):void} [options.diagnosticHandler] Optional diagnostic callback
-     * @param {String}            [options.key]             Message key for diagnostics
-     * @param {String}            [options.locale='en']     Active locale for diagnostics
-     * @param {String|null}       [options.owner=null]      Owning class or component context
-     * @param {Set.<String>|null} [options.warnedSet=null]  Optional warning deduplication set
+     * @param {Object}                [data={}]                Interpolation options
+     * @param {function(Object):void} [data.diagnosticHandler] Optional diagnostic callback
+     * @param {String}                [data.key]               Message key for diagnostics
+     * @param {String}                [data.locale='en']       Active locale for diagnostics
+     * @param {String|null}           [data.owner=null]        Owning class or component context
+     * @param {Object|null}           [data.params=null]       Named placeholder values
+     * @param {String}                data.template            Template string containing `{param}` placeholders
+     * @param {Set.<String>|null}     [data.warnedSet=null]    Optional warning deduplication set
      * @returns {String}
      */
-    interpolate(template, params=null, options={}) {
+    interpolate(data={}) {
+        let {diagnosticHandler, key, locale='en', owner=null, params=null, template, warnedSet=null} = data;
+
         if (!template || !template.includes('{')) {
             return template
         }
@@ -339,12 +350,12 @@ class Catalog extends Base {
             if (!validParamNameRE.test(rawName)) {
                 me.warn({
                     code   : 'I18N_POSITIONAL_PARAM',
-                    key    : options.key ?? null,
-                    locale : options.locale ?? 'en',
-                    message: `Invalid or positional placeholder "${fullMatch}" in key "${options.key ?? ''}"; use named {param} tokens.`,
-                    owner  : options.owner ?? null,
+                    key    : key ?? null,
+                    locale : locale ?? 'en',
+                    message: `Invalid or positional placeholder "${fullMatch}" in key "${key ?? ''}"; use named {param} tokens.`,
+                    owner  : owner ?? null,
                     param  : rawName
-                }, options.diagnosticHandler, options.warnedSet);
+                }, {diagnosticHandler, warnedSet});
 
                 return fullMatch
             }
@@ -355,12 +366,12 @@ class Catalog extends Base {
 
             me.warn({
                 code   : 'I18N_MISSING_PARAM',
-                key    : options.key ?? null,
-                locale : options.locale ?? 'en',
-                message: `Missing placeholder parameter "${rawName}" for key "${options.key ?? ''}" in locale "${options.locale ?? 'en'}".`,
-                owner  : options.owner ?? null,
+                key    : key ?? null,
+                locale : locale ?? 'en',
+                message: `Missing placeholder parameter "${rawName}" for key "${key ?? ''}" in locale "${locale ?? 'en'}".`,
+                owner  : owner ?? null,
                 param  : rawName
-            }, options.diagnosticHandler, options.warnedSet);
+            }, {diagnosticHandler, warnedSet});
 
             return fullMatch
         })
@@ -465,21 +476,23 @@ class Catalog extends Base {
     /**
      * Selects a template from a CLDR plural map using `Intl.PluralRules(locale).select(count)` with
      * mandatory `other` fallback and structured development warnings on invalid counts or missing `other`.
-     * @param {Object.<String, String>} pluralMap           Map of CLDR plural categories to templates
-     * @param {Number|undefined}        count               Explicit count (falls back to `options.params.count`)
-     * @param {String}                  locale              Target BCP 47 locale tag
-     * @param {Object}                  [options={}]        Diagnostic metadata
-     * @param {function(Object):void}   [options.diagnosticHandler] Optional diagnostic callback
-     * @param {String}                  [options.key]       Message key for diagnostics
-     * @param {String|null}             [options.owner=null] Owning class or component context
-     * @param {Object|null}             [options.params=null] Parameter map providing fallback `count`
-     * @param {Set.<String>|null}       [options.warnedSet=null] Optional warning deduplication set
+     * @param {Object}                  [data={}]                Plural-selection options
+     * @param {Number|undefined}        [data.count]             Explicit count (falls back to `data.params.count`)
+     * @param {function(Object):void}   [data.diagnosticHandler] Optional diagnostic callback
+     * @param {String}                  [data.key]               Message key for diagnostics
+     * @param {String}                  data.locale              Target BCP 47 locale tag
+     * @param {String|null}             [data.owner=null]        Owning class or component context
+     * @param {Object|null}             [data.params=null]       Parameter map providing fallback `count`
+     * @param {Object.<String, String>} data.pluralMap           Map of CLDR plural categories to templates
+     * @param {Set.<String>|null}       [data.warnedSet=null]    Optional warning deduplication set
      * @returns {String}
      * @protected
      */
-    selectPluralForm(pluralMap, count, locale, options={}) {
+    selectPluralForm(data={}) {
+        let {count, diagnosticHandler, key, locale, owner=null, params=null, pluralMap, warnedSet=null} = data;
+
         let me           = this,
-            numericCount = count !== undefined ? count : options.params?.count,
+            numericCount = count !== undefined ? count : params?.count,
             hasOther     = Object.hasOwn(pluralMap, 'other'),
             fallbackForm = hasOther ? pluralMap.other : (Object.values(pluralMap).find(v => typeof v === 'string') ?? ''),
             category;
@@ -487,22 +500,22 @@ class Catalog extends Base {
         if (!hasOther) {
             me.warn({
                 code   : 'I18N_PLURAL_MISSING_OTHER',
-                key    : options.key ?? null,
+                key    : key ?? null,
                 locale,
-                message: `Plural map for key "${options.key ?? ''}" in locale "${locale}" is missing required "other" fallback.`,
-                owner  : options.owner ?? null
-            }, options.diagnosticHandler, options.warnedSet)
+                message: `Plural map for key "${key ?? ''}" in locale "${locale}" is missing required "other" fallback.`,
+                owner  : owner ?? null
+            }, {diagnosticHandler, warnedSet})
         }
 
         if (typeof numericCount !== 'number' || !Number.isFinite(numericCount)) {
             me.warn({
                 code   : 'I18N_PLURAL_INVALID_COUNT',
                 count  : numericCount,
-                key    : options.key ?? null,
+                key    : key ?? null,
                 locale,
-                message: `Plural key "${options.key ?? ''}" in locale "${locale}" requires a finite numeric count.`,
-                owner  : options.owner ?? null
-            }, options.diagnosticHandler, options.warnedSet);
+                message: `Plural key "${key ?? ''}" in locale "${locale}" requires a finite numeric count.`,
+                owner  : owner ?? null
+            }, {diagnosticHandler, warnedSet});
 
             return fallbackForm
         }
@@ -585,12 +598,15 @@ class Catalog extends Base {
     /**
      * Emits a structured localization diagnostic. Console warnings fire only in development
      * (`Neo.config.environment === 'development'`), while an explicit `diagnosticHandler` runs in any environment.
-     * @param {Object}                diagnostic          Structured diagnostic payload
-     * @param {function(Object):void} [diagnosticHandler] Optional opt-in callback
-     * @param {Set.<String>|null}     [warnedSet=null]    Optional per-provider deduplication set
+     * @param {Object}                diagnostic                  Structured diagnostic payload
+     * @param {Object}                [options={}]                Diagnostic routing options
+     * @param {function(Object):void} [options.diagnosticHandler] Optional opt-in callback
+     * @param {Set.<String>|null}     [options.warnedSet=null]    Optional per-provider deduplication set
      * @protected
      */
-    warn(diagnostic, diagnosticHandler, warnedSet=null) {
+    warn(diagnostic, options={}) {
+        let {diagnosticHandler, warnedSet=null} = options;
+
         let dedupeKey = `${diagnostic.code || ''}|${diagnostic.locale || ''}|${diagnostic.key || ''}|${diagnostic.param || ''}|${diagnostic.nodeId || ''}`;
 
         if (warnedSet) {

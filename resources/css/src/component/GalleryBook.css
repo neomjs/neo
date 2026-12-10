@@ -7,6 +7,38 @@
     letter-spacing: normal;
     padding       : clamp(12px, 3%, 36px);
 
+    &[data-book-fullscreen="true"] {
+        height  : 100dvh;
+        left    : 0;
+        overflow: auto;
+        position: fixed;
+        top     : 0;
+        width   : 100%;
+        z-index : 103;
+
+        .neo-book-stage {
+            max-width: 1600px;
+            width    : min(100%, calc((100dvh - 150px) * 1.94));
+        }
+
+        .neo-book-stage.neo-book-single {
+            width: min(100%, calc((100dvh - 150px) * .85));
+        }
+
+        .neo-book-controls {margin-top: clamp(12px, 2vh, 24px);}
+    }
+
+    &[data-neo-fullscreen-motion="true"] {
+        box-shadow                : 0 24px 64px -16px var(--neo-gallery-book-shadow-strong);
+        transition-duration       : .3s;
+        transition-property       : border-radius, box-shadow, height, left, top, width;
+        transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+
+        @media (prefers-reduced-motion: reduce) {
+            transition-duration: 0s;
+        }
+    }
+
     :where(button, a):focus-visible, &:focus-visible {
         outline       : 2px solid var(--neo-gallery-book-focus);
         outline-offset: 3px;
@@ -231,7 +263,20 @@
         min-width: 0;
         place-items: center;
 
-        img {border: 1px solid var(--neo-gallery-book-rule); box-sizing: border-box; display: block; height: auto; max-height: 100%; max-width: 100%; object-fit: contain; width: auto;}
+        img {border: 1px solid var(--neo-gallery-book-rule); box-sizing: border-box; display: block; height: 100%; min-height: 0; max-width: 100%; object-fit: contain; width: 100%;}
+    }
+
+    .neo-book-paper.neo-book-has-caption {
+        grid-template-rows: auto minmax(0, 1fr) auto auto;
+    }
+
+    .neo-book-caption {
+        color: var(--neo-gallery-book-muted);
+        font: 400 clamp(14px, 1.4cqi, 16px)/1.35 system-ui, sans-serif;
+        margin: 0;
+        max-block-size: 8.2em;
+        overflow: auto;
+        overflow-wrap: anywhere;
     }
 
     .neo-book-page-footer {

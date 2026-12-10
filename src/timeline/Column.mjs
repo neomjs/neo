@@ -68,6 +68,8 @@ class Column extends BaseColumn {
          * @member {Boolean} columnMenu=false
          */
         columnMenu: false,
+        /** @member {Boolean} hideable=false */
+        hideable: false,
         /**
          * Array of record keys highlighted on the timeline bars.
          * @member {Array<String|Number>} highlightedRecordIds_=[]
@@ -822,8 +824,10 @@ class Column extends BaseColumn {
             cls  : ['neo-timeline-cell'],
             style: {padding: '0px'},
             cn   : [{
-                id   : trackId,
-                cls  : ['neo-timeline-track'],
+                id : trackId,
+                cls: (me.className === 'Neo.gantt.Column' && ((record[me.startDateField] ?? record.get?.(me.startDateField)) == null || (record[me.endDateField] ?? record.get?.(me.endDateField)) == null))
+                    ? ['neo-timeline-track', 'neo-draggable']
+                    : ['neo-timeline-track'],
                 style: {
                     // One gridline per tick: ticks start at the axis' start, as the gradient does. Month ticks
                     // differ in length, so they keep the theme's step
@@ -1187,15 +1191,16 @@ class Column extends BaseColumn {
      * @summary Forces the owning `Neo.grid.Body` to re-run `cellRenderer` across mounted rows (`force = true`).
      */
     refreshMountedRows() {
-        const body = this.parent?.body;
+        let me   = this,
+            body = me.parent?.body;
 
-        this.recordProjectedWindow();
+        me.recordProjectedWindow();
 
         if (body?.store?.getCount() > 0 && body.columnPositions?.getCount() > 0) {
             if (body.cellPoolSize === null) {
                 body.refreshColumns(true)
             } else {
-                this.parent?.repaintCells()
+                me.parent?.repaintCells()
             }
         }
     }

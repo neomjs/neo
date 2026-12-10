@@ -188,9 +188,9 @@ test.describe('Neo.ai.client.DockService', () => {
             applyDockZoneOperation() {
                 return {document: nextDocument, errors: []}
             },
-            onDockZoneDocumentChange(doc) {
-                seen.change = doc;
-                this.dockModel = doc
+            onDockZoneDocumentChange({document}) {
+                seen.change = document;
+                this.dockModel = document
             }
         };
 
@@ -227,8 +227,8 @@ test.describe('Neo.ai.client.DockService', () => {
                 seen.apply = {desc, source};
                 return {document: nextDocument, errors: []}
             },
-            onDockZoneDocumentChange(doc, desc, source) {
-                seen.change = {doc, desc, source}
+            onDockZoneDocumentChange({descriptor, document, source}) {
+                seen.change = {desc: descriptor, doc: document, source}
             }
         };
 
@@ -542,7 +542,7 @@ test.describe('Neo.ai.client.DockService', () => {
         const plainHolder = {
             id              : 'zone-13',
             dockZoneDocument: doc(),
-            onDockZoneDocumentChange(document, descriptor) { notified.push(descriptor) },
+            onDockZoneDocumentChange({descriptor}) { notified.push(descriptor) },
             perspectiveStore: {
                 getPerspective : () => ({layout: windowed, layoutId: 'w-2'}),
                 loadPerspective: () => ({document: restored, errors: [], layout: windowed})

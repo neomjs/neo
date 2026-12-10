@@ -1,9 +1,15 @@
 import {test, expect} from '@playwright/test';
+import {execFileSync} from 'node:child_process';
 import matter         from 'gray-matter';
+import fs             from 'node:fs';
+import os             from 'node:os';
+import path           from 'node:path';
 import {
+    getReleaseMentionProblems,
     getReleaseNoteParts,
     stampReleaseNote
 } from '../../../../../buildScripts/release/releaseNoteFrontmatter.mjs';
+import {getCommittedReleaseBookProblems, getReleaseBookProblems} from '../../../../../buildScripts/release/releaseBook.mjs';
 
 /**
  * @summary Pins the frontmatter `publish.mjs` stamps into an authored release note: the fields the release
@@ -91,5 +97,123 @@ test.describe('stampReleaseNote (#19409)', () => {
         expect(body).toContain('<!-- neo-gallery-book: preview-01 -->');
         expect(body).toContain(`[![Theme studies](${cover})](${destination})`);
         expect(body).toContain(`[Open the illustrated release](${destination})`)
+    })
+});
+
+test.describe('release book admission (#23638)', () => {
+    test('validates versioned books and refuses misleading or unavailable content', () => {
+        const root     = fs.mkdtempSync(path.join(os.tmpdir(), 'release-book-test-')),
+              git      = (...args) => execFileSync('git', args, {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}).trim(),
+              editions = [
+                  ['14.2.0', 'engine-14-2'],
+                  ['14.2.1', 'engine-14-2-1'],
+                  ['14.2.0-1', 'engine-14-2-pre-1'],
+                  ['14.2.0-rc.1', 'engine-14-2-pre-rc-1'],
+                  ['14.2.0-rc-1', 'engine-14-2-variant-72632d31']
+              ];
+        try {
+            git('init');
+            for (const [version, slug] of editions) {
+                const dir = path.join(root, 'resources/gallery-books', slug);
+                fs.mkdirSync(path.join(dir, 'images'), {recursive: true});
+                fs.writeFileSync(path.join(dir, 'images/cover.jpg'), `cover for ${version}`);
+                fs.writeFileSync(path.join(dir, 'images/page.jpg'), `page for ${version}`);
+                fs.writeFileSync(path.join(dir, 'edition.json'), JSON.stringify({
+                    id   : slug, releaseVersion: version, cover: {image: 'images/cover.jpg'},
+                    pages: [{id: 'page', image: 'images/page.jpg'}]
+                }))
+            }
+            git('add', 'resources');
+            git('-c', 'user.name=Release Test', '-c', 'user.email=release-test@example.invalid', 'commit', '-m', 'fixture');
+            const sha     = git('rev-parse', 'HEAD'),
+                  noteFor = slug => `<!-- neo-gallery-book: ${slug} -->\n\n[![Cover](https://raw.githubusercontent.com/neomjs/neo/${sha}/resources/gallery-books/${slug}/images/cover.jpg)](https://neomjs.com/examples/component/galleryBook/index.html?edition=${slug})`,
+                  check   = (note, version = '14.2.0') => getReleaseBookProblems(note, version, root, root),
+                  note    = noteFor('engine-14-2');
+
+            for (const [version, slug] of editions) expect(check(noteFor(slug), version)).toEqual([]);
+            expect(check('# Old release', '14.1.9')).toEqual([]);
+            expect(check(note.replace('<!-- neo-gallery-book: engine-14-2 -->', ''))).not.toEqual([]);
+            expect(check('\`\`\`md\n' + note + '\n\`\`\`')).not.toEqual([]);
+            expect(check(note.replace('edition=engine-14-2)', 'edition=working-light)'))).not.toEqual([]);
+            expect(check(note.replace(sha, '0123456789012345678901234567890123456789'))).not.toEqual([]);
+            expect(check(note, '14.2.1')).not.toEqual([]);
+            expect(check(noteFor('engine-14-2-1'), '14.2.0-1')).not.toEqual([]);
+
+            const dir = path.join(root, 'resources/gallery-books/engine-14-2');
+            fs.writeFileSync(path.join(dir, 'images/cover.jpg'), 'changed cover');
+            expect(check(note).join(' ')).toContain('cover does not match the pinned Git object');
+            expect(getCommittedReleaseBookProblems(note, '14.2.0', sha, root)).toEqual([]);
+            expect(getCommittedReleaseBookProblems(note.replace(sha, '0123456789012345678901234567890123456789'), '14.2.0', sha, root).join(' ')).toContain('fetch the pinned commit');
+            fs.writeFileSync(path.join(dir, 'edition.json'), JSON.stringify({id: 'wrong', releaseVersion: '14.2.0', pages: [null]}));
+            expect(check(note)).not.toEqual([]);
+            fs.rmSync(path.join(dir, 'edition.json'));
+            expect(check(note)).not.toEqual([])
+        } finally {
+            fs.rmSync(root, {recursive: true, force: true})
+        }
+    })
+});
+
+test.describe('release contributor mentions (#23828)', () => {
+    test('flags linked GitHub profiles lacking a bare @handle mention and passes when covered', () => {
+        const linkedOnly = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '- [@Alice-Dev](https://github.com/Alice-Dev) fixed a bug.',
+            '- [@Bob](https://github.com/Bob/) added a demo.',
+            '- **@Carol** also landed a fix.'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(linkedOnly)).toEqual([
+            'Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): @Alice-Dev, @Bob'
+        ]);
+
+        const covered = [
+            linkedOnly,
+            '',
+            '## Full changelog',
+            '<details>',
+            '- [Fix](https://github.com/neomjs/neo/pull/1) @alice-dev',
+            '- [Demo](https://github.com/neomjs/neo/pull/2) (@Bob)',
+            '</details>'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(covered)).toEqual([])
+    });
+
+    test('ignores code blocks, inline code, emails, package specs, and notes without profile links', () => {
+        expect(getReleaseMentionProblems('# Neo.mjs v14.3.0 Release Notes\n\nNo profile links.\n')).toEqual([]);
+
+        const withCodeAndUrls = [
+            '---',
+            'tagName: 14.3.0',
+            '---',
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '```md',
+            '- [@CodeOnly](https://github.com/CodeOnly)',
+            '```',
+            'Inline `[@InlineOnly](https://github.com/InlineOnly)` and `neo.mjs@14.3.0`.',
+            '',
+            '- [@Dan](https://github.com/Dan) shipped a fix.',
+            'Email dan@Dan.invalid and URL https://example.com/@Dan do not count as bare mentions.'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(withCodeAndUrls)).toEqual([
+            'Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): @Dan'
+        ]);
+
+        const codeFakeBare = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '- [@Eve](https://github.com/Eve) shipped a fix.',
+            'Inline `@Eve` and fenced:',
+            '```',
+            '@Eve',
+            '```'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(codeFakeBare)).toEqual([
+            'Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): @Eve'
+        ])
     })
 });

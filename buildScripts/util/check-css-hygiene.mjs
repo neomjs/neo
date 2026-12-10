@@ -58,19 +58,7 @@ export const OFFENCE_KINDS = Object.freeze([
  * A cleanup PR deletes the entries it clears; an entry whose file no longer offends fails the guard.
  * @type {Object<String,String>}
  */
-export const HYGIENE_BASELINE = Object.freeze({
-    'resources/css/src/apps/colors/GridContainer.css|sass-percentage-rgb'                          : 'pending sibling cleanup under #23186',
-    'resources/css/src/apps/covid/country/Gallery.css|obsolete-webkit-syntax'                      : 'pending sibling cleanup under #23186',
-    'resources/css/src/apps/realworld2/article/Gallery.css|obsolete-webkit-syntax'                 : 'pending sibling cleanup under #23186',
-    'resources/css/src/apps/webdesktop/AccountChip.css|deprecated-clip'                            : 'pending sibling cleanup under #23186',
-    'resources/css/src/examples/ConfigurationViewport.css|obsolete-webkit-syntax'                  : 'pending sibling cleanup under #23186',
-    'resources/css/src/examples/component/coronaGallery/CountryGallery.css|obsolete-webkit-syntax' : 'pending sibling cleanup under #23186',
-    'resources/css/src/examples/grid/filtering/MainContainer.css|deprecated-clip'                  : 'pending sibling cleanup under #23186',
-    'resources/css/src/examples/list/reorder/MainContainer.css|deprecated-clip'                    : 'pending sibling cleanup under #23186',
-    'resources/css/theme-neo/apps/covid/HeaderContainer.css|sass-percentage-rgb'                   : 'pending sibling cleanup under #23186',
-    'resources/css/theme-neo/apps/portal/Viewport.css|sass-percentage-rgb'                         : 'pending sibling cleanup under #23186',
-    'resources/css/theme-neo/apps/portal/examples/List.css|sass-percentage-rgb'                    : 'pending sibling cleanup under #23186'
-});
+export const HYGIENE_BASELINE = Object.freeze({});
 
 const
     FILL_AVAILABLE_RE   = /(?:^|[^\w-])-webkit-fill-available(?![\w-])/i,

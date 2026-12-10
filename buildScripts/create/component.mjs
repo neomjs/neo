@@ -43,6 +43,7 @@ program
     .option('-c, --className <value>',           'The class name',                                                                            sanitizeInput)
     .option('-C, --createController <value>',    'Create a matching controller.Component when generating a view? Pick "yes" or "no"',         sanitizeInput)
     .option('-p, --createStateProvider <value>', 'Create a matching state.Provider when generating a view? Pick "yes" or "no"',               sanitizeInput)
+    .option('--no-preview',                      'Return after the scaffold and theme build instead of starting the example server for a Neo.* class')
     .allowUnknownOption()
     .on('--help', () => {
         console.log('\nIn case you have any issues, please create a ticket here:');
@@ -212,8 +213,8 @@ if (programOpts.info) {
     buildThemes.status && process.exit(buildThemes.status);
 
 
-    // start the dev server in interactive TTY sessions only
-    if (rootLowerCase === 'neo' && process.stdin.isTTY) {
+    // start the dev server in interactive TTY sessions only, unless --no-preview was passed
+    if (programOpts.preview && rootLowerCase === 'neo' && process.stdin.isTTY) {
         let temp = className.split('.');
         temp.splice(0, 1); //remove Neo namespace
         let componentPath = `/examples/${temp.join('/')}`;

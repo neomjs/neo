@@ -172,6 +172,80 @@ test.afterEach(async ({page}) => {
     }
 });
 
+test.describe('checked menu commands', () => {
+    const choices = [{
+        id: 'columns', text: 'Columns', items: [
+            {id: 'owner', text: 'Owner', checked: false},
+            {id: 'finish', text: 'Finish', checked: false},
+            {id: 'task', text: 'Task', checked: true, disabled: true},
+            {id: 'done', text: 'Done'}
+        ]
+    }];
+
+    test('pointer and keyboard choices stay checked independently in the open submenu', async ({page}) => {
+        menuId = await createMenu(page, {items: choices, showSubMenuOnHover: false});
+        const columns = page.getByRole('menuitem', {name: 'Columns', exact: true}),
+              owner   = page.getByRole('menuitemcheckbox', {name: 'Owner', exact: true}),
+              finish  = page.getByRole('menuitemcheckbox', {name: 'Finish', exact: true}),
+              fixed   = page.getByRole('menuitemcheckbox', {name: 'Task', exact: true});
+
+        await columns.click();
+        await expect(page.getByRole('menu')).toHaveCount(2);
+        await expect(owner).not.toBeChecked();
+        await owner.click();
+        await expect(owner).toBeChecked();
+        await expect(owner).toBeFocused();
+        await expect(owner).not.toHaveAttribute('aria-selected', /.+/);
+
+        await page.keyboard.press('ArrowDown');
+        await expect(finish).toBeFocused();
+        await expect(finish).not.toBeChecked();
+        await page.keyboard.press('Space');
+        await expect(finish).toBeChecked();
+        await expect(owner).toBeChecked();
+        await page.keyboard.press('Enter');
+        await expect(finish).not.toBeChecked();
+
+        // Change a live record as a consumer would. The open submenu and its focused row must survive.
+        const worker = page.workers().find(w => w.url().includes('/worker/App.mjs'));
+        await worker.evaluate(id => { Neo.getComponent(id).activeSubMenu.store.get('owner').checked = false }, menuId);
+        await expect(owner).not.toBeChecked();
+        await expect(finish).toBeFocused();
+        await expect(fixed).toBeDisabled();
+        const box = await fixed.boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(fixed).toBeChecked();
+
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('menu')).toHaveCount(1);
+        await expect(columns).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect(owner).not.toBeChecked();
+        await page.getByRole('menuitem', {name: 'Done', exact: true}).click();
+        await expect(page.getByRole('menu')).toHaveCount(0)
+    });
+
+    test.describe('touch', () => {
+        test.use({hasTouch: true});
+
+        test('two touch choices stay open until the user taps outside', async ({page}) => {
+            menuId = await createMenu(page, {items: choices, showSubMenuOnHover: false});
+            await page.getByRole('menuitem', {name: 'Columns'}).tap();
+            const owner  = page.getByRole('menuitemcheckbox', {name: 'Owner'}),
+                  finish = page.getByRole('menuitemcheckbox', {name: 'Finish'});
+
+            await owner.tap();
+            await finish.tap();
+            await expect(owner).toBeChecked();
+            await expect(finish).toBeChecked();
+            // A touch surface can suppress compatibility mouse events.
+            await page.evaluate(() => document.addEventListener('touchstart', event => event.preventDefault(), {once: true, passive: false}));
+            await page.touchscreen.tap(600, 400);
+            await expect(page.getByRole('menu')).toHaveCount(0)
+        })
+    })
+});
+
 test('Menu ink and fill overrides own hovered and active rows', async ({page}) => {
     menuId = await createMenu(page, {
         hideOnLeafItemClick: false,

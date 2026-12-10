@@ -16,8 +16,8 @@ const
 
 /**
  * @summary 10,000 orders filtered from the row under the headers: text, a category, an amount, a date and a status,
- * each with the filter field its type needs. The count says how many orders the filters keep, and one button clears
- * them all.
+ * each with the filter field its type needs. The count says how many orders the filters keep, in a polite status
+ * region that announces each change, and one button clears them all, enabled only while a filter holds a value.
  *
  * The filter row is the grid's own (`showHeaderFilters`); each column names its field with `editorConfig` and its
  * comparison with `filterConfig`.
@@ -58,14 +58,19 @@ class MainContainer extends Viewport {
             }, {
                 module   : Component,
                 cls      : ['grid-filtering-count'],
-                reference: 'count'
+                reference: 'count',
+                // Mounted with the toolbar, so the first narrowed count is announced, without moving focus
+                role: 'status',
+                vdom: {'aria-live': 'polite'}
             }, {
-                module : Button,
-                handler: 'up.onResetClick',
-                iconCls: 'fa-solid fa-filter-circle-xmark',
-                text   : 'Reset filters',
-                tooltip: 'Clear every filter',
-                ui     : 'ghost'
+                module   : Button,
+                disabled : true,
+                handler  : 'up.onResetClick',
+                iconCls  : 'fa-solid fa-filter-circle-xmark',
+                reference: 'resetButton',
+                text     : 'Reset filters',
+                tooltip  : 'Clear every filter',
+                ui       : 'ghost'
             }, {
                 module   : Button,
                 handler  : 'up.onThemeButtonClick',
@@ -203,11 +208,22 @@ class MainContainer extends Viewport {
         })
     }
 
-    /** @summary Writes how many orders the filters keep, of all orders. */
+    /**
+     * @summary Writes how many orders the filters keep, of all orders, and enables the reset button while a filter
+     * holds a value.
+     *
+     * A header filter stays in the Store once touched, with a `null` or `''` value after it is cleared, so
+     * `isFiltered()` and the count cannot tell; `false` (Open orders) and `0` (an amount of at least 0) are values.
+     */
     updateCount() {
-        let label = this.getReference('count');
+        let me    = this,
+            store = me.getReference('grid').store;
 
-        label.text = `${count(this.getReference('grid').store.getCount())} of ${count(orderCount)} orders`
+        me.getReference('count').text = `${count(store.getCount())} of ${count(orderCount)} orders`;
+
+        me.getReference('resetButton').disabled = !store.filters.some(({disabled, value}) =>
+            !disabled && value !== null && value !== undefined && value !== ''
+        )
     }
 }
 

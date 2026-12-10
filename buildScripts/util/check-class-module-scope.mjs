@@ -31,13 +31,12 @@ const BASELINE   = path.join(__dirname, 'check-class-module-scope-baseline.json'
  * Keep immutable internal constants such as regexes and private grammar tables at module scope.
  * Use a static config descriptor with shallow merging or a static class field for consumer- or subclass-extensible maps, labels and options.
  *
- * ## Why the class gate, rather than a path allowlist
+ * ## Classless `src/` modules
  *
- * A module that exports functions **and declares no class** is a different animal: `src/util/**`
- * modules that are genuinely function libraries have no class for a helper to escape from, so there
- * is nothing to override and nothing to convict. Gating on "does the program body declare a class"
- * expresses that directly and needs no allowlist to maintain — the exemption cannot drift out of date
- * because it is derived from the file rather than recorded about it.
+ * Classless `src/` files are allowed under `src/util/`, `src/functional/`, and `src/ai/`, plus the
+ * bootstrap files (`src/Neo.mjs`, `src/MicroLoader.mjs`, `src/DefaultConfig.mjs`); barrels and
+ * constant tables bind no functions and pass naturally. Other classless `src/` function modules
+ * fail unless baselined; `apps/` and `examples/` remain class-gated.
  *
  * ## Why this parses instead of grepping
  *
@@ -77,6 +76,29 @@ export const SCAN_SURFACE = Object.freeze(['src/**/*.mjs', 'apps/**/*.mjs', 'exa
  */
 const SCAN_ROOTS = Object.freeze(['src', 'apps', 'examples']);
 
+const CLASSLESS_ALLOWED_PREFIXES = Object.freeze(['src/util/', 'src/functional/', 'src/ai/']);
+const CLASSLESS_BOOTSTRAP_FILES  = Object.freeze(new Set([
+    'src/DefaultConfig.mjs',
+    'src/MicroLoader.mjs',
+    'src/Neo.mjs'
+]));
+
+/**
+ * @summary Returns true when a classless path is exempt from module-scope function checks.
+ * @param {String} file Repo-relative path.
+ * @returns {Boolean}
+ */
+const isAllowedClasslessFile = file => {
+    const normalized = file.replaceAll('\\', '/');
+
+    if (!normalized.startsWith('src/')) {
+        return true
+    }
+
+    return CLASSLESS_BOOTSTRAP_FILES.has(normalized) ||
+        CLASSLESS_ALLOWED_PREFIXES.some(prefix => normalized.startsWith(prefix))
+};
+
 /**
  * @summary Is this node a function value — the thing a class method would otherwise be?
  * @param {Object} node
@@ -97,7 +119,8 @@ const isFunctionValue = node => node?.type === 'FunctionExpression' || node?.typ
  * unreachable from a subclass as a private one — and because excluding them would leave a rename away
  * from the rule.
  *
- * Returns nothing for a file that declares no class: see the module docblock on the class gate.
+ * Returns nothing for classless modules outside `src/` or under `src/util/`, `src/functional/`,
+ * `src/ai/`, and bootstrap files; other classless `src/` function modules are checked identically.
  *
  * Split from the filesystem walk so the rule is unit-testable against source strings, and so a
  * red-proof can plant a helper without writing one into the tree.
@@ -121,28 +144,32 @@ export function findModuleScopeFunctions(source, file) {
 
     const classes = body.map(node => node.declaration ?? node).filter(node => node.type === 'ClassDeclaration');
 
-    if (!classes.length) {
+    if (!classes.length && isAllowedClasslessFile(file)) {
         return []
     }
 
-    const exported = body.find(node => node.type === 'ExportDefaultDeclaration')?.declaration;
-    let primary = classes[0];
+    let findings = [];
 
-    if (exported?.type === 'ClassDeclaration') {
-        primary = exported
-    } else {
-        const callee = exported?.callee,
-              isSetupClass = exported?.type === 'CallExpression' && callee.type === 'MemberExpression' &&
-                  !callee.computed && callee.object.name === 'Neo' && callee.property.name === 'setupClass',
-              reference = isSetupClass ? exported.arguments[0] : exported;
+    if (classes.length > 1) {
+        const exported = body.find(node => node.type === 'ExportDefaultDeclaration')?.declaration;
+        let   primary  = classes[0];
 
-        if (reference?.type === 'Identifier') {
-            primary = classes.find(node => node.id?.name === reference.name) ?? primary
+        if (exported?.type === 'ClassDeclaration') {
+            primary = exported
+        } else {
+            const callee       = exported?.callee,
+                  isSetupClass = exported?.type === 'CallExpression' && callee.type === 'MemberExpression' &&
+                      !callee.computed && callee.object.name === 'Neo' && callee.property.name === 'setupClass',
+                  reference = isSetupClass ? exported.arguments[0] : exported;
+
+            if (reference?.type === 'Identifier') {
+                primary = classes.find(node => node.id?.name === reference.name) ?? primary
+            }
         }
-    }
 
-    const findings = classes.filter(node => node !== primary)
-        .map(node => ({file, name: `class:${node.id.name}`, line: node.loc.start.line}));
+        findings = classes.filter(node => node !== primary)
+            .map(node => ({file, name: `class:${node.id.name}`, line: node.loc.start.line}))
+    }
 
     for (const node of body) {
         // `export function f() {}`, `export const f = () => {}` and `export default function f() {}`

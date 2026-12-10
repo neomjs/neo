@@ -1,8 +1,9 @@
 .webdesktop-account-chip {
-    align-items: center;
-    display    : flex;
-    gap        : 10px;
-    padding    : 0 10px 0 6px;
+    align-items   : center;
+    display       : flex;
+    gap           : 10px;
+    padding-block : 0;
+    padding-inline: 6px 10px;
 
     .webdesktop-avatar {
         font-size: 13px;
@@ -26,7 +27,7 @@
         padding: 0 4px;
 
         .webdesktop-account-text {
-            clip       : rect(0 0 0 0);
+            clip-path  : inset(50%);
             height     : 1px;
             overflow   : hidden;
             position   : absolute;

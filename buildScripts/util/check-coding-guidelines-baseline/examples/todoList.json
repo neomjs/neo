@@ -1,0 +1,12 @@
+{
+  "examples/todoList/version1/MainComponent.mjs": {
+    "class-summary-first": ["MainComponent"],
+    "method-jsdoc": ["MainComponent.construct","MainComponent.createItems","MainComponent.onAddButtonClick","MainComponent.onCheckIconClick","MainComponent.onInputFieldChange"],
+    "missing-config-jsdoc": ["MainComponent.autoMount","MainComponent.className","MainComponent.height","MainComponent.margin","MainComponent.maxWidth","MainComponent.style","MainComponent.vdom","MainComponent.width"],
+    "static-config-order": ["MainComponent.inputValue","MainComponent.items"]
+  },
+  "examples/todoList/version2/TodoListModel.mjs": {
+    "missing-config-jsdoc": ["TodoListModel.className","TodoListModel.fields","TodoListModel.keyProperty"],
+    "static-config-order": ["TodoListModel.fields"]
+  }
+}

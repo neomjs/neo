@@ -394,7 +394,7 @@ class MainContainer extends DockWorkspace {
 
             me.layoutCollection = WorkspaceDocument.clone(parsed);
             me.syncPerspectiveToolbar();
-            if (restored.document) me.onDockZoneDocumentChange(restored.document);
+            if (restored.document) me.onDockZoneDocumentChange({document: restored.document});
             await me.refreshPromise;
 
             return {collection: me.layoutCollection, document: me.dockModel, errors: [], loaded: true}
@@ -452,7 +452,7 @@ class MainContainer extends DockWorkspace {
         me.layoutCollection = selected.collection;
         me.persistLayoutCollection();
         me.syncPerspectiveToolbar();
-        me.onDockZoneDocumentChange(restored.document);
+        me.onDockZoneDocumentChange({document: restored.document});
 
         return {collection: me.layoutCollection, document: me.dockModel, errors: []}
     }

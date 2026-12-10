@@ -223,7 +223,8 @@ class Stylesheet extends Base {
      *
      * `document.styleSheets` lists absolute URLs, while theme hrefs are relative (`../../dist/development/css/…`,
      * `../../css/…`), so `href` is resolved before the comparison. A sheet still in flight is not listed yet:
-     * `loadStyleSheet()` joins those.
+     * `loadStyleSheet()` joins those. A sheet whose `<link>` carries `data-neo-canonical-href` with that URL matches
+     * too: the attribute is the dev server's marker for a stylesheet it reloaded.
      * @param {String} href Relative or absolute
      * @returns {Boolean}
      */
@@ -231,7 +232,7 @@ class Stylesheet extends Base {
         let url = new URL(href, document.baseURI).href;
 
         for (const sheet of document.styleSheets) {
-            if (sheet.href === url) {
+            if (sheet.href === url || sheet.ownerNode?.getAttribute?.('data-neo-canonical-href') === url) {
                 return true
             }
         }
@@ -452,8 +453,8 @@ class Stylesheet extends Base {
         let computed = window.getComputedStyle(node),
             probes   = [];
 
-        for (const name of values) {
-            const raw = computed.getPropertyValue(name).trim();
+        for (let name of values) {
+            let raw = computed.getPropertyValue(name).trim();
 
             if (raw) {
                 result.values[name] = raw
@@ -461,13 +462,13 @@ class Stylesheet extends Base {
         }
 
         if (colors.length > 0) {
-            const holder = document.createElement('span');
+            let holder = document.createElement('span');
 
             holder.style.display = 'none';
 
-            for (const name of colors) {
+            for (let name of colors) {
                 if (computed.getPropertyValue(name).trim()) {
-                    const probe = document.createElement('span');
+                    let probe = document.createElement('span');
 
                     probe.style.color = `var(${name})`;
                     holder.appendChild(probe);
@@ -478,8 +479,8 @@ class Stylesheet extends Base {
             if (probes.length > 0) {
                 node.appendChild(holder);
 
-                for (const [name, probe] of probes) {
-                    const resolved = window.getComputedStyle(probe).color;
+                for (let [name, probe] of probes) {
+                    let resolved = window.getComputedStyle(probe).color;
 
                     if (resolved) {
                         result.colors[name] = resolved

@@ -31,7 +31,7 @@ test.describe('Workstation — a grid in a popup across dock gestures', () => {
               viewId  = ids['view.id'],
               // The engine's position, the DOM's, and whether any cell is painted inside the popup's viewport
               readPair = async () => {
-                  const engine = await app.getComponent(gridId, ['scrollManager.scrollLeft', 'scrollManager.scrollTop']),
+                  const engine = await app.getComponent(gridId, ['scrollManager.scrollLeft', 'view.scrollTop']),
                         dom    = await popup.evaluate(({barId, viewId}) => {
                             const inside = [...document.querySelectorAll('.neo-grid-cell')].some(cell => {
                                 const rect = cell.getBoundingClientRect();
@@ -43,7 +43,7 @@ test.describe('Workstation — a grid in a popup across dock gestures', () => {
                             return {cells: inside, left: document.getElementById(barId)?.scrollLeft, top: document.getElementById(viewId)?.scrollTop}
                         }, {barId, viewId});
 
-                  return {cells: dom.cells, dom: [dom.left, dom.top], engine: [engine['scrollManager.scrollLeft'], engine['scrollManager.scrollTop']]}
+                  return {cells: dom.cells, dom: [dom.left, dom.top], engine: [engine['scrollManager.scrollLeft'], engine['view.scrollTop']]}
               },
               popupKey = (await app.findInstances({className: 'Neo.dashboard.dock.window.Participation'}, ['workspaceId']))
                   .map(entry => (entry.properties ?? entry).workspaceId).find(id => id && id !== 'workstation-main'),

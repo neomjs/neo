@@ -17,6 +17,7 @@
     --neo-textfield-border-top-width                 : initial;
     --neo-textfield-border-width                     : var(--neo-control-border-width);
     --neo-textfield-error-color                      : var(--neo-color-text-danger);
+    --neo-textfield-error-font-size                  : 11px;
     --neo-textfield-focus-indicator-color            : initial;
     --neo-textfield-focus-indicator-duration         : 0s;
     --neo-textfield-focus-indicator-stops            : initial;
@@ -25,6 +26,7 @@
     --neo-textfield-input-background-color           : var(--neo-color-background-field);
     --neo-textfield-input-background-color-disabled  : var(--neo-color-background-disabled);
     --neo-textfield-input-background-color-readonly  : var(--neo-color-background-canvas);
+    --neo-textfield-input-box-shadow                 : none;
     --neo-textfield-input-color                      : var(--neo-color-text-default);
     --neo-textfield-input-color-dirty                : var(--neo-textfield-input-color);
     --neo-textfield-input-color-disabled             : var(--neo-color-text-disabled);
@@ -39,6 +41,7 @@
     --neo-textfield-input-line-height                : var(--neo-line-height-tight);
     --neo-textfield-input-padding                    : 3px 6px 2px;
     --neo-textfield-input-placeholder-color          : var(--neo-color-text-subtle);
+    --neo-textfield-input-placeholder-font-family    : inherit;
     --neo-textfield-input-placeholder-opacity        : 1;
     --neo-textfield-label-color                      : var(--neo-color-text-muted);
     --neo-textfield-label-color-disabled             : var(--neo-color-text-disabled);

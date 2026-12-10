@@ -42,7 +42,8 @@ class Container extends BaseContainer {
          */
         baseCls: ['neo-dashboard', 'neo-container'],
         /**
-         * @member {Map} detachedItems=new Map()
+         * Map of detached dashboard items keyed by widget name (defaults to a fresh `Map` per instance).
+         * @member {Map} detachedItems
          * @protected
          */
         detachedItems: new Map(),
@@ -178,6 +179,39 @@ class Container extends BaseContainer {
     }
 
     /**
+     * @summary Admits a dragged widget into a popup before engaging the OS-window drag embodiment.
+     * A refused vessel restores the in-window gesture state the sort zone armed before firing the
+     * boundary event.
+     * @param {Object} data
+     */
+    async onDragBoundaryExit(data) {
+        let me                                 = this,
+            {draggedItem, proxyRect, sortZone} = data,
+            popupData;
+
+        me.#isWindowDragging = true;
+
+        // Prohibit the size reduction inside #openWidgetInPopup().
+        proxyRect.height += 50; // Adjust for header
+
+        popupData = await me.openWidgetInPopup(draggedItem, proxyRect);
+
+        if (!popupData) {
+            me.#isWindowDragging      = false;
+            sortZone.isWindowDragging = false;
+            sortZone.reattachArmed    = false;
+            return
+        }
+
+        sortZone.startWindowDrag({
+            dragData: data,
+            ...popupData
+        });
+
+        me.fire('dragBoundaryExit', data)
+    }
+
+    /**
      * @param {Object} data
      */
     onDragEnd(data) {
@@ -187,6 +221,83 @@ class Container extends BaseContainer {
 
         // Fire the event for other listeners
         this.fire('dragEnd', data);
+    }
+
+    /**
+     * @param {Object} data
+     * @param {String} data.appName
+     * @param {String} data.windowId
+     */
+    async onWindowConnect(data) {
+        let me          = this,
+            app         = Neo.apps[data.windowId],
+            mainView    = app.mainView,
+            {windowId}  = data,
+            url         = await Neo.Main.getByPath({path: 'document.URL', windowId}),
+            params      = new URL(url).searchParams,
+            dashboardId = params.get('dashboardId'),
+            widgetName  = params.get('name');
+
+        if (dashboardId === me.id) {
+            let detachedItem = me.detachedItems.get(widgetName);
+
+            if (detachedItem) {
+                detachedItem.windowId = windowId;
+
+                detachedItem.widget.wrapperStyle = {};
+                // A live gesture shares the widget, keeping it here for a re-entry; after the drop it moves
+                mainView.add(detachedItem.widget, false, !me.#isWindowDragging || detachedItem.terminalDrop === true)
+            }
+        }
+    }
+
+    /**
+     * @summary Returns the original widget once after its popup closes.
+     * Retire popup ownership without rendering into the closed window, then replace any retained
+     * source reservation. A mounted source acknowledges its removal before reinsertion, so the
+     * unchanged reference cannot conceal a missing DOM node. Both removals preserve the widget.
+     * @param {Object} data
+     * @param {String} data.appName
+     * @param {String} data.windowId
+     */
+    async onWindowDisconnect(data) {
+        let me = this;
+
+        if (me.#isWindowDragging || me.#isReintegrating) {
+            me.#isWindowDragging = false;
+            return
+        }
+
+        let {windowId} = data;
+
+        for (const [widgetName, detachedItem] of me.detachedItems.entries()) {
+            if (detachedItem.windowId === windowId) {
+                if (detachedItem.returning) return;
+
+                console.log('onWindowDisconnect: Re-integrating widget', me.id, widgetName);
+                let {index, widget} = detachedItem,
+                    retained;
+
+                detachedItem.returning = true;
+
+                try {
+                    widget.parent?.remove(widget, false, true);
+                    retained = me.remove(widget, false, true);
+
+                    if (retained && me.mounted) {
+                        await me.promiseUpdate()
+                    }
+
+                    if (me.detachedItems.get(widgetName) !== detachedItem) return;
+
+                    me.insert(index, widget);
+                    me.detachedItems.delete(widgetName)
+                } finally {
+                    delete detachedItem.returning
+                }
+                break
+            }
+        }
     }
 
     /**
@@ -220,39 +331,6 @@ class Container extends BaseContainer {
             draggedItem,
             sortZone: data.sortZone
         })
-    }
-
-    /**
-     * @summary Admits a dragged widget into a popup before engaging the OS-window drag embodiment.
-     * A refused vessel restores the in-window gesture state the sort zone armed before firing the
-     * boundary event.
-     * @param {Object} data
-     */
-    async onDragBoundaryExit(data) {
-        let me                                 = this,
-            {draggedItem, proxyRect, sortZone} = data,
-            popupData;
-
-        me.#isWindowDragging = true;
-
-        // Prohibit the size reduction inside #openWidgetInPopup().
-        proxyRect.height += 50; // Adjust for header
-
-        popupData = await me.openWidgetInPopup(draggedItem, proxyRect);
-
-        if (!popupData) {
-            me.#isWindowDragging      = false;
-            sortZone.isWindowDragging = false;
-            sortZone.reattachArmed    = false;
-            return
-        }
-
-        sortZone.startWindowDrag({
-            dragData: data,
-            ...popupData
-        });
-
-        me.fire('dragBoundaryExit', data)
     }
 
     /**
@@ -329,82 +407,6 @@ class Container extends BaseContainer {
         }
 
         return {popupHeight, popupLeft, popupTop, popupWidth: width, windowName}
-    }
-
-    /**
-     * @param {Object} data
-     * @param {String} data.appName
-     * @param {String} data.windowId
-     */
-    async onWindowConnect(data) {
-        let me          = this,
-            app         = Neo.apps[data.windowId],
-            mainView    = app.mainView,
-            {windowId}  = data,
-            url         = await Neo.Main.getByPath({path: 'document.URL', windowId}),
-            params      = new URL(url).searchParams,
-            dashboardId = params.get('dashboardId'),
-            widgetName  = params.get('name');
-
-        if (dashboardId === me.id) {
-            let detachedItem = me.detachedItems.get(widgetName);
-
-            if (detachedItem) {
-                detachedItem.windowId = windowId;
-
-                detachedItem.widget.wrapperStyle = {};
-                // A live gesture shares the widget, keeping it here for a re-entry; after the drop it moves
-                mainView.add(detachedItem.widget, false, !me.#isWindowDragging || detachedItem.terminalDrop === true)
-            }
-        }
-    }
-
-    /**
-     * @summary Returns the original widget once after its popup closes.
-     * Retire popup ownership without rendering into the closed window, then replace any retained
-     * source reservation. A mounted source acknowledges its removal before reinsertion, so the
-     * unchanged reference cannot conceal a missing DOM node. Both removals preserve the widget.
-     * @param {Object} data
-     * @param {String} data.appName
-     * @param {String} data.windowId
-     */
-    async onWindowDisconnect(data) {
-        let me = this;
-
-        if (me.#isWindowDragging || me.#isReintegrating) {
-            me.#isWindowDragging = false;
-            return
-        }
-
-        let {windowId} = data;
-
-        for (const [widgetName, detachedItem] of me.detachedItems.entries()) {
-            if (detachedItem.windowId === windowId) {
-                if (detachedItem.returning) return;
-
-                console.log('onWindowDisconnect: Re-integrating widget', me.id, widgetName);
-                let {index, widget} = detachedItem;
-
-                detachedItem.returning = true;
-
-                try {
-                    widget.parent?.remove(widget, false, true);
-                    const retained = me.remove(widget, false, true);
-
-                    if (retained && me.mounted) {
-                        await me.promiseUpdate()
-                    }
-
-                    if (me.detachedItems.get(widgetName) !== detachedItem) return;
-
-                    me.insert(index, widget);
-                    me.detachedItems.delete(widgetName)
-                } finally {
-                    delete detachedItem.returning
-                }
-                break
-            }
-        }
     }
 
     /**

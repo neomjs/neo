@@ -3,6 +3,7 @@ import List         from './Base.mjs';
 import StringUtil   from '../util/String.mjs';
 
 /**
+ * @summary List rendering country flag icons alongside country names with optional filter highlighting.
  * @class Neo.list.Country
  * @extends Neo.list.Base
  */
@@ -46,9 +47,10 @@ class Country extends List {
         }
 
         if (filter && filter.value !== null && filter.value !== '') {
-            itemText = itemText.replace(new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'), function(match) {
-                return '<span class="neo-highlight-search">' + match + '</span>'
-            })
+            itemText = itemText.replace(
+                new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'),
+                match => '<span class="neo-highlight-search">' + match + '</span>'
+            )
         }
 
         return [

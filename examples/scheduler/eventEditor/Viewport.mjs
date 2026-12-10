@@ -65,10 +65,19 @@ const APPOINTMENTS = [
  */
 class PracticeViewport extends Viewport {
     static config = {
+        /**
+         * @member {String} className='Neo.examples.scheduler.eventEditor.Viewport'
+         * @protected
+         */
         className: 'Neo.examples.scheduler.eventEditor.Viewport',
-        cls      : ['dp-viewport'],
-        layout   : {ntype: 'vbox', align: 'stretch'},
-        items    : [{
+        /**
+         * @member {String[]} cls=['dp-viewport']
+         */
+        cls: ['dp-viewport'],
+        /**
+         * @member {Object[]} items
+         */
+        items: [{
             module: Toolbar,
             cls   : ['dp-toolbar'],
             flex  : 'none',
@@ -80,8 +89,7 @@ class PracticeViewport extends Viewport {
                 module: Component,
                 cls   : ['dp-hint'],
                 vdom  : {
-                    tag: 'div',
-                    cn : [
+                    cn: [
                         {tag: 'span', cls: ['dp-hint-wide'],   text: 'Double-click an appointment, or Tab to it and press Enter.'},
                         {tag: 'span', cls: ['dp-hint-narrow'], text: 'Double-click an appointment to edit it.'},
                         {tag: 'span', cls: ['dp-hint-narrow'], text: 'Scroll sideways for the rest of the day.'},
@@ -92,7 +100,8 @@ class PracticeViewport extends Viewport {
                 module   : Label,
                 cls      : ['dp-status'],
                 reference: 'status',
-                text     : ''
+                text     : '',
+                vdom     : {'aria-live': 'polite'}
             }, {
                 module: ThemeSwitcher
             }]
@@ -100,7 +109,7 @@ class PracticeViewport extends Viewport {
             module      : Scheduler,
             barDraggable: false,
             barRenderer : (barDescriptor, {vdom}) => {
-                const cls = BAR_CLS[barDescriptor.bar.resourceId];
+                let cls = BAR_CLS[barDescriptor.bar.resourceId];
 
                 cls && vdom.cls.push(cls);
                 return vdom
@@ -135,7 +144,11 @@ class PracticeViewport extends Viewport {
                 tickUnit   : 'hour',
                 timeZone   : 'UTC'
             }
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         */
+        layout: {ntype: 'vbox', align: 'stretch'}
     }
 
     /**
@@ -147,7 +160,8 @@ class PracticeViewport extends Viewport {
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        const scheduler = this.getReference('scheduler');
+        let scheduler = this.getReference('scheduler');
+
         if (value && !scheduler.eventEditor) {
             scheduler.openEventEditor(APPOINTMENTS.find(appointment => appointment.title === 'Root canal').id)
         }
@@ -159,7 +173,7 @@ class PracticeViewport extends Viewport {
      * @param {Neo.data.Model} data.record
      */
     onAppointmentChange({record}) {
-        const room = this.getReference('scheduler').store.get(record.resourceId)?.name;
+        let room = this.getReference('scheduler').store.get(record.resourceId)?.name;
 
         this.getReference('status').text =
             `Saved: ${record.title}, ${room}, ${TIME.format(record.startDate)}–${TIME.format(record.endDate)}`

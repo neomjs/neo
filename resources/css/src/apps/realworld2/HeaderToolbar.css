@@ -1,9 +1,4 @@
 .rw2-header-toolbar.neo-toolbar {
-    --neo-toolbar-gap: 0;
-    margin-left      : 4em;
-    margin-right     : 4em;
-
-    .neo-button {
-        margin-right: 5px;
-    }
+    --neo-toolbar-gap: 5px;
+    margin-inline    : 4em;
 }

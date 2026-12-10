@@ -42,46 +42,6 @@ class Resizable extends BaseResizable {
     }
 
     /**
-     * Live-updates the owning `Neo.table.header.Button` width and `<th>` wrapper dimensions (`minWidth`,
-     * `maxWidth`, `width`) on each drag sample while clearing the initial hardcoded proxy style width.
-     * @param {Object} data
-     */
-    onDragMove(data) {
-        let me          = this,
-            {dragProxy} = me.dragZone;
-
-        // DragZone applies a hardcoded initial `width` to the proxy's `style`, which overrides `wrapperStyle`.
-        // Delete it so the base plugin's `wrapperStyle` updates take effect during the drag.
-        if (dragProxy?.style?.width) {
-            let proxyStyle = dragProxy.style;
-            delete proxyStyle.width;
-            dragProxy.style = proxyStyle
-        }
-
-        super.onDragMove(data);
-
-        if (dragProxy) {
-            let {owner}  = me,
-                newWidth = parseInt(dragProxy.wrapperStyle.width, 10);
-
-            if (newWidth && newWidth !== owner.width) {
-                owner.set({
-                    width       : newWidth,
-                    wrapperStyle: {
-                        maxWidth: `${newWidth}px`,
-                        minWidth: `${newWidth}px`,
-                        width   : `${newWidth}px`
-                    }
-                });
-
-                if (owner.dock) {
-                    owner.parent?.passSizeToBody?.()
-                }
-            }
-        }
-    }
-
-    /**
      * Completes the column resize gesture, stripping absolute proxy coordinates from the `<th>` wrapper
      * and restoring toolbar sort-drag state.
      * @param {Object} data
@@ -122,6 +82,46 @@ class Resizable extends BaseResizable {
                     toolbar.dragResortable = true
                 }
             })
+        }
+    }
+
+    /**
+     * Live-updates the owning `Neo.table.header.Button` width and `<th>` wrapper dimensions (`minWidth`,
+     * `maxWidth`, `width`) on each drag sample while clearing the initial hardcoded proxy style width.
+     * @param {Object} data
+     */
+    onDragMove(data) {
+        let me          = this,
+            {dragProxy} = me.dragZone;
+
+        // DragZone applies a hardcoded initial `width` to the proxy's `style`, which overrides `wrapperStyle`.
+        // Delete it so the base plugin's `wrapperStyle` updates take effect during the drag.
+        if (dragProxy?.style?.width) {
+            let proxyStyle = dragProxy.style;
+            delete proxyStyle.width;
+            dragProxy.style = proxyStyle
+        }
+
+        super.onDragMove(data);
+
+        if (dragProxy) {
+            let {owner}  = me,
+                newWidth = parseInt(dragProxy.wrapperStyle.width, 10);
+
+            if (newWidth && newWidth !== owner.width) {
+                owner.set({
+                    width       : newWidth,
+                    wrapperStyle: {
+                        maxWidth: `${newWidth}px`,
+                        minWidth: `${newWidth}px`,
+                        width   : `${newWidth}px`
+                    }
+                });
+
+                if (owner.dock) {
+                    owner.parent?.passSizeToBody?.()
+                }
+            }
         }
     }
 

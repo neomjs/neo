@@ -1,6 +1,6 @@
 {
     "name"       : "neo.mjs",
-    "version"    : "14.1.0",
+    "version"    : "14.2.0",
     "description": "Neo.mjs is a multi-threaded application engine — the Body of a self-evolving software organism — with object permanence, worker isolation, JSON-first UIs, and zero-build native ES modules.",
     "type"       : "module",
     "repository" : {
@@ -145,14 +145,14 @@
         "highlight.js"                 : "^11.12.0",
         "html-minifier-terser"         : "^7.2.0",
         "husky"                        : "^9.1.7",
-        "inquirer"                     : "^14.2.3",
+        "inquirer"                     : "^15.0.0",
         "js-yaml"                      : "^5.4.3",
         "jsdoc-api"                    : "^9.3.6",
         "lint-staged"                  : "^17.6.0",
         "marked"                       : "^18.1.0",
         "mermaid"                      : "^12.1.0",
         "monaco-editor"                : "0.58.0",
-        "neo-agent-skills"             : "2.16.0",
+        "neo-agent-skills"             : "2.22.1",
         "parse5"                       : "^8.0.1",
         "postcss"                      : "^8.5.29",
         "postcss-selector-parser"      : "^7.1.7",
@@ -188,6 +188,9 @@
             "node ./buildScripts/util/check-block-alignment.mjs --fix --staged",
             "node ./buildScripts/util/check-parse.mjs"
         ],
+        "**/neo-config.json": [
+            "node ./buildScripts/util/check-block-alignment.mjs --fix --staged"
+        ],
         "test/**/*.mjs": [
             "node ./buildScripts/util/check-derived-domain.mjs",
             "node ./buildScripts/util/check-fixed-sleeps.mjs"
@@ -208,7 +211,7 @@
         "{apps,examples}/**/*.html": [
             "node ./buildScripts/util/check-theme-class-prefix.mjs"
         ],
-        "{{apps,docs/app,examples,src}/**/*.mjs,buildScripts/util/{check-coding-guidelines.mjs,check-coding-guidelines-baseline.json,codingGuidelinesJsdoc.mjs}}": [
+        "{{apps,docs/app,examples,src}/**/*.mjs,buildScripts/util/check-coding-guidelines-baseline/**,buildScripts/util/{check-coding-guidelines.mjs,codingGuidelinesJsdoc.mjs}}": [
             "node ./buildScripts/util/check-coding-guidelines.mjs --staged"
         ],
         "resources/css/**/*.css": [

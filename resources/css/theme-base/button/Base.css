@@ -119,8 +119,8 @@
     --neo-button-secondary-glyph-color-pressed      : var(--neo-color-text-strong);
 
     --neo-button-secondary-background-image         : none;
-    --neo-button-secondary-badge-background-color   : transparent;
-    --neo-button-secondary-badge-color              : transparent;
+    --neo-button-secondary-badge-background-color   : var(--neo-color-background-inverse);
+    --neo-button-secondary-badge-color              : var(--neo-color-text-inverse);
     --neo-button-secondary-opacity-disabled         : 1;
     --neo-button-secondary-ripple-background-color  : var(--neo-color-background-neutral-active);
 
@@ -150,8 +150,8 @@
     --neo-button-ghost-glyph-color-pressed          : var(--neo-color-text-on-accent);
 
     --neo-button-ghost-background-image             : none;
-    --neo-button-ghost-badge-background-color       : transparent;
-    --neo-button-ghost-badge-color                  : transparent;
+    --neo-button-ghost-badge-background-color       : var(--neo-color-background-inverse);
+    --neo-button-ghost-badge-color                  : var(--neo-color-text-inverse);
     --neo-button-ghost-ripple-background-color      : var(--neo-color-background-neutral-active);
 
     /* Geometry and face follow the default button unless a theme sets them: src reads each with that fallback */

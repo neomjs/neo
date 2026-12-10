@@ -1,6 +1,7 @@
 import ComponentController from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Coordinates responsive day/week layout switching and dark/light theme synchronization for the basic calendar example.
  * @class Neo.examples.calendar.basic.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -50,10 +51,10 @@ class MainContainerController extends ComponentController {
      * @summary Switches the active calendar skin to its other configured scheme.
      */
     onSwitchThemeButtonClick() {
-        const {component} = this,
-              theme       = component.getTheme() || 'neo-theme-light',
-              next        = theme.endsWith('-dark') ? 'light' : 'dark',
-              partner     = theme.replace(/(dark|light)$/, next);
+        let {component} = this,
+            theme       = component.getTheme() || 'neo-theme-light',
+            next        = theme.endsWith('-dark') ? 'light' : 'dark',
+            partner     = theme.replace(/(dark|light)$/, next);
 
         component.theme = Neo.config.themes.includes(partner) && partner !== theme ? partner : 'neo-theme-' + next
     }

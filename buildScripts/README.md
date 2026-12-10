@@ -147,8 +147,12 @@ Internal shared libraries used by the scripts above.
 
 Run `npm run check-coding-guidelines` to check tracked modules under `src`, `apps`, `examples` and
 `docs/app` against the [coding guidelines](../.github/CODING_GUIDELINES.md). Diagnostics identify
-the source location and rule. New findings fail the check. Remove repaired findings from
-`util/check-coding-guidelines-baseline.json` in the same commit. Staged and PR checks verify that
+the source location and rule (including narrow anti-dodge guards `no-instance-method-patch` and
+`no-positional-rest-dodge`). New findings fail the check. The baseline of existing findings is
+one JSON shard per area in `util/check-coding-guidelines-baseline/` (for example `src/grid.json`),
+so changes in different areas never edit the same file. Remove repaired findings in the same commit,
+by hand or with `--write-baseline`. When a rebase conflicts on a shard, run `--write-baseline` and
+stage the result rather than merging the JSON by hand. Staged and PR checks verify that
 any added baseline occurrence already exists in the source at the base revision. Syntax diagnostics
 belong to `check-parse.mjs`. An explicit full remeasurement with `--write-baseline` requires all
 scanned files to parse, so a syntax error cannot erase known findings.
@@ -273,8 +277,9 @@ Validates every palette-bearing theme `Global.css` and product palette against t
 # Default CI guard across all palettes and product overlays
 npm run check-theme-palette
 
-# Measure one foreground/background pair across light and dark schemes
+# Measure one foreground/background pair across light and dark schemes (short or full CSS custom property names)
 npm run theme-contrast -- text-default background-selected
+npm run theme-contrast -- --neo-color-text-muted --neo-color-background-surface --theme neo
 
 # Print every checked CONTRAST_PAIRS row (ratio, floor, PASS/FAIL verdict) for an author's theme pair or all themes
 npm run theme-contrast-report -- --theme neo
@@ -364,7 +369,7 @@ to see them in your app. This is a snapshot of the base's current values. Future
 snapshot includes the base's seven motion roles in its `Global.css`. The Engine's `src/Global.css`
 sets the duration roles to zero when reduced motion is enabled.
 
-To scaffold an editable light/dark OKLCH palette ramp on a palette-and-roles base (`theme-neo` by default), pass hue (`0..360`) and target chroma (`>= 0`) for all seven functional slots via `--slot <slot=hue,chroma>` (or `--palette <json-or-file>` mapping slots to `{hue, chroma}` or `[hue, chroma]`, optionally wrapped as `{slots, lightness}`), plus an optional 11-grade descending `--lightness` ladder:
+To scaffold an editable light/dark OKLCH palette ramp on a palette-and-roles base (`theme-neo` by default), pass hue (`0..360`) and target chroma (`>= 0`) for all seven functional slots via `--slot <slot=hue,chroma>` (or `--palette <json-or-file>` mapping slots to `{hue, chroma}` or `[hue, chroma]`, where `hue` and `chroma` may each be a scalar or an 11-number per-grade array matching grades `50..950`, optionally wrapped as `{slots, lightness}`), plus an optional 11-grade descending `--lightness` ladder:
 
 ```bash
 npm run create-theme -- \
@@ -378,6 +383,21 @@ npm run create-theme -- \
   --slot warning=68,0.145 \
   --slot success=150,0.160 \
   --slot info=235,0.130
+```
+
+A `--palette` JSON file can also supply 11-number per-grade `hue` and/or `chroma` arrays (for grades `50..950`) on any slot alongside scalar slots and a shared `lightness` ladder:
+
+```json
+{
+  "lightness": [0.985, 0.96, 0.875, 0.79, 0.7, 0.61, 0.544, 0.47, 0.39, 0.28, 0.168],
+  "slots": {
+    "neutral": {
+      "hue": [264, 264, 264, 264, 264, 264, 264, 264, 264, 264, 264],
+      "chroma": [0.002, 0.004, 0.008, 0.015, 0.025, 0.036, 0.042, 0.036, 0.026, 0.014, 0.008]
+    },
+    "accent": { "hue": 258, "chroma": 0.165 }
+  }
+}
 ```
 
 At each grade (`50..950`), `create-theme` holds lightness and hue fixed across slots, reduces chroma only as needed so unclamped linear-sRGB channels stay inside `[0, 1]` (within `1e-6` tolerance), writes `resources/css/theme-studio/Global.css` only (inheriting shared widget bindings from `theme-base` without copying base `apps/`, `examples/`, or per-widget override sheets — omit `--slot`/`--palette` for a full copy-only snapshot), and runs `check-theme-palette` to surface any remaining role-contrast warnings for manual tuning.
@@ -421,7 +441,16 @@ Options:
   -s, --source <value>     name of the folder containing the project (default: apps)
   -b, --baseClass <value>  The base class to extend
   -c, --className <value>  The fully qualified class name
+  --no-preview             Return after the scaffold and theme build
   -h, --help               display help for command
+```
+
+In a terminal, a `Neo.*` class ends by starting the example server on its new example. Pass `--no-preview`
+to return to the shell after the scaffold and theme build instead. App namespaces and non-TTY runs never
+start the server.
+
+```bash
+npm run create-component -- --no-preview
 ```
 
 ## `npm run server-start`
@@ -431,6 +460,7 @@ Starts the development server: it serves the working directory as files, the way
 - Opens the browser on the served root. `-- --open <path>` opens a path under it, `-- --no-open` opens nothing.
 - Listens on `--port <n>`, else on `PORT`, and fails if that port is taken. With neither, it listens on
   `8080` or the next free port.
+- Prints the `localhost` URL and, for a phone on the same network, one URL per LAN IPv4 address.
 - Serves `.mjs` and `.wasm` with their MIME types and honors range requests. A directory answers with its
   `index.html`, or else with a listing.
 - Serves the engine's release notes at `/.github/RELEASE_NOTES/` and no other dot-path.

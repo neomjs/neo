@@ -1,0 +1,22 @@
+{
+  "examples/tablePerformance/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/tablePerformance/MainContainer2.mjs": {
+    "class-summary-first": ["MainContainer2"],
+    "missing-config-jsdoc": ["MainContainer2.autoMount","MainContainer2.className","MainContainer2.items","MainContainer2.layout"],
+    "static-config-order": ["MainContainer2.items"]
+  },
+  "examples/tablePerformance/MainContainer3.mjs": {
+    "class-summary-first": ["MainContainer3"],
+    "missing-config-jsdoc": ["MainContainer3.autoMount","MainContainer3.className","MainContainer3.items","MainContainer3.layout"],
+    "static-config-order": ["MainContainer3.items"]
+  },
+  "examples/tablePerformance/Viewport.mjs": {
+    "class-summary-first": ["Viewport"],
+    "missing-config-jsdoc": ["Viewport.className","Viewport.items","Viewport.layout","Viewport.style"],
+    "static-config-order": ["Viewport.items","Viewport.layout"]
+  }
+}

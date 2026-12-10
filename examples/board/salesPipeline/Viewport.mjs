@@ -56,6 +56,16 @@ class SalesPipelineViewport extends Viewport {
         }]
     }
 
+    /**
+     * @summary Formats the summed deal amounts of one stage as a currency total.
+     * @param {Neo.board.Container} board  The board whose column records are summed
+     * @param {String}              status The stage whose deal amounts are summed
+     * @returns {String} The formatted currency total for the stage
+     */
+    formatStageTotal(board, status) {
+        return currency.format(board.getColumnRecords(status).reduce((sum, record) => sum + record.amount, 0))
+    }
+
     /** @summary Tracks the real deal state after both drag and programmatic moves. */
     onConstructed() {
         super.onConstructed();
@@ -70,20 +80,34 @@ class SalesPipelineViewport extends Viewport {
         this.getReference('reset-button').disabled = false
     }
 
-    /** @summary Moves Harbor Museum through the same board operation as dragging. */
+    /** @summary Moves Harbor Museum through the same board operation as dragging, announces the new stage totals, and hands focus to Reset. */
     onAdvance() {
-        if (this.getStateProvider().getStore('deals').get('harbor-museum')?.status === 'proposal') {
-            this.getReference('board').moveCard({key: 'harbor-museum', status: 'negotiation'})
+        let me            = this,
+            advanceButton = me.getReference('advance-button'),
+            board         = me.getReference('board'),
+            resetButton   = me.getReference('reset-button');
+
+        if (me.getStateProvider().getStore('deals').get('harbor-museum')?.status === 'proposal') {
+            board.moveCard({key: 'harbor-museum', status: 'negotiation'});
+            board.announce(`Harbor Museum moved to Negotiation. Proposal ${me.formatStageTotal(board, 'proposal')}, Negotiation ${me.formatStageTotal(board, 'negotiation')}.`);
+            resetButton.disabled = false;
+            resetButton.focus({restoreFrom: advanceButton.id})
         }
     }
 
-    /** @summary Restores the opening deal records, including any fields changed in the card editor. */
+    /** @summary Restores the opening deal records, including any fields changed in the card editor, announces the restored stage totals, and hands focus back to Advance. */
     onReset() {
-        const board = this.getReference('board');
+        let me            = this,
+            advanceButton = me.getReference('advance-button'),
+            board         = me.getReference('board'),
+            resetButton   = me.getReference('reset-button');
+
         board.cardEditor?.cancel();
         board.store.resetDeals();
-        this.getReference('advance-button').disabled = false;
-        this.getReference('reset-button').disabled   = true
+        advanceButton.disabled = false;
+        resetButton.disabled   = true;
+        board.announce(`Sales pipeline reset to opening deals. Proposal ${me.formatStageTotal(board, 'proposal')}, Negotiation ${me.formatStageTotal(board, 'negotiation')}.`);
+        advanceButton.focus({restoreFrom: resetButton.id})
     }
 }
 

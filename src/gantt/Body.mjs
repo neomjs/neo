@@ -25,35 +25,19 @@ class Body extends GridBody {
      * @returns {Boolean}
      */
     createRowPool(needed=this.items.length) {
-        let dirty = super.createRowPool(needed);
+        let me    = this,
+            dirty = super.createRowPool(needed);
 
-        if (this.region !== 'center') {
+        if (me.region !== 'center') {
             return dirty
         }
 
-        let layer  = this.gridContainer.ensureDependencyLayer(),
-            rootCn = this.getVdomRoot()?.cn;
+        let layer  = me.gridContainer.ensureDependencyLayer(),
+            rootCn = me.getVdomRoot()?.cn;
 
         if (layer && Array.isArray(rootCn) && !rootCn.some(node => node?.componentId === layer.id)) {
             rootCn.push(layer.createVdomReference());
             dirty = true
-        }
-
-        return dirty
-    }
-
-    /**
-     * @summary Keeps the overlay on the center body's scroll page and retires a recycled link source.
-     * @param {Object} options Window projection parameters forwarded to {@link Neo.grid.Body#renderWindow}.
-     * @returns {Boolean}
-     */
-    renderWindow(options) {
-        let dirty = super.renderWindow(options),
-            chart = this.gridContainer;
-
-        if (this.region === 'center' && chart) {
-            chart.dependencyLayer?.syncScrollPage(this);
-            chart.checkKeyboardLinkSource()
         }
 
         return dirty
@@ -66,6 +50,24 @@ class Body extends GridBody {
     onFocusLeave(data) {
         super.onFocusLeave(data);
         if (this.region === 'center') this.gridContainer?.cancelKeyboardLink()
+    }
+
+    /**
+     * @summary Keeps the overlay on the center body's scroll page and retires a recycled link source.
+     * @param {Object} options Window projection parameters forwarded to {@link Neo.grid.Body#renderWindow}.
+     * @returns {Boolean}
+     */
+    renderWindow(options) {
+        let me    = this,
+            dirty = super.renderWindow(options),
+            chart = me.gridContainer;
+
+        if (me.region === 'center' && chart) {
+            chart.dependencyLayer?.syncScrollPage(me);
+            chart.checkKeyboardLinkSource()
+        }
+
+        return dirty
     }
 }
 

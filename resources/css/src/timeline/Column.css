@@ -124,6 +124,7 @@
     .neo-timeline-bar-label {
         --neo-timeline-bar-label-shift: clamp(0px, calc(max(var(--neo-grid-scroll-left, 0px), var(--neo-grid-scroll-left, 0px) * -1) - var(--neo-timeline-track-x, 0px) - var(--neo-timeline-bar-left, 0px)), calc(var(--neo-timeline-bar-width, 0px) - 48px));
 
+        font-family       : var(--neo-timeline-bar-label-font-family);
         inset-inline-start: var(--neo-timeline-bar-label-shift);
         max-width         : calc(100% - var(--neo-timeline-bar-label-shift));
         overflow          : hidden;

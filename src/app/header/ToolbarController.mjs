@@ -1,6 +1,7 @@
 import Controller from '../../controller/Component.mjs';
 
 /**
+ * @summary Forwards header toolbar pointer interactions to the shared header background canvas.
  * @class Neo.app.header.ToolbarController
  * @extends Neo.controller.Component
  */

@@ -15,7 +15,7 @@ import ToastManager from '../manager/Toast.mjs';
             // optional                        defaults
             closable      : true,         // false
             iconCls       : 'fa fa-bell', // null
-            maxWidth      : 300,          // 250
+            maxWidth      : 300,          // 320
             position      : 'bottom-end', // 'top-end'
             slideDirection: 'end',        // 'end'
             title         : 'Alarm Clock' // null
@@ -77,11 +77,12 @@ class Toast extends Component {
          */
         iconCls_: null,
         /**
-         * Limits the width of the Toast
-         * @member {Number} maxWidth=250
+         * Limits the width of the Toast. 320 fits a one-line message of about forty characters at the toast's own
+         * size; a title-less toast shows its message at that size.
+         * @member {Number} maxWidth=320
          * @reactive
          */
-        maxWidth: 250,
+        maxWidth: 320,
         /**
          * Sets the minimum height of the Toast
          * @member {Number} minHeight=50
@@ -252,7 +253,7 @@ class Toast extends Component {
             }
 
             if (me.running) {
-                ToastManager.repositionToast(me, oldValue, value)
+                ToastManager.repositionToast({newPosition: value, oldPosition: oldValue, toast: me})
             }
         }
     }

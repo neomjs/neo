@@ -1,6 +1,7 @@
 /* Shared Gantt bindings, including the drag proxies attached to the body. */
 [class*="neo-theme-"] {
-    --neo-gantt-arrow-color                   : var(--neo-color-text-info);
+    --neo-gantt-arrow-color                   : var(--neo-color-text-muted);
+    --neo-gantt-arrow-color-active            : var(--neo-color-text-info);
     --neo-gantt-divider-border-color          : var(--neo-color-border-default);
     --neo-gantt-highlight-color               : var(--neo-color-border-danger);
     --neo-gantt-label-color                   : var(--neo-color-text-default);

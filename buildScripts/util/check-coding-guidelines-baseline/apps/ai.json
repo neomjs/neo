@@ -1,0 +1,8 @@
+{
+  "apps/ai/neural-link/view/Viewport.mjs": {
+    "class-summary-first": ["NeuralLinkViewport"],
+    "method-jsdoc": ["NeuralLinkViewport.onPing"],
+    "missing-config-jsdoc": ["NeuralLinkViewport.className","NeuralLinkViewport.items","NeuralLinkViewport.layout","NeuralLinkViewport.style"],
+    "static-config-order": ["NeuralLinkViewport.items"]
+  }
+}

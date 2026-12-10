@@ -46,12 +46,13 @@ class Helper extends Base {
      * `'data-book-chapter': 'c1'`). Leaf values are coerced to strings (`val + ''`) to match top-level
      * VDOM attribute normalization and guarantee parity between `StringFromVnode` and `DomApiRenderer`.
      *
-     * @param {Object} attributes      Target VNode `attributes` map
-     * @param {Object} data            Plain object of data keys/values or nested plain objects
-     * @param {String} [prefix='data'] Current attribute prefix
+     * @param {Object} params
+     * @param {Object} params.attributes      Target VNode `attributes` map
+     * @param {Object} params.data            Plain object of data keys/values or nested plain objects
+     * @param {String} [params.prefix='data'] Current attribute prefix
      * @protected
      */
-    applyDataAttributes(attributes, data, prefix='data') {
+    applyDataAttributes({attributes, data, prefix='data'}={}) {
         let attrName, key, val;
 
         for (key in data) {
@@ -62,7 +63,7 @@ class Helper extends Base {
                     attrName = `${prefix}-${Neo.decamel(key)}`;
 
                     if (typeof val === 'object' && this.isPlainDataObject(val)) {
-                        this.applyDataAttributes(attributes, val, attrName)
+                        this.applyDataAttributes({attributes, data: val, prefix: attrName})
                     } else {
                         attributes[attrName] = val + ''
                     }
@@ -159,7 +160,7 @@ class Helper extends Base {
 
                             for (key in attributes) {
                                 if (Object.hasOwn(attributes, key)) {
-                                    if (attributes[key] === null || attributes[key] === '') {
+                                    if (attributes[key] === null || (attributes[key] === '' && !key.startsWith('data-'))) {
                                         delete vnode.attributes[key]
                                     }
                                 }
@@ -469,7 +470,7 @@ class Helper extends Base {
 
                         case 'data':
                             if (value && typeof value === 'object' && me.isPlainDataObject(value)) {
-                                me.applyDataAttributes(node.attributes, value)
+                                me.applyDataAttributes({attributes: node.attributes, data: value})
                             }
                             break;
                         case 'height':

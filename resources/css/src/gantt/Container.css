@@ -1,5 +1,17 @@
 /* Neo.gantt.Container: hierarchical task tree + timeline track + SVG dependency overlay on the multi-body grid. */
+
+/* The add-column menu floats outside the chart: a readable width instead of its widest item's. */
+.neo-menu-list.neo-gantt-add-column-menu {
+    min-width: 10rem;
+}
+
 .neo-gantt {
+    /* Standalone add-column chrome bar outside ariaWrapper: zero impact on column or body geometry. */
+    .neo-gantt-add-column-toolbar {
+        border-bottom: 1px solid var(--neo-grid-container-border-color);
+        padding      : 4px 8px;
+    }
+
     .neo-gantt-link-status {
         position: absolute;
         bottom: 0;
@@ -10,19 +22,19 @@
 
         &:not(:empty) {
             background: var(--neo-gantt-link-status-background-color, Canvas);
-            border: 1px solid var(--neo-gantt-arrow-color);
+            border: 1px solid var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
             color: var(--neo-gantt-label-color, CanvasText);
             padding: 4px 8px;
         }
     }
 
     .neo-timeline-bar.neo-gantt-link-armed {
-        outline: 2px solid var(--neo-gantt-arrow-color);
+        outline: 2px solid var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
         outline-offset: 2px;
     }
 
     .neo-timeline-bar.neo-gantt-link-target {
-        outline: 2px solid var(--neo-gantt-arrow-color);
+        outline: 2px solid var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
         outline-offset: 2px;
     }
 
@@ -38,7 +50,7 @@
     .neo-gantt-link-terminal {
         background      : currentColor;
         border-radius   : 50%;
-        color           : var(--neo-gantt-arrow-color);
+        color           : var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
         cursor          : crosshair;
         height          : 10px;
         inset-inline-end: -10px;
@@ -121,27 +133,111 @@
         display       : block;
         overflow      : visible;
         pointer-events: none;
+        position      : relative;
+        z-index       : 0;
 
         &:dir(rtl) {
             transform: scaleX(-1);
+        }
+
+        /* Selected links paint above resting arrows and lag labels inside the dependency layer */
+        &.neo-gantt-dependency-svg-selected {
+            inset   : 0;
+            position: absolute;
+            z-index : 2;
         }
     }
 
     .neo-gantt-dependency-arrow {
         fill           : none;
         stroke         : var(--neo-gantt-arrow-color);
+        stroke-linecap : round;
         stroke-linejoin: round;
-        stroke-width   : 1.75px;
+        stroke-width   : 1.35px;
+        transition     : opacity var(--neo-duration-fast) var(--neo-ease-out),
+                         stroke var(--neo-duration-fast) var(--neo-ease-out),
+                         stroke-width var(--neo-duration-fast) var(--neo-ease-out);
 
         &.neo-gantt-dependency-arrow-highlighted {
-            stroke: var(--neo-gantt-highlight-color);
-            stroke-width: 2.25px;
+            stroke      : var(--neo-gantt-highlight-color);
+            stroke-width: 2px;
         }
+    }
+
+    /* Dim resting links slightly while any link is hovered so shared stems read unambiguously;
+       selected links keep full prominence alongside the hovered route */
+    .neo-gantt-dependency-layer:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-arrow {
+        opacity: 0.35;
+    }
+
+    /* Prominent active stroke when hovering or selecting a link */
+    .neo-gantt-dependency-layer:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-halo + .neo-gantt-dependency-arrow,
+    .neo-gantt-dependency-layer:has(.neo-gantt-dependency-hit:hover) .neo-gantt-dependency-arrow[data-selected="true"],
+    .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-halo + .neo-gantt-dependency-arrow,
+    .neo-gantt-dependency-arrow[data-selected="true"] {
+        marker-end  : var(--neo-gantt-marker-active, none);
+        opacity     : 1;
+        stroke      : var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color));
+        stroke-width: 2px;
+    }
+
+    /* Dedicated full-route visual highlight band, decoupled from the clipped pointer target */
+    .neo-gantt-dependency-halo {
+        fill           : none;
+        pointer-events : none;
+        stroke         : transparent;
+        stroke-linecap : butt;
+        stroke-linejoin: round;
+        stroke-width   : 8px;
+        transition     : stroke var(--neo-duration-fast) var(--neo-ease-out);
+
+        &.neo-selected {
+            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)) 32%, transparent);
+        }
+    }
+
+    .neo-gantt-dependency-hit:hover + .neo-gantt-dependency-halo:not(.neo-selected) {
+        stroke: color-mix(in srgb, var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)) 22%, transparent);
+    }
+
+    /* Strictly invisible clipped pointer target: stays off finish dots while the sibling halo paints the visual band */
+    .neo-gantt-dependency-hit {
+        cursor        : pointer;
+        fill          : none;
+        pointer-events: stroke;
+        stroke        : transparent;
+        stroke-width  : 8px;
+    }
+
+    /* A hovered bar keeps its finish dot, and a drawn or dragged link its targets: the links stand aside. Without
+       hover, a hit path already leaves out the stretch of its route at a finish, where the dot stands */
+    &:has(.neo-timeline-bar:hover),
+    &.neo-gantt-link-drawing,
+    &.neo-is-dragging {
+        .neo-gantt-dependency-hit { pointer-events: none; }
+    }
+
+    /* A resting route crossing the label passes behind it, while selected links paint above it. The text takes its
+       direction from its own first letter, so `+2d` keeps its sign in front on a right-to-left page */
+    .neo-gantt-dependency-lag {
+        background  : color-mix(in srgb, var(--neo-grid-cell-background-color, Canvas) 90%, transparent);
+        color       : var(--neo-gantt-label-color, CanvasText);
+        font-size   : 11px;
+        line-height : 1;
+        position    : absolute;
+        transform   : translateY(calc(-100% - 3px));
+        unicode-bidi: plaintext;
+        white-space : nowrap;
+        z-index     : 1;
+
+        /* Beside a link that rises to the bottom of its target */
+        &.neo-below { transform: translateY(3px); }
     }
 
     .neo-gantt-dependency-arrowhead {
         fill: var(--neo-gantt-arrow-color);
 
+        &.neo-gantt-dependency-arrowhead-active      { fill: var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color)); }
         &.neo-gantt-dependency-arrowhead-highlighted { fill: var(--neo-gantt-highlight-color); }
     }
 
@@ -176,11 +272,12 @@
                 background: var(--neo-gantt-summary-progress-color);
             }
 
+            /* Above the bracket, clamped to its row: in a short row the label's top meets the cell's */
             .neo-timeline-bar-label {
                 box-sizing    : border-box;
                 line-height   : 1;
                 padding-inline: min(4px, 5%);
-                transform     : translateY(calc(-50% - var(--neo-gantt-summary-cap-size) / 2 - 1px));
+                transform     : translateY(max(-50% - var(--neo-gantt-summary-cap-size) / 2 - 1px, 50% - var(--neo-grid-row-cell-height) / 2));
             }
 
             &.neo-timeline-bar-highlighted {
@@ -273,10 +370,10 @@ body:has(.neo-gantt.neo-is-dragging) .neo-gantt.neo-is-dragging {
     }
 }
 
-/* Mounted under the document body, so it reads the arrow colour where the theme class sits. */
+/* Mounted under the document body, so it reads the active arrow colour where the theme class sits. */
 .neo-gantt-link-preview {
     border-top      : 2px dashed currentColor;
-    color           : var(--neo-gantt-arrow-color, inherit);
+    color           : var(--neo-gantt-arrow-color-active, var(--neo-gantt-arrow-color, inherit));
     height          : 0;
     pointer-events  : none;
     position        : fixed;

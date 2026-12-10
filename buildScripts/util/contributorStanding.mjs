@@ -47,9 +47,17 @@ export const BADGES_SINCE = '2019-11-01T00:00:00Z';
  * @member {Object} INVITATIONS
  */
 export const INVITATIONS = Object.freeze({
-    engine: '**See it run:** the engine you changed runs live in the browser: https://neomjs.com/examples',
+    engine: 'You can explore the [live examples](https://neomjs.com/examples) or build an app of your own. Run `npx neo-app@latest` in a separate folder. Your new workspace includes [coding-agent skills and Neural Link setup](https://github.com/neomjs/create-app#coding-agents) for inspecting the running app.',
     skills: "**Take it with you:** the working rules this repository's agents load are public and install into any repository: https://github.com/neomjs/neo-agent-skills"
 });
+
+/**
+ * The portfolio offer every full-form comment makes after standing and the badge, whatever the repository or the paths:
+ * a site of the contributor's own to show their work. It never names the badge, so a comment without one stays free of
+ * badge words.
+ * @member {String} PORTFOLIO_INVITATION
+ */
+export const PORTFOLIO_INVITATION = '**Show your work, if you like:** `npx neo-app@latest --template portfolio` starts a portfolio site of your own that publishes on GitHub Pages. [The tutorial](https://neomjs.com/learn/tutorials/Portfolio) walks through it.';
 
 const
     BADGE_ROOT      = 'https://neomjs.com/badges',
@@ -344,7 +352,7 @@ export function nextIssues({closedLabels = [], candidates = [], seed = ''}) {
 
 /**
  * @summary The invitation for a pull request that changed `paths` in the repository at `repoUrl`: the Engine's own
- * paths invite its author to see the engine run; anything else, a sibling repository's app included, to take the
+ * paths invite its author to explore the examples or build an app; anything else, a sibling repository's app included, to take the
  * agents' working rules along.
  * @param {String[]} [paths=[]]
  * @param {String}   [repoUrl=ENGINE_REPO] e.g. `https://github.com/neomjs/neo-agent-institution`
@@ -460,7 +468,8 @@ function renderNext(issues, repoUrl) {
  * @summary The comment for a merged pull request, or null when it gets none: not merged, a bot or team author, or a
  * bot-authored merge or heads-up marker already on it.
  *
- * The first merge and each new rung get the full form: thanks, standing, next issues, an invitation and a star. A
+ * The first merge and each new rung get the full form: thanks, standing, the portfolio offer, next issues, an
+ * invitation and a star. A
  * merge between rungs gets standing and next issues. The first eligible merge introduces the badge. Later merges
  * link the record once Pages has written its folder. An unread opt-out list suppresses all badge words.
  * @param {Object} options
@@ -512,6 +521,7 @@ export function decideMergeComment({pullRequest, mergedBefore, comments = [], ca
         standingLine,
         count === 1 && badgeUrl ? renderBadge(pullRequest.user, badgeUrl, Boolean(writtenUrl))
             : writtenUrl && `**Your badge** at ${writtenUrl} shows the new rung once a scheduled run has counted this merge.`,
+        PORTFOLIO_INVITATION,
         nextLine,
         invitation(paths, repoUrl),
         'A star helps others find the project.'

@@ -3,6 +3,12 @@
  * @summary Bundled German UI messages. Register this dictionary with the Engine catalog before creating the app.
  */
 export default {
+    'neo.gantt.headerMenu.addTaskColumn'             : 'Aufgabenspalte hinzufügen',
+    'neo.grid.headerMenu.clearFilter'                : 'Filter für {column} entfernen',
+    'neo.grid.headerMenu.columns'                    : 'Spalten',
+    'neo.grid.headerMenu.filterValues'               : 'Werte filtern…',
+    'neo.grid.headerMenu.sortAsc'                    : 'Aufsteigend sortieren',
+    'neo.grid.headerMenu.sortDesc'                   : 'Absteigend sortieren',
     'neo.grid.searchToolbar.case.label'              : 'Gg',
     'neo.grid.searchToolbar.case.tooltip'            : 'Groß-/Kleinschreibung beachten',
     'neo.grid.searchToolbar.chip.label'              : '{column}: {value}',

@@ -62,6 +62,48 @@ async function runManagerProbe(body) {
     return JSON.parse(stdout.trim().split('\n').at(-1))
 }
 
+test('only Canvas uses a dedicated worker and fresh window groups on Safari over network HTTP', async () => {
+    const arms = await runManagerProbe(`
+        const sharedGroup = 'group-from-opener';
+        globalThis.sessionStorage = {getItem: () => sharedGroup, setItem() {}};
+        globalThis.opener = {closed: false};
+        globalThis.Worker = class {addEventListener() {}};
+        globalThis.SharedWorker = class extends Worker {port = {}};
+        WorkerManager.sendMessage = () => {};
+        WorkerManager.sharedWorkersEnabled = Neo.config.useSharedWorkers = true;
+
+        function topology(protocol, secure, vendor) {
+            location.protocol = protocol;
+            globalThis.isSecureContext = secure;
+            Object.defineProperty(navigator, 'vendor', {value: vendor, configurable: true});
+
+            WorkerManager.canvasGroup = WorkerManager.resolveCanvasGroup();
+
+            return {
+                appShared      : WorkerManager.createWorker(WorkerManager.workers.app) instanceof SharedWorker,
+                canvasShared   : WorkerManager.createWorker(WorkerManager.workers.canvas) instanceof SharedWorker,
+                inheritedGroup : WorkerManager.canvasGroup === sharedGroup,
+                nextGroupIsSame: WorkerManager.resolveCanvasGroup() === WorkerManager.canvasGroup
+            }
+        }
+
+        const safari = 'Apple Computer, Inc.';
+
+        console.log(JSON.stringify({
+            safariNetwork: topology('http:', false, safari),
+            safariLocal  : topology('http:', true, safari),
+            safariSecure : topology('https:', true, safari),
+            chromeNetwork: topology('http:', false, 'Google Inc.')
+        }))
+    `);
+
+    expect(arms.safariNetwork).toEqual({appShared: true, canvasShared: false, inheritedGroup: false, nextGroupIsSame: false});
+
+    for (const arm of [arms.safariLocal, arms.safariSecure, arms.chromeNetwork]) {
+        expect(arm).toEqual({appShared: true, canvasShared: true, inheritedGroup: true, nextGroupIsSame: true})
+    }
+});
+
 /**
  * @summary Sends one reply per case into the Manager and reports how each registered promise settled.
  * @param {Object[]} cases `{replyId, destination, data?, error?, reject?}`; `error` sends an `Error` with that message

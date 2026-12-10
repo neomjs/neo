@@ -1,38 +1,40 @@
-import Button              from '../../../src/button/Base.mjs';
-import Segmented           from '../../../src/button/Segmented.mjs';
-import EngineThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
-import Component           from '../../../src/component/Base.mjs';
-import EmptyState          from '../../../src/component/EmptyState.mjs';
-import Container           from '../../../src/container/Base.mjs';
-import Viewport            from '../../../src/container/Viewport.mjs';
-import SearchField         from '../../../src/form/field/Search.mjs';
-import SwitchField         from '../../../src/form/field/Switch.mjs';
-import Toolbar             from '../../../src/toolbar/Base.mjs';
-import ThemeSwitcher       from './ThemeSwitcher.mjs';
-import Controller          from './ViewportController.mjs';
-import BoardCard           from './card/Board.mjs';
-import ButtonCard          from './card/Button.mjs';
-import CalendarCard        from './card/Calendar.mjs';
-import CodeCard            from './card/Code.mjs';
-import ComponentCard       from './card/Component.mjs';
-import ContainerCard       from './card/Container.mjs';
-import DashboardCard       from './card/Dashboard.mjs';
-import DateCard            from './card/Date.mjs';
-import DialogCard          from './card/Dialog.mjs';
-import FormCard            from './card/Form.mjs';
-import GanttCard           from './card/Gantt.mjs';
-import GridCard            from './card/Grid.mjs';
-import ListCard            from './card/List.mjs';
-import MenuCard            from './card/Menu.mjs';
-import SchedulerCard       from './card/Scheduler.mjs';
-import SheetCard           from './card/Sheet.mjs';
-import TabCard             from './card/Tab.mjs';
-import TableCard           from './card/Table.mjs';
-import TimelineCard        from './card/Timeline.mjs';
-import ToolbarCard         from './card/Toolbar.mjs';
-import TooltipCard         from './card/Tooltip.mjs';
-import TreeCard            from './card/Tree.mjs';
-import TreeGridCard        from './card/TreeGrid.mjs';
+import Button                                                                                                                                                             from '../../../src/button/Base.mjs';
+import Segmented                                                                                                                                                          from '../../../src/button/Segmented.mjs';
+import EngineThemeSwitcher                                                                                                                                                from '../../../src/button/ThemeSwitcher.mjs';
+import Component                                                                                                                                                          from '../../../src/component/Base.mjs';
+import EmptyState                                                                                                                                                         from '../../../src/component/EmptyState.mjs';
+import Container                                                                                                                                                          from '../../../src/container/Base.mjs';
+import Viewport                                                                                                                                                           from '../../../src/container/Viewport.mjs';
+import SearchField                                                                                                                                                        from '../../../src/form/field/Search.mjs';
+import SwitchField                                                                                                                                                        from '../../../src/form/field/Switch.mjs';
+import Toolbar                                                                                                                                                            from '../../../src/toolbar/Base.mjs';
+import ThemeSwitcher                                                                                                                                                      from './ThemeSwitcher.mjs';
+import Controller                                                                                                                                                         from './ViewportController.mjs';
+import BoardCard                                                                                                                                                          from './card/Board.mjs';
+import ButtonCard                                                                                                                                                         from './card/Button.mjs';
+import CalendarCard                                                                                                                                                       from './card/Calendar.mjs';
+import CodeCard                                                                                                                                                           from './card/Code.mjs';
+import ContainerCard                                                                                                                                                      from './card/Container.mjs';
+import DashboardCard                                                                                                                                                      from './card/Dashboard.mjs';
+import DateCard                                                                                                                                                           from './card/Date.mjs';
+import DialogCard                                                                                                                                                         from './card/Dialog.mjs';
+import GanttCard                                                                                                                                                          from './card/Gantt.mjs';
+import GridCard                                                                                                                                                           from './card/Grid.mjs';
+import ListCard                                                                                                                                                           from './card/List.mjs';
+import MenuCard                                                                                                                                                           from './card/Menu.mjs';
+import SchedulerCard                                                                                                                                                      from './card/Scheduler.mjs';
+import SheetCard                                                                                                                                                          from './card/Sheet.mjs';
+import TabCard                                                                                                                                                            from './card/Tab.mjs';
+import TableCard                                                                                                                                                          from './card/Table.mjs';
+import TimelineCard                                                                                                                                                       from './card/Timeline.mjs';
+import ToolbarCard                                                                                                                                                        from './card/Toolbar.mjs';
+import TooltipCard                                                                                                                                                        from './card/Tooltip.mjs';
+import TreeCard                                                                                                                                                           from './card/Tree.mjs';
+import TreeGridCard                                                                                                                                                       from './card/TreeGrid.mjs';
+import ProgressProcessCard                                                                                                                                                from './card/ProgressProcess.mjs';
+import {ChipCard, StatusBadgeCard, EmptyStateCard, MarkdownCard, SparklineCard, SplitterCard, ToastCard}                                                                  from './card/Component.mjs';
+import {TextEmailCard, NumberPasswordCard, SelectComboCard, ChipSearchCard, DateTimeCard, UploadColorCard, CheckRadioCard, SwitchRangeCard, FieldsetTextAreaCard}         from './card/Form.mjs';
+import {FloatingActionCard, CommandPaletteCard, PopoverCard, DateSelectorCard, MonthYearCard, BreadcrumbCard, NavigationCard, PagingCard, ClockTimerCard, ThemeScopeCard} from './card/Showcase.mjs';
 
 /**
  * @summary Mounts every component family with a theme sheet in a desktop 3-column bento stage under any registered theme.
@@ -96,7 +98,7 @@ class KitchenSinkViewport extends Viewport {
                     module   : Component,
                     cls      : ['neo-kitchen-sink-count'],
                     reference: 'match-count',
-                    text     : '23 of 23'
+                    text     : ''
                 }, '->', {
                     module         : SearchField,
                     flex           : 'none',
@@ -107,15 +109,15 @@ class KitchenSinkViewport extends Viewport {
                     reference      : 'filter',
                     width          : 280
                 }, {
-                    module   : ThemeSwitcher,
-                    listeners: {familyStateChange: 'onFamilyStateChange'},
-                    reference: 'family-switcher',
-                    ui       : 'secondary'
+                    module           : ThemeSwitcher,
+                    listeners        : {familyStateChange: 'onFamilyStateChange'},
+                    reference        : 'family-switcher',
+                    ui               : 'secondary'
                 }, {
-                    module   : EngineThemeSwitcher,
-                    reference: 'scheme-toggle',
-                    showText : false,
-                    ui       : 'secondary'
+                    module           : EngineThemeSwitcher,
+                    reference        : 'scheme-toggle',
+                    showText         : false,
+                    ui               : 'secondary'
                 }, {
                     module   : Button,
                     ariaLabel: 'Display settings',
@@ -196,12 +198,11 @@ class KitchenSinkViewport extends Viewport {
                 {module: ButtonCard},
                 {module: CalendarCard},
                 {module: CodeCard},
-                {module: ComponentCard},
+                {module: ProgressProcessCard},
                 {module: ContainerCard},
                 {module: DashboardCard},
                 {module: DateCard},
                 {module: DialogCard},
-                {module: FormCard},
                 {module: GanttCard},
                 {module: GridCard},
                 {module: ListCard},
@@ -215,6 +216,32 @@ class KitchenSinkViewport extends Viewport {
                 {module: TooltipCard},
                 {module: TreeCard},
                 {module: TreeGridCard},
+                ChipCard,
+                StatusBadgeCard,
+                EmptyStateCard,
+                MarkdownCard,
+                SparklineCard,
+                SplitterCard,
+                ToastCard,
+                TextEmailCard,
+                NumberPasswordCard,
+                SelectComboCard,
+                ChipSearchCard,
+                DateTimeCard,
+                UploadColorCard,
+                CheckRadioCard,
+                SwitchRangeCard,
+                FieldsetTextAreaCard,
+                FloatingActionCard,
+                CommandPaletteCard,
+                PopoverCard,
+                DateSelectorCard,
+                MonthYearCard,
+                BreadcrumbCard,
+                NavigationCard,
+                PagingCard,
+                ClockTimerCard,
+                ThemeScopeCard,
                 {
                     module       : EmptyState,
                     actionHandler: 'onClearFilters',
@@ -260,14 +287,16 @@ class KitchenSinkViewport extends Viewport {
      * @protected
      */
     afterSetRtl(value, oldValue) {
+        let me = this;
+
         if (oldValue !== undefined || value) {
             if (value) {
-                this.vdom.dir = 'rtl'
+                me.vdom.dir = 'rtl'
             } else {
-                delete this.vdom.dir
+                delete me.vdom.dir
             }
 
-            this.update()
+            me.update()
         }
     }
 

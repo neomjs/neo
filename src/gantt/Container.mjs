@@ -3,6 +3,8 @@ import Component          from '../component/Base.mjs';
 import SchedulerContainer from '../scheduler/Container.mjs';
 import TimeAxis           from '../timeline/TimeAxis.mjs';
 import {isDescriptor}     from '../core/ConfigSymbols.mjs';
+import AddColumn          from './AddColumn.mjs';
+import BarTooltip         from './BarTooltip.mjs';
 import Body               from './Body.mjs';
 import Cascade            from './Cascade.mjs';
 import CascadeMotion      from './CascadeMotion.mjs';
@@ -10,7 +12,9 @@ import Column             from './Column.mjs';
 import DependencyLayer    from './DependencyLayer.mjs';
 import DependencyStore    from './DependencyStore.mjs';
 import EventDragZone      from './EventDragZone.mjs';
+import TaskOperations     from './TaskOperations.mjs';
 import TaskStore          from './TaskStore.mjs';
+import * as ganttColumn   from './column/_export.mjs';
 
 const GanttColumn = Column, GanttBody = Body,
     MS_PER_MINUTE = 60_000, MS_PER_HOUR = 3_600_000, MS_PER_DAY = 86_400_000;
@@ -28,6 +32,23 @@ const GanttColumn = Column, GanttBody = Body,
  */
 class Container extends SchedulerContainer {
     /**
+     * The grid's column types and the Gantt's own: `startdate`, `enddate`, `milestone`, `note`, `sequence` and `wbs`,
+     * so `taskColumns: [{type: 'wbs'}]` resolves without a `module` ({@link Neo.grid.Columns#resolveColumnClass}).
+     * @member {Object} columnTypes
+     * @protected
+     * @static
+     */
+    static columnTypes = {
+        ...SchedulerContainer.columnTypes,
+        enddate  : ganttColumn.EndDate,
+        milestone: ganttColumn.Milestone,
+        note     : ganttColumn.Note,
+        sequence : ganttColumn.Sequence,
+        startdate: ganttColumn.StartDate,
+        wbs      : ganttColumn.Wbs
+    }
+
+    /**
      * The scheduler's relay descriptors with the dependency layer as a further target: `layer` names the layer
      * config a chart config feeds, at the layer's creation ({@link #getDependencyLayerInputs}) and on every later
      * change ({@link #relayTimelineConfig}).
@@ -35,16 +56,21 @@ class Container extends SchedulerContainer {
      * @static
      */
     static timelineRelays = Neo.merge(Neo.clone(SchedulerContainer.timelineRelays, true), {
-        appName        : {layer: 'appName'},
-        barMarginPct   : {layer: 'barMarginPct'},
-        bufferPx       : {layer: 'bufferPx'},
-        dependencyStore: {layer: 'dependencyStore'},
-        endDateField   : {layer: 'endDateField'},
-        rowHeight      : {layer: 'rowHeight'},
-        startDateField : {layer: 'startDateField'},
-        store          : {layer: 'taskStore'},
-        timeAxis       : {layer: 'timeAxis'},
-        windowId       : {layer: 'windowId'}
+        appName              : {layer: 'appName'},
+        barMarginPct         : {layer: 'barMarginPct'},
+        bufferPx             : {layer: 'bufferPx'},
+        dependencyCreation   : {layer: 'dependencyCreation'},
+        dependencyStore      : {layer: 'dependencyStore'},
+        endDateField         : {layer: 'endDateField'},
+        labels               : {layer: 'labels'},
+        minBarWidthPx        : {layer: 'minBarWidthPx'},
+        rowHeight            : {layer: 'rowHeight'},
+        selectedDependencyIds: {layer: 'selectedDependencyIds'},
+        startDateField       : {layer: 'startDateField'},
+        store                : {layer: 'taskStore'},
+        timeAxis             : {layer: 'timeAxis'},
+        titleField           : {layer: 'titleField'},
+        windowId             : {layer: 'windowId'}
     })
 
     static config = {
@@ -136,18 +162,28 @@ class Container extends SchedulerContainer {
         keyboardLinkSource_: null,
         /**
          * User-facing texts, merged shallowly so an app can translate or reword single keys.
-         * `keyboardLinkStart` replaces `{title}` with the source task's title.
-         * @member {Object} labels
+         * `keyboardLinkStart` replaces `{title}` with the source task's title; the lag texts replace `{lag}` with a
+         * link's signed lag, and `dependencyLink`, a link's accessible name, `{from}` and `{to}` with its tasks'
+         * titles. The dependency layer receives them when it is created.
+         * @member {Object} labels_
+         * @reactive
          */
-        labels: {
+        labels_: {
             [isDescriptor]: true,
             merge         : 'shallow',
             value         : {
+                dependencyLink      : 'Link from {from} to {to}',
                 editTask            : 'Edit task',
                 keyboardLinkStart   : 'Link from {title}. Focus the destination and press L, or press Escape to cancel.',
+                lagDay              : '{lag}d',
+                lagHour             : '{lag}h',
+                lagMinute           : '{lag}m',
                 linkTerminal        : 'Drag to another task to link finish to start',
                 refusedDerivedPhase : 'This phase takes its dates and progress from its tasks.',
-                refusedStoreMismatch: 'The service does not match the current stores.'
+                refusedStoreMismatch: 'The service does not match the current stores.',
+                ...AddColumn.defaultLabels,
+                ...BarTooltip.defaultLabels,
+                ...TaskOperations.defaultLabels
             }
         },
         /**
@@ -157,12 +193,17 @@ class Container extends SchedulerContainer {
          */
         minBarWidthPx: 6,
         /**
+         * @member {Neo.core.Base[]} mixins
+         */
+        mixins: [AddColumn, BarTooltip, TaskOperations],
+        /**
          * Optional service borrowed from the application. It writes accepted edits into the same task and
          * dependency stores the chart displays. If supplied, its `store` and `dependencyStore` must be the
          * same instances as the chart's. Each hook is optional:
          *
          * - `handlesTask(key)` selects service-owned tasks; false uses the ordinary cascade.
-         * - `moveTask(key, changes)` applies an edit and returns its receipt; `linkTasks(edge)` handles a link.
+         * - `moveTask(key, changes)` applies an edit and returns its receipt; `linkTasks(edge)` handles a link and
+         *   `unlinkTasks(edge)` its removal.
          *   If a method is absent, the chart handles that operation.
          * - `onCommit(listener)` returns an unsubscribe function and notifies after a committed batch.
          *   `isPublishing` marks the batch's notification phase so subscribed charts defer intermediate redraws.
@@ -178,6 +219,15 @@ class Container extends SchedulerContainer {
          * @reactive
          */
         schedule_: null,
+        /**
+         * Keys of the selected links. A click on a link selects it, a click elsewhere in the chart or Escape
+         * clears the selection, and Delete or Backspace removes the selected links through {@link #unlinkTasks}.
+         * Where `dependencyCreation` does not admit a link, it stays selectable but is not removed. Keys are the dependency store's own, type included: `7` and `'7'` name different links.
+         * @member {Array<String|Number>} selectedDependencyIds_=[]
+         * @protected
+         * @reactive
+         */
+        selectedDependencyIds_: [],
         /**
          * Displays the axis working calendar.
          * @member {Boolean} showNonWorkingTime=true
@@ -277,6 +327,13 @@ class Container extends SchedulerContainer {
      */
     #pendingCleanup = null
     /**
+     * The link record each selected key named when it was selected: a key that later names another record, in a
+     * replaced store or after a replaced record, no longer selects it.
+     * @member {Map} #selectedRecords
+     * @private
+     */
+    #selectedRecords = new Map()
+    /**
      * Ends the subscription to the service's commits, null without a service that offers `onCommit`.
      * @member {Function|null} #serviceCleanup=null
      * @private
@@ -299,11 +356,15 @@ class Container extends SchedulerContainer {
         let me     = this,
             source = me.keyboardLinkSource;
 
+        me.addDomListeners({click: me.onDependencyClick, scope: me});
         me.ensureDependencyLayer();
         if (me.dependencyCreation) me.ensureKeyboardLinkStatus();
         if (me.dependencyCreation && !me.barDraggable) me.ensureEventDragZone();
         me.bindTimelineSubscriptions();
         me.syncDependencyLayer();
+        me.syncBarTooltip();
+        me.syncAddColumnControl();
+        me.syncTaskContextMenu();
 
         // An endpoint armed by config arms again now that its row and the live region exist
         if (source) {
@@ -339,8 +400,10 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetBarDraggable(value, oldValue) {
+        let me = this;
+
         super.afterSetBarDraggable(value, oldValue);
-        if (!value && this.isConstructed && this.dependencyCreation) this.ensureEventDragZone()
+        if (!value && me.isConstructed && me.dependencyCreation) me.ensureEventDragZone()
     }
 
     /**
@@ -366,12 +429,15 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetDependencyCreation(value, oldValue) {
-        if (oldValue !== undefined && this.isConstructed) {
-            this.keyboardLinkSource = null;
-            if (value) this.ensureKeyboardLinkStatus();
-            if (value && !this.eventDragZone) this.ensureEventDragZone();
-            this.timelineColumn?.refreshMountedRows()
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed) {
+            me.keyboardLinkSource = null;
+            if (value) me.ensureKeyboardLinkStatus();
+            if (value && !me.eventDragZone) me.ensureEventDragZone();
+            me.timelineColumn?.refreshMountedRows()
         }
+        me.relayTimelineConfig('dependencyCreation', value, oldValue)
     }
 
     /**
@@ -382,21 +448,25 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetDependencyStore(value, oldValue) {
-        this.#analysis?.invalidateSchedule();
-        this.#dependencyCleanups.forEach(fn => fn());
-        this.#dependencyCleanups = [];
+        let me = this;
+
+        me.#analysis?.invalidateSchedule();
+        me.#dependencyCleanups.forEach(fn => fn());
+        me.#dependencyCleanups = [];
         if (value) {
             let changed = () => {
-                    if (this._movingTask || value.isUpdatingRows) return;
-                    this.#analysis?.invalidateSchedule();
-                    if (!(this.schedule?.isPublishing && this.#serviceCleanup)) this.syncDependencyLayer()
+                    if (me._movingTask || value.isUpdatingRows) return;
+                    me.pruneDependencySelection();
+                    me.#analysis?.invalidateSchedule();
+                    if (!(me.schedule?.isPublishing && me.#serviceCleanup)) me.syncDependencyLayer()
                 },
                 listeners = {mutate: changed, recordChange: changed, rowsChange: changed, filter: changed};
             value.on(listeners);
-            this.#dependencyCleanups.push(() => value.un(listeners))
+            me.#dependencyCleanups.push(() => value.un(listeners))
         }
-        this.relayTimelineConfig('dependencyStore', value, oldValue);
-        if (oldValue && oldValue !== value && this.#ownedDependencies.has(oldValue)) oldValue.destroy()
+        me.pruneDependencySelection();
+        me.relayTimelineConfig('dependencyStore', value, oldValue);
+        if (oldValue && oldValue !== value && me.#ownedDependencies.has(oldValue)) oldValue.destroy()
     }
 
     /**
@@ -457,15 +527,30 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetSchedule(value) {
-        this.#pendingCleanup?.();
-        this.#pendingCleanup = null;
-        this.#serviceCleanup?.();
-        this.#serviceCleanup = value?.onCommit?.(() => {
-            if (this.usesService(value)) {
-                this.#analysis?.invalidateSchedule();
-                this.syncDependencyLayer()
+        let me = this;
+
+        me.#pendingCleanup?.();
+        me.#pendingCleanup = null;
+        me.#serviceCleanup?.();
+        me.#serviceCleanup = value?.onCommit?.(() => {
+            if (me.usesService(value)) {
+                me.#analysis?.invalidateSchedule();
+                me.syncDependencyLayer()
             }
         }) || null
+    }
+
+    /**
+     * @summary Remembers the records the selected keys name, then forwards the selection to the overlay.
+     * @param {Array<String|Number>} value    The keys of the selected links
+     * @param {Array<String|Number>} oldValue The keys selected before
+     * @protected
+     */
+    afterSetSelectedDependencyIds(value, oldValue) {
+        let me = this;
+
+        me.#selectedRecords = new Map((value || []).map(id => [id, me.dependencyStore?.get(id)]));
+        me.relayTimelineConfig('selectedDependencyIds', value, oldValue)
     }
 
     /**
@@ -489,40 +574,42 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetStore(value, oldValue) {
+        let me = this;
+
         // Another store's records reuse the keys of a running move: drop it before the grid draws them
-        if (oldValue) this.#cascadeMotion?.stop();
+        if (oldValue) me.#cascadeMotion?.stop();
         super.afterSetStore(value, oldValue);
-        this.#analysis?.invalidateSchedule();
-        this.#storeCleanups.forEach(fn => fn());
-        this.#storeCleanups = [];
+        me.#analysis?.invalidateSchedule();
+        me.#storeCleanups.forEach(fn => fn());
+        me.#storeCleanups = [];
         if (value) {
             // A batch's events only note that the schedule went stale; its final rowsChange invalidates and projects once
             let stale  = false,
                 settle = (invalidate, data) => {
-                    if (this._movingTask) return;
+                    if (me._movingTask) return;
                     stale ||= invalidate;
                     if (value.isUpdatingRows) return;
-                    if (stale) { stale = false; this.#analysis?.invalidateSchedule(data) }
-                    if (!(this.schedule?.isPublishing && this.#serviceCleanup)) this.syncDependencyLayer()
+                    if (stale) { stale = false; me.#analysis?.invalidateSchedule(data) }
+                    if (!(me.schedule?.isPublishing && me.#serviceCleanup)) me.syncDependencyLayer()
                 },
                 // A load, filter, sort or mutation lands a running cascade move, unless that move made it
-                land         = () => this._movingTask || this.#cascadeMotion?.end(),
+                land         = () => me._movingTask || me.#cascadeMotion?.end(),
                 changed      = data => { land(); settle(true, data) },
                 recordChange = data => {
                     let fields = data?.fields;
                     settle(!Array.isArray(fields) || !fields.length || fields.some(field => {
                         let name = typeof field === 'string' ? field : field?.name;
-                        return !name || [this.startDateField, this.endDateField, 'milestone', 'parentId', 'isLeaf', 'id', value.keyProperty].includes(name)
+                        return !name || [me.startDateField, me.endDateField, 'milestone', 'parentId', 'isLeaf', 'id', value.keyProperty].includes(name)
                     }))
                 },
                 // A sort moves rows, never dates: it lands a running move, and the links follow without a schedule pass
                 listeners = {load: land, mutate: changed, recordChange, rowsChange: recordChange, filter: changed, sort: data => { land(); settle(false, data) }};
             value.on(listeners);
-            this.#storeCleanups.push(() => value.un(listeners))
+            me.#storeCleanups.push(() => value.un(listeners))
         }
-        if (this.eventDragZone) this.eventDragZone.store = value;
-        this.relayTimelineConfig('store', value, oldValue);
-        if (oldValue && oldValue !== value && this.#ownedTasks.has(oldValue)) oldValue.destroy()
+        if (me.eventDragZone) me.eventDragZone.store = value;
+        me.relayTimelineConfig('store', value, oldValue);
+        if (oldValue && oldValue !== value && me.#ownedTasks.has(oldValue)) oldValue.destroy()
     }
 
     /**
@@ -532,7 +619,9 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetTaskColumns(value, oldValue) {
-        if (oldValue !== undefined && this.configsApplied && this._columns) this.createColumns(null, this._columns)
+        let me = this;
+
+        if (oldValue !== undefined && me.configsApplied && me._columns) me.createColumns(null, me._columns)
     }
 
     /**
@@ -543,9 +632,11 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetTimeAxis(value, oldValue) {
-        if (oldValue !== undefined) this.#analysis?.invalidateSchedule();
+        let me = this;
+
+        if (oldValue !== undefined) me.#analysis?.invalidateSchedule();
         super.afterSetTimeAxis(value, oldValue);
-        if (this.dependencyLayer) this.bindTimelineSubscriptions()
+        if (me.dependencyLayer) me.bindTimelineSubscriptions()
     }
 
     /**
@@ -555,11 +646,13 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetUseWorkingTime(value, oldValue) {
+        let me = this;
+
         if (oldValue !== undefined && Boolean(value) !== Boolean(oldValue)) {
-            if (this.isConstructed) {
-                this.rescheduleWorkingTime(Boolean(value), Boolean(oldValue))
+            if (me.isConstructed) {
+                me.rescheduleWorkingTime(Boolean(value), Boolean(oldValue))
             } else {
-                this.#analysis?.invalidateSchedule()
+                me.#analysis?.invalidateSchedule()
             }
         }
     }
@@ -582,8 +675,14 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetWindowId(value, oldValue) {
+        let me = this;
+
         super.afterSetWindowId(value, oldValue);
-        this.relayTimelineConfig('windowId', value, oldValue)
+        me.relayTimelineConfig('windowId', value, oldValue);
+        me.registerTaskContextMenuPreventDefault();
+        if (me.taskContextMenuInstance && !me.taskContextMenuInstance.isDestroyed) {
+            me.taskContextMenuInstance.windowId = value
+        }
     }
 
     /**
@@ -614,12 +713,13 @@ class Container extends SchedulerContainer {
      * @protected
      */
     beforeSetCascade(value) {
-        let instance = ClassSystemUtil.beforeSetInstance(value, Cascade, {chart: this});
+        let me       = this,
+            instance = ClassSystemUtil.beforeSetInstance(value, Cascade, {chart: me});
 
         if (instance !== value) {
-            this.#ownedCascades.add(instance)
+            me.#ownedCascades.add(instance)
         } else {
-            instance.chart = this
+            instance.chart = me
         }
 
         return instance
@@ -668,34 +768,36 @@ class Container extends SchedulerContainer {
      * @summary Subscribes to axis and viewport changes used by the overlay. A scroll lands a running cascade move.
      */
     bindTimelineSubscriptions() {
-        let {body} = this;
-        this.#cleanups.forEach(fn => fn());
-        this.#cleanups = [];
-        if (this.timeAxis) for (let key of ['start', 'end', 'pxPerMinute', 'size', 'tickUnit', 'tickStep', 'nonWorkingDays', 'nonWorkingDates', 'timeZone']) {
-            this.#cleanups.push(this.observeConfig(this.timeAxis, key, () => {
-                if (['nonWorkingDays', 'nonWorkingDates', 'timeZone'].includes(key)) this.#analysis?.invalidateSchedule();
-                this.syncDependencyLayer()
+        let me     = this,
+            {body} = me;
+
+        me.#cleanups.forEach(fn => fn());
+        me.#cleanups = [];
+        if (me.timeAxis) for (let key of ['start', 'end', 'pxPerMinute', 'size', 'tickUnit', 'tickStep', 'nonWorkingDays', 'nonWorkingDates', 'timeZone']) {
+            me.#cleanups.push(me.observeConfig(me.timeAxis, key, () => {
+                if (['nonWorkingDays', 'nonWorkingDates', 'timeZone'].includes(key)) me.#analysis?.invalidateSchedule();
+                me.syncDependencyLayer()
             }))
         }
-        if (this.headerToolbar) this.#cleanups.push(this.observeConfig(this.headerToolbar, 'scrollLeft', () => {
-            this.#cascadeMotion?.end();
-            this.syncDependencyLayerGeometry()
+        if (me.headerToolbar) me.#cleanups.push(me.observeConfig(me.headerToolbar, 'scrollLeft', () => {
+            me.#cascadeMotion?.end();
+            me.syncDependencyLayerGeometry()
         }))
         if (body) {
             // A column moving before or after the timeline moves the axis: the rebuild's second event carries the
             // geometry, and a live column resize moves it in place
-            let syncGeometry = () => this.syncDependencyLayerGeometry(),
-                listeners    = {cellPositionsChange: syncGeometry, isScrollingChange: ({value}) => value && this.#cascadeMotion?.end()},
+            let syncGeometry = () => me.syncDependencyLayerGeometry(),
+                listeners    = {cellPositionsChange: syncGeometry, isScrollingChange: ({value}) => value && me.#cascadeMotion?.end()},
                 onPositions  = ({addedItems}) => {if (addedItems?.length) syncGeometry()},
-                scrollbar    = this.horizontalScrollbar;
+                scrollbar    = me.horizontalScrollbar;
             body.on(listeners);
             body.columnPositions.on('mutate', onPositions);
             // The width the column shows is the body's less both locked regions'. The scrollbar carries those two
             // widths as its margins and outlives the locked bodies, which come and go with their columns
-            this.#cleanups.push(
-                this.observeConfig(body,      'containerWidth', syncGeometry),
-                this.observeConfig(scrollbar, 'endWidth',       syncGeometry),
-                this.observeConfig(scrollbar, 'startWidth',     syncGeometry),
+            me.#cleanups.push(
+                me.observeConfig(body,      'containerWidth', syncGeometry),
+                me.observeConfig(scrollbar, 'endWidth',       syncGeometry),
+                me.observeConfig(scrollbar, 'startWidth',     syncGeometry),
                 () => body.isDestroyed || (body.un(listeners), body.columnPositions.un('mutate', onPositions)))
         }
     }
@@ -722,13 +824,8 @@ class Container extends SchedulerContainer {
                 startField, endField, pctField, titleField
             ]);
 
-        if (startMs !== prevStartMs) {
-            updates[startField] = new Date(startMs)
-        }
-
-        if (endMs !== prevEndMs) {
-            updates[endField] = new Date(endMs)
-        }
+        if (startMs !== prevStartMs) updates[startField] = new Date(startMs);
+        if (endMs !== prevEndMs) updates[endField] = new Date(endMs);
 
         let rawPctInput = changes.percentDone !== undefined
             ? changes.percentDone
@@ -740,9 +837,7 @@ class Container extends SchedulerContainer {
 
         if (rawPctInput !== undefined && rawPctInput !== null) {
             let clampedPct = Math.min(100, Math.max(0, Number(rawPctInput) || 0));
-            if (clampedPct !== prevPct) {
-                updates[pctField] = clampedPct
-            }
+            if (clampedPct !== prevPct) updates[pctField] = clampedPct
         }
 
         let rawTitleInput = changes.title !== undefined
@@ -753,15 +848,10 @@ class Container extends SchedulerContainer {
                     ? rawFields.title
                     : rawFields[titleField];
 
-        if (rawTitleInput !== undefined && rawTitleInput !== prevTitle) {
-            updates[titleField] = rawTitleInput
-        }
+        if (rawTitleInput !== undefined && rawTitleInput !== prevTitle) updates[titleField] = rawTitleInput;
 
         for (let [fieldKey, fieldVal] of Object.entries(rawFields)) {
-            if (forbiddenKeys.has(fieldKey) || fieldVal === undefined) {
-                continue
-            }
-            if (fieldVal !== record[fieldKey]) {
+            if (!forbiddenKeys.has(fieldKey) && fieldVal !== undefined && fieldVal !== record[fieldKey]) {
                 updates[fieldKey] = fieldVal
             }
         }
@@ -772,18 +862,11 @@ class Container extends SchedulerContainer {
                 spanMs       = useWorking ? Math.max(0, axis.diffWorkingMs(startMs, endMs)) : (endMs - startMs),
                 nextDuration = Math.round((spanMs / unitMs) * 100) / 100;
 
-            if (nextDuration !== record.duration) {
-                updates.duration = nextDuration
-            }
+            if (nextDuration !== record.duration) updates.duration = nextDuration
         }
 
         return updates
     }
-
-    /**
-     * @summary Cancels the active keyboard link gesture.
-     */
-    cancelKeyboardLink() { this.keyboardLinkSource = null }
 
     /**
      * @summary Checks whether the configured link affordance accepts the endpoints.
@@ -796,6 +879,11 @@ class Container extends SchedulerContainer {
         return Boolean(allowed && from && from !== to && !this.store?.isDerivedParent(to) &&
             (allowed === true || typeof allowed === 'function' && allowed(from, to)))
     }
+
+    /**
+     * @summary Cancels the active keyboard link gesture.
+     */
+    cancelKeyboardLink() { this.keyboardLinkSource = null }
 
     /**
      * @summary Discards a keyboard endpoint whose task is gone or whose row was recycled. An endpoint armed before its
@@ -865,63 +953,6 @@ class Container extends SchedulerContainer {
     }
 
     /**
-     * @summary Collects task records across expanded and collapsed tree branches.
-     * @returns {Neo.data.Model[]}
-     */
-    collectAllTasks() {
-        let store   = this.store,
-            records = [];
-
-        if (!store) {
-            return records
-        }
-
-        let keyProp = store.keyProperty || 'id',
-            seen    = new Set(),
-            roots   = store.getChildren('root');
-
-        if (roots.length > 0) {
-            let rawNodes = [];
-
-            for (let root of roots) {
-                store.collectAllDescendants(root, rawNodes)
-            }
-
-            for (let node of rawNodes) {
-                let record = store.hydrateRecord(node),
-                    id     = record?.[keyProp];
-
-                if (record && id !== undefined && id !== null) {
-                    let key = String(id);
-                    if (!seen.has(key)) {
-                        seen.add(key);
-                        records.push(record)
-                    }
-                }
-            }
-        }
-
-        if (records.length === 0) {
-            let count = store.getCount();
-
-            for (let i = 0; i < count; i++) {
-                let record = store.getAt(i),
-                    id     = record?.[keyProp];
-
-                if (record && id !== undefined && id !== null) {
-                    let key = String(id);
-                    if (!seen.has(key)) {
-                        seen.add(key);
-                        records.push(record)
-                    }
-                }
-            }
-        }
-
-        return records
-    }
-
-    /**
      * @summary Uses one writer for timeline edits and retains service receipts.
      * @param {Neo.data.Model} record    The task being edited.
      * @param {Object}         changes   Changes keyed by their configured field names.
@@ -956,7 +987,7 @@ class Container extends SchedulerContainer {
         result = me.asTaskWrite(() => service.moveTask(me.store.getKey(record), proposal));
 
         if (result?.status === 'committed') {
-            let native = me.publishServiceResult(record, result, meta, true);
+            let native = me.publishServiceResult({animate: true, meta, record, result});
             return {...native, status: 'committed', notificationErrors: result.notificationErrors}
         }
 
@@ -968,7 +999,7 @@ class Container extends SchedulerContainer {
                 if (settled?.status === 'committed' && (!settled.action || settled.action === 'moveTask') &&
                     (settled.taskId === undefined || String(settled.taskId) === String(taskId)) &&
                     me.usesService(service) && me.resolveTaskRecord(record)) {
-                    me.publishServiceResult(record, settled, meta)
+                    me.publishServiceResult({meta, record, result: settled})
                 }
             })
         }
@@ -981,30 +1012,34 @@ class Container extends SchedulerContainer {
      * @param {...*} args Passed on to the scheduler
      */
     destroy(...args) {
-        this.#pendingCleanup?.();
-        this.#serviceCleanup?.();
-        this.#pendingCleanup = this.#serviceCleanup = null;
-        this.#analysis = null;
-        this.#cascadeMotion?.destroy();
-        this.#cascadeMotion = null; // the grid's teardown unbinds the store next, which reads it
-        this.#cleanups.forEach(fn => fn());
-        this.#storeCleanups.forEach(fn => fn());
-        this.#dependencyCleanups.forEach(fn => fn());
-        let cascade = this.cascade,
-            deps    = this.dependencyStore,
-            tasks   = this.store;
-        this.dependencyLayer?.destroy();
-        this.dependencyLayer = null;
+        let me = this;
+
+        me.#pendingCleanup?.();
+        me.#serviceCleanup?.();
+        me.#pendingCleanup = me.#serviceCleanup = null;
+        me.#analysis = me.#analysisPrevious = null;
+        me.#cascadeMotion?.destroy();
+        me.#cascadeMotion = null; // the grid's teardown unbinds the store next, which reads it
+        me.#cleanups.forEach(fn => fn());
+        me.#storeCleanups.forEach(fn => fn());
+        me.#dependencyCleanups.forEach(fn => fn());
+        me.destroyBarTooltip();
+        me.destroyTaskContextMenu();
+        let cascade = me.cascade,
+            deps    = me.dependencyStore,
+            tasks   = me.store;
+        me.dependencyLayer?.destroy();
+        me.dependencyLayer = null;
         super.destroy(...args);
         if (cascade) {
-            if (this.#ownedCascades.has(cascade)) {
+            if (me.#ownedCascades.has(cascade)) {
                 cascade.destroy()
-            } else if (cascade.chart === this) {
+            } else if (cascade.chart === me) {
                 cascade.chart = null
             }
         }
-        if (deps && this.#ownedDependencies.has(deps)) deps.destroy();
-        if (tasks && this.#ownedTasks.has(tasks)) tasks.destroy()
+        if (deps && me.#ownedDependencies.has(deps)) deps.destroy();
+        if (tasks && me.#ownedTasks.has(tasks)) tasks.destroy()
     }
 
     /**
@@ -1047,10 +1082,12 @@ class Container extends SchedulerContainer {
      * @protected
      */
     ensureKeyboardLinkStatus() {
-        this.#keyboardLinkStatus ??= this.add({
+        let me = this;
+
+        me.#keyboardLinkStatus ??= me.add({
             module: Component, cls: ['neo-gantt-link-status'], role: 'status', text: '',
             vdom  : {'aria-live': 'polite', 'aria-atomic': 'true'}
-        }, !this.vnodeInitialized)
+        }, !me.vnodeInitialized)
     }
 
     /**
@@ -1108,9 +1145,11 @@ class Container extends SchedulerContainer {
      * @protected
      */
     getBarDragContext(zone, path, record) {
-        let terminal = zone.getLinkTerminal(path);
-        if (terminal ? !this.dependencyCreation : !this.barDraggable || this.store?.isDerivedParent(record)) return null;
-        this.keyboardLinkSource = null;
+        let me       = this,
+            terminal = zone.getLinkTerminal(path);
+
+        if (terminal ? !me.dependencyCreation : !me.barDraggable || me.store?.isDerivedParent(record)) return null;
+        me.keyboardLinkSource = null;
         return {terminal: terminal || null}
     }
 
@@ -1169,8 +1208,8 @@ class Container extends SchedulerContainer {
      * @returns {Number} Milliseconds
      * @protected
      */
-    getMinimumTaskDuration({axis, record}) {
-        return record.milestone ? 0 : Math.max(1, this.minimumDuration || axis?.snapMinutes || 15) * MS_PER_MINUTE
+    getMinimumTaskDuration({axis, isMilestone, record}) {
+        return (isMilestone ?? record.milestone) ? 0 : Math.max(1, this.minimumDuration || axis?.snapMinutes || 15) * MS_PER_MINUTE
     }
 
     /**
@@ -1200,6 +1239,13 @@ class Container extends SchedulerContainer {
      * @protected
      */
     getTimelineRecordStore() { return this.store }
+
+    /**
+     * @summary Loads `Neo.gantt.plugin.CellEditing`, whose date cell edits go through {@link #commitTimelineEdit}.
+     * @returns {Promise<Object>} the plugin's module
+     * @protected
+     */
+    importCellEditing() { return import('./plugin/CellEditing.mjs') }
 
     /**
      * @summary Checks whether a rendered bar owns the armed endpoint.
@@ -1232,27 +1278,30 @@ class Container extends SchedulerContainer {
      * @returns {Object} The committed edge, a refusal, or the service's result
      */
     linkTasks(input={}) {
-        let from = this.resolveTaskRecord(input?.fromId),
-            to   = this.resolveTaskRecord(input?.toId);
-        if (!to || !this.dependencyStore || !this.canLinkTasks(from, to)) return {status: 'refused', reason: 'invalid-endpoints'};
-        let edge = {...input, fromId: this.store.getKey(from), toId: this.store.getKey(to)};
-        if (this.schedule?.linkTasks) {
-            return this.usesService(this.schedule) ? this.schedule.linkTasks(edge) :
-                {status: 'refused', message: this.labels.refusedStoreMismatch}
+        let me   = this,
+            from = me.resolveTaskRecord(input?.fromId),
+            to   = me.resolveTaskRecord(input?.toId);
+
+        if (!to || !me.dependencyStore || !me.canLinkTasks(from, to)) return {status: 'refused', reason: 'invalid-endpoints'};
+        let edge = {...input, fromId: me.store.getKey(from), toId: me.store.getKey(to)};
+        if (me.schedule?.linkTasks) {
+            return me.usesService(me.schedule) ? me.schedule.linkTasks(edge) :
+                {status: 'refused', message: me.labels.refusedStoreMismatch}
         }
-        return this.dependencyStore.addFinishToStart(edge, this.store)
+        return me.dependencyStore.addFinishToStart(edge, me.store)
     }
 
     /**
      * @summary With {@link #animateCascade}, moves the changed tasks from their previous dates to their current ones.
      * A drag or resize already showed its task at the new dates in its preview, so that task stays there.
-     * @param {Neo.data.Model} record   The edited task
-     * @param {Object}         previous Its previous values
-     * @param {Object[]}       cascaded `{record, previous}` per changed successor
-     * @param {Object}         meta     The edit's gesture source
+     * @param {Object}         data
+     * @param {Object[]}       data.cascaded `{record, previous}` per changed successor
+     * @param {Object}         data.meta     The edit's gesture source
+     * @param {Object}         data.previous Its previous values
+     * @param {Neo.data.Model} data.record   The edited task
      * @protected
      */
-    moveCascade(record, previous, cascaded, meta) {
+    moveCascade({cascaded, meta, previous, record}) {
         if (this.animateCascade) {
             let dropped = meta.source === 'drag' || meta.source === 'resize';
             this.ensureCascadeMotion().start(dropped ? cascaded : [{record, previous}, ...cascaded])
@@ -1287,15 +1336,14 @@ class Container extends SchedulerContainer {
      * @returns {Object|null} Updates and cascade details, an external service receipt, or null for a no-op.
      */
     moveTask(taskIdOrRecord, changes={}, meta={}) {
+        let me = this;
+
         ({eventIdOrRecord: taskIdOrRecord, changes, meta} =
-            this.normalizeMoveEventArgs(taskIdOrRecord, changes, meta, arguments.length, 'taskId'));
+            me.normalizeMoveEventArgs(taskIdOrRecord, changes, meta, arguments.length, 'taskId'));
 
-        let me     = this,
-            record = me.resolveTaskRecord(taskIdOrRecord);
+        let record = me.resolveTaskRecord(taskIdOrRecord);
 
-        if (!record || !changes || typeof changes !== 'object' || Array.isArray(changes)) {
-            return null
-        }
+        if (!record || !changes || typeof changes !== 'object' || Array.isArray(changes)) return null;
 
         let axis       = me.timeAxis,
             endField   = me.endDateField,
@@ -1315,27 +1363,18 @@ class Container extends SchedulerContainer {
             },
             span       = me.resolveTaskDates(edit);
 
-        if (!span) {
-            return null
-        }
+        if (!span) return null;
 
         let updates = me.buildTaskUpdates({...edit, span});
 
-        if (!Object.keys(updates).length) {
-            return null
-        }
+        if (!Object.keys(updates).length) return null;
 
         // One read of the service: the one that admits the edit decides it, even if its admission replaces the schedule
         let service = me.schedule,
             refusal = me.refuseTaskEdit({...edit, service, updates});
 
-        if (refusal) {
-            return refusal
-        }
-
-        if (me.isServiceTask(record, service)) {
-            return me.consultScheduleService({...edit, service, updates})
-        }
+        if (refusal) return refusal;
+        if (me.isServiceTask(record, service)) return me.consultScheduleService({...edit, service, updates});
 
         let written = me.writeTaskEdit({...edit, updates});
 
@@ -1356,18 +1395,66 @@ class Container extends SchedulerContainer {
      * @protected
      */
     onBarKeyDown(data={}) {
-        if (data.key === 'Escape') this.keyboardLinkSource = null;
-        if (!this.dependencyCreation || data.altKey || data.ctrlKey || data.metaKey || data.key?.toLowerCase() !== 'l') {
+        let me = this;
+
+        if (data.key === 'Escape') me.keyboardLinkSource = null;
+        if (me.onTaskContextMenuKeyDown(data)) return;
+        if (!me.dependencyCreation || data.altKey || data.ctrlKey || data.metaKey || data.key?.toLowerCase() !== 'l') {
             return super.onBarKeyDown(data)
         }
-        let {barNode} = this.extractBarTarget(data.path || data.targetPath || []),
-            target    = this.resolveTaskRecord(barNode?.data?.eventId),
-            source    = this.keyboardLinkSource;
+        let {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
+            target    = me.resolveTaskRecord(barNode?.data?.eventId),
+            source    = me.keyboardLinkSource;
         if (source) {
-            this.keyboardLinkSource = null;
-            if (target) return this.linkTasks({fromId: source.record, toId: target})
+            me.keyboardLinkSource = null;
+            if (target) return me.linkTasks({fromId: source.record, toId: target})
         }
-        else if (this.canLinkTasks(target)) this.keyboardLinkSource = {barId: barNode.id, record: target}
+        else if (me.canLinkTasks(target)) me.keyboardLinkSource = {barId: barNode.id, record: target}
+    }
+
+    /**
+     * @summary Selects the link under a click, or clears the selection for a click anywhere else in the chart.
+     * @param {Object} [data={}] The click event data
+     * @protected
+     */
+    onDependencyClick(data={}) {
+        let hit = (data.path || []).find(node => node.cls?.includes('neo-gantt-dependency-hit')),
+            // The hit path writes its key with the key's type (`number:7`), so the store finds the clicked record
+            key = DependencyLayer.parseTypedKey(hit?.data?.dependencyHit),
+            ids = key === undefined ? [] : [key];
+
+        if (!Neo.isEqual(this.selectedDependencyIds, ids)) this.selectedDependencyIds = ids
+    }
+
+    /**
+     * @summary With links selected, Escape clears the selection and Delete or Backspace removes the links through
+     * {@link #unlinkTasks}. A key typed into a field is left to the field.
+     * @param {Object} [data={}] The keydown event data
+     * @protected
+     */
+    onSchedulerKeyDown(data={}) {
+        let me       = this,
+            selected = me.selectedDependencyIds,
+            target   = data.path?.[0];
+
+        if (selected?.length && !target?.isContentEditable && !['input', 'select', 'textarea'].includes(target?.tagName)) {
+            if (data.key === 'Escape') {
+                me.selectedDependencyIds = []
+            } else if (data.key === 'Delete' || data.key === 'Backspace') {
+                // Only the records selected are removed or stay selected: a record put under a selected key since,
+                // by a service while it removes another one too, is neither
+                let records    = me.#selectedRecords,
+                    isSelected = id => {
+                        let record = me.dependencyStore?.get(id);
+                        return Boolean(record) && record === records.get(id)
+                    };
+
+                selected.forEach(id => isSelected(id) && me.unlinkTasks(id));
+                me.selectedDependencyIds = selected.filter(isSelected)
+            }
+        }
+
+        super.onSchedulerKeyDown(data)
     }
 
     /**
@@ -1381,33 +1468,51 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Drops the selected keys that no longer name the record they named when selected: the link was
+     * removed, replaced, or the dependency store swapped.
+     * @protected
+     */
+    pruneDependencySelection() {
+        let me       = this,
+            selected = me.selectedDependencyIds || [],
+            kept     = selected.filter(id => {
+                let record = me.dependencyStore?.get(id);
+                return record && record === me.#selectedRecords.get(id)
+            });
+
+        if (kept.length !== selected.length) me.selectedDependencyIds = kept
+    }
+
+    /**
      * @summary Publishes a service's committed receipt without repeating its writes. A receipt committed within
      * the edit moves its tasks (`animate`); one settled later lands in one update.
-     * @param {Neo.data.Model}                           record          The edited task
-     * @param {Neo.gantt.Container.GanttScheduleReceipt} result          The service's committed receipt
-     * @param {Object}                                   meta            The edit's gesture source and resize edge
-     * @param {Boolean}                                  [animate=false] True moves the changed tasks when {@link #animateCascade} is on
+     * @param {Object}                                   data
+     * @param {Boolean}                                  [data.animate=false] True moves the changed tasks when {@link #animateCascade} is on
+     * @param {Object}                                   data.meta            The edit's gesture source and resize edge
+     * @param {Neo.data.Model}                           data.record          The edited task
+     * @param {Neo.gantt.Container.GanttScheduleReceipt} data.result          The service's committed receipt
      * @returns {Object} The published `{updates, cascaded, cycles}`
      * @protected
      */
-    publishServiceResult(record, result, meta, animate=false) {
-        let convert = (row, fields={}) => Object.fromEntries(Object.entries(fields).map(([key, value]) =>
+    publishServiceResult({animate=false, meta, record, result}) {
+        let me      = this,
+            convert = (row, fields={}) => Object.fromEntries(Object.entries(fields).map(([key, value]) =>
                 [key, row?.[key] instanceof Date && value != null ? new Date(value) : value])),
             updates  = convert(record, result.updates),
             previous = convert(record, result.previous),
             cascaded = (result.cascaded || []).map(item => {
-                let row = this.resolveTaskRecord(item.taskId);
+                let row = me.resolveTaskRecord(item.taskId);
                 return {record: row, changes: convert(row, item.changes), previous: convert(row, item.previous)}
             });
-        if (animate) this.moveCascade(record, previous, cascaded, meta);
-        if (!this.#serviceCleanup) { this.#analysis?.invalidateSchedule(); this.syncDependencyLayer() }
-        return this.publishTaskChange({
+        if (animate) me.moveCascade({cascaded, meta, previous, record});
+        if (!me.#serviceCleanup) { me.#analysis?.invalidateSchedule(); me.syncDependencyLayer() }
+        return me.publishTaskChange({
             cascaded,
             cycles: result.cycles || [],
             meta,
             previous,
             record,
-            span  : [record[this.startDateField], record[this.endDateField]],
+            span  : [record[me.startDateField], record[me.endDateField]],
             updates
         })
     }
@@ -1475,14 +1580,12 @@ class Container extends SchedulerContainer {
 
         if (moved) {
             me.#analysis?.invalidateSchedule();
-            me.moveCascade(record, previous, cascaded, meta)
+            me.moveCascade({cascaded, meta, previous, record})
         }
 
         me.syncDependencyLayer();
 
-        if (cycles.length > 0) {
-            me.fire('dependencyCycle', {cycles, record})
-        }
+        if (cycles.length > 0) me.fire('dependencyCycle', {cycles, record});
 
         return me.publishTaskChange({cascaded, cycles, meta, previous, record, span, updates})
     }
@@ -1502,31 +1605,30 @@ class Container extends SchedulerContainer {
         if (me.store?.isDerivedParent(record) && [startField, endField, pctField, 'duration'].some(key => key in updates)) {
             return {status: 'refused', message: me.labels.refusedDerivedPhase}
         }
-
-        if (service && !me.usesService(service)) {
-            return {status: 'refused', message: this.labels.refusedStoreMismatch}
-        }
+        if (service && !me.usesService(service)) return {status: 'refused', message: me.labels.refusedStoreMismatch};
 
         return null
     }
 
     /**
-     * @summary Registers an optional analysis and returns a fenced release function.
+     * @summary Registers an optional analysis exposed via {@link #scheduleAnalysis} and returns a fenced release function.
      * @param {Object} analysis Object providing `invalidateSchedule` and `getHighlights`.
      * @returns {Function} Releases this registration only while it remains current.
      */
     registerScheduleAnalysis(analysis) {
-        if (!this.#analysis) this.#analysisPrevious = {
-            tasks: [...(this.timelineColumn?.highlightedRecordIds || [])],
-            edges: [...(this.dependencyLayer?.highlightedDependencyIds || [])]
+        let me = this;
+
+        if (!me.#analysis) me.#analysisPrevious = {
+            tasks: [...(me.timelineColumn?.highlightedRecordIds || [])],
+            edges: [...(me.dependencyLayer?.highlightedDependencyIds || [])]
         };
-        this.#analysis = analysis;
+        me.#analysis = analysis;
         return () => {
-            if (this.#analysis !== analysis) return false;
-            this.#analysis = null;
-            if (this.timelineColumn) this.timelineColumn.highlightedRecordIds = this.#analysisPrevious?.tasks || [];
-            if (this.dependencyLayer) this.dependencyLayer.highlightedDependencyIds = this.#analysisPrevious?.edges || [];
-            this.#analysisPrevious = null;
+            if (me.#analysis !== analysis) return false;
+            me.#analysis = null;
+            if (me.timelineColumn) me.timelineColumn.highlightedRecordIds = me.#analysisPrevious?.tasks || [];
+            if (me.dependencyLayer) me.dependencyLayer.highlightedDependencyIds = me.#analysisPrevious?.edges || [];
+            me.#analysisPrevious = null;
             return true
         }
     }
@@ -1567,13 +1669,13 @@ class Container extends SchedulerContainer {
             meta          = {action: 'workingTime', source: 'workingTime'};
 
         if (service && !me.usesService(service)) {
-            let result = {status: 'refused', message: this.labels.refusedStoreMismatch};
+            let result = {status: 'refused', message: me.labels.refusedStoreMismatch};
             me.fire('scheduleResult', {record: null, result});
             return result
         }
 
         let entries = effectiveNext !== effectivePrev
-            ? me.cascade.planWorkingTimeSchedule(effectiveNext, effectivePrev, cycles)
+            ? me.cascade.planWorkingTimeSchedule({cyclesOut: cycles, useWorking: effectiveNext, wasWorking: effectivePrev})
             : [];
 
         if (!entries.length) {
@@ -1592,12 +1694,10 @@ class Container extends SchedulerContainer {
                     let result = me.asTaskWrite(() => service.moveTask(me.store.getKey(entry.record), {...entry.changes}));
 
                     if (result?.status === 'committed') {
-                        let native = me.publishServiceResult(entry.record, result, meta, true);
+                        let native = me.publishServiceResult({animate: true, meta, record: entry.record, result});
                         lastServiceResult = {...native, status: 'committed', notificationErrors: result.notificationErrors}
                     } else {
-                        if (result?.status && result.status !== 'committed') {
-                            me.fire('scheduleResult', {record: entry.record, result})
-                        }
+                        if (result?.status && result.status !== 'committed') me.fire('scheduleResult', {record: entry.record, result});
                         lastServiceResult = result
                     }
                 } else {
@@ -1605,9 +1705,7 @@ class Container extends SchedulerContainer {
                 }
             }
 
-            if (!nativeEntries.length) {
-                return lastServiceResult
-            }
+            if (!nativeEntries.length) return lastServiceResult;
             entries.splice(0, entries.length, ...nativeEntries)
         }
 
@@ -1651,23 +1749,23 @@ class Container extends SchedulerContainer {
             hasStartInput = rawStartInput !== undefined && rawStartInput !== null,
             hasEndInput   = rawEndInput   !== undefined && rawEndInput   !== null,
             toMs          = val => {
-                if (val instanceof Date) {
-                    return val.getTime()
-                }
-                if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
-                    return (axis || TimeAxis).parseDayKey(val.trim()).getTime()
-                }
+                if (val instanceof Date) return val.getTime();
+                if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) return (axis || TimeAxis).parseDayKey(val.trim()).getTime();
                 return new Date(val).getTime()
             },
             startMs       = hasStartInput ? toMs(rawStartInput) : prevSpan[0],
             endMs         = hasEndInput   ? toMs(rawEndInput)   : prevSpan[1];
 
-        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
-            return null
-        }
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
 
-        let isMilestone = Boolean(record.milestone),
-            request     = {
+        let targetMilestone = changes.fields?.milestone !== undefined
+                ? Boolean(changes.fields.milestone)
+                : changes.milestone !== undefined
+                    ? Boolean(changes.milestone)
+                    : Boolean(record.milestone),
+            milestoneFlip   = targetMilestone !== Boolean(record.milestone),
+            isMilestone     = targetMilestone,
+            request         = {
                 axis,
                 hasEndInput,
                 hasStartInput,
@@ -1675,25 +1773,36 @@ class Container extends SchedulerContainer {
                 isMilestone,
                 isStartResize: meta.resizeEdge === 'start' || (hasStartInput && !hasEndInput && meta.source === 'resize'),
                 meta,
-                minMs        : me.getMinimumTaskDuration({axis, record}),
+                minMs        : me.getMinimumTaskDuration({axis, isMilestone, record}),
                 prevSpan,
                 record,
                 useWorking
             },
-            span        = [startMs, endMs];
+            span            = [startMs, endMs];
 
-        if (isMilestone && (meta.resizeEdge === 'start' || meta.resizeEdge === 'end' || meta.source === 'resize')) {
+        if (isMilestone && !milestoneFlip && (meta.resizeEdge === 'start' || meta.resizeEdge === 'end' || meta.source === 'resize')) {
             return [...prevSpan]
         }
 
-        if (hasStartInput || hasEndInput) {
-            if (isMilestone && hasStartInput !== hasEndInput) {
-                span = hasStartInput ? [startMs, startMs] : [endMs, endMs]
+        if (milestoneFlip) {
+            if (isMilestone && !hasEndInput) {
+                endMs = startMs;
+                span  = [startMs, startMs]
+            } else if (!isMilestone && !hasEndInput && endMs === startMs) {
+                let defaultMs = Math.max(request.minMs, useWorking ? 8 * MS_PER_HOUR : MS_PER_DAY);
+                endMs = useWorking ? axis.addWorkingMs(startMs, defaultMs).getTime() : (startMs + defaultMs);
+                span  = [startMs, endMs];
+                request.hasEndInput = true;
+                request.isEndResize = false
+            }
+        }
+
+        if (hasStartInput || hasEndInput || milestoneFlip) {
+            if (isMilestone && (hasStartInput !== hasEndInput || !hasEndInput)) {
+                span = hasStartInput || !hasEndInput ? [startMs, startMs] : [endMs, endMs]
             }
 
-            if (useWorking) {
-                span = me.fitTaskToWorkingTime(span, request)
-            }
+            if (useWorking) span = me.fitTaskToWorkingTime(span, request);
 
             if (axis && meta.clamp !== false) {
                 span = me.clampTaskToAxis(span, request)
@@ -1718,6 +1827,16 @@ class Container extends SchedulerContainer {
      */
     resolveTaskRecord(taskIdOrRecord) {
         return this.resolveEventRecord(taskIdOrRecord)
+    }
+
+    /**
+     * @summary The active schedule analysis registered via {@link #registerScheduleAnalysis}, or `null` when none is active.
+     * Read-only for subclasses so fenced release and prior-highlight restore stay single-writer.
+     * @returns {Object|null}
+     * @protected
+     */
+    get scheduleAnalysis() {
+        return this.#analysis
     }
 
     /**
@@ -1788,15 +1907,46 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Removes a link: the counterpart of {@link #linkTasks}, refusing where {@link #canLinkTasks} refuses
+     * the link's endpoints.
+     * @param {Neo.gantt.DependencyModel|Object|String|Number} edge The link record, an object with the dependency store's
+     * key property (`id` by default), or its key. A record must still be the store's: one removed or replaced is refused
+     * @returns {Object} `{status: 'committed', edge}`, a refusal, or the service's result
+     */
+    unlinkTasks(edge) {
+        let me     = this,
+            store  = me.dependencyStore,
+            record = store?.get(edge !== null && typeof edge === 'object' ? store.getKey(edge) : edge),
+            to     = record && me.resolveTaskRecord(record.toId);
+
+        // A record no longer in the store names a link that is gone, not the record now under its key
+        if (!record || edge?.isRecord && edge !== record) return {status: 'refused', reason: 'unknown-link'};
+
+        if (!to || !me.canLinkTasks(me.resolveTaskRecord(record.fromId), to)) {
+            return {status: 'refused', reason: 'invalid-endpoints'}
+        }
+
+        if (me.schedule?.unlinkTasks) {
+            return me.usesService(me.schedule) ? me.schedule.unlinkTasks(record) :
+                {status: 'refused', message: me.labels.refusedStoreMismatch}
+        }
+
+        me.dependencyStore.remove(record);
+        return {status: 'committed', edge: record}
+    }
+
+    /**
      * @summary Checks that an external service still describes the chart's current stores.
      * @param {Neo.gantt.Container.GanttScheduleService|null} service The service to check
      * @returns {Boolean}
      * @protected
      */
     usesService(service) {
-        return Boolean(service && service === this.schedule && !service.isDestroyed &&
-            (!('store' in service) || service.store === this.store) &&
-            (!('dependencyStore' in service) || service.dependencyStore === this.dependencyStore))
+        let me = this;
+
+        return Boolean(service && service === me.schedule && !service.isDestroyed &&
+            (!('store' in service) || service.store === me.store) &&
+            (!('dependencyStore' in service) || service.dependencyStore === me.dependencyStore))
     }
 
     /**
@@ -1844,11 +1994,11 @@ class Container extends SchedulerContainer {
         me.asTaskWrite(() => {
             if (store.rollupParents) {
                 let pending = new Map([[record, updates]]);
-                cascaded = cascade ? me.cascade.runDependencyCascade(record, cycles, pending) : store.planParentRollups(pending, [record]);
+                cascaded = cascade ? me.cascade.runDependencyCascade({cyclesOut: cycles, pending, rootRecord: record}) : store.planParentRollups(pending, [record]);
                 me.writeTaskChanges([entry, ...cascaded], true)
             } else {
                 me.writeTaskChanges([entry]);
-                if (cascade) cascaded = me.cascade.runDependencyCascade(record, cycles)
+                if (cascade) cascaded = me.cascade.runDependencyCascade({cyclesOut: cycles, rootRecord: record})
             }
         });
 
@@ -1878,6 +2028,8 @@ class Container extends SchedulerContainer {
  * and a normalized field patch. Apply accepted writes before returning a committed receipt.
  * @property {Function} [linkTasks] `linkTasks(edge) => Object`. Admits or refuses a link between the
  * resolved `fromId` and `toId`. The chart returns the service's result to the caller.
+ * @property {Function} [unlinkTasks] `unlinkTasks(edge) => Object`. Removes the link record, or refuses to.
+ * The chart returns the service's result to the caller.
  * @property {Function} [onCommit] `onCommit(listener) => unsubscribe`. Notify after a batch of writes
  * is committed so every attached chart refreshes its analysis and dependency overlay.
  * @property {Boolean} [isPublishing] Set while publishing such a batch to defer intermediate redraws

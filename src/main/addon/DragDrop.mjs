@@ -1074,7 +1074,7 @@ class DragDrop extends Base {
 
         if (me.dragProxyElement && !me.dragCancelled && !me.isWindowDragging && Number.isFinite(me.lastClientX) && Number.isFinite(me.lastClientY)) {
             me.applyProxyPosition(me.lastClientX, me.lastClientY);
-            const move = me.unmeasuredMove;
+            let move = me.unmeasuredMove;
             if (gestureId != null && move && me.alwaysFireDragMove) {
                 me.unmeasuredMove = null;
                 DomEvents.sendMessageToApp({

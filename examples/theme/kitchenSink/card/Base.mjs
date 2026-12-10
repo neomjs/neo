@@ -313,7 +313,9 @@ class Card extends Container {
      * @protected
      */
     onMetaClick() {
-        this.category && this.fire('categorySelect', {category: this.category, component: this})
+        let me = this;
+
+        me.category && me.fire('categorySelect', {category: me.category, component: me})
     }
 
     /**

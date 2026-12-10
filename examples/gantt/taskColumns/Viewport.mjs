@@ -1,3 +1,4 @@
+import AddColumnButton from '../../../src/gantt/AddColumnButton.mjs';
 import DependencyStore from '../../../src/gantt/DependencyStore.mjs';
 import Gantt           from '../../../src/gantt/Container.mjs';
 import Label           from '../../../src/component/Label.mjs';
@@ -62,8 +63,10 @@ const
     ],
     // A narrow column of numbers or dates: right-aligned under a right-aligned header
     NUMBER = {cellAlign: 'right', cls: ['tc-compact'], columnMenu: false, headerAlign: 'auto'},
+    // A date as its day and short month, e.g. `17 May`, on the chart's UTC clock
+    DATE   = {...NUMBER, locale: 'en-GB'},
     // Every column but the task tree leaves the locked side below this width, and returns above it
-    LOOSE  = ['outline', 'owner', 'startDate', 'endDate', 'days', 'percentDone'];
+    LOOSE  = ['wbs', 'owner', 'startDate', 'endDate', 'days', 'percentDone'];
 
 /**
  * @summary A festival's production plan: the table beside the bars carries an outline number, the task tree,
@@ -97,23 +100,31 @@ class TaskColumnsViewport extends Viewport {
                 {module: Label, cls: ['tc-title'],    text: 'Festival production plan'},
                 {module: Label, cls: ['tc-subtitle'], text: 'Ten weeks · five phases · progress on 17 May · UTC'},
                 '->',
+                {module: AddColumnButton, gantt: 'gantt', reference: 'add-column-button'},
                 {module: ThemeSwitcher}
             ]
         }, {
             module         : Gantt,
             reference      : 'gantt',
             flex           : 1,
+            headerMenu     : true,
             rowHeight      : 36,
             store          : {module: TaskStore,       model: TaskModel, data: this.buildTasks()},
             dependencyStore: {module: DependencyStore, data: this.buildDependencies()},
+            // The toolbar's Add column menu adds the start column, in the table's own format
+            addableColumns  : {
+                endDate    : null,
+                percentDone: null,
+                startDate  : {type: 'startdate', dataField: 'startDate', text: 'Start', width: 68, ...DATE}
+            },
             taskColumns    : [
-                // The narrow columns go without a column menu, whose trigger takes 30 px, and with a compact header
-                {dataField: 'outline',     text: '#',      width: 44,  ...NUMBER},
+                // The narrow columns go without a column menu, whose trigger takes 30 px, and with a compact header.
+                // The outline number counts the task's place in the tree; the finish names the task's last day.
+                {dataField: 'wbs',         text: '#',      width: 44,  ...NUMBER, type: 'wbs'},
                 {dataField: 'title',       text: 'Task',   width: 208, type: 'tree'},
                 {dataField: 'owner',       text: 'Owner',  width: 144, renderer: 'up.ownerRenderer'},
-                {dataField: 'startDate',   text: 'Start',  width: 68,  ...NUMBER, renderer: 'up.startRenderer'},
-                {dataField: 'endDate',     text: 'Finish', width: 68,  ...NUMBER, renderer: 'up.finishRenderer'},
-                {dataField: 'days',        text: 'Days',   width: 66,  ...NUMBER},
+                {dataField: 'endDate',     text: 'Finish', width: 68,  ...DATE,   type: 'enddate'},
+                {dataField: 'days',       text: 'Days',   width: 66,  ...NUMBER},
                 {dataField: 'percentDone', text: 'Done',   width: 112, renderer: 'up.doneRenderer'}
             ],
             responsiveLockPolicy: {breakpoints: [
@@ -140,8 +151,8 @@ class TaskColumnsViewport extends Viewport {
     }
 
     /**
-     * @summary Schedules every task after the tasks it follows, in any phase, and not before its earliest day;
-     * numbers it in outline order, and rolls each phase up to its tasks: its span, and its progress weighted by days.
+     * @summary Schedules every task after the tasks it follows, in any phase, and not before its earliest day,
+     * and rolls each phase up to its tasks: its span, and its progress weighted by days.
      * @returns {Object[]} The task store's records: each phase, then its tasks
      */
     static buildTasks() {
@@ -157,23 +168,23 @@ class TaskColumnsViewport extends Viewport {
                 return starts.get(id)
             };
 
-        return PHASES.flatMap((phase, phaseIndex) => {
+        return PHASES.flatMap(phase => {
             let done = 0, total = 0;
 
-            const rows = phase.tasks.map(([id, title, owner, days, percentDone], index) => {
+            const rows = phase.tasks.map(([id, title, owner, days, percentDone]) => {
                 const first = start(id);
 
                 done  += days * percentDone;
                 total += days;
 
                 return {
-                    id, parentId: phase.id, isLeaf: true, outline: `${phaseIndex + 1}.${index + 1}`, owner, percentDone, title,
+                    id, parentId: phase.id, isLeaf: true, owner, percentDone, title,
                     startDate: iso(first), endDate: iso(first + days)
                 }
             });
 
             return [{
-                id       : phase.id, parentId: null, isLeaf: false, collapsed: false, outline: String(phaseIndex + 1),
+                id       : phase.id, parentId: null, isLeaf: false, collapsed: false,
                 owner    : phase.owner, percentDone: Math.round(done / total), title: phase.title,
                 startDate: rows.map(row => row.startDate).sort()[0],
                 endDate  : rows.map(row => row.endDate).sort().at(-1)
@@ -195,25 +206,6 @@ class TaskColumnsViewport extends Viewport {
     }
 
     /**
-     * @summary A finish date names the task's last day: the record's end is the midnight after it.
-     * @param {Object} data
-     * @param {Date} data.value The task's end
-     * @returns {String} e.g. `21 May`
-     */
-    finishRenderer({value}) {
-        return this.formatDay(new Date(value) - DAY_MS)
-    }
-
-    /**
-     * @summary A day as its date and short month.
-     * @param {Date|Number|String} date
-     * @returns {String} e.g. `17 May`
-     */
-    formatDay(date) {
-        return new Date(date).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'})
-    }
-
-    /**
      * @summary The owner's initials in a badge of their own colour, beside their name.
      * @param {Object} data
      * @param {String} data.value The owner's key in `OWNERS`
@@ -226,16 +218,6 @@ class TaskColumnsViewport extends Viewport {
             {tag: 'span', cls: ['tc-badge', `tc-badge-${value}`], 'aria-hidden': true, text: name.split(' ').map(part => part[0]).join('')},
             {tag: 'span', cls: ['tc-owner-name'], text: name}
         ]}
-    }
-
-    /**
-     * @summary A start date as its day and short month.
-     * @param {Object} data
-     * @param {Date} data.value The task's start
-     * @returns {String} e.g. `17 May`
-     */
-    startRenderer({value}) {
-        return this.formatDay(value)
     }
 }
 

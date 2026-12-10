@@ -177,6 +177,7 @@ class Sparkline extends Base {
                 devicePixelRatio: data.devicePixelRatio || 1,
                 height          : canvas.height,
                 id              : canvasId,
+                isTransitioning : false,
                 mouseActive     : false,
                 mouseX          : 0,
                 pulseProgress   : 0,

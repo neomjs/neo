@@ -10,8 +10,12 @@ import {fileURLToPath}       from 'node:url';
 import {
     contentType,
     createFileServer,
+    DEV_RELOAD_CLIENT_PATH,
+    DEV_RELOAD_PATH,
+    devReloadClient,
     isAllowedHost,
     listen,
+    listLanUrls,
     main,
     openBrowser,
     parseOptions,
@@ -534,6 +538,74 @@ test.describe('buildScripts/util/fileServer (#21215)', () => {
         }
     });
 
+    test('a taken port the command line asked for fails with a hint on --port and automatic selection (#23854)', async () => {
+        const blocker       = net.createServer(),
+              taken         = await new Promise(resolve => blocker.listen(0, () => resolve(blocker.address().port))),
+              errors        = [],
+              exits         = [],
+              originalError = console.error,
+              originalExit  = process.exit;
+
+        console.error = (...args) => errors.push(args.join(' '));
+        process.exit  = code => exits.push(code);
+
+        try {
+            await run({argv: ['node', SCRIPT, '--port', String(taken), '--no-open']})
+        } finally {
+            console.error = originalError;
+            process.exit  = originalExit;
+            blocker.close()
+        }
+
+        expect(exits).toEqual([1]);
+        expect(errors).toEqual([
+            `[file-server] port ${taken} is taken: pass --port <n> to use another, or omit --port and PORT to take the next free one`
+        ])
+    });
+
+    test('lists one URL per non-internal IPv4 address, for a phone on the LAN (#23854)', () => {
+        const interfaces = {
+            lo    : [{address: '127.0.0.1', family: 'IPv4', internal: true}, {address: '::1', family: 'IPv6', internal: true}],
+            eth0  : [{address: '192.168.1.20', family: 'IPv4', internal: false}, {address: 'fe80::1', family: 'IPv6', internal: false}],
+            wlan0 : [{address: '10.0.0.7', family: 'IPv4', internal: false}],
+            docker: []
+        };
+
+        expect(listLanUrls(8080, interfaces)).toEqual(['http://192.168.1.20:8080/', 'http://10.0.0.7:8080/']);
+        expect(listLanUrls(8080, {lo: interfaces.lo})).toEqual([]);
+        expect(listLanUrls(8080, {})).toEqual([])
+    });
+
+    test('main prints the LAN URLs right after the localhost line, and no LAN line without them (#23854)', async () => {
+        const originalLog        = console.log,
+              originalInterfaces = os.networkInterfaces,
+              start              = async interfaces => {
+                  const port = await freePort(),
+                        logs = [];
+
+                  console.log          = (...args) => logs.push(args.join(' '));
+                  os.networkInterfaces = () => interfaces;
+
+                  try {
+                      (await main({argv: ['node', SCRIPT, '--port', String(port), '--no-open'], env: {}, root})).close()
+                  } finally {
+                      console.log          = originalLog;
+                      os.networkInterfaces = originalInterfaces
+                  }
+
+                  return {logs, port}
+              };
+
+        const lan     = await start({eth0: [{address: '192.168.1.20', family: 'IPv4', internal: false}], wlan0: [{address: '10.0.0.7', family: 'IPv4', internal: false}]}),
+              offline = await start({lo: [{address: '127.0.0.1', family: 'IPv4', internal: true}]});
+
+        expect(lan.logs).toEqual([
+            `[file-server] serving ${root} at http://localhost:${lan.port}/`,
+            `[file-server] on your network: http://192.168.1.20:${lan.port}/, http://10.0.0.7:${lan.port}/`
+        ]);
+        expect(offline.logs).toEqual([`[file-server] serving ${root} at http://localhost:${offline.port}/`])
+    });
+
     test('reads --port, then PORT, then 8080; the last open flag wins', () => {
         const argv = (...args) => ['node', SCRIPT, ...args];
 
@@ -705,4 +777,289 @@ test.describe('fileServer --record-gestures (#22869)', () => {
         expect(parseOptions(['node', SCRIPT, '--record-gestures', traceFile], {})).toMatchObject({gestureTraces: traceFile});
         expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('gestureTraces')
     });
+
+    test('a trace file in missing directories outside the served root creates them; inside or through a link, nothing is created (#23854)', async () => {
+        const nested  = path.join(outside, 'missing', 'deeper', 'traces.ndjson'),
+              link    = path.join(outside, 'into-root'),
+              created = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-record-other-')),
+              entries = () => fs.readdirSync(root).sort(),
+              before  = entries();
+
+        let traced;
+
+        try {
+            traced = createFileServer({root, freshness: quiet, gestureTraces: nested});
+            expect(fs.statSync(path.dirname(nested)).isDirectory()).toBe(true);
+
+            // The trace lands in the directory that was created.
+            const tracedBase = `http://localhost:${await listen(traced, {port: 0, strict: true})}`,
+                  response   = await fetch(`${tracedBase}/__gesture-traces`, {
+                      body   : JSON.stringify({target: 'nested', frames: []}),
+                      headers: {'Content-Type': 'application/json', Origin: tracedBase},
+                      method : 'POST'
+                  });
+
+            expect(response.status).toBe(204);
+            expect(fs.readFileSync(nested, 'utf8')).toBe('{"target":"nested","frames":[]}\n');
+
+            // A junction needs no privilege on Windows; other platforms ignore the type and make a symlink.
+            fs.rmSync(link, {force: true});
+            fs.symlinkSync(root, link, 'junction');
+
+            for (const inside of [path.join(root, 'missing', 'deeper', 'traces.ndjson'), path.join(link, 'missing', 'deeper', 'traces.ndjson')]) {
+                expect(() => createFileServer({root, freshness: quiet, gestureTraces: inside}), inside).toThrow('outside the served root');
+                expect(entries(), inside).toEqual(before)
+            }
+
+            // A path that cannot become a directory fails with the flag's name, not a raw ENOENT.
+            fs.writeFileSync(path.join(created, 'file'), '');
+            expect(() => createFileServer({root, freshness: quiet, gestureTraces: path.join(created, 'file', 'sub', 'traces.ndjson')}))
+                .toThrow('--record-gestures cannot create the directory of');
+
+            // POSIX lstat answers a path below a file with ENOTDIR, where Windows answers ENOENT: the same message either way.
+            const originalLstat = fs.lstatSync,
+                  belowFile     = path.join(created, 'file') + path.sep;
+
+            fs.lstatSync = (entry, ...rest) => {
+                if (String(entry).startsWith(belowFile)) {
+                    throw Object.assign(new Error(`ENOTDIR: not a directory, lstat '${entry}'`), {code: 'ENOTDIR'})
+                }
+                return originalLstat(entry, ...rest)
+            };
+
+            try {
+                expect(() => createFileServer({root, freshness: quiet, gestureTraces: path.join(created, 'file', 'sub', 'traces.ndjson')}))
+                    .toThrow('--record-gestures cannot create the directory of')
+            } finally {
+                fs.lstatSync = originalLstat
+            }
+        } finally {
+            traced?.closeAllConnections();
+            traced?.close();
+            fs.rmSync(link, {force: true});
+            fs.rmSync(created, {force: true, recursive: true})
+        }
+    });
+});
+
+test.describe('fileServer auto-refresh (#23576)', () => {
+    const quiet = {onListening() {}, onRequest() {}};
+
+    let base, root, server;
+
+    test.beforeAll(async () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-autorefresh-root-'));
+
+        fs.mkdirSync(path.join(root, 'apps/demo'), {recursive: true});
+        fs.writeFileSync(path.join(root, 'index.html'), '<!DOCTYPE html>\n<html><head><title>dev</title></head></html>');
+        fs.writeFileSync(path.join(root, 'apps/demo/app.css'), 'body { color: red; }\n');
+        fs.writeFileSync(path.join(root, 'apps/demo/Main.mjs'), 'export default {};\n');
+        fs.writeFileSync(path.join(root, 'plain.txt'), 'plain');
+
+        server = createFileServer({
+            root,
+            freshness  : quiet,
+            autoRefresh: {debounceMs: 25}
+        });
+        base = `http://localhost:${await listen(server, {port: 0, strict: true})}`
+    });
+
+    test.afterAll(() => {
+        server.closeAllConnections();
+        server.close();
+        fs.rmSync(root, {force: true, recursive: true})
+    });
+
+    test('parseOptions honors --auto-refresh and --no-auto-refresh, and main keeps autoRefresh opt-in by default', async () => {
+        expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('autoRefresh');
+        expect(parseOptions(['node', SCRIPT, '--auto-refresh'], {})).toMatchObject({autoRefresh: true});
+        expect(parseOptions(['node', SCRIPT, '--auto-refresh', '--no-auto-refresh'], {})).toMatchObject({autoRefresh: false});
+
+        const defaultPort   = await freePort(),
+              defaultServer = await main({argv: ['node', SCRIPT, '--port', String(defaultPort), '--no-open'], env: {}, root});
+
+        try {
+            const html = await (await fetch(`http://localhost:${defaultPort}/index.html`)).text();
+            expect(html).not.toContain(DEV_RELOAD_CLIENT_PATH);
+            expect((await fetch(`http://localhost:${defaultPort}${DEV_RELOAD_CLIENT_PATH}`)).status).toBe(404);
+            expect((await fetch(`http://localhost:${defaultPort}${DEV_RELOAD_PATH}`)).status).toBe(404)
+        } finally {
+            defaultServer.close()
+        }
+
+        const optInPort   = await freePort(),
+              optInServer = await main({argv: ['node', SCRIPT, '--port', String(optInPort), '--no-open', '--auto-refresh'], env: {}, root});
+
+        try {
+            const html = await (await fetch(`http://localhost:${optInPort}/index.html`)).text();
+            expect(html).toContain(`<script src="${DEV_RELOAD_CLIENT_PATH}"></script>`)
+        } finally {
+            optInServer.close()
+        }
+    });
+
+    test('createFileServer leaves autoRefresh disabled by default', async () => {
+        const plain     = createFileServer({root, freshness: quiet}),
+              plainBase = `http://localhost:${await listen(plain, {port: 0, strict: true})}`;
+
+        try {
+            const html = await (await fetch(`${plainBase}/index.html`)).text();
+            expect(html).not.toContain(DEV_RELOAD_CLIENT_PATH);
+            expect((await fetch(`${plainBase}${DEV_RELOAD_CLIENT_PATH}`)).status).toBe(404);
+            expect((await fetch(`${plainBase}${DEV_RELOAD_PATH}`)).status).toBe(404)
+        } finally {
+            plain.closeAllConnections();
+            plain.close()
+        }
+    });
+
+    test('injects same-origin reload script tag into HTML pages, serves the client JS, and leaves static assets untouched', async () => {
+        const response = await fetch(`${base}/index.html`),
+              html     = await response.text();
+
+        expect(html.startsWith(`<!DOCTYPE html><script src="${DEV_RELOAD_CLIENT_PATH}"></script>`)).toBe(true);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await (await fetch(`${base}/plain.txt`)).text()).toBe('plain');
+
+        const clientRes  = await fetch(`${base}${DEV_RELOAD_CLIENT_PATH}`),
+              clientCode = await clientRes.text();
+
+        expect(clientRes.status).toBe(200);
+        expect(clientRes.headers.get('content-type')).toContain('text/javascript');
+        expect(clientRes.headers.get('cache-control')).toBe('no-store');
+        expect(clientCode).toContain('function devReloadClient(');
+        expect(clientCode).toContain(JSON.stringify({endpoint: DEV_RELOAD_PATH}))
+    });
+
+    test('streams css and reload SSE events when watched app files change', async () => {
+        const controller = new AbortController(),
+              response   = await fetch(`${base}${DEV_RELOAD_PATH}`, {signal: controller.signal});
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-type')).toContain('text/event-stream');
+
+        const reader  = response.body.getReader(),
+              decoder = new TextDecoder();
+
+        let buffer = '';
+        const readUntil = async predicate => {
+            const deadline = Date.now() + 5000;
+            while (!predicate(buffer)) {
+                if (Date.now() > deadline) throw new Error(`Timed out waiting for SSE data. Buffer: ${buffer}`);
+                const {done, value} = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, {stream: true})
+            }
+            return buffer
+        };
+
+        try {
+            await readUntil(text => text.includes(': connected\n\n'));
+
+            fs.writeFileSync(path.join(root, 'apps/demo/app.css'), 'body { color: blue; }\n');
+            await readUntil(text => text.includes('event: css\n'));
+
+            fs.writeFileSync(path.join(root, 'apps/demo/Main.mjs'), 'export default {v: 2};\n');
+            await readUntil(text => text.includes('event: reload\n'))
+        } finally {
+            controller.abort()
+        }
+    });
+
+    test('devReloadClient keeps one live stylesheet link across overlapping CSS notifications and preserves last loaded sheet on error', () => {
+        const savedEventSource = globalThis.EventSource,
+              savedDocument    = globalThis.document,
+              savedWindow      = globalThis.window;
+
+        const links = [];
+
+        const makeLink = (initialAttrs = {}) => {
+            const target = new EventTarget(),
+                  attrs  = new Map(Object.entries(initialAttrs));
+
+            Object.defineProperty(target, 'href', {
+                get() {return attrs.get('href') || ''},
+                set(v) {attrs.set('href', String(v))}
+            });
+            target.getAttribute    = name => attrs.has(name) ? attrs.get(name) : null;
+            target.setAttribute    = (name, value) => attrs.set(name, String(value));
+            target.removeAttribute = name => attrs.delete(name);
+            target.hasAttribute    = name => attrs.has(name);
+            target.cloneNode       = () => makeLink(Object.fromEntries(attrs));
+            target.after           = node => {
+                const idx = links.indexOf(target);
+                if (idx >= 0) links.splice(idx + 1, 0, node)
+            };
+            target.remove = () => {
+                const idx = links.indexOf(target);
+                if (idx >= 0) links.splice(idx, 1)
+            };
+            return target
+        };
+
+        let activeSource;
+        class FakeEventSource extends EventTarget {
+            constructor(url) {
+                super();
+                this.url    = url;
+                this.closed = false;
+                activeSource = this
+            }
+            close() {this.closed = true}
+        }
+
+        const original = makeLink({rel: 'stylesheet', href: 'dist/development/css/theme.css'});
+        links.push(original);
+
+        const win = new EventTarget();
+        win.location = {
+            href  : 'http://localhost:8080/apps/demo/index.html',
+            origin: 'http://localhost:8080',
+            reload: () => {}
+        };
+
+        globalThis.EventSource = FakeEventSource;
+        globalThis.window      = win;
+        globalThis.document    = {
+            baseURI         : 'http://localhost:8080/apps/demo/index.html',
+            querySelectorAll: () => [...links]
+        };
+
+        try {
+            devReloadClient({endpoint: DEV_RELOAD_PATH});
+
+            // Two overlapping CSS notifications before the first replacement finishes loading
+            activeSource.dispatchEvent(new Event('css'));
+            expect(links).toHaveLength(2);
+            const firstReplacement = links[1];
+
+            activeSource.dispatchEvent(new Event('css'));
+            // The superseded pending link is removed; original stays until the latest replacement loads
+            expect(links).toHaveLength(2);
+            expect(links[0]).toBe(original);
+            const secondReplacement = links[1];
+            expect(secondReplacement).not.toBe(firstReplacement);
+            expect(secondReplacement.getAttribute('data-neo-canonical-href')).toBe('http://localhost:8080/apps/demo/dist/development/css/theme.css');
+
+            // Late load on superseded link must not remove the active sheet
+            firstReplacement.dispatchEvent(new Event('load'));
+            expect(links).toEqual([original, secondReplacement]);
+
+            // Latest replacement loads -> settles to exactly one link
+            secondReplacement.dispatchEvent(new Event('load'));
+            expect(links).toEqual([secondReplacement]);
+            expect(secondReplacement.hasAttribute('data-neo-reload-pending')).toBe(false);
+
+            // Subsequent CSS notification that fails to load preserves the last loaded sheet
+            activeSource.dispatchEvent(new Event('css'));
+            expect(links).toHaveLength(2);
+            const failedReplacement = links[1];
+            failedReplacement.dispatchEvent(new Event('error'));
+            expect(links).toEqual([secondReplacement])
+        } finally {
+            savedEventSource === undefined ? delete globalThis.EventSource : globalThis.EventSource = savedEventSource;
+            savedDocument    === undefined ? delete globalThis.document    : globalThis.document    = savedDocument;
+            savedWindow      === undefined ? delete globalThis.window      : globalThis.window      = savedWindow
+        }
+    })
 });

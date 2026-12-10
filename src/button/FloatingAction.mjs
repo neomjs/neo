@@ -147,16 +147,6 @@ class FloatingAction extends Button {
     }
 
     /**
-     * Triggered after the scrolledAway config got changed
-     * @param {Boolean} value    The new value of the scrolledAway config.
-     * @param {Boolean} oldValue The old value of the scrolledAway config.
-     * @protected
-     */
-    afterSetScrolledAway(value, oldValue) {
-        this.updateScrollState()
-    }
-
-    /**
      * @summary Moves the scroll listener from the previous target to the new one and starts a fresh measurement.
      * @param {Neo.component.Base|null} value    The new value of the scrollTarget config.
      * @param {Neo.component.Base|null} oldValue The old value of the scrollTarget config.
@@ -170,6 +160,16 @@ class FloatingAction extends Button {
 
         me.scrollTops.clear();
         me.scrolledAway = false
+    }
+
+    /**
+     * Triggered after the scrolledAway config got changed
+     * @param {Boolean} value    The new value of the scrolledAway config.
+     * @param {Boolean} oldValue The old value of the scrolledAway config.
+     * @protected
+     */
+    afterSetScrolledAway(value, oldValue) {
+        this.updateScrollState()
     }
 
     /**

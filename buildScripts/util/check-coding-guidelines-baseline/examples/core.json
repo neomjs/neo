@@ -1,0 +1,6 @@
+{
+  "examples/core/config/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-order": ["MainContainer.afterSetA"]
+  }
+}

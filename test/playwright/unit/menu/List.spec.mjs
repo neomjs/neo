@@ -597,5 +597,30 @@ test.describe('Neo.menu.List pointer rest', () => {
         expect(submenu.style.zIndex).toBe(null);
         expect(grandSubMenu.zIndex).toBe(null);
         expect(grandSubMenu.style.zIndex).toBe(null)
+    });
+
+    test('refreshSubMenu runs only when reopening a cached submenu, never on initial creation or active preview focus-entry', () => {
+        const
+            {parentId, root} = createMountedRoot({showSubMenuOnHover: false}),
+            parent           = root.store.getAt(0),
+            calls            = [];
+
+        root.refreshSubMenu = (subMenu, record) => {
+            calls.push({record, subMenu})
+        };
+
+        // 1. Initial open creates the submenu from getSubMenuData() without calling refreshSubMenu
+        root.showSubMenu(parentId, parent, false);
+        const submenu = root.activeSubMenu;
+        expect(calls).toEqual([]);
+
+        // 2. Entering the already-active preview (focus=true) does not re-run refreshSubMenu
+        root.showSubMenu(parentId, parent, true);
+        expect(calls).toEqual([]);
+
+        // 3. Reopening the cached submenu after hiding invokes refreshSubMenu with (subMenu, record)
+        root.hideSubMenu(false);
+        root.showSubMenu(parentId, parent, true);
+        expect(calls).toEqual([{record: parent, subMenu: submenu}])
     })
 });

@@ -30,12 +30,13 @@ class Cascade extends Base {
 
     /**
      * @summary Adds a lag using calendar days or elapsed time.
-     * @param {Number} anchorMs           Anchor instant in milliseconds.
-     * @param {Number} [lag=0]            Signed lag.
-     * @param {String} [lagUnit='minute'] Lag unit.
+     * @param {Object} data
+     * @param {Number} data.anchorMs           Anchor instant in milliseconds.
+     * @param {Number} [data.lag=0]            Signed lag.
+     * @param {String} [data.lagUnit='minute'] Lag unit.
      * @returns {Number} Resulting instant in milliseconds.
      */
-    addLag(anchorMs, lag=0, lagUnit='minute') {
+    addLag({anchorMs, lag=0, lagUnit='minute'}) {
         let numeric = Number(lag) || 0;
         if (numeric === 0) {
             return anchorMs
@@ -74,7 +75,7 @@ class Cascade extends Base {
             succ  = chart.resolveTaskRecord(succId);
 
         if (changedDates && chart.store.isDerivedParent(succ)) {
-            let receipt = chart.store.planParentRollup(succ, staged);
+            let receipt = chart.store.planParentRollup({pending: staged, record: succ});
             if (receipt) {
                 staged.set(succ, receipt.changes);
                 if (receipt.changes.startDate || receipt.changes.endDate) changedDates.add(succId);
@@ -88,6 +89,11 @@ class Cascade extends Base {
         }
 
         if (!succ || succ.manuallyScheduled || (changedDates && !incoming.get(succId)?.some(edge => changedDates.has(String(edge.fromId))))) {
+            return null
+        }
+
+        // Null dates stay unscheduled. new Date(null) is epoch 0 and would otherwise cascade.
+        if (succ[chart.startDateField] == null || succ[chart.endDateField] == null) {
             return null
         }
 
@@ -127,9 +133,17 @@ class Cascade extends Base {
                 continue
             }
 
-            let planned   = staged?.get(pred),
-                predStart = new Date(planned?.[chart.startDateField] ?? pred[chart.startDateField]).getTime(),
-                predEnd   = new Date(planned?.[chart.endDateField]   ?? pred[chart.endDateField]).getTime();
+            let planned      = staged?.get(pred),
+                rawPredStart = planned?.[chart.startDateField] ?? pred[chart.startDateField],
+                rawPredEnd   = planned?.[chart.endDateField]   ?? pred[chart.endDateField];
+
+            // An unscheduled predecessor cannot constrain successors (same Date(null) pitfall).
+            if (rawPredStart == null || rawPredEnd == null) {
+                continue
+            }
+
+            let predStart = new Date(rawPredStart).getTime(),
+                predEnd   = new Date(rawPredEnd).getTime();
 
             if (!Number.isFinite(predStart) || !Number.isFinite(predEnd)) {
                 continue
@@ -235,7 +249,7 @@ class Cascade extends Base {
             return axis.snapToWorkingTime(shifted, 1).getTime()
         }
 
-        let shiftedMs = me.addLag(anchorMs, resolvedLag, resolvedUnit);
+        let shiftedMs = me.addLag({anchorMs, lag: resolvedLag, lagUnit: resolvedUnit});
 
         return (normType === 'FF' || normType === 'SF')
             ? (shiftedMs - durationMs)
@@ -268,12 +282,13 @@ class Cascade extends Base {
 
     /**
      * @summary Plans updated task spans across the dependency graph when {@link Neo.gantt.Container#useWorkingTime} flips.
-     * @param {Boolean}  useWorking     Target working-calendar evaluation flag.
-     * @param {Boolean}  wasWorking     Prior working-calendar evaluation flag.
-     * @param {String[]} [cyclesOut=[]] Receives detected cycle dependency IDs.
+     * @param {Object}   data
+     * @param {String[]} [data.cyclesOut=[]] Receives detected cycle dependency IDs.
+     * @param {Boolean}  data.useWorking     Target working-calendar evaluation flag.
+     * @param {Boolean}  data.wasWorking     Prior working-calendar evaluation flag.
      * @returns {Object[]} Changed task entries with `record`, `changes`, `previous`, `startMs`, `endMs`, and `dependencyId`.
      */
-    planWorkingTimeSchedule(useWorking, wasWorking, cyclesOut=[]) {
+    planWorkingTimeSchedule({cyclesOut=[], useWorking, wasWorking}) {
         let me      = this,
             chart   = me.chart,
             axis    = chart?.timeAxis,
@@ -422,7 +437,7 @@ class Cascade extends Base {
             toMs                                                      = val => val instanceof Date ? val.getTime() : new Date(val).getTime(),
             {durationMs, isMilestone, prevEndMs, prevStartMs, record} = prevById.get(id),
             derived                                                   = rollups && chart.store.isDerivedParent(record),
-            phase                                                     = derived ? chart.store.planParentRollup(record, pending) : null,
+            phase                                                     = derived ? chart.store.planParentRollup({pending, record}) : null,
             inEdges                                                   = incoming.get(id) || [],
             ownStartMs                                                = useWorking ? axis.snapToWorkingTime(prevStartMs, 1).getTime() : prevStartMs,
             prevReqStart                                              = -Infinity,
@@ -524,12 +539,13 @@ class Cascade extends Base {
 
     /**
      * @summary Applies reachable dependency constraints and reports cycle edges.
-     * @param {Neo.data.Model} rootRecord     Changed task.
-     * @param {String[]}       [cyclesOut=[]] Receives detected dependency IDs.
-     * @param {Map|null}       [pending=null] With store-owned phase dates, stage changes here for one store batch.
+     * @param {Object}         data
+     * @param {String[]}       [data.cyclesOut=[]] Receives detected dependency IDs.
+     * @param {Map|null}       [data.pending=null] With store-owned phase dates, stage changes here for one store batch.
+     * @param {Neo.data.Model} data.rootRecord     Changed task.
      * @returns {Object[]} Changed successors with dependency, dates, changes and previous values.
      */
-    runDependencyCascade(rootRecord, cyclesOut=[], pending=null) {
+    runDependencyCascade({cyclesOut=[], pending=null, rootRecord}) {
         let me       = this,
             chart    = me.chart,
             depStore = chart?.dependencyStore,

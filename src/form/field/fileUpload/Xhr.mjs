@@ -6,7 +6,7 @@ const httpSuccessCodes = {
 };
 
 /**
- * Default HTTP transport for {@link Neo.form.field.FileUpload}.
+ * @summary Default HTTP transport for {@link Neo.form.field.FileUpload}.
  *
  * Uploads use `XMLHttpRequest` so byte progress and abort stay observable. Delete and status requests
  * use `fetch`. The hosting field supplies URLs, methods, headers, and the `beforeRequest` event; this
@@ -32,13 +32,50 @@ class Xhr extends Transport {
     #xhr = null
 
     /**
+     * Aborts the active XHR upload.
+     */
+    abort() {
+        this.#xhr?.abort()
+    }
+
+    /**
+     * Requests the current processing status using the field's resolved URL.
+     * @param {String|Number} documentId
+     * @returns {Promise<Response>}
+     */
+    checkDocumentStatus(documentId) {
+        let me      = this,
+            {field} = me,
+            headers = me.getRequestHeaders(),
+            url     = me.resolveDocumentUrl(field._documentStatusUrl, documentId);
+
+        return fetch(url, {headers})
+    }
+
+    /**
+     * Requests deletion using the field's resolved URL and configured method.
+     * @param {String|Number} documentId
+     * @returns {Promise<Response>}
+     */
+    deleteDocument(documentId) {
+        let me      = this,
+            {field} = me,
+            headers = me.getRequestHeaders(),
+            url     = me.resolveDocumentUrl(field._documentDeleteUrl, documentId);
+
+        return fetch(url, {
+            method: field.documentDeleteMethod,
+            headers
+        })
+    }
+
+    /**
      * Returns a request-local header object after the field's injection hook has run.
      * @returns {Object}
      * @private
      */
     getRequestHeaders() {
-        const
-            {field} = this,
+        let {field} = this,
             headers = {...field.headers};
 
         field.fire('beforeRequest', {headers});
@@ -54,7 +91,7 @@ class Xhr extends Transport {
      * @private
      */
     resolveDocumentUrl(urlPattern, documentId) {
-        const {field} = this;
+        let {field} = this;
 
         return typeof urlPattern === 'function'
             ? urlPattern.call(field, field)
@@ -71,8 +108,7 @@ class Xhr extends Transport {
      * @returns {Promise<Object|null>}
      */
     upload({file, onProgress}) {
-        const
-            me       = this,
+        let me       = this,
             {field}  = me,
             xhr      = me.#xhr = new XMLHttpRequest(),
             {upload} = xhr,
@@ -82,19 +118,18 @@ class Xhr extends Transport {
         fileData.append('file', file);
 
         return new Promise((resolve, reject) => {
-            let settled = false;
-
-            const settle = (callback, value) => {
-                if (!settled) {
-                    settled = true;
-                    callback(value)
-                }
-            };
+            let settled = false,
+                settle  = (callback, value) => {
+                    if (!settled) {
+                        settled = true;
+                        callback(value)
+                    }
+                };
 
             upload.addEventListener('progress', event => onProgress?.(event));
             upload.addEventListener('error', () => settle(reject, new Error('File upload request failed.')));
             upload.addEventListener('abort', () => {
-                const error = new Error('File upload request was aborted.');
+                let error = new Error('File upload request was aborted.');
 
                 error.name = 'AbortError';
                 settle(reject, error)
@@ -129,44 +164,6 @@ class Xhr extends Transport {
                 me.#xhr = null
             }
         })
-    }
-
-    /**
-     * Aborts the active XHR upload.
-     */
-    abort() {
-        this.#xhr?.abort()
-    }
-
-    /**
-     * Requests deletion using the field's resolved URL and configured method.
-     * @param {String|Number} documentId
-     * @returns {Promise<Response>}
-     */
-    deleteDocument(documentId) {
-        const
-            {field} = this,
-            headers = this.getRequestHeaders(),
-            url     = this.resolveDocumentUrl(field._documentDeleteUrl, documentId);
-
-        return fetch(url, {
-            method: field.documentDeleteMethod,
-            headers
-        })
-    }
-
-    /**
-     * Requests the current processing status using the field's resolved URL.
-     * @param {String|Number} documentId
-     * @returns {Promise<Response>}
-     */
-    checkDocumentStatus(documentId) {
-        const
-            {field} = this,
-            headers = this.getRequestHeaders(),
-            url     = this.resolveDocumentUrl(field._documentStatusUrl, documentId);
-
-        return fetch(url, {headers})
     }
 }
 

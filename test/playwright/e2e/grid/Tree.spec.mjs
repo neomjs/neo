@@ -162,6 +162,79 @@ test.describe('Tree Grid E2E', () => {
         await expect(rows.nth(1)).toContainText('Runtime Engine');
     });
 
+    test('the row count is a polite status, and Expand all and Reset hand keyboard focus to each other as they disable (#23693)', async ({page}) => {
+        const count     = page.locator('.tree-grid-count'),
+              expandAll = page.getByRole('button', {name: 'Expand all'}),
+              reset     = page.getByRole('button', {name: 'Reset', exact: true});
+
+        await expect(count).toHaveAttribute('role', 'status');
+        await expect(count).toHaveAttribute('aria-live', 'polite');
+        await expect(page.getByRole('status').filter({hasText: '16 of 52 rows'})).toHaveCount(1);
+        await expect(reset).toBeDisabled();
+        await expect(expandAll).toBeEnabled();
+
+        await expandAll.focus();
+        await page.keyboard.press('Enter');
+        await expect(count).toHaveText('52 of 52 rows');
+        await expect(expandAll).toBeDisabled();
+        await expect(reset).toBeEnabled();
+        await expect(reset).toBeFocused();
+
+        await page.keyboard.press('Enter');
+        await expect(count).toHaveText('16 of 52 rows');
+        await expect(reset).toBeDisabled();
+        await expect(expandAll).toBeEnabled();
+        await expect(expandAll).toBeFocused();
+    });
+
+    test('row toggles and sorting update the count and buttons without taking focus from the grid (#23693)', async ({page}) => {
+        const count       = page.locator('.tree-grid-count'),
+              expandAll   = page.getByRole('button', {name: 'Expand all'}),
+              reset       = page.getByRole('button', {name: 'Reset', exact: true}),
+              runtimeRow  = page.locator('.neo-grid-row', {hasText: 'Runtime Engine'}),
+              focusInGrid = () => page.evaluate(() => Boolean(document.activeElement?.closest('.neo-grid-container')));
+
+        await runtimeRow.locator('.neo-tree-content').click();
+        await expect(runtimeRow).toHaveClass(/neo-selected/);
+
+        await page.keyboard.press('ArrowRight');
+        await expect(count).toHaveText('19 of 52 rows');
+        await expect(reset).toBeEnabled();
+        expect(await focusInGrid()).toBe(true);
+
+        // Collapsed again, the hierarchy is back in its opening shape
+        await page.keyboard.press('ArrowLeft');
+        await expect(count).toHaveText('16 of 52 rows');
+        await expect(reset).toBeDisabled();
+        expect(await focusInGrid()).toBe(true);
+
+        // Sixteen rows again, but not the opening shape: a team expanded (+3), a department of three teams collapsed (-3)
+        await page.keyboard.press('ArrowRight');
+        // The count is its own component: wait for the grid's rows too, which move the department down by three
+        await expect(page.locator('.neo-grid-row', {hasText: 'V8 Worker Pool'})).toBeVisible();
+        await page.locator('.neo-grid-row', {hasText: 'Data & Storage'}).locator('.neo-tree-toggle').click();
+        await expect(count).toHaveText('16 of 52 rows');
+        await expect(reset).toBeEnabled();
+
+        await reset.click();
+        await expect(count).toHaveText('16 of 52 rows');
+        await expect(reset).toBeDisabled();
+
+        await page.locator('.neo-grid-header-button', {hasText: 'Name'}).click();
+        await expect(reset).toBeEnabled();
+        await expect(count).toHaveText('16 of 52 rows');
+
+        await reset.click();
+        await expect(reset).toBeDisabled();
+
+        // Expand all is enabled again as soon as one parent is collapsed
+        await expandAll.click();
+        await expect(expandAll).toBeDisabled();
+        await page.locator('.neo-grid-row', {hasText: 'Runtime Engine'}).locator('.neo-tree-toggle').click();
+        await expect(count).toHaveText('49 of 52 rows');
+        await expect(expandAll).toBeEnabled();
+    });
+
     test('an expanded folder\'s toggle stem lines up with the lane its children draw at that depth (#21966)', async ({page}) => {
         const toggle = page.locator('.neo-grid-row', {hasText: 'Runtime Engine'}).locator('.neo-tree-toggle');
 

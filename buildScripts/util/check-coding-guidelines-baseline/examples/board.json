@@ -1,0 +1,71 @@
+{
+  "examples/board/basic/MainStore.mjs": {
+    "no-method-const": ["MainStore.generateData"]
+  },
+  "examples/board/basic/Viewport.mjs": {
+    "static-config-order": ["BoardViewport.items"]
+  },
+  "examples/board/bigData/TicketStore.mjs": {
+    "no-method-const": ["TicketStore.generateData"]
+  },
+  "examples/board/bigData/Viewport.mjs": {
+    "static-config-order": ["BigDataViewport.items"]
+  },
+  "examples/board/cardDesigns/Viewport.mjs": {
+    "no-method-const": ["CardDesignsViewport.afterSetDesign"],
+    "redundant-vdom-div": ["CardDesignsViewport.config.vdom"],
+    "static-config-order": ["CardDesignsViewport.items"]
+  },
+  "examples/board/cardEditor/Viewport.mjs": {
+    "static-config-order": ["CardEditorViewport.items"]
+  },
+  "examples/board/columns/MainStore.mjs": {
+    "prefer-me-alias": ["MainStore.construct"]
+  },
+  "examples/board/columns/Viewport.mjs": {
+    "no-method-const": ["ColumnsViewport.bindColumnListeners","ColumnsViewport.onConstructed","ColumnsViewport.onResetClick","ColumnsViewport.syncArrangementSummary"],
+    "redundant-vdom-div": ["ColumnsViewport.config.vdom","ColumnsViewport.config.vdom","ColumnsViewport.config.vdom","ColumnsViewport.config.vdom"],
+    "static-config-order": ["ColumnsViewport.items"]
+  },
+  "examples/board/dueDates/ReleaseItemStore.mjs": {
+    "no-method-const": ["ReleaseItemStore.buildReleaseItems","ReleaseItemStore.offsetIsoDate"]
+  },
+  "examples/board/dueDates/Viewport.mjs": {
+    "method-order": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#getDeliverablesStore"],
+    "no-method-const": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#isStoreDirty","DueDatesViewport.afterSetLateOnly","DueDatesViewport.onConstructed","DueDatesViewport.onResetBoard","DueDatesViewport.syncSummary"],
+    "no-private-methods": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#getDeliverablesStore","DueDatesViewport.#isStoreDirty"],
+    "redundant-vdom-div": ["DueDatesViewport.config.vdom"],
+    "static-config-order": ["DueDatesViewport.items"]
+  },
+  "examples/board/multiSelect/Viewport.mjs": {
+    "method-order": ["MultiSelectViewport.onBoardSelectionChange"],
+    "static-config-order": ["MultiSelectViewport.items"]
+  },
+  "examples/board/salesPipeline/DealModel.mjs": {
+    "missing-config-jsdoc": ["DealModel.className","DealModel.fields"]
+  },
+  "examples/board/salesPipeline/DealStore.mjs": {
+    "method-jsdoc": ["DealStore.resetDeals"],
+    "missing-config-jsdoc": ["DealStore.className","DealStore.keyProperty","DealStore.model"]
+  },
+  "examples/board/salesPipeline/Viewport.mjs": {
+    "method-jsdoc": ["SalesPipelineViewport.onAdvance","SalesPipelineViewport.onConstructed","SalesPipelineViewport.onDealChange","SalesPipelineViewport.onReset"],
+    "method-order": ["SalesPipelineViewport.onAdvance"],
+    "missing-config-jsdoc": ["SalesPipelineViewport.className","SalesPipelineViewport.cls","SalesPipelineViewport.items","SalesPipelineViewport.layout","SalesPipelineViewport.stateProvider"],
+    "prefer-me-alias": ["SalesPipelineViewport.onConstructed"],
+    "static-config-order": ["SalesPipelineViewport.items"]
+  },
+  "examples/board/swimlanes/Viewport.mjs": {
+    "static-config-order": ["SwimlanesViewport.items"]
+  },
+  "examples/board/wipLimits/Viewport.mjs": {
+    "no-method-const": ["WipLimitsViewport.onConstructed","WipLimitsViewport.syncStageSummary"],
+    "redundant-vdom-div": ["WipLimitsViewport.config.vdom","WipLimitsViewport.config.vdom","WipLimitsViewport.config.vdom","WipLimitsViewport.config.vdom"],
+    "static-config-order": ["WipLimitsViewport.items"]
+  },
+  "examples/board/wipLimits/WorkshopColumn.mjs": {
+    "method-order": ["WorkshopColumn.ensureOverBannerNode"],
+    "no-method-const": ["WorkshopColumn.ensureOverBannerNode","WorkshopColumn.ensureStepperNode","WorkshopColumn.onStepperButtonClick","WorkshopColumn.updateHeader"],
+    "prefer-me-alias": ["WorkshopColumn.construct","WorkshopColumn.onStepperButtonClick"]
+  }
+}

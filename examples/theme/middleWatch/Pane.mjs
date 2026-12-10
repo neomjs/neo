@@ -22,6 +22,13 @@ class Pane extends Container {
          */
         baseCls: ['mw-pane', 'neo-container'],
         /**
+         * The theme this pane takes while it is lit: the lamp. At night the desk names its theme's light sibling, so
+         * the pane the watchkeeper is in is paper inside the dark wall. Null leaves a lit pane in the desk's theme.
+         * @member {String|null} lamp_=null
+         * @reactive
+         */
+        lamp_: null,
+        /**
          * @member {String} layout='base'
          */
         layout: 'base',
@@ -46,13 +53,24 @@ class Pane extends Container {
     }
 
     /**
+     * Triggered after the lamp config got changed
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetLamp(value, oldValue) {
+        this.syncLamp()
+    }
+
+    /**
      * Triggered after the lit config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetLit(value, oldValue) {
-        this.toggleCls('mw-lit', value)
+        this.toggleCls('mw-lit', value);
+        this.syncLamp()
     }
 
     /**
@@ -61,6 +79,26 @@ class Pane extends Container {
      */
     onEnter() {
         this.fire('paneEnter', {pane: this})
+    }
+
+    /**
+     * @summary Puts this pane under the lamp or back into the wall. A lit pane takes the lamp's theme as its own, so
+     * its children and their pickers follow and the desk's scheme changes pass it by; any other pane releases a theme
+     * it took and reads the desk's again. The state adds the `mw-lamp` class: what the lamp's paper looks like is the
+     * theme's.
+     * @protected
+     */
+    syncLamp() {
+        let me   = this,
+            lamp = me.lit && me.lamp || null;
+
+        me.toggleCls('mw-lamp', !!lamp);
+
+        if (lamp) {
+            me.theme = lamp
+        } else if (me.ownsTheme) {
+            me.theme = null
+        }
     }
 }
 

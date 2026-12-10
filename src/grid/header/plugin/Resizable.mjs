@@ -1,6 +1,7 @@
 import BaseResizable from '../../../plugin/Resizable.mjs';
 
 /**
+ * @summary Resizes grid header buttons live along their right edge and syncs body cells and header group cells.
  * @class Neo.grid.header.plugin.Resizable
  * @extends Neo.plugin.Resizable
  */
@@ -30,6 +31,45 @@ class Resizable extends BaseResizable {
          * @member {Number} minWidth=100
          */
         minWidth: 100
+    }
+
+    /**
+     * @summary Commits the dropped width as a fixed px width (no longer flex) and hands the geometry to the body.
+     * @param {Object} data
+     */
+    onDragEnd(data) {
+        let me          = this,
+            {owner}     = me,
+            {dragProxy} = me.dragZone,
+            toolbar     = owner.parent,
+            newWidth    = dragProxy ? parseInt(dragProxy.wrapperStyle.width, 10) : null;
+
+        super.onDragEnd(data);
+
+        // The base plugin blindly copies absolute coordinates from the proxy to the owner.
+        // We must clean them up so we don't break the header's flexbox layout.
+        if (newWidth) {
+            let style = owner.wrapperStyle;
+
+            style.flex      = 'none';
+            style.height    = null;
+            style.left      = null;
+            style.opacity   = null;
+            style.position  = null;
+            style.top       = null;
+            style.transform = null;
+
+            owner.set({flex: 'none', width: newWidth, wrapperStyle: style});
+
+            toolbar?.passSizeToBody()
+        }
+
+        if (toolbar) {
+            toolbar.removeCls('neo-is-resizing');
+            me.timeout(10).then(() => {
+                toolbar.dragResortable = true
+            })
+        }
     }
 
     /**
@@ -93,45 +133,6 @@ class Resizable extends BaseResizable {
                     owner.parent.gridContainer.headerWrapper?.groupRow?.project()
                 }
             }
-        }
-    }
-
-    /**
-     * @summary Commits the dropped width as a fixed px width (no longer flex) and hands the geometry to the body.
-     * @param {Object} data
-     */
-    onDragEnd(data) {
-        let me          = this,
-            {owner}     = me,
-            {dragProxy} = me.dragZone,
-            toolbar     = owner.parent,
-            newWidth    = dragProxy ? parseInt(dragProxy.wrapperStyle.width, 10) : null;
-
-        super.onDragEnd(data);
-
-        // The base plugin blindly copies absolute coordinates from the proxy to the owner.
-        // We must clean them up so we don't break the header's flexbox layout.
-        if (newWidth) {
-            let style = owner.wrapperStyle;
-            style.height    = null;
-            style.left      = null;
-            style.position  = null;
-            style.top       = null;
-            style.opacity   = null;
-            style.transform = null;
-
-            style.flex = 'none';
-
-            owner.set({flex: 'none', width: newWidth, wrapperStyle: style});
-
-            toolbar?.passSizeToBody()
-        }
-
-        if (toolbar) {
-            toolbar.removeCls('neo-is-resizing');
-            me.timeout(10).then(() => {
-                toolbar.dragResortable = true
-            })
         }
     }
 

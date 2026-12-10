@@ -1,6 +1,14 @@
-import fs                                           from 'fs';
-import {execFileSync}                               from 'node:child_process';
-import {getStagedAddedLines, isWorkingTreeCleanFor} from './stagedDiff.mjs';
+import fs                                                                                         from 'fs';
+import path                                                                                       from 'path';
+import {execFileSync}                                                                             from 'node:child_process';
+import isEntryModule                                                                              from './isEntryModule.mjs';
+import {getBaseAddedLines, getStagedAddedLines, isWorkingTreeCleanFor, isWorkingTreeCleanForHead} from './stagedDiff.mjs';
+
+/**
+ * Glob surface scanned by this guard in CI (`ScanSurfaceAlignment.spec.mjs`).
+ * @type {ReadonlyArray<String>}
+ */
+export const SCAN_SURFACE = Object.freeze(['**/*.mjs', '**/neo-config.json']);
 
 /**
  * @module buildScripts/util/check-block-alignment
@@ -24,10 +32,12 @@ import {getStagedAddedLines, isWorkingTreeCleanFor} from './stagedDiff.mjs';
  * never touches an un-alignable shape and cannot false-positive. The column math is the entire point.
  *
  * Usage:
- *   node buildScripts/util/check-block-alignment.mjs <file.mjs> [...]                # check; exit 1 on drift
- *   node buildScripts/util/check-block-alignment.mjs --staged <file.mjs> [...]       # check, scoped to runs the author touched
- *   node buildScripts/util/check-block-alignment.mjs --fix <file.mjs> [...]          # rewrite whole-file (deliberate pass)
- *   node buildScripts/util/check-block-alignment.mjs --fix --staged <file.mjs> [...] # pre-commit repair: rewrite runs the author touched
+ *   node buildScripts/util/check-block-alignment.mjs <file.mjs> [...]                   # check; exit 1 on drift
+ *   node buildScripts/util/check-block-alignment.mjs --staged <file.mjs> [...]          # check, scoped to runs the author touched
+ *   node buildScripts/util/check-block-alignment.mjs --base <ref> [<file.mjs> ...]      # check, scoped to runs changed since <ref>...HEAD
+ *   node buildScripts/util/check-block-alignment.mjs --fix <file.mjs> [...]             # rewrite whole-file (deliberate pass)
+ *   node buildScripts/util/check-block-alignment.mjs --fix --staged <file.mjs> [...]    # pre-commit repair: rewrite runs the author touched
+ *   node buildScripts/util/check-block-alignment.mjs --fix --base <ref> [<file.mjs>...] # repair runs changed since <ref>...HEAD (requires clean HEAD)
  */
 
 // ───────────────────────────── import-`from` (v1) ─────────────────────────────
@@ -699,7 +709,7 @@ function violationsInTouchedRuns(violations, runs, added) {
     return violations.filter(violation => touched.has(identity(violation)));
 }
 
-function processFile(file, fix, gitRoot = null, scopedFix = false) {
+function processFile(file, fix, gitRoot = null, scopedFix = false, baseRef = null) {
     const allViolations = [];
     const allRuns       = [];
     const originalLines = fs.readFileSync(file, 'utf8').split('\n');
@@ -731,7 +741,9 @@ function processFile(file, fix, gitRoot = null, scopedFix = false) {
 
     if (fix) {
         if (scopedFix) {
-            const added = gitRoot ? getStagedAddedLines(file, gitRoot) : null;
+            const added = gitRoot
+                ? (baseRef ? getBaseAddedLines(file, baseRef, gitRoot) : getStagedAddedLines(file, gitRoot))
+                : null;
 
             // The staged-line set is expressed in INDEX coordinates, and this function rewrites the
             // WORKING TREE. They agree only while the file has no unstaged changes; on a partially
@@ -742,7 +754,7 @@ function processFile(file, fix, gitRoot = null, scopedFix = false) {
             // So the precondition is checked rather than assumed, and it fails the same CLOSED way a
             // missing staged-line set does: report, never rewrite — a git hiccup, or a half-staged
             // file, must not silently become an edit to somebody's unstaged work.
-            const coordinatesAgree = Boolean(added) && isWorkingTreeCleanFor(file, gitRoot);
+            const coordinatesAgree = Boolean(added) && (baseRef ? isWorkingTreeCleanForHead(file, gitRoot) : isWorkingTreeCleanFor(file, gitRoot));
 
             if (!coordinatesAgree) {
                 for (const violation of allViolations.sort((a, b) => a.lineIndex - b.lineIndex)) {
@@ -777,11 +789,13 @@ function processFile(file, fix, gitRoot = null, scopedFix = false) {
         return 'fixed';
     }
 
-    // Staged (pre-commit) check mode: report drift in the runs the author touched, so a run they
-    // never touched never blocks an unrelated commit. Same ownership function as the scoped repair —
-    // a check quieter than its own fixer reports green on a file it would rewrite. Fail CLOSED: a
-    // null detection (git read failure) reports the whole file rather than suppressing drift.
-    const added    = gitRoot ? getStagedAddedLines(file, gitRoot) : null;
+    // Staged (pre-commit) or --base (CI) check mode: report drift in the runs the author touched,
+    // so a run they never touched never blocks an unrelated commit. Same ownership function as the
+    // scoped repair — a check quieter than its own fixer reports green on a file it would rewrite.
+    // Fail CLOSED: a null detection (git read failure) reports the whole file rather than suppressing drift.
+    const added = gitRoot
+        ? (baseRef ? getBaseAddedLines(file, baseRef, gitRoot) : getStagedAddedLines(file, gitRoot))
+        : null;
     const reported = added ? violationsInTouchedRuns(allViolations, allRuns, added) : allViolations;
 
     if (reported.length === 0) return 'clean';
@@ -793,79 +807,110 @@ function processFile(file, fix, gitRoot = null, scopedFix = false) {
     return 'reported';
 }
 
-const
-    args   = process.argv.slice(2),
-    fix    = args.includes('--fix'),
-    staged = args.includes('--staged'),
-    files  = args.filter(arg => arg !== '--fix' && arg !== '--staged');
-
-// --staged (pre-commit) mode: resolve the repo root once so processFile can scope drift to the runs
-// the author touched — in check mode for the REPORT set, in `--fix --staged` mode for the REWRITE
-// set. Fail-closed: a rev-parse failure → null gitRoot → check mode reports whole-file and
-// the scoped repair refuses to write (drift is neither suppressed nor half-repaired by a git failure).
-let gitRoot = null;
-if (staged) {
-    try {
-        gitRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim();
-    } catch (e) {
-        gitRoot = null;
-    }
-}
-
-let
-    hadDrift     = false,
-    hadError     = false,
-    hadUnfixable = false;
-
-// Files this run actually wrote. A per-file guard makes each REFUSAL safe; it does not make the BATCH
-// mutation-free, because files ahead of the refusal in argv were already rewritten. The summary has to
-// know that to stay true.
-const repairedFiles = [];
-
-for (const file of files) {
-    try {
-        const result = processFile(file, fix, gitRoot, staged && fix);
-        if (result === 'reported' || result === 'fixed') hadDrift = true;
-        if (result === 'fixed')                          repairedFiles.push(file);
-        if (result === 'unfixable')                      hadUnfixable = true;
-    } catch (err) {
-        console.error(`Error processing ${file}: ${err.message}`);
-        hadError = true;
-    }
-}
-
-// A file that could NOT be processed (missing, unreadable, unwritable) is always a failure — including
-// under --fix, where a silent exit 0 would mask a repair that never happened. Alignment drift, by
-// contrast, fails only in check mode: --fix repairs it, so a clean repair exits 0. A scoped repair
-// that could not obtain a reliable staged-line set reported instead of rewriting — that fails too,
-// since the drift it found is still in the file.
-if (hadDrift && !fix) {
-    console.error('\nBlock-alignment drift found. Run: node buildScripts/util/check-block-alignment.mjs --fix <files>');
-}
-
-if (hadUnfixable) {
+if (isEntryModule(import.meta.url)) {
     const
-        refused  = [...unfixableReasons.keys()],
-        unstaged = [...unfixableReasons].filter(([, reason]) => reason === 'unstaged-changes').map(([file]) => file);
+        args   = process.argv.slice(2),
+        fix    = args.includes('--fix'),
+        staged = args.includes('--staged');
 
-    console.error(
-        unstaged.length === unfixableReasons.size
-            ? `\nBlock-alignment repair skipped for ${refused.join(', ')}: the staged line numbers do not address the file on disk, because it has unstaged changes — stage or stash the rest, then retry.`
-            : `\nBlock-alignment repair skipped for ${refused.join(', ')}: the staged line numbers could not be trusted (unstaged changes, or a failed staged-line read) — resolve that, then retry.`
-    );
+    let   baseRef = null;
+    const files   = [];
 
-    // The refusal is per FILE, so "no files were rewritten" is only true when none were. Any file
-    // ahead of the refusal in argv has already been written, and its repair is sitting UNSTAGED in the
-    // author's tree — telling them nothing happened sends them away from a real edit they still owe a
-    // `git add`. @neo-gpt drove the mixed batch at the exact head and caught the message claiming the
-    // opposite of the mutation that had just occurred.
-    console.error(
-        repairedFiles.length === 0
-            ? 'No files were rewritten.'
-            : `Note: ${repairedFiles.join(', ')} was already repaired before the refusal — that write stands, and is unstaged.`
-    );
-}
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === '--fix' || arg === '--staged') continue;
+        if (arg === '--base') {
+            const next = args[++i];
+            if (!next || next.startsWith('--')) {
+                console.error('Error: --base requires a non-empty git ref');
+                process.exit(1);
+            }
+            baseRef = next;
+        } else if (arg.startsWith('--base=')) {
+            const val = arg.slice('--base='.length);
+            if (!val || val.startsWith('--')) {
+                console.error('Error: --base requires a non-empty git ref');
+                process.exit(1);
+            }
+            baseRef = val;
+        } else {
+            files.push(arg);
+        }
+    }
 
-if (hadError || hadUnfixable || (hadDrift && !fix)) {
-    process.exit(1);
+    // --staged / --base mode: resolve the repo root once so processFile can scope drift to the runs
+    // the author touched. Fail-closed: a rev-parse failure -> null gitRoot -> check mode reports
+    // whole-file and scoped repair refuses to write.
+    let gitRoot = null;
+    if (staged || baseRef) {
+        try {
+            gitRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim();
+        } catch (e) {
+            gitRoot = null;
+        }
+    }
+
+    if (baseRef && files.length === 0) {
+        if (!gitRoot) {
+            console.error('Error: --base requires a git repository');
+            process.exit(1);
+        }
+        const changed = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMR', `${baseRef}...HEAD`], {
+            cwd     : gitRoot,
+            encoding: 'utf8'
+        }).trim();
+        if (changed) {
+            for (const f of changed.split('\n')) {
+                const resolved = path.resolve(gitRoot, f);
+                if ((f.endsWith('.mjs') || f === 'neo-config.json' || f.endsWith('/neo-config.json')) && fs.existsSync(resolved)) {
+                    files.push(resolved);
+                }
+            }
+        }
+    }
+
+    let
+        hadDrift     = false,
+        hadError     = false,
+        hadUnfixable = false;
+
+    const repairedFiles = [];
+
+    for (const file of files) {
+        try {
+            const result = processFile(file, fix, gitRoot, (staged || Boolean(baseRef)) && fix, baseRef);
+            if (result === 'reported' || result === 'fixed') hadDrift = true;
+            if (result === 'fixed')                          repairedFiles.push(file);
+            if (result === 'unfixable')                      hadUnfixable = true;
+        } catch (err) {
+            console.error(`Error processing ${file}: ${err.message}`);
+            hadError = true;
+        }
+    }
+
+    if (hadDrift && !fix) {
+        console.error('\nBlock-alignment drift found. Run: node buildScripts/util/check-block-alignment.mjs --fix <files>');
+    }
+
+    if (hadUnfixable) {
+        const
+            refused  = [...unfixableReasons.keys()],
+            unstaged = [...unfixableReasons].filter(([, reason]) => reason === 'unstaged-changes').map(([file]) => file);
+
+        console.error(
+            unstaged.length === unfixableReasons.size
+                ? `\nBlock-alignment repair skipped for ${refused.join(', ')}: the staged line numbers do not address the file on disk, because it has unstaged changes — stage or stash the rest, then retry.`
+                : `\nBlock-alignment repair skipped for ${refused.join(', ')}: the staged line numbers could not be trusted (unstaged changes, or a failed staged-line read) — resolve that, then retry.`
+        );
+
+        console.error(
+            repairedFiles.length === 0
+                ? 'No files were rewritten.'
+                : `Note: ${repairedFiles.join(', ')} was already repaired before the refusal — that write stands, and is unstaged.`
+        );
+    }
+
+    if (hadError || hadUnfixable || (hadDrift && !fix)) {
+        process.exit(1);
+    }
 }

@@ -1,0 +1,268 @@
+{
+  "src/main/DeltaUpdates.mjs": {
+    "class-summary-first": ["DeltaUpdates"],
+    "max-positional-params": ["DeltaUpdates.getFragmentSibling"],
+    "method-order": ["DeltaUpdates.flushLayoutHeals","DeltaUpdates.getFragmentNodes","DeltaUpdates.getFragmentSibling","DeltaUpdates.getFragmentStart","DeltaUpdates.observeDeltaCoherence","DeltaUpdates.update"],
+    "no-method-const": ["DeltaUpdates.checkRendererAvailability","DeltaUpdates.flushLayoutHeals","DeltaUpdates.getFragmentNodes","DeltaUpdates.getFragmentStart","DeltaUpdates.importDeltaInstruments","DeltaUpdates.importRenderer","DeltaUpdates.insertNode","DeltaUpdates.insertNodeBatch","DeltaUpdates.moveNode","DeltaUpdates.observeDeltaCoherence","DeltaUpdates.removeNode","DeltaUpdates.update","DeltaUpdates.updateVtext","DeltaUpdates.validateDeltaGrammarBatch"],
+    "prefer-me-alias": ["DeltaUpdates.insertNode","DeltaUpdates.moveNode","DeltaUpdates.removeNode"],
+    "returns-tag": ["DeltaUpdates.onNeoConfigChange"]
+  },
+  "src/main/DomAccess.mjs": {
+    "max-positional-params": ["DomAccess.loadStylesheet"]
+  },
+  "src/main/DomEvents.mjs": {
+    "class-summary-first": ["DomEvents"],
+    "max-positional-params": ["DomEvents.getDistance","DomEvents.getSelectionPath","DomEvents.getTargetData","DomEvents.testPathInclusion"],
+    "method-order": ["DomEvents.addDomListener","DomEvents.flushMouseMove","DomEvents.getHashEntrySearch","DomEvents.getLocalWheelTarget","DomEvents.getRouteKey","DomEvents.onFontChange","DomEvents.onHashChange"],
+    "no-method-const": ["DomEvents.construct","DomEvents.destroy","DomEvents.getEventData","DomEvents.getHashEntrySearch","DomEvents.getRouteConfig","DomEvents.getRouteKey","DomEvents.handlePathnameLinkClick","DomEvents.onFontChange","DomEvents.onKeyDown","DomEvents.parseQueryValues","DomEvents.recordHashSearchEntry","DomEvents.resolveRouterBasePath","DomEvents.sendRoute","DomEvents.setRoute"],
+    "prefer-me-alias": ["DomEvents.getEventData","DomEvents.onMouseDown","DomEvents.onMouseUp","DomEvents.onWheel"],
+    "static-config-order": ["DomEvents.remote"]
+  },
+  "src/main/DomUtils.mjs": {
+    "class-summary-first": ["DomUtils"],
+    "max-positional-params": ["DomUtils.closest","DomUtils.createRevealAnimation"],
+    "method-jsdoc": ["DomUtils.isFocusable","DomUtils.isTabbable"],
+    "no-method-const": ["DomUtils.createRevealAnimation","DomUtils.isTabbable"]
+  },
+  "src/main/addon/AmCharts.mjs": {
+    "class-summary-first": ["AmCharts"]
+  },
+  "src/main/addon/AnalyticsByGoogle.mjs": {
+    "class-summary-first": ["AnalyticsByGoogle"],
+    "no-function-keyword": ["AnalyticsByGoogle.insertGoogleAnalyticsScript"]
+  },
+  "src/main/addon/Base.mjs": {
+    "class-summary-first": ["Base"],
+    "method-order": ["Base.afterSetIsReady"],
+    "no-method-const": ["Base.#executeLoadFiles","Base.construct"],
+    "no-private-methods": ["Base.#executeLoadFiles","Base.#processCachedMethodCalls"]
+  },
+  "src/main/addon/CesiumJS.mjs": {
+    "missing-config-jsdoc": ["CesiumJS.interceptRemotes"]
+  },
+  "src/main/addon/Clipboard.mjs": {
+    "compact-jsdoc-loss": ["Clipboard.handledEvents","Clipboard.nodes","Clipboard.pendingWrites","Clipboard.registrationTokens","Clipboard.targets"],
+    "max-positional-params": ["Clipboard.cancelPendingForOwner"],
+    "no-method-const": ["Clipboard.buildEventPath","Clipboard.cancelPendingForOwner","Clipboard.cancelWrite","Clipboard.detachTarget","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.isEditableTarget","Clipboard.normalizeMimeTypes","Clipboard.onCopyOrCut","Clipboard.onPaste","Clipboard.register","Clipboard.unregister"],
+    "prefer-me-alias": ["Clipboard.cancelWrite","Clipboard.claimsEvent","Clipboard.destroy","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.onCopyOrCut","Clipboard.onPaste"]
+  },
+  "src/main/addon/CloneNode.mjs": {
+    "class-summary-first": ["CloneNode"],
+    "compact-jsdoc-loss": ["CloneNode.remote"]
+  },
+  "src/main/addon/Cookie.mjs": {
+    "class-summary-first": ["Cookie"],
+    "compact-jsdoc-loss": ["Cookie.remote"]
+  },
+  "src/main/addon/DockFlip.mjs": {
+    "compact-jsdoc-loss": ["DockFlip.remote"],
+    "max-positional-params": ["DockFlip.hasAncestorLineageChanged","DockFlip.hasLandedInPlace","DockFlip.hasPreservedMarkerSet"],
+    "method-order": ["DockFlip.#nextFrame","DockFlip.canUseFixedStage","DockFlip.captureAncestorLineage","DockFlip.captureFirst","DockFlip.destroy","DockFlip.getClippingContext","DockFlip.hasLandedInPlace","DockFlip.land"],
+    "no-method-const": ["DockFlip.#land","DockFlip.#nextFrame","DockFlip.canUseFixedStage","DockFlip.captureAncestorLineage","DockFlip.captureFirst","DockFlip.collectMarkers","DockFlip.getClippingContext","DockFlip.hasAncestorLineageChanged","DockFlip.hasLandedInPlace","DockFlip.hasPreservedMarkerSet","DockFlip.isRectClipped","DockFlip.landFromPath","DockFlip.parseDurationToken","DockFlip.play","DockFlip.resolveFixedStageZIndex"],
+    "no-private-methods": ["DockFlip.#land","DockFlip.#nextFrame"],
+    "prefer-me-alias": ["DockFlip.#land","DockFlip.captureFirst","DockFlip.destroy","DockFlip.landFromPath","DockFlip.play"]
+  },
+  "src/main/addon/DocumentHead.mjs": {
+    "no-method-const": ["DocumentHead.getTag"]
+  },
+  "src/main/addon/DragDrop.mjs": {
+    "class-summary-first": ["DragDrop"],
+    "max-positional-params": ["DragDrop.applyProxyPosition"],
+    "method-order": ["DragDrop.addGlobalEventListeners","DragDrop.applyProxyPosition","DragDrop.cancelDrag","DragDrop.getMouseSensor","DragDrop.registerZone","DragDrop.resolveDragZoneId","DragDrop.setConfigs"],
+    "no-method-const": ["DragDrop.applyProxyPosition","DragDrop.onDeltaUpdate","DragDrop.onDeltaUpdated","DragDrop.onDragMove","DragDrop.resolvePressedElement","DragDrop.resolveSensorPath","DragDrop.setConfigs"],
+    "prefer-me-alias": ["DragDrop.destroy","DragDrop.startWindowDrag"],
+    "static-config-order": ["DragDrop.dragCancelled","DragDrop.dragProxyCls","DragDrop.dropZoneIdentifier"]
+  },
+  "src/main/addon/EventSimulator.mjs": {
+    "class-summary-first": ["EventSimulator"],
+    "method-order": ["EventSimulator.cancelGesture","EventSimulator.createTouches","EventSimulator.driveDrag","EventSimulator.getDriveDocument","EventSimulator.getGestureTarget"],
+    "neo-class-setup": ["DriveAbort"],
+    "no-method-const": ["EventSimulator.cancelGesture","EventSimulator.createTouches","EventSimulator.dispatchNative","EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureNode","EventSimulator.getGestureTargetPath"],
+    "prefer-me-alias": ["EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureTarget"]
+  },
+  "src/main/addon/FileDownload.mjs": {
+    "compact-jsdoc-loss": ["FileDownload.remote"],
+    "no-method-const": ["FileDownload.saveText"]
+  },
+  "src/main/addon/FileSystemAccess.mjs": {
+    "class-summary-first": ["FileSystemAccess"]
+  },
+  "src/main/addon/Gesture.mjs": {
+    "max-positional-params": ["Gesture.cancelClaim","Gesture.createSequence","Gesture.publish","Gesture.sample"],
+    "method-jsdoc": ["Gesture.destroy"],
+    "method-order": ["Gesture.cancelClaim","Gesture.capturePointer","Gesture.createSequence","Gesture.destroy","Gesture.finishNativeScrollPull","Gesture.getSequences","Gesture.hasNestedScrollHost","Gesture.holdCancel","Gesture.listen","Gesture.observeDetachment","Gesture.observeNativeScrollPull","Gesture.onContextMenu","Gesture.onDragStart","Gesture.onPageHide","Gesture.onPointer","Gesture.onTouch","Gesture.onVisibility","Gesture.ownsPair","Gesture.releasePanScrollNode"],
+    "no-method-const": ["Gesture.createSequence","Gesture.finishNativeScrollPull","Gesture.hasNestedScrollHost","Gesture.listen","Gesture.observeDetachment","Gesture.observeNativeScrollPull","Gesture.onContextMenu","Gesture.onDragStart","Gesture.onPanScrollTouchMove","Gesture.onPointer","Gesture.onTouch","Gesture.onWebKitGesture","Gesture.ownsPair","Gesture.publish","Gesture.publishNativeScrollPull","Gesture.register","Gesture.releaseCapture","Gesture.releasePanScrollNode","Gesture.retainPressMenu","Gesture.sample","Gesture.syncObserver","Gesture.syncPanScrollRegistration","Gesture.unregister","Gesture.updatePanScrollNode"],
+    "prefer-me-alias": ["Gesture.cancelClaim","Gesture.listen","Gesture.observeDetachment","Gesture.onContextMenu","Gesture.onDragStart","Gesture.onPageHide","Gesture.onPointer","Gesture.onTouch","Gesture.onVisibility","Gesture.onWebKitGesture","Gesture.pruneClaims","Gesture.publish","Gesture.refreshPanScrollNodes","Gesture.register","Gesture.retainPressMenu","Gesture.revoke","Gesture.sample","Gesture.stopListening","Gesture.syncObserver","Gesture.syncPanScrollRegistration","Gesture.unregister"]
+  },
+  "src/main/addon/GoogleMaps.mjs": {
+    "class-summary-first": ["GoogleMaps"],
+    "no-method-const": ["GoogleMaps.loadFiles"]
+  },
+  "src/main/addon/GridDragScroll.mjs": {
+    "compact-jsdoc-loss": ["GridDragScroll.registrations"],
+    "max-positional-params": ["GridDragScroll.startDrag"],
+    "method-order": ["GridDragScroll.cancelActiveDrag","GridDragScroll.onMonitorEnd"],
+    "no-method-const": ["GridDragScroll.onDragEnd"]
+  },
+  "src/main/addon/GridHorizontalScrollSync.mjs": {
+    "compact-jsdoc-loss": ["GridHorizontalScrollSync.nodes","GridHorizontalScrollSync.registrations"],
+    "method-order": ["GridHorizontalScrollSync.unregister"],
+    "prefer-me-alias": ["GridHorizontalScrollSync.onDocumentScroll"]
+  },
+  "src/main/addon/GridRowHoverSync.mjs": {
+    "class-summary-first": ["GridRowHoverSync"],
+    "compact-jsdoc-loss": ["GridRowHoverSync.registrations"]
+  },
+  "src/main/addon/GridRowScrollPinning.mjs": {
+    "compact-jsdoc-loss": ["GridRowScrollPinning.registrations"],
+    "method-order": ["GridRowScrollPinning.holdCorrection","GridRowScrollPinning.notifyThumbDrag"],
+    "prefer-me-alias": ["GridRowScrollPinning.construct"]
+  },
+  "src/main/addon/HighlightJS.mjs": {
+    "class-summary-first": ["HighlightJS"],
+    "prefer-me-alias": ["HighlightJS.syntaxHighlight"]
+  },
+  "src/main/addon/InputModality.mjs": {
+    "no-method-const": ["InputModality.construct","InputModality.destroy","InputModality.getModality","InputModality.setModality"],
+    "prefer-me-alias": ["InputModality.construct","InputModality.destroy"],
+    "static-config-order": ["InputModality.className"]
+  },
+  "src/main/addon/IntersectionObserver.mjs": {
+    "class-summary-first": ["NeoIntersectionObserver"],
+    "method-order": ["NeoIntersectionObserver.findActiveContentSection"],
+    "no-method-const": ["NeoIntersectionObserver.findActiveContentSection"]
+  },
+  "src/main/addon/ListMotion.mjs": {
+    "method-order": ["ListMotion.cancel","ListMotion.destroy","ListMotion.onUpdate","ListMotion.readItems"],
+    "no-method-const": ["ListMotion.onUpdate","ListMotion.onUpdated","ListMotion.readItems","ListMotion.release","ListMotion.unregister"],
+    "prefer-me-alias": ["ListMotion.construct","ListMotion.destroy","ListMotion.onUpdate","ListMotion.onUpdated","ListMotion.unregister"]
+  },
+  "src/main/addon/LocalStorage.mjs": {
+    "class-summary-first": ["LocalStorage"],
+    "compact-jsdoc-loss": ["LocalStorage.remote"]
+  },
+  "src/main/addon/MainThreadBlocker.mjs": {
+    "compact-jsdoc-loss": ["MainThreadBlocker.remote"],
+    "no-method-const": ["MainThreadBlocker.block"]
+  },
+  "src/main/addon/MapboxGL.mjs": {
+    "class-summary-first": ["MapboxGL"],
+    "max-positional-params": ["MapboxGL.applyStyleObject"],
+    "method-jsdoc": ["MapboxGL.insertMapboxGLScripts"]
+  },
+  "src/main/addon/Markdown.mjs": {
+    "class-summary-first": ["Markdown"],
+    "compact-jsdoc-loss": ["Markdown.remote"]
+  },
+  "src/main/addon/Mermaid.mjs": {
+    "compact-jsdoc-loss": ["Mermaid.pendingRenders"],
+    "no-method-const": ["Mermaid.loadFiles","Mermaid.render"]
+  },
+  "src/main/addon/MonacoEditor.mjs": {
+    "class-summary-first": ["MonacoEditor"],
+    "no-method-const": ["MonacoEditor.registerMermaidLanguage","MonacoEditor.setLanguage"]
+  },
+  "src/main/addon/Mwc.mjs": {
+    "class-summary-first": ["Mwc"]
+  },
+  "src/main/addon/NativeDragSource.mjs": {
+    "compact-jsdoc-loss": ["NativeDragSource.sources"],
+    "method-order": ["NativeDragSource.claimsEvent"],
+    "no-method-const": ["NativeDragSource.onDragStart","NativeDragSource.onMouseDown","NativeDragSource.resolveRecord","NativeDragSource.sourceOf"]
+  },
+  "src/main/addon/Navigator.mjs": {
+    "class-summary-first": ["Navigator"],
+    "compact-jsdoc-loss": ["Navigator.remote"],
+    "method-order": ["Navigator.isActiveTarget","Navigator.isScrollbarPress"],
+    "no-instance-method-patch": ["Navigator.subscribe"],
+    "no-method-const": ["Navigator.clickItem","Navigator.fixItemFocusability","Navigator.isActiveTarget","Navigator.navigateKeyDownHandler","Navigator.navigateMouseDownHandler","Navigator.navigateTargetChildListChange","Navigator.navigateTo","Navigator.navigatorGetActiveItem","Navigator.setActiveItem","Navigator.subscribe","Navigator.unsubscribe"],
+    "prefer-me-alias": ["Navigator.navigateKeyDownHandler","Navigator.navigateTargetChildListChange","Navigator.unsubscribe"]
+  },
+  "src/main/addon/OpenStreetMaps.mjs": {
+    "missing-config-jsdoc": ["OpenStreetMaps.interceptRemotes"],
+    "prefer-me-alias": ["OpenStreetMaps.renderMarker"]
+  },
+  "src/main/addon/Popover.mjs": {
+    "class-summary-first": ["Popover"],
+    "compact-jsdoc-loss": ["Popover.remote"],
+    "method-jsdoc": ["Popover.getPopover"],
+    "method-order": ["Popover.getPopover"],
+    "no-method-const": ["Popover.getPopover"]
+  },
+  "src/main/addon/PrefixField.mjs": {
+    "compact-jsdoc-loss": ["PrefixField.fields"],
+    "max-positional-params": ["PrefixField.computeSelection"],
+    "no-method-const": ["PrefixField.clean","PrefixField.compileAccept","PrefixField.computeSelection","PrefixField.formatElement","PrefixField.onClick","PrefixField.onFocusOut","PrefixField.recalcState","PrefixField.register","PrefixField.setConfigs","PrefixField.unregister"],
+    "prefer-me-alias": ["PrefixField.formatElement"]
+  },
+  "src/main/addon/ResizeObserver.mjs": {
+    "compact-jsdoc-loss": ["NeoResizeObserver.lastDispatchedSize","NeoResizeObserver.pendingEntries","NeoResizeObserver.targetIds"],
+    "method-order": ["NeoResizeObserver.armDispatch","NeoResizeObserver.createSyntheticEntry","NeoResizeObserver.register"],
+    "static-config-order": ["NeoResizeObserver.hiddenPollInterval"]
+  },
+  "src/main/addon/ScrollSync.mjs": {
+    "compact-jsdoc-loss": ["ScrollSync.coordinatingNodes","ScrollSync.registrations","ScrollSync.sources"],
+    "max-positional-params": ["ScrollSync.onScroll","ScrollSync.syncTo"],
+    "method-order": ["ScrollSync.addSource"],
+    "no-method-const": ["ScrollSync.register"]
+  },
+  "src/main/addon/ServerSideRendering.mjs": {
+    "class-summary-first": ["ServerSideRendering"]
+  },
+  "src/main/addon/ServiceWorker.mjs": {
+    "class-summary-first": ["ServiceWorker"],
+    "method-order": ["ServiceWorker.onBeforeUnload"],
+    "no-method-const": ["ServiceWorker.reloadWhenActive"]
+  },
+  "src/main/addon/Stylesheet.mjs": {
+    "class-summary-first": ["Stylesheet"],
+    "compact-jsdoc-loss": ["Stylesheet.remote"],
+    "max-positional-params": ["Stylesheet.findCssVariableRule"],
+    "method-order": ["Stylesheet.findCssVariableRule"],
+    "no-function-keyword": ["Stylesheet.createStyleSheet"],
+    "no-method-const": ["Stylesheet.findCssVariableRule","Stylesheet.resolveThemeFolders","Stylesheet.setCssVariable"],
+    "prefer-me-alias": ["Stylesheet.addThemeFiles","Stylesheet.resolveThemeFolders"]
+  },
+  "src/main/addon/WebComponent.mjs": {
+    "class-summary-first": ["WebComponent"],
+    "neo-class-setup": ["<anonymous>"]
+  },
+  "src/main/addon/WindowPosition.mjs": {
+    "class-summary-first": ["WindowPosition"],
+    "method-order": ["WindowPosition.adjustPositions","WindowPosition.armViewportProbe","WindowPosition.dockDirectionChange","WindowPosition.setConfigs"],
+    "prefer-me-alias": ["WindowPosition.afterSetObserveMovement"]
+  },
+  "src/main/draggable/Resize.mjs": {
+    "neo-class-setup": ["Resize"]
+  },
+  "src/main/draggable/sensor/Base.mjs": {
+    "class-summary-first": ["Base"],
+    "no-method-const": ["Base.trigger"]
+  },
+  "src/main/draggable/sensor/Pointer.mjs": {
+    "max-positional-params": ["Pointer.triggerStream"],
+    "no-method-const": ["Pointer.getEventPoint","Pointer.onDistanceChange","Pointer.onPointerDown"],
+    "static-config-order": ["Pointer.pointerDownTime"]
+  },
+  "src/main/gesture/TapPress.mjs": {
+    "max-positional-params": ["TapPress.track","TapPress.trackPress","TapPress.trackTap"],
+    "method-jsdoc": ["TapPress.clearTapHistory","TapPress.reset"],
+    "method-order": ["TapPress.clearTapHistory","TapPress.trackPress"],
+    "no-method-const": ["TapPress.trackPress","TapPress.trackTap"],
+    "prefer-me-alias": ["TapPress.trackPress","TapPress.trackTap"]
+  },
+  "src/main/gesture/Transform.mjs": {
+    "method-order": ["Transform.applyWebKit","Transform.cancelFrame","Transform.startWebKit"],
+    "no-method-const": ["Transform.queueFrame","Transform.track"]
+  },
+  "src/main/gesture/Translation.mjs": {
+    "max-positional-params": ["Translation.publishPan"],
+    "method-order": ["Translation.getSwipeVelocity","Translation.publishPan"],
+    "no-method-const": ["Translation.getSwipeVelocity","Translation.publishPan","Translation.trackPan","Translation.trackSwipe"],
+    "prefer-me-alias": ["Translation.trackPan","Translation.trackSwipe"]
+  },
+  "src/main/mixin/TouchDomEvents.mjs": {
+    "class-summary-first": ["TouchDomEvents"],
+    "no-method-const": ["TouchDomEvents.syncTrackedTouch"]
+  }
+}

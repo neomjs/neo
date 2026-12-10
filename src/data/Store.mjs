@@ -173,6 +173,8 @@ class Store extends Collection {
          */
         autoLoad: false,
         /**
+         * Active 1-based page for remote-paged stores. Changing `currentPage` triggers `load()`
+         * only when {@link #hasDataSource} is true; local stores without a data source retain their records.
          * @member {Number} currentPage_=1
          * @reactive
          */
@@ -221,7 +223,8 @@ class Store extends Collection {
          */
         model_: null,
         /**
-         * Use a value of 0 to not limit the pageSize
+         * Page size sent on remote loads. Use a value of 0 to not limit the pageSize.
+         * Changing `pageSize` resets `currentPage` to 1 and triggers `load()` only when {@link #hasDataSource} is true.
          * @member {Number} pageSize_=0
          * @reactive
          */
@@ -261,6 +264,8 @@ class Store extends Collection {
          */
         responseRoot: 'data',
         /**
+         * Total record count reported by the latest remote load response.
+         * Local stores without a data source expose their row count via `count`.
          * @member {Number} totalCount=0
          */
         totalCount: 0,
@@ -402,13 +407,14 @@ class Store extends Collection {
     }
 
     /**
-     * Triggered after the currentPage config got changed
+     * @summary Loads the requested page when the store has a configured data source.
+     * Paging is remote-only; changing `currentPage` on a local store without a data source does not clear or reload it.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetCurrentPage(value, oldValue) {
-        oldValue && this.load()
+        oldValue && this.hasDataSource() && this.load()
     }
 
     /**
@@ -459,15 +465,17 @@ class Store extends Collection {
     }
 
     /**
-     * Triggered after the pageSize config got changed
+     * @summary Resets to page 1 and reloads when the store has a configured data source.
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetPageSize(value, oldValue) {
+        let me = this;
+
         if (oldValue) {
-            this._currentPage = 1; // silent update
-            this.load()
+            me._currentPage = 1; // silent update
+            me.hasDataSource() && me.load()
         }
     }
 
@@ -1086,6 +1094,27 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Returns true when the store has a configured load source (`api`, `url`, or a readable `pipeline`).
+     * Intentionally ignores `Pipeline.globalInterceptorChain` and transform-only `pipeline.normalizer` configs:
+     * neither supplies upstream records on its own, so counting them would clear local records on `load()` or page changes.
+     * @param {Object} [opts={}]
+     * @returns {Boolean}
+     * @protected
+     */
+    hasDataSource(opts={}) {
+        let me         = this,
+            {pipeline} = me;
+
+        return Boolean(
+            me.api || me.url || opts.url || me.urlPipelinePromise ||
+            pipeline && (
+                pipeline.connection || pipeline.parser ||
+                pipeline.workerExecution === 'data' || pipeline.read !== Pipeline.prototype.read
+            )
+        )
+    }
+
+    /**
      * @summary What an eager-mode `add` / `insert` hands to the splice: records, created BEFORE the
      * mutation runs.
      *
@@ -1277,6 +1306,8 @@ class Store extends Collection {
         if (me.urlPipelinePromise) {
             await me.urlPipelinePromise;
         }
+
+        if (!me.hasDataSource(opts)) return null;
 
         if (me.remoteFilter) {
             params.filters = me.exportFilters()

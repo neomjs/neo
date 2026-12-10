@@ -151,6 +151,15 @@ for (const Model of [ColumnModel, CellColumnModel, CellColumnRowModel]) {
             expect(paintedColumns(grid, cls)).toEqual(['col1'])
         });
 
+        test('arrow navigation skips a hidden column in both directions', async () => {
+            clickCell(grid, 0, 'col1');
+            grid.columns.get('col2').hidden = true;
+            model.onNavKeyColumn(1);
+            expect(model.selectedColumns).toEqual(['col3']);
+            model.onNavKeyColumn(-1);
+            expect(model.selectedColumns).toEqual(['col1'])
+        });
+
         test('swapping the model out leaves no column painted', async () => {
             clickCell(grid, 0, 'col2');
             await grid.timeout(20);
