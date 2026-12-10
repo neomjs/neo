@@ -91,9 +91,9 @@ class MainStore extends Store {
 
     /**
      * @summary Periodically updates candidate scores and re-sorts the leaderboard.
-     * On the first tick (1.5s), the third-place candidate is boosted to the top position to ensure an overtake within 5s.
-     * On subsequent ticks, 2 random candidates in the top 12 are updated, resetting to 38-55
-     * if reaching >= 95 to avoid stagnation at 100%.
+     * On the first tick (1.5s), the third-place candidate is boosted to the top position to ensure an overtake within 5s
+     * while preserving a 4-point leader gap. On subsequent ticks, 2 random candidates in the top 12 are updated,
+     * resetting to 38-55 if reaching >= 95 to avoid stagnation at 100%, and guaranteeing at least one rank overtake per tick.
      */
     updateRankings() {
         let me = this;
@@ -127,21 +127,49 @@ class MainStore extends Store {
                     idx2 = Math.floor(Math.random() * topCount)
                 }
 
+                if (idx1 > idx2) {
+                    [idx1, idx2] = [idx2, idx1]
+                }
+
                 const rec1 = me.getAt(idx1),
                       rec2 = me.getAt(idx2);
 
                 if (rec1 && rec2) {
-                    const getNextProgress = current => {
-                        if (current >= 95) {
-                            return Math.floor(Math.random() * (55 - 38 + 1)) + 38
-                        }
-                        return Math.min(98, current + Math.floor(Math.random() * 5) + 3)
-                    };
+                    const resetProgress   = () => Math.floor(Math.random() * (55 - 38 + 1)) + 38,
+                          getNextProgress = current => {
+                              if (current >= 95) {
+                                  return resetProgress()
+                              }
+                              return Math.min(97, current + Math.floor(Math.random() * 5) + 3)
+                          },
+                          next1    = getNextProgress(rec1.progress),
+                          next2    = getNextProgress(rec2.progress),
+                          above1   = idx1 > 0 ? me.getAt(idx1 - 1).progress : Infinity,
+                          below1   = idx1 + 1 === idx2 ? next2 : me.getAt(idx1 + 1).progress,
+                          above2   = idx2 - 1 === idx1 ? next1 : me.getAt(idx2 - 1).progress,
+                          below2   = idx2 + 1 < me.count ? me.getAt(idx2 + 1).progress : -Infinity,
+                          willSwap = next1 > above1 || next1 < below1 || next2 > above2 || next2 < below2,
+                          changes  = [
+                              {key: me.getKey(rec1), values: {progress: next1}},
+                              {key: me.getKey(rec2), values: {progress: next2}}
+                          ];
 
-                    me.updateRows([
-                        {key: me.getKey(rec1), values: {progress: getNextProgress(rec1.progress)}},
-                        {key: me.getKey(rec2), values: {progress: getNextProgress(rec2.progress)}}
-                    ])
+                    if (!willSwap) {
+                        if (above2 < 98) {
+                            changes[1].values.progress = Math.min(98, above2 + Math.floor(Math.random() * 3) + 1)
+                        } else {
+                            // `above2 >= 98` implies `idx2 - 1 !== idx1` (normal increments cap at 97),
+                            // so resetting the maxed predecessor drops it strictly below `rec2`.
+                            const prev = me.getAt(idx2 - 1);
+
+                            changes[0] = {
+                                key   : me.getKey(prev),
+                                values: {progress: Math.min(resetProgress(), Math.max(0, next2 - 1))}
+                            }
+                        }
+                    }
+
+                    me.updateRows(changes)
                 }
             }
         }
