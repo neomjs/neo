@@ -299,6 +299,8 @@ class GalleryBook extends Component {
             generation = ++turn.generation,
             active     = () => me.turn === turn && turn.generation === generation;
 
+        turn.end = end;
+
         try {
             await turn.ready;
             if (!active()) return;
@@ -373,12 +375,13 @@ class GalleryBook extends Component {
      * Adjacent moves use one leaf; distant chapter moves use a bounded stack of staggered leaves.
      * @param {Object}      data
      * @param {Boolean}     [data.commitOnInterrupt=false]
+     * @param {Number|null} [data.progress=null]
      * @param {String|null} data.targetPageId
      * @param {Number}      data.targetSpread
      * @returns {Object|null} Active turn.
      * @protected
      */
-    beginTurnTo({commitOnInterrupt=false, targetPageId, targetSpread}) {
+    beginTurnTo({commitOnInterrupt=false, progress=null, targetPageId, targetSpread}) {
         let me      = this,
             current = me.spreadIndex();
 
@@ -396,12 +399,13 @@ class GalleryBook extends Component {
             turn      = me.turn = {
                 commitOnInterrupt,
                 direction,
+                end       : direction > 0 ? 1 : 0,
                 first,
                 generation: 0,
                 last,
                 leaves,
                 origin    : current,
-                progress  : direction > 0 ? 0 : 1,
+                progress  : progress ?? (direction > 0 ? 0 : 1),
                 resting,
                 targetPageId,
                 targetSpread
@@ -655,8 +659,9 @@ class GalleryBook extends Component {
     }
 
     /**
-     * @summary Runs an adjacent turn, or settles immediately for reduced motion and offscreen consumers.
-     * @param {Number} direction
+     * @summary Runs an adjacent turn, accumulates same-direction button bursts against the pending destination,
+     * or settles immediately for reduced motion and offscreen consumers.
+     * @param {Number} direction Forward (+1) or backward (-1).
      * @protected
      */
     navigate(direction) {
@@ -664,8 +669,37 @@ class GalleryBook extends Component {
             end = direction > 0 ? 1 : 0;
 
         if (me.turn) {
+            let activeTurn = me.turn,
+                wasDrag    = Boolean(me.drag);
+
             me.drag = null;
-            me.animateTurn(me.turn, end)
+
+            if (!wasDrag && activeTurn.direction === direction && activeTurn.end === end) {
+                let targetSpread = Math.max(-1, Math.min(me.maxSpreadIndex(), activeTurn.targetSpread + direction));
+
+                if (targetSpread !== activeTurn.targetSpread) {
+                    let prevDistance = Math.max(1, activeTurn.last - activeTurn.first),
+                        newDistance  = Math.abs(targetSpread - activeTurn.origin),
+                        moved        = direction > 0 ? activeTurn.progress : 1 - activeTurn.progress,
+                        scaledMoved  = Math.max(0, Math.min(.85, moved * (prevDistance / newDistance))),
+                        progress     = direction > 0 ? scaledMoved : 1 - scaledMoved;
+
+                    activeTurn.generation++;
+
+                    let turn = me.beginTurnTo({
+                        commitOnInterrupt: activeTurn.commitOnInterrupt,
+                        progress,
+                        targetPageId     : me.pageIdForSpreadIndex(targetSpread),
+                        targetSpread
+                    });
+
+                    if (turn) me.animateTurn(turn, end)
+                }
+
+                return
+            }
+
+            me.animateTurn(activeTurn, end)
         } else if (Neo.config.prefersReducedMotion || !me.mounted) {
             let target = me.adjacentSpread(direction);
 
