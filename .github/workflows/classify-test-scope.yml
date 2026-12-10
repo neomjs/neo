@@ -612,10 +612,15 @@ jobs:
             const runUnit        = normalizedFiles.some(file => !isDocsOnlyPath(file) || requiresUnitForContent(file));
             const runComponents  = normalizedFiles.some(isComponentsRelevantPath);
             const runE2e         = e2eFiles.length > 0;
-            // red-on-base runs the unit specs still at head against the base's source, so it needs both. Its
-            // comparison diffs without rename detection, so a rename's old path counts as changed too.
+            // red-on-base runs the unit specs still at head against the base's source, so it needs both. Source is
+            // anything outside test/ plus non-spec harness modules under test/ (unit specs and unit fixtures stay
+            // at head); mirrors isSource() in runRedOnBase.mjs. Its comparison diffs without rename detection, so
+            // a rename's old path counts as changed too.
+            const isRedOnBaseSource = file => !file.startsWith('test/') ||
+              (!file.startsWith('test/playwright/unit/') && !file.endsWith('.spec.mjs') &&
+               file !== 'test/playwright/runRedOnBase.mjs' && file !== 'test/playwright/compareRedOnBase.mjs');
             const runRedOnBase   = fileRecords.some(({filename, status}) => status !== 'removed' && /^test\/playwright\/unit\/.*\.spec\.mjs$/.test(filename)) &&
-                                   fileRecords.some(({filename, previous_filename}) => [filename, previous_filename].some(file => file && !file.startsWith('test/')));
+                                   fileRecords.some(({filename, previous_filename}) => [filename, previous_filename].some(file => file && isRedOnBaseSource(file)));
 
             core.info(`Changed files: ${normalizedFiles.join(', ')}`);
             core.info(`run_unit=${runUnit}`);
