@@ -86,8 +86,9 @@ class ProjectViewport extends Viewport {
         }]
     }
 
-    #write = Promise.resolve()
-    #loading = true
+    #generation = 0
+    #loading    = true
+    #write      = Promise.resolve()
 
     /** @summary Restores this browser's last saved project. */
     onConstructed() {
@@ -97,24 +98,29 @@ class ProjectViewport extends Viewport {
 
     /** @summary Restores saved records and subscribes to subsequent link changes. */
     async loadProject() {
-        const gantt  = this.getReference('gantt');
-        let   status = 'Edits stay on this device';
+        let me         = this,
+            generation = me.#generation,
+            gantt      = me.getReference('gantt'),
+            status     = 'Edits stay on this device';
+
+        gantt.dependencyStore.on('mutate', () => me.saveProject());
+
         try {
-            const {value} = await Neo.main.addon.LocalStorage.readLocalStorageItem({key:storageKey, windowId:this.windowId});
-            if (value && !this.isDestroyed) {
-                const saved = JSON.parse(value);
+            let {value} = await Neo.main.addon.LocalStorage.readLocalStorageItem({key: storageKey, windowId: me.windowId});
+            if (value && !me.isDestroyed && me.#generation === generation) {
+                let saved = JSON.parse(value);
                 if (Array.isArray(saved.tasks) && Array.isArray(saved.dependencies)) {
-                    gantt.store.data = saved.tasks;
+                    gantt.store.data           = saved.tasks;
                     gantt.dependencyStore.data = saved.dependencies
                 }
             }
         } catch {
             status = 'Could not load saved edits'
         }
-        if (!this.isDestroyed) {
-            this.#loading = false;
-            gantt.dependencyStore.on('mutate', () => this.saveProject());
-            this.getReference('save-status').text = status
+
+        if (!me.isDestroyed && me.#generation === generation) {
+            me.#loading = false;
+            me.getReference('save-status').text = status
         }
     }
 
@@ -172,9 +178,11 @@ class ProjectViewport extends Viewport {
 
         if (me.isDestroyed) return;
 
-        let gantt    = me.getReference('gantt'),
-            windowId = me.windowId;
+        let gantt       = me.getReference('gantt'),
+            statusLabel = me.getReference('save-status'),
+            windowId    = me.windowId;
 
+        me.#generation++;
         me.#loading = true;
         try {
             gantt.store.data           = tasks.map(task => ({...task}));
@@ -184,13 +192,13 @@ class ProjectViewport extends Viewport {
         }
 
         let clear = me.#write.then(() => Neo.main.addon.LocalStorage.destroyLocalStorageItem({key: storageKey, windowId}));
-        me.#write  = clear.catch(() => {});
+        me.#write = clear.catch(() => {});
         let latest = me.#write;
 
         clear.then(() => {
-            if (!me.isDestroyed && me.#write === latest) me.getReference('save-status').text = 'Original plan restored'
+            if (!me.isDestroyed && me.#write === latest) statusLabel.text = 'Original plan restored'
         }, () => {
-            if (!me.isDestroyed && me.#write === latest) me.getReference('save-status').text = 'Could not clear saved edits'
+            if (!me.isDestroyed && me.#write === latest) statusLabel.text = 'Could not clear saved edits'
         })
     }
 

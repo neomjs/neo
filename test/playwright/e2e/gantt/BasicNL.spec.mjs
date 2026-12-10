@@ -273,3 +273,82 @@ test('task and link previews follow the pointer without mutating the plan until 
     expect([(await read('build')).startDate, (await read('build')).endDate])
         .toEqual([beforeDestroy.startDate, beforeDestroy.endDate])
 });
+
+test('reset stays authoritative when the initial saved-plan read resolves afterwards', async ({page, neuralLink}) => {
+    await page.goto('/examples/gantt/basic/index.html');
+    const survey     = page.locator('.neo-timeline-bar[data-event-id="survey"]');
+    const saveStatus = page.locator('.project-save-status');
+    await expect(survey).toBeVisible();
+    await expect(saveStatus).toHaveText('Edits stay on this device');
+
+    // Persist a real edit so the next reload has a saved plan to restore from localStorage.
+    await survey.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(saveStatus).toHaveText('Saved on this device');
+    await expect.poll(() => page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem('neo-examples-gantt-project-plan-v1') || '{}');
+        return saved.tasks?.find(row => row.id === 'survey')?.startDate
+    })).toBe('2026-11-09T01:00:00.000Z');
+
+    // Hold the initial LocalStorage.readLocalStorageItem reply on reload until after Reset completes.
+    await page.addInitScript(() => {
+        const held  = [];
+        let   armed = true;
+        const wrap  = proto => {
+            const original = proto?.postMessage;
+            if (!original) return;
+            proto.postMessage = function(...args) {
+                const msg = args[0];
+                if (armed && msg?.action === 'reply' && msg?.data?.key === 'neo-examples-gantt-project-plan-v1' && typeof msg.data.value === 'string') {
+                    armed = false;
+                    held.push({target: this, args, original});
+                    return
+                }
+                return original.apply(this, args)
+            }
+        };
+        wrap(Worker.prototype);
+        wrap(MessagePort.prototype);
+        window.__heldReadCount   = () => held.length;
+        window.__releaseHeldRead = () => {
+            while (held.length) {
+                const {target, args, original} = held.shift();
+                original.apply(target, args)
+            }
+        }
+    });
+
+    await page.reload();
+    const reset = page.getByRole('button', {name: 'Reset', exact: true});
+    await expect(reset).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.__heldReadCount())).toBe(1);
+    await expect(saveStatus).toHaveText('');
+
+    // Click Reset while the initial read reply is still held in flight.
+    await reset.focus();
+    await reset.click();
+    await expect(saveStatus).toHaveText('Original plan restored');
+    await expect(reset).toBeFocused();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('neo-examples-gantt-project-plan-v1'))).toBeNull();
+
+    // Release the stale initial read reply and verify it cannot overwrite the reset plan or status.
+    await page.evaluate(() => window.__releaseHeldRead());
+    const app     = await neuralLink.connectToApp('GanttBasic');
+    const [gantt] = await app.findInstances({className: 'Neo.gantt.Container'}, ['id']);
+    await expect.poll(async () => {
+        const task = await app.callMethod(gantt.id, 'resolveTaskRecord', ['survey']);
+        return [task.startDate, task.endDate, task.percentDone]
+    }).toEqual(['2026-11-09T00:00:00.000Z', '2026-11-10T00:00:00.000Z', 100]);
+    await expect(saveStatus).toHaveText('Original plan restored');
+    await expect(page.locator('.neo-gantt-dependency-arrow')).toHaveCount(9);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('neo-examples-gantt-project-plan-v1'))).toBeNull();
+
+    // Post-reset edits must still persist cleanly after an early reset.
+    await survey.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(saveStatus).toHaveText('Saved on this device');
+    await expect.poll(() => page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem('neo-examples-gantt-project-plan-v1') || '{}');
+        return saved.tasks?.find(row => row.id === 'survey')?.startDate
+    })).toBe('2026-11-09T01:00:00.000Z')
+});
