@@ -94,12 +94,12 @@ test.describe('Neo.examples.grid.animatedRowSorting.MainStore', () => {
         }
     });
 
-    test('handles near-cap predecessors (97 -> 98), maxed non-progress predecessors, and small/destroyed stores safely', () => {
+    test('handles near-cap predecessors (97 -> 98), preserves ordinary score updates under non-progress sorts, and ignores small stores', () => {
         const store = createStore();
 
         store.updateRankings();
 
-        // Force idx1=0 (94 -> 97) and idx2=1 (80 -> 83): above2 === 97 must still overtake to 98.
+        // Force idx1=0 (94 -> 97) and idx2=1 (80 -> 83): above2 === 97 must still overtake to 98 on progress DESC.
         store.updateRows([
             {key: store.getKey(store.getAt(0)), values: {progress: 94}},
             {key: store.getKey(store.getAt(1)), values: {progress: 80}}
@@ -116,23 +116,39 @@ test.describe('Neo.examples.grid.animatedRowSorting.MainStore', () => {
         expect(orderOf(store)).not.toEqual(before);
         expect(store.getAt(0).progress).toBe(98);
 
-        // Under a non-progress sort, a maxed predecessor (>= 98) behind a non-swapping idx1 resets safely.
-        store.sorters = [{direction: 'ASC', property: 'firstname'}];
-        store.updateRows([
-            {key: store.getKey(store.getAt(0)), values: {progress: 60}},
-            {key: store.getKey(store.getAt(1)), values: {progress: 50}},
-            {key: store.getKey(store.getAt(2)), values: {progress: 98}},
-            {key: store.getKey(store.getAt(3)), values: {progress: 70}},
-            {key: store.getKey(store.getAt(4)), values: {progress: 40}}
+        // Under a non-progress header sort (`firstname ASC`), no forced overtake or unselected-predecessor reset runs:
+        // ordinary +3..+7 increments and >= 95 resets apply cleanly to the two selected rows only.
+        const nameStore = createStore();
+
+        nameStore.updateRankings();
+        nameStore.sorters = [{direction: 'ASC', property: 'firstname'}];
+
+        const chloeBefore  = nameStore.getAt(4).progress,
+              elenaBefore  = nameStore.getAt(6).progress,
+              fatimaBefore = nameStore.getAt(7).progress,
+              nameOrder    = orderOf(nameStore),
+              nameDraws    = [4 / 12, 7 / 12, 0, 0, 0];
+        let nameStep = 0;
+
+        Math.random = () => nameDraws[nameStep++ % nameDraws.length];
+
+        nameStore.updateRankings();
+        expect(orderOf(nameStore)).toEqual(nameOrder);
+        expect(nameStore.getAt(4).progress).toBe(chloeBefore + 3);
+        expect(nameStore.getAt(7).progress).toBe(fatimaBefore + 3);
+        expect(nameStore.getAt(6).progress).toBe(elenaBefore);
+
+        // High-score rows (>= 95) still reset to 38-55 under a non-progress sort while unselected neighbors stay untouched.
+        nameStore.updateRows([
+            {key: nameStore.getKey(nameStore.getAt(4)), values: {progress: 96}},
+            {key: nameStore.getKey(nameStore.getAt(6)), values: {progress: 98}}
         ]);
+        nameStep = 0;
 
-        const nonProgressDraws = [0, 3 / 12, 0, 0, 0];
-        let   nonProgressStep  = 0;
-
-        Math.random = () => nonProgressDraws[nonProgressStep++ % nonProgressDraws.length];
-
-        expect(() => store.updateRankings()).not.toThrow();
-        expect(store.getAt(2).progress).toBeLessThanOrEqual(55);
+        nameStore.updateRankings();
+        expect(nameStore.getAt(4).progress).toBeGreaterThanOrEqual(38);
+        expect(nameStore.getAt(4).progress).toBeLessThanOrEqual(55);
+        expect(nameStore.getAt(6).progress).toBe(98);
 
         // Filtered down to 1 row: updateRankings is a safe no-op.
         store.getFilter('firstname').value = 'Amanda';
