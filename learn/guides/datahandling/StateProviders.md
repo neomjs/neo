@@ -30,7 +30,7 @@ At the heart of the reactivity is the `Neo.core.Effect` class. An `Effect` encap
 
 ### 2. The Hierarchical Data Proxy
 
-When you access data within a State Provider (e.g., in a `bind` configuration or a `formula`), you are not interacting with a plain JavaScript object. You are interacting with a special `Proxy` created by `Neo.state.createHierarchicalDataProxy`.
+When you access data within a State Provider (e.g., in a `bind` configuration or a `formula`), you are not interacting with a plain JavaScript object. You are interacting with a special `Proxy` created by `Neo.state.HierarchicalDataProxy`.
 
 This proxy provides a unified, deeply reactive view of data across the entire State Provider hierarchy (the current provider and all its parents).
 
