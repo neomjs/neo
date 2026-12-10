@@ -5,7 +5,8 @@ const
     DEG_TO_RAD   = Math.PI / 180,
     MAX_EMITTERS = 8,
     MAX_C_SQ     = 0.44,
-    SPONGE_CELLS = 18;
+    SPONGE_CELLS = 18,
+    TIME_STEP    = 0.65;
 
 const STEP_VS = `#version 300 es
 layout(location = 0) in vec2 aPos;
@@ -140,6 +141,11 @@ class WaveSolver extends Base {
     pendingImpulse = null
     /** @member {Number} pingIdx=0 */
     pingIdx = 0
+    /**
+     * Reusable 4-float GPU readback scratch buffer for 1x1 hydrophone probe reads.
+     * @member {Float32Array} probeReadBuf
+     */
+    probeReadBuf = new Float32Array(4)
     /** @member {WebGLBuffer|null} quadBuf=null */
     quadBuf = null
     /** @member {Number} simTime=0 */
@@ -229,6 +235,32 @@ class WaveSolver extends Base {
     }
 
     /**
+     * @summary Returns the active amplitude-weighted drive frequency (rad per unit simTime) for phase extraction.
+     * @returns {Number}
+     * @protected
+     */
+    getDriveFrequency() {
+        let emitters = this.emitters;
+
+        if (!emitters.length) {
+            return 0.36
+        }
+
+        let freqSum   = 0,
+            weightSum = 0;
+
+        for (let em of emitters) {
+            let freq   = typeof em.frequency === 'number' && em.frequency > 0 ? em.frequency : 0.36,
+                weight = typeof em.amplitude === 'number' && em.amplitude > 0 ? em.amplitude : 1;
+
+            freqSum   += freq * weight;
+            weightSum += weight
+        }
+
+        return weightSum > 0 ? freqSum / weightSum : 0.36
+    }
+
+    /**
      * @summary Returns the active state texture storing `(u_curr, u_prev, energy, velocity)`.
      * @returns {WebGLTexture|null}
      */
@@ -272,6 +304,97 @@ class WaveSolver extends Base {
             stepProg      : null,
             vao           : null
         })
+    }
+
+    /**
+     * @summary Samples instantaneous displacement, RMS amplitude, energy, and phase at each hydrophone probe.
+     *
+     * Reads directly from `cpuCurr`/`cpuPrev`/`cpuEnergy` in CPU fallback mode, or executes a 1×1
+     * single-pixel `gl.readPixels` per probe from the active floating-point ping-pong FBO in GPU mode.
+     *
+     * @param {Object[]} [probes=[]] Hydrophone probe descriptors (`{channel, id, label, x, y}`)
+     * @returns {Object[]}
+     */
+    sampleProbes(probes=[]) {
+        let me      = this,
+            gl      = me.gl,
+            w       = me.gridW,
+            h       = me.gridH,
+            results = [];
+
+        if (!probes.length || !w || !h) {
+            return results
+        }
+
+        let gpuReadable = Boolean(me.useGpuFbo && gl && me.fbos[me.pingIdx] && typeof gl.readPixels === 'function'),
+            omega       = Math.max(0.05, Math.min(Math.PI - 0.05, me.getDriveFrequency() * TIME_STEP)),
+            cosOmega    = Math.cos(omega),
+            sinOmega    = Math.sin(omega);
+
+        if (gpuReadable) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[me.pingIdx])
+        }
+
+        for (let probe of probes) {
+            let gx     = Math.max(0, Math.min(w - 1, Math.round((probe.x / Presets.TANK_WIDTH) * (w - 1)))),
+                gy     = Math.max(0, Math.min(h - 1, Math.round((1 - probe.y / Presets.TANK_HEIGHT) * (h - 1)))),
+                u      = 0,
+                uPrev  = 0,
+                energy = 0,
+                vel    = 0;
+
+            if (gpuReadable) {
+                let buf = me.probeReadBuf;
+                buf[0] = 0;
+                buf[1] = 0;
+                buf[2] = 0;
+                buf[3] = 0;
+
+                try {
+                    gl.readPixels(gx, gy, 1, 1, gl.RGBA, gl.FLOAT, buf);
+                    u      = Number.isFinite(buf[0]) ? buf[0] : 0;
+                    vel    = Number.isFinite(buf[3]) ? buf[3] : 0;
+                    uPrev  = Number.isFinite(buf[1]) ? buf[1] : u - vel;
+                    energy = Number.isFinite(buf[2]) ? Math.max(0, buf[2]) : 0
+                } catch {
+                    gpuReadable = false
+                }
+            } else if (me.cpuCurr && me.cpuPrev && me.cpuEnergy) {
+                let idx = gy * w + gx;
+                u      = me.cpuCurr[idx]   || 0;
+                uPrev  = me.cpuPrev[idx]   || 0;
+                vel    = u - uPrev;
+                energy = Math.max(0, me.cpuEnergy[idx] || 0)
+            }
+
+            let quad     = (u * cosOmega - uPrev) / sinOmega,
+                rms      = Math.sqrt(energy),
+                rmsDb    = rms > 0.001 ? Math.max(-60, 20 * Math.log10(rms)) : -60,
+                phase    = (u === 0 && uPrev === 0) ? 0 : Math.atan2(u, quad),
+                rawDeg   = Math.round(phase * (180 / Math.PI)),
+                phaseDeg = rawDeg === -180 ? 180 : (rawDeg === 0 ? 0 : rawDeg);
+
+            results.push({
+                channel : probe.channel || 'A',
+                energy,
+                id      : probe.id,
+                label   : probe.label || probe.id,
+                phase,
+                phaseDeg,
+                rms,
+                rmsDb,
+                u,
+                velocity: vel,
+                x       : Math.round(probe.x || 0),
+                y       : Math.round(probe.y || 0)
+            })
+        }
+
+        if (gpuReadable) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        }
+
+        return results
     }
 
     /**
@@ -470,7 +593,7 @@ class WaveSolver extends Base {
         }
 
         for (let s = 0; s < substeps; s++) {
-            me.simTime += 0.65;
+            me.simTime += TIME_STEP;
             me.stepCount++;
 
             for (let y = 0; y < h; y++) {
@@ -632,7 +755,7 @@ class WaveSolver extends Base {
                 dstIdx = 1 - srcIdx,
                 imp    = s === 0 ? me.pendingImpulse : null;
 
-            me.simTime += 0.65;
+            me.simTime += TIME_STEP;
             me.stepCount++;
 
             gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[dstIdx]);
@@ -673,7 +796,7 @@ class WaveSolver extends Base {
             return
         }
 
-        let structures = elements.filter(el => el.kind !== 'emitter');
+        let structures = elements.filter(el => el.kind !== 'emitter' && el.kind !== 'probe');
 
         for (let gy = 0; gy < h; gy++) {
             let ty    = (1 - (gy + 0.5) / h) * Presets.TANK_HEIGHT,
