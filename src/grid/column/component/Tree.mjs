@@ -2,6 +2,8 @@ import Component from '../../../component/Base.mjs';
 import NeoArray  from '../../../util/Array.mjs';
 
 /**
+ * @summary Renders a pooled tree cell with indentation, expand/collapse toggle, and label content for `Neo.grid.column.Tree`.
+ *
  * @class Neo.grid.column.component.Tree
  * @extends Neo.component.Base
  */

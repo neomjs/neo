@@ -4,9 +4,9 @@ import ProjectionScreen from './ProjectionScreen.mjs';
 import Turntable        from './Turntable.mjs';
 
 /**
+ * @summary Owns the projection dialog and reuses the desktop's native title-bar tear-out and return.
  * @class Umbra.view.WorkbenchDesktop
  * @extends Neo.desktop.Container
- * @summary Owns the projection dialog and reuses the desktop's native title-bar tear-out and return.
  */
 class WorkbenchDesktop extends Desktop {
     static config = {
@@ -33,10 +33,12 @@ class WorkbenchDesktop extends Desktop {
      * @returns {Promise<Object>}
      */
     async getWindowConfig(record) {
-        const config = await super.getWindowConfig(record);
+        let config = await super.getWindowConfig(record);
+
         config.items[0].stateProvider = {module: Provider, parent: this.getStateProvider(), data: {followLamp: false}};
-        config.animateTargetId = null;
-        return config;
+        config.animateTargetId        = null;
+
+        return config
     }
 }
 export default Neo.setupClass(WorkbenchDesktop);

@@ -62,9 +62,9 @@
         }
 
         .neo-grid-row .neo-grid-cell {
-            border-right: none;
-            line-height : 1.45;
-            padding     : 10px 14px;
+            border-inline-end: none;
+            line-height      : 1.45;
+            padding          : 10px 14px;
 
             &.issues-id {
                 color             : var(--examples-grid-issues-muted-color);
@@ -115,8 +115,8 @@
     .issues-type-epic        {background-color: var(--examples-grid-issues-epic-bg);    color: var(--examples-grid-issues-epic-fg);}
     .issues-type-task        {background-color: var(--examples-grid-issues-neutral-bg); color: var(--examples-grid-issues-neutral-fg);}
 
-    .issues-state            {padding-left: 8px;}
-    .issues-state:before     {background-color: currentColor; border-radius: 50%; content: ''; height: 6px; margin: 7px 6px 0 0; width: 6px;}
+    .issues-state            {padding-inline-start: 8px;}
+    .issues-state:before     {background-color: currentColor; border-radius: 50%; content: ''; height: 6px; margin-block-start: 7px; margin-inline-end: 6px; width: 6px;}
     .issues-state-open       {background-color: var(--examples-grid-issues-open-bg);    color: var(--examples-grid-issues-open-fg);}
     .issues-state-closed     {background-color: var(--examples-grid-issues-closed-bg);  color: var(--examples-grid-issues-closed-fg);}
     .issues-state-not-planned,

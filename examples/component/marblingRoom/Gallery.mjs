@@ -2,9 +2,9 @@ import BaseGallery from '../../../src/component/Gallery.mjs';
 import {paperCard} from './paper.mjs';
 
 /**
+ * @summary A wall of paper slips with a tinted foot through which the next row can be read.
  * @class Neo.examples.component.marblingRoom.Gallery
  * @extends Neo.component.Gallery
- * @summary A wall of paper slips with a tinted foot through which the next row can be read.
  */
 class Gallery extends BaseGallery {
     static config = {

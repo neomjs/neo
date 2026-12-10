@@ -65,10 +65,6 @@ class ServicesContainer extends Container {
             mousemove : {fn: 'onMouseMove', local: true}
         },
         /**
-         * @member {Object} layout={ntype: 'fit'}
-         */
-        layout: {ntype: 'fit'},
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -185,6 +181,10 @@ class ServicesContainer extends Container {
             }]
         }],
         /**
+         * @member {Object} layout={ntype:'fit'}
+         */
+        layout: {ntype: 'fit'},
+        /**
          * @member {String} reference='services-container'
          */
         reference: 'services-container'
@@ -250,7 +250,7 @@ class ServicesContainer extends Container {
      * @summary Scrolls the Connect maintainers card into view inside the services scroller.
      */
     focusMaintainersCard() {
-        const card = this.getItem('connect-maintainers-card');
+        let card = this.getItem('connect-maintainers-card');
 
         if (card) {
             Neo.main?.DomAccess?.scrollIntoView?.({
@@ -303,12 +303,11 @@ class ServicesContainer extends Container {
      * @summary Updates the internal `/examples` link href for this window.
      */
     syncExamplesLink() {
-        const
-            buildBody    = this.getItem('connect-build-body'),
+        let buildBody    = this.getItem('connect-build-body'),
             examplesLink = buildBody?.vdom?.cn?.[1]?.cn?.[1];
 
         if (examplesLink) {
-            const href = StringUtil.toRouteHref('/examples', this.windowId);
+            let href = StringUtil.toRouteHref('/examples', this.windowId);
             if (examplesLink.href !== href) {
                 examplesLink.href = href;
                 buildBody.update()
@@ -322,12 +321,15 @@ class ServicesContainer extends Container {
      * @param {Object|null} [params=null]
      */
     syncRouteSection(entry=HashHistory.first(this.windowId), params=null) {
+        let me = this,
+            wrapper;
+
         if (ServicesContainer.resolveTargetSection(entry, params) === 'maintainers') {
-            this.focusMaintainersCard();
+            me.focusMaintainersCard();
             return
         }
 
-        const wrapper = this.getItem('connect-content-wrapper');
+        wrapper = me.getItem('connect-content-wrapper');
 
         if (wrapper) {
             Neo.main?.DomAccess?.scrollTo?.({
@@ -335,7 +337,7 @@ class ServicesContainer extends Container {
                 direction: 'top',
                 id       : wrapper.id,
                 value    : 0,
-                windowId : this.windowId
+                windowId : me.windowId
             })
         }
     }

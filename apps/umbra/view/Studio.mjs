@@ -10,9 +10,9 @@ import WorkbenchDesktop from './WorkbenchDesktop.mjs';
 import WorkingPlate     from './WorkingPlate.mjs';
 
 /**
+ * @summary The cutter, two orthogonal inspection plates and the projection work surface.
  * @class Umbra.view.Studio
  * @extends Neo.container.Base
- * @summary The cutter, two orthogonal inspection plates and the projection work surface.
  */
 class Studio extends Container {
     static config = {
@@ -200,7 +200,9 @@ class Studio extends Container {
      */
     onConstructed() {
         super.onConstructed();
-        const depth = this.down({reference: 'depth'});
+
+        let depth = this.down({reference: 'depth'});
+
         depth.sliderConfig = {
             ...depth.sliderConfig,
             tooltipFormatter  : ({value}) => `Cut depth · ${value}%`,

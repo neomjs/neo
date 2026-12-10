@@ -337,15 +337,17 @@ class Slider extends Field {
      * @protected
      */
     afterSetError(value, oldValue) {
+        let me = this;
+
         if (oldValue !== undefined || value) {
-            this.externalError = value
+            me.externalError = value
         }
 
         if (value && oldValue !== undefined) {
-            this.clean = false
+            me.clean = false
         }
 
-        this.updateError(value)
+        me.updateError(value)
     }
 
     /**

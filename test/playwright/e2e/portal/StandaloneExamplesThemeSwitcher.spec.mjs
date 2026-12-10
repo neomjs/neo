@@ -91,7 +91,7 @@ test.describe('Standalone Examples ThemeSwitcher Rollout', () => {
         await page.keyboard.press('Escape');
 
         await switcher.click();
-        await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
+        await expect.poll(() => menu.getByRole('menuitemradio').count()).toBeGreaterThanOrEqual(4);
         await page.keyboard.press('Escape');
         await expect(menu).toBeHidden();
 

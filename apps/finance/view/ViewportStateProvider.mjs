@@ -59,14 +59,19 @@ class ViewportStateProvider extends StateProvider {
     /** @member {Number} sequence Strictly increasing print identity within this desk. */
     sequence = 0
 
-    /** @summary Cancels the market timer before releasing its store and pane observations. */
+    /**
+     * @summary Cancels the market timer before releasing its store and pane observations.
+     * @param {...*} args
+     */
     destroy(...args) {
         clearInterval(this.intervalId);
         this.histories.clear();
         super.destroy(...args)
     }
 
-    /** @summary Publishes search results independently of the market's full universe. */
+    /**
+     * @summary Publishes search results independently of the market's full universe.
+     */
     onCompaniesStoreFilter() {
         this.setData('visibleCount', this.getStore('companies').getCount())
     }
@@ -78,22 +83,26 @@ class ViewportStateProvider extends StateProvider {
     onCompaniesStoreLoad({isSort, isMutation, isLoading}={}) {
         if (isSort || isMutation || isLoading) return;
 
-        const me   = this, store = me.getStore('companies'), population = store.allItems || store,
-              rows = [], prints = [];
-        let time = Date.now() - population.count * OPENING_ROUNDS * TICK_MS, seed = 41;
+        let me         = this,
+            store      = me.getStore('companies'),
+            population = store.allItems || store,
+            rows       = [],
+            prints     = [],
+            time       = Date.now() - population.count * OPENING_ROUNDS * TICK_MS,
+            seed       = 41;
 
         me.histories.clear();
         population.forEach(({symbol}, index) => {
-            const values = openingQuote(symbol, index);
+            let values = openingQuote(symbol, index);
             rows.push({key: symbol, values});
             me.histories.set(symbol, [{time, price: values.value}])
         });
         for (let round = 0; round < OPENING_ROUNDS; round++) {
-            for (const row of rows) {
+            for (let row of rows) {
                 seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-                const next = nextQuote(row.values, seed / 0x100000000 * 8 - 4);
+                let next = nextQuote(row.values, seed / 0x100000000 * 8 - 4);
                 time += TICK_MS;
-                prints.push(me.recordTick(row.key, row.values.volume, next, time));
+                prints.push(me.recordTick({previousVolume: row.values.volume, quote: next, symbol: row.key, time}));
                 if (prints.length > PRINT_LIMIT) prints.shift();
                 row.values = next
             }
@@ -106,14 +115,17 @@ class ViewportStateProvider extends StateProvider {
 
     /**
      * @summary Records one observation and returns its tape print. Time is epoch milliseconds, price is USD and size is shares.
-     * @param {String} symbol
-     * @param {Number} previousVolume
-     * @param {Object} quote
-     * @param {Number} time
+     * @param {Object} data
+     * @param {Number} data.previousVolume
+     * @param {Object} data.quote
+     * @param {String} data.symbol
+     * @param {Number} data.time
      * @returns {Object}
      */
-    recordTick(symbol, previousVolume, quote, time) {
-        const history = this.histories.get(symbol), price = quote.value;
+    recordTick({previousVolume, quote, symbol, time}) {
+        let history = this.histories.get(symbol),
+            price   = quote.value;
+
         history.push({time, price});
         if (history.length > HISTORY_LIMIT) history.shift();
         return {id: ++this.sequence, time, symbol, price, tickDelta: quote.tickDelta, size: quote.volume - previousVolume}
@@ -124,37 +136,53 @@ class ViewportStateProvider extends StateProvider {
      * @param {String|null} symbol
      */
     selectSymbol(symbol) {
-        const quote = this.getStore('companies').getRow(symbol);
-        this.setData({
-            selectedHistory: this.histories.get(symbol)?.slice() || [],
+        let me    = this,
+            quote = me.getStore('companies').getRow(symbol);
+
+        me.setData({
+            selectedHistory: me.histories.get(symbol)?.slice() || [],
             selectedQuote  : quote || null,
             selectedSymbol : quote?.symbol || null
         })
     }
 
-    /** @summary Starts or resumes this market once. */
+    /**
+     * @summary Starts or resumes this market once.
+     */
     start() {
-        this.setData('feedRunning', true);
-        if (this.intervalId === null && this.histories.size) {
-            this.intervalId = setInterval(() => this.tick(), TICK_MS)
+        let me = this;
+
+        me.setData('feedRunning', true);
+        if (me.intervalId === null && me.histories.size) {
+            me.intervalId = setInterval(() => me.tick(), TICK_MS)
         }
     }
 
-    /** @summary Pauses prices, history and prints together, retaining the current session. */
+    /**
+     * @summary Pauses prices, history and prints together, retaining the current session.
+     */
     stop() {
-        clearInterval(this.intervalId);
-        this.intervalId = null;
-        this.setData('feedRunning', false)
+        let me = this;
+
+        clearInterval(me.intervalId);
+        me.intervalId = null;
+        me.setData('feedRunning', false)
     }
 
-    /** @summary Samples the full equity universe and commits one price movement and its matching print. */
+    /**
+     * @summary Samples the full equity universe and commits one price movement and its matching print.
+     */
     tick() {
-        const me = this, store = me.getStore('companies'), population = store.allItems || store;
+        let me         = this,
+            store      = me.getStore('companies'),
+            population = store.allItems || store;
+
         if (!population.count) return;
 
-        const record = population.getAt(Math.floor(Math.random() * population.count)),
-              next   = nextQuote(record, Math.random() * 8 - 4),
-              print  = me.recordTick(record.symbol, record.volume, next, Date.now());
+        let record = population.getAt(Math.floor(Math.random() * population.count)),
+            next   = nextQuote(record, Math.random() * 8 - 4),
+            print  = me.recordTick({previousVolume: record.volume, quote: next, symbol: record.symbol, time: Date.now()});
+
         store.updateRows([{key: record.symbol, values: next}]);
         me.setData('prints', [print, ...me.getData('prints').slice(0, PRINT_LIMIT - 1)]);
         if (record.symbol === me.getData('selectedSymbol')) {

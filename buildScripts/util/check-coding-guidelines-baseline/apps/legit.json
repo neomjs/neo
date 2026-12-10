@@ -1,0 +1,43 @@
+{
+  "apps/legit/childapps/preview/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "apps/legit/model/Commit.mjs": {
+    "class-summary-first": ["Commit"]
+  },
+  "apps/legit/model/File.mjs": {
+    "class-summary-first": ["File"]
+  },
+  "apps/legit/service/Legit.mjs": {
+    "no-method-const": ["Legit.#seedFileSystem","Legit.initAsync","Legit.loadHistory","Legit.loadTreeDelta"],
+    "no-private-methods": ["Legit.#seedFileSystem"]
+  },
+  "apps/legit/store/Commits.mjs": {
+    "class-summary-first": ["Commits"]
+  },
+  "apps/legit/store/Files.mjs": {
+    "class-summary-first": ["Files"]
+  },
+  "apps/legit/view/AddFileDialog.mjs": {
+    "class-summary-first": ["AddFileDialog"],
+    "compact-jsdoc-loss": ["AddFileDialog.title"],
+    "missing-config-jsdoc": ["AddFileDialog.layout"],
+    "static-config-order": ["AddFileDialog.items","AddFileDialog.layout"]
+  },
+  "apps/legit/view/CommitGrid.mjs": {
+    "class-summary-first": ["CommitGrid"]
+  },
+  "apps/legit/view/Viewport.mjs": {
+    "class-summary-first": ["Viewport"],
+    "missing-config-jsdoc": ["Viewport.layout"],
+    "static-config-order": ["Viewport.items","Viewport.layout"]
+  },
+  "apps/legit/view/ViewportController.mjs": {
+    "class-summary-first": ["ViewportController"],
+    "method-order": ["ViewportController.onEditorChange"],
+    "no-method-const": ["ViewportController.initAsync","ViewportController.onAddFileDialogSave","ViewportController.onSaveButtonClick","ViewportController.onTreeListSelect","ViewportController.poll"]
+  },
+  "apps/legit/view/ViewportStateProvider.mjs": {
+    "class-summary-first": ["ViewportStateProvider"]
+  }
+}

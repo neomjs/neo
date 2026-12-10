@@ -201,18 +201,19 @@ class SortZone extends BaseSortZone {
      * container in the proxy's VDOM and schedules a `moveNode` delta to transfer the live content
      * from the Grid to the Proxy after mounting. This bypasses VDOM cloning for heavy components.
      *
-     * @param {Object}  data
-     * @param {Boolean} createComponent=true
-     * @param {AbortSignal} [signal]
-     * @param {Number} [boundaryGestureId]
+     * @param {Object}      data
+     * @param {Number|null} [data.boundaryGestureId]
+     * @param {AbortSignal} [data.signal]
+     * @param {Boolean}     [createComponent=true]
      * @returns {Object|Neo.draggable.DragProxyComponent}
      */
-    async createDragProxy(data, createComponent = true, signal, boundaryGestureId) {
+    async createDragProxy(data, createComponent=true) {
         if (!this.moveColumnContent) {
-            return await super.createDragProxy(data, createComponent, signal, boundaryGestureId)
+            return await super.createDragProxy(data, createComponent)
         }
 
         let me         = this,
+            {signal}   = data || {},
             {dragUnit} = me,
             grid       = me.owner.gridContainer,
             body       = me.gridBody,
@@ -221,12 +222,12 @@ class SortZone extends BaseSortZone {
             buttons    = me.getDraggedButtons(),
             columns    = buttons.map(button => body.getColumnCells(button.dataField)),
             offsets    = buttons.map((button, index) => me.itemRects[me.startIndex + index].x - me.itemRects[me.startIndex].x),
-            config     = await super.createDragProxy(data, false, signal, boundaryGestureId),
+            config     = await super.createDragProxy(data, false),
             moveDeltas = [],
-            header, rows;
+            bodyRect, header, rect, rows;
 
         if (!config) return;
-        const [rect, bodyRect] = await Promise.all([grid.getDomRect(), body.getDomRect()]);
+        [rect, bodyRect] = await Promise.all([grid.getDomRect(), body.getDomRect()]);
         if (signal?.aborted) return;
 
         config.cls = ['neo-grid-container', me.owner.getTheme()];
@@ -247,7 +248,7 @@ class SortZone extends BaseSortZone {
         if (dragUnit) {
             let [head] = config.vdom.cn;
 
-            head.style = {...head.style, left: 0, width: '100%'};
+            head.style = {...head.style, insetInlineStart: 0, width: '100%'};
 
             header = [
                 {cls: ['neo-grid-header-group-row'], style: {display: 'block'}, cn: [{cls: ['neo-grid-header-group-part'], cn: [head]}]},
@@ -405,7 +406,11 @@ class SortZone extends BaseSortZone {
             target = toIndex < fromIndex ? toIndex : toIndex + length - 1,
             index;
 
-        me.owner.gridContainer.columns.moveHeaders(items[fromIndex].dataField, items[target].dataField, me.dragUnit?.groupId);
+        me.owner.gridContainer.columns.moveHeaders({
+            fromField: items[fromIndex].dataField,
+            groupId  : me.dragUnit?.groupId,
+            toField  : items[target].dataField
+        });
         // One header at a time, in the order that leaves the run's remaining headers where they were
         if (toIndex < fromIndex) {
             for (index = 0; index < length; index++) {

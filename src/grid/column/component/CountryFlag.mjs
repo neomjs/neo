@@ -19,14 +19,17 @@ class CountryFlag extends Component {
         baseCls: ['neo-country-flag'],
         /**
          * @member {String|null} countryCode_=null
+         * @reactive
          */
         countryCode_: null,
         /**
          * @member {String|null} location_=null
+         * @reactive
          */
         location_: null,
         /**
          * @member {Boolean} resolveCountryCode_=false
+         * @reactive
          */
         resolveCountryCode_: false,
         /**
@@ -77,9 +80,9 @@ class CountryFlag extends Component {
      *
      */
     updateFlag() {
-        let me              = this,
+        let me                                                = this,
             {countryCode, location, resolveCountryCode, vdom} = me,
-            flag            = vdom.cn[0],
+            flag                                              = vdom.cn[0],
             url;
 
         if (countryCode) {

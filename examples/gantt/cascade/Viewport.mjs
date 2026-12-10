@@ -121,6 +121,7 @@ class OfficeMoveCascadeViewport extends Viewport {
             }, {
                 module   : Button,
                 cls      : ['cascade-reset-btn'],
+                disabled : true,
                 handler  : 'up.onResetPlan',
                 iconCls  : 'fa fa-rotate-left',
                 reference: 'reset-btn',
@@ -144,7 +145,8 @@ class OfficeMoveCascadeViewport extends Viewport {
                 cls      : ['cascade-readout-text'],
                 reference: 'readout-text',
                 role     : 'status',
-                text     : `First day in the new office is Mon 16 Nov. ${BASELINE_HINT}`
+                text     : `First day in the new office is Mon 16 Nov. ${BASELINE_HINT}`,
+                vdom     : {'aria-live': 'polite'}
             }]
         }, {
             module             : Gantt,
@@ -277,7 +279,7 @@ class OfficeMoveCascadeViewport extends Viewport {
     }
 
     /**
-     * @summary Restores all 12 tasks, the 11 dependency links, the 28-day time axis, and the first-frame readout.
+     * @summary Restores all 12 tasks, the 11 dependency links, the 28-day time axis, and the first-frame readout, then hands focus back to the Delay button.
      */
     onResetPlan() {
         clearTimeout(this.#motionPollTimer);
@@ -305,7 +307,9 @@ class OfficeMoveCascadeViewport extends Viewport {
 
         gantt.timelineColumn?.refreshMountedRows();
         gantt.syncDependencyLayer();
-        this.syncReadout()
+        this.syncReadout();
+
+        this.getReference('delay-btn')?.focus({restoreFrom: this.getReference('reset-btn')?.id})
     }
 
     /**
@@ -358,7 +362,7 @@ class OfficeMoveCascadeViewport extends Viewport {
     }
 
     /**
-     * @summary Updates the line above the plan with the move day (or old + new move days and moved-task count after a slip).
+     * @summary Updates the line above the plan with the move day (or old + new move days and moved-task count after a slip), and disables Reset while every task is on its seed dates.
      * @param {Object|null} [lastChange=null]
      */
     syncReadout(lastChange = null) {
@@ -425,6 +429,12 @@ class OfficeMoveCascadeViewport extends Viewport {
                 : eventMovedCount > 0
                     ? ` (latest move: ${eventMovedCount}${cascadedCount > 0 ? `, 1 moved + ${cascadedCount} dependent` : ''})`
                     : '';
+
+        const resetBtn = this.getReference('reset-btn');
+
+        if (resetBtn) {
+            resetBtn.disabled = movedFromSeed === 0
+        }
 
         if (movedFromSeed === 0) {
             this.removeCls('is-slipped');

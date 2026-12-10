@@ -57,6 +57,65 @@ class ViewportController extends ComponentController {
     ]
 
     /**
+     * @summary Appends an evenly spaced row of arched openings and optional keystones to `nodes`.
+     * @param {Object[]} nodes Target SVG VDOM node array.
+     * @param {Object}   cfg   Geometry parameters (`cx`, `offsets`, `baseY`, `springY`, `width`, `rise`, `keySize`, `showKeystones`).
+     */
+    addArchRow(nodes, {baseY, cx, keySize, offsets, rise, showKeystones, springY, width}) {
+        let hw = width / 2,
+            cy = (springY - rise * 1.35).toFixed(1);
+
+        for (let offset of offsets) {
+            let ax = cx + offset,
+                lx = (ax - hw).toFixed(1),
+                rx = (ax + hw).toFixed(1);
+
+            nodes.push({tag: 'path', cls: ['campanile-arch'], d: `M ${lx} ${baseY} L ${lx} ${springY} Q ${ax.toFixed(1)} ${cy} ${rx} ${springY} L ${rx} ${baseY} Z`});
+            showKeystones && nodes.push({tag: 'rect', cls: ['campanile-keystone'], x: ax - keySize / 2, y: springY - rise - keySize + 1, width: keySize, height: keySize, rx: 1})
+        }
+    }
+
+    /**
+     * @summary Appends an architectural witness dimension line, end ticks and monospace label to `nodes`.
+     * @param {Object[]} nodes Target SVG VDOM node array.
+     * @param {Object}   cfg   Line endpoints, label coordinates, anchor and text.
+     */
+    addDimension(nodes, {anchor, label, lx, ly, vertical, x1, x2, y1, y2}) {
+        nodes.push(
+            {tag: 'line', cls: ['campanile-dim-line'], x1, y1, x2, y2},
+            {tag: 'line', cls: ['campanile-dim-line'], x1: vertical ? x1 - 4 : x1, y1: vertical ? y1 : y1 - 4, x2: vertical ? x1 + 4 : x1, y2: vertical ? y1 : y1 + 4},
+            {tag: 'line', cls: ['campanile-dim-line'], x1: vertical ? x2 - 4 : x2, y1: vertical ? y2 : y2 - 4, x2: vertical ? x2 + 4 : x2, y2: vertical ? y2 : y2 + 4},
+            {tag: 'text', cls: ['campanile-dim-text'], x: lx, y: ly, 'text-anchor': anchor, text: label}
+        )
+    }
+
+    /**
+     * @summary Switches the mounted viewport to the active theme family's dark scheme.
+     */
+    chooseDark() {
+        this.chooseScheme('dark')
+    }
+
+    /**
+     * @summary Switches the mounted viewport to the active theme family's light scheme.
+     */
+    chooseLight() {
+        this.chooseScheme('light')
+    }
+
+    /**
+     * @summary Updates the viewport theme scheme in place without resetting bench or editor DOM state.
+     * @param {String} scheme Target scheme (`'light'` or `'dark'`).
+     */
+    chooseScheme(scheme) {
+        let me    = this,
+            theme = me.component.getTheme() || 'neo-theme-julia-light';
+
+        me.component.theme = theme.replace(/(light|dark)$/, scheme);
+        me.syncSchemeButtons()
+    }
+
+    /**
      * @summary Builds the tier selector buttons, selects the initial Bell Chamber tier and renders the elevation.
      */
     initializeStudio() {
@@ -94,35 +153,17 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Projects the chosen structural tier and its specification draft into the bench and elevation.
-     * @param {Number} index Zero-based tier index (`0..2`).
+     * @summary Toggles architectural elevation overlays (`showDimensions`, `showKeystones`) and redraws.
+     * @param {Object} data Switch field change event payload.
      */
-    selectTier(index) {
-        let me    = this,
-            tier  = me.tiers[index],
-            notes = me.getReference('specNotes'),
-            draft = me.drafts.get(index);
+    onOverlayChange(data) {
+        let me   = this,
+            name = data.component?.name;
 
-        me.activeTier = index;
-        me.getReference('tierList').items.forEach((row, i) => {
-            row.items[0].pressed = i === index
-        });
-        me.getReference('tierTitle').text = tier.name;
-        me.getReference('tierMeta').text  = tier.band + ' · Tier ' + (index + 1) + ' of ' + me.tiers.length;
-        notes.reset(tier.spec);
-        if (draft !== undefined && draft !== tier.spec) {
-            notes.value = draft
+        if (name && Object.hasOwn(me.overlays, name)) {
+            me.overlays[name] = Boolean(data.value);
+            me.renderElevation()
         }
-        me.syncSpecStatus();
-        me.renderElevation()
-    }
-
-    /**
-     * @summary Activates the structural tier associated with the clicked selector button.
-     * @param {Object} data Button click payload carrying `component.modelData.tierIndex`.
-     */
-    onTierButtonClick({component}) {
-        this.selectTier(component.modelData.tierIndex)
     }
 
     /**
@@ -138,20 +179,6 @@ class ViewportController extends ComponentController {
         if (meta && Number.isFinite(value)) {
             me.proportions[name]                = value;
             me.getReference(meta.ref).labelText = `${meta.label} (${value}${meta.unit})`;
-            me.renderElevation()
-        }
-    }
-
-    /**
-     * @summary Toggles architectural elevation overlays (`showDimensions`, `showKeystones`) and redraws.
-     * @param {Object} data Switch field change event payload.
-     */
-    onOverlayChange(data) {
-        let me   = this,
-            name = data.component?.name;
-
-        if (name && Object.hasOwn(me.overlays, name)) {
-            me.overlays[name] = Boolean(data.value);
             me.renderElevation()
         }
     }
@@ -174,62 +201,11 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Commits the active tier's draft specification without recreating the editor DOM.
+     * @summary Activates the structural tier associated with the clicked selector button.
+     * @param {Object} data Button click payload carrying `component.modelData.tierIndex`.
      */
-    saveSpec() {
-        let me    = this,
-            notes = me.getReference('specNotes'),
-            value = notes.value;
-
-        me.tiers[me.activeTier].spec = value;
-        me.drafts.delete(me.activeTier);
-        notes.reset(value);
-        me.syncSpecStatus()
-    }
-
-    /**
-     * @summary Synchronizes the `Record spec` button and status label with the active tier's draft state.
-     */
-    syncSpecStatus() {
-        let me    = this,
-            draft = me.drafts.get(me.activeTier),
-            dirty = draft !== undefined && draft !== me.tiers[me.activeTier].spec;
-
-        me.getReference('save').disabled = !dirty;
-        me.getReference('status').text   = dirty ? 'Unsaved draft' : 'Recorded in studio'
-    }
-
-    /**
-     * @summary Appends an evenly spaced row of arched openings and optional keystones to `nodes`.
-     * @param {Object[]} nodes Target SVG VDOM node array.
-     * @param {Object} cfg Geometry parameters (`cx`, `offsets`, `baseY`, `springY`, `width`, `rise`, `keySize`, `showKeystones`).
-     */
-    addArchRow(nodes, {baseY, cx, keySize, offsets, rise, showKeystones, springY, width}) {
-        const hw = width / 2,
-              cy = (springY - rise * 1.35).toFixed(1);
-
-        for (const offset of offsets) {
-            const ax = cx + offset,
-                  lx = (ax - hw).toFixed(1),
-                  rx = (ax + hw).toFixed(1);
-
-            nodes.push({tag: 'path', cls: ['campanile-arch'], d: `M ${lx} ${baseY} L ${lx} ${springY} Q ${ax.toFixed(1)} ${cy} ${rx} ${springY} L ${rx} ${baseY} Z`});
-            showKeystones && nodes.push({tag: 'rect', cls: ['campanile-keystone'], x: ax - keySize / 2, y: springY - rise - keySize + 1, width: keySize, height: keySize, rx: 1})
-        }
-    }
-
-    /**
-     * @summary Appends an architectural witness dimension line, end ticks and monospace label to `nodes`.
-     * @param {Object[]} nodes Target SVG VDOM node array.
-     * @param {Object} cfg Line endpoints, label coordinates, anchor and text.
-     */
-    addDimension(nodes, {anchor, label, lx, ly, vertical, x1, x2, y1, y2}) {
-        nodes.push(
-            {tag: 'line', cls: ['campanile-dim-line'], x1, y1, x2, y2},
-            {tag: 'line', cls: ['campanile-dim-line'], x1: vertical ? x1 - 4 : x1, y1: vertical ? y1 : y1 - 4, x2: vertical ? x1 + 4 : x1, y2: vertical ? y1 : y1 + 4},
-            {tag: 'line', cls: ['campanile-dim-line'], x1: vertical ? x2 - 4 : x2, y1: vertical ? y2 : y2 - 4, x2: vertical ? x2 + 4 : x2, y2: vertical ? y2 : y2 + 4},
-            {tag: 'text', cls: ['campanile-dim-text'], x: lx, y: ly, 'text-anchor': anchor, text: label}
-        )
+    onTierButtonClick({component}) {
+        this.selectTier(component.modelData.tierIndex)
     }
 
     /**
@@ -269,13 +245,14 @@ class ViewportController extends ComponentController {
             {tag: 'polygon', cls: ['campanile-wall'], points: `${cx - topShaftHalf},110 ${cx + topShaftHalf},110 ${cx + halfShaft},206 ${cx - halfShaft},206`}
         );
         for (let row = 1; row <= 5; row++) {
-            const ry = 110 + row * 16,
-                  rh = topShaftHalf + (halfShaft - topShaftHalf) * ((ry - 110) / 96);
+            let ry = 110 + row * 16,
+                rh = topShaftHalf + (halfShaft - topShaftHalf) * ((ry - 110) / 96);
+
             nodes.push({tag: 'line', cls: ['campanile-course'], x1: cx - rh, y1: ry, x2: cx + rh, y2: ry})
         }
         nodes.push({tag: 'rect', cls: ['campanile-wall'], x: cx - belfryHalf, y: 56, width: belfryHalf * 2, height: 54});
 
-        for (const archSpec of [
+        for (let archSpec of [
             {offsets: [-plinthStep, 0, plinthStep], baseY: 272, springY: 240, width: plinthStep * 0.68, rise: Math.min(18, plinthStep * 0.49 * riseFactor), keySize: 6},
             {offsets: [-halfShaft * 0.36, halfShaft * 0.36], baseY: 192, springY: 140, width: Math.max(8, halfShaft * 0.25), rise: Math.min(16, Math.max(8, halfShaft * 0.25) * 0.8 * riseFactor), keySize: 5},
             {offsets: [-belfryStep, 0, belfryStep], baseY: 102, springY: 78, width: belfryStep * 0.72, rise: Math.min(13, belfryStep * 0.49 * riseFactor), keySize: 5}
@@ -292,7 +269,8 @@ class ViewportController extends ComponentController {
         );
 
         showKeystones && [56, 110, 206].forEach((sy, i) => {
-            const hw = [belfryHalf, topShaftHalf, plinthTopHalf][i] + 3;
+            let hw = [belfryHalf, topShaftHalf, plinthTopHalf][i] + 3;
+
             nodes.push({tag: 'line', cls: ['campanile-seam'], x1: cx - hw, y1: sy, x2: cx + hw, y2: sy})
         });
         if (showDimensions) {
@@ -312,35 +290,65 @@ class ViewportController extends ComponentController {
         elevation.update()
     }
 
-    /** @summary Switches the mounted viewport to the active theme family's light scheme. */
-    chooseLight() {
-        this.chooseScheme('light')
-    }
+    /**
+     * @summary Commits the active tier's draft specification without recreating the editor DOM.
+     */
+    saveSpec() {
+        let me    = this,
+            notes = me.getReference('specNotes'),
+            value = notes.value;
 
-    /** @summary Switches the mounted viewport to the active theme family's dark scheme. */
-    chooseDark() {
-        this.chooseScheme('dark')
+        me.tiers[me.activeTier].spec = value;
+        me.drafts.delete(me.activeTier);
+        notes.reset(value);
+        me.syncSpecStatus()
     }
 
     /**
-     * @summary Updates the viewport theme scheme in place without resetting bench or editor DOM state.
-     * @param {String} scheme Target scheme (`'light'` or `'dark'`).
+     * @summary Projects the chosen structural tier and its specification draft into the bench and elevation.
+     * @param {Number} index Zero-based tier index (`0..2`).
      */
-    chooseScheme(scheme) {
+    selectTier(index) {
         let me    = this,
-            theme = me.component.getTheme() || 'neo-theme-julia-light';
+            tier  = me.tiers[index],
+            notes = me.getReference('specNotes'),
+            draft = me.drafts.get(index);
 
-        me.component.theme = theme.replace(/(light|dark)$/, scheme);
-        me.syncSchemeButtons()
+        me.activeTier = index;
+        me.getReference('tierList').items.forEach((row, i) => {
+            row.items[0].pressed = i === index
+        });
+        me.getReference('tierTitle').text = tier.name;
+        me.getReference('tierMeta').text  = tier.band + ' · Tier ' + (index + 1) + ' of ' + me.tiers.length;
+        notes.reset(tier.spec);
+        if (draft !== undefined && draft !== tier.spec) {
+            notes.value = draft
+        }
+        me.syncSpecStatus();
+        me.renderElevation()
     }
 
-    /** @summary Syncs pressed state on the Light and Dark scheme switcher buttons. */
+    /**
+     * @summary Syncs pressed state on the Light and Dark scheme switcher buttons.
+     */
     syncSchemeButtons() {
         let me   = this,
             dark = me.component.getTheme()?.endsWith('-dark');
 
         me.getReference('lightScheme').pressed = !dark;
         me.getReference('darkScheme').pressed  = !!dark
+    }
+
+    /**
+     * @summary Synchronizes the `Record spec` button and status label with the active tier's draft state.
+     */
+    syncSpecStatus() {
+        let me    = this,
+            draft = me.drafts.get(me.activeTier),
+            dirty = draft !== undefined && draft !== me.tiers[me.activeTier].spec;
+
+        me.getReference('save').disabled = !dirty;
+        me.getReference('status').text   = dirty ? 'Unsaved draft' : 'Recorded in studio'
     }
 }
 

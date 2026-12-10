@@ -74,10 +74,10 @@ test('touch journey, target sizes, theme switcher menu, and empty-state recovery
         await expectMinTargetSize(chips.nth(i).locator('.neo-chip'), `chip ${i}`);
     }
 
-    // ThemeSwitcher opens the 4-theme menu cleanly at 390x844
+    // ThemeSwitcher opens the theme catalog menu cleanly at 390x844
     await themeSwitcher.tap();
     const menuItems = page.locator('.neo-menu-list .neo-list-item');
-    await expect(menuItems).toHaveCount(4);
+    await expect.poll(() => menuItems.count()).toBeGreaterThanOrEqual(4);
     await page.keyboard.press('Escape');
     await expect(menuItems).toHaveCount(0);
 

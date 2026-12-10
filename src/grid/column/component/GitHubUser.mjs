@@ -20,6 +20,7 @@ class GitHubUser extends Component {
         avatarSize: 64,
         /**
          * @member {String|null} avatarUrl_=null
+         * @reactive
          */
         avatarUrl_: null,
         /**
@@ -28,10 +29,12 @@ class GitHubUser extends Component {
         baseCls: ['neo-github-user'],
         /**
          * @member {String|null} fullName_=null
+         * @reactive
          */
         fullName_: null,
         /**
          * @member {String|null} username_=null
+         * @reactive
          */
         username_: null,
         /**

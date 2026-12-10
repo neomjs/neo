@@ -83,6 +83,30 @@ class Canvas extends MotionCanvas {
     navRectsTimeoutId = null
 
     /**
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     */
+    async afterSetActiveId(value, oldValue) {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            await me.renderer.updateActiveId({id: value, windowId: me.windowId})
+        }
+    }
+
+    /**
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     */
+    async afterSetHoverId(value, oldValue) {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            await me.renderer.updateHoverId({id: value, windowId: me.windowId})
+        }
+    }
+
+    /**
      * @param {Boolean} value
      * @param {Boolean} oldValue
      */
@@ -95,15 +119,6 @@ class Canvas extends MotionCanvas {
             me.renderer.updateConfig({still: me.still, windowId: me.windowId});
             me.renderer.updateActiveId({id: me.activeId, windowId: me.windowId})
         }
-    }
-
-    /**
-     * @summary Updates the renderer clock independently of the user's pulse setting.
-     * @param {Boolean} value
-     * @protected
-     */
-    afterSetStill(value) {
-        this.isCanvasReady && this.renderer.updateConfig({still: value, windowId: this.windowId})
     }
 
     /**
@@ -135,23 +150,14 @@ class Canvas extends MotionCanvas {
     }
 
     /**
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * @summary Updates the renderer clock independently of the user's pulse setting.
+     * @param {Boolean} value
+     * @protected
      */
-    async afterSetActiveId(value, oldValue) {
-        if (this.isCanvasReady) {
-            await this.renderer.updateActiveId({id: value, windowId: this.windowId})
-        }
-    }
+    afterSetStill(value) {
+        let me = this;
 
-    /**
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     */
-    async afterSetHoverId(value, oldValue) {
-        if (this.isCanvasReady) {
-            await this.renderer.updateHoverId({id: value, windowId: this.windowId})
-        }
+        me.isCanvasReady && me.renderer.updateConfig({still: value, windowId: me.windowId})
     }
 
     /**

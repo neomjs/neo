@@ -113,6 +113,31 @@ class NeoIntersectionObserver extends Base {
     }
 
     /**
+     * @summary Reports targets that cover most of themselves or most of the observer root's height.
+     * @param {IntersectionObserverEntry[]} entries
+     * @param {IntersectionObserver} observer
+     */
+    isMostInView(entries, observer) {
+        let me = this,
+            data, path, target;
+
+        entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+
+            let rootHeight = entry.rootBounds?.height || 0,
+                fillsRoot  = rootHeight > 0 && entry.intersectionRect.height >= rootHeight * 0.6;
+
+            if (entry.intersectionRatio >= 0.6 || fillsRoot) {
+                target = entry.target;
+                data   = target.dataset && {...target.dataset} || null;
+                path   = DomEvents.getPathFromElement(target).map(e => DomEvents.getTargetData(e));
+
+                me.sendMessage({data, id: observer.rootId, isIntersecting: true, path, targetId: target.id})
+            }
+        })
+    }
+
+    /**
      * @param {IntersectionObserverEntry[]} entries
      * @param {IntersectionObserver} observer
      */

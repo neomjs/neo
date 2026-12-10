@@ -416,7 +416,7 @@ class Provider extends Base {
         let me      = this,
             handler = me.diagnosticHandler || me.parent?.diagnosticHandler;
 
-        Catalog.warn(diagnostic, handler, me.#warnedDiagnostics)
+        Catalog.warn(diagnostic, {diagnosticHandler: handler, warnedSet: me.#warnedDiagnostics})
     }
 
     /**
@@ -442,12 +442,14 @@ class Provider extends Base {
             return String(resolution.value)
         }
 
-        return Catalog.formatValue(key, resolution.value, {
+        return Catalog.formatValue({
             count            : options.count,
             diagnosticHandler: handler,
+            key,
             locale           : resolution.resolvedLocale,
             owner            : options.owner ?? null,
             params           : options.params ?? null,
+            rawValue         : resolution.value,
             warnedSet        : me.#warnedDiagnostics
         })
     }
@@ -676,8 +678,10 @@ class Provider extends Base {
     onConstructed() {
         super.onConstructed();
 
-        if (this.component && (!this.component.localeProvider || this.component.localeProvider === this)) {
-            this.syncComponentLocaleAttributes()
+        let me = this;
+
+        if (me.component && (!me.component.localeProvider || me.component.localeProvider === me)) {
+            me.syncComponentLocaleAttributes()
         }
     }
 
@@ -818,7 +822,7 @@ class Provider extends Base {
             locale : exactLocale,
             message: `Missing localization key "${key}" for locale "${exactLocale}".`,
             owner  : options.owner ?? null
-        }, handler, me.#warnedDiagnostics);
+        }, {diagnosticHandler: handler, warnedSet: me.#warnedDiagnostics});
 
         return {
             key,
@@ -959,16 +963,15 @@ class Provider extends Base {
     }
 
     /**
-     * Convenience shorthand for translating `key` with optional parameters and resolution options.
+     * Convenience shorthand for translating `key` with optional parameters or resolution options.
      * @param {String} key               Message identifier
-     * @param {Object} [paramsOrOptions] Named `{param}` values (or options object when `options` is omitted and keys match option fields)
-     * @param {Object} [options]         Explicit resolution options (`count`, `default`, `overrides`, `owner`, `ownerDefaults`)
+     * @param {Object} [paramsOrOptions] Named `{param}` values, or an options object recognized when it carries
+     *                                   `params`, `default`, `override`, `overrides`, `ownerDefaults`, or `fallback`
+     *                                   (pass auxiliary options such as `owner` alongside one of them, e.g. `{owner, params}`)
      * @returns {String}
      */
-    t(key, paramsOrOptions, options) {
-        if (options !== undefined) {
-            return this.format(key, {...options, params: paramsOrOptions})
-        }
+    t(key, paramsOrOptions) {
+        let me = this;
 
         if (Neo.isObject(paramsOrOptions) && (
             Object.hasOwn(paramsOrOptions, 'params') ||
@@ -978,10 +981,10 @@ class Provider extends Base {
             Object.hasOwn(paramsOrOptions, 'ownerDefaults') ||
             Object.hasOwn(paramsOrOptions, 'fallback')
         )) {
-            return this.format(key, paramsOrOptions)
+            return me.format(key, paramsOrOptions)
         }
 
-        return this.format(key, {params: paramsOrOptions ?? null})
+        return me.format(key, {params: paramsOrOptions ?? null})
     }
 
     /**

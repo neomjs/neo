@@ -1,9 +1,21 @@
 .neo-code-live-preview {
-    height                    : 400px;
-    margin-bottom             : 2em;
-    transition-duration       : .3s;
-    transition-property       : height, left, top, width;
-    transition-timing-function: ease-out;
+    height       : 400px;
+    margin-bottom: 2em;
+
+    &[data-neo-fullscreen-motion="true"] {
+        transition-duration       : .3s;
+        transition-property       : height, left, top, width;
+        transition-timing-function: ease-out;
+
+        @media (prefers-reduced-motion: reduce) {
+            transition-duration: 0s;
+        }
+    }
+
+    /* The preview pane bounds the grid; do not clamp it to 100vh when the pane is taller than a sideways phone. */
+    .neo-grid-container {
+        max-height: 100%;
+    }
 
     .live-preview-container {
         border-radius: calc(var(--neo-tab-strip-height) + var(--neo-live-preview-container-border-radius));

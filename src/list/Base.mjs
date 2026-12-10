@@ -268,11 +268,12 @@ class List extends Component {
      * @protected
      */
     afterSetAnimate(value, oldValue) {
-        if (value && !this.getPlugin('list-animate')) {
+        let me = this;
+
+        if (value && !me.getPlugin('list-animate')) {
             import('./plugin/Animate.mjs').then(module => {
-                if (this.isDestroyed || !this.animate || this.getPlugin('list-animate')) return;
-                let me      = this,
-                    plugins = me.plugins || [];
+                if (me.isDestroyed || !me.animate || me.getPlugin('list-animate')) return;
+                let plugins = me.plugins || [];
 
                 plugins.push({
                     module: module.default,
@@ -743,13 +744,16 @@ class List extends Component {
 
     /**
      * Calls focus() on the top level DOM node of this component or on a given node via id
-     * @param {String} [id=this.id]
+     * @param {Object|String} [data=this.id] Target DOM node id or focus options object
      */
-    focus(id=this.id) {
-        this.mounted && Neo.main.addon.Navigator.navigateTo({
-            data    : this.navigator,
-            target  : id,
-            windowId: this.windowId
+    focus(data=this.id) {
+        let me     = this,
+            target = (Neo.isObject(data) ? data.id : data) ?? me.id;
+
+        me.mounted && Neo.main.addon.Navigator.navigateTo({
+            data    : me.navigator,
+            target,
+            windowId: me.windowId
         })
     }
 

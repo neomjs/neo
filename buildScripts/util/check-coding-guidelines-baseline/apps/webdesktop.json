@@ -1,0 +1,35 @@
+{
+  "apps/webdesktop/view/PermissionList.mjs": {
+    "max-positional-params": ["PermissionList.createItem"]
+  },
+  "apps/webdesktop/view/PermissionPanel.mjs": {
+    "static-config-order": ["PermissionPanel.items"]
+  },
+  "apps/webdesktop/view/SignIn.mjs": {
+    "static-config-order": ["SignIn.items"]
+  },
+  "apps/webdesktop/view/Viewport.mjs": {
+    "static-config-order": ["Viewport.items"]
+  },
+  "apps/webdesktop/view/ViewportController.mjs": {
+    "method-order": ["ViewportController.onComponentConstructed"]
+  },
+  "apps/webdesktop/view/apps/Documents.mjs": {
+    "static-config-order": ["Documents.items"]
+  },
+  "apps/webdesktop/view/apps/Mail.mjs": {
+    "static-config-order": ["Mail.items"]
+  },
+  "apps/webdesktop/view/apps/Messages.mjs": {
+    "static-config-order": ["Messages.items"]
+  },
+  "apps/webdesktop/view/apps/Music.mjs": {
+    "static-config-order": ["Music.items"]
+  },
+  "apps/webdesktop/view/apps/RecycleBin.mjs": {
+    "static-config-order": ["RecycleBin.items"]
+  },
+  "apps/webdesktop/view/apps/Settings.mjs": {
+    "static-config-order": ["Settings.items"]
+  }
+}

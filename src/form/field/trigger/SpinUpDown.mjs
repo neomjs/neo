@@ -1,7 +1,7 @@
 import Base from './Base.mjs';
 
 /**
- * Combines spin up & down inside one trigger
+ * @summary Inline trigger combining spin-up and spin-down increment buttons for numeric fields.
  * @class Neo.form.field.trigger.SpinUpDown
  * @extends Neo.form.field.trigger.Base
  */
@@ -22,11 +22,13 @@ class SpinUpDown extends Base {
          */
         baseCls: ['neo-field-trigger', 'neo-spin-buttons'],
         /**
-         * @member {String} spinButtonDownIconCls='fa fa-chevron-down'
+         * Icon CSS class for the decrement spin button (defaults to `'fa fa-chevron-down'`).
+         * @member {String} spinButtonDownIconCls
          */
         spinButtonDownIconCls: 'fa fa-chevron-down',
         /**
-         * @member {String} spinButtonUpIconCls='fa fa-chevron-up'
+         * Icon CSS class for the increment spin button (defaults to `'fa fa-chevron-up'`).
+         * @member {String} spinButtonUpIconCls
          */
         spinButtonUpIconCls: 'fa fa-chevron-up',
         /**

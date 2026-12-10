@@ -15,6 +15,7 @@ class Deadline extends Column {
         className: 'Neo.gantt.column.Deadline',
         /**
          * @member {String} dataField='deadlineDate'
+         * @reactive
          */
         dataField: 'deadlineDate',
         /**
@@ -26,25 +27,31 @@ class Deadline extends Column {
 
     /**
      * @summary Formats a task deadline and marks its cell when the task ends after it.
-     * @param {Object} data Renderer data for one task row.
-     * @returns {Object|String} Formatted deadline cell VDOM, or an empty string without a valid date.
+     * @param {Object}              data               Renderer data for one task row.
+     * @param {Neo.gantt.Container} data.gridContainer Owning Gantt container.
+     * @param {Object}              data.record        Task record for the row.
+     * @param {Date|null}           data.value         Deadline field value.
+     * @returns {Object|null} Formatted deadline cell VDOM, or `null` without a valid date.
      */
-    cellRenderer({record, value}) {
-        const date = value == null || value === '' ? null : new Date(value);
+    cellRenderer({gridContainer, record, value}) {
+        let date     = value instanceof Date ? value : value ? new Date(value) : null,
+            gantt    = gridContainer || this.parent,
+            timeline = gantt?.timelineColumn,
+            axis     = timeline?.timeAxis,
+            locale   = gantt?.locale || timeline?.locale || Neo.config.locale,
+            endDate, late;
 
         if (!date || isNaN(date)) {
-            return ''
+            return null
         }
 
-        const gantt = this.parent?.gridContainer,
-            endDate = record?.endDate ?? record?.get?.(gantt?.endDateField || 'endDate'),
-            late    = endDate && endDate > date,
-            axis    = gantt?.timelineColumn?.timeAxis;
+        endDate = record?.endDate ?? record?.get?.(gantt?.endDateField || 'endDate');
+        late    = endDate && endDate > date;
 
         return {
             ...(late ? {cls: ['neo-gantt-deadline-late']} : null),
             text: axis
-                ? TimeAxisHeader.formatWall(gantt.locale, {day: 'numeric', month: 'short', year: 'numeric'}, axis.wallTime(date))
+                ? TimeAxisHeader.formatWall(locale, {day: 'numeric', month: 'short', year: 'numeric'}, axis.wallTime(date))
                 : date.toLocaleDateString()
         }
     }

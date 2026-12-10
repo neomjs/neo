@@ -48,7 +48,9 @@ class LineStore extends Store {
     afterSetData(value, oldValue) {
         super.afterSetData(value, oldValue);
 
-        this.configsApplied && this.items.forEach(record => this.snapshot(record))
+        let me = this;
+
+        me.configsApplied && me.items.forEach(record => me.snapshot(record))
     }
 
     /**

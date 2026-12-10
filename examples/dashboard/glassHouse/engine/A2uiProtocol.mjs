@@ -56,37 +56,40 @@ class A2uiProtocol extends Base {
      * @returns {String[]}
      */
     collectBindingPaths(value, target=new Set()) {
+        let me = this;
+
         if (!value || typeof value !== 'object') {
             return [...target]
         }
 
         if (Array.isArray(value)) {
-            value.forEach(item => this.collectBindingPaths(item, target));
+            value.forEach(item => me.collectBindingPaths(item, target));
             return [...target]
         }
 
-        const pathRef = this.readPathReference(value);
+        let pathRef = me.readPathReference(value);
 
         if (pathRef !== null) {
             target.add(pathRef);
             return [...target]
         }
 
-        Object.values(value).forEach(entry => this.collectBindingPaths(entry, target));
+        Object.values(value).forEach(entry => me.collectBindingPaths(entry, target));
         return [...target]
     }
 
     /**
      * @summary Converts a v0.8 `dataModelUpdate.contents` array into a plain JS object with bounded recursion.
-     * @param {Object[]} contents
-     * @param {Number} [depth=0]
-     * @param {Object[]|null} [diagnostics=null]
-     * @param {Number} [line=1]
+     * @param {Object}        data
+     * @param {Object[]}      data.contents
+     * @param {Number}        [data.depth=0]
+     * @param {Object[]|null} [data.diagnostics=null]
+     * @param {Number}        [data.line=1]
      * @returns {Object}
      * @protected
      */
-    convertV08Contents(contents, depth=0, diagnostics=null, line=1) {
-        const result = {};
+    convertV08Contents({contents, depth=0, diagnostics=null, line=1}) {
+        let result = {};
 
         if (!Array.isArray(contents)) {
             return result
@@ -120,7 +123,12 @@ class A2uiProtocol extends Base {
             } else if (Object.hasOwn(entry, 'valueBoolean')) {
                 result[entry.key] = entry.valueBoolean
             } else if (Array.isArray(entry.valueMap)) {
-                result[entry.key] = this.convertV08Contents(entry.valueMap, depth + 1, diagnostics, line)
+                result[entry.key] = this.convertV08Contents({
+                    contents: entry.valueMap,
+                    depth   : depth + 1,
+                    diagnostics,
+                    line
+                })
             } else if (Object.hasOwn(entry, 'value')) {
                 result[entry.key] = entry.value
             }
@@ -148,11 +156,11 @@ class A2uiProtocol extends Base {
     evaluateCall(name, args={}) {
         switch (name) {
             case 'concat': {
-                const parts = Array.isArray(args.values) ? args.values : [args.left, args.right];
+                let parts = Array.isArray(args.values) ? args.values : [args.left, args.right];
                 return parts.filter(item => item !== undefined && item !== null).join(args.separator ?? '')
             }
             case 'formatCurrency': {
-                const amount = Number(args.value ?? 0);
+                let amount = Number(args.value ?? 0);
                 return Number.isFinite(amount)
                     ? new Intl.NumberFormat(args.locale || 'en-US', {
                         currency: args.currency || 'USD',
@@ -161,7 +169,7 @@ class A2uiProtocol extends Base {
                     : ''
             }
             case 'formatNumber': {
-                const num = Number(args.value ?? 0);
+                let num = Number(args.value ?? 0);
                 return Number.isFinite(num)
                     ? new Intl.NumberFormat(args.locale || 'en-US', {
                         maximumFractionDigits: args.maximumFractionDigits ?? 2
@@ -169,7 +177,7 @@ class A2uiProtocol extends Base {
                     : ''
             }
             case 'formatPercent': {
-                const ratio = Number(args.value ?? 0);
+                let ratio = Number(args.value ?? 0);
                 return Number.isFinite(ratio)
                     ? new Intl.NumberFormat(args.locale || 'en-US', {
                         maximumFractionDigits: args.maximumFractionDigits ?? 1,
@@ -199,15 +207,16 @@ class A2uiProtocol extends Base {
             return data
         }
 
-        const tokens = this.parsePointerTokens(pointer);
+        let tokens = this.parsePointerTokens(pointer),
+            current;
 
         if (!tokens) {
             return undefined
         }
 
-        let current = data;
+        current = data;
 
-        for (const token of tokens) {
+        for (let token of tokens) {
             if (current === null || current === undefined || typeof current !== 'object') {
                 return undefined
             }
@@ -217,7 +226,7 @@ class A2uiProtocol extends Base {
                     return undefined
                 }
 
-                const idx = Number(token);
+                let idx = Number(token);
 
                 if (idx >= current.length) {
                     return undefined
@@ -242,13 +251,15 @@ class A2uiProtocol extends Base {
      * Enforces RFC 6901 §4 array index rules (`-` appends on set and fails on delete; leading zeros,
      * negative numbers, and non-integers fail) and blocks prototype-chain tokens (`__proto__`,
      * `constructor`, `prototype`) without ever mutating `Object.prototype`.
-     * @param {*} data
-     * @param {String} pointer
-     * @param {*} value Pass `undefined` to delete the target member
+     * @param {Object} options
+     * @param {*}      options.data
+     * @param {String} options.pointer
+     * @param {*}      [options.value] Pass `undefined` to delete the target member
      * @returns {{data: *, diagnostic: Object|null, ok: Boolean}}
      */
-    mutatePointer(data, pointer, value) {
-        const validation = this.validatePointer(pointer);
+    mutatePointer({data, pointer, value}) {
+        let validation = this.validatePointer(pointer),
+            tokens, root, cursor, leaf;
 
         if (!validation.ok) {
             return {
@@ -258,7 +269,7 @@ class A2uiProtocol extends Base {
             }
         }
 
-        const {tokens} = validation;
+        ({tokens} = validation);
 
         if (tokens.length === 0) {
             return {
@@ -268,12 +279,12 @@ class A2uiProtocol extends Base {
             }
         }
 
-        const root   = data && typeof data === 'object' ? structuredClone(data) : {};
-        let   cursor = root;
+        root   = data && typeof data === 'object' ? structuredClone(data) : {};
+        cursor = root;
 
         for (let i = 0; i < tokens.length - 1; i++) {
-            const token     = tokens[i];
-            const nextToken = tokens[i + 1];
+            let token     = tokens[i],
+                nextToken = tokens[i + 1];
 
             if (Array.isArray(cursor)) {
                 if (!ARRAY_INDEX_RE.test(token)) {
@@ -284,7 +295,7 @@ class A2uiProtocol extends Base {
                     }
                 }
 
-                const idx = Number(token);
+                let idx = Number(token);
 
                 if (idx >= cursor.length) {
                     return {
@@ -304,7 +315,7 @@ class A2uiProtocol extends Base {
 
                 cursor = cursor[idx]
             } else {
-                const hasOwn = Object.hasOwn(cursor, token);
+                let hasOwn = Object.hasOwn(cursor, token);
 
                 if (!hasOwn || !cursor[token] || typeof cursor[token] !== 'object') {
                     if (value === undefined) {
@@ -318,7 +329,7 @@ class A2uiProtocol extends Base {
             }
         }
 
-        const leaf = tokens[tokens.length - 1];
+        leaf = tokens[tokens.length - 1];
 
         if (Array.isArray(cursor)) {
             if (value === undefined) {
@@ -330,7 +341,7 @@ class A2uiProtocol extends Base {
                     }
                 }
 
-                const idx = Number(leaf);
+                let idx = Number(leaf);
 
                 if (idx >= cursor.length) {
                     return {
@@ -352,7 +363,7 @@ class A2uiProtocol extends Base {
                     }
                 }
 
-                const idx = Number(leaf);
+                let idx = Number(leaf);
 
                 if (idx > cursor.length) {
                     return {
@@ -380,19 +391,20 @@ class A2uiProtocol extends Base {
      *
      * Unwraps v0.8 `children: {explicitList: [...]}` arrays and emits a diagnostic for unsupported
      * `children: {template: {...}}` bindings.
-     * @param {Object} raw
-     * @param {String} [defaultCatalogId]
-     * @param {Object[]|null} [diagnostics=null]
-     * @param {Number} [line=1]
+     * @param {Object}        data
+     * @param {String}        [data.defaultCatalogId]
+     * @param {Object[]|null} [data.diagnostics=null]
+     * @param {Number}        [data.line=1]
+     * @param {Object}        data.raw
      * @returns {Object|null}
      */
-    normalizeComponent(raw, defaultCatalogId=CATALOG_BASIC, diagnostics=null, line=1) {
+    normalizeComponent({defaultCatalogId=CATALOG_BASIC, diagnostics=null, line=1, raw}) {
         if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id.trim()) {
             return null
         }
 
-        const normalizeChildren = (props, componentId) => {
-            const rawChildren = props.children;
+        let normalizeChildren = (props, componentId) => {
+            let rawChildren = props.children;
 
             if (rawChildren && typeof rawChildren === 'object' && !Array.isArray(rawChildren)) {
                 if (Array.isArray(rawChildren.explicitList)) {
@@ -412,7 +424,7 @@ class A2uiProtocol extends Base {
         };
 
         if (typeof raw.component === 'string') {
-            const {id, component, catalogId, '@catalogId': atCatalogId, ...props} = raw;
+            let {id, component, catalogId, '@catalogId': atCatalogId, ...props} = raw;
 
             return {
                 catalogId: atCatalogId || catalogId || defaultCatalogId,
@@ -423,15 +435,15 @@ class A2uiProtocol extends Base {
         }
 
         if (raw.component && typeof raw.component === 'object' && !Array.isArray(raw.component)) {
-            const entries = Object.entries(raw.component);
+            let entries = Object.entries(raw.component);
 
             if (entries.length === 0) {
                 return null
             }
 
-            const [type, body] = entries[0];
-            const props        = body && typeof body === 'object' ? {...body} : {};
-            const catalogId    = raw['@catalogId'] || raw.catalogId || props['@catalogId'] || props.catalogId || defaultCatalogId;
+            let [type, body] = entries[0],
+                props        = body && typeof body === 'object' ? {...body} : {},
+                catalogId    = raw['@catalogId'] || raw.catalogId || props['@catalogId'] || props.catalogId || defaultCatalogId;
 
             delete props['@catalogId'];
             delete props.catalogId;
@@ -454,7 +466,8 @@ class A2uiProtocol extends Base {
      * @returns {{envelope: Object|null, diagnostic: Object|null}}
      */
     normalizeEnvelope(raw, line=1) {
-        let me = this;
+        let me = this,
+            matchedKey, payload, surfaceId, version;
 
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
             return {
@@ -463,7 +476,7 @@ class A2uiProtocol extends Base {
             }
         }
 
-        const matchedKey = ENVELOPE_KEYS.find(key => Object.hasOwn(raw, key) && raw[key] && typeof raw[key] === 'object');
+        matchedKey = ENVELOPE_KEYS.find(key => Object.hasOwn(raw, key) && raw[key] && typeof raw[key] === 'object');
 
         if (!matchedKey) {
             return {
@@ -472,8 +485,8 @@ class A2uiProtocol extends Base {
             }
         }
 
-        const payload   = raw[matchedKey];
-        const surfaceId = typeof payload.surfaceId === 'string' && payload.surfaceId.trim()
+        payload   = raw[matchedKey];
+        surfaceId = typeof payload.surfaceId === 'string' && payload.surfaceId.trim()
             ? payload.surfaceId.trim()
             : null;
 
@@ -484,7 +497,7 @@ class A2uiProtocol extends Base {
             }
         }
 
-        const version = raw.version || (matchedKey === 'beginRendering' || matchedKey === 'surfaceUpdate' || matchedKey === 'dataModelUpdate' ? '0.8' : '1.0');
+        version = raw.version || (matchedKey === 'beginRendering' || matchedKey === 'surfaceUpdate' || matchedKey === 'dataModelUpdate' ? '0.8' : '1.0');
 
         if (matchedKey === 'createSurface' || matchedKey === 'beginRendering') {
             return {
@@ -502,16 +515,16 @@ class A2uiProtocol extends Base {
         }
 
         if (matchedKey === 'updateComponents' || matchedKey === 'surfaceUpdate') {
-            const itemDiagnostics = [];
-            const list            = Array.isArray(payload.components) ? payload.components : [];
-            const components      = list
-                .map(item => me.normalizeComponent(
-                    item,
-                    payload['@catalogId'] || payload.catalogId || CATALOG_BASIC,
-                    itemDiagnostics,
-                    line
-                ))
-                .filter(Boolean);
+            let itemDiagnostics = [],
+                list            = Array.isArray(payload.components) ? payload.components : [],
+                components      = list
+                    .map(item => me.normalizeComponent({
+                        defaultCatalogId: payload['@catalogId'] || payload.catalogId || CATALOG_BASIC,
+                        diagnostics     : itemDiagnostics,
+                        line,
+                        raw             : item
+                    }))
+                    .filter(Boolean);
 
             return {
                 diagnostic : itemDiagnostics[0] || null,
@@ -526,9 +539,10 @@ class A2uiProtocol extends Base {
         }
 
         if (matchedKey === 'updateDataModel' || matchedKey === 'dataModelUpdate') {
-            const itemDiagnostics = [];
-            const path            = typeof payload.path === 'string' ? payload.path : '';
-            const pointerCheck    = me.validatePointer(path);
+            let itemDiagnostics = [],
+                path            = typeof payload.path === 'string' ? payload.path : '',
+                pointerCheck    = me.validatePointer(path),
+                value;
 
             if (!pointerCheck.ok) {
                 return {
@@ -537,8 +551,13 @@ class A2uiProtocol extends Base {
                 }
             }
 
-            const value = matchedKey === 'dataModelUpdate' && Array.isArray(payload.contents)
-                ? me.convertV08Contents(payload.contents, 0, itemDiagnostics, line)
+            value = matchedKey === 'dataModelUpdate' && Array.isArray(payload.contents)
+                ? me.convertV08Contents({
+                    contents   : payload.contents,
+                    depth      : 0,
+                    diagnostics: itemDiagnostics,
+                    line
+                })
                 : payload.value;
 
             return {
@@ -570,19 +589,19 @@ class A2uiProtocol extends Base {
      * @returns {{envelopes: Object[], diagnostics: Object[]}}
      */
     parseJsonl(input) {
-        let me          = this,
-            diagnostics = [],
-            envelopes   = [];
+        let me             = this,
+            diagnostics    = [],
+            envelopes      = [],
+            collectOutcome = outcome => {
+                if (Array.isArray(outcome.diagnostics) && outcome.diagnostics.length > 0) {
+                    diagnostics.push(...outcome.diagnostics)
+                } else if (outcome.diagnostic) {
+                    diagnostics.push(outcome.diagnostic)
+                }
 
-        const collectOutcome = (outcome) => {
-            if (Array.isArray(outcome.diagnostics) && outcome.diagnostics.length > 0) {
-                diagnostics.push(...outcome.diagnostics)
-            } else if (outcome.diagnostic) {
-                diagnostics.push(outcome.diagnostic)
-            }
-
-            outcome.envelope && envelopes.push(outcome.envelope)
-        };
+                outcome.envelope && envelopes.push(outcome.envelope)
+            },
+            lines;
 
         if (Array.isArray(input)) {
             input.forEach((item, index) => collectOutcome(me.normalizeEnvelope(item, index + 1)));
@@ -599,16 +618,15 @@ class A2uiProtocol extends Base {
             return {diagnostics, envelopes}
         }
 
-        const lines = input.split(/\r?\n/);
+        lines = input.split(/\r?\n/);
 
         lines.forEach((rawLine, index) => {
-            const trimmed = rawLine.trim();
+            let trimmed = rawLine.trim(),
+                parsed;
 
             if (!trimmed || trimmed.startsWith('//')) {
                 return
             }
-
-            let parsed;
 
             try {
                 parsed = JSON.parse(trimmed)
@@ -634,7 +652,7 @@ class A2uiProtocol extends Base {
      * @protected
      */
     parsePointerTokens(pointer) {
-        const result = this.validatePointer(pointer);
+        let result = this.validatePointer(pointer);
         return result.ok ? result.tokens : null
     }
 
@@ -645,8 +663,8 @@ class A2uiProtocol extends Base {
      * @returns {Boolean}
      */
     pointerIntersects(mutatedPath, bindingPath) {
-        const a = mutatedPath ?? '';
-        const b = bindingPath ?? '';
+        let a = mutatedPath ?? '',
+            b = bindingPath ?? '';
 
         if (a === '' || b === '' || a === b) {
             return true
@@ -679,31 +697,34 @@ class A2uiProtocol extends Base {
 
     /**
      * @summary Resolves A2UI 1.0 literal, `@path`/`path`, and `@call`/`call` dynamic values against `dataModel`.
-     * @param {*} value
-     * @param {Object} dataModel
-     * @param {String} [scopePath='']
+     * @param {Object} data
+     * @param {Object} [data.dataModel={}]
+     * @param {String} [data.scopePath='']
+     * @param {*}      data.value
      * @returns {*}
      */
-    resolveValue(value, dataModel={}, scopePath='') {
-        let me = this;
+    resolveValue({dataModel={}, scopePath='', value}) {
+        let me = this,
+            pathRef, callName, out;
 
         if (value === null || value === undefined || typeof value !== 'object') {
             return value
         }
 
         if (Array.isArray(value)) {
-            return value.map(item => me.resolveValue(item, dataModel, scopePath))
+            return value.map(item => me.resolveValue({dataModel, scopePath, value: item}))
         }
 
-        const pathRef = me.readPathReference(value);
+        pathRef = me.readPathReference(value);
 
         if (pathRef !== null) {
-            const fullPath = pathRef === ''
-                ? scopePath
-                : pathRef.startsWith('/')
-                    ? pathRef
-                    : `${scopePath}/${pathRef}`;
-            const resolved = me.getPointer(dataModel, fullPath);
+            let fullPath = pathRef === ''
+                    ? scopePath
+                    : pathRef.startsWith('/')
+                        ? pathRef
+                        : `${scopePath}/${pathRef}`,
+                resolved = me.getPointer(dataModel, fullPath);
+
             return resolved !== undefined ? resolved : (value.fallback ?? value.literalString ?? undefined)
         }
 
@@ -719,26 +740,26 @@ class A2uiProtocol extends Base {
             return value.literalBoolean
         }
 
-        const callName = typeof value['@call'] === 'string' ? value['@call'] : (typeof value.call === 'string' ? value.call : null);
+        callName = typeof value['@call'] === 'string' ? value['@call'] : (typeof value.call === 'string' ? value.call : null);
 
         if (callName) {
-            const rawArgs      = value.args && typeof value.args === 'object' ? value.args : {};
-            const resolvedArgs = {};
+            let rawArgs      = value.args && typeof value.args === 'object' ? value.args : {},
+                resolvedArgs = {};
 
             Object.entries(rawArgs).forEach(([key, argVal]) => {
                 if (!PROTO_CHAIN_KEYS.has(key)) {
-                    resolvedArgs[key] = me.resolveValue(argVal, dataModel, scopePath)
+                    resolvedArgs[key] = me.resolveValue({dataModel, scopePath, value: argVal})
                 }
             });
 
             return me.evaluateCall(callName, resolvedArgs)
         }
 
-        const out = {};
+        out = {};
 
         Object.entries(value).forEach(([key, entry]) => {
             if (!PROTO_CHAIN_KEYS.has(key)) {
-                out[key] = me.resolveValue(entry, dataModel, scopePath)
+                out[key] = me.resolveValue({dataModel, scopePath, value: entry})
             }
         });
 
@@ -747,13 +768,14 @@ class A2uiProtocol extends Base {
 
     /**
      * @summary Returns a copy-on-write clone of `data` with RFC 6901 `pointer` set to `value` (or deleted when `value === undefined`).
-     * @param {Object} data
-     * @param {String} pointer
-     * @param {*} value
+     * @param {Object} options
+     * @param {Object} options.data
+     * @param {String} options.pointer
+     * @param {*}      [options.value]
      * @returns {*}
      */
-    setPointer(data, pointer, value) {
-        return this.mutatePointer(data, pointer, value).data
+    setPointer({data, pointer, value}) {
+        return this.mutatePointer({data, pointer, value}).data
     }
 
     /**
@@ -784,9 +806,9 @@ class A2uiProtocol extends Base {
             return {ok: false, reason: `Invalid RFC 6901 pointer '${pointer}' (must be '' or start with '/')`}
         }
 
-        const tokens = pointer.slice(1).split('/').map(token => this.unescapePointerToken(token));
+        let tokens = pointer.slice(1).split('/').map(token => this.unescapePointerToken(token));
 
-        for (const token of tokens) {
+        for (let token of tokens) {
             if (PROTO_CHAIN_KEYS.has(token)) {
                 return {ok: false, reason: `Forbidden prototype-chain token '${token}' in pointer '${pointer}'`}
             }

@@ -45,6 +45,7 @@ function makeHost() {
         isDestroyed       : false,
         mounted           : false,
         mountFlight       : null,
+        setSilent         : values => Object.assign(host, values),
         showDelay         : 20,
         showDelayTaskId   : null,
         stayOnHover       : true,

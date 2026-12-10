@@ -54,13 +54,6 @@ class AnimateRows extends Base {
     }
 
     /**
-     * The id of the setTimeout() call which ends the current transition.
-     * @member {Number|null} transitionTimeoutId=null
-     * @protected
-     */
-    transitionTimeoutId = null
-
-    /**
      * Counts store changes and settles, so a step scheduled for an older change leaves the rows alone.
      * @member {Number} #change=0
      */
@@ -70,6 +63,12 @@ class AnimateRows extends Base {
      * @member {Map<Neo.grid.Row, Object>|null} #pending=null
      */
     #pending = null
+    /**
+     * The id of the setTimeout() call which ends the current transition.
+     * @member {Number|null} transitionTimeoutId=null
+     * @protected
+     */
+    transitionTimeoutId = null
     /**
      * Rows whose Step 2 target offsets were staged for a View update that has not landed yet.
      * @member {Map<Neo.grid.Row, Object>|null} #unlanded=null
@@ -122,6 +121,7 @@ class AnimateRows extends Base {
      * Triggered before the transitionEasing config gets changed
      * @param {String} value
      * @param {String} oldValue
+     * @returns {String}
      * @protected
      */
     beforeSetTransitionEasing(value, oldValue) {
@@ -153,6 +153,14 @@ class AnimateRows extends Base {
         }
 
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Returns the current animation epoch counter (monotonically incremented on each move or settle).
+     * @returns {Number}
+     */
+    getChangeId() {
+        return this.#change
     }
 
     /**
@@ -210,14 +218,6 @@ class AnimateRows extends Base {
     }
 
     /**
-     * @summary Returns the current animation epoch counter (monotonically incremented on each move or settle).
-     * @returns {Number}
-     */
-    getChangeId() {
-        return this.#change
-    }
-
-    /**
      * @summary Re-applies Step 1 holds when a repaint or record mutation runs before Step 2 dispatches.
      */
     holdPending() {
@@ -261,13 +261,14 @@ class AnimateRows extends Base {
 
     /**
      * @summary Awaits Step 1 settlement and one browser paint frame, then dispatches one View-level Step 2 flight.
-     * @param {Map<Neo.grid.Row, Object>} moved
-     * @param {Number}                    change
-     * @param {Promise<Object>}           step1
+     * @param {Object}                    data
+     * @param {Number}                    data.change Generation counter for this animated move
+     * @param {Map<Neo.grid.Row, Object>} data.moved  Rows participating in the move with their record snapshots
+     * @param {Promise<Object>}           data.step1  Promise settling once Step 1 transforms land
      * @returns {Promise<void>}
      * @protected
      */
-    async runStep2(moved, change, step1) {
+    async runStep2({change, moved, step1}) {
         let me      = this,
             {owner} = me;
 
@@ -396,7 +397,7 @@ class AnimateRows extends Base {
             return
         }
 
-        for (const body of owner.bodies) {
+        for (let body of owner.bodies) {
             body.items.forEach(row => {
                 row.record && previous.set(owner.getRecordId(row.record), row.rowIndex)
             });
@@ -408,7 +409,7 @@ class AnimateRows extends Base {
 
         owner.renderBodies({updatePages: true});
 
-        for (const body of owner.bodies) {
+        for (let body of owner.bodies) {
             body.items.forEach(row => {
                 if (row.record) {
                     let from = previous.get(owner.getRecordId(row.record));
@@ -439,7 +440,7 @@ class AnimateRows extends Base {
             step1 = owner.flushWindow(true)
         }
 
-        me.runStep2(moved, change, step1)
+        me.runStep2({change, moved, step1})
     }
 
     /**

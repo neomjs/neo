@@ -1,6 +1,8 @@
 import EffectButton from '../../button/Effect.mjs';
 
 /**
+ * @summary Effect-button variant of the semantic tab header button (`role="tab"`).
+ *
  * @class Neo.tab.header.EffectButton
  * @extends Neo.button.Effect
  */
@@ -17,7 +19,7 @@ class EffectTabButton extends EffectButton {
          */
         ntype: 'tab-header-effect-button',
         /**
-         * @member {String[]} baseCls=['neo-tab-header-button', 'neo-button']
+         * @member {String[]} baseCls=['neo-tab-header-button','neo-button']
          */
         baseCls: ['neo-tab-header-button', 'neo-button'],
         /**
@@ -34,8 +36,8 @@ class EffectTabButton extends EffectButton {
          */
         closable_: false,
         /**
-         * The close mark's tooltip; the mark is hidden from the tab's accessible name.
-         * @member {String} closeText_='Close tab'
+         * The close mark's tooltip (defaults to `'Close tab'`); the mark is hidden from the tab's accessible name.
+         * @member {String} closeText_
          * @reactive
          */
         closeText_: 'Close tab',
@@ -50,6 +52,41 @@ class EffectTabButton extends EffectButton {
          * @reactive
          */
         useActiveTabIndicator_: true
+    }
+
+    /**
+     * Keeps the generated indicator child in sync when the toolbar changes this config at runtime.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetUseActiveTabIndicator(value, oldValue) {
+        this.updateUseActiveTabIndicator()
+    }
+
+    /**
+     * Builds the array of child nodes (the 'cn' property).
+     * @returns {Object[]}
+     * @protected
+     */
+    getVdomChildren() {
+        let me       = this,
+            children = super.getVdomChildren();
+
+        children.push({
+            cls      : ['neo-tab-button-indicator'],
+            removeDom: !me.useActiveTabIndicator
+        }, {
+            tag          : 'span',
+            cls          : ['neo-tab-close'],
+            id           : `${me.id}__close`,
+            text         : '×',
+            title        : me.closeText,
+            'aria-hidden': true,
+            removeDom    : !me.closable
+        });
+
+        return children
     }
 
     /**
@@ -71,31 +108,7 @@ class EffectTabButton extends EffectButton {
             vdomConfig['aria-controls'] = me.cardId
         }
 
-        return vdomConfig;
-    }
-
-    /**
-     * Builds the array of child nodes (the 'cn' property).
-     * @returns {Object[]}
-     * @protected
-     */
-    getVdomChildren() {
-        let children = super.getVdomChildren();
-
-        children.push({
-            cls      : ['neo-tab-button-indicator'],
-            removeDom: !this.useActiveTabIndicator
-        }, {
-            tag          : 'span',
-            cls          : ['neo-tab-close'],
-            id           : `${this.id}__close`,
-            text         : '×',
-            title        : this.closeText,
-            'aria-hidden': true,
-            removeDom    : !this.closable
-        });
-
-        return children;
+        return vdomConfig
     }
 
     /**
@@ -116,13 +129,10 @@ class EffectTabButton extends EffectButton {
     }
 
     /**
-     * Keeps the generated indicator child in sync when the toolbar changes this config at runtime.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
+     * @param {Object} data
      */
-    afterSetUseActiveTabIndicator(value, oldValue) {
-        this.updateUseActiveTabIndicator()
+    showRipple(data) {
+        !this.pressed && super.showRipple(data)
     }
 
     /**
@@ -130,19 +140,13 @@ class EffectTabButton extends EffectButton {
      * @param {Boolean} [silent=false]
      */
     updateUseActiveTabIndicator(silent=false) {
-        let indicator = this.vdom?.cn?.find(item => item.cls?.includes('neo-tab-button-indicator'));
+        let me        = this,
+            indicator = me.vdom?.cn?.find(item => item.cls?.includes('neo-tab-button-indicator'));
 
         if (indicator) {
-            indicator.removeDom = !this.useActiveTabIndicator;
-            !silent && this.update()
+            indicator.removeDom = !me.useActiveTabIndicator;
+            !silent && me.update()
         }
-    }
-
-    /**
-     * @param {Object} data
-     */
-    showRipple(data) {
-        !this.pressed && super.showRipple(data);
     }
 }
 

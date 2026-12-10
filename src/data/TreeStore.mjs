@@ -753,17 +753,6 @@ class TreeStore extends Store {
     }
 
     /**
-     * @summary Returns the direct structural child entries without hydrating Turbo rows.
-     * @param {String|Number} [parentId='root'] The parent node key; root-level nodes live under `'root'`
-     * @returns {Array}
-     * @protected
-     */
-    getRawChildren(parentId='root') {
-        let me = this;
-        return me.#childrenMap.get(parentId) || (parentId !== 'root' ? me.#childrenMap.get(me.getCanonicalKey(parentId)) : null) || []
-    }
-
-    /**
      * @summary Returns the direct children of a node, regardless of expansion state.
      *
      * **Why this is not a scan of `items`:** `items` is the Projection Layer — it holds only the
@@ -804,6 +793,17 @@ class TreeStore extends Store {
         }
 
         return (children || []).map(item => me.hydrateRecord(item))
+    }
+
+    /**
+     * @summary Returns the direct structural child entries without hydrating Turbo rows.
+     * @param {String|Number} [parentId='root'] The parent node key; root-level nodes live under `'root'`
+     * @returns {Array}
+     * @protected
+     */
+    getRawChildren(parentId='root') {
+        let me = this;
+        return me.#childrenMap.get(parentId) || (parentId !== 'root' ? me.#childrenMap.get(me.getCanonicalKey(parentId)) : null) || []
     }
 
     /**
@@ -1285,7 +1285,7 @@ class TreeStore extends Store {
                     me.#addChild(parentId, data, isRelocating ? undefined : existing, affectedParents);
 
                     if (existing && oldParent !== parentId) {
-                        me.syncSubtreeDepth(data, data.depth, silent)
+                        me.syncSubtreeDepth({node: data, parentDepth: data.depth, silent})
                     }
 
                     // Auto-heal disconnected branches by reparenting them to 'root'

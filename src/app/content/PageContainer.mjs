@@ -119,23 +119,6 @@ class PageContainer extends Container {
     }
 
     /**
-     *
-     */
-    onConstructed() {
-        super.onConstructed();
-
-        let me = this;
-
-        if (me.nextPageRecord) {
-            me.afterSetNextPageRecord(me.nextPageRecord)
-        }
-
-        if (me.previousPageRecord) {
-            me.afterSetPreviousPageRecord(me.previousPageRecord)
-        }
-    }
-
-    /**
      * Triggered after the nextPageRecord config got changed
      * @param {Object} value
      * @param {Object} [oldValue]
@@ -166,6 +149,23 @@ class PageContainer extends Container {
             } else {
                 me.prevPageButton.hidden = true
             }
+        }
+    }
+
+    /**
+     * @summary Syncs previous and next page button labels from initial bound records.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        if (me.nextPageRecord) {
+            me.afterSetNextPageRecord(me.nextPageRecord)
+        }
+
+        if (me.previousPageRecord) {
+            me.afterSetPreviousPageRecord(me.previousPageRecord)
         }
     }
 }

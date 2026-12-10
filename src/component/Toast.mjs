@@ -253,7 +253,7 @@ class Toast extends Component {
             }
 
             if (me.running) {
-                ToastManager.repositionToast(me, oldValue, value)
+                ToastManager.repositionToast({newPosition: value, oldPosition: oldValue, toast: me})
             }
         }
     }

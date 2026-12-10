@@ -1,0 +1,37 @@
+{
+  "examples/menu/context/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-order": ["MainContainer.onContextMenu"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/menu/contextFiles/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onDuplicate"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/menu/list/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/menu/list/MainStore.mjs": {
+    "class-summary-first": ["MainStore"]
+  },
+  "examples/menu/panel/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/menu/tree/MainContainer.mjs": {
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/menu/tree/MainModel.mjs": {
+    "class-summary-first": ["MainModel"]
+  },
+  "examples/menu/tree/MainStore.mjs": {
+    "static-config-order": ["MainStore.data"]
+  }
+}

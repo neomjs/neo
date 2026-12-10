@@ -297,7 +297,7 @@ class EventDragZone extends DragZone {
                     const nextBarId = owner.findBarId(record.id);
 
                     if (nextBarId && nextBarId !== prevBarId) {
-                        owner.focus(nextBarId, false, true, 'pointer', prevBarId)
+                        owner.focus({id: nextBarId, modality: 'pointer', preventScroll: true, restoreFrom: prevBarId})
                     }
                 }
 
@@ -441,7 +441,7 @@ class EventDragZone extends DragZone {
         const barId = me.getDraggedBarId();
 
         if (barId && typeof me.owner?.focus === 'function') {
-            me.owner.focus(barId, false, true, 'pointer')
+            me.owner.focus({id: barId, modality: 'pointer', preventScroll: true})
         }
 
         const seed = me._emptyTrackSeed;

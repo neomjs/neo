@@ -287,14 +287,16 @@ class KitchenSinkViewport extends Viewport {
      * @protected
      */
     afterSetRtl(value, oldValue) {
+        let me = this;
+
         if (oldValue !== undefined || value) {
             if (value) {
-                this.vdom.dir = 'rtl'
+                me.vdom.dir = 'rtl'
             } else {
-                delete this.vdom.dir
+                delete me.vdom.dir
             }
 
-            this.update()
+            me.update()
         }
     }
 

@@ -1,6 +1,7 @@
 import CheckBox from './CheckBox.mjs';
 
 /**
+ * @summary Toggle-switch form field styled as a sliding control atop `Neo.form.field.CheckBox`.
  * @class Neo.form.field.Switch
  * @extends Neo.form.field.CheckBox
  */
@@ -17,7 +18,7 @@ class Switch extends CheckBox {
          */
         ntype: 'switchfield',
         /**
-         * @member {String[]} baseCls=['neo-switchfield', 'neo-checkboxfield']
+         * @member {String[]} baseCls=['neo-switchfield','neo-checkboxfield']
          */
         baseCls: ['neo-switchfield', 'neo-checkboxfield'],
         /**

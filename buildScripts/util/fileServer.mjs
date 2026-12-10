@@ -2,11 +2,13 @@ import {spawn}                                                               fro
 import fs                                                                    from 'node:fs';
 import http                                                                  from 'node:http';
 import net                                                                   from 'node:net';
+import os                                                                    from 'node:os';
 import path                                                                  from 'node:path';
 import {pipeline}                                                            from 'node:stream';
 import {Command}                                                             from 'commander';
 import {getEngineReleaseNotesRoot}                                           from './contentRoot.mjs';
 import {createDevelopmentThemeFreshness}                                     from './developmentThemeFreshness.mjs';
+import {createDevWatcher}                                                    from './devWatcher.mjs';
 import isEntryModule                                                         from './isEntryModule.mjs';
 import {isManagedRoutePath, normalizeRoutePathname, STATIC_ASSET_EXTENSIONS} from '../../src/util/Route.mjs';
 import {recordGestures}                                                      from '../../test/playwright/gestureRecorder.mjs';
@@ -26,13 +28,14 @@ import {recordGestures}                                                      fro
  * Static files and missing asset requests keep their normal file-server behavior; HTML is never rewritten
  * unless gestures are recorded.
  *
- * It listens on every interface, so a phone on the LAN reaches it by IP, and answers only a `Host`
- * that is an IP literal, `localhost` or a `*.localhost` name, as the webpack dev server's
- * `allowedHosts: 'auto'` did: a page on any other name could rebind that name to this machine.
+ * It listens on every interface, so a phone on the LAN reaches it by an IP the startup log lists, and
+ * answers only a `Host` that is an IP literal, `localhost` or a `*.localhost` name, as the webpack dev
+ * server's `allowedHosts: 'auto'` did: a page on any other name could rebind that name to this machine.
  *
  * `--record-gestures <file>` serves a phone session: every HTML page gets `recordGestures` inlined
  * first, and each trace a page finishes is appended to `<file>` as one JSON line, a replay fixture
- * candidate. The file must lie outside the served root, so a raw recording is never served or committed.
+ * candidate. The file must lie outside the served root, so a raw recording is never served or committed;
+ * its missing directories are created.
  *
  * Port: `--port`, else `PORT` (how an agent seat's launcher tells the server its port), and a taken
  * one fails loudly. With neither, 8080 and up, as the webpack dev server did.
@@ -44,6 +47,92 @@ export const DEFAULT_PORT = 8080;
 // a 30 s two-contact gesture at 120 Hz is about 0.4 MB.
 const GESTURE_TRACE_PATH  = '/__gesture-traces',
       GESTURE_TRACE_BYTES = 1024 * 1024;
+
+export const DEV_RELOAD_PATH        = '/__neo-dev-reload',
+             DEV_RELOAD_CLIENT_PATH = '/__neo-dev-reload/client.js';
+
+/**
+ * @summary In-browser live-reload client injected into served HTML pages when `autoRefresh` is enabled.
+ * Connects to the dev server's SSE stream: CSS-only updates refresh same-origin `<link rel="stylesheet">`
+ * tags in place (preserving SharedWorker/app state), while source updates reload the page.
+ * @param {Object} config
+ * @param {String} config.endpoint SSE endpoint path.
+ */
+export function devReloadClient({endpoint}) {
+    if (typeof EventSource !== 'function') return;
+
+    const source             = new EventSource(endpoint),
+          pendingByCanonical = new Map();
+
+    let revision = 0;
+
+    const refreshStylesheets = () => {
+        const baseUri = document.baseURI || window.location.href,
+              seen    = new Set();
+
+        for (const link of [...document.querySelectorAll('link[rel="stylesheet"]')]) {
+            if (link.hasAttribute?.('data-neo-reload-pending')) continue;
+
+            const rawHref = link.getAttribute('data-neo-canonical-href') || link.getAttribute('href');
+            if (!rawHref) continue;
+
+            let canonicalUrl;
+            try {
+                canonicalUrl = new URL(rawHref, baseUri)
+            } catch {
+                continue
+            }
+            if (canonicalUrl.origin !== window.location.origin) continue;
+
+            canonicalUrl.searchParams.delete('_neo_reload');
+            const canonical = canonicalUrl.href;
+
+            if (seen.has(canonical)) continue;
+            seen.add(canonical);
+
+            const previousPending = pendingByCanonical.get(canonical);
+            if (previousPending) {
+                previousPending.remove()
+            }
+
+            const nextUrl = new URL(canonical);
+            nextUrl.searchParams.set('_neo_reload', `${Date.now()}-${++revision}`);
+
+            const next = link.cloneNode();
+            next.setAttribute('data-neo-canonical-href', canonical);
+            next.setAttribute('data-neo-reload-pending', '1');
+            next.href = nextUrl.href;
+
+            pendingByCanonical.set(canonical, next);
+
+            next.addEventListener('load', () => {
+                if (pendingByCanonical.get(canonical) !== next) {
+                    next.remove();
+                    return
+                }
+                pendingByCanonical.delete(canonical);
+                next.removeAttribute('data-neo-reload-pending');
+                link.remove()
+            }, {once: true});
+
+            next.addEventListener('error', () => {
+                if (pendingByCanonical.get(canonical) === next) {
+                    pendingByCanonical.delete(canonical)
+                }
+                next.remove()
+            }, {once: true});
+
+            link.after(next)
+        }
+    };
+
+    source.addEventListener('css', refreshStylesheets);
+    source.addEventListener('reload', () => {
+        source.close();
+        window.location.reload()
+    });
+    window.addEventListener('pagehide', () => source.close(), {once: true})
+}
 
 const MIME_TYPES = {
     '.css'  : 'text/css; charset=utf-8',
@@ -93,6 +182,18 @@ export function isAllowedHost(host = '') {
     const hostname = (host.startsWith('[') ? host.slice(1, host.indexOf(']')) : host.replace(/:\d*$/, '')).toLowerCase();
 
     return hostname === 'localhost' || hostname.endsWith('.localhost') || net.isIP(hostname) !== 0
+}
+
+/**
+ * @summary The URLs a phone on the same network opens the server at: one per non-internal IPv4 address.
+ * @param {Number} port
+ * @param {Object} [interfaces] `os.networkInterfaces()` or a stand-in.
+ * @returns {String[]}
+ */
+export function listLanUrls(port, interfaces = os.networkInterfaces()) {
+    return Object.values(interfaces).flat()
+        .filter(info => info?.family === 'IPv4' && !info.internal)
+        .map(({address}) => `http://${address}:${port}/`)
 }
 
 /**
@@ -233,13 +334,32 @@ async function sendWithScript(request, response, file, script) {
  * @summary Resolves the gesture trace file through the filesystem and refuses one inside a served directory.
  * Both sides are canonical, so a symlink, an alias such as macOS's `/tmp`, or a served root of `/` cannot
  * place it inside unseen. Appends go to the path returned, the one that was checked.
+ *
+ * Missing directories resolve through their deepest existing ancestor, and are created only once the
+ * canonical path has passed the check, so a link into a served root never gets a directory made inside it.
  * @param {String} file
  * @param {String[]} servedRoots Existing directories this server serves.
  * @returns {String}
  */
 function resolveTraceFile(file, servedRoots) {
-    const target   = path.resolve(file),
-          resolved = fs.existsSync(target) ? fs.realpathSync(target) : path.join(fs.realpathSync(path.dirname(target)), path.basename(target)),
+    const target = path.resolve(file),
+          // POSIX answers a path below a file with ENOTDIR, Windows with ENOENT: both mean the entry is missing.
+          exists = entry => {
+              try {
+                  return Boolean(fs.lstatSync(entry, {throwIfNoEntry: false}))
+              } catch (error) {
+                  if (error.code === 'ENOTDIR') return false;
+                  throw error
+              }
+          };
+
+    let existing = target;
+
+    while (!exists(existing) && path.dirname(existing) !== existing) {
+        existing = path.dirname(existing)
+    }
+
+    const resolved = path.join(fs.realpathSync(existing), path.relative(existing, target)),
           inside   = served => {
               const relative = path.relative(fs.realpathSync(served), resolved);
               return !(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
@@ -247,6 +367,12 @@ function resolveTraceFile(file, servedRoots) {
 
     if (servedRoots.some(inside)) {
         throw new Error('--record-gestures needs a file outside the served root, so a recording is never served or committed')
+    }
+
+    try {
+        fs.mkdirSync(path.dirname(resolved), {recursive: true})
+    } catch (error) {
+        throw new Error(`--record-gestures cannot create the directory of ${resolved}: ${error.message}`)
     }
 
     return resolved
@@ -282,9 +408,10 @@ async function sendListing(response, directory, pathname) {
  * @param {String|Boolean} [options.spaRoot] Overrides package.json neo.spaRoot; false disables the root mount.
  * @param {Object} [options.freshness] The development-theme check, `{onListening, onRequest}`.
  * @param {String} [options.gestureTraces] Records gestures: the file outside `root` that each served page's traces append to.
+ * @param {Boolean|Object} [options.autoRefresh] Watch project CSS and app files and live-reload connected browsers (default `false`; opt-in via `--auto-refresh` in CLI).
  * @returns {http.Server}
  */
-export function createFileServer({root = process.cwd(), freshness = createDevelopmentThemeFreshness({root}), gestureTraces, spaRoot} = {}) {
+export function createFileServer({root = process.cwd(), freshness = createDevelopmentThemeFreshness({root}), gestureTraces, spaRoot, autoRefresh = false} = {}) {
     root = path.resolve(root);
     if (spaRoot === undefined) {
         const manifest = path.join(root, 'package.json');
@@ -305,8 +432,11 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
           releaseNotesPath = fs.existsSync(releaseNotesRoot) ? '/' + path.relative(root, releaseNotesRoot).split(path.sep).join('/') : null,
           traceFile        = gestureTraces && resolveTraceFile(gestureTraces, releaseNotesPath ? [root, releaseNotesRoot] : [root]),
           recorder         = traceFile && `<script>(${recordGestures})(${JSON.stringify({sink: GESTURE_TRACE_PATH})})</script>`,
-          sendPage         = (request, response, file, stat) => recorder && path.extname(file).toLowerCase() === '.html'
-              ? sendWithScript(request, response, file, recorder) : sendFile(request, response, file, stat);
+          reloader         = autoRefresh && `<script src="${DEV_RELOAD_CLIENT_PATH}"></script>`,
+          scripts          = [recorder, reloader].filter(Boolean).join(''),
+          reloadClients    = new Set(),
+          sendPage         = (request, response, file, stat) => scripts && path.extname(file).toLowerCase() === '.html'
+              ? sendWithScript(request, response, file, scripts) : sendFile(request, response, file, stat);
 
     /**
      * @summary Maps a decoded URL path to a file path, or `null` when the path is not servable: it
@@ -419,6 +549,32 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
 
         const url = new URL(request.url, 'http://localhost');
 
+        if (autoRefresh && url.pathname === DEV_RELOAD_CLIENT_PATH) {
+            const body = `(${devReloadClient})(${JSON.stringify({endpoint: DEV_RELOAD_PATH})});\n`;
+            response.statusCode = 200;
+            response.setHeader('Cache-Control', 'no-store');
+            response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+            response.setHeader('Content-Length', Buffer.byteLength(body));
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return
+        }
+
+        if (autoRefresh && url.pathname === DEV_RELOAD_PATH) {
+            response.writeHead(200, {
+                'Cache-Control': 'no-cache',
+                'Connection'   : 'keep-alive',
+                'Content-Type' : 'text/event-stream; charset=utf-8'
+            });
+            if (request.method === 'HEAD') return response.end();
+            response.write(': connected\n\n');
+            reloadClients.add(response);
+
+            const cleanup = () => reloadClients.delete(response);
+            request.on('close', cleanup);
+            response.on('close', cleanup);
+            return
+        }
+
         let file = null, decoded,
             stat;
 
@@ -483,10 +639,46 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
         serve(request, response).catch(() => response.headersSent ? response.destroy() : send(response, 500, 'Internal Server Error'))
     });
 
-    let baseWarned = false;
+    let baseWarned = false,
+        devWatcher = null;
+
+    const broadcastReload = ({type, files}) => {
+        const payload = `event: ${type}\ndata: ${JSON.stringify({files})}\n\n`;
+
+        for (const client of reloadClients) {
+            if (!client.writableEnded) client.write(payload)
+        }
+    };
+
+    const cleanupAutoRefresh = () => {
+        devWatcher?.close();
+        devWatcher = null;
+
+        for (const client of reloadClients) {
+            if (!client.writableEnded) client.end()
+        }
+
+        reloadClients.clear()
+    };
+
+    const originalClose = server.close.bind(server);
+    server.close = callback => {
+        cleanupAutoRefresh();
+        return originalClose(callback)
+    };
+
+    server.on('close', cleanupAutoRefresh);
 
     server.on('listening', () => {
         freshness.onListening();
+        if (autoRefresh && !devWatcher) {
+            devWatcher = createDevWatcher({
+                root,
+                spaRoot : cleanSpaRoot,
+                onNotify: broadcastReload,
+                ...(typeof autoRefresh === 'object' ? autoRefresh : {})
+            })
+        }
         if (rootMount) {
             console.log(`[file-server] spaRoot ${spaRoot} mounted at /`);
             if (!baseWarned) {
@@ -561,13 +753,15 @@ export function openBrowser(url, {platform = process.platform, run = spawn} = {}
  * winning, so `npm run server-start -- --no-open` overrides the script's own `--open`.
  * @param {String[]} [argv]
  * @param {Object} [env]
- * @returns {{open: (Boolean|String|undefined), port: Number, strict: Boolean, spaRoot?: String|Boolean, gestureTraces?: String}}
+ * @returns {{autoRefresh?: Boolean, open: (Boolean|String|undefined), port: Number, strict: Boolean, spaRoot?: String|Boolean, gestureTraces?: String}}
  */
 export function parseOptions(argv = process.argv, env = process.env) {
     const options = new Command()
               .option('-p, --port <port>', 'the port to listen on; a taken port fails')
               .option('-o, --open [path]', 'open the browser on a path under the served root')
               .option('--no-open', 'do not open the browser')
+              .option('--auto-refresh', 'watch project CSS and app files and reload the browser')
+              .option('--no-auto-refresh', 'disable watching project CSS and app files for live reload')
               .option('--spa-root <dir>', 'mount an app directory at / instead of listing the root')
               .option('--no-spa-root', 'disable the package.json root app mount')
               .option('--record-gestures <file>', 'record each served page\'s touch gestures into <file>, outside the served root')
@@ -581,6 +775,7 @@ export function parseOptions(argv = process.argv, env = process.env) {
     }
 
     return {open: options.open, port, strict: explicit !== undefined,
+        ...(options.autoRefresh === undefined ? {} : {autoRefresh: options.autoRefresh}),
         ...(options.spaRoot === undefined ? {} : {spaRoot: options.spaRoot}),
         ...(options.recordGestures === undefined ? {} : {gestureTraces: options.recordGestures})}
 }
@@ -595,11 +790,15 @@ export function parseOptions(argv = process.argv, env = process.env) {
  * @returns {Promise<http.Server>} The listening server.
  */
 export async function main({argv = process.argv, env = process.env, root = process.cwd(), opener = openBrowser} = {}) {
-    const {gestureTraces, open, port, strict, spaRoot} = parseOptions(argv, env),
-          server                                       = createFileServer({gestureTraces, root, spaRoot}),
-          url                                          = `http://localhost:${await listen(server, {port, strict})}/`;
+    const {autoRefresh = false, gestureTraces, open, port, strict, spaRoot} = parseOptions(argv, env),
+          server                                                           = createFileServer({autoRefresh, gestureTraces, root, spaRoot}),
+          bound                                                            = await listen(server, {port, strict}),
+          url                                                              = `http://localhost:${bound}/`,
+          lanUrls                                                          = listLanUrls(bound);
 
     console.log(`[file-server] serving ${root} at ${url}`);
+    if (lanUrls.length) console.log(`[file-server] on your network: ${lanUrls.join(', ')}`);
+    if (autoRefresh) console.log('[file-server] watching project CSS and app files for live reload');
     if (gestureTraces) console.log(`[file-server] recording the gestures of every served page into ${path.resolve(gestureTraces)}`);
 
     if (open) opener(new URL(typeof open === 'string' ? open.replace(/^\.?\/+/, '') : '', url).href);
@@ -622,7 +821,7 @@ export function run({argv = process.argv, open, opener} = {}) {
     const [node, script, ...flags] = argv;
 
     return main({argv: open ? [node, script, '--open', open, ...flags] : argv, opener}).catch(error => {
-        console.error(`[file-server] ${error.code === 'EADDRINUSE' ? `port ${error.port} is taken` : error.message}`);
+        console.error(`[file-server] ${error.code === 'EADDRINUSE' ? `port ${error.port} is taken: pass --port <n> to use another, or omit --port and PORT to take the next free one` : error.message}`);
         process.exit(1)
     })
 }

@@ -66,3 +66,28 @@ test('a late task is flagged in its bar and deadline column, then clears when it
         gantt.destroy()
     }
 });
+
+test('deadline column formats on the axis wall clock and returns null without a valid date', () => {
+    const gantt = createGantt([
+        {id: 'tokyo', isLeaf: true, deadlineDate: '2026-11-09T18:00:00.000Z', startDate: '2026-11-09T02:00Z', endDate: '2026-11-09T04:00Z'},
+        {id: 'none',  isLeaf: true, startDate: '2026-11-09T02:00Z', endDate: '2026-11-09T04:00Z'}
+    ], {
+        taskColumns: [{type: 'deadline', text: 'Deadline', width: 120}],
+        timeAxis   : {start: '2026-11-09T00:00Z', end: '2026-11-11T00:00Z', pxPerMinute: 0.1, timeZone: 'Asia/Tokyo'}
+    });
+
+    try {
+        gantt.timelineColumn.locale = 'en-US';
+
+        const column = gantt.columns.get('deadlineDate'),
+              tokyo  = gantt.store.get('tokyo'),
+              none   = gantt.store.get('none');
+
+        expect(column.cellRenderer({gridContainer: gantt, record: tokyo, value: tokyo.deadlineDate}).text).toBe('Nov 10, 2026');
+        expect(column.cellRenderer({gridContainer: gantt, record: none,  value: none.deadlineDate})).toBeNull();
+        expect(column.cellRenderer({gridContainer: gantt, record: none,  value: ''})).toBeNull();
+        expect(column.cellRenderer({gridContainer: gantt, record: none,  value: 'not-a-date'})).toBeNull()
+    } finally {
+        gantt.destroy()
+    }
+});

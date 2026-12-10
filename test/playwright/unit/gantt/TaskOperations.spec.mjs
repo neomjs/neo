@@ -102,19 +102,19 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         expect(store.getChildren('a').map(r => r.id)).toEqual(['a1', 'a2']);
 
         // Cycle moves (into self or descendant) are refused
-        expect(store.moveNode('b', 'b')).toBeNull();
-        expect(store.moveNode('b', 'b1')).toBeNull();
-        expect(store.moveNode('b', 'missing-parent')).toBeNull();
+        expect(store.moveNode({nodeOrKey: 'b', targetParentId: 'b'})).toBeNull();
+        expect(store.moveNode({nodeOrKey: 'b', targetParentId: 'b1'})).toBeNull();
+        expect(store.moveNode({nodeOrKey: 'b', targetParentId: 'missing-parent'})).toBeNull();
 
         // Moving subtree b (with child b1) under a updates depths recursively
-        const moved = store.moveNode('b', 'a', {afterId: 'a1'});
+        const moved = store.moveNode({nodeOrKey: 'b', options: {afterId: 'a1'}, targetParentId: 'a'});
         expect(moved.parentId).toBe('a');
         expect(moved.depth).toBe(1);
         expect(store.get('b1').depth).toBe(2);
         expect(store.getChildren('a').map(r => r.id)).toEqual(['a1', 'b', 'a2']);
 
         // Plain TreeStore preserves empty-folder isLeaf decoupling when last child leaves
-        store.moveNode('b1', 'root');
+        store.moveNode({nodeOrKey: 'b1', targetParentId: 'root'});
         expect(store.get('b').childCount).toBe(0);
         expect(store.get('b').isLeaf).toBe(false)
     });
@@ -211,10 +211,10 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
 
         // Summary task refused
         expect(gantt.canConvertToMilestone('p1')).toBe(false);
-        expect(gantt.convertTaskToMilestone('p1', true).status).toBe('refused');
+        expect(gantt.convertTaskToMilestone({milestone: true, taskIdOrRecord: 'p1'}).status).toBe('refused');
 
         // Convert to milestone in one call: endDate collapses onto startDate, duration -> 0, successor b cascades earlier
-        const toMilestone = gantt.convertTaskToMilestone('a', true);
+        const toMilestone = gantt.convertTaskToMilestone({milestone: true, taskIdOrRecord: 'a'});
         expect(toMilestone.status).toBe('committed');
         expect(store.get('a').milestone).toBe(true);
         expect(store.get('a').startDate.toISOString()).toBe('2026-11-02T00:00:00.000Z');
@@ -224,7 +224,7 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         expect(store.get('b').endDate.toISOString()).toBe('2026-11-05T00:00:00.000Z');
 
         // Convert milestone back to task in one call: restores positive span and pushes successor b later
-        const toTask = gantt.convertTaskToMilestone('a', false);
+        const toTask = gantt.convertTaskToMilestone({milestone: false, taskIdOrRecord: 'a'});
         expect(toTask.status).toBe('committed');
         expect(store.get('a').milestone).toBe(false);
         expect(store.get('a').endDate.getTime()).toBeGreaterThan(store.get('a').startDate.getTime());
@@ -335,9 +335,7 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         // Escape returns focus to the invoking bar node id
         menu.containsFocus = true;
         menu.onKeyDownEscape({});
-        expect(focusCalls.at(-1)[0]).toBe('bar-p1');
-        expect(focusCalls.at(-1)[3]).toBe('keyboard');
-        expect(focusCalls.at(-1)[4]).toBe(menu.id);
+        expect(focusCalls.at(-1)[0]).toEqual({id: 'bar-p1', modality: 'keyboard', preventScroll: true, restoreFrom: menu.id});
 
         // Open on t2 via ContextMenu key: indent, outdent, and toggleMilestone are enabled
         gantt.onBarKeyDown({
@@ -356,7 +354,7 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         menu.containsFocus = true;
         menu.onKeyDownEnter(menu.getItemId(items.toggleMilestone.id));
         expect(store.get('t2').milestone).toBe(true);
-        expect(focusCalls.at(-1)[0]).toBe('bar-t2');
+        expect(focusCalls.at(-1)[0]).toMatchObject({id: 'bar-t2'});
 
         // Reopening on milestone t2 switches label to Convert to task
         gantt.openTaskContextMenu('t2', {x: 100, y: 120});
@@ -470,14 +468,14 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         expect(tree.getRawChildren(0).map(n => tree.getKey(n))).toEqual([3]);
         expect(tree.items.map(r => r.id)).toEqual([0, 3, 1, 2]);
 
-        const movedIn = tree.moveNode(2, 0);
+        const movedIn = tree.moveNode({nodeOrKey: 2, targetParentId: 0});
         expect(movedIn.parentId).toBe(0);
         expect(movedIn.depth).toBe(1);
         expect(tree.getRawChildren('root').map(n => tree.getKey(n))).toEqual([0, 1]);
         expect(tree.getRawChildren(0).map(n => tree.getKey(n))).toEqual([3, 2]);
         expect(tree.items.map(r => r.id)).toEqual([0, 3, 2, 1]);
 
-        const movedOut = tree.moveNode(2, null, {afterId: 0});
+        const movedOut = tree.moveNode({nodeOrKey: 2, options: {afterId: 0}, targetParentId: null});
         expect(movedOut.parentId).toBeNull();
         expect(movedOut.depth).toBe(0);
         expect(tree.getRawChildren(0).map(n => tree.getKey(n))).toEqual([3]);
@@ -547,7 +545,7 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         expect(gantt.indentTask('b')).toEqual(expectedRefusal);
         expect(gantt.outdentTask('a')).toEqual(expectedRefusal);
         expect(gantt.deleteTask('a')).toEqual(expectedRefusal);
-        expect(gantt.convertTaskToMilestone('a', true)).toEqual(expectedRefusal);
+        expect(gantt.convertTaskToMilestone({milestone: true, taskIdOrRecord: 'a'})).toEqual(expectedRefusal);
 
         // Both stores remain completely untouched
         expect(store.getCount()).toBe(3);

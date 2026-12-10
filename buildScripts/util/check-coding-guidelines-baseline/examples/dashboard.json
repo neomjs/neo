@@ -1,0 +1,145 @@
+{
+  "examples/dashboard/base/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout","MainContainer.style"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/dashboard/choreography/ClockPane.mjs": {
+    "local-reactive-tag": ["ClockPane.frozenTime_"],
+    "method-jsdoc": ["ClockPane.destroy"],
+    "method-order": ["ClockPane.#stopClock","ClockPane.afterSetFrozenTime","ClockPane.destroy"],
+    "no-private-methods": ["ClockPane.#stopClock","ClockPane.#syncClock"]
+  },
+  "examples/dashboard/choreography/DemoAWorkspace.mjs": {
+    "method-jsdoc": ["DemoAWorkspace.destroy"],
+    "method-order": ["DemoAWorkspace.destroy"],
+    "no-method-const": ["DemoAWorkspace.setPipProgress","DemoAWorkspace.setTourCaption"]
+  },
+  "examples/dashboard/crossWindow/CounterPane.mjs": {
+    "prefer-me-alias": ["CounterPane.destroy"]
+  },
+  "examples/dashboard/crossWindow/DemoBCrossWindowGesture.mjs": {
+    "class-summary-first": ["DemoBCrossWindowGesture"],
+    "max-positional-params": ["DemoBCrossWindowGesture.runCrossWindowGesture"],
+    "method-order": ["DemoBCrossWindowGesture.cancelCrossWindowGesture","DemoBCrossWindowGesture.driveCrossWindowDesktopLeg","DemoBCrossWindowGesture.readCrossWindowCancellationSnapshot","DemoBCrossWindowGesture.readCrossWindowClaimSettlement","DemoBCrossWindowGesture.readCrossWindowDragReadiness","DemoBCrossWindowGesture.readCrossWindowRemoteSnapshot"],
+    "no-function-keyword": ["DemoBCrossWindowGesture.installCrossWindowSourceProbe"],
+    "no-method-const": ["DemoBCrossWindowGesture.runCrossWindowGesture"]
+  },
+  "examples/dashboard/crossWindow/DemoBCrossWindowHost.mjs": {
+    "class-summary-first": ["DemoBCrossWindowHost"],
+    "max-positional-params": ["DemoBCrossWindowHost.hitTestWorkspace"],
+    "method-order": ["DemoBCrossWindowHost.clearWorkspaceAffordances","DemoBCrossWindowHost.localDockRect","DemoBCrossWindowHost.onDockCrossZoneDragCancel","DemoBCrossWindowHost.onDockCrossZoneDragMove"],
+    "no-method-const": ["DemoBCrossWindowHost.publishCrossWindowTransfer"],
+    "prefer-me-alias": ["DemoBCrossWindowHost.onDockCrossZoneDragCancel","DemoBCrossWindowHost.onDockCrossZoneDragMove"]
+  },
+  "examples/dashboard/crossWindow/DemoBKeyboardHost.mjs": {
+    "class-summary-first": ["DemoBKeyboardHost"],
+    "method-order": ["DemoBKeyboardHost.collectKeyboardTargets","DemoBKeyboardHost.commitKeyboardTransfer","DemoBKeyboardHost.focusKeyboardWorkspace","DemoBKeyboardHost.resolveDockWorkspaceId","DemoBKeyboardHost.resolveFocusedDockItem"]
+  },
+  "examples/dashboard/crossWindow/DemoBNativeWindowHost.mjs": {
+    "class-summary-first": ["DemoBNativeWindowHost"],
+    "max-positional-params": ["DemoBNativeWindowHost.publishTearOutDocument","DemoBNativeWindowHost.recordDockPaneOwner","DemoBNativeWindowHost.reparentDockPane","DemoBNativeWindowHost.reserveVessel","DemoBNativeWindowHost.returnPaneFromPopup"],
+    "method-order": ["DemoBNativeWindowHost.applyTearOutToWorkspace","DemoBNativeWindowHost.closeTearOutVessel","DemoBNativeWindowHost.exactTearOutVessel","DemoBNativeWindowHost.onTopologyBind","DemoBNativeWindowHost.openTearOutVessel","DemoBNativeWindowHost.publishTearOutDocument"],
+    "no-method-const": ["DemoBNativeWindowHost.bindNativeWindowSources","DemoBNativeWindowHost.closeTearOutVessel","DemoBNativeWindowHost.onTopologyBind","DemoBNativeWindowHost.openPanePopup","DemoBNativeWindowHost.recordDockPaneOwner","DemoBNativeWindowHost.vesselWindowName"],
+    "prefer-batch-set": ["DemoBNativeWindowHost.routeTopologyRelease"],
+    "prefer-me-alias": ["DemoBNativeWindowHost.resolveTearOutVessel"]
+  },
+  "examples/dashboard/crossWindow/DemoBPerspectiveHost.mjs": {
+    "class-summary-first": ["DemoBPerspectiveHost"],
+    "max-positional-params": ["DemoBPerspectiveHost.reconcileTopologyPerspective"],
+    "method-order": ["DemoBPerspectiveHost.commitTopologyRestore"],
+    "no-method-const": ["DemoBPerspectiveHost.capturePerspective","DemoBPerspectiveHost.loadPerspectiveByName"]
+  },
+  "examples/dashboard/crossWindow/DemoBTourHost.mjs": {
+    "class-summary-first": ["DemoBTourHost"],
+    "method-order": ["DemoBTourHost.onTourError"],
+    "no-method-const": ["DemoBTourHost.setPipProgress","DemoBTourHost.setTourCaption"]
+  },
+  "examples/dashboard/crossWindow/DemoBWorkspace.mjs": {
+    "compact-jsdoc-loss": ["DemoBWorkspace.getPlacementHints","DemoBWorkspace.mixins"],
+    "max-positional-params": ["DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onWorkspaceDocumentChange","DemoBWorkspace.projectDockModel","DemoBWorkspace.projectWorkspaceDocument","DemoBWorkspace.refreshWorkspace","DemoBWorkspace.waitForTearOutCommit"],
+    "method-jsdoc": ["DemoBWorkspace.getPlacementHints"],
+    "method-order": ["DemoBWorkspace.adoptCommittedTransferPair","DemoBWorkspace.adoptTopologyGroup","DemoBWorkspace.applyDockZoneOperation","DemoBWorkspace.applyTearOutOperation","DemoBWorkspace.applyWorkspaceOperation","DemoBWorkspace.awaitProjectionIdle","DemoBWorkspace.commitCrossWindowTransfer","DemoBWorkspace.commitWholeStackReturn","DemoBWorkspace.destroy","DemoBWorkspace.ensurePopupWorkspaceRegistered","DemoBWorkspace.enumerateKeyboardTargets","DemoBWorkspace.executeCrossWindowStep","DemoBWorkspace.measureWorkspaceGeometry","DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onDockTearOutExit","DemoBWorkspace.onDockZoneDocumentChange","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onTourComplete","DemoBWorkspace.projectDockModel","DemoBWorkspace.refreshDockWorkspace"],
+    "no-method-const": ["DemoBWorkspace.onWorkspaceDocumentChange","DemoBWorkspace.projectWorkspaceDocument","DemoBWorkspace.refreshWorkspace"],
+    "prefer-batch-set": ["DemoBWorkspace.construct","DemoBWorkspace.destroy"],
+    "static-config-order": ["DemoBWorkspace.additionalThemeFiles"]
+  },
+  "examples/dashboard/crossWindow/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.afterSetTheme"]
+  },
+  "examples/dashboard/desk/AgentGrid.mjs": {
+    "local-reactive-tag": ["AgentGrid.agentId_"]
+  },
+  "examples/dashboard/desk/DeskStateProvider.mjs": {
+    "compact-jsdoc-loss": ["DeskStateProvider.data"]
+  },
+  "examples/dashboard/desk/FeedList.mjs": {
+    "max-positional-params": ["FeedList.createItemContent"]
+  },
+  "examples/dashboard/desk/InspectorPane.mjs": {
+    "compact-jsdoc-loss": ["InspectorPane.layout"],
+    "local-reactive-tag": ["InspectorPane.agentId_","InspectorPane.store_"],
+    "static-config-order": ["InspectorPane.baseCls"]
+  },
+  "examples/dashboard/desk/MainContainer.mjs": {
+    "compact-jsdoc-loss": ["MainContainer.stateProvider"]
+  },
+  "examples/dashboard/desk/MetricsPane.mjs": {
+    "local-reactive-tag": ["MetricsPane.store_"],
+    "max-positional-params": ["MetricsPane.createTile"],
+    "method-order": ["MetricsPane.createTile"],
+    "static-config-order": ["MetricsPane.baseCls"]
+  },
+  "examples/dashboard/dock/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.layout"],
+    "method-order": ["MainContainer.createDefaultLayoutCollection","MainContainer.createPerspectiveButton","MainContainer.loadLayoutCollectionFromStorage","MainContainer.nextSavedPerspectiveId","MainContainer.removeActivePerspective"],
+    "no-method-const": ["MainContainer.createDefaultLayoutCollection","MainContainer.createPerspectiveToolbar","MainContainer.onAfterConstructed","MainContainer.runTourSpec","MainContainer.syncPerspectiveToolbar","MainContainer.validateLayoutCollection"],
+    "prefer-me-alias": ["MainContainer.persistLayoutCollection"],
+    "static-config-order": ["MainContainer.dockShellIndex"]
+  },
+  "examples/dashboard/dock/ReloadablePane.mjs": {
+    "prefer-me-alias": ["ReloadablePane.dockReload"]
+  },
+  "examples/dashboard/planning/Board.mjs": {
+    "missing-config-jsdoc": ["PlanningBoard.ariaLabel","PlanningBoard.cardEditorConfig","PlanningBoard.cardItems","PlanningBoard.className","PlanningBoard.cls","PlanningBoard.columns","PlanningBoard.columnsResortable"]
+  },
+  "examples/dashboard/planning/Plan.mjs": {
+    "max-positional-params": ["Plan.task"],
+    "method-jsdoc": ["Plan.task"],
+    "missing-config-jsdoc": ["Plan.className","Plan.data","Plan.stores"],
+    "no-method-const": ["Plan.task"]
+  },
+  "examples/dashboard/planning/Scheduler.mjs": {
+    "max-positional-params": ["PlanningScheduler.moveEvent"],
+    "missing-config-jsdoc": ["PlanningScheduler.className","PlanningScheduler.cls","PlanningScheduler.resourceColumns"],
+    "no-method-const": ["PlanningScheduler.moveEvent"],
+    "prefer-me-alias": ["PlanningScheduler.moveEvent"]
+  },
+  "examples/dashboard/planning/Viewport.mjs": {
+    "method-jsdoc": ["PlanningViewport.onConstructed"],
+    "missing-config-jsdoc": ["PlanningViewport.className","PlanningViewport.cls","PlanningViewport.layout"],
+    "no-method-const": ["PlanningViewport.onConstructed"],
+    "prefer-me-alias": ["PlanningViewport.onConstructed"]
+  },
+  "examples/dashboard/planning/Workspace.mjs": {
+    "method-jsdoc": ["Workspace.getDockProjectionOptions","Workspace.getPlanPane","Workspace.selectTask"],
+    "method-order": ["Workspace.resolvePane"],
+    "missing-config-jsdoc": ["Workspace.className","Workspace.cls","Workspace.compactRows","Workspace.enableDockTearOutLifecycle","Workspace.panes","Workspace.stateProvider","Workspace.zones"],
+    "no-method-const": ["Workspace.getPlanPane","Workspace.resolvePane","Workspace.selectTask"],
+    "prefer-me-alias": ["Workspace.resolvePane","Workspace.selectTask"],
+    "static-config-order": ["Workspace.panes"]
+  },
+  "examples/dashboard/sortable/KpiTile.mjs": {
+    "static-config-order": ["KpiTile.items"]
+  },
+  "examples/dashboard/sortable/Viewport.mjs": {
+    "static-config-order": ["Viewport.items"]
+  },
+  "examples/dashboard/sortable/ViewportController.mjs": {
+    "no-method-const": ["ViewportController.onComponentConstructed","ViewportController.tick"]
+  },
+  "examples/dashboard/tearOut/Viewport.mjs": {
+    "prefer-me-alias": ["Viewport.afterSetTheme"]
+  }
+}

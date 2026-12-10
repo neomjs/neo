@@ -3,6 +3,7 @@ import Effect    from '../core/Effect.mjs';
 import NeoArray  from '../util/Array.mjs';
 
 /**
+ * @summary Reactive Effect-driven button component rendering its VDOM from reactive configs.
  * @class Neo.button.Effect
  * @extends Neo.component.Base
  */
@@ -183,91 +184,6 @@ class EffectButton extends Component {
     }
 
     /**
-     * Final. Should not be overridden.
-     * This is the core reactive effect.
-     * @returns {Neo.core.Effect}
-     * @protected
-     */
-    createVdomEffect() {
-        return new Effect({
-            fn        : () => {this._vdom = this.getVdomConfig()},
-            subscriber: {
-                id: this.id,
-                // Render scheduling reads lifecycle state; it must run outside dependency collection.
-                fn: running => {if (!running) this.update()}
-            }
-        })
-    }
-
-    /**
-     * Builds the array of child nodes (the 'cn' property).
-     * Subclasses can override this to add or remove children.
-     * @returns {Object[]}
-     * @protected
-     */
-    getVdomChildren() {
-        return [
-            // iconNode
-            {tag: 'span', cls: ['neo-button-glyph', ...this._iconCls || []], removeDom: !this.iconCls, style: {color: this.iconColor || null}},
-            // textNode
-            {tag: 'span', cls: ['neo-button-text'], id: `${this.id}__text`, removeDom: !this.text, text: this.text},
-            // badgeNode
-            {cls: ['neo-button-badge', 'neo-' + this.badgePosition], removeDom: !this.badgeText, text: this.badgeText},
-            // rippleWrapper
-            {cls: ['neo-button-ripple-wrapper'], removeDom: !this.useRippleEffect, cn: [{cls: ['neo-button-ripple']}]}
-        ];
-    }
-
-    /**
-     * Builds the array of CSS classes for the root element.
-     * @returns {String[]}
-     * @protected
-     */
-    getVdomCls() {
-        let vdomCls = [...this.baseCls, ...this.cls];
-
-        NeoArray.toggle(vdomCls, 'no-text', !this.text);
-        NeoArray.toggle(vdomCls, 'pressed', this.pressed === true);
-        vdomCls.push('icon-' + this.iconPosition);
-
-        return vdomCls;
-    }
-
-    /**
-     * Builds the top-level VDOM object.
-     * Subclasses can override this to add or modify root properties.
-     * @returns {Object}
-     * @protected
-     */
-    getVdomConfig() {
-        let me         = this,
-            link       = !me.editRoute && me.route || me.url,
-            tag        = link ? 'a' : 'button',
-            vdomConfig = {
-                tag,
-                cls   : me.getVdomCls(),
-                href  : link ? (link.startsWith('#') ? link : '#' + link) : null,
-                id    : me.id,
-                style : me.style,
-                target: me.url ? me.urlTarget : null,
-                type  : tag === 'button' ? 'button' : null,
-                cn    : me.getVdomChildren()
-            };
-
-        if (me.ariaCurrent) {
-            vdomConfig['aria-current'] = me.ariaCurrent
-        }
-
-        // A Boolean marks a toggle and renders aria-pressed, null marks a plain button.
-        // aria-pressed is only valid for the button role, so a link root omits it.
-        if (tag === 'button' && Neo.isBoolean(me.pressed)) {
-            vdomConfig['aria-pressed'] = String(me.pressed === true)
-        }
-
-        return vdomConfig
-    }
-
-    /**
      * Triggered after the menu config got changed
      * @param {Object|Object[]|null} value
      * @param {Object|Object[]|null} oldValue
@@ -418,11 +334,101 @@ class EffectButton extends Component {
     }
 
     /**
+     * Final. Should not be overridden.
+     * This is the core reactive effect.
+     * @returns {Neo.core.Effect}
+     * @protected
+     */
+    createVdomEffect() {
+        let me = this;
+
+        return new Effect({
+            fn        : () => {me._vdom = me.getVdomConfig()},
+            subscriber: {
+                id: me.id,
+                // Render scheduling reads lifecycle state; it must run outside dependency collection.
+                fn: running => {if (!running) me.update()}
+            }
+        })
+    }
+
+    /**
      * @param args
      */
     destroy(...args) {
         this.menuList?.destroy(true, false);
         super.destroy(...args)
+    }
+
+    /**
+     * Builds the array of child nodes (the 'cn' property).
+     * Subclasses can override this to add or remove children.
+     * @returns {Object[]}
+     * @protected
+     */
+    getVdomChildren() {
+        let me = this;
+
+        return [
+            // iconNode
+            {tag: 'span', cls: ['neo-button-glyph', ...me._iconCls || []], removeDom: !me.iconCls, style: {color: me.iconColor || null}},
+            // textNode
+            {tag: 'span', cls: ['neo-button-text'], id: `${me.id}__text`, removeDom: !me.text, text: me.text},
+            // badgeNode
+            {cls: ['neo-button-badge', 'neo-' + me.badgePosition], removeDom: !me.badgeText, text: me.badgeText},
+            // rippleWrapper
+            {cls: ['neo-button-ripple-wrapper'], removeDom: !me.useRippleEffect, cn: [{cls: ['neo-button-ripple']}]}
+        ];
+    }
+
+    /**
+     * Builds the array of CSS classes for the root element.
+     * @returns {String[]}
+     * @protected
+     */
+    getVdomCls() {
+        let me      = this,
+            vdomCls = [...me.baseCls, ...me.cls];
+
+        NeoArray.toggle(vdomCls, 'no-text', !me.text);
+        NeoArray.toggle(vdomCls, 'pressed', me.pressed === true);
+        vdomCls.push('icon-' + me.iconPosition);
+
+        return vdomCls;
+    }
+
+    /**
+     * Builds the top-level VDOM object.
+     * Subclasses can override this to add or modify root properties.
+     * @returns {Object}
+     * @protected
+     */
+    getVdomConfig() {
+        let me         = this,
+            link       = !me.editRoute && me.route || me.url,
+            tag        = link ? 'a' : 'button',
+            vdomConfig = {
+                tag,
+                cls   : me.getVdomCls(),
+                href  : link ? (link.startsWith('#') ? link : '#' + link) : null,
+                id    : me.id,
+                style : me.style,
+                target: me.url ? me.urlTarget : null,
+                type  : tag === 'button' ? 'button' : null,
+                cn    : me.getVdomChildren()
+            };
+
+        if (me.ariaCurrent) {
+            vdomConfig['aria-current'] = me.ariaCurrent
+        }
+
+        // A Boolean marks a toggle and renders aria-pressed, null marks a plain button.
+        // aria-pressed is only valid for the button role, so a link root omits it.
+        if (tag === 'button' && Neo.isBoolean(me.pressed)) {
+            vdomConfig['aria-pressed'] = String(me.pressed === true)
+        }
+
+        return vdomConfig
     }
 
     /**

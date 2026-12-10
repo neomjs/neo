@@ -114,17 +114,62 @@ class Manager {}
         )).toEqual([])
     });
 
-    test('PASSES: a function module that declares no class', () => {
-        // A genuine src/util/** function library has no class for a helper to escape from, so there is
-        // nothing to override and nothing to convict. The class gate expresses that without an
-        // allowlist that would drift out of date.
-        expect(findModuleScopeFunctions(
-            `export function add(arr, items) {}
-export function remove(arr, items) {}
+    test('PASSES: a classless function module under src/util/, src/functional/, or src/ai/', () => {
+        const source = `export function createTimelineRelays(owner) { return owner }
 const helper = () => {};
-`,
-            'src/util/functions.mjs'
-        )).toEqual([])
+export default () => true;
+`;
+
+        expect(findModuleScopeFunctions(source, 'src/util/TimelineRelays.mjs')).toEqual([]);
+        expect(findModuleScopeFunctions(source, 'src/functional/useHelper.mjs')).toEqual([]);
+        expect(findModuleScopeFunctions(source, 'src/ai/parseEnvelope.mjs')).toEqual([]);
+        expect(findModuleScopeFunctions(source, 'src\\util\\TimelineRelays.mjs')).toEqual([])
+    });
+
+    test('FIRES: a classless function module under src/<pkg>/ (including nested src/<pkg>/util/)', () => {
+        const source = `export function createTimelineRelays(owner) {
+    return owner
+}
+
+const helper = () => true;
+export default () => false;
+`;
+
+        const findings = findModuleScopeFunctions(source, 'src/gantt/TimelineRelays.mjs');
+
+        expect(findings).toEqual([
+            {file: 'src/gantt/TimelineRelays.mjs', name: 'createTimelineRelays', line: 1},
+            {file: 'src/gantt/TimelineRelays.mjs', name: 'helper',               line: 5},
+            {file: 'src/gantt/TimelineRelays.mjs', name: 'default',              line: 6}
+        ]);
+
+        // Nested package util folders must not bypass the top-level src/util/ rule.
+        expect(findModuleScopeFunctions(source, 'src/gantt/util/TimelineRelays.mjs')).toHaveLength(3);
+        expect(findModuleScopeFunctions(source, 'src\\gantt\\TimelineRelays.mjs')).toHaveLength(3)
+    });
+
+    test('PASSES: barrels, bootstrap modules, constant/symbol tables, and classless apps/examples modules', () => {
+        expect(findModuleScopeFunctions(
+            `export {default as Container} from './Container.mjs';\nexport * from './column/_export.mjs';\n`,
+            'src/gantt/_export.mjs'
+        )).toEqual([]);
+        expect(findModuleScopeFunctions(
+            `export function sneaky() {}\n`,
+            'src/gantt/_export.mjs'
+        )).toEqual([{file: 'src/gantt/_export.mjs', name: 'sneaky', line: 1}]);
+
+        expect(findModuleScopeFunctions(
+            `export const isDescriptor = Symbol.for('Neo.isDescriptor');\nexport const DEFAULTS = Object.freeze({size: 1});\n`,
+            'src/core/ConfigSymbols.mjs'
+        )).toEqual([]);
+
+        for (const bootstrap of ['src/Neo.mjs', 'src/MicroLoader.mjs', 'src/DefaultConfig.mjs']) {
+            expect(findModuleScopeFunctions(`export function boot() {}\nconst resolve = () => true;\n`, bootstrap)).toEqual([])
+        }
+
+        // apps/ and examples/ remain out of scope for classless modules.
+        expect(findModuleScopeFunctions(`export function helper() {}\n`, 'apps/portal/helper.mjs')).toEqual([]);
+        expect(findModuleScopeFunctions(`export function helper() {}\n`, 'examples/gantt/helper.mjs')).toEqual([])
     });
 
     test('PASSES: methods on the class, which is the whole prescription', () => {
@@ -289,6 +334,40 @@ class Base {}
 
             expect(extraClass.status).toBe(1);
             expect(extraClass.stderr).toContain('src/Probe.mjs:5 declares extra class Extra');
+
+            // Classless function module under src/<pkg>/ fails the real CLI; moving it to src/util/ passes.
+            fsMod.rmSync(pathMod.join(fixture, 'src', 'Probe.mjs'));
+            fsMod.writeFileSync(baseline, '[]\n');
+            fsMod.mkdirSync(pathMod.join(fixture, 'src', 'gantt'), {recursive: true});
+            fsMod.writeFileSync(
+                pathMod.join(fixture, 'src', 'gantt', 'TimelineRelays.mjs'),
+                'export function createTimelineRelays() { return {} }\n'
+            );
+            spawnSync('git', ['add', '-A'], {cwd: fixture, encoding: 'utf8'});
+
+            const classlessFail = run();
+
+            expect(classlessFail.status, 'classless src/gantt/ helper fails').toBe(1);
+            expect(classlessFail.stderr).toContain('src/gantt/TimelineRelays.mjs:1 declares createTimelineRelays() at module scope');
+
+            fsMod.mkdirSync(pathMod.join(fixture, 'src', 'util'), {recursive: true});
+            fsMod.renameSync(
+                pathMod.join(fixture, 'src', 'gantt', 'TimelineRelays.mjs'),
+                pathMod.join(fixture, 'src', 'util', 'TimelineRelays.mjs')
+            );
+            spawnSync('git', ['add', '-A'], {cwd: fixture, encoding: 'utf8'});
+
+            const classlessUtilPass = run();
+
+            expect(classlessUtilPass.status, 'same classless helper under src/util/ passes').toBe(0);
+            expect(classlessUtilPass.stdout).toContain('OK');
+
+            // Restore Probe.mjs for the entry-predicate negative control below.
+            fsMod.writeFileSync(
+                pathMod.join(fixture, 'src', 'Probe.mjs'),
+                'class Probe {}\nfunction plantedHelper() { return 1 }\n\nexport default plantedHelper;\n'
+            );
+            spawnSync('git', ['add', '-A'], {cwd: fixture, encoding: 'utf8'});
 
             // NEGATIVE control, and the reason this arm exists: revert the entry predicate to the
             // `file://` string form and the guard stops running at all — exit 0, no output, nothing

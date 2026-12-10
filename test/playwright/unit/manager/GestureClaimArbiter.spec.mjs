@@ -8,8 +8,10 @@ setup({
     mockMain        : false
 });
 
-import {test, expect}              from '@playwright/test';
-import {createGestureClaimArbiter} from '../../../../src/manager/GestureClaimArbiter.mjs';
+import {test, expect}       from '@playwright/test';
+import Neo                 from '../../../../src/Neo.mjs';
+import * as core           from '../../../../src/core/_export.mjs';
+import GestureClaimArbiter from '../../../../src/manager/GestureClaimArbiter.mjs';
 
 /**
  * @summary The gesture/claim protocol contract (docking design record §2.8.1): one token
@@ -27,17 +29,17 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
 
     test.beforeEach(() => {
         clock   = 1_000;
-        arbiter = createGestureClaimArbiter({claimTtlMs: 100, now})
+        arbiter = Neo.create(GestureClaimArbiter, {claimTtlMs: 100, now})
     });
 
     test('one token per gesture — unique across arbiters, stamped on every claim record', () => {
-        const sibling = createGestureClaimArbiter({now});
+        const sibling = Neo.create(GestureClaimArbiter, {now});
 
         expect(arbiter.token).toBeTruthy();
         expect(sibling.token).toBeTruthy();
         expect(arbiter.token).not.toBe(sibling.token);
 
-        const record = arbiter.claim('workspace-a', {id: 'zone-a'});
+        const record = arbiter.claim({stableId: 'workspace-a', zone: {id: 'zone-a'}});
 
         expect(record.token).toBe(arbiter.token)
     });
@@ -45,7 +47,7 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
     test('a single valid claim wins', () => {
         const zone = {id: 'zone-a'};
 
-        arbiter.claim('workspace-a', zone);
+        arbiter.claim({stableId: 'workspace-a', zone});
 
         expect(arbiter.resolve()).toEqual({stableId: 'workspace-a', zone})
     });
@@ -59,10 +61,10 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
             elder   = {id: 'zone-elder'},
             younger = {id: 'zone-younger'};
 
-        arbiter.claim('workspace-b', elder);
+        arbiter.claim({stableId: 'workspace-b', zone: elder});
 
         clock += 10;
-        arbiter.claim('workspace-a', younger);
+        arbiter.claim({stableId: 'workspace-a', zone: younger});
 
         // 'workspace-a' would win the lexicographic tiebreak — proving the age axis dominates it.
         expect(arbiter.resolve()).toEqual({stableId: 'workspace-b', zone: elder})
@@ -74,8 +76,8 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
             zoneA = {id: 'zone-a'};
 
         // inserted c-first so an insertion-order resolver would answer 'workspace-c'
-        arbiter.claim('workspace-c', zoneC);
-        arbiter.claim('workspace-a', zoneA);
+        arbiter.claim({stableId: 'workspace-c', zone: zoneC});
+        arbiter.claim({stableId: 'workspace-a', zone: zoneA});
 
         expect(arbiter.resolve()).toEqual({stableId: 'workspace-a', zone: zoneA})
     });
@@ -85,14 +87,14 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
             elder   = {id: 'zone-elder'},
             younger = {id: 'zone-younger'};
 
-        arbiter.claim('workspace-elder', elder);
+        arbiter.claim({stableId: 'workspace-elder', zone: elder});
 
         clock += 60;
-        arbiter.claim('workspace-a-younger', younger);
+        arbiter.claim({stableId: 'workspace-a-younger', zone: younger});
 
         // refresh the elder INSIDE its window: seniority must survive, expiry must extend
         clock += 30;
-        arbiter.claim('workspace-elder', elder);
+        arbiter.claim({stableId: 'workspace-elder', zone: elder});
 
         // 90ms past the elder's ORIGINAL claim — expired unless the refresh extended it
         clock += 60;
@@ -102,7 +104,7 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
         expect(winner.stableId).toBe('workspace-elder');
 
         // ...and the refreshed record still carries the ORIGINAL acquisition time
-        const record = arbiter.claim('workspace-elder', elder);
+        const record = arbiter.claim({stableId: 'workspace-elder', zone: elder});
 
         expect(record.acquiredAt).toBe(1_000)
     });
@@ -113,16 +115,16 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
             zoneB = {id: 'zone-b'};
 
         // A claims at t=1000 (expires t=1100)...
-        arbiter.claim('workspace-a', zoneA);
+        arbiter.claim({stableId: 'workspace-a', zone: zoneA});
 
         // ...B claims at t=1120, while A sits expired-but-unpruned in the map...
         clock = 1_120;
-        arbiter.claim('workspace-b', zoneB);
+        arbiter.claim({stableId: 'workspace-b', zone: zoneB});
 
         // ...and A re-claims at t=1150. An expired record is ABSENT by contract, so this is a
         // reacquisition: a fresh acquisition time, not the revival of t=1000 seniority.
         clock = 1_150;
-        const record = arbiter.claim('workspace-a', zoneA);
+        const record = arbiter.claim({stableId: 'workspace-a', zone: zoneA});
 
         expect(record.acquiredAt).toBe(1_150);
 
@@ -134,19 +136,19 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
     test('the expiry boundary is exact: a refresh AT expiresAt keeps seniority; one tick past is reacquisition', () => {
         const zone = {id: 'zone-a'};
 
-        arbiter.claim('workspace-a', zone);
+        arbiter.claim({stableId: 'workspace-a', zone});
 
         // exactly at the boundary (expiresAt === now): still live — seniority survives
         clock = 1_100;
-        expect(arbiter.claim('workspace-a', zone).acquiredAt).toBe(1_000);
+        expect(arbiter.claim({stableId: 'workspace-a', zone}).acquiredAt).toBe(1_000);
 
         // one tick past the refreshed expiry (1100 + 100): reacquisition
         clock = 1_201;
-        expect(arbiter.claim('workspace-a', zone).acquiredAt).toBe(1_201)
+        expect(arbiter.claim({stableId: 'workspace-a', zone}).acquiredAt).toBe(1_201)
     });
 
     test('an expired claim is ignored AND pruned — staleness is not an error, it is absence', () => {
-        arbiter.claim('workspace-a', {id: 'zone-a'});
+        arbiter.claim({stableId: 'workspace-a', zone: {id: 'zone-a'}});
 
         clock += 101;
 
@@ -157,10 +159,10 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
     test('an expired senior falls to the surviving junior', () => {
         const junior = {id: 'zone-junior'};
 
-        arbiter.claim('workspace-senior', {id: 'zone-senior'});
+        arbiter.claim({stableId: 'workspace-senior', zone: {id: 'zone-senior'}});
 
         clock += 60;
-        arbiter.claim('workspace-junior', junior);
+        arbiter.claim({stableId: 'workspace-junior', zone: junior});
 
         // 110ms past the senior's only claim, 50ms past the junior's — exactly one survivor
         clock += 50;
@@ -169,7 +171,7 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
     });
 
     test('release drops a claim; releasing an unknown id is a no-op', () => {
-        arbiter.claim('workspace-a', {id: 'zone-a'});
+        arbiter.claim({stableId: 'workspace-a', zone: {id: 'zone-a'}});
 
         arbiter.release('workspace-a');
         arbiter.release('workspace-never-claimed');
@@ -179,8 +181,8 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
     });
 
     test('reset kills every claim — the token\'s claims die with its gesture', () => {
-        arbiter.claim('workspace-a', {id: 'zone-a'});
-        arbiter.claim('workspace-b', {id: 'zone-b'});
+        arbiter.claim({stableId: 'workspace-a', zone: {id: 'zone-a'}});
+        arbiter.claim({stableId: 'workspace-b', zone: {id: 'zone-b'}});
 
         arbiter.reset();
 
@@ -193,8 +195,8 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
             first  = {id: 'zone-first'},
             second = {id: 'zone-second'};
 
-        arbiter.claim('workspace-a', first);
-        arbiter.claim('workspace-a', second);
+        arbiter.claim({stableId: 'workspace-a', zone: first});
+        arbiter.claim({stableId: 'workspace-a', zone: second});
 
         expect(arbiter.resolve().zone).toBe(second);
         expect(arbiter.claimCount).toBe(1)
@@ -208,9 +210,9 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
         };
 
         // all three claim in the same millisecond — worst case for determinism
-        arbiter.claim('workspace-c', zones['workspace-c']);
-        arbiter.claim('workspace-b', zones['workspace-b']);
-        arbiter.claim('workspace-a', zones['workspace-a']);
+        arbiter.claim({stableId: 'workspace-c', zone: zones['workspace-c']});
+        arbiter.claim({stableId: 'workspace-b', zone: zones['workspace-b']});
+        arbiter.claim({stableId: 'workspace-a', zone: zones['workspace-a']});
 
         const winner = arbiter.resolve();
 
@@ -254,11 +256,11 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
          */
         function runPass(tickAfter, sharePassInstant) {
             const
-                subject     = createGestureClaimArbiter({now: tickingClock(tickAfter)}),
+                subject     = Neo.create(GestureClaimArbiter, {now: tickingClock(tickAfter)}),
                 passInstant = sharePassInstant ? subject.passInstant() : undefined;
 
             for (const stableId of passOrder) {
-                subject.claim(stableId, {id: stableId}, passInstant)
+                subject.claim({stableId, zone: {id: stableId}, timestamp: passInstant})
             }
 
             return subject.resolve()?.stableId ?? null
@@ -301,15 +303,15 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
         test('seniority ACROSS passes still dominates — the age axis is untouched', () => {
             const elderInstant = arbiter.passInstant();
 
-            arbiter.claim('workspace-b', {id: 'zone-b'}, elderInstant);
+            arbiter.claim({stableId: 'workspace-b', zone: {id: 'zone-b'}, timestamp: elderInstant});
 
             clock += 10;
 
             // A later pass re-claims the elder and adds the lexicographically smaller newcomer.
             const laterInstant = arbiter.passInstant();
 
-            arbiter.claim('workspace-b', {id: 'zone-b'}, laterInstant);
-            arbiter.claim('workspace-a', {id: 'zone-a'}, laterInstant);
+            arbiter.claim({stableId: 'workspace-b', zone: {id: 'zone-b'}, timestamp: laterInstant});
+            arbiter.claim({stableId: 'workspace-a', zone: {id: 'zone-a'}, timestamp: laterInstant});
 
             // The refresh keeps the elder's acquisition, so it outranks the newcomer it would
             // otherwise lose the lexicographic tiebreak to.
@@ -338,7 +340,7 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
             // The pass is slow: 150ms > claimTtlMs (100) elapses before this claim is raised.
             clock = 1_150;
 
-            const record = arbiter.claim('zone-a', {id: 'a'}, passInstant);
+            const record = arbiter.claim({stableId: 'zone-a', zone: {id: 'a'}, timestamp: passInstant});
 
             // Seniority still comes from the pass, which is the whole point of sharing the instant.
             expect(record.acquiredAt).toBe(passInstant);
@@ -363,7 +365,7 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
             // same on both sides of the boundary — passing whether liveness is judged against the
             // refresh or against the stale pass instant, and so witnessing neither.
             clock = 900;
-            arbiter.claim('zone-a', {id: 'first'});        // acquired 900 → expires 1_000
+            arbiter.claim({stableId: 'zone-a', zone: {id: 'first'}});        // acquired 900 → expires 1_000
 
             clock = 950;
             const passInstant = arbiter.passInstant();     // 950, still before the expiry
@@ -371,7 +373,7 @@ test.describe('Neo.manager.GestureClaimArbiter — the §2.8.1 claim protocol', 
             // The pass drags past the existing record's expiry.
             clock = 1_100;
 
-            const record = arbiter.claim('zone-a', {id: 'second'}, passInstant);
+            const record = arbiter.claim({stableId: 'zone-a', zone: {id: 'second'}, timestamp: passInstant});
 
             // Liveness is judged at the REFRESH, so this is a reacquisition: seniority resets to the
             // instant supplied now, and the dead record's acquiredAt does not survive. Judging it

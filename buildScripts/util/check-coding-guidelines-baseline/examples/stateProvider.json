@@ -1,0 +1,110 @@
+{
+  "examples/stateProvider/advanced/CompanionSurface.mjs": {
+    "no-method-const": ["CompanionSurface.focusWindow","CompanionSurface.isWindowOpen","CompanionSurface.onOwnerDisconnect","CompanionSurface.openWindow"],
+    "prefer-me-alias": ["CompanionSurface.construct","CompanionSurface.destroy","CompanionSurface.onOwnerDisconnect"],
+    "static-config-order": ["CompanionSurface.items"]
+  },
+  "examples/stateProvider/advanced/MainContainer.mjs": {
+    "method-order": ["MainContainer.afterSetTheme"],
+    "no-method-const": ["MainContainer.createItems"],
+    "prefer-me-alias": ["MainContainer.afterSetTheme"]
+  },
+  "examples/stateProvider/advanced/MainContainerController.mjs": {
+    "method-order": ["MainContainerController.hasLiveCompanion"],
+    "no-method-const": ["MainContainerController.hasLiveCompanion","MainContainerController.onComponentConstructed","MainContainerController.onFlipNestedDensityClick","MainContainerController.onMemberSelect","MainContainerController.onOpenDialogClick","MainContainerController.onOpenSecondWindowClick","MainContainerController.onResetMemberClick","MainContainerController.onToggleRootDensityClick","MainContainerController.onViewportResize","MainContainerController.syncPopupAvailability","MainContainerController.updatePopupCapability"],
+    "prefer-me-alias": ["MainContainerController.destroy","MainContainerController.onFlipNestedDensityClick","MainContainerController.onWorkerWindowChange","MainContainerController.syncPopupAvailability"]
+  },
+  "examples/stateProvider/advanced/MemberList.mjs": {
+    "static-config-order": ["MemberList.activeIndex"]
+  },
+  "examples/stateProvider/advanced/ProfileDialog.mjs": {
+    "compact-jsdoc-loss": ["ProfileDialog.title"],
+    "static-config-order": ["ProfileDialog.items"]
+  },
+  "examples/stateProvider/advanced/ProfileFields.mjs": {
+    "no-method-const": ["ProfileFields.createItems","ProfileFields.onFieldInput"]
+  },
+  "examples/stateProvider/dialog/EditUserDialog.mjs": {
+    "class-summary-first": ["EditUserDialog"],
+    "compact-jsdoc-loss": ["EditUserDialog.title"],
+    "static-config-order": ["EditUserDialog.items"]
+  },
+  "examples/stateProvider/dialog/EditUserDialogController.mjs": {
+    "class-summary-first": ["EditUserDialogController"]
+  },
+  "examples/stateProvider/dialog/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/stateProvider/dialog/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"]
+  },
+  "examples/stateProvider/extendedClass/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/stateProvider/extendedClass/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"]
+  },
+  "examples/stateProvider/extendedClass/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"]
+  },
+  "examples/stateProvider/inline/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/stateProvider/inline/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"]
+  },
+  "examples/stateProvider/inlineNoStateProvider/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/stateProvider/inlineNoStateProvider/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "compact-jsdoc-loss": ["MainContainerController.button1Text_","MainContainerController.button2Text_"],
+    "max-positional-params": ["MainContainerController.updateReferences"],
+    "method-order": ["MainContainerController.onComponentConstructed"]
+  },
+  "examples/stateProvider/multiWindow/EditUserDialog.mjs": {
+    "class-summary-first": ["EditUserDialog"],
+    "compact-jsdoc-loss": ["EditUserDialog.title","EditUserDialog.wrapperStyle"],
+    "static-config-order": ["EditUserDialog.items"]
+  },
+  "examples/stateProvider/multiWindow/EditUserDialogController.mjs": {
+    "class-summary-first": ["EditUserDialogController"]
+  },
+  "examples/stateProvider/multiWindow/Viewport.mjs": {
+    "class-summary-first": ["Viewport"]
+  },
+  "examples/stateProvider/multiWindow2/Viewport.mjs": {
+    "class-summary-first": ["Viewport"]
+  },
+  "examples/stateProvider/nestedData/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/stateProvider/nestedData/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"]
+  },
+  "examples/stateProvider/table/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/stateProvider/table/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"]
+  },
+  "examples/stateProvider/table/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/stateProvider/table/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/stateProvider/twoWay/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "static-config-order": ["MainContainer.items"]
+  }
+}

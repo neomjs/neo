@@ -140,6 +140,125 @@ test('the five-theme menu switches by pointer and keyboard and restores trigger 
     await expect(switcher).toBeFocused()
 });
 
+test('the five-theme picker reveals pointer and keyboard picks from the trigger, or from the pointer without a reveal origin', async ({page}) => {
+    await page.addInitScript(() => {
+        const animate = Element.prototype.animate,
+              start   = document.startViewTransition?.bind(document);
+
+        if (start) {
+            document.startViewTransition = callback => {
+                const transition = start(callback);
+
+                window.themeSwitcherTransition = transition;
+                return transition
+            }
+        }
+
+        Element.prototype.animate = function (keyframes, options) {
+            if (options?.pseudoElement === '::view-transition-new(root)') {
+                window.themeSwitcherWave = keyframes[0].clipPath
+            }
+
+            return animate.call(this, keyframes, options)
+        };
+
+        document.addEventListener('click', event => {
+            if (event.target.closest('[role="menuitemradio"]')) {
+                window.themeSwitcherOrigin = [event.clientX / innerWidth * 100, event.clientY / innerHeight * 100]
+            }
+        })
+    });
+    await page.goto(`${APP}?theme=${THEMES['Classic Light']}`);
+
+    const switcher = page.locator('.neo-themeswitcher'),
+          menu     = page.getByRole('menu');
+
+    /**
+     * @summary The trigger's center in viewport percent. Its width follows the theme name in its label.
+     * @returns {Promise<Number[]>}
+     */
+    async function triggerCenter() {
+        const box      = await switcher.boundingBox(),
+              viewport = page.viewportSize();
+
+        return [(box.x + box.width / 2) / viewport.width * 100, (box.y + box.height / 2) / viewport.height * 100]
+    }
+
+    /**
+     * @summary Waits for the next reveal and returns its origin in viewport percent.
+     * @returns {Promise<Number[]>}
+     */
+    async function nextWave() {
+        await expect.poll(() => page.evaluate(() => window.themeSwitcherWave)).toMatch(/^circle\(0% at [\d.]+% [\d.]+%\)$/);
+
+        const wave = await page.evaluate(async () => {
+            const wave = window.themeSwitcherWave;
+
+            await window.themeSwitcherTransition?.finished;
+            window.themeSwitcherWave = null;
+            return wave
+        });
+
+        return wave.match(/[\d.]+(?=%)/g).slice(1).map(Number)
+    }
+
+    await expect(switcher).toHaveAccessibleName('Theme: Classic Light');
+    await expectTheme(page, THEMES['Classic Light']);
+
+    const worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+
+    // A pointer pick grows from the trigger, not from the card it clicked
+    await switcher.click();
+
+    let center = await triggerCenter();
+
+    await menu.getByRole('menuitemradio', {name: 'Cyberpunk', exact: true}).click();
+    await expectTheme(page, THEMES.Cyberpunk);
+
+    let [x, y] = await nextWave();
+
+    expect(x).toBeCloseTo(center[0], 0);
+    expect(y).toBeCloseTo(center[1], 0);
+
+    // An Enter pick of a card grows from the same point
+    await expect(switcher).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', {name: 'Search themes'})).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitemradio').first()).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(menu.getByRole('menuitemradio', {name: 'Neo Light', exact: true})).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(menu.getByRole('menuitemradio', {name: 'Neo Dark', exact: true})).toBeFocused();
+    center = await triggerCenter();
+    await page.keyboard.press('Enter');
+    await expectTheme(page, DARK);
+
+    [x, y] = await nextWave();
+
+    expect(x).toBeCloseTo(center[0], 0);
+    expect(y).toBeCloseTo(center[1], 0);
+
+    // A picker without a reveal origin keeps growing a pointer pick from the pointer
+    await worker.evaluate(id => {
+        const button = Neo.getComponent(id);
+
+        button.menuList.revealOrigin = null
+    }, await switcher.getAttribute('id'));
+    await switcher.click();
+    center = await triggerCenter();
+    await menu.getByRole('menuitemradio', {name: 'Neo Light', exact: true}).click();
+    await expectTheme(page, LIGHT);
+
+    const origin = await page.evaluate(() => window.themeSwitcherOrigin);
+
+    [x, y] = await nextWave();
+
+    expect(x).toBeCloseTo(origin[0], 1);
+    expect(y).toBeCloseTo(origin[1], 1);
+    expect(Math.abs(y - center[1]), 'the card sits below the trigger').toBeGreaterThan(1)
+});
+
 test('the phone toolbar keeps a visible glyph, an accessible name, and room for its other control', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto(APP);

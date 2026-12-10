@@ -53,17 +53,17 @@ class OpticsWorkspace extends DockWorkspace {
             center: {
                 orientation: 'horizontal',
                 sizes      : [0.64, 0.36],
-                children   : [
-                    {items: ['bench']},
-                    {
-                        orientation: 'vertical',
-                        sizes      : [0.56, 0.44],
-                        children   : [
-                            {items: ['elements']},
-                            {items: ['spectrum']}
-                        ]
-                    }
-                ]
+                children   : [{
+                    items: ['bench']
+                }, {
+                    orientation: 'vertical',
+                    sizes      : [0.56, 0.44],
+                    children   : [{
+                        items: ['elements']
+                    }, {
+                        items: ['spectrum']
+                    }]
+                }]
             }
         }
     }
@@ -74,12 +74,10 @@ class OpticsWorkspace extends DockWorkspace {
      * @returns {Object}
      */
     addElement(kind) {
-        const
-            me    = this,
-            store = me.getElementsStore();
-
-        let seq  = 1,
-            item = createElementTemplate(kind, seq);
+        let me    = this,
+            store = me.getElementsStore(),
+            seq   = 1,
+            item  = createElementTemplate(kind, seq);
 
         while (store.get(item.id)) {
             item = createElementTemplate(kind, ++seq)
@@ -87,7 +85,7 @@ class OpticsWorkspace extends DockWorkspace {
 
         store.add(item);
         me.selectElement(item.id);
-        me.syncRenderers(true);
+        me.syncRenderers({writeHash: true});
         return item
     }
 
@@ -99,9 +97,8 @@ class OpticsWorkspace extends DockWorkspace {
      * @param {String} [circuit.subtitle]
      * @param {Boolean} [writeHash=false]
      */
-    applyCircuit(circuit, writeHash = false) {
-        const
-            me       = this,
+    applyCircuit(circuit, writeHash=false) {
+        let me       = this,
             provider = me.getStateProvider(),
             store    = me.getElementsStore(),
             first    = circuit.elements.find(e => e.kind !== 'emitter') || circuit.elements[0];
@@ -113,7 +110,7 @@ class OpticsWorkspace extends DockWorkspace {
             selectedId : first?.id || null
         });
         me.getOpticsPane('elements')?.syncSelection(first?.id || null);
-        me.syncRenderers(writeHash)
+        me.syncRenderers({writeHash})
     }
 
     /**
@@ -121,24 +118,26 @@ class OpticsWorkspace extends DockWorkspace {
      * @param {String} id
      */
     deleteElement(id) {
-        const
-            me    = this,
+        let me    = this,
             store = me.getElementsStore(),
             rec   = store.get(id);
 
-        if (!rec) return;
+        if (!rec) {
+            return
+        }
 
         if (rec.kind === 'emitter') {
-            const emitters = store.items.filter(item => item.kind === 'emitter');
+            let emitters = store.items.filter(item => item.kind === 'emitter');
+
             if (emitters.length <= 1) {
                 return
             }
         }
 
         store.remove(rec);
-        const next = store.items.find(item => item.kind !== 'emitter') || store.items[0] || null;
+        let next = store.items.find(item => item.kind !== 'emitter') || store.items[0] || null;
         me.selectElement(next?.id || null);
-        me.syncRenderers(true)
+        me.syncRenderers({writeHash: true})
     }
 
     /**
@@ -163,7 +162,7 @@ class OpticsWorkspace extends DockWorkspace {
      * @returns {Neo.component.Base|null}
      */
     getOpticsPane(key) {
-        const declaration = this.getPaneDeclaration(key);
+        let declaration = this.getPaneDeclaration(key);
         return declaration && Neo.get(declaration.id)
     }
 
@@ -172,7 +171,8 @@ class OpticsWorkspace extends DockWorkspace {
      * @param {String} presetId
      */
     loadPreset(presetId) {
-        const preset = getPreset(presetId);
+        let preset = getPreset(presetId);
+
         this.applyCircuit({
             presetId: preset.id,
             subtitle: preset.subtitle,
@@ -182,21 +182,23 @@ class OpticsWorkspace extends DockWorkspace {
 
     /**
      * @summary Mutates a single element record in the shared store and immediately updates both Canvas Workers.
-     * @param {String} id
-     * @param {Object} patch
-     * @param {Boolean} [writeHash=true]
+     * @param {Object} data
+     * @param {String} data.id
+     * @param {Object} data.patch
+     * @param {Boolean} [data.writeHash=true]
      */
-    mutateElement(id, patch, writeHash = true) {
-        const
-            me    = this,
+    mutateElement({id, patch, writeHash=true}) {
+        let me    = this,
             store = me.getElementsStore(),
             rec   = store.get(id);
 
-        if (!rec) return;
+        if (!rec) {
+            return
+        }
 
         rec.set(patch);
         me.getOpticsPane('elements')?.updateSummary(rec);
-        me.syncRenderers(writeHash)
+        me.syncRenderers({writeHash})
     }
 
     /**
@@ -205,34 +207,22 @@ class OpticsWorkspace extends DockWorkspace {
      * @param {Number} dy
      */
     nudgeSelected(dx, dy) {
-        const
-            me  = this,
+        let me  = this,
             id  = me.getStateProvider().getData('selectedId'),
             rec = id ? me.getElementsStore().get(id) : null;
 
-        if (!rec) return;
+        if (!rec) {
+            return
+        }
 
-        me.mutateElement(id, {
-            x: Math.round(Math.max(24, Math.min(BENCH_WIDTH - 24, rec.x + dx))),
-            y: Math.round(Math.max(24, Math.min(BENCH_HEIGHT - 24, rec.y + dy)))
-        }, true)
-    }
-
-    /**
-     * @summary Rotates the selected element by `deltaDeg` degrees.
-     * @param {Number} deltaDeg
-     */
-    rotateSelected(deltaDeg) {
-        const
-            me  = this,
-            id  = me.getStateProvider().getData('selectedId'),
-            rec = id ? me.getElementsStore().get(id) : null;
-
-        if (!rec) return;
-
-        me.mutateElement(id, {
-            angle: Math.round(((rec.angle || 0) + deltaDeg) * 10) / 10
-        }, true)
+        me.mutateElement({
+            id,
+            patch: {
+                x: Math.round(Math.max(24, Math.min(BENCH_WIDTH  - 24, rec.x + dx))),
+                y: Math.round(Math.max(24, Math.min(BENCH_HEIGHT - 24, rec.y + dy)))
+            },
+            writeHash: true
+        })
     }
 
     /**
@@ -242,42 +232,40 @@ class OpticsWorkspace extends DockWorkspace {
      * @returns {Neo.component.Base}
      */
     resolvePane(key, item) {
-        const
-            me          = this,
+        let me          = this,
             declaration = super.resolvePane(key, item);
 
         if (!me.getPaneDeclaration(key) || Neo.typeOf(declaration) === 'NeoInstance') {
             return declaration
         }
 
-        const
-            config   = LayoutAdapter.decorateItemConfig(declaration, key, item),
+        let config   = LayoutAdapter.decorateItemConfig(declaration, key, item),
             provider = me.getStateProvider(),
             store    = me.getElementsStore();
 
         if (key === 'bench') {
-            const bench = Neo.create({...config});
+            let bench = Neo.create({...config});
 
             bench.on({
                 benchDragEnd    : () => me.syncUrlHash(),
-                benchElementEdit: ({id, patch}) => me.mutateElement(id, patch, false),
+                benchElementEdit: ({id, patch}) => me.mutateElement({id, patch, writeHash: false}),
                 benchNudge      : ({dx, dy}) => me.nudgeSelected(dx, dy),
                 benchRotate     : ({deltaDeg}) => me.rotateSelected(deltaDeg),
                 benchSelect     : ({id}) => me.selectElement(id),
-                canvasReady     : () => me.syncRenderers(false)
+                canvasReady     : () => me.syncRenderers({writeHash: false})
             });
 
-            me.syncRenderers(false, bench);
+            me.syncRenderers({benchOverride: bench, writeHash: false});
             return bench
         }
 
         if (key === 'elements') {
-            const pane = Neo.create({...config, store});
+            let pane = Neo.create({...config, store});
 
             pane.on({
                 elementAdd   : ({kind}) => me.addElement(kind),
                 elementDelete: ({id}) => me.deleteElement(id),
-                elementMutate: ({id, patch}) => me.mutateElement(id, patch, true),
+                elementMutate: ({id, patch}) => me.mutateElement({id, patch, writeHash: true}),
                 elementSelect: ({id}) => me.selectElement(id)
             });
 
@@ -286,10 +274,10 @@ class OpticsWorkspace extends DockWorkspace {
         }
 
         if (key === 'spectrum') {
-            const spec = Neo.create({...config});
+            let spec = Neo.create({...config});
 
-            spec.on('canvasReady', () => me.syncRenderers(false));
-            me.syncRenderers(false, null, spec);
+            spec.on('canvasReady', () => me.syncRenderers({writeHash: false}));
+            me.syncRenderers({spectrumOverride: spec, writeHash: false});
             return spec
         }
 
@@ -297,17 +285,38 @@ class OpticsWorkspace extends DockWorkspace {
     }
 
     /**
+     * @summary Rotates the selected element by `deltaDeg` degrees.
+     * @param {Number} deltaDeg
+     */
+    rotateSelected(deltaDeg) {
+        let me  = this,
+            id  = me.getStateProvider().getData('selectedId'),
+            rec = id ? me.getElementsStore().get(id) : null;
+
+        if (!rec) {
+            return
+        }
+
+        me.mutateElement({
+            id,
+            patch: {
+                angle: Math.round(((rec.angle || 0) + deltaDeg) * 10) / 10
+            },
+            writeHash: true
+        })
+    }
+
+    /**
      * @summary Updates selected element id across the WebGL2 bench and Elements Grid.
      * @param {String|null} id
      */
     selectElement(id) {
-        const
-            me       = this,
+        let me       = this,
             provider = me.getStateProvider();
 
         provider.setData('selectedId', id);
         me.getOpticsPane('elements')?.syncSelection(id);
-        me.syncRenderers(false)
+        me.syncRenderers({writeHash: false})
     }
 
     /**
@@ -315,8 +324,7 @@ class OpticsWorkspace extends DockWorkspace {
      * @param {Boolean} enabled
      */
     setAutoSweep(enabled) {
-        const
-            me   = this,
+        let me   = this,
             next = Boolean(enabled);
 
         me.getStateProvider().setData('autoSweep', next);
@@ -325,13 +333,13 @@ class OpticsWorkspace extends DockWorkspace {
 
     /**
      * @summary Pushes the current store elements to both `BenchCanvas` and `SpectrumCanvas` (wherever windowed).
-     * @param {Boolean} [writeHash=false]
-     * @param {Neo.examples.worker.neonOptics.BenchCanvas|null} [benchOverride=null]
-     * @param {Neo.examples.worker.neonOptics.SpectrumCanvas|null} [spectrumOverride=null]
+     * @param {Object} [data={}]
+     * @param {Neo.examples.worker.neonOptics.BenchCanvas|null} [data.benchOverride=null]
+     * @param {Neo.examples.worker.neonOptics.SpectrumCanvas|null} [data.spectrumOverride=null]
+     * @param {Boolean} [data.writeHash=false]
      */
-    syncRenderers(writeHash = false, benchOverride = null, spectrumOverride = null) {
-        const
-            me         = this,
+    syncRenderers({benchOverride=null, spectrumOverride=null, writeHash=false}={}) {
+        let me         = this,
             provider   = me.getStateProvider(),
             store      = me.getElementsStore(),
             elements   = store.toPlainElements(),
@@ -342,7 +350,8 @@ class OpticsWorkspace extends DockWorkspace {
         bench?.pushScene(elements, selectedId);
 
         if (spectrum) {
-            const traced = traceBench(elements);
+            let traced = traceBench(elements);
+
             spectrum.pushSnapshot({
                 angularBins: Array.from(traced.angularBins),
                 spectrum   : traced.spectrum,
@@ -360,8 +369,7 @@ class OpticsWorkspace extends DockWorkspace {
      * @returns {String} The encoded `#bench=...` hash string
      */
     syncUrlHash() {
-        const
-            me       = this,
+        let me       = this,
             provider = me.getStateProvider(),
             hash     = encodeBenchHash({
                 presetId: provider.getData('presetId'),

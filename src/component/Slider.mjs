@@ -364,9 +364,11 @@ class Slider extends Component {
      * @protected
      */
     afterSetDisabled(value, oldValue) {
+        let me = this;
+
         super.afterSetDisabled(value, oldValue);
-        value && this.activeDrag && this.cancelActiveDrag();
-        oldValue !== undefined && this.syncVdom()
+        value && me.activeDrag && me.cancelActiveDrag();
+        oldValue !== undefined && me.syncVdom()
     }
 
     /**
@@ -526,9 +528,11 @@ class Slider extends Component {
      * @protected
      */
     afterSetTooltipFormatter(value, oldValue) {
+        let me = this;
+
         oldValue !== undefined && (
-            this.syncVdom(),
-            this.richTooltip && this.updateRichTooltip(this.activeDrag?.thumbIndex ?? this.focusedThumbIndex ?? this.hoveredThumbIndex ?? 0)
+            me.syncVdom(),
+            me.richTooltip && me.updateRichTooltip(me.activeDrag?.thumbIndex ?? me.focusedThumbIndex ?? me.hoveredThumbIndex ?? 0)
         )
     }
 
@@ -594,12 +598,14 @@ class Slider extends Component {
      * @protected
      */
     afterSetWindowId(value, oldValue) {
+        let me = this;
+
         super.afterSetWindowId(value, oldValue);
 
         if (oldValue && oldValue !== value) {
-            this.registerThumbKeys(false, oldValue);
-            this.registerThumbKeys(Boolean(this.mounted && !this.isDestroyed));
-            this.richTooltip && !this.richTooltip.isDestroyed && (this.richTooltip.windowId = value)
+            me.registerThumbKeys(false, oldValue);
+            me.registerThumbKeys(Boolean(me.mounted && !me.isDestroyed));
+            me.richTooltip && !me.richTooltip.isDestroyed && (me.richTooltip.windowId = value)
         }
     }
 
@@ -626,7 +632,7 @@ class Slider extends Component {
     applyDragValue(thumbIndex, rawValue) {
         let me         = this,
             values     = me.getValuesArray(),
-            clampedRaw = me.clampThumbValue(thumbIndex, rawValue, values, false);
+            clampedRaw = me.clampThumbValue({rawValue, snap: false, thumbIndex, values});
 
         if (me.snapMode === 'release') {
             let display = me.dragDisplayValues ? [...me.dragDisplayValues] : [...values];
@@ -635,11 +641,11 @@ class Slider extends Component {
             me.dragDisplayValues = display;
             me.syncVdom()
         } else {
-            me.updateThumbValue(thumbIndex, rawValue, me.snapMode === 'step')
+            me.updateThumbValue({nextValue: rawValue, snap: me.snapMode === 'step', thumbIndex})
         }
 
         me.richTooltip && me.updateRichTooltip(thumbIndex);
-        me.fireDragEvent('drag', thumbIndex, clampedRaw)
+        me.fireDragEvent({eventName: 'drag', rawValue: clampedRaw, thumbIndex})
     }
 
     /**
@@ -711,28 +717,27 @@ class Slider extends Component {
         let me   = this,
             drag = me.activeDrag;
 
-        if (!drag) {
-            return
-        }
+        if (!drag) return;
 
         me.dragGeneration++;
         me.activeDrag        = null;
         me.dragDisplayValues = null;
         me.syncVdom();
         me.richTooltip && me.updateRichTooltip(drag.thumbIndex);
-        drag.started && me.fireDragEvent('dragEnd', drag.thumbIndex, me.getValuesArray()[drag.thumbIndex])
+        drag.started && me.fireDragEvent({eventName: 'dragEnd', rawValue: me.getValuesArray()[drag.thumbIndex], thumbIndex: drag.thumbIndex})
     }
 
     /**
      * Clamps one thumb's candidate value within its legal bounds (respecting sibling and `minDistance`).
-     * @param {Number}   thumbIndex
-     * @param {Number}   rawValue
-     * @param {Number[]} values
-     * @param {Boolean}  snap=true
+     * @param {Object}   data
+     * @param {Number}   data.rawValue
+     * @param {Boolean}  [data.snap=true]
+     * @param {Number}   data.thumbIndex
+     * @param {Number[]} data.values
      * @returns {Number}
      * @protected
      */
-    clampThumbValue(thumbIndex, rawValue, values, snap=true) {
+    clampThumbValue({rawValue, snap=true, thumbIndex, values}) {
         let me         = this,
             {max, min} = me.getThumbBounds(thumbIndex, values),
             normalized = me.quantizeScalar(rawValue, snap ? 'round' : 'none');
@@ -748,13 +753,14 @@ class Slider extends Component {
 
     /**
      * Builds the VDOM descriptor for one tick mark along the track.
-     * @param {Object}   mark
-     * @param {Number[]} activeRange
-     * @param {Boolean}  isVertical
+     * @param {Object}   data
+     * @param {Number[]} data.activeRange
+     * @param {Boolean}  data.isVertical
+     * @param {Object}   data.mark
      * @returns {Object}
      * @protected
      */
-    createMarkVdom(mark, activeRange, isVertical) {
+    createMarkVdom({activeRange, isVertical, mark}) {
         let me     = this,
             pct    = me.getPercentForValue(mark.value),
             active = me.showFill && mark.value >= activeRange[0] && mark.value <= activeRange[1],
@@ -775,18 +781,19 @@ class Slider extends Component {
 
     /**
      * Builds the VDOM descriptor for one interactive WAI-ARIA slider thumb.
-     * @param {Number}      index
-     * @param {Number}      displayValue
-     * @param {Number}      committedValue
-     * @param {Number[]}    committedValues
-     * @param {Boolean}     isVertical
-     * @param {Boolean}     [isTooltipVisible=false]
-     * @param {Boolean}     [isTooltipStaggered=false]
-     * @param {String|null} [tooltipCollision=null] `'start'`, `'end'`, or `null`
+     * @param {Object}      data
+     * @param {Number}      data.committedValue
+     * @param {Number[]}    data.committedValues
+     * @param {Number}      data.displayValue
+     * @param {Number}      data.index
+     * @param {Boolean}     [data.isTooltipStaggered=false]
+     * @param {Boolean}     [data.isTooltipVisible=false]
+     * @param {Boolean}     data.isVertical
+     * @param {String|null} [data.tooltipCollision=null] `'start'`, `'end'`, or `null`
      * @returns {Object}
      * @protected
      */
-    createThumbVdom(index, displayValue, committedValue, committedValues, isVertical, isTooltipVisible=false, isTooltipStaggered=false, tooltipCollision=null) {
+    createThumbVdom({committedValue, committedValues, displayValue, index, isTooltipStaggered=false, isTooltipVisible=false, isVertical, tooltipCollision=null}) {
         let me            = this,
             pct           = me.getPercentForValue(displayValue),
             {max, min}    = me.getThumbBounds(index, committedValues),
@@ -800,7 +807,7 @@ class Slider extends Component {
                 'aria-valuemin'        : String(min),
                 'aria-valuenow'        : String(displayValue),
                 cls                    : me.activeDrag?.thumbIndex === index ? ['neo-slider-thumb', 'neo-dragging'] : ['neo-slider-thumb'],
-                cn                     : [me.createTooltipVdom(index, displayValue, isTooltipVisible, isTooltipStaggered, tooltipCollision)],
+                cn                     : [me.createTooltipVdom({collisionSide: tooltipCollision, displayValue, index, isStaggered: isTooltipStaggered, isVisible: isTooltipVisible})],
                 'data-neo-slider-thumb': String(index),
                 id                     : me.getThumbId(index),
                 role                   : 'slider',
@@ -821,15 +828,16 @@ class Slider extends Component {
 
     /**
      * Builds the lockstep VDOM value bubble attached to one slider thumb.
-     * @param {Number}      index
-     * @param {Number}      displayValue
-     * @param {Boolean}     isVisible
-     * @param {Boolean}     isStaggered
-     * @param {String|null} [collisionSide=null] `'start'`, `'end'`, or `null`
+     * @param {Object}      data
+     * @param {String|null} [data.collisionSide=null] `'start'`, `'end'`, or `null`
+     * @param {Number}      data.displayValue
+     * @param {Number}      data.index
+     * @param {Boolean}     data.isStaggered
+     * @param {Boolean}     data.isVisible
      * @returns {Object}
      * @protected
      */
-    createTooltipVdom(index, displayValue, isVisible, isStaggered, collisionSide=null) {
+    createTooltipVdom({collisionSide=null, displayValue, index, isStaggered, isVisible}) {
         let me  = this,
             pos = me.getEffectiveTooltipPosition(),
             cls = ['neo-slider-tooltip', `neo-slider-tooltip-${pos}`];
@@ -888,12 +896,10 @@ class Slider extends Component {
         let me   = this,
             drag = me.activeDrag;
 
-        if (!drag) {
-            return
-        }
+        if (!drag) return;
 
         if (point && drag.rect) {
-            me.applyDragValue(drag.thumbIndex, me.getValueForPoint(point.x, point.y, drag.rect, drag.isRtl, point.local ? drag.rootRect : null))
+            me.applyDragValue(drag.thumbIndex, me.getValueForPoint({isRtl: drag.isRtl, localTo: point.local ? drag.rootRect : null, rect: drag.rect, x: point.x, y: point.y}))
         }
 
         let {thumbIndex} = drag,
@@ -903,20 +909,21 @@ class Slider extends Component {
         me.dragDisplayValues = null;
         me.activeDrag        = null;
 
-        releaseVal !== undefined ? me.updateThumbValue(thumbIndex, releaseVal, true) : me.syncVdom();
+        releaseVal !== undefined ? me.updateThumbValue({nextValue: releaseVal, snap: true, thumbIndex}) : me.syncVdom();
 
         me.richTooltip && me.updateRichTooltip(thumbIndex);
-        drag.started && me.fireDragEvent('dragEnd', thumbIndex, rawValue)
+        drag.started && me.fireDragEvent({eventName: 'dragEnd', rawValue, thumbIndex})
     }
 
     /**
      * Emits a normalized drag lifecycle event (`dragStart`, `drag`, or `dragEnd`).
-     * @param {String} eventName
-     * @param {Number} thumbIndex
-     * @param {Number} rawValue
+     * @param {Object} data
+     * @param {String} data.eventName
+     * @param {Number} data.rawValue
+     * @param {Number} data.thumbIndex
      * @protected
      */
-    fireDragEvent(eventName, thumbIndex, rawValue) {
+    fireDragEvent({eventName, rawValue, thumbIndex}) {
         let me = this;
 
         me.fire(eventName, {
@@ -935,9 +942,10 @@ class Slider extends Component {
      * @protected
      */
     formatTooltipContent(index, displayValue) {
-        let formatted = this.tooltipFormatter
-            ? this.tooltipFormatter({component: this, rawValue: displayValue, thumbIndex: index, value: displayValue})
-            : String(displayValue);
+        let me        = this,
+            formatted = me.tooltipFormatter
+                ? me.tooltipFormatter({component: me, rawValue: displayValue, thumbIndex: index, value: displayValue})
+                : String(displayValue);
 
         return formatted === null || formatted === undefined ? '' : formatted
     }
@@ -960,6 +968,20 @@ class Slider extends Component {
     }
 
     /**
+     * Returns `{max, min, span}` guarding against degenerate `maxValue <= minValue` ranges.
+     * @returns {{max: Number, min: Number, span: Number}}
+     * @protected
+     */
+    getEffectiveRange() {
+        let me   = this,
+            min  = Number.isFinite(me.minValue) ? me.minValue : 0,
+            max  = Number.isFinite(me.maxValue) ? me.maxValue : 100,
+            span = max > min ? max - min : 0;
+
+        return {max: span > 0 ? max : min, min, span}
+    }
+
+    /**
      * Resolves effective bubble placement from {@link #tooltipPosition} and {@link #orientation}.
      * @returns {String}
      * @protected
@@ -969,37 +991,21 @@ class Slider extends Component {
     }
 
     /**
-     * Returns `{max, min, span}` guarding against degenerate `maxValue <= minValue` ranges.
-     * @returns {{max: Number, min: Number, span: Number}}
-     * @protected
-     */
-    getEffectiveRange() {
-        let min  = Number.isFinite(this.minValue) ? this.minValue : 0,
-            max  = Number.isFinite(this.maxValue) ? this.maxValue : 100,
-            span = max > min ? max - min : 0;
-
-        return {max: span > 0 ? max : min, min, span}
-    }
-
-    /**
      * Reads a custom `data-*` attribute from a DOM event path.
-     * @param {Object} data
-     * @param {String} datasetKey
-     * @param {String} attrName
+     * @param {Object} opts
+     * @param {String} opts.attrName
+     * @param {Object} opts.data
+     * @param {String} opts.datasetKey
      * @returns {String|null}
      * @protected
      */
-    getPathAttr(data, datasetKey, attrName) {
-        if (!Array.isArray(data?.path)) {
-            return null
-        }
+    getPathAttr({attrName, data, datasetKey}) {
+        if (!Array.isArray(data?.path)) return null;
 
-        for (const node of data.path) {
+        for (let node of data.path) {
             let raw = node?.data?.[datasetKey] ?? node?.attributes?.[attrName];
 
-            if (raw !== undefined && raw !== null) {
-                return String(raw)
-            }
+            if (raw !== undefined && raw !== null) return String(raw)
         }
 
         return null
@@ -1090,19 +1096,15 @@ class Slider extends Component {
      */
     getThumbIndexFromEvent(data) {
         let me     = this,
-            raw    = me.getPathAttr(data, 'neoSliderThumb', 'data-neo-slider-thumb'),
+            raw    = me.getPathAttr({attrName: 'data-neo-slider-thumb', data, datasetKey: 'neoSliderThumb'}),
             parsed = raw !== null ? parseInt(raw, 10) : Number.NaN;
 
-        if (Number.isInteger(parsed)) {
-            return parsed
-        }
+        if (Number.isInteger(parsed)) return parsed;
 
-        for (const node of data?.path || []) {
+        for (let node of data?.path || []) {
             let index = me.getThumbIndexFromId(node?.id);
 
-            if (index !== null) {
-                return index
-            }
+            if (index !== null) return index
         }
 
         return null
@@ -1149,23 +1151,22 @@ class Slider extends Component {
      * Projects viewport or owner-local `(x, y)` onto the cached track `DOMRect` as a raw value.
      * `Neo.main.addon.Gesture` emits owner-local coordinates (`clientX - rootRect.left`), so passing
      * `localTo = drag.rootRect` converts them without re-reading layout and stays scroll-invariant.
-     * @param {Number}      x
-     * @param {Number}      y
-     * @param {Object}      rect
-     * @param {Boolean}     isRtl=false
-     * @param {Object|null} localTo=null
+     * @param {Object}      data
+     * @param {Boolean}     [data.isRtl=false]
+     * @param {Object|null} [data.localTo=null]
+     * @param {Object}      data.rect
+     * @param {Number}      data.x
+     * @param {Number}      data.y
      * @returns {Number}
      * @protected
      */
-    getValueForPoint(x, y, rect, isRtl=false, localTo=null) {
+    getValueForPoint({isRtl=false, localTo=null, rect, x, y}) {
         let {min, span} = this.getEffectiveRange(),
             clientX     = localTo ? localTo.left + x : x,
             clientY     = localTo ? localTo.top  + y : y,
             ratio;
 
-        if (!rect || span <= 0) {
-            return min
-        }
+        if (!rect || span <= 0) return min;
 
         if (this.orientation === 'vertical') {
             ratio = rect.height > 0 ? (rect.bottom - clientY) / rect.height : 0
@@ -1201,7 +1202,9 @@ class Slider extends Component {
      * @protected
      */
     isStepped() {
-        return this.snapMode !== 'continuous' && Number.isFinite(this.step) && this.step > 0
+        let me = this;
+
+        return me.snapMode !== 'continuous' && Number.isFinite(me.step) && me.step > 0
     }
 
     /**
@@ -1231,9 +1234,7 @@ class Slider extends Component {
             {max, min, span} = me.getEffectiveRange(),
             result           = [];
 
-        if (!marks || span <= 0) {
-            return result
-        }
+        if (!marks || span <= 0) return result;
 
         if (marks === true) {
             let step  = Number.isFinite(me.step) && me.step > 0 ? me.step : span / 100,
@@ -1252,7 +1253,7 @@ class Slider extends Component {
         }
 
         if (Array.isArray(marks)) {
-            for (const entry of marks) {
+            for (let entry of marks) {
                 let isObj = Neo.isObject(entry),
                     raw   = isObj ? entry.value : entry;
 
@@ -1283,9 +1284,7 @@ class Slider extends Component {
             {max, min, span} = me.getEffectiveRange(),
             effectiveMax     = hasStep ? me.quantizeScalar(max, 'floor') : max;
 
-        if (!Array.isArray(value)) {
-            return me.quantizeScalar(value, mode)
-        }
+        if (!Array.isArray(value)) return me.quantizeScalar(value, mode);
 
         let low  = me.quantizeScalar(value[0], mode),
             high = me.quantizeScalar(value[1] ?? value[0], mode);
@@ -1293,9 +1292,7 @@ class Slider extends Component {
         if (!me.allowCross) {
             let dist = Math.max(0, Math.min(Number.isFinite(me.minDistance) ? me.minDistance : 0, span));
 
-            if (low > high) {
-                [low, high] = [high, low]
-            }
+            if (low > high) [low, high] = [high, low];
 
             if (high - low < dist) {
                 if (hasStep) {
@@ -1348,15 +1345,11 @@ class Slider extends Component {
     onKeyDown(data) {
         let me = this;
 
-        if (me.disabled || me.readOnly) {
-            return
-        }
+        if (me.disabled || me.readOnly) return;
 
         let thumbIndex = me.getThumbIndexFromEvent(data);
 
-        if (thumbIndex === null) {
-            return
-        }
+        if (thumbIndex === null) return;
 
         let values    = me.getValuesArray(),
             current   = values[thumbIndex],
@@ -1380,7 +1373,7 @@ class Slider extends Component {
             };
 
         if (Object.hasOwn(deltas, data.key)) {
-            me.updateThumbValue(thumbIndex, deltas[data.key], me.isStepped())
+            me.updateThumbValue({nextValue: deltas[data.key], snap: me.isStepped(), thumbIndex})
         }
     }
 
@@ -1392,14 +1385,12 @@ class Slider extends Component {
     onMouseDown(data) {
         let me = this;
 
-        if (me.disabled || me.readOnly || (data.button !== undefined && data.button !== 0)) {
-            return
-        }
+        if (me.disabled || me.readOnly || (data.button !== undefined && data.button !== 0)) return;
 
         me.activeDrag && me.finishActiveDrag();
 
         let targetThumb = me.getThumbIndexFromEvent(data),
-            markRaw     = targetThumb === null ? me.getPathAttr(data, 'neoSliderMarkValue', 'data-neo-slider-mark-value') : null,
+            markRaw     = targetThumb === null ? me.getPathAttr({attrName: 'data-neo-slider-mark-value', data, datasetKey: 'neoSliderMarkValue'}) : null,
             markValue   = markRaw !== null && Number.isFinite(Number(markRaw)) ? Number(markRaw) : null;
 
         return me.startGesture({
@@ -1419,9 +1410,7 @@ class Slider extends Component {
         let me   = this,
             drag = me.activeDrag;
 
-        if (!drag || drag.isPanning) {
-            return
-        }
+        if (!drag || drag.isPanning) return;
 
         if (!drag.rect) {
             drag.pendingEnd = {local: false, x: data.clientX, y: data.clientY};
@@ -1449,9 +1438,7 @@ class Slider extends Component {
         let me   = this,
             drag = me.activeDrag;
 
-        if (!drag) {
-            return
-        }
+        if (!drag) return;
 
         let point = Number.isFinite(data?.x) && Number.isFinite(data?.y) ? {local: true, x: data.x, y: data.y} : null;
 
@@ -1472,16 +1459,14 @@ class Slider extends Component {
         let me   = this,
             drag = me.activeDrag;
 
-        if (!drag || me.disabled || me.readOnly) {
-            return
-        }
+        if (!drag || me.disabled || me.readOnly) return;
 
         if (!drag.rect) {
             drag.pendingPoint = {local: true, x: data.x, y: data.y};
             return
         }
 
-        me.applyDragValue(drag.thumbIndex, me.getValueForPoint(data.x, data.y, drag.rect, drag.isRtl, drag.rootRect))
+        me.applyDragValue(drag.thumbIndex, me.getValueForPoint({isRtl: drag.isRtl, localTo: drag.rootRect, rect: drag.rect, x: data.x, y: data.y}))
     }
 
     /**
@@ -1492,9 +1477,7 @@ class Slider extends Component {
     onPanStart(data) {
         let me = this;
 
-        if (me.disabled || me.readOnly) {
-            return
-        }
+        if (me.disabled || me.readOnly) return;
 
         if (me.activeDrag) {
             let drag = me.activeDrag;
@@ -1502,7 +1485,7 @@ class Slider extends Component {
             drag.isPanning = true;
 
             if (drag.rect) {
-                me.applyDragValue(drag.thumbIndex, me.getValueForPoint(data.x, data.y, drag.rect, drag.isRtl, drag.rootRect))
+                me.applyDragValue(drag.thumbIndex, me.getValueForPoint({isRtl: drag.isRtl, localTo: drag.rootRect, rect: drag.rect, x: data.x, y: data.y}))
             } else {
                 drag.pendingPoint = {local: true, x: data.x, y: data.y}
             }
@@ -1554,8 +1537,10 @@ class Slider extends Component {
      * @protected
      */
     onRichTooltipTargetOver({data}) {
-        this.mounted && this.syncRtlDirection();
-        this.updateRichTooltip(this.getThumbIndexFromId(data?.currentTarget) ?? this.getThumbIndexFromEvent(data) ?? 0)
+        let me = this;
+
+        me.mounted && me.syncRtlDirection();
+        me.updateRichTooltip(me.getThumbIndexFromId(data?.currentTarget) ?? me.getThumbIndexFromEvent(data) ?? 0)
     }
 
     /**
@@ -1564,7 +1549,7 @@ class Slider extends Component {
      * @protected
      */
     onThumbFocusIn(data) {
-        this.setThumbInteractionState('focusedThumbIndex', this.getThumbIndexFromEvent(data), true)
+        this.setThumbInteractionState({active: true, field: 'focusedThumbIndex', thumbIndex: this.getThumbIndexFromEvent(data)})
     }
 
     /**
@@ -1573,7 +1558,7 @@ class Slider extends Component {
      * @protected
      */
     onThumbFocusOut(data) {
-        this.setThumbInteractionState('focusedThumbIndex', this.getThumbIndexFromEvent(data), false)
+        this.setThumbInteractionState({active: false, field: 'focusedThumbIndex', thumbIndex: this.getThumbIndexFromEvent(data)})
     }
 
     /**
@@ -1582,7 +1567,7 @@ class Slider extends Component {
      * @protected
      */
     onThumbMouseEnter(data) {
-        this.setThumbInteractionState('hoveredThumbIndex', this.getThumbIndexFromEvent(data), true)
+        this.setThumbInteractionState({active: true, field: 'hoveredThumbIndex', thumbIndex: this.getThumbIndexFromEvent(data)})
     }
 
     /**
@@ -1591,7 +1576,7 @@ class Slider extends Component {
      * @protected
      */
     onThumbMouseLeave(data) {
-        this.setThumbInteractionState('hoveredThumbIndex', this.getThumbIndexFromEvent(data), false)
+        this.setThumbInteractionState({active: false, field: 'hoveredThumbIndex', thumbIndex: this.getThumbIndexFromEvent(data)})
     }
 
     /**
@@ -1714,6 +1699,29 @@ class Slider extends Component {
     }
 
     /**
+     * Updates hover or focus thumb tracking and refreshes active bubble and rich tooltip state.
+     * @param {Object}      data
+     * @param {Boolean}     data.active
+     * @param {String}      data.field
+     * @param {Number|null} data.thumbIndex
+     * @protected
+     */
+    setThumbInteractionState({active, field, thumbIndex}) {
+        let me = this;
+
+        if (thumbIndex === null) return;
+
+        if (active) {
+            me[field] = thumbIndex;
+            me.tooltipMode === 'active' && me.syncVdom();
+            me.richTooltip && me.updateRichTooltip(thumbIndex)
+        } else if (me[field] === thumbIndex) {
+            me[field] = null;
+            me.tooltipMode === 'active' && me.syncVdom()
+        }
+    }
+
+    /**
      * Initializes one mouse or touch drag session with a single cached track measurement.
      * @param {Object} opts
      * @protected
@@ -1733,10 +1741,10 @@ class Slider extends Component {
                 thumbIndex: targetThumb ?? 0
             },
             emitStart  = rawValue => {
-                let clamped = me.clampThumbValue(drag.thumbIndex, rawValue, me.getValuesArray(), false);
+                let clamped = me.clampThumbValue({rawValue, snap: false, thumbIndex: drag.thumbIndex, values: me.getValuesArray()});
 
                 drag.started = true;
-                me.fireDragEvent('dragStart', drag.thumbIndex, clamped);
+                me.fireDragEvent({eventName: 'dragStart', rawValue: clamped, thumbIndex: drag.thumbIndex});
                 me.applyDragValue(drag.thumbIndex, rawValue)
             };
 
@@ -1759,7 +1767,7 @@ class Slider extends Component {
         drag.isRtl    = geometry.isRtl;
 
         if (!drag.started) {
-            let startVal = me.getValueForPoint(startPoint.x, startPoint.y, drag.rect, drag.isRtl, startPoint.local ? drag.rootRect : null);
+            let startVal = me.getValueForPoint({isRtl: drag.isRtl, localTo: startPoint.local ? drag.rootRect : null, rect: drag.rect, x: startPoint.x, y: startPoint.y});
 
             if (targetThumb === null) {
                 drag.thumbIndex = me.resolveNearestThumbIndex(startVal, me.getValuesArray())
@@ -1773,7 +1781,7 @@ class Slider extends Component {
             let point = drag.pendingPoint;
 
             drag.pendingPoint = null;
-            me.applyDragValue(drag.thumbIndex, me.getValueForPoint(point.x, point.y, drag.rect, drag.isRtl, point.local ? drag.rootRect : null))
+            me.applyDragValue(drag.thumbIndex, me.getValueForPoint({isRtl: drag.isRtl, localTo: point.local ? drag.rootRect : null, rect: drag.rect, x: point.x, y: point.y}))
         }
 
         if (drag.pendingEnd) {
@@ -1781,30 +1789,6 @@ class Slider extends Component {
 
             drag.pendingEnd = null;
             me.finishActiveDrag(Number.isFinite(endPoint.x) ? endPoint : null)
-        }
-    }
-
-    /**
-     * Updates hover or focus thumb tracking and refreshes active bubble and rich tooltip state.
-     * @param {String}      field
-     * @param {Number|null} thumbIndex
-     * @param {Boolean}     active
-     * @protected
-     */
-    setThumbInteractionState(field, thumbIndex, active) {
-        let me = this;
-
-        if (thumbIndex === null) {
-            return
-        }
-
-        if (active) {
-            me[field] = thumbIndex;
-            me.tooltipMode === 'active' && me.syncVdom();
-            me.richTooltip && me.updateRichTooltip(thumbIndex)
-        } else if (me[field] === thumbIndex) {
-            me[field] = null;
-            me.tooltipMode === 'active' && me.syncVdom()
         }
     }
 
@@ -1820,15 +1804,11 @@ class Slider extends Component {
         me.richTooltip && !me.richTooltip.isDestroyed && me.richTooltip.destroy(me.richTooltip.mounted);
         me.richTooltip = null;
 
-        if (!me.tooltipConfig || me.isDestroyed) {
-            return
-        }
+        if (!me.tooltipConfig || me.isDestroyed) return;
 
-        const [{default: Tooltip}] = await Promise.all([import('../tooltip/Base.mjs'), me.mounted && me.syncRtlDirection()]);
+        let [{default: Tooltip}] = await Promise.all([import('../tooltip/Base.mjs'), me.mounted && me.syncRtlDirection()]);
 
-        if (me.isDestroyed || token !== me.tooltipConfigToken || !me.tooltipConfig) {
-            return
-        }
+        if (me.isDestroyed || token !== me.tooltipConfigToken || !me.tooltipConfig) return;
 
         let {onUpdate, ...cfg} = Neo.clone(me.tooltipConfig, true, true),
             edgeAlign          = me.getRichTooltipEdgeAlign();
@@ -1927,12 +1907,18 @@ class Slider extends Component {
             : {inlineSize: `${sizePct}%`, insetInlineStart: `${startPct}%`};
 
         marksEl.removeDom = marks.length === 0;
-        marksEl.cn        = marks.map(mark => me.createMarkVdom(mark, [activeMin, activeMax], isVertical));
+        marksEl.cn        = marks.map(mark => me.createMarkVdom({activeRange: [activeMin, activeMax], isVertical, mark}));
 
-        thumbs.cn = displayValues.map((displayVal, index) => me.createThumbVdom(
-            index, displayVal, committedValues[index], committedValues, isVertical, visibilities[index],
-            colliding && index === 1, colliding ? (index === lowThumbIndex ? 'start' : 'end') : null
-        ));
+        thumbs.cn = displayValues.map((displayValue, index) => me.createThumbVdom({
+            committedValue    : committedValues[index],
+            committedValues,
+            displayValue,
+            index,
+            isTooltipStaggered: colliding && index === 1,
+            isTooltipVisible  : visibilities[index],
+            isVertical,
+            tooltipCollision  : colliding ? (index === lowThumbIndex ? 'start' : 'end') : null
+        }));
 
         me.mounted && me.registerThumbKeys(!me.isDestroyed);
         !silent && me.update()
@@ -1949,9 +1935,7 @@ class Slider extends Component {
         let me      = this,
             tooltip = me.richTooltip;
 
-        if (!tooltip || tooltip.isDestroyed) {
-            return
-        }
+        if (!tooltip || tooltip.isDestroyed) return;
 
         let displayValues = me.dragDisplayValues || me.getValuesArray(),
             val           = displayValues[thumbIndex] ?? displayValues[0],
@@ -1981,15 +1965,16 @@ class Slider extends Component {
 
     /**
      * Commits one thumb's updated value onto {@link #value}.
-     * @param {Number}  thumbIndex
-     * @param {Number}  nextValue
-     * @param {Boolean} snap=true
+     * @param {Object}  data
+     * @param {Number}  data.nextValue
+     * @param {Boolean} [data.snap=true]
+     * @param {Number}  data.thumbIndex
      * @protected
      */
-    updateThumbValue(thumbIndex, nextValue, snap=true) {
+    updateThumbValue({nextValue, snap=true, thumbIndex}) {
         let me      = this,
             values  = me.getValuesArray(),
-            clamped = me.clampThumbValue(thumbIndex, nextValue, values, snap);
+            clamped = me.clampThumbValue({rawValue: nextValue, snap, thumbIndex, values});
 
         me.pendingChangeThumbIndex = thumbIndex;
 

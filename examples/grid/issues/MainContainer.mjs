@@ -35,8 +35,9 @@ const chipRenderer = kind => ({value}) => ({
  * Titles and summaries wrap: `contentSizedRows` gives every row the height of its tallest wrapped cell, across the
  * locked start columns and the center. The Type, Area, Author and State headers open a value menu (`columnMenu`), whose
  * counts follow the other active filters. The optional search toolbar also reaches Title and Summary and can clear
- * grid-owned filters together. The checkbox switches back to fixed-height rows for comparison, and the
- * button switches between the light and dark neo themes.
+ * grid-owned filters together. `responsiveLockPolicy` unlocks `Title` and `State` at `<= 760px` so narrow viewports
+ * keep `#` pinned beside a scrollable center region. The checkbox switches back to fixed-height rows for comparison,
+ * and the button switches between the light and dark neo themes.
  * @class Neo.examples.grid.issues.MainContainer
  * @extends Neo.container.Viewport
  */
@@ -52,10 +53,6 @@ class MainContainer extends Viewport {
          * @reactive
          */
         cls: ['neo-examples-grid-issues'],
-        /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
         /**
          * @member {Object[]} items
          */
@@ -90,17 +87,23 @@ class MainContainer extends Viewport {
                 ui       : 'ghost'
             }]
         }, {
-            module          : GridContainer,
-            cls             : ['issues-grid'],
-            columnMenu      : true,
-            headerMenu      : {module: HeaderMenu, actions: {columns: {weight: 5}}},
-            contentSizedRows: true,
-            flex            : 1,
-            reference       : 'grid',
-            rowHeight       : 44,
-            searchToolbar   : {},
-            store           : MainStore,
-            columns         : [
+            module              : GridContainer,
+            cls                 : ['issues-grid'],
+            columnMenu          : true,
+            headerMenu          : {module: HeaderMenu, actions: {columns: {weight: 5}}},
+            contentSizedRows    : true,
+            flex                : 1,
+            reference           : 'grid',
+            responsiveLockPolicy: {
+                breakpoints: [
+                    {maxWidth: 760,  columns: {id: 'start', title: null,    state: null}},
+                    {maxWidth: 4000, columns: {id: 'start', title: 'start', state: 'end'}}
+                ]
+            },
+            rowHeight    : 44,
+            searchToolbar: {},
+            store        : MainStore,
+            columns      : [
                 {dataField: 'id',      locked: 'start', text: '#',       width: 78,  columnMenu: false, renderer: textRenderer('issues-id')},
                 {dataField: 'title',   locked: 'start', text: 'Title',   width: 270, columnMenu: false, renderer: textRenderer('issues-title'),   wrapText: true},
                 {dataField: 'summary',                  text: 'Summary', flex : 1,   columnMenu: false, renderer: textRenderer('issues-summary'), wrapText: true, minWidth: 320},
@@ -110,16 +113,11 @@ class MainContainer extends Viewport {
                 {dataField: 'created',                  text: 'Opened',  width: 96,  columnMenu: false, renderer: ({value}) => ({cls: ['issues-date'], text: value ? dayFormat.format(value) : ''})},
                 {dataField: 'state',   locked: 'end',   text: 'State',   width: 124, renderer: chipRenderer('state')}
             ]
-        }]
-    }
-
-    /**
-     * @summary Restores columns only in the invoking Issues grid.
-     * @param {Object} context
-     * @param {Neo.grid.Container} context.grid
-     */
-    showAllIssueColumns({grid}) {
-        grid.columns.items.forEach(column => {if (column.hidden) column.hidden = false})
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         */
+        layout: {ntype: 'vbox', align: 'stretch'}
     }
 
     /**
@@ -166,8 +164,8 @@ class MainContainer extends Viewport {
      * @param {Boolean} data.value
      */
     onContentSizedChange({value}) {
-        const grid = this.getReference('grid'),
-              cls  = grid.cls.filter(item => item !== 'issues-fixed-rows');
+        let grid = this.getReference('grid'),
+            cls  = grid.cls.filter(item => item !== 'issues-fixed-rows');
 
         // One set() batch, so the row mode and the text style it needs change together
         grid.set({contentSizedRows: value, cls: value ? cls : [...cls, 'issues-fixed-rows']})
@@ -194,8 +192,19 @@ class MainContainer extends Viewport {
      * @summary Switches between the light and dark neo themes.
      */
     onThemeButtonClick() {
-        this.theme = this.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
-        this.syncThemeButton()
+        let me = this;
+
+        me.theme = me.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
+        me.syncThemeButton()
+    }
+
+    /**
+     * @summary Restores columns only in the invoking Issues grid.
+     * @param {Object} context
+     * @param {Neo.grid.Container} context.grid
+     */
+    showAllIssueColumns({grid}) {
+        grid.columns.items.forEach(column => {if (column.hidden) column.hidden = false})
     }
 
     /**

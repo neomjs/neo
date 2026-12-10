@@ -8,7 +8,9 @@ import {findViolations}          from '../../../../buildScripts/util/check-codin
 
 const guardPath  = fileURLToPath(new URL('../../../../buildScripts/util/check-coding-guidelines.mjs', import.meta.url)),
       probeFile  = 'src/test/Probe.mjs',
-      baseImport = "import Base from '../core/Base.mjs';";
+      baseImport = "import Base from '../core/Base.mjs';",
+      // The doc-less fixtures of the older tests would trip these style rules; the tests that end this file pin them.
+      styleRules = new Set(['class-summary-first', 'method-jsdoc', 'method-order', 'no-function-keyword', 'no-method-const', 'returns-tag']);
 
 function classSource(members) {
     return `${baseImport}
@@ -26,15 +28,23 @@ ${config}
 }`)
 }
 
+function nonStyleFindings(source, file = probeFile) {
+    return findViolations(source, file).filter(finding => !styleRules.has(finding.rule))
+}
+
 function rules(source, file = probeFile) {
-    return findViolations(source, file).map(finding => finding.rule)
+    return nonStyleFindings(source, file).map(finding => finding.rule)
+}
+
+function ruleFindings(rule, source, file = probeFile) {
+    return findViolations(source, file).filter(finding => finding.rule === rule)
 }
 
 /** @summary Starts the real CLI in a checkout with one pre-existing violation and a recorded baseline. */
 function withRecordedDebt(check) {
     const cwd      = fs.mkdtempSync(path.join(tmpdir(), 'neo guideline test ')),
           oldFile  = 'src/Probe.mjs',
-          baseline = 'buildScripts/util/check-coding-guidelines-baseline.json',
+          baseline = 'buildScripts/util/check-coding-guidelines-baseline/src.json',
           original = classSource('#redraw() {}'),
           git      = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {cwd}),
           commit   = message => git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.org',
@@ -70,7 +80,7 @@ const Press = class extends Base {};
 class Registered extends Neo.core.Base {}
 Neo.setupClass(Registered);`;
 
-        expect(findViolations(source, probeFile)).toEqual([
+        expect(nonStyleFindings(source, probeFile)).toEqual([
             {file: probeFile, rule: 'neo-class-setup', name: 'Translation', line: 1},
             {file: probeFile, rule: 'neo-class-setup', name: 'Swipe', line: 2},
             {file: probeFile, rule: 'neo-class-setup', name: 'Press', line: 3}
@@ -411,13 +421,24 @@ Neo.app({mainView: {ntype: 'container', data, items: [
                 }
                 #redraw() {}
                 mergeConfig() {}
+                manyThis() { return this.a + this.b + this.c }
+                manyParams(a, b, c) {}
+                batchMe() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                patchOther(zone) { zone.onDragCancel = () => {} }
+                unpackRest(...args) { let [a, b] = args; return a + b }
+                /** @return {Number} */
+                useLegacy() { const total = 1; return function() { return total } }
             `));
             git('add', docsFile);
             const report = run(docsFile).stderr.split('\n');
             for (const [rule, section] of [
                 ['compact-jsdoc-loss', '§12'], ['local-reactive-tag', '§5'], ['missing-config-jsdoc', '§4'],
                 ['static-config-order', '§5'], ['redundant-vdom-div', '§6'],
-                ['no-private-methods', '§8'], ['leaf-merge-config', '§8']
+                ['no-private-methods', '§8'], ['leaf-merge-config', '§8'],
+                ['no-instance-method-patch', '§8'], ['no-positional-rest-dodge', '§8'],
+                ['prefer-batch-set', '§8'], ['prefer-me-alias', '§8'], ['max-positional-params', '§8'],
+                ['class-summary-first', '§4'], ['method-order', '§4'], ['method-jsdoc', '§8'],
+                ['no-method-const', '§8'], ['no-function-keyword', '§10'], ['returns-tag', '§8']
             ]) {
                 const diagnostic = report.find(line => line.includes(`[${rule}]`));
                 expect(diagnostic, rule).toContain(docsFile);
@@ -486,6 +507,632 @@ Neo.app({mainView: {ntype: 'container', data, items: [
             const result = run('--staged');
             expect(result.status, result.stderr).toBe(1);
             expect(result.stderr).toContain('newDebt')
+        })
+    });
+
+    test('enforces let me = this when a method uses this more than twice', () => {
+        expect(rules(classSource(`
+            twoUses() {
+                return this.a + this.b
+            }
+            usesMe() {
+                let me = this;
+                return me.a + me.b + me.c + [1].map(() => me.d)
+            }
+            nestedOwnThis() {
+                const fn = function() { return this.x + this.y + this.z };
+                return this.a + this.b + fn()
+            }
+        `))).toEqual([]);
+
+        expect(nonStyleFindings(classSource(`
+            threeUses() {
+                return this.a + this.b + this.c
+            }
+            arrowLeak() {
+                return this.a + [1].map(() => this.b + this.c).length
+            }
+            paramAndBody(id=this.id) {
+                return this.a + this.b + id
+            }
+        `), probeFile)).toEqual([
+            {file: probeFile, rule: 'prefer-me-alias', name: 'Probe.threeUses', line: 4},
+            {file: probeFile, rule: 'prefer-me-alias', name: 'Probe.arrowLeak', line: 7},
+            {file: probeFile, rule: 'prefer-me-alias', name: 'Probe.paramAndBody', line: 10}
+        ])
+    });
+
+    test('enforces options object for 3+ parameter methods while exempting route handlers and onDataPropertyChange', () => {
+        expect(rules(classSource(`
+            static config = {
+                /** @member {String} className='Test.Probe' */
+                className: 'Test.Probe',
+                /** @member {String} defaultRoute='onFallbackRoute' */
+                defaultRoute: 'onFallbackRoute',
+                /** @member {Object} routes */
+                routes: {
+                    '/home': 'onHomeRoute',
+                    '/item': {handler: 'onItemRoute', preHandler: 'beforeItemRoute'}
+                }
+            }
+            focus(data={}) {}
+            afterSetValue(value, oldValue) {}
+            onHomeRoute(params, value, oldValue) {}
+            onItemRoute(params, value, oldValue) {}
+            beforeItemRoute(params, value, oldValue) {}
+            onFallbackRoute(params, value, oldValue) {}
+            onDataPropertyChange(key, value, oldValue) {}
+        `))).toEqual([]);
+
+        expect(nonStyleFindings(classSource(`
+            focus(id, children, preventScroll, modality, restoreFrom) {}
+            compute(a, b, c) {}
+        `), probeFile)).toEqual([
+            {file: probeFile, rule: 'max-positional-params', name: 'Probe.focus', line: 4},
+            {file: probeFile, rule: 'max-positional-params', name: 'Probe.compute', line: 5}
+        ])
+    });
+
+    test('uses let inside methods, while a loop head and a nested scope may declare a const', () => {
+        expect(ruleFindings('no-method-const', classSource(`
+            allowed(items) {
+                for (const item of items) {}
+                for (const key in items) {}
+                let fn = function() { const inside = 1 };
+                function declared() { const inside = 2 }
+                return [fn, declared, class { run() { const inside = 3 } }]
+            }
+        `))).toEqual([]);
+
+        expect(ruleFindings('no-method-const', classSource(`
+            plain() {
+                const a = 1, b = 2;
+                const c = 3
+            }
+            inArrow() { return [1].map(x => { const y = x; return y }) }
+            inBlock(flag) { if (flag) { const z = 1 } }
+            get size() { const s = 1; return s }
+            #hidden() { const h = 1 }
+            static make() { const m = 1 }
+        `))).toEqual([
+            {file: probeFile, rule: 'no-method-const', name: 'Probe.plain', line: 4},
+            {file: probeFile, rule: 'no-method-const', name: 'Probe.inArrow', line: 8},
+            {file: probeFile, rule: 'no-method-const', name: 'Probe.inBlock', line: 9},
+            {file: probeFile, rule: 'no-method-const', name: 'Probe.get size', line: 10},
+            {file: probeFile, rule: 'no-method-const', name: 'Probe.#hidden', line: 11},
+            {file: probeFile, rule: 'no-method-const', name: 'Probe.make', line: 12}
+        ])
+    });
+
+    test('avoids the function keyword inside methods, while object-literal method shorthand stays allowed', () => {
+        expect(ruleFindings('no-function-keyword', classSource(`
+            allowed() {
+                let shorthand = {a() {}, async b() {}, get c() {return 1}, set c(value) {}},
+                    arrow     = () => shorthand,
+                    nested    = class { run() { return function() {} } };
+                return [shorthand, arrow, nested]
+            }
+        `))).toEqual([]);
+
+        expect(ruleFindings('no-function-keyword', classSource(`
+            expression() { return {a: function() {}} }
+            declaration() { function helper() {} return helper }
+            asyncExpression() { return async function() {} }
+            insideShorthand() { return {a() { return function() {} }} }
+            twice() { return [function() {}, function() {}] }
+        `))).toEqual([
+            {file: probeFile, rule: 'no-function-keyword', name: 'Probe.expression', line: 4},
+            {file: probeFile, rule: 'no-function-keyword', name: 'Probe.declaration', line: 5},
+            {file: probeFile, rule: 'no-function-keyword', name: 'Probe.asyncExpression', line: 6},
+            {file: probeFile, rule: 'no-function-keyword', name: 'Probe.insideShorthand', line: 7},
+            {file: probeFile, rule: 'no-function-keyword', name: 'Probe.twice', line: 8}
+        ])
+    });
+
+    test('orders methods after construct by their bare name, leaving accessors and static methods out', () => {
+        expect(ruleFindings('method-order', classSource(`
+            alpha() {}
+            static zulu() {}
+            get yankee() {return 1}
+            set yankee(value) {}
+            #bravo() {}
+            delta() {}
+            construct() {}
+        `))).toEqual([]);
+
+        expect(ruleFindings('method-order', classSource(`
+            charlie() {}
+            alpha() {}
+            bravo() {}
+            echo() {}
+            #delta() {}
+            foxtrot() {}
+        `))).toEqual([
+            {file: probeFile, rule: 'method-order', name: 'Probe.alpha', line: 5},
+            {file: probeFile, rule: 'method-order', name: 'Probe.#delta', line: 8}
+        ])
+    });
+
+    test('starts the class JSDoc with @summary', () => {
+        const classWith = doc => `${baseImport}\n${doc}\nclass Probe extends Base {}\nexport default Neo.setupClass(Probe);`;
+
+        for (const doc of ['/** @summary Probe. */', '/**\n * @summary Probe.\n *\n * Details.\n */']) {
+            expect(ruleFindings('class-summary-first', classWith(doc)), doc).toEqual([])
+        }
+        expect(ruleFindings('class-summary-first', 'class Local extends Base {}')).toEqual([]);
+        expect(ruleFindings('class-summary-first',
+            `${baseImport}\n/** @summary Probe. */\nexport default class Probe extends Base {}\nNeo.setupClass(Probe);`)).toEqual([]);
+
+        for (const [doc, line] of [
+            ['', 3], ['/** Probe. */', 3], ['// @summary Probe.', 3],
+            ['/**\n * @class Neo.test.Probe\n * @summary Probe.\n */', 6]
+        ]) {
+            expect(ruleFindings('class-summary-first', classWith(doc)), doc).toEqual([
+                {file: probeFile, rule: 'class-summary-first', name: 'Probe', line}
+            ])
+        }
+    });
+
+    test('documents each method with a multiline JSDoc block and an @param per parameter', () => {
+        expect(ruleFindings('method-jsdoc', classSource(`
+            /**
+             * Does nothing.
+             */
+            quiet() {}
+            /**
+             * Adds two numbers.
+             * @param {Number} a The first
+             * @param {Number} b The second
+             * @returns {Number}
+             */
+            add(a, b) {}
+        `))).toEqual([]);
+
+        expect(ruleFindings('method-jsdoc', classSource(`
+            undocumented() {}
+            /** One line. */
+            oneLine() {}
+            /** @param {Number} a The value */
+            oneLineParam(a) {}
+            /**
+             * Described, but its parameter is not.
+             */
+            untagged(value) {}
+            get size() {return 1}
+        `))).toEqual([
+            {file: probeFile, rule: 'method-jsdoc', name: 'Probe.undocumented', line: 4},
+            {file: probeFile, rule: 'method-jsdoc', name: 'Probe.oneLine', line: 6},
+            {file: probeFile, rule: 'method-jsdoc', name: 'Probe.oneLineParam', line: 8},
+            {file: probeFile, rule: 'method-jsdoc', name: 'Probe.untagged', line: 12},
+            {file: probeFile, rule: 'method-jsdoc', name: 'Probe.get size', line: 13}
+        ])
+    });
+
+    test('uses @returns instead of @return', () => {
+        expect(ruleFindings('returns-tag', classSource(`
+            /**
+             * Reads the value.
+             * @returns {Boolean}
+             */
+            read() {}
+        `))).toEqual([]);
+
+        expect(ruleFindings('returns-tag', classSource(`
+            /**
+             * Reads the value.
+             * @return {Boolean}
+             */
+            read() {}
+            /**
+             * Reads it again.
+             * @return
+             * @return {String}
+             */
+            readAgain() {}
+        `))).toEqual([
+            {file: probeFile, rule: 'returns-tag', name: 'Probe.read', line: 4},
+            {file: probeFile, rule: 'returns-tag', name: 'Probe.readAgain', line: 9}
+        ])
+    });
+
+    test('writes one baseline shard per area and deletes the shard of an area left without findings', () => {
+        withRecordedDebt(({cwd, original, baseline, git, commit, run}) => {
+            const gridFile  = 'src/grid/Probe.mjs',
+                  gridShard = 'buildScripts/util/check-coding-guidelines-baseline/src/grid.json',
+                  before    = fs.readFileSync(path.join(cwd, baseline));
+
+            fs.mkdirSync(path.join(cwd, 'src/grid'));
+            fs.writeFileSync(path.join(cwd, gridFile), original);
+            git('add', gridFile);
+            commit('Grid source');
+            expect(run('--write-baseline').status).toBe(0);
+            expect(JSON.parse(fs.readFileSync(path.join(cwd, gridShard), 'utf8'))).toHaveProperty([gridFile]);
+            // A change in one area leaves every other area's shard byte-identical.
+            expect(fs.readFileSync(path.join(cwd, baseline))).toEqual(before);
+            git('add', gridShard);
+            commit('Record grid debt');
+            expect(run().status).toBe(0);
+
+            git('rm', '-q', gridFile);
+            expect(run('--write-baseline').status).toBe(0);
+            expect(fs.existsSync(path.join(cwd, gridShard))).toBe(false);
+            expect(fs.readFileSync(path.join(cwd, baseline))).toEqual(before);
+            git('add', '-A', 'buildScripts');
+            const staged = run('--staged');
+            expect(staged.status, staged.stderr).toBe(0)
+        })
+    });
+
+    test('batches 3+ consecutive independent instance assignments while honoring documented exemptions', () => {
+        expect(ruleFindings('prefer-batch-set', classSource(`
+            twoWrites() {
+                let me = this;
+                me.a = 1;
+                me.b = 2
+            }
+            privateBreaksRun() {
+                let me = this;
+                me.a = 1;
+                me.#hidden = 2;
+                me.b = 3;
+                me.c = 4
+            }
+            backingFields() {
+                this._vdom = null;
+                this._needsVdomUpdate = true;
+                this._updateDepth = -1
+            }
+            readAfterWrite() {
+                let me = this;
+                me.a = 1;
+                me.b = me.a + 1;
+                me.c = me.b + 1
+            }
+            readEarlierPair() {
+                let me = this;
+                me.a = 1;
+                me.b = 2;
+                me.c = me.a + me.b
+            }
+            duplicateKey() {
+                let me = this;
+                me.a = 1;
+                me.a = 2;
+                me.b = 3
+            }
+            construct(config) {
+                this.a = 1;
+                this.b = 2;
+                this.c = 3;
+                super.construct(config)
+            }
+            destroy() {
+                super.destroy();
+                this.onFocusLeave = null;
+                this.unmount = null;
+                this.alive = false
+            }
+            static onClass() {
+                this.a = 1;
+                this.b = 2;
+                this.c = 3
+            }
+            nonSimpleAndShadowed(other, k1, k2, k3) {
+                let me = other;
+                me.a = 1;
+                me.b = 2;
+                me.c = 3;
+                this.style.a = 1;
+                this.style.b = 2;
+                this.style.c = 3;
+                this.a += 1;
+                this.b += 2;
+                this.c += 3;
+                this[k1] = 1;
+                this[k2] = 2;
+                this[k3] = 3
+            }
+            reassignedMe(other) {
+                let me = this;
+                me = other;
+                me.a = 1;
+                me.b = 2;
+                me.c = 3
+            }
+            arrowShadowsMe() {
+                let me = this;
+                return [1].map(me => {
+                    me.a = 1;
+                    me.b = 2;
+                    me.c = 3
+                })
+            }
+        `))).toEqual([]);
+
+        // Non-Neo superclass (e.g. extends DOMRect) is exempt.
+        expect(ruleFindings('prefer-batch-set', `
+            class Box extends DOMRect {
+                reset() {
+                    let me = this;
+                    me.x = 0;
+                    me.y = 0;
+                    me.width = 0
+                }
+            }
+            export default Neo.setupClass(Box);
+        `)).toEqual([]);
+
+        // Core Base and Abstract setter/bootstrap internals are exempt.
+        expect(ruleFindings('prefer-batch-set', `
+            class Base {
+                set() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                setFields() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                initConfig() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                construct() { super.construct(); let me = this; me.a = 1; me.b = 2; me.c = 3 }
+            }
+            export default Neo.setupClass(Base);
+        `, 'src/core/Base.mjs')).toEqual([]);
+        expect(ruleFindings('prefer-batch-set', `
+            ${baseImport}
+            class Abstract extends Base {
+                set() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                setSilent() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+            }
+            export default Neo.setupClass(Abstract);
+        `, 'src/component/Abstract.mjs')).toEqual([]);
+
+        // Positive cases: me.*, this.*, nested block, post-super.construct(), and trailing run after a dependency break.
+        expect(ruleFindings('prefer-batch-set', classSource(`
+            withMe() {
+                let me = this;
+                me.a = 1;
+                me.b = 2;
+                me.c = 3
+            }
+            withThis() {
+                this.a = 1;
+                this.b = 2;
+                this.c = 3
+            }
+            inBranch(flag) {
+                let me = this;
+                if (flag) {
+                    me.a = 1;
+                    me.b = 2;
+                    me.c = 3
+                }
+            }
+            construct(config) {
+                super.construct(config);
+                let me = this;
+                me.a = 1;
+                me.b = 2;
+                me.c = 3
+            }
+            afterDependency() {
+                let me = this;
+                me.a = 1;
+                me.b = me.a + 1;
+                me.c = 2;
+                me.d = 3
+            }
+        `))).toEqual([
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.withMe', line: 4},
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.withThis', line: 10},
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.inBranch', line: 15},
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.construct', line: 23},
+            {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.afterDependency', line: 30}
+        ])
+    });
+
+    test('flags runtime instance method patching while allowing bound methods, self fields, local plain configs, registries, and browser IDL handlers', () => {
+        expect(ruleFindings('no-instance-method-patch', classSource(`
+            allowed(owner, port, registry, id, items) {
+                let me  = this,
+                    cfg = {text: 'Run'},
+                    row;
+
+                owner.onStoreLoad = me.onStoreLoad.bind(me);
+                owner.onStoreSort = me.boundHandler;
+                me.cleanup = () => {};
+                me.#cancel = () => {};
+                this.probe = () => {};
+                cfg.handler = () => me.onRun();
+                row = {text: 'Row'};
+                row.handler = record => me.onRow(record);
+                registry[id] = data => me.onData(data);
+                port.onmessage = event => me.onMessage(event);
+                port.onerror = () => me.onError();
+                globalThis.onerror = () => {};
+                return {
+                    items: items.map(item => item.id),
+                    btn  : {ntype: 'button', handler: () => me.count++}
+                }
+            }
+        `))).toEqual([]);
+
+        expect(ruleFindings('no-instance-method-patch', classSource(`
+            patchArrow(zone) {
+                zone.onDragCancel = () => {}
+            }
+            patchFunction(container) {
+                container.getVdomItemsRoot = function() { return this.vdom }
+            }
+            patchQuoted(zone) {
+                zone['onDragCancel'] = () => {}
+            }
+            patchNullish(lib) {
+                lib.declaredPerspectives ??= () => []
+            }
+            patchChildMember() {
+                let me = this;
+                me.zone.onDragCancel = () => {}
+            }
+            patchCallResult() {
+                let me = this;
+                me.getReference('btn').handler = () => me.onClick()
+            }
+            patchChained(owner) {
+                let me = this;
+                owner.getVdomUpdateMeta = me.motionMetaHandler = () => ({})
+            }
+            patchShadowedMe(items) {
+                let me = this;
+                items.forEach(me => { me.onDragCancel = () => {} })
+            }
+            patchReassignedLocal(zones) {
+                let cfg = {};
+                for (cfg of zones) {
+                    cfg.onDragCancel = () => {}
+                }
+            }
+            patchNestedPlainChild(zone) {
+                let cfg = {zone};
+                cfg.zone.onDragCancel = () => {}
+            }
+            patchNestedFunctionReassign(zone) {
+                let cfg = {};
+                let reset = function() { cfg = zone };
+                reset();
+                cfg.onDragCancel = () => {}
+            }
+        `))).toEqual([
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchArrow', line: 4},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchFunction', line: 7},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchQuoted', line: 10},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchNullish', line: 13},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchChildMember', line: 16},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchCallResult', line: 20},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchChained', line: 24},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchShadowedMe', line: 28},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchReassignedLocal', line: 32},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchNestedPlainChild', line: 38},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchNestedFunctionReassign', line: 42}
+        ])
+    });
+
+    test('flags positional rest-parameter unpacking while allowing genuine pass-through forwarding and shadowed locals', () => {
+        expect(ruleFindings('no-positional-rest-dodge', classSource(`
+            destroy(...args) {
+                super.destroy(...args)
+            }
+            forward(first, ...args) {
+                let {length} = args;
+                return length ? this.delegate(first, ...args) : args.map(item => item.id)
+            }
+            tailArg(...args) {
+                return args.at(-1)
+            }
+            loopDynamic(...args) {
+                let total = 0;
+                for (let i = 0; i < args.length; i++) total += args[i];
+                return total
+            }
+            shadowed(...args) {
+                let nested = [1, 2];
+                {
+                    let args = nested;
+                    if (args[0]) return args[1]
+                }
+                return [nested].map(args => args[0])
+            }
+        `))).toEqual([]);
+
+        expect(ruleFindings('no-positional-rest-dodge', classSource(`
+            declDestructure(...args) {
+                let [a, b, c] = args;
+                return a + b + c
+            }
+            assignDestructure(...args) {
+                let a, b;
+                [a, b] = args;
+                return a + b
+            }
+            spreadCopyDestructure(...args) {
+                let [a, b] = [...args];
+                return a + b
+            }
+            paramDestructure(...[a, b, c]) {
+                return a + b + c
+            }
+            objectIndexDestructure(...args) {
+                let {0: a, 1: b} = args;
+                return a + b
+            }
+            numericIndex(...args) {
+                return args[0] + args[1]
+            }
+            stringNumericIndex(first, ...rest) {
+                return first + rest['0']
+            }
+            nestedArrowIndex(...args) {
+                return [1].map(() => args[0])
+            }
+        `))).toEqual([
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.declDestructure', line: 4},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.assignDestructure', line: 8},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.spreadCopyDestructure', line: 13},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.paramDestructure', line: 17},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.objectIndexDestructure', line: 20},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.numericIndex', line: 24},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.stringNumericIndex', line: 27},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.nestedArrowIndex', line: 30}
+        ])
+    });
+
+    test('--since lists the findings added after a ref, without reading or writing the baseline', () => {
+        withRecordedDebt(({cwd, oldFile, baseline, git, commit, run}) => {
+            const addedFile    = 'src/Added.mjs',
+                  baselinePath = path.join(cwd, baseline),
+                  unchanged    = run('--since', 'HEAD');
+
+            expect(unchanged.status, unchanged.stderr).toBe(0);
+            expect(unchanged.stdout).toContain('OK');
+
+            fs.writeFileSync(path.join(cwd, oldFile), classSource('#redraw() {}\n#another() {}\nrun() {}'));
+            fs.writeFileSync(path.join(cwd, addedFile), classSource('#added() {}'));
+            git('add', oldFile, addedFile);
+            commit('Add debt');
+            fs.writeFileSync(baselinePath, 'not a baseline');
+
+            const added = run('--since', 'HEAD~1');
+            expect(added.status, added.stderr).toBe(1);
+            expect(added.stdout).toBe([
+                addedFile,
+                '  class-summary-first (1): Probe',
+                '  method-jsdoc (1): Probe.#added',
+                '  no-private-methods (1): Probe.#added',
+                oldFile,
+                '  method-jsdoc (2): Probe.#another, Probe.run',
+                '  method-order (1): Probe.#another',
+                '  no-private-methods (1): Probe.#another',
+                'check-coding-guidelines: 7 finding(s) added since HEAD~1.\n'
+            ].join('\n'));
+            expect(fs.readFileSync(baselinePath, 'utf8')).toBe('not a baseline');
+
+            // A repeated name keeps its multiplicity: only the second run() is new.
+            fs.writeFileSync(path.join(cwd, oldFile), classSource('#redraw() {}\n#another() {}\nrun() {}\nrun() {}'));
+            git('add', oldFile);
+            commit('Repeat a method');
+            const repeated = run('--since', 'HEAD~1');
+            expect(repeated.status, repeated.stderr).toBe(1);
+            expect(repeated.stdout).toBe(`${oldFile}\n  method-jsdoc (1): Probe.run\ncheck-coding-guidelines: 1 finding(s) added since HEAD~1.\n`);
+
+            // Debt paid since the ref is not reported.
+            fs.writeFileSync(path.join(cwd, oldFile), classSource(''));
+            git('add', oldFile);
+            commit('Pay debt');
+            const paid = run('--since', 'HEAD~3');
+            expect(paid.status, paid.stderr).toBe(1);
+            expect(paid.stdout).toContain(addedFile);
+            expect(paid.stdout).not.toContain(oldFile);
+
+            for (const args of [['--since'], ['--since', '--staged'], ['--since', 'HEAD', '--staged'], ['--since', 'HEAD', oldFile]]) {
+                const usage = run(...args);
+                expect(usage.status, args.join(' ')).toBe(1);
+                expect(usage.stderr, args.join(' ')).toContain('Usage')
+            }
+            expect(run('--since', 'no-such-ref').status).toBe(1)
         })
     })
 });

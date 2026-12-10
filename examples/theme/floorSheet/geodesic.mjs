@@ -88,31 +88,31 @@ export function toSvgPoint(ux, uy, center = DISK_CENTER, radius = DISK_RADIUS) {
  * @returns {Object|null} Geometry descriptor, or `null` when endpoints coincide.
  */
 export function computeGeodesic(curve) {
-    const startDeg = normalizeDeg(curve.start),
-          endDeg   = normalizeDeg(curve.end),
-          startRad = startDeg * DEG_TO_RAD,
-          endRad   = endDeg * DEG_TO_RAD;
+    let startDeg    = normalizeDeg(curve.start),
+        endDeg      = normalizeDeg(curve.end),
+        startRad    = startDeg * DEG_TO_RAD,
+        endRad      = endDeg * DEG_TO_RAD,
+        signedDelta = endRad - startRad;
 
-    let signedDelta = endRad - startRad;
     while (signedDelta <= -Math.PI) signedDelta += 2 * Math.PI;
     while (signedDelta > Math.PI)   signedDelta -= 2 * Math.PI;
 
-    const absDelta = Math.abs(signedDelta);
+    let absDelta = Math.abs(signedDelta);
 
     if (absDelta < EPSILON) {
         return null
     }
 
-    const p1         = {x: Math.cos(startRad), y: Math.sin(startRad)},
-          p2         = {x: Math.cos(endRad),   y: Math.sin(endRad)},
-          svgStart   = toSvgPoint(p1.x, p1.y),
-          svgEnd     = toSvgPoint(p2.x, p2.y),
-          spanDeg    = Math.round(absDelta / DEG_TO_RAD),
-          isDiameter = Math.abs(Math.PI - absDelta) < 1e-4;
+    let p1         = {x: Math.cos(startRad), y: Math.sin(startRad)},
+        p2         = {x: Math.cos(endRad),   y: Math.sin(endRad)},
+        svgStart   = toSvgPoint(p1.x, p1.y),
+        svgEnd     = toSvgPoint(p2.x, p2.y),
+        spanDeg    = Math.round(absDelta / DEG_TO_RAD),
+        isDiameter = Math.abs(Math.PI - absDelta) < 1e-4;
 
     if (isDiameter) {
-        const labelRadius = DISK_RADIUS + 20,
-              labelPos    = toSvgPoint(Math.cos(startRad), Math.sin(startRad), DISK_CENTER, labelRadius);
+        let labelRadius = DISK_RADIUS + 20,
+            labelPos    = toSvgPoint(Math.cos(startRad), Math.sin(startRad), DISK_CENTER, labelRadius);
 
         return {
             ...curve,
@@ -135,17 +135,17 @@ export function computeGeodesic(curve) {
         }
     }
 
-    const halfDelta    = absDelta / 2,
-          midAngle     = startRad + signedDelta / 2,
-          centerDist   = 1 / Math.cos(halfDelta),
-          arcRadius    = Math.tan(halfDelta),
-          circleCenter = {x: centerDist * Math.cos(midAngle), y: centerDist * Math.sin(midAngle)},
-          rMin         = centerDist - arcRadius,
-          midpoint     = {x: rMin * Math.cos(midAngle), y: rMin * Math.sin(midAngle)},
-          svgMidpoint  = toSvgPoint(midpoint.x, midpoint.y),
-          svgRadius    = arcRadius * DISK_RADIUS,
-          sweepFlag    = signedDelta > 0 ? 1 : 0,
-          labelPos     = toSvgPoint(Math.cos(midAngle), Math.sin(midAngle), DISK_CENTER, DISK_RADIUS + 20);
+    let halfDelta    = absDelta / 2,
+        midAngle     = startRad + signedDelta / 2,
+        centerDist   = 1 / Math.cos(halfDelta),
+        arcRadius    = Math.tan(halfDelta),
+        circleCenter = {x: centerDist * Math.cos(midAngle), y: centerDist * Math.sin(midAngle)},
+        rMin         = centerDist - arcRadius,
+        midpoint     = {x: rMin * Math.cos(midAngle), y: rMin * Math.sin(midAngle)},
+        svgMidpoint  = toSvgPoint(midpoint.x, midpoint.y),
+        svgRadius    = arcRadius * DISK_RADIUS,
+        sweepFlag    = signedDelta > 0 ? 1 : 0,
+        labelPos     = toSvgPoint(Math.cos(midAngle), Math.sin(midAngle), DISK_CENTER, DISK_RADIUS + 20);
 
     return {
         ...curve,
@@ -175,18 +175,18 @@ export function computeGeodesic(curve) {
  * @returns {Object|null}
  */
 export function intersectGeodesics(a, b) {
-    const aMin = Math.min(a.startDeg, a.endDeg),
-          aMax = Math.max(a.startDeg, a.endDeg),
-          b1   = b.startDeg,
-          b2   = b.endDeg;
+    let aMin = Math.min(a.startDeg, a.endDeg),
+        aMax = Math.max(a.startDeg, a.endDeg),
+        b1   = b.startDeg,
+        b2   = b.endDeg;
 
     if (Math.abs(b1 - aMin) < EPSILON || Math.abs(b1 - aMax) < EPSILON ||
         Math.abs(b2 - aMin) < EPSILON || Math.abs(b2 - aMax) < EPSILON) {
         return null
     }
 
-    const b1Inside = b1 > aMin && b1 < aMax,
-          b2Inside = b2 > aMin && b2 < aMax;
+    let b1Inside = b1 > aMin && b1 < aMax,
+        b2Inside = b2 > aMin && b2 < aMax;
 
     if (b1Inside === b2Inside) {
         return null
@@ -197,49 +197,48 @@ export function intersectGeodesics(a, b) {
     if (a.isDiameter && b.isDiameter) {
         point = {x: 0, y: 0}
     } else if (a.isDiameter || b.isDiameter) {
-        const line   = a.isDiameter ? a : b,
-              circle = a.isDiameter ? b : a,
-              cosT   = Math.cos(line.dirAngle),
-              sinT   = Math.sin(line.dirAngle),
-              proj   = circle.circleCenter.x * cosT + circle.circleCenter.y * sinT,
-              disc   = Math.sqrt(Math.max(0, proj * proj - 1)),
-              t      = proj - Math.sign(proj || 1) * disc;
+        let line   = a.isDiameter ? a : b,
+            circle = a.isDiameter ? b : a,
+            cosT   = Math.cos(line.dirAngle),
+            sinT   = Math.sin(line.dirAngle),
+            proj   = circle.circleCenter.x * cosT + circle.circleCenter.y * sinT,
+            disc   = Math.sqrt(Math.max(0, proj * proj - 1)),
+            t      = proj - Math.sign(proj || 1) * disc;
 
         point = {x: t * cosT, y: t * sinT}
     } else {
-        const c1 = a.circleCenter,
-              c2 = b.circleCenter,
-              dx = c2.x - c1.x,
-              dy = c2.y - c1.y,
-              d  = Math.hypot(dx, dy);
+        let c1 = a.circleCenter,
+            c2 = b.circleCenter,
+            dx = c2.x - c1.x,
+            dy = c2.y - c1.y,
+            d  = Math.hypot(dx, dy);
 
         if (d < EPSILON) {
             return null
         }
 
-        const r1   = a.circleRadius,
-              r2   = b.circleRadius,
-              dist = (r1 * r1 - r2 * r2 + d * d) / (2 * d),
-              h    = Math.sqrt(Math.max(0, r1 * r1 - dist * dist)),
-              px   = c1.x + (dist * dx) / d,
-              py   = c1.y + (dist * dy) / d,
-              rx   = (-dy * h) / d,
-              ry   = (dx * h) / d,
-              pA   = {x: px + rx, y: py + ry},
-              pB   = {x: px - rx, y: py - ry};
+        let r1   = a.circleRadius,
+            r2   = b.circleRadius,
+            dist = (r1 * r1 - r2 * r2 + d * d) / (2 * d),
+            h    = Math.sqrt(Math.max(0, r1 * r1 - dist * dist)),
+            px   = c1.x + (dist * dx) / d,
+            py   = c1.y + (dist * dy) / d,
+            rx   = (-dy * h) / d,
+            ry   = (dx * h) / d,
+            pA   = {x: px + rx, y: py + ry},
+            pB   = {x: px - rx, y: py - ry};
 
         point = (pA.x * pA.x + pA.y * pA.y) <= (pB.x * pB.x + pB.y * pB.y) ? pA : pB
     }
 
-    const nA = a.isDiameter
-        ? {x: -Math.sin(a.dirAngle), y: Math.cos(a.dirAngle)}
-        : {x: (point.x - a.circleCenter.x) / a.circleRadius, y: (point.y - a.circleCenter.y) / a.circleRadius};
-    const nB = b.isDiameter
-        ? {x: -Math.sin(b.dirAngle), y: Math.cos(b.dirAngle)}
-        : {x: (point.x - b.circleCenter.x) / b.circleRadius, y: (point.y - b.circleCenter.y) / b.circleRadius};
-
-    const cosPsi   = Math.min(1, Math.abs(nA.x * nB.x + nA.y * nB.y)),
-          angleDeg = Math.round(Math.acos(cosPsi) / DEG_TO_RAD);
+    let nA       = a.isDiameter
+            ? {x: -Math.sin(a.dirAngle), y: Math.cos(a.dirAngle)}
+            : {x: (point.x - a.circleCenter.x) / a.circleRadius, y: (point.y - a.circleCenter.y) / a.circleRadius},
+        nB       = b.isDiameter
+            ? {x: -Math.sin(b.dirAngle), y: Math.cos(b.dirAngle)}
+            : {x: (point.x - b.circleCenter.x) / b.circleRadius, y: (point.y - b.circleCenter.y) / b.circleRadius},
+        cosPsi   = Math.min(1, Math.abs(nA.x * nB.x + nA.y * nB.y)),
+        angleDeg = Math.round(Math.acos(cosPsi) / DEG_TO_RAD);
 
     return {
         id  : `${a.id}x${b.id}`,
@@ -257,12 +256,13 @@ export function intersectGeodesics(a, b) {
  * @returns {{curves: Object[], crossings: Object[]}}
  */
 export function analyzeSheet(geodesics = []) {
-    const curves    = geodesics.map(computeGeodesic).filter(Boolean),
-          crossings = [];
+    let curves    = geodesics.map(computeGeodesic).filter(Boolean),
+        crossings = [];
 
     for (let i = 0; i < curves.length; i++) {
         for (let j = i + 1; j < curves.length; j++) {
-            const hit = intersectGeodesics(curves[i], curves[j]);
+            let hit = intersectGeodesics(curves[i], curves[j]);
+
             if (hit) {
                 crossings.push(hit)
             }
@@ -296,24 +296,26 @@ function escapeXml(value) {
  * @returns {String}
  */
 export function createSheetSvg({geodesics, note = '', palette, showRings, title}) {
-    const {curves, crossings} = analyzeSheet(geodesics),
-          ringElements        = showRings
-              ? DISTANCE_RINGS.map(d => {
-                  const r = fmt(Math.tanh(d / 2) * DISK_RADIUS);
-                  return `    <circle cx="${DISK_CENTER}" cy="${DISK_CENTER}" r="${r}" fill="none" stroke="${palette.rule}" stroke-width="1" stroke-dasharray="4 4"/>`
-              }).join('\n')
-              : '',
-          curveElements       = curves.map(curve => {
-              const stroke = curve.pinned ? palette.brand : palette.accent;
-              return [
-                  `    <path data-geodesic="${escapeXml(curve.id)}" d="${curve.path}" fill="none" stroke="${stroke}" stroke-width="${curve.pinned ? '3' : '2.4'}" stroke-linecap="round"/>`,
-                  `    <circle cx="${fmt(curve.svgStart.x)}" cy="${fmt(curve.svgStart.y)}" r="4" fill="${stroke}"/>`,
-                  `    <circle cx="${fmt(curve.svgEnd.x)}" cy="${fmt(curve.svgEnd.y)}" r="4" fill="${stroke}"/>`
-              ].join('\n')
-          }).join('\n'),
-          crossingElements    = crossings.map(hit =>
-              `    <circle data-crossing="${escapeXml(hit.id)}" cx="${fmt(hit.svg.x)}" cy="${fmt(hit.svg.y)}" r="5" fill="${palette.warning}" stroke="${palette.surface}" stroke-width="2"/>`
-          ).join('\n');
+    let {curves, crossings} = analyzeSheet(geodesics),
+        ringElements        = showRings
+            ? DISTANCE_RINGS.map(d => {
+                let r = fmt(Math.tanh(d / 2) * DISK_RADIUS);
+
+                return `    <circle cx="${DISK_CENTER}" cy="${DISK_CENTER}" r="${r}" fill="none" stroke="${palette.rule}" stroke-width="1" stroke-dasharray="4 4"/>`
+            }).join('\n')
+            : '',
+        curveElements       = curves.map(curve => {
+            let stroke = curve.pinned ? palette.brand : palette.accent;
+
+            return [
+                `    <path data-geodesic="${escapeXml(curve.id)}" d="${curve.path}" fill="none" stroke="${stroke}" stroke-width="${curve.pinned ? '3' : '2.4'}" stroke-linecap="round"/>`,
+                `    <circle cx="${fmt(curve.svgStart.x)}" cy="${fmt(curve.svgStart.y)}" r="4" fill="${stroke}"/>`,
+                `    <circle cx="${fmt(curve.svgEnd.x)}" cy="${fmt(curve.svgEnd.y)}" r="4" fill="${stroke}"/>`
+            ].join('\n')
+        }).join('\n'),
+        crossingElements    = crossings.map(hit =>
+            `    <circle data-crossing="${escapeXml(hit.id)}" cx="${fmt(hit.svg.x)}" cy="${fmt(hit.svg.y)}" r="5" fill="${palette.warning}" stroke="${palette.surface}" stroke-width="2"/>`
+        ).join('\n');
 
     return [
         `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}" width="${VIEWBOX_SIZE}" height="${VIEWBOX_SIZE}">`,

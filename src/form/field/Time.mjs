@@ -78,7 +78,7 @@ class Time extends Picker {
          */
         stepSize_: 60 * 5, // 5min
         /**
-         * @member {Object|Object[]} triggers=[{module: TimeTrigger}]
+         * @member {Object|Object[]} triggers=[{module:TimeTrigger}]
          * @protected
          * @reactive
          */
@@ -177,10 +177,12 @@ class Time extends Picker {
      * @protected
      */
     afterSetPickerIsMounted(value, oldValue) {
+        let me = this;
+
         if (value) {
-            this.selectCurrentListItem()
-        } else if (this.list) {
-            this.list.focusIndex = null
+            me.selectCurrentListItem()
+        } else if (me.list) {
+            me.list.focusIndex = null
         }
     }
 
@@ -282,13 +284,12 @@ class Time extends Picker {
             end         = me.maxValue.split(':').map(Number),
             endDate     = new Date(),
             start       = me.minValue.split(':').map(Number),
-            listItems   = [];
-
-        const dt = new Intl.DateTimeFormat(Neo.config.locale, {
-            hour  : '2-digit',
-            minute: '2-digit',
-            second: me.stepSize < 60 ? '2-digit' : undefined
-        });
+            listItems   = [],
+            dt          = new Intl.DateTimeFormat(Neo.config.locale, {
+                hour  : '2-digit',
+                minute: '2-digit',
+                second: me.stepSize < 60 ? '2-digit' : undefined
+            });
 
         currentDate.setHours(...start);
         endDate    .setHours(...end);
@@ -335,7 +336,7 @@ class Time extends Picker {
      */
     formatTime(value) {
         if (value) {
-            const date = new Date(`November 23, 2019  ${value}`);
+            let date = new Date(`November 23, 2019  ${value}`);
 
             return isNaN(date) ? null : this.valueFormat.format(date)
         }

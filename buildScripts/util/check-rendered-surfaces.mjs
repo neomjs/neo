@@ -14,7 +14,9 @@ import {themeCssRoots}                          from './themeCssRoots.mjs';
  * @summary Requires the shared rendered-surface PR evidence for changes to built CSS, app trees or themed classes.
  * @description Run from the checkout being reviewed after building its development theme map. Files removed or
  * renamed out of a surface retain their base identity. Workspaces without a generated hierarchy still check
- * their app trees and built CSS folders. The workspace agent layer supplies the PR body validator.
+ * their app trees and built CSS folders. The workspace agent layer supplies the PR body validator; when
+ * `PR_IS_AGENT === 'false'` (outside contributor PRs from `reusable-pr-baseline.yml`), surface discovery and
+ * class-hierarchy validation still run while agent-only PR-body anchors are skipped so reviewers capture frames.
  * @example node buildScripts/util/check-rendered-surfaces.mjs --base origin/dev --pr-body-file /tmp/pr-body.md
  */
 const hierarchyPath = 'docs/output/class-hierarchy.json',
@@ -163,14 +165,19 @@ if (isEntryModule(import.meta.url)) {
         } else {
             if (!values.base || !values['pr-body-file']) throw new Error('Both --base and --pr-body-file are required');
 
-            const paths      = await renderedSurfacePaths({base: values.base}),
-                  violations = findRenderedSurfaceViolations(fs.readFileSync(values['pr-body-file'], 'utf8'), {renderedSurface: paths.length > 0});
+            const paths = await renderedSurfacePaths({base: values.base});
 
             console.log(paths.length ? `Rendered surfaces:\n${paths.map(file => `  ${file}`).join('\n')}` : 'No rendered surfaces in this diff.');
 
-            if (violations.length) {
-                violations.forEach(violation => console.error(violation));
-                process.exitCode = 1
+            if (process.env.PR_IS_AGENT === 'false') {
+                console.log('Outside contributor PR (PR_IS_AGENT=false): skipping agent-only rendered-surface PR-body anchors; reviewers capture visual evidence.')
+            } else {
+                const violations = findRenderedSurfaceViolations(fs.readFileSync(values['pr-body-file'], 'utf8'), {renderedSurface: paths.length > 0});
+
+                if (violations.length) {
+                    violations.forEach(violation => console.error(violation));
+                    process.exitCode = 1
+                }
             }
         }
     } catch (error) {

@@ -744,7 +744,7 @@ class Workspace extends Container {
                 applyOperation      : descriptor => this.applyTearOutOperation(descriptor),
                 awaitRefresh        : () => this.refreshPromise,
                 closeVessel         : vessel => this.nativeWindows?.retire(this.id, vessel) ?? false,
-                commitReturn        : document => this.onDockZoneDocumentChange(document),
+                commitReturn        : document => this.onDockZoneDocumentChange({document}),
                 findContainingTabsId: (document, itemId) => WorkspaceDocument.findContainingTabsId(document, itemId),
                 getDocument         : () => this.dockModel,
                 materializePane     : itemId => this.materializeDockPane(itemId),
@@ -895,7 +895,7 @@ class Workspace extends Container {
         const descriptor = {operation: 'addItem', itemId, item, ...(target === undefined ? {} : {target})},
               result     = me.applyDockZoneOperation(descriptor);
 
-        if (!result.errors.length) await me.onDockZoneDocumentChange(result.document, descriptor, me);
+        if (!result.errors.length) await me.onDockZoneDocumentChange({descriptor, document: result.document, source: me});
         return result.errors.length ? result : {document: me.dockModel, errors: []}
     }
 
@@ -1317,7 +1317,7 @@ class Workspace extends Container {
             itemId   = operation?.itemId;
 
         detached && me.tearOutHandlers.capturePane(itemId);
-        me.onDockZoneDocumentChange(document, operation, me);
+        me.onDockZoneDocumentChange({descriptor: operation, document, source: me});
         detached && me.tearOutHandlers.adoptPane(itemId, vessel, me.nativeWindows.getConnection(me.id, vessel?.workspaceKey))
     }
 
@@ -1693,10 +1693,10 @@ class Workspace extends Container {
         let {cls} = config;
 
         if (cls === undefined) {
-            const className = typeof config.className === 'string'
+            let className = typeof config.className === 'string'
                     ? config.className
                     : typeof config.ntype === 'string' ? Neo.ntypeMap[config.ntype] : null,
-                  ctor = typeof config.module === 'function' ? config.module : className ? Neo.ns(className, false) : null;
+                ctor      = typeof config.module === 'function' ? config.module : className ? Neo.ns(className, false) : null;
 
             cls = ctor?.config?.cls
         }
@@ -2102,7 +2102,7 @@ class Workspace extends Container {
         }
 
         if (!me.getDockHost()?.items?.[me.dockShellIndex]) {
-            me.onDockZoneDocumentChange(me.dockModel);
+            me.onDockZoneDocumentChange({document: me.dockModel});
             return me.refreshPromise
         }
 
@@ -2165,7 +2165,7 @@ class Workspace extends Container {
         result     = me.applyDockZoneOperation(descriptor);
 
         if (result && !result.errors?.length && result.document) {
-            me.onDockZoneDocumentChange(result.document, descriptor, container)
+            me.onDockZoneDocumentChange({descriptor, document: result.document, source: container})
         } else if (container) {
             let itemIds = container.getTabBar()?.sortZoneConfig?.dockItemIds || [],
                 index   = itemIds.indexOf(committed);
@@ -2402,7 +2402,7 @@ class Workspace extends Container {
             let result = me.applyDockZoneOperation(descriptor);
 
             if (result && !result.errors?.length && result.document) {
-                me.onDockZoneDocumentChange(result.document, descriptor, me)
+                me.onDockZoneDocumentChange({descriptor, document: result.document, source: me})
             }
         }
     }
@@ -2422,26 +2422,33 @@ class Workspace extends Container {
      * refresh's own outcome, so a rejection is the awaiting caller's to observe and the next
      * commit still projects. The one-use `addTab` correlation and the refresh options are captured
      * in THIS closure, so they are consumed by exactly one projection.
-     * @param {Object|null} document The committed dock-zone document; `null` clears the workspace
+     * @param {Object}      [data={}]
+     * @param {Object|null} [data.descriptor=null] The semantic operation that produced `document`.
+     * @param {Object|null} [data.document=null]   The committed dock-zone document; `null` clears the workspace
      *     toward the empty projection.
-     * @param {Object|null} [descriptor=null] The semantic operation that produced `document`.
-     * @param {Object|null} [source=null] The committing surface, when it identifies itself.
+     * @param {Object|null} [data.source=null]     The committing surface, when it identifies itself.
      * @returns {Promise} The scheduled projection's outcome.
      */
-    onDockZoneDocumentChange(document, descriptor=null, source=null) {
-        const me = this, set = me.workspaceSet;
+    onDockZoneDocumentChange({descriptor=null, document=null, source=null}={}) {
+        let me  = this,
+            set = me.workspaceSet;
+
         if (set && me.topologyGroupId && document !== me.dockModel) {
-            const manager      = Neo.manager.Transaction;
-            const workspaceKey = me.workspaceKey ?? set.ids()
-                .find(key => manager.getParticipant(me.topologyGroupId, key)?.componentId === me.id);
+            let workspaceKey = me.workspaceKey ?? set.ids()
+                .find(key => Neo.manager.Transaction.getParticipant(me.topologyGroupId, key)?.componentId === me.id);
+
             if (!workspaceKey) return Promise.reject(new Error('dock participant not registered'));
-            const pending = descriptor?.operation
+
+            let pending = descriptor?.operation
                 ? set.commit(workspaceKey, [descriptor], {provenance: {origin: 'human'}})
                 : set.write({[workspaceKey]: document}, {cause: 'dock', provenance: {origin: 'human'}});
+
             pending.catch(error => Neo.logError(error));
             return pending
         }
-        const projection = me.projectDockZoneDocument(document, descriptor, source, {previousDocument: me.dockModel});
+
+        let projection = me.projectDockZoneDocument(document, descriptor, source, {previousDocument: me.dockModel});
+
         me.dockModel = document;
         return projection
     }

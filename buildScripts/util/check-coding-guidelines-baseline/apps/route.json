@@ -1,0 +1,68 @@
+{
+  "apps/route/view/ButtonBar.mjs": {
+    "class-summary-first": ["ButtonBar"],
+    "missing-config-jsdoc": ["ButtonBar.baseCls","ButtonBar.cls","ButtonBar.layout"]
+  },
+  "apps/route/view/CenterContainer.mjs": {
+    "class-summary-first": ["CenterContainer"],
+    "compact-jsdoc-loss": ["CenterContainer.layout"],
+    "missing-config-jsdoc": ["CenterContainer.baseCls"]
+  },
+  "apps/route/view/FooterContainer.mjs": {
+    "class-summary-first": ["FooterContainer"],
+    "missing-config-jsdoc": ["FooterContainer.baseCls","FooterContainer.height"]
+  },
+  "apps/route/view/HeaderContainer.mjs": {
+    "class-summary-first": ["HeaderContainer"],
+    "missing-config-jsdoc": ["HeaderContainer.baseCls","HeaderContainer.height","HeaderContainer.layout"]
+  },
+  "apps/route/view/MainView.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "missing-config-jsdoc": ["MainContainer.baseCls","MainContainer.items"]
+  },
+  "apps/route/view/MainViewController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "method-jsdoc": ["MainContainerController.#addButtonSelection","MainContainerController.#removeFromButtonSelection","MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername","MainContainerController.doPrehandling","MainContainerController.handleContactRoute","MainContainerController.handleHomeRoute","MainContainerController.handleSection1Route","MainContainerController.handleSection2Route","MainContainerController.handleUserRoute","MainContainerController.onConstructed"],
+    "method-order": ["MainContainerController.#addButtonSelection","MainContainerController.doPrehandling","MainContainerController.handleContactRoute","MainContainerController.handleHomeRoute","MainContainerController.onSwitchButtonAdministration","MainContainerController.onSwitchButtonCardHome","MainContainerController.onSwitchButtonMetaReset"],
+    "missing-config-jsdoc": ["MainContainerController.data","MainContainerController.routes"],
+    "no-method-const": ["MainContainerController.#removeFromButtonSelection","MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername","MainContainerController.doPrehandling","MainContainerController.handleContactRoute","MainContainerController.handleHomeRoute","MainContainerController.handleSection1Route","MainContainerController.handleSection2Route","MainContainerController.handleUserRoute","MainContainerController.onSwitchButtonMetaUser1","MainContainerController.onSwitchButtonMetaUser2"],
+    "no-private-methods": ["MainContainerController.#addButtonSelection","MainContainerController.#removeFromButtonSelection","MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername"],
+    "prefer-me-alias": ["MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername","MainContainerController.onSwitchButtonAdministration","MainContainerController.onSwitchButtonMetaReset","MainContainerController.onSwitchButtonMetaUser1","MainContainerController.onSwitchButtonMetaUser2"],
+    "static-config-order": ["MainContainerController.data"]
+  },
+  "apps/route/view/MetaContainer.mjs": {
+    "class-summary-first": ["MetaContainer"],
+    "missing-config-jsdoc": ["MetaContainer.baseCls","MetaContainer.height","MetaContainer.layout"]
+  },
+  "apps/route/view/Viewport.mjs": {
+    "class-summary-first": ["Viewport"],
+    "missing-config-jsdoc": ["Viewport.className","Viewport.items","Viewport.layout"],
+    "static-config-order": ["Viewport.items"]
+  },
+  "apps/route/view/center/CardAdministration.mjs": {
+    "class-summary-first": ["CardAdministration"],
+    "local-reactive-tag": ["CardAdministration.username_"],
+    "method-jsdoc": ["CardAdministration.afterSetUsername"],
+    "missing-config-jsdoc": ["CardAdministration.baseCls","CardAdministration.username_","CardAdministration.vdom"]
+  },
+  "apps/route/view/center/CardAdministrationDenied.mjs": {
+    "class-summary-first": ["CardAdministrationDenied"],
+    "missing-config-jsdoc": ["CardAdministrationDenied.baseCls","CardAdministrationDenied.vdom"]
+  },
+  "apps/route/view/center/CardContact.mjs": {
+    "class-summary-first": ["CardContact"],
+    "missing-config-jsdoc": ["CardContact.baseCls","CardContact.items"]
+  },
+  "apps/route/view/center/CardHome.mjs": {
+    "class-summary-first": ["CardHome"],
+    "missing-config-jsdoc": ["CardHome.baseCls","CardHome.vdom"]
+  },
+  "apps/route/view/center/CardSection1.mjs": {
+    "class-summary-first": ["CardSection1"],
+    "missing-config-jsdoc": ["CardSection1.baseCls","CardSection1.vdom"]
+  },
+  "apps/route/view/center/CardSection2.mjs": {
+    "class-summary-first": ["CardSection2"],
+    "missing-config-jsdoc": ["CardSection2.baseCls","CardSection2.vdom"]
+  }
+}

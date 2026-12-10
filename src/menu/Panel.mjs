@@ -3,6 +3,7 @@ import ClassSystemUtil from '../util/ClassSystem.mjs';
 import List            from './List.mjs';
 
 /**
+ * @summary Panel container wrapping a Neo.menu.List with config forwarding.
  * @class Neo.menu.Panel
  * @extends Neo.container.Panel
  */

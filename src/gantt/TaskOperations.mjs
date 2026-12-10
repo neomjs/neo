@@ -356,12 +356,13 @@ class TaskOperations extends Base {
 
     /**
      * @summary Converts a leaf task to a milestone (collapsing dates in one call) or back to a timed task.
-     * @param {Neo.data.Model|String|Number} taskIdOrRecord
-     * @param {Boolean}                      [milestone]    Target milestone state; defaults to toggling current flag
-     * @param {Object}                       [meta={}]      Edit metadata (`source`, `cascade`, `clamp`)
+     * @param {Object}                       [data={}]
+     * @param {Object}                       [data.meta={}]        Edit metadata (`source`, `cascade`, `clamp`)
+     * @param {Boolean}                      [data.milestone]      Target milestone state; defaults to toggling current flag
+     * @param {Neo.data.Model|String|Number} [data.taskIdOrRecord] Task record or key
      * @returns {Object} Receipt `{status: 'committed'|'refused'|'unchanged'|'pending', ...}`
      */
-    convertTaskToMilestone(taskIdOrRecord, milestone, meta={}) {
+    convertTaskToMilestone({meta={}, milestone, taskIdOrRecord}={}) {
         let me       = this,
             mismatch = me.refuseScheduleMismatch();
 
@@ -534,7 +535,7 @@ class TaskOperations extends Base {
             moved;
 
         me.asTaskWrite(() => {
-            moved = store.moveNode(record, newParentKey);
+            moved = store.moveNode({nodeOrKey: record, targetParentId: newParentKey});
 
             if (moved) {
                 let liveParent = store.get(newParentKey);
@@ -739,7 +740,7 @@ class TaskOperations extends Base {
             moved;
 
         me.asTaskWrite(() => {
-            moved = store.moveNode(record, grandParent, {afterId: oldParentKey})
+            moved = store.moveNode({nodeOrKey: record, options: {afterId: oldParentKey}, targetParentId: grandParent})
         });
 
         if (!moved) {
@@ -789,7 +790,7 @@ class TaskOperations extends Base {
 
         if (me.taskContextMenu !== false && me.windowId && Neo.main?.DomEvents?.registerPreventDefaultTargets) {
             Neo.main.DomEvents.registerPreventDefaultTargets({
-                cls     : 'neo-gantt-task-context-target',
+                cls     : ['neo-gantt-task-context-target', 'neo-gantt-task-context-menu'],
                 name    : 'contextmenu',
                 windowId: me.windowId
             })
@@ -859,7 +860,7 @@ class TaskOperations extends Base {
 
                 if (movedParents.length && me.cascadeDependencies && meta.cascade !== false && me.dependencyStore) {
                     for (let entry of movedParents) {
-                        let downstream = me.cascade.runDependencyCascade(entry.record, cycles);
+                        let downstream = me.cascade.runDependencyCascade({cyclesOut: cycles, rootRecord: entry.record});
 
                         for (let item of downstream) {
                             let itemKey  = String(store.getKey(item.record)),

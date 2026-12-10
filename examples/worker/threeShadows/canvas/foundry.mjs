@@ -1,5 +1,5 @@
 /**
- * * @summary The optical bench's small architectural set. The windows, their wet-floor reflections, the annealing
+ * @summary The optical bench's small architectural set. The windows, their wet-floor reflections, the annealing
  * furnace and the steel lintel occupy the same world coordinates as the bronze, so they move with the eye.
  * @param {CanvasRenderingContext2D} ctx     Drawing context.
  * @param {Function}                 project Projects world coordinates into the frame.
@@ -14,14 +14,17 @@ export function paintFoundry(ctx, project, eye, scale, width, height, dark) {
         ctx.beginPath();
         vertices.forEach((v, i) => {
             let [x, y] = project(v);
-            if (i) ctx.lineTo(x, y);
-            else ctx.moveTo(x, y);
+            if (i) {
+                ctx.lineTo(x, y)
+            } else {
+                ctx.moveTo(x, y)
+            }
         });
         ctx.closePath();
         ctx.fillStyle = color;
-        ctx.fill();
+        ctx.fill()
     },
-        line = (a, b, color, weight = 1) => {
+        line = (a, b, color, weight=1) => {
         ctx.beginPath();
         ctx.moveTo(...project(a));
         ctx.lineTo(...project(b));
@@ -60,13 +63,14 @@ export function paintFoundry(ctx, project, eye, scale, width, height, dark) {
         glass.addColorStop(0.64, dark ? '#3e5e68' : '#d7dcce');
         glass.addColorStop(1, dark ? '#223440' : '#a9b5b1');
         panel(wall, x + 0.16, 2.1, 2.75, 5.25, glass);
-        for (let j = 1; j <= 2; j++)
+        for (let j = 1; j <= 2; j++) {
             line(
                 wall(x + 0.16, 2.1 + j * 1.75),
                 wall(x + 2.91, 2.1 + j * 1.75),
                 dark ? '#16272f' : '#899792',
                 Math.max(1, scale * 0.06)
-            );
+            )
+        }
         line(wall(x + 1.54, 2.1), wall(x + 1.54, 7.35), dark ? '#16272f' : '#899792', Math.max(1, scale * 0.055));
         line(wall(x + 0.12, 2.05), wall(x + 2.95, 2.05), dark ? '#80908b' : '#f1ead4', Math.max(1, scale * 0.05));
         windows.push(x);
@@ -83,8 +87,9 @@ export function paintFoundry(ctx, project, eye, scale, width, height, dark) {
     for (let y of [8.2, 9.1]) {
         line(wall(-28, y), wall(30, y), dark ? '#0d191e' : '#626e6b', scale * 0.14);
     }
-    for (let x = -26; x < 27; x += 2.9)
-        line(wall(x, 8.2), wall(x + 2.9, 9.1), dark ? '#101d23' : '#78817c', scale * 0.09);
+    for (let x = -26; x < 27; x += 2.9) {
+        line(wall(x, 8.2), wall(x + 2.9, 9.1), dark ? '#101d23' : '#78817c', scale * 0.09)
+    }
     for (let z = -10; z < 22; z += 4.5) {
         line(side(z, 6.2), side(z + 4.5, 6.2), dark ? '#697370' : '#cdd0bc', Math.max(1, scale * 0.07));
         line(side(z, 6.1), side(z, 5.8), dark ? '#172025' : '#828a80', scale * 0.13);
@@ -102,8 +107,11 @@ export function paintFoundry(ctx, project, eye, scale, width, height, dark) {
     ];
     ctx.beginPath();
     footprint.forEach((v, i) => {
-        if (i) ctx.lineTo(...project(v));
-        else ctx.moveTo(...project(v));
+        if (i) {
+            ctx.lineTo(...project(v))
+        } else {
+            ctx.moveTo(...project(v))
+        }
     });
     ctx.closePath();
     ctx.clip();
@@ -125,10 +133,12 @@ export function paintFoundry(ctx, project, eye, scale, width, height, dark) {
             );
         }
     }
-    for (let s = 0; s < 9; s++)
-        panel(side, -2.48, 2 * floor - 0.7 - s * 0.32, 4.4, 0.15, 'rgba(239,143,69,' + (0.22 - s * 0.019) + ')');
-    for (let i = -12; i <= 22; i += 2)
-        line([i, floor, farZ], [i, floor, nearZ], dark ? 'rgba(12,21,24,.35)' : 'rgba(91,104,97,.20)', 0.7);
+    for (let s = 0; s < 9; s++) {
+        panel(side, -2.48, 2 * floor - 0.7 - s * 0.32, 4.4, 0.15, 'rgba(239,143,69,' + (0.22 - s * 0.019) + ')')
+    }
+    for (let i = -12; i <= 22; i += 2) {
+        line([i, floor, farZ], [i, floor, nearZ], dark ? 'rgba(12,21,24,.35)' : 'rgba(91,104,97,.20)', 0.7)
+    }
     ctx.restore();
     // Shafts are projected from the high panes toward the bench, between the room and the displayed work.
     for (let x of [-4.7, 1.7, 8.1]) {

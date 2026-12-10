@@ -458,5 +458,79 @@ test.describe('Theme kitchen sink', () => {
         expect(rtl.fab.x + rtl.fab.width).toBeLessThanOrEqual(rtl.card.x + rtl.card.width + 0.5);
         expect(rtl.fab.x - rtl.card.x).toBeLessThan(ltr.fab.x - ltr.card.x);
         expect(errors).toEqual([])
+    });
+
+    test('Paging card stays inside its own bounds without overflowing Clock & Timer and reflects local store totals honestly', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        const {errors, view} = await openKitchenSink(page, DARK),
+              pagingCard     = view.locator('.neo-kitchen-sink-card', {hasText: 'Paging'}).first(),
+              pagingBar      = pagingCard.locator('.neo-paging-toolbar');
+
+        await pagingCard.scrollIntoViewIfNeeded();
+        await expect(pagingBar).toBeVisible();
+        await expect(pagingBar).toContainText('Page 1 / 1');
+        await expect(pagingBar).toContainText('Total: 18 rows');
+        await expect(pagingBar.locator('input[role="combobox"]')).toHaveValue('10');
+        await expect(pagingBar.locator('.neo-button:has(.fa-angles-left)')).toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angle-left)')).toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angle-right)')).toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angles-right)')).toHaveClass(/neo-disabled/);
+
+        for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+            await page.setViewportSize(viewport);
+            await pagingCard.scrollIntoViewIfNeeded();
+
+            const bounds = await pagingCard.evaluate(card => {
+                const cardBox  = card.getBoundingClientRect(),
+                      bar      = card.querySelector('.neo-paging-toolbar'),
+                      children = [...bar.children].map(el => el.getBoundingClientRect());
+
+                return {
+                    cardRight    : cardBox.right,
+                    maxChildRight: Math.max(...children.map(r => r.right)),
+                    scrollDiff   : bar.scrollWidth - bar.clientWidth
+                }
+            });
+
+            expect(bounds.maxChildRight, `${viewport.width}px child right`).toBeLessThanOrEqual(bounds.cardRight + 0.5);
+            expect(bounds.scrollDiff, `${viewport.width}px horizontal scroll`).toBeLessThanOrEqual(1)
+        }
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await switchTheme(page, 'neo-theme-cyberpunk');
+        await pagingCard.scrollIntoViewIfNeeded();
+
+        const rows = await pagingCard.evaluate(card => {
+            const bar        = card.querySelector('.neo-paging-toolbar'),
+                  cardBox    = card.getBoundingClientRect(),
+                  first      = bar.querySelector('.neo-button:has(.fa-angles-left)').getBoundingClientRect(),
+                  last       = bar.querySelector('.neo-button:has(.fa-angles-right)').getBoundingClientRect(),
+                  rowLabel   = bar.querySelector('.neo-kitchen-sink-paging-label').getBoundingClientRect(),
+                  totalLabel = [...bar.querySelectorAll('.neo-label')].find(el => el.textContent.includes('Total:')).getBoundingClientRect(),
+                  row1Bottom = Math.max(...[...bar.children].filter(el => !el.matches('.neo-kitchen-sink-paging-break ~ *')).map(el => el.getBoundingClientRect().bottom)),
+                  row2Top    = Math.min(...[...bar.querySelectorAll('.neo-kitchen-sink-paging-break ~ *')].map(el => el.getBoundingClientRect().top));
+
+            return {
+                cardRight    : cardBox.right,
+                firstTop     : first.top,
+                lastTop      : last.top,
+                lastRight    : last.right,
+                rowGap       : row2Top - row1Bottom,
+                rowLabelTop  : rowLabel.top,
+                totalLabelTop: totalLabel.top,
+                totalRight   : totalLabel.right
+            }
+        });
+
+        expect(Math.abs(rows.lastTop - rows.firstTop), 'Cyberpunk nav-button-last stays on row 1 with nav-button-first').toBeLessThanOrEqual(6);
+        expect(rows.rowLabelTop, 'Cyberpunk Rows per page sits on row 2 below nav buttons').toBeGreaterThan(rows.lastTop + 12);
+        expect(rows.rowGap, 'Cyberpunk row gap matches --neo-space-2 (8px) rather than doubling to 16px').toBeGreaterThanOrEqual(6);
+        expect(rows.rowGap, 'Cyberpunk row gap matches --neo-space-2 (8px) rather than doubling to 16px').toBeLessThanOrEqual(10);
+        expect(Math.abs(rows.totalLabelTop - rows.rowLabelTop), 'Cyberpunk Total label stays on row 2 with Rows per page').toBeLessThanOrEqual(8);
+        expect(rows.lastRight, 'Cyberpunk last button inside card').toBeLessThanOrEqual(rows.cardRight + 0.5);
+        expect(rows.totalRight, 'Cyberpunk Total label inside card').toBeLessThanOrEqual(rows.cardRight + 0.5);
+
+        expect(errors).toEqual([])
     })
 });

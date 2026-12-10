@@ -3,6 +3,7 @@ import NeoArray            from '../../../src/util/Array.mjs';
 import Util                from '../Util.mjs';
 
 /**
+ * @summary Coordinates SharedCovid data loading, routing, multi-window popups, and theme synchronization.
  * @class SharedCovid.view.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -56,10 +57,10 @@ class MainContainerController extends ComponentController {
          */
         firstHashChange: true,
         /**
-         * @member {String[]} mainTabs=['table', 'mapboxglmap', 'worldmap', 'gallery', 'helix', 'attribution']
+         * @member {String[]} mainTabs=['table','mapboxglmap','worldmap','gallery','helix','attribution']
          * @protected
          */
-        mainTabs: ['table','mapboxglmap', 'worldmap', 'gallery', 'helix', 'attribution'],
+        mainTabs: ['table', 'mapboxglmap', 'worldmap', 'gallery', 'helix', 'attribution'],
         /**
          * @member {String[]} mainTabsListeners=[]
          * @protected
@@ -76,15 +77,15 @@ class MainContainerController extends ComponentController {
          */
         summaryData: null,
         /**
+         * @member {Object} windowChart=null
+         */
+        windowChart: null,
+        /**
          * Flag to only load the map once onHashChange, but always on reload button click
          * @member {Boolean} worldMapHasData=false
          * @protected
          */
-        worldMapHasData: false,
-        /**
-         * @member {Object} windowChart=null
-         */
-        windowChart: null
+        worldMapHasData: false
     }
 
     /**
@@ -172,11 +173,12 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @param {String} containerReference
-     * @param {String} url
-     * @param {String} windowName
+     * @param {Object} data
+     * @param {String} data.containerReference
+     * @param {String} data.url
+     * @param {String} data.windowName
      */
-    createPopupWindow(containerReference, url, windowName) {
+    createPopupWindow({containerReference, url, windowName}={}) {
         let me = this;
 
         Neo.Main.getWindowData({windowId: me.windowId}).then(winData => {
@@ -319,7 +321,7 @@ class MainContainerController extends ComponentController {
 
             Neo.apps[data.windowId].on('vnodeInitialized', () => {
                 me.timeout(100).then(() => {
-                    const childView = me.getMainView(name);
+                    let childView = me.getMainView(name);
 
                     if (childView && !childView.isDestroyed && !me.component.isDestroyed) {
                         childView.theme = me.component.getTheme();
@@ -337,14 +339,15 @@ class MainContainerController extends ComponentController {
      * @param {String} data.windowId
      */
     onAppDisconnect(data) {
-        const me                       = this,
-              {appName: name, windowId} = data;
+        let me                        = this,
+            {appName: name, windowId} = data,
+            view;
 
         if (me.connectedAppWindows[name] !== windowId) {
             return
         }
 
-        const view = me.getMainView(name)?.items[0];
+        view = me.getMainView(name)?.items[0];
 
         if (view) {
             let index, style, toolbar;
@@ -391,10 +394,12 @@ class MainContainerController extends ComponentController {
     onComponentConstructed() {
         super.onComponentConstructed();
 
-        this.observeConfig(this.component, 'theme', () => this.syncThemeChrome());
-        this.syncThemeChrome();
+        let me = this;
 
-        !Neo.config.hash && this.onHashChange({
+        me.observeConfig(me.component, 'theme', () => me.syncThemeChrome());
+        me.syncThemeChrome();
+
+        !Neo.config.hash && me.onHashChange({
             country   : 'all',
             hash      : {mainview: 'table'},
             hashString: 'mainview=table'
@@ -555,43 +560,9 @@ class MainContainerController extends ComponentController {
      * @summary Switches the parent viewport between its two configured schemes.
      */
     onSwitchThemeButtonClick() {
-        const {component} = this;
+        let {component} = this;
 
         component.theme = component.getTheme() === 'neo-theme-light' ? 'neo-theme-dark' : 'neo-theme-light'
-    }
-
-    /**
-     * @summary Keeps the header, mounted map, and connected windows aligned with the parent viewport.
-     */
-    syncThemeChrome() {
-        const me       = this,
-              theme    = me.component.getTheme(),
-              isLight  = theme === 'neo-theme-light',
-              logo     = me.getReference('logo'),
-              logoPath = 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/images/apps/covid/',
-              mapView  = me.getMainView('SharedCovidMap')?.items[0]?.items[0] ?? me.getReference('mapboxglmap');
-
-        if (logo) {
-            logo.vdom.src = logoPath + (isLight ? 'covid_logo_light.jpg' : 'covid_logo_dark.jpg');
-            logo.update()
-        }
-
-        me.getReference('theme-button')?.set({
-            iconCls: isLight ? 'fa fa-moon' : 'fa fa-sun',
-            text   : isLight ? 'Theme Dark' : 'Theme Light'
-        });
-
-        me.connectedApps.forEach(name => {
-            const childView = me.getMainView(name);
-
-            if (childView && !childView.isDestroyed && childView.theme !== theme) {
-                childView.theme = theme
-            }
-        });
-
-        if (mapView) {
-            mapView.mapboxStyle = isLight ? mapView.mapboxStyleLight : mapView.mapboxStyleDark
-        }
     }
 
     /**
@@ -605,28 +576,28 @@ class MainContainerController extends ComponentController {
      * @param {Object} data
      */
     onWindowChartMaximizeButtonClick(data) {
-        this.createPopupWindow('controls-panel', 'sharedcovidchart', 'SharedCovidChart')
+        this.createPopupWindow({containerReference: 'controls-panel', url: 'sharedcovidchart', windowName: 'SharedCovidChart'})
     }
 
     /**
      * @param {Object} data
      */
     onWindowGalleryMaximizeButtonClick(data) {
-        this.createPopupWindow('gallery-container', 'sharedcovidgallery', 'SharedCovidGallery')
+        this.createPopupWindow({containerReference: 'gallery-container', url: 'sharedcovidgallery', windowName: 'SharedCovidGallery'})
     }
 
     /**
      * @param {Object} data
      */
     onWindowHelixMaximizeButtonClick(data) {
-        this.createPopupWindow('helix-container', 'sharedcovidhelix', 'SharedCovidHelix')
+        this.createPopupWindow({containerReference: 'helix-container', url: 'sharedcovidhelix', windowName: 'SharedCovidHelix'})
     }
 
     /**
      * @param {Object} data
      */
     onWindowMapMaximizeButtonClick(data) {
-        this.createPopupWindow('mapbox-gl-container', 'sharedcovidmap', 'SharedCovidMap')
+        this.createPopupWindow({containerReference: 'mapbox-gl-container', url: 'sharedcovidmap', windowName: 'SharedCovidMap'})
     }
 
     /**
@@ -636,7 +607,7 @@ class MainContainerController extends ComponentController {
     static selectMapboxGlCountry(view, record) {
         // https://github.com/neomjs/neo/issues/490
         // there are missing iso2&3 values on natural earth vector
-        const map = {
+        let map = {
             FRA    : ['match', ['get', 'NAME'], ['France'], true, false],
             NOR    : ['match', ['get', 'NAME'], ['Norway'], true, false],
             default: ['match', ['get', 'ISO_A3'], [record.countryInfo.iso3], true, false]
@@ -653,6 +624,40 @@ class MainContainerController extends ComponentController {
         });
 
         view.zoom = 5 // todo: we could use a different value for big countries (Russia, USA,...)
+    }
+
+    /**
+     * @summary Keeps the header, mounted map, and connected windows aligned with the parent viewport.
+     */
+    syncThemeChrome() {
+        let me       = this,
+            theme    = me.component.getTheme(),
+            isLight  = theme === 'neo-theme-light',
+            logo     = me.getReference('logo'),
+            logoPath = 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/images/apps/covid/',
+            mapView  = me.getMainView('SharedCovidMap')?.items[0]?.items[0] ?? me.getReference('mapboxglmap');
+
+        if (logo) {
+            logo.vdom.src = logoPath + (isLight ? 'covid_logo_light.jpg' : 'covid_logo_dark.jpg');
+            logo.update()
+        }
+
+        me.getReference('theme-button')?.set({
+            iconCls: isLight ? 'fa fa-moon' : 'fa fa-sun',
+            text   : isLight ? 'Theme Dark' : 'Theme Light'
+        });
+
+        me.connectedApps.forEach(name => {
+            let childView = me.getMainView(name);
+
+            if (childView && !childView.isDestroyed && childView.theme !== theme) {
+                childView.theme = theme
+            }
+        });
+
+        if (mapView) {
+            mapView.mapboxStyle = isLight ? mapView.mapboxStyleLight : mapView.mapboxStyleDark
+        }
     }
 
     /**

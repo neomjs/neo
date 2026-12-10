@@ -53,29 +53,29 @@ class TableBody extends Component {
          */
         recordVnodeMap: {},
         /**
+         * @member {String} selectedRecordField='annotations.selected'
+         */
+        selectedRecordField: 'annotations.selected',
+        /**
          * @member {Neo.selection.Model} selectionModel_=null
          * @reactive
          */
         selectionModel_: null,
-        /**
-         * @member {String} selectedRecordField='annotations.selected'
-         */
-        selectedRecordField: 'annotations.selected',
         /**
          * @member {Neo.data.Store|null} store_=null
          * @reactive
          */
         store_: null,
         /**
-         * @member {Boolean} useRowRecordIds=true
-         */
-        useRowRecordIds: true,
-        /**
          * @member {Boolean} useInternalId=true
          */
         useInternalId: true,
         /**
-         * @member {Object} _vdom={tag: 'tbody', cn : []}
+         * @member {Boolean} useRowRecordIds=true
+         */
+        useRowRecordIds: true,
+        /**
+         * @member {Object} _vdom={tag:'tbody',tabIndex:-1,cn:[]}
          */
         _vdom:
         {tag: 'tbody', tabIndex: -1, cn: []}
@@ -640,19 +640,22 @@ class TableBody extends Component {
     }
 
     /**
-     * @param {Object} record
-     * @returns {String|Number}
-     */
-    getRecordId(record) {
-        return this.useInternalId ? this.store.getInternalId(record) : this.store.getKey(record)
-    }
-
-    /**
      * @param {String} rowId
      * @returns {Object}
      */
     getRecordByRowId(rowId) {
         return this.store.getAt(this.recordVnodeMap[rowId])
+    }
+
+    /**
+     * @param {Object} record
+     * @returns {String|Number}
+     */
+    getRecordId(record) {
+        let me      = this,
+            {store} = me;
+
+        return me.useInternalId ? store.getInternalId(record) : store.getKey(record)
     }
 
     /**
@@ -742,7 +745,8 @@ class TableBody extends Component {
      */
     onStoreLoad(data) {
         let me         = this,
-            {windowId} = me;
+            {windowId} = me,
+            vdomRoot;
 
         /*
          * Fast path to handle clearing all rows (e.g., store.removeAll()).
@@ -753,7 +757,7 @@ class TableBody extends Component {
         if (data?.items.length < 1) {
             me.destroyCreatedCellComponents();
 
-            const vdomRoot = me.getVdomRoot();
+            vdomRoot = me.getVdomRoot();
 
             // No change, opt out
             if (vdomRoot.cn.length < 1) {
@@ -792,6 +796,20 @@ class TableBody extends Component {
     }
 
     /**
+     * @summary Repaints tracking indicators after a reset. A value-change repaint covers only the cells it edited.
+     * @param {Object} data
+     * @param {Neo.data.Record} data.record
+     * @protected
+     */
+    onStoreRecordBaselineChange({record}) {
+        let me = this;
+
+        if (me.highlightModifiedCells) {
+            me.onStoreRowsChange({keys: [me.store.getKey(record)]})
+        }
+    }
+
+    /**
      * @summary Repaints an individual record edit, leaving batch repaints to {@link #onStoreRowsChange}.
      * E.g. myRecord.foo = 'bar';
      * @param {Object} opts
@@ -807,10 +825,10 @@ class TableBody extends Component {
             tableContainer         = me.parent,
             rowIndex               = me.store.indexOf(record),
             {selectionModel, vdom} = me,
-            cellId, cellNode, cellVdom, column, columnIndex, scope;
+            cellId, cellNode, cellVdom, column, columnIndex, scope, selected;
 
         if (isBatch) {
-            const selected = fields.find(field => field.name === me.selectedRecordField);
+            selected = fields.find(field => field.name === me.selectedRecordField);
 
             if (selected && selectionModel.ntype === 'selection-table-rowmodel') {
                 selectionModel[selected.value ? 'select' : 'deselect'](me.getRowId(record))
@@ -849,31 +867,20 @@ class TableBody extends Component {
     }
 
     /**
-     * @summary Repaints tracking indicators after a reset. A value-change repaint covers only the cells it edited.
-     * @param {Object} data
-     * @param {Neo.data.Record} data.record
-     * @protected
-     */
-    onStoreRecordBaselineChange({record}) {
-        if (this.highlightModifiedCells) {
-            this.onStoreRowsChange({keys: [this.store.getKey(record)]})
-        }
-    }
-
-    /**
      * @summary Rebuilds the mounted rows changed by a store batch in one update, without a load or scroll reset.
      * Rows outside the rendered view are not read through a hydrating accessor.
      * @param {Object} data
      * @param {Array} data.keys The keys of the rows changed by {@link Neo.data.Store#updateRows}
      */
     onStoreRowsChange({keys}) {
-        const me      = this,
-              {store} = me;
-        let needsUpdate = false;
+        let me          = this,
+            {store}     = me,
+            needsUpdate = false,
+            record, rowIndex;
 
         keys.forEach(key => {
-            const record   = store.getRow(key),
-                  rowIndex = store.indexOf(record);
+            record   = store.getRow(key);
+            rowIndex = store.indexOf(record);
 
             if (rowIndex >= 0 && me.vdom.cn[rowIndex]) {
                 me.vdom.cn[rowIndex] = me.createRow({record, rowIndex});

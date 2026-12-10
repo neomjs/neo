@@ -10,10 +10,10 @@ import Helix                       from './Helix.mjs';
 import {edition, number, paperUrl} from './paper.mjs';
 
 /**
- * @class Neo.examples.component.marblingRoom.Viewport
- * @extends Neo.container.Viewport
  * @summary A print cabinet with two native arrangements. The active paper belongs to the desk,
  * so a visitor can carry the same selection between the wall, the helix and the close-up.
+ * @class Neo.examples.component.marblingRoom.Viewport
+ * @extends Neo.container.Viewport
  */
 class Viewport extends BaseViewport {
     static config = {
@@ -79,22 +79,21 @@ class Viewport extends BaseViewport {
         }}
     }
 
-    /** @summary Loads the Pages edition when the desk opens. */
-    onConstructed() {
-        super.onConstructed();
-        this.loadEdition()
-    }
-
-    /** @summary Loads immutable print metadata and permits a retry following a network failure. */
+    /**
+     * @summary Loads immutable print metadata and permits a retry following a network failure.
+     */
     async loadEdition() {
-        const me = this, provider = me.getStateProvider();
+        let me       = this,
+            provider = me.getStateProvider(),
+            papers, response;
+
         provider.setData({failed: false, status: 'Loading the paper collection…'});
         try {
-            const response = await fetch(edition + 'catalog.json');
+            response = await fetch(edition + 'catalog.json');
             if (!response.ok) throw Error('Edition unavailable');
-            const papers = await response.json();
+            papers = await response.json();
             if (me.isDestroyed || me.isDestroying) return;
-            me.papers = papers;
+            me.papers  = papers;
             me.paperId = papers.find(paper => paper.id === me.openingPaper)?.id || papers[0].id;
             me.setArrangement(me.openingMode);
             provider.setData({ready: true, status: ''})
@@ -105,11 +104,27 @@ class Viewport extends BaseViewport {
         }
     }
 
-    /** @summary Opens the wall of paper slips. */
-    showGallery() {this.setArrangement('gallery')}
+    /**
+     * @summary Advances within the print register, wrapping across its last leaf.
+     */
+    nextPaper() {
+        this.stepPaper(1)
+    }
 
-    /** @summary Opens the paper spindle. */
-    showHelix() {this.setArrangement('helix')}
+    /**
+     * @summary Loads the Pages edition when the desk opens.
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.loadEdition()
+    }
+
+    /**
+     * @summary Turns back one paper in the register.
+     */
+    previousPaper() {
+        this.stepPaper(-1)
+    }
 
     /**
      * @summary Each native view keeps its own projection records and camera. Instantiate a view
@@ -117,15 +132,20 @@ class Viewport extends BaseViewport {
      * @param {String} mode
      */
     setArrangement(mode) {
-        const me = this, provider = me.getStateProvider(), stage = me.getReference('stage');
+        let me       = this,
+            provider = me.getStateProvider(),
+            stage    = me.getReference('stage'),
+            gallery, itemAngle, scene;
+
         if (!me.papers || mode === provider.getData('mode')) return;
-        if (me.scene instanceof Helix && me.scene.outsideView) me.scene.tour(false, false);
+        if (me.scene instanceof Helix && me.scene.outsideView) me.scene.tour({animate: false, inside: false});
         if (me.scene) me.scene.hidden = true;
         provider.setData({mode, panorama: false, tourCue: ''});
-        let scene = stage.items.find(view => view.reference === mode);
+        scene = stage.items.find(view => view.reference === mode);
         if (!scene) {
-            const gallery = mode === 'gallery', itemAngle = 10;
-            scene = stage.add({
+            gallery   = mode === 'gallery';
+            itemAngle = 10;
+            scene     = stage.add({
                 module        : gallery ? Gallery : Helix, reference: mode, useInternalId: false, hideMode: 'visibility',
                 selectionModel: {}, store: {data: me.papers.map(({id, series, ink, sheet, row, column}) =>
                     ({id, series, ink, sheet, row, column})), model: {fields: [
@@ -154,28 +174,18 @@ class Viewport extends BaseViewport {
         me.showPaper(me.paperId)
     }
 
-    /** @summary A second press reverses the guided flight, including during entry. */
-    togglePanorama() {
-        const me = this, coil = me.scene, provider = me.getStateProvider();
-        if (!(coil instanceof Helix) || !provider.getData('coilReady')) return;
-        const inside = !provider.getData('panorama');
-        provider.setData('panorama', inside);
-        return coil.tour(inside, !Neo.config.prefersReducedMotion, text => provider.setData('tourCue', text))
+    /**
+     * @summary Opens the wall of paper slips.
+     */
+    showGallery() {
+        this.setArrangement('gallery')
     }
 
-    /** @summary Advances within the print register, wrapping across its last leaf. */
-    nextPaper() {this.stepPaper(1)}
-
-    /** @summary Turns back one paper in the register. */
-    previousPaper() {this.stepPaper(-1)}
-
     /**
-     * @summary Converts a relative step to an accession number.
-     * @param {Number} step
+     * @summary Opens the paper spindle.
      */
-    stepPaper(step) {
-        const count = this.papers.length;
-        this.showPaper((this.paperId - 1 + step + count) % count + 1)
+    showHelix() {
+        this.setArrangement('helix')
     }
 
     /**
@@ -183,7 +193,10 @@ class Viewport extends BaseViewport {
      * @param {Number} id
      */
     showPaper(id) {
-        const me = this, paper = me.papers[id-1], code = number(id);
+        let me    = this,
+            paper = me.papers[id - 1],
+            code  = number(id);
+
         if (!paper) return;
         me.paperId = id;
         if ((me.scene instanceof Gallery || me.getStateProvider().getData('coilReady')) && me.scene.selectionModel.items[0] !== id) {
@@ -195,6 +208,36 @@ class Viewport extends BaseViewport {
             plateLabel : 'Paper ' + code + ' / ' + me.papers.length + '   ·   Pull ' + paper.pull + ' of 4',
             note       : paper.note, inkStyle: {backgroundImage: 'linear-gradient(90deg, ' +
                 paper.colors.map((color, i) => color + ' ' + i*20 + '% ' + (i+1)*20 + '%').join(', ') + ')'}
+        })
+    }
+
+    /**
+     * @summary Converts a relative step to an accession number.
+     * @param {Number} step
+     */
+    stepPaper(step) {
+        let me    = this,
+            count = me.papers.length;
+
+        me.showPaper((me.paperId - 1 + step + count) % count + 1)
+    }
+
+    /**
+     * @summary A second press reverses the guided flight, including during entry.
+     */
+    togglePanorama() {
+        let me       = this,
+            coil     = me.scene,
+            provider = me.getStateProvider(),
+            inside;
+
+        if (!(coil instanceof Helix) || !provider.getData('coilReady')) return;
+        inside = !provider.getData('panorama');
+        provider.setData('panorama', inside);
+        return coil.tour({
+            animate: !Neo.config.prefersReducedMotion,
+            cue    : text => provider.setData('tourCue', text),
+            inside
         })
     }
 }

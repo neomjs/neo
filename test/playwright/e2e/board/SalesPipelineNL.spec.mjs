@@ -48,8 +48,15 @@ test.describe('Sales pipeline example', () => {
         expect((await view.records('proposal')).some(record => record.id === 'harbor-museum')).toBe(false);
         expect(await expectTotals(view)).toEqual({...initial, proposal: initial.proposal - 18000, negotiation: initial.negotiation + 18000});
         await expect(advance).toBeDisabled();
+        await expect(reset).toBeFocused();
+        await expect(page.locator('[id$="__live"]')).toContainText('$12,000');
+        await expect(page.locator('[id$="__live"]')).toContainText('$52,000');
 
-        await reset.click();
+        await page.keyboard.press('Enter');
+        await expect(advance).toBeFocused();
+        await expect(page.locator('[id$="__live"]')).toContainText('Sales pipeline reset to opening deals');
+        await expect(page.locator('[id$="__live"]')).toContainText('$30,000');
+        await expect(page.locator('[id$="__live"]')).toContainText('$34,000');
         await expect.poll(async () => (await view.records('proposal')).map(record => record.id)).toEqual(proposal.map(record => record.id));
         expect((await view.records('negotiation')).map(record => record.id)).toEqual(negotiation.map(record => record.id));
         expect(await expectTotals(view)).toEqual(initial);
@@ -68,7 +75,9 @@ test.describe('Sales pipeline example', () => {
         await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, {steps: 24});
         await page.mouse.up();
         await expect.poll(async () => (await view.records('negotiation')).some(record => record.id === 'harbor-museum')).toBe(true);
-        expect(await expectTotals(view)).toEqual({...initial, proposal: initial.proposal - 18000, negotiation: initial.negotiation + 18000})
+        expect(await expectTotals(view)).toEqual({...initial, proposal: initial.proposal - 18000, negotiation: initial.negotiation + 18000});
+        await expect(page.getByRole('button', {name: 'Reset', exact: true})).not.toBeFocused();
+        await expect(page.getByRole('button', {name: 'Advance Harbor Museum'})).not.toBeFocused()
     });
 
     for (const theme of themes) {

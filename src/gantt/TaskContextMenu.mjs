@@ -150,10 +150,7 @@ class TaskContextMenu extends MenuList {
 
         let row = {
             disabled: isDisabled,
-            iconCls,
-            id,
-            text    : resolvedText ?? key,
-            handler(record) {
+            handler : record => {
                 if (!me.isCurrent(ctx) || me.store.get(id) !== record) {
                     return
                 }
@@ -170,9 +167,12 @@ class TaskContextMenu extends MenuList {
                 me.callback(handler, me, [{gantt, menu: me, record, task}]);
 
                 if (focused && focusReturnId) {
-                    me.restoreTaskFocus(gantt, taskKey, focusReturnId, me.id, modality)
+                    me.restoreTaskFocus({focusReturnId, gantt, modality, restoreFrom: me.id, taskKey})
                 }
-            }
+            },
+            iconCls,
+            id,
+            text: resolvedText ?? key
         };
 
         return separatorBefore
@@ -282,7 +282,7 @@ class TaskContextMenu extends MenuList {
      * @protected
      */
     onToggleMilestone({gantt, task}) {
-        gantt.convertTaskToMilestone(task, !task.milestone, {source: 'contextMenu'})
+        gantt.convertTaskToMilestone({meta: {source: 'contextMenu'}, milestone: !task.milestone, taskIdOrRecord: task})
     }
 
     /**
@@ -376,14 +376,15 @@ class TaskContextMenu extends MenuList {
 
     /**
      * @summary Restores keyboard focus to the task's bar id, falling back gracefully if the task was deleted.
-     * @param {Neo.gantt.Container} gantt
-     * @param {String|Number|null}  taskKey
-     * @param {String|null}         focusReturnId
-     * @param {String}              restoreFrom
-     * @param {String}              [modality]
+     * @param {Object}              data
+     * @param {String|null}         data.focusReturnId DOM node id to fall back to when still present
+     * @param {Neo.gantt.Container} data.gantt         Target Gantt chart
+     * @param {String}              [data.modality]    Optional input modality (`'keyboard'` | `'pointer'`)
+     * @param {String}              data.restoreFrom   Departing menu id guarding against stolen focus
+     * @param {String|Number|null}  data.taskKey       Store key of the active task
      * @protected
      */
-    restoreTaskFocus(gantt, taskKey, focusReturnId, restoreFrom, modality) {
+    restoreTaskFocus({focusReturnId, gantt, modality, restoreFrom, taskKey}) {
         if (!gantt || gantt.isDestroyed) {
             return
         }
@@ -404,7 +405,7 @@ class TaskContextMenu extends MenuList {
         }
 
         if (targetId) {
-            gantt.focus(targetId, false, true, modality, restoreFrom)
+            gantt.focus({id: targetId, modality, preventScroll: true, restoreFrom})
         }
     }
 
@@ -417,13 +418,13 @@ class TaskContextMenu extends MenuList {
             ctx = me.invocation;
 
         if (me.containsFocus && ctx?.focusReturnId && me.gantt && !me.gantt.isDestroyed) {
-            me.restoreTaskFocus(
-                me.gantt,
-                ctx.taskKey,
-                ctx.focusReturnId,
-                me.id,
-                ctx.keyboard ? 'keyboard' : undefined
-            );
+            me.restoreTaskFocus({
+                focusReturnId: ctx.focusReturnId,
+                gantt        : me.gantt,
+                modality     : ctx.keyboard ? 'keyboard' : undefined,
+                restoreFrom  : me.id,
+                taskKey      : ctx.taskKey
+            });
             return
         }
 

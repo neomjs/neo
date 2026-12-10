@@ -151,18 +151,18 @@ test.describe('Glass House Engine (#23508)', () => {
 
         // RFC 6901 ~0 / ~1 escaping, immutability, and deletion semantics
         const original = {kpi: {'rate/sec': {'tilde~key': 98.5}}, metrics: {price: 1250, ratio: 0.994}};
-        const updated  = protocol.setPointer(original, '/kpi/rate~1sec/tilde~0key', 104.25);
+        const updated  = protocol.setPointer({data: original, pointer: '/kpi/rate~1sec/tilde~0key', value: 104.25});
 
         expect(protocol.getPointer(original, '/kpi/rate~1sec/tilde~0key')).toBe(98.5);
         expect(protocol.getPointer(updated,  '/kpi/rate~1sec/tilde~0key')).toBe(104.25);
 
-        const removed = protocol.setPointer(updated, '/kpi/rate~1sec/tilde~0key', undefined);
+        const removed = protocol.setPointer({data: updated, pointer: '/kpi/rate~1sec/tilde~0key', value: undefined});
         expect(protocol.getPointer(removed, '/kpi/rate~1sec/tilde~0key')).toBeUndefined();
 
-        expect(protocol.resolveValue({'@path': '/kpi/rate~1sec/tilde~0key'}, updated)).toBe(104.25);
-        expect(protocol.resolveValue({'@call': 'formatCurrency', args: {currency: 'USD', locale: 'en-US', value: {'@path': '/metrics/price'}}}, updated)).toBe('$1,250.00');
-        expect(protocol.resolveValue({'@call': 'formatPercent',  args: {locale: 'en-US', value: {'@path': '/metrics/ratio'}}}, updated)).toBe('99.4%');
-        expect(protocol.resolveValue({'@call': 'upper',          args: {value: 'glass house'}}, updated)).toBe('GLASS HOUSE')
+        expect(protocol.resolveValue({dataModel: updated, value: {'@path': '/kpi/rate~1sec/tilde~0key'}})).toBe(104.25);
+        expect(protocol.resolveValue({dataModel: updated, value: {'@call': 'formatCurrency', args: {currency: 'USD', locale: 'en-US', value: {'@path': '/metrics/price'}}}})).toBe('$1,250.00');
+        expect(protocol.resolveValue({dataModel: updated, value: {'@call': 'formatPercent',  args: {locale: 'en-US', value: {'@path': '/metrics/ratio'}}}})).toBe('99.4%');
+        expect(protocol.resolveValue({dataModel: updated, value: {'@call': 'upper',          args: {value: 'glass house'}}})).toBe('GLASS HOUSE')
     });
 
     test('AC-2: projects mixed Basic + Neo Enterprise components and updates in place with full object permanence', () => {
@@ -377,18 +377,18 @@ test.describe('Glass House Engine (#23508)', () => {
         expect(protocol.getPointer(doc, '')).toBe(doc);
         expect(protocol.getPointer(doc, '/')).toBe('empty-key-value');
 
-        const setEmptyKey = protocol.mutatePointer(doc, '/', 'replaced-empty');
+        const setEmptyKey = protocol.mutatePointer({data: doc, pointer: '/', value: 'replaced-empty'});
         expect(setEmptyKey.ok).toBe(true);
         expect(setEmptyKey.data['']).toBe('replaced-empty');
         expect(setEmptyKey.data.nested.count).toBe(1);
 
         // "-" appends on set and refuses on delete without splicing index 0
-        const appended = protocol.mutatePointer(doc, '/items/-', 'c');
+        const appended = protocol.mutatePointer({data: doc, pointer: '/items/-', value: 'c'});
         expect(appended.ok).toBe(true);
         expect(appended.data.items).toEqual(['a', 'b', 'c']);
         expect(Object.hasOwn(appended.data.items, '-')).toBe(false);
 
-        const badDashDelete = protocol.mutatePointer(doc, '/items/-', undefined);
+        const badDashDelete = protocol.mutatePointer({data: doc, pointer: '/items/-', value: undefined});
         expect(badDashDelete.ok).toBe(false);
         expect(badDashDelete.diagnostic).toBeTruthy();
         expect(badDashDelete.data.items).toEqual(['a', 'b']);
@@ -396,32 +396,32 @@ test.describe('Glass House Engine (#23508)', () => {
         // Invalid array index tokens ("01", "foo", "-1") fail cleanly
         for (const bad of ['/items/01', '/items/foo', '/items/-1']) {
             expect(protocol.getPointer(doc, bad)).toBeUndefined();
-            const badSet = protocol.mutatePointer(doc, bad, 'x');
+            const badSet = protocol.mutatePointer({data: doc, pointer: bad, value: 'x'});
             expect(badSet.ok).toBe(false);
             expect(badSet.diagnostic).toBeTruthy();
             expect(badSet.data.items).toEqual(['a', 'b'])
         }
 
         // Valid index deletion splices exact slot
-        const delZero = protocol.mutatePointer(doc, '/items/0', undefined);
+        const delZero = protocol.mutatePointer({data: doc, pointer: '/items/0', value: undefined});
         expect(delZero.ok).toBe(true);
         expect(delZero.data.items).toEqual(['b']);
 
         // Prototype-chain set and delete through parseJsonl + direct mutatePointer leave Object.prototype untouched
         expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
-        const setProto = protocol.mutatePointer({}, '/__proto__/polluted', 'pwn');
+        const setProto = protocol.mutatePointer({data: {}, pointer: '/__proto__/polluted', value: 'pwn'});
         expect(setProto.ok).toBe(false);
         expect(setProto.diagnostic).toBeTruthy();
         expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
 
-        const delProto = protocol.mutatePointer({}, '/__proto__/toString', undefined);
+        const delProto = protocol.mutatePointer({data: {}, pointer: '/__proto__/toString', value: undefined});
         expect(delProto.ok).toBe(false);
         expect(delProto.diagnostic).toBeTruthy();
         expect(typeof ({}).toString).toBe('function');
 
         expect(protocol.getPointer({}, '/toString')).toBeUndefined();
         expect(protocol.getPointer({}, '/constructor/prototype')).toBeUndefined();
-        expect(protocol.resolveValue({'@path': '/toString'}, {})).toBeUndefined();
+        expect(protocol.resolveValue({dataModel: {}, value: {'@path': '/toString'}})).toBeUndefined();
 
         const protoStream = projector.applyJsonl([
             {version: '1.0', createSurface: {root: 'root', surfaceId: 'sec'}},
@@ -529,25 +529,34 @@ test.describe('Glass House Engine (#23508)', () => {
         const headline   = projector.getComponent('tx', 'headline');
 
         // Pre-open a transaction for 'gpt' so a second begin_transaction is refused with {opened: false}
-        const firstBegin = await kernel.executeRpc('gpt', 'begin_transaction', {name: 'already-open'});
+        const firstBegin = await kernel.executeRpc({method: 'begin_transaction', params: {name: 'already-open'}, writerKey: 'gpt'});
         expect(firstBegin.ok).toBe(true);
         expect(firstBegin.result.opened).toBe(true);
 
-        const refused = await kernel.runTransaction('gpt', 'nested-second', [{
-            method: 'set_instance_properties',
-            params: {id: headlineId, properties: {text: 'MUST NOT EXECUTE'}}
-        }]);
+        const refused = await kernel.runTransaction({
+            name     : 'nested-second',
+            ops      : [{
+                method: 'set_instance_properties',
+                params: {id: headlineId, properties: {text: 'MUST NOT EXECUTE'}}
+            }],
+            writerKey: 'gpt'
+        });
 
         expect(refused.committed).toBe(false);
         expect(refused.opEntries).toHaveLength(0);
         expect(headline.text).toBe('Live Telemetry Control Surface');
 
         // Abort open tx, run a committed tx + hold lock, then verify kernel.destroy() releases leases & sweeps stacks
-        await kernel.executeRpc('gpt', 'abort_transaction', {});
-        const committed = await kernel.runTransaction('gpt', 'real-tx', [{
-            method: 'set_instance_properties',
-            params: {id: headlineId, properties: {text: 'Committed text'}}
-        }], {releaseAfter: false});
+        await kernel.executeRpc({method: 'abort_transaction', params: {}, writerKey: 'gpt'});
+        const committed = await kernel.runTransaction({
+            name        : 'real-tx',
+            ops         : [{
+                method: 'set_instance_properties',
+                params: {id: headlineId, properties: {text: 'Committed text'}}
+            }],
+            releaseAfter: false,
+            writerKey   : 'gpt'
+        });
 
         expect(committed.committed).toBe(true);
         expect(kernel.getHeldLocks().some(lock => lock.agentId === 'gpt')).toBe(true);

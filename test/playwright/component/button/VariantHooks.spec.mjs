@@ -158,5 +158,37 @@ test.describe('Neo.button.Base variant hooks', () => {
                 expect(await readColors(page, scoped), `${theme}, ui: ${ui}`).toEqual(await readColors(page, inherited))
             }
         }
+    });
+
+    test('disabled primary button in Cyberpunk resolves text and glyph to --neo-color-text-disabled (#23679)', async ({page}) => {
+        await applyTheme(page, 'neo-theme-cyberpunk');
+
+        const defaultId = await createButton(page, {disabled: true, iconCls: 'fa fa-home'}),
+              primaryId = await createButton(page, {disabled: true, iconCls: 'fa fa-home', ui: 'primary'});
+
+        const readDisabled = id => page.evaluate(buttonId => {
+            const button = document.getElementById(buttonId),
+                  probe  = document.createElement('span');
+
+            probe.style.color = 'var(--neo-color-text-disabled)';
+            button.appendChild(probe);
+
+            const expected = getComputedStyle(probe).color;
+            probe.remove();
+
+            return {
+                expected,
+                glyph: getComputedStyle(button.querySelector('.neo-button-glyph')).color,
+                text : getComputedStyle(button.querySelector('.neo-button-text')).color
+            }
+        }, id);
+
+        const defaultColors = await readDisabled(defaultId),
+              primaryColors = await readDisabled(primaryId);
+
+        expect(defaultColors.text).toBe(defaultColors.expected);
+        expect(defaultColors.glyph).toBe(defaultColors.expected);
+        expect(primaryColors.text).toBe(primaryColors.expected);
+        expect(primaryColors.glyph).toBe(primaryColors.expected)
     })
 });

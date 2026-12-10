@@ -1,6 +1,7 @@
 import Number from './Number.mjs';
 
 /**
+ * @summary Numeric range slider field extending `Neo.form.field.Number` with optional inline label value display.
  * @class Neo.form.field.Range
  * @extends Neo.form.field.Number
  */
@@ -86,6 +87,17 @@ class Range extends Number {
     }
 
     /**
+     * Update label with value
+     */
+    addValueToLabel() {
+        let me = this;
+
+        if (me.showResultInLabel) {
+            me.getLabelEl().text = `[${me.value}] ` + me.labelText
+        }
+    }
+
+    /**
      * Triggered after the tickmarks config got changed
      * @param {Array} value
      * @param {Array} oldValue
@@ -103,17 +115,6 @@ class Range extends Number {
     afterSetValue(value, oldValue) {
         this.addValueToLabel();
         super.afterSetValue(value, oldValue)
-    }
-
-    /**
-     * Update label with value
-     */
-    addValueToLabel() {
-        let me = this;
-
-        if (me.showResultInLabel) {
-            me.getLabelEl().text = `[${me.value}] ` + me.labelText
-        }
     }
 }
 

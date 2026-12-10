@@ -298,6 +298,9 @@ export function diffImageBaseline(unnamedImages, baseline = IMAGE_BASELINE) {
  * @throws {Error} When no line opens a JSON array or object.
  */
 export function parsePackOutput(raw) {
+    // The anchors are LF lines, so CRLF output (Windows) is normalized before searching for them
+    raw = raw.replace(/\r\n/g, '\n');
+
     const arrayStart  = raw.startsWith('[\n') ? 0 : raw.indexOf('\n[\n'),
           objectStart = raw.startsWith('{\n') ? 0 : raw.indexOf('\n{\n'),
           // The first line that opens one of the two shapes is the payload; there is no precedence
@@ -313,9 +316,27 @@ export function parsePackOutput(raw) {
     return Array.isArray(parsed) ? parsed : Object.values(parsed)
 }
 
+/**
+ * @summary Runs `npm` with the given arguments, on Windows too.
+ *
+ * On Windows `npm` is a `.cmd` shim, which Node spawns only through a shell (`ENOENT` for `npm`, and
+ * `EINVAL` for `npm.cmd` without one since CVE-2024-27980). Passing an argument array together with
+ * `shell: true` is deprecated (DEP0190), so on Windows the shell gets one command line. The arguments
+ * are joined without quoting: pass only literal flags. POSIX keeps the direct spawn, without a shell.
+ *
+ * @param {String[]} args    npm arguments, literal flags only.
+ * @param {Object}   options `execFileSync` options.
+ * @returns {String|Buffer} The command's stdout.
+ */
+export function execNpm(args, options) {
+    return process.platform === 'win32'
+        ? execFileSync(['npm', ...args].join(' '), {...options, shell: true})
+        : execFileSync('npm', args, options)
+}
+
 if (isEntryModule(import.meta.url)) {
     // `prepack` composes .npmignore first, so this judges the file set `npm publish` would ship
-    const raw    = execFileSync('npm', ['pack', '--dry-run', '--json'], {cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024}),
+    const raw    = execNpm(['pack', '--dry-run', '--json'], {cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024}),
           report = parsePackOutput(raw)[0],
           files  = report.files.map(file => file.path),
           found  = findForbiddenEntries(files);

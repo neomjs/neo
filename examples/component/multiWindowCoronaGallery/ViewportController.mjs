@@ -1,9 +1,9 @@
 import Controller from '../coronaGallery/ViewportController.mjs';
 
 /**
+ * @summary Synchronizes the detached GalleryControls window lifecycle and theme with its owning gallery viewport.
  * @class Neo.examples.component.multiWindowCoronaGallery.ViewportController
  * @extends Neo.examples.component.coronaGallery.ViewportController
- * @summary Synchronizes the detached GalleryControls window lifecycle and theme with its owning gallery viewport.
  */
 class ViewportController extends Controller {
     static config = {
@@ -81,9 +81,11 @@ class ViewportController extends Controller {
         let me = this;
 
         me.releaseControlsTheme?.();
-        me.releaseControlsTheme = null;
-        me.controlsView         = null;
-        me.controlsWindowId     = null;
+        me.set({
+            controlsView        : null,
+            controlsWindowId    : null,
+            releaseControlsTheme: null
+        });
 
         Neo.currentWorker.un({
             connect   : me.onAppConnect,
@@ -103,10 +105,10 @@ class ViewportController extends Controller {
      * @protected
      */
     isOwnedPopup(data) {
-        const me            = this,
-              {windowId}    = data,
-              mainView      = Neo.apps[windowId]?.mainView,
-              ownerWindowId = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).get('ownerWindowId');
+        let me            = this,
+            {windowId}    = data,
+            mainView      = Neo.apps[windowId]?.mainView,
+            ownerWindowId = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).get('ownerWindowId');
 
         if (data.appName !== 'GalleryControls' || !mainView || me.isDestroyed || me.component?.isDestroyed) {
             return false
@@ -165,9 +167,11 @@ class ViewportController extends Controller {
 
         if (appName === 'GalleryControls' && windowId === me.controlsWindowId) {
             me.releaseControlsTheme?.();
-            me.releaseControlsTheme = null;
-            me.controlsView         = null;
-            me.controlsWindowId     = null;
+            me.set({
+                controlsView        : null,
+                controlsWindowId    : null,
+                releaseControlsTheme: null
+            });
             me.component.add(me.getReference('controls-panel'));
             me.getReference('maximise-button').hidden = false
         }
@@ -192,7 +196,7 @@ class ViewportController extends Controller {
         });
 
         me.observeConfig(me.component, 'theme', theme => {
-            const {controlsView} = me;
+            let {controlsView} = me;
 
             if (theme && controlsView && !controlsView.isDestroyed && controlsView.theme !== theme) {
                 controlsView.theme = theme

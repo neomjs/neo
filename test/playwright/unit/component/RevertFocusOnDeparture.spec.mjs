@@ -8,7 +8,9 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Component      from '../../../../src/component/Base.mjs';
+import SelectField    from '../../../../src/form/field/Select.mjs';
 import TextField      from '../../../../src/form/field/Text.mjs';
+import List           from '../../../../src/list/Base.mjs';
 
 /**
  * @summary A component that departs (destroy, unmount) while it holds focus hands it back with `restoreFrom`, so the
@@ -37,14 +39,14 @@ test.describe('Neo.component.Base: focus handed back on departure', () => {
 
         departing.destroy();
 
-        expect(calls).toEqual([[undefined, false, undefined, undefined, id]])
+        expect(calls).toEqual([[{preventScroll: false, restoreFrom: id}]])
     });
 
     test('an unmount departs too', () => {
         departing.mounted = true;
         departing.mounted = false;
 
-        expect(calls).toEqual([[undefined, false, undefined, undefined, departing.id]]);
+        expect(calls).toEqual([[{preventScroll: false, restoreFrom: departing.id}]]);
 
         departing.containsFocus = false;
         departing.destroy()
@@ -59,21 +61,77 @@ test.describe('Neo.component.Base: focus handed back on departure', () => {
         departing.destroy()
     });
 
-    test('a text field forwards restoreFrom to its input element', () => {
-        const field    = Neo.create(TextField, {appName, windowId: 'focus-window'}),
+    test('focus() accepts options object and string id shorthand', () => {
+        const target   = Neo.create(Component, {appName, windowId: 'focus-window'}),
               original = Neo.main.DomAccess.focus,
               requests = [];
 
         Neo.main.DomAccess.focus = data => requests.push(data);
 
         try {
-            field.focus(undefined, false, undefined, undefined, 'departing-shell');
-            expect(requests).toEqual([expect.objectContaining({id: field.getInputElId(), restoreFrom: 'departing-shell'})])
+            target.focus();
+            target.focus(null);
+            target.focus('custom-node');
+            target.focus({children: true, modality: 'pointer', preventScroll: true, restoreFrom: 'old-id', unlessFocusWithin: 'shell-id'});
+
+            expect(requests).toEqual([
+                {children: false, id: target.id, modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
+                {children: false, id: target.id, modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
+                {children: false, id: 'custom-node', modality: undefined, preventScroll: undefined, restoreFrom: undefined, unlessFocusWithin: undefined, windowId: 'focus-window'},
+                {children: true, id: target.id, modality: 'pointer', preventScroll: true, restoreFrom: 'old-id', unlessFocusWithin: 'shell-id', windowId: 'focus-window'}
+            ])
         } finally {
             Neo.main.DomAccess.focus = original;
             departing.containsFocus = false;
             departing.destroy();
-            field.destroy()
+            target.destroy()
+        }
+    });
+
+    test('text and select fields forward options to their input element', () => {
+        const field    = Neo.create(TextField, {appName, windowId: 'focus-window'}),
+              select   = Neo.create(SelectField, {appName, windowId: 'focus-window'}),
+              original = Neo.main.DomAccess.focus,
+              requests = [];
+
+        Neo.main.DomAccess.focus = data => requests.push(data);
+
+        try {
+            field.focus({preventScroll: true, restoreFrom: 'departing-shell'});
+            select.focus({restoreFrom: 'departing-select'});
+
+            expect(requests).toEqual([
+                expect.objectContaining({id: field.getInputElId(), preventScroll: true, restoreFrom: 'departing-shell'}),
+                expect.objectContaining({id: select.getInputElId(), restoreFrom: 'departing-select'})
+            ])
+        } finally {
+            Neo.main.DomAccess.focus = original;
+            departing.containsFocus = false;
+            departing.destroy();
+            field.destroy();
+            select.destroy()
+        }
+    });
+
+    test('list focus() accepts options object and string id shorthand', () => {
+        const list     = Neo.create(List, {appName, mounted: true, windowId: 'focus-window'}),
+              original = Neo.main.addon.Navigator.navigateTo,
+              navCalls = [];
+
+        Neo.main.addon.Navigator.navigateTo = data => navCalls.push(data);
+
+        try {
+            list.focus();
+            list.focus('item-1');
+            list.focus({id: 'item-2'});
+            list.focus({});
+
+            expect(navCalls.map(c => c.target)).toEqual([list.id, 'item-1', 'item-2', list.id])
+        } finally {
+            Neo.main.addon.Navigator.navigateTo = original;
+            departing.containsFocus = false;
+            departing.destroy();
+            list.destroy()
         }
     })
 });

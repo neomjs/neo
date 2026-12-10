@@ -1,0 +1,70 @@
+{
+  "examples/gantt/basic/Viewport.mjs": {
+    "method-jsdoc": ["ProjectViewport.loadProject","ProjectViewport.onConstructed","ProjectViewport.onDay","ProjectViewport.onStripes","ProjectViewport.onTaskChange","ProjectViewport.onWeek","ProjectViewport.onWorking","ProjectViewport.saveProject"],
+    "method-order": ["ProjectViewport.loadProject","ProjectViewport.onDay","ProjectViewport.onStripes"],
+    "missing-config-jsdoc": ["ProjectViewport.className","ProjectViewport.items","ProjectViewport.layout"],
+    "no-method-const": ["ProjectViewport.loadProject","ProjectViewport.onStripes","ProjectViewport.onWorking","ProjectViewport.saveProject"],
+    "prefer-me-alias": ["ProjectViewport.loadProject","ProjectViewport.onDay","ProjectViewport.onWeek","ProjectViewport.saveProject"],
+    "static-config-order": ["ProjectViewport.items"]
+  },
+  "examples/gantt/bigData/Viewport.mjs": {
+    "method-jsdoc": ["BigDataViewport.onDays","BigDataViewport.onWeeks"],
+    "method-order": ["BigDataViewport.applyZoom","BigDataViewport.onDays"],
+    "no-method-const": ["BigDataViewport.onTaskChange"],
+    "static-config-order": ["BigDataViewport.items"]
+  },
+  "examples/gantt/cascade/TaskStore.mjs": {
+    "prefer-me-alias": ["TaskStore.construct"]
+  },
+  "examples/gantt/cascade/Viewport.mjs": {
+    "no-method-const": ["OfficeMoveCascadeViewport.onConstructed","OfficeMoveCascadeViewport.onDelayCabling","OfficeMoveCascadeViewport.onResetPlan","OfficeMoveCascadeViewport.syncAxisSize","OfficeMoveCascadeViewport.syncReadout","OfficeMoveCascadeViewport.syncViewportDensity","OfficeMoveCascadeViewport.trackMotionSettlement"],
+    "prefer-me-alias": ["OfficeMoveCascadeViewport.onConstructed","OfficeMoveCascadeViewport.onDelayCabling","OfficeMoveCascadeViewport.onResetPlan","OfficeMoveCascadeViewport.syncReadout","OfficeMoveCascadeViewport.syncViewportDensity","OfficeMoveCascadeViewport.trackMotionSettlement"],
+    "redundant-vdom-div": ["OfficeMoveCascadeViewport.config.vdom"],
+    "static-config-order": ["OfficeMoveCascadeViewport.items"]
+  },
+  "examples/gantt/milestones/TaskStore.mjs": {
+    "no-method-const": ["TaskStore.buildSeedTasks"],
+    "prefer-me-alias": ["TaskStore.construct"]
+  },
+  "examples/gantt/milestones/Viewport.mjs": {
+    "no-method-const": ["LaunchGatesViewport.onConstructed","LaunchGatesViewport.onResetPlan","LaunchGatesViewport.onSlipFirmware","LaunchGatesViewport.syncParentSpans","LaunchGatesViewport.syncReadout","LaunchGatesViewport.syncViewportDensity"],
+    "prefer-me-alias": ["LaunchGatesViewport.onTaskChange","LaunchGatesViewport.syncViewportDensity"],
+    "redundant-vdom-div": ["LaunchGatesViewport.config.vdom"],
+    "static-config-order": ["LaunchGatesViewport.items"]
+  },
+  "examples/gantt/taskColumns/Viewport.mjs": {
+    "no-method-const": ["TaskColumnsViewport.buildTasks","TaskColumnsViewport.ownerRenderer"],
+    "static-config-order": ["TaskColumnsViewport.items"]
+  },
+  "examples/gantt/taskEditor/Viewport.mjs": {
+    "no-method-const": ["TaskEditorViewport.afterSetMounted","TaskEditorViewport.buildTasks","TaskEditorViewport.onResize"],
+    "static-config-order": ["TaskEditorViewport.items"]
+  },
+  "examples/gantt/taskTree/TaskStore.mjs": {
+    "compact-jsdoc-loss": ["TaskStore.buildSeedTasks","TaskStore.construct"],
+    "method-jsdoc": ["TaskStore.buildSeedTasks","TaskStore.construct"],
+    "missing-config-jsdoc": ["TaskStore.className","TaskStore.rollupParents"],
+    "no-method-const": ["TaskStore.buildSeedTasks"],
+    "prefer-me-alias": ["TaskStore.construct"]
+  },
+  "examples/gantt/taskTree/Viewport.mjs": {
+    "compact-jsdoc-loss": ["TaskTreeViewport.onResize","TaskTreeViewport.syncDensity","TaskTreeViewport.taskColumns"],
+    "method-jsdoc": ["TaskTreeViewport.onConstructed","TaskTreeViewport.onDelayLighting","TaskTreeViewport.onReset","TaskTreeViewport.onResize","TaskTreeViewport.syncDensity","TaskTreeViewport.taskColumns"],
+    "method-order": ["TaskTreeViewport.onDelayLighting","TaskTreeViewport.onResize"],
+    "missing-config-jsdoc": ["TaskTreeViewport.className","TaskTreeViewport.cls","TaskTreeViewport.items","TaskTreeViewport.layout","TaskTreeViewport.listeners","TaskTreeViewport.monitorSize","TaskTreeViewport.stateProvider"],
+    "no-method-const": ["TaskTreeViewport.onConstructed","TaskTreeViewport.onDelayLighting","TaskTreeViewport.onReset","TaskTreeViewport.onResize","TaskTreeViewport.syncDensity"],
+    "prefer-me-alias": ["TaskTreeViewport.onConstructed","TaskTreeViewport.onResize","TaskTreeViewport.syncDensity"],
+    "static-config-order": ["TaskTreeViewport.items"]
+  },
+  "examples/gantt/workingTime/Viewport.mjs": {
+    "no-method-const": ["KitchenWorkingTimeViewport.onConstructed","KitchenWorkingTimeViewport.onResetPlan","KitchenWorkingTimeViewport.onToggleWorkingDays","KitchenWorkingTimeViewport.syncSummaryReadout","KitchenWorkingTimeViewport.syncViewportDensity"],
+    "prefer-me-alias": ["KitchenWorkingTimeViewport.onConstructed","KitchenWorkingTimeViewport.onResetPlan","KitchenWorkingTimeViewport.syncSummaryReadout","KitchenWorkingTimeViewport.syncViewportDensity"],
+    "redundant-vdom-div": ["KitchenWorkingTimeViewport.config.vdom"],
+    "static-config-order": ["KitchenWorkingTimeViewport.items"]
+  },
+  "examples/gantt/zoom/Viewport.mjs": {
+    "method-jsdoc": ["ZoomViewport.onDay","ZoomViewport.onMonth","ZoomViewport.onWeek"],
+    "method-order": ["ZoomViewport.applyLevel","ZoomViewport.onMonth"],
+    "static-config-order": ["ZoomViewport.items"]
+  }
+}

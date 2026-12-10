@@ -61,16 +61,24 @@ class Loom extends Viewport {
 
     /**
      * @summary Restores the bounded integer before enabling the first tap.
+     * @returns {Promise<void>}
      */
     async onConstructed() {
         super.onConstructed();
-        const {design, windowId} = this;
-        this.getStateProvider().setData({draft: design.draft, yarn: design.yarn});
-        let   completed  = 0, notice = '';
+
+        let me                 = this,
+            {design, windowId} = me,
+            completed          = 0,
+            notice             = '';
+
+        me.getStateProvider().setData({draft: design.draft, yarn: design.yarn});
+
         try {
-            this.storage = await Neo.currentWorker.getAddon('LocalStorage', windowId);
-            const {value} = await this.storage.readLocalStorageItem({key: design.positionKey, windowId}),
-                  count   = Number(value);
+            me.storage = await Neo.currentWorker.getAddon('LocalStorage', windowId);
+
+            let {value} = await me.storage.readLocalStorageItem({key: design.positionKey, windowId}),
+                count   = Number(value);
+
             if (value !== null) {
                 if (String(count) === value && Number.isInteger(count) && count >= 0 && count <= pickCount) {
                     completed = count
@@ -81,29 +89,37 @@ class Loom extends Viewport {
         } catch {
             notice = 'Storage unavailable. Keep this page open to retain your place.'
         }
-        if (!this.isDestroyed) this.getStateProvider().setData({completed, notice, ready: true})
+
+        if (!me.isDestroyed) me.getStateProvider().setData({completed, notice, ready: true})
     }
 
     /**
      * @summary Advances the visible counter after storage acknowledges the pick. If saving fails,
      * keep counting in this tab and show the loss of reload protection.
      * @param {Number} direction 1 to complete the next pick or -1 to undo.
+     * @returns {Promise<void>}
      */
     async step(direction) {
-        const provider  = this.getStateProvider(),
-              completed = provider.getData('completed') + direction;
+        let me        = this,
+            provider  = me.getStateProvider(),
+            completed = provider.getData('completed') + direction,
+            notice;
+
         if (!provider.getData('ready') || provider.getData('saving') || completed < 0 || completed > pickCount) return;
+
         provider.setData('saving', true);
-        let notice = provider.getData('notice');
-        if (this.storage) {
+        notice = provider.getData('notice');
+
+        if (me.storage) {
             try {
-                await this.storage.updateLocalStorageItem({key: this.design.positionKey, value: String(completed), windowId: this.windowId});
+                await me.storage.updateLocalStorageItem({key: me.design.positionKey, value: String(completed), windowId: me.windowId});
                 notice = ''
             } catch {
                 notice = 'Position could not be saved. Keep this page open.'
             }
         }
-        if (!this.isDestroyed) provider.setData({completed, notice, saving: false})
+
+        if (!me.isDestroyed) provider.setData({completed, notice, saving: false})
     }
 }
 

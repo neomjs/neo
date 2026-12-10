@@ -69,13 +69,37 @@ class ThemeSwitcher extends Button {
             [isDescriptor]: true,
             merge         : 'shallow',
             value         : {
-                'neo-theme-neo-light'     : 'Neo Light',
-                'neo-theme-neo-dark'      : 'Neo Dark',
-                'neo-theme-light'         : 'Classic Light',
-                'neo-theme-dark'          : 'Classic Dark',
-                'neo-theme-cyberpunk'     : 'Cyberpunk',
-                'neo-theme-material-light': 'Material Light',
-                'neo-theme-material-dark' : 'Material Dark'
+                'neo-theme-neo-light'       : 'Neo Light',
+                'neo-theme-neo-dark'        : 'Neo Dark',
+                'neo-theme-light'           : 'Classic Light',
+                'neo-theme-dark'            : 'Classic Dark',
+                'neo-theme-cyberpunk'       : 'Cyberpunk',
+                'neo-theme-material-light'  : 'Material Light',
+                'neo-theme-material-dark'   : 'Material Dark',
+                'neo-theme-blue-slate-light': 'Blue Slate Light',
+                'neo-theme-blue-slate-dark' : 'Blue Slate Dark',
+                'neo-theme-teal-alloy-light': 'Teal Alloy Light',
+                'neo-theme-teal-alloy-dark' : 'Teal Alloy Dark',
+                'neo-theme-emmy-light'      : 'Amber Thread Light',
+                'neo-theme-emmy-dark'       : 'Amber Thread Dark',
+                'neo-theme-julia-light'     : 'Campanile Light',
+                'neo-theme-julia-dark'      : 'Campanile Dark',
+                'neo-theme-sophie-light'    : 'Copper Threshold Light',
+                'neo-theme-sophie-dark'     : 'Copper Threshold Dark',
+                'neo-theme-euclid-light'    : 'Margin Rule Light',
+                'neo-theme-euclid-dark'     : 'Margin Rule Dark',
+                'neo-theme-maryam-light'    : 'Floor Sheet Light',
+                'neo-theme-maryam-dark'     : 'Floor Sheet Dark',
+                'neo-theme-clio-light'      : 'In Order Light',
+                'neo-theme-clio-dark'       : 'In Order Dark',
+                'neo-theme-mnemosyne-light' : 'Kept Knot Light',
+                'neo-theme-mnemosyne-dark'  : 'Kept Knot Dark',
+                'neo-theme-grace-light'     : 'Moth Light',
+                'neo-theme-grace-dark'      : 'Moth Light Dark',
+                'neo-theme-vega-light'      : 'Seam and Sprig Light',
+                'neo-theme-vega-dark'       : 'Seam and Sprig Dark',
+                'neo-theme-ada-light'       : 'Two Pans Light',
+                'neo-theme-ada-dark'        : 'Two Pans Dark'
             }
         },
         /**
@@ -225,7 +249,10 @@ class ThemeSwitcher extends Button {
             : theme.replace(/^neo-theme-/, '').replaceAll('-', ' ').replace(/(^|\s)[a-z]/g, part => part.toUpperCase())
     }
 
-    /** @summary Loads the searchable picker for multi-theme windows. Two-choice toggles never import it. */
+    /**
+     * @summary Loads the searchable picker for multi-theme windows. Two-choice toggles never import it.
+     * @returns {Promise<Object>}
+     */
     loadMenuModule() {
         return import('../menu/ThemePicker.mjs')
     }
@@ -264,8 +291,10 @@ class ThemeSwitcher extends Button {
     onLocaleChange(payload) {
         super.onLocaleChange(payload);
 
-        if (this.isConstructed && !this.isDestroying && !this.isDestroyed) {
-            this.syncPresentation()
+        let me = this;
+
+        if (me.isConstructed && !me.isDestroying && !me.isDestroyed) {
+            me.syncPresentation()
         }
     }
 
@@ -394,9 +423,11 @@ class ThemeSwitcher extends Button {
             }
             me.menuList?.refreshSelection()
         } else if (menuItems || me.menu) {
+            // The picker aligns to this button, and its theme reveal grows from the button's center too
             me.menu = menuItems ? {
-                align  : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
-                choices: menuItems
+                align       : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
+                choices     : menuItems,
+                revealOrigin: me.id
             } : null
         }
 

@@ -1,6 +1,8 @@
 import Base from '../component/Base.mjs';
 
 /**
+ * @summary Dedicated horizontal scrollbar overlay scoped to the grid's center column region.
+ *
  * @class Neo.grid.HorizontalScrollbar
  * @extends Neo.component.Base
  */
@@ -19,6 +21,7 @@ class HorizontalScrollbar extends Base {
         /**
          * The exact width in pixels of the center columns (the scrollable content).
          * @member {Number} centerWidth_=0
+         * @reactive
          */
         centerWidth_: 0,
         /**
@@ -35,12 +38,14 @@ class HorizontalScrollbar extends Base {
          * center clip width. Without the margins, the max `scrollLeft` falls short by exactly the
          * locked-region widths, leaving the last center columns unreachable.
          * @member {Number} endWidth_=0
+         * @reactive
          */
         endWidth_: 0,
         /**
          * The width in pixels of the locked-start (left) column region.
          * Applied as `margin-left`; see {@link #endWidth} for the scrollport-scoping rationale.
          * @member {Number} startWidth_=0
+         * @reactive
          */
         startWidth_: 0,
         /**

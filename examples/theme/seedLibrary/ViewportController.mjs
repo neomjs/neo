@@ -139,19 +139,6 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary The sentence a refused deposit leaves on the slip: how many fields still need mending.
-     * @param {Number} count The failing fields
-     * @returns {String} The sentence, or an empty string once nothing fails
-     */
-    getMendingNote(count) {
-        if (!count) {
-            return ''
-        }
-
-        return `${this.countToWord(count)} ${count === 1 ? 'field still needs' : 'fields still need'} mending.`
-    }
-
-    /**
      * @summary What a seam says: its column and the value the slip came back with, under the one that mended it.
      * @param {Neo.examples.theme.seedLibrary.Deposit} record
      * @param {String}                                 field
@@ -162,6 +149,19 @@ class ViewportController extends ComponentController {
             value = record.mended?.[field];
 
         return value === '' || value == null ? `Mended: ${label} came back blank.` : `Mended: ${label} came back as ${value}.`
+    }
+
+    /**
+     * @summary The sentence a refused deposit leaves on the slip: how many fields still need mending.
+     * @param {Number} count The failing fields
+     * @returns {String} The sentence, or an empty string once nothing fails
+     */
+    getMendingNote(count) {
+        if (!count) {
+            return ''
+        }
+
+        return `${this.countToWord(count)} ${count === 1 ? 'field still needs' : 'fields still need'} mending.`
     }
 
     /**
@@ -189,30 +189,6 @@ class ViewportController extends ComponentController {
         me.getReference('slip').on('fieldUserChange', me.onSlipFieldUserChange, me);
         me.component.addDomListeners({resize: me.onViewportResize, scope: me});
         me.publishTally()
-    }
-
-    /**
-     * @summary Locks Variety and Status where the slip stands beside the ledger (from 760px, the stylesheet's
-     * breakpoint), so the columns between them scroll. A phone stacks the slip above the ledger: there the locks
-     * would leave the middle no width, so the ledger scrolls whole.
-     * @param {Object} data The root's resize event
-     * @param {Object} [data.borderBoxSize] The root's size; it fills the window
-     */
-    onViewportResize({borderBoxSize}) {
-        if (!borderBoxSize?.inlineSize) {
-            return
-        }
-
-        const wide  = borderBoxSize.inlineSize >= 760,
-              locks = {status: 'end', variety: 'start'};
-
-        this.getReference('ledger').columns.items.forEach(column => {
-            const locked = Object.hasOwn(locks, column.dataField) && wide ? locks[column.dataField] : null;
-
-            if (Object.hasOwn(locks, column.dataField) && column.locked !== locked) {
-                column.locked = locked
-            }
-        })
     }
 
     /**
@@ -322,6 +298,30 @@ class ViewportController extends ComponentController {
         }
 
         provider.setData(data)
+    }
+
+    /**
+     * @summary Locks Variety and Status where the slip stands beside the ledger (from 760px, the stylesheet's
+     * breakpoint), so the columns between them scroll. A phone stacks the slip above the ledger: there the locks
+     * would leave the middle no width, so the ledger scrolls whole.
+     * @param {Object} data The root's resize event
+     * @param {Object} [data.borderBoxSize] The root's size; it fills the window
+     */
+    onViewportResize({borderBoxSize}) {
+        if (!borderBoxSize?.inlineSize) {
+            return
+        }
+
+        let wide  = borderBoxSize.inlineSize >= 760,
+            locks = {status: 'end', variety: 'start'};
+
+        this.getReference('ledger').columns.items.forEach(column => {
+            let locked = Object.hasOwn(locks, column.dataField) && wide ? locks[column.dataField] : null;
+
+            if (Object.hasOwn(locks, column.dataField) && column.locked !== locked) {
+                column.locked = locked
+            }
+        })
     }
 
     /**
