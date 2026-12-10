@@ -56,7 +56,7 @@ class Xhr extends Base {
      * @param {Object} event
      */
     getResponse(event) {
-        let {target} = event,
+        let {target}                                   = event,
             {readyState, response, status, statusText} = target;
 
         return {
@@ -127,7 +127,7 @@ class Xhr extends Base {
         let me = this;
 
         return new Promise((resolve, reject) => {
-            opts.callback = function(data, success) {
+            opts.callback = (data, success) => {
                 if (success) {
                     let json;
                     try {
@@ -162,7 +162,7 @@ class Xhr extends Base {
         let me = this;
 
         return new Promise((resolve, reject) => {
-            opts.callback = function(data, success) {
+            opts.callback = (data, success) => {
                 if (success) {
                     resolve(data)
                 } else {

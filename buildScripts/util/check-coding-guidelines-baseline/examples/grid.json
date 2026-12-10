@@ -169,7 +169,6 @@
   },
   "examples/grid/serverSide/SimulatedConnection.mjs": {
     "missing-config-jsdoc": ["SimulatedConnection.className"],
-    "no-function-keyword": ["SimulatedConnection.generateRows"],
     "no-method-const": ["SimulatedConnection.generateRows","SimulatedConnection.read"]
   },
   "examples/grid/streaming/FooterToolbar.mjs": {

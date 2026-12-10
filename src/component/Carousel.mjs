@@ -270,7 +270,7 @@ class Carousel extends Component {
 
         me.positionArray = positionArray;
 
-        root.cn = root.cn.map(function(cn, mappingIndex) {
+        root.cn = root.cn.map((cn, mappingIndex) => {
             positionCls = positionArray[mappingIndex];
 
             cn.cls[0] = positionCls;

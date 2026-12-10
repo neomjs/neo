@@ -22,7 +22,6 @@
     "class-summary-first": ["DemoBCrossWindowGesture"],
     "max-positional-params": ["DemoBCrossWindowGesture.runCrossWindowGesture"],
     "method-order": ["DemoBCrossWindowGesture.cancelCrossWindowGesture","DemoBCrossWindowGesture.driveCrossWindowDesktopLeg","DemoBCrossWindowGesture.readCrossWindowCancellationSnapshot","DemoBCrossWindowGesture.readCrossWindowClaimSettlement","DemoBCrossWindowGesture.readCrossWindowDragReadiness","DemoBCrossWindowGesture.readCrossWindowRemoteSnapshot"],
-    "no-function-keyword": ["DemoBCrossWindowGesture.installCrossWindowSourceProbe"],
     "no-method-const": ["DemoBCrossWindowGesture.runCrossWindowGesture"]
   },
   "examples/dashboard/crossWindow/DemoBCrossWindowHost.mjs": {

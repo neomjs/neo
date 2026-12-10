@@ -57,7 +57,6 @@ class WipLimitsViewport extends Viewport {
                 module: Component,
                 cls   : ['workshop-brand'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['workshop-title'],    text: 'Precision repair workshop'},
                         {tag: 'span', cls: ['workshop-subtitle'], text: '16 active benches & instruments · WIP flow control'}
@@ -69,7 +68,6 @@ class WipLimitsViewport extends Viewport {
                 reference: 'overloadPill',
                 role     : 'status',
                 vdom     : {
-                    tag          : 'div',
                     'aria-live'  : 'polite',
                     'aria-atomic': 'true',
                     cn           : [
@@ -89,12 +87,11 @@ class WipLimitsViewport extends Viewport {
                 module   : Component,
                 cls      : ['workshop-stage-strip'],
                 reference: 'stageStrip',
-                vdom     : {tag: 'div', cn: []}
+                vdom     : {cn: []}
             }, '->', {
                 module: Component,
                 cls   : ['workshop-hint'],
                 vdom  : {
-                    tag: 'div',
                     cn : [{
                         tag : 'span',
                         text: 'Drag a repair to rebalance stages, or step a stage limit up and down.'

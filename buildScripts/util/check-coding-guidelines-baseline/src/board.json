@@ -54,7 +54,6 @@
     "max-positional-params": ["BoardSortZone.beginColumnSort","BoardSortZone.enterColumn","BoardSortZone.getEdgeScrollDelta","BoardSortZone.runColumnEntry"],
     "method-order": ["BoardSortZone.clearGhostCards","BoardSortZone.getBoardRecords","BoardSortZone.getColumnCards","BoardSortZone.getDropAnchor","BoardSortZone.openCardsUpdate","BoardSortZone.processDragEnd"],
     "no-method-const": ["BoardSortZone.armCard","BoardSortZone.beginColumnSort","BoardSortZone.cloneCardVdom","BoardSortZone.getBoardRecords","BoardSortZone.getCardFromPath","BoardSortZone.getDragProxyConfig","BoardSortZone.getEdgeScrollStep","BoardSortZone.getIndexAt","BoardSortZone.getReleaseTarget","BoardSortZone.processDragEnd","BoardSortZone.restoreColumn","BoardSortZone.setGhostCards","BoardSortZone.updateItem"],
-    "prefer-me-alias": ["BoardSortZone.adjustItemCls","BoardSortZone.getIndexAt"],
-    "redundant-vdom-div": ["BoardSortZone.getDragProxyConfig.vdom"]
+    "prefer-me-alias": ["BoardSortZone.adjustItemCls","BoardSortZone.getIndexAt"]
   }
 }

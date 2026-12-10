@@ -191,7 +191,12 @@ class RecordFactory extends Base {
                 nsArray = className.split('.');
                 key     = nsArray.pop();
                 ns      = Neo.ns(nsArray, true);
-                cls     = ns[key] = class Record {
+
+                if (overwrite) {
+                    delete ns[key]
+                }
+
+                cls = Neo.gatekeep(class Record {
                     // We do not want to minify the ctor class name in dist/production
                     static name = 'Record';
 
@@ -390,7 +395,7 @@ class RecordFactory extends Base {
                     toJSON() {
                         return structuredClone(this[dataSymbol])
                     }
-                };
+                }, className);
 
                 if (Array.isArray(model.fields)) {
                     model.fields.forEach(field => {
@@ -403,7 +408,7 @@ class RecordFactory extends Base {
 
                 this.#recordClasses.set(model, cls);
 
-                return ns[key]
+                return cls
             }
 
             return ns
@@ -856,7 +861,7 @@ class RecordFactory extends Base {
         if (frame && (useOriginalData || !silent || changedFields !== frame.changes)) {
             throw new Error('Only the admitted native field write may change this record')
         }
-        let me = this,
+        let me                                                    = this,
             {calculatedFieldsMap, fieldsMap, trackModifiedFields} = model,
             fieldExists, hasChangedFields, oldValue;
 

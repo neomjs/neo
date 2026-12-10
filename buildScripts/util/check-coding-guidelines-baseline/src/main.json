@@ -4,8 +4,7 @@
     "max-positional-params": ["DeltaUpdates.getFragmentSibling"],
     "method-order": ["DeltaUpdates.flushLayoutHeals","DeltaUpdates.getFragmentNodes","DeltaUpdates.getFragmentSibling","DeltaUpdates.getFragmentStart","DeltaUpdates.observeDeltaCoherence","DeltaUpdates.update"],
     "no-method-const": ["DeltaUpdates.checkRendererAvailability","DeltaUpdates.flushLayoutHeals","DeltaUpdates.getFragmentNodes","DeltaUpdates.getFragmentStart","DeltaUpdates.importDeltaInstruments","DeltaUpdates.importRenderer","DeltaUpdates.insertNode","DeltaUpdates.insertNodeBatch","DeltaUpdates.moveNode","DeltaUpdates.observeDeltaCoherence","DeltaUpdates.removeNode","DeltaUpdates.update","DeltaUpdates.updateVtext","DeltaUpdates.validateDeltaGrammarBatch"],
-    "prefer-me-alias": ["DeltaUpdates.insertNode","DeltaUpdates.moveNode","DeltaUpdates.removeNode"],
-    "returns-tag": ["DeltaUpdates.onNeoConfigChange"]
+    "prefer-me-alias": ["DeltaUpdates.insertNode","DeltaUpdates.moveNode","DeltaUpdates.removeNode"]
   },
   "src/main/DomAccess.mjs": {
     "max-positional-params": ["DomAccess.loadStylesheet"]
@@ -27,8 +26,7 @@
     "class-summary-first": ["AmCharts"]
   },
   "src/main/addon/AnalyticsByGoogle.mjs": {
-    "class-summary-first": ["AnalyticsByGoogle"],
-    "no-function-keyword": ["AnalyticsByGoogle.insertGoogleAnalyticsScript"]
+    "class-summary-first": ["AnalyticsByGoogle"]
   },
   "src/main/addon/Base.mjs": {
     "class-summary-first": ["Base"],
@@ -75,7 +73,6 @@
   "src/main/addon/EventSimulator.mjs": {
     "class-summary-first": ["EventSimulator"],
     "method-order": ["EventSimulator.cancelGesture","EventSimulator.createTouches","EventSimulator.driveDrag","EventSimulator.getDriveDocument","EventSimulator.getGestureTarget"],
-    "neo-class-setup": ["DriveAbort"],
     "no-method-const": ["EventSimulator.cancelGesture","EventSimulator.createTouches","EventSimulator.dispatchNative","EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureNode","EventSimulator.getGestureTargetPath"],
     "prefer-me-alias": ["EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureTarget"]
   },
@@ -218,21 +215,16 @@
     "compact-jsdoc-loss": ["Stylesheet.remote"],
     "max-positional-params": ["Stylesheet.findCssVariableRule"],
     "method-order": ["Stylesheet.findCssVariableRule"],
-    "no-function-keyword": ["Stylesheet.createStyleSheet"],
     "no-method-const": ["Stylesheet.findCssVariableRule","Stylesheet.resolveThemeFolders","Stylesheet.setCssVariable"],
     "prefer-me-alias": ["Stylesheet.addThemeFiles","Stylesheet.resolveThemeFolders"]
   },
   "src/main/addon/WebComponent.mjs": {
-    "class-summary-first": ["WebComponent"],
-    "neo-class-setup": ["<anonymous>"]
+    "class-summary-first": ["WebComponent"]
   },
   "src/main/addon/WindowPosition.mjs": {
     "class-summary-first": ["WindowPosition"],
     "method-order": ["WindowPosition.adjustPositions","WindowPosition.armViewportProbe","WindowPosition.dockDirectionChange","WindowPosition.setConfigs"],
     "prefer-me-alias": ["WindowPosition.afterSetObserveMovement"]
-  },
-  "src/main/draggable/Resize.mjs": {
-    "neo-class-setup": ["Resize"]
   },
   "src/main/draggable/sensor/Base.mjs": {
     "class-summary-first": ["Base"],

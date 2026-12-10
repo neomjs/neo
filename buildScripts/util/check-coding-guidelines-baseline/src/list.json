@@ -3,7 +3,6 @@
     "class-summary-first": ["List"],
     "max-positional-params": ["List.createItem","List.createItemContent"],
     "method-order": ["List.getHeaderlessIndex","List.getInteractiveItemIndex","List.getItemRecordId"],
-    "no-function-keyword": ["List.createItemContent"],
     "no-method-const": ["List.getInteractiveItemIndex"],
     "prefer-me-alias": ["List.afterSetDisableSelection","List.afterSetSelectionModel","List.getItemRecordId","List.getRecordId","List.hasCheckedField"],
     "static-config-order": ["List.itemsFocusable","List.useHeaders_"]

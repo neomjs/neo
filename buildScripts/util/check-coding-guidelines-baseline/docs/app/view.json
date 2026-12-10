@@ -20,8 +20,7 @@
   },
   "docs/app/view/MainContainerController.mjs": {
     "class-summary-first": ["MainContainerController"],
-    "method-order": ["MainContainerController.deferUntilStructureLoaded","MainContainerController.onExamplesListLeafClick","MainContainerController.onNavTabContainerResize"],
-    "no-function-keyword": ["MainContainerController.onExamplesListLeafClick"]
+    "method-order": ["MainContainerController.deferUntilStructureLoaded","MainContainerController.onExamplesListLeafClick","MainContainerController.onNavTabContainerResize"]
   },
   "docs/app/view/classdetails/HeaderComponent.mjs": {
     "class-summary-first": ["HeaderComponent"],
@@ -44,7 +43,6 @@
     "compact-jsdoc-loss": ["MembersList._vdom"],
     "max-positional-params": ["MembersList.applyEventsHeader","MembersList.applyMethodsHeader"],
     "method-order": ["MembersList.afterSetFilterMembersQuery","MembersList.afterSetShowPrivateMembers","MembersList.afterSetThemeHookManifest","MembersList.appendThemeHooks","MembersList.getAdditionalThemeFiles","MembersList.onRefreshClassMembers"],
-    "no-function-keyword": ["MembersList.filterAndSortItems"],
     "no-method-const": ["MembersList.appendThemeHooks","MembersList.createThemeHook","MembersList.filterAndSortItems","MembersList.getAdditionalThemeFiles","MembersList.getThemeHooks","MembersList.loadThemeHooks"]
   },
   "docs/app/view/classdetails/SourceViewComponent.mjs": {
