@@ -155,5 +155,37 @@ test.describe('Neo.toolbar.Base — keyboardNavigation', () => {
         await first.focus();
         await page.keyboard.press('ArrowRight');
         await expect(first).toBeFocused()
+    });
+
+    test('removing the active tab stop promotes a surviving button to tabindex 0', async ({page}) => {
+        const id = await createToolbar(page, {
+                  id                : 'kb-toolbar-remove-active',
+                  keyboardNavigation: true,
+                  items             : [
+                      {id: 'kb-rm-one',   text: 'One'},
+                      {id: 'kb-rm-two',   text: 'Two'},
+                      {id: 'kb-rm-three', text: 'Three'}
+                  ]
+              }),
+              toolbar = page.getByRole('toolbar'),
+              one     = toolbar.getByRole('button', {name: 'One'}),
+              two     = toolbar.getByRole('button', {name: 'Two'}),
+              three   = toolbar.getByRole('button', {name: 'Three'});
+
+        await expect(two).toHaveAttribute('tabindex', '-1');
+        await one.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(two).toBeFocused();
+
+        // Leave the toolbar so Two becomes the roving tab stop, then remove Two from the toolbar.
+        await two.evaluate(node => node.blur());
+        await expect(two).toHaveAttribute('tabindex', '0');
+        await expect(one).toHaveAttribute('tabindex', '-1');
+
+        await page.evaluate(() => Neo.worker.App.destroyNeoInstance('kb-rm-two'));
+
+        await expect(two).toHaveCount(0);
+        await expect(one).toHaveAttribute('tabindex', '0');
+        await expect(three).toHaveAttribute('tabindex', '-1')
     })
 });
