@@ -96,13 +96,11 @@
   },
   "examples/list/onAir/Monitor.mjs": {
     "local-reactive-tag": ["Monitor.feed_"],
-    "missing-config-jsdoc": ["Monitor.className","Monitor.cls","Monitor.feed_","Monitor.vdom"],
-    "no-method-const": ["Monitor.afterSetFeed"]
+    "missing-config-jsdoc": ["Monitor.className","Monitor.cls","Monitor.feed_","Monitor.vdom"]
   },
   "examples/list/onAir/Presenter.mjs": {
     "compact-jsdoc-loss": ["Presenter.className","Presenter.construct","Presenter.destroy","Presenter.disconnectedCue","Presenter.onDirectorDisconnect"],
     "method-jsdoc": ["Presenter.construct","Presenter.destroy","Presenter.onDirectorDisconnect"],
-    "no-method-const": ["Presenter.openWindow"],
     "prefer-me-alias": ["Presenter.construct","Presenter.destroy","Presenter.onDirectorDisconnect"]
   },
   "examples/list/onAir/Rundown.mjs": {
@@ -114,14 +112,12 @@
     "method-jsdoc": ["Viewport.destroy","Viewport.onConstructed","Viewport.onReorder","Viewport.openPresenter","Viewport.replay","Viewport.swapCues","Viewport.takeNext","Viewport.toggleClock","Viewport.updateDesk"],
     "method-order": ["Viewport.advanceTo","Viewport.destroy","Viewport.onReorder","Viewport.openPresenter","Viewport.takeNext"],
     "missing-config-jsdoc": ["Viewport.className","Viewport.cls","Viewport.items","Viewport.layout","Viewport.stateProvider"],
-    "no-method-const": ["Viewport.advanceTo","Viewport.onReorder","Viewport.swapCues","Viewport.updateDesk"],
     "prefer-me-alias": ["Viewport.advanceTo","Viewport.onConstructed","Viewport.onReorder","Viewport.openPresenter","Viewport.replay","Viewport.takeNext","Viewport.toggleClock","Viewport.updateDesk"],
     "static-config-order": ["Viewport.items"]
   },
   "examples/list/pullToRefresh/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.loadNotes","MainContainer.onConstructed","MainContainer.syncIndicator"],
     "method-order": ["MainContainer.getRefreshPlugin","MainContainer.loadNotes","MainContainer.onRefresh"],
-    "no-method-const": ["MainContainer.loadNotes","MainContainer.onConstructed","MainContainer.syncIndicator"],
     "prefer-me-alias": ["MainContainer.loadNotes","MainContainer.onConstructed","MainContainer.syncIndicator"]
   },
   "examples/list/reorder/MainContainer.mjs": {
@@ -134,13 +130,11 @@
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"],
     "method-order": ["MainContainer.archive"],
     "no-instance-method-patch": ["MainContainer.onConstructed"],
-    "no-method-const": ["MainContainer.archive","MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"],
     "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"]
   },
   "examples/list/swipeActions/PooledRow.mjs": {
     "method-jsdoc": ["PooledRow.onConstructed","PooledRow.syncRecord"],
     "method-order": ["PooledRow.archiveVisible","PooledRow.captureMenuBinding"],
-    "no-method-const": ["PooledRow.archiveVisible","PooledRow.onConstructed","PooledRow.syncRecord"],
     "prefer-me-alias": ["PooledRow.onConstructed","PooledRow.syncRecord"]
   }
 }

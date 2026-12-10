@@ -41,7 +41,7 @@ class MainContainerController extends ComponentController {
     onConstructed() {
         super.onConstructed();
 
-        const me = this;
+        let me = this;
 
         UserApi.on('ready', me.getCurrentUser, me);
 
@@ -200,7 +200,7 @@ class MainContainerController extends ComponentController {
      */
     getTags(target=this.getReference('home')) {
         TagApi.get().then(data => {
-            const
+            let
                 tags     = data.json.tags,
                 tagField = target?.getReference?.('tags'),
                 tagList  = target?.getTagList?.();

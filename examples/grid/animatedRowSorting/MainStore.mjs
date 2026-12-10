@@ -106,10 +106,10 @@ class MainStore extends Store {
         if (me.#isFirstTick) {
             me.#isFirstTick = false;
 
-            const rank3 = me.getAt(2);
+            let rank3 = me.getAt(2);
 
             if (rank3) {
-                const rank1  = me.getAt(0),
+                let rank1    = me.getAt(0),
                       target = rank1 ? Math.max(96, rank1.progress + 4) : 96;
 
                 me.updateRows([{
@@ -118,7 +118,7 @@ class MainStore extends Store {
                 }])
             }
         } else {
-            const topCount = Math.min(12, me.count);
+            let topCount = Math.min(12, me.count);
 
             if (topCount >= 2) {
                 let idx1 = Math.floor(Math.random() * topCount),
@@ -132,11 +132,11 @@ class MainStore extends Store {
                     [idx1, idx2] = [idx2, idx1]
                 }
 
-                const rec1 = me.getAt(idx1),
+                let rec1   = me.getAt(idx1),
                       rec2 = me.getAt(idx2);
 
                 if (rec1 && rec2) {
-                    const primarySorter   = me.sorters?.[0],
+                    let primarySorter     = me.sorters?.[0],
                           isProgressDesc  = primarySorter?.property === 'progress' && primarySorter?.direction === 'DESC',
                           resetProgress   = () => Math.floor(Math.random() * (55 - 38 + 1)) + 38,
                           getNextProgress = current => {
@@ -153,7 +153,7 @@ class MainStore extends Store {
                           ];
 
                     if (isProgressDesc) {
-                        const above1   = idx1 > 0 ? me.getAt(idx1 - 1).progress : Infinity,
+                        let above1     = idx1 > 0 ? me.getAt(idx1 - 1).progress : Infinity,
                               below1   = idx1 + 1 === idx2 ? next2 : me.getAt(idx1 + 1).progress,
                               above2   = idx2 - 1 === idx1 ? next1 : me.getAt(idx2 - 1).progress,
                               below2   = idx2 + 1 < me.count ? me.getAt(idx2 + 1).progress : -Infinity,

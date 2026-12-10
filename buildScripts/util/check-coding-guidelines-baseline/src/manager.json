@@ -42,8 +42,7 @@
     "class-summary-first": ["Store"]
   },
   "src/manager/Task.mjs": {
-    "class-summary-first": ["Task"],
-    "no-function-keyword": ["Task.run"]
+    "class-summary-first": ["Task"]
   },
   "src/manager/Toast.mjs": {
     "class-summary-first": ["Toast"],

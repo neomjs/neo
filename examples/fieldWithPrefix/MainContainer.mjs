@@ -27,8 +27,8 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Promise<void>}
      */
     async onPluginConfigChange(config, opts) {
-        const textfield = this.exampleComponent.items[0],
-              plugin    = textfield.getPlugin('prefixfield');
+        let textfield = this.exampleComponent.items[0],
+              plugin  = textfield.getPlugin('prefixfield');
 
         if (config === 'accept') {
             plugin.accept = opts.value?.value ?? null
@@ -44,7 +44,7 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Promise<void>}
      */
     async onReset() {
-        const {items} = this.exampleComponent;
+        let {items} = this.exampleComponent;
 
         items.forEach(field => {
             field.reset()

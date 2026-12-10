@@ -70,7 +70,7 @@ class WorkshopColumn extends Column {
      * @returns {Object}
      */
     ensureStepperNode() {
-        const {id} = this;
+        let {id} = this;
 
         return this.stepperNode ||= {
             tag : 'div',
@@ -105,7 +105,7 @@ class WorkshopColumn extends Column {
      * @returns {Object}
      */
     ensureOverBannerNode() {
-        const {id} = this;
+        let {id} = this;
 
         return this.overBannerNode ||= {
             tag: 'div',
@@ -135,7 +135,7 @@ class WorkshopColumn extends Column {
             return
         }
 
-        const
+        let
             btn   = data?.path?.find(node => node.cls?.includes('workshop-wip-step-btn')),
             delta = Number(btn?.data?.delta || 0);
 
@@ -143,7 +143,7 @@ class WorkshopColumn extends Column {
             return
         }
 
-        const next = Math.max(MIN_WIP_LIMIT, Math.min(MAX_WIP_LIMIT, this.wipLimit + delta));
+        let next = Math.max(MIN_WIP_LIMIT, Math.min(MAX_WIP_LIMIT, this.wipLimit + delta));
 
         if (next !== this.wipLimit) {
             this.wipLimit = next
@@ -169,12 +169,12 @@ class WorkshopColumn extends Column {
         super.updateHeader();
         header.silentVdomUpdate = false;
 
-        const
+        let
             badgeCls = header.vdom.cn[1]?.cls,
             atLimit  = !exceeded && wipLimit != null && count === wipLimit;
 
         if (Array.isArray(badgeCls)) {
-            const idx = badgeCls.indexOf('workshop-wip-at-limit');
+            let idx = badgeCls.indexOf('workshop-wip-at-limit');
 
             if (atLimit && idx === -1) {
                 badgeCls.push('workshop-wip-at-limit')
@@ -184,7 +184,7 @@ class WorkshopColumn extends Column {
         }
 
         if (wipLimit != null && !collapsed) {
-            const stepper = me.ensureStepperNode();
+            let stepper = me.ensureStepperNode();
 
             stepper['aria-label']          = `${label} work-in-progress limit`;
             stepper.cn[0]['aria-label']    = `Decrease ${label} limit`;
@@ -197,7 +197,7 @@ class WorkshopColumn extends Column {
         }
 
         if (exceeded && !collapsed) {
-            const
+            let
                 over   = count - wipLimit,
                 banner = me.ensureOverBannerNode();
 

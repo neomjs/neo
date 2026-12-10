@@ -13,10 +13,10 @@ class MainContainerController extends Component {
       className: 'Route.view.MainContainerController',
 
       routes: {
-         '/home': 'handleHomeRoute',
-         '/section1': 'handleSection1Route',
-         '/section2': 'handleSection2Route',
-         '/contact': 'handleContactRoute',
+         '/home'          : 'handleHomeRoute',
+         '/section1'      : 'handleSection1Route',
+         '/section2'      : 'handleSection2Route',
+         '/contact'       : 'handleContactRoute',
          '/users/{userId}': { handler: 'handleUserRoute', preHandler: 'doPrehandling' },
          // '/users/{userId}' : {handler: 'handleUserRoute', preHandler: 'doPrehandling'}, //example
          //'/users/{userId}/posts/{postId}' : {handler:'handleUserPostsRoute', preHandler: 'doPrehandlingFalse'}, //example
@@ -25,7 +25,7 @@ class MainContainerController extends Component {
 
       //Demo data
       data: {
-         users: [{ id: 1, name: 'Joe Doe' }, { id: 2, name: 'Max Mustermann' }],
+         users     : [{ id: 1, name: 'Joe Doe' }, { id: 2, name: 'Max Mustermann' }],
          activeUser: 0
       }
    }
@@ -45,12 +45,12 @@ class MainContainerController extends Component {
 
 
    doPrehandling(params = null, value, oldValue) {
-      const userId = parseInt(params.userId);
+      let userId = parseInt(params.userId);
       if (userId > 0 && userId === this.data.activeUser) {
          return true;
       }
 
-      const centerContainer = this.getReference('center-container');
+      let centerContainer = this.getReference('center-container');
       centerContainer.layout.activeIndex = 5;
 
       return false;
@@ -107,7 +107,7 @@ class MainContainerController extends Component {
    * @param {Object} data
    */
    onSwitchButtonMetaUser1(data) {
-      const currentUser = this.data.activeUser;
+      let currentUser = this.data.activeUser;
       this.data.activeUser = 1;
       this.#removeMetaButtonSelection();
       this.#setUsername();
@@ -118,7 +118,7 @@ class MainContainerController extends Component {
    * @param {Object} data
    */
    onSwitchButtonMetaUser2(data) {
-      const currentUser = this.data.activeUser;
+      let currentUser = this.data.activeUser;
       this.data.activeUser = 2;
       this.#removeMetaButtonSelection();
       this.#setUsername();
@@ -135,37 +135,37 @@ class MainContainerController extends Component {
    }
 
    handleHomeRoute(params = null, value, oldValue) {
-      const centerContainer = this.getReference('center-container');
+      let centerContainer = this.getReference('center-container');
       centerContainer.layout.activeIndex = 4;
    }
 
    handleSection1Route(params = null, value, oldValue) {
-      const centerContainer = this.getReference('center-container');
+      let centerContainer = this.getReference('center-container');
       centerContainer.layout.activeIndex = 2;
    }
 
    handleSection2Route(params = null, value, oldValue) {
-      const centerContainer = this.getReference('center-container');
+      let centerContainer = this.getReference('center-container');
       centerContainer.layout.activeIndex = 3;
    }
 
    handleContactRoute(params = null, value, oldValue) {
-      const centerContainer = this.getReference('center-container');
+      let centerContainer = this.getReference('center-container');
       centerContainer.layout.activeIndex = 0;
    }
 
    handleUserRoute(params = null, value, oldValue) {
-      const centerContainer = this.getReference('center-container');
+      let centerContainer = this.getReference('center-container');
       centerContainer.layout.activeIndex = 1
    }
 
    #removeFromButtonSelection() {
-      const buttonbar = this.getReference('buttonbar');
+      let buttonbar = this.getReference('buttonbar');
       buttonbar.items.forEach(element => {
          element.removeCls('route_button_selected');
       });
 
-      const footer = this.getReference('footer-container');
+      let footer = this.getReference('footer-container');
       footer.items.forEach(element => {
          element.removeCls('route_button_selected');
       });
@@ -176,12 +176,12 @@ class MainContainerController extends Component {
    }
 
    #removeMetaButtonSelection(user) {
-      const buttonbar = this.getReference('metabar');
+      let buttonbar = this.getReference('metabar');
       buttonbar.items.forEach(element => {
          element.removeCls('route_meta_button_grant_selected');
       });
       this.#removeFromButtonSelection();
-      const data = {
+      let data = {
          component: this.getReference('home_button')
       }
       this.#addButtonSelection(data);
@@ -189,10 +189,10 @@ class MainContainerController extends Component {
    }
 
    #setUsername() {
-      const user = this.data.users.find(item => { return item.id === this.data.activeUser });
+      let user = this.data.users.find(item => { return item.id === this.data.activeUser });
 
-      const centerContainer = this.getReference('center-container');
-      const adminPage = centerContainer.items[1];
+      let centerContainer = this.getReference('center-container');
+      let adminPage       = centerContainer.items[1];
       adminPage.username = user ? user.name : '';
    }
 }

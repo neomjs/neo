@@ -222,7 +222,7 @@ class MainStore extends TreeStore {
             row        = 0,
             info, isLeaf, parent, record;
 
-        const add = (data, depth, division) => {
+        let add = (data, depth, division) => {
             data.order = records.length;
             data.depth = depth;
             records.push(data);

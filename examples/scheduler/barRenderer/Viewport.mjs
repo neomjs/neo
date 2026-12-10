@@ -388,7 +388,7 @@ class PrintShopViewport extends Viewport {
         super.onConstructed();
         this.updateSummaryLabel();
 
-        const body = this.getReference('scheduler')?.body;
+        let body = this.getReference('scheduler')?.body;
 
         if (body) {
             this.observeConfig(body, 'containerWidth', width => this.applyResponsiveLayout(width));
@@ -410,7 +410,7 @@ class PrintShopViewport extends Viewport {
             return
         }
 
-        const
+        let
             me        = this,
             legendBar = me.getReference('legend-bar'),
             scheduler = me.getReference('scheduler'),
@@ -440,7 +440,7 @@ class PrintShopViewport extends Viewport {
      * @summary Summarizes derived `on-time`, `at-risk`, and `late` counts across all 40 jobs in the legend banner.
      */
     updateSummaryLabel() {
-        const
+        let
             label     = this.getReference('summary-label'),
             scheduler = this.getReference('scheduler'),
             store     = scheduler?.eventStore;
@@ -449,11 +449,11 @@ class PrintShopViewport extends Viewport {
             return
         }
 
-        const counts = {'on-time': 0, 'at-risk': 0, late: 0};
+        let counts = {'on-time': 0, 'at-risk': 0, late: 0};
 
         for (let i = 0, len = store.getCount(); i < len; i++) {
-            const record = store.getAt(i);
-            const state  = record?.status || deriveJobStatus(record);
+            let record = store.getAt(i);
+            let state  = record?.status || deriveJobStatus(record);
             counts[state] = (counts[state] || 0) + 1
         }
 
@@ -471,7 +471,7 @@ class PrintShopViewport extends Viewport {
             return
         }
 
-        const
+        let
             compact   = bodyWidth < COMPACT_BODY_PX,
             scheduler = this.getReference('scheduler');
 

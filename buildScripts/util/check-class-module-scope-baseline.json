@@ -135,11 +135,6 @@
         "count": 1
     },
     {
-        "file": "src/dashboard/dock/interaction/KeyboardCommands.mjs",
-        "name": "createDockKeyboardCommands",
-        "count": 1
-    },
-    {
         "file": "src/dashboard/dock/projection/HeaderActionPolicy.mjs",
         "name": "effectiveActiveItemId",
         "count": 1
@@ -147,16 +142,6 @@
     {
         "file": "src/dashboard/dock/projection/HeaderActionPolicy.mjs",
         "name": "tabFlowItems",
-        "count": 1
-    },
-    {
-        "file": "src/dashboard/dock/window/ParticipationLifecycle.mjs",
-        "name": "retireParticipation",
-        "count": 1
-    },
-    {
-        "file": "src/dashboard/dock/window/ParticipationLifecycle.mjs",
-        "name": "syncParticipation",
         "count": 1
     },
     {
@@ -232,16 +217,6 @@
     {
         "file": "src/manager/transaction/History.mjs",
         "name": "isValidDepth",
-        "count": 1
-    },
-    {
-        "file": "src/state/createHierarchicalDataProxy.mjs",
-        "name": "createHierarchicalDataProxy",
-        "count": 1
-    },
-    {
-        "file": "src/state/createHierarchicalDataProxy.mjs",
-        "name": "createNestedProxy",
         "count": 1
     },
     {

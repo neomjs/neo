@@ -233,7 +233,7 @@ class CreateComponent extends Component {
                 }),
                 slug: me.slug
             }).then(data => {
-                const errors = data.json.errors;
+                let errors = data.json.errors;
 
                 if (errors) {
                     me.errors = errors;

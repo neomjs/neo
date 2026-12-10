@@ -179,6 +179,20 @@ class BenchCanvas extends SharedCanvas {
     }
 
     /**
+     * @summary Pulls live solver FPS, dimensions, and hydrophone probe telemetry from `BenchRenderer`.
+     * @returns {Promise<Object|null>}
+     */
+    getTelemetry() {
+        let me = this;
+
+        if (!me.isCanvasReady) {
+            return Promise.resolve(null)
+        }
+
+        return me.renderer.getTelemetry({canvasId: me.getCanvasId(), windowId: me.windowId})
+    }
+
+    /**
      * @summary Nudges or rotates the selected tank element via arrow keys for full keyboard accessibility.
      * @param {Object} data
      * @protected
@@ -309,7 +323,7 @@ class BenchCanvas extends SharedCanvas {
             selectedId = scene?.selectedId,
             el         = selectedId ? scene.elements.find(item => item.id === selectedId) : null;
 
-        if (!el || el.kind === 'emitter') {
+        if (!el || el.kind === 'emitter' || el.kind === 'probe') {
             return
         }
 

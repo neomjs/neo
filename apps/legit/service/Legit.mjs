@@ -52,11 +52,11 @@ class Legit extends Base {
     async initAsync() {
         await super.initAsync();
 
-        const me = this;
+        let me = this;
 
         try {
-            const {openLegitFs} = await import(/* webpackIgnore: true */ 'https://esm.sh/@legit-sdk/core');
-            const fsModule      = await import(/* webpackIgnore: true */ 'https://esm.sh/memfs');
+            let {openLegitFs} = await import(/* webpackIgnore: true */ 'https://esm.sh/@legit-sdk/core');
+            let fsModule      = await import(/* webpackIgnore: true */ 'https://esm.sh/memfs');
 
             me.fs = fsModule.default;
 
@@ -85,7 +85,7 @@ class Legit extends Base {
         await this.ready();
 
         try {
-            const historyJson = await this.legitFs.readFile(`/.legit/branches/${branch}/.legit/history`, 'utf-8');
+            let historyJson = await this.legitFs.readFile(`/.legit/branches/${branch}/.legit/history`, 'utf-8');
             return JSON.parse(historyJson);
         } catch (e) {
             console.warn(`Failed to load history for branch ${branch}`, e);
@@ -108,15 +108,15 @@ class Legit extends Base {
 
         await this.ready();
 
-        const {TREE, walk} = await import(/* webpackIgnore: true */ 'https://esm.sh/@legit-sdk/isomorphic-git@1.34.2?exports=TREE,walk'),
-              delta        = {added: [], modified: [], deleted: []},
-              trees        = [TREE({ref: newState})];
+        let {TREE, walk} = await import(/* webpackIgnore: true */ 'https://esm.sh/@legit-sdk/isomorphic-git@1.34.2?exports=TREE,walk'),
+              delta      = {added: [], modified: [], deleted: []},
+              trees      = [TREE({ref: newState})];
 
         if (currentState) {
             trees.push(TREE({ref: currentState}))
         }
 
-        const changes = await walk({
+        let changes = await walk({
             dir: '/',
             fs : this.fs,
             trees,
@@ -177,7 +177,7 @@ class Legit extends Base {
      * @private
      */
     async #seedFileSystem() {
-        const me = this;
+        let me = this;
 
         let mdFile = await fetch('../../learn/benefits/body/FormsEngine.md');
         mdFile = await mdFile.text();

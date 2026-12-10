@@ -466,9 +466,9 @@ export default class MarkdownParser {
                 }
 
                 push({
-                    type  : BLOCK_TYPES.code,
-                    lines : content,
-                    lang  : fence[2] || null,
+                    type : BLOCK_TYPES.code,
+                    lines: content,
+                    lang : fence[2] || null,
                     // A closing marker on the unfinished last line can still grow into content
                     open  : !closed || index >= lines.length,
                     source: lines.slice(start, index).join('\n')
@@ -598,8 +598,8 @@ export default class MarkdownParser {
             }
 
             push({
-                type  : BLOCK_TYPES.paragraph,
-                lines : content,
+                type : BLOCK_TYPES.paragraph,
+                lines: content,
                 // A paragraph is only "settled" once a terminator (blank line / next block
                 // opener) exists after it — the trailing paragraph stays open for appends.
                 open  : reachesEnd(index),
@@ -631,3 +631,4 @@ export default class MarkdownParser {
             REGEX_QUOTE.test(line)
     }
 }
+

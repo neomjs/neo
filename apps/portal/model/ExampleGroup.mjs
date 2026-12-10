@@ -73,7 +73,7 @@ class ExampleGroup extends Model {
      * @returns {String} e.g. '1 live example' or '11 live examples'
      */
     static countLabel({count, crossCount}) {
-        const total = count + crossCount;
+        let total = count + crossCount;
 
         return total === 1 ? '1 live example' : `${total} live examples`
     }

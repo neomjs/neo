@@ -2,7 +2,6 @@
   "examples/fieldWithPrefix/MainContainer.mjs": {
     "method-order": ["MainContainer.createConfigurationComponents"],
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.description","MainContainer.layout"],
-    "no-method-const": ["MainContainer.onPluginConfigChange","MainContainer.onReset"],
     "static-config-order": ["MainContainer.cls","MainContainer.configItemLabelWidth"]
   }
 }

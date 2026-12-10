@@ -43,8 +43,7 @@
   "examples/form/field/combobox/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "method-jsdoc": ["MainContainer.createConfigurationComponents"],
-    "missing-config-jsdoc": ["MainContainer.className","MainContainer.componentName","MainContainer.exampleContainerConfig","MainContainer.field","MainContainer.states"],
-    "no-method-const": ["MainContainer.createConfigurationComponents"]
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.componentName","MainContainer.exampleContainerConfig","MainContainer.field","MainContainer.states"]
   },
   "examples/form/field/combobox/MainModel.mjs": {
     "class-summary-first": ["MainModel"],
@@ -135,7 +134,6 @@
   },
   "examples/form/field/select/MainContainer.mjs": {
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.field","MainContainer.layout","MainContainer.states"],
-    "no-method-const": ["MainContainer.createConfigurationComponents"],
     "static-config-order": ["MainContainer.field"]
   },
   "examples/form/field/switch/MainContainer.mjs": {
@@ -184,8 +182,7 @@
     "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.layout"]
   },
   "examples/form/settings/MainContainer.mjs": {
-    "method-order": ["MainContainer.onRevertSettings","MainContainer.onSettingChange"],
-    "no-method-const": ["MainContainer.beforeSetStateProvider"]
+    "method-order": ["MainContainer.onRevertSettings","MainContainer.onSettingChange"]
   },
   "examples/form/validation/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.engagedFields","MainContainer.passwordMismatchText"],

@@ -48,7 +48,7 @@ class Api extends Store {
      * @returns {Boolean} True to exclude the record.
      */
     filterByRoot({item, value}) {
-        const source = this.getSource();
+        let source = this.getSource();
 
         while (item && item.parentId !== null) {
             item = source.get(item.parentId)

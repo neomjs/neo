@@ -1,4 +1,5 @@
 import BaseToolbar from '../../toolbar/Base.mjs';
+import VDomUpdate  from '../../manager/VDomUpdate.mjs';
 
 /**
  * @summary Column header toolbar for `Neo.grid.Container` managing sort, filter, drag-reorder, and body column geometry.
@@ -95,6 +96,11 @@ class Toolbar extends BaseToolbar {
      * @member {Promise|null} #measureAfter=null
      */
     #measureAfter = null
+    /**
+     * Deferred retirement callback armed while an emptied locked-region toolbar finishes its in-flight VDOM batch.
+     * @member {Function|null} #retireCallback=null
+     */
+    #retireCallback = null
     /**
      * Preserves a pending forced repaint when a later non-forced {@link #passSizeToBody} call
      * supersedes an in-flight measurement on identical column widths.
@@ -335,7 +341,11 @@ class Toolbar extends BaseToolbar {
 
         me.promiseUpdate().then(() => {
             // To prevent duplicate calls, we need to check the mounted state before the update call
-            mounted && me.passSizeToBody()
+            mounted && !me.isDestroyed && me.passSizeToBody()
+        }, err => {
+            if (!me.isUpdateCancellation(err)) {
+                throw err
+            }
         })
     }
 
@@ -356,6 +366,21 @@ class Toolbar extends BaseToolbar {
         super.createSortZone(config);
 
         me.gridContainer?.headerWrapper?.groupRow?.project()
+    }
+
+    /**
+     * @summary Runs any deferred retirement callback once an in-flight VDOM update settles, including rejection paths.
+     * @param {Function} [resolve]
+     * @param {Function} [reject]
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async executeVdomUpdate(resolve, reject) {
+        try {
+            return await super.executeVdomUpdate(resolve, reject)
+        } finally {
+            this.#retireCallback?.()
+        }
     }
 
     /**
@@ -396,6 +421,16 @@ class Toolbar extends BaseToolbar {
     }
 
     /**
+     * @summary True when a `promiseUpdate()` rejection reflects expected component teardown or canceled-batch teardown.
+     * @param {*} err
+     * @returns {Boolean}
+     * @protected
+     */
+    isUpdateCancellation(err) {
+        return err === Neo.isDestroyed || err?.message === 'VDOM batch canceled by a destroyed component'
+    }
+
+    /**
      * @returns {Promise<any>}
      */
     loadSortZoneModule() {
@@ -414,11 +449,23 @@ class Toolbar extends BaseToolbar {
         let me     = this,
             update = me.#measureAfter = me.promiseUpdate();
 
-        await update;
+        try {
+            await update
+        } catch (err) {
+            if (update === me.#measureAfter) {
+                me.#measureAfter = null
+            }
+
+            if (!me.isUpdateCancellation(err)) {
+                throw err
+            }
+
+            return
+        }
 
         if (update === me.#measureAfter) {
             me.#measureAfter = null;
-            await me.passSizeToBody()
+            !me.isDestroyed && await me.passSizeToBody()
         }
     }
 
@@ -585,6 +632,25 @@ class Toolbar extends BaseToolbar {
         // createViewData's own change-detection would repaint, and the cells would keep the
         // geometry we just discarded. `true` marks this as a geometry change.
         !silent && body.refreshColumns(true)
+    }
+
+    /**
+     * @summary Arms a one-shot callback to retire this toolbar as soon as its active VDOM flight settles, before any
+     * follow-up update cycle can launch.
+     * @param {Function} callback
+     * @protected
+     */
+    retireAfterFlight(callback) {
+        let me  = this,
+            run = () => {
+                if (me.#retireCallback === run) {
+                    me.#retireCallback = null;
+                    callback()
+                }
+            };
+
+        me.#retireCallback = run;
+        VDomUpdate.registerPreUpdate(me.id, run)
     }
 
     /**

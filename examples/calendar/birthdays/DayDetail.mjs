@@ -28,10 +28,10 @@ class DayDetail extends Component {
      * @returns {Object}
      */
     createNote(record, year) {
-        const {id, kind, name, source, story, since} = record;
+        let {id, kind, name, source, story, since} = record;
         let label, link;
         if (kind === 'anniversary') {
-            const years = year - since;
+            let years = year - since;
             label = years ? `GA anniversary · ${years} ${years === 1 ? 'year' : 'years'}` : 'GA release';
             link = 'Read the announcement'
         } else if (kind === 'person') {
@@ -57,11 +57,11 @@ class DayDetail extends Component {
 
     /** @summary Reads the selected civil date and all matching records from the same store as the picker. */
     afterSetSelection(value) {
-        const store = this.occasionStore;
+        let store = this.occasionStore;
         if (!value || !store) return;
-        const [year, month, day] = value.split('-').map(Number), isDate = Number.isInteger(year) && !!month && !!day,
-              date               = isDate && Date.UTC(year, month - 1, day),
-              records            = isDate
+        let [year, month, day] = value.split('-').map(Number), isDate = Number.isInteger(year) && !!month && !!day,
+              date             = isDate && Date.UTC(year, month - 1, day),
+              records          = isDate
                   ? store.items.filter(record => occursOn(record, year, month, day))
                   : [store.get(value)].filter(Boolean);
         this.vdom.cn = [

@@ -30,7 +30,7 @@ At the heart of the reactivity is the `Neo.core.Effect` class. An `Effect` encap
 
 ### 2. The Hierarchical Data Proxy
 
-When you access data within a State Provider (e.g., in a `bind` configuration or a `formula`), you are not interacting with a plain JavaScript object. You are interacting with a special `Proxy` created by `Neo.state.createHierarchicalDataProxy`.
+When you access data within a State Provider (e.g., in a `bind` configuration or a `formula`), you are not interacting with a plain JavaScript object. You are interacting with a special `Proxy` created by `Neo.state.HierarchicalDataProxy`.
 
 This proxy provides a unified, deeply reactive view of data across the entire State Provider hierarchy (the current provider and all its parents).
 
@@ -48,17 +48,22 @@ This proxy provides a unified, deeply reactive view of data across the entire St
 This effects-based system significantly reduces boilerplate, eliminating the need for manual event firing and listening. It handles dependency tracking and cross-instance updates automatically.
 
 ## Inline State Providers
+
+> **Standalone workspace note:** `Neo.state.Provider` is loaded on demand. Whenever you declare an inline `stateProvider` object in your own workspace, import `StateProvider` and pass `module: StateProvider` inside `stateProvider`. The live previews below use `'../state/Provider.mjs'`; in an `npx neo-app` workspace view (for example `apps/my-app/view/MainView.mjs`), import from `'../../../node_modules/neo.mjs/src/state/Provider.mjs'` (adjusted to your file's depth).
+
 ### Direct Bindings
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vm1.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 hello: 'Hello',
                 world: 'world!'
             }
@@ -98,15 +103,17 @@ We can easily bind 1:1 to specific data props using the following syntax:</br>
 
 ### Bindings with multiple data props
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vm2.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 hello: 'Hello',
                 world: 'world!'
             }
@@ -168,15 +175,17 @@ data.component equals to the Button instance itself. Since the Button instance d
 
 ### Nested Inline State Providers
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vm3.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 hello: 'Hello'
             }
         },
@@ -184,7 +193,8 @@ class MainView extends Container {
         items : [{
             module: Container,
             stateProvider: {
-                data: {
+                module: StateProvider,
+                data  : {
                     world: 'world!'
                 }
             },
@@ -244,15 +254,17 @@ Hint: Modify the example code (Button handler) to try it out right away!
 
 ### Nested Data Properties
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vm4.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 user: {
                     firstname: 'Tobias',
                     lastname : 'Uhlig'
@@ -308,15 +320,17 @@ Or we can directly pass the object containing the change(s):</br>
 ### Formulas in Action
 
 ```javascript live-preview
-import Button    from '../button/Base.mjs';
-import Container from '../container/Base.mjs';
-import Label     from '../component/Label.mjs';
+import Button        from '../button/Base.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'Guides.vmFormula.MainView',
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 price   : 10,
                 quantity: 2
             },
@@ -365,11 +379,12 @@ This example demonstrates how formulas automatically react to changes in their d
 ### Dialog connecting to a Container
 
 ```javascript live-preview
-import Controller from '../controller/Component.mjs';
-import Dialog     from '../dialog/Base.mjs';
-import Panel      from '../container/Panel.mjs';
-import TextField  from '../form/field/Text.mjs';
-import Viewport   from '../container/Viewport.mjs';
+import Controller    from '../controller/Component.mjs';
+import Dialog        from '../dialog/Base.mjs';
+import Panel         from '../container/Panel.mjs';
+import StateProvider from '../state/Provider.mjs';
+import TextField     from '../form/field/Text.mjs';
+import Viewport      from '../container/Viewport.mjs';
 
 class EditUserDialogController extends Controller {
     static config = {
@@ -425,6 +440,7 @@ class MainContainerController extends Controller {
                 modal          : true,
 
                 stateProvider: {
+                    module: StateProvider,
                     parent: me.getStateProvider()
                 }
             })
@@ -440,7 +456,8 @@ class MainView extends Viewport {
         className : 'Guides.vm5.MainView',
         controller: MainContainerController,
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 user: {
                     firstname: 'Tobias',
                     lastname : 'Uhlig'

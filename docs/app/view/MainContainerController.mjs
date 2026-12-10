@@ -165,7 +165,7 @@ class MainContainerController extends Component {
                 pathArray.push(import(/* webpackIgnore: true */ path))
             });
 
-            Promise.all(pathArray).then(function(modules) {
+            Promise.all(pathArray).then((modules) => {
                 let items = [];
 
                 modules.forEach(module => {

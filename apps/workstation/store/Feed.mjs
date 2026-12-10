@@ -66,7 +66,7 @@ class Feed extends Store {
 
         for (let index = 0; index < amount; index++) {
             sequence++;
-            const base = (sequence * 13) % 101;
+            let base = (sequence * 13) % 101;
 
             records.push({
                 id       : `feed-${String(sequence).padStart(8, '0')}`,
@@ -100,7 +100,7 @@ class Feed extends Store {
 
         if (me.isDestroyed || me.isDestroying || me.#running) return me;
 
-        const seed = !me.#started && !me.count && me.sequence === 0 && me.batchCount === 0;
+        let seed = !me.#started && !me.count && me.sequence === 0 && me.batchCount === 0;
         me.#running = true;
         me.#started = true;
         if (seed) me.appendBatch(25);

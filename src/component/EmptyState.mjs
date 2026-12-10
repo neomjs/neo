@@ -133,7 +133,7 @@ class EmptyState extends Component {
                 {tag: 'span', cls: ['neo-empty-state-glyph'], 'aria-hidden': 'true', removeDom: true},
                 {tag: 'p',    cls: ['neo-empty-state-title'], removeDom: true},
                 {tag: 'p',    cls: ['neo-empty-state-description'], removeDom: true},
-                {tag: 'div',  cls: ['neo-empty-state-actions'], removeDom: true, cn: [
+                {cls: ['neo-empty-state-actions'], removeDom: true, cn: [
                     {tag: 'button', type: 'button', cls: ['neo-empty-state-action'], cn: [
                         {tag: 'span', cls: ['neo-empty-state-action-glyph'], 'aria-hidden': 'true', removeDom: true},
                         {tag: 'span', cls: ['neo-empty-state-action-text']}

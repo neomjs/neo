@@ -51,6 +51,18 @@
         white-space  : nowrap;
     }
 
+    .resonance-audio-synth {
+        display: none;
+    }
+
+    .resonance-audio-btn,
+    .resonance-share-btn {
+        font-size     : 12px;
+        padding-block : 4px;
+        padding-inline: 10px;
+        white-space   : nowrap;
+    }
+
     .resonance-worker-badge {
         background          : var(--rt-elevated);
         border              : 1px solid var(--rt-border);
@@ -105,12 +117,107 @@
     .resonance-inspector {
         background         : var(--rt-panel);
         border-inline-start: 1px solid var(--rt-border);
-        flex               : 0 0 280px;
-        gap                : 12px;
-        inline-size        : 280px;
+        flex               : 0 0 364px;
+        gap                : 10px;
+        inline-size        : 364px;
         overflow-y         : auto;
-        padding-block      : 14px;
-        padding-inline     : 14px;
+        padding-block      : 12px;
+        padding-inline     : 10px;
+    }
+
+    .resonance-oscilloscope-canvas {
+        background   : var(--rt-bg);
+        border       : 1px solid var(--rt-border);
+        border-radius: 8px;
+        display      : block;
+        height       : 148px;
+        min-height   : 148px;
+        width        : 100%;
+    }
+
+    .resonance-telemetry-grid {
+        --neo-grid-header-button-padding: 4px 6px;
+        border                          : 1px solid var(--rt-border);
+        border-radius                   : 8px;
+        font-size                       : 12px;
+        height                          : 168px;
+        min-height                      : 148px;
+        overflow                        : hidden;
+
+        .neo-grid-header-button {
+            font-size: 11px;
+        }
+
+        .neo-grid-cell {
+            font-size           : 11.5px;
+            font-variant-numeric: tabular-nums;
+            padding             : 2px 6px;
+            white-space         : nowrap;
+        }
+    }
+
+    .resonance-grid-label {
+        align-items: center;
+        display    : flex;
+        gap        : 6px;
+        min-width  : 0;
+    }
+
+    .resonance-grid-dot {
+        border-radius: 999px;
+        flex         : 0 0 8px;
+        height       : 8px;
+        width        : 8px;
+
+        &.is-probe-a {
+            background: var(--neo-color-text-info, #34dcff);
+        }
+
+        &.is-probe-b {
+            background: var(--rt-gold);
+        }
+
+        &.is-emitter {
+            background: var(--rt-fg);
+            box-shadow: 0 0 0 1.5px var(--rt-accent);
+        }
+
+        &.is-optic {
+            background: var(--rt-muted);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+        }
+    }
+
+    .resonance-grid-name {
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .resonance-grid-signal {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+        &.is-antinode {
+            color      : var(--rt-accent);
+            font-weight: 700;
+        }
+
+        &.is-node {
+            color: var(--rt-muted);
+        }
+    }
+
+    .resonance-grid-phase {
+        color      : var(--rt-muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+        &.is-probe-a {
+            color: var(--neo-color-text-info, #34dcff);
+        }
+
+        &.is-probe-b {
+            color: var(--rt-gold);
+        }
     }
 
     .resonance-preset-caption {
@@ -133,28 +240,10 @@
         text-transform    : uppercase;
     }
 
-    .resonance-chip-list {
-        background: transparent;
-        gap       : 6px;
-    }
-
-    .resonance-chip-btn {
-        font-size     : 12px;
-        padding-block : 4px;
-        padding-inline: 10px;
-
-        &.is-selected {
-            background  : var(--rt-elevated);
-            border-color: var(--rt-gold);
-            box-shadow  : 0 0 0 1px var(--rt-gold) inset;
-            color       : var(--rt-gold);
-        }
-    }
-
     .resonance-selected-title {
         font-size         : 14px;
         font-weight       : 700;
-        margin-block-start: 4px;
+        margin-block-start: 2px;
     }
 
     .resonance-selected-coords {
@@ -194,6 +283,8 @@
             padding-inline: 7px;
         }
 
+        .resonance-audio-btn,
+        .resonance-share-btn,
         .resonance-preset-btn {
             font-size     : 11px;
             padding-block : 3px;

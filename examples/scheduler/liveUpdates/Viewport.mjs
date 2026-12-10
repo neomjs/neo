@@ -278,7 +278,7 @@ class GateOperationsViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             params      = new URLSearchParams(Neo.config.url?.search || ''),
             rawSeed     = Number(params.get('seed')),
             rawInterval = Number(params.get('interval')),
@@ -287,7 +287,7 @@ class GateOperationsViewport extends Viewport {
         this.#rng    = mulberry32(seed);
         this.#tickMs = Number.isFinite(rawInterval) && rawInterval >= 50 ? Math.round(rawInterval) : DEFAULT_TICK_MS;
 
-        const body = this.getReference('scheduler')?.body;
+        let body = this.getReference('scheduler')?.body;
         if (body) {
             this.observeConfig(body, 'containerWidth', width => this.applyResponsiveScale(width));
             if (body.containerWidth > 0) {
@@ -329,12 +329,12 @@ class GateOperationsViewport extends Viewport {
 
     /** @summary Toggles `paused` on the root `StateProvider`, halting or resuming the simulated feed. */
     onTogglePause() {
-        const provider = this.getStateProvider();
+        let provider = this.getStateProvider();
         if (!provider) {
             return
         }
 
-        const nextPaused = !provider.data.paused;
+        let nextPaused = !provider.data.paused;
         provider.data.paused = nextPaused;
         this.toggleCls('is-paused', nextPaused);
 
@@ -353,7 +353,7 @@ class GateOperationsViewport extends Viewport {
             return
         }
 
-        const
+        let
             gateName  = GATE_BY_ID.get(String(record.resourceId))?.name || record.resourceId,
             rangeText = formatUtcRange(record.startDate, record.endDate),
             verb      = action === 'resize' ? 'Turnaround resized' : 'Gate reassigned';
@@ -365,7 +365,7 @@ class GateOperationsViewport extends Viewport {
      * @summary Executes one deterministic simulated feed mutation (`delay`, `arrive`, or `depart`), advancing previous `'fresh'` marks to `'fading'` and skipping any flight currently being dragged.
      */
     stepFeed() {
-        const
+        let
             provider  = this.getStateProvider(),
             scheduler = this.getReference('scheduler'),
             store     = scheduler?.eventStore;
@@ -374,12 +374,12 @@ class GateOperationsViewport extends Viewport {
             return
         }
 
-        const
+        let
             activeDragId = scheduler.eventDragZone?.eventRecord?.id ?? null,
             allRecords   = [];
 
         for (let i = 0, len = store.getCount(); i < len; i++) {
-            const rec = store.getAt(i);
+            let rec = store.getAt(i);
             if (rec) {
                 allRecords.push(rec)
             }
@@ -391,12 +391,12 @@ class GateOperationsViewport extends Viewport {
             String(a.id).localeCompare(String(b.id))
         );
 
-        const
+        let
             eligible  = activeDragId == null ? allRecords : allRecords.filter(r => r.id !== activeDragId),
             freeSlots = this.findFreeGateSlots(allRecords),
             delayPool = eligible.filter(rec => this.canSlipFlight(rec, allRecords, 15));
 
-        const roll = this.#rng();
+        let roll = this.#rng();
         let kind;
 
         if (allRecords.length <= 55 && freeSlots.length > 0) {
@@ -427,10 +427,10 @@ class GateOperationsViewport extends Viewport {
             }
         }
 
-        const nextCount = provider.data.changeCount + 1;
+        let nextCount = provider.data.changeCount + 1;
 
         if (kind === 'delay') {
-            const
+            let
                 pick      = delayPool[Math.floor(this.#rng() * delayPool.length)],
                 addMin    = this.#rng() < 0.5 ? 10 : 15,
                 nextStart = new Date(pick.startDate.getTime() + addMin * MS_PER_MINUTE),
@@ -449,7 +449,7 @@ class GateOperationsViewport extends Viewport {
             provider.data.changeCount = nextCount;
             this.updateTicker('delay', `Delayed +${addMin}m`, `${pick.flightCode} (${pick.city}) at ${gateName} → ${formatUtcRange(nextStart, nextEnd)}`)
         } else if (kind === 'arrive') {
-            const
+            let
                 slot            = freeSlots[Math.floor(this.#rng() * freeSlots.length)],
                 seq             = ++this.#arrivalSeq,
                 [carrier, city] = ROUTE_CATALOG[(seq + nextCount) % ROUTE_CATALOG.length],
@@ -478,7 +478,7 @@ class GateOperationsViewport extends Viewport {
             provider.data.changeCount = nextCount;
             this.updateTicker('arrive', 'New arrival', `${flightCode} (${city}) assigned to ${gate?.name || slot.gateId} · ${formatUtcRange(startDate, endDate)}`)
         } else {
-            const
+            let
                 pick     = eligible[Math.floor(this.#rng() * eligible.length)],
                 gateName = GATE_BY_ID.get(String(pick.resourceId))?.name || pick.resourceId;
 
@@ -501,7 +501,7 @@ class GateOperationsViewport extends Viewport {
             return false
         }
 
-        const
+        let
             shiftedStart = record.startDate.getTime(),
             shiftedEnd   = record.endDate.getTime() + maxMinutes * MS_PER_MINUTE;
 
@@ -527,11 +527,11 @@ class GateOperationsViewport extends Viewport {
      * @returns {Array<{gateId: String, hour: Number}>}
      */
     findFreeGateSlots(allRecords) {
-        const free = [];
+        let free = [];
 
         for (const gate of GATES) {
             for (let hour = 6; hour <= 11; hour++) {
-                const
+                let
                     slotStart = Date.UTC(2026, 10, 9, hour, 0, 0),
                     slotEnd   = slotStart + MS_PER_HOUR;
 
@@ -561,12 +561,12 @@ class GateOperationsViewport extends Viewport {
      * @param {String} summaryText
      */
     updateTicker(kind, badgeText, summaryText) {
-        const ticker = this.getReference('feed-ticker');
+        let ticker = this.getReference('feed-ticker');
         if (!ticker || this.isDestroyed) {
             return
         }
 
-        const vdom = ticker.vdom;
+        let vdom = ticker.vdom;
         vdom.cn[0].cls  = ['gate-feed-kind', `is-${kind}`];
         vdom.cn[0].text = badgeText;
         vdom.cn[1].text = summaryText;
@@ -582,7 +582,7 @@ class GateOperationsViewport extends Viewport {
             return
         }
 
-        const
+        let
             compact   = bodyWidth < COMPACT_BODY_PX,
             scheduler = this.getReference('scheduler');
 

@@ -36,7 +36,7 @@ class HelixContainerController extends ComponentController {
      * {Object} data
      */
     onCollapseButtonClick(data) {
-        const panel  = this.getReference('controls-panel'),
+        let panel    = this.getReference('controls-panel'),
               expand = panel.width === 40;
 
         panel.width = expand ? 250 : 40;
@@ -55,7 +55,7 @@ class HelixContainerController extends ComponentController {
      * {Object} data
      */
     onFollowSelectionButtonClick(data) {
-        const button = data.component;
+        let button = data.component;
 
         if (button.iconCls === 'fa fa-square') {
             this.helix.followSelection = true;
@@ -70,7 +70,7 @@ class HelixContainerController extends ComponentController {
      * @param {Object} data
      */
     onRangefieldChange(data) {
-        const name = data.component.name;
+        let name = data.component.name;
 
         if (['deltaY', 'maxOpacity', 'minOpacity'].includes(name)) {
             data.value /= 100;
@@ -83,9 +83,9 @@ class HelixContainerController extends ComponentController {
      * @param {String} id
      */
     onRangefieldMounted(id) {
-        const field = Neo.getComponent(id);
+        let field = Neo.getComponent(id);
 
-        this.helix.on(field.eventName, function(value) {
+        this.helix.on(field.eventName, (value) => {
             value = Math.min(Math.max(value, field.minValue), field.maxValue);
             field.value = value;
         });

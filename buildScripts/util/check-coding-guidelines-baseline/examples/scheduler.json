@@ -2,23 +2,19 @@
   "examples/scheduler/barRenderer/Viewport.mjs": {
     "method-order": ["PrintShopViewport.afterSetPlainBars","PrintShopViewport.applyResponsiveLayout"],
     "missing-config-jsdoc": ["PressModel.className","PressModel.fields","PrintJobModel.className","PrintJobModel.fields"],
-    "no-method-const": ["PrintShopViewport.afterSetPlainBars","PrintShopViewport.applyResponsiveLayout","PrintShopViewport.onConstructed","PrintShopViewport.updateSummaryLabel"],
     "prefer-me-alias": ["PrintShopViewport.applyResponsiveLayout","PrintShopViewport.onConstructed","PrintShopViewport.updateSummaryLabel"],
     "static-config-order": ["PrintShopViewport.items"]
   },
   "examples/scheduler/bigData/Viewport.mjs": {
     "method-jsdoc": ["BigDataViewport.onDay","BigDataViewport.onThreeWeeks","BigDataViewport.onWeek"],
     "method-order": ["BigDataViewport.applyZoom","BigDataViewport.onThreeWeeks"],
-    "redundant-vdom-div": ["BigDataViewport.config.vdom"],
     "static-config-order": ["BigDataViewport.items"]
   },
   "examples/scheduler/dragAndResize/Viewport.mjs": {
     "max-positional-params": ["DepotViewport.formatGestureSummary"],
     "method-order": ["DepotViewport.formatGestureSummary"],
     "missing-config-jsdoc": ["StopModel.className","StopModel.fields","VanModel.className","VanModel.fields"],
-    "no-method-const": ["DepotViewport.formatGestureSummary","DepotViewport.onConstructed","DepotViewport.onGestureEnd","DepotViewport.onGestureMove","DepotViewport.onSelectSnap","DepotViewport.onStopChange","DepotViewport.updateStatusDisplay"],
     "prefer-me-alias": ["DepotViewport.onConstructed","DepotViewport.onGestureEnd","DepotViewport.onGestureMove","DepotViewport.onSelectSnap","DepotViewport.onStopChange","DepotViewport.updateStatusDisplay"],
-    "redundant-vdom-div": ["DepotViewport.config.vdom"],
     "static-config-order": ["DepotViewport.items"]
   },
   "examples/scheduler/eventEditor/AppointmentEditor.mjs": {
@@ -44,7 +40,6 @@
     "method-jsdoc": ["GateOperationsViewport.destroy","GateOperationsViewport.onConstructed","GateOperationsViewport.onTogglePause","GateOperationsViewport.onVisitorMoveFlight","GateOperationsViewport.startFeed","GateOperationsViewport.stopFeed"],
     "method-order": ["GateOperationsViewport.applyResponsiveScale","GateOperationsViewport.canSlipFlight","GateOperationsViewport.destroy","GateOperationsViewport.onTogglePause"],
     "missing-config-jsdoc": ["GateOperationsViewport.className","GateOperationsViewport.cls","GateOperationsViewport.items","GateOperationsViewport.layout","GateOperationsViewport.stateProvider"],
-    "no-method-const": ["GateOperationsViewport.applyResponsiveScale","GateOperationsViewport.canSlipFlight","GateOperationsViewport.findFreeGateSlots","GateOperationsViewport.onConstructed","GateOperationsViewport.onTogglePause","GateOperationsViewport.onVisitorMoveFlight","GateOperationsViewport.stepFeed","GateOperationsViewport.updateTicker"],
     "prefer-me-alias": ["GateOperationsViewport.applyResponsiveScale","GateOperationsViewport.onConstructed","GateOperationsViewport.onTogglePause","GateOperationsViewport.startFeed","GateOperationsViewport.stepFeed","GateOperationsViewport.stopFeed"],
     "static-config-order": ["GateOperationsViewport.items"]
   },
@@ -53,32 +48,27 @@
     "max-positional-params": ["ObservationScheduler.moveEvent","ObservationScheduler.showCandidate"],
     "method-jsdoc": ["ObservationScheduler.clearCandidate","ObservationScheduler.getTimelineColumnClass"],
     "method-order": ["ObservationScheduler.clearCandidate","ObservationScheduler.showCandidate"],
-    "no-method-const": ["ObservationScheduler.moveEvent","ObservationScheduler.showCandidate","ObservationScheduler.slotAtPointer"],
     "prefer-me-alias": ["ObservationScheduler.clearCandidate","ObservationScheduler.moveEvent","ObservationScheduler.showCandidate","ObservationScheduler.slotAtPointer"],
     "static-config-order": ["ObservationScheduler.barRenderer","ObservationScheduler.minorFormatter"]
   },
   "examples/scheduler/meridian/ObservationTrack.mjs": {
     "compact-jsdoc-loss": ["ObservationTrack.className"],
-    "no-method-const": ["ObservationTrack.cellRenderer"],
     "prefer-me-alias": ["ObservationTrack.cellRenderer"]
   },
   "examples/scheduler/meridian/RequestBoard.mjs": {
     "compact-jsdoc-loss": ["RequestBoard.className"],
     "method-order": ["RequestBoard.moveCard"],
-    "no-method-const": ["RequestBoard.moveCard","RequestBoard.openCardEditor"],
     "prefer-me-alias": ["RequestBoard.moveCard","RequestBoard.openCardEditor"]
   },
   "examples/scheduler/meridian/RequestCard.mjs": {
     "compact-jsdoc-loss": ["RequestCard.className","RequestCard.startTitleEdit"],
     "method-jsdoc": ["RequestCard.renderItems","RequestCard.startTitleEdit"],
-    "no-method-const": ["RequestCard.renderItems"],
     "prefer-me-alias": ["RequestCard.renderItems"]
   },
   "examples/scheduler/meridian/RequestSortZone.mjs": {
     "compact-jsdoc-loss": ["RequestSortZone.className","RequestSortZone.destroy","RequestSortZone.onDragStart"],
     "method-jsdoc": ["RequestSortZone.#cancel","RequestSortZone.#caption","RequestSortZone.#insideBoard","RequestSortZone.#returnHome","RequestSortZone.destroy","RequestSortZone.onDragStart"],
     "method-order": ["RequestSortZone.#cancel","RequestSortZone.#caption","RequestSortZone.destroy","RequestSortZone.getDragProxyConfig","RequestSortZone.getIndexAt","RequestSortZone.invalidateRequest","RequestSortZone.onDragMove","RequestSortZone.processDragEnd"],
-    "no-method-const": ["RequestSortZone.#cancel","RequestSortZone.#caption","RequestSortZone.#insideBoard","RequestSortZone.#returnHome","RequestSortZone.getDragProxyConfig","RequestSortZone.getDragProxyVdom","RequestSortZone.onDragMove","RequestSortZone.onDragStart","RequestSortZone.processDragEnd"],
     "no-private-methods": ["RequestSortZone.#cancel","RequestSortZone.#caption","RequestSortZone.#insideBoard","RequestSortZone.#returnHome"],
     "prefer-me-alias": ["RequestSortZone.#cancel","RequestSortZone.#returnHome","RequestSortZone.invalidateRequest","RequestSortZone.onDragMove","RequestSortZone.onDragStart","RequestSortZone.processDragEnd"]
   },
@@ -87,46 +77,36 @@
     "max-positional-params": ["Sequence.moveTask"],
     "method-jsdoc": ["Sequence.getTimelineColumnClass"],
     "missing-config-jsdoc": ["Sequence.baseline","Sequence.className","Sequence.cls","Sequence.editable","Sequence.planningController","Sequence.resizableBars","Sequence.rowHeight","Sequence.taskColumns","Sequence.useInternalId"],
-    "no-method-const": ["Sequence.moveTask"],
     "static-config-order": ["Sequence.baseline","Sequence.taskColumns"]
   },
   "examples/scheduler/meridian/SequenceColumn.mjs": {
     "compact-jsdoc-loss": ["SequenceColumn.cellRenderer"],
     "method-jsdoc": ["SequenceColumn.cellRenderer"],
     "missing-config-jsdoc": ["SequenceColumn.className"],
-    "no-method-const": ["SequenceColumn.cellRenderer"],
     "prefer-me-alias": ["SequenceColumn.cellRenderer"]
   },
   "examples/scheduler/meridian/Signal.mjs": {
     "compact-jsdoc-loss": ["Signal.className"],
-    "no-method-const": ["Signal.afterSetReading"],
     "prefer-me-alias": ["Signal.afterSetReading"]
   },
   "examples/scheduler/nonWorkingTime/Viewport.mjs": {
     "missing-config-jsdoc": ["CrewModel.className","CrewModel.fields","SitePlanViewport.className","SitePlanViewport.cls","SitePlanViewport.items","SitePlanViewport.layout","WorkPackageModel.className","WorkPackageModel.fields"],
-    "no-method-const": ["SitePlanViewport.onConstructed","SitePlanViewport.onSelectWorkingWeek","SitePlanViewport.onToggleShading","SitePlanViewport.syncCalendarPill","SitePlanViewport.syncViewportDensity"],
     "prefer-me-alias": ["SitePlanViewport.onConstructed","SitePlanViewport.onSelectWorkingWeek","SitePlanViewport.syncCalendarPill","SitePlanViewport.syncViewportDensity"],
-    "redundant-vdom-div": ["SitePlanViewport.config.vdom"],
     "static-config-order": ["SitePlanViewport.items"]
   },
   "examples/scheduler/resourceColumns/Viewport.mjs": {
     "missing-config-jsdoc": ["FieldServiceViewport.className","FieldServiceViewport.cls","FieldServiceViewport.items","FieldServiceViewport.layout","JobModel.className","JobModel.fields","TechnicianModel.className","TechnicianModel.fields"],
-    "no-method-const": ["FieldServiceViewport.onConstructed","FieldServiceViewport.openAtWorkday"],
     "prefer-me-alias": ["FieldServiceViewport.onConstructed"],
-    "redundant-vdom-div": ["FieldServiceViewport.config.vdom","FieldServiceViewport.config.vdom"],
     "static-config-order": ["FieldServiceViewport.items"]
   },
   "examples/scheduler/timeZones/Viewport.mjs": {
     "method-order": ["RotaViewport.chooseShift","RotaViewport.isNarrow","RotaViewport.onShiftClick"],
     "missing-config-jsdoc": ["AgentModel.className","AgentModel.fields","RotaViewport.className","RotaViewport.cls","RotaViewport.domListeners","RotaViewport.items","RotaViewport.layout","ShiftModel.className","ShiftModel.fields"],
-    "no-method-const": ["RotaViewport.chooseShift","RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.openPlan","RotaViewport.renderReadout"],
     "prefer-me-alias": ["RotaViewport.chooseShift","RotaViewport.onConstructed","RotaViewport.onZone","RotaViewport.openPlan","RotaViewport.renderReadout"],
-    "redundant-vdom-div": ["RotaViewport.config.vdom"],
     "static-config-order": ["RotaViewport.items"]
   },
   "examples/scheduler/zoom/Viewport.mjs": {
     "missing-config-jsdoc": ["RoomModel.className","RoomModel.fields","SessionModel.className","SessionModel.fields","VenueViewport.className","VenueViewport.cls","VenueViewport.items","VenueViewport.layout"],
-    "no-method-const": ["VenueViewport.onConstructed","VenueViewport.onLevel"],
     "prefer-me-alias": ["VenueViewport.onConstructed"],
     "static-config-order": ["VenueViewport.items"]
   }

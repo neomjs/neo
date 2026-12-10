@@ -20,13 +20,13 @@ class PlanningViewport extends Viewport {
     /** @summary Creates the visible desk only in its owning window. */
     async onConstructed() {
         super.onConstructed();
-        const {windowId} = this, [url, dimensions] = await Promise.all([
+        let {windowId} = this, [url, dimensions] = await Promise.all([
             Neo.Main.getByPath({path: 'document.URL', windowId}), Neo.Main.getWindowData({windowId})
         ]);
         if (this.isDestroyed) return;
         if (new URL(url).searchParams.has('tearout')) {
             this.addCls('planning-target');
-            const route = dimensions.nativeRoute,
+            let route   = dimensions.nativeRoute,
                   owner = route?.targetWindowId === windowId && Neo.apps[route.ownerWindowId]?.mainView;
             if (owner instanceof PlanningViewport) {
                 this.theme = owner.getTheme();
@@ -34,7 +34,7 @@ class PlanningViewport extends Viewport {
             }
             return
         }
-        const compact = dimensions.innerWidth < 720;
+        let compact = dimensions.innerWidth < 720;
         this.add([{
             module: Container, cls: ['planning-header'], flex: 'none', layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
             items : [{
