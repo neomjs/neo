@@ -11,7 +11,7 @@ engine ships, and how to try new values live.
 
 [Styling and Theming](./StylingAndTheming.md) covers how the CSS layers and theme builds work.
 [Themes on Demand](./ThemesOnDemand.md) covers what a window loads and when.
-[Built in Themes](./BuiltInThemes.md) is the catalog of shipped themes. This guide is the token reference
+[Built-in Themes](./BuiltInThemes.md) is the catalog of shipped themes. This guide is the token reference
 behind all three.
 
 ## Three kinds of names
@@ -224,15 +224,7 @@ One variable tells the browser which scheme this subtree paints in. Every `light
 
 | Variable | Theme Neo value | What it controls |
 |---|---|---|
-| `--neo-color-scheme` | `light}
-:root:has(> .neo-theme-neo-dark),
-.neo-theme-neo-dark  {--neo-color-scheme: dark}
-
-.neo-theme-neo-light, .neo-theme-neo-dark {
-    /* ── Palette ──────────────────────────────────────────────────────────────────────────────────────────
-       grade      50    100   200   300   400   500   600   700   800   900   950
-       lightness  0.985 0.960 0.875 0.790 0.700 0.610 0.544 0.470 0.390 0.280 0.168   (OKLCH) */
-    --neo-palette-white               : #fff` | Selects the light or dark scheme for this subtree. |
+| `--neo-color-scheme` | `light` / `dark` | Selects the light or dark scheme for this subtree. Set by `.neo-theme-neo-light` / `.neo-theme-neo-dark`. |
 
 ### Color: Background
 
@@ -451,6 +443,6 @@ whole theme should move together. Reach for the palette only when you are author
 
 - [Styling and Theming](./StylingAndTheming.md) for CSS layers, component styling and creating a theme.
 - [Themes on Demand](./ThemesOnDemand.md) for runtime theme loading and switching.
-- [Built in Themes](./BuiltInThemes.md) for the catalog of shipped themes and their classes.
+- [Built-in Themes](./BuiltInThemes.md) for the catalog of shipped themes and their classes.
 - [The design system decision](../../agentos/decisions/0044-design-system.md) for the reasoning behind the
   three name shapes and the one way token flow.

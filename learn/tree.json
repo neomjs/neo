@@ -49,7 +49,7 @@
             {"name": "0037 — Fleet Manager Outward Door",              "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0037-fleet-manager-outward-door-topology", "hidden": true},
             {"name": "0038 — Fleet Manager Client Topology",           "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0038-fm-client-topology", "hidden": true},
             {"name": "0043 — VDOM Diff Placement",                     "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0043-vdom-diff-placement"},
-            {"name": "0044 Design System",                             "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0044-design-system"},
+            {"name": "0044 — Design System",                             "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0044-design-system"},
             {"name": "0045 — Touch Gesture Events",                    "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0045-touch-gesture-events"},
             {"name": "0046 — Neo-Native Localization",                 "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0046-neo-native-localization"},
             {"name": "0047 — Grid Ownership",                          "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0047-grid-ownership"},
