@@ -1,8 +1,14 @@
-import Component from '../../../src/controller/Component.mjs';
-import Presets   from './Presets.mjs';
+import Component                          from '../../../src/controller/Component.mjs';
+import Presets                            from './Presets.mjs';
+import {decodeSceneHash, encodeSceneHash} from './urlCodec.mjs';
 
 /**
- * @summary Studio controller coordinating presets, live apparatus parameters, pointer mode, and worker telemetry.
+ * @summary Studio controller coordinating presets, hydrophone telemetry, Web Audio synth, and URL sharing.
+ *
+ * Drives the WebGL2 {@link Neo.examples.worker.resonanceTable.BenchCanvas} and second `OffscreenCanvas`
+ * {@link Neo.examples.worker.resonanceTable.OscilloscopeCanvas}, binds live probe RMS readings into
+ * {@link Neo.examples.worker.resonanceTable.TelemetryGrid} and {@link Neo.examples.worker.resonanceTable.AudioSynth},
+ * and persists/restores shareable `#scene=` URL hashes via `Neo.Main`.
  *
  * @class Neo.examples.worker.resonanceTable.ViewportController
  * @extends Neo.controller.Component
@@ -18,6 +24,8 @@ class ViewportController extends Component {
 
     /** @member {String} activePresetId='double-slit' */
     activePresetId = 'double-slit'
+    /** @member {Boolean} audioEnabled=false */
+    audioEnabled = false
     /** @member {Number} damping=0.0022 */
     damping = 0.0022
     /**
@@ -26,14 +34,20 @@ class ViewportController extends Component {
     elements = []
     /** @member {Boolean} isPlaying=true */
     isPlaying = true
+    /** @member {Object|null} lastTelemetry=null */
+    lastTelemetry = null
     /** @member {String} pointerMode='move' */
     pointerMode = 'move'
     /** @member {String|null} selectedId=null */
     selectedId = null
-    /** @member {Number|null} statsTimer=null */
-    statsTimer = null
+    /** @member {Number|null} shareResetTimer=null */
+    shareResetTimer = null
+    /** @member {Number} statsTick=0 */
+    statsTick = 0
     /** @member {Boolean} syncingInspector=false */
     syncingInspector = false
+    /** @member {Number|null} telemetryTimer=null */
+    telemetryTimer = null
     /** @member {String} vizMode='wave' */
     vizMode = 'wave'
 
@@ -42,44 +56,75 @@ class ViewportController extends Component {
      * @param {String} presetId
      */
     applyPreset(presetId) {
-        let me      = this,
-            preset  = Presets.buildPreset(presetId),
-            canvas  = me.getReference('bench-canvas'),
-            caption = me.getReference('preset-caption');
+        let me     = this,
+            preset = Presets.buildPreset(presetId);
 
-        Object.assign(me, {
-            activePresetId: preset.id,
-            damping       : preset.damping,
-            elements      : preset.elements,
-            selectedId    : preset.selectedId,
-            vizMode       : preset.vizMode
+        me.applySceneSnapshot({
+            clearWave : true,
+            damping   : preset.damping,
+            elements  : preset.elements,
+            presetId  : preset.id,
+            selectedId: preset.selectedId,
+            summary   : preset.summary,
+            vizMode   : preset.vizMode
+        })
+    }
+
+    /**
+     * @summary Applies a full scene snapshot (preset or URL-decoded hash) across canvas, grid, and inspector.
+     * @param {Object}      data
+     * @param {Boolean}     [data.clearWave=true]
+     * @param {Number}      data.damping
+     * @param {Object[]}    data.elements
+     * @param {String}      data.presetId
+     * @param {String|null} data.selectedId
+     * @param {String}      [data.summary]
+     * @param {String}      data.vizMode
+     */
+    applySceneSnapshot({clearWave=true, damping, elements, presetId, selectedId, summary, vizMode}) {
+        let me         = this,
+            canvas     = me.getReference('bench-canvas'),
+            caption    = me.getReference('preset-caption'),
+            presetMeta = Presets.getList().find(item => item.id === presetId);
+
+        me.set({
+            activePresetId: presetId,
+            damping,
+            elements,
+            selectedId,
+            vizMode
         });
 
         if (caption) {
-            caption.text = preset.summary
+            caption.text = summary || presetMeta?.summary || 'Custom Resonance Table scene loaded from URL hash.'
         }
 
         me.syncPresetButtons();
         me.syncVizButtons();
-        me.syncElementButtons();
+        me.syncTelemetryGrid();
         me.syncInspector();
 
         if (canvas) {
             canvas.setSimOptions({damping: me.damping, vizMode: me.vizMode});
-            canvas.pushScene({clearWave: true, elements: me.elements, selectedId: me.selectedId})
+            canvas.pushScene({clearWave, elements: me.elements, selectedId: me.selectedId})
         }
     }
 
     /**
-     * @summary Clears the worker telemetry timer on destroy.
+     * @summary Clears active telemetry and UI timers cleanly on destroy.
      * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
-        if (me.statsTimer !== null) {
-            clearInterval(me.statsTimer);
-            me.statsTimer = null
+        if (me.telemetryTimer !== null) {
+            clearInterval(me.telemetryTimer);
+            me.telemetryTimer = null
+        }
+
+        if (me.shareResetTimer !== null) {
+            clearTimeout(me.shareResetTimer);
+            me.shareResetTimer = null
         }
 
         super.destroy(...args)
@@ -104,14 +149,14 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Handles element selection initiated by pointer click inside `BenchCanvas`.
+     * @summary Handles element selection initiated by pointer click inside `BenchCanvas` or `TelemetryGrid`.
      * @param {Object} data
      */
     onCanvasElementSelect({id}) {
         let me = this;
 
         me.selectedId = id;
-        me.syncElementButtons();
+        me.syncTelemetryGrid();
         me.syncInspector();
         me.getReference('bench-canvas')?.pushScene({elements: me.elements, selectedId: me.selectedId})
     }
@@ -140,7 +185,7 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Loads the opening Double-Slit preset and starts the 1 Hz worker stats heartbeat.
+     * @summary Boots the opening scene (or `#scene=` URL hash) and starts the Canvas Worker telemetry loop.
      */
     onComponentConstructed() {
         super.onComponentConstructed();
@@ -148,10 +193,11 @@ class ViewportController extends Component {
         let me = this;
 
         me.applyPreset('double-slit');
+        me.restoreSceneFromUrl();
 
-        me.statsTimer = setInterval(() => {
-            me.pollWorkerStats()
-        }, 1000)
+        me.telemetryTimer = setInterval(() => {
+            me.pollTelemetry()
+        }, 125)
     }
 
     /**
@@ -171,14 +217,6 @@ class ViewportController extends Component {
         }
 
         me.getReference('bench-canvas')?.setSimOptions({damping: me.damping})
-    }
-
-    /**
-     * @summary Selects an apparatus element from the inspector chip strip.
-     * @param {Object} data
-     */
-    onElementButtonClick({component}) {
-        this.onCanvasElementSelect({id: component.elementId})
     }
 
     /**
@@ -236,12 +274,102 @@ class ViewportController extends Component {
     }
 
     /**
+     * @summary Encodes the active scene into `#scene=...`, updates the address bar, and copies the share URL.
+     * @returns {Promise<String>}
+     */
+    async onShareLinkClick() {
+        let me       = this,
+            windowId = me.component?.windowId,
+            btn      = me.getReference('share-link'),
+            caption  = me.getReference('preset-caption'),
+            hash     = encodeSceneHash({
+                damping   : me.damping,
+                elements  : me.elements,
+                presetId  : me.activePresetId,
+                selectedId: me.selectedId,
+                vizMode   : me.vizMode
+            }),
+            shareUrl = hash,
+            copied   = false;
+
+        if (typeof Neo.Main?.setRoute === 'function' && windowId) {
+            await Neo.Main.setRoute({replace: true, value: hash, windowId})
+        }
+
+        if (typeof Neo.Main?.getByPath === 'function' && windowId) {
+            try {
+                let currentUrl = await Neo.Main.getByPath({path: 'document.URL', windowId});
+                if (typeof currentUrl === 'string' && currentUrl) {
+                    let parsed = new URL(currentUrl);
+                    parsed.hash = hash;
+                    shareUrl    = parsed.toString()
+                }
+            } catch { /* retain hash fallback */ }
+        }
+
+        if (typeof Neo.Main?.writeClipboardText === 'function' && windowId) {
+            try {
+                copied = Boolean(await Neo.Main.writeClipboardText({text: shareUrl, windowId}))
+            } catch {
+                copied = false
+            }
+        }
+
+        if (caption) {
+            caption.text = copied
+                ? 'Share link copied to clipboard — reload or share this URL to restore the exact scene.'
+                : 'Scene encoded in URL hash — copy the browser address bar to share this exact layout.'
+        }
+
+        if (btn && !btn.isDestroyed) {
+            btn.set({
+                iconCls: 'fa fa-check',
+                text   : copied ? 'Copied Link' : 'URL Updated'
+            });
+
+            if (me.shareResetTimer !== null) {
+                clearTimeout(me.shareResetTimer)
+            }
+
+            me.shareResetTimer = setTimeout(() => {
+                me.shareResetTimer = null;
+                if (!btn.isDestroyed) {
+                    btn.set({
+                        iconCls: 'fa fa-link',
+                        text   : 'Copy Share Link'
+                    })
+                }
+            }, 2200)
+        }
+
+        return hash
+    }
+
+    /**
      * @summary Updates the selected baffle's slit spacing in millimeters.
      * @param {Object} data
      */
     onSlitGapChange({value}) {
         if (this.syncingInspector) return;
         this.updateSelectedElement({slitGap: Number(value)})
+    }
+
+    /**
+     * @summary Toggles audible Web Audio interferometer synthesis (starts muted; unlocked by trusted click).
+     */
+    onToggleAudio() {
+        let me  = this,
+            btn = me.getReference('audio-toggle');
+
+        me.audioEnabled = !me.audioEnabled;
+
+        btn?.set({
+            iconCls: me.audioEnabled ? 'fa fa-volume-high' : 'fa fa-volume-xmark',
+            pressed: me.audioEnabled,
+            text   : me.audioEnabled ? 'Listening' : 'Listen'
+        });
+
+        me.syncAudio()
     }
 
     /**
@@ -274,50 +402,97 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Polls live FPS and solver dimensions from `Neo.worker.Canvas` into the header badge.
+     * @summary Polls throttled hydrophone telemetry & solver stats from `Neo.worker.Canvas` into grid, audio, and badge.
+     * @returns {Promise<void>}
      * @protected
      */
-    async pollWorkerStats() {
+    async pollTelemetry() {
         let me     = this,
-            canvas = me.getReference('bench-canvas'),
-            badge  = me.getReference('worker-badge');
+            canvas = me.getReference('bench-canvas');
 
-        if (!canvas || !badge || me.component?.isDestroyed) {
+        if (!canvas || me.component?.isDestroyed) {
             return
         }
 
-        let stats = await canvas.getStats();
+        let telemetry = await canvas.getTelemetry();
 
-        if (!stats || me.component?.isDestroyed) {
+        if (!telemetry || me.component?.isDestroyed) {
             return
         }
 
-        let backend = stats.gpuFbo ? 'GPU FBO' : 'Worker PDE';
-        badge.text = `${stats.fps || 60} fps · ${stats.gridW}×${stats.gridH} ${backend}`
+        me.lastTelemetry = telemetry;
+        me.syncTelemetryGrid();
+        me.syncAudio();
+
+        me.statsTick++;
+
+        if (me.statsTick === 1 || me.statsTick % 8 === 0) {
+            let badge = me.getReference('worker-badge');
+
+            if (badge && !badge.isDestroyed) {
+                let backend = telemetry.gpuFbo ? 'GPU FBO' : 'Worker PDE';
+                badge.text = `${telemetry.fps || 60} fps · ${telemetry.gridW}×${telemetry.gridH} ${backend}`
+            }
+        }
     }
 
     /**
-     * @summary Rebuilds the compact element selector buttons inside the inspector rail.
+     * @summary Restores an encoded `#scene=` hash from the window URL if present on initial boot.
+     * @returns {Promise<Boolean>}
      * @protected
      */
-    syncElementButtons() {
-        let me   = this,
-            list = me.getReference('element-chips');
+    async restoreSceneFromUrl() {
+        let me       = this,
+            windowId = me.component?.windowId;
 
-        if (!list) {
+        if (typeof Neo.Main?.getByPath !== 'function' || !windowId) {
+            return false
+        }
+
+        try {
+            let rawUrl = await Neo.Main.getByPath({path: 'document.URL', windowId});
+
+            if (typeof rawUrl !== 'string' || !rawUrl || me.component?.isDestroyed) {
+                return false
+            }
+
+            let parsed  = new URL(rawUrl),
+                decoded = decodeSceneHash(parsed.hash);
+
+            if (!decoded) {
+                return false
+            }
+
+            me.applySceneSnapshot({clearWave: true, ...decoded});
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /**
+     * @summary Pushes current mute flag and live hydrophone RMS levels to `<wave-audio>`.
+     * @protected
+     */
+    syncAudio() {
+        let me    = this,
+            synth = me.getReference('audio-synth');
+
+        if (!synth || synth.isDestroyed) {
             return
         }
 
-        list.removeAll();
-        list.add(me.elements.map(el => ({
-            cls      : ['resonance-chip-btn', ...(el.id === me.selectedId ? ['is-selected'] : [])],
-            elementId: el.id,
-            flex     : 'none',
-            handler  : 'onElementButtonClick',
-            ntype    : 'button',
-            text     : el.label,
-            ui       : 'secondary'
-        })))
+        let probes = me.lastTelemetry?.probes || [],
+            probeA = probes[0] || null,
+            probeB = probes[1] || null;
+
+        synth.sync({
+            enabled : me.audioEnabled,
+            freqHz  : me.lastTelemetry?.emitterHz || 38,
+            phaseDeg: me.lastTelemetry?.phaseDiffDeg || 0,
+            rmsA    : probeA?.rms || 0,
+            rmsB    : probeB?.rms || 0
+        })
     }
 
     /**
@@ -352,8 +527,10 @@ class ViewportController extends Component {
             return
         }
 
+        let rotatable = el.kind !== 'emitter' && el.kind !== 'probe';
+
         if (title)  title.text  = `${el.label} (${el.kind})`;
-        if (coords) coords.text = `x: ${Math.round(el.x)} mm · y: ${Math.round(el.y)} mm${el.kind === 'emitter' ? '' : ` · ${Math.round(el.angle || 0)}°`}`;
+        if (coords) coords.text = `x: ${Math.round(el.x)} mm · y: ${Math.round(el.y)} mm${rotatable ? ` · ${Math.round(el.angle || 0)}°` : ''}`;
 
         if (freqField) {
             let freqVal = Math.round((el.frequency || 0.36) * 100);
@@ -373,8 +550,8 @@ class ViewportController extends Component {
 
         if (angleFld) {
             let angleDeg = Math.round(el.angle || 0);
-            angleFld.hidden = el.kind === 'emitter';
-            if (el.kind !== 'emitter') {
+            angleFld.hidden = !rotatable;
+            if (rotatable) {
                 angleFld.set({labelText: `Rotation Angle · ${angleDeg}°`, value: angleDeg})
             }
         }
@@ -416,6 +593,28 @@ class ViewportController extends Component {
     }
 
     /**
+     * @summary Syncs apparatus elements, live probe RMS telemetry, and active selection into `TelemetryGrid`.
+     * @protected
+     */
+    syncTelemetryGrid() {
+        let me   = this,
+            grid = me.getReference('telemetry-grid');
+
+        if (!grid?.store || grid.isDestroyed) {
+            return
+        }
+
+        let probeById = {};
+
+        for (let probe of me.lastTelemetry?.probes || []) {
+            probeById[probe.id] = probe
+        }
+
+        grid.store.syncElements({elements: me.elements, probeById});
+        grid.syncSelection(me.selectedId)
+    }
+
+    /**
      * @summary Syncs pressed/active styling on the `Wave / Energy / Phase` buttons.
      * @protected
      */
@@ -431,7 +630,7 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Patches the selected element immutably and pushes the updated scene to `BenchCanvas`.
+     * @summary Patches the selected element immutably and pushes the updated scene to `BenchCanvas` and `TelemetryGrid`.
      * @param {Object} patch
      * @protected
      */
@@ -439,6 +638,7 @@ class ViewportController extends Component {
         let me = this;
 
         me.elements = me.elements.map(el => el.id === me.selectedId ? {...el, ...patch} : el);
+        me.syncTelemetryGrid();
         me.syncInspector();
         me.getReference('bench-canvas')?.pushScene({elements: me.elements, selectedId: me.selectedId})
     }

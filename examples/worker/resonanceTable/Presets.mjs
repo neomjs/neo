@@ -72,6 +72,24 @@ class Presets extends Base {
                     thickness: 14,
                     x        : 240,
                     y        : 310
+                }, {
+                    angle  : 0,
+                    channel: 'A',
+                    id     : 'probe-a',
+                    kind   : 'probe',
+                    label  : 'Probe A',
+                    radius : 14,
+                    x      : 345,
+                    y      : 310
+                }, {
+                    angle  : 0,
+                    channel: 'B',
+                    id     : 'probe-b',
+                    kind   : 'probe',
+                    label  : 'Probe B',
+                    radius : 14,
+                    x      : 560,
+                    y      : 170
                 }],
                 id        : entry.id,
                 selectedId: 'mirror-1',
@@ -98,6 +116,26 @@ class Presets extends Base {
                     y        : ys[i]
                 })
             }
+
+            elements.push({
+                angle  : 0,
+                channel: 'A',
+                id     : 'probe-a',
+                kind   : 'probe',
+                label  : 'Probe A',
+                radius : 14,
+                x      : 680,
+                y      : 405
+            }, {
+                angle  : 0,
+                channel: 'B',
+                id     : 'probe-b',
+                kind   : 'probe',
+                label  : 'Probe B',
+                radius : 14,
+                x      : 680,
+                y      : 175
+            });
 
             return {
                 damping   : 0.0028,
@@ -133,6 +171,24 @@ class Presets extends Base {
                     thickness: 14,
                     x        : 500,
                     y        : 310
+                }, {
+                    angle  : 0,
+                    channel: 'A',
+                    id     : 'probe-a',
+                    kind   : 'probe',
+                    label  : 'Probe A',
+                    radius : 14,
+                    x      : 728,
+                    y      : 310
+                }, {
+                    angle  : 0,
+                    channel: 'B',
+                    id     : 'probe-b',
+                    kind   : 'probe',
+                    label  : 'Probe B',
+                    radius : 14,
+                    x      : 500,
+                    y      : 205
                 }],
                 id        : entry.id,
                 selectedId: 'emitter-1',
@@ -165,6 +221,24 @@ class Presets extends Base {
                     width          : 118,
                     x              : 430,
                     y              : 310
+                }, {
+                    angle  : 0,
+                    channel: 'A',
+                    id     : 'probe-a',
+                    kind   : 'probe',
+                    label  : 'Probe A',
+                    radius : 14,
+                    x      : 735,
+                    y      : 310
+                }, {
+                    angle  : 0,
+                    channel: 'B',
+                    id     : 'probe-b',
+                    kind   : 'probe',
+                    label  : 'Probe B',
+                    radius : 14,
+                    x      : 735,
+                    y      : 175
                 }],
                 id        : entry.id,
                 selectedId: 'lens-1',
@@ -199,6 +273,24 @@ class Presets extends Base {
                 thickness: 16,
                 x        : 390,
                 y        : 310
+            }, {
+                angle  : 0,
+                channel: 'A',
+                id     : 'probe-a',
+                kind   : 'probe',
+                label  : 'Probe A',
+                radius : 14,
+                x      : 650,
+                y      : 310
+            }, {
+                angle  : 0,
+                channel: 'B',
+                id     : 'probe-b',
+                kind   : 'probe',
+                label  : 'Probe B',
+                radius : 14,
+                x      : 650,
+                y      : 259
             }],
             id        : 'double-slit',
             selectedId: 'baffle-1',
@@ -241,7 +333,7 @@ class Presets extends Base {
      * @returns {{x: Number, y: Number}|null}
      */
     getRotateHandle(el) {
-        if (!el || el.kind === 'emitter') {
+        if (!el || el.kind === 'emitter' || el.kind === 'probe') {
             return null
         }
 
@@ -284,8 +376,8 @@ class Presets extends Base {
                 lx  = dx * cos - dy * sin,
                 ly  = dx * sin + dy * cos;
 
-            if (el.kind === 'emitter') {
-                if (Math.hypot(dx, dy) <= (el.radius || 18) + 18) {
+            if (el.kind === 'emitter' || el.kind === 'probe') {
+                if (Math.hypot(dx, dy) <= (el.radius || 16) + 18) {
                     return {id: el.id, part: 'body'}
                 }
             } else if (el.kind === 'baffle') {

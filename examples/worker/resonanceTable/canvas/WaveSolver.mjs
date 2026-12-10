@@ -140,6 +140,11 @@ class WaveSolver extends Base {
     pendingImpulse = null
     /** @member {Number} pingIdx=0 */
     pingIdx = 0
+    /**
+     * Reusable 4-float GPU readback scratch buffer for 1x1 hydrophone probe reads.
+     * @member {Float32Array} probeReadBuf
+     */
+    probeReadBuf = new Float32Array(4)
     /** @member {WebGLBuffer|null} quadBuf=null */
     quadBuf = null
     /** @member {Number} simTime=0 */
@@ -272,6 +277,87 @@ class WaveSolver extends Base {
             stepProg      : null,
             vao           : null
         })
+    }
+
+    /**
+     * @summary Samples instantaneous displacement, RMS amplitude, energy, and phase at each hydrophone probe.
+     *
+     * Reads directly from `cpuCurr`/`cpuPrev`/`cpuEnergy` in CPU fallback mode, or executes a 1×1
+     * single-pixel `gl.readPixels` per probe from the active floating-point ping-pong FBO in GPU mode.
+     *
+     * @param {Object[]} [probes=[]] Hydrophone probe descriptors (`{channel, id, label, x, y}`)
+     * @returns {Object[]}
+     */
+    sampleProbes(probes=[]) {
+        let me      = this,
+            gl      = me.gl,
+            w       = me.gridW,
+            h       = me.gridH,
+            results = [];
+
+        if (!probes.length || !w || !h) {
+            return results
+        }
+
+        let gpuReadable = Boolean(me.useGpuFbo && gl && me.fbos[me.pingIdx] && typeof gl.readPixels === 'function');
+
+        if (gpuReadable) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[me.pingIdx])
+        }
+
+        for (let probe of probes) {
+            let gx     = Math.max(0, Math.min(w - 1, Math.round((probe.x / Presets.TANK_WIDTH) * (w - 1)))),
+                gy     = Math.max(0, Math.min(h - 1, Math.round((1 - probe.y / Presets.TANK_HEIGHT) * (h - 1)))),
+                u      = 0,
+                energy = 0,
+                vel    = 0;
+
+            if (gpuReadable) {
+                let buf = me.probeReadBuf;
+                buf[0] = 0;
+                buf[1] = 0;
+                buf[2] = 0;
+                buf[3] = 0;
+
+                try {
+                    gl.readPixels(gx, gy, 1, 1, gl.RGBA, gl.FLOAT, buf);
+                    u      = Number.isFinite(buf[0]) ? buf[0] : 0;
+                    energy = Number.isFinite(buf[2]) ? Math.max(0, buf[2]) : 0;
+                    vel    = Number.isFinite(buf[3]) ? buf[3] : 0
+                } catch {
+                    gpuReadable = false
+                }
+            } else if (me.cpuCurr && me.cpuPrev && me.cpuEnergy) {
+                let idx = gy * w + gx;
+                u      = me.cpuCurr[idx]   || 0;
+                vel    = u - (me.cpuPrev[idx] || 0);
+                energy = Math.max(0, me.cpuEnergy[idx] || 0)
+            }
+
+            let rms   = Math.sqrt(energy),
+                rmsDb = rms > 0.001 ? Math.max(-60, 20 * Math.log10(rms)) : -60,
+                phase = Math.atan2(vel * 3.5, u);
+
+            results.push({
+                channel : probe.channel || 'A',
+                energy,
+                id      : probe.id,
+                label   : probe.label || probe.id,
+                phase,
+                rms,
+                rmsDb,
+                u,
+                velocity: vel,
+                x       : Math.round(probe.x || 0),
+                y       : Math.round(probe.y || 0)
+            })
+        }
+
+        if (gpuReadable) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        }
+
+        return results
     }
 
     /**
@@ -673,7 +759,7 @@ class WaveSolver extends Base {
             return
         }
 
-        let structures = elements.filter(el => el.kind !== 'emitter');
+        let structures = elements.filter(el => el.kind !== 'emitter' && el.kind !== 'probe');
 
         for (let gy = 0; gy < h; gy++) {
             let ty    = (1 - (gy + 0.5) / h) * Presets.TANK_HEIGHT,

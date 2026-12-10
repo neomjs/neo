@@ -10,14 +10,18 @@ import {setup} from '../../../setup.mjs';
 
 setup({appConfig: {name: 'ResonanceTableUnitTest'}});
 
-import {expect, test}     from '@playwright/test';
-import Neo                from '../../../../../src/Neo.mjs';
-import * as core          from '../../../../../src/core/_export.mjs';
-import BenchCanvas        from '../../../../../examples/worker/resonanceTable/BenchCanvas.mjs';
-import Presets            from '../../../../../examples/worker/resonanceTable/Presets.mjs';
-import ViewportController from '../../../../../examples/worker/resonanceTable/ViewportController.mjs';
-import BenchRenderer      from '../../../../../examples/worker/resonanceTable/canvas/BenchRenderer.mjs';
-import WaveSolver         from '../../../../../examples/worker/resonanceTable/canvas/WaveSolver.mjs';
+import {expect, test}                     from '@playwright/test';
+import Neo                                from '../../../../../src/Neo.mjs';
+import * as core                          from '../../../../../src/core/_export.mjs';
+import AudioSynth                         from '../../../../../examples/worker/resonanceTable/AudioSynth.mjs';
+import BenchCanvas                        from '../../../../../examples/worker/resonanceTable/BenchCanvas.mjs';
+import ElementStore                       from '../../../../../examples/worker/resonanceTable/ElementStore.mjs';
+import Presets                            from '../../../../../examples/worker/resonanceTable/Presets.mjs';
+import ViewportController                 from '../../../../../examples/worker/resonanceTable/ViewportController.mjs';
+import BenchRenderer                      from '../../../../../examples/worker/resonanceTable/canvas/BenchRenderer.mjs';
+import OscilloscopeRenderer               from '../../../../../examples/worker/resonanceTable/canvas/OscilloscopeRenderer.mjs';
+import WaveSolver                         from '../../../../../examples/worker/resonanceTable/canvas/WaveSolver.mjs';
+import {decodeSceneHash, encodeSceneHash} from '../../../../../examples/worker/resonanceTable/urlCodec.mjs';
 
 /**
  * @summary Creates a counting mock WebGL2RenderingContext tracking every created and deleted resource handle.
@@ -264,7 +268,7 @@ test.describe('Resonance Table — BenchCanvas clearWave preservation', () => {
         const controller   = Neo.create(ViewportController, {component: {on: () => {}, parent: null, un: () => {}}});
 
         controller.getReference       = ref => ref === 'bench-canvas' ? deferredHost.canvas : null;
-        controller.syncElementButtons = () => {};
+        controller.syncTelemetryGrid  = () => {};
         controller.syncInspector      = () => {};
         controller.syncPresetButtons  = () => {};
         controller.syncVizButtons     = () => {};
@@ -460,5 +464,167 @@ test.describe('Resonance Table — WebGL buffer & resource cleanup symmetry', ()
         expect(stats.created.shaders).toBe(stats.deleted.shaders);
         expect(stats.created.textures).toBe(stats.deleted.textures);
         expect(stats.created.framebuffers).toBe(stats.deleted.framebuffers)
+    })
+});
+
+test.describe('Resonance Table #23861 — Hydrophone probes, oscilloscope, audio synth & URL codec', () => {
+    test('AC-1 & AC-2: Double-Slit PDE produces strong antinode >> node RMS contrast and feeds ElementStore + OscilloscopeRenderer', () => {
+        const {gl}   = createTrackingGl({floatExt: false});
+        const preset = Presets.buildPreset('double-slit');
+        const solver = Neo.create(WaveSolver, {damping: preset.damping, gl});
+        const store  = Neo.create(ElementStore);
+
+        try {
+            solver.setup({compileProgram: () => ({}), forceCpu: true, gl});
+            solver.syncScene(preset.elements);
+            solver.step(320);
+
+            // Scan across the interference screen at x = 650 mm to measure real bright antinode vs dark node RMS.
+            const scanProbes = [];
+            for (let y = 170; y <= 450; y += 8) {
+                scanProbes.push({channel: 'A', id: `scan-${y}`, label: `Scan ${y}`, x: 650, y});
+            }
+
+            const samples = solver.sampleProbes(scanProbes);
+            const central = samples.find(s => Math.abs(s.y - 310) <= 4);
+            const darkest = samples.reduce((min, s) => s.rms < min.rms ? s : min, samples[0]);
+
+            expect(central.rms, 'central Double-Slit antinode must carry strong wave energy').toBeGreaterThan(0.10);
+            expect(central.rms, 'antinode RMS must strongly exceed destructive fringe node RMS').toBeGreaterThan(darkest.rms * 2.5);
+            expect(central.rmsDb).toBeGreaterThan(darkest.rmsDb + 8);
+
+            // Feed live probe telemetry into ElementStore and OscilloscopeRenderer (2D mock context).
+            const probeSamples = solver.sampleProbes(preset.elements.filter(el => el.kind === 'probe'));
+            const probeById    = Object.fromEntries(probeSamples.map(p => [p.id, p]));
+
+            store.syncElements({elements: preset.elements, probeById});
+            expect(store.count).toBe(preset.elements.length);
+            expect(store.get('probe-a').kind).toBe('probe');
+            expect(store.get('probe-a').paramText).toContain('dB');
+
+            let strokeCalls = 0,
+                textCalls   = 0;
+            const ctxStub = {
+                arc             : () => {},
+                beginPath       : () => {},
+                fill            : () => {},
+                fillRect        : () => {},
+                fillText        : () => { textCalls++ },
+                lineTo          : () => {},
+                moveTo          : () => {},
+                quadraticCurveTo: () => {},
+                restore         : () => {},
+                save            : () => {},
+                setTransform    : () => {},
+                stroke          : () => { strokeCalls++ },
+                strokeRect      : () => {}
+            };
+
+            OscilloscopeRenderer.canvas    = {height: 152, width: 320};
+            OscilloscopeRenderer.context   = ctxStub;
+            OscilloscopeRenderer.cssWidth  = 320;
+            OscilloscopeRenderer.cssHeight = 152;
+            OscilloscopeRenderer.dpr       = 1;
+
+            OscilloscopeRenderer.ingestTelemetry({
+                coherence   : 0.85,
+                emitterHz   : 38,
+                phaseDiffDeg: 18,
+                probes      : [
+                    {...probeSamples[0], history: [0.1, 0.4, 0.2, -0.3, -0.1, 0.35]},
+                    {...probeSamples[1], history: [0.02, 0.05, 0.01, -0.04, -0.02, 0.03]}
+                ]
+            });
+
+            expect(strokeCalls, 'oscilloscope must draw graticule, waveform traces, and Lissajous loop').toBeGreaterThan(4);
+            expect(textCalls, 'oscilloscope must render Probe A/B dB and phase labels').toBeGreaterThanOrEqual(4)
+        } finally {
+            OscilloscopeRenderer.canvas  = null;
+            OscilloscopeRenderer.context = null;
+            store.destroy();
+            solver.release();
+            solver.destroy()
+        }
+    });
+
+    test('AC-3: AudioSynth starts muted and ViewportController.onToggleAudio cleanly syncs audio state', () => {
+        const synth      = Neo.create(AudioSynth, {appName: 'ResonanceTableUnitTest'});
+        const controller = Neo.create(ViewportController, {component: {on: () => {}, parent: null, un: () => {}}});
+        const btnState   = {iconCls: 'fa fa-volume-xmark', pressed: false, text: 'Listen'};
+        const btnStub    = {set: patch => Object.assign(btnState, patch)};
+
+        controller.getReference = ref => {
+            if (ref === 'audio-synth')  return synth;
+            if (ref === 'audio-toggle') return btnStub;
+            return null
+        };
+        controller.lastTelemetry = {
+            emitterHz   : 44,
+            phaseDiffDeg: 30,
+            probes      : [{rms: 0.42}, {rms: 0.06}]
+        };
+
+        try {
+            expect(synth.getVdomRoot()['data-enabled']).toBe('false');
+            expect(controller.audioEnabled).toBe(false);
+
+            controller.onToggleAudio();
+            expect(controller.audioEnabled).toBe(true);
+            expect(btnState.pressed).toBe(true);
+            expect(btnState.text).toBe('Listening');
+            expect(synth.getVdomRoot()['data-enabled']).toBe('true');
+            expect(synth.getVdomRoot()['data-freq']).toBe('44');
+            expect(synth.getVdomRoot()['data-probe-a']).toBe('0.420');
+            expect(synth.getVdomRoot()['data-probe-b']).toBe('0.060');
+
+            controller.onToggleAudio();
+            expect(controller.audioEnabled).toBe(false);
+            expect(btnState.pressed).toBe(false);
+            expect(btnState.text).toBe('Listen');
+            expect(synth.getVdomRoot()['data-enabled']).toBe('false')
+        } finally {
+            controller.destroy();
+            synth.destroy()
+        }
+    });
+
+    test('AC-4: urlCodec round-trips preset + moved probe positions and rejects invalid hashes', () => {
+        const preset   = Presets.buildPreset('refractive-lens');
+        const elements = preset.elements.map(el => el.id === 'probe-a' ? {...el, x: 812, y: 277} : el);
+        const hash     = encodeSceneHash({
+            damping   : 0.0045,
+            elements,
+            presetId  : preset.id,
+            selectedId: 'probe-a',
+            vizMode   : 'energy'
+        });
+
+        expect(hash.startsWith('#scene=')).toBe(true);
+
+        const decoded = decodeSceneHash(hash);
+        expect(decoded).not.toBeNull();
+        expect(decoded.presetId).toBe('refractive-lens');
+        expect(decoded.vizMode).toBe('energy');
+        expect(decoded.damping).toBe(0.0045);
+        expect(decoded.selectedId).toBe('probe-a');
+        expect(decoded.elements).toHaveLength(preset.elements.length);
+        expect(decoded.elements.find(el => el.id === 'probe-a')).toMatchObject({channel: 'A', kind: 'probe', x: 812, y: 277});
+
+        // Malformed inputs fail closed to null; out-of-range coordinates clamp safely.
+        expect(decodeSceneHash('')).toBeNull();
+        expect(decodeSceneHash('#other=abc')).toBeNull();
+        expect(decodeSceneHash('#scene=!!!not-base64!!!')).toBeNull();
+
+        const clamped = decodeSceneHash(encodeSceneHash({
+            damping : 99,
+            elements: [{channel: 'B', id: 'p1', kind: 'probe', label: 'P', x: 9999, y: -50}],
+            presetId: 'double-slit',
+            vizMode : 'invalid-mode'
+        }));
+
+        expect(clamped.damping).toBe(0.02);
+        expect(clamped.vizMode).toBe('wave');
+        expect(clamped.elements[0].x).toBe(960);
+        expect(clamped.elements[0].y).toBe(40)
     })
 });
