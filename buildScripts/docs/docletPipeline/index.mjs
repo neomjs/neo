@@ -5,6 +5,28 @@ import path                     from 'path';
 import fs                       from 'fs/promises';
 
 /**
+ * Ignore globs for dependency trees. Every `node_modules` directory is excluded except the packages a
+ * pattern names explicitly as its root (`node_modules/neo.mjs/src/**` in an external workspace), so
+ * unrelated dependencies, `node_modules` nested inside an admitted package, and any `node_modules`
+ * below the workspace root stay out.
+ * Scoped packages (`@scope/name`) are not admitted: the generator only requests `neo.mjs`.
+ * @param {string[]} patterns
+ * @returns {string[]}
+ */
+function nodeModulesIgnore(patterns) {
+    const packages = new Set();
+
+    for (const pattern of patterns) {
+        const match = /^(?:\.\/)?node_modules\/([\w.-]+)\//.exec(pattern);
+        match && packages.add(match[1])
+    }
+
+    return packages.size
+        ? [`node_modules/!(${[...packages].join('|')})/**`, '*/**/node_modules/**']
+        : ['**/node_modules/**']
+}
+
+/**
  * Fast glob with optimized settings for documentation files
  * @param {string|string[]} globs - Glob patterns
  * @returns {Promise<string[]>} - Array of matching file paths
@@ -18,7 +40,7 @@ async function resolveDocletFiles(globs, {glob = fg} = {}) {
         unique   : true,
         dot      : false,
         ignore   : [
-            '**/node_modules/**',
+            ...nodeModulesIgnore(patterns),
             '**/dist/**',
             '**/docs/output/**'
         ],

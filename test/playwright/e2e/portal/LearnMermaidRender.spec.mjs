@@ -98,6 +98,11 @@ const ROUTES = [{
     name   : 'an overlay guide route — the choice and lifecycle diagrams between live previews',
     source : '/learn/guides/uibuildingblocks/DialogsAndSheets.md',
     url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/DialogsAndSheets'
+}, {
+    editors: true,
+    name   : 'a localization guide route — the resolution and render diagrams after a live preview',
+    source : '/learn/guides/userinteraction/Localization.md',
+    url    : '/apps/portal/index.html#/learn/guides/userinteraction/Localization'
 }];
 
 test.describe('learn guide mermaid rendering', () => {
