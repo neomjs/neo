@@ -137,7 +137,7 @@ const commit = (workspace, descriptor) => {
     const result = workspace.applyDockZoneOperation(descriptor);
 
     expect(result.errors, `${descriptor.operation} commits cleanly`).toEqual([]);
-    workspace.onDockZoneDocumentChange(result.document, descriptor);
+    workspace.onDockZoneDocumentChange({descriptor, document: result.document});
 
     return workspace.refreshPromise
 };

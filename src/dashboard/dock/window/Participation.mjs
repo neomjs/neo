@@ -454,7 +454,7 @@ class Participation extends Base {
             return null
         }
 
-        const committed = workspace.onDockZoneDocumentChange(result.document, operation, workspace);
+        let committed = workspace.onDockZoneDocumentChange({descriptor: operation, document: result.document, source: workspace});
         return committed?.then ? committed.then(() => result) : result
     }
 

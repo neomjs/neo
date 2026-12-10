@@ -312,7 +312,7 @@ class PopOutFixtureWorkspace extends DockWorkspace {
 
         // The proven deferred-boot dance: seed the empty shell, then commit the real document.
         this.add(this.projectDockModel());
-        this.onDockZoneDocumentChange(structuredClone(fixtureDocument));
+        this.onDockZoneDocumentChange({document: structuredClone(fixtureDocument)});
 
         const causes = [];
 
@@ -323,12 +323,13 @@ class PopOutFixtureWorkspace extends DockWorkspace {
     }
 
     /**
-     * @param {Object} document
-     * @param {Object} [descriptor]
-     * @param {Object} [source]
+     * @param {Object}      [data={}]
+     * @param {Object|null} [data.descriptor=null]
+     * @param {Object|null} [data.document=null]
+     * @param {Object|null} [data.source=null]
      */
-    onDockZoneDocumentChange(document, descriptor, source) {
-        super.onDockZoneDocumentChange(document, descriptor, source);
+    onDockZoneDocumentChange({descriptor=null, document=null, source=null}={}) {
+        super.onDockZoneDocumentChange({descriptor, document, source});
         this.docJson = JSON.stringify(this.dockModel)
     }
 

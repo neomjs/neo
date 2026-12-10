@@ -27,7 +27,7 @@ import WorkspaceDocument from '../model/WorkspaceDocument.mjs';
  *
  * **The consumer duck-type (`owner`):** a workspace container providing `dockModel` (the
  * committed document), `applyDockZoneOperation(descriptor)` (the reducer), and
- * `onDockZoneDocumentChange(document)` (the view-sync) — the normative reducer-container
+ * `onDockZoneDocumentChange({descriptor, document, source})` (the view-sync) — the normative reducer-container
  * ownership pattern every docking workspace implements. The composition owner supplies the
  * `preview`, `indicators` and `host` instances: an app can compose them, while
  * {@link Neo.dashboard.dock.window.Participation} owns the complete default remote-target tier.
@@ -445,7 +445,7 @@ class DragAffordances extends Base {
             landed     = Boolean(result && !result.errors?.length && result.document);
 
         // the operation, not only its document: the Group reduces it again at its queue head
-        landed && me.owner.onDockZoneDocumentChange(result.document, descriptor, me.owner);
+        landed && me.owner.onDockZoneDocumentChange({descriptor, document: result.document, source: me.owner});
 
         if (!landed || preview.previewId !== shown?.previewId) {
             me.reportUnlanded(shown, sourceNodeId, landed ? 'other-operation' : descriptor ? 'operation-refused' : 'no-operation')

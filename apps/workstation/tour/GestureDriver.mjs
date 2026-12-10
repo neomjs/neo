@@ -897,7 +897,7 @@ class GestureDriver extends Base {
             return receipt
         }
 
-        await workspace.onDockZoneDocumentChange(result.document, descriptor);
+        await workspace.onDockZoneDocumentChange({descriptor, document: result.document});
 
         receipt.restoredHome = await poll(home);
         receipt.restoredHome || receipt.errors.push(`'${itemId}' did not come home to '${sourceNodeId}' after the failed fold`);

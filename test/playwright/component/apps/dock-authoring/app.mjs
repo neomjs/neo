@@ -127,7 +127,7 @@ class AuthoringHarness extends Viewport {
         } else if (command.action === 'operation') {
             result = workspace.applyDockZoneOperation(command.descriptor);
             if (!result.errors.length) {
-                await workspace.onDockZoneDocumentChange(result.document, command.descriptor, workspace)
+                await workspace.onDockZoneDocumentChange({descriptor: command.descriptor, document: result.document, source: workspace})
             }
         } else if (command.action === 'open') {
             result = await workspace.openPane(command.itemId, command.target)
