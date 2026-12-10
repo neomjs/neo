@@ -1,14 +1,40 @@
+import AssignmentStore from '../../../src/gantt/AssignmentStore.mjs';
 import DependencyStore from '../../../src/gantt/DependencyStore.mjs';
 import Gantt           from '../../../src/gantt/Container.mjs';
 import Label           from '../../../src/component/Label.mjs';
+import ResourceStore   from '../../../src/gantt/ResourceStore.mjs';
 import TaskStore       from '../../../src/gantt/TaskStore.mjs';
 import ThemeSwitcher   from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar         from '../../../src/toolbar/Base.mjs';
 import Viewport        from '../../../src/container/Viewport.mjs';
 
 const
-    DAY_MS = 86_400_000,
-    START  = Date.UTC(2027, 2, 1),
+    DAY_MS    = 86_400_000,
+    START     = Date.UTC(2027, 2, 1),
+    RESOURCES = [
+        {id: 'ada',  name: 'Ada'},
+        {id: 'eli',  name: 'Eli'},
+        {id: 'maya', name: 'Maya'},
+        {id: 'noor', name: 'Noor'}
+    ],
+    ASSIGNMENTS     = [
+        ['interviews', ['ada']],
+        ['audit',      ['eli']],
+        ['brief',      ['ada', 'noor']],
+        ['sitemap',    ['maya']],
+        ['wireframes', ['eli']],
+        ['home',       ['maya']],
+        ['pages',      ['ada', 'eli']],
+        ['review',     ['noor']],
+        ['cms',        ['eli']],
+        ['templates',  ['maya', 'noor']],
+        ['content',    ['ada']],
+        ['phones',     ['noor']],
+        ['bugs',       ['ada', 'eli']],
+        ['training',   ['noor']],
+        ['domain',     ['maya']],
+        ['announce',   ['ada']]
+    ],
     // Each task: [id, title, days, percent done on 12 March, the tasks it follows]
     PHASES          = [
         {id: 'discovery', title: 'Discovery', tasks: [
@@ -90,16 +116,31 @@ class TaskEditorViewport extends Viewport {
             cascadeDependencies: true,
             editable           : true,
             rowHeight          : 36,
-            store              : {module: TaskStore,       data: this.buildTasks()},
+            assignmentStore    : {module: AssignmentStore, data: this.buildAssignments()},
             dependencyStore    : {module: DependencyStore, data: this.buildDependencies()},
-            taskColumns        : [{type: 'tree', dataField: 'title', text: 'Task', width: TASK_WIDTH.wide, locked: 'start'}],
-            majorTickStep      : 1,
-            majorTickUnit      : 'week',
-            majorFormatter     : tick => `Week of ${tick.date.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'})}`,
-            minorFormatter     : tick => tick.date.toLocaleDateString('en-GB', {day: 'numeric', timeZone: 'UTC'}),
+            resourceStore      : {module: ResourceStore,   data: this.buildResources()},
+            store              : {module: TaskStore,       data: this.buildTasks()},
+            taskColumns        : [
+                {type: 'tree', dataField: 'title', text: 'Task', width: TASK_WIDTH.wide, locked: 'start'},
+                {type: 'assignedResources', text: 'Resources', width: 140, locked: 'start'}
+            ],
+            majorTickStep : 1,
+            majorTickUnit : 'week',
+            majorFormatter: tick => `Week of ${tick.date.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'})}`,
+            minorFormatter: tick => tick.date.toLocaleDateString('en-GB', {day: 'numeric', timeZone: 'UTC'}),
             // The now line marks the day the progress was reported
-            timeAxis           : {start: '2027-03-01', end: '2027-04-19', now: '2027-03-12', timeZone: 'UTC', tickUnit: 'day', tickStep: 1, pxPerMinute: 0.02, snapMinutes: 1440}
+            timeAxis      : {start: '2027-03-01', end: '2027-04-19', now: '2027-03-12', timeZone: 'UTC', tickUnit: 'day', tickStep: 1, pxPerMinute: 0.02, snapMinutes: 1440}
         }]
+    }
+
+    /**
+     * @summary Explicit multi-resource and single-resource assignments for the launch plan.
+     * @returns {Object[]} The assignment store's records
+     */
+    static buildAssignments() {
+        return ASSIGNMENTS.flatMap(([taskId, resourceIds]) =>
+            resourceIds.map(resourceId => ({id: `${taskId}-${resourceId}`, taskId, resourceId}))
+        )
     }
 
     /**
@@ -110,6 +151,14 @@ class TaskEditorViewport extends Viewport {
         return PHASES.flatMap(phase => phase.tasks.flatMap(([toId, , , , follows]) =>
             follows.map(fromId => ({id: `${fromId}-${toId}`, fromId, toId, type: 'FS', lag: 0, lagUnit: 'hour'}))
         ))
+    }
+
+    /**
+     * @summary Team members available in the task editor's assignment field.
+     * @returns {Object[]} The resource store's records
+     */
+    static buildResources() {
+        return RESOURCES.map(item => ({...item}))
     }
 
     /**
@@ -163,12 +212,12 @@ class TaskEditorViewport extends Viewport {
      */
     onResize(data) {
         let
-            gantt  = this.getReference('gantt'),
-            [tree] = gantt?.taskColumns || [],
-            width  = data.borderBoxSize.inlineSize <= PHONE_MAX_WIDTH ? TASK_WIDTH.phone : TASK_WIDTH.wide;
+            gantt           = this.getReference('gantt'),
+            [tree, ...rest] = gantt?.taskColumns || [],
+            width           = data.borderBoxSize.inlineSize <= PHONE_MAX_WIDTH ? TASK_WIDTH.phone : TASK_WIDTH.wide;
 
         if (data.id === this.id && tree && tree.width !== width) {
-            gantt.taskColumns = [{...tree, width}]
+            gantt.taskColumns = [{...tree, width}, ...rest]
         }
     }
 }
