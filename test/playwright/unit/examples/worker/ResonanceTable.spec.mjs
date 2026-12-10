@@ -10,6 +10,9 @@ import {setup} from '../../../setup.mjs';
 
 setup({appConfig: {name: 'ResonanceTableUnitTest'}});
 
+import fs                                 from 'node:fs';
+import path                               from 'node:path';
+import vm                                 from 'node:vm';
 import {expect, test}                     from '@playwright/test';
 import Neo                                from '../../../../../src/Neo.mjs';
 import * as core                          from '../../../../../src/core/_export.mjs';
@@ -614,6 +617,187 @@ test.describe('Resonance Table #23861 — Hydrophone probes, oscilloscope, audio
             controller.destroy();
             synth.destroy()
         }
+    });
+
+    test('wave-audio delayed resume() rejection from a superseded AudioContext preserves a live replacement context', async () => {
+        const scriptPath   = path.resolve(process.cwd(), 'examples/worker/resonanceTable/resources/wave-audio.js');
+        const source       = fs.readFileSync(scriptPath, 'utf8');
+        const defined      = new Map();
+        const winListeners = new Map();
+        const docListeners = new Map();
+        const contexts     = [];
+        const queue        = [];
+
+        class FakeAudioContext {
+            constructor() {
+                const spec = queue.shift() || {};
+
+                this.closed      = false;
+                this.currentTime = 0;
+                this.destination = {};
+                this.resumeCalls = 0;
+                this.state       = spec.initialState || 'suspended';
+                this.resumeImpl  = spec.resume || (() => Promise.resolve());
+                contexts.push(this)
+            }
+
+            close() {
+                this.closed = true;
+                this.state  = 'closed';
+                return Promise.resolve()
+            }
+
+            createBiquadFilter() {
+                return {Q: {value: 0}, connect() {}, frequency: {value: 0}, type: ''}
+            }
+
+            createGain() {
+                return {connect() {}, gain: {setTargetAtTime() {}, setValueAtTime() {}}}
+            }
+
+            createOscillator() {
+                return {connect() {}, detune: {setTargetAtTime() {}}, disconnect() {}, frequency: {setTargetAtTime() {}}, start() {}, stop() {}, type: ''}
+            }
+
+            resume() {
+                this.resumeCalls++;
+                return this.resumeImpl(this)
+            }
+        }
+
+        class FakeHTMLElement {
+            constructor() {
+                this.attrs     = new Map();
+                this.events    = [];
+                this.listeners = new Map()
+            }
+
+            addEventListener(type, fn) {
+                (this.listeners.get(type) || this.listeners.set(type, []).get(type)).push(fn)
+            }
+
+            closest() {
+                return null
+            }
+
+            dispatchEvent(ev) {
+                this.events.push({state: this.getAttribute('data-audio-state'), type: ev.type, value: this.value});
+                return true
+            }
+
+            getAttribute(name) {
+                return this.attrs.has(name) ? this.attrs.get(name) : null
+            }
+
+            setAttribute(name, val) {
+                const prev = this.getAttribute(name);
+                const next = String(val);
+
+                this.attrs.set(name, next);
+                this.attributeChangedCallback?.(name, prev, next)
+            }
+        }
+
+        const sandbox = {
+            AbortController,
+            Event         : class FakeEvent { constructor(type, init) { this.bubbles = Boolean(init?.bubbles); this.type = type } },
+            HTMLElement   : FakeHTMLElement,
+            Math,
+            Number,
+            customElements: {
+                define(name, cls) { defined.set(name, cls) },
+                get(name) { return defined.get(name) }
+            },
+            document: {
+                addEventListener(type, fn) { (docListeners.get(type) || docListeners.set(type, []).get(type)).push(fn) },
+                hidden: false
+            },
+            window: {
+                AudioContext: FakeAudioContext,
+                addEventListener(type, fn) { (winListeners.get(type) || winListeners.set(type, []).get(type)).push(fn) }
+            }
+        };
+
+        vm.runInNewContext(source, sandbox);
+
+        const WaveAudio = defined.get('wave-audio');
+        const el        = new WaveAudio();
+
+        el.connectedCallback();
+
+        // 1. First context starts suspended with a deferred resume() rejection.
+        let rejectCtx1;
+        queue.push({initialState: 'suspended', resume: () => new Promise((_, reject) => { rejectCtx1 = reject })});
+        queue.push({initialState: 'running'});
+
+        el.unlock();
+        el.setAttribute('data-enabled', 'true');
+        expect(contexts).toHaveLength(1);
+        expect(el.getAttribute('data-audio-state')).toBe('active');
+
+        // pagehide closes ctx1; next activation opens live replacement ctx2.
+        for (const fn of winListeners.get('pagehide') || []) fn();
+        expect(contexts[0].closed).toBe(true);
+        expect(el.getAttribute('data-audio-state')).toBe('closed');
+
+        el.unlock();
+        el.setAttribute('data-enabled', 'true');
+        expect(contexts).toHaveLength(2);
+        expect(el.audio).toBe(contexts[1]);
+        expect(el.getAttribute('data-audio-state')).toBe('active');
+
+        const eventsBeforeLateReject = el.events.length;
+
+        // Late rejection of ctx1 must NOT close ctx2 or emit unavailable.
+        rejectCtx1(new Error('stale ctx1 failure'));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(el.audio).toBe(contexts[1]);
+        expect(contexts[1].closed).toBe(false);
+        expect(el.getAttribute('data-audio-state')).toBe('active');
+        expect(el.events).toHaveLength(eventsBeforeLateReject);
+
+        // 2. Live-context suspended resume() path (already-live branch) also ignores superseded rejection.
+        let rejectCtx2;
+        contexts[1].state      = 'suspended';
+        contexts[1].resumeImpl = () => new Promise((_, reject) => { rejectCtx2 = reject });
+        queue.push({initialState: 'running'});
+
+        el.unlock();
+        expect(contexts[1].resumeCalls).toBe(1);
+
+        el.closeAudio('closed', true);
+        el.unlock();
+        el.setAttribute('data-enabled', 'true');
+        expect(contexts).toHaveLength(3);
+        expect(el.audio).toBe(contexts[2]);
+
+        const eventsBeforeCtx2Reject = el.events.length;
+
+        rejectCtx2(new Error('stale ctx2 failure'));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(el.audio).toBe(contexts[2]);
+        expect(contexts[2].closed).toBe(false);
+        expect(el.getAttribute('data-audio-state')).toBe('active');
+        expect(el.events).toHaveLength(eventsBeforeCtx2Reject);
+
+        // 3. Rejection on the STILL-CURRENT context DOES close it and emit 'unavailable'.
+        let rejectCtx3;
+        contexts[2].state      = 'suspended';
+        contexts[2].resumeImpl = () => new Promise((_, reject) => { rejectCtx3 = reject });
+
+        el.unlock();
+        rejectCtx3(new Error('active ctx3 failure'));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(el.audio).toBeNull();
+        expect(contexts[2].closed).toBe(true);
+        expect(el.getAttribute('data-audio-state')).toBe('unavailable');
+        expect(el.events.at(-1)).toMatchObject({state: 'unavailable', type: 'change', value: 'unavailable'})
     });
 
     test('AC-1 phase calibration: fixed 90° sinusoid pair stays exact across a full cycle and supported drive frequencies, and phase-only changes reach TelemetryGrid', () => {

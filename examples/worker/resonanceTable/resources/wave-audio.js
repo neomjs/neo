@@ -113,10 +113,13 @@
 
         unlock() {
             if (this.isAudioLive()) {
-                if (this.audio.state === 'suspended') {
-                    this.audio.resume().then(() => {
-                        if (this.isAudioLive()) this.applyModulation();
-                    }).catch(() => this.closeAudio('unavailable', true));
+                const ctx = this.audio;
+                if (ctx.state === 'suspended') {
+                    ctx.resume().then(() => {
+                        if (this.audio === ctx) this.applyModulation();
+                    }).catch(() => {
+                        if (this.audio === ctx) this.closeAudio('unavailable', true);
+                    });
                 }
                 this.applyModulation();
                 return;
@@ -178,7 +181,9 @@
                 if (ctx.state === 'suspended') {
                     ctx.resume().then(() => {
                         if (this.audio === ctx) this.applyModulation();
-                    }).catch(() => this.closeAudio('unavailable', true));
+                    }).catch(() => {
+                        if (this.audio === ctx) this.closeAudio('unavailable', true);
+                    });
                 }
 
                 this.applyModulation();
