@@ -471,25 +471,58 @@ includes a `DateTrigger`). You can override or add to these defaults.
 Neo.mjs forms and fields emit various events that you can listen to for
 custom logic:
 
-*   **`change`**: Fired when a field's `value` config changes.
-*   **`userChange`**: Fired when a field's value changes due to direct
-    user interaction (e.g., typing in a text field).
-*   **`fieldChange`**: Fired on the `Form.Container` when any of its
-    child fields' `value` changes.
-*   **`fieldUserChange`**: Fired on the `Form.Container` when any of its
-    child fields' value changes due to user interaction.
+*   **`change`**: Fired whenever a field's `value` config changes, whether your
+    code set it or the user typed it.
+*   **`userChange`**: Fired only when the value changes through direct user
+    interaction (e.g., typing in a text field). Listen to this one when you sync
+    the value into other state: setting `value` from code fires `change` again,
+    but not `userChange`, so there is no echo loop.
+*   **`fieldChange`**: Fired on every parent `Form.Container` when any of its
+    child fields fires `change`.
+*   **`fieldUserChange`**: Fired on every parent `Form.Container` when any of its
+    child fields fires `userChange`.
 *   **`focusEnter` / `focusLeave`**: Fired when a field gains or loses focus.
+
+All four value events pass one object to their listeners:
+
+| Property     | Value                                                                                 |
+|--------------|---------------------------------------------------------------------------------------|
+| `component`  | The field whose value changed (also on `fieldChange` / `fieldUserChange`).            |
+| `value`      | The new value.                                                                        |
+| `oldValue`   | The previous value.                                                                   |
+| `groupValue` | Only on fields that define `getGroupValue()`, such as radio and checkbox groups.      |
+| `source`     | The `id` of the instance that fired the event: the field, or the form for `field*`.  |
+
+The form-level events carry the same object as the field's own event, and
+they are not fired while the field has `suspendEvents` set.
 
 You can listen to these events using the `on` method:
 
 ```javascript readonly
-manyFormField.on('change', (data) => {
-    console.log('Field value changed:', data.value);
+myFormField.on('change', (data) => {
+    console.log('Field value changed:', data.oldValue, '->', data.value);
 });
 
 myFormContainer.on('fieldUserChange', (data) => {
     console.log('User changed field:', data.component.name, data.value);
 });
+```
+
+Or declaratively, with `listeners` in the field's config. A string handler
+starting with `up.` is looked up on the owning components, so the method can
+live on the view that contains the field:
+
+```javascript readonly
+{
+    module   : TextField,
+    labelText: 'Search',
+    listeners: {userChange: 'up.onSearchChange'}
+}
+
+// On the view that owns the field:
+onSearchChange({component, value}) {
+    console.log(component.labelText, 'is now', value);
+}
 ```
 
 ## 8. When another surface needs the value
