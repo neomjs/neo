@@ -167,6 +167,7 @@ const PRIORITIES = new Map([
     ['guides/uibuildingblocks/WebDesktops'            , 0.8],
     ['guides/uibuildingblocks/ThemesOnDemand'         , 0.8],
     ['guides/uibuildingblocks/BuiltInThemes'          , 0.8],
+    ['guides/uibuildingblocks/DesignTokensAndVariables', 0.8],
     ['guides/testing/DockLayoutsTesting'              , 0.8],
     ['tutorials/Portfolio'                            , 0.9],
     ['tutorials/DockLayoutsFirstLayout'               , 0.8],
