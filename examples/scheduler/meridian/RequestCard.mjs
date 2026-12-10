@@ -14,7 +14,7 @@ class RequestCard extends Card {
     /** @summary Replaces the generic editor action with the action available for this night's active request. */
     renderItems() {
         super.renderItems();
-        const items = this.vdom.cn, action = items.at(-1);
+        let items = this.vdom.cn, action = items.at(-1);
         if (!action?.cls?.includes('neo-board-card-menu-button')) return;
         if (this.record.id === 'arc17') {
             action['aria-label'] = action.title = 'Compare telescope slots';

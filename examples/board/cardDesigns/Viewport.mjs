@@ -165,7 +165,7 @@ class CardDesignsViewport extends Viewport {
             return
         }
 
-        const
+        let
             me       = this,
             board    = me.getReference('board'),
             readout  = me.getReference('design-readout'),

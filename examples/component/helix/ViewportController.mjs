@@ -43,7 +43,7 @@ class ViewportController extends Controller {
      * {Object} data
      */
     onFollowSelectionButtonClick(data) {
-        const button = data.component;
+        let button = data.component;
 
         if (button.iconCls === 'fa fa-square') {
             this.helix.followSelection = true;

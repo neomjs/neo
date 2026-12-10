@@ -95,10 +95,10 @@ class ConfigurationViewport extends Viewport {
      */
     classifyControl(item) {
         if (!item) return 'text';
-        const mod       = item.module;
-        const ntype     = item.ntype || mod?.prototype?.ntype || '';
-        const className = mod?.prototype?.className || '';
-        const label     = (item.labelText || item.name || '').toLowerCase();
+        let mod       = item.module;
+        let ntype     = item.ntype || mod?.prototype?.ntype || '';
+        let className = mod?.prototype?.className || '';
+        let label     = (item.labelText || item.name || '').toLowerCase();
 
         // Flags (checkboxes, switches)
         if (ntype === 'checkbox' || ntype === 'switch' || className.includes('CheckBox') || className.includes('Switch')) {
@@ -139,7 +139,7 @@ class ConfigurationViewport extends Viewport {
             return [];
         }
 
-        const groups = {
+        let groups = {
             choices: [],
             text   : [],
             sizes  : [],
@@ -147,8 +147,8 @@ class ConfigurationViewport extends Viewport {
             actions: []
         };
 
-        const groupOrder  = ['choices', 'text', 'sizes', 'flags', 'actions'];
-        const groupLabels = {
+        let groupOrder  = ['choices', 'text', 'sizes', 'flags', 'actions'];
+        let groupLabels = {
             choices: 'Choices',
             text   : 'Text',
             sizes  : 'Sizes',
@@ -157,13 +157,13 @@ class ConfigurationViewport extends Viewport {
         };
 
         components.forEach(item => {
-            const groupKey = this.classifyControl(item);
+            let groupKey = this.classifyControl(item);
             (groups[groupKey] || groups.text).push(item);
         });
 
-        const result = [];
+        let result = [];
         groupOrder.forEach(key => {
-            const list = groups[key];
+            let list = groups[key];
             if (list.length > 0) {
                 result.push({
                     ntype: 'label',
@@ -182,10 +182,10 @@ class ConfigurationViewport extends Viewport {
      * @returns {Boolean}
      */
     isWideComponent() {
-        const cmp = this.exampleComponent;
+        let cmp = this.exampleComponent;
         if (!cmp) return false;
-        const cls   = (cmp.className || '').toLowerCase();
-        const ntype = (cmp.ntype || '').toLowerCase();
+        let cls   = (cmp.className || '').toLowerCase();
+        let ntype = (cmp.ntype || '').toLowerCase();
         return cls.includes('grid') || cls.includes('table') || cls.includes('tab.') ||
                cls.includes('tabs') || cls.includes('tabheader') || cls.includes('canvas') ||
                cls.includes('gallery') || cls.includes('portal') ||
@@ -310,7 +310,7 @@ class ConfigurationViewport extends Viewport {
      * @returns {String}
      */
     getCodeText() {
-        const
+        let
             me       = this,
             authored = {...me.authoredConfig};
 
@@ -332,7 +332,7 @@ class ConfigurationViewport extends Viewport {
      * @protected
      */
     getInitialUrlHash() {
-        const {windowId} = this;
+        let {windowId} = this;
         let raw;
 
         if (windowId !== undefined && Object.hasOwn(HashHistory.stacks, windowId)) {
@@ -344,7 +344,7 @@ class ConfigurationViewport extends Viewport {
         }
 
         if (raw === undefined) {
-            const configHash = Neo.config.hash;
+            let configHash = Neo.config.hash;
             if (typeof configHash === 'string') {
                 raw = configHash
             } else if (configHash && (windowId === undefined || configHash.windowId === undefined || configHash.windowId === windowId)) {
@@ -402,7 +402,7 @@ class ConfigurationViewport extends Viewport {
      * @protected
      */
     onHashHistoryChange(data) {
-        const me = this;
+        let me = this;
 
         if (me.isDestroyed || me.#isRestoringUrlConfigs || me.#pendingAsyncConfigs) {
             return
@@ -412,7 +412,7 @@ class ConfigurationViewport extends Viewport {
             return
         }
 
-        const
+        let
             nextHash  = typeof data?.hashString === 'string' ? data.hashString.replace(/^#/, '') : '',
             echoIndex = me.#pendingUrlWrites.indexOf(nextHash);
 
@@ -520,7 +520,7 @@ class ConfigurationViewport extends Viewport {
      * @summary Pushes the latest {@link #getCodeText} snippet into the reactive Code View component.
      */
     updateCodeView() {
-        const codePanel = this.down({reference: 'code-panel'});
+        let codePanel = this.down({reference: 'code-panel'});
 
         if (codePanel) {
             codePanel.code = this.getCodeText()
@@ -531,13 +531,13 @@ class ConfigurationViewport extends Viewport {
      * @summary Replaces the browser URL hash in place when the serialized config diff changes.
      */
     syncUrlState() {
-        const me = this;
+        let me = this;
 
         if (me.#isRestoringUrlConfigs || me.#pendingAsyncConfigs || me.isDestroyed) {
             return
         }
 
-        const nextHash = me.getUrlHash();
+        let nextHash = me.getUrlHash();
 
         if (nextHash === me.#lastSyncedUrlHash) {
             return
@@ -564,7 +564,7 @@ class ConfigurationViewport extends Viewport {
      * @returns {Boolean}
      */
     restoreUrlConfigs(hashString=this.getInitialUrlHash()) {
-        const
+        let
             me        = this,
             cleanHash = typeof hashString === 'string' ? hashString.replace(/^#/, '') : '';
 
@@ -574,7 +574,7 @@ class ConfigurationViewport extends Viewport {
             return false
         }
 
-        const
+        let
             params  = parseConfigParams(cleanHash, ConfigurationViewport.internalExampleConfigs),
             entries = Object.entries(params);
 
@@ -582,7 +582,7 @@ class ConfigurationViewport extends Viewport {
             return false
         }
 
-        const controlsByKey = new Map();
+        let controlsByKey = new Map();
 
         (me.initialControlStates || []).forEach(entry => {
             if (entry.configKey) {
@@ -604,12 +604,12 @@ class ConfigurationViewport extends Viewport {
                     continue
                 }
 
-                const controls = controlsByKey.get(key) || [];
+                let controls = controlsByKey.get(key) || [];
                 let resolvedValue;
 
                 if (controls.some(({item}) => item.ntype === 'radiofield' || item.className === 'Neo.form.field.Radio')) {
                     if (!['string', 'number', 'boolean'].includes(typeof rawValue)) continue;
-                    const target = controls.find(({item}) => item.valueLabel === rawValue || item.valueLabel === String(rawValue))?.item;
+                    let target = controls.find(({item}) => item.valueLabel === rawValue || item.valueLabel === String(rawValue))?.item;
                     if (!target) continue;
 
                     target.checked = true;
@@ -620,7 +620,7 @@ class ConfigurationViewport extends Viewport {
                     controls.forEach(({item}) => { item.checked = rawValue });
                     resolvedValue = rawValue
                 } else if (controls.length > 0 && controls[0].hasValue) {
-                    const
+                    let
                         {item}  = controls[0],
                         ntype   = item.ntype || '',
                         clsName = item.className || '';
@@ -631,7 +631,7 @@ class ConfigurationViewport extends Viewport {
                         } else if (!['string', 'number', 'boolean'].includes(typeof rawValue)) {
                             continue
                         } else if (item.store.isLoaded !== false) {
-                            const
+                            let
                                 valueField   = item.valueField || 'id',
                                 displayField = item.displayField || 'name',
                                 pool         = item.store.allItems?.items || item.store.items || [],
@@ -651,7 +651,7 @@ class ConfigurationViewport extends Viewport {
                         item.value    = rawValue;
                         resolvedValue = rawValue
                     } else if (ntype === 'textfield' || ntype === 'textarea' || clsName.includes('field.Text')) {
-                        const textValue = typeof rawValue === 'string'
+                        let textValue = typeof rawValue === 'string'
                             ? rawValue
                             : (typeof rawValue === 'number' || typeof rawValue === 'boolean')
                                 ? String(rawValue)
@@ -697,13 +697,13 @@ class ConfigurationViewport extends Viewport {
         me.initialConfigValues  = {};
         me.initialControlStates = [];
 
-        const inspector = me.items?.[1];
+        let inspector = me.items?.[1];
 
-        const inspectControl = item => {
+        let inspectControl = item => {
             if (!item || item.reference === 'code-panel') return;
 
             if (item.ntype !== 'button' && !item.isButton && item.ntype !== 'label') {
-                const
+                let
                     configKey  = me.resolveControlConfigKey(item),
                     hasChecked = typeof item.checked === 'boolean',
                     hasValue   = 'value' in item;
@@ -774,7 +774,7 @@ class ConfigurationViewport extends Viewport {
      * @summary Restores initial workbench state and clears changed configs from the URL hash.
      */
     onReset() {
-        const me = this;
+        let me = this;
 
         me.#isRestoringUrlConfigs = true;
         try {
@@ -815,7 +815,7 @@ class ConfigurationViewport extends Viewport {
                 me.#pendingAsyncConfigs = false;
                 if (me.isDestroyed) return;
                 me.configurationComponents = resolved || [];
-                const body = me.down({reference: 'inspector-body'});
+                let body = me.down({reference: 'inspector-body'});
                 if (body && me.configurationComponents.length > 0) {
                     body.add(me.groupConfigurationComponents(me.configurationComponents));
                 }
@@ -837,17 +837,17 @@ class ConfigurationViewport extends Viewport {
             me.exampleComponent.theme = theme;
         }
 
-        const isCompact = !me.isWideComponent();
-        const stageCls  = ['neo-workbench-stage'];
+        let isCompact = !me.isWideComponent();
+        let stageCls  = ['neo-workbench-stage'];
         if (isCompact) {
             stageCls.push('neo-stage-compact');
         }
 
-        const compName  = me.getComponentName();
-        const compClass = me.exampleComponent?.className || '';
-        const compDesc  = me.description || me.exampleComponent?.description || '';
+        let compName  = me.getComponentName();
+        let compClass = me.exampleComponent?.className || '';
+        let compDesc  = me.description || me.exampleComponent?.description || '';
 
-        const stageHeader = {
+        let stageHeader = {
             module   : Container,
             cls      : ['neo-workbench-stage-header'],
             reference: 'stage-header',

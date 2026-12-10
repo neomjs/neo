@@ -19,7 +19,7 @@ class WorkspaceController extends Controller {
      * @summary Captures stable references before hosts leave the source component tree.
      */
     onComponentConstructed() {
-        const me    = this,
+        let me      = this,
               inbox = me.getReference('inbox');
 
         ['detail', 'detailPopout', 'reader', 'inbox', 'composeButton'].forEach(name => me.getReference(name));
@@ -38,14 +38,14 @@ class WorkspaceController extends Controller {
      * @summary Populates the retained detail reader with the first inbox message when no message is selected yet.
      */
     selectInitialEmail() {
-        const me     = this,
+        let me       = this,
               detail = me.getReference('detail');
 
         if (me.isDestroyed || detail?.stateProvider.getData('email')) {
             return
         }
 
-        const inbox    = me.getReference('inbox'),
+        let inbox      = me.getReference('inbox'),
               view     = inbox?.view,
               first    = inbox?.store?.getAt(0),
               recordId = first && view?.getRecordId(first);
@@ -61,7 +61,7 @@ class WorkspaceController extends Controller {
      * @returns {Promise<void>}
      */
     async onCompose() {
-        const me = this;
+        let me = this;
 
         if (me.isDestroyed || me.#opening.has('compose') || me.#opening.has('showCompose')) {
             return
@@ -118,10 +118,10 @@ class WorkspaceController extends Controller {
      * @returns {Promise<Boolean>} Whether this activation admitted a new popup.
      */
     async openInWindow(name) {
-        const me        = this;
-        const dashboard = me.component;
-        const widget    = me.getReference(name);
-        const opening   = me.#opening;
+        let me        = this;
+        let dashboard = me.component;
+        let widget    = me.getReference(name);
+        let opening   = me.#opening;
 
         if (me.isDestroyed || dashboard.isDestroyed || !widget || widget.isDestroyed ||
             opening.has(name) || dashboard.detachedItems.has(name) || widget.parent !== dashboard ||
@@ -133,7 +133,7 @@ class WorkspaceController extends Controller {
         me.syncWindowControls();
 
         try {
-            const rect = await widget.getDomRect();
+            let rect = await widget.getDomRect();
 
             if (me.isDestroyed || dashboard.isDestroyed || widget.isDestroyed ||
                 widget.parent !== dashboard || dashboard.detachedItems.has(name)) {
@@ -154,8 +154,8 @@ class WorkspaceController extends Controller {
      * @summary Native popup chrome closes the window; source controls cannot hide its only draft.
      */
     syncWindowControls() {
-        const me      = this;
-        const compose = me.getReference('compose');
+        let me      = this;
+        let compose = me.getReference('compose');
         me.getReference('detailPopout').hidden = me.getReference('detail').windowId !== me.component.windowId ||
             me.component.detachedItems.has('detail') || me.#opening.has('detail');
 
@@ -163,7 +163,7 @@ class WorkspaceController extends Controller {
             return
         }
 
-        const detached = compose.windowId !== me.component.windowId ||
+        let detached = compose.windowId !== me.component.windowId ||
             me.component.detachedItems.has('compose') || me.#opening.has('compose');
         compose.keys = detached ? {} : {Escape: 'onKeyDownEscape'};
         compose.headerToolbar.items.forEach(item => {

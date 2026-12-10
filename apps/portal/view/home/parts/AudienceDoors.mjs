@@ -20,13 +20,13 @@ class AudienceDoors extends BaseContainer {
      * @returns {String}
      */
     static resolveBigDataExampleUrl(neoConfig=Neo.config) {
-        const rawBasePath = neoConfig?.basePath;
+        let rawBasePath = neoConfig?.basePath;
 
         if (!rawBasePath || rawBasePath.startsWith('node_modules/')) {
             return '/examples/grid/bigData/index.html'
         }
 
-        const
+        let
             environment = neoConfig?.environment,
             envPrefix   = environment && environment !== 'development' ? `${environment}/` : '';
 
@@ -44,7 +44,7 @@ class AudienceDoors extends BaseContainer {
             return null
         }
 
-        const rawBasePath = neoConfig?.basePath;
+        let rawBasePath = neoConfig?.basePath;
 
         if (!rawBasePath || rawBasePath.startsWith('node_modules/')) {
             return `/#${targetId}`
@@ -323,7 +323,7 @@ class AudienceDoors extends BaseContainer {
      * @summary Updates the three proof-link `href` targets against this window's `routerMode` and `basePath`.
      */
     syncProofLinks() {
-        const
+        let
             windowConfig = (this.windowId != null && Neo.windowConfigs?.[this.windowId]) || Neo.config,
             buildBody    = this.getItem('door-build-body'),
             agentsBody   = this.getItem('door-agents-body'),
@@ -333,7 +333,7 @@ class AudienceDoors extends BaseContainer {
             studyProof   = studyBody?.vdom?.cn?.[4]?.cn?.[0];
 
         if (buildProof) {
-            const href = AudienceDoors.resolveBigDataExampleUrl(windowConfig);
+            let href = AudienceDoors.resolveBigDataExampleUrl(windowConfig);
             if (buildProof.href !== href) {
                 buildProof.href = href;
                 buildBody.update()
@@ -341,7 +341,7 @@ class AudienceDoors extends BaseContainer {
         }
 
         if (agentsProof) {
-            const href = StringUtil.toRouteHref('/news/pulls/15123', this.windowId);
+            let href = StringUtil.toRouteHref('/news/pulls/15123', this.windowId);
             if (agentsProof.href !== href) {
                 agentsProof.href = href;
                 agentsBody.update()
@@ -349,7 +349,7 @@ class AudienceDoors extends BaseContainer {
         }
 
         if (studyProof) {
-            const href = StringUtil.toRouteHref('/learn/benefits/Introduction', this.windowId);
+            let href = StringUtil.toRouteHref('/learn/benefits/Introduction', this.windowId);
             if (studyProof.href !== href) {
                 studyProof.href = href;
                 studyBody.update()
@@ -376,7 +376,7 @@ class AudienceDoors extends BaseContainer {
      * @param {Neo.container.Base|null} [mainContainer=this.up('portal-home-maincontainer')]
      */
     syncSectionTargets(mainContainer=this.up('portal-home-maincontainer')) {
-        const
+        let
             bodyEntryId = mainContainer?.getItem('home-body-entry')?.id,
             agentOsId   = mainContainer?.getItem('home-agent-os')?.id,
             buildCta    = this.getItem('door-build-cta'),

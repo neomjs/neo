@@ -134,7 +134,7 @@ class MainContainer extends ConfigurationViewport {
      * @param {Object} data
      */
     updateLabelFromTextField(index, data) {
-        const comp      = this.exampleComponent,
+        let comp        = this.exampleComponent,
               textfield = comp.down({ntype: 'textfield', name: index});
 
         textfield.labelText = data.value

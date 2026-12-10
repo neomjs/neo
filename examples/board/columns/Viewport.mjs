@@ -154,7 +154,7 @@ class ColumnsViewport extends Viewport {
      * @summary Attaches collapse listeners to newly projected columns so the summary bar tracks folded strips live.
      */
     bindColumnListeners() {
-        const
+        let
             me    = this,
             board = me.getReference('board');
 
@@ -185,7 +185,7 @@ class ColumnsViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             me    = this,
             board = me.getReference('board'),
             store = me.getStateProvider().getStore('commissions');
@@ -213,7 +213,7 @@ class ColumnsViewport extends Viewport {
      * placements, announces the reset, and hands focus to the board's first control as the disabled button lets go.
      */
     onResetClick() {
-        const
+        let
             me          = this,
             board       = me.getReference('board'),
             resetButton = me.getReference('resetButton'),
@@ -239,7 +239,7 @@ class ColumnsViewport extends Viewport {
      * its active highlight while the columns or any commission card differ from the first frame.
      */
     syncArrangementSummary() {
-        const
+        let
             me           = this,
             board        = me.getReference('board'),
             orderReadout = me.getReference('orderReadout'),
@@ -253,13 +253,13 @@ class ColumnsViewport extends Viewport {
 
         me.bindColumnListeners();
 
-        const columns = board.getColumns();
+        let columns = board.getColumns();
 
         if (!columns.length) {
             return
         }
 
-        const
+        let
             orderText    = columns.map(col => col.title ?? col.status).join(' → '),
             foldedTitles = columns.filter(col => col.collapsed).map(col => col.title ?? col.status),
             lockedTitles = columns.filter(col => col.locked).map(col => col.title ?? col.status),

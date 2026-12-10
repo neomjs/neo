@@ -20,12 +20,12 @@ class MainContainerController extends Controller {
      * @returns {Promise<void>}
      */
     async loadToolbar() {
-        const me      = this,
+        let me        = this,
               toolbar = me.getReference('actions'),
               status  = me.getReference('status');
 
         try {
-            const url   = new URL('resources/data/toolbar-items.json', Neo.config.url.base).href,
+            let url     = new URL('resources/data/toolbar-items.json', Neo.config.url.base).href,
                   items = await toolbar.loadItems({url});
 
             toolbar.add(items);
@@ -57,7 +57,7 @@ class MainContainerController extends Controller {
      * @param {Neo.button.Base} data.component
      */
     onToggleMonospace({component}) {
-        const me    = this,
+        let me      = this,
               draft = me.getReference('draft');
 
         component.pressed = !component.pressed;
@@ -69,7 +69,7 @@ class MainContainerController extends Controller {
      * @summary Clears the draft.
      */
     onClearDraft() {
-        const me = this;
+        let me = this;
 
         me.getReference('draft').value = '';
         me.getReference('status').text = 'Draft cleared'
@@ -81,7 +81,7 @@ class MainContainerController extends Controller {
      * @param {String} message The visible status.
      */
     appendToDraft(line, message) {
-        const me    = this,
+        let me      = this,
               draft = me.getReference('draft');
 
         draft.value = draft.value ? `${draft.value}\n${line}` : line;

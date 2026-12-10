@@ -35,7 +35,7 @@ class TaskStore extends BaseTaskStore {
 
     /** @summary Creates fresh records for the exhibition plan. @returns {Object[]} */
     static buildSeedTasks() {
-        const date = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00Z`;
+        let date = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00Z`;
 
         return phases.flatMap(([id, title, children]) => [
             {id, title, parentId: null, isLeaf: false, collapsed: false},

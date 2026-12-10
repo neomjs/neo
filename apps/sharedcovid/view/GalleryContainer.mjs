@@ -59,7 +59,7 @@ class GalleryContainer extends Container {
             },
 
             headers: [{
-                dock: 'top',
+                dock : 'top',
                 items: [{
                     ntype  : 'button',
                     handler: 'onCollapseButtonClick',
@@ -201,7 +201,7 @@ class GalleryContainer extends Container {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.gallery = Neo.create({
             module   : Gallery,

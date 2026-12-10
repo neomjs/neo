@@ -150,13 +150,13 @@ class Example extends Model {
      * @returns {String|null} null when the mode cannot open the record
      */
     static href(record, mode, {baseUrl='https://neomjs.com/', theme=null}={}) {
-        const url = record.urls?.[mode];
+        let url = record.urls?.[mode];
 
         if (!url) {
             return null
         }
 
-        const external        = url.startsWith('http'),
+        let external          = url.startsWith('http'),
               target          = external ? url : baseUrl + url,
               {launchThemes}  = record,
               hasLaunchThemes = Array.isArray(launchThemes) && launchThemes.length > 0;
@@ -165,7 +165,7 @@ class Example extends Model {
             return target
         }
 
-        const hashStart   = target.includes('#') ? target.indexOf('#') : target.length,
+        let hashStart     = target.includes('#') ? target.indexOf('#') : target.length,
               path        = target.slice(0, hashStart),
               queryStart  = path.includes('?') ? path.indexOf('?') : path.length,
               params      = new URLSearchParams(path.slice(queryStart)),
@@ -210,7 +210,7 @@ class Example extends Model {
             return true
         }
 
-        const tokens = [
+        let tokens = [
             record.name,
             record.feature,
             record.lookFor,

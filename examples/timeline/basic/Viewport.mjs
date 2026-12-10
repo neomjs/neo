@@ -107,7 +107,7 @@ class TimelineViewport extends Viewport {
 
     /** @summary Moves one interval an hour later through its record. */
     onShiftInterval() {
-        const grid        = this.getItem('grid'),
+        let grid          = this.getItem('grid'),
               column      = grid.columns.get('timeline'),
               eventStore  = column?.eventStore,
               selection   = grid.view.selectionModel?.getRowRecord(grid.view.selectionModel.selectedRows[0])?.id,
@@ -115,8 +115,8 @@ class TimelineViewport extends Viewport {
               event       = eventStore?.items.find(r => r.resourceId === selectedRow) || eventStore?.items[0];
 
         if (event) {
-            const start = new Date(event.startDate),
-                end     = new Date(event.endDate);
+            let start = new Date(event.startDate),
+                end   = new Date(event.endDate);
 
             start.setUTCHours(start.getUTCHours() + 1);
             end.setUTCHours(end.getUTCHours() + 1);

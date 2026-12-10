@@ -5,7 +5,6 @@
   "apps/realworld/api/Base.mjs": {
     "class-summary-first": ["Base"],
     "method-order": ["Base.afterConstructed","Base.createUrl"],
-    "no-method-const": ["Base.onAppRendered","Base.post","Base.put"],
     "prefer-me-alias": ["Base.delete","Base.get","Base.post","Base.put"]
   },
   "apps/realworld/api/Favorite.mjs": {
@@ -39,8 +38,7 @@
   },
   "apps/realworld/view/MainContainerController.mjs": {
     "class-summary-first": ["MainContainerController"],
-    "max-positional-params": ["MainContainerController.promiseView"],
-    "no-method-const": ["MainContainerController.onHashChange"]
+    "max-positional-params": ["MainContainerController.promiseView"]
   },
   "apps/realworld/view/article/CommentComponent.mjs": {
     "class-summary-first": ["CommentComponent"]
@@ -54,7 +52,6 @@
   },
   "apps/realworld/view/article/CreateComponent.mjs": {
     "class-summary-first": ["CreateComponent"],
-    "no-method-const": ["CreateComponent.onSubmitButtonClick"],
     "static-config-order": ["CreateComponent.description_"]
   },
   "apps/realworld/view/article/PreviewComponent.mjs": {
@@ -67,12 +64,10 @@
     "class-summary-first": ["ProfileComponent"]
   },
   "apps/realworld/view/user/SettingsComponent.mjs": {
-    "class-summary-first": ["SettingsComponent"],
-    "no-method-const": ["SettingsComponent.onSubmitButtonClick"]
+    "class-summary-first": ["SettingsComponent"]
   },
   "apps/realworld/view/user/SignUpComponent.mjs": {
     "class-summary-first": ["SignUpComponent"],
-    "method-jsdoc": ["SignUpComponent.getInputId"],
-    "no-method-const": ["SignUpComponent.onSubmitButtonClick"]
+    "method-jsdoc": ["SignUpComponent.getInputId"]
   }
 }

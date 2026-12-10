@@ -49,12 +49,12 @@ class ObservationScheduler extends Scheduler {
      * @returns {{resourceId: String, startDate: Date}|null}
      */
     slotAtPointer(data) {
-        const path        = data.targetPath || data.path || [],
+        let path          = data.targetPath || data.path || [],
               {trackNode} = this.extractBarTarget(path),
               row         = trackNode && this.resolveRowTarget(data);
         if (!row || !Number.isFinite(trackNode.rect?.left) || !Number.isFinite(data.clientX)) return null;
 
-        const axis = this.timeAxis, offset = data.clientX - trackNode.rect.left;
+        let axis = this.timeAxis, offset = data.clientX - trackNode.rect.left;
         if (offset < 0 || offset >= axis.totalSize) return null;
         return {resourceId: row.resourceId, startDate: axis.snap(axis.offsetToDate(offset))}
     }
@@ -65,8 +65,8 @@ class ObservationScheduler extends Scheduler {
      * @param {Number} [durationMinutes=4] Requested exposure duration.
      */
     showCandidate(slot, accepted, durationMinutes=4) {
-        const {resourceId, startDate} = slot, start = +startDate,
-              end                     = start + durationMinutes * 60000, old = this.candidate;
+        let {resourceId, startDate} = slot, start = +startDate,
+              end                   = start + durationMinutes * 60000, old = this.candidate;
         if (old?.resourceId === resourceId && old.start === start && old.end === end && old.accepted === accepted) return;
         this.candidate = {resourceId, start, end, accepted};
         this.timelineColumn?.refreshMountedRows()
@@ -88,7 +88,7 @@ class ObservationScheduler extends Scheduler {
      */
     moveEvent(eventIdOrRecord, changes={}, meta={}) {
         ({eventIdOrRecord, changes, meta} = this.normalizeMoveEventArgs(eventIdOrRecord, changes, meta, arguments.length));
-        const record = this.resolveEventRecord(eventIdOrRecord);
+        let record = this.resolveEventRecord(eventIdOrRecord);
         if (!record || !this.planningController) return null;
         if (record.id !== 'arc17' && record.id !== 'mosaic') {
             this.planningController.notice('This calibration is reserved for the night.');

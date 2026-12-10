@@ -117,20 +117,20 @@ class TaskEditorViewport extends Viewport {
      * @returns {Object[]} The task store's records: each phase, then its tasks
      */
     static buildTasks() {
-        const
+        let
             byId   = new Map(PHASES.flatMap(phase => phase.tasks.map(task => [task[0], task]))),
             starts = new Map(),
             iso    = day => new Date(START + day * DAY_MS).toISOString(),
             start  = id => {
                 if (!starts.has(id)) {
-                    const [, , , , follows] = byId.get(id);
+                    let [, , , , follows] = byId.get(id);
                     starts.set(id, Math.max(0, ...follows.map(key => start(key) + byId.get(key)[2])))
                 }
                 return starts.get(id)
             };
 
         return PHASES.flatMap(phase => {
-            const rows = phase.tasks.map(([id, title, days, percentDone]) =>
+            let rows = phase.tasks.map(([id, title, days, percentDone]) =>
                 ({id, parentId: phase.id, isLeaf: true, percentDone, title, startDate: iso(start(id)), endDate: iso(start(id) + days)})
             );
 
@@ -151,7 +151,7 @@ class TaskEditorViewport extends Viewport {
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        const gantt = this.getReference('gantt');
+        let gantt = this.getReference('gantt');
         if (value && !gantt.eventEditor) {
             gantt.openTaskEditor('pages')
         }
@@ -162,7 +162,7 @@ class TaskEditorViewport extends Viewport {
      * @param {Object} data The viewport's `resize` event
      */
     onResize(data) {
-        const
+        let
             gantt  = this.getReference('gantt'),
             [tree] = gantt?.taskColumns || [],
             width  = data.borderBoxSize.inlineSize <= PHONE_MAX_WIDTH ? TASK_WIDTH.phone : TASK_WIDTH.wide;

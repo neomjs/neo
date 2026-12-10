@@ -206,7 +206,7 @@ class TourController extends Controller {
      * @returns {Boolean} False when no gate is pending.
      */
     continueTour() {
-        const gate = this.#pendingGate;
+        let gate = this.#pendingGate;
 
         if (!gate) return false;
 
@@ -232,9 +232,9 @@ class TourController extends Controller {
      * @returns {Object} `{caption, completedCount, gate, running, totalBeats}`
      */
     getTourState() {
-        const provider = this.getStateProvider(),
-              read     = key => provider?.getData(`tour.${key}`) ?? null,
-              prompt   = read('gatePrompt');
+        let provider = this.getStateProvider(),
+              read   = key => provider?.getData(`tour.${key}`) ?? null,
+              prompt = read('gatePrompt');
 
         return {
             caption       : read('caption'),
@@ -253,7 +253,7 @@ class TourController extends Controller {
      * @returns {Promise<Object>|Object} The gate receipt `{applied, continued, prompt}`.
      */
     openGate(cue) {
-        const me     = this,
+        let me       = this,
               prompt = cue.prompt || 'Continue';
 
         if (me.autoGates) return {applied: true, continued: 'auto', prompt};
@@ -268,7 +268,7 @@ class TourController extends Controller {
 
     /** @summary Cancels this playback owner and waits for its already-started cue work. @returns {Promise<void>} */
     async cancelTour() {
-        const bar = this.component;
+        let bar = this.component;
         this.destroy();
         await this.settledPromise;
         if (!bar.isDestroyed && bar.controller === this) bar.controller = null
@@ -277,8 +277,8 @@ class TourController extends Controller {
     /** @summary Retires playback-owned objects without disposing borrowed workspace state. */
     destroy() {
         if (this.isDestroyed) return;
-        const provider = this.getStateProvider(), driver = this.gestureDriver, gate = this.#pendingGate,
-              pending  = [this.playbackPromise, this.cuePromise, this.progressPromise];
+        let provider  = this.getStateProvider(), driver = this.gestureDriver, gate = this.#pendingGate,
+              pending = [this.playbackPromise, this.cuePromise, this.progressPromise];
         this.#pendingGate = null;
         gate?.reject(Neo.isDestroyed);
         this.tourRunner = null;
@@ -375,9 +375,9 @@ class TourController extends Controller {
      * @returns {Promise<Object>} `{applied, errors, name, stored}`
      */
     async capturePerspectiveCue({captureScope='window', layoutId, name, title}) {
-        const workspace = this.workspace,
-              working   = captureScope === 'topology' ? workspace.topologyCollection?.activeLayoutId ?? null : null,
-              result    = await this.trap(workspace.dockService.capturePerspective({
+        let workspace = this.workspace,
+              working = captureScope === 'topology' ? workspace.topologyCollection?.activeLayoutId ?? null : null,
+              result  = await this.trap(workspace.dockService.capturePerspective({
                   captureScope,
                   componentId    : workspace.id,
                   layoutId       : layoutId ?? name,
@@ -405,14 +405,14 @@ class TourController extends Controller {
      * @returns {Promise<Object>} `{applied, errors, workspaceKey}`; `applied` once the window shows the workspace.
      */
     async openWorkspaceCue({workspaceKey}) {
-        const me        = this,
+        let me          = this,
               workspace = me.workspace,
               result    = await me.trap(workspace.controller.openTopologyWorkspace(workspaceKey)),
               // The window's bind mounts the workspace's existing host directly. The popup state's
               // `mountPromise` can belong to an earlier mount of that workspace, so the cue waits for
               // the host itself to be mounted in the new window.
               mounted   = result?.opened === true && await me.waitFor(() => {
-                  const state = workspace.getPopupState(workspaceKey);
+                  let state = workspace.getPopupState(workspaceKey);
 
                   return state?.disconnected === false && state.host?.mounted === true && state.host.windowId === state.windowId
               }, {attempts: 600});
@@ -431,8 +431,8 @@ class TourController extends Controller {
      * @returns {Promise<Object>} `{applied, errors, name, tabs}` — `tabs` is the membership the restore produced.
      */
     async restorePerspectiveCue({name}) {
-        const workspace = this.workspace,
-              result    = await this.trap(workspace.dockService.restorePerspective({componentId: workspace.id, name}));
+        let workspace = this.workspace,
+              result  = await this.trap(workspace.dockService.restorePerspective({componentId: workspace.id, name}));
 
         await this.trap(Promise.resolve(workspace.refreshPromise));
 
@@ -446,8 +446,8 @@ class TourController extends Controller {
      * @returns {Promise<Object>} `{applied, direction, errors, tabs, transactionId}`; `applied` is false at the cursor bound.
      */
     async historyCue(direction) {
-        const workspace = this.workspace,
-              result    = await this.trap(TransactionManager[direction]({groupId: workspace.topologyGroupId}));
+        let workspace = this.workspace,
+              result  = await this.trap(TransactionManager[direction]({groupId: workspace.topologyGroupId}));
 
         await this.trap(Promise.resolve(workspace.refreshPromise));
 
@@ -487,7 +487,7 @@ class TourController extends Controller {
      * @returns {Promise<Object>} `{cueErrors, cues, pending, vessels}`
      */
     async getCueLog() {
-        const
+        let
             me        = this,
             workspace = me.workspace,
             // 'settled' | 'pending' | 'absent' — read without waiting on the promise itself
@@ -543,7 +543,7 @@ class TourController extends Controller {
     async navigateOverflowMenu(itemId) {
         // The reducer schedules projection asynchronously. Resolve the consumer only after that transaction,
         // otherwise `down()` can capture the retiring source toolbar and wait on its deliberately hidden control.
-        const workspace = this.workspace;
+        let workspace = this.workspace;
         await this.trap(Promise.resolve(workspace.refreshPromise));
 
         let tabs   = workspace.down({dockNodeId: 'heavy-tabs'}),
@@ -561,8 +561,8 @@ class TourController extends Controller {
             await control.toggleMenu();
             if (this.isDestroyed) throw Neo.isDestroyed;
             await this.timeout(700);
-            const menuItems = control.menuList?.items || [],
-                  item      = menuItems.find(entry => entry.text === workspace.dockModel.items[itemId]?.title);
+            let menuItems = control.menuList?.items || [],
+                  item    = menuItems.find(entry => entry.text === workspace.dockModel.items[itemId]?.title);
             item?.handler?.();
             return item ? {activatedItemId: itemId, menuItemCount: menuItems.length} : false
         } finally {
@@ -581,11 +581,11 @@ class TourController extends Controller {
         data.caption && me.setTourCaption(data.caption);
 
         if (data.cue) {
-            const cue = data.cue;
+            let cue = data.cue;
 
             me.cuePromise = me.cuePromise.then(async () => {
                 if (me.isDestroyed) return false;
-                const receipt = await me.executeCue(cue);
+                let receipt = await me.executeCue(cue);
                 if (me.isDestroyed) return false;
 
                 if (!receipt) {
@@ -618,7 +618,7 @@ class TourController extends Controller {
                 return receipt
             }).catch(error => {
                 if (me.isDestroyed) return false;
-                const message = `${cue.type}: ${error?.message || String(error)}`;
+                let message = `${cue.type}: ${error?.message || String(error)}`;
 
                 me.cueErrors.push(message);
                 me.setTourCaption(`Surface cue failed: ${message}`);
@@ -654,7 +654,7 @@ class TourController extends Controller {
 
         // A take's hold comes after the step's own barrier, so it never masks a cue or refresh that
         // did not settle; the viewer's tour (no autoGates) never holds.
-        const hold = me.autoGates ? me.takeHoldMs?.[`${data.sceneId}[${data.stepIndex}]`] ?? 0 : 0;
+        let hold = me.autoGates ? me.takeHoldMs?.[`${data.sceneId}[${data.stepIndex}]`] ?? 0 : 0;
 
         if (hold > 0) {
             await me.timeout(hold);
@@ -777,8 +777,8 @@ class TourController extends Controller {
             // frame to the replay step it names. A wall-clock stamp rather than a marker element or
             // an event, so the consumer bands frames it has ALREADY collected instead of racing a
             // poll against frame arrival — the boundary is read after the fact, never observed live.
-            const entryCompletedAt = Date.now(),
-                  result           = await me.trap(runner.start());
+            let entryCompletedAt = Date.now(),
+                  result         = await me.trap(runner.start());
 
             await me.trap(Promise.resolve(workspace.refreshPromise));
 
@@ -825,8 +825,8 @@ class TourController extends Controller {
      * @static
      */
     static queueDockRefresh(workspace, document, refreshOptions={}) {
-        const abort = workspace.getProjectionAbort(),
-              tail  = workspace.refreshPromise?.catch(() => {}) || Promise.resolve();
+        let abort  = workspace.getProjectionAbort(),
+              tail = workspace.refreshPromise?.catch(() => {}) || Promise.resolve();
 
         return workspace.refreshPromise = tail.then(() => {
             if (!workspace.isDestroyed) return workspace.refreshDockWorkspace(null, document, refreshOptions, null, abort)
@@ -893,9 +893,9 @@ class TourController extends Controller {
         me.progressPromise = Promise.resolve();
         await me.trap(me.setPipProgress(0));
 
-        const reset = await me.trap(workspace.resetTopology('shipped'));
+        let reset = await me.trap(workspace.resetTopology('shipped'));
 
-        const
+        let
             feedStore      = me.getStateProvider().getStore('feed'),
             feedStartCount = feedStore.count,
             feedStartBatch = feedStore.batchCount,
@@ -904,13 +904,13 @@ class TourController extends Controller {
                 ? await me.trap(me.tourRunner.start())
                 : {completed: false, errors: reset.errors.map(error => `tour entry reset refused: ${error}`), log: []};
 
-        const
+        let
             // a cue failure that already stopped the runner is reported once, as the stop
             cueOnly     = me.cueErrors.filter(cueError => !runnerResult.errors.some(error => error.endsWith(`: ${cueError}`))),
             errors      = [...runnerResult.errors, ...cueOnly],
             appendError = (label, result) => {
                 if (result.status === 'rejected') {
-                    const
+                    let
                         detail          = result.reason?.message || String(result.reason),
                         alreadyRecorded = errors.some(error => error === detail || error.endsWith(`: ${detail}`));
 
@@ -926,13 +926,13 @@ class TourController extends Controller {
         ['surface cue settlement', 'dock refresh settlement', 'progress settlement']
             .forEach((label, index) => appendError(label, settlements[index]));
 
-        const [finalProgress] = await me.trap(Promise.allSettled([
+        let [finalProgress] = await me.trap(Promise.allSettled([
             me.setPipProgress(TourController.totalBeats(script).length)
         ]));
 
         appendError('final progress paint', finalProgress);
 
-        const
+        let
             elapsedMs    = Date.now() - startedAt,
             feedEndCount = feedStore.count,
             receipt      = {

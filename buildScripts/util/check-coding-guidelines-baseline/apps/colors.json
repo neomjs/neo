@@ -5,9 +5,6 @@
   "apps/colors/model/Color.mjs": {
     "class-summary-first": ["Color"]
   },
-  "apps/colors/service/ColorService.mjs": {
-    "no-method-const": ["ColorService.read"]
-  },
   "apps/colors/store/Colors.mjs": {
     "class-summary-first": ["Colors"]
   },

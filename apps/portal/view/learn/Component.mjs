@@ -52,13 +52,13 @@ class Component extends ContentComponent {
         html = rewriteRepoLinks(super.rewriteLinks(html), path.slice(Neo.config.basePath.length), me.windowId);
 
         return html.replace(/<a\b[^>]*>/gi, tag => {
-            const match = /(\shref\s*=\s*)(["'])https:\/\/neomjs\.com\/learn\/([^"'?#]+)(#[^"']*)?\2/i.exec(tag);
+            let match = /(\shref\s*=\s*)(["'])https:\/\/neomjs\.com\/learn\/([^"'?#]+)(#[^"']*)?\2/i.exec(tag);
 
             if (!match) {
                 return tag
             }
 
-            const [, attr, quote, itemId, fragment = ''] = match;
+            let [, attr, quote, itemId, fragment = ''] = match;
 
             if (store?.get(itemId)) {
                 return tag.replace(match[0], `${attr}${quote}${routePrefix}${itemId}${fragment}${quote}`)

@@ -1,18 +1,11 @@
 {
-  "examples/board/basic/MainStore.mjs": {
-    "no-method-const": ["MainStore.generateData"]
-  },
   "examples/board/basic/Viewport.mjs": {
     "static-config-order": ["BoardViewport.items"]
-  },
-  "examples/board/bigData/TicketStore.mjs": {
-    "no-method-const": ["TicketStore.generateData"]
   },
   "examples/board/bigData/Viewport.mjs": {
     "static-config-order": ["BigDataViewport.items"]
   },
   "examples/board/cardDesigns/Viewport.mjs": {
-    "no-method-const": ["CardDesignsViewport.afterSetDesign"],
     "static-config-order": ["CardDesignsViewport.items"]
   },
   "examples/board/cardEditor/Viewport.mjs": {
@@ -22,15 +15,10 @@
     "prefer-me-alias": ["MainStore.construct"]
   },
   "examples/board/columns/Viewport.mjs": {
-    "no-method-const": ["ColumnsViewport.bindColumnListeners","ColumnsViewport.onConstructed","ColumnsViewport.onResetClick","ColumnsViewport.syncArrangementSummary"],
     "static-config-order": ["ColumnsViewport.items"]
-  },
-  "examples/board/dueDates/ReleaseItemStore.mjs": {
-    "no-method-const": ["ReleaseItemStore.buildReleaseItems","ReleaseItemStore.offsetIsoDate"]
   },
   "examples/board/dueDates/Viewport.mjs": {
     "method-order": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#getDeliverablesStore"],
-    "no-method-const": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#isStoreDirty","DueDatesViewport.afterSetLateOnly","DueDatesViewport.onConstructed","DueDatesViewport.onResetBoard","DueDatesViewport.syncSummary"],
     "no-private-methods": ["DueDatesViewport.#captureBaseline","DueDatesViewport.#getDeliverablesStore","DueDatesViewport.#isStoreDirty"],
     "static-config-order": ["DueDatesViewport.items"]
   },
@@ -56,12 +44,10 @@
     "static-config-order": ["SwimlanesViewport.items"]
   },
   "examples/board/wipLimits/Viewport.mjs": {
-    "no-method-const": ["WipLimitsViewport.onConstructed","WipLimitsViewport.syncStageSummary"],
     "static-config-order": ["WipLimitsViewport.items"]
   },
   "examples/board/wipLimits/WorkshopColumn.mjs": {
     "method-order": ["WorkshopColumn.ensureOverBannerNode"],
-    "no-method-const": ["WorkshopColumn.ensureOverBannerNode","WorkshopColumn.ensureStepperNode","WorkshopColumn.onStepperButtonClick","WorkshopColumn.updateHeader"],
     "prefer-me-alias": ["WorkshopColumn.construct","WorkshopColumn.onStepperButtonClick"]
   }
 }

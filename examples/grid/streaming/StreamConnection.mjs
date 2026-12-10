@@ -119,7 +119,7 @@ class StreamConnection extends Base {
     async read() {
         this.abort();
 
-        const
+        let
             me      = this,
             encoder = new TextEncoder(),
             random  = createSeededRandom(SEED);
@@ -130,13 +130,13 @@ class StreamConnection extends Base {
             resolvePull      = null,
             timerId          = null;
 
-        const createAbortError = () => {
-            const error = new Error('Stream aborted');
+        let createAbortError = () => {
+            let error = new Error('Stream aborted');
             error.name  = 'AbortError';
             return error
         };
 
-        const cancelStream = shouldError => {
+        let cancelStream = shouldError => {
             aborted = true;
 
             if (timerId !== null) {
@@ -153,7 +153,7 @@ class StreamConnection extends Base {
             activeController = null;
 
             if (resolvePull) {
-                const resolve = resolvePull;
+                let resolve = resolvePull;
                 resolvePull   = null;
                 resolve()
             }
@@ -161,7 +161,7 @@ class StreamConnection extends Base {
 
         me.#cancelActive = () => cancelStream(true);
 
-        const stream = new ReadableStream({
+        let stream = new ReadableStream({
             pull(controller) {
                 activeController = controller;
 
