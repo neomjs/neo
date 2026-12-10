@@ -4,7 +4,6 @@
     "max-positional-params": ["NeoArray.insert","NeoArray.move","NeoArray.removeAdd","NeoArray.toggle"]
   },
   "src/util/ClassSystem.mjs": {
-    "class-summary-first": ["ClassSystem"],
     "max-positional-params": ["ClassSystem.beforeSetInstance"]
   },
   "src/util/CountryFlags.mjs": {

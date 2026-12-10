@@ -147,5 +147,108 @@ test.describe('Neo.util.ClassSystem', () => {
 
             expect(result).toBeNull();
         });
+
+        test('logs an actionable workspace-relative import hint and returns null when a Neo.* string DefaultClass is not loaded', () => {
+            const originalError = console.error,
+                  errors        = [],
+                  config        = {data: {count: 1}};
+
+            console.error = (...args) => errors.push(args);
+
+            try {
+                const result = ClassSystemUtil.beforeSetInstance(config, 'Neo.unloaded.SampleProvider', {windowId: 1});
+
+                expect(result).toBeNull();
+                expect(errors.length).toBe(1);
+                expect(errors[0][0]).toContain('Neo.unloaded.SampleProvider');
+                expect(errors[0][0]).toContain("import SampleProvider from '../../../node_modules/neo.mjs/src/unloaded/SampleProvider.mjs';");
+                expect(errors[0][0]).toContain('adjusting "../" to your file depth');
+                expect(errors[0][0]).toContain('module: SampleProvider');
+                expect(errors[0][1]).toBe(config);
+            } finally {
+                console.error = originalError;
+            }
+        });
+
+        test('logs an actionable error and returns null when a non-Neo string DefaultClass is not loaded', () => {
+            const originalError = console.error,
+                  errors        = [],
+                  config        = {data: {count: 2}};
+
+            console.error = (...args) => errors.push(args);
+
+            try {
+                const result = ClassSystemUtil.beforeSetInstance(config, 'CustomApp.MissingProvider');
+
+                expect(result).toBeNull();
+                expect(errors.length).toBe(1);
+                expect(errors[0][0]).toContain('CustomApp.MissingProvider');
+                expect(errors[0][0]).toContain('"module"');
+                expect(errors[0][1]).toBe(config);
+            } finally {
+                console.error = originalError;
+            }
+        });
+
+        test('still creates an instance when explicit module or ntype is provided alongside an unloaded string DefaultClass', () => {
+            const fromModule = ClassSystemUtil.beforeSetInstance(
+                {module: TestInstanceClass, label: 'explicit-module'},
+                'Neo.unloaded.SampleProvider',
+                {count: 5}
+            );
+
+            expect(fromModule).toBeInstanceOf(TestInstanceClass);
+            expect(fromModule.label).toBe('explicit-module');
+            expect(fromModule.count).toBe(5);
+
+            const fromNtype = ClassSystemUtil.beforeSetInstance(
+                {ntype: 'test-unit-util-classsystem-instance', label: 'explicit-ntype'},
+                'Neo.unloaded.SampleProvider',
+                {count: 6}
+            );
+
+            expect(fromNtype).toBeInstanceOf(TestInstanceClass);
+            expect(fromNtype.label).toBe('explicit-ntype');
+            expect(fromNtype.count).toBe(6);
+
+            fromModule.destroy();
+            fromNtype.destroy();
+        });
+
+        test('preserves module and className selectors supplied through defaultValues alongside an unloaded string DefaultClass', () => {
+            const originalError = console.error,
+                  errors        = [];
+
+            console.error = (...args) => errors.push(args);
+
+            let fromDefaultModule, fromDefaultClassName;
+
+            try {
+                fromDefaultModule = ClassSystemUtil.beforeSetInstance(
+                    {label: 'caller-label-module'},
+                    'Neo.unloaded.SampleProvider',
+                    {count: 8, label: 'default-label', module: TestInstanceClass}
+                );
+
+                fromDefaultClassName = ClassSystemUtil.beforeSetInstance(
+                    {label: 'caller-label-classname'},
+                    'Neo.unloaded.SampleProvider',
+                    {className: 'Test.Unit.Util.ClassSystem.TestInstanceClass', count: 9, label: 'default-label'}
+                );
+
+                expect(errors).toEqual([]);
+                expect(fromDefaultModule).toBeInstanceOf(TestInstanceClass);
+                expect(fromDefaultModule.label).toBe('caller-label-module');
+                expect(fromDefaultModule.count).toBe(8);
+
+                expect(fromDefaultClassName).toBeInstanceOf(TestInstanceClass);
+                expect(fromDefaultClassName.label).toBe('caller-label-classname');
+                expect(fromDefaultClassName.count).toBe(9);
+            } finally {
+                fromDefaultModule?.destroy();
+                fromDefaultClassName?.destroy();
+                console.error = originalError;
+            }
+        });
     });
 });
