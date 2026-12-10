@@ -129,6 +129,7 @@
             {"name": "Events",                                         "parentId": "guides/userinteraction",             "isLeaf": false, "id": "guides/userinteraction/events"},
                 {"name": "Custom Events",                              "parentId": "guides/userinteraction/events",                       "id": "guides/userinteraction/events/CustomEvents"},
                 {"name": "DOM Events",                                 "parentId": "guides/userinteraction/events",                       "id": "guides/userinteraction/events/DomEvents"},
+            {"name": "Localization & Right-to-Left",                   "parentId": "guides/userinteraction",                              "id": "guides/userinteraction/Localization"},
         {"name": "Testing",                                            "parentId": "guides",                             "isLeaf": false, "id": "guides/testing", "collapsed": true},
             {"name": "Overview",                                       "parentId": "guides/testing",                                      "id": "guides/testing/Overview"},
             {"name": "Unit Testing",                                   "parentId": "guides/testing",                                      "id": "guides/testing/UnitTesting"},
