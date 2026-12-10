@@ -118,6 +118,16 @@ class Animate extends Base {
          */
         orderByRow_: true,
         /**
+         * Opt-in outer edge margin in px (left, right, and top). Leave `null` to inherit
+         * {@link #itemMargin} for both internal gutters and outer edges (shipped behavior). Set to `0`
+         * (or a small non-negative number for focus-ring clearance) when the owner sits inside a
+         * padded container whose sibling headers/toolbars own the outer rail while `itemMargin`
+         * continues to control internal gutters between items.
+         * @member {Number|null} outerMargin_=null
+         * @reactive
+         */
+        outerMargin_: null,
+        /**
          * @member {DOMRect|null} ownerRect=null
          */
         ownerRect: null,
@@ -261,13 +271,16 @@ class Animate extends Base {
      * `itemWidth`; fluid mode (`minItemWidth` set while the owner declared no fixed width)
      * derives the column count and writes the fluid per-item width back onto the owner, so every
      * existing width consumer (`createItem`, `getItemPosition`) keeps reading one source.
+     * `outerMargin` (falling back to `itemMargin` when `null`) governs the outer left/right edges
+     * independently of the internal `itemMargin` gutter.
      * @param {DOMRect|Object} rect The owner's measured content rect.
      * @protected
      */
     applyGeometry(rect) {
-        let me                                = this,
-            {itemMargin, minItemWidth, owner} = me,
-            {width}                           = rect;
+        let me                                             = this,
+            {itemMargin, minItemWidth, outerMargin, owner} = me,
+            outer                                          = outerMargin ?? itemMargin,
+            {width}                                        = rect;
 
         me.ownerRect = rect;
 
@@ -276,8 +289,8 @@ class Animate extends Base {
         // `columns: 0`, whose position math (`index % 0`) is NaN, and never to a non-positive
         // width style.
         if (minItemWidth && !me.hasFixedItemWidth) {
-            me.columns      = Math.max(1, Math.floor((width - itemMargin) / (minItemWidth + itemMargin)));
-            owner.itemWidth = Math.max(1, Math.floor((width - (me.columns + 1) * itemMargin) / me.columns))
+            me.columns      = Math.max(1, Math.floor((width - 2 * outer + itemMargin) / (minItemWidth + itemMargin)));
+            owner.itemWidth = Math.max(1, Math.floor((width - 2 * outer - (me.columns - 1) * itemMargin) / me.columns))
         } else {
             me.columns = Math.max(1, Math.floor(width / owner.itemWidth))
         }
@@ -301,6 +314,25 @@ class Animate extends Base {
         }
 
         console.error('list.plugin.Animate: minItemWidth must be null or a positive finite px number', value, this.owner);
+
+        return oldValue ?? null
+    }
+
+    /**
+     * Triggered before the outerMargin config gets changed: accepts `null` (inherit `itemMargin`)
+     * or a non-negative finite number of px (`0` aligns edge items flush with the owner's box).
+     * Invalid values are refused with a console error and the previous value survives.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @returns {Number|null}
+     * @protected
+     */
+    beforeSetOuterMargin(value, oldValue) {
+        if (value === null || (Number.isFinite(value) && value >= 0)) {
+            return value
+        }
+
+        console.error('list.plugin.Animate: outerMargin must be null or a non-negative finite px number', value, this.owner);
 
         return oldValue ?? null
     }
@@ -392,6 +424,23 @@ class Animate extends Base {
 
         if (oldValue !== undefined && me.ownerRect) {
             me.repositionItems()
+        }
+    }
+
+    /**
+     * Triggered after the outerMargin config got changed — re-derives the geometry from the last
+     * measured rect, repositions rendered items, and refreshes measured rows when active.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetOuterMargin(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.ownerRect) {
+            me.applyGeometry(me.ownerRect);
+            me.repositionItems();
+            me.measureAfterUpdate()
         }
     }
 
@@ -553,6 +602,7 @@ class Animate extends Base {
     getItemPosition(record, index) {
         let me     = this,
             margin = me.itemMargin,
+            outer  = me.outerMargin ?? margin,
             owner  = me.owner,
             column, row, rows, x, y;
 
@@ -565,8 +615,8 @@ class Animate extends Base {
             row    = index % rows
         }
 
-        x = column * (margin + owner.itemWidth)      + margin;
-        y = row    * (margin + (me.rowHeight || 0)) + margin;
+        x = outer + column * (margin + owner.itemWidth);
+        y = outer + row    * (margin + (me.rowHeight || 0));
 
         return {x, y}
     }

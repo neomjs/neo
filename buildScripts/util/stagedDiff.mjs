@@ -65,6 +65,27 @@ export function getStagedAddedLines(file, gitRoot) {
 }
 
 /**
+ * @summary Returns the branch-ADDED line numbers for a file relative to `baseRef` (`git diff <baseRef>...HEAD`).
+ *
+ * Fail-closed: returns `null` on any git error so callers fall back to whole-file checking rather than
+ * suppressing findings.
+ *
+ * @param {String} file    Path to the file.
+ * @param {String} baseRef Base commit/branch ref.
+ * @param {String} gitRoot Repository root (cwd for the git invocation).
+ * @returns {Set<Number>|null} 1-based added line numbers, or `null` if detection failed.
+ */
+export function getBaseAddedLines(file, baseRef, gitRoot) {
+    try {
+        const diff = execFileSync('git', ['diff', '--unified=0', `${baseRef}...HEAD`, '--', file], {cwd: gitRoot, encoding: 'utf-8'});
+
+        return parseAddedLines(diff);
+    } catch (e) {
+        return null;
+    }
+}
+
+/**
  * @summary Whether a file's working-tree content still matches what is staged for it.
  *
  * The line numbers {@link getStagedAddedLines} returns are INDEX coordinates — they come from
@@ -91,6 +112,27 @@ export function isWorkingTreeCleanFor(file, gitRoot) {
         // `--quiet` implies `--exit-code`: 0 = no unstaged differences, 1 = differences (thrown by
         // execFileSync as a non-zero exit). Both answers are informative; anything else is not.
         execFileSync('git', ['diff', '--quiet', '--', file], {cwd: gitRoot, encoding: 'utf-8'});
+
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+/**
+ * @summary Whether a file's working-tree content matches `HEAD`.
+ *
+ * The line numbers {@link getBaseAddedLines} returns are `HEAD` coordinates (`git diff <base>...HEAD`).
+ * A `--fix --base <ref>` rewrite operates on disk, so it is safe only when the working tree matches
+ * `HEAD` for `file`. Fails CLOSED: returns `false` on any difference or git error.
+ *
+ * @param {String} file    Path to the file.
+ * @param {String} gitRoot Repository root (cwd for the git invocation).
+ * @returns {Boolean} `true` only when git confirms the working tree matches `HEAD` for this file.
+ */
+export function isWorkingTreeCleanForHead(file, gitRoot) {
+    try {
+        execFileSync('git', ['diff', '--quiet', 'HEAD', '--', file], {cwd: gitRoot, encoding: 'utf-8'});
 
         return true;
     } catch (e) {

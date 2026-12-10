@@ -1486,7 +1486,7 @@ class VesselWorkspace extends DockWorkspace {
     async onTearOutDocumentChange(document, operation, vessel) {
         const me = this, itemId = operation?.itemId;
         if (operation?.operation !== 'detachItem') {
-            await me.onDockZoneDocumentChange(document, operation);
+            await me.onDockZoneDocumentChange({descriptor: operation, document});
             return true
         }
         const workspaceId       = vessel.workspaceKey;

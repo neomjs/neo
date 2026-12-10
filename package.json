@@ -145,7 +145,7 @@
         "highlight.js"                 : "^11.12.0",
         "html-minifier-terser"         : "^7.2.0",
         "husky"                        : "^9.1.7",
-        "inquirer"                     : "^14.2.3",
+        "inquirer"                     : "^15.0.0",
         "js-yaml"                      : "^5.4.3",
         "jsdoc-api"                    : "^9.3.6",
         "lint-staged"                  : "^17.6.0",
@@ -187,6 +187,9 @@
             "neo-agent-skills-ticket-archaeology",
             "node ./buildScripts/util/check-block-alignment.mjs --fix --staged",
             "node ./buildScripts/util/check-parse.mjs"
+        ],
+        "**/neo-config.json": [
+            "node ./buildScripts/util/check-block-alignment.mjs --fix --staged"
         ],
         "test/**/*.mjs": [
             "node ./buildScripts/util/check-derived-domain.mjs",

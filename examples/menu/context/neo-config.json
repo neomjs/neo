@@ -1,9 +1,9 @@
 {
-    "appPath"    : "examples/menu/context/app.mjs",
-    "basePath"   : "../../../",
-    "environment": "development",
-    "mainPath"   : "./Main.mjs",
+    "appPath"     : "examples/menu/context/app.mjs",
+    "basePath"    : "../../../",
+    "environment" : "development",
+    "mainPath"    : "./Main.mjs",
     "themeCatalog": true,
-    "themes"     : ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-dark", "neo-theme-light"],
-    "useAiClient": true
+    "themes"      : ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-dark", "neo-theme-light"],
+    "useAiClient" : true
 }

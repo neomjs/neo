@@ -249,7 +249,7 @@ test.describe('Neo.dashboard.dock.projection.Reconciler destroy-sentinel rejecti
             return originalMoveRetainedTabChrome.apply(this, args)
         };
 
-        workspace.onDockZoneDocumentChange(moveTerminalAcross(createDocument()));
+        workspace.onDockZoneDocumentChange({document: moveTerminalAcross(createDocument())});
 
         const {rejectedWith} = await settleRefresh(workspace);
 
@@ -280,7 +280,7 @@ test.describe('Neo.dashboard.dock.projection.Reconciler destroy-sentinel rejecti
             return originalMoveRetainedTabChrome.apply(this, args)
         };
 
-        workspace.onDockZoneDocumentChange(moveTerminalAcross(createDocument()));
+        workspace.onDockZoneDocumentChange({document: moveTerminalAcross(createDocument())});
 
         await settleRefresh(workspace);
 

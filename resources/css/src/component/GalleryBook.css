@@ -9,10 +9,11 @@
 
     &[data-book-fullscreen="true"] {
         height  : 100dvh;
-        inset   : 0;
+        left    : 0;
         overflow: auto;
         position: fixed;
-        width   : 100vw;
+        top     : 0;
+        width   : 100%;
         z-index : 103;
 
         .neo-book-stage {
@@ -25,6 +26,17 @@
         }
 
         .neo-book-controls {margin-top: clamp(12px, 2vh, 24px);}
+    }
+
+    &[data-neo-fullscreen-motion="true"] {
+        box-shadow                : 0 24px 64px -16px var(--neo-gallery-book-shadow-strong);
+        transition-duration       : .3s;
+        transition-property       : border-radius, box-shadow, height, left, top, width;
+        transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+
+        @media (prefers-reduced-motion: reduce) {
+            transition-duration: 0s;
+        }
     }
 
     :where(button, a):focus-visible, &:focus-visible {

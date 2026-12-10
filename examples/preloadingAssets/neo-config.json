@@ -1,9 +1,9 @@
 {
-    "appPath": "examples/preloadingAssets/app.mjs",
-    "basePath": "../../",
-    "environment": "development",
-    "mainPath": "./Main.mjs",
-    "themeCatalog": true,
-    "themes": ["neo-theme-light", "neo-theme-dark", "neo-theme-neo-light", "neo-theme-neo-dark"],
+    "appPath"         : "examples/preloadingAssets/app.mjs",
+    "basePath"        : "../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "themeCatalog"    : true,
+    "themes"          : ["neo-theme-light", "neo-theme-dark", "neo-theme-neo-light", "neo-theme-neo-dark"],
     "useServiceWorker": true
 }

@@ -683,7 +683,7 @@ class Provider extends Base {
      * Access the closest store inside the VM parent chain.
      * @param {String} key
      * @param {Neo.state.Provider} originStateProvider=this for internal usage only
-     * @returns {Neo.data.Store}
+     * @returns {Neo.data.Store|null}
      */
     getStore(key, originStateProvider=this) {
         let me       = this,
@@ -697,7 +697,8 @@ class Provider extends Base {
         parentStateProvider = me.getParent();
 
         if (!parentStateProvider) {
-            console.error(`store '${key}' not found inside this stateProvider or parents.`, originStateProvider)
+            console.error(`store '${key}' not found inside this stateProvider or parents.`, originStateProvider.id);
+            return null
         }
 
         return parentStateProvider.getStore(key, originStateProvider)
@@ -757,6 +758,22 @@ class Provider extends Base {
         }
 
         this.getParent()?.#collectTopLevelDataKeys(pathPrefix, keys)
+    }
+
+    /**
+     * Checks whether a store with the given key exists on this stateProvider or any ancestor.
+     * @param {String} key
+     * @returns {Boolean}
+     */
+    hasStore(key) {
+        let me       = this,
+            {stores} = me;
+
+        if (stores && Object.hasOwn(stores, key)) {
+            return true
+        }
+
+        return me.getParent()?.hasStore(key) || false
     }
 
     /**

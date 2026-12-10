@@ -14,6 +14,7 @@ import DependencyStore    from './DependencyStore.mjs';
 import EventDragZone      from './EventDragZone.mjs';
 import TaskOperations     from './TaskOperations.mjs';
 import TaskStore          from './TaskStore.mjs';
+import * as ganttColumn   from './column/_export.mjs';
 
 const GanttColumn = Column, GanttBody = Body,
     MS_PER_MINUTE = 60_000, MS_PER_HOUR = 3_600_000, MS_PER_DAY = 86_400_000;
@@ -30,6 +31,23 @@ const GanttColumn = Column, GanttBody = Body,
  * @extends Neo.scheduler.Container
  */
 class Container extends SchedulerContainer {
+    /**
+     * The grid's column types and the Gantt's own: `startdate`, `enddate`, `milestone`, `note`, `sequence` and `wbs`,
+     * so `taskColumns: [{type: 'wbs'}]` resolves without a `module` ({@link Neo.grid.Columns#resolveColumnClass}).
+     * @member {Object} columnTypes
+     * @protected
+     * @static
+     */
+    static columnTypes = {
+        ...SchedulerContainer.columnTypes,
+        enddate  : ganttColumn.EndDate,
+        milestone: ganttColumn.Milestone,
+        note     : ganttColumn.Note,
+        sequence : ganttColumn.Sequence,
+        startdate: ganttColumn.StartDate,
+        wbs      : ganttColumn.Wbs
+    }
+
     /**
      * The scheduler's relay descriptors with the dependency layer as a further target: `layer` names the layer
      * config a chart config feeds, at the layer's creation ({@link #getDependencyLayerInputs}) and on every later

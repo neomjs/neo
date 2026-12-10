@@ -164,9 +164,9 @@ test.describe('Workstation — edge rails stay at the window edge (Neural Link)'
         await expectRailsOutermost(page, 'after the drop');
 
         // A stored layout in the wrapped shape installs from scratch, as a restore does: no drop, no migration
-        await app.callMethod(wsId, 'onDockZoneDocumentChange', [shipped, {operation: 'applyDocument', document: shipped}]);
+        await app.callMethod(wsId, 'onDockZoneDocumentChange', [{descriptor: {operation: 'applyDocument', document: shipped}, document: shipped}]);
         await settleAfterRootChange(app, wsId, wrapped.root);
-        await app.callMethod(wsId, 'onDockZoneDocumentChange', [wrapped, {operation: 'applyDocument', document: wrapped}]);
+        await app.callMethod(wsId, 'onDockZoneDocumentChange', [{descriptor: {operation: 'applyDocument', document: wrapped}, document: wrapped}]);
         await settleAfterRootChange(app, wsId, shipped.root);
         await expectRailsOutermost(page, 'after installing the stored wrapped layout')
     });

@@ -257,7 +257,7 @@ test.describe.skip('Neo.dashboard.dock.Workspace failed-projection recovery', ()
             return result
         };
 
-        workspace.onDockZoneDocumentChange(moveTerminalAcross(createDocument()));
+        workspace.onDockZoneDocumentChange({document: moveTerminalAcross(createDocument())});
 
         await settleRefreshTail(workspace);
 
@@ -405,7 +405,7 @@ test.describe.skip('Neo.dashboard.dock.Workspace failed-projection recovery — 
             return result
         };
 
-        workspace.onDockZoneDocumentChange(moveTerminalAcross(createDocument()));
+        workspace.onDockZoneDocumentChange({document: moveTerminalAcross(createDocument())});
 
         await settleRefreshTail(workspace);
 

@@ -1036,7 +1036,7 @@ test.describe('Workstation.view.Workspace', () => {
             });
 
             expect(result.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(result.document);
+            await workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise;
 
             const
@@ -1091,7 +1091,7 @@ test.describe('Workstation.view.Workspace', () => {
             });
 
             expect(result.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(result.document);
+            await workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise;
 
             const returnedChrome = readTabChrome(workspace);
