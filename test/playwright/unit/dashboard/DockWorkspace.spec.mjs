@@ -890,7 +890,7 @@ test.describe('Neo.dashboard.dock.Workspace', () => {
             expect(errors).toEqual([]);
             expect(workspace.moduleLoads, 'the terminal card has never shown').toBe(0);
 
-            workspace.onDockZoneDocumentChange(document, descriptor);
+            workspace.onDockZoneDocumentChange({descriptor, document});
             await workspace.refreshPromise;
 
             expect(outcome?.landedInPlace, 'the actual reconciler accepted stable topology').toBe(true);
@@ -1697,7 +1697,7 @@ test('the holder contract: a config-assigned document is readable before any ope
                   const result = workspace.applyTearOutOperation({operation: 'detachItem', itemId});
 
                   expect(result.errors).toEqual([]);
-                  workspace.onDockZoneDocumentChange(result.document);
+                  workspace.onDockZoneDocumentChange({document: result.document});
 
                   return result.document
               };
@@ -1788,7 +1788,7 @@ test('the holder contract: a config-assigned document is readable before any ope
                   detached  = workspace.applyTearOutOperation({operation: 'detachItem', itemId: 'inspector'});
 
             expect(detached.errors).toEqual([]);
-            workspace.onDockZoneDocumentChange(detached.document);
+            workspace.onDockZoneDocumentChange({document: detached.document});
             expect(detached.document.nodes[placement.tabsNodeId], 'the home is gone').toBeUndefined();
 
             // A vessel window is long-lived, so this interleaving is ordinary: while the pane is
@@ -1799,7 +1799,7 @@ test('the holder contract: a config-assigned document is readable before any ope
             occupied.items['late']       = {reference: 'Late', title: 'Late'};
             occupied.nodes['late-right']  = {type: 'tabs', items: ['late'], activeItemId: 'late'};
             WorkspaceDocument.setZoneNodeId(occupied.nodes[placement.home.parentId], placement.home.slot, 'late-right');
-            workspace.onDockZoneDocumentChange(occupied);
+            workspace.onDockZoneDocumentChange({document: occupied});
 
             expect(await workspace.tearOutHandlers.reintegrateItem('inspector', null)).toBe(true);
 
@@ -3071,7 +3071,7 @@ test('the holder contract: a config-assigned document is readable before any ope
         expect(result.errors, 'the restore is a clean commit').toEqual([]);
         expect(result.document.items.inspector.autoHidden, 'and it un-hides the item').not.toBe(true);
 
-        workspace.onDockZoneDocumentChange(result.document, descriptor);
+        workspace.onDockZoneDocumentChange({descriptor, document: result.document});
         await workspace.refreshPromise;
 
         const tabs     = tabsOf(workspace.items[0]),
@@ -3254,7 +3254,7 @@ test('the holder contract: a config-assigned document is readable before any ope
             const {document, errors} = workspace.applyDockZoneOperation(operation);
 
             expect(errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(document)
+            await workspace.onDockZoneDocumentChange({document})
         };
 
         const recordChanges = () => {
@@ -3601,7 +3601,7 @@ test('the holder contract: a config-assigned document is readable before any ope
               moved      = workspace.applyDockZoneOperation(descriptor);
 
         expect(moved.errors, 'the move itself is a clean commit').toEqual([]);
-        workspace.onDockZoneDocumentChange(moved.document, descriptor, inspector);
+        workspace.onDockZoneDocumentChange({descriptor, document: moved.document, source: inspector});
 
         // No stale window any more: the commit published the header truth, and the retained action
         // — bound to its header's active item and that item's edge — re-evaluated at the boundary,
@@ -3665,7 +3665,7 @@ test('the holder contract: a config-assigned document is readable before any ope
             sizes      : [0.7, 0.3]
         });
 
-        workspace.onDockZoneDocumentChange(resized.document, {operation: 'resizeSplit'}, workspace);
+        workspace.onDockZoneDocumentChange({descriptor: {operation: 'resizeSplit'}, document: resized.document, source: workspace});
         await workspace.refreshPromise;
 
         expect(workspace.dockModel.nodes['side-tabs'].activeItemId).toBe('terminal');
@@ -3759,8 +3759,8 @@ test('the holder contract: a config-assigned document is readable before any ope
             return result
         };
 
-        workspace.onDockZoneDocumentChange(first.document, {operation: 'moveItem'});
-        workspace.onDockZoneDocumentChange(second.document, {operation: 'moveItem'});
+        workspace.onDockZoneDocumentChange({descriptor: {operation: 'moveItem'}, document: first.document});
+        workspace.onDockZoneDocumentChange({descriptor: {operation: 'moveItem'}, document: second.document});
 
         // the committed document is truth immediately; the projection follows one tick later
         expect(workspace.getDockZoneDocument()).toBe(second.document);
@@ -3803,7 +3803,7 @@ test('the holder contract: a config-assigned document is readable before any ope
 
             const initialShell = workspace.items[0];
 
-            workspace.onDockZoneDocumentChange(createDocument());
+            workspace.onDockZoneDocumentChange({document: createDocument()});
 
             await enteredRefresh.promise;
             await Promise.resolve();
@@ -3838,7 +3838,7 @@ test('the holder contract: a config-assigned document is readable before any ope
             extent    : 0.33
         });
 
-        workspace.onDockZoneDocumentChange(result.document, {operation: 'resizeEdgeZone'}, workspace);
+        workspace.onDockZoneDocumentChange({descriptor: {operation: 'resizeEdgeZone'}, document: result.document, source: workspace});
         await workspace.refreshPromise;
 
         const retainedInspector = tabsOf(workspace.items[0]).get('inspector-tabs');
@@ -3863,7 +3863,7 @@ test('the holder contract: a config-assigned document is readable before any ope
                     workspace.chainProjection({document: workspace.dockModel, refreshOptions: {}, tabInsertDescriptor: null})
                 } else {
                     const result = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'terminal', targetNodeId: 'editor-tabs', index: 1});
-                    workspace.onDockZoneDocumentChange(result.document)
+                    workspace.onDockZoneDocumentChange({document: result.document})
                 }
 
                 const pending = workspace.refreshPromise;
@@ -3889,7 +3889,7 @@ test('the holder contract: a config-assigned document is readable before any ope
 
         const first = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'terminal', targetNodeId: 'editor-tabs', index: 1});
 
-        workspace.onDockZoneDocumentChange(first.document, {operation: 'moveItem'});
+        workspace.onDockZoneDocumentChange({descriptor: {operation: 'moveItem'}, document: first.document});
 
         const firstRefresh = workspace.refreshPromise;
 
@@ -3899,7 +3899,7 @@ test('the holder contract: a config-assigned document is readable before any ope
         // … and the next commit still projects: scheduling chains off the settled tail
         const second = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'preview', targetNodeId: 'editor-tabs', index: 0});
 
-        workspace.onDockZoneDocumentChange(second.document, {operation: 'moveItem'});
+        workspace.onDockZoneDocumentChange({descriptor: {operation: 'moveItem'}, document: second.document});
 
         expect(workspace.refreshPromise).not.toBe(firstRefresh);
         await workspace.refreshPromise;
@@ -3913,7 +3913,7 @@ test('the holder contract: a config-assigned document is readable before any ope
 
         const result = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'terminal', targetNodeId: 'editor-tabs', index: 1});
 
-        workspace.onDockZoneDocumentChange(result.document);
+        workspace.onDockZoneDocumentChange({document: result.document});
 
         // the committed truth advanced …
         expect(workspace.getDockZoneDocument()).toBe(result.document);
@@ -3929,7 +3929,7 @@ test('the holder contract: a config-assigned document is readable before any ope
         expect(workspace.projectDockModel(null, null, null)).toEqual({ntype: 'container', cls: ['neo-dashboard'], items: []});
 
         // and through a commit: every pane retires, the shell itself survives
-        workspace.onDockZoneDocumentChange(null);
+        workspace.onDockZoneDocumentChange({document: null});
         await workspace.refreshPromise;
 
         expect(workspace.getDockZoneDocument()).toBeNull();
@@ -3958,7 +3958,7 @@ test('the holder contract: a config-assigned document is readable before any ope
         try {
             const result = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'terminal', targetNodeId: 'editor-tabs', index: 1});
 
-            workspace.onDockZoneDocumentChange(result.document);
+            workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise
         } finally {
             if (previous === undefined) {
@@ -3992,7 +3992,7 @@ test('the holder contract: a config-assigned document is readable before any ope
         try {
             const result = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'terminal', targetNodeId: 'editor-tabs', index: 1});
 
-            workspace.onDockZoneDocumentChange(result.document);
+            workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise;
 
             const hostWindowId = workspace.getDockHost().windowId;
@@ -4113,7 +4113,7 @@ test('the holder contract: a config-assigned document is readable before any ope
             const result = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'preview', targetNodeId: 'editor-tabs', index: 0});
 
             workspace.getRefreshOptions = () => ({preserveItemIds: ['editor', 'terminal']});
-            workspace.onDockZoneDocumentChange(result.document, {operation: 'moveItem'});
+            workspace.onDockZoneDocumentChange({descriptor: {operation: 'moveItem'}, document: result.document});
             await workspace.refreshPromise
         } finally {
             DockProjectionReconciler.reconcileProjection = reconcile
@@ -4148,14 +4148,14 @@ test('the holder contract: a config-assigned document is readable before any ope
         try {
             const first = workspace.applyDockZoneOperation({operation: 'resizeSplit', splitNodeId: 'root-split', sizes: [0.5, 0.5]});
 
-            workspace.onDockZoneDocumentChange(first.document, {operation: 'resizeSplit'});
+            workspace.onDockZoneDocumentChange({descriptor: {operation: 'resizeSplit'}, document: first.document});
             await workspace.refreshPromise;
 
             landInPlace = false;
 
             const second = workspace.applyDockZoneOperation({operation: 'resizeSplit', splitNodeId: 'root-split', sizes: [0.6, 0.4]});
 
-            workspace.onDockZoneDocumentChange(second.document, {operation: 'resizeSplit'});
+            workspace.onDockZoneDocumentChange({descriptor: {operation: 'resizeSplit'}, document: second.document});
             await workspace.refreshPromise
         } finally {
             DockProjectionReconciler.reconcileProjection = reconcile;
@@ -4182,7 +4182,7 @@ test('the holder contract: a config-assigned document is readable before any ope
             commit    = sizes => {
                 const {document} = workspace.applyDockZoneOperation({operation: 'resizeSplit', splitNodeId: 'root-split', sizes});
 
-                workspace.onDockZoneDocumentChange(document, {operation: 'resizeSplit'});
+                workspace.onDockZoneDocumentChange({descriptor: {operation: 'resizeSplit'}, document});
                 return document
             };
 
@@ -4256,7 +4256,7 @@ test('the holder contract: a config-assigned document is readable before any ope
             const committed = workspace.applyDockZoneOperation(descriptor);
 
             expect(committed.errors ?? []).toEqual([]);
-            workspace.onDockZoneDocumentChange(committed.document, descriptor, workspace);
+            workspace.onDockZoneDocumentChange({descriptor, document: committed.document, source: workspace});
             await workspace.refreshPromise
         } finally {
             host.promiseUpdate = original
@@ -4305,7 +4305,7 @@ test('the holder contract: a config-assigned document is readable before any ope
         try {
             const result = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'terminal', targetNodeId: 'editor-tabs', index: 1});
 
-            workspace.onDockZoneDocumentChange(result.document, {operation: 'moveItem'});
+            workspace.onDockZoneDocumentChange({descriptor: {operation: 'moveItem'}, document: result.document});
             await workspace.refreshPromise
         } finally {
             DockProjectionReconciler.reconcileProjection = reconcile
@@ -4355,7 +4355,7 @@ test('the holder contract: a config-assigned document is readable before any ope
         try {
             const result = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'terminal', targetNodeId: 'editor-tabs', index: 1});
 
-            workspace.onDockZoneDocumentChange(result.document, {operation: 'moveItem'});
+            workspace.onDockZoneDocumentChange({descriptor: {operation: 'moveItem'}, document: result.document});
             await workspace.refreshPromise;
             sequence.push(['refresh-settled'])
         } finally {
@@ -4379,7 +4379,7 @@ test('the holder contract: a config-assigned document is readable before any ope
 
         const next = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'terminal', targetNodeId: 'side-tabs', index: 0});
 
-        workspace.onDockZoneDocumentChange(next.document, {operation: 'moveItem'});
+        workspace.onDockZoneDocumentChange({descriptor: {operation: 'moveItem'}, document: next.document});
         await workspace.refreshPromise;
 
         expect(received.played).toBeNull()
@@ -4448,7 +4448,7 @@ test('the holder contract: a config-assigned document is readable before any ope
         try {
             const result = workspace.applyDockZoneOperation({operation: 'resizeSplit', splitNodeId: 'root-split', sizes: [0.5, 0.5]});
 
-            workspace.onDockZoneDocumentChange(result.document, {operation: 'resizeSplit'});
+            workspace.onDockZoneDocumentChange({descriptor: {operation: 'resizeSplit'}, document: result.document});
             await workspace.refreshPromise
         } finally {
             DockLayoutAdapter.project                 = project;
@@ -4477,7 +4477,7 @@ test('the holder contract: a config-assigned document is readable before any ope
 
         const result = workspace.applyDockZoneOperation({operation: 'moveItem', itemId: 'terminal', targetNodeId: 'editor-tabs', index: 1});
 
-        workspace.onDockZoneDocumentChange(result.document);
+        workspace.onDockZoneDocumentChange({document: result.document});
         await workspace.refreshPromise;
 
         expect(host.items.length).toBe(2);
@@ -4689,8 +4689,8 @@ test('the holder contract: a config-assigned document is readable before any ope
                   restore  = failOnce(workspace);
 
             try {
-                const away = workspace.onDockZoneDocumentChange(withoutTerminal()),  // fails its projection
-                      back = workspace.onDockZoneDocumentChange(createDocument());   // lands while `away` is in flight
+                const away = workspace.onDockZoneDocumentChange({document: withoutTerminal()}),  // fails its projection
+                      back = workspace.onDockZoneDocumentChange({document: createDocument()});   // lands while `away` is in flight
 
                 await Promise.all([away, back]);
                 // The stand-down resolves the chain rather than leaving it pending — the tear-out hand-off
@@ -4713,7 +4713,7 @@ test('the holder contract: a config-assigned document is readable before any ope
             const restore = failOnce(workspace);
 
             try {
-                await workspace.onDockZoneDocumentChange(withoutTerminal());
+                await workspace.onDockZoneDocumentChange({document: withoutTerminal()});
                 await workspace.refreshPromise
             } finally {
                 restore()
@@ -4737,8 +4737,8 @@ test('the holder contract: a config-assigned document is readable before any ope
             worker.isWindowDeparted = () => departed;
 
             try {
-                await workspace.onDockZoneDocumentChange(withoutTerminal());
-                await workspace.onDockZoneDocumentChange(newest);
+                await workspace.onDockZoneDocumentChange({document: withoutTerminal()});
+                await workspace.onDockZoneDocumentChange({document: newest});
                 await workspace.refreshPromise;
 
                 expect(sideItems(workspace), 'nothing lands in the window that left').toEqual(['preview', 'terminal']);
@@ -4798,7 +4798,7 @@ test('the holder contract: a config-assigned document is readable before any ope
                 // The same object twice — the plain branch re-projects an identical document — so the
                 // scheduled document never moves on and the repair runs; only its place in the chain keeps
                 // it from running beside the re-projection.
-                await Promise.all([workspace.onDockZoneDocumentChange(document), workspace.onDockZoneDocumentChange(document)]);
+                await Promise.all([workspace.onDockZoneDocumentChange({document}), workspace.onDockZoneDocumentChange({document})]);
                 await workspace.refreshPromise
             } finally {
                 restore()
@@ -4819,8 +4819,8 @@ test('the holder contract: a config-assigned document is readable before any ope
                 // `null` is the holder contract's clear, scheduled through the same funnel as a document —
                 // so it is the newer commit the failed snapshot must not re-project over, and the one value
                 // a field that starts out `null` cannot tell apart from "nothing scheduled yet".
-                const away = workspace.onDockZoneDocumentChange(withoutTerminal()),  // fails its projection
-                      clear = workspace.onDockZoneDocumentChange(null);               // lands while `away` is in flight
+                const away = workspace.onDockZoneDocumentChange({document: withoutTerminal()}),  // fails its projection
+                      clear = workspace.onDockZoneDocumentChange({document: null});               // lands while `away` is in flight
 
                 await Promise.all([away, clear]);
                 await workspace.refreshPromise
@@ -5136,7 +5136,7 @@ test('the holder contract: a config-assigned document is readable before any ope
             const detached = workspace.applyDockZoneOperation({itemId: 'editor', operation: 'detachItem'});
 
             expect(detached.errors, 'the detach must commit, or the compensation has nothing to undo').toEqual([]);
-            workspace.onDockZoneDocumentChange(detached.document);
+            workspace.onDockZoneDocumentChange({document: detached.document});
 
             expect(WorkspaceDocument.findContainingTabsId(workspace.dockModel, 'editor'),
                 'the item is genuinely out of the tree at this point').toBeFalsy();

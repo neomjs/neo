@@ -1203,7 +1203,7 @@ test.describe('Neo.dashboard.dock.model.WorkspaceDocument', () => {
             const resized = Operations.applyOperation(example.dockModel, {
                 operation: 'resizeSplit', sizes: [0.4, 0.6], splitNodeId: 'root-split'
             });
-            await example.onDockZoneDocumentChange(resized.document);
+            await example.onDockZoneDocumentChange({document: resized.document});
             await example.refreshPromise;
             expect([operator.pressed, review.pressed, modified.text]).toEqual([false, true, 'Modified']);
 
@@ -1225,7 +1225,7 @@ test.describe('Neo.dashboard.dock.model.WorkspaceDocument', () => {
             const resized = Operations.applyOperation(example.dockModel, {
                 operation: 'resizeSplit', sizes: [0.4, 0.6], splitNodeId: 'root-split'
             });
-            await example.onDockZoneDocumentChange(resized.document);
+            await example.onDockZoneDocumentChange({document: resized.document});
             await example.refreshPromise;
             const refresh = example.refreshPromise, saved = example.saveCurrentPerspective();
             expect(saved.errors).toEqual([]);
@@ -1328,7 +1328,7 @@ test.describe('Neo.dashboard.dock.model.WorkspaceDocument', () => {
             const resized = Operations.applyOperation(example.dockModel, {
                 operation: 'resizeSplit', sizes: [0.4, 0.6], splitNodeId: 'root-split'
             });
-            await example.onDockZoneDocumentChange(resized.document);
+            await example.onDockZoneDocumentChange({document: resized.document});
             await example.refreshPromise;
             const second = example.saveCurrentPerspective().layout;
             example.activePerspective = 'review-focus';

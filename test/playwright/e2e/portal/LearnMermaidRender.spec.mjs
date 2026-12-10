@@ -90,6 +90,11 @@ const ROUTES = [{
     url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/WorkingWithVDom'
 }, {
     editors: true,
+    name   : 'a theme catalog route — the start theme diagram after two live previews',
+    source : '/learn/guides/uibuildingblocks/BuiltInThemes.md',
+    url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/BuiltInThemes'
+}, {
+    editors: true,
     name   : 'an overlay guide route — the choice and lifecycle diagrams between live previews',
     source : '/learn/guides/uibuildingblocks/DialogsAndSheets.md',
     url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/DialogsAndSheets'

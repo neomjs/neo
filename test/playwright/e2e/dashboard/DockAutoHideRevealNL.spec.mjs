@@ -42,7 +42,7 @@ const tuckInspector = async ({ app, holderId, page }) => {
         { autoHidden: true, itemId: 'inspector', operation: 'setItemAutoHidden' }
     ]);
     expect(commitResult?.errors, 'the auto-hide commit must pass the model guards').toEqual([]);
-    await app.callMethod(holderId, 'onDockZoneDocumentChange', [commitResult.document]);
+    await app.callMethod(holderId, 'onDockZoneDocumentChange', [{document: commitResult.document}]);
     await page.waitForTimeout(1000)
 };
 
@@ -341,7 +341,7 @@ test.describe('Dock auto-hide reveal/pin journey (Neural Link)', () => {
         const document                     = createFourEdgeRailDocument();
 
         // Drive the example's real view-sync seam so DockLayoutAdapter projects all four rails.
-        await app.callMethod(holderId, 'onDockZoneDocumentChange', [document]);
+        await app.callMethod(holderId, 'onDockZoneDocumentChange', [{document}]);
         await expect.poll(async () => {
             const rails = await app.findInstances({ntype: 'dashboard-dock-rail'}, ['edge', 'id']);
             return Array.isArray(rails) ? rails.length : rails ? 1 : 0
