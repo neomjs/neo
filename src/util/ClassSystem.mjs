@@ -1,6 +1,8 @@
 import Base from '../core/Base.mjs';
 
 /**
+ * @summary Shared class-system helpers for normalizing declarative configs into Neo.core.Base instances.
+ *
  * @class Neo.util.ClassSystem
  * @extends Neo.core.Base
  */
@@ -19,13 +21,15 @@ class ClassSystem extends Base {
      * @param {Object|Neo.core.Base|null} config
      * @param {Neo.core.Base|String} [DefaultClass=null]
      * @param {Object} [defaultValues={}]
-     * @returns {Neo.core.Base} instance
+     * @returns {Neo.core.Base|null} instance
      */
     static beforeSetInstance(config, DefaultClass=null, defaultValues={}) {
-        let configType = Neo.typeOf(config);
+        let configType       = Neo.typeOf(config),
+            defaultClassName = null;
 
         if (Neo.isString(DefaultClass)) {
-            DefaultClass = Neo.ns(DefaultClass)
+            defaultClassName = DefaultClass;
+            DefaultClass     = Neo.ns(DefaultClass)
         }
 
         if (!config && DefaultClass) {
@@ -38,6 +42,22 @@ class ClassSystem extends Base {
                     ...defaultValues,
                     ...config
                 })
+            } else if (!DefaultClass && defaultClassName && !config.className && !config.module) {
+                let importHint = ' Import the class first or pass "module" in the config object.';
+
+                if (defaultClassName.startsWith('Neo.')) {
+                    let className  = defaultClassName.split('.').at(-1),
+                        modulePath = `neo.mjs/src/${defaultClassName.slice(4).replace(/\./g, '/')}.mjs`;
+
+                    importHint = ` Import it (e.g. "import ${className} from '${modulePath}';") and pass "module: ${className}" in the config object.`
+                }
+
+                console.error(
+                    `ClassSystem.beforeSetInstance: default class "${defaultClassName}" is not loaded.${importHint}`,
+                    config
+                );
+
+                return null
             } else {
                 let newConfig = {};
 

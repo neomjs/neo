@@ -147,5 +147,71 @@ test.describe('Neo.util.ClassSystem', () => {
 
             expect(result).toBeNull();
         });
+
+        test('logs an actionable import hint and returns null when a Neo.* string DefaultClass is not loaded', () => {
+            const originalError = console.error,
+                  errors        = [],
+                  config        = {data: {count: 1}};
+
+            console.error = (...args) => errors.push(args);
+
+            try {
+                const result = ClassSystemUtil.beforeSetInstance(config, 'Neo.unloaded.SampleProvider', {windowId: 1});
+
+                expect(result).toBeNull();
+                expect(errors.length).toBe(1);
+                expect(errors[0][0]).toContain('Neo.unloaded.SampleProvider');
+                expect(errors[0][0]).toContain("import SampleProvider from 'neo.mjs/src/unloaded/SampleProvider.mjs';");
+                expect(errors[0][0]).toContain('module: SampleProvider');
+                expect(errors[0][1]).toBe(config);
+            } finally {
+                console.error = originalError;
+            }
+        });
+
+        test('logs an actionable error and returns null when a non-Neo string DefaultClass is not loaded', () => {
+            const originalError = console.error,
+                  errors        = [],
+                  config        = {data: {count: 2}};
+
+            console.error = (...args) => errors.push(args);
+
+            try {
+                const result = ClassSystemUtil.beforeSetInstance(config, 'CustomApp.MissingProvider');
+
+                expect(result).toBeNull();
+                expect(errors.length).toBe(1);
+                expect(errors[0][0]).toContain('CustomApp.MissingProvider');
+                expect(errors[0][0]).toContain('"module"');
+                expect(errors[0][1]).toBe(config);
+            } finally {
+                console.error = originalError;
+            }
+        });
+
+        test('still creates an instance when explicit module or ntype is provided alongside an unloaded string DefaultClass', () => {
+            const fromModule = ClassSystemUtil.beforeSetInstance(
+                {module: TestInstanceClass, label: 'explicit-module'},
+                'Neo.unloaded.SampleProvider',
+                {count: 5}
+            );
+
+            expect(fromModule).toBeInstanceOf(TestInstanceClass);
+            expect(fromModule.label).toBe('explicit-module');
+            expect(fromModule.count).toBe(5);
+
+            const fromNtype = ClassSystemUtil.beforeSetInstance(
+                {ntype: 'test-unit-util-classsystem-instance', label: 'explicit-ntype'},
+                'Neo.unloaded.SampleProvider',
+                {count: 6}
+            );
+
+            expect(fromNtype).toBeInstanceOf(TestInstanceClass);
+            expect(fromNtype.label).toBe('explicit-ntype');
+            expect(fromNtype.count).toBe(6);
+
+            fromModule.destroy();
+            fromNtype.destroy();
+        });
     });
 });
