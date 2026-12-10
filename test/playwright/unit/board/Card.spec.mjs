@@ -15,14 +15,14 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
+import {test, expect}  from '@playwright/test';
+import Neo             from '../../../../src/Neo.mjs';
+import * as core       from '../../../../src/core/_export.mjs';
 import InstanceManager from '../../../../src/manager/Instance.mjs';
-import BoardContainer from '../../../../src/board/Container.mjs';
-import Card           from '../../../../src/board/Card.mjs';
-import CardItems      from '../../../../src/board/CardItems.mjs';
-import CardModel      from '../../../../src/board/CardModel.mjs';
+import BoardContainer  from '../../../../src/board/Container.mjs';
+import Card            from '../../../../src/board/Card.mjs';
+import CardItems       from '../../../../src/board/CardItems.mjs';
+import CardModel       from '../../../../src/board/CardModel.mjs';
 
 /**
  * @summary The card item renderers as pure functions, and a card rendering its record through them.
