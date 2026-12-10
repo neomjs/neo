@@ -1,0 +1,78 @@
+{
+  "apps/realworld/api/Article.mjs": {
+    "class-summary-first": ["Article"]
+  },
+  "apps/realworld/api/Base.mjs": {
+    "class-summary-first": ["Base"],
+    "method-order": ["Base.afterConstructed","Base.createUrl"],
+    "no-method-const": ["Base.onAppRendered","Base.post","Base.put"],
+    "prefer-me-alias": ["Base.delete","Base.get","Base.post","Base.put"]
+  },
+  "apps/realworld/api/Favorite.mjs": {
+    "class-summary-first": ["Favorite"]
+  },
+  "apps/realworld/api/Profile.mjs": {
+    "class-summary-first": ["Profile"]
+  },
+  "apps/realworld/api/Tag.mjs": {
+    "class-summary-first": ["Tag"]
+  },
+  "apps/realworld/api/User.mjs": {
+    "class-summary-first": ["User"]
+  },
+  "apps/realworld/view/FooterComponent.mjs": {
+    "class-summary-first": ["FooterComponent"]
+  },
+  "apps/realworld/view/HeaderComponent.mjs": {
+    "class-summary-first": ["HeaderComponent"]
+  },
+  "apps/realworld/view/HomeComponent.mjs": {
+    "class-summary-first": ["HomeComponent"],
+    "method-jsdoc": ["HomeComponent.getArticleId"],
+    "method-order": ["HomeComponent.afterSetArticlePreviews","HomeComponent.onCurrentUserChange"]
+  },
+  "apps/realworld/view/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.layout"],
+    "missing-config-jsdoc": ["MainContainer.items"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "apps/realworld/view/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "max-positional-params": ["MainContainerController.promiseView"],
+    "no-method-const": ["MainContainerController.onHashChange"]
+  },
+  "apps/realworld/view/article/CommentComponent.mjs": {
+    "class-summary-first": ["CommentComponent"]
+  },
+  "apps/realworld/view/article/Component.mjs": {
+    "class-summary-first": ["Component"],
+    "method-order": ["Component.afterSetAuthor"]
+  },
+  "apps/realworld/view/article/CreateCommentComponent.mjs": {
+    "class-summary-first": ["CreateCommentComponent"]
+  },
+  "apps/realworld/view/article/CreateComponent.mjs": {
+    "class-summary-first": ["CreateComponent"],
+    "no-method-const": ["CreateComponent.onSubmitButtonClick"],
+    "static-config-order": ["CreateComponent.description_"]
+  },
+  "apps/realworld/view/article/PreviewComponent.mjs": {
+    "class-summary-first": ["PreviewComponent"]
+  },
+  "apps/realworld/view/article/TagListComponent.mjs": {
+    "class-summary-first": ["TagListComponent"]
+  },
+  "apps/realworld/view/user/ProfileComponent.mjs": {
+    "class-summary-first": ["ProfileComponent"]
+  },
+  "apps/realworld/view/user/SettingsComponent.mjs": {
+    "class-summary-first": ["SettingsComponent"],
+    "no-method-const": ["SettingsComponent.onSubmitButtonClick"]
+  },
+  "apps/realworld/view/user/SignUpComponent.mjs": {
+    "class-summary-first": ["SignUpComponent"],
+    "method-jsdoc": ["SignUpComponent.getInputId"],
+    "no-method-const": ["SignUpComponent.onSubmitButtonClick"]
+  }
+}

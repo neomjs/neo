@@ -1,0 +1,8 @@
+{
+  "examples/timeline/basic/Viewport.mjs": {
+    "method-jsdoc": ["TimelineViewport.onShiftInterval"],
+    "missing-config-jsdoc": ["TimelineViewport.className","TimelineViewport.items","TimelineViewport.layout"],
+    "no-method-const": ["TimelineViewport.onShiftInterval"],
+    "static-config-order": ["TimelineViewport.items"]
+  }
+}

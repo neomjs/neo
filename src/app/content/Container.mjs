@@ -109,26 +109,49 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Wires CSS disclosure observation for one panel/button pair and syncs its initial state.
+     * @param {Neo.component.Base} panel
+     * @param {Neo.button.Base} button
+     * @protected
+     */
+    bindDisclosure(panel, button) {
+        let me = this;
+
+        me.observeConfig(panel, 'cls', () => me.syncDisclosure(panel, button));
+        me.syncDisclosure(panel, button)
+    }
+
+    /**
      * @summary Announces the shared panels' CSS disclosure state on their buttons.
      * Article navigation and section selection can close a panel without pressing its button.
      */
     onConstructed() {
         super.onConstructed();
 
-        for (const [panelRef, buttonRef] of [
+        let me = this,
+            button, panel;
+
+        for (let [panelRef, buttonRef] of [
             ['sidenav-container', 'toggleBtn'],
             ['page-sections-container', 'sections-disclosure']
         ]) {
-            const panel  = this.getReference(panelRef),
-                  button = panel?.getReference(buttonRef);
+            panel  = me.getReference(panelRef);
+            button = panel?.getReference(buttonRef);
 
             if (button) {
-                const sync = () => button.changeVdomRootKey('aria-expanded', String(panel.cls.includes('neo-expanded')));
-
-                this.observeConfig(panel, 'cls', sync);
-                sync()
+                me.bindDisclosure(panel, button)
             }
         }
+    }
+
+    /**
+     * @summary Mirrors a panel's `neo-expanded` CSS class onto its disclosure button's `aria-expanded` attribute.
+     * @param {Neo.component.Base} panel
+     * @param {Neo.button.Base} button
+     * @protected
+     */
+    syncDisclosure(panel, button) {
+        button.changeVdomRootKey('aria-expanded', String(panel.cls.includes('neo-expanded')))
     }
 }
 

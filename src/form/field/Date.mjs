@@ -36,7 +36,8 @@ class DateField extends Picker {
          */
         dateSelectorConfig: null,
         /**
-         * @member {String} errorTextInvalidDate='Not a valid date'
+         * Error message shown when the value is not a valid date (defaults to `'Not a valid date'`).
+         * @member {String} errorTextInvalidDate
          */
         errorTextInvalidDate: 'Not a valid date',
         /**
@@ -81,7 +82,7 @@ class DateField extends Picker {
          */
         pickerWidth: 200,
         /**
-         * @member {Object|Object[]} triggers=[{module: DateTrigger}]
+         * @member {Object|Object[]} triggers=[{module:DateTrigger}]
          * @protected
          * @reactive
          */
@@ -239,11 +240,12 @@ class DateField extends Picker {
      * @returns {Date|String|null}
      */
     getSubmitValue() {
-        let value = this.value;
+        let me      = this,
+            {value} = me;
 
-        if(this.submitDateObject && value) {
+        if (me.submitDateObject && value) {
             return new Date(`${value}T12:00:00.000Z`);
-        } else if(this.isoDate && value) {
+        } else if (me.isoDate && value) {
             return new Date(value).toISOString();
         }
 

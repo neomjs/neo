@@ -63,3 +63,62 @@ test.describe('buildScripts/create scripts run from a consumer workspace (#21825
         }
     });
 });
+
+test.describe('create-component starts the example server only when asked (#22251)', () => {
+    // `ttyStdin` is preloaded with `node --import` like the stub: the run then sees an interactive terminal
+    const preload  = new URL('./fixtures/registerChildProcessStub.mjs', import.meta.url).href,
+          script   = path.join(repoRoot, 'buildScripts/create/component.mjs'),
+          ttyStdin = 'data:text/javascript,Object.defineProperty(process.stdin, "isTTY", {value: true});',
+          neo      = ['-c', 'Neo.form.field.Foo', '-b', 'component.Base', '-n', 'no'],
+          scaffold = ['create/class', 'create/css', 'create/example', 'build/themes'];
+
+    let root, log;
+
+    // Every subprocess is stubbed: each step's script is recorded in `log` and nothing is written or served
+    const launch = (args, isTTY) => {
+        const result = spawnSync(process.execPath, ['--import', preload, ...(isTTY ? ['--import', ttyStdin] : []), script, ...args], {
+            cwd: root, encoding: 'utf8', input: '', env: {...process.env, NEO_STUB_LOG: log}
+        });
+
+        expect(result.status, result.stderr).toBe(0);
+
+        // `<node> <engine>/buildScripts/util/fileServer.mjs --open /examples/a/b` => `util/fileServer --open /examples/a/b`
+        return fs.readFileSync(log, 'utf8').trim().split('\n').map(line => {
+            const [, folder, name, rest] = line.match(/(\w+)[\\/](\w+)\.mjs(.*)$/);
+            return folder === 'util' ? `${folder}/${name}${rest}` : `${folder}/${name}`;
+        });
+    };
+
+    test.beforeEach(() => {
+        root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'neo-create-component-preview-'));
+        log  = path.join(root, 'steps.log');
+    });
+
+    test.afterEach(() => {
+        fs.rmSync(root, {recursive: true, force: true});
+    });
+
+    test('a Neo.* class in a terminal opens its example by default', () => {
+        expect(launch(neo, true)).toEqual([...scaffold, 'util/fileServer --open /examples/form/field/foo']);
+    });
+
+    test('--no-preview keeps the scaffold and theme build and starts no server', () => {
+        expect(launch([...neo, '--no-preview'], true)).toEqual(scaffold);
+    });
+
+    test('an app class in a terminal starts no server', () => {
+        expect(launch(['-c', 'MyApp.view.Foo', '-b', 'container.Base', '-n', 'no', '-C', 'no', '-p', 'no'], true))
+            .toEqual(['create/class', 'create/css', 'build/themes']);
+    });
+
+    test('a Neo.* class without a terminal starts no server', () => {
+        expect(launch(neo, false)).toEqual(scaffold);
+    });
+
+    test('--help lists --no-preview', () => {
+        const result = spawnSync(process.execPath, [script, '--help'], {encoding: 'utf8'});
+
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toContain('--no-preview');
+    });
+});

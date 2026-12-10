@@ -449,7 +449,7 @@ async function railFixture({destroyOnPinCommit=false, railAppears=true, revealOf
                   descriptor.autoHidden || (next.nodes.source.items = ['metrics', 'audit']);
                   return {document: next, errors: []}
               },
-              async onDockZoneDocumentChange(next) {workspace.dockModel = next}
+              async onDockZoneDocumentChange({document}) {workspace.dockModel = document}
           },
           driver    = Neo.create(GestureDriver, {workspace}),
           service   = driver.interactionService;

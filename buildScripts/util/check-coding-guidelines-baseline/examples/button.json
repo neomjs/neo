@@ -1,0 +1,27 @@
+{
+  "examples/button/base/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/button/effect/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/button/floatingAction/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "examples/button/floatingAction/TaskModel.mjs": {
+    "class-summary-first": ["TaskModel"]
+  },
+  "examples/button/floatingAction/TaskStore.mjs": {
+    "class-summary-first": ["TaskStore"]
+  },
+  "examples/button/split/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  }
+}

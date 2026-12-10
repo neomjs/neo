@@ -5,6 +5,7 @@ import fs             from 'node:fs';
 import os             from 'node:os';
 import path           from 'node:path';
 import {
+    getReleaseMentionProblems,
     getReleaseNoteParts,
     stampReleaseNote
 } from '../../../../../buildScripts/release/releaseNoteFrontmatter.mjs';
@@ -150,5 +151,69 @@ test.describe('release book admission (#23638)', () => {
         } finally {
             fs.rmSync(root, {recursive: true, force: true})
         }
+    })
+});
+
+test.describe('release contributor mentions (#23828)', () => {
+    test('flags linked GitHub profiles lacking a bare @handle mention and passes when covered', () => {
+        const linkedOnly = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '- [@Alice-Dev](https://github.com/Alice-Dev) fixed a bug.',
+            '- [@Bob](https://github.com/Bob/) added a demo.',
+            '- **@Carol** also landed a fix.'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(linkedOnly)).toEqual([
+            'Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): @Alice-Dev, @Bob'
+        ]);
+
+        const covered = [
+            linkedOnly,
+            '',
+            '## Full changelog',
+            '<details>',
+            '- [Fix](https://github.com/neomjs/neo/pull/1) @alice-dev',
+            '- [Demo](https://github.com/neomjs/neo/pull/2) (@Bob)',
+            '</details>'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(covered)).toEqual([])
+    });
+
+    test('ignores code blocks, inline code, emails, package specs, and notes without profile links', () => {
+        expect(getReleaseMentionProblems('# Neo.mjs v14.3.0 Release Notes\n\nNo profile links.\n')).toEqual([]);
+
+        const withCodeAndUrls = [
+            '---',
+            'tagName: 14.3.0',
+            '---',
+            '# Neo.mjs v14.3.0 Release Notes',
+            '',
+            '```md',
+            '- [@CodeOnly](https://github.com/CodeOnly)',
+            '```',
+            'Inline `[@InlineOnly](https://github.com/InlineOnly)` and `neo.mjs@14.3.0`.',
+            '',
+            '- [@Dan](https://github.com/Dan) shipped a fix.',
+            'Email dan@Dan.invalid and URL https://example.com/@Dan do not count as bare mentions.'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(withCodeAndUrls)).toEqual([
+            'Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): @Dan'
+        ]);
+
+        const codeFakeBare = [
+            '# Neo.mjs v14.3.0 Release Notes',
+            '- [@Eve](https://github.com/Eve) shipped a fix.',
+            'Inline `@Eve` and fenced:',
+            '```',
+            '@Eve',
+            '```'
+        ].join('\n');
+
+        expect(getReleaseMentionProblems(codeFakeBare)).toEqual([
+            'Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): @Eve'
+        ])
     })
 });

@@ -1,0 +1,34 @@
+{
+  "examples/toolbar/application/view/MainContainer.mjs": {
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/toolbar/application/view/MainContainerController.mjs": {
+    "method-order": ["MainContainerController.appendToDraft","MainContainerController.onClearDraft","MainContainerController.onInsertChecklistItem"],
+    "no-method-const": ["MainContainerController.appendToDraft","MainContainerController.loadToolbar","MainContainerController.onClearDraft","MainContainerController.onToggleMonospace"]
+  },
+  "examples/toolbar/navigation/view/MainContainerController.mjs": {
+    "no-method-const": ["MainContainerController.showDestination"]
+  },
+  "examples/toolbar/paging/model/User.mjs": {
+    "class-summary-first": ["User"]
+  },
+  "examples/toolbar/paging/store/Users.mjs": {
+    "class-summary-first": ["Users"]
+  },
+  "examples/toolbar/paging/view/AddUserDialog.mjs": {
+    "class-summary-first": ["AddUserDialog"],
+    "compact-jsdoc-loss": ["AddUserDialog.title"]
+  },
+  "examples/toolbar/paging/view/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"]
+  },
+  "examples/toolbar/paging/view/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"]
+  },
+  "examples/toolbar/paging/view/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"]
+  },
+  "examples/toolbar/paging/view/UserTableContainer.mjs": {
+    "class-summary-first": ["UserTableContainer"]
+  }
+}

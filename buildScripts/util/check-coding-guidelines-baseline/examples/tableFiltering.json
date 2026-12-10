@@ -1,0 +1,18 @@
+{
+  "examples/tableFiltering/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onThemeButtonClick","MainContainer.syncThemeButton"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout","MainContainer.style"],
+    "no-method-const": ["MainContainer.syncThemeButton"],
+    "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/tableFiltering/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields"]
+  },
+  "examples/tableFiltering/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  }
+}

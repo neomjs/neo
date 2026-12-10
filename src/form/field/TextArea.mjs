@@ -1,7 +1,7 @@
 import Text from './Text.mjs';
 
 /**
- *
+ * @summary Multi-line `<textarea>` form field supporting row/column sizing, wrap control, and optional auto-grow.
  * @class Neo.form.field.TextArea
  * @extends Neo.form.field.Text
  * @abstract
@@ -9,7 +9,7 @@ import Text from './Text.mjs';
 class TextArea extends Text {
     /**
      * Valid values for wrap
-     * @member {String[]} wrapValues=['hard', 'off', 'soft', null]
+     * @member {String[]} wrapValues=['hard','off','soft',null]
      * @protected
      * @static
      */
@@ -29,7 +29,8 @@ class TextArea extends Text {
         /**
          * Set this to `true` to have the text area grow and shrink to accommodate
          * any height of text. Bounds can be set using the `minHeight` and `maxHeight` settings.
-         * @member {Boolean} autoGrow=false
+         * @member {Boolean} autoGrow_=false
+         * @reactive
          */
         autoGrow_: false,
         /**

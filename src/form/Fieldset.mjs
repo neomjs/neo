@@ -3,6 +3,7 @@ import Legend        from '../component/Legend.mjs';
 import NeoArray      from '../util/Array.mjs';
 
 /**
+ * @summary Collapsible form container that renders a `<fieldset>` with an optional `<legend>`.
  * @class Neo.form.Fieldset
  * @extends Neo.form.Container
  */
@@ -43,12 +44,14 @@ class Fieldset extends FormContainer {
          */
         hasLabelClickListener: false,
         /**
-         * @member {String} iconClsChecked_='far fa-check'
+         * Icon CSS class rendered on the legend when expanded (defaults to `'far fa-check'`).
+         * @member {String} iconClsChecked_
          * @reactive
          */
         iconClsChecked_: 'far fa-check',
         /**
-         * @member {String} iconClsUnchecked_='far fa-square'
+         * Icon CSS class rendered on the legend when collapsed (defaults to `'far fa-square'`).
+         * @member {String} iconClsUnchecked_
          * @reactive
          */
         iconClsUnchecked_: 'far fa-square',

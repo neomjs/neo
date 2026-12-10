@@ -1,0 +1,15 @@
+{
+  "src/controller/Application.mjs": {
+    "class-summary-first": ["Application"],
+    "no-method-const": ["Application.destroy"]
+  },
+  "src/controller/Base.mjs": {
+    "class-summary-first": ["Controller"],
+    "no-method-const": ["Controller.onHashChange"],
+    "no-private-methods": ["Controller.#sortRoutes"],
+    "prefer-me-alias": ["Controller.onHashChange"]
+  },
+  "src/controller/Component.mjs": {
+    "class-summary-first": ["Component"]
+  }
+}

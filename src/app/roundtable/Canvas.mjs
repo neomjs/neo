@@ -83,7 +83,7 @@ class Canvas extends MotionCanvas {
     statementRead = 0
     /**
      * The ids of the statement's components this host already listens to.
-     * @member {Set<String>} watched=new Set()
+     * @member {Set<String>} watched
      * @protected
      */
     watched = new Set()
@@ -96,13 +96,14 @@ class Canvas extends MotionCanvas {
      * @protected
      */
     afterSetIsCanvasReady(value, oldValue) {
-        const me = this;
+        let me = this;
 
         super.afterSetIsCanvasReady(value, oldValue);
         me.statementRead++;
 
         if (value && me.renderer) {
-            const canvasId = me.getCanvasId(), {windowId} = me;
+            let canvasId   = me.getCanvasId(),
+                {windowId} = me;
 
             me.renderer.setLook({...me.look, canvasId, windowId});
             me.renderer.setMotion({canvasId, still: me.still, windowId});
@@ -117,7 +118,7 @@ class Canvas extends MotionCanvas {
      * @protected
      */
     afterSetLook(value, oldValue) {
-        const me = this;
+        let me = this;
 
         me.isCanvasReady && me.renderer?.setLook({...value, canvasId: me.getCanvasId(), windowId: me.windowId})
     }
@@ -152,7 +153,7 @@ class Canvas extends MotionCanvas {
      * @protected
      */
     afterSetRecord(value, oldValue) {
-        const me = this;
+        let me = this;
 
         me.isCanvasReady && me.renderer?.setRecord({canvasId: me.getCanvasId(), record: value, windowId: me.windowId})
     }
@@ -165,15 +166,15 @@ class Canvas extends MotionCanvas {
      * @protected
      */
     async afterSetRecordUrl(value, oldValue) {
-        const me = this;
+        let me = this;
 
         if (value) {
-            let record = null;
+            let record = null,
+                response;
 
             try {
-                const response = await fetch(value);
-
-                record = response.ok ? await response.json() : null
+                response = await fetch(value);
+                record   = response.ok ? await response.json() : null
             } catch {}
 
             if (!me.isDestroyed && me.recordUrl === value) {
@@ -189,7 +190,7 @@ class Canvas extends MotionCanvas {
      * @protected
      */
     afterSetStill(value, oldValue) {
-        const me = this;
+        let me = this;
 
         me.isCanvasReady && me.renderer?.setMotion({canvasId: me.getCanvasId(), still: value, windowId: me.windowId})
     }
@@ -200,7 +201,7 @@ class Canvas extends MotionCanvas {
      * @param {...*} args
      */
     destroy(...args) {
-        const me = this;
+        let me = this;
 
         me.watched.forEach(id => Neo.getComponent(id)?.removeDomListeners(me.statementListener));
         me.watched.clear();
@@ -216,7 +217,11 @@ class Canvas extends MotionCanvas {
      * @returns {Promise<void>}
      */
     async measureStatement() {
-        const me = this, read = ++me.statementRead, current = () => read === me.statementRead && me.isCanvasReady && !me.isDestroyed;
+        let me      = this,
+            read    = ++me.statementRead,
+            current = () => read === me.statementRead && me.isCanvasReady && !me.isDestroyed,
+            rects   = [],
+            bandIds, blockIds, ids, local, x, y;
 
         await me.timeout(30);
 
@@ -224,9 +229,8 @@ class Canvas extends MotionCanvas {
             return
         }
 
-        const {bandIds, blockIds} = me, ids = [...blockIds, ...bandIds];
-
-        let rects = [];
+        ({bandIds, blockIds} = me);
+        ids = [...blockIds, ...bandIds];
 
         if (ids.length) {
             try {
@@ -237,7 +241,8 @@ class Canvas extends MotionCanvas {
         }
 
         if (current()) {
-            const {x, y} = me.canvasRect, local = rect => rect && {height: rect.height, width: rect.width, x: rect.x - x, y: rect.y - y};
+            ({x, y} = me.canvasRect);
+            local = rect => rect && {height: rect.height, width: rect.width, x: rect.x - x, y: rect.y - y};
 
             me.renderer.setQuiet({
                 bands   : rects.slice(blockIds.length).map(local).filter(Boolean),
@@ -253,7 +258,7 @@ class Canvas extends MotionCanvas {
      * @returns {Promise<Object|null>} See {@link Neo.canvas.RoundTable#getStats}
      */
     async readStats() {
-        const me = this;
+        let me = this;
 
         return me.isCanvasReady && me.renderer ? me.renderer.getStats({canvasId: me.getCanvasId(), windowId: me.windowId}) : null
     }
@@ -276,10 +281,11 @@ class Canvas extends MotionCanvas {
      * what stands below it, without resizing the canvas.
      */
     watchStatement() {
-        const me = this, listener = me.statementListener ??= {resize: me.measureStatement, scope: me};
+        let me       = this,
+            listener = me.statementListener ??= {resize: me.measureStatement, scope: me};
 
         [...me.blockIds, ...me.bandIds].forEach(id => {
-            const component = Neo.getComponent(id);
+            let component = Neo.getComponent(id);
 
             if (component && !me.watched.has(id)) {
                 me.watched.add(id);

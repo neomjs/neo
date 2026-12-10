@@ -141,7 +141,7 @@ class CellEditing extends Plugin {
         session.writing = true;
 
         try {
-            refusal = editor.isDirty && record ? me.writeEdit(record, dataField, editor.getSubmitValue()) : null
+            refusal = editor.isDirty && record ? me.writeEdit({dataField, record, value: editor.getSubmitValue()}) : null
         } finally {
             session.writing = false
         }
@@ -797,7 +797,7 @@ class CellEditing extends Plugin {
 
         row.createVdom(true, false);
 
-        return view.flushRowUpdates([row], true, {forceFullDepth: true, returnPromise: true}).catch(reason => {
+        return view.flushRowUpdates({forceFullDepth: true, includeComponents: true, returnPromise: true, rows: [row]}).catch(reason => {
             reason !== Neo.isDestroyed && console.error('grid.plugin.CellEditing: repaint failed', {id: row.id, reason})
         })
     }
@@ -929,13 +929,14 @@ class CellEditing extends Plugin {
      * session first, so the rows the store repaints render without the editor. A subclass that routes the write
      * elsewhere, and can be refused there, overrides it and returns the refusal's message: {@link #completeEdit} then
      * keeps the session, its draft and its editor as they are.
-     * @param {Neo.data.Model} record
-     * @param {String}         dataField
-     * @param {*}              value The editor's submit value
+     * @param {Object}         data
+     * @param {String}         data.dataField Field name being edited
+     * @param {Neo.data.Model} data.record    Target record for the edit
+     * @param {*}              data.value     The editor's submit value
      * @returns {String|null} why the write was refused, or null once it is written
      * @protected
      */
-    writeEdit(record, dataField, value) {
+    writeEdit({dataField, record, value}) {
         this.setSession(null);
         record.set({[dataField]: value});
         return null

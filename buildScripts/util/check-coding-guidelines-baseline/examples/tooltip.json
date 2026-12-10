@@ -1,0 +1,13 @@
+{
+  "examples/tooltip/store/Tickets.mjs": {
+    "static-config-order": ["Tickets.data"]
+  },
+  "examples/tooltip/view/MainContainer.mjs": {
+    "prefer-me-alias": ["MainContainer.onConstructed"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/tooltip/view/MainContainerController.mjs": {
+    "no-method-const": ["MainContainerController.onOpenSecondWindowClick"],
+    "prefer-me-alias": ["MainContainerController.onOpenSecondWindowClick"]
+  }
+}

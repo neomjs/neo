@@ -28,7 +28,9 @@ class Segmented extends Toolbar {
          * @reactive
          */
         ariaLabel_: null,
-        /** @member {String[]} baseCls=['neo-toolbar','neo-segmented-button'] */
+        /**
+         * @member {String[]} baseCls=['neo-toolbar','neo-segmented-button']
+         */
         baseCls: ['neo-toolbar', 'neo-segmented-button'],
         /**
          * Ordered choices, each with a unique string `value`, a text label and an optional boolean `disabled`.
@@ -61,26 +63,28 @@ class Segmented extends Toolbar {
      * @protected
      */
     afterSetChoices(choices) {
-        if (!this.isConstructed) return;
+        let me = this;
 
-        const byValue = new Map(this.items.filter(button => button.segmentValue !== undefined).map(button => [button.segmentValue, button])),
-              next    = this.resolveValue(this.value);
+        if (!me.isConstructed) return;
+
+        let byValue = new Map(me.items.filter(button => button.segmentValue !== undefined).map(button => [button.segmentValue, button])),
+            next    = me.resolveValue(me.value);
 
         choices.forEach((choice, index) => {
-            const button = byValue.get(choice.value);
+            let button = byValue.get(choice.value);
 
             if (button) {
                 byValue.delete(choice.value);
-                this.moveTo(this.items.indexOf(button), index);
-                button.set({disabled: this.disabled || choice.disabled, pressed: choice.value === next, text: choice.text})
+                me.moveTo(me.items.indexOf(button), index);
+                button.set({disabled: me.disabled || choice.disabled, pressed: choice.value === next, text: choice.text})
             } else {
-                this.insert(index, this.createChoice(choice, next), true)
+                me.insert(index, me.createChoice(choice, next), true)
             }
         });
-        for (const button of byValue.values()) this.remove(button, true, true);
+        for (let button of byValue.values()) me.remove(button, true, true);
 
-        this.update();
-        this.value = next
+        me.update();
+        me.value = next
     }
 
     /**
@@ -91,9 +95,13 @@ class Segmented extends Toolbar {
      */
     afterSetDisabled(value, oldValue) {
         super.afterSetDisabled(value, oldValue);
-        if (this.isConstructed) {
-            const disabled = new Set(this.choices.filter(choice => choice.disabled).map(choice => choice.value));
-            for (const button of this.items) {
+
+        let me = this;
+
+        if (me.isConstructed) {
+            let disabled = new Set(me.choices.filter(choice => choice.disabled).map(choice => choice.value));
+
+            for (let button of me.items) {
                 if (button.segmentValue !== undefined) button.disabled = value || disabled.has(button.segmentValue)
             }
         }
@@ -107,11 +115,13 @@ class Segmented extends Toolbar {
      * @protected
      */
     afterSetValue(value, oldValue) {
-        if (this.isConstructed && oldValue !== undefined) {
-            for (const button of this.items) {
+        let me = this;
+
+        if (me.isConstructed && oldValue !== undefined) {
+            for (let button of me.items) {
                 if (button.segmentValue !== undefined) button.pressed = button.segmentValue === value
             }
-            this.fire('change', {component: this, value, oldValue})
+            me.fire('change', {component: me, value, oldValue})
         }
     }
 
@@ -124,7 +134,8 @@ class Segmented extends Toolbar {
     beforeSetChoices(choices) {
         if (!Array.isArray(choices)) throw new TypeError('Segmented choices must be an array');
 
-        const seen = new Set();
+        let seen = new Set();
+
         return Object.freeze(Array.from(choices, choice => {
             if (!choice || typeof choice.value !== 'string' || !choice.value.trim() ||
                 typeof choice.text !== 'string' || !choice.text.trim() ||
@@ -155,12 +166,14 @@ class Segmented extends Toolbar {
      * @protected
      */
     createChoice(choice, selection) {
-        const {value} = choice;
+        let me      = this,
+            {value} = choice;
+
         return {
             module  : Button,
-            disabled: this.disabled || choice.disabled,
+            disabled: me.disabled || choice.disabled,
             handler : () => {
-                if (!this.disabled) this.value = value
+                if (!me.disabled) me.value = value
             },
             pressed     : value === selection,
             segmentValue: value,
@@ -173,9 +186,11 @@ class Segmented extends Toolbar {
      * @protected
      */
     onConstructed() {
-        const selection = this.resolveValue(this.value);
-        this.value = selection;
-        this.items = this.choices.map(choice => this.createChoice(choice, selection));
+        let me        = this,
+            selection = me.resolveValue(me.value);
+
+        me.value = selection;
+        me.items = me.choices.map(choice => me.createChoice(choice, selection));
         super.onConstructed()
     }
 
@@ -186,7 +201,8 @@ class Segmented extends Toolbar {
      * @protected
      */
     resolveValue(value, previous) {
-        const enabled = this.choices.filter(choice => !choice.disabled);
+        let enabled = this.choices.filter(choice => !choice.disabled);
+
         return (enabled.find(choice => choice.value === value) ||
             enabled.find(choice => choice.value === previous) || enabled[0])?.value ?? null
     }

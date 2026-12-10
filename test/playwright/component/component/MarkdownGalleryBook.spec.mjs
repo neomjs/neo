@@ -1,8 +1,11 @@
+import fs             from 'node:fs';
+import path           from 'node:path';
 import {expect, test} from '@playwright/test';
 
 const
     EMPTY_URL      = '/test/playwright/component/apps/empty-viewport/index.html',
     COVER_SRC      = '/resources/gallery-books/preview-01/images/cover.jpg',
+    RELEASES_PATH  = path.resolve(process.cwd(), 'apps/portal/resources/data/releases.json'),
     STANDALONE_URL = 'https://neomjs.com/examples/component/galleryBook/index.html?edition=preview-01&theme=neo-theme-blue-slate-dark#spread';
 
 const articleFragment = (slug = 'preview-01', href = STANDALONE_URL) => [
@@ -513,8 +516,13 @@ test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#231
     });
 
     test('enhances a real Portal release note view alongside rewriteLinks, replaceTicketIds, and pathname routing', async ({page}) => {
+        const latestRelease = JSON.parse(fs.readFileSync(RELEASES_PATH, 'utf8'))
+            .find(entry => entry.isLeaf !== false && entry.path && entry.id);
+
+        expect(latestRelease?.id, 'apps/portal/resources/data/releases.json must list a leaf release entry').toBeTruthy();
+
         await page.emulateMedia({reducedMotion: 'reduce'});
-        await page.goto('/apps/portal/index.html#/news/releases/14.1.0');
+        await page.goto(`/apps/portal/index.html#/news/releases/${latestRelease.id}`);
 
         const article = page.locator('article.neo-app-content-component');
 
@@ -525,7 +533,7 @@ test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#231
         await page.evaluate(({id, value}) => Neo.worker.App.setConfigs({id, value}), {
             id   : articleId,
             value: [
-                '# Neo.mjs v14.1.0 Release Notes',
+                `# Neo.mjs v${latestRelease.id} Release Notes`,
                 '',
                 'See [Code](../../src/Neo.mjs) and #23174.',
                 '',

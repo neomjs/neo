@@ -1,0 +1,46 @@
+{
+  "src/desktop/AppWindow.mjs": {
+    "method-order": ["AppWindow.afterSetRecord","AppWindow.onPopupOpenRefused"],
+    "no-method-const": ["AppWindow.construct","AppWindow.onKeyDownEscape","AppWindow.popOutWindow","AppWindow.setTearOutSourceVisible"],
+    "no-private-methods": ["AppWindow.#canPopOut"],
+    "prefer-me-alias": ["AppWindow.construct","AppWindow.destroy","AppWindow.get canPopOut","AppWindow.hide","AppWindow.popOutWindow","AppWindow.setTearOutSourceVisible"]
+  },
+  "src/desktop/Container.mjs": {
+    "compact-jsdoc-loss": ["Container.windowClass"]
+  },
+  "src/desktop/NativeReturnTarget.mjs": {
+    "method-jsdoc": ["NativeReturnTarget.arm","NativeReturnTarget.destroy","NativeReturnTarget.get ownershipId","NativeReturnTarget.get sortGroup","NativeReturnTarget.get stableTargetId","NativeReturnTarget.get windowId","NativeReturnTarget.onRemoteDragLeave","NativeReturnTarget.onWorkspaceResize","NativeReturnTarget.suspendWindowDrag"],
+    "method-order": ["NativeReturnTarget.acceptsRemoteDrag","NativeReturnTarget.containsNativeAnchor","NativeReturnTarget.destroy","NativeReturnTarget.getNativeWindowDrag","NativeReturnTarget.onRemoteDragLeave","NativeReturnTarget.onRemoteDrop"],
+    "missing-config-jsdoc": ["NativeReturnTarget.className"],
+    "no-method-const": ["NativeReturnTarget.arm","NativeReturnTarget.containsNativeAnchor","NativeReturnTarget.destroy","NativeReturnTarget.getNativeWindowDrag","NativeReturnTarget.onRemoteDragLeave","NativeReturnTarget.onRemoteDragMove","NativeReturnTarget.onRemoteDrop","NativeReturnTarget.onWindowPositionChange","NativeReturnTarget.onWorkspaceResize"]
+  },
+  "src/desktop/PopupViewport.mjs": {
+    "no-method-const": ["PopupViewport.setAppRecord","PopupViewport.setReturnHandler"],
+    "prefer-me-alias": ["PopupViewport.setAppRecord","PopupViewport.setReturnHandler"]
+  },
+  "src/desktop/WindowDragZone.mjs": {
+    "max-positional-params": ["WindowDragZone.coverage","WindowDragZone.workspacePosition"],
+    "method-order": ["WindowDragZone.dragMove","WindowDragZone.finishGesture"],
+    "no-method-const": ["WindowDragZone.coverage","WindowDragZone.dragMove","WindowDragZone.dragStart","WindowDragZone.finishGesture","WindowDragZone.getMainThreadConfigs","WindowDragZone.openVessel","WindowDragZone.returnDuringDrag"],
+    "prefer-me-alias": ["WindowDragZone.onDragCancel"]
+  },
+  "src/desktop/WindowManager.mjs": {
+    "method-order": ["WindowManager.#taskOf"],
+    "no-private-methods": ["WindowManager.#admits","WindowManager.#createWindow","WindowManager.#end","WindowManager.#keeps","WindowManager.#loadWindowClass","WindowManager.#loadWindowConfig","WindowManager.#offerMinimize","WindowManager.#onWindowHeaderAction","WindowManager.#onWindowHide","WindowManager.#rebind","WindowManager.#removeTasks","WindowManager.#restack","WindowManager.#syncMinimize","WindowManager.#taskOf","WindowManager.#ticket"],
+    "prefer-me-alias": ["WindowManager.#removeTasks"]
+  },
+  "src/desktop/WindowTearOut.mjs": {
+    "compact-jsdoc-loss": ["WindowTearOut.destroy","WindowTearOut.detachTarget","WindowTearOut.failedAdmission","WindowTearOut.isClosed","WindowTearOut.releaseNativeReturn","WindowTearOut.restorePane","WindowTearOut.unhookTarget"],
+    "max-positional-params": ["WindowTearOut.#observeClosure"],
+    "method-jsdoc": ["WindowTearOut.#detachTarget","WindowTearOut.#failedAdmission","WindowTearOut.#isClosed","WindowTearOut.#releaseNativeReturn","WindowTearOut.#restorePane","WindowTearOut.#retire","WindowTearOut.#unhookTarget","WindowTearOut.commit","WindowTearOut.destroy","WindowTearOut.get committed","WindowTearOut.get currentSize"],
+    "method-order": ["WindowTearOut.#attach","WindowTearOut.#detachTarget","WindowTearOut.#failedAdmission","WindowTearOut.#isClosed","WindowTearOut.#restorePane","WindowTearOut.#retire","WindowTearOut.destroy","WindowTearOut.onWindowConnect"],
+    "no-instance-method-patch": ["WindowTearOut.#attach"],
+    "no-method-const": ["WindowTearOut.#attach","WindowTearOut.#observeClosure","WindowTearOut.#restorePane","WindowTearOut.#retire","WindowTearOut.#unhookTarget","WindowTearOut.commit","WindowTearOut.construct","WindowTearOut.destroy","WindowTearOut.focus","WindowTearOut.onWindowConnect","WindowTearOut.onWindowDisconnect","WindowTearOut.open","WindowTearOut.returnToDesktop"],
+    "no-private-methods": ["WindowTearOut.#attach","WindowTearOut.#detachTarget","WindowTearOut.#failedAdmission","WindowTearOut.#isClosed","WindowTearOut.#observeClosure","WindowTearOut.#releaseNativeReturn","WindowTearOut.#restorePane","WindowTearOut.#retire","WindowTearOut.#unhookTarget"],
+    "prefer-me-alias": ["WindowTearOut.#detachTarget","WindowTearOut.#failedAdmission","WindowTearOut.#observeClosure","WindowTearOut.#restorePane","WindowTearOut.#retire","WindowTearOut.construct","WindowTearOut.destroy","WindowTearOut.onWindowConnect","WindowTearOut.onWindowDisconnect"]
+  },
+  "src/desktop/store/Apps.mjs": {
+    "compact-jsdoc-loss": ["Apps.catalog"],
+    "no-private-methods": ["Apps.#orderOf"]
+  }
+}

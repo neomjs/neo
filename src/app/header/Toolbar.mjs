@@ -3,6 +3,7 @@ import Canvas     from './Canvas.mjs';
 import Controller from './ToolbarController.mjs';
 
 /**
+ * @summary Shared application header toolbar with active-link tracking and an offscreen background canvas.
  * @class Neo.app.header.Toolbar
  * @extends Neo.toolbar.Base
  */
@@ -13,11 +14,6 @@ class Toolbar extends Base {
          * @protected
          */
         className: 'Neo.app.header.Toolbar',
-        /**
-         * @member {String[]} cls=['neo-header-toolbar']
-         * @reactive
-         */
-        cls: ['neo-header-toolbar'],
         /**
          * The id of the header link that stands for the open section, or `null` when none does.
          * The link renders `aria-current="page"` and the header canvas draws its highlight behind it.
@@ -30,6 +26,11 @@ class Toolbar extends Base {
          * @member {Object|null} canvasConfig=null
          */
         canvasConfig: null,
+        /**
+         * @member {String[]} cls=['neo-header-toolbar']
+         * @reactive
+         */
+        cls: ['neo-header-toolbar'],
         /**
          * @member {Neo.controller.Component} controller=Controller
          */
@@ -55,7 +56,7 @@ class Toolbar extends Base {
             ui     : 'ghost'
         },
         /**
-         * @member {Object} style={position: 'relative'}
+         * @member {Object} style={position:'relative'}
          */
         style: {position: 'relative'}
     }
@@ -95,6 +96,11 @@ class Toolbar extends Base {
     }
 
     /**
+     * Empty template method, override in subclasses if needed
+     */
+    onCanvasReady() {}
+
+    /**
      * @summary Adds `header-canvas` and applies any construction-time `activeId` once child buttons exist.
      */
     onConstructed() {
@@ -118,11 +124,6 @@ class Toolbar extends Base {
             }
         }
     }
-
-    /**
-     * Empty template method, override in subclasses if needed
-     */
-    onCanvasReady() {}
 }
 
 export default Neo.setupClass(Toolbar);

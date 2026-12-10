@@ -215,7 +215,7 @@ class BaseModel extends Model {
         // The single View-owned model spans bodyStart/body/bodyEnd directly and flushes all
         // touched rows across bodies in one sparse depth-2 View VDOM batch.
         me.view.bodies.forEach(body => me.updateBodyRows(body, recordIds, true, dirtyRows));
-        !silent && me.view.flushRowUpdates(dirtyRows)
+        !silent && me.view.flushRowUpdates({rows: dirtyRows})
     }
 
     /**
@@ -249,7 +249,7 @@ class BaseModel extends Model {
                     if (dirtyRows) {
                         dirtyRows.push(row)
                     } else if (!silent) {
-                        me.view.flushRowUpdates([row])
+                        me.view.flushRowUpdates({rows: [row]})
                     }
                 }
             }
@@ -272,7 +272,7 @@ class BaseModel extends Model {
             dirtyRows = [];
 
         me.view.bodies.forEach(body => me.updateBodyCells(body, logicalIds, true, dirtyRows));
-        !silent && me.view.flushRowUpdates(dirtyRows)
+        !silent && me.view.flushRowUpdates({rows: dirtyRows})
     }
 
     /**
@@ -302,7 +302,7 @@ class BaseModel extends Model {
                     if (dirtyRows) {
                         dirtyRows.push(row)
                     } else if (!silent) {
-                        me.view.flushRowUpdates([row])
+                        me.view.flushRowUpdates({rows: [row]})
                     }
                 }
             }
@@ -789,7 +789,7 @@ class BaseModel extends Model {
             })
         });
 
-        !silent && me.view.flushRowUpdates(dirtyRows)
+        !silent && me.view.flushRowUpdates({rows: dirtyRows})
     }
 
     /**
@@ -818,7 +818,7 @@ class BaseModel extends Model {
             })
         });
 
-        !silent && me.view.flushRowUpdates(dirtyRows)
+        !silent && me.view.flushRowUpdates({rows: dirtyRows})
     }
 }
 

@@ -5,7 +5,10 @@ import path              from 'node:path';
 import process           from 'node:process';
 import {fileURLToPath}   from 'node:url';
 import {test, expect}    from '@playwright/test';
-import {parsePackOutput} from '../../../../buildScripts/util/check-package-contents.mjs';
+import {
+    execNpm,
+    parsePackOutput
+} from '../../../../buildScripts/util/check-package-contents.mjs';
 
 test('the installed localization authoring surface requires exact tarball paths', async () => {
     const {findMissingLocalizationFiles} = await import('../../../../buildScripts/util/check-package-contents.mjs'),
@@ -225,7 +228,7 @@ test.describe('check-package-contents — source-only release', () => {
                 fs.writeFileSync(target, 'synthetic fixture\n')
             }
 
-            const files = withComposedNpmIgnore(dir, () => parsePackOutput(execFileSync('npm',
+            const files = withComposedNpmIgnore(dir, () => parsePackOutput(execNpm(
                 ['pack', '--dry-run', '--json', '--ignore-scripts'],
                 {cwd: dir, encoding: 'utf8', stdio: 'pipe', env: {...process.env, npm_config_update_notifier: 'false'}}
             ))[0].files.map(file => file.path));
@@ -352,7 +355,7 @@ test.describe('.npmignore is composed at pack time', () => {
     }
 
     function packedFiles(dir, ...flags) {
-        const raw = execFileSync('npm', ['pack', '--dry-run', '--json', ...flags], {cwd: dir, encoding: 'utf8', stdio: 'pipe', env: {...process.env, npm_config_update_notifier: 'false'}});
+        const raw = execNpm(['pack', '--dry-run', '--json', ...flags], {cwd: dir, encoding: 'utf8', stdio: 'pipe', env: {...process.env, npm_config_update_notifier: 'false'}});
 
         return parsePackOutput(raw)[0].files.map(file => file.path)
     }
@@ -543,5 +546,25 @@ test.describe('check-package-contents — the pack report is read from either np
         const raw = '{\n  "status": "completed"\n}\n[\n  {"entryCount": 4, "files": []}\n]\n';
 
         expect(() => parsePackOutput(raw)).toThrow(/Unexpected non-whitespace character/)
+    });
+
+    test('CRLF output, as npm writes it on Windows, finds the same payload in either shape', () => {
+        expect(parsePackOutput('prepare output\r\n[\r\n  {"entryCount": 2, "files": []}\r\n]\r\n')[0].entryCount).toBe(2);
+        expect(parsePackOutput('{\r\n  "neo.mjs": {"entryCount": 3, "files": []}\r\n}\r\n')[0].entryCount).toBe(3)
+    });
+});
+
+test.describe('check-package-contents — npm is spawned on every platform', () => {
+    const ENTRY = new URL('../../../../buildScripts/util/check-package-contents.mjs', import.meta.url).href;
+
+    test('execNpm runs npm, and a deprecation on the way fails the run', () => {
+        // On Windows `npm` is a .cmd shim: a direct spawn throws ENOENT, and an argument array with
+        // `shell: true` warns DEP0190. --throw-deprecation turns that warning into a failure here.
+        const script = `import {execNpm} from ${JSON.stringify(ENTRY)};
+process.stdout.write(execNpm(['--version'], {encoding: 'utf8', env: {...process.env, npm_config_update_notifier: 'false'}}))`;
+
+        const out = execFileSync(process.execPath, ['--throw-deprecation', '--input-type=module', '-e', script], {encoding: 'utf8', stdio: 'pipe'});
+
+        expect(out.trim()).toMatch(/^\d+\.\d+\.\d+/)
     });
 });

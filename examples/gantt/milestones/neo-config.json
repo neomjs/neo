@@ -1,9 +1,10 @@
 {
-    "appPath": "examples/gantt/milestones/app.mjs",
-    "basePath": "../../../",
-    "environment": "development",
-    "mainPath": "./Main.mjs",
+    "appPath"         : "examples/gantt/milestones/app.mjs",
+    "basePath"        : "../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
     "mainThreadAddons": ["DragDrop", "Navigator", "ResizeObserver", "Stylesheet"],
-    "themes": ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-cyberpunk", "neo-theme-dark", "neo-theme-light"],
-    "useAiClient": true
+    "themeCatalog"    : true,
+    "themes"          : ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-cyberpunk", "neo-theme-dark", "neo-theme-light"],
+    "useAiClient"     : true
 }

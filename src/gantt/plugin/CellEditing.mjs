@@ -25,18 +25,19 @@ class GanttCellEditing extends CellEditing {
 
     /**
      * @summary Writes a start or end date through the Gantt's writer, and other fields directly.
-     * @param {Neo.data.Model} record
-     * @param {String}         dataField
-     * @param {*}              value The editor's submit value
+     * @param {Object}         data
+     * @param {String}         data.dataField Field name being edited
+     * @param {Neo.data.Model} data.record    Target task record for the edit
+     * @param {*}              data.value     The editor's submit value
      * @returns {String|null} why the Gantt refused the edit, or null once it is written
      * @protected
      */
-    writeEdit(record, dataField, value) {
+    writeEdit({dataField, record, value}) {
         let {owner} = this,
             result, ms;
 
         if (dataField !== owner.startDateField && dataField !== owner.endDateField) {
-            return super.writeEdit(record, dataField, value)
+            return super.writeEdit({dataField, record, value})
         }
 
         result = owner.commitTimelineEdit(record, {[dataField]: value}, {source: 'editor'});

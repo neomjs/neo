@@ -1,0 +1,26 @@
+{
+  "examples/data/fixtures/pipeline-stage-modules/Connection.mjs": {
+    "compact-jsdoc-loss": ["Connection.read"],
+    "method-jsdoc": ["Connection.read"],
+    "missing-config-jsdoc": ["Connection.className"]
+  },
+  "examples/data/fixtures/pipeline-stage-modules/Normalizer.mjs": {
+    "compact-jsdoc-loss": ["Normalizer.normalize"],
+    "method-jsdoc": ["Normalizer.normalize"],
+    "missing-config-jsdoc": ["Normalizer.className"]
+  },
+  "examples/data/fixtures/pipeline-stage-modules/Parser.mjs": {
+    "compact-jsdoc-loss": ["Parser.read"],
+    "method-jsdoc": ["Parser.read"],
+    "missing-config-jsdoc": ["Parser.className"]
+  },
+  "examples/data/pipeline/HeartbeatRow.mjs": {
+    "no-method-const": ["HeartbeatRow.updateBar"]
+  },
+  "examples/data/pipeline/Report.mjs": {
+    "no-method-const": ["Report.postParse"]
+  },
+  "examples/data/pipeline/StageList.mjs": {
+    "no-method-const": ["StageList.createItemContent"]
+  }
+}

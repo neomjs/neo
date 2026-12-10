@@ -29,9 +29,25 @@ function commit(message) {
     return git('rev-parse', 'HEAD').trim()
 }
 
-function run(body='') {
+function run(body='', env={}) {
+    const childEnv = {...process.env};
+
+    delete childEnv.PR_IS_AGENT;
+
+    for (const [key, value] of Object.entries(env)) {
+        if (value === undefined) {
+            delete childEnv[key]
+        } else {
+            childEnv[key] = value
+        }
+    }
+
     write('pr-body.md', body);
-    return spawnSync(process.execPath, [guard, '--base', base, '--pr-body-file', 'pr-body.md'], {cwd: root, encoding: 'utf8'})
+    return spawnSync(process.execPath, [guard, '--base', base, '--pr-body-file', 'pr-body.md'], {
+        cwd     : root,
+        encoding: 'utf8',
+        env     : childEnv
+    })
 }
 
 test.beforeEach(() => {
@@ -122,4 +138,40 @@ test('a generated workspace can check its app and declared theme without a hiera
     expect(result.stdout).toContain(app);
     expect(result.stdout).toContain(theme);
     expect(run(zeroPaint).status).toBe(0)
+});
+
+test('outside contributor PRs (PR_IS_AGENT=false) skip agent-only PR-body anchors while keeping surface and hierarchy checks', () => {
+    write(baseCss, '.grid { color: blue; }');
+    commit('outside contributor CSS fix');
+
+    const outside = run('', {PR_IS_AGENT: 'false'});
+    expect(outside.status).toBe(0);
+    expect(outside.stdout).toContain(baseCss);
+    expect(outside.stdout).toContain('PR_IS_AGENT=false');
+    expect(outside.stderr).toBe('');
+
+    write('src/grid/UntrackedClass.mjs', 'class UntrackedClass { static config = {className: "Neo.grid.UntrackedClass"}; }');
+    commit('outside contributor missing hierarchy entry');
+
+    const missingHierarchy = run('', {PR_IS_AGENT: 'false'});
+    expect(missingHierarchy.status).toBe(1);
+    expect(missingHierarchy.stderr).toContain('Neo.grid.UntrackedClass is missing')
+});
+
+test('PR_IS_AGENT=true and unset PR_IS_AGENT still fail closed on missing rendered-surface PR-body anchors', () => {
+    write(baseCss, '.grid { color: blue; }');
+    commit('agent CSS change');
+
+    const agent = run('', {PR_IS_AGENT: 'true'});
+    expect(agent.status).toBe(1);
+    expect(agent.stderr).toContain('## Before and after');
+    expect(agent.stderr).toContain('## Cold look');
+
+    const unset = run('', {PR_IS_AGENT: undefined});
+    expect(unset.status).toBe(1);
+    expect(unset.stderr).toContain('## Before and after');
+
+    const unexpected = run('', {PR_IS_AGENT: 'FALSE'});
+    expect(unexpected.status).toBe(1);
+    expect(unexpected.stderr).toContain('## Before and after')
 });

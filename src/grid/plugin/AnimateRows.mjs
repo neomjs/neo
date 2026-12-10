@@ -261,13 +261,14 @@ class AnimateRows extends Base {
 
     /**
      * @summary Awaits Step 1 settlement and one browser paint frame, then dispatches one View-level Step 2 flight.
-     * @param {Map<Neo.grid.Row, Object>} moved
-     * @param {Number}                    change
-     * @param {Promise<Object>}           step1
+     * @param {Object}                    data
+     * @param {Number}                    data.change Generation counter for this animated move
+     * @param {Map<Neo.grid.Row, Object>} data.moved  Rows participating in the move with their record snapshots
+     * @param {Promise<Object>}           data.step1  Promise settling once Step 1 transforms land
      * @returns {Promise<void>}
      * @protected
      */
-    async runStep2(moved, change, step1) {
+    async runStep2({change, moved, step1}) {
         let me      = this,
             {owner} = me;
 
@@ -439,7 +440,7 @@ class AnimateRows extends Base {
             step1 = owner.flushWindow(true)
         }
 
-        me.runStep2(moved, change, step1)
+        me.runStep2({change, moved, step1})
     }
 
     /**

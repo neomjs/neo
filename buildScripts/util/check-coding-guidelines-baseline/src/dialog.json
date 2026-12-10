@@ -1,0 +1,17 @@
+{
+  "src/dialog/Base.mjs": {
+    "compact-jsdoc-loss": ["Dialog.maximizeCls","Dialog.minimizeCls","Dialog.restoreCls"],
+    "method-jsdoc": ["Dialog.executeHeaderAction"],
+    "method-order": ["Dialog.#afterAnimation","Dialog.#releaseBoundaryObservation","Dialog.afterSetTitle","Dialog.initVnode"],
+    "no-method-const": ["Dialog.afterSetDraggable","Dialog.afterSetResizable","Dialog.focusOnArrival","Dialog.getFirstField","Dialog.onDragEnd","Dialog.settleSheetSnap","Dialog.show","Dialog.syncDesktopResize","Dialog.syncTrapFocus"],
+    "no-private-methods": ["Dialog.#afterAnimation","Dialog.#fitToBoundary","Dialog.#geometry","Dialog.#hasArea","Dialog.#isGeometryHeld","Dialog.#releaseBoundaryObservation","Dialog.#syncBoundaryListener"],
+    "prefer-batch-set": ["Dialog.onDragStart"],
+    "prefer-me-alias": ["Dialog.closeOrHide","Dialog.syncDesktopResize","Dialog.syncModalMask"]
+  },
+  "src/dialog/CommandPalette.mjs": {
+    "method-jsdoc": ["CommandPalette.onConstructed"]
+  },
+  "src/dialog/header/Toolbar.mjs": {
+    "local-reactive-tag": ["Toolbar.title_"]
+  }
+}

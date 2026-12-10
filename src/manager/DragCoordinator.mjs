@@ -1,8 +1,8 @@
-import {createGestureClaimArbiter} from './GestureClaimArbiter.mjs';
-import Manager                     from './Base.mjs';
-import Rectangle                   from '../util/Rectangle.mjs';
-import Window                      from './Window.mjs';
-import {buffer}                    from '../util/Function.mjs';
+import GestureClaimArbiter from './GestureClaimArbiter.mjs';
+import Manager             from './Base.mjs';
+import Rectangle           from '../util/Rectangle.mjs';
+import Window              from './Window.mjs';
+import {buffer}            from '../util/Function.mjs';
 
 /**
  * @class Neo.manager.DragCoordinator
@@ -127,7 +127,7 @@ class DragCoordinator extends Manager {
      * Per-moving-popup claim arbiters for native-titlebar gestures (windowId → arbiter). One
      * native drag IS one gesture, so each moving popup owns exactly one token (docking
      * design record §2.8.1).
-     * @member {Map<String,Object>} nativeClaimArbiters=new Map()
+     * @member {Map<String,Neo.manager.GestureClaimArbiter>} nativeClaimArbiters=new Map()
      * @protected
      */
     nativeClaimArbiters = new Map()
@@ -157,7 +157,7 @@ class DragCoordinator extends Manager {
     /**
      * The active pointer gesture's claim arbiter — minted lazily at the gesture's first move,
      * killed at every terminal (end or cancel), so its token's claims die with the gesture.
-     * @member {Object|null} pointerClaimArbiter=null
+     * @member {Neo.manager.GestureClaimArbiter|null} pointerClaimArbiter=null
      * @protected
      */
     pointerClaimArbiter = null
@@ -265,7 +265,7 @@ class DragCoordinator extends Manager {
             hover   = me.nativeHoverTargets.get(windowId);
 
         if (arbiter) {
-            arbiter.reset();
+            arbiter.destroy();
             me.nativeClaimArbiters.delete(windowId)
         }
 
@@ -750,7 +750,7 @@ class DragCoordinator extends Manager {
         arbiter           = me.nativeClaimArbiters.get(data.windowId);
 
         if (!arbiter) {
-            arbiter = createGestureClaimArbiter();
+            arbiter = Neo.create(GestureClaimArbiter);
             me.nativeClaimArbiters.set(data.windowId, arbiter)
         }
 
@@ -909,7 +909,7 @@ class DragCoordinator extends Manager {
      * A point inside `sourceFrame` is the source's for the whole gesture (§2.8.1): the press raised the source
      * above every window it overlaps, and nothing reorders windows mid-gesture, so no other zone claims there.
      * @param {Object} data
-     * @param {Object} data.arbiter The gesture's claim arbiter.
+     * @param {Neo.manager.GestureClaimArbiter} data.arbiter The gesture's claim arbiter.
      * @param {Set<String>|null} [data.excludedWindowIds=null] Window ids that cannot host a valid
      *     target (e.g. the moving popup itself on the native path).
      * @param {Number} data.screenX Global screen-space x.
@@ -1017,7 +1017,7 @@ class DragCoordinator extends Manager {
             });
 
             if (intersects && accepts) {
-                arbiter.claim(zone.stableTargetId, zone, passInstant)
+                arbiter.claim({stableId: zone.stableTargetId, zone, timestamp: passInstant})
             } else {
                 arbiter.release(zone.stableTargetId, zone)
             }
@@ -1102,7 +1102,7 @@ class DragCoordinator extends Manager {
                 sourceSortZone
             } = data,
             {sortGroup}                                                                  = sourceSortZone,
-            arbiter                                                                      = me.pointerClaimArbiter ??= createGestureClaimArbiter(),
+            arbiter                                                                      = me.pointerClaimArbiter ??= Neo.create(GestureClaimArbiter),
             sourceFrame                                                                  = Window.get(sourceSortZone.windowId)?.outerRect ?? null,
             claimed                                                                      = me.resolveClaimedTarget({arbiter, screenX, screenY, sortGroup, sourceFrame, sourceSortZone}),
             targetSortZone                                                               = claimed?.zone,
@@ -1228,7 +1228,7 @@ class DragCoordinator extends Manager {
             {sourceSortZone} = data;
 
         // The token's claims die with its gesture — cancel is a terminal like any other.
-        me.pointerClaimArbiter?.reset();
+        me.pointerClaimArbiter?.destroy();
         me.pointerClaimArbiter = null;
 
         if (me.activeTargetZone) {
@@ -1454,7 +1454,7 @@ class DragCoordinator extends Manager {
 
         // The gesture reaches a terminal on every branch below, so its token dies here — the
         // committed target already lives in `activeTargetZone`; claims are hover-time state only.
-        me.pointerClaimArbiter?.reset();
+        me.pointerClaimArbiter?.destroy();
         me.pointerClaimArbiter = null;
 
         try {

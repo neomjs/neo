@@ -1,0 +1,29 @@
+{
+  "apps/email/model/Email.mjs": {
+    "class-summary-first": ["Email"]
+  },
+  "apps/email/store/Emails.mjs": {
+    "static-config-order": ["Emails.data"]
+  },
+  "apps/email/view/ComposeDialog.mjs": {
+    "compact-jsdoc-loss": ["ComposeDialog.cls","ComposeDialog.title"]
+  },
+  "apps/email/view/Viewport.mjs": {
+    "compact-jsdoc-loss": ["Viewport.layout"],
+    "no-method-const": ["Viewport.onConstructed"],
+    "prefer-me-alias": ["Viewport.onConstructed"]
+  },
+  "apps/email/view/ViewportStateProvider.mjs": {
+    "class-summary-first": ["ViewportStateProvider"]
+  },
+  "apps/email/view/WorkspaceContainer.mjs": {
+    "compact-jsdoc-loss": ["WorkspaceContainer.cls"],
+    "prefer-me-alias": ["WorkspaceContainer.destroy"],
+    "static-config-order": ["WorkspaceContainer.items"]
+  },
+  "apps/email/view/WorkspaceController.mjs": {
+    "method-order": ["WorkspaceController.onCompose"],
+    "no-instance-method-patch": ["WorkspaceController.onComponentConstructed"],
+    "no-method-const": ["WorkspaceController.onComponentConstructed","WorkspaceController.onCompose","WorkspaceController.openInWindow","WorkspaceController.selectInitialEmail","WorkspaceController.syncWindowControls"]
+  }
+}

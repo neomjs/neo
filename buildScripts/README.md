@@ -147,8 +147,12 @@ Internal shared libraries used by the scripts above.
 
 Run `npm run check-coding-guidelines` to check tracked modules under `src`, `apps`, `examples` and
 `docs/app` against the [coding guidelines](../.github/CODING_GUIDELINES.md). Diagnostics identify
-the source location and rule. New findings fail the check. Remove repaired findings from
-`util/check-coding-guidelines-baseline.json` in the same commit. Staged and PR checks verify that
+the source location and rule (including narrow anti-dodge guards `no-instance-method-patch` and
+`no-positional-rest-dodge`). New findings fail the check. The baseline of existing findings is
+one JSON shard per area in `util/check-coding-guidelines-baseline/` (for example `src/grid.json`),
+so changes in different areas never edit the same file. Remove repaired findings in the same commit,
+by hand or with `--write-baseline`. When a rebase conflicts on a shard, run `--write-baseline` and
+stage the result rather than merging the JSON by hand. Staged and PR checks verify that
 any added baseline occurrence already exists in the source at the base revision. Syntax diagnostics
 belong to `check-parse.mjs`. An explicit full remeasurement with `--write-baseline` requires all
 scanned files to parse, so a syntax error cannot erase known findings.
@@ -437,7 +441,16 @@ Options:
   -s, --source <value>     name of the folder containing the project (default: apps)
   -b, --baseClass <value>  The base class to extend
   -c, --className <value>  The fully qualified class name
+  --no-preview             Return after the scaffold and theme build
   -h, --help               display help for command
+```
+
+In a terminal, a `Neo.*` class ends by starting the example server on its new example. Pass `--no-preview`
+to return to the shell after the scaffold and theme build instead. App namespaces and non-TTY runs never
+start the server.
+
+```bash
+npm run create-component -- --no-preview
 ```
 
 ## `npm run server-start`
@@ -447,6 +460,7 @@ Starts the development server: it serves the working directory as files, the way
 - Opens the browser on the served root. `-- --open <path>` opens a path under it, `-- --no-open` opens nothing.
 - Listens on `--port <n>`, else on `PORT`, and fails if that port is taken. With neither, it listens on
   `8080` or the next free port.
+- Prints the `localhost` URL and, for a phone on the same network, one URL per LAN IPv4 address.
 - Serves `.mjs` and `.wasm` with their MIME types and honors range requests. A directory answers with its
   `index.html`, or else with a listing.
 - Serves the engine's release notes at `/.github/RELEASE_NOTES/` and no other dot-path.

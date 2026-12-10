@@ -322,9 +322,11 @@ class ViewportController extends Component {
             projector: me.projector
         });
 
-        me.steps        = PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'});
-        me.stepIndex    = 0;
-        me.remountCount = 0;
+        me.set({
+            remountCount: 0,
+            stepIndex   : 0,
+            steps       : PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'})
+        });
 
         let editor = me.getPaneControl('stream', 'jsonl-editor');
         editor && (editor.value = DEFAULT_PATCH_JSONL);
@@ -670,7 +672,7 @@ class ViewportController extends Component {
                     closeResult     = workspace.applyDockZoneOperation(closeDescriptor);
 
                 if (!closeResult.errors.length) {
-                    await workspace.onDockZoneDocumentChange(closeResult.document, closeDescriptor, workspace)
+                    await workspace.onDockZoneDocumentChange({descriptor: closeDescriptor, document: closeResult.document, source: workspace})
                 }
             }
 
@@ -787,7 +789,7 @@ class ViewportController extends Component {
                     return
                 }
 
-                await workspace.onDockZoneDocumentChange(splitResult.document, descriptor, workspace);
+                await workspace.onDockZoneDocumentChange({descriptor, document: splitResult.document, source: workspace});
 
                 if (me.isDestroyed || me.sessionEpoch !== epoch) {
                     return

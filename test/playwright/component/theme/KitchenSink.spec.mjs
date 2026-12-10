@@ -460,7 +460,7 @@ test.describe('Theme kitchen sink', () => {
         expect(errors).toEqual([])
     });
 
-    test('Paging card stays inside its own bounds without overflowing Clock & Timer and shows seeded totals', async ({page}) => {
+    test('Paging card stays inside its own bounds without overflowing Clock & Timer and reflects local store totals honestly', async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
 
         const {errors, view} = await openKitchenSink(page, DARK),
@@ -469,11 +469,13 @@ test.describe('Theme kitchen sink', () => {
 
         await pagingCard.scrollIntoViewIfNeeded();
         await expect(pagingBar).toBeVisible();
-        await expect(pagingBar).toContainText('Page 1 / 2');
+        await expect(pagingBar).toContainText('Page 1 / 1');
         await expect(pagingBar).toContainText('Total: 18 rows');
         await expect(pagingBar.locator('input[role="combobox"]')).toHaveValue('10');
-        await expect(pagingBar.locator('.neo-button:has(.fa-angle-right)')).not.toHaveClass(/neo-disabled/);
-        await expect(pagingBar.locator('.neo-button:has(.fa-angles-right)')).not.toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angles-left)')).toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angle-left)')).toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angle-right)')).toHaveClass(/neo-disabled/);
+        await expect(pagingBar.locator('.neo-button:has(.fa-angles-right)')).toHaveClass(/neo-disabled/);
 
         for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
             await page.setViewportSize(viewport);

@@ -2,6 +2,7 @@ import ChipComponent from '../component/Chip.mjs';
 import ComponentList from './Component.mjs';
 
 /**
+ * @summary Component list rendering each store record as a `Neo.component.Chip` item.
  * @class Neo.list.Chip
  * @extends Neo.list.Component
  */

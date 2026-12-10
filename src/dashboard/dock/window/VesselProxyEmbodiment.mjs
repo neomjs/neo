@@ -66,7 +66,7 @@ class VesselProxyEmbodiment extends Base {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         if (typeof me.resolvePane !== 'function' || typeof me.resolveProxyConfig !== 'function') {
             throw new Error(`${me.className} requires resolvePane and resolveProxyConfig seams`)
@@ -93,8 +93,8 @@ class VesselProxyEmbodiment extends Base {
      * @param {...*} args
      */
     destroy(...args) {
-        const me     = this,
-              record = me.active;
+        let me     = this,
+            record = me.active;
 
         if (record && !record.promoted && !record.header) {
             me.embodiment.restore({itemId: record.itemId, windowId: record.targetWindowId})
@@ -126,7 +126,7 @@ class VesselProxyEmbodiment extends Base {
      * @returns {Boolean}
      */
     isStaged(itemId) {
-        const {active} = this;
+        let {active} = this;
 
         return (active?.header === true && active.itemId === itemId) || this.embodiment.isStaged(itemId)
     }
@@ -152,10 +152,10 @@ class VesselProxyEmbodiment extends Base {
      * @returns {Boolean}
      */
     move({draggedItem, embodyHeader=false, proxyRect, sourceSortZone, sourceWindowId, targetWindowId} = {}) {
-        const
-            me     = this,
+        let me     = this,
             header = embodyHeader === true,
-            itemId = draggedItem?.dockItemId;
+            itemId = draggedItem?.dockItemId,
+            proxy;
 
         if (!itemId) return false;
 
@@ -180,7 +180,7 @@ class VesselProxyEmbodiment extends Base {
             return false
         }
 
-        const {proxy} = me.active;
+        proxy = me.active.proxy;
 
         proxy.hidden = false;
         proxy.height = `${proxyRect.height}px`;
@@ -209,9 +209,8 @@ class VesselProxyEmbodiment extends Base {
      * @protected
      */
     openProxy({draggedItem, header, itemId, proxyRect, sourceSortZone, sourceWindowId, targetWindowId}) {
-        const me = this;
-
-        let proxyConfig, vdom;
+        let me = this,
+            proxyConfig, record, settlement, vdom;
 
         try {
             proxyConfig = me.resolveProxyConfig({draggedItem, proxyRect, sourceSortZone, sourceWindowId, targetWindowId})
@@ -231,7 +230,7 @@ class VesselProxyEmbodiment extends Base {
             if (!vdom) return false
         }
 
-        const record = {
+        record = {
             generation: ++me.generation,
             header,
             itemId,
@@ -289,8 +288,6 @@ class VesselProxyEmbodiment extends Base {
             return true
         }
 
-        let settlement;
-
         try {
             settlement = me.embodiment.stage({itemId, windowId: targetWindowId})
         } catch {
@@ -331,8 +328,8 @@ class VesselProxyEmbodiment extends Base {
      * @returns {Boolean}
      */
     promote(identity = {}) {
-        const me     = this,
-              record = me.resolveRecord(identity);
+        let me     = this,
+            record = me.resolveRecord(identity);
 
         if (!record) {
             me.reportUnresolved('promote', identity);
@@ -350,13 +347,30 @@ class VesselProxyEmbodiment extends Base {
     }
 
     /**
+     * @summary Reports a terminal that resolved nothing while a generation is live in its target window.
+     *
+     * A miss is ordinary while no generation is live there: another terminal ended it first. With one live,
+     * the terminal missed the generation it was meant to end, and that generation's proxy stays on screen.
+     * @param {String} terminal `promote` or `restore`
+     * @param {Object} identity
+     * @protected
+     */
+    reportUnresolved(terminal, {itemId, targetWindowId} = {}) {
+        let {active} = this;
+
+        if (active && targetWindowId != null && active.targetWindowId === targetWindowId) {
+            console.error(`${this.className}: ${terminal} of ${itemId} resolved no generation, and generation ${active.generation} of ${active.itemId} stays live in window ${targetWindowId}`)
+        }
+    }
+
+    /**
      * @summary Resolves an optional exact identity against the current generation.
      * @param {Object} identity
      * @returns {Object|null}
      * @protected
      */
     resolveRecord({itemId, sourceWindowId, targetWindowId} = {}) {
-        const {active} = this;
+        let {active} = this;
 
         if (
             !active || active.itemId !== itemId ||
@@ -379,8 +393,8 @@ class VesselProxyEmbodiment extends Base {
      * @returns {Boolean}
      */
     restore(identity = {}) {
-        const me     = this,
-              record = me.resolveRecord(identity);
+        let me     = this,
+            record = me.resolveRecord(identity);
 
         if (!record) {
             me.reportUnresolved('restore', identity);
@@ -397,29 +411,12 @@ class VesselProxyEmbodiment extends Base {
     }
 
     /**
-     * @summary Reports a terminal that resolved nothing while a generation is live in its target window.
-     *
-     * A miss is ordinary while no generation is live there: another terminal ended it first. With one live,
-     * the terminal missed the generation it was meant to end, and that generation's proxy stays on screen.
-     * @param {String} terminal `promote` or `restore`
-     * @param {Object} identity
-     * @protected
-     */
-    reportUnresolved(terminal, {itemId, targetWindowId} = {}) {
-        const {active} = this;
-
-        if (active && targetWindowId != null && active.targetWindowId === targetWindowId) {
-            console.error(`${this.className}: ${terminal} of ${itemId} resolved no generation, and generation ${active.generation} of ${active.itemId} stays live in window ${targetWindowId}`)
-        }
-    }
-
-    /**
      * @summary Restores the active proxy when either participating native window departs.
      * @param {String|Number} windowId
      * @returns {Boolean}
      */
     restoreByWindow(windowId) {
-        const record = this.active;
+        let record = this.active;
 
         return record && (record.sourceWindowId === windowId || record.targetWindowId === windowId)
             ? this.restore({itemId: record.itemId})
@@ -452,8 +449,7 @@ class VesselProxyEmbodiment extends Base {
      * @returns {Object|null}
      */
     snapshot(itemId=null) {
-        const
-            record = this.active,
+        let record = this.active,
             pane   = record && this.resolvePane(record.itemId),
             proxy  = record?.proxy;
 
@@ -487,12 +483,13 @@ class VesselProxyEmbodiment extends Base {
      * @returns {Promise<Boolean>}
      */
     async whenSettled(identity = {}) {
-        const me     = this,
-              record = me.resolveRecord(identity);
+        let me     = this,
+            record = me.resolveRecord(identity),
+            admitted;
 
         if (!record?.settlement) return false;
 
-        const admitted = await record.settlement;
+        admitted = await record.settlement;
 
         return admitted === true &&
             me.active === record &&

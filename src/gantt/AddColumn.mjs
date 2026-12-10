@@ -92,18 +92,6 @@ class AddColumn extends Base {
     }
 
     /**
-     * @summary Refreshes an open Gantt command menu when the addable-column catalog changes.
-     * @param {Object|null} value
-     * @param {Object|null} oldValue
-     * @protected
-     */
-    afterSetAddableColumns(value, oldValue) {
-        if (oldValue !== undefined) {
-            this.headerMenuInstance?.refresh()
-        }
-    }
-
-    /**
      * @summary Mounts or removes the standalone add-column chrome toolbar without rebuilding columns.
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -112,6 +100,18 @@ class AddColumn extends Base {
     afterSetAddColumnControl(value, oldValue) {
         if (oldValue !== undefined && this.isConstructed) {
             this.syncAddColumnControl()
+        }
+    }
+
+    /**
+     * @summary Refreshes an open Gantt command menu when the addable-column catalog changes.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetAddableColumns(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.headerMenuInstance?.refresh()
         }
     }
 

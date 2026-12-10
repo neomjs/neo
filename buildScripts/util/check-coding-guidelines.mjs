@@ -3,16 +3,16 @@
  * @summary Checks the locally decidable Neo class and JSDoc rules. The baseline identifies existing
  * findings by file, rule and member so moving a line cannot create or retire debt.
  */
-import {parse}                          from 'acorn';
-import {execFileSync}                   from 'node:child_process';
-import {readFileSync, writeFileSync}    from 'node:fs';
-import path                             from 'node:path';
-import process                          from 'node:process';
-import {checkMemberDoc, hasReactiveTag} from './codingGuidelinesJsdoc.mjs';
-import isEntryModule                    from './isEntryModule.mjs';
+import {parse}                                                       from 'acorn';
+import {execFileSync}                                                from 'node:child_process';
+import {mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import path                                                          from 'node:path';
+import process                                                       from 'node:process';
+import {checkMemberDoc, hasReactiveTag}                              from './codingGuidelinesJsdoc.mjs';
+import isEntryModule                                                 from './isEntryModule.mjs';
 
 const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
-      BASELINE     = 'buildScripts/util/check-coding-guidelines-baseline.json',
+      BASELINE_DIR = 'buildScripts/util/check-coding-guidelines-baseline',
       GUIDELINES   = '.github/CODING_GUIDELINES.md',
       NEO_IMPORT   = Symbol('Neo module import'),
       MERGE_OWNERS = new Map([
@@ -21,28 +21,35 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           ['src/container/Base.mjs', 'Container'],
           ['src/form/field/Text.mjs', 'Text']
       ]),
+      SET_INTERNALS = new Map([
+          ['src/core/Base.mjs', new Set(['construct', 'initConfig', 'set', 'setFields'])],
+          ['src/component/Abstract.mjs', new Set(['set', 'setSilent'])]
+      ]),
       RULES = {
-          'class-summary-first'  : '§4 (18): Start the class JSDoc with @summary.',
-          'compact-jsdoc-loss'   : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
-          'leaf-merge-config'    : '§8 (29b): Declare config merge policy on the class descriptor.',
-          'local-reactive-tag'   : '§5, The @reactive Tag: A local trailing underscore requires a standalone @reactive tag. check-reactive-tags checks inherited reactivity.',
-          'max-positional-params': '§8 (30a): Accept a single options object instead of 3 or more positional parameters.',
-          'method-jsdoc'         : '§8 (30) and §12: Give each method a multiline JSDoc block with an @param per parameter.',
-          'method-order'         : '§4 (19): Order class methods alphabetically after construct().',
-          'missing-config-jsdoc' : '§4 (18) and §5 (21): Document this static config with JSDoc.',
-          'neo-class-base'       : '§4 (20): Extend Neo.core.Base or a Neo subclass.',
-          'neo-class-setup'      : '§4 (20): Register the class with Neo.setupClass.',
-          'no-function-keyword'  : '§10 (44): Use method definitions or arrow functions instead of the function keyword.',
-          'no-method-const'      : '§8 (35): Use let instead of const inside methods.',
-          'no-private-methods'   : '§8 (29a): Use an overridable method for class behavior.',
-          'prefer-me-alias'      : '§8 (34): Declare let me = this when using this more than 2 times in a method.',
-          'redundant-vdom-div'   : "§6 (24): Omit tag: 'div' on a VDOM node that already defaults to div.",
-          'returns-tag'          : '§8 (30): Use @returns instead of @return.',
-          'static-config-order'  : '§5 (21): Put className first, ntype second, other configs in alphabetical order, then vdom or _vdom.'
+          'class-summary-first'     : '§4 (18): Start the class JSDoc with @summary.',
+          'compact-jsdoc-loss'      : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
+          'leaf-merge-config'       : '§8 (29b): Declare config merge policy on the class descriptor.',
+          'local-reactive-tag'      : '§5, The @reactive Tag: A local trailing underscore requires a standalone @reactive tag. check-reactive-tags checks inherited reactivity.',
+          'max-positional-params'   : '§8 (30a): Accept a single options object instead of 3 or more positional parameters.',
+          'method-jsdoc'            : '§8 (30) and §12: Give each method a multiline JSDoc block with an @param per parameter.',
+          'method-order'            : '§4 (19): Order class methods alphabetically after construct().',
+          'missing-config-jsdoc'    : '§4 (18) and §5 (21): Document this static config with JSDoc.',
+          'neo-class-base'          : '§4 (20): Extend Neo.core.Base or a Neo subclass.',
+          'neo-class-setup'         : '§4 (20): Register the class with Neo.setupClass.',
+          'no-function-keyword'     : '§10 (44): Use a method definition. For an inline handler, prefer a class method over an arrow.',
+          'no-instance-method-patch': '§8 (29c): Do not assign an inline function or arrow onto another object inside a method; bind a class method or pass a config.',
+          'no-method-const'         : '§8 (35): Use let instead of const inside methods.',
+          'no-positional-rest-dodge': '§8 (30a): Do not unpack a rest parameter positionally to bypass the options-object rule.',
+          'no-private-methods'      : '§8 (29a): Use an overridable method for class behavior.',
+          'prefer-batch-set'        : '§8 (35a): Batch 3 or more consecutive instance property assignments with set({...}) or setSilent({...}).',
+          'prefer-me-alias'         : '§8 (34): Declare let me = this when using this more than 2 times in a method.',
+          'redundant-vdom-div'      : "§6 (24): Omit tag: 'div' on a VDOM node that already defaults to div.",
+          'returns-tag'             : '§8 (30): Use @returns instead of @return.',
+          'static-config-order'     : '§5 (21): Put className first, ntype second, other configs in alphabetical order, then vdom or _vdom.'
       };
 
 /** @summary Tracked input paths consumed by the repository's hook/CI alignment check. */
-export const SCAN_SURFACE = Object.freeze([...ROOTS.map(root => root + '/**/*.mjs'), BASELINE]);
+export const SCAN_SURFACE = Object.freeze([...ROOTS.map(root => root + '/**/*.mjs'), BASELINE_DIR + '/**']);
 
 /** @summary Iterates immediate Acorn children without visiting locations and other metadata. */
 function forEachChild(node, fn) {
@@ -420,6 +427,333 @@ function usesFunctionKeyword(fnNode) {
     return found
 }
 
+/** @summary Reports whether a receiver expression denotes the current instance (`this` or an unshadowed `me = this` alias). */
+function isSelfReceiver(node, meIsInstance) {
+    return node?.type === 'ThisExpression' || meIsInstance && node?.type === 'Identifier' && node.name === 'me'
+}
+
+/** @summary Extracts `{key, right}` for a simple non-private, non-backing `this.k = expr` / `me.k = expr` assignment statement. */
+function selfAssignment(statement, meIsInstance) {
+    if (statement?.type !== 'ExpressionStatement') return null;
+    const expr = statement.expression;
+    if (expr.type !== 'AssignmentExpression' || expr.operator !== '=' || expr.right.type === 'AssignmentExpression') return null;
+    const {left} = expr;
+    if (left.type !== 'MemberExpression' || left.computed || left.property.type !== 'Identifier' ||
+        left.property.name.startsWith('_')) return null;
+    return isSelfReceiver(left.object, meIsInstance) ? {key: left.property.name, right: expr.right} : null
+}
+
+/** @summary Reports whether an RHS expression reads any property already written earlier in the current assignment run. */
+function readsAssignedKey(rhs, keys, meIsInstance) {
+    let dependent = false;
+
+    visitOwned(rhs, node => {
+        if (dependent) return false;
+        if (node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier' &&
+            keys.has(node.property.name) && isSelfReceiver(node.object, meIsInstance)) {
+            dependent = true;
+            return false
+        }
+    });
+    return dependent
+}
+
+/** @summary Reports whether a statement contains a `super.<method>(...)` call in the method's own scope. */
+function callsSuperMethod(statement, methodName) {
+    let called = false;
+
+    visitOwned(statement, node => {
+        if (called) return false;
+        if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' &&
+            node.callee.object.type === 'Super' && keyName(node.callee) === methodName) {
+            called = true;
+            return false
+        }
+    });
+    return called
+}
+
+/** @summary Finds 3+ consecutive independent non-private instance assignments (`this.x = ...` / `me.x = ...`) that can batch via `set({...})`. */
+function hasBatchableAssignments(fnNode, methodName) {
+    const isConstruct = methodName === 'construct',
+          isDestroy   = methodName === 'destroy';
+    let meReassigned = false,
+        found        = false;
+
+    visitOwned(fnNode.body, node => {
+        if (node.type === 'AssignmentExpression' && bindingNames(node.left).includes('me') ||
+            node.type === 'UpdateExpression' && node.argument?.name === 'me') {
+            meReassigned = true
+        }
+    });
+
+    function scanStatements(statements, meIsInstance, allowCheck, stopAtSuperDestroy = false) {
+        let keys  = new Set(),
+            ready = allowCheck;
+
+        for (const statement of statements) {
+            if (found) return;
+            if (stopAtSuperDestroy && callsSuperMethod(statement, 'destroy')) return;
+            if (statement?.type === 'VariableDeclaration') {
+                const me = statement.declarations.find(declaration => bindingNames(declaration.id).includes('me'));
+                if (me) meIsInstance = !meReassigned && me.id.type === 'Identifier' && me.init?.type === 'ThisExpression'
+            }
+
+            const assignment = ready ? selfAssignment(statement, meIsInstance) : null;
+            if (assignment) {
+                if (keys.has(assignment.key) || readsAssignedKey(assignment.right, keys, meIsInstance)) {
+                    keys = new Set([assignment.key])
+                } else {
+                    keys.add(assignment.key);
+                    if (keys.size >= 3) {
+                        found = true;
+                        return
+                    }
+                }
+            } else {
+                keys = new Set();
+                if (!ready && callsSuperMethod(statement, 'construct')) {
+                    ready = true;
+                    continue
+                }
+            }
+
+            if (ready) inspectNode(statement, meIsInstance)
+        }
+    }
+
+    function inspectNode(node, meIsInstance) {
+        if (!node || found || /^(Class|Function)(Declaration|Expression)$/.test(node.type)) return;
+        if (node.type === 'BlockStatement') {
+            scanStatements(node.body, meIsInstance, true);
+            return
+        }
+        if (node.type === 'SwitchCase') {
+            scanStatements(node.consequent, meIsInstance, true);
+            return
+        }
+        if ((node.type === 'ArrowFunctionExpression' && node.params.flatMap(bindingNames).includes('me')) ||
+            (node.type === 'CatchClause' && bindingNames(node.param).includes('me'))) {
+            meIsInstance = false
+        } else if (/^For(In|Of)Statement$/.test(node.type) && node.left?.type === 'VariableDeclaration' &&
+            node.left.declarations.some(declaration => bindingNames(declaration.id).includes('me'))) {
+            meIsInstance = false
+        } else if (node.type === 'ForStatement' && node.init?.type === 'VariableDeclaration' &&
+            node.init.declarations.some(declaration => bindingNames(declaration.id).includes('me'))) {
+            meIsInstance = false
+        }
+        forEachChild(node, child => inspectNode(child, meIsInstance))
+    }
+
+    scanStatements(fnNode.body.body, false, !isConstruct, isDestroy);
+    return found
+}
+
+/** @summary Collects method-local variables whose only initializations and assignments are plain object literals. */
+function collectPlainObjectLocals(fnNode) {
+    const literals = new Set(),
+          nonLit   = new Set(fnNode.params.flatMap(bindingNames));
+
+    visit(fnNode.body, node => {
+        if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') return false;
+        if (node.type === 'VariableDeclarator') {
+            if (node.id.type === 'Identifier') {
+                if (node.init?.type === 'ObjectExpression') literals.add(node.id.name);
+                else if (node.init) nonLit.add(node.id.name)
+            } else {
+                for (const name of bindingNames(node.id)) nonLit.add(name)
+            }
+        } else if (node.type === 'AssignmentExpression') {
+            if (node.left.type === 'Identifier') {
+                if (node.operator === '=' && node.right.type === 'ObjectExpression') literals.add(node.left.name);
+                else nonLit.add(node.left.name)
+            } else if (node.left.type !== 'MemberExpression') {
+                for (const name of bindingNames(node.left)) nonLit.add(name)
+            }
+        } else if (/^For(In|Of)Statement$/.test(node.type) && node.left?.type !== 'VariableDeclaration') {
+            for (const name of bindingNames(node.left)) nonLit.add(name)
+        }
+    });
+
+    for (const name of nonLit) literals.delete(name);
+    return literals
+}
+
+/** @summary Finds inline arrow/function assignments onto another object's statically named property inside a method. */
+function hasInstanceMethodPatch(fnNode) {
+    const plainObjects = collectPlainObjectLocals(fnNode);
+    let   meReassigned = false,
+        found          = false;
+
+    visitOwned(fnNode.body, node => {
+        if (node.type === 'AssignmentExpression' && bindingNames(node.left).includes('me') ||
+            node.type === 'UpdateExpression' && node.argument?.name === 'me') {
+            meReassigned = true
+        }
+    });
+
+    function shadow(shadowed, names) {
+        if (!names.length) return shadowed;
+        const next = new Set(shadowed);
+        for (const name of names) next.add(name);
+        return next
+    }
+
+    function inspect(node, meIsInstance, shadowed) {
+        if (!node || found || node.type === 'ClassDeclaration' || node.type === 'ClassExpression') return;
+
+        if (node.type === 'BlockStatement') {
+            let blockMe       = meIsInstance,
+                blockShadowed = shadowed;
+
+            for (const statement of node.body) {
+                if (found) return;
+                if (statement.type === 'VariableDeclaration') {
+                    const me = statement.declarations.find(decl => bindingNames(decl.id).includes('me'));
+                    if (me) blockMe = !meReassigned && me.id.type === 'Identifier' && me.init?.type === 'ThisExpression';
+                    const nonObj = statement.declarations.flatMap(decl =>
+                        decl.id.type === 'Identifier' && (!decl.init || decl.init.type === 'ObjectExpression') ? [] : bindingNames(decl.id)
+                    );
+                    blockShadowed = shadow(blockShadowed, nonObj)
+                }
+                inspect(statement, blockMe, blockShadowed)
+            }
+            return
+        }
+
+        if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
+            const names        = [...(node.id ? [node.id.name] : []), ...node.params.flatMap(bindingNames)],
+                  nextMe       = names.includes('me') ? false : meIsInstance,
+                  nextShadowed = shadow(shadowed, names);
+
+            for (const param of node.params) inspect(param, nextMe, nextShadowed);
+            inspect(node.body, nextMe, nextShadowed);
+            return
+        }
+        if (node.type === 'CatchClause') {
+            const names = bindingNames(node.param);
+            inspect(node.body, names.includes('me') ? false : meIsInstance, shadow(shadowed, names));
+            return
+        }
+        if (/^For(In|Of)Statement$/.test(node.type) && node.left?.type === 'VariableDeclaration') {
+            const names = node.left.declarations.flatMap(decl => bindingNames(decl.id));
+            inspect(node.right, meIsInstance, shadowed);
+            inspect(node.body, names.includes('me') ? false : meIsInstance, shadow(shadowed, names));
+            return
+        }
+        if (node.type === 'ForStatement' && node.init?.type === 'VariableDeclaration') {
+            const names        = node.init.declarations.flatMap(decl => bindingNames(decl.id)),
+                  nextMe       = names.includes('me') ? false : meIsInstance,
+                  nextShadowed = shadow(shadowed, names);
+
+            inspect(node.init, meIsInstance, shadowed);
+            inspect(node.test, nextMe, nextShadowed);
+            inspect(node.update, nextMe, nextShadowed);
+            inspect(node.body, nextMe, nextShadowed);
+            return
+        }
+
+        if (node.type === 'AssignmentExpression' && ['=', '||=', '??='].includes(node.operator) &&
+            node.left.type === 'MemberExpression') {
+            let rhs = node.right;
+            while (rhs.type === 'AssignmentExpression') rhs = rhs.right;
+
+            if (rhs.type === 'ArrowFunctionExpression' || rhs.type === 'FunctionExpression') {
+                const prop = keyName(node.left),
+                      obj  = node.left.object;
+
+                if (prop && !/^on[a-z]+$/.test(prop) && !isSelfReceiver(obj, meIsInstance) &&
+                    !(obj.type === 'Identifier' && plainObjects.has(obj.name) && !shadowed.has(obj.name))) {
+                    found = true;
+                    return
+                }
+            }
+        }
+
+        forEachChild(node, child => inspect(child, meIsInstance, shadowed))
+    }
+
+    inspect(fnNode.body, false, new Set());
+    return found
+}
+
+/** @summary Reports whether a literal represents a non-negative integer array index (`0`, `'0'`, `1`, ...). */
+function isArrayIndexLiteral(node) {
+    if (node?.type !== 'Literal') return false;
+    return typeof node.value === 'number'
+        ? Number.isInteger(node.value) && node.value >= 0
+        : typeof node.value === 'string' && /^(?:0|[1-9]\d*)$/.test(node.value)
+}
+
+/** @summary Reports whether a destructuring pattern unpacks positional array elements (`[a, b]` or `{0: a}`). */
+function isPositionalPattern(pattern) {
+    if (pattern?.type === 'ArrayPattern') return true;
+    return pattern?.type === 'ObjectPattern' && pattern.properties.some(
+        prop => prop.type === 'Property' && isArrayIndexLiteral(prop.key)
+    )
+}
+
+/** @summary Finds a rest parameter unpacked positionally (`...[a, b]`, `[a, b] = args`, `{0: a} = args`, `args[0]`). */
+function hasPositionalRestDodge(fnNode) {
+    const rest = fnNode.params.at(-1);
+    if (rest?.type !== 'RestElement') return false;
+    if (isPositionalPattern(rest.argument)) return true;
+    if (rest.argument.type !== 'Identifier') return false;
+
+    const restName   = rest.argument.name,
+          isRestRef  = node => node?.type === 'Identifier' && node.name === restName,
+          isRestCopy = node => isRestRef(node) || node?.type === 'ArrayExpression' &&
+              node.elements.length === 1 && node.elements[0]?.type === 'SpreadElement' && isRestRef(node.elements[0].argument),
+          declaresRest = declarations => declarations.some(decl => bindingNames(decl.id).includes(restName));
+    let found = false;
+
+    function inspect(node) {
+        if (!node || found || node.type === 'ClassDeclaration' || node.type === 'ClassExpression') return;
+
+        if (node.type === 'BlockStatement' && node !== fnNode.body) {
+            if (node.body.some(stmt =>
+                stmt.type === 'VariableDeclaration' && stmt.kind !== 'var' && declaresRest(stmt.declarations) ||
+                stmt.type === 'FunctionDeclaration' && stmt.id?.name === restName)) {
+                return
+            }
+        } else if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
+            if (node.id?.name === restName || node.params.flatMap(bindingNames).includes(restName)) return
+        } else if (node.type === 'CatchClause') {
+            if (bindingNames(node.param).includes(restName)) return
+        } else if (/^For(In|Of)Statement$/.test(node.type)) {
+            if (node.left?.type === 'VariableDeclaration' && declaresRest(node.left.declarations)) {
+                inspect(node.right);
+                return
+            }
+        } else if (node.type === 'ForStatement') {
+            if (node.init?.type === 'VariableDeclaration' && declaresRest(node.init.declarations)) {
+                for (const decl of node.init.declarations) inspect(decl.init);
+                return
+            }
+        } else if (node.type === 'VariableDeclarator') {
+            if (isPositionalPattern(node.id) && isRestCopy(node.init)) {
+                found = true;
+                return
+            }
+        } else if (node.type === 'AssignmentExpression') {
+            if (isPositionalPattern(node.left) && isRestCopy(node.right)) {
+                found = true;
+                return
+            }
+        } else if (node.type === 'MemberExpression') {
+            if (node.computed && isRestRef(node.object) && isArrayIndexLiteral(node.property)) {
+                found = true;
+                return
+            }
+        }
+
+        forEachChild(node, inspect)
+    }
+
+    inspect(fnNode.body);
+    return found
+}
+
 /** @summary Returns the findings, or null when the parser cannot inspect the source. */
 function inspectSource(source, file) {
     const comments = [], findings = [], checkedTags = new Set();
@@ -445,6 +779,8 @@ function inspectSource(source, file) {
     for (const [declaration, className] of registrations) {
         const report        = (rule, name, node) => findings.push({file, rule, name: className + '.' + name, line: node.loc.start.line}),
               routeHandlers = collectRouteHandlers(declaration.body.body),
+              nonNeoBase    = hasNonNeoBase(declaration, classes, file),
+              setInternals  = SET_INTERNALS.get(file),
               // The JSDoc of an exported class precedes the export keyword, not the class keyword.
               classDoc      = memberComment(source, comments, ast.body.find(statement => statement.declaration === declaration) ?? declaration);
         let previousMethod = '';
@@ -493,11 +829,17 @@ function inspectSource(source, file) {
                     if (countLexicalThis(member.value) >= 3) {
                         report('prefer-me-alias', memberName, member)
                     }
+                    if (!nonNeoBase && !member.static && !(setInternals?.has(name)) &&
+                        hasBatchableAssignments(member.value, name)) {
+                        report('prefer-batch-set', memberName, member)
+                    }
                     if (member.value.params.length >= 3 && !routeHandlers.has(name) && name !== 'onDataPropertyChange') {
                         report('max-positional-params', memberName, member)
                     }
                     if (declaresConst(member.value)) report('no-method-const', memberName, member);
                     if (usesFunctionKeyword(member.value)) report('no-function-keyword', memberName, member);
+                    if (hasInstanceMethodPatch(member.value)) report('no-instance-method-patch', memberName, member);
+                    if (hasPositionalRestDodge(member.value)) report('no-positional-rest-dodge', memberName, member);
                     if (!doc || !doc.value.includes('\n') || member.value.params.length && !/^[\s*]*@param\b/m.test(doc.value)) {
                         report('method-jsdoc', memberName, member)
                     }
@@ -553,6 +895,62 @@ function formatBaseline(groups) {
         return '  ' + JSON.stringify(file) + ': {\n' + rules.join(',\n') + '\n  }'
     });
     return '{\n' + files.join(',\n') + '\n}\n'
+}
+
+/**
+ * @summary Maps a source file to its baseline shard, one per area: the first directory below a scan root.
+ * Waves are scoped by area, so two of them in different areas never edit the same shard.
+ * @param {String} file Repository-relative source path.
+ * @returns {String} Repository-relative shard path.
+ */
+export function baselineShard(file) {
+    const root  = ROOTS.find(prefix => file.startsWith(prefix + '/')),
+          parts = file.slice(root.length + 1).split('/');
+    return `${BASELINE_DIR}/${parts.length > 1 ? root + '/' + parts[0] : root}.json`
+}
+
+/**
+ * @summary Merges every baseline shard into one map keyed by source file, from the index when staged.
+ * @param {String}  root   Repository root.
+ * @param {Boolean} staged Read the staged shards instead of the working tree.
+ * @returns {Object} Recorded findings by file and rule.
+ */
+function readBaseline(root, staged) {
+    const baseline = {};
+    if (staged) {
+        const shards = execFileSync('git', ['ls-files', '-z', '--', BASELINE_DIR], {cwd: root, encoding: 'utf8'})
+            .split('\0').filter(shard => shard.endsWith('.json'));
+        for (const shard of shards) {
+            Object.assign(baseline, JSON.parse(execFileSync('git', ['show', ':' + shard], {cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024})))
+        }
+    } else {
+        const dir = path.join(root, BASELINE_DIR);
+        for (const shard of readdirSync(dir, {recursive: true}).filter(shard => shard.endsWith('.json'))) {
+            Object.assign(baseline, JSON.parse(readFileSync(path.join(dir, shard), 'utf8')))
+        }
+    }
+    return baseline
+}
+
+/**
+ * @summary Writes one shard per area with findings and deletes the shards of areas that have none left.
+ * @param {String} root   Repository root.
+ * @param {Object} groups Findings grouped by file and rule.
+ */
+function writeBaseline(root, groups) {
+    const dir    = path.join(root, BASELINE_DIR),
+          shards = Object.create(null);
+    for (const file of Object.keys(groups)) {
+        (shards[baselineShard(file)] ??= Object.create(null))[file] = groups[file]
+    }
+    mkdirSync(dir, {recursive: true});
+    for (const shard of readdirSync(dir, {recursive: true}).filter(shard => shard.endsWith('.json'))) {
+        if (!shards[`${BASELINE_DIR}/${shard.split(path.sep).join('/')}`]) rmSync(path.join(dir, shard))
+    }
+    for (const [shard, entries] of Object.entries(shards)) {
+        mkdirSync(path.dirname(path.join(root, shard)), {recursive: true});
+        writeFileSync(path.join(root, shard), formatBaseline(entries))
+    }
 }
 
 /** @summary Reads tracked sources from the selected snapshot; one batch reads the exact staged blobs. */
@@ -674,7 +1072,8 @@ function main(args) {
     let selected;
     if (staged) {
         const changed = execFileSync('git', ['diff', '--cached', '--name-only', '--no-renames', '-z'], {cwd: root, encoding: 'utf8'}).split('\0');
-        if (!changed.some(file => [BASELINE, 'buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs'].includes(file))) {
+        if (!changed.some(file => file.startsWith(BASELINE_DIR + '/') ||
+            ['buildScripts/util/check-coding-guidelines.mjs', 'buildScripts/util/codingGuidelinesJsdoc.mjs'].includes(file))) {
             selected = new Set(changed)
         }
     } else if (paths.length) {
@@ -688,19 +1087,16 @@ function main(args) {
     }
     if (write) {
         if (unparsed.size) throw new Error('Cannot remeasure unparseable source: ' + [...unparsed].join(', '));
-        writeFileSync(path.join(root, BASELINE), formatBaseline(groupFindings(findings)));
-        console.log(`Recorded ${findings.length} existing coding-guideline findings in ${BASELINE}.`);
+        writeBaseline(root, groupFindings(findings));
+        console.log(`Recorded ${findings.length} existing coding-guideline findings in ${BASELINE_DIR}/.`);
         return
     }
-    const data = staged
-        ? execFileSync('git', ['show', ':' + BASELINE], {cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024})
-        : readFileSync(path.join(root, BASELINE), 'utf8');
-    const baseline = JSON.parse(data),
+    const baseline = readBaseline(root, staged),
           messages = compareBaseline(snapshot, baseline, selected);
     // A regenerated ledger can agree perfectly with a regression. When the ledger changes, prove
     // that its entries already existed in the PR base (or local HEAD) using this same analyzer.
     const ref = process.env.BASE_SHA || execFileSync('git', ['rev-parse', '--revs-only', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
-    if (!messages.length && ref && execFileSync('git', ['diff', ...(staged ? ['--cached'] : []), '--name-only', ref, '--', BASELINE],
+    if (!messages.length && ref && execFileSync('git', ['diff', ...(staged ? ['--cached'] : []), '--name-only', ref, '--', BASELINE_DIR],
         {cwd: root, encoding: 'utf8'}).trim()) {
         const recorded = new Set(Object.keys(baseline));
         messages.push(...compareBaseline(scanFiles(root, {ref, selected: recorded}), baseline, recorded, true))
