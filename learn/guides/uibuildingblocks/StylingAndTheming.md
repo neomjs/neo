@@ -16,7 +16,7 @@ import Container from '../container/Base.mjs';
 
 class MainView extends Container {
     static config = {
-        className: 'Example.view.MainView',
+        className: 'Guides.stylingAndTheming1.MainView',
         layout   : {ntype: 'hbox', align: 'start'},
         style    : {gap: '12px'},
         items    : [{
@@ -49,7 +49,7 @@ import Container from '../container/Base.mjs';
 
 class MainView extends Container {
     static config = {
-        className: 'Example.view.MainView',
+        className: 'Guides.stylingAndTheming2.MainView',
         layout   : {ntype: 'hbox', align: 'start'},
         style    : {gap: '24px'},
         items    : [{
@@ -180,7 +180,7 @@ import Container from '../container/Base.mjs';
 
 class MainView extends Container {
     static config = {
-        className: 'Example.view.MainView',
+        className: 'Guides.stylingAndTheming3.MainView',
         layout   : {ntype: 'hbox', align: 'start'},
         style    : {flexWrap: 'wrap', gap: '12px'},
         items    : [
@@ -562,9 +562,9 @@ const column = (title, cls) => ({
 
 class MainView extends Container {
     static config = {
-        className: 'Example.view.MainView',
+        className: 'Guides.stylingAndTheming4.MainView',
         layout   : {ntype: 'hbox', align: 'start'},
-        style    : {gap: '24px'},
+        style    : {flexWrap: 'wrap', gap: '24px'},
         items    : [
             column('Default',     []),
             column('Compact',     ['neo-density-compact']),
