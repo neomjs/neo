@@ -3,24 +3,32 @@ import Effect    from '../core/Effect.mjs';
 import NeoArray  from '../util/Array.mjs';
 
 /**
+ * @summary Reactive Effect-driven button component rendering its VDOM from reactive configs.
  * @class Neo.button.Effect
  * @extends Neo.component.Base
  */
 class EffectButton extends Component {
     /**
-     * Valid values for badgePosition
-     * @member {String[]} badgePositions=['bottom-left','bottom-right','top-left','top-right']
+     * Valid WAI-ARIA `aria-current` token values (plus `null` to omit the attribute).
+     * @member {Array} ariaCurrentValues=['date','location','page','step','time','true',null]
      * @protected
      * @static
      */
-    static badgePositions = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
+    static ariaCurrentValues = ['date', 'location', 'page', 'step', 'time', 'true', null]
+    /**
+     * Valid values for badgePosition
+     * @member {String[]} badgePositions=['bottom-end','bottom-start','top-end','top-start']
+     * @protected
+     * @static
+     */
+    static badgePositions = ['bottom-end', 'bottom-start', 'top-end', 'top-start']
     /**
      * Valid values for iconPosition
-     * @member {String[]} iconPositions=['top','right','bottom','left']
+     * @member {String[]} iconPositions=['bottom','end','start','top']
      * @protected
      * @static
      */
-    static iconPositions = ['top', 'right', 'bottom', 'left']
+    static iconPositions = ['bottom', 'end', 'start', 'top']
 
     static config = {
         /**
@@ -34,10 +42,17 @@ class EffectButton extends Component {
          */
         ntype: 'effect-button',
         /**
-         * @member {String} badgePosition_='top-right'
+         * WAI-ARIA `aria-current` token (`'page'`, `'step'`, `'location'`, `'date'`, `'time'`, `'true'`),
+         * `Boolean` shorthand (`true -> 'true'`, `false -> null`), or `null` to omit.
+         * @member {Boolean|String|null} ariaCurrent_=null
          * @reactive
          */
-        badgePosition_: 'top-right',
+        ariaCurrent_: null,
+        /**
+         * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
+         * @reactive
+         */
+        badgePosition_: 'top-end',
         /**
          * @member {String|null} badgeText_=null
          * @reactive
@@ -85,11 +100,11 @@ class EffectButton extends Component {
         iconColor_: null,
         /**
          * The position of the icon in case iconCls has a value.
-         * Valid values are: 'top', 'right', 'bottom', 'left'
-         * @member {String} iconPosition_='left'
+         * Valid values are: 'bottom', 'end', 'start', 'top'
+         * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
-        iconPosition_: 'left',
+        iconPosition_: 'start',
         /**
          * An array representing the configuration of the menu items.
          *
@@ -100,11 +115,12 @@ class EffectButton extends Component {
          */
         menu_: null,
         /**
-         * The pressed state of the Button
-         * @member {Boolean} pressed_=false
+         * The pressed state of the Button. `null` marks a plain button (no toggle semantics),
+         * a Boolean value renders the `aria-pressed` attribute for assistive technology.
+         * @member {Boolean|null} pressed_=null
          * @reactive
          */
-        pressed_: false,
+        pressed_: null,
         /**
          * Change the browser hash value on click.
          * Use route for internal navigation and url for external links. Do not use both on the same instance.
@@ -168,80 +184,6 @@ class EffectButton extends Component {
     }
 
     /**
-     * Final. Should not be overridden.
-     * This is the core reactive effect.
-     * @returns {Neo.core.Effect}
-     * @protected
-     */
-    createVdomEffect() {
-        return new Effect({
-            fn        : () => {this._vdom = this.getVdomConfig()},
-            subscriber: {
-                id: this.id,
-                // Render scheduling reads lifecycle state; it must run outside dependency collection.
-                fn: running => {if (!running) this.update()}
-            }
-        })
-    }
-
-    /**
-     * Builds the array of child nodes (the 'cn' property).
-     * Subclasses can override this to add or remove children.
-     * @returns {Object[]}
-     * @protected
-     */
-    getVdomChildren() {
-        return [
-            // iconNode
-            {tag: 'span', cls: ['neo-button-glyph', ...this._iconCls || []], removeDom: !this.iconCls, style: {color: this.iconColor || null}},
-            // textNode
-            {tag: 'span', cls: ['neo-button-text'], id: `${this.id}__text`, removeDom: !this.text, text: this.text},
-            // badgeNode
-            {cls: ['neo-button-badge', 'neo-' + this.badgePosition], removeDom: !this.badgeText, text: this.badgeText},
-            // rippleWrapper
-            {cls: ['neo-button-ripple-wrapper'], removeDom: !this.useRippleEffect, cn: [{cls: ['neo-button-ripple']}]}
-        ];
-    }
-
-    /**
-     * Builds the array of CSS classes for the root element.
-     * @returns {String[]}
-     * @protected
-     */
-    getVdomCls() {
-        let vdomCls = [...this.baseCls, ...this.cls];
-
-        NeoArray.toggle(vdomCls, 'no-text', !this.text);
-        NeoArray.toggle(vdomCls, 'pressed', this.pressed);
-        vdomCls.push('icon-' + this.iconPosition);
-
-        return vdomCls;
-    }
-
-    /**
-     * Builds the top-level VDOM object.
-     * Subclasses can override this to add or modify root properties.
-     * @returns {Object}
-     * @protected
-     */
-    getVdomConfig() {
-        let me   = this,
-            link = !me.editRoute && me.route || me.url,
-            tag  = link ? 'a' : 'button';
-
-        return {
-            tag,
-            cls    : this.getVdomCls(),
-            href   : link ? (link.startsWith('#') ? link : '#' + link) : null,
-            id     : me.id,
-            style  : me.style,
-            target : me.url ? me.urlTarget : null,
-            type   : tag === 'button' ? 'button' : null,
-            cn     : this.getVdomChildren()
-        };
-    }
-
-    /**
      * Triggered after the menu config got changed
      * @param {Object|Object[]|null} value
      * @param {Object|Object[]|null} oldValue
@@ -250,11 +192,11 @@ class EffectButton extends Component {
     afterSetMenu(value, oldValue) {
         if (value) {
             import('../menu/List.mjs').then(module => {
-                let me            = this,
-                    isArray       = Array.isArray(value),
-                    items         = isArray ? value : value.items,
-                    menuConfig    = isArray ? {} : value,
-                    stateProvider = me.getStateProvider(),
+                let me                         = this,
+                    isArray                    = Array.isArray(value),
+                    items                      = isArray ? value : value.items,
+                    menuConfig                 = isArray ? {} : value,
+                    stateProvider              = me.getStateProvider(),
                     {appName, theme, windowId} = me,
 
                     config = Neo.merge({
@@ -330,6 +272,25 @@ class EffectButton extends Component {
     }
 
     /**
+     * @summary Normalizes boolean shorthand (`false -> null`, `true -> 'true'`) and validates `ariaCurrentValues`.
+     * @param {Boolean|String|null} value
+     * @param {String|null} oldValue
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetAriaCurrent(value, oldValue) {
+        if (value === false) {
+            return null
+        }
+
+        if (value === true) {
+            value = 'true'
+        }
+
+        return this.beforeSetEnumValue(value, oldValue, 'ariaCurrent', 'ariaCurrentValues')
+    }
+
+    /**
      * Triggered before the badgePosition config gets changed
      * @param {String} value
      * @param {String} oldValue
@@ -373,11 +334,101 @@ class EffectButton extends Component {
     }
 
     /**
+     * Final. Should not be overridden.
+     * This is the core reactive effect.
+     * @returns {Neo.core.Effect}
+     * @protected
+     */
+    createVdomEffect() {
+        let me = this;
+
+        return new Effect({
+            fn        : () => {me._vdom = me.getVdomConfig()},
+            subscriber: {
+                id: me.id,
+                // Render scheduling reads lifecycle state; it must run outside dependency collection.
+                fn: running => {if (!running) me.update()}
+            }
+        })
+    }
+
+    /**
      * @param args
      */
     destroy(...args) {
         this.menuList?.destroy(true, false);
         super.destroy(...args)
+    }
+
+    /**
+     * Builds the array of child nodes (the 'cn' property).
+     * Subclasses can override this to add or remove children.
+     * @returns {Object[]}
+     * @protected
+     */
+    getVdomChildren() {
+        let me = this;
+
+        return [
+            // iconNode
+            {tag: 'span', cls: ['neo-button-glyph', ...me._iconCls || []], removeDom: !me.iconCls, style: {color: me.iconColor || null}},
+            // textNode
+            {tag: 'span', cls: ['neo-button-text'], id: `${me.id}__text`, removeDom: !me.text, text: me.text},
+            // badgeNode
+            {cls: ['neo-button-badge', 'neo-' + me.badgePosition], removeDom: !me.badgeText, text: me.badgeText},
+            // rippleWrapper
+            {cls: ['neo-button-ripple-wrapper'], removeDom: !me.useRippleEffect, cn: [{cls: ['neo-button-ripple']}]}
+        ];
+    }
+
+    /**
+     * Builds the array of CSS classes for the root element.
+     * @returns {String[]}
+     * @protected
+     */
+    getVdomCls() {
+        let me      = this,
+            vdomCls = [...me.baseCls, ...me.cls];
+
+        NeoArray.toggle(vdomCls, 'no-text', !me.text);
+        NeoArray.toggle(vdomCls, 'pressed', me.pressed === true);
+        vdomCls.push('icon-' + me.iconPosition);
+
+        return vdomCls;
+    }
+
+    /**
+     * Builds the top-level VDOM object.
+     * Subclasses can override this to add or modify root properties.
+     * @returns {Object}
+     * @protected
+     */
+    getVdomConfig() {
+        let me         = this,
+            link       = !me.editRoute && me.route || me.url,
+            tag        = link ? 'a' : 'button',
+            vdomConfig = {
+                tag,
+                cls   : me.getVdomCls(),
+                href  : link ? (link.startsWith('#') ? link : '#' + link) : null,
+                id    : me.id,
+                style : me.style,
+                target: me.url ? me.urlTarget : null,
+                type  : tag === 'button' ? 'button' : null,
+                cn    : me.getVdomChildren()
+            };
+
+        if (me.ariaCurrent) {
+            vdomConfig['aria-current'] = me.ariaCurrent
+        }
+
+        // A Boolean marks a toggle and renders aria-pressed, null marks a plain button.
+        // aria-pressed is only valid for the button role, so a link root omits it.
+        if (tag === 'button' && Neo.isBoolean(me.pressed)) {
+            vdomConfig['aria-pressed'] = String(me.pressed === true)
+        }
+
+        return vdomConfig
     }
 
     /**

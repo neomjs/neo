@@ -2,6 +2,7 @@ import BaseContainer from './BaseContainer.mjs';
 import ContentBox    from '../ContentBox.mjs';
 
 /**
+ * @summary Six-card grid summarizing core Neo.mjs Application Engine subsystems on the Portal home page.
  * @class Portal.view.home.parts.Features
  * @extends Portal.view.home.parts.BaseContainer
  */
@@ -33,7 +34,7 @@ class Features extends BaseContainer {
          */
         items: [{
             header: 'Threading Subsystem',
-            route : '#/learn/benefits/body/OffTheMainThread',
+            route : '/learn/benefits/body/OffTheMainThread',
 
             content: [
                 'True Multithreading: App, Data, VDOM, and Canvas live in separate workers.',
@@ -43,7 +44,7 @@ class Features extends BaseContainer {
             ]
         }, {
             header: 'Rendering Pipeline',
-            route : '#/learn/benefits/body/OffTheMainThread',
+            route : '/learn/benefits/body/OffTheMainThread',
 
             content: [
                 'Asymmetric VDOM: Diffing happens off-thread.',
@@ -53,17 +54,17 @@ class Features extends BaseContainer {
             ]
         }, {
             header: 'The Scene Graph',
-            route : '#/learn/guides/fundamentals/CodebaseOverview',
+            route : '/learn/guides/fundamentals/CodebaseOverview',
 
             content: [
                 'Components are persistent objects, not ephemeral render results.',
                 'Retain state and identity even when detached from the DOM.',
                 'Enables Runtime Permutation: Drag active dashboards between windows.',
-                'The "Lego Technic" model vs. "Melted Plastic" (other frameworks).'
+                'The "Lego Technic" model vs. "Melted Plastic" (conventional frameworks).'
             ]
         }, {
             header: 'State Subsystem',
-            route : '#/learn/guides/datahandling/StateProviders',
+            route : '/learn/guides/datahandling/StateProviders',
 
             content: [
                 'Built-in, hierarchical State Providers.',
@@ -73,17 +74,17 @@ class Features extends BaseContainer {
             ]
         }, {
             header: 'Multi-Window Orchestration',
-            route : '#/learn/benefits/body/MultiWindow',
+            route : '/learn/benefits/body/MultiWindow',
 
             content: [
                 'A single engine instance powers multiple browser windows.',
                 'SharedWorkers enable real-time state synchronization.',
                 'Move components between windows without losing state.',
-                'Ideal for Trading Platforms and Control Rooms.'
+                'Built for multi-screen web apps, detachable workspaces, and live agent inspection.'
             ]
         }, {
             header: 'Zero-Build System',
-            route : '#/learn/benefits/body/Quick',
+            route : '/learn/benefits/body/Quick',
 
             content: [
                 'Runs as native ES Modules directly in the browser.',

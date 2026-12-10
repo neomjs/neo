@@ -93,8 +93,9 @@ async function createGrid(config) {
     }
 
     grid.view.bodies.forEach(body => {
-        body.set({availableHeight: viewport, containerWidth: 600})
+        body.set({containerWidth: 600})
     });
+    grid.view.availableHeight = viewport;
 
     await grid.timeout(50);
 
@@ -124,7 +125,8 @@ function renderedGeometry(row) {
 }
 
 /**
- * Every row a body renders sits where the geometry puts its index
+ * Every row a body renders sits where the geometry puts its index, at its height without its extra: the extra is
+ * room below the row, inside its slot
  * @param {Neo.grid.Body} body
  * @param {Neo.grid.RowGeometry} geometry
  */
@@ -135,7 +137,7 @@ function expectRowsOnGeometry(body, geometry) {
 
     rows.forEach(row => {
         expect(renderedGeometry(row), `row ${row.rowIndex}`).toEqual({
-            height: geometry.heightAt(row.rowIndex),
+            height: geometry.heightAt(row.rowIndex) - geometry.extraHeightAt(row.rowIndex),
             offset: geometry.offsetAt(row.rowIndex)
         })
     })
@@ -261,7 +263,7 @@ test.describe('Neo.grid.RowGeometry', () => {
         expect(geometry.totalHeight).toBe(290)
     });
 
-    test('a lazy store keeps its records raw through a full pass', () => {
+    test('a lazy store keeps its records raw through a full pass and an extra read', () => {
         let lazy = Neo.create(Store, {
                 autoInitRecords: false,
                 data           : Array.from({length: 50}, (item, index) => ({id: index, name: `Row ${index}`})),
@@ -270,9 +272,11 @@ test.describe('Neo.grid.RowGeometry', () => {
             other = Neo.create(RowGeometry, {estimate: rowHeight, getRecordId: record => lazy.getKey(record), store: lazy});
 
         other.setHeights(new Map([[7, 90]]));
+        other.setExtraHeights(new Map([[9, 30]]));
 
         expect(other.offsetAt(8)).toBe(7 * 40 + 90);
-        // getAt() hydrates the record it reads: the full pass reads `items`
+        expect(other.extraHeightAt(9)).toBe(30);
+        // getAt() hydrates the record it reads: the full pass and the extra read both read `items`
         expect(lazy.items.filter(item => RecordFactory.isRecord(item))).toEqual([]);
 
         other.destroy();
@@ -315,6 +319,124 @@ test.describe('Neo.grid.RowGeometry', () => {
         // ids 2, 1, 0
         expect([0, 1, 2].map(index => geometry.heightAt(index))).toEqual([40, 100, 40]);
         expect(geometry.totalHeight).toBe(180)
+    });
+
+    test('an extra height adds to its row and leaves the measured mean alone', () => {
+        geometry.setHeights(new Map([[1, 32], [2, 32]]));
+
+        expect(geometry.setExtraHeights(new Map([[1, 300]]))).toBe(true);
+        expect(geometry.measuredMean).toBe(32);
+        expect(geometry.hasHeight(1)).toBe(true);
+        expect([0, 1, 2, 3, 4].map(index => geometry.heightAt(index))).toEqual([40, 332, 32, 40, 40]);
+        expect([0, 1, 2, 3, 4, 5].map(index => geometry.offsetAt(index))).toEqual([0, 40, 372, 404, 444, 484]);
+        expect(geometry.totalHeight).toBe(484);
+
+        // A measured height under an extra changes only the measured part
+        geometry.setHeights(new Map([[1, 50]]));
+        expect(geometry.heightAt(1)).toBe(350);
+        expect(geometry.measuredMean).toBe(41);
+
+        expect(geometry.setExtraHeights(new Map([[1, 300]]))).toBe(false);
+
+        // 0 and null both remove an extra, and removing one restores the offsets
+        expect(geometry.setExtraHeights(new Map([[1, 0]]))).toBe(true);
+        expect(geometry.heightAt(1)).toBe(50);
+        expect(geometry.totalHeight).toBe(202);
+
+        geometry.setExtraHeights(new Map([[2, 100]]));
+        expect(geometry.totalHeight).toBe(302);
+        expect(geometry.setExtraHeights(new Map([[2, null]]))).toBe(true);
+        expect(geometry.totalHeight).toBe(202);
+        expect(geometry.setExtraHeights(new Map([[2, null]]))).toBe(false)
+    });
+
+    test('an extra height on a row without a known height adds to the estimate', () => {
+        expect(geometry.setExtraHeights(new Map([[2, 100]]))).toBe(true);
+
+        expect(geometry.measuredMean).toBe(null);
+        expect(geometry.hasHeight(2)).toBe(false);
+        expect([0, 1, 2, 3, 4].map(index => geometry.heightAt(index))).toEqual([40, 40, 140, 40, 40]);
+        expect(geometry.totalHeight).toBe(300);
+
+        geometry.estimate = 50;
+        expect(geometry.heightAt(2)).toBe(150);
+        expect(geometry.totalHeight).toBe(350)
+    });
+
+    test('a later extra height batch only sums the offsets again, without a full pass', () => {
+        let fullPasses = 0;
+
+        geometry.setHeights(new Map([[1, 100]]));
+        expect(geometry.totalHeight).toBe(260);
+
+        geometry.rebuild = function() {
+            fullPasses++;
+            return RowGeometry.prototype.rebuild.call(this)
+        };
+
+        expect(geometry.setExtraHeights(new Map([[3, 200]]))).toBe(true);
+        expect([0, 1, 2, 3, 4, 5].map(index => geometry.offsetAt(index))).toEqual([0, 40, 140, 180, 420, 460]);
+        expect(fullPasses).toBe(0)
+    });
+
+    test('clearing the known heights keeps the extra heights', () => {
+        geometry.setHeights(new Map([[1, 32], [2, 32]]));
+        geometry.setExtraHeights(new Map([[1, 300]]));
+
+        geometry.clearHeights();
+
+        expect(geometry.measuredMean).toBe(null);
+        expect(geometry.hasHeight(1)).toBe(false);
+        expect([0, 1, 2].map(index => geometry.heightAt(index))).toEqual([40, 340, 40]);
+        expect(geometry.totalHeight).toBe(500)
+    });
+
+    test('extra heights follow their records through a sort and a filter, and a new store starts without any', () => {
+        let other = createStore(5);
+
+        geometry.setHeights(new Map([[3, 10]]));
+        geometry.setExtraHeights(new Map([[1, 100], [3, 20]]));
+
+        store.sort({direction: 'DESC', property: 'id'});
+
+        // ids 4, 3, 2, 1, 0
+        expect([0, 1, 2, 3, 4].map(index => geometry.heightAt(index))).toEqual([40, 30, 40, 140, 40]);
+        expect(geometry.totalHeight).toBe(290);
+
+        store.filters = [{property: 'id', operator: '<', value: 3}];
+
+        // ids 2, 1, 0
+        expect([0, 1, 2].map(index => geometry.heightAt(index))).toEqual([40, 140, 40]);
+
+        // An extra set while its record is filtered out applies once the record returns
+        geometry.setExtraHeights(new Map([[4, 60]]));
+        expect(geometry.totalHeight).toBe(220);
+        store.filters = [];
+        expect(geometry.heightAt(0)).toBe(100);
+
+        // The same ids 0-4, naming other records
+        geometry.store = other;
+        expect([0, 1, 2, 3, 4].map(index => geometry.heightAt(index))).toEqual([40, 40, 40, 40, 40]);
+        expect(geometry.totalHeight).toBe(200);
+
+        geometry.store = store;
+        other.destroy()
+    });
+
+    test('the extra of a row reads by its index and follows its record', () => {
+        geometry.setExtraHeights(new Map([[1, 100], [3, 20]]));
+
+        expect([-1, 0, 1, 2, 3, 4, 5].map(index => geometry.extraHeightAt(index))).toEqual([0, 0, 100, 0, 20, 0, 0]);
+
+        store.sort({direction: 'DESC', property: 'id'});
+
+        // ids 4, 3, 2, 1, 0
+        expect([0, 1, 2, 3, 4].map(index => geometry.extraHeightAt(index))).toEqual([0, 20, 0, 100, 0]);
+
+        store.filters = [{property: 'id', operator: '<', value: 3}];
+
+        // ids 2, 1, 0
+        expect([0, 1, 2].map(index => geometry.extraHeightAt(index))).toEqual([0, 100, 0])
     });
 
     test('a store listener bound before the geometry already reads the new order', () => {
@@ -425,11 +547,12 @@ test.describe('Grid content-sized rows', () => {
         expect(fixed.body.rowGeometry).toBeNull();
         expect(fixed.verticalScrollbar.rowGeometry).toBeNull();
         expect(fixed.view.setRowHeights(new Map([[0, 100]]))).toBe(false);
+        expect(fixed.view.setRowExtraHeights(new Map([[0, 100]]))).toBe(false);
 
-        expect(fixed.body.availableRows).toBe(Math.ceil(viewport / rowHeight) - 1);
+        expect(fixed.view.availableRows).toBe(Math.ceil(viewport / rowHeight) - 1);
         expect(fixed.body.vdom.height).toBe(`${(store.count + 1) * rowHeight}px`);
         // The rows alone, without the extent's extra row: where a header drag's proxy ends
-        expect(fixed.body.getContentHeight()).toBe(store.count * rowHeight);
+        expect(fixed.view.getContentHeight()).toBe(store.count * rowHeight);
 
         fixed.body.items.filter(row => row.record).forEach(row => {
             expect(renderedGeometry(row)).toEqual({height: rowHeight, offset: row.rowIndex * rowHeight})
@@ -455,15 +578,15 @@ test.describe('Grid content-sized rows', () => {
 
         // One extra estimated row below the last one, as the fixed-height extent keeps one extra row
         expect(body.vdom.height).toBe(`${geometry.totalHeight + rowHeight}px`);
-        expect(body.getContentHeight()).toBe(geometry.totalHeight);
+        expect(view.getContentHeight()).toBe(geometry.totalHeight);
         expect(verticalScrollbar.vdom.cn[0].height).toBe(body.vdom.height);
 
         scrollTop = geometry.offsetAt(7) + 10;
         view.syncBodies(scrollTop);
         await view.promiseUpdate();
 
-        expect(body.startIndex).toBe(7);
-        expect(body.visibleRows).toEqual([7, geometry.indexAt(scrollTop + viewport)]);
+        expect(view.startIndex).toBe(7);
+        expect(view.visibleRows).toEqual([7, geometry.indexAt(scrollTop + viewport)]);
         expectRowsOnGeometry(body, geometry)
     });
 
@@ -480,7 +603,7 @@ test.describe('Grid content-sized rows', () => {
         view.syncBodies(scrollTop);
         await view.promiseUpdate();
 
-        expect(body.startIndex).toBe(10);
+        expect(view.startIndex).toBe(10);
         expectViewportCovered(body, scrollTop, geometry);
         expectRowsOnGeometry(body, geometry)
     });
@@ -495,12 +618,50 @@ test.describe('Grid content-sized rows', () => {
             view.syncBodies(scrollTop);
             await view.promiseUpdate();
 
-            expect(body.mountedRows[1] - body.mountedRows[0]).toBeLessThanOrEqual(body.items.length);
-            expect(body.startIndex).toBe(geometry.indexAt(scrollTop));
+            expect(view.mountedRows[1] - view.mountedRows[0]).toBeLessThanOrEqual(body.items.length);
+            expect(view.startIndex).toBe(geometry.indexAt(scrollTop));
             expectViewportCovered(body, scrollTop, geometry)
         }
 
-        expect(body.availableRows).toBe(Math.ceil(viewport / geometry.minHeight))
+        expect(view.availableRows).toBe(Math.ceil(viewport / geometry.minHeight))
+    });
+
+    test('revealing a row without stepping uses the nearest viewport edge', () => {
+        let calls = [],
+            stub  = {
+                availableHeight  : 360,
+                availableRows    : 9,
+                mountedRows      : [0, 40],
+                rowHeight        : 40,
+                scrollRowIntoView: (index, edge) => calls.push([index, edge]),
+                scrollToOffset   : offset => calls.push(offset),
+                store            : {count: 100},
+                visibleRows      : [10, 19]
+            },
+            scroll = (index, step) => grid.view.scrollByRows.call(stub, index, step);
+
+        scroll(0, 0);
+        scroll(12, 0);
+        scroll(20, 0);
+        expect(calls).toEqual([0, 480]);
+
+        calls.length = 0;
+        stub.rowGeometry = grid.view.rowGeometry;
+        scroll(2, 0);
+        scroll(12, 0);
+        scroll(20, 0);
+        expect(calls).toEqual([[2, 'top'], [20, 'bottom']]);
+
+        calls.length = 0;
+        scroll(0, -1);
+        scroll(99, 1);
+        expect(calls).toEqual([[99, 'bottom'], [0, 'top']]);
+
+        calls.length = 0;
+        stub.store.count = 0;
+        scroll(0, 1);
+        scroll(0, -1);
+        expect(calls).toEqual([])
     });
 
     test('scrollByRows scrolls through the offsets and reaches the final row fully visible', async () => {
@@ -526,25 +687,25 @@ test.describe('Grid content-sized rows', () => {
 
             // Down: the row the viewport bottom cuts brings its bottom to the viewport bottom. Rows 0-4 and 6
             // take 40px and row 5 takes 120px, so row 7 starts at the 360px edge.
-            target = body.visibleRows[1];
+            target = view.visibleRows[1];
             expect(target).toBe(7);
 
-            body.scrollByRows(target - 1, 1);
+            view.scrollByRows(target - 1, 1);
             expect(scrolled.at(-1)).toBe(geometry.offsetAt(target + 1) - viewport);
 
             // Down onto a row taller than the viewport: its top shows
-            body.scrollByRows(29, 1);
+            view.scrollByRows(29, 1);
             expect(scrolled.at(-1)).toBe(geometry.offsetAt(30));
 
             // Up: the row above the visible rows brings its top to the viewport top
             view.syncBodies(geometry.offsetAt(50));
             await view.promiseUpdate();
 
-            body.scrollByRows(50, -1);
+            view.scrollByRows(50, -1);
             expect(scrolled.at(-1)).toBe(geometry.offsetAt(49));
 
             // The final row: fully visible at the target, and the extent lets the view scroll that far
-            body.scrollByRows(count - 2, 1);
+            view.scrollByRows(count - 2, 1);
             scrollTop = scrolled.at(-1);
 
             expect(geometry.heightAt(count - 1)).toBe(90);
@@ -556,7 +717,7 @@ test.describe('Grid content-sized rows', () => {
         }
     });
 
-    test('the start, center and end bodies of a view share each row height', async () => {
+    test('the start, center and end bodies of a view share each row height, and none renders the extra', async () => {
         let locked = await createGrid({
                 columns         : [
                     {dataField: 'id',   locked: 'start', text: 'ID',   width: 100},
@@ -572,12 +733,14 @@ test.describe('Grid content-sized rows', () => {
         expect(view.bodies.length).toBe(3);
 
         view.setRowHeights(heightsOf(locked, {1: 90, 4: 15}));
+        view.setRowExtraHeights(heightsOf(locked, {1: 50}));
         await view.promiseUpdate();
 
-        expect(geometry.heightAt(1)).toBe(90);
+        expect(geometry.heightAt(1)).toBe(140);
 
         view.bodies.forEach(body => {
             expect(body.rowGeometry).toBe(geometry);
+            expect(renderedGeometry(body.items.find(row => row.rowIndex === 1)).height).toBe(90);
             expectRowsOnGeometry(body, geometry)
         });
 
@@ -654,6 +817,41 @@ test.describe('Grid content-sized rows', () => {
         expectRowsOnGeometry(body, geometry);
         expect(body.vdom.height).toBe(`${75 + 20 + 100 + rowHeight}px`);
         expect(verticalScrollbar.vdom.cn[0].height).toBe(body.vdom.height)
+    });
+
+    test('a row renders at its height without the extra, which stays room below it in its slot', async () => {
+        let {body, view} = grid,
+            geometry     = view.rowGeometry,
+            rowAt        = index => body.items.find(row => row.rowIndex === index);
+
+        view.setRowHeights(heightsOf(grid, {0: 32}));
+        view.setRowExtraHeights(heightsOf(grid, {0: 300}));
+        await view.promiseUpdate();
+
+        expect(renderedGeometry(rowAt(0))).toEqual({height: 32, offset: 0});
+        expect(renderedGeometry(rowAt(1))).toEqual({height: rowHeight, offset: 332});
+        expect(geometry.heightAt(0)).toBe(332);
+        expectRowsOnGeometry(body, geometry)
+    });
+
+    test('a row stays current while only its extra changes, and the rows below it move', async () => {
+        let {body, view} = grid,
+            geometry     = view.rowGeometry,
+            rowAt        = index => body.items.find(row => row.rowIndex === index);
+
+        view.setRowHeights(heightsOf(grid, {0: 32}));
+        view.setRowExtraHeights(heightsOf(grid, {0: 300}));
+        await view.promiseUpdate();
+
+        expect([0, 1].map(index => rowAt(index).hasStaleGeometry())).toEqual([false, false]);
+
+        // Straight on the geometry, so no render catches up: the row keeps its own height and offset
+        geometry.setExtraHeights(heightsOf(grid, {0: 200}));
+        expect([0, 1].map(index => rowAt(index).hasStaleGeometry())).toEqual([false, true]);
+
+        // The measured height is the row's own
+        geometry.setHeights(heightsOf(grid, {0: 50}));
+        expect(rowAt(0).hasStaleGeometry()).toBe(true)
     });
 
     test('a height change moves the rows without re-rendering their cells', async () => {

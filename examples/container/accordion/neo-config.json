@@ -1,6 +1,8 @@
 {
-  "appPath": "examples/container/accordion/app.mjs",
-  "basePath": "../../../",
-  "environment": "development",
-  "mainPath": "./Main.mjs"
+    "appPath"    : "examples/container/accordion/app.mjs",
+    "basePath"   : "../../../",
+    "environment": "development",
+    "mainPath"   : "./Main.mjs",
+    "themeCatalog": true,
+    "themes"      : ["neo-theme-neo-light"]
 }

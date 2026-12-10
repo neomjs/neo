@@ -1,0 +1,18 @@
+/* Classic button character: semibold labels, 3px uppercase buttons in light, sharp 0px buttons in dark. */
+:where(.neo-theme-light, .neo-theme-dark) {
+    --neo-button-text-font-weight: var(--neo-font-weight-semibold);
+}
+
+:where(.neo-theme-light) {
+    --neo-button-border-radius : var(--neo-radius-small);
+    --neo-button-text-transform: uppercase;
+}
+
+:where(.neo-theme-dark) {
+    --neo-button-background-image          : linear-gradient(var(--neo-color-background-surface-raised), var(--neo-color-background-surface));
+    --neo-button-background-image-disabled : none;
+    --neo-button-background-image-pressed  : none;
+    --neo-button-border-radius             : var(--neo-radius-none);
+    --neo-button-secondary-background-image: linear-gradient(var(--neo-color-background-surface-raised), var(--neo-color-background-surface));
+    --neo-button-text-transform            : none;
+}

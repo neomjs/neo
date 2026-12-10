@@ -59,8 +59,9 @@ async function registrationProbe() {
         // Import the receiver class without its connect-on-init singleton startup.
         Neo.overwrites = {Neo: {worker: {App: {singleton: false}}}};
         const {default: App} = await import('./src/worker/App.mjs');
-        const receiver = {ports: [], resolveAiClientBoot: App.prototype.resolveAiClientBoot, themeMapFetchStarted: true};
-        Neo.config = {useSharedWorkers: false, useVdomWorker: true, useAiClient: false};
+        const receiver = {ports: [], resolveAiClientBoot: App.prototype.resolveAiClientBoot, themeMapRequest: Promise.resolve()};
+        Object.keys(Neo.config).forEach(key => delete Neo.config[key]);
+        Object.assign(Neo.config, {useSharedWorkers: false, useVdomWorker: true, useAiClient: false});
         delete Neo.windowConfigs;
         App.prototype.onRegisterNeoConfig.call(receiver, {data: {
             windowId: 'A', url: {base: 'https://example.test/apps/a/', href: 'https://example.test/apps/a/index.html'}

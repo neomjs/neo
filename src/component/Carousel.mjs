@@ -83,7 +83,7 @@ class Carousel extends Component {
          */
         _vdom:
         {cn: [
-            {cls: ['neo-carousel'], cn: [
+            {cls: ['neo-carousel-body'], cn: [
                 {cls: ['neo-carousel-btn-bar'], cn: [
                     {tag: 'a', 'data-carouselaction': 'back',    cls: ['neo-carousel-btn', 'fa', 'fa-chevron-left']},
                     {tag: 'a', 'data-carouselaction': 'forward', cls: ['neo-carousel-btn', 'fa', 'fa-chevron-right']}
@@ -193,6 +193,7 @@ class Carousel extends Component {
             }
         }
 
+        delete itemRoot['data-carousel-entry-side'];
         itemRoot.cn = items;
         me.update()
     }
@@ -223,7 +224,7 @@ class Carousel extends Component {
     }
 
     /**
-     * @summary Rotates the active carousel item for 2 or 3+ store records and ignores clicks when fewer than 2 items exist.
+     * @summary Rotates the active item and sets the entry side when two records share an offscreen slot.
      * @param {Object|String} event
      * @param {Object} [event.target] - clicked button
      */
@@ -241,8 +242,11 @@ class Carousel extends Component {
         }
 
         if (countItems === 2) {
+            const forward = action === 'forward';
+
+            root['data-carousel-entry-side'] = forward ? 'right' : 'left';
             me.itemIndex = (index + 1) % 2;
-            vdomCls      = action === 'forward' ? 'neo-carousel--translate-x-full' : 'neo-carousel-translate-x-full';
+            vdomCls      = forward ? 'neo-carousel--translate-x-full' : 'neo-carousel-translate-x-full';
 
             root.cn.forEach(cn => {
                 cn.cls[0] = cn.recordIndex === me.itemIndex ? 'neo-carousel-translate-x-0' : vdomCls

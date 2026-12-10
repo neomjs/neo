@@ -1,8 +1,10 @@
-import {isDescriptor} from '../../core/ConfigSymbols.mjs';
 import Column         from './Base.mjs';
 import TreeBuilder    from '../../util/vdom/TreeBuilder.mjs';
+import {isDescriptor} from '../../core/ConfigSymbols.mjs';
 
 /**
+ * @summary Renders a pooled Neo component inside each grid cell, recycling instances across rows on scroll.
+ *
  * @class Neo.grid.column.Component
  * @extends Neo.grid.column.Base
  */
@@ -78,12 +80,14 @@ class Component extends Column {
     }
 
     /**
-     * Override as needed inside class extensions
+     * @summary Maps record fields onto the pooled cell component config before `set()` or instantiation.
+     * Override as needed inside class extensions; `data` provides `{component, record, row, ...}` when called from `cellRenderer`.
      * @param {Object} config
      * @param {Record} record
+     * @param {Object} [data]
      * @returns {Object}
      */
-    applyRecordConfigs(config, record) {
+    applyRecordConfigs(config, record, data) {
         return config
     }
 
@@ -102,11 +106,11 @@ class Component extends Column {
      * @returns {*}
      */
     cellRenderer(data) {
-        let {component, gridContainer, record, row, silent} = data,
-            {appName, windowId} = gridContainer,
-            me               = this,
-            {recordProperty} = me,
-            componentConfig  = me.component;
+        let me                                              = this,
+            {component, gridContainer, record, row, silent} = data,
+            {appName, windowId}                             = gridContainer,
+            {recordProperty}                                = me,
+            componentConfig                                 = me.component;
 
         /**
          * Optimization: If the record instance AND its version haven't changed, we can short-circuit.
@@ -123,7 +127,7 @@ class Component extends Column {
             componentConfig = componentConfig(data)
         }
 
-        componentConfig = me.applyRecordConfigs(componentConfig, record);
+        componentConfig = me.applyRecordConfigs(componentConfig, record, data);
         componentConfig = {...componentConfig};
 
         if (component) {
@@ -146,7 +150,7 @@ class Component extends Column {
             // component would retain the old record's state, causing visual bugs (e.g., showing a
             // GitHub org from the previous row on a user who has no orgs).
             // Converting `undefined` to `null` forces the change detection to explicitly clear the state.
-            for (const key in componentConfig) {
+            for (let key in componentConfig) {
                 if (componentConfig[key] === undefined) {
                     componentConfig[key] = null
                 }

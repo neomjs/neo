@@ -1,12 +1,16 @@
 import Component      from '../component/Base.mjs';
 import NeoArray       from '../util/Array.mjs';
+import StringUtil     from '../util/String.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
+
+// How long after a held press ends the click its release dispatches still belongs to it: iOS can dispatch it late
+const releaseClickMs = 400;
 
 /**
  * @summary The default button component for the Neo.mjs framework.
  *
  * This class extends `Neo.component.Base` and offers comprehensive configurations for
- * text, icons, badges, and event handling. It supports advanced features like
+ * text, icons, badges, sizes, and event handling. It supports advanced features like
  * internal routing, external URL redirection, and optional ripple effects on click.
  * This class serves as the foundation for other specialized button types like
  * SplitButton, TabHeaderButton, and GridHeaderButton.
@@ -17,19 +21,33 @@ import {isDescriptor} from '../core/ConfigSymbols.mjs';
  */
 class Button extends Component {
     /**
-     * Valid values for badgePosition
-     * @member {String[]} badgePositions=['bottom-left','bottom-right','top-left','top-right']
+     * Valid WAI-ARIA `aria-current` token values (plus `null` to omit the attribute).
+     * @member {Array} ariaCurrentValues=['date','location','page','step','time','true',null]
      * @protected
      * @static
      */
-    static badgePositions = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
+    static ariaCurrentValues = ['date', 'location', 'page', 'step', 'time', 'true', null]
+    /**
+     * Valid values for badgePosition
+     * @member {String[]} badgePositions=['bottom-end','bottom-start','top-end','top-start']
+     * @protected
+     * @static
+     */
+    static badgePositions = ['bottom-end', 'bottom-start', 'top-end', 'top-start']
     /**
      * Valid values for iconPosition
-     * @member {String[]} iconPositions=['top','right','bottom','left']
+     * @member {String[]} iconPositions=['bottom','end','start','top']
      * @protected
      * @static
      */
-    static iconPositions = ['top', 'right', 'bottom', 'left']
+    static iconPositions = ['bottom', 'end', 'start', 'top']
+    /**
+     * Valid values for size
+     * @member {Array} sizes=[null,'small','medium','large']
+     * @protected
+     * @static
+     */
+    static sizes = [null, 'small', 'medium', 'large']
 
     static config = {
         /**
@@ -43,10 +61,23 @@ class Button extends Component {
          */
         ntype: 'button',
         /**
-         * @member {String} badgePosition_='top-right'
+         * WAI-ARIA `aria-current` token for the button or route link (`'page'`, `'step'`, `'location'`,
+         * `'date'`, `'time'`, `'true'`), `Boolean` shorthand (`true -> 'true'`, `false -> null`), or `null` to omit.
+         * @member {Boolean|String|null} ariaCurrent_=null
          * @reactive
          */
-        badgePosition_: 'top-right',
+        ariaCurrent_: null,
+        /**
+         * Accessible name projected onto the button's VDOM root (`aria-label`), or `null` to omit.
+         * @member {String|null} ariaLabel_=null
+         * @reactive
+         */
+        ariaLabel_: null,
+        /**
+         * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
+         * @reactive
+         */
+        badgePosition_: 'top-end',
         /**
          * @member {String|null} badgeText_=null
          * @reactive
@@ -106,11 +137,11 @@ class Button extends Component {
         iconColor_: null,
         /**
          * The position of the icon in case iconCls has a value.
-         * Valid values are: 'top', 'right', 'bottom', 'left'
-         * @member {String} iconPosition_='left'
+         * Valid values are: 'bottom', 'end', 'start', 'top'
+         * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
-        iconPosition_: 'left',
+        iconPosition_: 'start',
         /**
          * An array representing the configuration of the menu items.
          *
@@ -128,6 +159,14 @@ class Button extends Component {
          */
         pressed_: null,
         /**
+         * Holding the button repeats its handler, like a held arrow key. `true` uses the defaults. An object sets
+         * `delay`, the hold in ms before the first repeat (the Gesture addon's `pressHoldMs` when omitted), and
+         * `interval`, the ms between repeats (100 when omitted). `null` keeps one activation per tap or click.
+         * @member {Boolean|Object|null} repeat_=null
+         * @reactive
+         */
+        repeat_: null,
+        /**
          * Change the browser hash value on click.
          * Use route for internal navigation and url for external links. Do not use both on the same instance.
          * Transforms the button tag into an a tag [optional]
@@ -135,6 +174,14 @@ class Button extends Component {
          * @reactive
          */
         route_: null,
+        /**
+         * The button's size: `'small'`, `'medium'` or `'large'`, in every theme and over the size of its context.
+         * `null` takes the context's size: compact in a toolbar, and the theme's default elsewhere.
+         * The size is independent of `ui`, which carries a state such as `'primary'`.
+         * @member {'small'|'medium'|'large'|null} size_=null
+         * @reactive
+         */
+        size_: null,
         /**
          * The text displayed on the button [optional]
          * You can either pass a string, or a vdom cn array.
@@ -144,6 +191,15 @@ class Button extends Component {
          * @reactive
          */
         text: null,
+        /**
+         * The button's surface role: `null` is the neutral bordered control for toolbars, headers and layouts;
+         * `'primary'` is the filled call to action for free-floating placements such as the Portal hero (while the
+         * classic themes declare it equal to their neutral default); `'secondary'`, `'ghost'` and `'tertiary'`
+         * select their respective variants.
+         * @member {String|null} ui=null
+         * @reactive
+         */
+        ui: null,
         /**
          * Transforms the button tag into an a tag [optional]
          * @member {String|null} url_=null
@@ -190,10 +246,23 @@ class Button extends Component {
     }
     /**
      * Settles once the `menu` config's list exists: its module loads on demand, so a click can arrive first.
+     * Every `menu` change replaces it, and only the latest one builds a list; a cleared menu sets it to `null`.
      * @member {Promise|null} menuListReady=null
      * @protected
      */
     menuListReady = null
+    /**
+     * Aborts the repeat of the press being held, `null` while none runs.
+     * @member {AbortController|null} #repeatController=null
+     * @private
+     */
+    #repeatController = null
+    /**
+     * The press listeners the `repeat` config registered, kept to remove exactly them.
+     * @member {Object|null} #repeatListeners=null
+     * @private
+     */
+    #repeatListeners = null
     /**
      * Time in ms for the ripple effect when clicking on the button.
      * Only active if useRippleEffect is set to true.
@@ -212,6 +281,12 @@ class Button extends Component {
     get rippleWrapper() {
         return this.getVdomRoot().cn[3]
     }
+    /**
+     * Until this `performance.now()` time, a click ends a held press instead of running the handler.
+     * @member {Number} #swallowClickUntil=0
+     * @private
+     */
+    #swallowClickUntil = 0
     /**
      * @member {Object} textNode
      */
@@ -234,6 +309,30 @@ class Button extends Component {
     }
 
 
+
+    /**
+     * @summary Projects `aria-current` onto the button's VDOM root, omitting the attribute when `null`.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetAriaCurrent(value, oldValue) {
+        if (oldValue !== undefined || value) {
+            this.changeVdomRootKey('aria-current', value)
+        }
+    }
+
+    /**
+     * @summary Projects `aria-label` onto the button's VDOM root, omitting the attribute when `null` or empty.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetAriaLabel(value, oldValue) {
+        if (oldValue !== undefined || value) {
+            this.changeVdomRootKey('aria-label', value || null)
+        }
+    }
 
     /**
      * Triggered after the badgePosition config got changed
@@ -273,19 +372,22 @@ class Button extends Component {
      * Mirrors the framework-generic disabled state onto an effective native button root.
      * The parent hook keeps toggling the `neo-disabled` class, which remains the sole styling
      * authority: projecting the attribute activates the UA `button:disabled` cascade, so
-     * `button/Base.scss` pins the one axis the class does not declare (`color`), and the
+     * `button/Base.css` pins the one axis the class does not declare (`color`), and the
      * render-equivalence component spec witnesses that the attribute contributes no paint.
      * The DOM-event manager remains defense in depth. URL and non-editing route configs turn the
      * root into an anchor, where the native `disabled` attribute has no semantics and must not
-     * be projected.
+     * be projected. Disabling also ends a running repeat.
      * @param {Boolean} value    The new value of the disabled config.
      * @param {Boolean} oldValue The old value of the disabled config.
      * @protected
      */
     afterSetDisabled(value, oldValue) {
+        let me = this;
+
         super.afterSetDisabled(value, oldValue);
-        this.syncNativeDisabledState();
-        this.update()
+        value && me.stopRepeat();
+        me.syncNativeDisabledState();
+        me.update()
     }
 
     /**
@@ -336,19 +438,32 @@ class Button extends Component {
     }
 
     /**
-     * Triggered after the menu config got changed
+     * Triggered after the menu config got changed. A button holds one menu list, built from its latest menu; a cleared
+     * menu is the latest too, so it takes the list with it and no build still in flight lands.
      * @param {Object|Object[]|null} value    The new value of the menu config.
      * @param {Object|Object[]|null} oldValue The old value of the menu config.
      * @protected
      */
     afterSetMenu(value, oldValue) {
-        if (value) {
-            this.menuListReady = import('../menu/List.mjs').then(module => {
-                let me            = this,
-                    isArray       = Array.isArray(value),
-                    items         = isArray ? value : value.items,
-                    menuConfig    = isArray ? {} : value,
-                    stateProvider = me.getStateProvider(),
+        let me = this;
+
+        if (!value) {
+            if (oldValue) {
+                me.menuListReady = null;
+                me.menuList?.destroy(true, false);
+                me.menuList = null
+            }
+        } else {
+            let ready = me.menuListReady = me.loadMenuModule().then(module => {
+                // Two imports of one module can settle in either order: a menu that changed meanwhile builds instead
+                if (ready !== me.menuListReady || me.isDestroyed) {
+                    return
+                }
+
+                let isArray                    = Array.isArray(value),
+                    items                      = isArray ? value : value.items,
+                    menuConfig                 = isArray ? {} : value,
+                    stateProvider              = me.getStateProvider(),
                     {appName, theme, windowId} = me,
 
                     config = Neo.merge({
@@ -371,7 +486,16 @@ class Button extends Component {
                     config.stateProvider = {parent: stateProvider}
                 }
 
-                me.menuList = Neo.create(config)
+                let list    = Neo.create(config),
+                    retired = me.menuList;
+
+                if (retired) {
+                    // A store the replacement shares stays alive: only the retired list goes
+                    retired.store === list.store && (retired.autoDestroyStore = false);
+                    retired.destroy(true, false)
+                }
+
+                me.menuList = list
             })
         }
     }
@@ -383,38 +507,48 @@ class Button extends Component {
      * @protected
      */
     afterSetPressed(value, oldValue) {
-        let vdomRoot = this.getVdomRoot();
-
-        if (value === null) {
-            delete vdomRoot['aria-pressed']
-        } else {
-            vdomRoot['aria-pressed'] = String(value === true)
-        }
-
+        this.syncAriaPressedState();
         this.updatePressedCls(value === true)
     }
 
     /**
-     * Toggles the pressed CSS class and publishes it together with the `aria-pressed` state
-     * written by `afterSetPressed`, so one transition sends one update. Subclasses with a role
-     * other than `button` (e.g. tab headers, which state their selection through `aria-selected`)
-     * skip the `aria-pressed` projection while reusing this.
-     * @param {Boolean} pressed
+     * @summary Registers the press lifecycle that drives the repeat, replacing the one an older value registered.
+     * @param {Object|null} value    The new value of the repeat config.
+     * @param {Object|null} oldValue The old value of the repeat config.
      * @protected
      */
-    updatePressedCls(pressed) {
-        let cls    = this.cls,
-            hadCls = NeoArray.hasItem(cls, 'pressed');
+    afterSetRepeat(value, oldValue) {
+        let me = this;
 
-        NeoArray.toggle(cls, 'pressed', pressed);
-
-        if (hadCls === pressed) {
-            // a null <-> false transition does not change the class list, so the cls
-            // assignment would not fire afterSetCls — send the update directly
-            this.update()
-        } else {
-            this.cls = cls // afterSetCls publishes the class change and the attribute together
+        if (oldValue) {
+            me.stopRepeat();
+            me.removeDomListeners(me.#repeatListeners)
         }
+
+        if (value) {
+            me.#repeatListeners = {
+                'press:cancel': me.onRepeatPressEnd,
+                'press:end'   : me.onRepeatPressEnd,
+                'press:start' : {fn: me.onRepeatPressStart, holdMs: value.delay},
+                scope         : me,
+                tap           : me.onRepeatTap
+            };
+
+            me.addDomListeners(me.#repeatListeners)
+        }
+
+        me.toggleCls('neo-repeat', Boolean(value))
+    }
+
+    /**
+     * @summary Reconciles `aria-pressed` when the explicit ARIA role changes.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetRole(value, oldValue) {
+        this.syncAriaPressedState();
+        super.afterSetRole(value, oldValue)
     }
 
     /**
@@ -428,19 +562,14 @@ class Button extends Component {
     }
 
     /**
-     * Triggered after the theme config got changed
-     * @param {String|null} value    The new value of the theme config.
-     * @param {String|null} oldValue The old value of the theme config.
+     * Triggered after the size config got changed
+     * @param {String|null} value    The new value of the size config.
+     * @param {String|null} oldValue The old value of the size config.
      * @protected
      */
-    afterSetTheme(value, oldValue) {
-        super.afterSetTheme(value, oldValue);
-
-        let {menuList} = this;
-
-        if (menuList) {
-            menuList.theme = value
-        }
+    afterSetSize(value, oldValue) {
+        // Outside `ui`'s `neo-button-<ui>` namespace, so neither config can remove the other's class
+        this.removeAddCls(oldValue ? `neo-size-${oldValue}` : [], value ? `neo-size-${value}` : [])
     }
 
     /**
@@ -473,12 +602,38 @@ class Button extends Component {
     }
 
     /**
+     * Triggered after the theme config got changed
+     * @param {String|null} value    The new value of the theme config.
+     * @param {String|null} oldValue The old value of the theme config.
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+
+        let {menuList} = this;
+
+        if (menuList) {
+            menuList.theme = value
+        }
+    }
+
+    /**
      * Triggered after the url config got changed
      * @param {String|null} value    The new value of the url config.
      * @param {String|null} oldValue The old value of the url config.
      * @protected
      */
     afterSetUrl(value, oldValue) {
+        this.updateTag()
+    }
+
+    /**
+     * Triggered after the urlTarget config got changed
+     * @param {String} value    The new value of the urlTarget config.
+     * @param {String} oldValue The old value of the urlTarget config.
+     * @protected
+     */
+    afterSetUrlTarget(value, oldValue) {
         this.updateTag()
     }
 
@@ -495,16 +650,6 @@ class Button extends Component {
     }
 
     /**
-     * Triggered after the urlTarget config got changed
-     * @param {String} value    The new value of the urlTarget config.
-     * @param {String} oldValue The old value of the urlTarget config.
-     * @protected
-     */
-    afterSetUrlTarget(value, oldValue) {
-        this.updateTag()
-    }
-
-    /**
      * Triggered after the windowId config got changed
      * @param {Number|null} value    The new value of the windowId config.
      * @param {Number|null} oldValue The old value of the windowId config.
@@ -513,11 +658,14 @@ class Button extends Component {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        let {menuList} = this;
+        let me         = this,
+            {menuList} = me;
 
         if (menuList) {
             menuList.windowId = value
         }
+
+        !me.editRoute && me.route && me.updateTag()
     }
 
     /**
@@ -533,6 +681,25 @@ class Button extends Component {
         }
 
         return iconCls
+    }
+
+    /**
+     * @summary Normalizes boolean shorthand (`false -> null`, `true -> 'true'`) and validates `ariaCurrentValues`.
+     * @param {Boolean|String|null} value
+     * @param {String|null} oldValue
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetAriaCurrent(value, oldValue) {
+        if (value === false) {
+            return null
+        }
+
+        if (value === true) {
+            value = 'true'
+        }
+
+        return this.beforeSetEnumValue(value, oldValue, 'ariaCurrent', 'ariaCurrentValues')
     }
 
     /**
@@ -572,6 +739,40 @@ class Button extends Component {
     }
 
     /**
+     * Triggered before the repeat config gets changed. Resolves `true` and a missing `interval` to their defaults.
+     * @param {Boolean|Object|null} value    The new value of the repeat config.
+     * @param {Object|null}         oldValue The old value of the repeat config.
+     * @returns {Object|null}
+     * @protected
+     */
+    beforeSetRepeat(value, oldValue) {
+        return value ? {interval: 100, ...(value === true ? {} : value)} : null
+    }
+
+    /**
+     * Triggered before the size config gets changed
+     * @param {String|null} value    The new value of the size config.
+     * @param {String|null} oldValue The old value of the size config.
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetSize(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'size')
+    }
+
+    /**
+     * Runs the configured handler, scoped to `handlerScope` or the button.
+     * @param {Object} data The event data the handler receives
+     * @protected
+     */
+    callHandler(data) {
+        let me = this;
+
+        me.bindCallback(me.handler, 'handler', me.handlerScope || me);
+        me.handler?.(data)
+    }
+
+    /**
      * Changes the application's route based on the button's route config.
      * @protected
      */
@@ -589,19 +790,96 @@ class Button extends Component {
     }
 
     /**
+     * @summary Loads the default floating surface only when a button actually offers a menu.
+     * @returns {Promise<Object>} The module whose default export is the popup class.
+     * @protected
+     */
+    loadMenuModule() {
+        return import('../menu/List.mjs')
+    }
+
+    /**
      * Handles the click event on the button.
-     * Triggers the configured handler, toggles the menu, updates the route, and shows the ripple effect if applicable.
+     * Triggers the configured handler, toggles the menu this button built, updates the route, and shows the ripple
+     * effect if applicable. The click that releases a held, repeating press runs none of it.
      * @param {Object} data The click event data object.
      */
     onClick(data) {
         let me = this;
 
-        me.bindCallback(me.handler, 'handler', me.handlerScope || me);
-        me.handler?.(data);
+        // The release can dispatch its click before or after press:end arrives. A keyboard or scripted click
+        // (`detail` 0) is always an activation of its own
+        if (data.detail !== 0 && (me.#repeatController || performance.now() < me.#swallowClickUntil)) {
+            me.stopRepeat();
+            me.#swallowClickUntil = 0;
+            return
+        }
 
-        me.menu            && me.toggleMenu();
+        me.callHandler(data);
+
+        me.menu            && me.menuListReady && me.toggleMenu();
         me.route           && me.changeRoute(); // only relevant for editRoute=true
         me.useRippleEffect && me.showRipple(data)
+    }
+
+    /**
+     * @summary Ends a running repeat with its press, and keeps the click its release still dispatches from adding a step.
+     * @param {Object} data The `press:end` or `press:cancel` event data
+     * @protected
+     */
+    onRepeatPressEnd(data) {
+        let me = this;
+
+        if (me.#repeatController) {
+            me.stopRepeat();
+            me.#swallowClickUntil = performance.now() + releaseClickMs
+        }
+    }
+
+    /**
+     * @summary Repeats the handler while the press is held: once now, then once per `repeat.interval`.
+     * The repeat ends with the press, when the button gets disabled or destroyed, or when `repeat` changes.
+     * @param {Object} data The `press:start` event data, passed to the handler
+     * @protected
+     */
+    async onRepeatPressStart(data) {
+        let me         = this,
+            {repeat}   = me,
+            controller = new AbortController(),
+            {signal}   = controller;
+
+        if (!repeat) {
+            return
+        }
+
+        me.stopRepeat();
+        me.#repeatController = controller;
+
+        try {
+            while (!signal.aborted && !me.disabled) {
+                me.callHandler(data);
+                await me.timeout(repeat.interval, {signal})
+            }
+        } catch (error) {
+            // An abort or destroy ends the repeat, a handler error propagates
+            if (!signal.aborted && error !== Neo.isDestroyed) {
+                throw error
+            }
+        } finally {
+            if (me.#repeatController === controller) {
+                me.#repeatController = null
+            }
+        }
+    }
+
+    /**
+     * @summary A tap comes from a fresh contact, never from the release of a held press, so its click is a step again.
+     * Main cancels the tap of a contact whose press started.
+     * @param {Object} data The `tap` event data
+     * @protected
+     */
+    onRepeatTap(data) {
+        this.#swallowClickUntil = 0
     }
 
     /**
@@ -646,45 +924,29 @@ class Button extends Component {
     }
 
     /**
-     * Toggles the visibility of the button's menu, if one is configured.
+     * Ends a running repeat: a press that is still held repeats nothing more.
+     * @protected
      */
-    async toggleMenu() {
+    stopRepeat() {
         let me = this;
 
-        // A click can land before the lazily loaded menu exists: it toggles once the menu does
-        await me.trap(me.menuListReady);
-
-        let {menuList} = me,
-            hidden     = !menuList.hidden;
-
-        menuList.hidden = hidden;
-
-        if (!hidden) {
-            await me.timeout(50)
-        }
+        me.#repeatController?.abort();
+        me.#repeatController = null
     }
 
     /**
-     * Serializes the button into a JSON-compatible object.
-     * @returns {Object}
+     * @summary Reconciles `aria-pressed` with the Button's effective root tag and role.
+     * @protected
      */
-    toJSON() {
-        let me      = this,
-            handler = me.handler;
+    syncAriaPressedState() {
+        let me       = this,
+            vdomRoot = me.getVdomRoot(),
+            {role}   = me;
 
-        return {
-            ...super.toJSON(),
-            badgePosition: me.badgePosition,
-            badgeText    : me.badgeText,
-            handler      : Neo.isString(handler) ? handler : (Neo.isFunction(handler) ? 'function' : null),
-            iconCls      : me.iconCls,
-            iconColor    : me.iconColor,
-            iconPosition : me.iconPosition,
-            pressed      : me.pressed,
-            route        : me.route,
-            text         : me.text,
-            url          : me.url,
-            urlTarget    : me.urlTarget
+        if (vdomRoot.tag === 'button' && (!role || role === 'button') && me.pressed !== null) {
+            vdomRoot['aria-pressed'] = String(me.pressed === true)
+        } else {
+            delete vdomRoot['aria-pressed']
         }
     }
 
@@ -707,6 +969,86 @@ class Button extends Component {
     }
 
     /**
+     * Serializes the button into a JSON-compatible object.
+     * @returns {Object}
+     */
+    toJSON() {
+        let me      = this,
+            handler = me.handler;
+
+        return {
+            ...super.toJSON(),
+            ariaCurrent  : me.ariaCurrent,
+            ariaLabel    : me.ariaLabel,
+            badgePosition: me.badgePosition,
+            badgeText    : me.badgeText,
+            handler      : Neo.isString(handler) ? handler : (Neo.isFunction(handler) ? 'function' : null),
+            iconCls      : me.iconCls,
+            iconColor    : me.iconColor,
+            iconPosition : me.iconPosition,
+            pressed      : me.pressed,
+            repeat       : me.repeat,
+            route        : me.route,
+            text         : me.text,
+            url          : me.url,
+            urlTarget    : me.urlTarget
+        }
+    }
+
+    /**
+     * Toggles the visibility of the button's menu, if one is configured.
+     */
+    async toggleMenu() {
+        let me = this,
+            ready;
+
+        // A click can land before the lazily loaded menu exists: it toggles once the latest menu's list does,
+        // and does nothing once the menu was cleared
+        while (ready !== me.menuListReady) {
+            ready = me.menuListReady;
+
+            if (!ready) {
+                return
+            }
+
+            await me.trap(ready)
+        }
+
+        let {menuList} = me,
+            hidden     = !menuList.hidden;
+
+        menuList.hidden = hidden;
+
+        if (!hidden) {
+            await me.timeout(50)
+        }
+    }
+
+    /**
+     * Toggles the pressed CSS class and publishes it together with the `aria-pressed` state
+     * written by `afterSetPressed`, so one transition sends one update. Subclasses with a role
+     * other than `button` (e.g. tab headers, which state their selection through `aria-selected`)
+     * skip the `aria-pressed` projection while reusing this.
+     * @param {Boolean} pressed
+     * @protected
+     */
+    updatePressedCls(pressed) {
+        let me     = this,
+            {cls}  = me,
+            hadCls = NeoArray.hasItem(cls, 'pressed');
+
+        NeoArray.toggle(cls, 'pressed', pressed);
+
+        if (hadCls === pressed) {
+            // a null <-> false transition does not change the class list, so the cls
+            // assignment would not fire afterSetCls — send the update directly
+            me.update()
+        } else {
+            me.cls = cls // afterSetCls publishes the class change and the attribute together
+        }
+    }
+
+    /**
      * @summary Updates the effective root tag and reconciles tag-owned native attributes.
      *
      * Switches between `button` and `a` based on URL/non-editing-route configuration. Since the
@@ -717,12 +1059,8 @@ class Button extends Component {
     updateTag() {
         let me                      = this,
             {editRoute, route, url} = me,
-            link                    = !editRoute && route || url,
+            link                    = !editRoute && route ? StringUtil.toRouteHref(route, me.windowId) : url,
             vdomRoot                = me.getVdomRoot();
-
-        if (!editRoute && route?.startsWith('#') === false) {
-            link = '#' + link
-        }
 
         if (link) {
             vdomRoot.href = link;
@@ -738,6 +1076,7 @@ class Button extends Component {
             delete vdomRoot.target
         }
 
+        me.syncAriaPressedState();
         me.syncNativeDisabledState();
         me.update()
     }

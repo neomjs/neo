@@ -1,0 +1,53 @@
+.neo-status-badge {
+    align-items  : var(--neo-status-badge-align-items);
+    border-radius: var(--neo-status-badge-border-radius);
+    display      : flex;
+    gap          : var(--neo-status-badge-gap);
+    padding      : var(--neo-status-badge-padding);
+
+    &.neo-state-alert {
+        background-color: var(--neo-status-badge-state-alert-background-color);
+        color: var(--neo-status-badge-state-alert-color);
+    }
+
+    &.neo-state-error {
+        background-color: var(--neo-status-badge-state-error-background-color);
+        color: var(--neo-status-badge-state-error-color);
+    }
+
+    &.neo-state-info {
+        background-color: var(--neo-status-badge-state-info-background-color);
+        color: var(--neo-status-badge-state-info-color);
+    }
+
+    &.neo-state-neutral {
+        background-color: var(--neo-status-badge-state-neutral-background-color);
+        color: var(--neo-status-badge-state-neutral-color);
+    }
+
+    &.neo-state-success {
+        background-color: var(--neo-status-badge-state-success-background-color);
+        color: var(--neo-status-badge-state-success-color);
+
+    }
+
+    .neo-state-glyph {
+        flex          : none;
+        font-size     : var(--neo-status-badge-font-size);
+        line-height   : 1;
+        pointer-events: none;
+    }
+
+    .neo-state-text {
+        flex: 1 1 auto;
+        font-family: var(--neo-status-badge-font-family);
+        font-size: var(--neo-status-badge-font-size);
+        font-weight: var(--neo-status-badge-font-weight);
+        line-height: var(--neo-status-badge-line-height);
+        pointer-events: none;
+        text-align:  var(--neo-status-badge-align-items);
+        text-transform: var(--neo-status-badge-transform);
+    }
+
+
+}

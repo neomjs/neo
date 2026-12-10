@@ -164,6 +164,7 @@ class TableContainerController extends ComponentController {
     }
 
     /**
+     * @summary Loads historical records while this controller owns the data view.
      * @param {String} countryName
      */
     loadHistoricalData(countryName) {
@@ -182,7 +183,11 @@ class TableContainerController extends ComponentController {
         fetch(apiPath)
             .then(response => response.json())
             .catch(err => console.log('Can’t access ' + apiPath, err))
-            .then(data => me.addStoreItems(data))
+            .then(data => {
+                if (data && !me.isDestroyed) {
+                    me.addStoreItems(data)
+                }
+            })
     }
 
     /**

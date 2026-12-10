@@ -29,6 +29,8 @@ class DragProxyContainer extends BaseContainer {
          * @member {String[]} baseCls=['neo-dragproxy']
          */
         baseCls: ['neo-dragproxy'],
+        /** @member {Number|null} boundaryGestureId=null Source gesture for a popup-capable proxy. */
+        boundaryGestureId: null,
         /**
          * @member {Object} layout='fit'
          * @reactive
@@ -50,9 +52,9 @@ class DragProxyContainer extends BaseContainer {
         super.afterSetMounted(value, oldValue);
 
         if (value && this.moveInMainThread) {
-            let {appName, id, windowId} = this;
+            let {appName, boundaryGestureId, id, windowId} = this;
 
-            Neo.main.addon.DragDrop.setDragProxyElement({appName, id, windowId})
+            Neo.main.addon.DragDrop.setDragProxyElement({appName, id, windowId, gestureId: boundaryGestureId})
         }
     }
 
@@ -66,7 +68,7 @@ class DragProxyContainer extends BaseContainer {
         super.afterSetWindowId(value, oldValue);
 
         // We want to reuse the styling of the DragProxyComponent, since both use the same baseCls.
-        // Instead of duplicating the scss file, we are forcing the ThemeEngine to load the component file.
+        // Instead of duplicating the stylesheet, we are forcing the ThemeEngine to load the component file.
         if (value) {
             Neo.currentWorker.insertThemeFiles(value, DragProxyComponent.prototype)
         }

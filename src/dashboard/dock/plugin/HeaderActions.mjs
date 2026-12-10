@@ -1,4 +1,5 @@
 import Plugin            from '../../../plugin/Base.mjs';
+import VNodeUtil         from '../../../util/VNode.mjs';
 import WorkspaceDocument from '../model/WorkspaceDocument.mjs';
 
 /**
@@ -122,7 +123,7 @@ class HeaderActions extends Plugin {
             // Which refresh this close must wait for is decided by an observable test, not by
             // which branch ran: did the call publish a new refresh? (Timing: see `refreshPromise`.)
             const published = me.refreshPromise,
-                  pending   = me.onDockZoneDocumentChange(result.document, descriptor, tabContainer),
+                  pending   = me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer}),
                   focus     = () => {
                       if (!me.isDestroyed && !this.isDestroyed && this.owner === me) {
                           return this.focusDockCloseTarget({dockNodeId: modelNodeId, itemId: focusId})
@@ -173,7 +174,7 @@ class HeaderActions extends Plugin {
             result     = me.applyDockZoneOperation(descriptor);
 
         if (result && !result.errors?.length && result.document) {
-            me.onDockZoneDocumentChange(result.document, descriptor, tabContainer)
+            me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer})
         }
 
         return result
@@ -475,7 +476,7 @@ class HeaderActions extends Plugin {
                 // Awaited: the seam reads the committed `dockModel`, and only the direct path assigns
                 // it synchronously. Under a Group the publish is a pending transaction, so an
                 // unawaited step 2 reduces against a document step 1 has not reached.
-                await me.onDockZoneDocumentChange(result.document, descriptor, tabContainer)
+                await me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer})
             }
         } catch (error) {
             // `error?.message ?? String(error)` rather than `error.message`: a rejection value is not
@@ -672,6 +673,10 @@ class HeaderActions extends Plugin {
      * a failure to insert the candidate afterwards would leave the slot empty with nothing to
      * restore — the silent pane loss this transaction exists to prevent.
      *
+     * Detached first, the predecessor is destroyed with no parent, so its own destroy cannot unlink
+     * it from the container's stored vnode. That vnode names it until the container's update lands,
+     * and an ancestor render maps through it, so the release unlinks it here.
+     *
      * Only the card body is touched, so tab, header-action and overflow identities are preserved by
      * construction rather than by repair: the tab bar is never in the mutation path.
      * @param {Neo.component.Base} livePane The mounted pane to replace.
@@ -731,9 +736,12 @@ class HeaderActions extends Plugin {
         // live pane in the container rather than a destroyed one.
         container.removeAt(index + 1, false);
 
+        const {id, vnode} = livePane;
+
         // The candidate is in the slot; the predecessor is now safe to release. The ordering is the
         // contract, not an implementation detail.
         livePane.destroy();
+        container.vnode && VNodeUtil.unlinkRetiredReferences(container.vnode, {[id]: vnode});
 
         return {ok: true, index, pane, reason: null, error: null}
     }

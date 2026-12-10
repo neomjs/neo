@@ -35,16 +35,18 @@
  * @keywords Release Automation, Release PR, Git Plumbing, Resumable, Engine-Brain Boundary
  */
 
-import {execSync, spawnSync} from 'child_process';
-import {program}             from 'commander';
-import fs                    from 'fs-extra';
-import os                    from 'os';
-import path                  from 'path';
-import semver                from 'semver';
+import {execFileSync, execSync, spawnSync} from 'child_process';
+import {program}                           from 'commander';
+import fs                                  from 'fs-extra';
+import os                                  from 'os';
+import path                                from 'path';
+import semver                              from 'semver';
 import {
+    getReleaseMentionProblems,
     getReleaseNoteParts,
     stampReleaseNote
 } from './releaseNoteFrontmatter.mjs';
+import {getCommittedReleaseBookProblems, getReleaseBookProblems} from './releaseBook.mjs';
 import {
     getBindingProblems,
     getFinishStep,
@@ -129,6 +131,42 @@ function fail(message) {
 }
 
 /**
+ * @summary Checks the candidate's tracked CSS and optional theme map when resuming or finishing a cut.
+ * @param {String} revision The prepared commit or the release PR's merge commit.
+ */
+function checkCommittedThemes(revision) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-release-themes-')),
+          tar = path.join(dir, 'css.tar');
+
+    try {
+        const map    = execFileSync('git', ['ls-tree', '--name-only', revision, '--', 'resources/theme-map.json'], {cwd: root, encoding: 'utf8'}).trim();
+        const inputs = map ? ['resources/css', map] : ['resources/css'];
+        execFileSync('git', ['archive', '--format=tar', '--output', tar, revision, ...inputs], {cwd: root});
+        execFileSync('tar', ['-xf', tar, '-C', dir]);
+        execFileSync(process.execPath, [
+            path.join(root, 'buildScripts/util/theme-census.mjs'), '--root', path.join(dir, 'resources/css'), '--require-complete'
+        ], {stdio: 'inherit'})
+    } finally {
+        fs.removeSync(dir)
+    }
+}
+
+/** @summary Validates the release note and book from the exact committed candidate. */
+function checkCommittedReleaseBook(revision) {
+    if (semver.lt(`${semver.major(newVersion)}.${semver.minor(newVersion)}.${semver.patch(newVersion)}`, '14.2.0')) return;
+    const note     = execFileSync('git', ['show', `${revision}:${notePathInRepo}`], {cwd: root, encoding: 'utf8'}),
+          problems = getCommittedReleaseBookProblems(note, newVersion, revision, root);
+    if (problems.length) throw new Error(`Release book is not ready:\n  - ${problems.join('\n  - ')}`)
+}
+
+/** @summary Validates contributor `@handle` mentions in the exact committed release note. */
+function checkCommittedReleaseMentions(revision) {
+    const note     = execFileSync('git', ['show', `${revision}:${notePathInRepo}`], {cwd: root, encoding: 'utf8'}),
+          problems = getReleaseMentionProblems(note);
+    if (problems.length) throw new Error(`Release mentions are not ready:\n  - ${problems.join('\n  - ')}`)
+}
+
+/**
  * @summary The command runner the state reader observes through: no shell, every outcome returned.
  * @param {String[]} args
  * @returns {{status: Number|null, stdout: String, stderr: String}}
@@ -181,6 +219,30 @@ function getPrepareBlockers(state) {
         packageVersion: fs.readJsonSync(path.join(root, 'package.json')).version,
         releaseBranch,
         version       : newVersion
+    })
+}
+
+/**
+ * @summary Sets the release version in `package.json` and its lock, changing nothing else in either file.
+ * `npm version` rewrites `package.json` through `JSON.stringify` and drops its aligned columns, so the version's value
+ * is replaced in place: the first match in `package.json`, and the lock's first two (its top level and its root package).
+ * @param {String} version The version the release sets.
+ * @throws {Error} When a file carries fewer version values than it should.
+ */
+function setReleaseVersion(version) {
+    const versionValue = /("version"\s*:\s*")[^"]*(")/g;
+
+    [['package.json', 1], ['package-lock.json', 2]].forEach(([file, count]) => {
+        const
+            filePath = path.join(root, file),
+            text     = fs.readFileSync(filePath, 'utf-8');
+        let n = 0;
+
+        const next = text.replace(versionValue, (match, before, after) => n++ < count ? `${before}${version}${after}` : match);
+
+        if (n < count) throw new Error(`${file} carries fewer than ${count} version values`);
+
+        fs.writeFileSync(filePath, next)
     })
 }
 
@@ -253,18 +315,26 @@ function prepare(ticket, bodyFile) {
 
         blockers.length && fail(`Preflight failed:\n  - ${blockers.join('\n  - ')}`);
 
+        const noteContent     = fs.readFileSync(releaseNotePath, 'utf8'),
+              bookProblems    = getReleaseBookProblems(noteContent, newVersion, root),
+              mentionProblems = getReleaseMentionProblems(noteContent);
+        bookProblems.length    && fail(`Release book is not ready:\n  - ${bookProblems.join('\n  - ')}`);
+        mentionProblems.length && fail(`Release mentions are not ready:\n  - ${mentionProblems.join('\n  - ')}`);
+
+        // Refuse incomplete themes on dev before opening a release branch or changing the version.
+        runCommand('npm run check-theme-completeness', 'Theme completeness preflight failed');
         console.log(`📦 Preparing v${newVersion} on ${releaseBranch}...`);
         runCommand(`git switch -c ${releaseBranch}`, 'Failed to create the release branch');
 
         // `package.json` and its lock take the version here; `prepare.mjs` below carries it into the files that print it
-        runCommand(`npm version ${newVersion} --no-git-tag-version`, 'Failed to set the release version');
+        setReleaseVersion(newVersion);
 
         dropReleasedNotes(newVersion);
 
         // The release index dates a release by its note's frontmatter, so the note is stamped before prepare rebuilds it
         fs.writeFileSync(releaseNotePath, stampReleaseNote(fs.readFileSync(releaseNotePath, 'utf-8'), {publishedAt: new Date(), version: newVersion}));
 
-        runCommand('node buildScripts/release/prepare.mjs', 'Failed to run prepare.mjs');
+        runCommand('node buildScripts/release/prepare.mjs --release', 'Failed to run prepare.mjs');
         runCommand('npm run build-all', 'Failed to run npm run build-all');
 
         // Release commits bypass the husky pre-commit battery (--no-verify): they are machine-generated artifact
@@ -272,6 +342,12 @@ function prepare(ticket, bodyFile) {
         // already passed them at PR time). A latent whitespace hit in a prepare-touched doc killed the v13 cut here.
         runCommand('git add .', 'Failed to stage the release');
         runCommand(`git commit --no-verify -m "chore(release): v${newVersion} (#${ticket})"`, 'Failed to commit the release (nothing staged?)')
+    }
+
+    if (step === 'push' || step === 'open-pr') {
+        checkCommittedThemes(state.localBranchSha);
+        checkCommittedReleaseBook(state.localBranchSha);
+        checkCommittedReleaseMentions(state.localBranchSha)
     }
 
     if (step === 'build' || step === 'push') {
@@ -303,7 +379,10 @@ function finish() {
     if (step === 'not-merged') fail(`No merged release PR from ${releaseBranch}${state.pr ? ` (${state.pr.url} is ${state.pr.state})` : ''}. Run prepare, and merge its PR first.`);
 
     const mergeCommit = state.pr.mergeCommit;
-    let   mainCommit  = read(['git', 'rev-parse', 'origin/main']);
+    checkCommittedThemes(mergeCommit);
+    checkCommittedReleaseBook(mergeCommit);
+    checkCommittedReleaseMentions(mergeCommit);
+    let mainCommit = read(['git', 'rev-parse', 'origin/main']);
 
     if (step === 'squash') {
         console.log(`🔀 Squashing ${mergeCommit.slice(0, 10)} (tree ${state.mergeTree.slice(0, 10)}) onto origin/main...`);
@@ -390,6 +469,46 @@ function rehearse(phase, ticket, bodyFile) {
         const binding = getBindingProblems(phase, state);
         report(!binding.length, 'release refs', binding.join('; ') || `prepare: ${getPrepareStep(state)}, finish: ${getFinishStep(state)}`)
     });
+
+    if (state) {
+        const revision = phase === 'finish' ? state.pr?.mergeCommit : state.localBranchSha || 'HEAD';
+        if (revision) {
+            try {
+                checkCommittedThemes(revision);
+                report(true, 'theme completeness', `all paired themes resolve Engine reads at ${revision}`)
+            } catch (error) {
+                report(false, 'theme completeness', error.message)
+            }
+        }
+    }
+
+    if (phase === 'prepare' && state && getPrepareStep(state) === 'build') {
+        try {
+            const noteContent  = fs.readFileSync(releaseNotePath, 'utf8'),
+                  bookProblems = getReleaseBookProblems(noteContent, newVersion, root);
+            report(!bookProblems.length, 'release book', bookProblems.join('; ') || 'ready');
+            const mentionProblems = getReleaseMentionProblems(noteContent);
+            report(!mentionProblems.length, 'release mentions', mentionProblems.join('; ') || 'ready')
+        } catch (error) {
+            report(false, 'release book', error.message)
+        }
+    } else if (state) {
+        const revision = phase === 'finish' ? state.pr?.mergeCommit : state.localBranchSha;
+        if (revision) {
+            try {
+                checkCommittedReleaseBook(revision);
+                report(true, 'release book', `valid at ${revision}`)
+            } catch (error) {
+                report(false, 'release book', error.message)
+            }
+            try {
+                checkCommittedReleaseMentions(revision);
+                report(true, 'release mentions', `valid at ${revision}`)
+            } catch (error) {
+                report(false, 'release mentions', error.message)
+            }
+        }
+    }
 
     if (phase === 'prepare') {
         gate('pre-push hook', () => {

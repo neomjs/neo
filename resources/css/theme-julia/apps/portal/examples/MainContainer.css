@@ -1,0 +1,6 @@
+/* Campanile Portal Examples navigation: terracotta-bronze active edge over a quiet plum-iris selection wash. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-portal-examples-accent-box-shadow-color-selected: var(--neo-color-border-brand);
+    --neo-portal-examples-border-color                    : var(--neo-color-border-default);
+    --neo-portal-examples-entry-background-color-selected : var(--neo-color-background-accent-subtle);
+}

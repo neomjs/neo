@@ -207,10 +207,10 @@ test.describe('Workstation drag affordances — the flagship journey (Neural Lin
                     textColor      : textStyle.color
                 },
                 tokens      : {
-                    border: proxyStyle.getPropertyValue('--agent-dock-proxy-border').trim(),
-                    ground: proxyStyle.getPropertyValue('--agent-dock-proxy-ground').trim(),
-                    shadow: proxyStyle.getPropertyValue('--agent-dock-proxy-shadow').trim(),
-                    text  : proxyStyle.getPropertyValue('--agent-dock-proxy-text').trim()
+                    border: proxyStyle.getPropertyValue('--neo-dock-proxy-border-color').trim(),
+                    ground: proxyStyle.getPropertyValue('--neo-dock-proxy-background').trim(),
+                    shadow: proxyStyle.getPropertyValue('--neo-dock-proxy-box-shadow').trim(),
+                    text  : proxyStyle.getPropertyValue('--neo-dock-proxy-color').trim()
                 }
             }
         })
@@ -378,11 +378,11 @@ test.describe('Workstation drag affordances — the flagship journey (Neural Lin
 
         await app.callMethod(wsId, 'set', [{previewLanguage: 'signal'}]);
         await expect(page.locator('.workstation-dock-host')).toHaveClass(/neo-preview-lang-signal/);
-        await runThemeWitness('neo-dark');
+        await runThemeWitness('blue-slate-dark');
 
-        await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-neo-light']);
-        await expect(page.locator('.workstation-viewport')).toHaveClass(/neo-theme-neo-light/);
-        await runThemeWitness('neo-light')
+        await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-blue-slate-light']);
+        await expect(page.locator('.workstation-viewport')).toHaveClass(/neo-theme-blue-slate-light/);
+        await runThemeWitness('blue-slate-light')
     });
 
     test('same-gesture tear-out re-entry resumes proxy motion without reacquisition', async ({page, neuralLink}, testInfo) => {

@@ -21,6 +21,14 @@ import NeoBase from '../core/Base.mjs';
  * @extends Neo.core.Base
  */
 class Base extends NeoBase {
+    /**
+     * Active canvas renderer instances tracked for departed-window cleanup.
+     * @member {Set} instances
+     * @protected
+     * @static
+     */
+    static instances = new Set()
+
     static config = {
         /**
          * @member {String} className='Neo.canvas.Base'
@@ -52,6 +60,7 @@ class Base extends NeoBase {
                 'initGraph',
                 'pause',
                 'resume',
+                'setPalette',
                 'setTheme',
                 'updateMouseState',
                 'updateSize'
@@ -66,28 +75,13 @@ class Base extends NeoBase {
     }
 
     /**
-     * Maps a DOM `MouseEvent.button` index to its `MouseEvent.buttons` bitmask (`0` for out-of-range values).
-     * @param {Number} button
-     * @returns {Number}
-     */
-    static buttonBit(button) {
-        return button === 1 ? 4 : button === 2 ? 2 : button >= 0 && button < 31 ? 1 << button : 0
-    }
-
-    /**
-     * The pointer state of a renderer nobody is pointing at: off-canvas, no button held, no movement, no modifier.
-     * The position starts off-screen so a first frame never reacts to a cursor at (0, 0). A subclass that tracks
-     * more per pointer extends the shape here.
-     * @returns {Object}
-     */
-    static idleMouseState() {
-        return {x: -1000, y: -1000, dx: 0, dy: 0, buttons: 0, pressedButtons: 0, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false}
-    }
-
-    /**
      * @member {Number|null} animationId=null
      */
     animationId = null
+    /**
+     * @member {OffscreenCanvas|null} canvas=null
+     */
+    canvas = null
     /**
      * @member {String|null} canvasId=null
      */
@@ -121,25 +115,117 @@ class Base extends NeoBase {
      */
     mouse = this.constructor.idleMouseState()
     /**
-     * Global simulation time.
-     * @member {Number} time=0
+     * Host-supplied resolved theme palette merged over `static colors[this.theme]`, or `null` when using defaults.
+     * @member {Object|null} palette=null
+     * @protected
      */
-    time = 0
-
+    palette = null
     /**
      * @member {Function} renderLoop=this.render.bind(this)
      */
     renderLoop = this.render.bind(this)
+    /**
+     * Cached merged color palette for the active scheme and host override so `getColors()` allocates nothing
+     * during `render()`. Cleared whenever `theme`, `palette`, or the graph resets.
+     * @member {Object|null} resolvedColors=null
+     * @protected
+     */
+    resolvedColors = null
+    /**
+     * Global simulation time.
+     * @member {Number} time=0
+     */
+    time = 0
+    /**
+     * Monotonic token cancelling pending `waitForCanvas` polls on `clearGraph` or re-initialization.
+     * @member {Number} #waitGeneration=0
+     * @private
+     */
+    #waitGeneration = 0
+    /**
+     * @member {String|null} windowId=null
+     */
+    windowId = null
+
+    /**
+     * @summary Maps a DOM `MouseEvent.button` index to its `MouseEvent.buttons` bitmask (`0` for out-of-range values).
+     * @param {Number} button DOM MouseEvent.button index
+     * @returns {Number}
+     */
+    static buttonBit(button) {
+        return button === 1 ? 4 : button === 2 ? 2 : button >= 0 && button < 31 ? 1 << button : 0
+    }
+
+    /**
+     * @summary The pointer state of a renderer nobody is pointing at: off-canvas, no button held, no movement, no modifier.
+     *
+     * The position starts off-screen so a first frame never reacts to a cursor at (0, 0). A subclass that tracks
+     * more per pointer extends the shape here.
+     *
+     * @returns {Object}
+     */
+    static idleMouseState() {
+        return {altKey: false, buttons: 0, ctrlKey: false, dx: 0, dy: 0, metaKey: false, pressedButtons: 0, shiftKey: false, x: -1000, y: -1000}
+    }
+
+    /**
+     * @summary Clears any active renderer bound to a released canvas surface or departed window.
+     * @param {String}          canvasId   Canvas DOM id
+     * @param {OffscreenCanvas} [canvas]   Released OffscreenCanvas instance
+     * @param {String}          [windowId] Departed window id
+     */
+    static releaseCanvas(canvasId, canvas, windowId) {
+        this.instances.forEach(instance => {
+            if (canvas ? (instance.canvas === canvas || instance.context?.canvas === canvas) : instance.canvasId === canvasId) {
+                instance.clearGraph({canvasId, windowId})
+            } else if (!instance.context && instance.canvasId === canvasId && (!windowId || instance.windowId === windowId)) {
+                instance.clearGraph({canvasId, windowId})
+            }
+        })
+    }
+
+    /**
+     * @summary Clears any active renderer still owned by a departed window.
+     * @param {String} windowId Departed window id
+     */
+    static releaseWindow(windowId) {
+        if (!windowId) {
+            return
+        }
+
+        this.instances.forEach(instance => {
+            if (instance.windowId === windowId) {
+                instance.clearGraph({windowId})
+            }
+        })
+    }
+
+    /**
+     * @summary Registers this renderer instance for departed-window cleanup.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        Base.instances.add(this)
+    }
 
     /**
      * Triggered after the `theme` config is changed.
-     * Updates the resource cache (gradients, colors) to reflect the new theme immediately.
+     * Clears any previous scheme's host palette override and refreshes the resource cache immediately.
      * @param {String} value
      * @param {String} oldValue
      */
     afterSetTheme(value, oldValue) {
-        if (value && this.canvasSize) {
-            this.updateResources?.(this.canvasSize.width, this.canvasSize.height)
+        let me = this;
+
+        if (oldValue !== undefined) {
+            me.palette = null
+        }
+
+        me.resolvedColors = null;
+
+        if (value && me.canvasSize) {
+            me.updateResources?.(me.canvasSize.width, me.canvasSize.height)
         }
     }
 
@@ -155,33 +241,78 @@ class Base extends NeoBase {
     }
 
     /**
-     * Clears the graph state and stops the render loop.
-     * Use this to cleanup resources when the component is destroyed or unmounted.
+     * @summary Clears the graph state and stops the render loop unless a newer canvas or window already owns it.
+     * @param {Object} [data]          Optional canvas/window guard payload
+     * @param {String} [data.canvasId] Target canvas id
+     * @param {String} [data.windowId] Target window id
      */
-    clearGraph() {
+    clearGraph(data) {
         let me = this;
-        me.context     = null;
-        me.canvasId    = null;
-        me.canvasSize  = null;
-        me.animationId = null;
-        me.isPaused    = false;
-        me.gradients   = {};
-        me.mouse       = me.constructor.idleMouseState();
-        me.time        = 0
+
+        if (data?.canvasId && me.canvasId && me.canvasId !== data.canvasId) {
+            return
+        }
+
+        if (data?.windowId && me.windowId && me.windowId !== data.windowId) {
+            return
+        }
+
+        me.#waitGeneration++;
+        me.animationId    = null;
+        me.canvas         = null;
+        me.canvasId       = null;
+        me.canvasSize     = null;
+        me.context        = null;
+        me.gradients      = {};
+        me.isPaused       = false;
+        me.mouse          = me.constructor.idleMouseState();
+        me.palette        = null;
+        me.resolvedColors = null;
+        me.time           = 0;
+        me.windowId       = null
     }
 
     /**
-     * Initializes the canvas context.
-     * Starts the polling mechanism to wait for the OffscreenCanvas transfer from the Main Thread.
-     * @param {Object} opts
-     * @param {String} opts.canvasId
-     * @param {String} opts.windowId
+     * @summary Removes this renderer instance from departed-window tracking before destruction.
+     * @param {...*} args Forwarded destroy arguments
+     */
+    destroy(...args) {
+        Base.instances.delete(this);
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Returns the cached active color palette for the current scheme, merging any host-supplied theme
+     * overrides over `static colors[this.theme]` without allocating inside `render()`.
+     * @returns {Object|undefined}
+     * @protected
+     */
+    getColors() {
+        let me = this,
+            base;
+
+        if (!me.resolvedColors) {
+            base              = me.constructor.colors?.[me.theme];
+            me.resolvedColors = me.palette ? {...base, ...me.palette} : base || null
+        }
+
+        return me.resolvedColors || undefined
+    }
+
+    /**
+     * @summary Initializes the canvas context for `(canvasId, windowId)` and polls until transfer completes.
+     * @param {Object} opts            Initialization payload
+     * @param {String} opts.canvasId   Canvas DOM id
+     * @param {String} [opts.windowId] Owning browser window id
      */
     initGraph({canvasId, windowId}) {
         let me        = this,
-            hasChange = me.canvasId !== canvasId;
+            hasChange = me.canvasId !== canvasId || me.windowId !== (windowId ?? null);
 
+        me.#waitGeneration++;
+        me.canvas   = null;
         me.canvasId = canvasId;
+        me.windowId = windowId ?? null;
 
         me.waitForCanvas(canvasId, windowId, hasChange)
     }
@@ -189,7 +320,7 @@ class Base extends NeoBase {
     /**
      * Hook for subclasses to handle mouse clicks.
      * Called by `updateMouseState` when a click event is received.
-     * @param {Object} data
+     * @param {Object} data Forwarded mouse event payload
      */
     onMouseClick(data) {}
 
@@ -244,12 +375,29 @@ class Base extends NeoBase {
     }
 
     /**
+     * @summary Applies a resolved theme palette from the host component and rebuilds cached gradients/resources.
+     * @param {Object}      data                Palette update payload
+     * @param {Object|null} [data.palette=null] Resolved theme token overrides
+     * @param {String}      [data.windowId]     Owning browser window id
+     */
+    setPalette(data) {
+        let me = this;
+
+        me.palette        = data?.palette || null;
+        me.resolvedColors = null;
+
+        if (me.canvasSize) {
+            me.updateResources?.(me.canvasSize.width, me.canvasSize.height)
+        }
+    }
+
+    /**
      * Exposed method for Remote Access to trigger the reactive config setter. The object form carries the calling
      * window's `windowId`, which routes the call to that window's canvas group; the 13.1 scalar form still works
      * while only one group is known, and is refused as ambiguous across several.
-     * @param {Object|String} data `{theme, windowId}`, or the theme itself
-     * @param {String} [data.theme]
-     * @param {String} [data.windowId]
+     * @param {Object|String} data            `{theme, windowId}`, or the theme itself
+     * @param {String}        [data.theme]    Theme name
+     * @param {String}        [data.windowId] Owning browser window id
      */
     setTheme(data) {
         this.theme = Neo.isObject(data) ? data.theme : data
@@ -260,25 +408,26 @@ class Base extends NeoBase {
      * canvas-pressed buttons, modifiers), then reaches the matching hook: `click` → `onMouseClick`,
      * `down` → `onMouseDown`, `up` → `onMouseUp`, `wheel` → `onWheel`. A leave resets `mouse` to idle and reaches
      * no hook.
-     * @param {Object} data
-     * @param {Boolean} [data.altKey]
-     * @param {Number} [data.button]
-     * @param {Number} [data.buttons]
-     * @param {Boolean} [data.click]
-     * @param {Boolean} [data.ctrlKey]
-     * @param {Boolean} [data.down]
-     * @param {Boolean} [data.leave]
-     * @param {Boolean} [data.metaKey]
-     * @param {Boolean} [data.shiftKey]
-     * @param {Boolean} [data.up]
-     * @param {Object} [data.wheel] `{deltaX, deltaY, deltaZ, deltaMode}`
-     * @param {Number} [data.x]
-     * @param {Number} [data.y]
+     * @param {Object}  data            Pointer report payload
+     * @param {Boolean} [data.altKey]   Alt modifier state
+     * @param {Number}  [data.button]   DOM MouseEvent.button index
+     * @param {Number}  [data.buttons]  DOM MouseEvent.buttons bitmask
+     * @param {Boolean} [data.click]    True on click events
+     * @param {Boolean} [data.ctrlKey]  Ctrl modifier state
+     * @param {Boolean} [data.down]     True on pointer/mouse down
+     * @param {Boolean} [data.leave]    True when pointer leaves the canvas
+     * @param {Boolean} [data.metaKey]  Meta modifier state
+     * @param {Boolean} [data.shiftKey] Shift modifier state
+     * @param {Boolean} [data.up]       True on pointer/mouse up
+     * @param {Object}  [data.wheel]    `{deltaX, deltaY, deltaZ, deltaMode}`
+     * @param {Number}  [data.x]        Canvas-relative x coordinate
+     * @param {Number}  [data.y]        Canvas-relative y coordinate
      */
     updateMouseState(data) {
         let me          = this,
             {mouse}     = me,
-            prevButtons = mouse.buttons;
+            prevButtons = mouse.buttons,
+            bit;
 
         if (data.leave) {
             me.mouse = me.constructor.idleMouseState();
@@ -301,17 +450,16 @@ class Base extends NeoBase {
             mouse.dy = 0
         }
 
-        for (const key of ['buttons', 'altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+        for (let key of ['buttons', 'altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
             if (data[key] !== undefined) {
                 mouse[key] = data[key]
             }
         }
 
         if (data.down) {
-            let bit = typeof data.button === 'number'
+            bit                   = typeof data.button === 'number'
                 ? me.constructor.buttonBit(data.button)
                 : ((mouse.buttons & ~prevButtons) || mouse.buttons);
-
             mouse.pressedButtons |= bit
         }
 
@@ -336,11 +484,10 @@ class Base extends NeoBase {
     /**
      * Updates the canvas size and resizes the internal context.
      * Triggers `updateResources` hook to allow subclasses to regenerate buffers/gradients.
-     * @param {Object} size
-     * @param {Number} size.height
-     * @param {Number} size.width
-     * @param {Number} [size.devicePixelRatio] Kept on `canvasSize` for renderers that draw at device
-     * resolution; this base sizes the buffer in CSS pixels
+     * @param {Object} size                    Measured canvas size
+     * @param {Number} [size.devicePixelRatio] Kept on `canvasSize` for renderers that draw at device resolution; this base sizes the buffer in CSS pixels
+     * @param {Number} size.height             Canvas height in CSS pixels
+     * @param {Number} size.width              Canvas width in CSS pixels
      */
     updateSize(size) {
         let me = this;
@@ -361,19 +508,30 @@ class Base extends NeoBase {
      * A `null` context (the type is unsupported on this host) is reported once and leaves the renderer idle:
      * no size update, no mounted hook, no loop.
      * Destruction cancels pending polls and prevents subsequent context acquisition.
-     * @param {String} canvasId
-     * @param {String} windowId
-     * @param {Boolean} hasChange
+     * @param {String}  canvasId                     Canvas DOM id
+     * @param {String}  windowId                     Owning browser window id
+     * @param {Boolean} hasChange                    True when canvasId or windowId changed
+     * @param {Number}  [generation=#waitGeneration] Monotonic poll cancellation token
      * @protected
      */
-    waitForCanvas(canvasId, windowId, hasChange) {
-        if (this.isDestroyed) return;
-
+    waitForCanvas(canvasId, windowId, hasChange, generation=this.#waitGeneration) {
         let me                               = this,
-            canvas                           = Neo.currentWorker.canvasWindowMap[canvasId]?.[windowId],
-            {contextAttributes, contextType} = me;
+            {contextAttributes, contextType} = me,
+            canvas;
+
+        if (me.isDestroyed || generation !== me.#waitGeneration) {
+            return
+        }
+
+        if (windowId && Neo.currentWorker?.isWindowDeparted?.(windowId)) {
+            me.clearGraph({canvasId, windowId});
+            return
+        }
+
+        canvas = Neo.currentWorker.canvasWindowMap[canvasId]?.[windowId];
 
         if (canvas) {
+            me.canvas  = canvas;
             me.context = contextAttributes ? canvas.getContext(contextType, contextAttributes) : canvas.getContext(contextType);
 
             if (!me.context) {
@@ -382,7 +540,7 @@ class Base extends NeoBase {
             }
 
             // Standardize size update
-            me.updateSize({width: canvas.width, height: canvas.height});
+            me.updateSize({height: canvas.height, width: canvas.width});
 
             // Optional hook for subclasses
             me.onGraphMounted?.(canvas.width, canvas.height);
@@ -391,7 +549,7 @@ class Base extends NeoBase {
                 me.renderLoop()
             }
         } else {
-            me.timeout(50).then(() => me.waitForCanvas(canvasId, windowId, hasChange))
+            me.timeout(50).then(() => me.waitForCanvas(canvasId, windowId, hasChange, generation))
         }
     }
 }

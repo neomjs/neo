@@ -3,6 +3,7 @@ import CheckBox      from '../../../src/form/field/CheckBox.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
 import GridContainer from '../../../src/grid/Container.mjs';
+import HeaderMenu    from './HeaderMenu.mjs';
 import MainStore     from './MainStore.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 
@@ -34,8 +35,9 @@ const chipRenderer = kind => ({value}) => ({
  * Titles and summaries wrap: `contentSizedRows` gives every row the height of its tallest wrapped cell, across the
  * locked start columns and the center. The Type, Area, Author and State headers open a value menu (`columnMenu`), whose
  * counts follow the other active filters. The optional search toolbar also reaches Title and Summary and can clear
- * grid-owned filters together. The checkbox switches back to fixed-height rows for comparison, and the
- * button switches between the light and dark neo themes.
+ * grid-owned filters together. `responsiveLockPolicy` unlocks `Title` and `State` at `<= 760px` so narrow viewports
+ * keep `#` pinned beside a scrollable center region. The checkbox switches back to fixed-height rows for comparison,
+ * and the button switches between the light and dark neo themes.
  * @class Neo.examples.grid.issues.MainContainer
  * @extends Neo.container.Viewport
  */
@@ -51,10 +53,6 @@ class MainContainer extends Viewport {
          * @reactive
          */
         cls: ['neo-examples-grid-issues'],
-        /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
         /**
          * @member {Object[]} items
          */
@@ -80,24 +78,32 @@ class MainContainer extends Viewport {
                 listeners : {change: 'up.onContentSizedChange'},
                 valueLabel: 'Content-sized rows'
             }, {
-                module : Button,
-                cls    : ['issues-theme-button'],
-                handler: 'up.onThemeButtonClick',
-                iconCls: 'fa-solid fa-moon',
-                tooltip: 'Switch between the light and dark theme',
-                ui     : 'ghost'
+                module   : Button,
+                cls      : ['issues-theme-button'],
+                handler  : 'up.onThemeButtonClick',
+                iconCls  : 'fa-solid fa-moon',
+                reference: 'themeButton',
+                tooltip  : 'Switch between the light and dark theme',
+                ui       : 'ghost'
             }]
         }, {
-            module          : GridContainer,
-            cls             : ['issues-grid'],
-            columnMenu      : true,
-            contentSizedRows: true,
-            flex            : 1,
-            reference       : 'grid',
-            rowHeight       : 44,
-            searchToolbar   : {},
-            store           : MainStore,
-            columns         : [
+            module              : GridContainer,
+            cls                 : ['issues-grid'],
+            columnMenu          : true,
+            headerMenu          : {module: HeaderMenu, actions: {columns: {weight: 5}}},
+            contentSizedRows    : true,
+            flex                : 1,
+            reference           : 'grid',
+            responsiveLockPolicy: {
+                breakpoints: [
+                    {maxWidth: 760,  columns: {id: 'start', title: null,    state: null}},
+                    {maxWidth: 4000, columns: {id: 'start', title: 'start', state: 'end'}}
+                ]
+            },
+            rowHeight    : 44,
+            searchToolbar: {},
+            store        : MainStore,
+            columns      : [
                 {dataField: 'id',      locked: 'start', text: '#',       width: 78,  columnMenu: false, renderer: textRenderer('issues-id')},
                 {dataField: 'title',   locked: 'start', text: 'Title',   width: 270, columnMenu: false, renderer: textRenderer('issues-title'),   wrapText: true},
                 {dataField: 'summary',                  text: 'Summary', flex : 1,   columnMenu: false, renderer: textRenderer('issues-summary'), wrapText: true, minWidth: 320},
@@ -107,7 +113,11 @@ class MainContainer extends Viewport {
                 {dataField: 'created',                  text: 'Opened',  width: 96,  columnMenu: false, renderer: ({value}) => ({cls: ['issues-date'], text: value ? dayFormat.format(value) : ''})},
                 {dataField: 'state',   locked: 'end',   text: 'State',   width: 124, renderer: chipRenderer('state')}
             ]
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         */
+        layout: {ntype: 'vbox', align: 'stretch'}
     }
 
     /**
@@ -132,7 +142,8 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * Wires the subtitle to the store, which loads after construction and filters through the header menus.
+     * Wires the subtitle to the store, which loads after construction and filters through the header menus, and
+     * shows the theme button for the theme the example started in.
      */
     onConstructed() {
         super.onConstructed();
@@ -141,18 +152,20 @@ class MainContainer extends Viewport {
             store = me.getReference('grid').store;
 
         store.on({filter: me.onStoreChange, load: me.onStoreChange, scope: me});
-        store.getCount() > 0 && me.onStoreChange()
+        store.getCount() > 0 && me.onStoreChange();
+
+        me.syncThemeButton()
     }
 
     /**
      * @summary Switches the grid between content-sized and fixed rows; fixed rows show one line of each title and
-     * summary, cut with an ellipsis (MainContainer.scss).
+     * summary, cut with an ellipsis (MainContainer.css).
      * @param {Object} data
      * @param {Boolean} data.value
      */
     onContentSizedChange({value}) {
-        const grid = this.getReference('grid'),
-              cls  = grid.cls.filter(item => item !== 'issues-fixed-rows');
+        let grid = this.getReference('grid'),
+            cls  = grid.cls.filter(item => item !== 'issues-fixed-rows');
 
         // One set() batch, so the row mode and the text style it needs change together
         grid.set({contentSizedRows: value, cls: value ? cls : [...cls, 'issues-fixed-rows']})
@@ -176,14 +189,29 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * @param {Object} data
-     * @param {Neo.button.Base} data.component
+     * @summary Switches between the light and dark neo themes.
      */
-    onThemeButtonClick({component}) {
-        let dark = this.theme !== 'neo-theme-neo-dark';
+    onThemeButtonClick() {
+        let me = this;
 
-        this.theme        = dark ? 'neo-theme-neo-dark' : 'neo-theme-neo-light';
-        component.iconCls = dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon'
+        me.theme = me.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
+        me.syncThemeButton()
+    }
+
+    /**
+     * @summary Restores columns only in the invoking Issues grid.
+     * @param {Object} context
+     * @param {Neo.grid.Container} context.grid
+     */
+    showAllIssueColumns({grid}) {
+        grid.columns.items.forEach(column => {if (column.hidden) column.hidden = false})
+    }
+
+    /**
+     * @summary Shows the icon of the theme the button's next click selects: a sun while the dark theme is on screen.
+     */
+    syncThemeButton() {
+        this.getReference('themeButton').iconCls = this.getTheme() === 'neo-theme-neo-dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon'
     }
 }
 

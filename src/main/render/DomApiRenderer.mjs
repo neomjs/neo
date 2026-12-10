@@ -79,7 +79,14 @@ const DomApiRenderer = {
             for (const key in vnode.attributes) {
                 const value = vnode.attributes[key];
                 if (voidAttributes.has(key)) {
-                    domNode.toggleAttribute(key, value === 'true' || value === true)
+                    const enabled = value === 'true' || value === true;
+
+                    domNode.toggleAttribute(key, enabled);
+
+                    // HTMLMediaElement.muted is live state; toggleAttribute('muted') updates defaultMuted only
+                    if (key === 'muted') {
+                        domNode.muted = enabled
+                    }
                 } else if (key === 'value') {
                     domNode.value = value
                 } else if (value !== null && value !== undefined) {
@@ -95,16 +102,18 @@ const DomApiRenderer = {
             // Apply Styles
             if (Neo.isObject(vnode.style)) {
                 for (const key in vnode.style) {
-                    let value = vnode.style[key];
+                    // custom properties (--brandTint) are case-sensitive and keep their name
+                    let name  = Neo.styleKeyToCssProperty(key),
+                        value = vnode.style[key];
                     let important;
 
                     if (Neo.isString(value) && value.includes('!important')) {
                         value = value.replace('!important', '').trim();
-                        domNode.style.setProperty(Neo.decamel(key), value, 'important');
+                        domNode.style.setProperty(name, value, 'important');
                         important = 'important'
                     }
 
-                    domNode.style.setProperty(Neo.decamel(key), value, important)
+                    domNode.style.setProperty(name, value, important)
                 }
             }
 

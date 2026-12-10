@@ -124,13 +124,14 @@ function createParityScenario(client, prefix) {
         id       : `${prefix}-provider`
     });
 
-    let previousApps, previousDomAccess, previousEventSimulator, previousMain;
+    let previousApps, previousDomAccess, previousEventSimulator, previousGetAddon, previousMain;
 
     const installEnvironmentStubs = () => {
         previousApps           = Neo.apps;
         previousMain           = Neo.Main;
         previousDomAccess      = Neo.main?.DomAccess;
         previousEventSimulator = Neo.main?.addon?.EventSimulator;
+        previousGetAddon       = Neo.currentWorker.getAddon;
 
         Neo.apps = {
             ...Neo.apps,
@@ -202,10 +203,14 @@ function createParityScenario(client, prefix) {
                     success : true
                 }
             }
-        }
+        };
+        Neo.currentWorker.getAddon = async name => Neo.main.addon[name]
     };
 
     const destroy = () => {
+        if (previousGetAddon !== undefined) {
+            Neo.currentWorker.getAddon = previousGetAddon
+        }
         if (previousApps !== undefined) {
             Neo.apps = previousApps
         }
@@ -764,12 +769,13 @@ test.describe('Neo.ai.Client — off-socket dispatch refusal, regression, confli
         };
 
         const makeFixtures = () => {
-            const context = {async route() {}};
+            const createContext = () => ({async addInitScript() {}, async route() {}}),
+                  context       = createContext();
 
             return {
                 browser: {
                     async newContext() {
-                        return {async route() {}}
+                        return createContext()
                     }
                 },
                 context,

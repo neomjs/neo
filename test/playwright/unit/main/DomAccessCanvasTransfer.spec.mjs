@@ -117,8 +117,8 @@ test.describe('Neo.main.DomAccess.transferCanvasToWorker worker admission', () =
         elements.set(coldCanvas.id, coldCanvas);
         elements.set(warmCanvas.id, warmCanvas);
 
-        DomAccess.transferCanvasToWorker({componentId: 'cold-sparkline', nodeId: coldCanvas.id});
-        DomAccess.transferCanvasToWorker({componentId: 'warm-sparkline', nodeId: warmCanvas.id});
+        expect(DomAccess.transferCanvasToWorker({componentId: 'cold-sparkline', nodeId: coldCanvas.id})).toEqual({transferred: true});
+        expect(DomAccess.transferCanvasToWorker({componentId: 'warm-sparkline', nodeId: warmCanvas.id})).toEqual({transferred: true});
 
         expect(events).toEqual([
             'start:canvas:cold', 'transfer:cold-canvas', 'send:canvas:cold-canvas',
@@ -144,7 +144,8 @@ test.describe('Neo.main.DomAccess.transferCanvasToWorker worker admission', () =
         const canvas = createCanvas('refused-canvas');
 
         elements.set(canvas.id, canvas);
-        DomAccess.transferCanvasToWorker({componentId: 'refused-sparkline', nodeId: canvas.id});
+        expect(DomAccess.transferCanvasToWorker({componentId: 'refused-sparkline', nodeId: canvas.id}))
+            .toEqual({transferred: false, reason: 'worker-unavailable'});
 
         expect(startCalls).toEqual([{name: 'canvas', wasConnected: false}]);
         expect(events).toEqual(['start:canvas:cold']);
@@ -159,13 +160,37 @@ test.describe('Neo.main.DomAccess.transferCanvasToWorker worker admission', () =
 
         elements.set(canvas.id, canvas);
         manager.startWorker = () => {throw new Error('worker construction refused')};
-        expect(() => DomAccess.transferCanvasToWorker({componentId: 'unavailable-sparkline', nodeId: canvas.id})).not.toThrow();
+        expect(DomAccess.transferCanvasToWorker({componentId: 'unavailable-sparkline', nodeId: canvas.id}))
+            .toEqual({transferred: false, reason: 'transfer-failed'});
         expect(canvas.transferCount).toBe(0);
         expect(sends).toEqual([])
     });
 
+    test('a retained canvas that cannot transfer ownership again is a local decline', () => {
+        const canvas = createCanvas('retained-canvas');
+
+        canvas.transferControlToOffscreen = () => {throw new DOMException('Canvas was already transferred', 'InvalidStateError')};
+        elements.set(canvas.id, canvas);
+
+        expect(DomAccess.transferCanvasToWorker({componentId: 'retained-sparkline', nodeId: canvas.id}))
+            .toEqual({transferred: false, reason: 'invalid-canvas-state'});
+        expect(sends).toEqual([])
+    });
+
+    test('a worker that cannot accept the message does not report a successful transfer', () => {
+        const canvas = createCanvas('closed-worker-canvas');
+
+        elements.set(canvas.id, canvas);
+        manager.sendMessage = () => null;
+
+        expect(DomAccess.transferCanvasToWorker({componentId: 'closed-worker-sparkline', nodeId: canvas.id}))
+            .toEqual({transferred: false, reason: 'worker-unavailable'});
+        expect(canvas.transferCount).toBe(1)
+    });
+
     test('a missing DOM node does not start a worker or dispatch registration', () => {
-        DomAccess.transferCanvasToWorker({componentId: 'missing-sparkline', nodeId: 'missing-canvas'});
+        expect(DomAccess.transferCanvasToWorker({componentId: 'missing-sparkline', nodeId: 'missing-canvas'}))
+            .toEqual({transferred: false, reason: 'missing-node'});
 
         expect(startCalls).toEqual([]);
         expect(events).toEqual([]);

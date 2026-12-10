@@ -115,7 +115,7 @@ test.describe('TabContainer flat header actions (Neural Link)', () => {
         for (const position of ['top', 'right', 'bottom', 'left']) {
             const horizontal = position === 'top' || position === 'bottom';
 
-            await app.setProperties(tabId, {height: 300, tabBarPosition: position, width: 500});
+            await app.setProperties(tabId, {height: 360, tabBarPosition: position, width: 500});
             await expect(bar).toHaveClass(new RegExp(`neo-dock-${position}`));
 
             const [barRect, lastTabRect, firstActionRect] = await app.getDomRect([
@@ -155,7 +155,7 @@ test.describe('TabContainer flat header actions (Neural Link)', () => {
             }, {message: `${position}: Overflow aligns before the action rail`, timeout: 10000})
                 .toBeLessThanOrEqual(2);
 
-            await app.setProperties(tabId, {height: 300, width: 500});
+            await app.setProperties(tabId, {height: 360, width: 500});
             await expect(overflowControl).toHaveCount(0, {timeout: 10000})
         }
 
@@ -216,7 +216,7 @@ test.describe('TabContainer flat header actions (Neural Link)', () => {
 
         // Start from an all-fit header. Mid-gesture action growth would overflow, but the SortZone's
         // stable snapshot owns the gesture, so Overflow must queue until the terminal.
-        await app.setProperties(tabId, {width: 310});
+        await app.setProperties(tabId, {width: 400});
         await expect(overflowControl).toHaveCount(0, {timeout: 10000});
         await card.click();
         await expect(previousAction).toHaveCSS('visibility', 'visible');
@@ -278,14 +278,50 @@ test.describe('TabContainer flat header actions (Neural Link)', () => {
         expect(trace.items).not.toContain(previousId);
         expect(endEvent).toMatchObject({from: 2, noop: true, to: 2});
 
+        const overflowId = overflowInstances[0]?.id;
+
+        expect(overflowId, 'the header toolbar owns a tab-overflow plugin instance').toBeTruthy();
+
         await app.setProperties(nextId, {width: null});
         await app.setProperties(tabId, {width: 500});
         await expect(overflowControl).toHaveCount(0, {timeout: 10000});
 
+        // Overflow tears down its body-rooted control directly while button.show() batches the
+        // restored tab's insertNode through bar's VDOM flight; wait for both flights to settle.
+        await expect.poll(async () => {
+            const [tabState, barState, overflowState] = await Promise.all([
+                app.getComponent(tabId, ['isVdomUpdating', 'needsVdomUpdate']),
+                app.getComponent(barId, ['isVdomUpdating', 'needsVdomUpdate']),
+                app.getComponent(overflowId, [
+                    'appliedHiddenIds',
+                    'measuring',
+                    'projectQueued',
+                    'sortDragDrainScheduled',
+                    'sortDragProjectionQueued'
+                ])
+            ]);
+
+            return tabState?.isVdomUpdating === false
+                && tabState?.needsVdomUpdate === false
+                && barState?.isVdomUpdating === false
+                && barState?.needsVdomUpdate === false
+                && !overflowState?.measuring
+                && !overflowState?.projectQueued
+                && !overflowState?.sortDragDrainScheduled
+                && !overflowState?.sortDragProjectionQueued
+                && (overflowState?.appliedHiddenIds?.length ?? 0) === 0
+        }, {
+            message: 'post-drop Overflow projection and header toolbar VDOM updates settle',
+            timeout: 10000
+        }).toBe(true);
+
         const consistency = await app.verifyComponentConsistency(barId),
               mismatches  = consistency?.mismatches || consistency?.result?.mismatches || [];
 
-        expect(mismatches, 'post-drag items, VDOM, and DOM remain exact').toEqual([]);
+        expect(
+            mismatches,
+            `post-drag items, VDOM, and DOM remain exact (mismatches: ${JSON.stringify(mismatches)})`
+        ).toEqual([]);
         expect(await app.callMethod(tabId, 'getCount')).toBe(3);
 
         // Runtime host replacement enters Toolbar#syncActions rather than the construction path.

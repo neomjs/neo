@@ -1,0 +1,4 @@
+/* Match the focus keyline across a text field and a button. */
+.neo-theme-euclid-light, .neo-theme-euclid-dark {
+    --neo-textfield-border-color-active: var(--neo-color-focus-ring);
+}

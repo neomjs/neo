@@ -1,0 +1,65 @@
+:where(.neo-theme-light) {
+    --studio-header-bg       : #ffffff;
+    --studio-subbar-bg       : #f5f5f5;
+    --studio-border          : #d4d4d8;
+    --studio-title           : #18181b;
+    --studio-muted           : #52525b;
+    --studio-focus           : #1c60a0;
+    --studio-grip-rest       : #a1a1aa;
+
+    --studio-header-hover-bg : #e2e8f0;
+    --studio-header-drag-bg  : #e8f1fb;
+    --studio-folded-bg       : #f4f4f5;
+    --studio-locked-header-bg: #ecfdf5;
+
+    --studio-pill-bg         : #ffffff;
+    --studio-pill-border     : #d4d4d8;
+    --studio-pill-text       : #27272a;
+
+    --studio-lock-accent     : #047857;
+    --studio-lock-bg         : #ecfdf5;
+    --studio-lock-border     : #059669;
+
+    --studio-btn-bg          : #ffffff;
+    --studio-btn-border      : #a1a1aa;
+    --studio-btn-text        : #18181b;
+    --studio-btn-hover-bg    : #f4f4f5;
+    --studio-btn-hover-border: #71717a;
+    --studio-btn-active-bg   : #dbeafe;
+    --studio-btn-active-text : #1e40af;
+
+    --studio-drag-shadow     : 0 16px 34px rgba(24, 24, 27, 0.16), 0 0 0 1px rgba(28, 96, 160, 0.42);
+}
+
+:where(.neo-theme-dark) {
+    --studio-header-bg       : #252526;
+    --studio-subbar-bg       : #2b2d30;
+    --studio-border          : #3f4347;
+    --studio-title           : #f1f5f9;
+    --studio-muted           : #a1a1aa;
+    --studio-focus           : #64b5f6;
+    --studio-grip-rest       : #71717a;
+
+    --studio-header-hover-bg : #34373b;
+    --studio-header-drag-bg  : #263545;
+    --studio-folded-bg       : #27292c;
+    --studio-locked-header-bg: #1e2d28;
+
+    --studio-pill-bg         : #323538;
+    --studio-pill-border     : #4b5055;
+    --studio-pill-text       : #e4e4e7;
+
+    --studio-lock-accent     : #6ee7b7;
+    --studio-lock-bg         : #142e26;
+    --studio-lock-border     : #10b981;
+
+    --studio-btn-bg          : #323538;
+    --studio-btn-border      : #52525b;
+    --studio-btn-text        : #f4f4f5;
+    --studio-btn-hover-bg    : #3f4347;
+    --studio-btn-hover-border: #71717a;
+    --studio-btn-active-bg   : #1e3a5f;
+    --studio-btn-active-text : #bfdbfe;
+
+    --studio-drag-shadow     : 0 18px 38px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(100, 181, 246, 0.45);
+}

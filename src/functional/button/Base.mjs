@@ -7,19 +7,26 @@ import NeoArray       from '../../util/Array.mjs';
  */
 class Button extends FunctionalBase {
     /**
-     * Valid values for badgePosition
-     * @member {String[]} badgePositions=['bottom-left','bottom-right','top-left','top-right']
+     * Valid WAI-ARIA `aria-current` token values (plus `null` to omit the attribute).
+     * @member {Array} ariaCurrentValues=['date','location','page','step','time','true',null]
      * @protected
      * @static
      */
-    static badgePositions = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
+    static ariaCurrentValues = ['date', 'location', 'page', 'step', 'time', 'true', null]
+    /**
+     * Valid values for badgePosition
+     * @member {String[]} badgePositions=['bottom-end','bottom-start','top-end','top-start']
+     * @protected
+     * @static
+     */
+    static badgePositions = ['bottom-end', 'bottom-start', 'top-end', 'top-start']
     /**
      * Valid values for iconPosition
-     * @member {String[]} iconPositions=['top','right','bottom','left']
+     * @member {String[]} iconPositions=['bottom','end','start','top']
      * @protected
      * @static
      */
-    static iconPositions  = ['top', 'right', 'bottom', 'left']
+    static iconPositions  = ['bottom', 'end', 'start', 'top']
 
     static config = {
         /**
@@ -33,10 +40,17 @@ class Button extends FunctionalBase {
          */
         ntype: 'functional-button',
         /**
-         * @member {String} badgePosition_='top-right'
+         * WAI-ARIA `aria-current` token (`'page'`, `'step'`, `'location'`, `'date'`, `'time'`, `'true'`),
+         * `Boolean` shorthand (`true -> 'true'`, `false -> null`), or `null` to omit.
+         * @member {Boolean|String|null} ariaCurrent_=null
          * @reactive
          */
-        badgePosition_: 'top-right',
+        ariaCurrent_: null,
+        /**
+         * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
+         * @reactive
+         */
+        badgePosition_: 'top-end',
         /**
          * @member {String|null} badgeText_=null
          * @reactive
@@ -71,10 +85,10 @@ class Button extends FunctionalBase {
          */
         iconColor_: null,
         /**
-         * @member {String} iconPosition_='left'
+         * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
-        iconPosition_: 'left',
+        iconPosition_: 'start',
         /**
          * @member {Object|Object[]|null} menu_=null
          * @reactive
@@ -159,7 +173,7 @@ class Button extends FunctionalBase {
     createVdom(config, data) {
         const me = this,
               {
-                  badgePosition, badgeText, cls, editRoute, iconCls, iconColor, iconPosition,
+                  ariaCurrent, badgePosition, badgeText, cls, editRoute, iconCls, iconColor, iconPosition,
                   pressed, ripples, route, style, tag, text, url, urlTarget, useRippleEffect
               }  = config;
 
@@ -170,8 +184,7 @@ class Button extends FunctionalBase {
 
         const link     = !editRoute && route || url;
         const finalTag = link ? 'a' : tag;
-
-        return {
+        const vdom     = {
             tag   : finalTag,
             cls   : vdomCls,
             style,
@@ -217,7 +230,13 @@ class Button extends FunctionalBase {
                     }))
                 }
             ]
+        };
+
+        if (ariaCurrent) {
+            vdom['aria-current'] = ariaCurrent
         }
+
+        return vdom
     }
 
     /**
@@ -304,6 +323,25 @@ class Button extends FunctionalBase {
             me.menuList.destroy(true, false);
             me.menuList = null;
         }
+    }
+
+    /**
+     * @summary Normalizes boolean shorthand (`false -> null`, `true -> 'true'`) and validates `ariaCurrentValues`.
+     * @param {Boolean|String|null} value
+     * @param {String|null} oldValue
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetAriaCurrent(value, oldValue) {
+        if (value === false) {
+            return null
+        }
+
+        if (value === true) {
+            value = 'true'
+        }
+
+        return this.beforeSetEnumValue(value, oldValue, 'ariaCurrent', this.constructor.ariaCurrentValues)
     }
 
     /**

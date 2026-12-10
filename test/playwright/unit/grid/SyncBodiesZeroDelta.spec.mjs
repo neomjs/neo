@@ -112,7 +112,8 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
         grid.mounted = true;
 
         await grid.headerToolbar.passSizeToBody();
-        grid.body.set({availableHeight: 360, containerWidth: 300});
+        grid.body.containerWidth  = 300;
+        grid.view.availableHeight = 360;
         await grid.timeout(50);
         await settleView(grid);
 
@@ -134,8 +135,8 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
             expect(batches).toEqual([]);
             expect(view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
             expect(view.scrollTop).toBe(120);
-            expect(body.startIndex).toBe(3);
-            expect(body.mountedRows).toEqual([0, 14]);
+            expect(view.startIndex).toBe(3);
+            expect(view.mountedRows).toEqual([0, 14]);
 
             view.syncBodies(240);
             await settleView(grid);
@@ -145,10 +146,8 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
 
             batches.length           = 0;
             scrollManager.scrollLeft = 300;
-            body.skipCreateViewData  = true;
             body.scrollLeft          = 300;
-            body.updateMountedAndVisibleColumns();
-            body.skipCreateViewData  = false;
+            body.updateMountedAndVisibleColumns(false, true);
             view.syncBodies(240);
             await settleView(grid);
 
@@ -157,10 +156,8 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
 
             batches.length           = 0;
             scrollManager.scrollLeft = 320;
-            body.skipCreateViewData  = true;
             body.scrollLeft          = 320;
-            body.updateMountedAndVisibleColumns();
-            body.skipCreateViewData  = false;
+            body.updateMountedAndVisibleColumns(false, true);
             view.syncBodies(260);
             await grid.timeout(20);
 
@@ -196,7 +193,8 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
         grid.mounted = true;
 
         await grid.headerToolbar.passSizeToBody();
-        grid.body.set({availableHeight: 360, containerWidth: 600});
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 360;
         await grid.timeout(50);
         await settleView(grid);
 
@@ -252,7 +250,8 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
         grid.mounted = true;
 
         await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
-        [grid.bodyStart, grid.body, grid.bodyEnd].forEach(item => item.set({availableHeight: 360, containerWidth: 300}));
+        [grid.bodyStart, grid.body, grid.bodyEnd].forEach(item => item.set({containerWidth: 300}));
+        grid.view.availableHeight = 360;
         await grid.timeout(50);
         await settleView(grid);
 
@@ -332,7 +331,8 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
         grid.mounted = true;
 
         await grid.headerToolbar.passSizeToBody();
-        grid.body.set({availableHeight: 360, containerWidth: 600});
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 360;
         await grid.timeout(50);
         await settleView(grid);
 
@@ -349,12 +349,12 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
             view.syncBodies(10);
             view.syncBodies(40);
             await grid.timeout(20);
-            expect(body.mountedRows).toEqual([0, 13]);
+            expect(view.mountedRows).toEqual([0, 13]);
             expect(batches).toEqual([]);
 
             view.syncBodies(120);
             await settleView(grid);
-            expect(body.mountedRows).toEqual([1, 14]);
+            expect(view.mountedRows).toEqual([1, 14]);
             expect(batches).toEqual([[view.id]]);
 
             batches.length = 0;
@@ -389,7 +389,8 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
         grid.mounted = true;
 
         await grid.headerToolbar.passSizeToBody();
-        grid.body.set({availableHeight: 360, containerWidth: 600});
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 360;
         await grid.timeout(50);
         await settleView(grid);
 
@@ -432,7 +433,6 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
             scroll(240);
             await settleView(grid);
             expect(staleRows(body)).toHaveLength(3);
-            expect(body.hasSilentVdomChanges).toBe(true);
             expect(batches).toEqual(['view', 'view-REJECTED']);
 
             // 3. First tick inside the new buffer flies immediately and heals stale rows before scroll end
@@ -440,7 +440,6 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
             await settleView(grid);
             expect(body.isScrolling).toBe(true);
             expect(staleRows(body)).toEqual([]);
-            expect(body.hasSilentVdomChanges).toBe(false);
             expect(batches).toEqual(['view', 'view-REJECTED', 'view']);
 
             // 4. Subsequent in-buffer ticks resume zero-delta flight suppression
@@ -479,7 +478,6 @@ test.describe('grid.View#syncBodies zero-delta flight suppression', () => {
             await settleView(grid);
             expect(batches).toEqual(['view', 'view-REJECTED']);
             expect(staleRows(body).length).toBeGreaterThan(0);
-            expect(body.hasSilentVdomChanges).toBe(true);
 
             scroll(650);
             await settleView(grid);

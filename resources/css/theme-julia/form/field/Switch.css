@@ -1,0 +1,6 @@
+/* Campanile Switch: architectural 6px stone housing with 44px track and 18px knob. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-switchfield-knobsize           : 18px;
+    --neo-switchfield-track-border-radius: var(--neo-radius-medium);
+    --neo-switchfield-width              : 44px;
+}

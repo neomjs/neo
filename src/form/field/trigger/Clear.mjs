@@ -2,7 +2,7 @@ import Base     from './Base.mjs';
 import NeoArray from '../../../util/Array.mjs';
 
 /**
- * Clear Trigger to remove the input value of TextFields or subclasses
+ * @summary Inline trigger button that clears the value of a `Neo.form.field.Text` or subclass.
  * @class Neo.form.field.trigger.Clear
  * @extends Neo.form.field.trigger.Base
  */
@@ -23,7 +23,8 @@ class Clear extends Base {
          */
         baseCls: ['neo-field-trigger', 'neo-trigger-clear'],
         /**
-         * @member {String|null} iconCls='fa fa-times'
+         * Icon CSS class for the clear trigger (defaults to `'fa fa-times'`).
+         * @member {String|null} iconCls
          * @reactive
          */
         iconCls: 'fa fa-times',
@@ -68,7 +69,8 @@ class Clear extends Base {
     }
 
     /**
-     *
+     * @summary Unregisters field change listeners before destroying the trigger.
+     * @param {...*} args
      */
     destroy(...args) {
         let me = this;
@@ -102,13 +104,6 @@ class Clear extends Base {
     }
 
     /**
-     * @param {Object} opts
-     */
-    onFieldChange(opts) {
-        this.hidden = this.getHiddenState()
-    }
-
-    /**
      *
      */
     onConstructed() {
@@ -123,6 +118,13 @@ class Clear extends Base {
         });
 
         me.hidden = me.getHiddenState()
+    }
+
+    /**
+     * @param {Object} opts
+     */
+    onFieldChange(opts) {
+        this.hidden = this.getHiddenState()
     }
 
     /**

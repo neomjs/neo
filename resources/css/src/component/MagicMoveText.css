@@ -1,0 +1,52 @@
+.neo-magic-move-text {
+    --neo-magic-move-text-transition-duration: 500ms;
+
+    background-color: var(--neo-magic-move-text-background-color);
+    color           : var(--neo-magic-move-text-color);
+    color-scheme    : var(--neo-magic-move-text-color-scheme);
+    font-size       : 30px;
+    font-weight     : bold;
+
+    .neo-content {
+        align-items    : center;
+        display        : flex;
+        height         : 100%;
+        justify-content: center;
+        position       : relative;
+        width          : 100%;
+
+        .neo-char {
+            position  : absolute;
+            transition:
+                color   0.2s ease-out,
+                left    var(--neo-magic-move-text-transition-duration) ease-out,
+                opacity var(--neo-magic-move-text-transition-duration) ease-out,
+                top     var(--neo-magic-move-text-transition-duration) ease-out;
+        }
+    }
+
+    .neo-measure-element-wrapper {
+        align-items    : center;
+        display        : flex;
+        justify-content: center;
+        left           : -5000px;
+        position       : absolute;
+        top            : -5000px;
+    }
+
+    .neo-measure-element {
+        position: relative;
+    }
+
+    .neo-seo-list {
+        border     : 0;
+        clip-path  : inset(50%);
+        height     : 1px;
+        margin     : -1px;
+        overflow   : hidden;
+        padding    : 0;
+        position   : absolute;
+        white-space: nowrap;
+        width      : 1px;
+    }
+}

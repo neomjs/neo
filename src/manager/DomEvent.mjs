@@ -2,7 +2,6 @@ import Base             from '../core/Base.mjs';
 import ComponentManager from './Component.mjs';
 import FocusManager     from './Focus.mjs';
 import Logger           from '../util/Logger.mjs';
-import NeoArray         from '../util/Array.mjs';
 import VDomUtil         from '../util/VDom.mjs';
 import VNodeUtil        from '../util/VNode.mjs';
 
@@ -33,6 +32,16 @@ const handlerMap = {
     wheel      : 'onWheel'
 };
 
+const gestureEvents = new Set([
+    'tap', 'swipe',
+    'press:start', 'press:end', 'press:cancel',
+    'pan:start', 'pan:move', 'pan:end', 'pan:cancel',
+    'pinch:start', 'pinch:move', 'pinch:end', 'pinch:cancel',
+    'rotate:start', 'rotate:move', 'rotate:end', 'rotate:cancel'
+]);
+
+const maxPressHoldMs = 2_147_483_647;
+
 const globalDomEvents = [
     'change',
     'click',
@@ -55,6 +64,8 @@ const globalDomEvents = [
     'neonavigate',
     'scroll',
     'selectionchange',
+    'touchcancel',
+    'touchend',
     'touchmove',
     'touchstart',
     'wheel'
@@ -95,10 +106,34 @@ class DomEvent extends Base {
     }
 
     /**
+     * Per-event index of component owner IDs with at least one `vnodeId: 'document.body'` listener.
+     * Lets `fire()` skip the document-level pass in O(1) when empty instead of scanning `items`.
+     * @member {Map<String, Set<String>>} bodyListenerOwners=new Map()
+     * @protected
+     */
+    bodyListenerOwners = new Map()
+    /**
      * @member {Object} mountTimeouts={}
      * @private
      */
     mountTimeouts = {}
+    /**
+     * Parsed string delegates by source string. Delegation matching runs on every delegated DOM
+     * event, so a delegate string gets parsed once and the parsed form is shared by every listener
+     * using that string. See `parseDelegateSelector()`.
+     * @member {Map<String,Object>} delegateSelectorCache
+     * @protected
+     */
+    delegateSelectorCache = new Map()
+
+    /**
+     * The desired and acknowledged Main registrations for each mounted component and window.
+     * @member {Map} #gestureRegistrations
+     * @private
+     */
+    #gestureRegistrations = new Map()
+    /** @member {Number} #nextGestureRegistrationId=0 */
+    #nextGestureRegistrationId = 0
 
     /**
      * Registers a native ResizeObserver for a specific component listener.
@@ -148,6 +183,11 @@ class DomEvent extends Base {
             data        = event.data || {},
             {eventName} = event;
 
+        if (data.gestureOwner) {
+            me.fireGesture(eventName, data, event.windowId);
+            return
+        }
+
         // Bypass standard bubbling for explicitly mapped resize events from the Main Thread registry
         if (eventName === 'resize' && Array.isArray(data.componentIds)) {
             data.componentIds.forEach(cmpId => {
@@ -175,7 +215,7 @@ class DomEvent extends Base {
             pathIds     = data.path ? data.path.map(e => e.id) : [],
             path        = ComponentManager.getParentPath(pathIds),
             len         = path.length,
-            component, delegationTargetId, id, preventFire;
+            component, id;
 
         for (; i < len; i++) {
             id        = path[i];
@@ -194,47 +234,7 @@ class DomEvent extends Base {
             listeners = me.items[id]?.[eventName];
 
             if (listeners) {
-                if (Array.isArray(listeners)) {
-                    // Stop iteration if a handler returns false
-                    listeners.every(listener => {
-                        let result;
-
-                        if (listener && listener.fn) {
-                            delegationTargetId = me.verifyDelegationPath(listener, data.path, path);
-
-                            if (delegationTargetId !== false) {
-                                preventFire = false;
-
-                                // we only want mouseenter & leave to fire on their top level nodes, not for children
-                                if (eventName === 'mouseenter' || eventName === 'mouseleave') {
-                                    preventFire = !DomEvent.verifyMouseEnterLeave(component, data, delegationTargetId, eventName)
-                                }
-
-                                if (!preventFire) {
-                                    // multiple listeners would change the reference of data.component
-                                    data = Neo.clone(data, true, true);
-
-                                    data.component = component;
-
-                                    // Handler needs to know which actual target matched the delegate
-                                    data.currentTarget = delegationTargetId;
-
-                                    if (Neo.isString(listener.fn)) {
-                                        me.bindCallback(listener.fn, 'fn', listener.scope, listener)
-                                    }
-
-                                    result = listener.fn.apply(listener.scope || globalThis, [data]);
-
-                                    if (listener.bubble === false) {
-                                        bubble = false
-                                    }
-                                }
-                            }
-                        }
-                        // If a listener returns false, we stop iterating the listeners
-                        return result !== false
-                    })
-                }
+                bubble = me.invokeListeners(component, listeners, data, path, eventName)
             }
 
             // we do want to trigger the FocusManager after normal domListeners on these events got executed
@@ -251,6 +251,56 @@ class DomEvent extends Base {
             // Honor the Event cancelBubble property
             if (!bubble || data.cancelBubble) {
                 break
+            }
+        }
+
+        // Listeners registered with `vnodeId: 'document.body'` observe global events reaching `<body>` even when the
+        // target sits outside their component subtree (e.g. `document.body` itself or a sibling toolbar). Components
+        // already visited in `path` were invoked during the loop above and are skipped here to prevent double-firing.
+        const bodyOwners = me.bodyListenerOwners.get(eventName);
+
+        if (
+            bodyOwners?.size > 0 &&
+            bubble &&
+            !data.cancelBubble &&
+            data.path?.some(node => node.tagName === 'body' || node.id === 'document.body')
+        ) {
+            const pathSet = path.length > 0 ? new Set(path) : null;
+
+            for (const cmpId of bodyOwners) {
+                if (pathSet?.has(cmpId)) {
+                    continue
+                }
+
+                const eventListeners = me.items[cmpId]?.[eventName];
+
+                if (!eventListeners) {
+                    continue
+                }
+
+                component = Neo.getComponent(cmpId);
+
+                if (
+                    !component ||
+                    component.isDestroyed ||
+                    (eventName !== 'resize' && component.disabled) ||
+                    (event.windowId && component.windowId && component.windowId !== event.windowId)
+                ) {
+                    continue
+                }
+
+                bubble = me.invokeListeners(
+                    component,
+                    eventListeners,
+                    data,
+                    path,
+                    eventName,
+                    listener => listener.vnodeId === 'document.body'
+                );
+
+                if (!bubble || data.cancelBubble) {
+                    break
+                }
             }
         }
 
@@ -277,6 +327,169 @@ class DomEvent extends Base {
             } else if (eventName === 'drag:cancel' && data.crossWindow) {
                 // Escape in a window that owns no gesture: a cross-window drag may belong to another one
                 Neo.manager.DragCoordinator?.cancelCrossWindowGesture({windowId: event.windowId})
+            }
+        }
+    }
+
+    /**
+     * @summary Validates the single Main owner before delivering a semantic phase to App listeners.
+     * @param {String} eventName
+     * @param {Object} data
+     * @param {String} windowId
+     * @protected
+     */
+    fireGesture(eventName, data, windowId) {
+        const {componentId, id, registrationId} = data.gestureOwner,
+              state                             = this.#gestureRegistrations.get(JSON.stringify([componentId, windowId])),
+              entry                             = state?.desired.get(id),
+              {gestureId, phase}                = data;
+
+        if (!entry || entry.registrationId !== registrationId) {
+            return
+        }
+
+        const {active, component} = state;
+
+        // Native overscroll is an observation on the registered component. It does not start a gesture delivery.
+        if (eventName === 'nativeScrollPull' && entry.events.has('pan:start') && !component.isDestroyed) {
+            component.fire(eventName, {distance: data.distance, phase});
+            return
+        }
+
+        if (!gestureEvents.has(eventName)) return;
+
+        let   delivery            = active.get(gestureId),
+            isLive;
+
+        if (phase === 'start') {
+            if (delivery || component.disabled) {
+                return
+            }
+
+            delivery = {data, eventName, recipients: new Set()};
+            active.set(gestureId, delivery)
+        } else if (phase) {
+            if (!delivery) {
+                return
+            }
+
+            if (phase === 'end' || phase === 'cancel') {
+                active.delete(gestureId)
+            } else {
+                Object.assign(delivery, {data, eventName})
+            }
+        }
+
+        if (phase === 'start' || phase === 'move') {
+            isLive = () => active.get(gestureId) === delivery
+        }
+
+        try {
+            this.invokeGestureListeners(component, eventName, data, delivery, isLive)
+        } finally {
+            if (phase === 'start') {
+                delivery.recipients = null
+            }
+        }
+    }
+
+    /**
+     * @summary Starts at the recognition owner and preserves logical delegation and bubbling.
+     * @param {Neo.component.Base} component
+     * @param {String} eventName
+     * @param {Object} data
+     * @param {Object} [delivery]
+     * @param {Function} [isLive] Rechecked after each callback that can revoke the owner.
+     * @protected
+     */
+    invokeGestureListeners(component, eventName, data, delivery, isLive) {
+        if (component.isDestroyed) {
+            return
+        }
+
+        const path       = ComponentManager.getParentPath(data.path.map(node => node.id)),
+              ownerIndex = path.indexOf(component.id),
+              owners     = ownerIndex === -1 ? [component.id, ...ComponentManager.getParentPath([component.id]).slice(1)] : path.slice(ownerIndex);
+
+        for (const componentId of owners) {
+            if (isLive?.() === false) {
+                break
+            }
+
+            // Synchronous release inside start only cancels recipients reached so far.
+            if (data.phase === 'cancel' && delivery?.recipients && !delivery.recipients.has(componentId)) {
+                continue
+            }
+
+            const isOwner = componentId === component.id,
+                  target  = isOwner ? component : Neo.getComponent(componentId);
+
+            if (!target || (target.disabled && data.phase !== 'cancel')) {
+                break
+            }
+
+            if (data.phase === 'start') {
+                delivery.recipients.add(componentId)
+            }
+
+            const predicate = listener => {
+                const filters = eventName === 'tap' ? listener.gestureOptions : undefined;
+
+                return isLive?.() !== false && (!isOwner || listener.vnodeId === data.gestureOwner.id) && !filters?.invalid &&
+                    (filters?.count === undefined || filters.count === data.count) &&
+                    (filters?.contactCount === undefined || filters.contactCount === data.contactCount)
+            };
+
+            if (!this.invokeListeners(target, this.items[componentId]?.[eventName], data, path, eventName, predicate) || data.cancelBubble) {
+                break
+            }
+        }
+    }
+
+    /**
+     * @summary Cancels open gestures when their App registration or the owning window disappears.
+     * @param {Object} state
+     * @param {Map} desired
+     * @protected
+     */
+    cancelReleasedGestures(state, desired) {
+        for (const [gestureId, delivery] of state.active) {
+            const {data, eventName}    = delivery,
+                  {id, registrationId} = data.gestureOwner,
+                  entry                = desired.get(id),
+                  family               = eventName.split(':')[0];
+
+            if (entry?.registrationId !== registrationId || ![...entry.events].some(name => name.startsWith(`${family}:`))) {
+                const type = `${family}:cancel`;
+
+                state.active.delete(gestureId);
+
+                try {
+                    this.invokeGestureListeners(state.component, type, {
+                        ...data,
+                        cancelBubble: false,
+                        changed     : data.contacts.map(contact => contact.id),
+                        contacts    : [],
+                        phase       : 'cancel',
+                        type
+                    }, delivery)
+                } catch (error) {
+                    console.error('DomEvent: Gesture cancellation listener failed', error)
+                }
+            }
+        }
+    }
+
+    /**
+     * @summary Ends App-side gesture state when Main can no longer deliver a window's terminal phase.
+     * @param {String} windowId
+     */
+    releaseWindowGestures(windowId) {
+        for (const [key, state] of this.#gestureRegistrations) {
+            if (state.windowId === windowId) {
+                state.desired = new Map();
+                this.#gestureRegistrations.delete(key);
+                this.cancelReleasedGestures(state, state.desired)
             }
         }
     }
@@ -336,6 +549,73 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Invokes matching listeners for a component against the serialized DOM path and returns updated bubble state.
+     * @param {Neo.component.Base} component
+     * @param {Object[]} listeners
+     * @param {Object} data
+     * @param {String[]} path
+     * @param {String} eventName
+     * @param {Function} [predicate]
+     * @returns {Boolean} false if a matching listener specified `bubble: false`
+     * @protected
+     */
+    invokeListeners(component, listeners, data, path, eventName, predicate) {
+        let bubble = true,
+            delegationTargetId, preventFire;
+
+        if (!Array.isArray(listeners)) {
+            return bubble
+        }
+
+        // Stop iteration if a handler returns false
+        listeners.every(listener => {
+            let result;
+
+            if (listener?.fn && (!predicate || predicate(listener))) {
+                delegationTargetId = this.verifyDelegationPath(listener, data.path, path);
+
+                if (delegationTargetId !== false) {
+                    preventFire = false;
+
+                    // we only want mouseenter & leave to fire on their top level nodes, not for children
+                    if (eventName === 'mouseenter' || eventName === 'mouseleave') {
+                        preventFire = !DomEvent.verifyMouseEnterLeave(component, data, delegationTargetId, eventName)
+                    }
+
+                    if (!preventFire) {
+                        // multiple listeners would change the reference of data.component
+                        const eventData = Neo.clone(data, true, true);
+
+                        eventData.component = component;
+
+                        // Handler needs to know which actual target matched the delegate
+                        eventData.currentTarget = delegationTargetId;
+
+                        if (Neo.isString(listener.fn)) {
+                            this.bindCallback(listener.fn, 'fn', listener.scope, listener)
+                        }
+
+                        result = listener.fn.apply(listener.scope || globalThis, [eventData]);
+
+                        if (eventData.cancelBubble) {
+                            data.cancelBubble = true
+                        }
+
+                        if (listener.bubble === false) {
+                            bubble = false
+                        }
+                    }
+                }
+            }
+
+            // If a listener returns false, we stop iterating the listeners
+            return result !== false
+        });
+
+        return bubble
+    }
+
+    /**
      * @summary Matches a bracketed attribute selector (`[attr=value]` or `[attr]`) against a serialized DOM path node.
      * Supports `data-*` (`node.data`), `aria-*` (`node.aria`), `role` (`node.role`), and `tabindex` (`node.tabIndex`).
      * @param {Object} node     Serialized event path node from `Neo.main.DomEvents#getTargetData`
@@ -378,6 +658,57 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Matches one parsed compound selector against one serialized DOM path entry.
+     *
+     * Every part of the compound must match the same entry: the type selector against `tagName`
+     * (case-insensitively, since producers serialize it in either case), `#id` against `id`, each
+     * `.cls` part against `cls`, each attribute part via `matchesAttributeTarget()`, and each
+     * `:not()` argument must not match the entry. The App worker has no DOM, so there is no element
+     * to call `matches()` on — the serialized fields are all there is.
+     *
+     * Entries are not guaranteed to carry every field: an id-only entry (e.g. the `neonavigate`
+     * path `Navigator#setActiveItem` emits) fails a class, tag or attribute part quietly and never
+     * throws. A compound holding a part outside the grammar never matches; `register()`
+     * reports such parts when the listener registers.
+     * @param {Object} node     Serialized event path node from `Neo.main.DomEvents#getTargetData`
+     * @param {Object} selector One parsed compound selector from `parseDelegateSelector()`
+     * @returns {Boolean}
+     */
+    matchesCompoundSelector(node, selector) {
+        if (!node || selector.invalid.length > 0) {
+            return false
+        }
+
+        if (selector.tag && node.tagName?.toLowerCase() !== selector.tag) {
+            return false
+        }
+
+        if (selector.id && node.id !== selector.id) {
+            return false
+        }
+
+        for (const cls of selector.classes) {
+            if (!node.cls?.includes(cls)) {
+                return false
+            }
+        }
+
+        for (const attribute of selector.attributes) {
+            if (!this.matchesAttributeTarget(node, attribute)) {
+                return false
+            }
+        }
+
+        for (const notSelector of selector.nots) {
+            if (this.matchesCompoundSelector(node, notSelector)) {
+                return false
+            }
+        }
+
+        return true
+    }
+
+    /**
      * Mounts local domEvent listeners for a given component
      *
      * Every caller reaches this after a delay — `updateDomListeners()` defers 50ms, `mixin.DomEvents`
@@ -403,13 +734,17 @@ class DomEvent extends Base {
         }
 
         if (listeners) {
+            if (component.mounted && !component.isDestroying && !component.isDestroyed) {
+                me.syncGestureRegistrations(component, listeners, true)
+            }
+
             Object.entries(listeners).forEach(([eventName, value]) => {
                 value.forEach(event => {
                     eventName = event.eventName;
 
                     if (eventName === 'resize') {
                         me.addResizeObserver(component, event)
-                    } else if (eventName && !event.mounted && (event.local || !globalDomEvents.includes(eventName))) {
+                    } else if (eventName && !gestureEvents.has(eventName) && !event.mounted && (event.local || !globalDomEvents.includes(eventName))) {
                         event.mounted = true;
 
                         let options = {};
@@ -451,6 +786,289 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Normalizes gesture filters and recognition policy independently of callback identity.
+     * Main supplies press defaults. Only an omitted tap filter acts as a wildcard.
+     * @param {String} eventName
+     * @param {Object|Function|String} opts
+     * @returns {Object|undefined}
+     * @protected
+     */
+    normalizeGestureOptions(eventName, opts) {
+        if (Neo.isObject(opts)) {
+            if (eventName === 'tap') {
+                const {count, contactCount} = opts;
+
+                if ((count !== undefined && (!Number.isSafeInteger(count) || count <= 0)) ||
+                    (contactCount !== undefined && (!Number.isSafeInteger(contactCount) || contactCount <= 0))) {
+                    return {invalid: true}
+                }
+
+                if (count !== undefined || contactCount !== undefined) {
+                    return {count, contactCount}
+                }
+            } else if (eventName === 'press:start') {
+                const {holdMs, moveTolerance} = opts,
+                      hasHold                 = Number.isFinite(holdMs) && holdMs > 0 && holdMs <= maxPressHoldMs,
+                      hasMoveTolerance        = Number.isFinite(moveTolerance) && moveTolerance >= 0;
+
+                if (hasHold || hasMoveTolerance) {
+                    return {
+                        ...(hasHold && {holdMs}),
+                        ...(hasMoveTolerance && {moveTolerance})
+                    }
+                }
+            } else if (eventName === 'pan:start' && opts.atScrollStart === true) {
+                return {atScrollStart: true}
+            }
+        }
+    }
+
+    /**
+     * @summary Parses one token of a string delegate into a compound selector object.
+     *
+     * A token combines an optional type selector, `#id`, any number of `.cls` parts, attribute
+     * selectors, and `:not(<selector list>)` parts whose comma-separated arguments are compound
+     * selectors themselves (parsed recursively). A token consisting of a single bare word stays a
+     * class name, as it was before compound selectors existed — delegates like `'neo-event'` or
+     * `'fa fa-play'` rely on it. Anything outside this grammar (another pseudo-class, a combinator,
+     * a stray character) lands in the result's `invalid` list instead of throwing, so `register()`
+     * can name the offending part and a token holding one can simply never match.
+     * @param {String} token One whitespace-delimited delegate token
+     * @returns {Object} `{tag, id, classes, attributes, nots, invalid}`
+     * @protected
+     */
+    parseCompoundSelector(token) {
+        let me       = this,
+            compound = {attributes: [], classes: [], id: null, invalid: [], nots: [], tag: null},
+            i        = 0,
+            len      = token.length,
+            readName = () => {
+                let start = i;
+
+                while (i < len && /[\w-]/.test(token[i])) {
+                    i++
+                }
+
+                return token.slice(start, i)
+            };
+
+        // A punctuation-free token is a bare class name (the pre-compound grammar), whatever it starts with
+        if (!/[#.\[:>+~*]/.test(token)) {
+            compound.classes.push(token);
+            return compound
+        }
+
+        // An optional leading type selector — only when a selector part actually follows it. A leading
+        // word followed by anything else keeps the legacy reading as a class name, and the rest of the
+        // token gets scanned (and reported) part by part.
+        if (/[a-zA-Z]/.test(token[0])) {
+            let word = readName();
+
+            if ('#.[:'.includes(token[i])) {
+                compound.tag = word.toLowerCase()
+            } else {
+                compound.classes.push(word)
+            }
+        }
+
+        while (i < len) {
+            let char = token[i];
+
+            if (char === '#' || char === '.') {
+                i++;
+
+                let name = readName();
+
+                if (!name) {
+                    compound.invalid.push(char)
+                } else if (char === '#') {
+                    compound.id = name
+                } else {
+                    compound.classes.push(name)
+                }
+            } else if (char === '[') {
+                let end = token.indexOf(']', i);
+
+                if (end === -1) {
+                    compound.invalid.push(token.slice(i));
+                    i = len
+                } else {
+                    compound.attributes.push(token.slice(i, end + 1));
+                    i = end + 1
+                }
+            } else if (char === ':' && token.startsWith(':not(', i)) {
+                let depth = 1,
+                    end   = i + 5,
+                    start = end;
+
+                while (end < len && depth > 0) {
+                    if (token[end] === '"' || token[end] === "'") {
+                        // A quoted attribute value is data: a parenthesis inside it
+                        // does not close the :not() argument
+                        end = me.skipQuotedString(token, end);
+                        continue
+                    }
+
+                    if (token[end] === '(')      depth++;
+                    else if (token[end] === ')') depth--;
+
+                    end++
+                }
+
+                if (depth > 0) {
+                    compound.invalid.push(token.slice(i));
+                    i = len
+                } else {
+                    let args     = [],
+                        argStart = 0,
+                        argDepth = 0,
+                        brackets = 0,
+                        inner    = token.slice(start, end - 1),
+                        k;
+
+                    for (k = 0; k < inner.length; k++) {
+                        if (inner[k] === '"' || inner[k] === "'") {
+                            // A quoted attribute value is data: brackets and commas
+                            // inside it do not split the argument list
+                            k = me.skipQuotedString(inner, k) - 1;
+                            continue
+                        }
+
+                        if (inner[k] === '[') {
+                            brackets++
+                        } else if (inner[k] === ']') {
+                            brackets--
+                        } else if (brackets === 0 && inner[k] === '(') {
+                            argDepth++
+                        } else if (brackets === 0 && inner[k] === ')') {
+                            argDepth--
+                        } else if (inner[k] === ',' && argDepth === 0 && brackets === 0) {
+                            args.push(inner.slice(argStart, k));
+                            argStart = k + 1
+                        }
+                    }
+
+                    args.push(inner.slice(argStart));
+                    args = args.map(arg => arg.trim()).filter(arg => arg.length > 0);
+
+                    if (args.length === 0) {
+                        compound.invalid.push(':not()')
+                    }
+
+                    args.forEach(arg => {
+                        let parsed = me.parseCompoundSelector(arg);
+
+                        compound.nots.push(parsed);
+                        compound.invalid.push(...parsed.invalid)
+                    });
+
+                    i = end
+                }
+            } else if (char === ':') {
+                // Another pseudo-class is outside the grammar: consume `:name` plus an optional
+                // balanced argument list, so the reported part is the whole pseudo-class
+                let start = i;
+
+                i++;
+                readName();
+
+                if (token[i] === '(') {
+                    let depth = 1;
+
+                    i++;
+
+                    while (i < len && depth > 0) {
+                        if (token[i] === '(') {
+                            depth++
+                        } else if (token[i] === ')') {
+                            depth--
+                        }
+
+                        i++
+                    }
+                }
+
+                compound.invalid.push(token.slice(start, i))
+            } else {
+                // A combinator or any other stray run: consume up to the next part start
+                let start = i;
+
+                while (i < len && !['#', '.', '[', ':'].includes(token[i])) {
+                    i++
+                }
+
+                compound.invalid.push(token.slice(start, i))
+            }
+        }
+
+        return compound
+    }
+
+    /**
+     * @summary Parses a string delegate into compound selector tokens, once per unique string.
+     *
+     * The result is cached in `delegateSelectorCache`: delegation matching runs on every delegated
+     * DOM event and must never re-parse. Tokens split on whitespace, except that whitespace inside
+     * `[...]` (a quoted attribute value may contain spaces) and inside `:not(...)` does not split.
+     * A quoted attribute value is data in every scan: delimiters inside it (parentheses, brackets,
+     * commas) are never selector structure.
+     * The returned `invalid` list holds every part outside the grammar, in source order;
+     * `register()` reports them, and a token holding one never matches.
+     * @param {String} delegate The delegate string of a DOM listener
+     * @returns {Object} `{tokens, invalid}` — the parsed compound selectors in source order
+     */
+    parseDelegateSelector(delegate) {
+        let me     = this,
+            cached = me.delegateSelectorCache.get(delegate);
+
+        if (cached) {
+            return cached
+        }
+
+        let tokenStrings = [],
+            bracketDepth = 0,
+            parenDepth   = 0,
+            start        = 0,
+            char, i;
+
+        for (i = 0; i <= delegate.length; i++) {
+            char = delegate[i];
+
+            if (char === '"' || char === "'") {
+                // A quoted attribute value is data: step over it, so its delimiters
+                // never reach the depth counters below
+                i    = me.skipQuotedString(delegate, i) - 1;
+                char = delegate[i]
+            }
+
+            if (char === '[') {
+                bracketDepth++
+            } else if (char === ']') {
+                bracketDepth--
+            } else if (char === '(') {
+                parenDepth++
+            } else if (char === ')') {
+                parenDepth--
+            }
+
+            if (i === delegate.length || (bracketDepth === 0 && parenDepth === 0 && /\s/.test(char))) {
+                if (i > start) {
+                    tokenStrings.push(delegate.slice(start, i))
+                }
+
+                start = i + 1
+            }
+        }
+
+        let tokens = tokenStrings.map(token => me.parseCompoundSelector(token)),
+            parsed = {invalid: tokens.flatMap(token => token.invalid), tokens};
+
+        me.delegateSelectorCache.set(delegate, parsed);
+
+        return parsed
+    }
+
+    /**
      * @param {Object}  config
      * @param {Boolean} config.bubble
      * @param {String}  config.delegate
@@ -485,6 +1103,13 @@ class DomEvent extends Base {
             scope = opts.scope || scope
         }
 
+        const
+            optionedGesture = eventName === 'tap' || eventName === 'press:start' || eventName === 'pan:start',
+            gestureOptions  = optionedGesture ? me.normalizeGestureOptions(eventName, opts) : undefined,
+            vnodeId         = config.vnodeId || (Neo.isObject(opts) && opts.vnodeId) || config.id,
+            delegate        = config.delegate || (Neo.isObject(opts) && opts.delegate) || (vnodeId === 'document.body' ? DomEvent.documentBodyDelegate : '#' + config.id),
+            priority        = config.priority || (Neo.isObject(opts) && opts.priority) || 1;
+
         if (!listeners[id]) {
             listeners[id] = {}
         }
@@ -492,15 +1117,15 @@ class DomEvent extends Base {
         if (listeners[id][eventName]) {
             listener = listeners[id][eventName];
 
-            Object.keys(listener).forEach(key => {
-                if (
-                    listener[key].fn.toString() === fn.toString() && // todo: add a better check
-                    listener[key].scope         === scope &&
-                    listener[key].delegate      === config.delegate
-                ) {
-                    alreadyRegistered = true
-                }
-            })
+            alreadyRegistered = listener.some(entry =>
+                entry.fn.toString() === fn.toString() && // todo: add a better check
+                entry.scope         === scope &&
+                (optionedGesture
+                    ? entry.delegate === delegate && entry.vnodeId === vnodeId &&
+                      (eventName === 'tap' || entry.priority === priority) &&
+                      Neo.isEqual(entry.gestureOptions, gestureOptions)
+                    : entry.delegate === config.delegate)
+            )
         } else {
             listeners[id][eventName] = []
         }
@@ -516,8 +1141,8 @@ class DomEvent extends Base {
         let local = config.local || (Neo.isObject(opts) && opts.local) || false;
 
         listenerConfig = {
-            bubble        : Object.hasOwn(config, 'bubble') ? config.bubble : Object.hasOwn(opts, 'bubble') ? opts.bubble : true,
-            delegate      : config.delegate,
+            bubble        : Object.hasOwn(config, 'bubble') ? config.bubble : (Neo.isObject(opts) && Object.hasOwn(opts, 'bubble')) ? opts.bubble : true,
+            delegate,
             eventName,
             fn,
             id            : listenerId,
@@ -525,9 +1150,10 @@ class DomEvent extends Base {
             mounted       : !local && globalDomEvents.includes(eventName),
             originalConfig: config.originalConfig,
             ownerId       : config.ownerId,
-            priority      : config.priority || opts.priority || 1,
+            priority,
             scope,
-            vnodeId       : config.vnodeId || opts.vnodeId || config.id
+            vnodeId,
+            ...(gestureOptions && {gestureOptions})
         };
 
         me.map[listenerId] = listenerConfig;
@@ -535,6 +1161,28 @@ class DomEvent extends Base {
         listeners[id][eventName].push(listenerConfig);
 
         listeners[id][eventName].sort((a, b) => b.priority - a.priority);
+
+        // A delegate part outside the grammar can never match. Report it now, at registration,
+        // instead of letting the listener silently never fire.
+        if (Neo.isString(delegate)) {
+            me.parseDelegateSelector(delegate).invalid.forEach(part => {
+                Logger.logError(
+                    `Neo.manager.DomEvent: the ${eventName} listener on ${id} has a delegate part outside ` +
+                    `the supported grammar: "${part}" in "${delegate}". The part will never match.`
+                )
+            })
+        }
+
+        if (listenerConfig.vnodeId === 'document.body') {
+            let owners = me.bodyListenerOwners.get(eventName);
+
+            if (!owners) {
+                owners = new Set();
+                me.bodyListenerOwners.set(eventName, owners)
+            }
+
+            owners.add(id)
+        }
 
         return true
     }
@@ -547,6 +1195,8 @@ class DomEvent extends Base {
     resetMountedDomListeners(component) {
         let me        = this,
             listeners = me.items[component.id];
+
+        me.syncGestureRegistrations(component);
 
         if (listeners) {
             Object.entries(listeners).forEach(([eventName, value]) => {
@@ -562,27 +1212,106 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Returns the index just past the quoted string that starts at `index` in `str`.
+     *
+     * The character at `index` is the opening quote; the result is `str.length` when the string
+     * never closes. A backslash escapes the following character, so an escaped quote does not
+     * close the string. The selector scans use this to step over a quoted attribute value: its
+     * delimiters are data, not selector structure.
+     * @param {String} str
+     * @param {Number} index
+     * @returns {Number}
+     * @protected
+     */
+    skipQuotedString(str, index) {
+        let quote = str[index],
+            i     = index + 1;
+
+        while (i < str.length) {
+            if (str[i] === '\\') {
+                i += 2
+            } else if (str[i] === quote) {
+                return i + 1
+            } else {
+                i++
+            }
+        }
+
+        return str.length
+    }
+
+    /**
+     * @summary Removes a matching DOM event listener from `items`, `map`, and `bodyListenerOwners`.
      * @param {Object} config
-     * @param {Boolean} config.bubble
-     * @param {String} config.eventName
-     * @param {String} config.id
-     * @param {Object} config.opts
-     * @param {Object} config.scope
-     * @param {String} config.vnodeId
-     * @param {Object} scope
+     * @param {String} [config.delegate]
+     * @param {String} [config.eventName]
+     * @param {Function|String} [config.fn]
+     * @param {String} [config.id]
+     * @param {String} [config.listenerId]
+     * @param {Function|Object|String} [config.opts]
+     * @param {Object} [config.originalConfig]
+     * @param {String} [config.ownerId]
+     * @param {Object} [config.scope]
+     * @param {String} [config.vnodeId]
+     * @param {Object} [scope]
      * @returns {Boolean} true in case the listener did exist and got removed
      */
     unregister(config, scope) {
-        // todo
-        console.log('unregister', config);
-        console.log(this.generateListenerConfig(config, scope));
-        return;
-
-        let listener = this.getListener(config);
-
-        if (listener) {
-            console.log('listener found', listener)
+        if (!Neo.isObject(config)) {
+            return false
         }
+
+        let me          = this,
+            eventName   = config.eventName || me.getEventName(config),
+            ownerId     = config.ownerId || scope?.id || config.id,
+            listeners   = ownerId && eventName ? me.items[ownerId]?.[eventName] : null,
+            opts        = config.opts ?? (eventName ? config[eventName] : undefined),
+            fn          = typeof opts === 'function' || typeof opts === 'string' ? opts : opts?.fn ?? config.fn,
+            targetScope = (Neo.isObject(opts) && opts.scope) || config.scope || scope,
+            vnodeId     = config.vnodeId || (Neo.isObject(opts) && opts.vnodeId),
+            delegate    = config.delegate || (Neo.isObject(opts) && opts.delegate),
+            index;
+
+        if (!Array.isArray(listeners) || listeners.length === 0) {
+            return false
+        }
+
+        index = listeners.findIndex(listener => {
+            if (config.listenerId) {
+                return listener.id === config.listenerId
+            }
+
+            if (config.originalConfig) {
+                return listener.originalConfig === config.originalConfig
+            }
+
+            return (!fn || listener.fn === fn || listener.fn?.toString() === fn?.toString()) &&
+                   (!targetScope || listener.scope === targetScope) &&
+                   (!vnodeId || listener.vnodeId === vnodeId) &&
+                   (!delegate || listener.delegate === delegate)
+        });
+
+        if (index === -1) {
+            return false
+        }
+
+        const [removed] = listeners.splice(index, 1);
+
+        delete me.map[removed.id];
+
+        if (removed.vnodeId === 'document.body' && !listeners.some(item => item.vnodeId === 'document.body')) {
+            const owners = me.bodyListenerOwners.get(eventName);
+
+            if (owners) {
+                owners.delete(ownerId);
+
+                if (owners.size === 0) {
+                    me.bodyListenerOwners.delete(eventName)
+                }
+            }
+        }
+
+        return true
     }
 
     /**
@@ -591,25 +1320,22 @@ class DomEvent extends Base {
      * @param {Object[]} oldDomListeners
      */
     updateDomListeners(component, domListeners, oldDomListeners) {
-        let me                  = this,
-            registeredListeners = me.items[component.id] || {},
-            i, len, listeners;
+        let me = this;
 
         if (Array.isArray(domListeners)) {
             if (Array.isArray(oldDomListeners)) {
                 oldDomListeners.forEach(oldDomListener => {
                     // find & remove no longer existing listeners
                     if (!domListeners.includes(oldDomListener)) {
-                        listeners = registeredListeners[me.getEventName(oldDomListener)] || [];
-                        i         = 0;
-                        len       = listeners.length;
-
-                        for (; i < len; i++) {
-                            if (listeners[i].originalConfig === oldDomListener) {
-                                NeoArray.remove(listeners, listeners[i]);
-                                break
+                        Object.keys(oldDomListener).forEach(key => {
+                            if (!eventConfigKeys.includes(key)) {
+                                me.unregister({
+                                    eventName     : key,
+                                    originalConfig: oldDomListener,
+                                    ownerId       : component.id
+                                })
                             }
-                        }
+                        })
                     }
                 })
             }
@@ -618,9 +1344,11 @@ class DomEvent extends Base {
             domListeners.forEach(domListener => {
                 Object.entries(domListener).forEach(([key, value]) => {
                     if (!eventConfigKeys.includes(key)) {
+                        const vnodeId = domListener.vnodeId || value.vnodeId || component.vdom?.id || component.id;
+
                         me.register({
                             bubble        : Object.hasOwn(domListener, 'bubble') ? domListener.bubble : (value && Object.hasOwn(value, 'bubble')) ? value.bubble : true,
-                            delegate      : domListener.delegate || value.delegate || '#' + (component.vdom.id || component.id),
+                            delegate      : domListener.delegate || value.delegate || (vnodeId === 'document.body' ? DomEvent.documentBodyDelegate : '#' + (component.vdom.id || component.id)),
                             eventName     : key,
                             id            : component.vdom.id || component.id, // honor wrapper nodes
                             opts          : value,
@@ -628,11 +1356,13 @@ class DomEvent extends Base {
                             ownerId       : component.id,
                             priority      : domListener.priority || value.priority || 1,
                             scope         : domListener.scope    || component,
-                            vnodeId       : domListener.vnodeId  || value.vnodeId  || component.vdom?.id || component.id
+                            vnodeId
                         })
                     }
                 })
             });
+
+            me.syncGestureRegistrations(component, me.items[component.id]);
 
             if (component.mounted && domListeners?.length > 0) {
                 if (me.mountTimeouts[component.id]) {
@@ -653,6 +1383,156 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Reconciles gesture phase listeners with one registration per component and DOM node.
+     * Removal takes effect on the current registrations immediately. Adding a node or phase waits for
+     * the normal DOM mount path. A changed recognition policy retires the current registration.
+     * @param {Neo.component.Base} component
+     * @param {Object} [listeners] Omit to release the component's registrations.
+     * @param {Boolean} [mount=false] Allow new registrations on the DOM mount path.
+     * @protected
+     */
+    syncGestureRegistrations(component, listeners, mount=false) {
+        const {id: componentId, windowId} = component,
+              key                         = JSON.stringify([componentId, windowId]),
+              previous                    = this.#gestureRegistrations.get(key),
+              replacing                   = previous && previous.component !== component,
+              desired                     = new Map();
+
+        if (replacing && !mount) {
+            return
+        }
+
+        if (listeners && (mount || previous)) {
+            for (const [eventName, handlers] of Object.entries(listeners)) {
+                if (!gestureEvents.has(eventName)) {
+                    continue
+                }
+
+                for (const {gestureOptions, vnodeId} of handlers) {
+                    if (mount || previous.desired.get(vnodeId)?.events.has(eventName)) {
+                        let entry = desired.get(vnodeId);
+
+                        if (!entry) {
+                            entry = {events: new Set()};
+                            desired.set(vnodeId, entry)
+                        }
+
+                        // The first start handler in priority order supplies its family's policy.
+                        if (!entry.events.has(eventName)) {
+                            if (eventName === 'press:start') {
+                                entry.pressOptions = gestureOptions
+                            } else if (eventName === 'pan:start') {
+                                entry.panOptions = gestureOptions
+                            }
+                        }
+
+                        entry.events.add(eventName)
+                    }
+                }
+            }
+        }
+
+        for (const [vnodeId, entry] of desired) {
+            const prior = previous?.desired.get(vnodeId);
+
+            entry.registrationId = !replacing && prior && Neo.isEqual(prior.pressOptions, entry.pressOptions) &&
+                Neo.isEqual(prior.panOptions, entry.panOptions)
+                ? prior.registrationId
+                : ++this.#nextGestureRegistrationId
+        }
+
+        if (!previous && desired.size === 0) {
+            return
+        }
+
+        const state = previous ?? {active: new Map(), applied: new Map(), component, componentId, windowId};
+
+        state.desired = desired;
+        this.#gestureRegistrations.set(key, state);
+        this.cancelReleasedGestures(state, desired);
+        state.component = component;
+
+        state.flight ??= this.flushGestureRegistrations(key, state)
+    }
+
+    /**
+     * @summary Serializes registration and release across async addon loading and component remounts.
+     * @param {String} key
+     * @param {Object} state
+     * @protected
+     */
+    async flushGestureRegistrations(key, state) {
+        const {applied, componentId, windowId} = state,
+              worker                           = Neo.currentWorker;
+
+        // A listener can disappear before the lazy import starts or while it is pending.
+        await Promise.resolve();
+
+        try {
+            let desired;
+
+            do {
+                if (this.#gestureRegistrations.get(key) !== state) {
+                    return
+                }
+
+                if (worker?.isWindowDeparted?.(windowId)) {
+                    this.#gestureRegistrations.delete(key);
+                    return
+                }
+
+                if (!state.addon && state.desired.size > 0) {
+                    state.addon = await worker.getAddon('Gesture', windowId);
+
+                    if (!state.addon) {
+                        throw new Error('Gesture addon was not registered in Main')
+                    }
+
+                    continue
+                }
+
+                desired = state.desired;
+
+                for (const [id, existing] of applied) {
+                    if (!desired.has(id)) {
+                        await state.addon.unregister({componentId, id, registrationId: existing.registrationId, windowId});
+                        applied.delete(id)
+                    }
+                }
+
+                for (const [id, {events, panOptions, pressOptions, registrationId}] of desired) {
+                    const existing = applied.get(id);
+
+                    if (desired !== state.desired) {
+                        break
+                    }
+
+                    if (existing?.registrationId !== registrationId || existing.events.size !== events.size || [...events].some(name => !existing.events.has(name))) {
+                        await state.addon.register({
+                            componentId, events: [...events], id, registrationId, windowId,
+                            ...((panOptions || pressOptions) && {gestureOptions: {
+                                ...(panOptions && {pan: panOptions}),
+                                ...(pressOptions && {press: pressOptions})
+                            }})
+                        });
+                        applied.set(id, {events, registrationId})
+                    }
+                }
+            } while (desired !== state.desired);
+
+            if (applied.size === 0 && state.desired.size === 0) {
+                this.#gestureRegistrations.delete(key)
+            }
+        } catch (error) {
+            if (!worker?.isWindowDeparted?.(windowId)) {
+                console.error('DomEvent: Could not reconcile gesture listeners', error)
+            }
+        } finally {
+            state.flight = null
+        }
+    }
+
+    /**
      * @summary Matches delegates within physical/logical ancestry; ID-only paths need no class data.
      * This check supports two modes:
      * 1. **DOM Ancestry (Standard):** Checks if the target is physically inside the listener's DOM node.
@@ -660,10 +1540,16 @@ class DomEvent extends Base {
      *    target belongs to a component that is logically a descendant of the listener component.
      *    This is crucial for handling events from detached components (Portals/Proxies).
      *
-     * String `delegate` grammar: space-separated tokens, each one simple selector (`#id`, `.cls`, a bare class name,
-     * `[attr]`, or `[attr=value]` with an optionally quoted value that may contain spaces but not `]`). Supported
-     * attribute names are `data-*`, `aria-*`, `role`, and `tabindex`. Compound selectors on a single node (such as
-     * `.btn[data-ref=foo]`) are not supported and will not match.
+     * String `delegate` grammar: space-separated tokens with descendant semantics — each token matches a
+     * path entry at or after the previous token's match. Each token is one compound selector on a single
+     * node: an optional type selector, `#id`, any number of `.cls` parts, attribute selectors (`[attr]`,
+     * or `[attr=value]` with an optionally quoted value that may contain spaces but not `]`), and
+     * `:not(<selector list>)` whose comma-separated arguments are compound selectors themselves. A node
+     * matches a token when every part matches that same entry (see `matchesCompoundSelector()`).
+     * Supported attribute names are `data-*`, `aria-*`, `role`, and `tabindex`. A token consisting of a
+     * single bare word stays a class name, as it was before compound selectors existed. Parts outside
+     * this grammar (other pseudo-classes, combinators) never match and get reported when the listener
+     * registers (see `register()`).
      *
      * @param {Object} listener
      * @param {Array} path            The raw DOM path from the event
@@ -679,32 +1565,21 @@ class DomEvent extends Base {
         if (typeof delegate === 'function') {
             j = delegate(path);
 
-            if (j != null) {
-                targetId = path[j].id
+            if (j == null) {
+                return false
             }
+
+            targetId = path[j].id
         } else {
-            let delegationArray = delegate.match(/\[[^\]]+\]|\S+/g) || [],
-                len             = delegationArray.length,
-                hasMatch, i, isAttribute, isId, item, matchNode;
+            let {tokens} = this.parseDelegateSelector(delegate),
+                len      = tokens.length,
+                hasMatch, i;
 
             for (i=len-1; i >= 0; i--) {
-                hasMatch    = false;
-                item        = delegationArray[i];
-                isAttribute = item.startsWith('[') && item.endsWith(']');
-                isId        = !isAttribute && item.startsWith('#');
-
-                if (isId || (!isAttribute && item.startsWith('.'))) {
-                    item = item.substring(1)
-                }
+                hasMatch = false;
 
                 for (; j < pathLen; j++) {
-                    matchNode = isAttribute
-                        ? this.matchesAttributeTarget(path[j], item)
-                        : isId
-                            ? path[j].id === item
-                            : path[j].cls?.includes(item);
-
-                    if (matchNode) {
+                    if (this.matchesCompoundSelector(path[j], tokens[i])) {
                         hasMatch = true;
                         targetId = path[j].id;
                         break
@@ -721,8 +1596,8 @@ class DomEvent extends Base {
         // Ensure the delegation path is a child of the owner component's root node in the physical DOM.
         // This covers standard inline components and is O(N).
         for (let k = j; k < pathLen; k++) {
-            if (path[k].id === listener.vnodeId) {
-                return targetId
+            if (path[k].id === listener.vnodeId || (listener.vnodeId === 'document.body' && path[k].tagName === 'body')) {
+                return targetId || (listener.vnodeId === 'document.body' ? 'document.body' : targetId)
             }
         }
 
@@ -751,17 +1626,31 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Matches the `<body>` node in serialized DOM event paths for listeners scoped to `vnodeId: 'document.body'`.
+     * @param {Object[]} path
+     * @returns {Number|null}
+     */
+    static documentBodyDelegate(path) {
+        const index = path?.findIndex(node => node.tagName === 'body' || node.id === 'document.body') ?? -1;
+
+        return index === -1 ? null : index
+    }
+
+    /**
+     * @summary Returns `true` when a delegated `mouseenter` or `mouseleave` crosses the `delegationTargetId` boundary,
+     * and `false` when `fromElementId` / `toElementId` stays on or inside `delegationTargetId` (including
+     * child↔delegate crossings across `VDomUtil.find`-expanded `{componentId}` subtrees).
      * @param {Neo.component.Base} component
      * @param {Object} data
      * @param {String} delegationTargetId
      * @param {String} eventName
-     * @returns {Boolean}
+     * @returns {Boolean} `true` to fire the delegated listener; `false` to suppress an internal transition
      */
     static verifyMouseEnterLeave(component, data, delegationTargetId, eventName) {
         let targetId = eventName === 'mouseenter' ? data.fromElementId : data.toElementId,
             delegationVdom;
 
-        if (targetId && targetId !== delegationTargetId) {
+        if (targetId) {
             delegationVdom = VDomUtil.find(component.vdom, delegationTargetId);
 
             // delegationVdom can be undefined when dragging a proxy over the node.

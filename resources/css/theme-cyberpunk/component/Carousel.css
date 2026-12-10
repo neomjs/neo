@@ -1,0 +1,9 @@
+:root .neo-theme-cyberpunk { /* .neo-carousel */
+    --neo-carousel-background-color      : transparent;
+    --neo-carousel-inner-background-color: var(--neo-color-background-accent);
+    --neo-carousel-inner-color           : transparent;
+    --neo-carousel-transition-timing     : cubic-bezier(.4, 0, .2, 1);
+    --neo-carousel-translate-x           : 0;
+    --neo-carousel-translate-y           : 0;
+    --neo-carousel-inner-border-radius   : 0;
+}

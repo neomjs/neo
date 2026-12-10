@@ -73,6 +73,36 @@ const ROUTES = [{
     name   : 'a diagram-only route — Monaco loaded but idle (control)',
     source : '/learn/guides/uibuildingblocks/DockLayouts.md',
     url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/DockLayouts'
+}, {
+    editors: false,
+    name   : 'a benefits route — the engine page opens on its agent loop diagram',
+    source : '/learn/benefits/body/ApplicationEngine.md',
+    url    : '/apps/portal/index.html#/learn/benefits/body/ApplicationEngine'
+}, {
+    editors: true,
+    name   : 'a theme guide route — the boot diagram beside a live preview',
+    source : '/learn/guides/uibuildingblocks/ThemesOnDemand.md',
+    url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/ThemesOnDemand'
+}, {
+    editors: true,
+    name   : 'a VDom guide route — the update diagram between live previews',
+    source : '/learn/guides/uibuildingblocks/WorkingWithVDom.md',
+    url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/WorkingWithVDom'
+}, {
+    editors: true,
+    name   : 'a theme catalog route — the start theme diagram after two live previews',
+    source : '/learn/guides/uibuildingblocks/BuiltInThemes.md',
+    url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/BuiltInThemes'
+}, {
+    editors: true,
+    name   : 'an overlay guide route — the choice and lifecycle diagrams between live previews',
+    source : '/learn/guides/uibuildingblocks/DialogsAndSheets.md',
+    url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/DialogsAndSheets'
+}, {
+    editors: true,
+    name   : 'a localization guide route — the resolution and render diagrams after a live preview',
+    source : '/learn/guides/userinteraction/Localization.md',
+    url    : '/apps/portal/index.html#/learn/guides/userinteraction/Localization'
 }];
 
 test.describe('learn guide mermaid rendering', () => {

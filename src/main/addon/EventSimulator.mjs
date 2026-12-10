@@ -2,8 +2,7 @@ import Base      from './Base.mjs';
 import DomAccess from '../DomAccess.mjs';
 
 /**
- * Internal typed abort. It never crosses a worker boundary; {@link EventSimulator#driveDrag}
- * catches it and returns the public structured failure receipt.
+ * Internal typed abort. The atomic input drivers convert it to a structured failure receipt.
  */
 class DriveAbort extends Error {
     constructor(phase, code, message) {
@@ -22,6 +21,17 @@ const pointerTypeByMouseType = Object.freeze({
     mousemove: 'pointermove',
     mouseup  : 'pointerup'
 });
+
+/**
+ * The contact lists of a `TouchEvent`.
+ * @type {String[]}
+ */
+const touchListNames = Object.freeze(['changedTouches', 'targetTouches', 'touches']);
+
+const gestureNodeGenerations = new WeakMap(),
+      gestureReplays         = new WeakMap();
+
+let nextGestureNodeGeneration = 0;
 
 /**
  * @param {{x:Number,y:Number}} a
@@ -116,7 +126,7 @@ class EventSimulator extends Base {
          * @protected
          */
         remote: {
-            app: ['dispatch', 'driveDrag']
+            app: ['cancelGesture', 'dispatch', 'driveDrag', 'driveGesture', 'getGestureTarget']
         },
         /**
          * @member {Boolean} singleton=true
@@ -126,8 +136,8 @@ class EventSimulator extends Base {
     }
 
     /**
-     * One Pointer sensor owns the source document. Overlapping automation transactions would both
-     * observe the same physical lifecycle, so a second caller is refused rather than queued.
+     * Drag and touch replay share one input lock per owning Main document. An overlapping
+     * automation transaction is refused rather than queued.
      * @member {Boolean} driveActive=false
      * @protected
      */
@@ -201,6 +211,9 @@ class EventSimulator extends Base {
      * Constructs and dispatches one native event. The optional creation callback runs before
      * `dispatchEvent()`, allowing an atomic gesture transaction to correlate synchronous
      * `drag:*` lifecycle frames to this exact native Event object.
+     *
+     * A touch event's contact lists arrive from a worker as plain objects, so they become `Touch`
+     * instances here first ({@link #createTouches}).
      * @param {Object} data
      * @param {String|HTMLElement|Document} data.id
      * @param {String} data.type
@@ -219,7 +232,8 @@ class EventSimulator extends Base {
             return {event: null, success: false}
         }
 
-        let event, ctor;
+        let isTouch = false,
+            event, ctor;
 
         // Default bubbling/cancelable if not specified
         if (options.bubbles === undefined)    options.bubbles    = true;
@@ -274,7 +288,8 @@ class EventSimulator extends Base {
             case 'touchend':
             case 'touchmove':
             case 'touchcancel':
-                ctor = typeof TouchEvent !== 'undefined' ? TouchEvent : Event;
+                isTouch = typeof TouchEvent !== 'undefined' && typeof Touch !== 'undefined';
+                ctor    = isTouch ? TouchEvent : Event;
                 break;
             case 'drag':
             case 'dragstart':
@@ -295,7 +310,7 @@ class EventSimulator extends Base {
             // Note: DataTransfer itself is not easily serializable from the worker.
             // We might need a helper to construct it if advanced drag simulation is required.
 
-            event = new ctor(type, options);
+            event = new ctor(type, isTouch ? this.createTouches(options, node) : options);
             onCreate?.(event);
             node.dispatchEvent(event);
             return {event, success: true}
@@ -303,6 +318,49 @@ class EventSimulator extends Base {
             console.error(`EventSimulator: Failed to dispatch event '${type}' on '${id}'`, e);
             return {event: event || null, success: false}
         }
+    }
+
+    /**
+     * @summary Turns the plain contacts of a touch event's lists into `Touch` instances.
+     *
+     * The `TouchEvent` constructor accepts `Touch` objects only, and a `Touch` needs an `EventTarget`
+     * of the window that dispatches it, so only Main can build one. The dispatch node names that
+     * window: its `Touch` constructor builds a contact and its document resolves a contact's `target`
+     * id, so a node inside a same-origin iframe gets contacts of that iframe. Every given field passes
+     * through unchanged, which keeps explicit screen coordinates authoritative. An entry that already
+     * is a `Touch` stays as it is, whichever window built it: each window has its own constructor, so
+     * the test is the object's brand.
+     * @param {Object} options The event options; they are not modified
+     * @param {HTMLElement|Document|Window} node The dispatch node, a contact's target unless it names its own
+     * @returns {Object} The options, with each given contact list holding `Touch` instances
+     * @throws {Error} For a contact whose `target` id resolves to no element
+     * @protected
+     */
+    createTouches(options, node) {
+        const
+            doc    = node.ownerDocument || (node.nodeType === 9 ? node : node.document) || document,
+            view   = doc.defaultView || globalThis,
+            result = {...options};
+
+        touchListNames.forEach(name => {
+            if (Array.isArray(options[name])) {
+                result[name] = options[name].map(contact => {
+                    if (Object.prototype.toString.call(contact) === '[object Touch]') {
+                        return contact
+                    }
+
+                    const target = contact?.target == null ? node : DomAccess.getElement(contact.target, doc);
+
+                    if (!target) {
+                        throw new Error(`Touch target with id '${contact.target}' not found.`)
+                    }
+
+                    return new view.Touch({...contact, target})
+                })
+            }
+        });
+
+        return result
     }
 
     /**
@@ -322,6 +380,354 @@ class EventSimulator extends Base {
      */
     getDriveDocument() {
         return document
+    }
+
+    /**
+     * @summary Resolves the exact gesture node in its owning Main document.
+     * @param {String} target
+     * @param {Document} documentRef
+     * @returns {HTMLElement|null}
+     * @protected
+     */
+    getGestureNode(target, documentRef) {
+        const node      = DomAccess.getElement(target, documentRef),
+              bodyAlias = target === 'body' || target === 'document.body';
+
+        return node?.isConnected && node.ownerDocument === documentRef &&
+            (bodyAlias ? node === documentRef.body : DomAccess.getNodeId(node) === target) ? node : null
+    }
+
+    /**
+     * @summary Snapshots physical ancestry from target to root. A recycled id does not reuse a node generation.
+     * @param {HTMLElement} node
+     * @returns {Object[]}
+     * @protected
+     */
+    getGestureTargetPath(node) {
+        const path = [];
+
+        for (let current = node; current; current = current.parentElement) {
+            let generation = gestureNodeGenerations.get(current);
+
+            if (generation === undefined) {
+                generation = ++nextGestureNodeGeneration;
+                gestureNodeGenerations.set(current, generation)
+            }
+
+            path.push({id: DomAccess.getNodeId(current), generation})
+        }
+
+        return path
+    }
+
+    /**
+     * @summary Provides App with a live, window-local target path to resolve its managed write owner.
+     * @param {Object} request
+     * @param {String} request.target
+     * @param {String} request.windowId
+     * @returns {Object[]|null}
+     */
+    getGestureTarget({target, windowId}={}) {
+        if (typeof target !== 'string' || !target || !windowId || windowId !== Neo.worker.Manager?.windowId) return null;
+
+        let node;
+
+        try {
+            node = this.getGestureNode(target, this.getDriveDocument())
+        } catch {
+            return null
+        }
+
+        return node ? this.getGestureTargetPath(node) : null
+    }
+
+    /**
+     * @summary Interrupts the matching replay. The original drive settles only after its contact cleanup.
+     * @param {Object} request
+     * @param {String} request.replayId Internal replay identity assigned by App.
+     * @param {String} request.windowId Owning Main window.
+     * @returns {Boolean} Whether this call interrupted the replay.
+     */
+    cancelGesture({replayId, windowId}={}) {
+        const replay = gestureReplays.get(this);
+
+        if (!replay || replay.replayId !== replayId || replay.windowId !== windowId || replay.controller.signal.aborted) {
+            return false
+        }
+
+        replay.controller.abort(new DriveAbort('interrupted', 'GESTURE_WRITER_DEPARTED', 'the replay writer disconnected'));
+        return true
+    }
+
+    /**
+     * @summary Executes a validated contact plan in this document and receipts actual TouchEvents.
+     * The initial border box anchors client coordinates, and target identity is checked through the
+     * last dispatch. Interruptions cancel the open contacts while this drive still owns the lock.
+     * Consecutive offsets set the minimum gap between frames. Correlated event timestamps anchor
+     * the next gap and the receipt in this document's clock.
+     * @param {Object} plan
+     * @param {Object[]} plan.frames Normalized timed dispatch groups from InteractionService.
+     * @param {String} [plan.replayId] Internal replay identity for a writer-owned drive.
+     * @param {String} plan.target Exact node id in this window.
+     * @param {Object[]} [plan.targetPath] Target path observed by App before write admission.
+     * @param {Number} plan.timeoutMs Whole replay execution deadline.
+     * @param {String} plan.windowId Window selected by App routing.
+     * @returns {Promise<Object>}
+     */
+    async driveGesture({frames, replayId, target, targetPath, timeoutMs, windowId}) {
+        const receipt = {
+            cleanup             : {attempted: false, succeeded: true},
+            observed            : [],
+            observationAvailable: true,
+            phases              : [],
+            provider            : 'engine',
+            sequences           : [],
+            status              : 'busy',
+            success             : false,
+            terminal            : 'none',
+            trusted             : null
+        };
+
+        if (this.driveActive) {
+            return {...receipt, error: {code: 'GESTURE_BUSY', message: 'another atomic input drive owns this window'}}
+        }
+
+        this.driveActive = true;
+
+        const controller = new AbortController(),
+              {signal}   = controller,
+              events     = ['touchstart', 'touchmove', 'touchend', 'touchcancel'];
+
+        let documentRef, node, observer, clock, deadline, deadlineAt, expected, observed,
+            active = new Map(),
+            sequenceOpen = false;
+
+        const onTouch = event => {
+            if (event === expected) {
+                observed = event
+            }
+        };
+
+        const interrupt   = (code, message) => controller.abort(new DriveAbort('interrupted', code, message)),
+              onPageHide  = () => interrupt('GESTURE_WINDOW_DEPARTED', 'the owning document is departing'),
+              onDeadline  = () => interrupt('GESTURE_TIMEOUT', 'the contact trace exceeded its execution deadline'),
+              matchesPath = () => {
+                  if (targetPath === undefined) return true;
+
+                  const currentPath = this.getGestureTargetPath(node);
+
+                  return currentPath.length === targetPath.length && currentPath.every(({id, generation}, index) =>
+                      id === targetPath[index]?.id && generation === targetPath[index]?.generation)
+              },
+              checkTargetIdentity = () => {
+                  if (this.getGestureNode(target, documentRef) !== node) {
+                      interrupt('GESTURE_TARGET_REMOVED', 'the original target was removed or replaced during replay')
+                  } else if (!matchesPath()) {
+                      interrupt('GESTURE_TARGET_OWNER_MISMATCH', 'the original target changed its live DOM ancestry during replay')
+                  }
+              },
+              checkTarget = () => {
+                  signal.throwIfAborted();
+
+                  if (clock.now() >= deadlineAt) {
+                      onDeadline()
+                  }
+
+                  checkTargetIdentity();
+                  signal.throwIfAborted()
+              };
+
+        // Keep the original target in each contact even if a cancellation has to travel through
+        // the stable document body after the node detaches.
+        const dispatch = (carrier, type, touches, changedTouches) => {
+            expected = observed = null;
+            const result = this.dispatchNative({
+                id     : carrier,
+                options: {changedTouches, composed: true, targetTouches: carrier === node ? touches : [], touches},
+                type
+            }, event => {expected = event});
+
+            return result.success && observed instanceof documentRef.defaultView.TouchEvent ? observed : null
+        };
+
+        try {
+            if (windowId !== Neo.worker.Manager?.windowId) {
+                throw new DriveAbort('unavailable', 'GESTURE_WINDOW_MISMATCH', 'the request did not reach its named Main window')
+            }
+
+            documentRef = this.getDriveDocument();
+            const view = documentRef.defaultView;
+
+            if (typeof view?.Touch !== 'function' || typeof view.TouchEvent !== 'function') {
+                throw new DriveAbort('unavailable', 'TOUCH_UNAVAILABLE', 'the owning window cannot construct TouchEvents')
+            }
+
+            node = this.getGestureNode(target, documentRef);
+
+            if (!node) {
+                throw new DriveAbort('unavailable', 'GESTURE_TARGET_UNAVAILABLE', 'the target is not live in the owning document')
+            }
+
+            if (replayId !== undefined || targetPath !== undefined) {
+                if (typeof replayId !== 'string' || !replayId || !Array.isArray(targetPath) || !matchesPath()) {
+                    throw new DriveAbort('unavailable', 'GESTURE_TARGET_OWNER_MISMATCH', 'the target no longer matches the admitted DOM ancestry')
+                }
+
+                gestureReplays.set(this, {controller, replayId, windowId})
+            }
+
+            const initialRect = node.getBoundingClientRect();
+
+            if (!Number.isFinite(initialRect.left) || !Number.isFinite(initialRect.top) || !(initialRect.width > 0 && initialRect.height > 0)) {
+                throw new DriveAbort('unavailable', 'GESTURE_TARGET_UNAVAILABLE', 'the target has no rendered border box')
+            }
+
+            const toTouch = ({id, identifier, x, y}) => {
+                const clientX = initialRect.left + x,
+                      clientY = initialRect.top  + y;
+
+                if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+                    throw new DriveAbort('invalid', 'GESTURE_COORDINATE_OVERFLOW', 'a contact does not resolve to finite client coordinates')
+                }
+
+                return {clientX, clientY, id, identifier, target: node}
+            },
+            plan = frames.map(({t, events}) => ({
+                t,
+                events: events.map(({active, changed, terminal, type}) => ({
+                    touches: active.map(toTouch), changed: changed.map(toTouch), terminal, type
+                }))
+            }));
+
+            events.forEach(type => documentRef.addEventListener(type, onTouch, {capture: true, passive: true, signal}));
+            view.addEventListener('pagehide', onPageHide, {signal});
+
+            if (view.MutationObserver) {
+                observer = new view.MutationObserver(checkTargetIdentity);
+                observer.observe(documentRef, {
+                    childList: true,
+                    subtree  : true,
+                    ...(targetPath !== undefined && {attributeFilter: ['id', 'data-neo-id']})
+                })
+            }
+
+            const verify = (list, expectedList) => Array.from(list, (touch, index) => {
+                      const point = expectedList[index];
+
+                      if (touch.identifier !== point?.identifier || touch.target !== node) {
+                          throw new DriveAbort('interrupted', 'GESTURE_OBSERVATION_MISMATCH', 'the observed contacts do not match the dispatched identities')
+                      }
+
+                      return {clientX: touch.clientX, clientY: touch.clientY, id: point.id}
+                  });
+
+            receipt.status = 'interrupted';
+            clock = view.performance;
+            const start = clock.now();
+            deadlineAt = start + timeoutMs;
+            deadline = setTimeout(onDeadline, timeoutMs);
+
+            let deliveredAt = start, previousTime = 0;
+            for (const [index, frame] of plan.entries()) {
+                const wait = deliveredAt + (frame.t - previousTime) - clock.now();
+
+                if (wait > 0) {
+                    await this.timeout(Math.ceil(wait), {signal})
+                }
+
+                checkTarget();
+
+                // Empty frames still consume their gap. A delivered event supersedes frame arrival.
+                deliveredAt = clock.now();
+                const sample = {active: [], changed: [], events: [], frame: index, t: frame.t};
+
+                for (const step of frame.events) {
+                    checkTarget();
+
+                    const {touches, changed} = step;
+
+                    // A missing observation cannot prove a release. Keep previous contacts and
+                    // remember every attempted down until a correlated event confirms the snapshot.
+                    sequenceOpen = true;
+                    touches.forEach(point => active.set(point.identifier, point));
+
+                    const event = dispatch(node, step.type, touches, changed);
+
+                    if (!event) {
+                        throw new DriveAbort('interrupted', 'GESTURE_EVENT_NOT_OBSERVED', `no correlated ${step.type} was observed`)
+                    }
+
+                    if (event.touches.length !== touches.length || event.changedTouches.length !== changed.length) {
+                        throw new DriveAbort('interrupted', 'GESTURE_OBSERVATION_MISMATCH', 'the observed contact counts differ from the dispatched frame')
+                    }
+
+                    const activePoints = verify(event.touches, touches), changedPoints = verify(event.changedTouches, changed);
+
+                    active = new Map(touches.map(point => [point.identifier, point]));
+                    if (!sample.events.length) receipt.observed.push(sample);
+
+                    sample.active = activePoints.map(point => point.id);
+                    sample.changed.push(...changedPoints.map(point => point.id));
+                    // The native timestamp precedes any synchronous listener work.
+                    deliveredAt = event.timeStamp;
+                    sample.events.push({active: activePoints, changed: changedPoints, elapsedMs: Math.max(0, deliveredAt - start), type: event.type});
+                    receipt.trusted = event.isTrusted;
+
+                    if (step.terminal) {
+                        sequenceOpen = false;
+                        receipt.sequences.push(step.terminal);
+                        receipt.terminal = step.terminal
+                    }
+                }
+
+                previousTime = frame.t
+            }
+
+            receipt.status  = 'complete';
+            receipt.success = true
+        } catch (error) {
+            const cause = signal.reason ?? error,
+                  code  = cause?.code ?? 'GESTURE_DISPATCH_FAILED';
+
+            receipt.error = {code, message: cause?.message || String(cause)};
+            receipt.status = cause?.phase ?? 'interrupted';
+
+            if (sequenceOpen) {
+                receipt.sequences.push('none');
+                receipt.terminal = 'none'
+            }
+        } finally {
+            clearTimeout(deadline);
+            observer?.disconnect();
+
+            try {
+                if (active.size) {
+                    receipt.cleanup.attempted = true;
+                    const carrier = node.isConnected && matchesPath() ? node : documentRef.body || documentRef,
+                          changed = [...active.values()];
+
+                    // The deadline may have aborted the regular capture listeners. Install one
+                    // cleanup observer independently, then always remove it before releasing the lock.
+                    documentRef.addEventListener('touchcancel', onTouch, true);
+                    try {
+                        const cancellation = dispatch(carrier, 'touchcancel', [], changed);
+                        receipt.cleanup.succeeded = cancellation?.touches.length === 0 &&
+                            cancellation.changedTouches.length === changed.length && Array.from(cancellation.changedTouches)
+                                .every((touch, index) => touch.identifier === changed[index].identifier && touch.target === node)
+                    } finally {
+                        documentRef.removeEventListener('touchcancel', onTouch, true)
+                    }
+                }
+            } catch {
+                receipt.cleanup.succeeded = false
+            } finally {
+                controller.abort();
+                gestureReplays.delete(this);
+                this.driveActive = false
+            }
+        }
+
+        return receipt
     }
 
     /**

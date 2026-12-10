@@ -1,5 +1,8 @@
-import BaseList from '../../../../src/list/Base.mjs';
-import VDomUtil from '../../../../src/util/VDom.mjs';
+import BaseList          from '../../../../src/list/Base.mjs';
+import Example           from '../../model/Example.mjs';
+import ExamplesListModel from './ListModel.mjs';
+import NeoArray          from '../../../../src/util/Array.mjs';
+import VDomUtil          from '../../../../src/util/VDom.mjs';
 
 /**
  * @class Portal.view.examples.List
@@ -35,20 +38,57 @@ class List extends BaseList {
          */
         catalogMode_: 'dist_prod',
         /**
-         * Family-specific cover glyph used until the example has a published screenshot.
-         * @member {String} fallbackIconCls='fa fa-star'
+         * The theme an opened example starts in: the Portal's theme on screen. Every local launch link passes it as
+         * `?theme=`, so a dark catalog opens a dark example. null leaves each link as its record names it.
+         * @member {String|null} exampleTheme_=null
+         * @reactive
          */
-        fallbackIconCls: 'fa fa-star',
+        exampleTheme_: null,
+        /**
+         * Optional map from `family` to group title shown as a pill when {@link showGroup} is `true`.
+         * @member {Object|null} groupTitles=null
+         */
+        groupTitles: null,
         /**
          * @summary Bounds delayed observe calls when card DOM is not ready at registration.
          * @member {Number} intersectionObserverReconnects=10
          */
         intersectionObserverReconnects: 10,
         /**
+         * Give the first card 2×2 prominence inside wide three-column grids.
+         * @member {Boolean} leadCard_=false
+         * @reactive
+         */
+        leadCard_: false,
+        /**
          * Specify how many example item images to preload when intersecting
          * @member {Number} preloadImages=5
          */
         preloadImages: 5,
+        /**
+         * Keeps `Navigator` `autoClick` disabled so focusing a nested `<a>` on card B never synthesizes a card-wrapper
+         * click that steals card A's selection; {@link Portal.view.examples.ListModel} owns card selection and row keys.
+         * @member {Boolean} selectOnFocus=false
+         */
+        selectOnFocus: false,
+        /**
+         * @member {Neo.selection.Model} selectionModel=ExamplesListModel
+         * @reactive
+         */
+        selectionModel: ExamplesListModel,
+        /**
+         * Show each card's home group title badge (`groupTitles[record.family]`) above the title row.
+         * @member {Boolean} showGroup_=false
+         * @reactive
+         */
+        showGroup_: false,
+        /**
+         * Renders each record as a compact tile, its crop over its name, instead of a cover card
+         * (`kind: 'component'` records on a group page).
+         * @member {Boolean} tiles_=false
+         * @reactive
+         */
+        tiles_: false,
         /**
          * @member {String} sourceBaseUrl='https://github.com/neomjs/neo/tree/dev/'
          */
@@ -68,22 +108,23 @@ class List extends BaseList {
     }
 
     /**
+     * Delegates arrow keys to {@link Portal.view.examples.ListModel} and clicks `.neo-title` synchronously on `Enter`.
+     * @member {Object} navigator={clickSelector:'.neo-title',workerKeys:['ArrowDown','ArrowLeft','ArrowRight','ArrowUp']}
+     */
+    navigator = {
+        clickSelector: '.neo-title',
+        workerKeys   : ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']
+    }
+
+    /**
+     * @summary Root of the catalog's cover images: on GitHub Pages the site's own `/resources_pub`, root-relative
+     * because every Portal build there shares it; the `neomjs/pages` raw host everywhere else.
      * @member {String} imageBasePath
      */
     get imageBasePath() {
-        let basePath;
-
-        if (Neo.config.isGitHubPages) {
-            basePath = '../../../../resources_pub/website/examples';
-
-            if (Neo.config.environment !== 'development') {
-                basePath = '../../' + basePath
-            }
-        } else {
-            basePath = 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples'
-        }
-
-        return basePath
+        return Neo.config.isGitHubPages
+            ? '/resources_pub/website/examples'
+            : 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples'
     }
 
     /**
@@ -110,6 +151,69 @@ class List extends BaseList {
     }
 
     /**
+     * @summary Re-points the launch links when the Portal switches its theme. Only their hrefs change: rebuilding
+     * the items would drop the covers already loaded on intersection, and with them the cards below the first six.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetExampleTheme(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.store?.isConstructed) {
+            me.store.forEach(record => {
+                let {href} = me.createLink(record);
+
+                ['link', 'cue'].forEach(kind => {
+                    let node = VDomUtil.getByFlag(me.vdom, `${kind}-${record.id}`);
+
+                    if (node) {
+                        node.href = href
+                    }
+                })
+            });
+
+            me.update()
+        }
+    }
+
+    /**
+     * @summary Toggles the 2×2 lead-card class on the list wrapper.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetLeadCard(value, oldValue) {
+        let cls = this.cls;
+
+        value ? NeoArray.add(cls, 'portal-examples-list-lead') : NeoArray.remove(cls, 'portal-examples-list-lead');
+        this.cls = cls
+    }
+
+    /**
+     * @summary Toggles the tile grid class on the list wrapper.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetTiles(value, oldValue) {
+        let cls = this.cls;
+
+        value ? NeoArray.add(cls, 'portal-examples-tiles') : NeoArray.remove(cls, 'portal-examples-tiles');
+        this.cls = cls
+    }
+
+    /**
+     * @summary Re-renders items when the group-pill visibility changes after construction.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetShowGroup(value, oldValue) {
+        oldValue !== undefined && this.store?.isConstructed && this.createItems()
+    }
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -130,45 +234,97 @@ class List extends BaseList {
      * @protected
      */
     afterSetMounted(value, oldValue) {
+        if (value) {
+            this.navigator = Neo.merge({
+                clickSelector: '.neo-title',
+                workerKeys   : ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']
+            }, this.navigator)
+        }
+
         super.afterSetMounted(value, oldValue);
         value && this.registerIntersectionObserver()
     }
 
+    /** @summary Marks a card whose published opening frame and caption can follow the Portal theme. */
+    createItem(record, ...args) {
+        const item = super.createItem(record, ...args);
+        if (item && record.hasLightCover) item.cls.push('portal-example-paired-cover');
+        return item
+    }
+
     /**
-     * @summary Renders the catalog's feature and observation beside the real example links.
+     * @summary Renders a cover and a stationary footer with progressive selection details.
+     *
+     * Non-tile cards separate `.preview-image-wrap` (unoccluded at rest and on hover, with a hard-light reflection)
+     * from `.portal-example-footer` (`.portal-example-group-badge`, `.neo-title`, `.neo-github-image`,
+     * `.portal-example-open-cue`, and `.portal-example-feature`), keeping every launch hitbox stationary across hover
+     * and selection. The selection ring and neutral keyboard focus ring are independent. Progressive details
+     * (`lookFor`, `scope`, and positive `Desktop · Mobile` qualification) sit in
+     * `.portal-example-more` with zero focusable descendants — docked permanently below `.portal-example-footer` on
+     * `2 × 2` lead cards (`@container examples-list (min-width: 1100px)`), opening in-frame (`<= 40%` height) on `1 × 1`
+     * multi-column cards (`>= 704px`), and expanding in-flow below the footer in single-column lists.
+     *
      * @param {Object} record
      * @param {Number} index
+     * @returns {Object[]}
      */
     createItemContent(record, index) {
         let me         = this,
-            imageStyle = index < 4 ? me.getBackgroundImageStyle(record) : null;
+            groupTitle = me.showGroup && me.groupTitles?.[record.family],
+            hasMobile  = Boolean(record.environments?.includes('Mobile')),
+            imageStyle = index < 6 ? me.getBackgroundImageStyle(record) : null;
 
-        return [
-            {cls: ['content', 'neo-relative', ...(record.image && record.feature ? ['portal-example-image-card'] : [])],
-                data: {recordId: record.id}, removeDom: me.isHiddenItem(record), cn: [
-                {cls: ['neo-multi-window'], data: {neoTooltip: 'Multi Window Demo'}, removeDom: !record.sharedWorkers, cn: [
-                    {cls: ['far', 'fa-window-restore']}
-                ]},
-                {cls: ['neo-full-size', 'preview-image'], flag: `image-${record.id}`, style: imageStyle},
-                {cls: ['portal-example-placeholder'], removeDom: !!record.image, cn: [
-                    {cls: me.fallbackIconCls.split(' ')},
-                    {tag: 'span', text: record.component}
-                ]},
-                {cls: ['neo-absolute', 'neo-item-bottom-position'], cn: [
-                    {...me.createLink(record)},
-                    {cls: ['portal-example-feature'], removeDom: !record.feature, text: record.feature},
-                    {tag: 'p', cls: ['portal-example-look-for'], removeDom: !record.lookFor, text: record.lookFor},
-                    {tag: 'p', cls: ['portal-example-scope'], removeDom: !record.scope, text: record.scope},
-                    {cls: ['neo-top-20'], cn: [
-                        {...me.createSourceLink(record)},
-                        {cls: ['neo-inner-content'], cn: [
-                            {cls: ['neo-inner-details'], text: record.browsers.join(', ')},
-                            {cls: ['neo-inner-details'], text: record.environments.join(', ')}
-                        ]}
-                    ]}
+        if (me.tiles) {
+            // A tile is too narrow for the card's "Open live" cue: its caption keeps the icon alone
+            return [{cls: ['content', 'portal-example-tile'], data: {recordId: record.id}, removeDom: me.isHiddenItem(record), cn: [
+                {cls: ['preview-image'], flag: `image-${record.id}`, style: imageStyle},
+                {cls: ['portal-example-title-row'], cn: [
+                    {...me.createLink(record), flag: `link-${record.id}`},
+                    {...me.createOpenCue(record), flag: `cue-${record.id}`, cn: [{tag: 'i', cls: ['fa', 'fa-arrow-up-right-from-square']}]}
                 ]}
-            ]}
-        ]
+            ]}]
+        }
+
+        return [{
+            cls      : ['content', ...(record.image && record.feature ? ['portal-example-image-card'] : [])],
+            data     : {recordId: record.id},
+            removeDom: me.isHiddenItem(record),
+            cn       : [{
+                cls: ['preview-image-wrap'],
+                cn : [
+                    {cls: ['neo-multi-window'], 'aria-label': 'Multi-window live example', data: {neoTooltip: 'Multi-window live example'}, removeDom: !record.sharedWorkers, cn: [
+                        {tag: 'i',    cls: ['far', 'fa-window-restore'], 'aria-hidden': true},
+                        {tag: 'span', cls: ['neo-multi-window-label'], text: 'Multi-window'}
+                    ]},
+                    {cls: ['preview-image'], flag: `image-${record.id}`, style: imageStyle}
+                ]
+            }, {
+                cls: ['portal-example-footer'],
+                cn : [
+                    {tag: 'span', cls: ['portal-example-group-badge'], removeDom: !groupTitle, text: groupTitle},
+                    {cls: ['portal-example-title-row'], cn: [
+                        {...me.createLink(record), flag: `link-${record.id}`},
+                        {cls: ['portal-example-actions'], cn: [
+                            {...me.createSourceLink(record)},
+                            {...me.createOpenCue(record), flag: `cue-${record.id}`}
+                        ]}
+                    ]},
+                    {cls: ['portal-example-feature'], removeDom: !record.feature, text: record.feature}
+                ]
+            }, {
+                cls: ['portal-example-more'],
+                cn : [{
+                    cls: ['portal-example-more-inner'],
+                    cn : [
+                        {tag: 'p', cls: ['portal-example-look-for'], removeDom: !record.lookFor, text: record.lookFor},
+                        {tag: 'p', cls: ['portal-example-scope'],    removeDom: !record.scope,   text: record.scope},
+                        {cls: ['portal-example-meta'], removeDom: !hasMobile, cn: [
+                            {tag: 'span', cls: ['portal-example-mobile'], text: 'Desktop · Mobile'}
+                        ]}
+                    ]
+                }]
+            }]
+        }]
     }
 
     /**
@@ -177,25 +333,42 @@ class List extends BaseList {
      * @returns {Object}
      */
     createLink(record) {
-        let url          = record.urls[this.catalogMode],
-            externalLink = url?.startsWith('http'),
+        let externalLink = record.urls[this.catalogMode]?.startsWith('http'),
 
         vdom = {
             tag : 'a',
             cls : ['neo-title'],
-            href: url,
+            href: Example.href(record, this.catalogMode, {baseUrl: this.baseUrl, theme: this.exampleTheme}),
             text: record.name.replace(List.nameRegEx, '$1')
         };
-
-        // We can use a shorter syntax for pointing examples to neomjs.com, but not all examples have to be there.
-        if (!externalLink) {
-            vdom.href = url ? this.baseUrl + url : null
-        }
 
         // Do not open multi-window examples inside a new browser window, in case the environment is the same.
         // E.g. opening the multi-window covid app & the portal app inside the same app worker is problematic.
         if (!record.sharedWorkers || this.environment !== Neo.config.environment || externalLink) {
             vdom.target = '_blank'
+        }
+
+        return vdom
+    }
+
+    /**
+     * @summary Builds the visible launch-cue anchor sharing the title link's target and href.
+     * @param {Object} record
+     * @returns {Object} vdom
+     */
+    createOpenCue(record) {
+        let {href, target} = this.createLink(record),
+            vdom           = {
+                tag          : 'a',
+                cls          : ['portal-example-open-cue'],
+                href,
+                'aria-hidden': true,
+                tabIndex     : -1,
+                cn           : [{tag: 'span', text: 'Open live'}, {tag: 'i', cls: ['fa', 'fa-arrow-up-right-from-square']}]
+            };
+
+        if (target) {
+            vdom.target = target
         }
 
         return vdom
@@ -209,10 +382,11 @@ class List extends BaseList {
     createSourceLink(record) {
         let sourceUrl = record.sourceUrls?.[this.catalogMode] || record.sourceUrl,
             vdom      = {
-            tag   : 'a',
-            cls   : ['fab', 'fa-github', 'neo-github-image'],
-            href  : sourceUrl,
-            target: '_blank'
+            tag         : 'a',
+            'aria-label': 'View source on GitHub',
+            cls         : ['fab', 'fa-github', 'neo-github-image'],
+            href        : sourceUrl,
+            target      : '_blank'
         };
 
         // We can use a shorter syntax for pointing examples to neomjs/neo repo, but not all examples have to be there.
@@ -224,20 +398,18 @@ class List extends BaseList {
     }
 
     /**
-     * @summary Uses a typographic gradient cover when the example has no published screenshot.
+     * @summary Supplies the published image URLs on eager or lazy admission. CSS chooses the active resource.
      * @param {Object} record
-     * @returns {{backgroundImage: string}}
+     * @returns {Object} Image variables for the card or tile.
      */
     getBackgroundImageStyle(record) {
-        return {
-            backgroundImage: [
-                record.image ? `url('${this.imageBasePath}/${record.image}'),` : '',
-                'linear-gradient(',
-                'var(--portal-examples-list-gradient-start),',
-                'var(--portal-examples-list-gradient-end)',
-                ')'
-            ].join('')
+        if (!record.image) return {};
+        const path  = `${this.imageBasePath}/${record.image}`,
+              style = {'--portal-example-cover': `url('${path}')`};
+        if (record.hasLightCover) {
+            style['--portal-example-cover-light'] = `url('${path.replace(/(\.[^./?#]+)(?=[?#]|$)/, '-light$1')}')`
         }
+        return style
     }
 
     /**
@@ -255,18 +427,18 @@ class List extends BaseList {
     }
 
     /**
-     * @summary Retains intentional per-mode exclusions and hides entries with no target in this mode.
+     * @summary Hides a card the build mode cannot publish (`Portal.model.Example.publishes()`), and the Portal's own
+     * card in the build that is running it.
+     *
+     * The store filters by the same rule. Reading it here as well keeps a card hidden while this list already
+     * renders the new mode and its store has not yet re-filtered.
      * @param {Object} record
      * @returns {Boolean}
      */
     isHiddenItem(record) {
-        if (record.hidden || record.hiddenIn.includes(this.catalogMode) || !record.urls[this.catalogMode]) {
-            return true
-        }
-
-        // We only want to show the portal app for the non-current environment.
-        // => A link to itself feels pointless
-        return record.sourceUrl === 'apps/portal' && this.environment === Neo.config.environment
+        // A link to the page itself would be pointless
+        return !Example.publishes(record, this.catalogMode) ||
+            (record.sourceUrl === 'apps/portal' && this.environment === Neo.config.environment)
     }
 
     /**
@@ -282,9 +454,12 @@ class List extends BaseList {
             needsUpdate = false,
             node;
 
+        // A card's intersection can arrive after a build switch dropped its record: nothing to preload
+        if (!record) return;
+
         for (; i < len; i++) {
             record = store.getAt(i);
-            node = VDomUtil.getByFlag(me.vdom, `image-${record.id}`);
+            node = VDomUtil.getByFlag(me.vdom, `image-${store.getKey(record)}`);
 
             if (!node.style) {
                 needsUpdate = true;

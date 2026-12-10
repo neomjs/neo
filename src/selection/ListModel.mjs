@@ -117,7 +117,7 @@ class ListModel extends Model {
 
         view.addDomListeners([{
             click   : me.onListClick,
-            delegate: path => view.getInteractiveItemIndex(path),
+            delegate: view.getNavigableItemSelector(),
             scope   : me
         }, {
             neonavigate: me.onListNavigate,
@@ -132,6 +132,18 @@ class ListModel extends Model {
             {fn: 'onKeyDownRight'  ,key: 'Right'  ,scope: id},
             {fn: 'onKeyDownUp'     ,key: 'Up'     ,scope: id}
         )
+    }
+
+    /**
+     * @summary A list whose selection is disabled takes none, so a direct call marks no item either.
+     * @param {Object|Object[]|String[]} items
+     * @param {Object[]|String[]} [itemCollection]
+     * @param {String} [selectedCls]
+     */
+    select(items, itemCollection, selectedCls) {
+        if (!this.view?.disableSelection) {
+            super.select(items, itemCollection, selectedCls)
+        }
     }
 
     /**

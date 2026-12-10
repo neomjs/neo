@@ -1,0 +1,60 @@
+.neo-combobox {
+    .neo-input-field-wrapper {
+        display  : flex;
+        flex     : 1 1 auto;
+        min-width: 0;
+        position : relative;
+
+        .neo-textfield-input:not(.neo-typeahead-input) {
+            background-color: transparent;
+            min-width       : 0;
+            position        : relative;
+            z-index         : 1;
+        }
+
+        .neo-typeahead-input {
+            border-color  : transparent;
+            color         : var(--neo-combobox-input-hint-color);
+            font-family   : var(--neo-textfield-input-font-family);
+            font-size     : var(--neo-textfield-input-font-size);
+            font-style    : var(--neo-textfield-input-font-style);
+            font-weight   : var(--neo-textfield-input-font-weight);
+            inset         : 0;
+            line-height   : var(--neo-textfield-input-line-height);
+            min-width     : 0;
+            opacity       : var(--neo-combobox-input-hint-opacity);
+            pointer-events: none;
+            position      : absolute;
+        }
+    }
+
+    .neo-list {
+        overflow-x: hidden;
+        overflow-y: auto;
+        text-align: start;
+
+        .neo-list-item .neo-highlight-search {
+            background-color: var(--neo-combobox-list-search-background-color);
+            color           : var(--neo-combobox-list-search-color);
+        }
+
+        .neo-selected {
+            .neo-highlight-search {
+                color: var(--neo-combobox-list-search-color-selected);
+            }
+        }
+    }
+
+    .neo-picker-container {
+        border       : var(--neo-combobox-picker-container-border);
+        border-radius: var(--neo-combobox-picker-container-border-radius);
+        font-weight  : 400;
+    }
+}
+
+.neo-combobox-list.neo-list,
+.neo-combobox .neo-list {
+    .neo-list-item {
+        font-family: var(--neo-combobox-option-font-family);
+    }
+}

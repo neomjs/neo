@@ -8,7 +8,7 @@ import {test, expect} from '@playwright/test';
  * **Why this arm exists at all.** Three layers of coverage already touch this surface and none of
  * them can fail on it: the e2e symmetry spec compares band *thicknesses*, the unit spec asserts the
  * *stylesheet as source text* (`readFileSync` + `toContain`), and neither renders an affordance. A
- * test that reads its own SCSS cannot observe what a browser composites, which is how an edge that
+ * test that reads its own stylesheet cannot observe what a browser composites, which is how an edge that
  * paints far darker than its siblings shipped with everything green.
  *
  * So this mounts the real renderer, drives one affordance per edge and both split positions through
@@ -140,7 +140,7 @@ test.describe('Neo.dashboard.dock.interaction.Preview — what each edge region 
             const fill = fills[0];
 
             expect(fill, `${state}: the fill must not be transparent`).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-            expect(fill, `${state}: the fill must carry alpha`).toMatch(/rgba\([^)]+,\s*0?\.\d+\)/);
+            expect(fill, `${state}: the fill must carry alpha`).toMatch(/(?:rgba\([^)]+,\s*|\/\s*)0?\.\d+\)$/);
 
             // Border, compared ACROSS edges — not merely within each one.
             //
@@ -191,7 +191,7 @@ test.describe('Neo.dashboard.dock.interaction.Preview — what each edge region 
             // that drops the region class fails on the class line and the colour assertion never runs —
             // red for the adjacent reason, leaving the property actually under test unproven.
             expect(split.background, `split-${position}: must not paint the solid accent bar`).toBe(edge.background);
-            expect(split.background, `split-${position}: the fill must carry alpha`).toMatch(/rgba\([^)]+,\s*0?\.\d+\)/);
+            expect(split.background, `split-${position}: the fill must carry alpha`).toMatch(/(?:rgba\([^)]+,\s*|\/\s*)0?\.\d+\)$/);
             expect(split.cls, `split-${position}: a region-mode split must carry the region class`).toContain('neo-dock-preview-region')
         }
     });
@@ -213,8 +213,8 @@ test.describe('Neo.dashboard.dock.interaction.Preview — what each edge region 
                 cls      : node.className,
                 delay    : after.animationDelay,
                 duration : after.animationDuration,
-                dwellMs  : node.style.getPropertyValue('--dock-native-dwell-ms'),
-                elapsed  : node.style.getPropertyValue('--dock-native-dwell-elapsed')
+                dwellMs  : node.style.getPropertyValue('--neo-dock-native-dwell-ms'),
+                elapsed  : node.style.getPropertyValue('--neo-dock-native-dwell-elapsed')
             }
         });
 

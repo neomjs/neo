@@ -6,7 +6,7 @@ import Viewport  from '../../../../../src/container/Viewport.mjs';
  * @summary Renders one `h1`, one `mark` and one inline `code` so a spec can read their COMPUTED
  * styles — the only instrument that can see this contract.
  *
- * The emitted CSS cannot answer the question the spec asks. `resources/scss/src/Global.scss`
+ * The emitted CSS cannot answer the question the spec asks. `resources/css/src/Global.css`
  * declares `var(--token, revert)` for each of these properties, and whether that fallback fires
  * depends on whether the token is present in the element's scope — which is a cascade fact, not a
  * text fact. A stylesheet diff shows the same bytes in both arms.
@@ -41,36 +41,34 @@ class TypographySpecimen extends Component {
 TypographySpecimen = Neo.setupClass(TypographySpecimen);
 
 /**
- * @summary A CLASSIC theme scope, carried as a class default so item creation hands it down.
+ * @summary A declining theme scope, carried as a class default so item creation hands it down.
  *
- * `neo-theme-dark` is deliberate and is not a stand-in for a neo theme: the classic families are
- * the ones that DECLINE the global element typography, and declining is the half that a nested
+ * `neo-theme-cyberpunk` is deliberate and is not a stand-in for a neo theme: Cyberpunk is the
+ * theme that DECLINES the global element typography, and declining is the half that a nested
  * scope can get wrong. `theme_` is a first-class per-component config, so this arrangement is
- * reachable by any consumer; the portal ships it as `livePreviewCode` in
- * `apps/portal/view/home/parts/Helix.mjs` and `Colors.mjs`, which mounts a classic scope inside
- * the neo-themed page when a reader opens those previews.
- * @class Test.Playwright.Component.GlobalTypographyNesting.ClassicScope
+ * reachable by any consumer.
+ * @class Test.Playwright.Component.GlobalTypographyNesting.DecliningScope
  * @extends Neo.container.Base
  */
-class ClassicScope extends Container {
+class DecliningScope extends Container {
     static config = {
         /**
-         * @member {String} className='Test.Playwright.Component.GlobalTypographyNesting.ClassicScope'
+         * @member {String} className='Test.Playwright.Component.GlobalTypographyNesting.DecliningScope'
          * @protected
          */
-        className: 'Test.Playwright.Component.GlobalTypographyNesting.ClassicScope',
+        className: 'Test.Playwright.Component.GlobalTypographyNesting.DecliningScope',
         /**
-         * @member {String} theme='neo-theme-dark'
+         * @member {String} theme='neo-theme-cyberpunk'
          */
-        theme: 'neo-theme-dark'
+        theme: 'neo-theme-cyberpunk'
     }
 }
 
-ClassicScope = Neo.setupClass(ClassicScope);
+DecliningScope = Neo.setupClass(DecliningScope);
 
 /**
  * Two specimens: one under the app's neo theme (the first `themes` entry, stamped on the body), one
- * inside a nested classic scope. The outer arm is what makes the inner assertion non-vacuous — a
+ * inside a nested declining scope. The outer arm is what makes the inner assertion non-vacuous — a
  * fixture whose outer scope resolved nothing would let the inner arm pass for the wrong reason.
  */
 export const onStart = () => Neo.app({
@@ -83,13 +81,13 @@ export const onStart = () => Neo.app({
             module: TypographySpecimen,
             id    : 'outer-neo'
         }, {
-            module: ClassicScope,
-            id    : 'classic-scope',
+            module: DecliningScope,
+            id    : 'declining-scope',
             layout: {ntype: 'vbox', align: 'start'},
             style : {padding: '20px'},
             items : [{
                 module: TypographySpecimen,
-                id    : 'inner-classic'
+                id    : 'inner-declining'
             }]
         }]
     },

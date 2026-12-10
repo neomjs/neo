@@ -1,0 +1,10 @@
+.neo-menu {
+    border       : 1px solid var(--neo-menu-border-color);
+    border-radius: var(--neo-menu-border-radius, 0);
+    width        : fit-content;
+
+    .neo-menu-list {
+        border       : none;
+        border-radius: inherit;
+    }
+}

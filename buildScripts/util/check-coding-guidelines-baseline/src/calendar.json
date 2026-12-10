@@ -1,0 +1,105 @@
+{
+  "src/calendar/model/Calendar.mjs": {
+    "class-summary-first": ["Calendar"]
+  },
+  "src/calendar/model/Color.mjs": {
+    "class-summary-first": ["Color"]
+  },
+  "src/calendar/model/Event.mjs": {
+    "class-summary-first": ["Event"]
+  },
+  "src/calendar/store/Calendars.mjs": {
+    "class-summary-first": ["Calendars"]
+  },
+  "src/calendar/store/Colors.mjs": {
+    "class-summary-first": ["Colors"]
+  },
+  "src/calendar/view/DayComponent.mjs": {
+    "class-summary-first": ["DayComponent"]
+  },
+  "src/calendar/view/EditEventContainer.mjs": {
+    "method-order": ["EditEventContainer.createItems","EditEventContainer.onCalendarFieldChange"],
+    "prefer-me-alias": ["EditEventContainer.afterSetRecord"],
+    "static-config-order": ["EditEventContainer.allDayFieldConfig"]
+  },
+  "src/calendar/view/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-order": ["MainContainer.afterSetActiveView","MainContainer.switchInterval"]
+  },
+  "src/calendar/view/MainContainerStateProvider.mjs": {
+    "class-summary-first": ["MainContainerStateProvider"],
+    "no-method-const": ["MainContainerStateProvider.formatHeaderPeriod"]
+  },
+  "src/calendar/view/SettingsContainer.mjs": {
+    "class-summary-first": ["SettingsContainer"],
+    "compact-jsdoc-loss": ["SettingsContainer.baseCls"]
+  },
+  "src/calendar/view/YearComponent.mjs": {
+    "max-positional-params": ["YearComponent.getCellId","YearComponent.registerTabStopKeys","YearComponent.updateDayNamesRows","YearComponent.updateMonthNameFormat"],
+    "method-order": ["YearComponent.afterSetShowWeekNumbers"],
+    "static-config-order": ["YearComponent.weekStartDay_"]
+  },
+  "src/calendar/view/calendars/ColorsList.mjs": {
+    "class-summary-first": ["ColorsList"]
+  },
+  "src/calendar/view/calendars/Container.mjs": {
+    "class-summary-first": ["Container"]
+  },
+  "src/calendar/view/calendars/EditContainer.mjs": {
+    "class-summary-first": ["EditContainer"]
+  },
+  "src/calendar/view/calendars/List.mjs": {
+    "class-summary-first": ["List"]
+  },
+  "src/calendar/view/month/Component.mjs": {
+    "class-summary-first": ["Component"],
+    "prefer-batch-set": ["Component.afterSetLocale"],
+    "static-config-order": ["Component.weekStartDay_"]
+  },
+  "src/calendar/view/month/EventDragZone.mjs": {
+    "class-summary-first": ["EventDragZone"],
+    "no-method-const": ["EventDragZone.createDragProxy"]
+  },
+  "src/calendar/view/month/plugin/DragDrop.mjs": {
+    "class-summary-first": ["DragDrop"],
+    "method-order": ["DragDrop.onEventDragEnd"]
+  },
+  "src/calendar/view/settings/GeneralContainer.mjs": {
+    "class-summary-first": ["GeneralContainer"]
+  },
+  "src/calendar/view/settings/MonthContainer.mjs": {
+    "class-summary-first": ["MonthContainer"]
+  },
+  "src/calendar/view/settings/WeekContainer.mjs": {
+    "class-summary-first": ["WeekContainer"]
+  },
+  "src/calendar/view/settings/YearContainer.mjs": {
+    "class-summary-first": ["YearContainer"],
+    "method-order": ["YearContainer.onConfigChange"]
+  },
+  "src/calendar/view/week/Component.mjs": {
+    "max-positional-params": ["Component.updateEvents"],
+    "method-jsdoc": ["Component.destroy"],
+    "method-order": ["Component.afterSetShowEventEndTime","Component.getColumnHeaderId","Component.onDomResize"],
+    "missing-config-jsdoc": ["Component.updateDepth"],
+    "prefer-me-alias": ["Component.afterSetColumnsBuffer","Component.afterSetColumnsVisible"],
+    "static-config-order": ["Component.weekStartDay_"]
+  },
+  "src/calendar/view/week/EventDragZone.mjs": {
+    "class-summary-first": ["EventDragZone"],
+    "no-method-const": ["EventDragZone.createDragProxy"],
+    "static-config-order": ["EventDragZone.axisEndTime"]
+  },
+  "src/calendar/view/week/TimeAxisComponent.mjs": {
+    "class-summary-first": ["TimeAxisComponent"],
+    "prefer-me-alias": ["TimeAxisComponent.afterSetLocale","TimeAxisComponent.afterSetTimeFormat"],
+    "static-config-order": ["TimeAxisComponent.interval_"]
+  },
+  "src/calendar/view/week/plugin/DragDrop.mjs": {
+    "class-summary-first": ["DragDrop"],
+    "method-order": ["DragDrop.adjustResizeEvent"]
+  },
+  "src/calendar/view/week/plugin/EventResizable.mjs": {
+    "class-summary-first": ["EventResizable"]
+  }
+}

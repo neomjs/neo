@@ -55,6 +55,12 @@ class RecordFactory extends Base {
      * @private
      */
     #recordObservers = new WeakMap()
+    /**
+     * @summary Monotonic write counter per generated record class for derived store caches.
+     * @member {WeakMap} #recordWriteEpochs=new WeakMap()
+     * @private
+     */
+    #recordWriteEpochs = new WeakMap()
 
     /**
      * @summary Resolves field mappings (dot and `[index]` segments, preserving falsy leaves and yielding `undefined` when absent so `defaultValue` applies) and assigns model default values.
@@ -331,12 +337,24 @@ class RecordFactory extends Base {
                     }
 
                     /**
-                     * Bulk-update multiple record fields at once
+                     * @summary Accepts the supplied fields as the new baseline, then applies their values.
+                     * A baseline-only reset can change dirty indicators without publishing a field change.
                      * @param {Object} fields
                      */
                     reset(fields) {
+                        const version = this.version;
+
                         this.setOriginal(fields);
-                        this.set(fields)
+                        const baselineVersion = this.version;
+
+                        this.set(fields);
+
+                        if (baselineVersion !== version) {
+                            Neo.get(model.storeId)?.onRecordBaselineChange({
+                                record      : this,
+                                valueChanged: this.version !== baselineVersion
+                            })
+                        }
                     }
 
                     /**
@@ -427,6 +445,28 @@ class RecordFactory extends Base {
     }
 
     /**
+     * @summary Advances the write epoch of a record's generated class.
+     * @param {Object} record
+     * @private
+     */
+    #bumpWriteEpoch(record) {
+        const cls = record?.constructor;
+        if (cls) {
+            this.#recordWriteEpochs.set(cls, (this.#recordWriteEpochs.get(cls) ?? 0) + 1)
+        }
+    }
+
+    /**
+     * @summary Returns the monotonic field-write epoch for a record or generated record class.
+     * @param {Function|Object} recordOrClass
+     * @returns {Number}
+     */
+    getWriteEpoch(recordOrClass) {
+        const cls = typeof recordOrClass === 'function' ? recordOrClass : recordOrClass?.constructor;
+        return cls ? (this.#recordWriteEpochs.get(cls) ?? 0) : 0
+    }
+
+    /**
      * Tests if a given object is an instance of a class created by this factory
      * @param {Object} record
      * @returns {Boolean}
@@ -437,13 +477,15 @@ class RecordFactory extends Base {
 
     /**
      * @summary Adopts non-key fields silently through each record's native writer, then publishes
-     * their native change payloads. A failing conversion or seal restores the fields, including calculated
+     * their native change payloads, each marked `prepared: true`, so a subscriber tells them from an ordinary write
+     * a listener makes during the publication. A failing conversion or seal restores the fields, including calculated
      * values, dirty state and version. The synchronous seal finishes any owner-managed work before the
      * first observer runs. Converters may normalize or retain the previous value; native deltas describe
      * what changed. An override that bypasses the admitted native write rejects the operation.
      * The seal must throw to refuse. Its owner manages membership and any external side effects.
      * @param {Neo.data.Model} model
-     * @param {Object[]} updates Distinct current records of this model. The store owner manages membership.
+     * @param {Object[]} updates Distinct current records of this model. The store owner manages membership: a record
+     * joins when its store's `getRow()` answers it, the lookup `Neo.data.Store#updateRows` finds rows with.
      * @param {Object} updates[].record The original record instance.
      * @param {Object} updates[].fields Declared field names and their inputs. Use dotted names for nested fields.
      * @param {Function} [seal] Synchronous final adoption. Participating records reject further writes here.
@@ -458,7 +500,7 @@ class RecordFactory extends Base {
         const seen   = new Set(), checkpoints = updates.map(({record, fields: input}) => {
             if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Expected a field map');
             const fields = Object.freeze({...input});
-            if (!Record || !(record instanceof Record) || (store && (store.allItems || store).get(store.getKey(record)) !== record) ||
+            if (!Record || !(record instanceof Record) || (store && store.getRow(store.getKey(record)) !== record) ||
                 seen.has(record) || this.#preparedFields?.has(record) ||
                 Object.hasOwn(fields, key)) {
                 throw new TypeError('Expected non-key fields on a record of this model')
@@ -502,6 +544,7 @@ class RecordFactory extends Base {
                     else delete owner[field]
                 }
                 record[versionSymbol] = version;
+                this.#bumpWriteEpoch(record);
                 if (!model.trackModifiedFields) record[isModifiedSymbol] = modified
             }
             throw error
@@ -514,7 +557,7 @@ class RecordFactory extends Base {
             Neo.batch(() => {
                 for (const {record, changes} of checkpoints) {
                     if (changes.length) {
-                        this.onRecordChange({model, record, fields: changes}, errors)
+                        this.onRecordChange({model, prepared: true, record, fields: changes}, errors)
                     }
                 }
             })
@@ -541,6 +584,7 @@ class RecordFactory extends Base {
      * @param {Object} opts
      * @param {Object[]} opts.fields Each field object contains the keys: name, oldValue, value
      * @param {Neo.data.Model} opts.model The model instance of the changed record
+     * @param {Boolean} [opts.prepared] True for a change {@link #applyPreparedFields} publishes
      * @param {Object} opts.record
      * @param {Error[]} [errors] Prepared publication collects subscriber errors; ordinary writes propagate them.
      */
@@ -696,9 +740,11 @@ class RecordFactory extends Base {
             value = field.convert(value, record)
         }
 
-        let fieldName = field.name,
+        let fieldName                                 = field.name,
             {mapping, maxLength, minLength, nullable} = field,
-            oldValue  = recordConfig?.[fieldName] || record[fieldName],
+            oldValue                                  = recordConfig?.[fieldName] || (useOriginalData
+                ? Neo.ns(fieldName, false, record[originalDataSymbol])
+                : record[fieldName]),
             type      = field.type?.toLowerCase();
 
         // only trigger mappings for initial values
@@ -818,6 +864,8 @@ class RecordFactory extends Base {
             return
         }
 
+        const original = useOriginalData ? record[originalDataSymbol] : null;
+
         Object.entries(fields).forEach(([key, value]) => {
             fieldExists = fieldsMap.has(key);
 
@@ -833,8 +881,8 @@ class RecordFactory extends Base {
                     })
                 })
             } else if (fieldExists) {
-                oldValue = record[key];
-                value    = me.parseRecordValue({record, field: model.getField(key), value});
+                oldValue = original ? Neo.ns(key, false, original) : record[key];
+                value    = me.parseRecordValue({record, field: model.getField(key), value, useOriginalData});
 
                 if (!Neo.isEqual(oldValue, value)) {
                     me.setRecordData({fieldName: key, model, record, useOriginalData, value});
@@ -853,10 +901,14 @@ class RecordFactory extends Base {
         if (hasChangedFields) {
             record[versionSymbol]++;
 
+            if (!useOriginalData) {
+                me.#bumpWriteEpoch(record)
+            }
+
             calculatedFieldsMap.forEach((value, key) => {
                 if (value.virtual) return;
 
-                oldValue = record[key];
+                oldValue = original ? Neo.ns(key, false, original) : record[key];
                 value    = me.parseRecordValue({record, field: model.getField(key), useOriginalData});
 
                 if (!Neo.isEqual(oldValue, value)) {

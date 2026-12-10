@@ -1,0 +1,28 @@
+:where(.neo-theme-cyberpunk) {
+    --site-header-bg            : var(--neo-color-background-canvas);
+    --site-status-bg            : var(--neo-color-background-surface-raised);
+    --site-border               : var(--neo-color-border-default);
+    --site-title                : var(--neo-color-text-accent);
+    --site-muted                : var(--neo-color-text-default);
+    --site-badge-bg             : color-mix(in srgb, var(--neo-color-background-accent) 12%, var(--neo-color-background-canvas));
+    --site-badge-border         : var(--neo-color-border-accent);
+    --site-badge-text           : var(--neo-color-text-accent);
+    --site-control-bg           : var(--neo-color-background-surface-raised);
+    --site-hover-bg             : color-mix(in srgb, var(--neo-color-background-accent) 14%, transparent);
+    --site-switch-off-bg        : var(--neo-color-background-canvas);
+    --site-switch-active-surface: color-mix(in srgb, var(--neo-color-background-accent) 18%, var(--neo-color-background-canvas));
+    --site-selected-bg          : var(--neo-color-background-accent);
+    --site-selected-text        : var(--neo-color-background-canvas);
+    --site-focus                : var(--neo-color-border-brand);
+    --site-nw-bg                : color-mix(in srgb, var(--neo-color-background-accent) 6%, transparent);
+    --site-nw-stripe            : color-mix(in srgb, var(--neo-color-border-accent) 9%, transparent);
+    --site-nw-swatch-bg         : color-mix(in srgb, var(--neo-color-background-accent) 16%, var(--neo-color-background-canvas));
+    --site-nw-border            : color-mix(in srgb, var(--neo-color-border-accent) 28%, transparent);
+    --site-holiday-bg           : color-mix(in srgb, var(--neo-color-text-danger) 13%, transparent);
+    --site-holiday-stripe       : color-mix(in srgb, var(--neo-color-border-danger) 18%, transparent);
+    --site-holiday-swatch-bg    : color-mix(in srgb, var(--neo-color-text-danger) 24%, var(--neo-color-background-canvas));
+    --site-holiday-border       : color-mix(in srgb, var(--neo-color-border-danger) 55%, transparent);
+    --site-holiday-pill-bg      : color-mix(in srgb, var(--neo-color-text-danger) 18%, var(--neo-color-background-canvas));
+    --site-holiday-pill-text    : var(--neo-color-text-default);
+    --site-bar-shadow           : 0 0 10px var(--neo-color-border-accent);
+}

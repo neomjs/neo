@@ -2,18 +2,167 @@ import Base              from '../../../src/core/Base.mjs';
 import WorkspaceDocument from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
 
 /**
- * @class Neo.examples.dashboard.crossWindow.DemoBTearOutGesture
- * @extends Neo.core.Base
  * @summary Drives and observes the demo's single-window boundary tear-out sequence.
  *
  * Mixed into the workspace without another instance or lifecycle. The host retains the
  * interaction service, projection queue, pane cache and Group-owned native records. Each
  * step resolves current host methods; the public facades supply semantic workspace identity.
+ * @class Neo.examples.dashboard.crossWindow.DemoBTearOutGesture
+ * @extends Neo.core.Base
  */
 class DemoBTearOutGesture extends Base {
     static config = {
-        /** @member {String} className='Neo.examples.dashboard.crossWindow.DemoBTearOutGesture' */
+        /**
+         * @member {String} className='Neo.examples.dashboard.crossWindow.DemoBTearOutGesture'
+         * @protected
+         */
         className: 'Neo.examples.dashboard.crossWindow.DemoBTearOutGesture'
+    }
+
+    /**
+     * @summary Cancels a live tear-out gesture: an Escape keydown (the drag-cancel signal
+     * {@link Neo.draggable.container.SortZone#onDragCancel} consumes) followed by a settling
+     * mouseup, awaiting both dispatches in order for the single-window boundary grammar.
+     * @param {Neo.component.Base} button The dragged tab button.
+     * @param {Object} release `{clientX, clientY, screenX, screenY}` the release point.
+     * @returns {Promise<Object>}
+     * @protected
+     */
+    async cancelTearOutGesture(button, release) {
+        let me = this;
+
+        if (!button) return {escapeDispatched: false, releaseDispatched: false, settled: false};
+
+        let {clientX = 0, clientY = 0, screenX = 0, screenY = 0} = release || {},
+            escapeDispatched = await me.interactionService.dispatch({
+                id      : button.id,
+                type    : 'keydown',
+                windowId: button.windowId,
+                options : {bubbles: true, cancelable: true, code: 'Escape', key: 'Escape'}
+            }),
+            releaseDispatched = await me.interactionService.dispatch({
+                id      : button.id,
+                type    : 'mouseup',
+                windowId: button.windowId,
+                options : {bubbles: true, button: 0, buttons: 0, cancelable: true, clientX, clientY, screenX, screenY}
+            });
+
+        return {escapeDispatched, releaseDispatched, settled: true}
+    }
+
+    /**
+     * @summary Whether a tear-out vessel exists for this item in EITHER lifecycle phase.
+     * @description Adoption runs at whichever of terminal and connect lands second, so a live vessel
+     * is a provisional connection before that race resolves and committed ownership after it. Both
+     * are the Group's, and a witness asking "is there a vessel" must not have to know which phase
+     * won — that is the question this answers, and the reason it is not two lookups at every caller.
+     * @param {String} itemId
+     * @returns {Boolean}
+     * @protected
+     */
+    hasTearOutVessel(itemId) {
+        let me  = this,
+            key = me.resolveVesselKey(itemId);
+
+        return Boolean(me.nativeWindows?.getConnection(me.vesselSourceId, key)
+            || me.nativeWindows?.getOwner(me.vesselSourceId, key))
+    }
+
+    /**
+     * @summary Gates on the committed detach reaching document truth: the item leaves every node's `items`
+     * (the vessel owns it) while the catalog entry stays. Polls the committed document only.
+     * @param {Object} data
+     * @param {Number} [data.attempts=180]
+     * @param {Number} [data.delay=16]
+     * @param {String} data.itemId
+     * @param {String} data.sourceNodeId
+     * @param {String} data.workspaceId Host-owned main workspace identity.
+     * @returns {Promise<Boolean>}
+     * @protected
+     */
+    async pollTearOutCommit({attempts = 180, delay = 16, itemId, sourceNodeId, workspaceId}) {
+        let me       = this,
+            detached = () => {
+                let document = me.getWorkspaceDocument(workspaceId);
+
+                return !Object.values(document.nodes).some(zoneNode => zoneNode.items?.includes(itemId))
+                    && Boolean(document.items?.[itemId])
+            };
+
+        return me.waitFor(detached, {attempts, delay})
+    }
+
+    /**
+     * @summary Reads what the user sees once a tab drag arms: the proxy beside the tab it lifted, and the
+     * pane rect its vessel opens at.
+     *
+     * A proxy is born over its tab and follows the pointer from the first move after the main thread holds
+     * it, so the pointer moves on in 2 px steps until the proxy has left its tab, the way a hand keeps moving.
+     * @param {Object} data
+     * @param {Function} data.move `async (x, y) => void`, moving the pointer to that offset from the press.
+     * @param {Neo.draggable.container.SortZone} data.sortZone The armed zone.
+     * @param {Object} data.sourceRect The tab button's rect before the press.
+     * @param {Object} data.travel The pointer's first travel from the press, `{x, y}`.
+     * @returns {Promise<Object>} `{paneRect, pointerDelta, proxyRect, sourceRect, windowDragging}`, where
+     *   `windowDragging` says the gesture already left its window.
+     * @protected
+     */
+    async readArmingGeometry({move, sortZone, sourceRect, travel}) {
+        let me           = this,
+            proxy        = sortZone.dragProxy,
+            pointerDelta = {...travel},
+            proxyRect    = null;
+
+        for (let attempt = 0; proxy && attempt < 10; attempt++) {
+            attempt && (pointerDelta.x += 2);
+            await move(pointerDelta.x, pointerDelta.y);
+            proxyRect = await me.readSettledRect(proxy);
+
+            if (proxyRect && (proxyRect.x !== sourceRect.x || proxyRect.y !== sourceRect.y)) break
+        }
+
+        return {
+            paneRect      : sortZone.dockSourceCardRect ?? null,
+            pointerDelta,
+            proxyRect,
+            sourceRect,
+            windowDragging: Boolean(sortZone.isWindowDragging)
+        }
+    }
+
+    /**
+     * @summary A component's rect once it has painted and two frames agree on it.
+     * @param {Neo.component.Base} component
+     * @returns {Promise<Object|null>}
+     * @protected
+     */
+    async readSettledRect(component) {
+        let me   = this,
+            rect = null,
+            previous;
+
+        for (let attempt = 0; attempt < 30; attempt++) {
+            attempt && await me.timeout(16);
+            previous = rect;
+            [rect]   = await component.getDomRect([component.id], component.windowId);
+
+            if (rect?.width > 0 && ['height', 'width', 'x', 'y'].every(key => rect[key] === previous?.[key])) break
+        }
+
+        return rect ?? null
+    }
+
+    /**
+     * @summary A window's frame size, as the Window manager recorded it when the window connected.
+     * @param {String|null} windowId
+     * @returns {Promise<{height: Number, width: Number}|null>}
+     * @protected
+     */
+    async readWindowFrame(windowId) {
+        let WindowManager = (await import('../../../src/manager/Window.mjs')).default,
+            frame         = WindowManager.get(windowId)?.outerRect;
+
+        return frame ? {height: frame.height, width: frame.width} : null
     }
 
     /**
@@ -33,16 +182,16 @@ class DemoBTearOutGesture extends Base {
      * tear-out leaves the committed document byte-identical by construction (nothing writes it until
      * the terminal), and a committed detach is the item ABSENT from every node yet PRESENT in the
      * catalog (the vessel owns it; nothing leaked).
-     * @param {Object} step
-     * @param {String} step.itemId The dock item to tear out.
-     * @param {String} step.sourceNodeId The tabs node currently holding it.
-     * @param {Object} [options={}]
-     * @param {Boolean} [options.cancel=false] Escape while detached instead of releasing — the zero-mutation witness.
-     * @param {Number} [options.postBirthMoves=2] Deliberate outward moves after birth (the survival probe; floored at 2).
-     * @param {String} workspaceId Host-owned main workspace identity.
-     * @returns {Promise<Object>}
+     * @param {Object} data
+     * @param {Boolean} [data.cancel=false] Escape while detached instead of releasing — the zero-mutation witness.
+     * @param {Number} [data.postBirthMoves=2] Deliberate outward moves after birth (the survival probe; floored at 2).
+     * @param {Object} data.step
+     * @param {String} data.step.itemId The dock item to tear out.
+     * @param {String} data.step.sourceNodeId The tabs node currently holding it.
+     * @param {String} data.workspaceId Host-owned main workspace identity.
+     * @returns {Promise<Object>} The cancel proof includes the Group connection observed immediately before Escape.
      */
-    async runTearOutStep(step, {cancel = false, postBirthMoves = 2} = {}, workspaceId) {
+    async runTearOutStep({cancel = false, postBirthMoves = 2, step, workspaceId}) {
         let me                     = this,
             {itemId, sourceNodeId} = step || {},
             document               = me.getWorkspaceDocument(workspaceId),
@@ -116,6 +265,16 @@ class DemoBTearOutGesture extends Base {
             // the exit never fires (mechanic 1: arming precedes boundary moves).
             let armed = await me.waitForTearOutDragArmed(sortZone);
 
+            me.lastGestureArming = armed ? await me.readArmingGeometry({
+                move      : (x, y) => me.interactionService.simulateEvent({events: [{
+                    delay  : 16, targetId: button.id, type: 'mousemove', windowId: button.windowId,
+                    options: opt(startX + x, startY + y, startSX + x, startSY + y, 1)
+                }]}),
+                sortZone,
+                sourceRect: buttonRect,
+                travel    : {x: 20, y: 24}
+            }) : null;
+
             if (!armed) {
                 let cancellation = await me.cancelTearOutGesture(button, {clientX: startX, clientY: startY, screenX: startSX, screenY: startSY});
 
@@ -158,7 +317,7 @@ class DemoBTearOutGesture extends Base {
                 // distinguishes a geometry miss (false → boundary never crossed) from an admission miss
                 // (true → the host's openVessel/windowOpen failed); the boundary + out target expose the
                 // geometry; itemRects confirms the onDragMove gate cleared.
-                let diag         = `exitFired=${Boolean(sortZone.isWindowDragging)} enableProxyToPopup=${Boolean(sortZone.enableProxyToPopup)} lastRatio=${sortZone.lastIntersectionRatio} boundary=${JSON.stringify(b)} out=(${outX},${outY}) itemRects=${sortZone.itemRects?.length ?? 'null'}`,
+                let diag         = `exitFired=${Boolean(sortZone.isWindowDragging)} enableProxyToPopup=${Boolean(sortZone.enableProxyToPopup)} lastRatio=${sortZone.lastIntersectionRatio} boundary=${JSON.stringify(b)} out=(${outX},${outY}) itemRects=${sortZone.itemRects?.length ?? 'null'} proxyMounted=${Boolean(sortZone.dragProxy?.mounted)}`,
                     cancellation = await me.cancelTearOutGesture(button, release);
 
                 return {
@@ -167,6 +326,8 @@ class DemoBTearOutGesture extends Base {
                     proof  : {armed: true, born: false, diag, cancellation, documentBefore}
                 }
             }
+
+            let vesselFrame = await me.readWindowFrame(me.resolveTearOutVessel(itemId)?.windowId);
 
             // Post-birth survival probe: deliberate OUTWARD moves must NOT reap the newborn
             // vessel — each stays further out (below reattachThreshold), so no false re-entry fires.
@@ -179,13 +340,18 @@ class DemoBTearOutGesture extends Base {
                 }]})
             }
 
-            let survivedProbe = Boolean(me.nativeWindows?.getConnection(me.vesselSourceId, me.resolveVesselKey(itemId)));
+            let connection    = me.nativeWindows?.getConnection(me.vesselSourceId, me.resolveVesselKey(itemId)),
+                survivedProbe = Boolean(connection);
 
             if (cancel) {
                 // Escape while detached (post-exit, pre-up) → processDragEnd(cancelled) →
                 // dockTearOutCancel → the host closes its vessel. Assert the committed document is
                 // byte-identical — the zero-mutation invariant, proven from the third party (the doc).
-                let cancellation  = await me.cancelTearOutGesture(button, release),
+                // Escape retires this record. Keep the identity observed after the outward moves for a later reader.
+                let connectionBeforeCancel = connection ? {
+                        itemId: connection.itemId, windowId: connection.windowId, workspaceKey: connection.workspaceKey
+                    } : null,
+                    cancellation  = await me.cancelTearOutGesture(button, release),
                     documentAfter = WorkspaceDocument.clone(me.getWorkspaceDocument(workspaceId));
 
                 return {
@@ -195,10 +361,12 @@ class DemoBTearOutGesture extends Base {
                     proof    : {
                         born              : true,
                         survivedProbe,
+                        connectionBeforeCancel,
                         cancellation,
                         documentBefore,
                         documentAfter,
                         documentsUnchanged: JSON.stringify(documentBefore) === JSON.stringify(documentAfter),
+                        vesselFrame,
                         vesselWindowName  : `tearout-${itemId}`
                     }
                 }
@@ -229,6 +397,7 @@ class DemoBTearOutGesture extends Base {
                     itemAbsentFromTree: absentFromTree,
                     itemKeptInCatalog : keptInCatalog,
                     catalogPreserved  : catalogBefore.every(id => Boolean(documentAfter.items?.[id])),
+                    vesselFrame,
                     vesselWindowName  : `tearout-${itemId}`
                 }
             }
@@ -240,11 +409,9 @@ class DemoBTearOutGesture extends Base {
     }
 
     /**
-     * @summary Polls until the base drag has ARMED — a live proxy AND the async main-thread
-     * `boundaryContainerRect` are both present, the two facts
-     * {@link Neo.draggable.container.SortZone#checkWindowBoundary} needs before it will sample a
-     * boundary exit. {@link Neo.draggable.DragZone#onDragStart} sets the boundary through a main
-     * round-trip, so the outward fling must wait for it or the exit silently never fires.
+     * @summary Polls until the base drag has ARMED — setup has settled (`!dragStartPending`), a mounted
+     * proxy exists (`dragProxy.mounted`, so main holds `dragProxyElement` and emits `proxyRect`), and
+     * `boundaryContainerRect` plus `itemRects` are present before any outward boundary sample.
      * @param {Neo.draggable.container.SortZone} sortZone
      * @param {Object} [options={}]
      * @param {Number} [options.attempts=120]
@@ -253,30 +420,15 @@ class DemoBTearOutGesture extends Base {
      * @protected
      */
     async waitForTearOutDragArmed(sortZone, {attempts = 120, delay = 16} = {}) {
-        let me = this,
-            // dragProxy + boundaryContainerRect + itemRects are exactly the three facts
-            // container/SortZone.onDragMove needs before it reaches checkWindowBoundary.
-            armed = () => Boolean(sortZone?.dragProxy && sortZone?.boundaryContainerRect && sortZone?.itemRects);
+        let me    = this,
+            armed = () => Boolean(
+                !sortZone?.dragStartPending &&
+                sortZone?.dragProxy?.mounted &&
+                sortZone?.boundaryContainerRect &&
+                sortZone?.itemRects
+            );
 
         return me.waitFor(armed, {attempts, delay})
-    }
-
-    /**
-     * @summary Whether a tear-out vessel exists for this item in EITHER lifecycle phase.
-     * @description Adoption runs at whichever of terminal and connect lands second, so a live vessel
-     * is a provisional connection before that race resolves and committed ownership after it. Both
-     * are the Group's, and a witness asking "is there a vessel" must not have to know which phase
-     * won — that is the question this answers, and the reason it is not two lookups at every caller.
-     * @param {String} itemId
-     * @returns {Boolean}
-     * @protected
-     */
-    hasTearOutVessel(itemId) {
-        let me  = this,
-            key = me.resolveVesselKey(itemId);
-
-        return Boolean(me.nativeWindows?.getConnection(me.vesselSourceId, key)
-            || me.nativeWindows?.getOwner(me.vesselSourceId, key))
     }
 
     /**
@@ -294,61 +446,6 @@ class DemoBTearOutGesture extends Base {
         let me = this;
 
         return me.waitFor(() => me.hasTearOutVessel(itemId), {attempts, delay})
-    }
-
-    /**
-     * @summary Gates on the committed detach reaching document truth: the item leaves every node's `items`
-     * (the vessel owns it) while the catalog entry stays. Polls the committed document only.
-     * @param {String} itemId
-     * @param {String} sourceNodeId
-     * @param {Object} [options={}]
-     * @param {Number} [options.attempts=180]
-     * @param {Number} [options.delay=16]
-     * @param {String} workspaceId Host-owned main workspace identity.
-     * @returns {Promise<Boolean>}
-     * @protected
-     */
-    async pollTearOutCommit(itemId, sourceNodeId, {attempts = 180, delay = 16} = {}, workspaceId) {
-        let me       = this,
-            detached = () => {
-                let document = me.getWorkspaceDocument(workspaceId);
-
-                return !Object.values(document.nodes).some(zoneNode => zoneNode.items?.includes(itemId))
-                    && Boolean(document.items?.[itemId])
-            };
-
-        return me.waitFor(detached, {attempts, delay})
-    }
-
-    /**
-     * @summary Cancels a live tear-out gesture: an Escape keydown (the drag-cancel signal
-     * {@link Neo.draggable.container.SortZone#onDragCancel} consumes) followed by a settling
-     * mouseup, awaiting both dispatches in order for the single-window boundary grammar.
-     * @param {Neo.component.Base} button The dragged tab button.
-     * @param {Object} release `{clientX, clientY, screenX, screenY}` the release point.
-     * @returns {Promise<Object>}
-     * @protected
-     */
-    async cancelTearOutGesture(button, release) {
-        let me = this;
-
-        if (!button) return {escapeDispatched: false, releaseDispatched: false, settled: false};
-
-        let {clientX = 0, clientY = 0, screenX = 0, screenY = 0} = release || {},
-            escapeDispatched = await me.interactionService.dispatch({
-                id      : button.id,
-                type    : 'keydown',
-                windowId: button.windowId,
-                options : {bubbles: true, cancelable: true, code: 'Escape', key: 'Escape'}
-            }),
-            releaseDispatched = await me.interactionService.dispatch({
-                id      : button.id,
-                type    : 'mouseup',
-                windowId: button.windowId,
-                options : {bubbles: true, button: 0, buttons: 0, cancelable: true, clientX, clientY, screenX, screenY}
-            });
-
-        return {escapeDispatched, releaseDispatched, settled: true}
     }
 }
 

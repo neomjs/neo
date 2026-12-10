@@ -62,6 +62,33 @@ class NativeGestureDriver extends GestureDriver {
     }
 
     /**
+     * @summary Observes the same transfer until native close acknowledgement and physical exit are both visible.
+     * @param {Object|null} transfer The committed transfer receipt, possibly projected from Group history.
+     * @param {Object} options
+     * @param {Number} options.attempts Bounded observation intervals.
+     * @param {Function} options.isSourceWindowGone Reads the source window’s registration.
+     * @param {Workstation.view.Workspace} options.workspace Retained owner of the transfer receipt.
+     * @param {Boolean} options.settle Wait on the retained owner during driver teardown.
+     * @returns {Promise<Object|null>}
+     * @protected
+     */
+    async waitForNativeReturnClose(transfer, {attempts, isSourceWindowGone, workspace, settle}) {
+        let observer = settle ? workspace : this,
+            id       = transfer?.transactionId;
+
+        for (let attempt = 0; attempt <= attempts && !workspace.isDestroyed; attempt++) {
+            let latest = workspace.lastCrossWindowTransfer;
+
+            if (id && latest?.transactionId === id) transfer = latest;
+            if (isSourceWindowGone() && (!transfer || transfer.closeRequested && transfer.topologyExited)) break;
+
+            attempt < attempts && await observer.timeout(16)
+        }
+
+        return transfer
+    }
+
+    /**
      * @summary Moves a committed vessel's native frame through live targets and lets native dwell return its whole stack.
      * The existing Group transaction owns adoption and empty-vessel close. Physical movement is untagged so it rides
      * the normal native drag path; a pre-commit recovery uses a cue-owned effect marker, never a fabricated Group receipt.
@@ -103,14 +130,13 @@ class NativeGestureDriver extends GestureDriver {
                         row.sourceWorkspaceId === workspaceId);
             };
             const finish = async settle => {
-                const transfer = await driver.waitForCrossWindowTransfer({sourceWorkspaceId: workspaceId, targetWorkspaceId},
-                    {attempts, previousTransactionId, workspace: me, settle});
-                for (let i = 0; i < attempts && !me.isDestroyed && WindowManager.get(sourceWindowId); i++) {
-                    await (settle ? me : driver).timeout(16)
-                }
-                const phaseOrder = (transfer?.phases || []).filter(phase =>
+                const isSourceWindowGone = () => !WindowManager.get(sourceWindowId),
+                      committed          = await driver.waitForCrossWindowTransfer({sourceWorkspaceId: workspaceId, targetWorkspaceId},
+                          {attempts, previousTransactionId, workspace: me, settle}),
+                      transfer = await driver.waitForNativeReturnClose(committed, {attempts, isSourceWindowGone, workspace: me, settle}),
+                      phaseOrder = (transfer?.phases || []).filter(phase =>
                           ['documents-adopted', 'projections-settled', 'close-dispatched', 'close-acknowledged'].includes(phase)),
-                      sourceWindowGone = !WindowManager.get(sourceWindowId),
+                      sourceWindowGone = isSourceWindowGone(),
                       identityPreserved = sourceItemIds.every(itemId => sourceIdentities[itemId] &&
                           me.getPaneIdentity(itemId) === sourceIdentities[itemId]),
                       applied = transfer?.descriptor?.operation === 'transferNode' && transfer.closeRequested === true &&
@@ -708,29 +734,26 @@ class NativeGestureDriver extends GestureDriver {
                     options: opt(startX + 24, startY, startSX + 24, startSY, 1)
                 }]}));
 
-                let armed = false;
-
-                for (let attempt = 0; attempt <= 120 && !me.isDestroyed; attempt++) {
-                    armed = Boolean(sortZone.stackDragActive && sortZone.dragProxy && sortZone.dragCoordinator);
-
-                    if (armed) break;
-
-                    attempt < 120 && await driver.trap(driver.timeout(16))
-                }
+                let armed = !me.isDestroyed && await driver.trap(driver.waitFor(
+                    () => Boolean(!me.isDestroyed && !sortZone.dragStartPending && sortZone.stackDragActive && sortZone.dragProxy?.mounted && sortZone.dragCoordinator),
+                    {attempts: 120, delay: 16}
+                ));
 
                 if (!armed) {
                     release = {clientX: startX, clientY: startY, screenX: startSX, screenY: startSY};
 
                     let sourceArm = {
-                        buttonId       : button.id,
-                        dockGroupNodeId: sortZone.dockGroupNodeId,
-                        dragComponent  : sortZone.dragComponent?.id ?? null,
-                        dragEndActive  : sortZone.dragEndActive,
-                        dragProxyReady : Boolean(sortZone.dragProxy),
+                        buttonId        : button.id,
+                        dockGroupNodeId : sortZone.dockGroupNodeId,
+                        dragComponent   : sortZone.dragComponent?.id ?? null,
+                        dragEndActive   : sortZone.dragEndActive,
+                        dragProxyMounted: Boolean(sortZone.dragProxy?.mounted),
+                        dragProxyReady  : Boolean(sortZone.dragProxy),
+                        dragStartPending: Boolean(sortZone.dragStartPending),
                         handleId,
                         handleRect,
-                        stackDragActive: sortZone.stackDragActive === true,
-                        startIndex     : sortZone.startIndex
+                        stackDragActive : sortZone.stackDragActive === true,
+                        startIndex      : sortZone.startIndex
                     }, cancellation = await driver.cancelTearOutGesture(run, button, release, {sortZone, targetId: handleId});
 
                     return {
@@ -1055,7 +1078,7 @@ class NativeGestureDriver extends GestureDriver {
                 tabs.un('dockTearOutEntry', preBirthEntryProbe);
 
                 if (!born) {
-                    let diag         = `exitFired=${Boolean(sortZone.isWindowDragging)} vesselOpen=${JSON.stringify(me.lastVesselOpen ?? null)} preBirthBoundaryEntries=${preBirthBoundaryEntries} preBirthEntries=${preBirthEntries} lastRatio=${sortZone.lastIntersectionRatio} boundary=${JSON.stringify(b)} out=(${outX},${outY}) itemRects=${sortZone.itemRects?.length ?? 'null'}`,
+                    let diag         = `exitFired=${Boolean(sortZone.isWindowDragging)} vesselOpen=${JSON.stringify(me.lastVesselOpen ?? null)} preBirthBoundaryEntries=${preBirthBoundaryEntries} preBirthEntries=${preBirthEntries} lastRatio=${sortZone.lastIntersectionRatio} boundary=${JSON.stringify(b)} out=(${outX},${outY}) itemRects=${sortZone.itemRects?.length ?? 'null'} proxyMounted=${Boolean(sortZone.dragProxy?.mounted)}`,
                         cancellation = await driver.cancelTearOutGesture(run, button, release);
 
                     return {

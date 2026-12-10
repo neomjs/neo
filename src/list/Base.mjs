@@ -1,9 +1,11 @@
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Component       from '../component/Base.mjs';
+import DomEventManager from '../manager/DomEvent.mjs';
 import ListModel       from '../selection/ListModel.mjs';
 import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
 import StringUtil      from '../util/String.mjs';
+import VDomUpdate      from '../manager/VDomUpdate.mjs';
 
 /**
  * @class Neo.list.Base
@@ -65,6 +67,7 @@ class List extends Component {
          */
         displayField: 'name',
         /**
+         * Items other than headers render `neo-draggable`, the delegate the drag zone starts on
          * @member {Boolean} draggable_=false
          * @reactive
          */
@@ -74,6 +77,7 @@ class List extends Component {
          */
         dragZone: null,
         /**
+         * Configs for the drag zone; `{module: Neo.draggable.list.SortZone}` reorders the records
          * @member {Object} dragZoneConfig=null
          */
         dragZoneConfig: null,
@@ -135,10 +139,11 @@ class List extends Component {
          * Class names that mark a rendered item as non-interactive: excluded from the click delegate
          * and from arrow-key navigation alike.
          *
-         * The rule needs a single source because it is consumed twice, in two different languages —
-         * as a CSS `:not()` selector handed to `Neo.main.addon.Navigator` (see `afterSetMounted`), and
-         * as the class check in `getInteractiveItemIndex()`, which pointer delegates call because they
-         * cannot parse a selector. Both were hardcoded literals until a third concept needed adding and revealed that
+         * The rule needs a single source because it is consumed twice — as a CSS `:not()` selector
+         * handed to `Neo.main.addon.Navigator` (see `afterSetMounted`), and as the string delegate
+         * the selection model and menus register for pointer events, which
+         * `getInteractiveItemIndex()` evaluates against the serialized event path. Both were
+         * hardcoded literals until a third concept needed adding and revealed that
          * editing one and missing the other yields a row that is unclickable but still arrow-navigable.
          *
          * **Read at construct time.** The navigator selector is built once, behind `hasNavigator`, and
@@ -211,6 +216,19 @@ class List extends Component {
     }
 
     /**
+     * Tracks the parked unclaimed `VDomUpdate.promiseCallbackMap` entry queued by {@link #createItems}
+     * while unmounted so repeated pre-collection refreshes coalesce without dropping subsequent flights.
+     * @member {Object|null} createItemsUpdateEntry=null
+     * @protected
+     */
+    createItemsUpdateEntry = null
+    /**
+     * Tracks whether {@link #onStoreLoad} already attached a one-shot `mounted` listener while `isVnodeInitializing`.
+     * @member {Boolean} pendingCreateItemsOnMount=false
+     * @protected
+     */
+    pendingCreateItemsOnMount = false
+    /**
      * @member {String|null} itemRole=null
      */
     itemRole = null
@@ -250,10 +268,12 @@ class List extends Component {
      * @protected
      */
     afterSetAnimate(value, oldValue) {
-        if (value && !this.getPlugin('list-animate')) {
+        let me = this;
+
+        if (value && !me.getPlugin('list-animate')) {
             import('./plugin/Animate.mjs').then(module => {
-                let me      = this,
-                    plugins = me.plugins || [];
+                if (me.isDestroyed || !me.animate || me.getPlugin('list-animate')) return;
+                let plugins = me.plugins || [];
 
                 plugins.push({
                     module: module.default,
@@ -297,6 +317,9 @@ class List extends Component {
                 })
             })
         }
+
+        // The items render the affordance, so a runtime change renders them again
+        oldValue !== undefined && me.store?.getCount() > 0 && me.createItems()
     }
 
     /**
@@ -523,6 +546,7 @@ class List extends Component {
             item, removeDom;
 
         isHeader && cls.push('neo-list-header');
+        me.draggable && !isHeader && cls.push('neo-draggable');
 
         if (isSelected) {
             cls.push(selectionModel?.selectedCls || 'neo-selected')
@@ -532,16 +556,17 @@ class List extends Component {
             NeoArray.add(cls, record.cls)
         }
 
-        if (record[me.disabledField]) {
-            cls.push('neo-disabled')
-        }
-
         item = {
             id             : itemId,
             tag            : isHeader ? 'dt' : me.itemTagName,
             'aria-selected': isSelected,
             cls
         };
+
+        if (record[me.disabledField]) {
+            item['aria-disabled'] = true;
+            cls.push('neo-disabled')
+        }
 
         if (me.itemsFocusable) {
             item.tabIndex = -1
@@ -638,6 +663,9 @@ class List extends Component {
     }
 
     /**
+     * @summary Rebuilds list VDOM items from the bound store and emits `createItems` once the update settles.
+     * Coalesces repeated unmounted calls onto one pending `promiseUpdate()` so `VDomUpdate.promiseCallbackMap`
+     * stays O(1) while the list is off-DOM.
      * @param {Boolean} silent=false
      */
     createItems(silent=false) {
@@ -662,9 +690,42 @@ class List extends Component {
                 listItem && vdom.cn.push(listItem)
             });
 
-            !silent && me.promiseUpdate().then(() => {
-                me.fire('createItems')
-            })
+            if (!silent) {
+                if (me.isConstructed && (!me.vnodeInitialized || !me.mounted)) {
+                    let callbacks = VDomUpdate.promiseCallbackMap.get(me.id),
+                        pending   = me.createItemsUpdateEntry;
+
+                    if (pending && callbacks?.includes(pending) && !pending.claimed) {
+                        me.update()
+                    } else {
+                        let promise = me.promiseUpdate(),
+                            entries = VDomUpdate.promiseCallbackMap.get(me.id),
+                            entry   = entries?.[entries.length - 1] ?? null;
+
+                        me.createItemsUpdateEntry = entry;
+                        promise.then(
+                            () => {
+                                if (me.createItemsUpdateEntry === entry) {
+                                    me.createItemsUpdateEntry = null
+                                }
+                                me.fire('createItems')
+                            },
+                            () => {
+                                if (me.createItemsUpdateEntry === entry) {
+                                    me.createItemsUpdateEntry = null
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    me.promiseUpdate().then(
+                        () => {
+                            me.fire('createItems')
+                        },
+                        () => {}
+                    )
+                }
+            }
         }
     }
 
@@ -683,13 +744,16 @@ class List extends Component {
 
     /**
      * Calls focus() on the top level DOM node of this component or on a given node via id
-     * @param {String} [id=this.id]
+     * @param {Object|String} [data=this.id] Target DOM node id or focus options object
      */
-    focus(id=this.id) {
-        this.mounted && Neo.main.addon.Navigator.navigateTo({
-            data    : this.navigator,
-            target  : id,
-            windowId: this.windowId
+    focus(data=this.id) {
+        let me     = this,
+            target = (Neo.isObject(data) ? data.id : data) ?? me.id;
+
+        me.mounted && Neo.main.addon.Navigator.navigateTo({
+            data    : me.navigator,
+            target,
+            windowId: me.windowId
         })
     }
 
@@ -762,19 +826,19 @@ class List extends Component {
     /**
      * @summary Returns the event-path index of the first item a pointer may act on.
      *
-     * The class check behind `getNavigableItemSelector()`, for DOM listener delegates, which cannot parse a
-     * selector yet (TODO parse delegate selectors). Every pointer consumer — the selection model's click, a
-     * menu's hover — calls it, so all of them exclude the same items.
+     * The check is `getNavigableItemSelector()` evaluated against the serialized event path by the
+     * DomEvent manager — the same rule the Navigator addon receives as a CSS selector, so clicks and
+     * arrow navigation cannot drift apart. The manager parses the selector once and caches the parsed
+     * form, so the per-event cost here is the match, not a parse. Every pointer consumer — the
+     * selection model's click, a menu's hover — calls it, so all of them exclude the same items.
      * @param {Object[]} path The DOM event path
      * @returns {Number|undefined}
      */
     getInteractiveItemIndex(path) {
-        const {itemCls, nonInteractiveItemCls} = this;
+        const selector = DomEventManager.parseDelegateSelector(this.getNavigableItemSelector()).tokens[0];
 
         for (let i = 0, {length} = path; i < length; i++) {
-            const {cls} = path[i];
-
-            if (cls.includes(itemCls) && !nonInteractiveItemCls.some(name => cls.includes(name))) {
+            if (DomEventManager.matchesCompoundSelector(path[i], selector)) {
                 return i
             }
         }
@@ -783,10 +847,11 @@ class List extends Component {
     /**
      * Builds the CSS selector matching every item a pointer or an arrow key may land on.
      *
-     * The selector form of the rule `getInteractiveItemIndex()` evaluates per pointer event. Both
-     * derive from `nonInteractiveItemCls`, so a subclass adding a non-interactive concept — a menu
-     * separator, say — is excluded from clicking and navigation by one declaration instead of two
-     * hand-kept copies.
+     * The one source of the navigability rule: the Navigator addon consumes it as a CSS selector on
+     * the main thread, and `getInteractiveItemIndex()` evaluates it against the serialized event path
+     * for pointer consumers. Both derive from `nonInteractiveItemCls`, so a subclass adding a
+     * non-interactive concept — a menu separator, say — is excluded from clicking and navigation by
+     * one declaration instead of two hand-kept copies.
      * @returns {String}
      */
     getNavigableItemSelector() {
@@ -801,11 +866,13 @@ class List extends Component {
     }
 
     /**
+     * @summary The inverse of `getItemId()`: strips the `${this.id}__` prefix, since the list id itself may contain `__`.
      * @param {String} vnodeId
      * @returns {String|Number} itemId
      */
     getItemRecordId(vnodeId) {
-        let itemId = vnodeId.split('__')[1];
+        let prefix = `${this.id}__`,
+            itemId = vnodeId.startsWith(prefix) ? vnodeId.slice(prefix.length) : vnodeId.split('__')[1];
 
         if (!this.useInternalId) {
             itemId = this.store.getCanonicalKey(itemId)
@@ -958,15 +1025,19 @@ class List extends Component {
     }
 
     /**
-     *
+     * @summary Rebuilds list items on store load, deferring behind a single one-shot `mounted` listener while `isVnodeInitializing`.
      */
     onStoreLoad() {
         let me = this;
 
         if (!me.mounted && me.isVnodeInitializing) {
-            me.on('mounted', () => {
-                me.createItems()
-            }, me, {once: true});
+            if (!me.pendingCreateItemsOnMount) {
+                me.pendingCreateItemsOnMount = true;
+                me.on('mounted', () => {
+                    me.pendingCreateItemsOnMount = false;
+                    me.createItems()
+                }, me, {once: true})
+            }
         } else {
             me.createItems()
         }

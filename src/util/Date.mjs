@@ -1,6 +1,9 @@
 import Base from '../core/Base.mjs';
 
+const formats = new Map();
+
 /**
+ * @summary Static calendar and wall-clock date utilities.
  * @class Neo.util.Date
  * @extends Neo.core.Base
  */
@@ -44,12 +47,49 @@ class DateUtil extends Base {
     }
 
     /**
-     * Returns the yyyy-mm-dd formatted value of a given Date instance
+     * Returns the local midnight of a yyyy-mm-dd value, the inverse of {@link #convertToyyyymmdd}.
+     * `new Date('yyyy-mm-dd')` would read the value as UTC, which is the previous day west of UTC, while a date-time
+     * without an offset is local. Parsing the ISO string keeps years 0-99 and signed years, which `new Date(y, m, d)`
+     * would not. In a zone that skips midnight, the result is the first valid time of that day.
+     * @param {String} value the yyyy-mm-dd formatted date
+     * @returns {Date}
+     */
+    static convertFromyyyymmdd(value) {
+        return new Date(`${value}T00:00:00`)
+    }
+
+    /**
+     * @summary Formats the Date's local calendar day in ISO date form.
+     * Reading its calendar fields preserves historical offsets that include seconds.
      * @param {Date} date
      * @returns {String} the yyyy-mm-dd formatted date
      */
     static convertToyyyymmdd(date) {
-        return new Date(date.getTime() - (date.getTimezoneOffset() * 60000)).toISOString().split('T')[0]
+        const day = new Date(0);
+
+        day.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+
+        return day.toISOString().split('T')[0]
+    }
+
+    /**
+     * @summary Formats wall-clock fields carried by a Date's UTC getters, or the range up to an inclusive end.
+     * @param {String} locale
+     * @param {Object} options `Intl.DateTimeFormat` options; the zone is UTC because the date already holds wall time
+     * @param {Date} wall
+     * @param {Date} [wallEnd]
+     * @returns {String}
+     */
+    static formatWall(locale, options, wall, wallEnd) {
+        const key    = `${locale}|${JSON.stringify(options)}`;
+        let   format = formats.get(key);
+
+        if (!format) {
+            format = new Intl.DateTimeFormat(locale, {...options, timeZone: 'UTC'});
+            formats.set(key, format)
+        }
+
+        return wallEnd ? format.formatRange(wall, wallEnd) : format.format(wall)
     }
 
     /**
@@ -58,7 +98,12 @@ class DateUtil extends Base {
      * @returns {Number} days inside the month
      */
     static getDaysInMonth(date) {
-        return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+        // The Date constructor reads the years 0-99 as 1900-1999, setUTCFullYear() keeps the full year
+        let day = new Date(0);
+
+        day.setUTCFullYear(date.getFullYear(), date.getMonth() + 1, 0);
+
+        return day.getUTCDate()
     }
 
     /**
@@ -79,29 +124,37 @@ class DateUtil extends Base {
      * @returns {Number} 0-6 (Sun-Sat)
      */
     static getFirstDayOfMonth(date) {
-        return new Date(date.getFullYear(), date.getMonth(), 1).getDay()
+        // The Date constructor reads the years 0-99 as 1900-1999, setUTCFullYear() keeps the full year
+        let day = new Date(0);
+
+        day.setUTCFullYear(date.getFullYear(), date.getMonth(), 1);
+
+        return day.getUTCDay()
     }
 
     /**
-     * Returns the week number of the passed date
+     * Returns the ISO 8601 week number of the passed date.
      * https://en.wikipedia.org/wiki/ISO_8601
+     * The week is the one of the local calendar day of the date (year, month and day in the local time zone),
+     * so neither the time zone nor the time of day changes the result.
      * @param {Date} targetDate
      * @returns {Number}
      */
     static getWeekOfYear(targetDate) {
-        let date      = new Date(targetDate.valueOf()),
-            dayNumber = (targetDate.getUTCDay() + 6) % 7,
-            firstThursday;
+        // Date.UTC(year, ...) reads the years 0-99 as 1900-1999, setUTCFullYear() keeps the full year
+        let date = new Date(0),
+            dayNumber, firstDay;
 
+        date.setUTCFullYear(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+        dayNumber = (date.getUTCDay() + 6) % 7;
+
+        // The Thursday of the ISO week decides which ISO year the week belongs to
         date.setUTCDate(date.getUTCDate() - dayNumber + 3);
-        firstThursday = date.valueOf();
-        date.setUTCMonth(0, 1);
 
-        if (date.getUTCDay() !== 4) {
-            date.setUTCMonth(0, 1 + ((4 - date.getUTCDay()) + 7) % 7)
-        }
+        firstDay = new Date(date.valueOf());
+        firstDay.setUTCMonth(0, 1);
 
-        return Math.ceil((firstThursday - date) /  (7 * 24 * 3600 * 1000)) + 1
+        return Math.floor((date.valueOf() - firstDay.valueOf()) / (7 * 24 * 3600 * 1000)) + 1
     }
 
     /**
@@ -126,6 +179,43 @@ class DateUtil extends Base {
         return date1.getFullYear() === date2.getFullYear() &&
                date1.getMonth()    === date2.getMonth()    &&
                date1.getDate()     === date2.getDate()
+    }
+
+    /**
+     * @summary Normalizes a `Date`, ISO `yyyy-mm-dd` date string, or timestamp into local noon (`12:00:00`) of its
+     * calendar day, avoiding UTC midnight rollover, time-of-day skew in day-bound comparisons, and DST midnight gaps
+     * across date selectors, calendars, schedulers, and Gantt charts.
+     * @param {Date|Number|String} value
+     * @returns {Date}
+     */
+    static toLocalNoon(value) {
+        if (Neo.isString(value)) {
+            if (/^[+-]?\d{4,}-\d{2}-\d{2}$/.test(value)) {
+                return new Date(`${value}T12:00:00`)
+            }
+
+            if (/^\d{1,4}-\d{1,2}-\d{1,2}$/.test(value)) {
+                let [year, month, day] = value.split('-').map(Number),
+                    date               = new Date(year, month - 1, day, 12);
+
+                date.setFullYear(year);
+
+                return date
+            }
+        }
+
+        let source = Neo.typeOf(value) === 'Date' ? value : new Date(value);
+
+        if (Number.isNaN(source.getTime())) {
+            return new Date(NaN)
+        }
+
+        let year = source.getFullYear(),
+            date = new Date(year, source.getMonth(), source.getDate(), 12);
+
+        date.setFullYear(year);
+
+        return date
     }
 }
 

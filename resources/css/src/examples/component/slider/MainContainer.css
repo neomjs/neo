@@ -1,0 +1,120 @@
+.neo-examples-component-slider {
+    .neo-workbench-stage.neo-stage-compact > .neo-example-container {
+        align-items: center;
+        gap        : var(--neo-space-5);
+        padding    : var(--neo-space-6) !important;
+
+        > * {
+            flex-shrink: 0;
+            margin     : 0;
+        }
+
+        > .neo-slider.neo-horizontal {
+            max-width: 560px;
+            width    : 100%;
+        }
+
+        > .neo-slider.neo-vertical {
+            height: 180px;
+        }
+    }
+
+    .neo-slider-readout {
+        background-color: transparent;
+        display         : flex;
+        gap             : var(--neo-space-4);
+
+        .neo-slider-readout-item {
+            align-items     : center;
+            background-color: var(--neo-color-background-surface-raised);
+            border          : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+            border-radius   : var(--neo-radius-medium);
+            box-shadow      : var(--neo-elevation-1);
+            display         : inline-flex;
+            gap             : var(--neo-space-2);
+            padding         : var(--neo-space-2) var(--neo-space-3);
+        }
+
+        .neo-slider-readout-label {
+            color      : var(--neo-color-text-muted);
+            font-size  : var(--neo-font-size-caption);
+            font-weight: var(--neo-font-weight-semibold);
+        }
+
+        .neo-slider-readout-value {
+            color               : var(--neo-color-text-accent);
+            font-family         : var(--neo-font-family-mono);
+            font-size           : var(--neo-font-size-small);
+            font-variant-numeric: tabular-nums;
+            font-weight         : var(--neo-font-weight-bold);
+        }
+    }
+
+    .neo-slider-showcase {
+        background-color     : transparent;
+        border-top           : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+        display              : grid;
+        gap                  : var(--neo-space-4);
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        padding-top          : var(--neo-space-5);
+        width                : 100%;
+    }
+
+    .neo-slider-card {
+        background-color: var(--neo-color-background-surface-raised);
+        border          : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+        border-radius   : var(--neo-radius-medium);
+        box-shadow      : var(--neo-elevation-1);
+        gap             : var(--neo-space-3);
+        min-width       : 0;
+        padding         : var(--neo-space-4);
+
+        > * {
+            flex: none;
+        }
+
+        > .neo-slider {
+            margin-top: auto;
+        }
+
+        .neo-slider-card-title {
+            color      : var(--neo-color-text-strong);
+            font-size  : var(--neo-font-size-small);
+            font-weight: var(--neo-font-weight-semibold);
+        }
+
+        .neo-slider-card-caption {
+            color      : var(--neo-color-text-subtle);
+            font-family: var(--neo-font-family-mono);
+            font-size  : var(--neo-font-size-caption);
+            white-space: normal;
+        }
+    }
+
+    .neo-slider-eq-rack {
+        background-color: transparent;
+        gap             : var(--neo-space-6);
+        min-height      : 180px;
+        padding         : var(--neo-space-2) 0;
+
+        .neo-slider-eq-band {
+            background-color: transparent;
+            gap             : var(--neo-space-2);
+        }
+
+        .neo-slider-eq-label {
+            color      : var(--neo-color-text-muted);
+            font-size  : var(--neo-font-size-caption);
+            font-weight: var(--neo-font-weight-semibold);
+        }
+    }
+
+    .neo-slider-hue-swatch {
+        border       : var(--neo-border-width-thin) solid var(--neo-color-border-strong);
+        border-radius: var(--neo-radius-full);
+        display      : inline-block;
+        flex-shrink  : 0;
+        height       : var(--neo-space-3);
+        width        : var(--neo-space-3);
+    }
+}

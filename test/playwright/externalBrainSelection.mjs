@@ -1,5 +1,5 @@
-import fs   from 'node:fs';
-import path from 'node:path';
+import {requiresBrain, selectBrainSpecs} from '../../buildScripts/util/e2eSelectionFloor.mjs';
+import policy                            from './e2eSelectionPolicy.json' with {type: 'json'};
 
 /**
  * @summary Whitebox e2e specs (relative to `test/playwright/e2e`, POSIX-normalized) that run through
@@ -25,144 +25,7 @@ import path from 'node:path';
  *
  * @type {ReadonlySet<String>}
  */
-export const ADAPTER_ELIGIBLE_SPECS = new Set([
-    'core/RefreshDomCorpseRepro.spec.mjs',
-    'core/SourceMoveWorkspaceNL.spec.mjs',
-    'core/SplitterLiveResizeNL.spec.mjs',
-    'dashboard/DemoADragMenuNL.spec.mjs',
-    'dashboard/DemoATourNL.spec.mjs',
-    'dashboard/DemoBCrossWindowDragNL.spec.mjs',
-    'dashboard/DemoBDockTearOutNL.spec.mjs',
-    'dashboard/DemoBKeyboardDetachNL.spec.mjs',
-    'dashboard/DemoBPerspectivesNL.spec.mjs',
-    'dashboard/DemoBPopOutCloseNL.spec.mjs',
-    'dashboard/DemoBThirdClaimantStageNL.spec.mjs',
-    'dashboard/DockAutoHideRevealNL.spec.mjs',
-    'dashboard/DockCrossWindowWitnessNL.spec.mjs',
-    'dashboard/DockCrossZoneDragNL.spec.mjs',
-    'dashboard/DockDragDropNL.spec.mjs',
-    'dashboard/DockHeavyContentSplitNL.spec.mjs',
-    'dashboard/DockLockActionNL.spec.mjs',
-    'dashboard/DockMotionNL.spec.mjs',
-    'dashboard/DockOperationsNL.spec.mjs',
-    'dashboard/DockPinCollapseNL.spec.mjs',
-    'dashboard/DockPlacementNL.spec.mjs',
-    'dashboard/DockReloadActionNL.spec.mjs',
-    'dashboard/DockStandaloneThemingNL.spec.mjs',
-    'dashboard/DockTabOverflowNL.spec.mjs',
-    'dashboard/DockTourSmokeNL.spec.mjs',
-    'dashboard/HeaderHandleAdmissionNL.spec.mjs',
-    'dashboard/LegacyPopupReturnNL.spec.mjs',
-    'dashboard/PreviewLanguageDragPairNL.spec.mjs',
-    'dashboard/TearOutMatrixRows4To7NL.spec.mjs',
-    'gantt/BasicNL.spec.mjs',
-    'grid/BigDataMultiBodyNL.spec.mjs',
-    'grid/BigDataNL.spec.mjs',
-    'grid/ColumnCrossBodyDnD.spec.mjs',
-    'grid/ColumnOverdragScroll.spec.mjs',
-    'grid/GridExportCsvNL.spec.mjs',
-    'grid/GridViewFocus.spec.mjs',
-    'grid/HeaderGroupsTheme.spec.mjs',
-    'grid/HeaderInlineProjectionNL.spec.mjs',
-    'grid/HeaderMenuCoverageNL.spec.mjs',
-    'grid/HeaderMenuInteractionNL.spec.mjs',
-    'grid/HeaderMenuStateNL.spec.mjs',
-    'grid/HeaderResizeRectSync.spec.mjs',
-    'grid/IssuesShowcase.spec.mjs',
-    'grid/LockedCellHorizontalStability.spec.mjs',
-    'grid/LockedDnDDuplication.spec.mjs',
-    'grid/LockedRegionRowRender.spec.mjs',
-    'grid/PremeasureRowsNL.spec.mjs',
-    'grid/RowSlotRemapDuplication.spec.mjs',
-    'grid/ScrollPagesNL.spec.mjs',
-    'grid/SearchToolbarNL.spec.mjs',
-    'grid/SelectionMultiBody.spec.mjs',
-    'list/AnimateMembershipNL.spec.mjs',
-    'neural-link/CreateComponent.spec.mjs',
-    'neural-link/CreateGrid.spec.mjs',
-    'neural-link/Redo.spec.mjs',
-    'neural-link/RemoveComponent.spec.mjs',
-    'neural-link/WindowOps.spec.mjs',
-    'neural-link/WorkerStateMutation.spec.mjs',
-    'portal/ConnectNL.spec.mjs',
-    'portal/DocsMixinsNL.spec.mjs',
-    'portal/ExamplesCatalogNL.spec.mjs',
-    'portal/VideosNL.spec.mjs',
-    'realworld/EmailMultiWindowNL.spec.mjs',
-    'rendering/ButtonBaseNL.spec.mjs',
-    'rendering/CalendarMonthRollover.spec.mjs',
-    'rendering/ContextMenuNL.spec.mjs',
-    'rendering/DeltaCoherenceRegistryNL.spec.mjs',
-    'rendering/FocusHistoryMultiWindowNL.spec.mjs',
-    'rendering/GraphScene.spec.mjs',
-    'rendering/MarkdownStreamingCoherenceNL.spec.mjs',
-    'rendering/NativeSelectNL.spec.mjs',
-    'rendering/NestedComponentsNL.spec.mjs',
-    'rendering/SparseUpdatesNL.spec.mjs',
-    'rendering/StoreLoadingNL.spec.mjs',
-    'rendering/TooltipMountFlightNL.spec.mjs',
-    'rendering/YieldedMoveCoalescingNL.spec.mjs',
-    'scheduler/BasicNL.spec.mjs',
-    'tab/TabHeaderActionsNL.spec.mjs',
-    'workstation/DockSplitterZoneIdNL.spec.mjs',
-    'workstation/VesselClosesMidFirstRenderNL.spec.mjs',
-    'workstation/VesselNativeRouteNL.spec.mjs',
-    'workstation/WindowGeometryRealChromeNL.spec.mjs',
-    'workstation/WorkstationCrossZoneCueNL.spec.mjs',
-    'workstation/WorkstationDockFlipResizeNL.spec.mjs',
-    'workstation/WorkstationDockPreviewSymmetryNL.spec.mjs',
-    'workstation/WorkstationDockSplitChromeNL.spec.mjs',
-    'workstation/WorkstationDragAffordancesNL.spec.mjs',
-    'workstation/WorkstationDragTextSelectionNL.spec.mjs',
-    'workstation/WorkstationEdgeSplitterNL.spec.mjs',
-    'workstation/WorkstationFeedKeepsScrollNL.spec.mjs',
-    'workstation/WorkstationFilmTourNL.spec.mjs',
-    'workstation/WorkstationFiveBeatNL.spec.mjs',
-    'workstation/WorkstationFocusedTabOverflowNL.spec.mjs',
-    'workstation/WorkstationGridRepaintNL.spec.mjs',
-    'workstation/WorkstationGridUnconstrainedNL.spec.mjs',
-    'workstation/WorkstationHeaderActionsHoverNL.spec.mjs',
-    'workstation/WorkstationHeaderStatePopOutNL.spec.mjs',
-    'workstation/WorkstationHumanPopupOverlapNL.spec.mjs',
-    'workstation/WorkstationMaximizeOverflowMenuNL.spec.mjs',
-    'workstation/WorkstationMaximizeTabOverflowNL.spec.mjs',
-    'workstation/WorkstationMaximizeTabReorderNL.spec.mjs',
-    'workstation/WorkstationNL.spec.mjs',
-    'workstation/WorkstationNativePopupOverPopupNL.spec.mjs',
-    'workstation/WorkstationNativeTitlebarDragNL.spec.mjs',
-    'workstation/WorkstationNestedColumnResizeNL.spec.mjs',
-    'workstation/WorkstationOffSocketContractNL.spec.mjs',
-    'workstation/WorkstationOwnPaneEdgeDropNL.spec.mjs',
-    'workstation/WorkstationPopOutHoverSyncNL.spec.mjs',
-    'workstation/WorkstationPopOutPaneIdentityNL.spec.mjs',
-    'workstation/WorkstationPopOutSparklinesNL.spec.mjs',
-    'workstation/WorkstationPopupGridScrollNL.spec.mjs',
-    'workstation/WorkstationPopupReturnNL.spec.mjs',
-    'workstation/WorkstationPopupTabDragNL.spec.mjs',
-    'workstation/WorkstationPopupTargetCloseNL.spec.mjs',
-    'workstation/WorkstationRailsOutermostNL.spec.mjs',
-    'workstation/WorkstationReclaimEmbodimentNL.spec.mjs',
-    'workstation/WorkstationReopenedPopupReturnNL.spec.mjs',
-    'workstation/WorkstationResidentCardSizingNL.spec.mjs',
-    'workstation/WorkstationResetSurvivesReloadNL.spec.mjs',
-    'workstation/WorkstationRootEdgeCornerNL.spec.mjs',
-    'workstation/WorkstationSplitterGridGeometryNL.spec.mjs',
-    'workstation/WorkstationStackReturnSplitNL.spec.mjs',
-    'workstation/WorkstationStarvedTourNL.spec.mjs',
-    'workstation/WorkstationTabDragHeadersStayNL.spec.mjs',
-    'workstation/WorkstationTabDragLabelOverlapNL.spec.mjs',
-    'workstation/WorkstationTabDragSiblingHoldsNL.spec.mjs',
-    'workstation/WorkstationTabOverflowCapNL.spec.mjs',
-    'workstation/WorkstationTabReorderNoFlashNL.spec.mjs',
-    'workstation/WorkstationTabRestoreNL.spec.mjs',
-    'workstation/WorkstationTearOutLateReleaseNL.spec.mjs',
-    'workstation/WorkstationTearOutSourceContinuityNL.spec.mjs',
-    'workstation/WorkstationTopologyGroupsNL.spec.mjs',
-    'workstation/WorkstationTourActivationNL.spec.mjs',
-    'workstation/WorkstationTransferIntoVesselHeaderNL.spec.mjs',
-    'workstation/WorkstationTwoRootsDragNL.spec.mjs',
-    'workstation/WorkstationUndoEmptiedPopupNL.spec.mjs'
-]);
+export const ADAPTER_ELIGIBLE_SPECS = new Set(policy.adapterEligibleSpecs);
 
 /**
  * @summary Whether a spec (identified by its path relative to the e2e root) is explicitly marked
@@ -188,7 +51,7 @@ export function isAdapterEligibleSpec(relativePath) {
  * @returns {Boolean}
  */
 export function needsExternalBrain(relativePath, source) {
-    return /\bneuralLink\b/.test(source) && !isAdapterEligibleSpec(relativePath)
+    return requiresBrain(relativePath, source, ADAPTER_ELIGIBLE_SPECS)
 }
 
 /**
@@ -212,36 +75,7 @@ export function needsExternalBrain(relativePath, source) {
  *          ignore set, and every `*.spec.mjs` seen — excluded or not.
  */
 export function selectExternalBrainSpecs(root, base = root) {
-    const ignore = [];
-
-    let total = 0;
-
-    for (const entry of fs.readdirSync(root, {withFileTypes: true})) {
-        const file = path.join(root, entry.name);
-
-        if (entry.isDirectory()) {
-            const nested = selectExternalBrainSpecs(file, base);
-
-            ignore.push(...nested.ignore);
-            total += nested.total
-        } else if (entry.name.endsWith('.spec.mjs')) {
-            total++;
-
-            const relativePath = path.relative(base, file).split(path.sep).join('/'),
-                  source       = fs.readFileSync(file, 'utf8');
-
-            if (needsExternalBrain(relativePath, source)) {
-                const escaped = relativePath
-                    .split('/')
-                    .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-                    .join('[\\\\/]');
-
-                ignore.push(new RegExp(`[\\\\/]${escaped}$`))
-            }
-        }
-    }
-
-    return {ignore, total}
+    return selectBrainSpecs(root, ADAPTER_ELIGIBLE_SPECS, base)
 }
 
 /**

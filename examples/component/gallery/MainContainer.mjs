@@ -1,17 +1,24 @@
-import Gallery     from '../../../src/component/Gallery.mjs';
-import ImageStore  from './ImageStore.mjs';
-import NumberField from '../../../src/form/field/Number.mjs';
-import Panel       from '../../../src/container/Panel.mjs';
-import RangeField  from '../../../src/form/field/Range.mjs';
-import Viewport    from '../../../src/container/Viewport.mjs';
+import Button        from '../../../src/button/Base.mjs';
+import Gallery       from '../../../src/component/Gallery.mjs';
+import ImageStore    from './ImageStore.mjs';
+import NumberField   from '../../../src/form/field/Number.mjs';
+import Panel         from '../../../src/container/Panel.mjs';
+import RangeField    from '../../../src/form/field/Range.mjs';
+import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
+import Viewport      from '../../../src/container/Viewport.mjs';
 
 /**
  * @class Neo.examples.component.gallery.MainContainer
  * @extends Neo.container.Viewport
+ * @summary 3D image gallery demonstration with live theme-able controls panel.
  */
 class MainContainer extends Viewport {
     static config = {
         className: 'Neo.examples.component.gallery.MainContainer',
+        /**
+         * @member {String[]} cls
+         */
+        cls: ['neo-examples-gallery'],
         /**
          * @member {Neo.component.Gallery|null} gallery=null
          */
@@ -25,48 +32,62 @@ class MainContainer extends Viewport {
          */
         layout: {ntype: 'hbox', align: 'stretch'},
         /**
-         * @member {Boolean} showGitHubStarButton=true
-         */
-        showGitHubStarButton: true,
-        /**
          * @member {Object[]} items
          */
         items: [{
             ntype : 'container',
+            cls   : ['neo-examples-gallery-main'],
             flex  : 1,
-            layout: 'fit',
-            style : {position: 'relative'},
+            layout: {ntype: 'vbox', align: 'stretch'},
 
-            items : [{
-                ntype: 'component',
-                html : 'DeltaUpdates / s: <span id="neo-delta-updates"></span>',
-                style: {
-                    position: 'absolute',
-                    right   : '150px',
-                    top     : '25px',
-                    width   : '200px',
-                    zIndex  : 1
-                }
+            items: [{
+                ntype : 'container',
+                cls   : ['neo-examples-gallery-stage'],
+                flex  : 1,
+                layout: 'fit',
+
+                items: [{
+                    ntype: 'component',
+                    cls  : ['neo-examples-gallery-metrics'],
+                    html : 'DeltaUpdates / s: <span id="neo-delta-updates"></span>'
+                }]
             }, {
-                ntype: 'component',
-                html : '<a class="github-button" href="https://github.com/neomjs/neo" data-size="large" data-show-count="true" aria-label="Star neomjs/neo on GitHub">Star</a>',
-                style: {
-                    position: 'absolute',
-                    right   : '20px',
-                    top     : '20px',
-                    zIndex  : 1
-                }
+                ntype : 'container',
+                cls   : ['neo-examples-gallery-navigation'],
+                flex  : 'none',
+                layout: {ntype: 'hbox', align: 'center', gap: '8px', pack: 'center'},
+
+                items: [{
+                    module : Button,
+                    repeat : true,
+                    text   : 'Move left',
+                    handler: function() {
+                        this.up('viewport').gallery.navigateHorizontal(-1)
+                    }
+                }, {
+                    module : Button,
+                    repeat : true,
+                    text   : 'Move right',
+                    handler: function() {
+                        this.up('viewport').gallery.navigateHorizontal(1)
+                    }
+                }]
             }]
         }, {
-            ntype : 'panel',
+            module: Panel,
+            cls   : ['neo-examples-gallery-controls'],
+            flex  : 'none',
             layout: {ntype: 'vbox', align: 'stretch'},
-            style : {backgroundColor: '#2b2b2b'},
-            width : 260,
+
+            containerConfig: {
+                flex : null,
+                style: {overflowY: 'auto'}
+            },
 
             itemDefaults: {
                 ntype        : 'rangefield',
-                flex         : '0 1 auto',
-                labelWidth   : '110px',
+                flex         : 'none',
+                labelPosition: 'top',
                 style        : {padding: '10px'},
                 useInputEvent: true,
 
@@ -81,8 +102,16 @@ class MainContainer extends Viewport {
             },
 
             headers: [{
-                dock: 'top',
-                text: 'Gallery Controls'
+                dock  : 'top',
+                layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                items : [{
+                    ntype: 'label',
+                    cls  : ['neo-panel-header-text', 'neo-label'],
+                    text : 'Gallery Controls'
+                }, '->', {
+                    module  : ThemeSwitcher,
+                    showText: false
+                }]
             }],
 
             items: [{
@@ -197,18 +226,18 @@ class MainContainer extends Viewport {
                 }
             }, {
                 ntype: 'label',
-                text : [
+                html : [
                     '<b>Navigation Concept</b>',
-                    '<p>Click on an item to select it. Afterwards you can use the Arrow Keys to walk through the items.</p>'
+                    '<p>Tap or click an image to select it. Swipe horizontally, use the arrow keys on the gallery, or use the navigation buttons.</p>'
                 ].join(''),
 
                 style: {
-                    backgroundColor: '#323232',
-                    color          : '#ddd',
-                    fontSize       : '13px',
-                    margin         : '10px',
-                    padding        : '10px',
-                    whiteSpace     : 'normal'
+                    border      : '1px solid var(--neo-panel-border-color, rgba(128, 128, 128, 0.3))',
+                    borderRadius: '6px',
+                    fontSize    : '13px',
+                    margin      : '10px',
+                    padding     : '10px',
+                    whiteSpace  : 'normal'
                 }
             }]
         }]
@@ -220,34 +249,27 @@ class MainContainer extends Viewport {
     construct(config) {
         super.construct(config);
 
-        let me = this;
+        let me    = this,
+            stage = me.items[0].items[0];
 
         me.gallery = Neo.create({
-            module: Gallery,
-            id    : 'neo-gallery-1',
-            store : ImageStore,
+            module         : Gallery,
+            id             : 'neo-gallery-1',
+            store          : ImageStore,
+            swipeNavigation: true,
+            pinchZoom      : {minimumZ: -4500, maximumZ: 550},
             ...me.galleryConfig
         });
 
-        me.items[0].items.unshift(me.gallery);
-
-        if (me.showGitHubStarButton) {
-            me.on('mounted', () => {
-                Neo.main.DomAccess.addScript({
-                    async   : true,
-                    defer   : true,
-                    src     : 'https://buttons.github.io/buttons.js',
-                    windowId: me.windowId
-                })
-            })
-        }
+        me.gallery.vdom.tabIndex = 0;
+        stage.items.unshift(me.gallery)
     }
 
     /**
      * @returns {Neo.data.Store}
      */
     getStore() {
-        return this.items[0].items[0].store
+        return this.gallery.store
     }
 }
 

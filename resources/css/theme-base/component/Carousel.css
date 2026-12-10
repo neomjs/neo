@@ -1,0 +1,14 @@
+/* Carousel, every theme: one raised card, its frame and slides on the same fill, so it keeps an edge on the page
+   (ADR 0044 decision 4, rules 3, 5 and 11 of #22295). */
+[class*="neo-theme-"] { /* .neo-carousel */
+    --neo-carousel-background-color      : var(--neo-color-background-surface-raised);
+    --neo-carousel-inner-background-color: var(--neo-color-background-surface-raised);
+    --neo-carousel-inner-border-radius   : var(--neo-radius-large);
+    --neo-carousel-inner-color           : var(--neo-color-text-default);
+
+    /* Keep the 700ms slide on the shared reduced-motion scale. */
+    --neo-carousel-duration              : calc(var(--neo-duration-base) * 3.5);
+    --neo-carousel-transition-timing     : cubic-bezier(.4, 0, .2, 1);
+    --neo-carousel-translate-x           : 0;
+    --neo-carousel-translate-y           : 0;
+}

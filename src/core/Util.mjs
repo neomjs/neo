@@ -3,12 +3,40 @@
  */
 class Util {
     /**
+     * A regex to convert kebab case syntax into camel case
+     * @member {RegExp} camelRegEx=/-([a-z])/g
+     * @protected
+     * @static
+     */
+    static camelRegEx = /-([a-z])/g
+    /**
      * A regex to remove camel case syntax
      * @member {RegExp} decamelRegEx=/([a-z])([A-Z])/g
      * @protected
      * @static
      */
     static decamelRegEx = /([a-z])([A-Z])/g
+    /**
+     * A regex to match the semicolons between style declarations, skipping the ones inside parentheses
+     * @member {RegExp} styleDeclarationRegEx=/;(?=[^\)]*(?:\(|$))/g
+     * @protected
+     * @static
+     */
+    static styleDeclarationRegEx = /;(?=[^\)]*(?:\(|$))/g
+    /**
+     * A regex to split a style declaration at its first colon
+     * @member {RegExp} stylePropertyRegEx=/:(.+)/
+     * @protected
+     * @static
+     */
+    static stylePropertyRegEx = /:(.+)/
+    /**
+     * A regex to match camel-cased vendor style keys
+     * @member {RegExp} vendorStyleKeyRegEx=/^(webkit|Webkit|Moz|Ms|O)([A-Z].*)$/
+     * @protected
+     * @static
+     */
+    static vendorStyleKeyRegEx = /^(webkit|Webkit|Moz|Ms|O)([A-Z].*)$/
 
     /**
      * @param {Object} scope
@@ -30,21 +58,24 @@ class Util {
 
         // split(';') does fetch semicolons inside brackets
         // -> background-image: "url('data:image/png;base64,...
-
-        // TODO: Cache all regex
-        return string.split(/;(?=[^\)]*(?:\(|$))/g).reduce((obj, el) => {
+        return string.split(Util.styleDeclarationRegEx).reduce((obj, el) => {
             // we have to split by the first colon only
             // -> background-image: url('http://example.com/image.png')
-            parts = el.split((/:(.+)/)).map(function (x) {
+            parts = el.split(Util.stylePropertyRegEx).map(function (x) {
                 let num = parseFloat(x);
 
                 return x == num ? num : x.trim()
             });
 
             if (parts[0] !== '') {
-                parts[0] = parts[0].replace(/-([a-z])/g, (str, letter) => {
-                    return letter.toUpperCase()
-                });
+                // custom properties (--neo-color-focus-ring) are case-sensitive and keep their name.
+                // Vendor-prefixed names (-webkit-line-clamp) keep theirs too: camel-casing drops the
+                // leading dash (WebkitLineClamp) and decamel() cannot restore it.
+                if (!parts[0].startsWith('-')) {
+                    parts[0] = parts[0].replace(Util.camelRegEx, (str, letter) => {
+                        return letter.toUpperCase()
+                    });
+                }
 
                 obj[parts[0]] = parts[1]
             }
@@ -53,7 +84,7 @@ class Util {
     }
 
     /**
-     * Converts a styles object which can use camelcase syntax into a styles string
+     * Converts a styles object which can use camelcase syntax, including camel-cased vendor-prefixed keys, into a styles string
      * @param {Object} styles The styles object
      * @returns {String} The styles string (DOM ready)
      */
@@ -62,7 +93,8 @@ class Util {
 
         Object.entries(styles).forEach(([key, value]) => {
             if (value !== undefined && value !== null) {
-                style += Util.decamel(key) + ':' + value + ';'
+                // custom properties (--brandTint) are case-sensitive and keep their name
+                style += Util.styleKeyToCssProperty(key) + ':' + value + ';'
             }
         });
 
@@ -202,10 +234,33 @@ class Util {
     }
 
     /**
+     * @summary Converts a style key to a CSS property name
+     * Converts a style object key to its CSS property name.
+     * Camel-cased vendor-prefixed keys receive their vendor dash; dashed and custom properties stay unchanged.
+     * @param {String} key The style object key
+     * @returns {String} The CSS property name
+     */
+    static styleKeyToCssProperty(key) {
+        let match;
+
+        if (key.startsWith('-')) {
+            return key
+        }
+
+        match = Util.vendorStyleKeyRegEx.exec(key);
+
+        if (match) {
+            return '-' + match[1].toLowerCase() + '-' + Util.decamel(match[2])
+        }
+
+        return Util.decamel(key)
+    }
+
+    /**
      * Converts any iterable (strings, numeric indices and a length property) into a true array
      * @param {Object|String} iterable
-     * @param {Number} [start=0] start index
-     * @param {Number} [end=iterable.length] end index
+     * @param {Number}        [start=0]             start index
+     * @param {Number}        [end=iterable.length] end index
      * @returns {Array}
      */
     static toArray(iterable, start, end) {
@@ -228,22 +283,23 @@ ns.Util = Util;
 
 // aliases
 Neo.applyFromNs(Neo, Util, {
-    bindMethods      : 'bindMethods',
-    createStyleObject: 'createStyleObject',
-    createStyles     : 'createStyles',
-    decamel          : 'decamel',
-    isArray          : 'isArray',
-    isBoolean        : 'isBoolean',
-    isDefined        : 'isDefined',
-    isEmpty          : 'isEmpty',
-    isFunction       : 'isFunction',
-    isNumber         : 'isNumber',
-    isObject         : 'isObject',
-    isPromise        : 'isPromise',
-    isRecord         : 'isRecord',
-    isString         : 'isString',
-    snakeToCamel     : 'snakeToCamel',
-    toArray          : 'toArray'
+    bindMethods          : 'bindMethods',
+    createStyleObject    : 'createStyleObject',
+    createStyles         : 'createStyles',
+    decamel              : 'decamel',
+    isArray              : 'isArray',
+    isBoolean            : 'isBoolean',
+    isDefined            : 'isDefined',
+    isEmpty              : 'isEmpty',
+    isFunction           : 'isFunction',
+    isNumber             : 'isNumber',
+    isObject             : 'isObject',
+    isPromise            : 'isPromise',
+    isRecord             : 'isRecord',
+    isString             : 'isString',
+    snakeToCamel         : 'snakeToCamel',
+    styleKeyToCssProperty: 'styleKeyToCssProperty',
+    toArray              : 'toArray'
 }, true);
 
 export default Util;

@@ -1,0 +1,4 @@
+:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
+    --neo-switchfield-on-background-color: var(--neo-color-background-brand);
+    --neo-switchfield-track-border-radius: var(--neo-radius-small) var(--neo-radius-large);
+}

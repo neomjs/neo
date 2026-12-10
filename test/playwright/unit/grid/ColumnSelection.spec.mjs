@@ -61,7 +61,7 @@ const createStore = () => Neo.create(Store, {
 const createGrid = async (store, Model) => {
     const grid = Neo.create(GridContainer, {
         appName, columns, height: 300, rowHeight: 40, store, useInternalId: false, width: 400,
-        viewConfig: {selectionModel: {module: Model}}
+        view: {selectionModel: {module: Model}}
     });
 
     await grid.initVnode();
@@ -69,7 +69,8 @@ const createGrid = async (store, Model) => {
     await grid.timeout(50);
 
     // the harness has no geometry to derive the row pool from
-    grid.body.set({availableRows: 3, availableWidth: 400, containerWidth: 400});
+    grid.body.set({availableWidth: 400, containerWidth: 400});
+    grid.view.availableRows = 3;
     await grid.timeout(20);
 
     return grid
@@ -148,6 +149,15 @@ for (const Model of [ColumnModel, CellColumnModel, CellColumnRowModel]) {
 
             expect(model.selectedColumns, 'past the last column wraps to the first').toEqual(['col1']);
             expect(paintedColumns(grid, cls)).toEqual(['col1'])
+        });
+
+        test('arrow navigation skips a hidden column in both directions', async () => {
+            clickCell(grid, 0, 'col1');
+            grid.columns.get('col2').hidden = true;
+            model.onNavKeyColumn(1);
+            expect(model.selectedColumns).toEqual(['col3']);
+            model.onNavKeyColumn(-1);
+            expect(model.selectedColumns).toEqual(['col1'])
         });
 
         test('swapping the model out leaves no column painted', async () => {

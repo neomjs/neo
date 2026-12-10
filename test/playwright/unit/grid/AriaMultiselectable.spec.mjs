@@ -95,7 +95,7 @@ test.describe('grid aria-multiselectable (#20927)', () => {
     test('a multi-select RowModel states it on the ARIA root', async () => {
         store = createStore();
         grid  = await createGrid(store, {
-            viewConfig: {selectionModel: {module: RowModel, singleSelect: false}}
+            view: {selectionModel: {module: RowModel, singleSelect: false}}
         });
 
         expect(grid.view.selectionModel.singleSelect).toBe(false);
@@ -105,7 +105,7 @@ test.describe('grid aria-multiselectable (#20927)', () => {
     test('a multi-select CellModel states it on the ARIA root', async () => {
         store = createStore();
         grid  = await createGrid(store, {
-            viewConfig: {selectionModel: {module: CellModel, singleSelect: false}}
+            view: {selectionModel: {module: CellModel, singleSelect: false}}
         });
 
         expect(grid.view.selectionModel.singleSelect).toBe(false);
@@ -115,7 +115,7 @@ test.describe('grid aria-multiselectable (#20927)', () => {
     test('a tree grid states it on the treegrid root', async () => {
         store = createStore();
         grid  = await createGrid(store, {
-            viewConfig: {selectionModel: {module: RowModel, singleSelect: false}}
+            view: {selectionModel: {module: RowModel, singleSelect: false}}
         });
 
         grid.isTreeGrid = true;

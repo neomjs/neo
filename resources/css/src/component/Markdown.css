@@ -1,0 +1,255 @@
+.neo-markdown-component {
+    background-color: var(--neo-markdown-background-color);
+    border-radius   : var(--neo-markdown-border-radius);
+    box-sizing      : border-box;
+    color           : var(--neo-markdown-color);
+    letter-spacing  : 1px;
+    margin          : 0 auto;
+    max-width       : 1200px;
+    overflow        : unset;
+    padding         : 0 3rem;
+    width           : 100%;
+
+    @media (max-width: 600px) {
+        overflow-x: hidden;
+        padding   : 1rem 1rem 0;
+    }
+
+    a {
+        color: var(--neo-markdown-link-color);
+    }
+
+    blockquote {
+        background-color   : var(--neo-markdown-blockquote-background-color);
+        border-inline-start: 4px solid var(--neo-markdown-blockquote-border);
+        font-style         : italic;
+        margin-inline      : 0;
+        padding-block      : 5px;
+        padding-inline     : 15px 5px;
+    }
+
+    code:not(pre code) {
+        overflow-wrap: anywhere;
+    }
+
+    details {
+        interpolate-size: allow-keywords;
+        margin-block    : 1em;
+        margin-inline   : 0;
+
+        &::details-content {
+            block-size        : 0;
+            content-visibility: auto;
+            opacity           : 0;
+            overflow          : hidden;
+            transition        : block-size 300ms ease-out, content-visibility 300ms allow-discrete, opacity 300ms ease-out;
+        }
+
+        &[open] {
+            margin-block-end: 2em;
+
+            &::details-content {
+                block-size: auto;
+                opacity   : 1;
+            }
+
+            summary::before {
+                transform: rotate(45deg);
+            }
+        }
+
+        summary {
+            align-items: center;
+            color      : var(--neo-markdown-details-summary-color);
+            cursor     : pointer;
+            display    : flex;
+            font-weight: bold;
+            list-style : none;
+
+            &::before {
+                color        : var(--neo-markdown-details-icon-color);
+                content      : "\f055";
+                font-family  : var(--fa-style-family, "Font Awesome 7 Free");
+                font-size    : 1em;
+                font-weight  : var(--fa-style, 900);
+                margin-block : 0.4em;
+                margin-inline: 0 0.4em;
+                transition   : transform 300ms ease-out;
+            }
+        }
+    }
+
+    h1.neo-h1 {
+        color: var(--neo-markdown-h1-color);
+
+        code {
+            font-family: inherit;
+            font-size  : 0.8em;
+            font-weight: inherit;
+        }
+    }
+
+    h2.neo-h2 code,
+    h3.neo-h3 code {
+        font-family: inherit;
+        font-size  : 1em;
+        font-weight: inherit;
+    }
+
+    hr {
+        border            : 0;
+        border-block-start: 1px solid var(--neo-markdown-hr-border);
+        margin            : 2rem 0;
+    }
+
+    .lab {
+        box-shadow      : var(--neo-markdown-lab-box-shadow);
+        font-size       : 1em;
+        margin-block-end: 1em;
+        padding         : 2px 16px;
+        transition      : 0.3s;
+
+        &:hover {
+            /* On mouse-over, add a deeper shadow */
+            box-shadow: var(--neo-markdown-lab-box-shadow-hover);
+        }
+    }
+
+    li::marker {
+        color: var(--neo-markdown-list-marker-color);
+    }
+
+    p {
+        margin-block : 0.5em 0.7em;
+        margin-inline: 0;
+    }
+
+    pre code.language-text:not(.hljs) {
+        background-color: var(--neo-markdown-code-background-color);
+        border          : thin solid var(--neo-markdown-code-border);
+        display         : block;
+        font-size       : 13px;
+        overflow-x      : auto;
+        padding         : 12px;
+        white-space     : pre;
+    }
+
+    pre.hljs {
+        border        : thin solid var(--neo-markdown-pre-border);
+        border-radius : var(--neo-markdown-code-block-border-radius);
+        letter-spacing: 0;
+        overflow-x    : scroll;
+        padding       : 12px;
+    }
+
+    summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .neo-frontmatter-table,
+    > table,
+    .neo-markdown-table-wrapper > table {
+        border         : 1px solid var(--neo-markdown-table-border);
+        border-collapse: separate;
+        border-radius  : var(--neo-markdown-table-border-radius);
+        border-spacing : 0;
+        margin         : 1em 0;
+        overflow       : hidden;
+        width          : 100%;
+    }
+
+    /* Keep table-cell rules as direct arms under .neo-markdown-component rather than nested inside the
+       grouped table list above, so `> table td` retains (0,1,2) specificity instead of inheriting :is()'s (0,2,2). */
+    .neo-frontmatter-table th,
+    .neo-frontmatter-table td,
+    > table th,
+    > table td,
+    .neo-markdown-table-wrapper > table th,
+    .neo-markdown-table-wrapper > table td {
+        border-block-end : 1px solid var(--neo-markdown-table-border);
+        border-inline-end: 1px solid var(--neo-markdown-table-border);
+        max-width        : 48ch;
+        overflow-wrap    : anywhere;
+        padding          : 8px 12px;
+        text-align       : start;
+        vertical-align   : top;
+    }
+
+    .neo-frontmatter-table th:last-child,
+    .neo-frontmatter-table td:last-child,
+    > table th:last-child,
+    > table td:last-child,
+    .neo-markdown-table-wrapper > table th:last-child,
+    .neo-markdown-table-wrapper > table td:last-child {
+        border-inline-end: none;
+    }
+
+    .neo-frontmatter-table tr:last-child td,
+    > table tr:last-child td,
+    .neo-markdown-table-wrapper > table tr:last-child td {
+        border-block-end: none;
+    }
+
+    .neo-frontmatter-table th,
+    > table th,
+    .neo-markdown-table-wrapper > table th {
+        background-color: var(--neo-markdown-table-header-background-color);
+        font-weight     : bold;
+    }
+
+    .neo-markdown-table-wrapper {
+        max-width : 100%;
+        overflow-x: auto;
+
+        > table {
+            margin   : 1em 0;
+            min-width: 100%;
+            width    : max-content;
+        }
+    }
+
+    .neo-frontmatter-table {
+        margin-block-end: 20px;
+        width           : fit-content;
+
+        td {
+            padding: 4px 10px;
+
+            &:first-child {
+                font-weight: bold;
+            }
+        }
+    }
+
+    .neo-markdown-image-wrapper {
+        max-width : 100%;
+        overflow-x: auto;
+        text-align: center;
+
+        img {
+            max-width: initial;
+        }
+    }
+
+    .neo-markdown-gallery-book {
+        margin-block: 1.25rem;
+
+        > .neo-gallery-book:not([data-book-fullscreen="true"]) {
+            border       : 1px solid var(--neo-gallery-book-rule);
+            border-radius: var(--neo-gallery-book-page-radius);
+
+            .neo-book-controls {
+                margin-block-start: clamp(14px, 3cqi, 32px);
+            }
+        }
+
+        &:has(> .neo-gallery-book) > .neo-markdown-gallery-book-fallback {
+            display: none;
+        }
+    }
+
+    .neo-markdown-gallery-book-fallback .neo-markdown-image-wrapper img {
+        height   : auto;
+        max-width: 100%;
+    }
+}

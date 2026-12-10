@@ -1,0 +1,18 @@
+:root .neo-theme-cyberpunk { /* .neo-floating-action-button */
+    --neo-floating-action-button-background-color-active   : var(--neo-color-background-surface-raised);
+    --neo-floating-action-button-background-color-hover    : var(--neo-color-background-accent-hover);
+    --neo-floating-action-button-border-radius             : 0;
+    --neo-floating-action-button-box-shadow                : 0 0 12px var(--neo-color-border-accent);
+    --neo-floating-action-button-box-shadow-hover          : 0 0 20px var(--neo-color-border-accent);
+    --neo-floating-action-button-color                     : var(--neo-color-text-on-accent);
+    --neo-floating-action-button-font-size                 : 1rem;
+    --neo-floating-action-button-font-weight               : 600;
+    --neo-floating-action-button-gap                       : 12px;
+    --neo-floating-action-button-glyph-font-size           : 24px;
+    --neo-floating-action-button-height                    : 56px;
+    --neo-floating-action-button-inset                     : 16px;
+    --neo-floating-action-button-padding-inline            : 16px;
+    --neo-floating-action-button-text-max-width            : 16rem;
+    --neo-floating-action-button-transition-duration       : 200ms;
+    --neo-floating-action-button-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}

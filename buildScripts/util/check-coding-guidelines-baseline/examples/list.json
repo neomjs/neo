@@ -1,0 +1,146 @@
+{
+  "examples/list/animate/List.mjs": {
+    "class-summary-first": ["List"]
+  },
+  "examples/list/animate/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/list/animate/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"]
+  },
+  "examples/list/animate/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields","MainModel.keyProperty"],
+    "static-config-order": ["MainModel.fields"]
+  },
+  "examples/list/animate/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.autoLoad","MainStore.className","MainStore.filters","MainStore.model","MainStore.sorters","MainStore.url"],
+    "static-config-order": ["MainStore.filters"]
+  },
+  "examples/list/base/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/list/base/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields","MainModel.keyProperty"],
+    "static-config-order": ["MainModel.fields"]
+  },
+  "examples/list/base/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model","MainStore.sorters"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/list/buffered/MainContainer.mjs": {
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.description","MainContainer.layout"]
+  },
+  "examples/list/buffered/MainModel.mjs": {
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields","MainModel.keyProperty"],
+    "static-config-order": ["MainModel.fields"]
+  },
+  "examples/list/buffered/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/list/buffered/PooledRow.mjs": {
+    "missing-config-jsdoc": ["PooledRow.baseCls","PooledRow.className"]
+  },
+  "examples/list/chip/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/list/chip/MainModel.mjs": {
+    "class-summary-first": ["MainModel"],
+    "missing-config-jsdoc": ["MainModel.className","MainModel.fields","MainModel.keyProperty"],
+    "static-config-order": ["MainModel.fields"]
+  },
+  "examples/list/chip/MainStore.mjs": {
+    "class-summary-first": ["MainStore"],
+    "missing-config-jsdoc": ["MainStore.className","MainStore.data","MainStore.keyProperty","MainStore.model","MainStore.sorters"],
+    "static-config-order": ["MainStore.data"]
+  },
+  "examples/list/circle/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-order": ["MainContainer.changeSorting"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"],
+    "prefer-me-alias": ["MainContainer.onConstructed"]
+  },
+  "examples/list/circle/MainModel.mjs": {
+    "class-summary-first": ["MainModel"]
+  },
+  "examples/list/circle/MainStore.mjs": {
+    "class-summary-first": ["MainStore"]
+  },
+  "examples/list/color/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents","MainContainer.createExampleComponent"],
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
+  },
+  "examples/list/color/MainModel.mjs": {
+    "class-summary-first": ["MainModel"]
+  },
+  "examples/list/color/MainStore.mjs": {
+    "class-summary-first": ["MainStore"]
+  },
+  "examples/list/mobileSearch/MainContainerController.mjs": {
+    "prefer-me-alias": ["MainContainerController.applyFilters"]
+  },
+  "examples/list/onAir/Monitor.mjs": {
+    "local-reactive-tag": ["Monitor.feed_"],
+    "missing-config-jsdoc": ["Monitor.className","Monitor.cls","Monitor.feed_","Monitor.vdom"],
+    "no-method-const": ["Monitor.afterSetFeed"]
+  },
+  "examples/list/onAir/Presenter.mjs": {
+    "compact-jsdoc-loss": ["Presenter.className","Presenter.construct","Presenter.destroy","Presenter.disconnectedCue","Presenter.onDirectorDisconnect"],
+    "method-jsdoc": ["Presenter.construct","Presenter.destroy","Presenter.onDirectorDisconnect"],
+    "no-method-const": ["Presenter.openWindow"],
+    "prefer-me-alias": ["Presenter.construct","Presenter.destroy","Presenter.onDirectorDisconnect"]
+  },
+  "examples/list/onAir/Rundown.mjs": {
+    "method-jsdoc": ["Rundown.resetSegments"],
+    "method-order": ["Rundown.createItemContent"],
+    "missing-config-jsdoc": ["Rundown.baseCls","Rundown.className","Rundown.disableSelection","Rundown.dragZoneConfig","Rundown.draggable","Rundown.store"]
+  },
+  "examples/list/onAir/Viewport.mjs": {
+    "method-jsdoc": ["Viewport.destroy","Viewport.onConstructed","Viewport.onReorder","Viewport.openPresenter","Viewport.replay","Viewport.swapCues","Viewport.takeNext","Viewport.toggleClock","Viewport.updateDesk"],
+    "method-order": ["Viewport.advanceTo","Viewport.destroy","Viewport.onReorder","Viewport.openPresenter","Viewport.takeNext"],
+    "missing-config-jsdoc": ["Viewport.className","Viewport.cls","Viewport.items","Viewport.layout","Viewport.stateProvider"],
+    "no-method-const": ["Viewport.advanceTo","Viewport.onReorder","Viewport.swapCues","Viewport.updateDesk"],
+    "prefer-me-alias": ["Viewport.advanceTo","Viewport.onConstructed","Viewport.onReorder","Viewport.openPresenter","Viewport.replay","Viewport.takeNext","Viewport.toggleClock","Viewport.updateDesk"],
+    "static-config-order": ["Viewport.items"]
+  },
+  "examples/list/pullToRefresh/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.loadNotes","MainContainer.onConstructed","MainContainer.syncIndicator"],
+    "method-order": ["MainContainer.getRefreshPlugin","MainContainer.loadNotes","MainContainer.onRefresh"],
+    "no-method-const": ["MainContainer.loadNotes","MainContainer.onConstructed","MainContainer.syncIndicator"],
+    "prefer-me-alias": ["MainContainer.loadNotes","MainContainer.onConstructed","MainContainer.syncIndicator"]
+  },
+  "examples/list/reorder/MainContainer.mjs": {
+    "static-config-order": ["MainContainer.items"]
+  },
+  "examples/list/reorder/StepList.mjs": {
+    "max-positional-params": ["StepList.createItem"]
+  },
+  "examples/list/swipeActions/MainContainer.mjs": {
+    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"],
+    "method-order": ["MainContainer.archive"],
+    "no-instance-method-patch": ["MainContainer.onConstructed"],
+    "no-method-const": ["MainContainer.archive","MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"],
+    "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"]
+  },
+  "examples/list/swipeActions/PooledRow.mjs": {
+    "method-jsdoc": ["PooledRow.onConstructed","PooledRow.syncRecord"],
+    "method-order": ["PooledRow.archiveVisible","PooledRow.captureMenuBinding"],
+    "no-method-const": ["PooledRow.archiveVisible","PooledRow.onConstructed","PooledRow.syncRecord"],
+    "prefer-me-alias": ["PooledRow.onConstructed","PooledRow.syncRecord"]
+  }
+}

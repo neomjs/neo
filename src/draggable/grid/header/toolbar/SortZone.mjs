@@ -137,18 +137,14 @@ class SortZone extends BaseSortZone {
      *
      * The header splits into start / center / end toolbars, each indexing its own columns from 0,
      * while `gridContainer.columns` is the single global collection that {@link #moveTo} reorders. A
-     * locked-region toolbar's local index must therefore be offset by the column counts of the regions
-     * that precede it (start → 0; center → start count; end → start + center counts). In the no-locked
-     * common case the offset is 0, so single-region grids are unaffected.
+     * region starts at its configured logical offset even when earlier columns are hidden.
      *
      * @returns {Number}
      */
     columnIndexOffset() {
         let {gridContainer, layoutLock} = this.owner;
 
-        if (layoutLock === 'start') return 0;
-        if (layoutLock === 'end')   return gridContainer.lockedStartColumns.length + gridContainer.centerColumns.length;
-        return gridContainer.lockedStartColumns.length // center
+        return gridContainer.getAriaColumnOffset(layoutLock || 'center')
     }
 
     /**
@@ -205,16 +201,19 @@ class SortZone extends BaseSortZone {
      * container in the proxy's VDOM and schedules a `moveNode` delta to transfer the live content
      * from the Grid to the Proxy after mounting. This bypasses VDOM cloning for heavy components.
      *
-     * @param {Object}  data
-     * @param {Boolean} createComponent=true
+     * @param {Object}      data
+     * @param {Number|null} [data.boundaryGestureId]
+     * @param {AbortSignal} [data.signal]
+     * @param {Boolean}     [createComponent=true]
      * @returns {Object|Neo.draggable.DragProxyComponent}
      */
-    async createDragProxy(data, createComponent = true) {
+    async createDragProxy(data, createComponent=true) {
         if (!this.moveColumnContent) {
             return await super.createDragProxy(data, createComponent)
         }
 
         let me         = this,
+            {signal}   = data || {},
             {dragUnit} = me,
             grid       = me.owner.gridContainer,
             body       = me.gridBody,
@@ -225,16 +224,18 @@ class SortZone extends BaseSortZone {
             offsets    = buttons.map((button, index) => me.itemRects[me.startIndex + index].x - me.itemRects[me.startIndex].x),
             config     = await super.createDragProxy(data, false),
             moveDeltas = [],
-            header, rows;
+            bodyRect, header, rect, rows;
 
-        const [rect, bodyRect] = await Promise.all([grid.getDomRect(), body.getDomRect()]);
+        if (!config) return;
+        [rect, bodyRect] = await Promise.all([grid.getDomRect(), body.getDomRect()]);
+        if (signal?.aborted) return;
 
         config.cls = ['neo-grid-container', me.owner.getTheme()];
 
         // The proxy ends with the rows: inside the grid's bottom border, or at the last row when fewer rows than fit.
         // It starts at the dragged element's top, which is the leaf header's for a leaf in a grouped grid.
         config.style.height =
-            `${Math.min(rect.bottom - 1, bodyRect.top + body.getContentHeight() - body.scrollTop) - me.dragElementRect.y}px`;
+            `${Math.min(rect.bottom - 1, bodyRect.top + grid.view.getContentHeight() - grid.view.scrollTop) - me.dragElementRect.y}px`;
 
         me.movedComponents = [];
 
@@ -247,7 +248,7 @@ class SortZone extends BaseSortZone {
         if (dragUnit) {
             let [head] = config.vdom.cn;
 
-            head.style = {...head.style, left: 0, width: '100%'};
+            head.style = {...head.style, insetInlineStart: 0, width: '100%'};
 
             header = [
                 {cls: ['neo-grid-header-group-row'], style: {display: 'block'}, cn: [{cls: ['neo-grid-header-group-part'], cn: [head]}]},
@@ -293,7 +294,7 @@ class SortZone extends BaseSortZone {
             mounted() {
                 Neo.main.DomAccess.scrollTo({
                     id      : viewId,
-                    value   : body.scrollTop,
+                    value   : grid.view.scrollTop - grid.view.pageOffset,
                     windowId: me.windowId
                 });
 
@@ -401,36 +402,25 @@ class SortZone extends BaseSortZone {
     moveTo(fromIndex, toIndex) {
         let me     = this,
             length = me.dragUnit?.length || 1,
+            items  = me.owner.items,
+            target = toIndex < fromIndex ? toIndex : toIndex + length - 1,
             index;
 
+        me.owner.gridContainer.columns.moveHeaders({
+            fromField: items[fromIndex].dataField,
+            groupId  : me.dragUnit?.groupId,
+            toField  : items[target].dataField
+        });
         // One header at a time, in the order that leaves the run's remaining headers where they were
         if (toIndex < fromIndex) {
             for (index = 0; index < length; index++) {
-                me.moveItem(fromIndex + index, toIndex + index)
+                super.moveTo(fromIndex + index, toIndex + index)
             }
         } else {
             for (index = length - 1; index >= 0; index--) {
-                me.moveItem(fromIndex + index, toIndex + index)
+                super.moveTo(fromIndex + index, toIndex + index)
             }
         }
-
-        // collection.move() is event-silent (no mutate fires), so the region-grouped column
-        // arrays — the engine's region+index oracle — must refresh explicitly here.
-        me.owner.gridContainer.refreshRegionColumns()
-    }
-
-    /**
-     * @summary Moves one header and its column.
-     * @param {Number} fromIndex
-     * @param {Number} toIndex
-     * @protected
-     */
-    moveItem(fromIndex, toIndex) {
-        super.moveTo(fromIndex, toIndex);
-
-        // super.moveTo reorders the owner toolbar's own items (local space); the global columns
-        // collection needs the locked-region offset so center / end toolbars move the right columns.
-        this.owner.gridContainer.columns.move(fromIndex + this.columnIndexOffset(), toIndex + this.columnIndexOffset())
     }
 
     /**
@@ -552,38 +542,20 @@ class SortZone extends BaseSortZone {
             // which handles sorting, DOM syncing, and layout calculations.
             column.locked = newLocked
         } else {
-            owner.items.forEach((item, index) => {
-                item.vdom['aria-colindex'] = index + 1 + owner.ariaColumnOffset // 1 based, grid-wide
-            });
-
-            owner.updateDepth = 2;
+            owner.syncAriaColumnIndexes();
 
             // A flex header measured before every header is back in the flow takes their space as its width
             await owner.measureAfterUpdate();
 
             await this.timeout(20);
 
-            me.gridBody.createViewData(false, true)
+            grid.repaintCells()
         }
 
-        // Scrolled-state drop re-sync: restoring the items out of `position: absolute` passes
-        // through a reflow frame where the owner toolbar has no scrollable overflow, so the
-        // browser clamps the toolbar element's native scrollLeft to 0 — while the dedicated
-        // scrollbar element and the body's scroll var still hold the drop-time value (the addon
-        // only re-copies on scrollbar scroll EVENTS, and a same-value scrollTo fires none).
-        // Until the next manual scroll, headers and cells render offset by the full scroll
-        // amount, and a drag started in that window has its term contradict the toolbar's
-        // actual position. Re-apply the worker-side scroll truth to the toolbar element once
-        // the restore has settled: its own update above can still be in flight.
-        if (owner.scrollLeft > 0) {
+        // Re-sync the centre header from the live Main-thread scrollbar once items re-enter flow
+        if (owner === grid.headerToolbar && grid.scrollManager) {
             await owner.promiseUpdate();
-
-            await Neo.main.DomAccess.scrollTo({
-                direction: 'left',
-                id       : owner.id,
-                value    : owner.scrollLeft,
-                windowId : me.windowId
-            })
+            await grid.scrollManager.syncHorizontalScroll()
         }
     }
 
@@ -868,13 +840,13 @@ class SortZone extends BaseSortZone {
             columnPositions.move(index1, index2);
 
             column1Cells.forEach(node => {
-                node.style.left = column1Position.x + 'px';
-                node.style.width = column1Position.width + 'px'
+                node.style.insetInlineStart = column1Position.x + 'px';
+                node.style.width            = column1Position.width + 'px'
             });
 
             column2Cells.forEach(node => {
-                node.style.left = column2Position.x + 'px';
-                node.style.width = column2Position.width + 'px'
+                node.style.insetInlineStart = column2Position.x + 'px';
+                node.style.width            = column2Position.width + 'px'
             });
 
             // Force a deep update to propagate Row component VDOM changes (position) to the worker.

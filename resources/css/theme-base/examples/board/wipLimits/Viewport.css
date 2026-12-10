@@ -1,0 +1,38 @@
+/* Role-bound defaults for examples/board/wipLimits; theme-neo, theme-classic, and theme-cyberpunk override in neo.apps.theme. */
+[class*="neo-theme-"] {
+    --workshop-header-bg             : var(--neo-color-background-surface-raised);
+    --workshop-subbar-bg             : var(--neo-color-background-surface);
+    --workshop-border                : var(--neo-color-border-default);
+    --workshop-title                 : var(--neo-color-text-default);
+    --workshop-muted                 : var(--neo-color-text-muted);
+    --workshop-focus                 : var(--neo-color-focus-ring);
+
+    --workshop-overload-bg           : var(--neo-color-background-warning-subtle);
+    --workshop-overload-border       : var(--neo-color-border-warning);
+    --workshop-overload-text         : var(--neo-color-text-warning);
+
+    --workshop-clear-bg              : var(--neo-color-background-success-subtle);
+    --workshop-clear-border          : var(--neo-color-border-success);
+    --workshop-clear-text            : var(--neo-color-text-success);
+
+    --workshop-chip-open-bg          : var(--neo-color-background-surface-raised);
+    --workshop-chip-open-border      : var(--neo-color-border-default);
+    --workshop-chip-open-text        : var(--neo-color-text-default);
+
+    --workshop-chip-limit-bg         : var(--neo-color-background-info-subtle);
+    --workshop-chip-limit-border     : var(--neo-color-border-info);
+    --workshop-chip-limit-text       : var(--neo-color-text-info);
+
+    --workshop-stepper-bg            : var(--neo-color-background-field);
+    --workshop-stepper-border        : var(--neo-color-border-strong);
+    --workshop-stepper-text          : var(--neo-color-text-default);
+    --workshop-stepper-btn-bg        : var(--neo-color-background-neutral-hover);
+    --workshop-stepper-btn-hover     : var(--neo-color-background-neutral-active);
+    --workshop-stepper-btn-text      : var(--neo-color-text-default);
+
+    --workshop-exceeded-col-bg       : var(--neo-color-background-warning-subtle);
+    --workshop-exceeded-col-border   : var(--neo-color-border-warning);
+    --workshop-exceeded-banner-bg    : var(--neo-color-background-warning-subtle);
+    --workshop-exceeded-banner-border: var(--neo-color-border-warning);
+    --workshop-exceeded-banner-text  : var(--neo-color-text-warning);
+}

@@ -1,0 +1,9 @@
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
+    --neo-textfield-border-color-active       : var(--neo-color-focus-ring);
+    --neo-textfield-input-background-color   : var(--neo-color-background-surface-raised);
+    --neo-textfield-input-font-size          : var(--neo-font-size-body);
+    --neo-textfield-input-height             : var(--neo-control-height-small);
+    --neo-textfield-input-line-height        : var(--neo-line-height-normal);
+    --neo-textfield-input-padding            : 0 var(--neo-control-padding-inline-small);
+    --neo-textfield-input-placeholder-color  : var(--neo-color-text-muted);
+}

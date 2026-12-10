@@ -5,7 +5,11 @@ import ImageStore         from './ImageStore.mjs';
 import NumberField        from '../../../src/form/field/Number.mjs';
 import Panel              from '../../../src/container/Panel.mjs';
 import RangeField         from '../../../src/form/field/Range.mjs';
+import ThemeSwitcher      from '../../../src/button/ThemeSwitcher.mjs';
 import ViewportController from './ViewportController.mjs';
+
+const rotationBounds = [-720, 720],
+      depthBounds    = [-20000, 10000];
 
 /**
  * @summary A 3D helix component example demonstrating advanced component lifecycle and interactivity.
@@ -14,7 +18,7 @@ import ViewportController from './ViewportController.mjs';
  * integrated into a standard application layout. It demonstrates several key Neo.mjs concepts:
  *
  * - **Component Lifecycle:** The `construct` method is used to dynamically create the `Helix` instance and inject it into the items array before the component tree is mounted.
- * - **Reactivity & Hooks:** `afterSet` hooks (`afterSetMounted`, `afterSetShowGitHubStarButton`) are used to trigger side effects when configs change, such as adding external scripts or showing/hiding components.
+ * - **Reactivity & Hooks:** `afterSetMounted` turns on render delta counting once the view is live, which feeds the DeltaUpdates counter.
  * - **Controller-View Interaction:** It delegates all event handling and business logic to its `ViewportController`.
  * - **Advanced Layouts:** It uses a combination of `hbox` and `fit` layouts to create a responsive UI with a main content area and a side control panel.
  *
@@ -26,20 +30,16 @@ import ViewportController from './ViewportController.mjs';
  * @see Neo.examples.component.helix.ViewportController
  */
 class Viewport extends BaseViewport {
-    /**
-     * Internally storing the windowIds, into which this container got mounted
-     * @member {Number[]} windowIds=[]
-     * @protected
-     * @static
-     */
-    static windowIds = []
-
     static config = {
         /**
          * @member {String} className='Neo.examples.component.helix.Viewport'
          * @protected
          */
         className: 'Neo.examples.component.helix.Viewport',
+        /**
+         * @member {String[]} cls
+         */
+        cls: ['neo-examples-helix'],
         /**
          * @member {Neo.controller.Component} controller=ViewportController
          * @reactive
@@ -60,50 +60,26 @@ class Viewport extends BaseViewport {
          */
         layout: {ntype: 'hbox', align: 'stretch'},
         /**
-         * Controls the visibility of the GitHub star button.
-         * @member {Boolean} showGitHubStarButton_=true
-         * @reactive
-         */
-        showGitHubStarButton_: true,
-        /**
          * @member {Object[]} items
          * @protected
          */
         items: [{
             ntype : 'container',
+            cls   : ['neo-examples-helix-stage'],
             flex  : 1,
             layout: 'fit',
-            style : {position: 'relative'},
 
             items: [{
                 ntype: 'component',
-                html : 'DeltaUpdates / s: <span id="neo-delta-updates"></span>',
-                style: {
-                    position: 'absolute',
-                    right   : '150px',
-                    top     : '25px',
-                    width   : '200px',
-                    zIndex  : 1
-                }
-            }, {
-                ntype    : 'component',
-                html     : '<a class="github-button" href="https://github.com/neomjs/neo" data-size="large" data-show-count="true" aria-label="Star neomjs/neo on GitHub">Star</a>',
-                reference: 'github-button',
-
-                style: {
-                    position: 'absolute',
-                    right   : '20px',
-                    top     : '20px',
-                    zIndex  : 1
-                }
+                cls  : ['neo-examples-helix-metrics'],
+                html : 'DeltaUpdates / s: <span id="neo-delta-updates"></span>'
             }]
         }, {
             module   : Panel,
             layout   : {ntype: 'vbox', align: 'stretch'},
             cls      : ['neo-helix-controls-panel'],
             reference: 'controls-panel',
-            style    : {backgroundColor: '#2b2b2b'},
-            width    : 250,
+            flex     : 'none',
 
             containerConfig: {
                 flex : null,
@@ -111,8 +87,16 @@ class Viewport extends BaseViewport {
             },
 
             headers: [{
-                dock: 'top',
-                text: 'Helix Controls'
+                dock  : 'top',
+                layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                items : [{
+                    ntype: 'label',
+                    cls  : ['neo-panel-header-text', 'neo-label'],
+                    text : 'Helix Controls'
+                }, '->', {
+                    module  : ThemeSwitcher,
+                    showText: false
+                }]
             }],
 
             itemDefaults: {
@@ -140,8 +124,8 @@ class Viewport extends BaseViewport {
                 eventName: 'changeTranslateZ',
                 labelText: 'Translate Z',
                 listeners: {change: 'onRangefieldChange', mounted: 'onRangefieldMounted'},
-                maxValue : 4500,
-                minValue : -4500,
+                maxValue : depthBounds[1],
+                minValue : depthBounds[0],
                 name     : 'translateZ',
                 value    : -1500
             }, {
@@ -155,8 +139,8 @@ class Viewport extends BaseViewport {
                 eventName: 'changeRotation',
                 labelText: 'Rotate',
                 listeners: {change: 'onRangefieldChange', mounted: 'onRangefieldMounted'},
-                minValue : -720,
-                maxValue : 720,
+                minValue : rotationBounds[0],
+                maxValue : rotationBounds[1],
                 name     : 'rotationAngle',
                 value    : 0
             }, {
@@ -239,18 +223,18 @@ class Viewport extends BaseViewport {
                 ntype: 'label',
                 html : [
                     '<b>Navigation Concept</b>',
-                    '<p>Click on an item to select it. Afterwards you can use the Arrow Keys to walk through the items.</p>',
+                    '<p>Swipe sideways to rotate, or pinch to zoom. Tap or click an item to select it, then use the arrow keys to navigate.</p>',
                     '<p>Hit the Space Key to rotate the currently selected item to the front.</p>',
                     '<p>Hit the Enter Key to expand the currently selected item.</p>'
                 ].join(''),
 
                 style: {
-                    backgroundColor: '#323232',
-                    color          : '#ddd',
-                    fontSize       : '13px',
-                    margin         : '10px',
-                    padding        : '10px',
-                    whiteSpace     : 'normal'
+                    border      : '1px solid var(--neo-panel-border-color, rgba(128, 128, 128, 0.3))',
+                    borderRadius: '6px',
+                    fontSize    : '13px',
+                    margin      : '10px',
+                    padding     : '10px',
+                    whiteSpace  : 'normal'
                 }
             }]
         }]
@@ -269,14 +253,16 @@ class Viewport extends BaseViewport {
         let me = this;
 
         me.helix = Neo.create({
-            module   : Helix,
-            appName  : me.appName,
-            reference: 'helix',
-            store    : ImageStore,
-            windowId : me.windowId,
+            module       : Helix,
+            appName      : me.appName,
+            gestureBounds: {rotationAngle: [...rotationBounds], translateZ: [...depthBounds]},
+            reference    : 'helix',
+            store        : ImageStore,
+            windowId     : me.windowId,
             ...me.helixConfig
         });
 
+        me.helix.vdom.tabIndex = 0;
         me.items[0].items.unshift(me.helix)
     }
 
@@ -293,43 +279,13 @@ class Viewport extends BaseViewport {
         if (value) {
             let me = this;
 
-            // Enable render delta logging for performance monitoring.
+            // Enable render delta logging, which feeds the DeltaUpdates counter.
             Neo.Main.setNeoConfig({
                 key     : 'renderCountDeltas',
                 value   : true,
                 windowId: me.windowId
-            });
-
-            // Dynamically load the GitHub buttons script if the star button is visible.
-            if (me.showGitHubStarButton) {
-                me.timeout(200).then(() => {
-                    let {windowId}  = me,
-                        {windowIds} = Viewport;
-
-                    if (!windowIds.includes(windowId)) {
-                        windowIds.push(windowId);
-
-                        Neo.main.DomAccess.addScript({
-                            async: true,
-                            defer: true,
-                            src  : 'https://buttons.github.io/buttons.js',
-                            windowId
-                        })
-                    }
-                })
-            }
+            })
         }
-    }
-
-    /**
-     * A hook that fires after the `showGitHubStarButton` config is changed.
-     * It toggles the visibility of the GitHub button component.
-     * @param {Boolean} value The new value
-     * @param {Boolean} oldValue The old value
-     * @protected
-     */
-    afterSetShowGitHubStarButton(value, oldValue) {
-        this.getItem('github-button').hidden = !value
     }
 }
 

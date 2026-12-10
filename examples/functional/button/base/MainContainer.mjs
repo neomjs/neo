@@ -7,6 +7,7 @@ import Radio                 from '../../../../src/form/field/Radio.mjs';
 import TextField             from '../../../../src/form/field/Text.mjs';
 
 /**
+ * @summary Workbench for {@link Neo.functional.button.Base} where clicks increment the button's badge counter.
  * @class Neo.examples.functional.button.base.MainContainer
  * @extends Neo.examples.ConfigurationViewport
  */
@@ -18,41 +19,45 @@ class MainContainer extends ConfigurationViewport {
         layout              : {ntype: 'hbox', align: 'stretch'}
     }
 
+    /**
+     * @summary Builds inspector controls for badge, icon, ripple, sizing, text, tooltip, and UI configs.
+     * @returns {Object[]}
+     */
     createConfigurationComponents() {
         let me = this;
 
         return [{
             module        : Radio,
-            checked       : me.exampleComponent.badgePosition === 'bottom-left',
+            checked       : me.exampleComponent.badgePosition === 'bottom-end',
             hideValueLabel: false,
             labelText     : 'badgePosition',
-            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-left')},
+            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-end')},
             name          : 'badgePosition',
-            valueLabel    : 'bottom-left'
+            valueLabel    : 'bottom-end'
         }, {
             module        : Radio,
-            checked       : me.exampleComponent.badgePosition === 'bottom-right',
+            checked       : me.exampleComponent.badgePosition === 'bottom-start',
             hideValueLabel: false,
             labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-right')},
+            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-start')},
             name          : 'badgePosition',
-            valueLabel    : 'bottom-right'
+            valueLabel    : 'bottom-start'
         }, {
             module        : Radio,
-            checked       : me.exampleComponent.badgePosition === 'top-left',
+            checked       : me.exampleComponent.badgePosition === 'top-end',
             hideValueLabel: false,
             labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-left')},
+            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-end')},
             name          : 'badgePosition',
-            valueLabel    : 'top-left'
+            valueLabel    : 'top-end'
         }, {
             module        : Radio,
-            checked       : me.exampleComponent.badgePosition === 'top-right',
+            checked       : me.exampleComponent.badgePosition === 'top-start',
             hideValueLabel: false,
             labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-right')},
+            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-start')},
             name          : 'badgePosition',
-            valueLabel    : 'top-right'
+            valueLabel    : 'top-start'
         }, {
             module   : TextField,
             labelText: 'badgeText',
@@ -88,21 +93,29 @@ class MainContainer extends ConfigurationViewport {
             value    : me.exampleComponent.iconColor
         }, {
             module        : Radio,
-            checked       : me.exampleComponent.iconPosition === 'top',
+            checked       : me.exampleComponent.iconPosition === 'start',
             hideValueLabel: false,
             labelText     : 'iconPosition',
-            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'top')},
+            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'start')},
             name          : 'iconPosition',
             style         : {marginTop: '10px'},
-            valueLabel    : 'top'
+            valueLabel    : 'start'
         }, {
             module        : Radio,
-            checked       : me.exampleComponent.iconPosition === 'right',
+            checked       : me.exampleComponent.iconPosition === 'end',
             hideValueLabel: false,
             labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'right')},
+            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'end')},
             name          : 'iconPosition',
-            valueLabel    : 'right'
+            valueLabel    : 'end'
+        }, {
+            module        : Radio,
+            checked       : me.exampleComponent.iconPosition === 'top',
+            hideValueLabel: false,
+            labelText     : '',
+            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'top')},
+            name          : 'iconPosition',
+            valueLabel    : 'top'
         }, {
             module        : Radio,
             checked       : me.exampleComponent.iconPosition === 'bottom',
@@ -111,14 +124,6 @@ class MainContainer extends ConfigurationViewport {
             listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'bottom')},
             name          : 'iconPosition',
             valueLabel    : 'bottom'
-        }, {
-            module        : Radio,
-            checked       : me.exampleComponent.iconPosition === 'left',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'left')},
-            name          : 'iconPosition',
-            valueLabel    : 'left'
         }, {
             module   : NumberField,
             clearable: true,
@@ -178,29 +183,32 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @returns {Neo.component.Base}
+     * @summary Returns the `Neo.functional.button.Base` config that increments `badgeText` on each click.
+     * @returns {Object}
      */
     createExampleComponent() {
-        return Neo.create({
+        let me = this;
+
+        return {
             module   : FunctionalButton,
-            badgeText: 'Badge',
+            badgeText: '0',
             flex     : 'none',
-            handler  : data => console.log('button click =>', data.component.id),
+            handler  : data => {
+                const next  = String((Number.parseInt(data.component.badgeText, 10) || 0) + 1),
+                      field = me.down({labelText: 'badgeText'});
+
+                data.component.badgeText = next;
+
+                if (field) {
+                    field.value = next
+                }
+            },
             height   : 50,
             iconCls  : 'fa fa-home',
-            style    : {marginBottom: '1500px', marginTop: '500px'},
             text     : 'Hello World',
             ui       : 'primary',
             width    : 150
-        })
-    }
-
-    /**
-     * @param {String} config
-     * @param {Object} opts
-     */
-    onConfigRecordChange(config, opts) {
-        this.exampleComponent[config] = opts.value['id']
+        }
     }
 }
 

@@ -1,0 +1,96 @@
+.portal-home-maincontainer {
+    overflow-x      : hidden !important;
+    scroll-behavior : smooth;
+    scroll-snap-type: y mandatory;
+
+    @media (max-width: 840px) {
+        scroll-behavior : unset;
+        scroll-snap-type: unset;
+    }
+
+    /* Style and position the progress bar */
+    .portal-home-progress {
+        background      : var(--neo-portal-accent-subtle-background-color);
+        height          : 4px;
+        position        : fixed;
+        /* Note: Using 0.001 instead of 0 for the X scale is a critical hack for Firefox (as of v150 Nightly).
+           If set to exactly 0, a bug in Firefox's layout engine causes the mouse wheel to completely lock up
+           on the very first scroll-snap-aligned section (the Hero container) when `scrollTop` is 0.
+           A scale of 0.001 ensures the layout box is mathematically non-zero, allowing the scroll-snap
+           engine and the scroll-driven animation below to calculate intersections correctly. */
+        scale           : 0.001 1;
+        top             : 0;
+        transform-origin: left;
+        width           : 100%;
+        z-index         : 1000;
+
+
+        /* Attach the animation using an anonymous Scroll Progress Timeline */
+        animation         : grow-progress linear;
+        animation-timeline: --page-scroll;
+    }
+
+    @keyframes grow-progress {
+        to {
+            scale: 1 1;
+        }
+    }
+}
+
+/* On a phone, upright or on its side, the document scrolls the home. When a container scrolls it inside the fixed frame,
+   iOS Safari needs about 2.5 times the layer memory during a page zoom and reloads the page. */
+@media (pointer: coarse) and (max-width: 840px), (pointer: coarse) and (max-height: 500px) {
+    html:has(.neo-layout-card > .portal-home-maincontainer) {
+        --portal-header-height: 58px;
+
+        position       : static !important; /* the engine pins the tag inline */
+        scroll-timeline: --page-scroll block;
+
+        /* Blocks with an auto height: a flex line would stretch the home, and its sections take 100% of a definite height */
+        &,
+        .neo-body-viewport,
+        .neo-body-viewport > .neo-viewport,
+        .portal-main-content {
+            display : block;
+            height  : auto;
+            overflow: visible;
+        }
+
+        .neo-body-viewport > .neo-viewport {
+            position: static;
+        }
+
+        .portal-header-toolbar {
+            position: sticky !important; /* the toolbar sets its position inline */
+            top     : 0;
+        }
+
+        .portal-home-maincontainer {
+            overflow       : clip visible !important;
+            scroll-timeline: none;
+
+            /* The sections took their heights from the container, now the screen below the header stands in for it. The
+               scroll offset is theirs too: on the page it would count the header's own links as hidden and scroll to them. */
+            .portal-home-content-view {
+                min-height       : calc(100svh - var(--portal-header-height));
+                scroll-margin-top: var(--portal-header-height);
+            }
+
+            /* Without a definite height a live preview opens collapsed and jumps once its example runs. Under its text it
+               keeps the phone's 35em, since a phone on its side has little more height than the text needs. Beside its
+               text it fills the screen. */
+            .portal-home-feature-section:has(.page-live-preview) {
+                @media (max-width: 840px) {
+                    .portal-content-wrapper {
+                        flex  : none;
+                        height: 35em;
+                    }
+                }
+
+                @media (min-width: 841px) {
+                    height: calc(100svh - var(--portal-header-height));
+                }
+            }
+        }
+    }
+}

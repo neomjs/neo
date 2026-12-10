@@ -1,7 +1,7 @@
 import List from './Base.mjs';
 
 /**
- * A base class for lists which will use component based list items
+ * @summary Base class for lists that render component-backed list items.
  * @class Neo.list.Component
  * @extends Neo.list.Base
  */
@@ -52,7 +52,8 @@ class Component extends List {
     }
 
     /**
-     *
+     * @summary Destroys all owned item components before tearing down the list.
+     * @param {...*} args
      */
     destroy(...args) {
         let items = this.items || [];
@@ -81,12 +82,17 @@ class Component extends List {
     }
 
     /**
+     * @summary The inverse of `getItemId()`: strips the `${this.id}__` prefix, since the list id itself may contain `__`.
      * @param {String} vnodeId
      * @returns {String|Number} itemId
      */
     getItemRecordId(vnodeId) {
-        let itemId = vnodeId.split('__')[1];
-        return this.store.getKey(this.store.getAt(parseInt(itemId)))
+        let me      = this,
+            {store} = me,
+            prefix  = `${me.id}__`,
+            itemId  = vnodeId.startsWith(prefix) ? vnodeId.slice(prefix.length) : vnodeId.split('__')[1];
+
+        return store.getKey(store.getAt(parseInt(itemId)))
     }
 
     /**
@@ -110,7 +116,7 @@ class Component extends List {
     sortItems(data) {
         let me       = this,
             newItems = [],
-            fromIndex, previousKeys;
+            active, fromIndex, previousKeys;
 
         if (me.items) {
             me.items.forEach(item => {
@@ -124,9 +130,9 @@ class Component extends List {
                 newItems.push(me.items[fromIndex])
             });
 
-            const active = new Set(newItems);
+            active         = new Set(newItems);
             me.updateDepth = -1;
-            me.items = newItems.concat(me.items.filter(item => !active.has(item)))
+            me.items       = newItems.concat(me.items.filter(item => !active.has(item)))
         }
     }
 }

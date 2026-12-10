@@ -2,6 +2,16 @@ import {setup} from '../../setup.mjs';
 
 const appName = 'DomAccessAlignTest';
 
+setup({
+    appConfig: {
+        name: appName
+    },
+    neoConfig: {
+        unitTestMode: true,
+        useDomIds   : true
+    }
+});
+
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
@@ -43,7 +53,11 @@ function createElement(id, {height, width, x, y}, offsetParent=null, computedSty
         offsetParent,
         ownerDocument: {defaultView, documentElement: {id: 'document-element'}},
         parentElement: offsetParent,
-        style        : {},
+        // Custom properties take the declaration's methods: a plain assignment does not reach them in a browser
+        style        : Object.defineProperties({}, {
+            removeProperty: {value(name) {delete this[name]}},
+            setProperty   : {value(name, value) {this[name] = value}}
+        }),
         // Backed by one Set, so the three methods agree with each other. `contains` is not decoration:
         // `align()` reads it to decide whether the resolved zone class is already on the subject, and a
         // double that answered only `add`/`remove` made a real production read look like a missing API.
@@ -69,7 +83,7 @@ const
     subject = createElement('subject', {height: 80,  width: 100, x: 0,   y: 0}),
     target  = createElement('target',  {height: 50,  width: 50,  x: 200, y: 100});
 
-globalThis.document = {
+const documentStub = {
     body,
     documentElement: {id: 'document-element'},
     addEventListener() {},
@@ -86,14 +100,14 @@ globalThis.document = {
 
 body.ownerDocument = subject.ownerDocument = target.ownerDocument = {
     defaultView,
-    documentElement: globalThis.document.documentElement
+    documentElement: documentStub.documentElement
 };
 
 elements.set('body', body);
 elements.set('subject', subject);
 elements.set('target', target);
 
-globalThis.ResizeObserver = class ResizeObserver {
+class ResizeObserverStub {
     constructor(callback) {
         this.callback = callback
     }
@@ -113,37 +127,32 @@ globalThis.ResizeObserver = class ResizeObserver {
 
         unobserved.push(node.id)
     }
-};
+}
 
-globalThis.MutationObserver = class MutationObserver {
+class MutationObserverStub {
     constructor(callback) {
         this.callback = callback
     }
 
     observe() {}
-};
+}
 
-// A previously-run spec may leave setup()'s plain DomAccess mock in this reused worker. Remove only
-// that mock before loading the production singleton; an already-registered real singleton is retained.
-if (Neo.main?.DomAccess && Neo.main.DomAccess.className !== 'Neo.main.DomAccess') {
+// Clear setup()'s plain DomAccess stub only while importing the singleton, then restore both the
+// harness slot and globalThis.document so later specs in the reused worker stay hermetic.
+const
+    importDocument  = globalThis.document,
+    importDomAccess = Neo.main?.DomAccess;
+
+globalThis.document = documentStub;
+
+if (importDomAccess && importDomAccess.className !== 'Neo.main.DomAccess') {
     delete Neo.main.DomAccess
 }
 
 const {default: DomAccess} = await import('../../../../src/main/DomAccess.mjs');
 
-setup({
-    appConfig: {
-        name: appName
-    },
-    neoConfig: {
-        unitTestMode: true,
-        useDomIds   : true
-    }
-});
-
-Neo.worker.App.setConfigs = data => {
-    hiddenCalls.push(data)
-};
+importDomAccess === undefined ? delete Neo.main.DomAccess  : Neo.main.DomAccess  = importDomAccess;
+importDocument  === undefined ? delete globalThis.document : globalThis.document = importDocument;
 
 /**
  * @summary Aligns the shared subject with the complete component-originated dimension envelope.
@@ -165,13 +174,45 @@ function alignSubject(config={}) {
     })
 }
 
+let savedGlobals;
+
+function restoreGlobal(name, snapshot) {
+    if (snapshot.present) {
+        globalThis[name] = snapshot.value
+    } else {
+        delete globalThis[name]
+    }
+}
+
 test.beforeEach(() => {
+    savedGlobals = {
+        document        : {present: 'document'         in globalThis, value: globalThis.document},
+        MutationObserver: {present: 'MutationObserver' in globalThis, value: globalThis.MutationObserver},
+        ResizeObserver  : {present: 'ResizeObserver'   in globalThis, value: globalThis.ResizeObserver},
+        setConfigs      : Neo.worker.App.setConfigs
+    };
+
+    globalThis.document         = documentStub;
+    globalThis.ResizeObserver   = ResizeObserverStub;
+    globalThis.MutationObserver = MutationObserverStub;
+    Neo.worker.App.setConfigs   = data => {
+        hiddenCalls.push(data)
+    };
+
     classSet.clear();
     observed.length = 0;
     unobserved.length = 0;
     hiddenCalls.length = 0;
     body.connected = subject.connected = target.connected = true;
     DomAccess._aligns?.clear()
+});
+
+test.afterEach(() => {
+    DomAccess._aligns?.forEach(align => DomAccess.removeAligned(align));
+    Neo.worker.App.setConfigs = savedGlobals.setConfigs;
+    restoreGlobal('MutationObserver', savedGlobals.MutationObserver);
+    restoreGlobal('ResizeObserver',   savedGlobals.ResizeObserver);
+    restoreGlobal('document',         savedGlobals.document)
 });
 
 test.describe('Neo.main.DomAccess alignment targets', () => {
@@ -197,6 +238,61 @@ test.describe('Neo.main.DomAccess alignment targets', () => {
         expect(subject.style.transform).toBe('translate(200px,150px)');
         expect(new Set(observed)).toEqual(new Set(['subject', 'target', 'body']));
         expect(DomAccess._aligns.get('subject').targetElement).toBe(target)
+    });
+
+    test('an alignment that exposes its gap rewrites it at every resync, and drops it on release', async () => {
+        const gap = () => Object.fromEntries(['height', 'left', 'top', 'width'].map(key => [key, subject.style[`--neo-align-gap-${key}`]])),
+              {getBoundingClientRect} = target;
+
+        try {
+            await alignSubject({constrainTo: 'body', exposeGap: true, target: 'target', targetMargin: 10});
+
+            expect(classSet.has('neo-aligned-bottom'), 'control: below its target').toBe(true);
+            expect(gap(), 'the 10px gap above the subject, across both boxes').toEqual({height: '10px', left: '0px', top: '-10px', width: '100px'});
+
+            // The target moves where the subject no longer fits below it: Main's own resync realigns it, beside it
+            target.getBoundingClientRect = () => new DOMRect(200, 300, 50, 50);
+            DomAccess.syncAligns();
+            await new Promise(resolve => setTimeout(resolve, 10));
+
+            expect(classSet.has('neo-aligned-left'), 'control: the resync moved it beside its target').toBe(true);
+            expect(subject.style.transform, 'control: left of the target, which starts at x 200').toBe('translate(90px,285px)');
+            expect(gap(), 'the gap moved to the subject\'s right side, along both boxes').toEqual({height: '80px', left: '100px', top: '0px', width: '10px'});
+
+            target.connected = false;
+            DomAccess.syncAligns();
+
+            expect(gap(), 'a released alignment leaves no gap behind').toEqual({height: undefined, left: undefined, top: undefined, width: undefined})
+        } finally {
+            target.getBoundingClientRect = getBoundingClientRect
+        }
+    });
+
+    test('the gap is written against the subject\'s padding box, so a bordered subject\'s bridge reaches its target', async () => {
+        const gap = () => Object.fromEntries(['height', 'left', 'top', 'width'].map(key => [key, subject.style[`--neo-align-gap-${key}`]]));
+
+        // The containing block of an absolutely positioned bridge starts inside the border
+        subject.computedStyle = {'border-left-width': '1px', 'border-top-width': '3px'};
+
+        try {
+            await alignSubject({constrainTo: 'body', exposeGap: true, target: 'target', targetMargin: 10});
+
+            expect(classSet.has('neo-aligned-bottom'), 'control: below its target').toBe(true);
+            expect(gap(), 'the border-box offsets, less the left and top border').toEqual({height: '10px', left: '-1px', top: '-13px', width: '100px'})
+        } finally {
+            subject.computedStyle = null
+        }
+    });
+
+    test('an alignment whose subject left the DOM before it landed aligns nothing and throws nothing', async () => {
+        elements.delete('subject');
+
+        try {
+            await expect(alignSubject({exposeGap: true, target: 'target'})).resolves.toBeUndefined();
+            expect(DomAccess._aligns?.has('subject') ?? false, 'nothing registered for a resync').toBe(false)
+        } finally {
+            elements.set('subject', subject)
+        }
     });
 
     test('keeps point-target subjects inside every viewport edge', async () => {
@@ -231,6 +327,21 @@ test.describe('Neo.main.DomAccess alignment targets', () => {
 
             expect(subject.style.transform).toBe(expected);
             expect(classSet.has(`neo-aligned-${position}`)).toBe(true)
+        }
+    });
+
+    test('retiring one subject preserves the resize observation of another subject on the same target', async () => {
+        const second = createElement('second', {height: 30, width: 60, x: 0, y: 0});
+        elements.set(second.id, second);
+        try {
+            await alignSubject({target: 'target', constrainTo: 'body'});
+            await alignSubject({id: second.id, target: 'target', constrainTo: 'body'});
+            DomAccess.removeAligned(DomAccess._aligns.get('subject'));
+            expect(unobserved).toEqual(['subject']);
+            DomAccess.removeAligned(DomAccess._aligns.get(second.id));
+            expect(new Set(unobserved)).toEqual(new Set(['subject', 'second', 'target', 'body']))
+        } finally {
+            elements.delete(second.id)
         }
     });
 

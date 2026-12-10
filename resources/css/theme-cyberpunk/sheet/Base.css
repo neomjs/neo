@@ -1,0 +1,7 @@
+:root .neo-theme-cyberpunk { /* .neo-sheet */
+    --neo-sheet-border-radius             : 0;
+    --neo-sheet-box-shadow                : 0 0 12px var(--neo-color-border-accent);
+    --neo-sheet-max-inline-size           : 640px;
+    --neo-sheet-toggle-inset              : 4px;
+    --neo-sheet-toggle-size               : 48px;
+}

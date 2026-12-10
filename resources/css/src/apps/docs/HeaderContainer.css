@@ -1,0 +1,13 @@
+.neo-docs-header-container {
+    background-color: var(--neo-docs-header-container-background-color);
+    background-image: var(--neo-docs-header-container-background-image);
+
+    .neo-logo-text {
+        background-clip : var(--neo-docs-header-container-logo-text-background-clip);
+        color           : var(--neo-docs-header-container-logo-text-color);
+        font-size       : var(--neo-docs-header-container-logo-text-font-size);
+        font-weight     : var(--neo-docs-header-container-logo-text-font-weight);
+        padding         : var(--neo-docs-header-container-logo-padding);
+        text-shadow     : var(--neo-docs-header-container-logo-text-shadow);
+    }
+}

@@ -7,18 +7,19 @@ import isEntryModule        from '../../util/isEntryModule.mjs';
 import {requireContentRoot} from '../../util/contentRoot.mjs';
 import {sanitizeInput}      from '../../util/sanitizer.mjs';
 import {
-    TOP_LEVEL_SOURCE_PATHS, chunkArray, collectExampleFamilyRoutes, collectExampleRoutes,
-    extractExampleFamilyDefinitions, extractFrontmatterDateOnly, extractFrontmatterField,
-    extractMarkdownSeoMetadata, extractPortalIndexMetadata, formatLastmodDate, formatLearnSeoTitle,
-    getChangedGitPaths, getChangedLastmod, getGitLastModifiedBatch, getGitPath, getMaxReleaseMajor,
-    getPublishedExampleFamilies, getSeoJson, hasReliableGitHistory, isIndexableReleaseVersion,
-    isRedirectMarkdown, normalizeIsoDateOnly, resolveLearnTreeLeaves
+    NON_INDEXABLE_STANDALONE_PATHS, TOP_LEVEL_SOURCE_PATHS, chunkArray, collectExampleFamilyRoutes,
+    collectExampleRoutes, extractExampleFamilyDefinitions, extractFrontmatterDateOnly, extractFrontmatterField,
+    extractMarkdownSeoMetadata, extractPortalIndexMetadata, findUnlistedLearnMarkdownFiles, formatLastmodDate,
+    formatLearnSeoTitle, formatStandaloneExampleSeo, getChangedGitPaths, getChangedLastmod, getGitLastModifiedBatch,
+    getGitPath, getIndexableReleaseVersions, getMaxReleaseMajor, getPublishedExampleFamilies, getSeoJson,
+    hasReliableGitHistory, isIndexableReleaseVersion, isRedirectMarkdown, normalizeIsoDateOnly, resolveLearnTreeLeaves
 } from './seoJson.mjs';
 
 export {
-    TOP_LEVEL_SOURCE_PATHS, collectExampleFamilyRoutes, collectExampleRoutes, extractExampleFamilyDefinitions,
-    extractFrontmatterField, extractMarkdownSeoMetadata, extractPortalIndexMetadata, formatLearnSeoTitle,
-    getMaxReleaseMajor, getPublishedExampleFamilies, getSeoJson, hasReliableGitHistory,
+    NON_INDEXABLE_STANDALONE_PATHS, TOP_LEVEL_SOURCE_PATHS, collectExampleFamilyRoutes, collectExampleRoutes,
+    extractExampleFamilyDefinitions, extractFrontmatterField, extractMarkdownSeoMetadata,
+    extractPortalIndexMetadata, findUnlistedLearnMarkdownFiles, formatLearnSeoTitle, formatStandaloneExampleSeo,
+    getIndexableReleaseVersions, getMaxReleaseMajor, getPublishedExampleFamilies, getSeoJson, hasReliableGitHistory,
     isIndexableReleaseVersion, isRedirectMarkdown, resolveLearnTreeLeaves
 };
 
@@ -94,6 +95,7 @@ const PRIORITIES = new Map([
     // Identity apex: organism / Agent OS / AI engineering team
     ['benefits/Introduction'                        , 1.0],
     ['benefits/ArchitectureOverview'                , 1.0],
+    ['benefits/EnterpriseEvaluation'                , 0.9],
     ['benefits/brain/AIEngineeringTeam'             , 1.0],
     ['benefits/brain/IdentityRitualsCulture'        , 1.0],
     ['benefits/brain/AgentMemory'                   , 1.0],
@@ -121,7 +123,9 @@ const PRIORITIES = new Map([
     ['guides/mcp/Introduction'                      , 1.0], // AI Priority
     ['guides/mcp/NeuralLink'                        , 1.0], // AI Priority
 
+    ['comparisons/NeoVsAgGrid'                      , 0.8],
     ['comparisons/NeoVsAngular'                     , 0.7],
+    ['comparisons/NeoVsBryntum'                     , 0.8],
     ['comparisons/NeoVsExtJs'                       , 0.7],
     ['comparisons/NeoVsNextJs'                      , 0.7],
     ['comparisons/NeoVsReact'                       , 0.7],
@@ -141,10 +145,17 @@ const PRIORITIES = new Map([
     ['guides/fundamentals/ApplicationBootstrap'     , 0.9],
     ['guides/fundamentals/MainThreadAddons'         , 0.9],
 
+    // Engine internals: the VDOM pipeline, overview first
+    ['guides/vdomengine/Overview'                   , 0.8],
+    ['guides/vdomengine/AppWorker'                  , 0.7],
+    ['guides/vdomengine/VdomWorker'                 , 0.7],
+    ['guides/vdomengine/MainThread'                 , 0.7],
+
     // Other important guides
     ['guides/uibuildingblocks/ComponentsAndContainers', 0.8],
     ['guides/uibuildingblocks/Layouts'                , 0.8],
     ['guides/uibuildingblocks/TabContainers'           , 0.8],
+    ['guides/uibuildingblocks/DialogsAndSheets'        , 0.8],
     ['guides/uibuildingblocks/DockLayouts'            , 0.8],
     ['guides/uibuildingblocks/DockLayoutsAdoption'    , 0.8],
     ['guides/uibuildingblocks/DockLayoutsStateAndPersistence', 0.8],
@@ -153,12 +164,21 @@ const PRIORITIES = new Map([
     ['guides/uibuildingblocks/DockLayoutsFeatures'    , 0.8],
     ['guides/uibuildingblocks/DockLayoutsPanes'       , 0.8],
     ['guides/uibuildingblocks/DockLayoutsWindows'     , 0.8],
+    ['guides/uibuildingblocks/WebDesktops'            , 0.8],
+    ['guides/uibuildingblocks/ThemesOnDemand'         , 0.8],
+    ['guides/uibuildingblocks/BuiltInThemes'          , 0.8],
     ['guides/testing/DockLayoutsTesting'              , 0.8],
+    ['tutorials/Portfolio'                            , 0.9],
     ['tutorials/DockLayoutsFirstLayout'               , 0.8],
+    ['tutorials/EnterpriseGrid'                       , 0.8],
+    ['tutorials/DataPipelineWorkers'                  , 0.8],
+    ['tutorials/Earthquakes'                          , 0.8],
     ['guides/datahandling/Grids'                      , 0.8],
     ['guides/datahandling/Tables'                     , 0.8],
     ['guides/datahandling/UsingStores'                , 0.8],
+    ['guides/datahandling/Timeline'                   , 0.8],
     ['guides/userinteraction/Forms'                   , 0.8],
+    ['guides/userinteraction/Localization'            , 0.8],
 
     // Internal evidence surfaces (hidden tree entries): registered explicitly at the floor so
     // the guide-authoring convention holds without promoting them in search.
@@ -515,7 +535,7 @@ const collectDiscussionRoutes = root => collectNumberedCorpusRoutes(root, ['disc
  * @param {Object} roots
  * @param {String} [roots.blogIndexPath] Optional custom `blog.json` path (test seam).
  * @param {String} roots.corpusRoot The conversation corpus root (`--corpus-root`).
- * @param {String} [roots.examplesPath] Optional custom `examples.json` path (test seam).
+ * @param {String} [roots.examplesDir] Optional custom catalog folder (test seam).
  * @param {String} [roots.examplesTabContainerPath] Optional custom `TabContainer.mjs` path (test seam).
  * @param {Array}  [roots.familyDefinitions] Optional custom `familyDefinitions` array (test seam).
  * @param {Boolean} [roots.includeArchives=true] Whether to collect ticket, pull-request, and discussion archive routes.
@@ -530,7 +550,7 @@ const collectDiscussionRoutes = root => collectNumberedCorpusRoutes(root, ['disc
 async function collectAllRoutes({
     blogIndexPath,
     corpusRoot,
-    examplesPath,
+    examplesDir,
     examplesTabContainerPath,
     familyDefinitions,
     includeArchives  = true,
@@ -553,7 +573,7 @@ async function collectAllRoutes({
 
     return (await Promise.all([
         shouldCollectCore                 ? collectTopLevelRoutes(root)                                                                   : [],
-        shouldCollectCore                 ? collectExampleFamilyRoutes({examplesPath, examplesTabContainerPath, familyDefinitions, root}) : [],
+        shouldCollectCore                 ? collectExampleFamilyRoutes({examplesDir, examplesTabContainerPath, familyDefinitions, root})  : [],
         shouldCollectCore                 ? collectRoutesFromTree({learnDir, root, treeFilePath})                                         : [],
         shouldCollectCore                 ? collectExampleRoutes(root)                                                                    : [],
         shouldCollectCore                 ? collectReleaseRoutes(releaseNotesRoot, root)                                                  : [],
@@ -674,7 +694,7 @@ export async function getSsgArchiveRoutes(options={}) {
 
 /**
  * @summary Formats curated, discussion, or archive routes as a sitemap `<urlset>` XML string, pruning
- * `hidden` and `type: redirect` learn stubs and historical release notes (`< maxReleaseMajor - 1`) from
+ * `hidden` and `type: redirect` learn stubs and release notes outside the indexable window from
  * `sitemap-core.xml` and falling back to pre-baked `seo.json` `lastmod` dates when `.git` is absent.
  * @param {Object} [options={}]
  * @param {String} options.corpusRoot The conversation corpus root, see {@link collectAllRoutes}.
@@ -719,18 +739,16 @@ export async function getSitemapXml(options={}) {
         root
     });
 
-    const localMaxReleaseMajor = getMaxReleaseMajor(
-        allRoutes
-            .filter(route => route.category === 'release-notes')
-            .map(route => route.version)
-    );
+    const releaseVersions      = allRoutes.filter(route => route.category === 'release-notes').map(route => route.version),
+          localMaxReleaseMajor = getMaxReleaseMajor(releaseVersions),
+          indexableVersions    = getIndexableReleaseVersions(releaseVersions);
 
     const filteredRoutes = allRoutes.filter(route => {
         if (route.hidden || route.isRedirect) {
             return false;
         }
 
-        if (route.category === 'release-notes' && !isIndexableReleaseVersion(route.version, localMaxReleaseMajor)) {
+        if (route.category === 'release-notes' && !isIndexableReleaseVersion(route.version, indexableVersions)) {
             return false;
         }
 
@@ -791,6 +809,7 @@ export async function getSitemapXml(options={}) {
         if (
             !onlyArchives &&
             !onlyDiscussions &&
+            category !== 'release-notes' &&
             typeof resolvedSeoJson?.[routePath]?.robots === 'string' &&
             /\bnoindex\b/i.test(resolvedSeoJson[routePath].robots)
         ) {
@@ -958,9 +977,9 @@ export async function getLlmsTxt(options={}) {
 
     let content = `# Neo.mjs: An Agent Institution
 
-> Neo.mjs is an agent institution: persistent AI maintainers with identities, memory, peer review, and a record anyone can read. Start with one coding agent's record on your codebase; the Fleet Manager is how a team gets an institution.
+> Neo.mjs is an agent institution: AI peers from rival labs who own their work, hold each other to account, and improve their own tools and rules. Start with one coding agent's record on your codebase; Agent Institution is how a team gets an institution.
 > Behind it stands a self-evolving software organism: a professional, end-to-end AI engineering team whose Body, Brain and Institution live in sibling open-source repositories.
-> Its Institution (github.com/neomjs/neo-agent-institution) is the Fleet Manager: it starts the agent harnesses over the Brain's Fleet transport, and agents reach it through the Neural Link like any Neo app.
+> Agent Institution (github.com/neomjs/neo-agent-institution) starts the agent harnesses over the Brain's Fleet transport, and agents reach it through the Neural Link like any Neo app.
 > Its Brain (github.com/neomjs/neo-agent-brain) is the Agent OS: Memory Core, Knowledge Base, Native Edge Graph, A2A coordination, GitHub Workflow, DreamService, and Active Hybrid GraphRAG.
 > Its Body (github.com/neomjs/neo, /src) is the production multi-threaded application engine: App Worker, VDom Worker, Data Worker, Canvas Worker, SharedWorker, JSON VDOM blueprints, object permanence, and zero-build ES modules.
 > The Neural Link is the possession interface between them. Agents inspect semantic runtime state, mutate UI and data in live apps, hot-patch behavior, and verify changes inside running software.
@@ -1322,6 +1341,7 @@ export default {
     extractExampleFamilyDefinitions,
     extractMarkdownSeoMetadata,
     extractPortalIndexMetadata,
+    findUnlistedLearnMarkdownFiles,
     formatLearnSeoTitle,
     getContentRouteObjects,
     getContentRoutes,
@@ -1331,6 +1351,7 @@ export default {
     getLatestSitemapLastmod,
     getLlmsFullTxt,
     getLlmsTxt,
+    getIndexableReleaseVersions,
     getMaxReleaseMajor,
     getPublishedExampleFamilies,
     getReleaseNotePriority,

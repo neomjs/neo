@@ -5,6 +5,11 @@ import IntervalPacker  from './util/IntervalPacker.mjs';
 import TimeAxis        from './TimeAxis.mjs';
 import TimeAxisHeader  from './TimeAxisHeader.mjs';
 
+const
+    dayMs         = 86_400_000,
+    barDayFormat  = {month: 'short', day: 'numeric'},
+    barTimeFormat = {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'};
+
 /**
  * @summary Grid column rendering viewport-clipped timeline bars.
  * @description Projects either event-store records or inline row records and packs overlapping events into lanes.
@@ -63,12 +68,20 @@ class Column extends BaseColumn {
          * @member {Boolean} columnMenu=false
          */
         columnMenu: false,
+        /** @member {Boolean} hideable=false */
+        hideable: false,
         /**
          * Array of record keys highlighted on the timeline bars.
          * @member {Array<String|Number>} highlightedRecordIds_=[]
          * @reactive
          */
         highlightedRecordIds_: [],
+        /**
+         * Locale of the dates in each bar's accessible name.
+         * @member {String} locale_=Neo.config.locale
+         * @reactive
+         */
+        locale_: Neo.config.locale,
         /**
          * Default column `dataField` identifier.
          * @member {String} dataField='timeline'
@@ -278,6 +291,22 @@ class Column extends BaseColumn {
     #projectedMinPx = 0
 
     /**
+     * The {@link #axisLeft} the last projected window was measured from.
+     * @member {Number} #projectedAxisLeft=0
+     * @private
+     */
+    #projectedAxisLeft = 0
+
+    /**
+     * @summary The center-content x in pixels where this column starts: the width of the columns before it in its
+     * scrolling region. The time axis has scrolled `scrollLeft - axisLeft` pixels.
+     * @returns {Number}
+     */
+    get axisLeft() {
+        return this.parent?.body?.columnPositions?.get(this.dataField)?.x || 0
+    }
+
+    /**
      * @summary Returns the horizontal space available to the timeline after accounting for locked grid bodies.
      * @returns {Number}
      */
@@ -373,6 +402,18 @@ class Column extends BaseColumn {
     }
 
     /**
+     * @summary Re-renders mounted rows so each bar's accessible name uses the new `locale`.
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetLocale(value, oldValue) {
+        if (oldValue !== undefined && this.isConstructed) {
+            this.refreshMountedRows()
+        }
+    }
+
+    /**
      * @summary Subscribes to `eventStore` load/filter/recordChange events and refreshes mounted rows.
      * @param {Neo.timeline.store.Events|null} value
      * @param {Neo.timeline.store.Events|null} oldValue
@@ -452,7 +493,7 @@ class Column extends BaseColumn {
         if (value) {
             me.width = value.totalSize;
 
-            for (const prop of ['start', 'end', 'pxPerMinute', 'size', 'tickUnit', 'tickStep', 'nonWorkingDays', 'nonWorkingDates', 'timeZone']) {
+            for (const prop of ['start', 'end', 'pxPerMinute', 'size', 'tickUnit', 'tickStep', 'nonWorkingDays', 'nonWorkingDates', 'timeZone', 'now']) {
                 me.#axisCleanups.push(
                     me.observeConfig(value, prop, () => me.onTimeAxisChange())
                 )
@@ -508,6 +549,9 @@ class Column extends BaseColumn {
             return
         }
 
+        gridContainer.on('bodiesChange', me.onBodiesChange, me);
+        me.#gridCleanups.push(() => gridContainer.un('bodiesChange', me.onBodiesChange, me));
+
         const header = me.headerComponent;
 
         if (header) {
@@ -539,8 +583,16 @@ class Column extends BaseColumn {
         me.recordProjectedWindow();
 
         if (body) {
+            // `passSizeToBody()` clears the positions, then adds them: only the second event carries the geometry
+            const onPositions = ({addedItems}) => {
+                if (addedItems?.length && me.axisLeft !== me.#projectedAxisLeft) me.refreshMountedRows()
+            };
+
+            body.columnPositions.on('mutate', onPositions);
+
             me.#gridCleanups.push(
-                me.observeConfig(body, 'containerWidth', () => me.refreshMountedRows())
+                me.observeConfig(body, 'containerWidth', () => me.refreshMountedRows()),
+                () => body.isDestroyed || body.columnPositions.un('mutate', onPositions)
             )
         }
 
@@ -582,9 +634,10 @@ class Column extends BaseColumn {
      * @param {Number} barDescriptor.top Percentage top offset (`0..100`)
      * @param {Number} barDescriptor.width Pixel width (`>= minBarWidthPx`)
      * @param {Object} context Renderer context (`{record, row, gridContainer}`)
+     * @param {Boolean} [draggable=true] A derived bar can still show its label and links while omitting move and resize handles.
      * @returns {Object} VDOM node for the bar
      */
-    buildBarVdom(barDescriptor, context) {
+    buildBarVdom(barDescriptor, context, draggable=true) {
         const
             me  = this,
             {
@@ -604,7 +657,7 @@ class Column extends BaseColumn {
             }   = barDescriptor,
             rowId  = context.row?.id || `${me.id}__row-${resourceId}`,
             barId  = `${rowId}__bar__${barKey}`,
-            cls    = ['neo-timeline-bar', 'neo-draggable'];
+            cls    = draggable ? ['neo-timeline-bar', 'neo-draggable'] : ['neo-timeline-bar'];
 
         if (me.barCls) {
             if (Array.isArray(me.barCls)) {
@@ -647,7 +700,7 @@ class Column extends BaseColumn {
             text: title
         });
 
-        if (me.resizableBars) {
+        if (draggable && me.resizableBars) {
             cn.push(
                 {
                     id : `${barId}__resize-start`,
@@ -666,7 +719,7 @@ class Column extends BaseColumn {
             role        : 'button',
             tabIndex    : 0,
             'aria-label': title
-                ? `${title} (${(me.timeAxis || TimeAxis).dayKey(startDate)} – ${(me.timeAxis || TimeAxis).dayKey(endDate)})`
+                ? `${title} (${me.formatBarDates(startDate, endDate)})`
                 : `${barKey}`,
             data        : {
                 eventId   : String(barKey),
@@ -676,10 +729,13 @@ class Column extends BaseColumn {
                 ...(isHighlighted ? {highlighted: 'true'} : {})
             },
             style       : {
-                height: `${height}%`,
-                left  : `${left}px`,
-                top   : `${top}%`,
-                width : `${width}px`
+                // The label reads both to stay inside the visible part of a partly scrolled-out bar
+                '--neo-timeline-bar-left' : `${left}px`,
+                '--neo-timeline-bar-width': `${width}px`,
+                height                    : `${height}%`,
+                insetInlineStart          : `${left}px`,
+                top                       : `${top}%`,
+                width                     : `${width}px`
             },
             cn
         };
@@ -739,30 +795,47 @@ class Column extends BaseColumn {
                     'aria-hidden': 'true',
                     data         : {dayKey: range.key},
                     style        : {
-                        height       : '100%',
-                        left         : `${range.x}px`,
-                        pointerEvents: 'none',
-                        position     : 'absolute',
-                        top          : '0px',
-                        width        : `${range.width}px`
+                        height          : '100%',
+                        insetInlineStart: `${range.x}px`,
+                        pointerEvents   : 'none',
+                        position        : 'absolute',
+                        top             : '0px',
+                        width           : `${range.width}px`
                     }
                 }))
                 : [],
             bars                       = me.getRowBars(record, visibleStart, visibleEnd),
             barNodes                   = bars.map(barDescriptor => me.buildBarVdom(barDescriptor, data)),
+            nowOffset                  = timeAxis.getNowOffset(),
+            tickSize                   = timeAxis.getTickSize(),
             cn                         = [...barNodes, ...nonWorkingNodes];
+
+        if (nowOffset !== null && nowOffset >= timeAxis.dateToOffset(visibleStart) && nowOffset <= timeAxis.dateToOffset(visibleEnd)) {
+            cn.push({
+                id           : `${trackId}__now`,
+                cls          : ['neo-timeline-now'],
+                'aria-hidden': 'true',
+                style        : {insetInlineStart: `${nowOffset}px`}
+            })
+        }
 
         return {
             id   : `${rowId}__timeline-cell`,
             cls  : ['neo-timeline-cell'],
             style: {padding: '0px'},
             cn   : [{
-                id   : trackId,
-                cls  : ['neo-timeline-track'],
+                id : trackId,
+                cls: (me.className === 'Neo.gantt.Column' && ((record[me.startDateField] ?? record.get?.(me.startDateField)) == null || (record[me.endDateField] ?? record.get?.(me.endDateField)) == null))
+                    ? ['neo-timeline-track', 'neo-draggable']
+                    : ['neo-timeline-track'],
                 style: {
-                    height  : '100%',
-                    position: 'relative',
-                    width   : `${timeAxis.totalSize}px`
+                    // One gridline per tick: ticks start at the axis' start, as the gradient does. Month ticks
+                    // differ in length, so they keep the theme's step
+                    ...(tickSize ? {'--neo-timeline-gridline-step': `${tickSize}px`} : null),
+                    '--neo-timeline-track-x': `${me.parent?.body?.columnPositions?.get(me.dataField)?.x ?? 0}px`,
+                    height                  : '100%',
+                    position                : 'relative',
+                    width                   : `${timeAxis.totalSize}px`
                 },
                 cn
             }]
@@ -788,6 +861,31 @@ class Column extends BaseColumn {
         super.destroy(...args);
         if (axis && this.#ownedAxes.has(axis)) axis.destroy();
         if (store && this.#ownedStores.has(store)) store.destroy()
+    }
+
+    /**
+     * @summary Formats a bar's dates for its accessible name, in `locale` and the axis zone.
+     * @description A bar that starts and ends at midnight names its days up to the last day it covers, since
+     * `endDate` is exclusive. Any other bar adds hours and minutes and reads up to `endDate` itself. A bar without
+     * length names a single moment.
+     * @param {Date} startDate
+     * @param {Date} endDate
+     * @returns {String}
+     */
+    formatBarDates(startDate, endDate) {
+        const
+            me                           = this,
+            axis                         = me.timeAxis || TimeAxis,
+            {formatWall, lastWallMoment} = TimeAxisHeader,
+            wall                         = axis.wallTime(startDate),
+            wallEnd                      = axis.wallTime(endDate),
+            hasLength                    = +endDate > +startDate;
+
+        if (+wall % dayMs === 0 && +wallEnd % dayMs === 0) {
+            return formatWall(me.locale, barDayFormat, wall, hasLength ? lastWallMoment(axis, {endDate}) : undefined)
+        }
+
+        return formatWall(me.locale, barTimeFormat, wall, hasLength ? wallEnd : undefined)
     }
 
     /**
@@ -837,6 +935,19 @@ class Column extends BaseColumn {
             minPx,
             maxPx
         }
+    }
+
+    /**
+     * @summary Returns the span a bar is drawn over: its record's own. A subclass may draw a bar elsewhere for a
+     * while, as {@link Neo.gantt.Column} does while a cascade moves its task. The bar's dates stay the record's.
+     * @param {Object} item Event or task record
+     * @param {Number} startMs The record's start
+     * @param {Number} endMs The record's end
+     * @returns {Number[]} `[startMs, endMs]`
+     * @protected
+     */
+    getDrawnSpan(item, startMs, endMs) {
+        return [startMs, endMs]
     }
 
     /**
@@ -934,10 +1045,9 @@ class Column extends BaseColumn {
             }
 
             const
-                startDate = rawStart instanceof Date ? rawStart : new Date(rawStart),
-                endDate   = rawEnd   instanceof Date ? rawEnd   : new Date(rawEnd),
-                startMs   = startDate.getTime(),
-                endMs     = endDate.getTime();
+                startDate        = rawStart instanceof Date ? rawStart : new Date(rawStart),
+                endDate          = rawEnd   instanceof Date ? rawEnd   : new Date(rawEnd),
+                [startMs, endMs] = me.getDrawnSpan(item, startDate.getTime(), endDate.getTime());
 
             if (!EventStore.intersectsRange(startMs, endMs, visStartMs, visEndMs)) {
                 continue
@@ -977,8 +1087,8 @@ class Column extends BaseColumn {
     }
 
     /**
-     * @summary Computes the horizontally buffered `{visibleStart, visibleEnd, minPx, maxPx}` window.
-     * @param {Number} [scrollLeft=this.scrollLeft]
+     * @summary Computes the horizontally buffered `{visibleStart, visibleEnd, minPx, maxPx}` window in axis pixels.
+     * @param {Number} [scrollLeft=this.scrollLeft] Center-content pixels, from which {@link #axisLeft} is subtracted
      * @param {Number} [viewportWidth=this.effectiveViewportWidth]
      * @returns {{visibleStart: Date, visibleEnd: Date, minPx: Number, maxPx: Number}}
      */
@@ -987,7 +1097,7 @@ class Column extends BaseColumn {
             axis      = this.timeAxis,
             totalSize = axis?.totalSize || 0,
             buffer    = Math.max(0, this.bufferPx || 0),
-            left      = Math.max(0, Number(scrollLeft) || 0),
+            left      = Math.max(0, Math.abs(Number(scrollLeft) || 0) - this.axisLeft),
             width     = Math.max(1, Number(viewportWidth) || 0),
             minPx     = Math.max(0, left - buffer),
             maxPx     = Math.min(totalSize, left + width + buffer);
@@ -1004,7 +1114,7 @@ class Column extends BaseColumn {
      * @summary Returns `true` when the visible viewport `[scrollLeft, scrollLeft + viewportWidth]`
      * extends outside the last projected `[#projectedMinPx, #projectedMaxPx]` window.
      * @description Delegates to {@link Neo.timeline.TimeAxis.needsReprojection}.
-     * @param {Number} [scrollLeft=this.scrollLeft]
+     * @param {Number} [scrollLeft=this.scrollLeft] Center-content pixels, from which {@link #axisLeft} is subtracted
      * @param {Number} [viewportWidth=this.effectiveViewportWidth]
      * @returns {Boolean}
      */
@@ -1014,10 +1124,18 @@ class Column extends BaseColumn {
             hasProjectedWindow: this.#hasProjectedWindow,
             projectedMaxPx    : this.#projectedMaxPx,
             projectedMinPx    : this.#projectedMinPx,
-            scrollLeft,
+            scrollLeft        : Math.abs(Number(scrollLeft) || 0) - this.axisLeft,
             timeAxis          : this.timeAxis,
             viewportWidth
         })
+    }
+
+    /**
+     * @summary Rebinds body and scrollbar observers when the grid's installed body regions change.
+     * @protected
+     */
+    onBodiesChange() {
+        this.bindGridContext()
     }
 
     /**
@@ -1063,6 +1181,7 @@ class Column extends BaseColumn {
         }
 
         const {minPx, maxPx} = this.getVisibleDateRange();
+        this.#projectedAxisLeft  = this.axisLeft;
         this.#projectedMinPx     = minPx;
         this.#projectedMaxPx     = maxPx;
         this.#hasProjectedWindow = true
@@ -1072,15 +1191,16 @@ class Column extends BaseColumn {
      * @summary Forces the owning `Neo.grid.Body` to re-run `cellRenderer` across mounted rows (`force = true`).
      */
     refreshMountedRows() {
-        const body = this.parent?.body;
+        let me   = this,
+            body = me.parent?.body;
 
-        this.recordProjectedWindow();
+        me.recordProjectedWindow();
 
         if (body?.store?.getCount() > 0 && body.columnPositions?.getCount() > 0) {
             if (body.cellPoolSize === null) {
                 body.refreshColumns(true)
             } else {
-                body.createViewData(false, true)
+                me.parent?.repaintCells()
             }
         }
     }

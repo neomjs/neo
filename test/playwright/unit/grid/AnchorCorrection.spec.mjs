@@ -12,6 +12,7 @@
  * after it: a scrollbar clamped by its new extent would otherwise pull the view ahead of the correction.
  *
  * @see Neo.grid.View#setRowHeights
+ * @see Neo.grid.View#setRowExtraHeights
  * @see Neo.main.addon.GridRowScrollPinning
  */
 
@@ -78,7 +79,8 @@ async function createGrid(store, config = {}) {
     grid.mounted = true;
 
     await grid.headerToolbar.passSizeToBody();
-    grid.body.set({availableHeight: viewport, containerWidth: 600});
+    grid.body.containerWidth  = 600;
+    grid.view.availableHeight = viewport;
     await grid.timeout(50);
 
     return grid
@@ -136,7 +138,7 @@ test.describe('Grid content-sized rows: anchor correction', () => {
         // The anchor row keeps its distance to the scroll offset
         expect(view.scrollTop - geometry.offsetAt(50)).toBe(before);
         expect(view.scrollTop).toBe(50 * rowHeight + 80 + 10);
-        expect(grid.body.startIndex).toBe(50);
+        expect(view.startIndex).toBe(50);
 
         expect(metas.filter(meta => meta.scrollCorrection)).toEqual([{scrollCorrection: 80, scrollEpoch: 1, scrollTop: 2090}]);
         expect(metas.at(-1).scrollEpoch).toBe(1)
@@ -156,13 +158,14 @@ test.describe('Grid content-sized rows: anchor correction', () => {
         // Rows above the anchor grow by 80px: the first correction
         view.setRowHeights(heightsOf(grid, {10: 100, 20: 60}));
         await view.promiseUpdate();
-        expect(scrollManager.scrollTop, 'the scroll manager follows the correction').toBe(2090);
+        expect(view.scrollTop, 'the view owns the corrected scroll offset').toBe(2090);
+        expect('scrollTop' in scrollManager, 'ScrollManager holds no scrollTop config').toBe(false);
 
         // Dispatched before the main thread applied the correction
         report(2010, 0);
         await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
         expect(view.scrollTop).toBe(2090);
-        expect(body.startIndex).toBe(50);
+        expect(view.startIndex).toBe(50);
 
         // Dispatched after it: the offset already includes the correction
         await grid.timeout(20);
@@ -228,6 +231,69 @@ test.describe('Grid content-sized rows: anchor correction', () => {
         expect(body.vdom.height).not.toBe(extent);
         expect(view.scrollTop).toBe(scrollTop + 60);
         expect(metas.filter(meta => meta.scrollCorrection).map(meta => meta.scrollCorrection)).toEqual([60])
+    });
+
+    test('an extra height above the anchor row moves the scroll offset along, and so does its removal', async () => {
+        let {view}   = grid,
+            geometry = view.rowGeometry,
+            before   = view.scrollTop - geometry.offsetAt(50);
+
+        // Row 10 grows by a 300px panel
+        expect(view.setRowExtraHeights(heightsOf(grid, {10: 300}))).toBe(true);
+        await view.promiseUpdate();
+
+        expect(geometry.heightAt(10)).toBe(rowHeight + 300);
+        expect(geometry.measuredMean).toBe(null);
+        expect(view.scrollTop - geometry.offsetAt(50)).toBe(before);
+        expect(view.startIndex).toBe(50);
+
+        // A wrapText change resets the measured heights, not the extra
+        view.resetRowHeights();
+        await view.promiseUpdate();
+        expect(geometry.heightAt(10)).toBe(rowHeight + 300);
+
+        expect(view.setRowExtraHeights(heightsOf(grid, {10: 0}))).toBe(true);
+        await view.promiseUpdate();
+
+        expect(geometry.heightAt(10)).toBe(rowHeight);
+        expect(view.scrollTop - geometry.offsetAt(50)).toBe(before);
+        expect(metas.filter(meta => meta.scrollCorrection).map(meta => meta.scrollCorrection)).toEqual([300, -300]);
+
+        expect(view.setRowExtraHeights(heightsOf(grid, {10: 0}))).toBe(false)
+    });
+
+    test('an extra height below the anchor row moves nothing', async () => {
+        let {view}    = grid,
+            scrollTop = view.scrollTop;
+
+        view.setRowExtraHeights(heightsOf(grid, {60: 300}));
+        await view.promiseUpdate();
+
+        expect(view.rowGeometry.heightAt(60)).toBe(rowHeight + 300);
+        expect(view.scrollTop).toBe(scrollTop);
+        expect(metas.some(meta => meta.scrollCorrection)).toBe(false)
+    });
+
+    test('during a thumb drag the extra heights wait, and its end applies them', async () => {
+        let {body, view} = grid,
+            extent       = body.vdom.height,
+            scrollTop    = view.scrollTop;
+
+        view.isThumbDragging = true;
+
+        expect(view.setRowExtraHeights(heightsOf(grid, {10: 300}))).toBe(false);
+        await view.promiseUpdate();
+
+        expect(view.rowGeometry.heightAt(10)).toBe(rowHeight);
+        expect(body.vdom.height).toBe(extent);
+        expect(view.scrollTop).toBe(scrollTop);
+
+        view.isThumbDragging = false;
+        await view.promiseUpdate();
+
+        expect(view.rowGeometry.heightAt(10)).toBe(rowHeight + 300);
+        expect(view.scrollTop).toBe(scrollTop + 300);
+        expect(metas.filter(meta => meta.scrollCorrection).map(meta => meta.scrollCorrection)).toEqual([300])
     });
 
     test('a smaller row grows the row pool inside the update that carries the correction', async () => {
@@ -350,6 +416,35 @@ test.describe('Grid content-sized rows: anchor correction', () => {
 
         expect(view.rowGeometry.heightAt(10)).toBe(rowHeight);
         expect(view.rowGeometry.heightAt(20)).toBe(90);
+
+        await natural.timeout(20);
+        natural.destroy();
+        first.destroy();
+        other.destroy()
+    });
+
+    test('extra heights held during a thumb drag do not outlive a store replacement', async () => {
+        let first   = createStore(200),
+            other   = createStore(200),
+            natural = await createGrid(first, {useInternalId: false}),
+            {view}  = natural;
+
+        view.syncBodies(0);
+        await view.promiseUpdate();
+
+        view.isThumbDragging = true;
+        view.setRowExtraHeights(new Map([[view.getRecordId(first.get(10)), 160]]));
+
+        // The same ids name other records now
+        natural.store = other;
+        other.fire('load', {items: other.items});
+        view.setRowExtraHeights(new Map([[view.getRecordId(other.get(20)), 90]]));
+
+        view.isThumbDragging = false;
+        await view.promiseUpdate();
+
+        expect(view.rowGeometry.heightAt(10)).toBe(rowHeight);
+        expect(view.rowGeometry.heightAt(20)).toBe(rowHeight + 90);
 
         await natural.timeout(20);
         natural.destroy();

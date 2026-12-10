@@ -41,13 +41,6 @@ import PreviewContract from '../model/PreviewContract.mjs';
 class DropIndicators extends Container {
     static config = {
         /**
-         * The overlay positioning, visibility, and complete indicator skin live in the shared
-         * dashboard container sheet. Declaring it here keeps every target window paint-complete,
-         * including bare popup viewports whose app shell does not create a dashboard workspace.
-         * @member {String[]} additionalThemeFiles
-         */
-        additionalThemeFiles: ['Neo.dashboard.Container'],
-        /**
          * @member {String} className='Neo.dashboard.dock.interaction.DropIndicators'
          * @protected
          */
@@ -58,10 +51,6 @@ class DropIndicators extends Container {
          */
         ntype: 'dashboard-dock-drop-indicators',
         /**
-         * @member {String[]} baseCls=['neo-dashboard-dock-drop-indicators']
-         */
-        baseCls: ['neo-dashboard-dock-drop-indicators'],
-        /**
          * The currently selected candidate ({position|edge, preview}) or null. Driven by
          * {@link #updatePointer}; settable directly for programmatic/tour selection. Fires
          * `dropIndicatorActiveChange` on every flip — the workspace's hook for routing the
@@ -71,6 +60,17 @@ class DropIndicators extends Container {
          */
         activeCandidate_: null,
         /**
+         * The overlay positioning, visibility, and complete indicator skin live in the shared
+         * dashboard container sheet. Declaring it here keeps every target window paint-complete,
+         * including bare popup viewports whose app shell does not create a dashboard workspace.
+         * @member {String[]} additionalThemeFiles
+         */
+        additionalThemeFiles: ['Neo.dashboard.Container'],
+        /**
+         * @member {String[]} baseCls=['neo-dashboard-dock-drop-indicators']
+         */
+        baseCls: ['neo-dashboard-dock-drop-indicators'],
+        /**
          * The current candidate set (`neo.dock.candidates.v1`) to render, or null to hide
          * the whole layer. Runtime-only drag state — never persisted.
          * @member {Object|null} candidateSet_=null
@@ -78,16 +78,16 @@ class DropIndicators extends Container {
          */
         candidateSet_: null,
         /**
+         * Inset in px of an edge chip from its container border.
+         * @member {Number} chipInset=10
+         */
+        chipInset: 10,
+        /**
          * Edge length in px of one container edge chip. Non-reactive config — tunable per app
          * (`Neo.overwrites`), per instance, or per subclass (the producer-threshold rationale).
          * @member {Number} chipSize=26
          */
         chipSize: 26,
-        /**
-         * Inset in px of an edge chip from its container border.
-         * @member {Number} chipInset=10
-         */
-        chipInset: 10,
         /**
          * The viewport rect ({x, y, width, height}) of the element this layer positions inside.
          * Candidate rects arrive in viewport space (measured `DOMRect`s); indicator styles are

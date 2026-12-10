@@ -17,9 +17,11 @@ import TextField from '../../form/field/Text.mjs';
  * - a scroll that rebinds the row, or moves the column out of the mounted window, drops the embodiment — the field
  *   and its draft live on in the App Worker;
  * - the next render of that cell embodies the editor again;
- * - a column lock change holds the editor out of every cell until the bodies have swapped columns.
+ * - a column lock change holds the editor out of every cell until the bodies have swapped columns;
+ * - moving the grid to another browser window unmounts its DOM in the old window and mounts it in the new one while
+ *   the session, its draft and its focus follow.
  *
- * Losing the projection is neutral: scrolling never commits and never cancels.
+ * Losing the projection is neutral: scrolling, lock changes and window moves never commit and never cancel.
  *
  * Keys route through {@link Neo.grid.View}, the grid's single key registry: Enter and F2 edit the selected cell —
  * or, with a row selected and no cell, that row's record ({@link #editSelectedCell}) — Enter in the editor commits,
@@ -61,10 +63,13 @@ class CellEditing extends Plugin {
     /**
      * The active edit: the logical cell (`recordId`, `dataField`) and the `editor` field for it. `null` while nothing
      * is edited. {@link Neo.grid.Row#applyRendererOutput} reads it; only this plugin writes it. `held` counts the lock
-     * changes holding the editor out of every cell ({@link #holdEdit}), `blurOwed` marks the leave the first of them
-     * causes, and `wasEmbodied` says whether a cell has shown the editor yet — a session born suspended has that
-     * still ahead of it. `refocus` says a scroll or a lock change took the editor out while it had focus, and no
-     * selection change has happened since ({@link #onEditorReprojected}).
+     * changes holding the editor out of every cell ({@link #holdEdit}), `holdPromise` shares the active out-render
+     * barrier across overlapping holds, `blurOwed` marks the leave a lock change owes,
+     * `windowMoveBlur` marks the leave an owner unmount owes, `pendingWindowFocus` remembers focus across an owner
+     * unmount so {@link #onEditorMounted} restores it in the target window, and `wasEmbodied` says whether a cell has
+     * shown the editor yet — a session born suspended has that still ahead of it. `refocus` says a scroll or a lock
+     * change took the editor out while it had focus, and no selection change has happened since
+     * ({@link #onEditorReprojected}).
      * @member {Object|null} session=null
      * @protected
      */
@@ -84,11 +89,12 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Discards the draft and ends the session. The editor's destruction returns focus to where the edit took it from.
+     * Discards the draft and ends the session. The editor's destruction returns focus to where the edit took it from,
+     * without scrolling an ancestor that clips the grid.
      *
      * No cancel is silent: the grid fires `cellEditCancel` with `{dataField, reason, record}` once the session is
      * over, so a listener may start the next edit. `reason` is `'escape'`, `'notEditable'` (the column stopped being
-     * editable), `'disabled'`, `'destroy'` (the plugin went, its grid lives on), `'projectionLoss'`
+     * editable), `'columnHidden'` (the field was hidden), `'disabled'`, `'destroy'` (the plugin went, its grid lives on), `'projectionLoss'`
      * ({@link #onBodyRender}) or `'api'` for a caller that names none; `record` is null once the store no longer
      * holds it. A grid destroyed with its plugin fires nothing: nobody is left to hear it.
      * @param {String} [reason='api']
@@ -110,30 +116,45 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Writes a valid, changed draft to its record and ends the session. An invalid draft shows its error and keeps
-     * the edit open.
-     * @returns {Boolean} false while the draft is invalid
+     * Writes a valid, changed draft to its record ({@link #writeEdit}) and ends the session. An invalid draft shows
+     * its error and keeps the edit open, and so does a draft the write refuses: the refusal becomes the editor's error.
+     * @returns {Boolean} false while the draft is invalid or refused
      */
     completeEdit() {
         let me        = this,
             {session} = me;
 
-        if (!session) {
+        // A listener of the write in progress that starts another edit finds this one already committing
+        if (!session || session.writing) {
             return true
         }
 
         let {dataField, editor} = session,
-            record;
+            record, refusal;
 
         if (!editor.validate(false)) {
             return false
         }
 
         record = me.getRecord(session);
-        me.setSession(null);
 
-        // A write repaints the record's rows through the store, and the explicit repaint covers an unchanged draft
-        editor.isDirty && record?.set({[dataField]: editor.getSubmitValue()});
+        session.writing = true;
+
+        try {
+            refusal = editor.isDirty && record ? me.writeEdit({dataField, record, value: editor.getSubmitValue()}) : null
+        } finally {
+            session.writing = false
+        }
+
+        // A refused write changed nothing: the session goes on with its draft
+        if (refusal) {
+            editor.error = refusal;
+            return false
+        }
+
+        // A write repaints the record's rows through the store, and the explicit repaint covers an unchanged draft.
+        // A listener of the write may have started the next edit: that session stays.
+        me.session === session && me.setSession(null);
         me.repaint(session);
         me.destroyEditor(editor);
 
@@ -209,16 +230,16 @@ class CellEditing extends Plugin {
         let me              = this,
             {columns, view} = me.owner,
             [cellId]        = view.selectedCells,
-            [rowId]         = view.selectedRows,
+            [rowRecord]     = view.selectedRecords,
             column, dataField, record;
 
         if (cellId) {
             dataField = view.getDataField(cellId);
             record    = view.getRecordFromLogicalId(cellId)
-        } else if (rowId) {
+        } else if (rowRecord) {
             column    = columns.get(me.lastDataField);
-            dataField = (column?.editable ? column : columns.items.find(item => item.editable))?.dataField;
-            record    = view.rowSelectionModel.getRowRecord(rowId)
+            dataField = (column?.editable && !column.hidden ? column : columns.items.find(item => item.editable && !item.hidden))?.dataField;
+            record    = rowRecord
         }
 
         record && dataField && me.editInSight(record, dataField)
@@ -259,7 +280,7 @@ class CellEditing extends Plugin {
         let me         = this,
             {owner}    = me,
             {store}    = owner,
-            dataFields = owner.columns.items.filter(column => column.editable).map(column => column.dataField),
+            dataFields = owner.columns.items.filter(column => column.editable && !column.hidden).map(column => column.dataField),
             index      = dataFields.indexOf(session.dataField) + step,
             record     = me.getRecord(session),
             rowIndex   = record ? store.indexOf(record) : -1;
@@ -329,10 +350,12 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Holds the editor out of every cell until the matching {@link #releaseEdit}. A column changing body shifts the
-     * cells beside it too, and a render that moves the editor between cells can lose its node, so a lock change
-     * renders it out first, and the body rendering the column embeds it anew. Removing the focused editor blurs it,
-     * and that one leave is owed to the lock change.
+     * @summary Holds the editor out of every cell until the matching {@link #releaseEdit}, sharing the active
+     * out-render promise across overlapping holds.
+     *
+     * A column changing body shifts the cells beside it too, and a render that moves the editor between cells can lose
+     * its node, so a lock change renders it out first, and the body rendering the column embeds it anew. Removing the
+     * focused editor blurs it, and that one leave is owed to the lock change.
      * @returns {Promise<void>} settles once the editor is out of the DOM
      */
     holdEdit() {
@@ -340,22 +363,33 @@ class CellEditing extends Plugin {
             {session} = me,
             editor;
 
-        // Only the first of overlapping lock changes renders the editor out
-        if (!session || session.held++) {
+        if (!session) {
             return Promise.resolve()
         }
 
-        editor           = session.editor;
-        session.blurOwed = editor.containsFocus;
+        // Holding an embodied edit out of its cell across a body swap destroys the old projection;
+        // a column that cannot suspend cancels immediately rather than waiting on a deferred render.
+        if (session.wasEmbodied && me.owner.columns.get(session.dataField)?.cancelEditOnProjectionLoss) {
+            me.cancelEdit('projectionLoss');
+            return Promise.resolve()
+        }
 
-        // The Row the editor's parent names embeds it, whichever body its column is moving to
-        return editor.vnode ? me.repaintRow(editor.parent) : Promise.resolve()
+        // Only the first of overlapping lock changes renders the editor out; later callers await that same render
+        if (session.held++) {
+            return session.holdPromise || Promise.resolve()
+        }
+
+        editor              = session.editor;
+        session.blurOwed    = editor.containsFocus;
+        session.holdPromise = editor.vnode ? me.repaintRow(editor.parent) : Promise.resolve();
+
+        return session.holdPromise
     }
 
     /**
-     * Whether the session's cell is rendered right now: not held, its record inside the row pool, and its column locked
-     * or inside the body's mounted column window. Read from the App Worker's own projection state, so it answers for
-     * the render that dropped or restored the embodiment, whatever order its DOM events arrive in.
+     * Whether the session's cell is rendered right now: its grid mounted, not held, its record inside the row pool,
+     * and its column locked or inside the body's mounted column window. Read from the App Worker's own projection
+     * state, so it answers for the render that dropped or restored the embodiment, whatever order its DOM events arrive in.
      * @param {Object} session
      * @returns {Boolean}
      * @protected
@@ -366,7 +400,7 @@ class CellEditing extends Plugin {
             record = me.getRecord(session),
             body, index;
 
-        if (session.held || !column || !record || !me.getRow(record, column)) {
+        if (!me.owner.mounted || session.held || !column || !record || !me.getRow(record, column)) {
             return false
         }
 
@@ -423,21 +457,52 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Clears deferred unmount blur and pending focus flags once the editor holds focus again.
+     * @protected
+     */
+    onEditorFocusEnter() {
+        let {session} = this;
+
+        if (session) {
+            session.pendingWindowFocus = false;
+            session.windowMoveBlur     = false
+        }
+    }
+
+    /**
      * Focus leaving the embodied editor — to another cell, or out of the grid — commits a valid draft. Losing the
-     * embodiment to a scroll blurs the editor too, and is neutral, as is the blur a lock change owes. Both take the
-     * editor's focus with it, so its reprojection owes it back ({@link #onEditorReprojected}).
+     * embodiment to a scroll, a lock change or an owner unmount blurs the editor too, and is neutral. Scroll and lock
+     * losses return focus to the View and owe it back on {@link #onEditorReprojected}; an owner unmount restores focus
+     * once the editor mounts in the target window ({@link #onEditorMounted}). The projected cell can already be
+     * back in range while its editor is still unmounted, so a focus leave commits only from a mounted editor.
      * @protected
      */
     onEditorFocusLeave() {
         let me        = this,
             {session} = me;
 
-        if (session && !session.blurOwed && me.isEmbodied(session)) {
+        if (session?.editor.mounted && !session.blurOwed && !session.windowMoveBlur && me.isEmbodied(session)) {
             me.completeEdit()
+        } else if (session?.windowMoveBlur) {
+            session.windowMoveBlur = false
         } else if (session) {
             session.blurOwed = false;
             session.refocus  = true;
             session.editor.on('mounted', me.onEditorReprojected, me, {once: true})
+        }
+    }
+
+    /**
+     * @summary Restores focus after an owner unmount once both the grid and its editor are mounted again.
+     * @protected
+     */
+    onEditorMounted() {
+        let me        = this,
+            {session} = me;
+
+        if (session?.pendingWindowFocus && session.editor.mounted && me.isEmbodied(session)) {
+            session.pendingWindowFocus = false;
+            session.editor.focus()
         }
     }
 
@@ -576,6 +641,63 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Suspends the editor across an owner unmount and restores pre-move focus once mounted again.
+     * Row unmount hooks only forward `mounted` to cell components, so the session editor's `mounted` state is reset
+     * explicitly here so its mount in the target window fires `mounted` again.
+     * @param {Boolean} mounted
+     */
+    onOwnerMountedChange(mounted) {
+        let me        = this,
+            {session} = me;
+
+        if (!session) {
+            return
+        }
+
+        if (!mounted) {
+            if (session.editor.containsFocus) {
+                session.windowMoveBlur     = true;
+                session.pendingWindowFocus = true
+            }
+
+            session.editor.mounted = false
+        } else {
+            me.onEditorMounted()
+        }
+    }
+
+    /**
+     * @summary Moves the active session editor and View Tab preventDefault registration to the grid's new window.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     */
+    onOwnerWindowIdChange(value, oldValue) {
+        let me        = this,
+            {session} = me,
+            {view}    = me.owner;
+
+        if (!session) {
+            return
+        }
+
+        session.editor.windowId = value;
+
+        if (view && value !== oldValue) {
+            oldValue && Neo.main.DomEvents.unregisterPreventDefaultKeys({
+                id      : view.id,
+                keys    : ['Tab'],
+                windowId: oldValue
+            });
+
+            value && Neo.main.DomEvents.registerPreventDefaultKeys({
+                id      : view.id,
+                keys    : ['Tab'],
+                windowId: value
+            })
+        }
+    }
+
+    /**
      * A selection change is the grid's own focus moving: a click on a cell or a row, or keyboard navigation, all of
      * which leave DOM focus on the View. A suspended editor that owes its focus back gives that up
      * ({@link #onEditorReprojected}).
@@ -585,7 +707,8 @@ class CellEditing extends Plugin {
         let {session} = this;
 
         if (session) {
-            session.refocus = false
+            session.pendingWindowFocus = false;
+            session.refocus            = false
         }
     }
 
@@ -631,14 +754,17 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Ends a {@link #holdEdit}: once the last lock change releases it, the body rendering the column embeds the
-     * editor again.
+     * @summary Ends a {@link #holdEdit}: once the last lock change releases it, clears `holdPromise` and re-embeds
+     * the editor.
      */
     releaseEdit() {
         let me        = this,
             {session} = me;
 
-        session?.held && !--session.held && me.repaint(session)
+        if (session?.held && !--session.held) {
+            session.holdPromise = null;
+            me.repaint(session)
+        }
     }
 
     /**
@@ -655,20 +781,23 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Re-renders a Row. The promise owns the render's outcome, since no caller reports it: a Row destroyed with its
+     * @summary Re-renders a Row silently and flushes it through {@link Neo.grid.View#flushRowUpdates}.
+     * The promise owns the render's outcome, since no caller reports it: a Row destroyed with its
      * grid rejects with `Neo.isDestroyed`, an expected end to this render; anything else is a failure.
      * @param {Neo.grid.Row|null} row
      * @returns {Promise<void>} settles once the render has landed
      * @protected
      */
     repaintRow(row) {
-        if (!row) {
+        let view = this.owner?.view;
+
+        if (!row || !view) {
             return Promise.resolve()
         }
 
         row.createVdom(true, false);
 
-        return row.promiseUpdate().catch(reason => {
+        return view.flushRowUpdates({forceFullDepth: true, includeComponents: true, returnPromise: true, rows: [row]}).catch(reason => {
             reason !== Neo.isDestroyed && console.error('grid.plugin.CellEditing: repaint failed', {id: row.id, reason})
         })
     }
@@ -723,7 +852,7 @@ class CellEditing extends Plugin {
             {session}        = me,
             editor, row;
 
-        if (me.disabled || !column?.editable) {
+        if (me.disabled || !column?.editable || column.hidden) {
             return false
         }
 
@@ -739,8 +868,9 @@ class CellEditing extends Plugin {
         }
 
         editor = Neo.create({
-            module           : TextField,
-            showPickerOnEnter: false,
+            module                  : TextField,
+            focusReturnPreventScroll: true,
+            showPickerOnEnter       : false,
             ...column.editor,
             appName  : owner.appName,
             cls      : NeoArray.union(column.editor?.cls || [], ['neo-grid-editor']),
@@ -752,7 +882,12 @@ class CellEditing extends Plugin {
             windowId: owner.windowId
         });
 
-        editor.on('focusLeave', me.onEditorFocusLeave, me);
+        editor.on({
+            focusEnter: me.onEditorFocusEnter,
+            focusLeave: me.onEditorFocusLeave,
+            mounted   : me.onEditorMounted,
+            scope     : me
+        });
 
         // A model that selects rows follows the edit by its row, so every end — commit, cancel, Tab past the last
         // cell — leaves the keyboard an anchor, and a selected cell's row stays selected as Tab walks into the next
@@ -782,11 +917,29 @@ class CellEditing extends Plugin {
 
         me.lastDataField = dataField;
 
-        me.setSession({blurOwed: false, dataField, editor, held: 0, recordId});
+        me.setSession({blurOwed: false, dataField, editor, held: 0, holdPromise: null, pendingWindowFocus: false, recordId, windowMoveBlur: false});
         me.session.wasEmbodied = me.isEmbodied(me.session);
         me.repaint(me.session);
 
         return true
+    }
+
+    /**
+     * @summary The one write of a committed draft, run while the session is still open. This `record.set` ends the
+     * session first, so the rows the store repaints render without the editor. A subclass that routes the write
+     * elsewhere, and can be refused there, overrides it and returns the refusal's message: {@link #completeEdit} then
+     * keeps the session, its draft and its editor as they are.
+     * @param {Object}         data
+     * @param {String}         data.dataField Field name being edited
+     * @param {Neo.data.Model} data.record    Target record for the edit
+     * @param {*}              data.value     The editor's submit value
+     * @returns {String|null} why the write was refused, or null once it is written
+     * @protected
+     */
+    writeEdit({dataField, record, value}) {
+        this.setSession(null);
+        record.set({[dataField]: value});
+        return null
     }
 }
 

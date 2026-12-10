@@ -1,0 +1,82 @@
+.neo-table-body {
+    &:focus {
+        outline: none;
+    }
+
+    .neo-center {
+        text-align: center;
+    }
+
+    .neo-right {
+        text-align: end;
+    }
+
+    .neo-table-row {
+        .neo-table-cell {
+            &.neo-is-modified {
+                &:after {
+                    border-color     : transparent var(--neo-table-cell-ismodified-color) transparent transparent;
+                    border-style     : solid;
+                    border-width     : 0 var(--neo-table-cell-ismodified-size) var(--neo-table-cell-ismodified-size) 0;
+                    content          : '';
+                    height           : 0;
+                    inset-block-start: -1px;
+                    inset-inline-end : 0;
+                    position         : absolute;
+                    width            : 0;
+                }
+
+                &:dir(rtl):after {
+                    border-color: transparent transparent transparent var(--neo-table-cell-ismodified-color);
+                    border-width: 0 0 var(--neo-table-cell-ismodified-size) var(--neo-table-cell-ismodified-size);
+                }
+            }
+        }
+
+        &:not(.neo-selected):hover {
+            .neo-table-cell:not(.neo-selected):not(.selected-column-cell) {
+                background-color: var(--neo-table-cell-background-color-hover);
+            }
+        }
+
+        /* selection.RowModel */
+        &.neo-selected {
+            .neo-table-cell {
+                background-color: var(--neo-table-rowmodel-cell-background-color-selected);
+                color           : var(--neo-table-rowmodel-cell-color-selected);
+            }
+        }
+
+        /* selection.CellModel */
+        .neo-table-cell {
+            &.neo-selected {
+                background-color: var(--neo-table-cellmodel-cell-background-color-selected) !important;
+                color           : var(--neo-table-cellmodel-cell-color-selected) !important;
+            }
+
+            &.selected-column-cell {
+                background-color: var(--neo-table-cellmodel-column-cell-background-color-selected);
+                color           : var(--neo-table-cellmodel-column-cell-color-selected);
+            }
+        }
+    }
+}
+
+.neo-selection-cellrowmodel,
+.neo-selection-cellcolumnrowmodel{
+    .neo-table-row {
+        &.neo-selected {
+            .neo-table-cell {
+                background-color: var(--neo-table-cellrowmodel-row-cell-background-color-selected);
+                color           : var(--neo-table-cellrowmodel-row-cell-color-selected);
+            }
+        }
+
+        .neo-table-cell {
+            &.neo-selected {
+                background-color: var(--neo-table-cellrowmodel-cell-background-color-selected);
+                color           : var(--neo-table-cellrowmodel-cell-color-selected);
+            }
+        }
+    }
+}

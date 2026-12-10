@@ -6,6 +6,7 @@ import EffectManager                 from '../core/EffectManager.mjs';
 import Observable                    from '../core/Observable.mjs';
 import RecordFactory                 from '../data/RecordFactory.mjs';
 import Store                         from '../data/Store.mjs';
+import StoreManager                  from '../manager/Store.mjs';
 import {createHierarchicalDataProxy} from './createHierarchicalDataProxy.mjs';
 import {isDescriptor}                from '../core/ConfigSymbols.mjs';
 
@@ -144,6 +145,13 @@ class Provider extends Base {
     }
 
     /**
+     * Tracks per-binding `isDestroying` config observer cleanups keyed by `mapKey` so re-binds,
+     * bound component teardown, and provider destruction release every observer immediately.
+     * @member {Map.<String, Function>} #bindingCleanups
+     * @private
+     */
+    #bindingCleanups = new Map()
+    /**
      * @member {Map} #bindingEffects=new Map()
      * @private
      */
@@ -273,62 +281,96 @@ class Provider extends Base {
 
     /**
      * Triggered before the stores config gets changed.
-     * @summary Normalizes provider-local store configs before instantiation, including predictable same-provider
-     * ids and sibling-key `sourceId` references.
+     * @summary Builds a new store map as one step: the successors first, then the owned stores it replaces retire.
+     * A map that throws destroys the successors it built and leaves the previous stores live and registered, so no
+     * borrower resolves a destroyed store. Configs get predictable same-provider ids and sibling-key `sourceId`s.
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @returns {Object|null}
      * @protected
      */
     beforeSetStores(value, oldValue) {
-        const me = this;
+        const
+            me         = this,
+            owned      = me.#ownedStores,
+            generation = me.#storesGeneration,
+            reused     = new Set(Object.values(value || {}).filter(storeValue => Neo.typeOf(storeValue) === 'NeoInstance')),
+            // Owned instances the new map no longer hosts; passed-in instances stay externally owned
+            retiring   = Object.values(oldValue || {}).filter(store => owned.has(store) && !reused.has(store)),
+            created    = [],
+            released   = [],
+            storeIds   = {},
+            unregister = store => {Neo.manager.Instance.unregister(store); StoreManager.unregister(store)},
+            // A rollback teardown that throws still frees its registrations, so the restore always runs
+            retire     = store => {try {store.destroy()} catch {unregister(store)}};
 
-        // reactive replacement (or null-removal): an owned instance the provider no longer hosts
-        // gets destroyed NOW — deferring it to provider destroy would leak a live, registered
-        // store nothing can resolve anymore. Passed-in instances stay externally owned.
-        // ORDER MATTERS: this runs BEFORE the new value instantiates, freeing explicit ids for safe
-        // reuse while the generation bump gives implicit same-key replacements a fresh predictable id.
-        if (oldValue) {
-            const reusedInstances = new Set(
-                Object.values(value || {}).filter(storeValue => Neo.typeOf(storeValue) === 'NeoInstance')
-            );
+        let pendingHolder = null,
+            pendingId     = null;
 
-            me.#storesGeneration++;
+        // A fresh generation gives implicit same-key successors fresh predictable ids
+        oldValue && me.#storesGeneration++;
 
-            Object.values(oldValue).forEach(store => {
-                if (me.#ownedStores.has(store) && !reusedInstances.has(store)) {
-                    me.#ownedStores.delete(store);
-                    store.destroy()
-                }
-            })
+        try {
+            if (value) {
+                const instances = {};
+
+                Object.entries(value).forEach(([key, storeValue]) => {
+                    const storeId = me.getProviderStoreId(key, storeValue);
+
+                    if (storeId) {
+                        storeIds[key] = storeId
+                    }
+                });
+
+                // An explicit id the new map reuses leaves its old store, which stays restorable until the map stands
+                retiring.forEach(store => {
+                    if (Object.values(storeIds).includes(store.id)) {
+                        unregister(store);
+                        released.push(store)
+                    }
+                });
+
+                Object.entries(value).forEach(([key, storeValue]) => {
+                    const providerCreates = Neo.typeOf(storeValue) !== 'NeoInstance';
+
+                    // Whoever holds the id before the build tells a half-built store apart if the build throws
+                    pendingId     = storeIds[key] || null;
+                    pendingHolder = pendingId && Neo.get(pendingId);
+                    storeValue    = me.normalizeProviderStoreConfig(key, storeValue, storeIds);
+
+                    // support mapping string based listeners into the stateProvider instance
+                    Object.entries(storeValue.listeners || {}).forEach(([listenerKey, listener]) => {
+                        me.bindCallback(listener, listenerKey, me, storeValue.listeners)
+                    });
+
+                    const store = ClassSystemUtil.beforeSetInstance(storeValue, Store);
+
+                    instances[key] = store;
+
+                    // Only an instance this build made is the provider's to own, or to destroy on a rollback
+                    providerCreates && Neo.typeOf(store) === 'NeoInstance' && created.push(store)
+                });
+
+                Object.assign(value, instances);
+                created.forEach(store => owned.add(store))
+            }
+        } catch (error) {
+            // A store that threw while its configs applied took its id, and nothing else reaches it
+            const halfBuilt = pendingId && Neo.get(pendingId);
+
+            created.forEach(retire);
+            halfBuilt && halfBuilt !== pendingHolder && retire(halfBuilt);
+
+            released.forEach(store => {Neo.manager.Instance.register(store); StoreManager.register(store)});
+            me.#storesGeneration = generation;
+
+            throw error
         }
 
-        if (value) {
-            const storeIds = {};
-
-            Object.entries(value).forEach(([key, storeValue]) => {
-                const storeId = me.getProviderStoreId(key, storeValue);
-
-                if (storeId) {
-                    storeIds[key] = storeId
-                }
-            });
-
-            Object.entries(value).forEach(([key, storeValue]) => {
-                const providerCreates = Neo.typeOf(storeValue) !== 'NeoInstance';
-
-                storeValue = me.normalizeProviderStoreConfig(key, storeValue, storeIds);
-
-                // support mapping string based listeners into the stateProvider instance
-                Object.entries(storeValue.listeners || {}).forEach(([listenerKey, listener]) => {
-                    me.bindCallback(listener, listenerKey, me, storeValue.listeners)
-                })
-
-                value[key] = ClassSystemUtil.beforeSetInstance(storeValue, Store);
-
-                providerCreates && me.#ownedStores.add(value[key])
-            })
-        }
+        retiring.forEach(store => {
+            owned.delete(store);
+            store.destroy()
+        });
 
         return value
     }
@@ -416,6 +458,8 @@ class Provider extends Base {
             oldEffect = me.#bindingEffects.get(mapKey);
 
         if (oldEffect) {
+            me.#bindingCleanups.get(mapKey)?.();
+            me.#bindingCleanups.delete(mapKey);
             oldEffect.destroy()
         }
 
@@ -444,13 +488,19 @@ class Provider extends Base {
 
         me.#bindingEffects.set(mapKey, effect);
 
-        // The effect observes the component's destruction to clean itself up.
-        me.observeConfig(componentId, 'isDestroying', (value) => {
+        // The effect observes the component's destruction to clean itself up and detach its observer.
+        let cleanup;
+
+        cleanup = me.observeConfig(componentId, 'isDestroying', value => {
             if (value) {
+                cleanup?.();
+                me.#bindingCleanups.delete(mapKey);
                 effect.destroy();
                 me.#bindingEffects.delete(mapKey)
             }
         });
+
+        me.#bindingCleanups.set(mapKey, cleanup);
 
         // The effect is returned to be managed by the component.
         return effect
@@ -504,6 +554,9 @@ class Provider extends Base {
 
         me.#formulaEffects.forEach(effect => effect.destroy());
         me.#formulaEffects.clear();
+
+        me.#bindingCleanups.forEach(cleanup => cleanup());
+        me.#bindingCleanups.clear();
 
         me.#bindingEffects.forEach(effect => effect.destroy());
         me.#bindingEffects.clear();
@@ -630,7 +683,7 @@ class Provider extends Base {
      * Access the closest store inside the VM parent chain.
      * @param {String} key
      * @param {Neo.state.Provider} originStateProvider=this for internal usage only
-     * @returns {Neo.data.Store}
+     * @returns {Neo.data.Store|null}
      */
     getStore(key, originStateProvider=this) {
         let me       = this,
@@ -644,7 +697,8 @@ class Provider extends Base {
         parentStateProvider = me.getParent();
 
         if (!parentStateProvider) {
-            console.error(`store '${key}' not found inside this stateProvider or parents.`, originStateProvider)
+            console.error(`store '${key}' not found inside this stateProvider or parents.`, originStateProvider.id);
+            return null
         }
 
         return parentStateProvider.getStore(key, originStateProvider)
@@ -704,6 +758,22 @@ class Provider extends Base {
         }
 
         this.getParent()?.#collectTopLevelDataKeys(pathPrefix, keys)
+    }
+
+    /**
+     * Checks whether a store with the given key exists on this stateProvider or any ancestor.
+     * @param {String} key
+     * @returns {Boolean}
+     */
+    hasStore(key) {
+        let me       = this,
+            {stores} = me;
+
+        if (stores && Object.hasOwn(stores, key)) {
+            return true
+        }
+
+        return me.getParent()?.hasStore(key) || false
     }
 
     /**

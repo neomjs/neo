@@ -1,0 +1,8 @@
+/* Kept Knot's round table: the three families take the pair's own thread, slate and sage, and the ring's line holds
+   against the stone. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-portal-hero-canvas-group-claude-color: light-dark(var(--neo-palette-accent-400), var(--neo-palette-accent-300));
+    --neo-portal-hero-canvas-group-gemini-color: light-dark(var(--neo-palette-info-500), var(--neo-palette-info-300));
+    --neo-portal-hero-canvas-group-gpt-color   : light-dark(var(--neo-palette-success-500), var(--neo-palette-success-400));
+    --neo-portal-hero-canvas-line-color        : color-mix(in srgb, var(--neo-color-border-strong) 55%, transparent);
+}

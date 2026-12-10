@@ -79,6 +79,19 @@ async function recordProxyRemoval(scenario, {deltaResult}={}) {
 }
 
 test.describe('Neo.draggable.DragZone', () => {
+    test('a delayed reset from an ended gesture keeps a newer gesture', async () => {
+        let release;
+
+        const first = {}, second = {}, zone = {data: first, timeout: () => new Promise(resolve => {release = resolve})};
+
+        DragZone.prototype.resetData.call(zone);
+        zone.data = second;
+        release();
+        await Promise.resolve();
+
+        expect(zone.data).toBe(second)
+    });
+
     test('useProxy=false keeps the gesture but skips proxy construction', async () => {
         const
             addon              = Neo.main.addon.DragDrop,
@@ -97,17 +110,27 @@ test.describe('Neo.draggable.DragZone', () => {
 
         let proxyCreations = 0;
 
-        addon.setConfigs = async () => ({boundaryContainerRect: null});
+        const handshakes = [],
+              event      = {
+                  clientX   : 25,
+                  clientY   : 30,
+                  gestureId : 7,
+                  path      : [{id: owner.id, rect: {height: 40, left: 10, top: 10, width: 80}}],
+                  targetPath: []
+              };
+
+        addon.setConfigs = async data => {
+            handshakes.push(data);
+            return {boundaryContainerRect: null}
+        };
         zone.createDragProxy = async () => { proxyCreations++ };
 
         try {
-            await zone.dragStart({
-                clientX   : 25,
-                clientY   : 30,
-                path      : [{id: owner.id, rect: {height: 40, left: 10, top: 10, width: 80}}],
-                targetPath: []
-            });
+            await zone.dragStart(event);
+            await zone.dragStart(event, new AbortController().signal, event.gestureId);
 
+            expect(handshakes[0]).not.toHaveProperty('gestureId');
+            expect(handshakes[1].gestureId).toBe(7);
             expect(proxyCreations, 'the no-proxy mode must not instantiate visual drag state').toBe(0);
             expect(zone.dragProxy).toBe(null)
         } finally {
@@ -361,7 +384,11 @@ test.describe('Neo.draggable.DragZone', () => {
     test('a later proxy copies the drag element as the first proxy showed it, not as the sort zone hid it after', async () => {
         const
             dragElement = {id: 'snapshot-tab', cls: ['neo-tab-header-button'], cn: [{id: 'snapshot-text', tag: 'span', text: 'Audit'}]},
-            owner       = {cls: [], getTheme: () => 'neo-theme-neo-light'},
+            owner       = {
+                cls      : ['neo-is-dragging', 'keep-owner-class'],
+                getTheme : () => 'neo-theme-neo-light',
+                removeCls: Component.prototype.removeCls
+            },
             zone        = Neo.create(DragZone, {appName: 'DraggableDragZoneTest', dragElement, owner, windowId: 'test-window-1'});
 
         try {
@@ -375,8 +402,48 @@ test.describe('Neo.draggable.DragZone', () => {
 
             zone.dragEnd({});
 
+            expect(owner.cls).toEqual(['keep-owner-class']);
             expect(zone.getDragProxyVdom().cn[0].style, 'after the gesture, the live element again').toEqual({visibility: 'hidden'})
         } finally {
+            !zone.isDestroyed && zone.destroy()
+        }
+    });
+
+    test('createDragProxy honors both the released 14.1.0 positional signal and data.signal (#23776)', async () => {
+        const
+            dragElement = {id: 'abort-tab', cls: ['neo-tab-header-button'], cn: [{id: 'abort-text', tag: 'span', text: 'Signal'}]},
+            owner       = {
+                cls      : [],
+                getTheme : () => 'neo-theme-neo-light',
+                removeCls: Component.prototype.removeCls
+            },
+            zone        = Neo.create(DragZone, {
+                appName    : 'DraggableDragZoneTest',
+                dragElement,
+                owner,
+                windowId   : 'test-window-1'
+            }),
+            rect        = {height: 32, width: 48, x: 0, y: 0},
+            abortedPos  = new AbortController(),
+            abortedData = new AbortController(),
+            live        = new AbortController();
+
+        abortedPos.abort();
+        abortedData.abort();
+
+        try {
+            expect(await zone.createDragProxy(rect, true, abortedPos.signal), 'aborted positional 3rd-arg signal skips proxy creation').toBeUndefined();
+            expect(zone.dragProxy, 'aborted positional signal allocates no proxy').toBeNull();
+
+            expect(await zone.createDragProxy({...rect, signal: abortedData.signal}, true), 'aborted data.signal skips proxy creation').toBeUndefined();
+            expect(zone.dragProxy, 'aborted data.signal allocates no proxy').toBeNull();
+
+            const proxy = await zone.createDragProxy({...rect, signal: live.signal}, true, live.signal);
+
+            expect(proxy, 'uncanceled signal creates the drag proxy').toBeTruthy();
+            expect(zone.dragProxy).toBe(proxy)
+        } finally {
+            zone.dragProxy && !zone.dragProxy.isDestroyed && zone.dragProxy.destroy();
             !zone.isDestroyed && zone.destroy()
         }
     });

@@ -2,6 +2,7 @@ import DateField       from '../form/field/Date.mjs';
 import NumberContainer from './NumberContainer.mjs';
 
 /**
+ * @summary Date filter field pairing an operator toggle button with a date input.
  * @class Neo.filter.DateContainer
  * @extends Neo.filter.NumberContainer
  */

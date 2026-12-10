@@ -241,7 +241,7 @@ const readHeaderChrome = (locator, closestHeader=false) => locator.evaluate((nod
     }
 }, closestHeader);
 
-/** @summary Reads active inline-tab title geometry and typography from its real button. */
+/** @summary Reads title paint and typography exactly, with geometry rounded to half CSS pixels. */
 const readInlineTitleChrome = button => button.evaluate(node => {
     const
         title     = node.querySelector('.neo-button-text'),
@@ -259,11 +259,11 @@ const readInlineTitleChrome = button => button.evaluate(node => {
         fontFamily     : style.fontFamily,
         fontSize       : style.fontSize,
         fontWeight     : style.fontWeight,
-        height         : buttonBox.height,
-        inset          : titleBox.left - buttonBox.left,
+        height         : Math.round(buttonBox.height * 2) / 2,
+        inset          : Math.round((titleBox.left - buttonBox.left) * 2) / 2,
         lineHeight     : style.lineHeight,
         padding        : rootStyle.padding,
-        textTransform: style.textTransform
+        textTransform  : style.textTransform
     }
 });
 
@@ -373,7 +373,7 @@ const expectSplitterUnderPointer = (page, box) => expect.poll(() => page.evaluat
 
 /**
  * @summary Reads the dock chrome once the horizontal splitter's colour transitions have settled.
- * Its hover and active paints transition over `--dock-transition-duration-fast`, so a read taken as
+ * Its hover and active paints transition over `--neo-dock-transition-duration-fast`, so a read taken as
  * the state flips reports the colour it is leaving, and two such reads compare equal.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<Object>}
@@ -475,7 +475,21 @@ const readOverflowMenuSkin = page => page.evaluate(() => {
 
             return (values[0] + .05) / (values[1] + .05)
         },
-        iconToken = menuStyle.getPropertyValue('--menu-list-item-icon-color').trim();
+        // A custom property computes to its `light-dark()` text, so a probe inside the menu paints each value
+        probe     = menu.appendChild(document.createElement('i')),
+        paint     = value => {
+            probe.style.color = value;
+            return getComputedStyle(probe).color
+        },
+        tokens    = {
+            background: paint('var(--neo-menu-list-background-color)'),
+            hover     : paint('var(--neo-menu-list-item-background-color-hover)'),
+            icon      : paint('var(--neo-menu-list-item-icon-color)'),
+            ink       : paint('var(--neo-menu-list-item-color)')
+        },
+        iconToken = tokens.icon;
+
+    probe.remove();
 
     return {
         controlThemeClasses: themes(control),
@@ -509,14 +523,30 @@ const readOverflowMenuSkin = page => page.evaluate(() => {
             icon: contrast(iconStyle?.color || iconToken, menuStyle.backgroundColor),
             text: contrast(itemStyle.color, menuStyle.backgroundColor)
         },
-        tokens           : {
-            background: menuStyle.getPropertyValue('--menu-list-background-color').trim(),
-            hover     : menuStyle.getPropertyValue('--menu-list-item-background-color-hover').trim(),
-            icon      : iconToken,
-            ink       : menuStyle.getPropertyValue('--menu-list-item-color').trim()
-        }
+        tokens
     }
 });
+
+/**
+ * @summary Paints colour expressions the way a computed colour serializes, so literal expectations compare with
+ * painted values.
+ * @param {import('@playwright/test').Page} page
+ * @param {Object<String,String>} values
+ * @returns {Promise<Object<String,String>>}
+ */
+const paintColors = (page, values) => page.evaluate(values => {
+    const probe  = document.body.appendChild(document.createElement('i')),
+          result = {};
+
+    for (const [name, value] of Object.entries(values)) {
+        probe.style.color = value;
+        result[name]      = getComputedStyle(probe).color
+    }
+
+    probe.remove();
+
+    return result
+}, values);
 
 /**
  * @summary Reads the two live child extents around Workstation's horizontal split boundary.
@@ -1021,7 +1051,7 @@ test.describe('Workstation — dense living-data composition', () => {
             .toBeCloseTo(restoredGeometry.dockHost.contentBlockSize * 0.17, 1);
         expect(restoredGeometry.overflowControls).toBe(1);
 
-        await expect(tourButton).toHaveText('Start dense tour');
+        await expect(tourButton).toHaveText('Start tour');
         await expect(themeToggle, 'one action-labelled theme toggle replaces two mode buttons').toHaveCount(1);
         await expect(themeToggle).toHaveText('Light mode');
 
@@ -1117,7 +1147,7 @@ test.describe('Workstation — dense living-data composition', () => {
             .not.toBe(darkDockRest.horizontal.background);
 
         await themeToggle.click();
-        await expect(root).toHaveClass(/neo-theme-neo-light/);
+        await expect(root).toHaveClass(/neo-theme-blue-slate-light/);
         await expect(themeToggle).toHaveText('Dark mode');
 
         const lightChrome = await page.evaluate(() => {
@@ -1129,7 +1159,7 @@ test.describe('Workstation — dense living-data composition', () => {
                 tourButton  = document.querySelector('.workstation-tour-play'),
                 themeButton = document.querySelector('.workstation-theme-button'),
                 rippleToken = element => getComputedStyle(element)
-                    .getPropertyValue('--button-ripple-background-color').trim().toLowerCase();
+                    .getPropertyValue('--neo-button-ripple-background-color').trim().toLowerCase();
 
             return {
                 gridBackground : getComputedStyle(gridHeader).backgroundColor,
@@ -1201,7 +1231,7 @@ test.describe('Workstation — dense living-data composition', () => {
         await page.mouse.up();
 
         await themeToggle.click();
-        await expect(root).toHaveClass(/neo-theme-neo-dark/);
+        await expect(root).toHaveClass(/neo-theme-blue-slate-dark/);
         await expect(themeToggle).toHaveText('Light mode');
 
         expectSparklineCellFit(await readSparklineGeometry(page,'.workstation-scale-pane'));
@@ -1980,7 +2010,7 @@ test.describe('Workstation — dense living-data composition', () => {
         expect(tourReceipt.cueReceipts.find(entry => entry.cue.type === 'canvas-update').receipt.componentId)
             .toBeTruthy();
         expect(tourReceipt.cueReceipts.filter(entry => entry.cue.type === 'theme').map(entry => entry.receipt))
-            .toEqual(['neo-theme-neo-light', 'neo-theme-neo-dark']);
+            .toEqual(['neo-theme-blue-slate-light', 'neo-theme-blue-slate-dark']);
         expect(tourReceipt.feed.configuredRate, 'the declared producer cadence is 10 records/sec').toBe(10);
         expect(tourReceipt.feed.batches, 'many coalesced batches land across the real tour').toBeGreaterThanOrEqual(10);
         expect(tourReceipt.feed.produced, 'every observed batch produces exactly five records')
@@ -2373,7 +2403,7 @@ test.describe('Workstation — dense living-data composition', () => {
         expect(pageErrors).toEqual([])
     });
 
-    for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light']) {
+    for (const theme of ['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light']) {
         test(`the reveal header matches inline tab chrome under ${theme}`, async ({page, neuralLink}) => {
             const
                 {app, workspaceId} = await bootActionAcceptance({page, neuralLink}),
@@ -2747,7 +2777,7 @@ test.describe('Workstation — dense living-data composition', () => {
             maximizeTarget     = await page.evaluate(id => {
                 const host = document.querySelector(`#${id} .neo-dashboard`),
                       rect = host?.getBoundingClientRect(),
-                      gap  = host ? parseFloat(getComputedStyle(host).getPropertyValue('--dock-maximize-gap')) || 0 : 0;
+                      gap  = host ? parseFloat(getComputedStyle(host).getPropertyValue('--neo-dock-maximize-gap')) || 0 : 0;
 
                 return rect && {
                     height: rect.height - 2 * gap,
@@ -2862,20 +2892,20 @@ test.describe('Workstation — dense living-data composition', () => {
             darkSkin    = await readOverflowMenuSkin(page);
 
         expect(darkRuntime.parentId).toBe(toolbarId);
-        expect(darkRuntime.theme).toBe('neo-theme-neo-dark');
+        expect(darkRuntime.theme).toBe('neo-theme-blue-slate-dark');
         expect(darkRuntime['menuList.id']).toBeTruthy();
-        expect(darkRuntime['menuList.theme']).toBe('neo-theme-neo-dark');
+        expect(darkRuntime['menuList.theme']).toBe('neo-theme-blue-slate-dark');
         expect(darkSkin.parentIsBody).toBe(true);
         // The contribution now lives inside the themed header and inherits paint there; unlike the
         // body-mounted menu, it needs no duplicate theme class on its own DOM root.
         expect(darkSkin.controlThemeClasses).toEqual([]);
-        expect(darkSkin.menuThemeClasses).toEqual(['neo-theme-neo-dark']);
-        expect(darkSkin.tokens).toEqual({
+        expect(darkSkin.menuThemeClasses).toEqual(['neo-theme-blue-slate-dark']);
+        expect(darkSkin.tokens).toEqual(await paintColors(page, {
             background: '#1a212c',
             hover     : 'color-mix(in srgb, #5eead4 14%, #1a212c)',
             icon      : '#8b97a8',
             ink       : '#d6dce6'
-        });
+        }));
         expect(darkSkin.menu.background).not.toBe('rgba(0, 0, 0, 0)');
         expect(darkSkin.menu.borderStyle).toBe('solid');
         expect(darkSkin.menu.borderWidth).toBe('1px');
@@ -2908,25 +2938,25 @@ test.describe('Workstation — dense living-data composition', () => {
         expect(focusStyle.width).toBe('1px');
         expect(focusStyle.color).not.toBe('rgba(0, 0, 0, 0)');
 
-        await app.callMethod(workspaceId, 'setWorkspaceTheme', ['neo-theme-neo-light']);
-        await expect(root).toHaveClass(/neo-theme-neo-light/);
-        await expect(menu).toHaveClass(/neo-theme-neo-light/);
-        await expect(menu).not.toHaveClass(/neo-theme-neo-dark/);
+        await app.callMethod(workspaceId, 'setWorkspaceTheme', ['neo-theme-blue-slate-light']);
+        await expect(root).toHaveClass(/neo-theme-blue-slate-light/);
+        await expect(menu).toHaveClass(/neo-theme-blue-slate-light/);
+        await expect(menu).not.toHaveClass(/neo-theme-blue-slate-dark/);
 
         const
             lightRuntime = await app.getComponent(controlId, ['menuList.theme', 'theme']),
             lightSkin    = await readOverflowMenuSkin(page);
 
-        expect(lightRuntime.theme).toBe('neo-theme-neo-light');
-        expect(lightRuntime['menuList.theme']).toBe('neo-theme-neo-light');
+        expect(lightRuntime.theme).toBe('neo-theme-blue-slate-light');
+        expect(lightRuntime['menuList.theme']).toBe('neo-theme-blue-slate-light');
         expect(lightSkin.controlThemeClasses).toEqual([]);
-        expect(lightSkin.menuThemeClasses).toEqual(['neo-theme-neo-light']);
-        expect(lightSkin.tokens).toEqual({
+        expect(lightSkin.menuThemeClasses).toEqual(['neo-theme-blue-slate-light']);
+        expect(lightSkin.tokens).toEqual(await paintColors(page, {
             background: '#f7f9fc',
             hover     : 'color-mix(in srgb, #0f766e 14%, #f7f9fc)',
             icon      : '#5a6b80',
             ink       : '#1f2733'
-        });
+        }));
         expect(lightSkin.menu.background).not.toBe(darkSkin.menu.background);
         expect(lightSkin.item.color).not.toBe(darkSkin.item.color);
         expect(lightSkin.menu.fontSize).toBe('12px');
@@ -2934,10 +2964,10 @@ test.describe('Workstation — dense living-data composition', () => {
         expect(lightSkin.contrast.text, 'light menu text keeps WCAG AA contrast').toBeGreaterThanOrEqual(4.5);
         expect(lightSkin.contrast.icon, 'light menu icons keep non-text contrast').toBeGreaterThanOrEqual(3);
 
-        await app.callMethod(workspaceId, 'setWorkspaceTheme', ['neo-theme-neo-dark']);
-        await expect(root).toHaveClass(/neo-theme-neo-dark/);
-        await expect(menu).toHaveClass(/neo-theme-neo-dark/);
-        await expect(menu).not.toHaveClass(/neo-theme-neo-light/);
+        await app.callMethod(workspaceId, 'setWorkspaceTheme', ['neo-theme-blue-slate-dark']);
+        await expect(root).toHaveClass(/neo-theme-blue-slate-dark/);
+        await expect(menu).toHaveClass(/neo-theme-blue-slate-dark/);
+        await expect(menu).not.toHaveClass(/neo-theme-blue-slate-light/);
 
         await memoryItem.click();
         await expect(page.locator('.neo-tab-header-button.pressed:visible')

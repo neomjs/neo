@@ -1,6 +1,8 @@
 # Custom Events
 
 As you read in the <a href="#/learn/gettingstarted/Events">Getting Started > Events</a> topic, components, stores, and many other objects fire events.
+This page is about those events, which Neo instances fire themselves. Events the browser fires on DOM nodes, such as
+`click` or `keydown`, are a separate mechanism and have their own page, [DOM Events](DomEvents.md).
 
 ```javascript live-preview
 import Container from '../container/Base.mjs';
@@ -26,7 +28,7 @@ class MainView extends Container {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ## Event listeners
@@ -54,7 +56,7 @@ class MainView extends Container {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ### As a view method
@@ -84,7 +86,7 @@ class MainView extends Container {
         Neo.Main.log({value:data.value})
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ### As a controller method
@@ -125,7 +127,7 @@ class MainView extends Container {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ## Adding listeners procedurally
@@ -168,7 +170,7 @@ class MainView extends Container {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 The method specified in `on()` doesn't have to be an arrow function; you can use a controller function.
@@ -209,7 +211,7 @@ class MainView extends Container {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ## Events versus binding
@@ -220,7 +222,7 @@ Events are fired for user actions, such as a button click event, a component rec
 Non-visual classes can also fire an event; for example, a `Neo.data.Store` fires a `load` event, and other events
 relating to changes to the store. The event handler if a function run when the event fires.
 
-A binding detects a changed view model value, and assigns it to a property.
+A binding detects a changed state provider value, and assigns it to a property.
 
 ### When to use an event
 
@@ -232,11 +234,11 @@ like a button click or component focus.
 
 ### When to use a binding
 
-A binding is a way to keep properties in sync with values in the view model hierarchy. For example, button text,
-field values, or store properties, can simultaneously reflect the same view model property. That's pretty handy,
+A binding is a way to keep properties in sync with values in the state provider hierarchy. For example, button text,
+field values, or store properties, can simultaneously reflect the same state provider property. That's pretty handy,
 but keep in mind that a class can define a property as a _lifecycle property_. That means that updating a property
 can may result in complex logic being triggered. Furthermore, a _two way binding_ means a change to a property
-will automatically be reflected in the view model.
+will automatically be reflected in the state provider.
 
 ### A simple comparison
 
@@ -278,7 +280,7 @@ class MainView extends Container {
         this.getReference('foo').html = `${this.getReference('textFieldOne').value} ${this.getReference('textFieldTwo').value}`
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ```javascript live-preview
@@ -314,7 +316,7 @@ class MainView extends Container {
         this.getReference('foo').html = data.value;
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ##How are events set up?

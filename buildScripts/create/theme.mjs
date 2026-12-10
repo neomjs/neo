@@ -3,136 +3,233 @@
 import fs                from 'node:fs';
 import path              from 'node:path';
 import {createInterface} from 'node:readline/promises';
-import scss              from 'postcss-scss';
+import postcss           from 'postcss';
 import selectorParser    from 'postcss-selector-parser';
 import {fileURLToPath}   from 'node:url';
 import {parseArgs}       from 'node:util';
-import valueParser       from 'postcss-value-parser';
+import {
+    extractThemeClasses,
+    resolveThemeClassMap,
+    resolveThemeFolders
+}                           from '../util/themeCss.mjs';
+import {themeCssRoots}      from '../util/themeCssRoots.mjs';
+import {
+    applyOklchPaletteToGlobalCss,
+    inspectGeneratedThemePalette,
+    parseCliPaletteArgs
+}                           from '../util/themeOklchPalette.mjs';
 
-const themePattern = /^theme-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const baseFolderPattern  = /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/i,
+      destinationPattern = /^theme-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
- * @summary Discovers SCSS roots in the same override order as the theme builder.
+ * @summary The theme source roots the generator reads ({@link themeCssRoots}). It recognises the Engine
+ * checkout by the exact package name `neo.mjs`, so a workspace named like `neo.mjs-demo` stays a consumer.
  * @param {String} cwd Workspace or Engine repository root.
  * @returns {String[]}
  */
-function scssRoots(cwd) {
-    const packageJson = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')),
-          framework   = packageJson.name === 'neo.mjs' ? cwd : path.join(cwd, 'node_modules/neo.mjs'),
-          roots       = [path.join(framework, 'resources/scss')];
+function themeRoots(cwd) {
+    const {name} = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
 
-    if (framework !== cwd) {
-        const dependencies = new Set([
-            ...Object.keys(packageJson.dependencies || {}),
-            ...Object.keys(packageJson.devDependencies || {})
-        ]);
-
-        for (const dependency of dependencies) {
-            const dependencyRoot = path.join(cwd, 'node_modules', dependency),
-                  packagePath    = path.join(dependencyRoot, 'package.json');
-
-            if (fs.existsSync(packagePath)) {
-                const scss = JSON.parse(fs.readFileSync(packagePath, 'utf8')).neo?.scss;
-                if (scss) roots.push(path.resolve(dependencyRoot, scss));
-            }
-        }
-
-        roots.push(path.join(cwd, 'resources/scss'));
-    }
-
-    return [...new Set(roots)];
+    return themeCssRoots(cwd, {insideNeo: name === 'neo.mjs'})
 }
 
 /**
- * @summary Lists selectable base themes across Engine, component packages and workspace.
+ * @summary Resolves the selectable base theme folders and their `.neo-theme-*` selector classes across
+ * `themeRoots(cwd)`, sharing one validation policy between `listThemes` and `generateTheme`.
+ * @param {String} cwd Workspace or Engine repository root.
+ * @returns {{roots: String[], selectable: Map<String, String[]>}}
+ */
+function collectSelectableThemes(cwd) {
+    const roots      = themeRoots(cwd),
+          classMap   = resolveThemeClassMap({cssRoots: roots, includeWorkspaceMap: false}),
+          candidates = resolveThemeFolders({cssRoots: roots, includeWorkspaceMap: false}),
+          selectable = new Map();
+
+    for (const folder of candidates) {
+        if (!baseFolderPattern.test(folder) || folder === 'src' || folder === 'theme-base') {
+            continue
+        }
+
+        let effectiveGlobal = null,
+            hasDirectory    = false,
+            hasSymlink      = false;
+
+        for (const root of roots) {
+            const dirPath = path.join(root, folder);
+
+            if (!fs.existsSync(dirPath)) continue;
+
+            const stat = fs.lstatSync(dirPath);
+
+            if (stat.isSymbolicLink()) {
+                hasSymlink = true;
+                break
+            }
+
+            if (!stat.isDirectory()) continue;
+
+            hasDirectory = true;
+
+            const globalPath = path.join(dirPath, 'Global.css');
+
+            if (fs.existsSync(globalPath)) {
+                const globalStat = fs.lstatSync(globalPath);
+
+                if (globalStat.isSymbolicLink()) {
+                    hasSymlink = true;
+                    break
+                }
+
+                if (globalStat.isFile()) {
+                    effectiveGlobal = globalPath
+                }
+            }
+        }
+
+        if (hasSymlink || !hasDirectory || !effectiveGlobal) {
+            continue
+        }
+
+        const declaredInGlobal = extractThemeClasses(fs.readFileSync(effectiveGlobal, 'utf8')),
+              mappedClasses    = Object.entries(classMap)
+                  .filter(([, folders]) => folders.includes(folder))
+                  .map(([themeClass]) => themeClass)
+                  .sort(),
+              baseClasses      = declaredInGlobal.length > 0 ? declaredInGlobal : mappedClasses;
+
+        if (baseClasses.length > 0) {
+            selectable.set(folder, baseClasses)
+        }
+    }
+
+    return {roots, selectable}
+}
+
+/**
+ * @summary Lists selectable base themes across Engine, component packages and workspace via `theme-map.json`
+ * and `Global.css` `.neo-theme-*` class declarations, excluding `src`, `theme-base`, and non-generatable folders.
  * @param {String} cwd Workspace or Engine repository root.
  * @returns {String[]}
  */
 export function listThemes(cwd) {
-    return [...new Set(scssRoots(cwd).flatMap(root => fs.existsSync(root)
-        ? fs.readdirSync(root, {withFileTypes: true})
-            .filter(entry => entry.isDirectory() && themePattern.test(entry.name))
-            .map(entry => entry.name)
-        : []))].sort();
+    return [...collectSelectableThemes(fs.realpathSync(cwd)).selectable.keys()].sort();
 }
 
 /**
- * @summary Retargets a theme's selectors and preserves Sass module resolution after relocation.
- * Internal modules follow the snapshot; shared modules remain owned by their original root.
- * @param {String} content SCSS source.
+ * @summary Builds the selector-class replacement map for `baseClasses` → `themeName`, preserving
+ * `-light` / `-dark` scheme suffixes when a single base folder declares multiple theme classes.
+ * @param {String[]} baseClasses Sorted `.neo-theme-*` classes declared by the base theme.
+ * @param {String} themeName Destination theme folder name (`theme-<slug>`).
+ * @returns {Map<String, String>}
+ */
+function buildClassReplacementMap(baseClasses, themeName) {
+    const slug         = themeName.replace(/^theme-/, ''),
+          targetPrefix = `neo-theme-${slug}`,
+          replacements = new Map();
+
+    if (baseClasses.length === 1) {
+        replacements.set(baseClasses[0], targetPrefix);
+        return replacements
+    }
+
+    for (const baseClass of baseClasses) {
+        const schemeMatch = baseClass.match(/-(light|dark)$/);
+
+        replacements.set(
+            baseClass,
+            schemeMatch ? `${targetPrefix}-${schemeMatch[1]}` : `${targetPrefix}-${baseClass.replace(/^neo-theme-/, '')}`
+        )
+    }
+
+    return replacements
+}
+
+/**
+ * @summary Retargets a theme's selectors to the new theme class(es). Relative `@import` URLs need no
+ * rewrite: the browser resolves them against the built sheet, and the build mirrors the source tree.
+ * @param {String} content CSS source.
  * @param {String} source Original file.
- * @param {String} target Generated file.
- * @param {String} baseRoot Original theme directory.
- * @param {String} destination Generated theme directory.
+ * @param {Map<String, String>} replacements Base class → target class map.
  * @returns {String}
  */
-function retargetScss(content, source, target, baseRoot, destination) {
-    const baseClass = `neo-${path.basename(baseRoot)}`,
-          newClass  = `neo-${path.basename(destination)}`,
-          root      = scss.parse(content, {from: source});
+function retargetCss(content, source, replacements) {
+    const root = postcss.parse(content, {from: source});
 
     root.walkRules(rule => {
-        if (rule.selector.includes(baseClass)) {
+        if ([...replacements.keys()].some(baseClass => rule.selector.includes(baseClass))) {
             rule.selector = selectorParser(selectors => selectors.walkClasses(node => {
-                if (node.value === baseClass) node.value = newClass;
+                if (replacements.has(node.value)) {
+                    node.value = replacements.get(node.value)
+                }
             })).processSync(rule.selector);
         }
     });
 
-    root.walkAtRules(rule => {
-        if (!['use', 'forward', 'import'].includes(rule.name)) return;
-
-        const params = valueParser(rule.params);
-
-        for (const node of params.nodes) {
-            if (node.type !== 'string') continue;
-
-            const url = node.value;
-
-            if (!/^(?:[a-z][\w+.-]*:|\/\/|\/)/i.test(url) &&
-                !(rule.name === 'import' && /\.css(?:[?#]|$)/i.test(url))) {
-                let   resolved = path.resolve(path.dirname(source), url);
-                const relative = path.relative(baseRoot, resolved);
-
-                if (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
-                    resolved = path.join(destination, relative);
-                }
-
-                if (path.resolve(path.dirname(target), url) !== resolved) {
-                    node.value = path.relative(path.dirname(target), resolved).split(path.sep).join('/');
-                    if (!node.value.startsWith('.')) node.value = `./${node.value}`;
-                }
-            }
-
-            if (rule.name !== 'import') break;
-        }
-
-        rule.params = params.toString();
-    });
-
-    return root.toString(scss.stringify);
+    return root.toString();
 }
 
 /**
- * @summary Creates an editable theme snapshot without changing existing themes or application config.
+ * @summary Orders theme class names for CLI display, placing `-light` before `-dark` within each shared family stem.
+ * @param {String[]} classes Declared theme class names.
+ * @returns {String[]}
+ */
+export function orderThemeClasses(classes) {
+    const schemeRank = cls => cls.endsWith('-light') ? 0 : cls.endsWith('-dark') ? 1 : 2,
+          stemOf     = cls => cls.replace(/-(light|dark)$/, '');
+
+    return [...classes].sort((a, b) => {
+        const stemCmp = stemOf(a).localeCompare(stemOf(b));
+        return stemCmp !== 0 ? stemCmp : schemeRank(a) - schemeRank(b) || a.localeCompare(b)
+    })
+}
+
+/**
+ * @summary Creates an editable theme without changing existing themes or application config.
+ * Copy-only mode snapshots the full base theme directory; when opt-in `palette` `{hue, chroma}` slot
+ * inputs are supplied, emits `Global.css` only (inheriting shared widget bindings from `theme-base`),
+ * rewrites the 7x11 `--neo-palette-<slot>-<grade>` ramp once (fitting chroma into unclamped linear-sRGB
+ * at fixed lightness and hue), and reports any remaining role-contrast failures through `onDiagnostics`.
  * @param {Object} options
  * @param {String} options.cwd Workspace or Engine repository root.
- * @param {String} options.baseTheme Existing theme folder, e.g. theme-neo-dark.
- * @param {String} options.themeName New theme folder, e.g. theme-acme.
+ * @param {String} [options.baseTheme] Existing theme folder resolved from the theme map (defaults to `'theme-neo'` when `palette` is supplied).
+ * @param {String} options.themeName New theme folder, e.g. `theme-acme`.
+ * @param {Object<String, {chroma: Number, hue: Number}|Number[]>} [options.palette] Opt-in 7-slot `{hue, chroma}` authoring input.
+ * @param {Number[]|String} [options.lightness] Optional 11-grade descending OKLCH lightness ladder for `palette`.
+ * @param {Function} [options.onDiagnostics] Optional callback invoked with `{allFailures, failures, names, palettes}` when `palette` is supplied.
  * @returns {String} Absolute generated theme directory.
  */
-export function generateTheme({cwd, baseTheme, themeName}) {
+export function generateTheme({cwd, baseTheme, themeName, palette, lightness, onDiagnostics}) {
     cwd = fs.realpathSync(cwd);
 
-    for (const name of [baseTheme, themeName]) {
-        if (typeof name !== 'string' || !themePattern.test(name)) {
-            throw new Error('Theme names must use theme- followed by lowercase letters, numbers and single hyphens.');
-        }
+    const hasPalette = palette !== undefined;
+
+    if (lightness !== undefined && !hasPalette) {
+        throw new Error('Lightness ladder requires opt-in palette slot inputs.');
     }
 
-    const roots       = scssRoots(cwd),
-          destination = path.join(cwd, 'resources/scss', themeName),
-          files       = new Map();
+    if (hasPalette && baseTheme === undefined) {
+        baseTheme = 'theme-neo';
+    }
+
+    if (typeof themeName !== 'string' || !destinationPattern.test(themeName) || themeName === 'theme-base') {
+        throw new Error('Theme names must use theme- followed by lowercase letters, numbers and single hyphens.');
+    }
+
+    if (typeof baseTheme !== 'string' || !baseFolderPattern.test(baseTheme) || baseTheme === 'src' || baseTheme === 'theme-base') {
+        throw new Error(`Invalid base theme folder: ${baseTheme}`);
+    }
+
+    const {roots, selectable} = collectSelectableThemes(cwd),
+          baseClasses         = selectable.get(baseTheme),
+          destination         = path.join(cwd, 'resources/css', themeName),
+          files               = new Map();
+
+    if (!baseClasses?.length) {
+        throw new Error(`Unknown base theme: ${baseTheme}`);
+    }
+
+    const replacements = buildClassReplacementMap(baseClasses, themeName);
 
     for (const root of roots) {
         if (fs.existsSync(path.join(root, themeName))) {
@@ -140,7 +237,7 @@ export function generateTheme({cwd, baseTheme, themeName}) {
         }
     }
 
-    for (const directory of ['resources', 'resources/scss', `resources/scss/${themeName}`]) {
+    for (const directory of ['resources', 'resources/css', `resources/css/${themeName}`]) {
         const target = path.join(cwd, directory);
         if (fs.existsSync(target) && fs.lstatSync(target).isSymbolicLink()) {
             throw new Error(`Refusing symbolic link destination: ${target}`);
@@ -158,15 +255,18 @@ export function generateTheme({cwd, baseTheme, themeName}) {
 
         for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
             const source   = path.join(directory, entry.name),
-                  relative = path.relative(baseRoot, source),
-                  target   = path.join(destination, relative);
+                  relative = path.relative(baseRoot, source);
+
+            if (hasPalette && relative !== 'Global.css') {
+                continue;
+            }
 
             if (entry.isDirectory()) {
                 visit(source, baseRoot);
             } else if (entry.isFile()) {
                 const content = fs.readFileSync(source);
-                files.set(relative, source.endsWith('.scss')
-                    ? retargetScss(content.toString('utf8'), source, target, baseRoot, destination)
+                files.set(relative, source.endsWith('.css')
+                    ? retargetCss(content.toString('utf8'), source, replacements)
                     : content);
             } else {
                 throw new Error(`Unsupported theme source: ${source}`);
@@ -179,7 +279,18 @@ export function generateTheme({cwd, baseTheme, themeName}) {
         if (fs.existsSync(baseRoot)) visit(baseRoot, baseRoot);
     }
 
-    if (!files.has('Global.scss')) throw new Error(`Base theme must contain Global.scss: ${baseTheme}`);
+    if (!files.has('Global.css')) throw new Error(`Base theme must contain Global.css: ${baseTheme}`);
+
+    if (hasPalette) {
+        const {css} = applyOklchPaletteToGlobalCss({
+            baseTheme,
+            globalCss: String(files.get('Global.css')),
+            lightness,
+            palette
+        });
+
+        files.set('Global.css', css);
+    }
 
     fs.mkdirSync(path.dirname(destination), {recursive: true});
     fs.mkdirSync(destination);
@@ -195,6 +306,16 @@ export function generateTheme({cwd, baseTheme, themeName}) {
         throw error;
     }
 
+    if (hasPalette) {
+        const diagnostics = inspectGeneratedThemePalette({
+            cwd,
+            roots,
+            themeClasses: [...replacements.values()],
+            themeName
+        });
+        onDiagnostics?.(diagnostics);
+    }
+
     return destination;
 }
 
@@ -206,18 +327,34 @@ async function main() {
     const {values: options} = parseArgs({options: {
         base       : {type: 'string', short: 'b'},
         help       : {type: 'boolean', short: 'h'},
+        lightness  : {type: 'string', short: 'l'},
         name       : {type: 'string', short: 'n'},
-        noquestions: {type: 'boolean'}
+        noquestions: {type: 'boolean'},
+        palette    : {type: 'string', short: 'p'},
+        slot       : {type: 'string', short: 's', multiple: true}
     }}), cwd = process.cwd();
 
     if (options.help) {
         console.log('Create an editable workspace theme from an existing theme.\n\n' +
             'Usage: create-theme [options]\n' +
-            '  -b, --base <theme>  Base folder, e.g. theme-neo-dark\n' +
-            '  -n, --name <theme>  New folder, e.g. theme-acme\n' +
-            '  --noquestions       Require explicit --name and --base; do not prompt\n' +
-            '  -h, --help          Display help');
+            '  -b, --base <theme>              Base folder, e.g. theme-neo or theme-classic\n' +
+            '  -n, --name <theme>              New folder, e.g. theme-acme\n' +
+            '  -s, --slot <slot=hue,chroma>    Repeatable 7-slot OKLCH ramp input (neutral, accent, brand, danger, warning, success, info)\n' +
+            '  -p, --palette <json-or-file>    JSON object or file path mapping 7 slots to {hue, chroma} or [hue, chroma] (or {slots, lightness})\n' +
+            '  -l, --lightness <l50,...,l950>  Optional 11 descending OKLCH lightness values in (0, 1)\n' +
+            '  --noquestions                   Require explicit --name and --base (defaults --base to theme-neo with --slot/--palette)\n' +
+            '  -h, --help                      Display help');
         return;
+    }
+
+    const rampOptions = parseCliPaletteArgs({
+        lightness: options.lightness,
+        palette  : options.palette,
+        slot     : options.slot
+    }, cwd);
+
+    if (rampOptions && !options.base) {
+        options.base = 'theme-neo';
     }
 
     if (!options.noquestions && (!options.name || !options.base)) {
@@ -236,9 +373,40 @@ async function main() {
         }
     }
 
-    const destination = generateTheme({cwd, baseTheme: options.base, themeName: options.name});
+    let paletteDiagnostics = null;
+
+    const destination = generateTheme({
+              cwd,
+              baseTheme: options.base,
+              themeName: options.name,
+              ...(rampOptions ?? {}),
+              onDiagnostics: diagnostics => { paletteDiagnostics = diagnostics; }
+          }),
+          declaredClasses = orderThemeClasses(extractThemeClasses(fs.readFileSync(path.join(destination, 'Global.css'), 'utf8'))),
+          targetClasses   = (declaredClasses.length ? declaredClasses : [`neo-${options.name}`])
+              .map(cls => `"${cls}"`)
+              .join(', ');
+
     console.log(`Created ${destination}`);
-    console.log(`Add "neo-${options.name}" to your application's neo-config.json themes array to select it.`);
+
+    if (paletteDiagnostics) {
+        if (paletteDiagnostics.failures.length === 0) {
+            console.log(`Palette check: PASS (${paletteDiagnostics.palettes.join(', ')}) — all role-contrast floors met.`);
+        } else {
+            console.log(
+                `Palette contrast warnings (${paletteDiagnostics.failures.length}) — adjust role bindings or slot chroma/lightness in resources/css/${options.name}/Global.css:`
+            );
+            for (const failure of paletteDiagnostics.failures) {
+                console.log(`  ${failure}`);
+            }
+        }
+    }
+
+    console.log(
+        declaredClasses.length > 1
+            ? `Add ${targetClasses} to your application's neo-config.json themes array to select them.`
+            : `Add ${targetClasses} to your application's neo-config.json themes array to select it.`
+    );
     console.log(`Build with: node ${path.relative(cwd, fileURLToPath(new URL('../build/themes.mjs', import.meta.url)))} -n -e dev -t ${options.name}`);
 }
 

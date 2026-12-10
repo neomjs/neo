@@ -1,19 +1,16 @@
 import BaseToolbar from '../../toolbar/Base.mjs';
 
 /**
+ * @summary Tab-strip header toolbar (`role="tablist"`) managing semantic tab buttons and focus-gated pane actions.
+ *
+ * `.neo-tab-header-toolbar` sets `background-color: transparent` so standalone tab strips sit directly on their host
+ * surface, while `ui: 'inline'` on `Neo.tab.Container` paints `--neo-tab-header-inline-background-color`.
+ *
  * @class Neo.tab.header.Toolbar
  * @extends Neo.toolbar.Base
  */
 class Toolbar extends BaseToolbar {
     static config = {
-        /**
-         * Tab-header actions are focus-gated by default. Persistent actions opt out explicitly with
-         * `showOnFocus: false` (or the deprecated `contextual: false`).
-         * @member {Object} actionDefaults={showOnFocus:true}
-         */
-        actionDefaults: {
-            showOnFocus: true
-        },
         /**
          * @member {String} className='Neo.tab.header.Toolbar'
          * @protected
@@ -24,6 +21,14 @@ class Toolbar extends BaseToolbar {
          * @protected
          */
         ntype: 'tab-header-toolbar',
+        /**
+         * Tab-header actions are focus-gated by default. Persistent actions opt out explicitly with
+         * `showOnFocus: false` (or the deprecated `contextual: false`).
+         * @member {Object} actionDefaults={showOnFocus:true}
+         */
+        actionDefaults: {
+            showOnFocus: true
+        },
         /**
          * @member {String[]} baseCls=['neo-tab-header-toolbar','neo-toolbar']
          */
@@ -39,13 +44,6 @@ class Toolbar extends BaseToolbar {
          * @reactive
          */
         useActiveTabIndicator_: true
-    }
-
-    /**
-     * @returns {Promise<any>}
-     */
-    loadSortZoneModule() {
-        return import('../../draggable/tab/header/toolbar/SortZone.mjs')
     }
 
     /**
@@ -82,61 +80,6 @@ class Toolbar extends BaseToolbar {
     }
 
     /**
-     * Resolves a semantic tab insertion index to the raw toolbar position immediately before the
-     * action group.
-     * @param {Number} index
-     * @returns {Number}
-     */
-    getTabInsertIndex(index) {
-        let me      = this,
-            buttons = me.getTabButtons(),
-            target  = buttons[index],
-            spacer;
-
-        if (target) {
-            return me.items.indexOf(target)
-        }
-
-        spacer = me.getActionSpacer();
-
-        return spacer ? me.items.indexOf(spacer) : me.items.length
-    }
-
-    /**
-     * Returns only semantic tab-header buttons, excluding the action group and spacer.
-     * @returns {Neo.tab.header.Button[]}
-     */
-    getTabButtons() {
-        return (this.items || []).filter(item => this.isTabButton(item))
-    }
-
-    /**
-     * The single semantic membership answer shared with the tab SortZone. A tab-styled action is
-     * still an action and must never become card chrome or a drag target.
-     * @param {*} item
-     * @returns {Boolean}
-     */
-    isTabButton(item) {
-        return item?.isToolbarAction !== true
-            && item?.isToolbarActionSpacer !== true
-            && item?.baseCls?.includes('neo-tab-header-button')
-    }
-
-    /**
-     * Inserts a tab button at a semantic tab index.
-     * @param {Number} index
-     * @param {Object|Neo.tab.header.Button} item
-     * @param {Boolean} [silent=false]
-     * @param {Boolean} [removeFromPreviousParent=true]
-     * @returns {Neo.tab.header.Button}
-     */
-    insertTab(index, item, silent=false, removeFromPreviousParent=true) {
-        let bounded = Math.max(0, Math.min(Number(index) || 0, this.getTabButtons().length));
-
-        return this.insert(this.getTabInsertIndex(bounded), item, silent, removeFromPreviousParent)
-    }
-
-    /**
      * @summary Returns the layout config matching the dock position.
      * @returns {Object} layoutConfig
      * @protected
@@ -170,6 +113,69 @@ class Toolbar extends BaseToolbar {
         }
 
         return layoutConfig
+    }
+
+    /**
+     * Returns only semantic tab-header buttons, excluding the action group and spacer.
+     * @returns {Neo.tab.header.Button[]}
+     */
+    getTabButtons() {
+        return (this.items || []).filter(item => this.isTabButton(item))
+    }
+
+    /**
+     * Resolves a semantic tab insertion index to the raw toolbar position immediately before the
+     * action group.
+     * @param {Number} index
+     * @returns {Number}
+     */
+    getTabInsertIndex(index) {
+        let me      = this,
+            buttons = me.getTabButtons(),
+            target  = buttons[index],
+            spacer;
+
+        if (target) {
+            return me.items.indexOf(target)
+        }
+
+        spacer = me.getActionSpacer();
+
+        return spacer ? me.items.indexOf(spacer) : me.items.length
+    }
+
+    /**
+     * Inserts a tab button at a semantic tab index.
+     * @param {Number} index
+     * @param {Object|Neo.tab.header.Button} item
+     * @param {Boolean} [silent=false]
+     * @param {Boolean} [removeFromPreviousParent=true]
+     * @returns {Neo.tab.header.Button}
+     */
+    insertTab(index, item, silent=false, removeFromPreviousParent=true) {
+        let me      = this,
+            bounded = Math.max(0, Math.min(Number(index) || 0, me.getTabButtons().length));
+
+        return me.insert(me.getTabInsertIndex(bounded), item, silent, removeFromPreviousParent)
+    }
+
+    /**
+     * The single semantic membership answer shared with the tab SortZone. A tab-styled action is
+     * still an action and must never become card chrome or a drag target.
+     * @param {*} item
+     * @returns {Boolean}
+     */
+    isTabButton(item) {
+        return item?.isToolbarAction !== true
+            && item?.isToolbarActionSpacer !== true
+            && item?.baseCls?.includes('neo-tab-header-button')
+    }
+
+    /**
+     * @returns {Promise<any>}
+     */
+    loadSortZoneModule() {
+        return import('../../draggable/tab/header/toolbar/SortZone.mjs')
     }
 
     /**

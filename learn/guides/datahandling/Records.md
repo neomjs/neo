@@ -229,7 +229,7 @@ instances.
 -   **`store.model`**: The `Neo.data.Model` instance associated with the store, defining the structure of its records.
 -   **`recordChange` event**: Stores emit a `recordChange` event when a field of one of its records is modified. This
   allows UI components (like Grids) to efficiently update only the changed cells. For a real-world example, see how
-  `Neo.grid.Body`'s `onStoreRecordChange` method consumes this event to perform targeted cell updates.
+  `Neo.grid.View`'s `onStoreRecordChange` method consumes this event to perform targeted row updates across every region in one VDOM flight.
 
 ### Example: Store Managing Records
 

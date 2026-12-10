@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * @module .claude/hooks/helperCallGuardHook
- * @summary Keeps automatic helper calls within the read-only agent type and explicit model tiers.
+ * @summary Leaves Explore and general-purpose helpers with explicit eligible models to Claude's permission checks.
  *
  * Eligible calls leave permission classification intact; other helper calls ask the operator.
  * The hook holds no concurrency state and never grants permission. Invalid input or a guard
@@ -11,8 +11,8 @@ import {readFileSync, realpathSync} from 'node:fs';
 import {fileURLToPath}              from 'node:url';
 
 export const HELPER_CALL_GUARD_MESSAGE =
-    'Automatic helpers require subagent_type "Explore" and an explicit model "haiku" or "sonnet". ' +
-    'Other helper calls require operator confirmation; one helper at a time remains the loaded policy.';
+    'Automatic helpers require subagent_type "Explore" or "general-purpose" and an explicit model "haiku" or "sonnet". ' +
+    'Other helper calls require operator confirmation.';
 
 /**
  * @summary Leaves eligible helper calls undecided and asks before every other helper call.
@@ -30,9 +30,9 @@ export function decideHelperCallGuard(hookPayload) {
         return null
     }
 
-    const input = hookPayload.tool_input;
+    const {subagent_type: subagentType, model} = hookPayload.tool_input ?? {};
 
-    if (input?.subagent_type === 'Explore' && (input.model === 'haiku' || input.model === 'sonnet')) {
+    if ((subagentType === 'Explore' || subagentType === 'general-purpose') && (model === 'haiku' || model === 'sonnet')) {
         return null
     }
 

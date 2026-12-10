@@ -215,7 +215,7 @@ test.describe('dock maximize as a declinable plugin', () => {
             seen.push({descriptor: data.descriptor, stillOutgoing: workspace.dockModel === before})
         });
 
-        workspace.onDockZoneDocumentChange(document, descriptor, workspace);
+        workspace.onDockZoneDocumentChange({descriptor, document, source: workspace});
 
         expect(seen, 'fired once, with the descriptor, while the outgoing document is still committed')
             .toEqual([{descriptor, stillOutgoing: true}]);
@@ -244,7 +244,7 @@ test.describe('dock maximize as a declinable plugin', () => {
             // Isolate the pre-projection state decision from DOM measurement and animation.
             plugin._maximizedNodeId = 'main-tabs';
             workspace.refreshDockView = async () => {};
-            await workspace.onDockZoneDocumentChange(result.document, descriptor, workspace);
+            await workspace.onDockZoneDocumentChange({descriptor, document: result.document, source: workspace});
 
             expect(workspace.dockModel.items.created).toEqual(descriptor.item);
             expect(plugin.maximizedNodeId).toBe(expected)
@@ -410,22 +410,24 @@ test.describe('dock maximize as a declinable plugin', () => {
         plugin._maximizedNodeId   = 'main-tabs';
         plugin.syncDockProjection = async () => {};
         tabsOf('main-tabs').cls   = [...tabsOf('main-tabs').cls, 'neo-dock-maximized'];
-        workspace.onDockZoneDocumentChange(result.document, descriptor, workspace);
+        workspace.onDockZoneDocumentChange({descriptor, document: result.document, source: workspace});
         await workspace.refreshPromise;
 
         return {plugin, shell}
     };
 
-    for (const descriptor of [
-        {operation: 'setActiveItem', tabsNodeId: 'main-tabs', itemId: 'beta'},
-        {operation: 'moveItem', itemId: 'beta', targetNodeId: 'main-tabs', index: 0},
-        {operation: 'closeItem', itemId: 'alpha'}
+    for (const [descriptor, staged] of [
+        [{operation: 'setActiveItem', tabsNodeId: 'main-tabs', itemId: 'beta'}, false],
+        [{operation: 'moveItem', itemId: 'beta', targetNodeId: 'main-tabs', index: 0}, true],
+        [{operation: 'closeItem', itemId: 'alpha'}, true]
     ]) {
-        test(`a maximized node keeps its class through the staged refresh of a ${descriptor.operation} confined to it`, async () => {
+        test(`a maximized node keeps its class through the ${staged ? 'staged' : 'in-place'} refresh of a ${descriptor.operation} confined to it`, async () => {
             const {plugin, shell} = await commitWhileMaximized(descriptor),
                   node            = workspace.dockModel.nodes['main-tabs'];
 
-            expect(workspace.items[0], 'the commit took the staged transaction, which re-derives a retained node\'s cls').not.toBe(shell);
+            staged
+                ? expect(workspace.items[0], 'the commit took the staged transaction, which re-derives a retained node\'s cls').not.toBe(shell)
+                : expect(workspace.items[0], 'an activation lands in place, so nothing re-derives the cls').toBe(shell);
             expect(tabsOf('main-tabs').activeIndex, 'and projected the commit').toBe(node.items.indexOf(node.activeItemId));
             expect(plugin.maximizedNodeId).toBe('main-tabs');
             expect(tabsOf('main-tabs').cls, 'so the pane never lays out at its docked size').toContain('neo-dock-maximized');

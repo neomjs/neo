@@ -1,6 +1,7 @@
 import Plugin from './Base.mjs';
 
 /**
+ * @summary Applies responsive owner configs and document body orientation classes when the Viewport resizes.
  * @class Neo.plugin.Responsive
  * @extends Neo.plugin.Base
  */
@@ -24,15 +25,6 @@ class Responsive extends Plugin {
          */
         ntype: 'plugin-responsive',
         /**
-         * @member {Map|null} responsiveConfig=null
-         */
-        responsiveConfig: null,
-        /**
-         * @member {Neo.container.Viewport|null} viewport=null
-         * @protected
-         */
-        viewport: null,
-        /**
          * @member {Object} defaultResponsiveConfig
          */
         defaultResponsiveConfig: {
@@ -42,7 +34,16 @@ class Responsive extends Plugin {
             portrait(data) {
                 return data.width < data.height
             }
-        }
+        },
+        /**
+         * @member {Map|null} responsiveConfig=null
+         */
+        responsiveConfig: null,
+        /**
+         * @member {Neo.container.Viewport|null} viewport=null
+         * @protected
+         */
+        viewport: null
     }
 
     /**
@@ -60,11 +61,6 @@ class Responsive extends Plugin {
 
         me.addToResponsiveMap(me.defaultResponsiveConfig, me);
         me.addToResponsiveMap(owner.responsiveConfig || {}, owner);
-
-        // plugin.Base#construct calls onOwnerMounted() immediately when mounted and subscribes only when unmounted
-        if (owner.mounted) {
-            owner.on('mounted', me.onOwnerMounted, me)
-        }
     }
 
     /**
@@ -72,37 +68,13 @@ class Responsive extends Plugin {
      * @param {Object} scope
      */
     addToResponsiveMap(responsiveObj, scope) {
+        let me = this,
+            fn;
+
         for (const [key, value] of Object.entries(responsiveObj)) {
-            let fn;
+            fn = Neo.isObject(value) ? me.matchesRule.bind(me, value) : value.bind(scope);
 
-            if (Neo.isObject(value)) {
-                fn = function (rect) {
-                    let returnBool = true;
-
-                    for (const [subKey, subValue] of Object.entries(value)) {
-                        const isMin      = subKey.startsWith('min'),
-                              testConfig = subKey.substring(3).toLowerCase();
-
-                        if (isMin) {
-                            returnBool = rect[testConfig] >= subValue
-                        } else {
-                            returnBool = rect[testConfig] <= subValue
-                        }
-
-                        if (!returnBool) {
-                            break
-                        }
-                    }
-
-                    return returnBool
-                }
-            } else {
-                fn = value
-            }
-
-            fn = fn.bind(scope);
-
-            this.responsiveConfig.set(key, fn)
+            me.responsiveConfig.set(key, fn)
         }
     }
 
@@ -140,8 +112,7 @@ class Responsive extends Plugin {
      * @param {Neo.container.Viewport|null} [viewport=this.getViewport()]
      */
     handleBodyCls(viewport=this.getViewport()) {
-        const
-            me         = this,
+        let me         = this,
             {windowId} = me.owner,
             {apps}     = me.constructor;
 
@@ -154,6 +125,35 @@ class Responsive extends Plugin {
             viewport.monitorSize = true;
             viewport.on('resize', me.onResizeBody, me)
         }
+    }
+
+    /**
+     * @summary Tests whether a viewport `rect` satisfies every `min*`/`max*` constraint in a responsive rule object.
+     * @param {Object} rule
+     * @param {Object} rect
+     * @returns {Boolean}
+     * @protected
+     */
+    matchesRule(rule, rect) {
+        let returnBool = true,
+            isMin, testConfig;
+
+        for (const [subKey, subValue] of Object.entries(rule)) {
+            isMin      = subKey.startsWith('min');
+            testConfig = subKey.substring(3).toLowerCase();
+
+            if (isMin) {
+                returnBool = rect[testConfig] >= subValue
+            } else {
+                returnBool = rect[testConfig] <= subValue
+            }
+
+            if (!returnBool) {
+                break
+            }
+        }
+
+        return returnBool
     }
 
     /**
@@ -191,19 +191,19 @@ class Responsive extends Plugin {
      * @param {Object} data
      */
     onResize(data) {
-        const
-            me           = this,
+        let me           = this,
             config       = {},
             configTester = me.responsiveConfig,
             {owner}      = me,
-            {responsive} = owner;
+            {responsive} = owner,
+            hasKey;
 
         if (!responsive) {
             return
         }
 
         for (const [key, value] of Object.entries(responsive)) {
-            const hasKey = configTester.get(key)?.(data.rect);
+            hasKey = configTester.get(key)?.(data.rect);
 
             if (hasKey) {
                 for (const [configKey, configValue] of Object.entries(value)) {
@@ -221,17 +221,17 @@ class Responsive extends Plugin {
     }
 
     /**
-     * Add either neo-landscape or neo-portrait to the parent viewport component
+     * Add either neo-landscape or neo-portrait to the parent viewport component.
+     * @param {Object} data
      */
     onResizeBody(data) {
-        const
-            me          = this,
+        let me          = this,
             newRect     = data.contentRect,
             isLandscape = newRect.width >= newRect.height,
             addCls      = isLandscape ? 'neo-landscape' : 'neo-portrait',
             removeCls   = isLandscape ? 'neo-portrait' : 'neo-landscape';
 
-        Neo.applyDeltas(me.appName, {
+        Neo.applyDeltas(me.owner.windowId, {
             id : 'document.body',
             cls: {
                 add   : [addCls],

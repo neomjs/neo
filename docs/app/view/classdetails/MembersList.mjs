@@ -1,5 +1,6 @@
-import Base       from '../../../../src/list/Base.mjs';
-import Collection from '../../../../src/collection/Base.mjs';
+import Base                                                          from '../../../../src/list/Base.mjs';
+import Collection                                                    from '../../../../src/collection/Base.mjs';
+import {getThemeNamespace, getThemeSheetPath, loadThemeHookManifest} from '../../../../src/util/Theme.mjs';
 
 /**
  * @summary Displays selected class and mixin members with their source and composition precedence.
@@ -53,6 +54,11 @@ class MembersList extends Base {
          */
         targetClassName: null,
         /**
+         * @member {Object|null} themeHookManifest_=null
+         * @reactive
+         */
+        themeHookManifest_: null,
+        /**
          * @member {Object} _vdom={cn: []}
          */
         _vdom:
@@ -60,14 +66,20 @@ class MembersList extends Base {
     }
 
     /**
-     *
+     * @summary Connects the hierarchy and builds class members after the shared doclet index loads.
      */
-    onConstructed() {
-        super.onConstructed();
+    async initAsync() {
+        await super.initAsync();
 
-        let me            = this,
-            hierarchyView = me.up('classdetails-maincontainer').down('classhierarchy-treelist'),
-            mainStore     = me.up('main-container').store;
+        let me = this;
+
+        if (me.isDestroyed) return;
+
+        let hierarchyView = me.up('classdetails-maincontainer').down('classhierarchy-treelist');
+
+        await hierarchyView.ready();
+
+        if (me.isDestroyed) return;
 
         hierarchyView.on({
             refreshClassMembers: me.onRefreshClassMembers,
@@ -76,10 +88,135 @@ class MembersList extends Base {
 
         me.store = Neo.create(Collection, {
             filterMode: 'advanced',
-            sourceId  : mainStore.id
+            sourceId  : me.up('main-container').store.id
         });
 
-        me.onRefreshClassMembers()
+        me.onRefreshClassMembers();
+        me.loadThemeHooks()
+    }
+
+    /**
+     * @summary Adds the generated CSS reference when the current build supplies it.
+     */
+    async loadThemeHooks() {
+        const manifest = await loadThemeHookManifest(Neo.config);
+
+        if (this.isDestroyed || !manifest) return;
+
+        this.themeHookManifest = manifest
+    }
+
+    /**
+     * @summary Reads the static theme dependencies documented for one class without loading that class.
+     * @param {String} className Class that owns the additional theme files config.
+     * @returns {String[]} Its documented class identifiers.
+     */
+    getAdditionalThemeFiles(className) {
+        const {store}        = this.up('main-container'),
+              {defaultvalue} = store.find({neoClassName: className, name: 'additionalThemeFiles'})[0] || {};
+
+        try {
+            const files = typeof defaultvalue === 'string' ?
+                JSON.parse(defaultvalue.replaceAll("'", '"').replace(/,\s*\]$/, ']')) : defaultvalue;
+
+            return Array.isArray(files) ? files.filter(file => typeof file === 'string' && /^\w+(?:\.\w+)+$/.test(file)) : []
+        } catch {
+            return []
+        }
+    }
+
+    /**
+     * @summary Refreshes the member reference when its CSS hook data changes.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     */
+    afterSetThemeHookManifest(value, oldValue) {
+        oldValue !== undefined && this.onRefreshClassMembers()
+    }
+
+    /**
+     * @summary Collects hooks from checked classes and their additional sheets, preferring the nearest sheet for a name.
+     * @returns {Object[]} Manifest entries with their owning class and reader path.
+     */
+    getThemeHooks() {
+        const me        = this,
+              hierarchy = me.up('classdetails-maincontainer').down('classhierarchy-treelist'),
+              hooks     = new Map(),
+              classes   = hierarchy.store.items.filter(source => source.checked && !source.isMixin)
+                  .map(source => source.sourceClassName);
+
+        const sheetClasses = new Set(classes.reverse().flatMap(className => [className, ...me.getAdditionalThemeFiles(className)]));
+
+        for (const className of sheetClasses) {
+            const file = getThemeSheetPath(getThemeNamespace(className));
+
+            for (const {name, roles = [], declaredIn = [], readers = []} of me.themeHookManifest.components?.[file] || []) {
+                if (!hooks.has(name)) hooks.set(name, {className, declaredIn, file, name, readers, roles});
+            }
+        }
+
+        return [...hooks.values()].sort((a, b) => a.name.localeCompare(b.name))
+    }
+
+    /**
+     * @summary Appends CSS variables after the standard members and uses the existing member query.
+     * @param {Object} vdom Member list virtual DOM.
+     * @param {RegExp|null} filter Members name filter.
+     */
+    appendThemeHooks(vdom, filter) {
+        const me = this;
+
+        if (!me.themeHookManifest) return;
+
+        const hooks = me.getThemeHooks(),
+              rows  = filter ? hooks.filter(hook => hook.name.search(filter) !== -1) : hooks;
+
+        me.fire('themeHooksChange', {count: rows.length, total: hooks.length});
+
+        if (rows.length) {
+            vdom.cn.push({
+                // Scrolling placeholder for the sticky section header.
+            }, {
+                cls               : ['neo-docs-memberlist-group-header'],
+                text              : 'CSS variables',
+                'data-list-header': 'CSS variables'
+            }, ...rows.map(hook => me.createThemeHook(hook, filter)))
+        }
+    }
+
+    /**
+     * @summary Creates an API reference row with roles, declarations and structural reads.
+     * @param {Object} hook Indexed hook.
+     * @param {RegExp|null} filter Members name filter.
+     * @returns {Object} Row virtual DOM.
+     */
+    createThemeHook(hook, filter) {
+        const name   = MembersList.escapeHtml(hook.name),
+              groups = [
+            ['Roles', hook.roles],
+            ['Declarations', hook.declaredIn.map(file => `resources/css/${file}`)],
+            ['Readers', hook.readers.map(({property, selector, line}) =>
+                [property, selector, `resources/css/src/${hook.file}:${line}`].filter(Boolean).join(' · ')
+            )]
+        ];
+
+        return {
+            tag: 'details',
+            cls: ['neo-docs-css-variable'],
+            cn : [{
+                tag: 'summary',
+                cn : [{
+                    tag : 'code',
+                    html: filter ? name.replace(filter, match => `<span class="neo-highlight-search">${match}</span>`) : name
+                }, {tag: 'span', text: hook.className}]
+            }, {
+                tag: 'dl',
+                cn : groups.filter(([, values]) => values.length).flatMap(([label, values]) => [
+                    {tag: 'dt', text: label},
+                    {tag: 'dd', cn: values.map(text => ({tag: 'div', cn: [{tag: 'code', text}]}))}
+                ])
+            }]
+        }
     }
 
     /**
@@ -333,6 +470,7 @@ class MembersList extends Base {
             vdom.cn.push(itemConfig)
         });
 
+        me.appendThemeHooks(vdom, me.filterMembersQuery ? filterMembersRegEx : null);
         me.update();
 
         me.timeout(100).then(() => {
@@ -591,11 +729,15 @@ class MembersList extends Base {
     onStoreFilter() {}
 
     /**
-     *
+     * @summary Paints the current filters once the member projection exists.
      */
     onRefreshClassMembers() {
-        this.filterAndSortItems();
-        this.createItems()
+        if (!this.store) return;
+
+        let me = this;
+
+        me.filterAndSortItems();
+        me.createItems()
     }
 }
 

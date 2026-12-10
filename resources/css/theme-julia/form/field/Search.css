@@ -1,0 +1,4 @@
+/* Campanile search field: terracotta-bronze search landmark glyph. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-searchfield-glyph-color: var(--neo-color-text-brand);
+}

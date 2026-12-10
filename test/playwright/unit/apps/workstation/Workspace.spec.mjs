@@ -34,6 +34,7 @@ import PopupWorkspace     from '../../../../../apps/workstation/view/PopupWorksp
 import GestureDriver      from '../../../../../apps/workstation/tour/GestureDriver.mjs';
 import TourController     from '../../../../../apps/workstation/view/TourController.mjs';
 import DockService        from '../../../../../src/ai/client/DockService.mjs';
+import {holdThemeLoads}   from '../../../util/heldThemeLoads.mjs';
 
 import {initialDocument} from '../../../../../apps/workstation/tour/denseWorkstation.mjs';
 
@@ -72,6 +73,35 @@ test('a second binding of the vessel window joins the mount in flight', async ()
     expect(await owner).toBe(state);
     expect(await commit).toBe(state);
     expect(state.mountInFlight, 'a settled mount leaves no join target behind').toBe(false)
+});
+
+test('a superseded refresh leaves its suppressed tab bars to the next one, which restores them and only them', async () => {
+    const bar        = cls => ({cls, setSilent({cls}) {this.cls = cls}}),
+          plansOf    = (...bars) => new Map(bars.map((tabBar, i) => [`item-${i}`, {tab: {getTabBar: () => tabBar}}])),
+          shared     = bar(['neo-toolbar']),
+          suppressed = bar(['neo-toolbar', 'neo-no-animation']),
+          gone       = bar(['neo-toolbar']),
+          host       = {update() {}, promiseUpdate: async () => {}},
+          workspace  = {
+              animationSuppressedBars: [],
+              getDockHost            : () => host,
+              timeout                : async () => {},
+              waitForOverflowMenu    : async () => {}
+          };
+
+    // The first refresh stages over both bars, then a newer commit supersedes it before its presentation
+    Workspace.prototype.getReconcileOptions.call(workspace, null, {}).onProjectionStaged({plans: plansOf(shared, suppressed, gone)});
+    expect(shared.cls, 'the first refresh suppresses the retained bar').toContain('neo-no-animation');
+
+    // The newer refresh retains the same bar, which still carries the class, and destroys another
+    gone.isDestroyed = true;
+    Workspace.prototype.getReconcileOptions.call(workspace, null, {}).onProjectionStaged({plans: plansOf(shared, suppressed)});
+    await Workspace.prototype.afterRefreshDockWorkspace.call(workspace, {played: null, result: null});
+
+    expect(shared.cls, 'the newer refresh restores the bar the superseded one suppressed').toEqual(['neo-toolbar']);
+    expect(suppressed.cls, 'a bar that carried the class before either refresh keeps it').toContain('neo-no-animation');
+    expect(gone.cls, 'a destroyed bar is left alone').toContain('neo-no-animation');
+    expect(workspace.animationSuppressedBars).toEqual([])
 });
 
 test('a mount that parented the host and failed keeps reporting the failure', async () => {
@@ -707,7 +737,7 @@ test.describe('Workstation.view.Workspace', () => {
             scaleSparkline = ScalePane.config.columns.find(column => column.type === 'sparkline');
 
         expect(new Set(dataFields).size).toBe(dataFields.length);
-        expect(ScalePane.config.body.bufferRowRange * ScalePane.config.rowHeight)
+        expect(ScalePane.config.view.bufferRowRange * ScalePane.config.rowHeight)
             .toBeGreaterThanOrEqual(0.28 * 1440);
         expect(ScalePane.config.rowHeight).toBe(50);
         expect(FeedPane.config.rowHeight).toBe(50);
@@ -770,6 +800,71 @@ test.describe('Workstation.view.Workspace', () => {
 
             await expect(retirement).resolves.toBe(true);
             await expect(driver.retireFilmCursorDot(cursorDot)).resolves.toBe(false);
+            expect(calls).toHaveLength(2)
+        } finally {
+            Neo.applyDeltas = realApplyDeltas;
+            workspace.destroy()
+        }
+    });
+
+    test('film cursor retirement holds removeNode until a not-yet-mounted dot mounts', async () => {
+        const
+            realApplyDeltas = Neo.applyDeltas,
+            workspace       = Neo.create(Workspace, {windowId: Neo.config.windowId}),
+            calls           = [];
+        let resolveMount;
+
+        const cursorDot = {
+            isDestroyed   : false,
+            mounted       : false,
+            mountedPromise: new Promise(resolve => resolveMount = resolve),
+            vdom          : {id: 'film-cursor-2'},
+            windowId      : 'source-window',
+            destroy() {
+                calls.push({type: 'destroy'});
+                this.isDestroyed = true
+            }
+        };
+
+        try {
+            Neo.applyDeltas = (windowId, deltas) => {
+                calls.push({deltas, type: 'remove-dispatched', windowId});
+                return Promise.resolve()
+            };
+
+            const driver     = (await workspace.getController().getTourController()).getGestureDriver(),
+                  retirement = driver.retireFilmCursorDot(cursorDot);
+
+            await new Promise(resolve => setTimeout(resolve, 20));
+
+            expect(calls, 'removeNode must not overtake the initial insertNode').toEqual([]);
+
+            cursorDot.mounted = true;
+            resolveMount(cursorDot);
+
+            await expect(retirement).resolves.toBe(true);
+            expect(calls).toEqual([{
+                deltas  : {action: 'removeNode', id: 'film-cursor-2'},
+                type    : 'remove-dispatched',
+                windowId: 'source-window'
+            }, {
+                type: 'destroy'
+            }]);
+
+            // Another owner destroys a dot while its retirement waits: no delta goes out
+            const lateDot = {
+                ...cursorDot,
+                isDestroyed   : false,
+                mounted       : false,
+                mountedPromise: new Promise(resolve => resolveMount = resolve),
+                vdom          : {id: 'film-cursor-3'}
+            };
+            const lateRetirement = driver.retireFilmCursorDot(lateDot);
+
+            lateDot.isDestroyed = true;
+            resolveMount(lateDot);
+
+            await expect(lateRetirement).resolves.toBe(false);
             expect(calls).toHaveLength(2)
         } finally {
             Neo.applyDeltas = realApplyDeltas;
@@ -941,7 +1036,7 @@ test.describe('Workstation.view.Workspace', () => {
             });
 
             expect(result.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(result.document);
+            await workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise;
 
             const
@@ -996,7 +1091,7 @@ test.describe('Workstation.view.Workspace', () => {
             });
 
             expect(result.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(result.document);
+            await workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise;
 
             const returnedChrome = readTabChrome(workspace);
@@ -3381,6 +3476,7 @@ test.describe('cue settlement truth-binding (prototype-call)', () => {
 
 /**
  * @summary Runs the actual playback owner's probe against a borrowed workspace service fixture.
+ * The fixture also answers the refresh queue's supersession, which every queued projection takes.
  * @param {Object} workspace
  * @param {...*} args
  * @returns {Promise<Object>}
@@ -3388,6 +3484,7 @@ test.describe('cue settlement truth-binding (prototype-call)', () => {
 async function runTourProbe(workspace, ...args) {
     const service = Neo.create(DockService);
     workspace.dockService = service;
+    workspace.getProjectionAbort ??= () => new AbortController();
     try {
         return await TourController.prototype.runSpecTour.call({
             workspace, specRunners: new Set(), trap: promise => promise
@@ -3865,7 +3962,82 @@ test.describe('Workspace — the theme toggle reveals from the pointer (#18125)'
         expect(calls[0].reveal, 'no origin is fabricated').toEqual({x: undefined, y: undefined});
 
         expect(themeAfter, 'and the flip still happens').toBe('neo-theme-neo-dark')
-    })
+    });
+
+    for (const fails of [false, true]) {
+        test(fails
+            ? 'a failed load of the other scheme flips nothing and starts no transition'
+            : 'the other scheme loads into the window before the transition starts', async () => {
+            const held      = holdThemeLoads(['neo-theme-neo-light']),
+                  domAccess = Neo.main.DomAccess ?? Neo.ns('Neo.main.DomAccess', true),
+                  original  = domAccess.startViewTransition,
+                  calls     = [];
+
+            let workspace;
+
+            domAccess.startViewTransition = async payload => {calls.push(payload); return true};
+
+            try {
+                workspace = Neo.create(Workspace, {theme: 'neo-theme-neo-light', windowId: Neo.config.windowId});
+
+                const toggling = workspace.toggleWorkspaceTheme({clientX: 120, clientY: 40});
+
+                await new Promise(resolve => setTimeout(resolve));
+
+                expect(held.loads.map(load => load.theme), 'the toggle loads the other scheme').toEqual(['neo-theme-neo-dark']);
+                expect(calls, 'and starts no transition while it loads').toEqual([]);
+
+                fails ? held.loads[0].fail(new Error('sheet unreachable')) : held.loads[0].finish();
+
+                const theme = fails ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
+
+                expect(await toggling).toBe(theme);
+                expect(calls).toHaveLength(fails ? 0 : 1);
+                expect(workspace.theme).toBe(theme)
+            } finally {
+                original ? domAccess.startViewTransition = original : delete domAccess.startViewTransition;
+                workspace?.destroy();
+                held.release()
+            }
+        })
+    }
+
+    test('a theme the Tour selects while the reveal captures wins: the toggle flips neither the workspace nor its vessel', async () => {
+        const dark           = 'neo-theme-neo-dark',
+              held           = holdThemeLoads([dark, 'neo-theme-neo-light']),
+              domAccess      = Neo.main.DomAccess ?? Neo.ns('Neo.main.DomAccess', true),
+              original       = domAccess.startViewTransition,
+              originalByName = Neo.appsByName;
+
+        let capture, vessel, workspace;
+
+        domAccess.startViewTransition = () => new Promise(resolve => {capture = resolve});
+
+        try {
+            workspace      = Neo.create(Workspace, {appName: 'WorkstationWorkspaceTest', theme: dark, windowId: Neo.config.windowId});
+            vessel         = Neo.create(Container, {theme: dark, windowId: `${Neo.config.windowId}-vessel`});
+            Neo.appsByName = {...originalByName, [workspace.appName]: [{mainView: vessel}]};
+
+            const toggling = workspace.toggleWorkspaceTheme({clientX: 120, clientY: 40});
+
+            held.loads[0].finish();
+            await new Promise(resolve => setTimeout(resolve));
+
+            expect(typeof capture, 'the reveal holds the toggle').toBe('function');
+
+            await TourController.prototype.executeCue.call({workspace}, {type: 'theme', theme: dark});
+            capture(true);
+
+            expect(await toggling).toBe(dark);
+            expect([workspace.theme, vessel.theme]).toEqual([dark, dark])
+        } finally {
+            Neo.appsByName = originalByName;
+            original ? domAccess.startViewTransition = original : delete domAccess.startViewTransition;
+            vessel?.destroy();
+            workspace?.destroy();
+            held.release()
+        }
+    });
 });
 
 test.describe('getRefreshOptions — the geometry admission is the ENGINE\'s, not a list this host keeps', () => {

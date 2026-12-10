@@ -1,0 +1,6 @@
+:where(.neo-theme-euclid-light, .neo-theme-euclid-dark) {
+    --neo-portal-tab-color                     : var(--neo-color-text-default);
+    --neo-portal-tab-color-pressed             : var(--neo-color-text-accent);
+    --neo-portal-tab-indicator-background-color: var(--neo-color-border-accent-hover);
+    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-surface-raised);
+}

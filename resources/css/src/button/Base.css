@@ -1,0 +1,412 @@
+@keyframes ripple {
+    from {
+        opacity  : 1;
+        transform: scale(0);
+    }
+    to {
+        opacity  : 0;
+        transform: scale(4);
+    }
+}
+
+.neo-button {
+    align-items       : center;
+    appearance        : button;
+    background-color  : var(--neo-button-background-color);
+    background-image  : var(--neo-button-background-image);
+    border            : var(--neo-button-border);
+    border-radius     : var(--neo-button-border-radius);
+    box-sizing        : border-box;
+    cursor            : pointer;
+    display           : flex;
+    flex-direction    : row;
+    height            : var(--neo-button-height);
+    justify-content   : center;
+    margin            : var(--neo-button-margin);
+    /* A square minimum is a THEME's density decision, but WHICH element gets one is not — it is
+       every button, in every theme, so the rule belongs here and only its value varies. */
+    min-width         : var(--neo-button-min-width);
+    padding           : var(--neo-button-padding);
+    position          : relative;
+    text-decoration   : none; /* for url buttons => links */
+    transition        : outline-width .1s ease-out;
+    user-select       : none;
+    white-space       : nowrap;
+
+    /* A floating button must keep the `.neo-floating` fixed positioning. The `.neo-button` `position:
+       relative` above otherwise wins the cascade (equal single-class specificity, later source order) and
+       pins the button to its offsetParent instead of the viewport — so `alignTo`'s computed left/top land
+       it at the wrong coordinates. This higher-specificity compound selector restores `position: fixed`. */
+    &.neo-floating {
+        position: fixed;
+    }
+
+    /* A held repeating button shows iOS no callout: `user-select` above, prefixed by the build, keeps the loupe away */
+    &.neo-repeat {
+        -webkit-touch-callout: none;
+    }
+
+    /* A phone's text size, as a variable on the button itself, so a size class re-values it */
+    @media (max-width: 600px) {
+        --neo-button-text-font-size: 13px;
+    }
+
+    /* The size config re-values the sizing variables on the button itself, so its size wins over its context's */
+    &.neo-size-small {
+        --neo-button-height        : var(--neo-button-size-small-height);
+        --neo-button-min-width     : var(--neo-button-size-small-height);
+        --neo-button-padding       : var(--neo-button-size-small-padding);
+        --neo-button-text-font-size: var(--neo-button-size-small-font-size);
+    }
+
+    &.neo-size-medium {
+        --neo-button-height        : var(--neo-button-size-medium-height);
+        --neo-button-min-width     : var(--neo-button-size-medium-height);
+        --neo-button-padding       : var(--neo-button-size-medium-padding);
+        --neo-button-text-font-size: var(--neo-button-size-medium-font-size);
+    }
+
+    &.neo-size-large {
+        --neo-button-height        : var(--neo-button-size-large-height);
+        --neo-button-min-width     : var(--neo-button-size-large-height);
+        --neo-button-padding       : var(--neo-button-size-large-padding);
+        --neo-button-text-font-size: var(--neo-button-size-large-font-size);
+    }
+
+    .neo-button-badge {
+        background-color: var(--neo-button-badge-background-color);
+        border-radius   : var(--neo-button-badge-border-radius);
+        color           : var(--neo-button-badge-color);
+        padding         : 3px;
+        pointer-events  : none;
+        position        : absolute;
+        user-select     : none;
+        z-index         : 3;
+
+        &.neo-bottom-end {
+            bottom          : var(--neo-button-badge-margin-top);
+            inset-inline-end: var(--neo-button-badge-margin-left);
+        }
+
+        &.neo-bottom-start {
+            bottom            : var(--neo-button-badge-margin-top);
+            inset-inline-start: var(--neo-button-badge-margin-left);
+        }
+
+        &.neo-top-end {
+            inset-inline-end: var(--neo-button-badge-margin-left);
+            top             : var(--neo-button-badge-margin-top);
+        }
+
+        &.neo-top-start {
+            inset-inline-start: var(--neo-button-badge-margin-left);
+            top               : var(--neo-button-badge-margin-top);
+        }
+    }
+
+    .neo-button-glyph {
+        color         : var(--neo-button-glyph-color);
+        font-size     : 12px;
+        margin-block  : var(--neo-button-glyph-margin-block);
+        margin-inline : var(--neo-button-glyph-margin-inline);
+        pointer-events: none;
+        z-index       : 2;
+    }
+
+    .neo-button-ripple {
+        background-color: var(--neo-button-ripple-background-color);
+        border-radius   : 50%;
+        padding         : var(--neo-button-padding);
+        opacity         : 0;
+        position        : absolute;
+        transform       : scale(4);
+    }
+
+    .neo-button-ripple-wrapper {
+        border-radius     : var(--neo-button-border-radius);
+        height            : 100%;
+        inset-inline-start: 0;
+        overflow          : hidden;
+        pointer-events    : none;
+        position          : absolute;
+        top               : 0;
+        width             : 100%;
+    }
+
+    .neo-button-text {
+        color         : var(--neo-button-color);
+        font-family   : var(--neo-button-text-font-family);
+        font-size     : var(--neo-button-text-font-size);
+        font-weight   : var(--neo-button-text-font-weight);
+        line-height   : var(--neo-button-text-line-height);
+        pointer-events: none;
+        text-transform: var(--neo-button-text-transform);
+        z-index       : 2;
+    }
+
+    &:active {
+        background-color: var(--neo-button-background-color-active);
+        background-image: none;
+        border          : var(--neo-button-border-active);
+
+        .neo-button-glyph {
+            color: var(--neo-button-glyph-color-active);
+        }
+
+        .neo-button-text {
+            color: var(--neo-button-color-active);
+        }
+    }
+
+    &:focus {
+        outline: var(--neo-button-outline-active);
+    }
+
+    &:focus-visible:not(.neo-focus-pointer),
+    &:focus:where(.neo-focus-keyboard):not(.neo-focus-pointer) {
+        /* Both bands stay inside clipped toolbars. The neutral band remains visible on accent fills.
+           A theme without the roles falls back to the system colours. */
+        outline       : 2px solid var(--neo-button-outline-color-focus, CanvasText);
+        outline-offset: -2px;
+        box-shadow    : inset 0 0 0 4px var(--neo-button-box-shadow-color-focus, Canvas);
+
+        @media (forced-colors: active) {
+            outline-color: ButtonText;
+        }
+    }
+
+    &:hover {
+        background-color: var(--neo-button-background-color-hover);
+        background-image: none !important;
+        border          : var(--neo-button-border-hover);
+
+        .neo-button-glyph {
+            color: var(--neo-button-glyph-color-hover);
+        }
+
+        .neo-button-text {
+            color: var(--neo-button-color-hover);
+        }
+    }
+
+    &.icon-bottom {
+        flex-direction: column-reverse;
+
+        .neo-button-glyph {
+            margin: 6px 0 0 0;
+        }
+    }
+
+    &.icon-end {
+        flex-direction: row-reverse;
+
+        .neo-button-glyph {
+            margin-block : 0;
+            margin-inline: 6px 0;
+        }
+    }
+
+    &.icon-top {
+        flex-direction: column;
+
+        .neo-button-glyph {
+            margin: 0 0 6px 0;
+        }
+    }
+
+    &.neo-masked {
+        font-family: inherit;
+        font-size  : inherit;
+        font-weight: var(--neo-button-text-font-weight);
+        color      : var(--neo-button-color);
+    }
+
+    &:where(.neo-button-ghost) {
+        border-radius: var(--neo-button-ghost-border-radius, var(--neo-button-border-radius));
+        height       : var(--neo-button-ghost-height, var(--neo-button-height));
+        min-width    : var(--neo-button-ghost-min-width, var(--neo-button-min-width));
+        padding      : var(--neo-button-ghost-padding, var(--neo-button-padding));
+
+        .neo-button-ripple-wrapper {
+            border-radius: var(--neo-button-ghost-border-radius, var(--neo-button-border-radius));
+        }
+
+        .neo-button-text {
+            font-family: var(--neo-button-ghost-text-font-family, var(--neo-button-text-font-family));
+            font-weight: var(--neo-button-ghost-text-font-weight, var(--neo-button-text-font-weight));
+            line-height: var(--neo-button-ghost-text-line-height, var(--neo-button-text-line-height));
+        }
+    }
+
+    /* A variant re-values the generic variables on its own element and the generic rules paint it. So a generic
+       variable set inline or on the element takes effect on every variant, and a variant's own variable set on an
+       ancestor reaches that variant. A ghost re-values no disabled variable: it is disabled the generic way. */
+    &.neo-button-ghost {
+        --neo-button-background-color        : var(--neo-button-ghost-background-color);
+        --neo-button-background-color-active : var(--neo-button-ghost-background-color-active);
+        --neo-button-background-color-hover  : var(--neo-button-ghost-background-color-hover);
+        --neo-button-background-color-pressed: var(--neo-button-ghost-background-color-pressed);
+        --neo-button-background-image        : var(--neo-button-ghost-background-image);
+        --neo-button-badge-background-color  : var(--neo-button-ghost-badge-background-color);
+        --neo-button-badge-color             : var(--neo-button-ghost-badge-color);
+        --neo-button-border                  : var(--neo-button-ghost-border);
+        --neo-button-border-active           : var(--neo-button-ghost-border-active);
+        --neo-button-border-hover            : var(--neo-button-ghost-border-hover);
+        --neo-button-border-pressed          : var(--neo-button-ghost-border-pressed);
+        --neo-button-color                   : var(--neo-button-ghost-color);
+        --neo-button-color-active            : var(--neo-button-ghost-color-active);
+        --neo-button-color-hover             : var(--neo-button-ghost-color-hover);
+        --neo-button-color-pressed           : var(--neo-button-ghost-color-pressed);
+        --neo-button-glyph-color             : var(--neo-button-ghost-glyph-color);
+        --neo-button-glyph-color-active      : var(--neo-button-ghost-glyph-color-active);
+        --neo-button-glyph-color-hover       : var(--neo-button-ghost-glyph-color-hover);
+        --neo-button-glyph-color-pressed     : var(--neo-button-ghost-glyph-color-pressed);
+        --neo-button-ripple-background-color : var(--neo-button-ghost-ripple-background-color);
+    }
+
+    &.neo-button-primary {
+        --neo-button-background-color         : var(--neo-button-primary-background-color);
+        --neo-button-background-color-active  : var(--neo-button-primary-background-color-active);
+        --neo-button-background-color-disabled: var(--neo-button-primary-background-color-disabled);
+        --neo-button-background-color-hover   : var(--neo-button-primary-background-color-hover);
+        --neo-button-background-color-pressed : var(--neo-button-primary-background-color-pressed);
+        --neo-button-background-image         : var(--neo-button-primary-background-image);
+        --neo-button-badge-background-color   : var(--neo-button-primary-badge-background-color);
+        --neo-button-badge-color              : var(--neo-button-primary-badge-color);
+        --neo-button-border                   : var(--neo-button-primary-border);
+        --neo-button-border-active            : var(--neo-button-primary-border-active);
+        --neo-button-border-disabled          : var(--neo-button-primary-border-disabled);
+        --neo-button-border-hover             : var(--neo-button-primary-border-hover);
+        --neo-button-border-pressed           : var(--neo-button-primary-border-pressed);
+        --neo-button-color                    : var(--neo-button-primary-color);
+        --neo-button-color-active             : var(--neo-button-primary-color-active);
+        --neo-button-color-disabled           : var(--neo-button-primary-color-disabled);
+        --neo-button-color-hover              : var(--neo-button-primary-color-hover);
+        --neo-button-color-pressed            : var(--neo-button-primary-color-pressed);
+        --neo-button-glyph-color              : var(--neo-button-primary-glyph-color);
+        --neo-button-glyph-color-active       : var(--neo-button-primary-glyph-color-active);
+        --neo-button-glyph-color-disabled     : var(--neo-button-primary-glyph-color-disabled);
+        --neo-button-glyph-color-hover        : var(--neo-button-primary-glyph-color-hover);
+        --neo-button-glyph-color-pressed      : var(--neo-button-primary-glyph-color-pressed);
+        --neo-button-opacity-disabled         : var(--neo-button-primary-opacity-disabled);
+        --neo-button-ripple-background-color  : var(--neo-button-primary-ripple-background-color);
+    }
+
+    &.neo-button-secondary {
+        --neo-button-background-color         : var(--neo-button-secondary-background-color);
+        --neo-button-background-color-active  : var(--neo-button-secondary-background-color-active);
+        --neo-button-background-color-disabled: var(--neo-button-secondary-background-color-disabled);
+        --neo-button-background-color-hover   : var(--neo-button-secondary-background-color-hover);
+        --neo-button-background-color-pressed : var(--neo-button-secondary-background-color-pressed);
+        --neo-button-background-image         : var(--neo-button-secondary-background-image);
+        --neo-button-badge-background-color   : var(--neo-button-secondary-badge-background-color);
+        --neo-button-badge-color              : var(--neo-button-secondary-badge-color);
+        --neo-button-border                   : var(--neo-button-secondary-border);
+        --neo-button-border-active            : var(--neo-button-secondary-border-active);
+        --neo-button-border-disabled          : var(--neo-button-secondary-border-disabled);
+        --neo-button-border-hover             : var(--neo-button-secondary-border-hover);
+        --neo-button-border-pressed           : var(--neo-button-secondary-border-pressed);
+        --neo-button-color                    : var(--neo-button-secondary-color);
+        --neo-button-color-active             : var(--neo-button-secondary-color-active);
+        --neo-button-color-disabled           : var(--neo-button-secondary-color-disabled);
+        --neo-button-color-hover              : var(--neo-button-secondary-color-hover);
+        --neo-button-color-pressed            : var(--neo-button-secondary-color-pressed);
+        --neo-button-glyph-color              : var(--neo-button-secondary-glyph-color);
+        --neo-button-glyph-color-active       : var(--neo-button-secondary-glyph-color-active);
+        --neo-button-glyph-color-disabled     : var(--neo-button-secondary-glyph-color-disabled);
+        --neo-button-glyph-color-hover        : var(--neo-button-secondary-glyph-color-hover);
+        --neo-button-glyph-color-pressed      : var(--neo-button-secondary-glyph-color-pressed);
+        --neo-button-opacity-disabled         : var(--neo-button-secondary-opacity-disabled);
+        --neo-button-ripple-background-color  : var(--neo-button-secondary-ripple-background-color);
+    }
+
+    &.neo-button-tertiary {
+        --neo-button-background-color         : var(--neo-button-tertiary-background-color);
+        --neo-button-background-color-active  : var(--neo-button-tertiary-background-color-active);
+        --neo-button-background-color-disabled: var(--neo-button-tertiary-background-color-disabled);
+        --neo-button-background-color-hover   : var(--neo-button-tertiary-background-color-hover);
+        --neo-button-background-color-pressed : var(--neo-button-tertiary-background-color-pressed);
+        --neo-button-background-image         : var(--neo-button-tertiary-background-image);
+        --neo-button-badge-background-color   : var(--neo-button-tertiary-badge-background-color);
+        --neo-button-badge-color              : var(--neo-button-tertiary-badge-color);
+        --neo-button-border                   : var(--neo-button-tertiary-border);
+        --neo-button-border-active            : var(--neo-button-tertiary-border-active);
+        --neo-button-border-disabled          : var(--neo-button-tertiary-border-disabled);
+        --neo-button-border-hover             : var(--neo-button-tertiary-border-hover);
+        --neo-button-border-pressed           : var(--neo-button-tertiary-border-pressed);
+        --neo-button-color                    : var(--neo-button-tertiary-color);
+        --neo-button-color-active             : var(--neo-button-tertiary-color-active);
+        --neo-button-color-disabled           : var(--neo-button-tertiary-color-disabled);
+        --neo-button-color-hover              : var(--neo-button-tertiary-color-hover);
+        --neo-button-color-pressed            : var(--neo-button-tertiary-color-pressed);
+        --neo-button-glyph-color              : var(--neo-button-tertiary-glyph-color);
+        --neo-button-glyph-color-active       : var(--neo-button-tertiary-glyph-color-active);
+        --neo-button-glyph-color-disabled     : var(--neo-button-tertiary-glyph-color-disabled);
+        --neo-button-glyph-color-hover        : var(--neo-button-tertiary-glyph-color-hover);
+        --neo-button-glyph-color-pressed      : var(--neo-button-tertiary-glyph-color-pressed);
+        --neo-button-opacity-disabled         : var(--neo-button-tertiary-opacity-disabled);
+        --neo-button-ripple-background-color  : var(--neo-button-tertiary-ripple-background-color);
+
+        /* A tertiary button reads as a link, so whether it is underlined is a theme's call while the
+           element that carries the underline is not. All three land together: `text-decoration` alone
+           would leave a theme valuing `underline` with an uncontrolled colour and offset. */
+        text-decoration      : var(--neo-button-tertiary-text-decoration);
+        text-decoration-color: var(--neo-button-tertiary-text-decoration-color);
+        text-underline-offset: var(--neo-button-tertiary-text-underline-offset);
+    }
+
+    /* A variant's press outranks its hover, which comes later in this file */
+    &:is(.neo-button-ghost, .neo-button-primary, .neo-button-secondary, .neo-button-tertiary):active {
+        background-color: var(--neo-button-background-color-active) !important;
+        border          : var(--neo-button-border-active) !important;
+    }
+
+    &.no-text {
+        .neo-button-glyph {
+            margin: 0 !important;
+        }
+    }
+
+    /* A pressed button re-values its own colour variables, so its rest and hover rules both draw the pressed
+       state, while a subclass drawn from its own variables (a tab header) keeps its look. A theme's pressed
+       values never read the variables they replace: a button carrying a theme class would form a cycle. */
+    &.pressed {
+        --neo-button-background-color      : var(--neo-button-background-color-pressed);
+        --neo-button-background-color-hover: var(--neo-button-background-color-pressed);
+        --neo-button-glyph-color           : var(--neo-button-glyph-color-pressed);
+        --neo-button-glyph-color-hover     : var(--neo-button-glyph-color-pressed);
+        --neo-button-color            : var(--neo-button-color-pressed);
+        --neo-button-color-hover      : var(--neo-button-color-pressed);
+
+        background-image: var(--neo-button-background-image-pressed, var(--neo-button-background-image));
+        border          : var(--neo-button-border-pressed);
+    }
+}
+
+.neo-disabled {
+    .neo-button,
+    &.neo-button {
+        background-color: var(--neo-button-background-color-disabled);
+        background-image: var(--neo-button-background-image-disabled, var(--neo-button-background-image));
+        border          : var(--neo-button-border-disabled);
+        color           : inherit;
+        cursor          : default;
+        opacity         : var(--neo-button-opacity-disabled);
+
+        /* Projecting the native disabled attribute (src/button/Base.mjs) activates the UA
+           button:disabled cascade, dormant for as long as this class was the only disabled
+           authority. Chromium exposed both sides of the gap: native-disabled painted GrayText,
+           while class-only retained the platform button color. Keep every root paint axis here:
+           background, border and opacity use disabled tokens; color inherits because the child
+           glyph/text nodes own themed colors. The attribute therefore adds semantics, never paint.
+           Witnessed cross-platform by the render-equivalence assertion in the component spec. */
+
+        .neo-button-glyph {
+            color: var(--neo-button-glyph-color-disabled);
+        }
+
+        .neo-button-text {
+            color: var(--neo-button-color-disabled);
+        }
+    }
+}

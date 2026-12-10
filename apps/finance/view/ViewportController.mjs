@@ -1,6 +1,7 @@
 import Controller from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Routes watchlist search and feed controls to the owning desk.
  * @class Finance.view.ViewportController
  * @extends Neo.controller.Component
  */
@@ -14,75 +15,26 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @member {Number|null} intervalId=null
-     */
-    intervalId = null
-
-    /**
-     *
-     */
-    generateData() {
-        let me = this;
-
-        me.intervalId = setInterval(me.updateRecord.bind(me), 4)
-    }
-
-    /**
-     *
-     */
-    onCompaniesStoreLoad() {
-        let me             = this,
-            companiesStore = me.getStore('companies'),
-            items          = [];
-
-        companiesStore.forEach(record => {
-            items.push({
-                symbol: record.symbol,
-                value : Math.random() * 1000
-            })
-        });
-
-        me.getReference('grid').bulkUpdateRecords(items);
-        me.generateData()
-    }
-
-    /**
+     * @summary Filters the visible watchlist by symbol, company or sector.
      * @param {Object} data
+     * @param {String} data.value
      */
-    onStartButtonClick(data) {
-        let me         = this,
-            stopButton = me.getReference('stop-button');
-
-        me.generateData();
-
-        data.component.disabled = true;
-        stopButton    .disabled = false
+    onSearchChange({value}) {
+        this.getStore('companies').getFilter(null, 'finance-search').value = value ?? ''
     }
 
     /**
-     * @param {Object} data
+     * @summary Resumes the current desk's simulation.
      */
-    onStopButtonClick(data) {
-        let me          = this,
-            startButton = me.getReference('start-button');
-
-        clearInterval(me.intervalId);
-
-        data.component.disabled = true;
-        startButton   .disabled = false
+    onStartButtonClick() {
+        this.component.getStateProvider().start()
     }
 
     /**
-     *
+     * @summary Pauses the current desk's simulation.
      */
-    updateRecord() {
-        let me     = this,
-            store  = me.getStore('companies'),
-            change = Math.random() * 10 - 5,
-            index  = Math.round(Math.random() * 100), // 0 - 100
-            record = store.getAt(index);
-
-        record.set({change, value: record.value + change})
+    onStopButtonClick() {
+        this.component.getStateProvider().stop()
     }
 }
 

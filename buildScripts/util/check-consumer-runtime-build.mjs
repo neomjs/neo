@@ -234,6 +234,11 @@ export const CANVAS_EXPECTATIONS = [{
     present: true,
     because: 'the graph-scene renderer ships in the package for consumer renderers to extend, so the Canvas worker must reach it there'
 }, {
+    file   : 'node_modules/neo.mjs/src/canvas/RoundTable.mjs',
+    match  : /neo\.mjs[/\\]src[/\\]canvas[/\\]RoundTable\.mjs\b/,
+    present: true,
+    because: 'the round-table renderer ships in the package for a consumer to mount on its own record, so the Canvas worker must reach it there'
+}, {
     file   : 'apps/probe/canvas/ProbeRenderer.mjs',
     match  : /apps[/\\]probe[/\\]canvas[/\\]ProbeRenderer\.mjs\b/,
     present: true,
@@ -267,6 +272,11 @@ export const CONSUMER_APP_EXPECTATIONS = [{
     match  : /apps[/\\]probe[/\\]app\.mjs$/,
     present: true,
     because: 'a consumer build compiles the workspace\'s own app, whatever layout the package was installed in'
+}, {
+    file   : 'src/localization/catalogs/de.mjs',
+    match  : /neo\.mjs[/\\]src[/\\]localization[/\\]catalogs[/\\]de\.mjs$/,
+    present: true,
+    because: 'the workspace app imports the installed German Engine dictionary'
 }, {
     file   : 'node_modules/neo.mjs/apps/portal/app.mjs',
     match  : /neo\.mjs[/\\]apps[/\\]portal[/\\]app\.mjs$/,
@@ -545,9 +555,14 @@ export function collectMainAssetPathFailures({mode, assets}, fixtureRoots, fixtu
  */
 function createFixture(workspace) {
     const files = {
-        'package.json'                       : JSON.stringify({name: 'neo-consumer-fixture', version: '1.0.0', type: 'module'}, null, 4),
-        'src/MicroLoader.mjs'                : 'export default "loader";\n',
-        'apps/probe/app.mjs'                 : 'export default class ConsumerApp {}\n',
+        'package.json'       : JSON.stringify({name: 'neo-consumer-fixture', version: '1.0.0', type: 'module'}, null, 4),
+        'src/MicroLoader.mjs': 'export default "loader";\n',
+        'apps/probe/app.mjs' : [
+            "import Catalog from '../../node_modules/neo.mjs/src/localization/Catalog.mjs';",
+            "import de from '../../node_modules/neo.mjs/src/localization/catalogs/de.mjs';",
+            "export const onStart = () => Catalog.registerEngineCatalog('de', de);",
+            ''
+        ].join('\n'),
         'apps/probe/index.html'              : '<!doctype html><html><body></body></html>\n',
         'apps/probe/neo-config.json'         : JSON.stringify({appPath: '../../apps/probe'}, null, 4),
         'apps/probe/data/ConsumerOnly.mjs'   : 'export default class ConsumerOnly {}\n',
@@ -711,7 +726,7 @@ async function buildWorker(workspace, mode, worker='data', {asConsumer = false} 
 
     const {default: configFactory} = await import(`${configUrl}?arm=${isApp ? (asConsumer ? 'consumer' : 'framework') : 'worker'}`);
 
-    const config = configFactory(isApp && !asConsumer ? {insideNeo: 'true'} : {worker, insideNeo: 'false'});
+    const config = await configFactory(isApp && !asConsumer ? {insideNeo: 'true'} : {worker, insideNeo: 'false'});
 
     config.output = {...config.output, path: path.join(workspace, 'dist', mode, worker)};
 
@@ -719,11 +734,12 @@ async function buildWorker(workspace, mode, worker='data', {asConsumer = false} 
         webpack(config, (err, result) => err ? reject(err) : resolve(result))
     });
 
-    const json = stats.toJson({modules: true, errors: true, all: false});
+    // Production can concatenate the probe entry with its locale module. Read the members' actual names.
+    const json = stats.toJson({all: false, modules: true, nestedModules: asConsumer, dependentModules: asConsumer, errors: true});
 
     return {
         mode       : `${mode}/${worker}${asConsumer ? '/consumer' : ''}`,
-        moduleNames: (json.modules || []).map(m => m.name || ''),
+        moduleNames: (json.modules || []).flatMap(m => [m.name || '', ...(m.modules || []).map(child => child.name || '')]),
         errors     : (json.errors  || []).map(e => e.message || String(e))
     }
 }
@@ -766,7 +782,32 @@ async function buildMain(workspace, mode, arm) {
     }
 }
 
-/** @summary Packs source, generates browser dependencies in an installed consumer, then verifies its runtime builds. */
+/**
+ * @summary Exercises the packaged theme migration CLI before the workspace installs development tools.
+ * @param {String} workspace
+ * @param {String} installedRoot
+ * @returns {void}
+ */
+function verifyInstalledThemeMigration(workspace, installedRoot) {
+    const cli       = path.join(installedRoot, 'buildScripts/util/rename-theme-variables.mjs'),
+          fixture   = path.join(workspace, 'theme-migration-probe.css'),
+          canonical = '--neo-button-background-color',
+          legacy    = canonical.replace('--neo-', '--'),
+          args      = [cli, '--root', workspace],
+          options   = {cwd: workspace, stdio: 'inherit'};
+
+    fs.writeFileSync(fixture, `:root { background-color: var(${legacy}); }\n`);
+    execFileSync(process.execPath, args, options);
+
+    if (fs.readFileSync(fixture, 'utf8') !== `:root { background-color: var(${canonical}); }\n`) {
+        throw new Error('the installed theme migration CLI did not rewrite the fixture')
+    }
+
+    execFileSync(process.execPath, [...args, '--check'], options);
+    fs.unlinkSync(fixture)
+}
+
+/** @summary Packs source, checks the installed migration CLI, then verifies consumer runtime builds. */
 async function main() {
     const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-consumer-')),
           // Nested under `apps` on purpose: the ancestor-name match is half of what this guard covers.
@@ -795,6 +836,9 @@ async function main() {
               installed     = JSON.parse(fs.readFileSync(path.join(installedRoot, 'package.json'), 'utf8')),
               manifestPath  = path.join(workspace, 'package.json'),
               manifest      = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+
+        console.log('check-consumer-runtime-build: checking theme migration before installing build tools…');
+        verifyInstalledThemeMigration(workspace, installedRoot);
 
         // Keep locked direct build tools hoisted: a nested install could hide resolution defects.
         manifest.devDependencies = resolveFixtureDevDependencies(installed.devDependencies,
@@ -852,14 +896,14 @@ async function main() {
                         [{...MAIN_ADDON_EXPECTATION, present: false}, ...MAIN_PACKAGE_EXPECTATIONS, ...TEST_HARNESS_ABSENCE_EXPECTATIONS]
                     ));
                     failures.push(...collectMainContextFailures(result, workspace, 'absent', {packagePath}));
-                    failures.push(...collectMainAssetPathFailures(result, [workspace, fs.realpathSync(workspace)], path.basename(workspaceRoot)))
-                }
+                    failures.push(...collectMainAssetPathFailures(result, [workspace, fs.realpathSync(workspace)], path.basename(workspaceRoot)));
 
-                console.log(`check-consumer-runtime-build: [${arm}] building development App as a consumer…`);
-                failures.push(...collectConsumerBuildFailures(
-                    await buildWorker(workspace, 'development', 'app', {asConsumer: true}),
-                    CONSUMER_APP_EXPECTATIONS
-                ));
+                    console.log(`check-consumer-runtime-build: [${arm}] building ${mode} App with the installed locale dictionary…`);
+                    failures.push(...collectConsumerBuildFailures(
+                        await buildWorker(workspace, mode, 'app', {asConsumer: true}),
+                        CONSUMER_APP_EXPECTATIONS
+                    ))
+                }
 
                 console.log(`check-consumer-runtime-build: [${arm}] building development App as the framework…`);
                 failures.push(...collectConsumerBuildFailures(await buildWorker(workspace, 'development', 'app'), APP_EXPECTATIONS));

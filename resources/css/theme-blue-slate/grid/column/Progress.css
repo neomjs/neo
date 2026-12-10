@@ -1,0 +1,4 @@
+/* The track is drawn in the line colour. */
+:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
+    --neo-grid-cell-progress-track-background-color: var(--neo-color-border-default);
+}

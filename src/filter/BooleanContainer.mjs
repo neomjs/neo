@@ -2,6 +2,7 @@ import Container from '../container/Base.mjs';
 import Radio     from '../form/field/Radio.mjs';
 
 /**
+ * @summary Three-state radio filter field (`true`, `false`, or unset) for boolean columns.
  * @class Neo.filter.BooleanContainer
  * @extends Neo.container.Base
  */
@@ -22,7 +23,7 @@ class BooleanContainer extends Container {
          */
         baseCls: ['neo-filter-booleancontainer'],
         /**
-         * @member {Object} layout={ntype: 'hbox', align: 'center'}
+         * @member {Object} layout={ntype:'hbox',align:'center'}
          * @reactive
          */
         layout: {ntype: 'hbox', align: 'center'},
@@ -44,9 +45,13 @@ class BooleanContainer extends Container {
      * @param {Boolean|null} oldValue
      */
     afterSetValue(value, oldValue) {
+        let me = this;
+
+        me.projectValue(value);
+
         if (oldValue !== undefined) {
-            this.fire('change', {
-                component: this,
+            me.fire('change', {
+                component: me,
                 oldValue,
                 value
             })
@@ -57,15 +62,14 @@ class BooleanContainer extends Container {
      *
      */
     createItems() {
-        let me = this;
-
-        const defaults = {
-            module        : Radio,
-            hideLabel     : true,
-            hideValueLabel: false,
-            listeners     : {change: me.onRadioChange, scope: me},
-            name          : me.id
-        };
+        let me       = this,
+            defaults = {
+                module        : Radio,
+                hideLabel     : true,
+                hideValueLabel: false,
+                listeners     : {change: me.onRadioChange, scope: me},
+                name          : me.id
+            };
 
         me.items = [{
             ...defaults,
@@ -96,6 +100,27 @@ class BooleanContainer extends Container {
     onRadioChange(data) {
         if (data.value) {
             this.value = data.component.fieldValue
+        }
+    }
+
+    /**
+     * @summary Checks the radio standing for the container's value without echoing a radio change. A value set in
+     * code (a reset, or `plugin.HeaderFilter#syncField`) shows like a click; the group unchecks the other radios.
+     * @param {Boolean|null} value
+     */
+    projectValue(value) {
+        let radio = this.items?.find(item => item?.isConstructed && item.fieldValue === value),
+            suspended;
+
+        if (radio) {
+            suspended           = radio.suspendEvents;
+            radio.suspendEvents = true;
+
+            try {
+                radio.checked = true
+            } finally {
+                radio.suspendEvents = suspended
+            }
         }
     }
 }

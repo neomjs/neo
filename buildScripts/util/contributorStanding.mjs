@@ -1,7 +1,7 @@
 /**
  * @module buildScripts/util/contributorStanding
  * @summary Decides the one comment a pull request from outside the team gets when it merges: its author's standing,
- * up to two open curated issues to take next, and at a first merge the badge line.
+ * up to two open curated issues to take next, and badge wording based on the folder the workflow finds on Pages.
  * `.github/workflows/merge-comment.yml` runs it at the merge.
  *
  * @description Standing is one count, derived when asked and never stored: the author's merged pull requests across
@@ -47,17 +47,26 @@ export const BADGES_SINCE = '2019-11-01T00:00:00Z';
  * @member {Object} INVITATIONS
  */
 export const INVITATIONS = Object.freeze({
-    engine: '**See it run:** the engine you changed runs live in the browser: https://neomjs.com/examples',
+    engine: 'You can explore the [live examples](https://neomjs.com/examples) or build an app of your own. Run `npx neo-app@latest` in a separate folder. Your new workspace includes [coding-agent skills and Neural Link setup](https://github.com/neomjs/create-app#coding-agents) for inspecting the running app.',
     skills: "**Take it with you:** the working rules this repository's agents load are public and install into any repository: https://github.com/neomjs/neo-agent-skills"
 });
 
+/**
+ * The portfolio offer every full-form comment makes after standing and the badge, whatever the repository or the paths:
+ * a site of the contributor's own to show their work. It never names the badge, so a comment without one stays free of
+ * badge words.
+ * @member {String} PORTFOLIO_INVITATION
+ */
+export const PORTFOLIO_INVITATION = '**Show your work, if you like:** `npx neo-app@latest --template portfolio` starts a portfolio site of your own that publishes on GitHub Pages. [The tutorial](https://neomjs.com/learn/tutorials/Portfolio) walks through it.';
+
 const
     BADGE_ROOT      = 'https://neomjs.com/badges',
-    ENGINE_PATHS    = Object.freeze(['src/', 'apps/', 'examples/', 'resources/scss/']),
+    ENGINE_PATHS    = Object.freeze(['src/', 'apps/', 'examples/', 'resources/css/']),
+    ENGINE_REPO     = 'https://github.com/neomjs/neo',
     GENERIC_LABELS  = new Set([...CURATED_LABELS, 'ai', 'bug', 'documentation', 'enhancement']),
     HEADS_UP_PREFIX = '<!-- contributor-heads-up:',
     MARKER_PREFIX   = '<!-- merge-comment:',
-    OPT_OUT         = 'To be left out of the records, [open an issue in neomjs/pages](https://github.com/neomjs/pages/issues/new).';
+    RETURNING_AT    = RUNGS.find(entry => entry.slug === 'returning').merges;
 
 /**
  * @summary An issue's label names, whether the REST shape carries strings or `{name}` objects.
@@ -88,6 +97,189 @@ export function standing(count) {
     }
 
     return {rung, next: null, remaining: null}
+}
+
+/**
+ * @summary The number of curated claims a contributor can hold in this repository at their standing.
+ * @param {Number} count Merged pull requests across the organisation.
+ * @returns {Number} Two from the returning rung; otherwise one.
+ */
+export function claimLimit(count) {
+    return Number.isSafeInteger(count) && count >= RETURNING_AT ? 2 : 1
+}
+
+/**
+ * @summary Reports whether an error is GitHub Search rejecting an unsearchable author with HTTP 422.
+ * @param {Error|Object|null|undefined} error
+ * @returns {Boolean}
+ */
+export function isUnsearchableUserError(error) {
+    if (Number(error?.status ?? error?.response?.status) !== 422) {
+        return false
+    }
+
+    if (String(error?.message || '').toLowerCase().includes('cannot be searched')) {
+        return true
+    }
+
+    const errors = error?.response?.data?.errors;
+
+    return Array.isArray(errors) && errors.some(entry =>
+        entry?.resource === 'Search' &&
+        entry?.field === 'q' &&
+        entry?.code === 'invalid' &&
+        String(entry?.message || '').toLowerCase().includes('cannot be searched')
+    )
+}
+
+/**
+ * @summary Counts merged pull requests in a list of issue/PR items, optionally strictly before `mergedBeforeMs`.
+ * @param {Object[]} items
+ * @param {Object} [options]
+ * @param {Number|null} [options.mergedBeforeMs=null]
+ * @returns {Number}
+ * @throws {TypeError} When `mergedBeforeMs` is neither null nor a finite timestamp
+ */
+export function countMergedPrItems(items, {mergedBeforeMs = null} = {}) {
+    if (mergedBeforeMs !== null && !Number.isFinite(mergedBeforeMs)) {
+        throw new TypeError(`mergedBeforeMs must be null or a finite timestamp, got ${mergedBeforeMs}`)
+    }
+
+    let count = 0;
+
+    for (const item of Array.isArray(items) ? items : []) {
+        const mergedAt = Date.parse(item?.pull_request?.merged_at);
+
+        if (Number.isFinite(mergedAt) && (mergedBeforeMs === null || mergedAt < mergedBeforeMs)) {
+            count++
+        }
+    }
+
+    return count
+}
+
+/**
+ * @summary Counts an author's merged pull requests across public repositories in an organisation, falling back to a
+ * bounded public repository scan when GitHub Search rejects the account with HTTP 422.
+ * @param {Object} options
+ * @param {Object} options.github Octokit REST client with `rest` and `paginate`
+ * @param {String} [options.owner='neomjs'] Organisation login
+ * @param {String} options.login Contributor login
+ * @param {Number|null} [options.mergedBeforeMs=null] Optional exclusive upper bound in epoch ms
+ * @param {Object|null} [options.logger=null] Optional logger supporting `.info(message)`
+ * @param {Boolean} [options.requireExplicitComplete=false] Require `incomplete_results === false` on Search responses
+ * @param {Number} [options.concurrency=5] Maximum concurrent repository scans on fallback
+ * @returns {Promise<{count: Number, via: String}>}
+ * @throws {TypeError} When `login` or `mergedBeforeMs` is invalid
+ */
+export async function resolveOrgMergedPrCount({
+    github,
+    owner = 'neomjs',
+    login,
+    mergedBeforeMs = null,
+    logger = null,
+    requireExplicitComplete = false,
+    concurrency = 5
+} = {}) {
+    if (typeof login !== 'string' || !login.trim()) {
+        throw new TypeError(`login must be a non-empty string, got ${login}`)
+    }
+    if (mergedBeforeMs !== null && !Number.isFinite(mergedBeforeMs)) {
+        throw new TypeError(`mergedBeforeMs must be null or a finite timestamp, got ${mergedBeforeMs}`)
+    }
+
+    // The UTC stamp ends in Z: a `+00:00` offset reaches Search as a space, and the count reads zero
+    const
+        stamp = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        q     = `org:${owner} is:public is:pr is:merged author:${login}`
+            + (mergedBeforeMs === null ? '' : ` merged:<${stamp(mergedBeforeMs)}`);
+
+    try {
+        const {data} = await github.rest.search.issuesAndPullRequests({q, per_page: 1});
+
+        if (!data || typeof data !== 'object') {
+            throw new Error('merged pull request count is incomplete or invalid')
+        }
+        if (data.incomplete_results === true) {
+            throw new Error(`the search answered incompletely: ${q}`)
+        }
+        if (requireExplicitComplete && data.incomplete_results !== false) {
+            throw new Error('merged pull request count is incomplete or invalid')
+        }
+        if (!Number.isSafeInteger(data.total_count) || data.total_count < 0) {
+            throw new Error('merged pull request count is incomplete or invalid')
+        }
+
+        return {count: data.total_count, via: 'search'}
+    } catch (error) {
+        if (!isUnsearchableUserError(error)) {
+            throw error
+        }
+
+        logger?.info?.(`Search rejected author:${login} with 422; falling back to public repository scan across ${owner}.`);
+
+        const repos = await github.paginate(github.rest.repos.listForOrg, {org: owner, type: 'public', per_page: 100});
+
+        if (!Array.isArray(repos)) {
+            throw new Error(`could not list public repositories for ${owner}`)
+        }
+
+        const publicRepos = repos.filter(entry => entry && entry.private !== true && typeof entry.name === 'string' && entry.name);
+
+        if (publicRepos.length === 0) {
+            return {count: 0, via: 'repo-scan'}
+        }
+
+        const
+            workers     = Math.max(1, Math.min(Number(concurrency) || 5, publicRepos.length)),
+            targetLogin = login.toLowerCase();
+        let
+            count = 0,
+            index = 0;
+
+        const scanWorker = async () => {
+            while (index < publicRepos.length) {
+                const repoEntry = publicRepos[index++];
+
+                try {
+                    const closedItems = await github.paginate(github.rest.issues.listForRepo, {
+                        owner,
+                        repo    : repoEntry.name,
+                        creator : login,
+                        state   : 'closed',
+                        per_page: 100
+                    });
+                    count += countMergedPrItems(closedItems, {mergedBeforeMs})
+                } catch (err) {
+                    if (Number(err?.status ?? err?.response?.status) === 410 && github.rest.pulls?.list) {
+                        const closedPrs = await github.paginate(github.rest.pulls.list, {
+                            owner,
+                            repo    : repoEntry.name,
+                            state   : 'closed',
+                            per_page: 100
+                        });
+
+                        for (const pr of Array.isArray(closedPrs) ? closedPrs : []) {
+                            if (String(pr?.user?.login || '').toLowerCase() === targetLogin) {
+                                const mergedAt = Date.parse(pr?.merged_at);
+
+                                if (Number.isFinite(mergedAt) && (mergedBeforeMs === null || mergedAt < mergedBeforeMs)) {
+                                    count++
+                                }
+                            }
+                        }
+                        continue
+                    }
+
+                    throw err
+                }
+            }
+        };
+
+        await Promise.all(Array.from({length: workers}, scanWorker));
+
+        return {count, via: 'repo-scan'}
+    }
 }
 
 /**
@@ -159,13 +351,17 @@ export function nextIssues({closedLabels = [], candidates = [], seed = ''}) {
 }
 
 /**
- * @summary The invitation for a pull request that changed `paths`: engine paths invite its author to see the engine
- * run, anything else to take the agents' working rules along.
+ * @summary The invitation for a pull request that changed `paths` in the repository at `repoUrl`: the Engine's own
+ * paths invite its author to explore the examples or build an app; anything else, a sibling repository's app included, to take the
+ * agents' working rules along.
  * @param {String[]} [paths=[]]
+ * @param {String}   [repoUrl=ENGINE_REPO] e.g. `https://github.com/neomjs/neo-agent-institution`
  * @returns {String}
  */
-export function invitation(paths = []) {
-    return paths.some(file => ENGINE_PATHS.some(prefix => String(file).startsWith(prefix))) ? INVITATIONS.engine : INVITATIONS.skills
+export function invitation(paths = [], repoUrl = ENGINE_REPO) {
+    return repoUrl === ENGINE_REPO && paths.some(file => ENGINE_PATHS.some(prefix => String(file).startsWith(prefix)))
+        ? INVITATIONS.engine
+        : INVITATIONS.skills
 }
 
 /**
@@ -178,8 +374,9 @@ export function mergeMarker(number) {
 }
 
 /**
- * @summary The hidden marker a heads-up carries. It is not the merge marker: a merge comment posted before the badges
- * were live must not silence the note that names the badge.
+ * @summary The hidden marker of the one-time note that told earlier contributors of their standing and their badge
+ * when the badges went live. Those notes stay on their pull requests, and {@link decideMergeComment} posts nothing
+ * underneath one.
  * @param {Number} number
  * @returns {String}
  */
@@ -200,17 +397,25 @@ function botMarked(comments, marker) {
 }
 
 /**
- * @summary Whether the badge generator writes a folder for the author of a merged pull request. An unread opt-out
- * list may hold the account, so it reads as no folder.
+ * @summary The badge URL a merge comment may offer. The launch date, opt-out list and valid account identity govern
+ * eligibility; the workflow separately observes whether Pages has written the folder.
  * @param {Object} pullRequest
  * @param {String|null} badgesSince
  * @param {Number[]|null} optOut
- * @returns {Boolean}
+ * @returns {String|null}
  * @private
  */
-function hasFolder(pullRequest, badgesSince, optOut) {
-    return Boolean(badgesSince) && Date.parse(pullRequest.merged_at) >= Date.parse(badgesSince) &&
-        Array.isArray(optOut) && !optOut.includes(Number(pullRequest.user.id))
+function eligibleBadgeUrl(pullRequest, badgesSince, optOut) {
+    const eligible = Boolean(badgesSince) && Date.parse(pullRequest.merged_at) >= Date.parse(badgesSince) &&
+        Array.isArray(optOut) && !optOut.includes(Number(pullRequest.user.id));
+
+    if (!eligible) return null;
+
+    try {
+        return `${BADGE_ROOT}/${badgeFolder(pullRequest.user.login, pullRequest.user.id)}/`
+    } catch {
+        return null
+    }
 }
 
 /**
@@ -226,14 +431,19 @@ function renderStanding(count) {
 }
 
 /**
- * @summary The paragraph that hands over an account's badge: its record's address and the card's line.
+ * @summary The first-merge paragraph with the card's line and when its address can be used.
  * @param {Object} user `login`, `id`
- * @param {String} place How the badge stands to its address: `exists within the hour at`, or `is at` once it is written
+ * @param {String} url The eligible account's badge URL
+ * @param {Boolean} folderWritten Whether Pages has written the folder on main
  * @returns {String}
  * @private
  */
-function renderBadge({login, id}, place) {
-    return `**Your badge**, if you would like to show it, ${place} ${BADGE_ROOT}/${badgeFolder(login, id)}/ with three forms to choose from. The card's line:\n\`${badgeLine(login, id)}\``
+function renderBadge({login, id}, url, folderWritten) {
+    const description = folderWritten
+        ? `is at ${url} with three forms to choose from. The card's line:`
+        : `is written by a scheduled run that has not counted this merge yet. From then on it is at ${url} in three forms to choose from, and the card's line shows it:`;
+
+    return `**Your badge**, if you would like to show it, ${description}\n\`${badgeLine(login, id)}\``
 }
 
 /**
@@ -258,10 +468,10 @@ function renderNext(issues, repoUrl) {
  * @summary The comment for a merged pull request, or null when it gets none: not merged, a bot or team author, or a
  * bot-authored merge or heads-up marker already on it.
  *
- * The first merge and each new rung get the full form: thanks, standing, next issues, an invitation and a star. A
- * merge between rungs gets standing and next issues. The first merge hands over the badge line, and a later new rung
- * says that the badge shows it. An account without a badge folder is told of no badge: while `badgesSince` is null,
- * on the Pages opt-out list, and while that list is unknown.
+ * The first merge and each new rung get the full form: thanks, standing, the portfolio offer, next issues, an
+ * invitation and a star. A
+ * merge between rungs gets standing and next issues. The first eligible merge introduces the badge. Later merges
+ * link the record once Pages has written its folder. An unread opt-out list suppresses all badge words.
  * @param {Object} options
  * @param {Object} options.pullRequest REST shape: `number`, `merged`, `merged_at`, `author_association`, `user.login`,
  * `user.id`, `user.type`
@@ -270,14 +480,15 @@ function renderNext(issues, repoUrl) {
  * @param {Object[]} [options.candidates=[]] See {@link nextIssues}
  * @param {String[]} [options.closedLabels=[]] See {@link nextIssues}
  * @param {String[]} [options.paths=[]] The files the pull request changed
- * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`
+ * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`, which also picks the {@link invitation}
  * @param {String|null} [options.badgesSince=BADGES_SINCE]
+ * @param {Boolean} [options.folderWritten=false] Whether the workflow found the account's badge folder on Pages main
  * @param {Number[]|null} [options.optOut=null] The ids on the Pages opt-out list (see {@link parseOptOut}), or null
  * while it is unread
  * @returns {{body: String}|null}
  * @throws {TypeError} When `mergedBefore` is not a count, so the workflow warns instead of posting a wrong standing
  */
-export function decideMergeComment({pullRequest, mergedBefore, comments = [], candidates = [], closedLabels = [], paths = [], repoUrl, badgesSince = BADGES_SINCE, optOut = null}) {
+export function decideMergeComment({pullRequest, mergedBefore, comments = [], candidates = [], closedLabels = [], paths = [], repoUrl, badgesSince = BADGES_SINCE, optOut = null, folderWritten = false}) {
     if (!pullRequest?.merged || !isOutsideHuman(pullRequest)) {
         return null
     }
@@ -297,86 +508,27 @@ export function decideMergeComment({pullRequest, mergedBefore, comments = [], ca
         count        = mergedBefore + 1,
         atRung       = RUNGS.some(entry => entry.merges === count),
         suggested    = nextIssues({closedLabels, candidates, seed: pullRequest.user.login}),
-        standingLine = renderStanding(count),
+        standingLine = renderStanding(count) + (count === RETURNING_AT
+            ? ' You can now hold two curated claims at once in this repository.' : ''),
         nextLine     = suggested.length > 0 ? renderNext(suggested, repoUrl) : null,
-        // A first merge is a rung, so the badge stands in the full form only
-        badge        = !hasFolder(pullRequest, badgesSince, optOut) ? null
-            : count === 1 ? renderBadge(pullRequest.user, 'exists within the hour at') : 'Your badge shows it within the hour.';
+        badgeUrl     = eligibleBadgeUrl(pullRequest, badgesSince, optOut),
+        writtenUrl   = folderWritten === true ? badgeUrl : null;
 
     const paragraphs = atRung ? [
         count === 1
             ? 'Merged. Thank you: this is your first merged pull request in Neo.mjs.'
             : `Merged. Thank you: that makes ${count} merged pull requests of yours in Neo.mjs.`,
         standingLine,
-        badge,
+        count === 1 && badgeUrl ? renderBadge(pullRequest.user, badgeUrl, Boolean(writtenUrl))
+            : writtenUrl && `**Your badge** at ${writtenUrl} shows the new rung once a scheduled run has counted this merge.`,
+        PORTFOLIO_INVITATION,
         nextLine,
-        invitation(paths),
+        invitation(paths, repoUrl),
         'A star helps others find the project.'
     ] : [
-        `Merged. ${standingLine}`,
+        `Merged. ${standingLine}` + (writtenUrl ? ` Your record and badge: ${writtenUrl}` : ''),
         nextLine
     ];
 
     return {body: [...paragraphs.filter(Boolean), marker].join('\n\n')}
-}
-
-/**
- * @summary The one note that tells a contributor who merged before the badges were live of their standing and their
- * badge, on their latest merged pull request, or null when that pull request gets none.
- * `.github/workflows/contributor-heads-up.yml` runs it once for each account of the badge ledger.
- *
- * A pull request without a merge comment gets the `standing` form: standing, badge, next issues and an invitation.
- * One whose merge comment names no badge gets the `badge` form: the badge alone. null stands for a pull request that
- * is not merged or not from outside the team, for an account without a badge folder (as for
- * {@link decideMergeComment}), and for a pull request that carries a bot-authored heads-up marker or a merge comment
- * that names the badge.
- *
- * The note has one job. Once its run is recorded, this function and the workflow are removed. {@link headsUpMarker}
- * stays, because the notes stay on their pull requests.
- * @param {Object} options As for {@link decideMergeComment}, with `count` in place of `mergedBefore`
- * @param {Number} options.count The account's merged pull requests as its badge shows them: `count` of its entry in
- * `badges/ledger.json` of `neomjs/pages`
- * @returns {{body: String, form: String}|null}
- * @throws {TypeError} When `count` is not a count of at least one, so the run lists the account instead of posting a
- * wrong standing
- */
-export function decideHeadsUp({pullRequest, count, comments = [], candidates = [], closedLabels = [], paths = [], repoUrl, badgesSince = BADGES_SINCE, optOut = null}) {
-    if (!pullRequest?.merged || !isOutsideHuman(pullRequest) || !hasFolder(pullRequest, badgesSince, optOut)) {
-        return null
-    }
-
-    const
-        marker        = headsUpMarker(pullRequest.number),
-        mergeComments = botMarked(comments, mergeMarker(pullRequest.number));
-
-    if (botMarked(comments, marker).length > 0 || mergeComments.some(comment => comment.body.includes(`${BADGE_ROOT}/`))) {
-        return null
-    }
-
-    if (!Number.isInteger(count) || count < 1) {
-        throw new TypeError(`count must be at least one merge, got ${count}`)
-    }
-
-    const badge = renderBadge(pullRequest.user, 'is at');
-
-    if (mergeComments.length > 0) {
-        return {form: 'badge', body: [
-            'Contributors to Neo.mjs now have a badge, and the comment above did not name yours.',
-            badge,
-            OPT_OUT,
-            marker
-        ].join('\n\n')}
-    }
-
-    const suggested = nextIssues({closedLabels, candidates, seed: pullRequest.user.login});
-
-    return {form: 'standing', body: [
-        'This pull request was merged before Neo.mjs kept a standing for its contributors. It does now, counted in merged pull requests, so here is yours.',
-        renderStanding(count),
-        badge,
-        suggested.length > 0 ? renderNext(suggested, repoUrl) : null,
-        invitation(paths),
-        `This note comes once. From here on a comment arrives with each merge. ${OPT_OUT}`,
-        marker
-    ].filter(Boolean).join('\n\n')}
 }

@@ -3,6 +3,7 @@ import TextField from '../../form/field/Text.mjs';
 import VdomUtil  from '../../util/VDom.mjs';
 
 /**
+ * @summary Inline cell-editing plugin mounting per-column editors on table cell double-click or keyboard activation.
  * @class Neo.table.plugin.CellEditing
  * @extends Neo.plugin.Base
  */
@@ -78,6 +79,18 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Propagates `appName` changes to cached column editor instances.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetAppName(value, oldValue) {
+        Object.values(this.editors).forEach(editor => {
+            editor.appName = value
+        })
+    }
+
+    /**
      * Triggered after the disabled config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -85,6 +98,20 @@ class CellEditing extends Plugin {
      */
     afterSetDisabled(value, oldValue) {
         oldValue && this.unmountEditor()
+    }
+
+    /**
+     * @summary Propagates `windowId` changes to cached column editor instances.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        Object.values(this.editors).forEach(editor => {
+            editor.windowId = value
+        })
     }
 
     /**

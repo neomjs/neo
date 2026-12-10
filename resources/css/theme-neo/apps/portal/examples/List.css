@@ -1,0 +1,59 @@
+:where(.neo-theme-neo-light) {
+    --neo-portal-examples-list-band-background-color          : rgba(255, 255, 255, 0.93);
+    --neo-portal-examples-list-band-border-color              : color-mix(in srgb, var(--neo-portal-examples-list-border-color-selected) 62%, transparent);
+    --neo-portal-examples-list-band-color                     : #0E0F0D;
+    --neo-portal-examples-list-band-muted-color               : color-mix(in srgb, #0E0F0D 76%, #fff);
+    --neo-portal-examples-list-cue-color                      : #fff;
+    --neo-portal-examples-list-edge-border-color              : #D3D7D2;
+    --neo-portal-examples-list-edge-box-shadow-color          : #D3D7D2;
+    --neo-portal-examples-list-box-shadow-color-focus         : #0E0F0D;
+    --neo-portal-examples-list-glint-core-background-color    : rgba(255, 255, 255, 0.55);
+    --neo-portal-examples-list-glint-edge-background-color    : color-mix(in srgb, #3E63DD 30%, transparent);
+    --neo-portal-examples-list-background-color-hover         : #3E63DD;
+    --neo-portal-examples-list-border-color-hover             : #3E63DD;
+    --neo-portal-examples-list-light-background-color-hover   : color-mix(in srgb, #3E63DD 48%, transparent);
+    --neo-portal-examples-list-box-shadow-hover               : 0 12px 28px rgba(15, 23, 42, 0.17);
+    --neo-portal-examples-list-link-color-hover               : #3E63DD;
+    --neo-portal-examples-list-pill-background-color          : rgba(14, 17, 24, 0.88);
+    --neo-portal-examples-list-pill-border-color              : rgba(255, 255, 255, 0.16);
+    --neo-portal-examples-list-pill-color                     : #f4f6fb;
+    --neo-portal-examples-list-background-color-selected      : color-mix(in srgb, rgb(8.21428571427, 175.785714285735, 114.178571428455) 70%, rgb(3.660714285735, 78.33928571427, 50.883928571385));
+    --neo-portal-examples-list-border-color-selected          : color-mix(in srgb, rgb(8.21428571427, 175.785714285735, 114.178571428455) 70%, rgb(3.660714285735, 78.33928571427, 50.883928571385));
+    --neo-portal-examples-list-deep-background-color-selected : color-mix(in srgb, rgb(8.21428571427, 175.785714285735, 114.178571428455) 50%, rgb(3.660714285735, 78.33928571427, 50.883928571385));
+    --neo-portal-examples-list-glow-box-shadow-selected       : 0 0 22px -8px color-mix(in srgb, rgb(8.21428571427, 175.785714285735, 114.178571428455) 46%, transparent);
+    --neo-portal-examples-list-light-background-color-selected: color-mix(in srgb, rgb(10.491071428665, 224.50892857134, 145.825892857245) 26%, transparent);
+    --neo-portal-examples-list-color-selected                 : color-mix(in srgb, rgb(8.21428571427, 175.785714285735, 114.178571428455) 50%, rgb(3.660714285735, 78.33928571427, 50.883928571385));
+    --neo-portal-examples-list-box-shadow                     : 0 8px 22px rgba(15, 23, 42, 0.1);
+    --neo-portal-examples-list-surface-background-color       : #FFFFFF;
+    --neo-portal-examples-list-color                          : #0E0F0D;
+}
+
+:where(.neo-theme-neo-dark) {
+    --neo-portal-examples-list-band-background-color          : rgba(13, 16, 22, 0.86);
+    --neo-portal-examples-list-band-border-color              : color-mix(in srgb, var(--neo-portal-examples-list-border-color-selected) 62%, transparent);
+    --neo-portal-examples-list-band-color                     : #F0F1F4;
+    --neo-portal-examples-list-band-muted-color               : #c5cad8;
+    --neo-portal-examples-list-cue-color                      : #fff;
+    --neo-portal-examples-list-edge-border-color              : color-mix(in srgb, #F0F1F4 11%, transparent);
+    --neo-portal-examples-list-edge-box-shadow-color          : color-mix(in srgb, #F0F1F4 11%, transparent);
+    --neo-portal-examples-list-box-shadow-color-focus         : #F0F1F4;
+    --neo-portal-examples-list-glint-core-background-color    : rgba(255, 255, 255, 0.42);
+    --neo-portal-examples-list-glint-edge-background-color    : color-mix(in srgb, #3E63DD 34%, transparent);
+    --neo-portal-examples-list-background-color-hover         : #3E63DD;
+    --neo-portal-examples-list-border-color-hover             : #3E63DD;
+    --neo-portal-examples-list-light-background-color-hover   : color-mix(in srgb, #3E63DD 48%, transparent);
+    --neo-portal-examples-list-box-shadow-hover               : 0 14px 34px rgba(0, 0, 0, 0.46);
+    --neo-portal-examples-list-link-color-hover               : var(--neo-portal-headline-primary-color);
+    --neo-portal-examples-list-pill-background-color          : rgba(13, 16, 22, 0.88);
+    --neo-portal-examples-list-pill-border-color              : rgba(255, 255, 255, 0.14);
+    --neo-portal-examples-list-pill-color                     : #F0F1F4;
+    --neo-portal-examples-list-background-color-selected      : #29F5AA;
+    --neo-portal-examples-list-border-color-selected          : #29F5AA;
+    --neo-portal-examples-list-deep-background-color-selected : color-mix(in srgb, rgb(8.21428571427, 175.785714285735, 114.178571428455) 50%, rgb(3.660714285735, 78.33928571427, 50.883928571385));
+    --neo-portal-examples-list-glow-box-shadow-selected       : 0 0 24px -8px color-mix(in srgb, #29F5AA 50%, transparent);
+    --neo-portal-examples-list-light-background-color-selected: color-mix(in srgb, rgb(10.491071428665, 224.50892857134, 145.825892857245) 30%, transparent);
+    --neo-portal-examples-list-color-selected                 : #29F5AA;
+    --neo-portal-examples-list-box-shadow                     : 0 10px 28px rgba(0, 0, 0, 0.34);
+    --neo-portal-examples-list-surface-background-color       : color-mix(in srgb, #182449 26%, #0D0F12);
+    --neo-portal-examples-list-color                          : #F0F1F4;
+}

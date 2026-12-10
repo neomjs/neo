@@ -1,0 +1,213 @@
+.neo-animate-dialog {
+    /* default styling to match buttons, since this is the most common use case */
+    background-color: var(--neo-button-background-color);
+    background-image: var(--neo-button-background-image);
+    border          : var(--neo-button-border-active);
+
+    position: fixed;
+    z-index : 1000;
+
+    transition-duration       : 250ms;
+    transition-property       : height, left, top, transform, width;
+    transition-timing-function: ease-out;
+
+    &.neo-hide {
+        transform          : none !important;
+        transition-property: height, left, top, width;
+    }
+}
+
+.neo-dialog-modal-mask {
+    background-color : var(--neo-dialog-modal-mask-background-color);
+    backdrop-filter  : blur(1px);
+    inset            : 0;
+    position         : fixed;
+    z-index          : 1000;
+}
+
+/* A dialog floats on its own surface: its containers paint the dialog's background, not the page's */
+.neo-dialog {
+    --neo-container-background-color: var(--neo-dialog-background-color);
+
+    border        : 1px solid var(--neo-dialog-border-color);
+    box-shadow    : var(--neo-dialog-box-shadow);
+    display       : flex;
+    flex-direction: column;
+
+    &.animated-hiding-showing {
+        transition-duration       : 200ms;
+        transition-property       : height, left, top, transform, width;
+        transition-timing-function: ease-out;
+    }
+
+    &.neo-animating {
+        pointer-events: none;
+    }
+
+    &.neo-dragproxy {
+        > * {
+            height: fit-content;
+        }
+    }
+
+    /* The maximized geometry has to beat the dialog's inline position and size, hence !important. A later layer's
+       !important cannot beat it, so a variant or an app re-values these variables on the dialog instead. */
+    &.neo-maximized {
+        height   : var(--neo-dialog-maximized-height, 98%) !important;
+        left     : var(--neo-dialog-maximized-left, 1%) !important;
+        top      : var(--neo-dialog-maximized-top, 1%) !important;
+        transform: none !important;
+        width    : var(--neo-dialog-maximized-width, 98%) !important;
+
+        &.neo-panel {
+            .neo-header-toolbar {
+                &.neo-draggable {
+                    cursor: default;
+                }
+            }
+        }
+    }
+
+    > .neo-sheet-handle {
+        display: none;
+    }
+
+    /* The sheet overlays the desktop geometry so switching presentation preserves its placement. */
+    &.neo-dialog-sheet {
+        --neo-dialog-sheet-min-height: 50dvh;
+        --neo-dialog-sheet-max-height: 90dvh;
+        --neo-dialog-sheet-height    : var(--neo-dialog-sheet-min-height);
+
+        border-start-end-radius  : var(--neo-dialog-sheet-border-radius, 0);
+        border-start-start-radius: var(--neo-dialog-sheet-border-radius, 0);
+        bottom    : 0 !important;
+        box-sizing: border-box;
+        height    : var(--neo-dialog-sheet-preview-height, var(--neo-dialog-sheet-height)) !important;
+        left      : 0 !important;
+        max-height: var(--neo-dialog-sheet-max-height) !important;
+        max-width : none !important;
+        min-height: var(--neo-dialog-sheet-min-height) !important;
+        top       : auto !important;
+        transform : none !important;
+        width     : 100% !important;
+
+        &.neo-dialog-sheet-expanded {
+            --neo-dialog-sheet-height: var(--neo-dialog-sheet-max-height);
+        }
+
+        > .neo-sheet-handle {
+            display: flex;
+        }
+
+        .neo-header-toolbar .neo-dialog-desktop-action {
+            display: none;
+        }
+
+        > .neo-container:not(.neo-toolbar) {
+            min-height: 0;
+            overflow-y: auto;
+        }
+    }
+
+    &.neo-panel {
+        /* Docked bars share the dialog's surface unless raised; unbound, a bar keeps its toolbar paint */
+        :is(.neo-footer-toolbar, .neo-header-toolbar):where(:not(.neo-raised)) {
+            background-color: var(--neo-dialog-toolbar-background-color, var(--neo-toolbar-background-color));
+        }
+
+        .neo-footer-toolbar {
+            --neo-toolbar-gap: 0;
+            border           : none;
+            border-top       : 1px solid var(--neo-dialog-border-color);
+            padding          : var(--neo-dialog-footer-padding);
+
+            .neo-button {
+                border-radius      : var(--neo-dialog-footer-button-border-radius);
+                height             : var(--neo-dialog-footer-button-height);
+                margin-inline-start: var(--neo-dialog-footer-button-margin-left);
+
+                /* The first action starts at the footer's padding, in line with the body's fields */
+                &:first-child {
+                    margin-inline-start: 0;
+                }
+            }
+        }
+
+        .neo-header-toolbar {
+            --neo-toolbar-gap: 0;
+            border           : none;
+            border-bottom    : 1px solid var(--neo-dialog-border-color);
+
+            .neo-button {
+                border          : 0;
+                margin-inline-end: 0.3em;
+                padding         : 0;
+
+                /* Header hover also applies to themes that opt into the content-sized controls. */
+                &:hover:not(.neo-disabled) {
+                    background-color: var(--neo-dialog-header-button-background-color-hover, transparent);
+                }
+
+                &:active {
+                    border: none !important;
+                }
+
+                &:last-child {
+                    margin-inline-end: 0;
+                }
+            }
+
+            /* The fixed glyph box keeps a content-sized button at least 24px tall. */
+            .neo-button-glyph {
+                align-items    : center;
+                color          : var(--neo-dialog-icon-color);
+                display        : inline-flex;
+                font-size      : 1em;
+                height         : 24px;
+                justify-content: center;
+                width          : 28px;
+            }
+
+            .neo-button:hover .neo-button-glyph {
+                color: var(--neo-dialog-icon-color-hover, var(--neo-dialog-icon-color));
+            }
+
+            .neo-panel-header-text {
+                color         : var(--neo-dialog-header-color);
+                font-family   : var(--neo-dialog-header-font-family);
+                overflow      : hidden;
+                pointer-events: none;
+                text-overflow : ellipsis;
+                -webkit-user-drag: none;
+                user-drag        : none; /* not supported yet */
+                user-select      : none;
+            }
+
+            &.neo-draggable {
+                cursor      : move;
+                /* a drag handle: a touch on it moves the dialog, never pans the page under it */
+                touch-action: none;
+            }
+        }
+    }
+}
+
+/* A focusable, but zero-sized element used to grab and redirect focus in focus-trapped modals */
+.neo-focus-trap {
+    clip-path  : inset(50%);
+    height     : 1px;
+    overflow   : hidden;
+    position   : absolute;
+    white-space: nowrap;
+    width      : 1px;
+}
+
+/* Only an explicit header height selects the flat treatment. The enabled hover rule and important
+   variant presses keep their priority. */
+@container style(--neo-dialog-header-button-height) {
+    .neo-dialog.neo-panel .neo-header-toolbar .neo-button {
+        background-color: transparent;
+        height          : var(--neo-dialog-header-button-height);
+        min-width       : auto;
+    }
+}

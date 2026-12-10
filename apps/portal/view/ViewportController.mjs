@@ -1,7 +1,6 @@
-import Controller        from '../../../src/controller/Component.mjs';
-import CubeLayout        from '../../../src/layout/Cube.mjs';
-import NeoArray          from '../../../src/util/Array.mjs';
-import SeoService        from '../service/Seo.mjs';
+import Controller from '../../../src/controller/Component.mjs';
+import CubeLayout from '../../../src/layout/Cube.mjs';
+import SeoService from '../service/Seo.mjs';
 
 /**
  * @summary The main controller for the portal's viewport.
@@ -24,6 +23,13 @@ class ViewportController extends Controller {
      */
     static mainContentLayouts = ['card', 'cube', 'mixed']
 
+    /**
+     * Identifies the latest appearance choice while a reveal is pending.
+     * @member {Number} themeRequest=0
+     * @protected
+     */
+    themeRequest = 0
+
     static config = {
         /**
          * @member {String} className='Portal.view.ViewportController'
@@ -41,9 +47,9 @@ class ViewportController extends Controller {
          */
         activeIndex_: null,
         /**
-         * @member {String|null} defaultHash='/home'
+         * @member {String|null} defaultHash='/'
          */
-        defaultHash: '/home',
+        defaultHash: '/',
         /**
          * @member {String} mainContentLayout_='card'
          * @reactive
@@ -53,17 +59,18 @@ class ViewportController extends Controller {
          * @member {Object} routes
          */
         routes: {
-            '/'                 : 'onHomeRoute',
-            '/about-us'         : 'onAboutUsRoute',
-            '/docs'             : 'onDocsRoute',
-            '/examples'         : 'onExamplesRoute',
-            '/examples/{itemId}': 'onExamplesRoute',
-            '/home'             : 'onHomeRoute',
-            '/learn'            : 'onLearnRoute',
-            '/learn/{*itemId}'  : 'onLearnRoute',
-            '/news'             : 'onNewsRoute',
-            '/news/{*itemId}'   : 'onNewsRoute',
-            '/services'         : 'onServicesRoute'
+            '/'                  : 'onHomeRoute',
+            '/about-us'          : 'onAboutUsRoute',
+            '/docs'              : 'onDocsRoute',
+            '/examples'          : 'onExamplesRoute',
+            '/examples/{itemId}' : 'onExamplesRoute',
+            '/home'              : 'onHomeRoute',
+            '/learn'             : 'onLearnRoute',
+            '/learn/{*itemId}'   : 'onLearnRoute',
+            '/news'              : 'onNewsRoute',
+            '/news/{*itemId}'    : 'onNewsRoute',
+            '/services'          : 'onServicesRoute',
+            '/services/{section}': 'onServicesRoute'
         },
         /**
          * Values are: large, medium, small, xSmall
@@ -172,10 +179,14 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @param {Object} data
+     * @summary The window boots in its start theme: `MicroLoader` resolves `?theme=`, the stored `portalTheme`
+     * (`themeStorageKey`) and the OS scheme before Main stamps it on the body. The viewport takes it over once its
+     * state provider exists, without writing it back to storage.
      */
-    onMediumSearchFieldChange(data) {
-        this.getReference('medium-list').filterItems(data)
+    onComponentConstructed() {
+        super.onComponentConstructed();
+
+        this.setTheme(this.component.getTheme(), false)
     }
 
     /**
@@ -189,22 +200,6 @@ class ViewportController extends Controller {
         Neo.currentWorker.on({
             disconnect: me.onAppDisconnect,
             scope     : me
-        });
-
-        Neo.main.addon.LocalStorage.readLocalStorageItem({
-            key     : 'portalTheme',
-            windowId: me.windowId
-        }).then(({value}) => {
-            if (value) {
-                me.setTheme(value, false)
-            } else if (Neo.config.prefersDarkTheme) {
-                me.setTheme('neo-theme-neo-dark', false)
-            } else {
-                // Nothing stored and no dark preference: the Portal keeps the theme it booted with
-                // (`themes[0]` in neo-config.json). The button's static icon does not know that
-                // theme, so sync it here without setting a theme or writing to storage.
-                me.updateThemeSwitchIcon(me.component.getTheme())
-            }
         })
     }
 
@@ -262,6 +257,13 @@ class ViewportController extends Controller {
     }
 
     /**
+     * @param {Object} data
+     */
+    onMediumSearchFieldChange(data) {
+        this.getReference('medium-list').filterItems(data)
+    }
+
+    /**
      * @param {Object} params
      * @param {Object} value
      * @param {Object} oldValue
@@ -274,22 +276,52 @@ class ViewportController extends Controller {
      * @param {Object} params
      * @param {Object} value
      * @param {Object} oldValue
+     * @returns {Promise<void>}
      */
-    onServicesRoute(params, value, oldValue) {
-        this.setMainContentIndex(3)
+    async onServicesRoute(params, value, oldValue) {
+        await this.setMainContentIndex(3);
+
+        let servicesView = this.getReference('services-container');
+
+        if (servicesView?.mounted) {
+            servicesView.syncRouteSection(value, params)
+        }
     }
 
     /**
+     * @summary Switches appearance and refreshes the header geometry once the new layout lands.
+     *
+     * A theme the window has not loaded comes in first (`loadTheme`), as `Neo.button.ThemeSwitcher`'s does: a load
+     * inside the transition's delay would race its capture. A switch superseded meanwhile, or a failed load, keeps the
+     * painted theme.
      * @param {Object} data
+     * @param {String} [theme] Explicit choice from the appearance menu. Otherwise flip the current scheme.
      */
-    async onSwitchTheme(data) {
-        // `viewport.theme` stays null until the first switch, while the screen already shows the boot
-        // theme (`themes[0]`). `getTheme()` answers what is actually on screen, so the first click
-        // toggles away from it instead of assuming light and "switching" to the dark theme already shown.
+    async onSwitchTheme(data, theme) {
+        // `getTheme()` answers what is actually on screen, the start theme until the first switch, so the
+        // first click toggles away from it instead of assuming light and "switching" to the dark theme already shown.
         let me       = this,
             viewport = me.component,
             oldTheme = viewport.getTheme(),
-            newTheme = oldTheme === 'neo-theme-neo-light' ? 'neo-theme-neo-dark' : 'neo-theme-neo-light';
+            newTheme = theme || oldTheme.replace(/(dark|light)$/, scheme => scheme === 'light' ? 'dark' : 'light'),
+            loaded   = false,
+            config   = Neo.windowConfigs?.[me.windowId] || Neo.config,
+            request;
+
+        if (!config.themes?.includes(newTheme)) return;
+        request = me.themeRequest = (me.themeRequest || 0) + 1;
+        if (newTheme === oldTheme) {
+            me.setTheme(newTheme);
+            return
+        }
+
+        try {
+            loaded = await viewport.loadTheme(newTheme)
+        } catch {
+            // The failure leaves the painted theme, and choosing the theme again retries it
+        }
+
+        if (!loaded || me.isDestroyed || me.themeRequest !== request) return;
 
         // The reveal geometry belongs to the realm that owns the DOM: the App worker knows where
         // the pointer was, not how a pseudo-element resolves a length. Passing the raw coordinates
@@ -306,7 +338,21 @@ class ViewportController extends Controller {
             windowId: me.windowId
         }).catch(() => {});
 
-        me.setTheme(newTheme)
+        if (!me.isDestroyed && me.themeRequest === request) {
+            me.setTheme(newTheme);
+
+            try {
+                await viewport.promiseUpdate()
+            } catch (error) {
+                if (error === Neo.isDestroyed || Neo.currentWorker?.isDeparture?.(error, me.windowId)) return;
+
+                throw error
+            }
+
+            if (!me.isDestroyed && me.themeRequest === request) {
+                await me.getReference('header-toolbar')?.getReference('header-canvas')?.updateNavRects()
+            }
+        }
     }
 
     /**
@@ -324,6 +370,9 @@ class ViewportController extends Controller {
 
         if (index !== activeIndex) {
             me.activeIndex = index;
+
+            // The main thread reads the position before the update below takes the home out of the DOM
+            activeIndex === 0 && container.items[0].saveDocumentScroll?.();
 
             if (
                 mainContentLayout === 'mixed' &&
@@ -374,7 +423,7 @@ class ViewportController extends Controller {
 
         me.component.theme = theme;
 
-        me.updateThemeSwitchIcon(theme);
+        me.syncTheme(theme);
 
         if (updateStorage) {
             Neo.main.addon.LocalStorage.updateLocalStorageItem({
@@ -386,41 +435,29 @@ class ViewportController extends Controller {
     }
 
     /**
-     *
+     * @summary Passes the theme on screen to what follows it: the switch button's icon, and the state provider's
+     * `theme`, which the examples' launch links hand to the example they open.
+     * @param {String} theme The theme currently on screen
      */
-    async updateHeaderToolbar() {
-        let me                  = this,
-            {activeIndex, size} = me;
+    syncTheme(theme) {
+        this.updateThemeSwitchIcon(theme);
+        this.setState({theme})
+    }
 
-        if (Neo.isNumber(activeIndex) && size) {
-            let headerSocialIcons = me.getReference('header-social-icons'),
-                {cls}             = headerSocialIcons,
-                vertical          = size === 'x-small',
-                hidden            = activeIndex !== 0 && vertical;
-
-            NeoArray.toggle(cls, 'hide-sidebar', hidden);
-
-            if (!hidden) {
-                NeoArray.toggle(cls, 'separate-bar', vertical)
-            }
-
-            headerSocialIcons.cls = cls;
-
-
-            if (hidden && vertical) {
-                await me.timeout(200)
-            }
-
-            headerSocialIcons.hidden = hidden
-        }
+    /**
+     * @summary Syncs the header toolbar's active section button with `activeIndex`.
+     */
+    updateHeaderToolbar() {
+        let me            = this,
+            {activeIndex} = me;
 
         if (Neo.isNumber(activeIndex)) {
-            let headerCanvas = me.getReference('header-canvas'),
-                refs         = ['home-button', 'learn-button', 'news-header-button', 'services-button', 'examples-button'],
-                activeBtn    = me.getReference(refs[activeIndex]);
+            let headerToolbar = me.getReference('header-toolbar'),
+                refs          = ['home-button', 'learn-button', 'news-header-button', 'services-button', 'examples-button'],
+                activeBtn     = me.getReference(refs[activeIndex]);
 
-            if (headerCanvas) {
-                headerCanvas.activeId = activeBtn?.id || null
+            if (headerToolbar) {
+                headerToolbar.activeId = activeBtn?.id || null
             }
         }
     }
@@ -434,7 +471,7 @@ class ViewportController extends Controller {
         let btn = this.getReference('theme-switch-button');
 
         if (btn) {
-            btn.iconCls = theme === 'neo-theme-neo-dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon'
+            btn.iconCls = theme?.endsWith('-dark') ? 'fa-solid fa-sun' : 'fa-solid fa-moon'
         }
     }
 }

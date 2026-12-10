@@ -1,0 +1,98 @@
+{
+  "apps/realworld2/api/Article.mjs": {
+    "class-summary-first": ["Article"]
+  },
+  "apps/realworld2/api/Base.mjs": {
+    "class-summary-first": ["Base"],
+    "method-order": ["Base.createUrl"],
+    "no-method-const": ["Base.onConstructed","Base.post","Base.put"],
+    "prefer-me-alias": ["Base.delete","Base.get","Base.post","Base.put"]
+  },
+  "apps/realworld2/api/Favorite.mjs": {
+    "class-summary-first": ["Favorite"]
+  },
+  "apps/realworld2/api/Profile.mjs": {
+    "class-summary-first": ["Profile"]
+  },
+  "apps/realworld2/api/Tag.mjs": {
+    "class-summary-first": ["Tag"]
+  },
+  "apps/realworld2/api/User.mjs": {
+    "class-summary-first": ["User"]
+  },
+  "apps/realworld2/model/ArticlePreview.mjs": {
+    "class-summary-first": ["ArticlePreview"],
+    "missing-config-jsdoc": ["ArticlePreview.className","ArticlePreview.fields"]
+  },
+  "apps/realworld2/store/ArticlePreviews.mjs": {
+    "class-summary-first": ["ArticlePreviews"],
+    "missing-config-jsdoc": ["ArticlePreviews.className","ArticlePreviews.keyProperty","ArticlePreviews.model"]
+  },
+  "apps/realworld2/view/FooterComponent.mjs": {
+    "class-summary-first": ["FooterComponent"]
+  },
+  "apps/realworld2/view/HeaderToolbar.mjs": {
+    "class-summary-first": ["HeaderToolbar"],
+    "static-config-order": ["HeaderToolbar.items"]
+  },
+  "apps/realworld2/view/HeaderToolbarController.mjs": {
+    "class-summary-first": ["HeaderToolbarController"],
+    "method-jsdoc": ["HeaderToolbarController.onGalleryButtonClick","HeaderToolbarController.onHelixButtonClick","HeaderToolbarController.onHomeButtonClick","HeaderToolbarController.onLoginButtonClick","HeaderToolbarController.onNewArticleButtonClick","HeaderToolbarController.onSettingsButtonClick"]
+  },
+  "apps/realworld2/view/HomeContainer.mjs": {
+    "class-summary-first": ["HomeContainer"],
+    "compact-jsdoc-loss": ["HomeContainer.layout"],
+    "method-jsdoc": ["HomeContainer.getTagList"],
+    "static-config-order": ["HomeContainer.items"]
+  },
+  "apps/realworld2/view/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "compact-jsdoc-loss": ["MainContainer.layout"],
+    "static-config-order": ["MainContainer.items"]
+  },
+  "apps/realworld2/view/MainContainerController.mjs": {
+    "class-summary-first": ["MainContainerController"],
+    "method-jsdoc": ["MainContainerController.onConstructed","MainContainerController.onProfileButtonClick"],
+    "method-order": ["MainContainerController.afterSetArticlesOffset"],
+    "no-method-const": ["MainContainerController.getTags","MainContainerController.onConstructed"]
+  },
+  "apps/realworld2/view/article/DetailsContainer.mjs": {
+    "class-summary-first": ["DetailsContainer"]
+  },
+  "apps/realworld2/view/article/FormContainer.mjs": {
+    "class-summary-first": ["FormContainer"]
+  },
+  "apps/realworld2/view/article/Gallery.mjs": {
+    "class-summary-first": ["Gallery"],
+    "max-positional-params": ["Gallery.createItem"],
+    "static-config-order": ["Gallery.items"]
+  },
+  "apps/realworld2/view/article/GalleryContainer.mjs": {
+    "class-summary-first": ["GalleryContainer"]
+  },
+  "apps/realworld2/view/article/Helix.mjs": {
+    "class-summary-first": ["Helix"],
+    "max-positional-params": ["Helix.createItem"]
+  },
+  "apps/realworld2/view/article/HelixContainer.mjs": {
+    "class-summary-first": ["HelixContainer"]
+  },
+  "apps/realworld2/view/article/PreviewComponent.mjs": {
+    "class-summary-first": ["PreviewComponent"]
+  },
+  "apps/realworld2/view/article/PreviewList.mjs": {
+    "class-summary-first": ["PreviewList"]
+  },
+  "apps/realworld2/view/article/TagListComponent.mjs": {
+    "class-summary-first": ["TagListComponent"]
+  },
+  "apps/realworld2/view/user/LoginFormContainer.mjs": {
+    "class-summary-first": ["LoginFormContainer"]
+  },
+  "apps/realworld2/view/user/ProfileContainer.mjs": {
+    "class-summary-first": ["ProfileContainer"]
+  },
+  "apps/realworld2/view/user/SettingsFormContainer.mjs": {
+    "class-summary-first": ["SettingsFormContainer"]
+  }
+}

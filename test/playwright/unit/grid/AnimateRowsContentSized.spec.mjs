@@ -58,16 +58,16 @@ function createStore(count) {
  * @param {Object} [body={animatedRowSorting: true}] The body config that brings in the plugin
  * @returns {Promise<Neo.grid.Container>}
  */
-async function createGrid(store, contentSizedRows, body = {animatedRowSorting: true}) {
+async function createGrid(store, contentSizedRows, view = {animatedRowSorting: true}) {
     let grid = Neo.create(GridContainer, {
         appName       : 'GridAnimateRowsContentSizedTest',
-        body,
         bufferRowRange: 2,
         columns       : [{dataField: 'id', text: 'ID', width: 100}, {dataField: 'name', text: 'Name', width: 200}],
         contentSizedRows,
         height        : 400,
         rowHeight,
         store,
+        view,
         width         : 600
     });
 
@@ -75,11 +75,12 @@ async function createGrid(store, contentSizedRows, body = {animatedRowSorting: t
     grid.mounted = true;
 
     await grid.headerToolbar.passSizeToBody();
-    grid.body.set({availableHeight: viewport, containerWidth: 600});
+    grid.body.containerWidth  = 600;
+    grid.view.availableHeight = viewport;
     await grid.timeout(50);
 
-    // The body imports the plugin on demand
-    await expect.poll(() => !!grid.body.getPlugin('grid-animate-rows')).toBe(true);
+    // The view imports the plugin on demand
+    await expect.poll(() => !!grid.view.getPlugin('grid-animate-rows')).toBe(true);
 
     return grid
 }
@@ -144,7 +145,7 @@ test.describe('Grid AnimateRows with content-sized rows', () => {
         await view.promiseUpdate();
 
         expect(warnings.length).toBe(1);
-        expect(body.cls).not.toContain('neo-animate-rows');
+        expect(view.cls).not.toContain('neo-animate-rows');
 
         store.sort({direction: 'DESC', property: 'id'});
         await grid.timeout(50);
@@ -178,18 +179,19 @@ test.describe('Grid AnimateRows with content-sized rows', () => {
 
         let {body, view} = grid;
 
-        expect(body.cls).toContain('neo-animate-rows');
+        expect(view.cls).toContain('neo-animate-rows');
 
         // No store event: the switch alone takes the transitions off, before measured heights move any row
         grid.contentSizedRows = true;
-        expect(body.cls).not.toContain('neo-animate-rows');
+        await view.contentSizedRowsReady;
+        expect(view.cls).not.toContain('neo-animate-rows');
         expect(warnings.length).toBe(1);
 
         view.setRowHeights(heightsOf(grid, {1: 120, 2: 80}));
         await view.promiseUpdate();
         expectRowsOnGeometry(body, view.rowGeometry);
 
-        // A sort renders through the body
+        // A sort renders through the view
         store.sort({direction: 'DESC', property: 'id'});
         await grid.timeout(50);
 
@@ -197,7 +199,7 @@ test.describe('Grid AnimateRows with content-sized rows', () => {
         expectRowsOnGeometry(body, view.rowGeometry);
 
         grid.contentSizedRows = false;
-        expect(body.cls).toContain('neo-animate-rows');
+        expect(view.cls).toContain('neo-animate-rows');
         expect(warnings.length).toBe(1);
 
         await view.promiseUpdate()
@@ -206,59 +208,60 @@ test.describe('Grid AnimateRows with content-sized rows', () => {
     test('a destroyed plugin no longer follows the mode', async () => {
         grid = await createGrid(store, false);
 
-        grid.body.getPlugin('grid-animate-rows').destroy();
+        grid.view.getPlugin('grid-animate-rows').destroy();
 
         grid.contentSizedRows = true;
+        await grid.view.contentSizedRowsReady;
         await grid.view.promiseUpdate();
 
         expect(warnings).toEqual([])
     });
 
-    test('a destroyed plugin restores the body store listeners and removes neo-animate-rows', async () => {
+    test('a destroyed plugin keeps the view store listeners intact and removes neo-animate-rows', async () => {
         grid = await createGrid(store, false);
 
-        let {body} = grid;
+        let {body, view} = grid;
 
-        body.getPlugin('grid-animate-rows').destroy();
+        view.getPlugin('grid-animate-rows').destroy();
 
-        expect(body.getPlugin('grid-animate-rows')).toBeNull();
-        expect(body.cls).not.toContain('neo-animate-rows');
-        expect(body.onStoreFilter).toBe(Object.getPrototypeOf(body).onStoreFilter);
-        expect(body.onStoreLoad).toBe(Object.getPrototypeOf(body).onStoreLoad);
+        expect(view.getPlugin('grid-animate-rows')).toBeNull();
+        expect(view.cls).not.toContain('neo-animate-rows');
+        expect(view.onStoreFilter).toBe(Object.getPrototypeOf(view).onStoreFilter);
+        expect(view.onStoreLoad).toBe(Object.getPrototypeOf(view).onStoreLoad);
 
         store.sort({direction: 'DESC', property: 'id'});
         await grid.timeout(50);
 
         expect(body.items.find(row => row.rowIndex === 0)?.record.id).toBe(199);
-        expect(body.cls).not.toContain('neo-animate-rows-moving');
+        expect(view.cls).not.toContain('neo-animate-rows-moving');
 
         store.filters = [{property: 'id', operator: '<', value: 190}];
         await grid.timeout(50);
 
         expect(body.items.find(row => row.rowIndex === 0)?.record.id).toBe(189);
-        expect(body.cls).not.toContain('neo-animate-rows-moving')
+        expect(view.cls).not.toContain('neo-animate-rows-moving')
     });
 
     test('animatedRowSorting toggled off and back on at runtime destroys and recreates the plugin', async () => {
         grid = await createGrid(store, false);
 
-        let {body} = grid;
+        let {body, view} = grid;
 
-        body.animatedRowSorting = false;
+        view.animatedRowSorting = false;
 
-        expect(body.getPlugin('grid-animate-rows')).toBeNull();
-        expect(body.cls).not.toContain('neo-animate-rows');
-        expect(body.onStoreFilter).toBe(Object.getPrototypeOf(body).onStoreFilter);
-        expect(body.onStoreLoad).toBe(Object.getPrototypeOf(body).onStoreLoad);
+        expect(view.getPlugin('grid-animate-rows')).toBeNull();
+        expect(view.cls).not.toContain('neo-animate-rows');
+        expect(view.onStoreFilter).toBe(Object.getPrototypeOf(view).onStoreFilter);
+        expect(view.onStoreLoad).toBe(Object.getPrototypeOf(view).onStoreLoad);
 
         store.sort({direction: 'DESC', property: 'id'});
         await grid.timeout(50);
 
         expect(body.items.find(row => row.rowIndex === 0)?.record.id).toBe(199);
 
-        body.animatedRowSorting = true;
-        await expect.poll(() => !!body.getPlugin('grid-animate-rows')).toBe(true);
-        expect(body.cls).toContain('neo-animate-rows')
+        view.animatedRowSorting = true;
+        await expect.poll(() => !!view.getPlugin('grid-animate-rows')).toBe(true);
+        expect(view.cls).toContain('neo-animate-rows')
     });
 
     test('content-sized rows: a plugin declared by hand stands aside, too', async () => {
@@ -277,7 +280,7 @@ test.describe('Grid AnimateRows with content-sized rows', () => {
     test('fixed-height rows: the plugin keeps its class and says nothing', async () => {
         grid = await createGrid(store, false);
 
-        expect(grid.body.cls).toContain('neo-animate-rows');
+        expect(grid.view.cls).toContain('neo-animate-rows');
         expect(warnings).toEqual([])
     })
 });

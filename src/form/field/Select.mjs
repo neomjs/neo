@@ -13,6 +13,14 @@ import VNodeUtil       from '../../util/VNode.mjs';
  * @extends Neo.form.field.Base
  */
 class Select extends Field {
+    /**
+     * Valid values for labelPosition
+     * @member {String[]} labelPositions=['left','top']
+     * @protected
+     * @static
+     */
+    static labelPositions = ['left', 'top']
+
     static config = {
         /**
          * @member {String} className='Neo.form.field.Select'
@@ -45,7 +53,10 @@ class Select extends Field {
          * @reactive
          */
         error_: null,
-        /** @member {String} errorTextMissing='Selection unavailable' */
+        /**
+         * Error message shown when the requested value is absent from the store (defaults to `'Selection unavailable'`).
+         * @member {String} errorTextMissing
+         */
         errorTextMissing: 'Selection unavailable',
         /** @member {String} errorTextRequired='Required' */
         errorTextRequired: 'Required',
@@ -55,10 +66,22 @@ class Select extends Field {
          */
         hideLabel_: false,
         /**
+         * `'left'` puts the label beside the select, `labelWidth` wide, as a TextField does by default
+         * @member {'left'|'top'} labelPosition_='top'
+         * @reactive
+         */
+        labelPosition_: 'top',
+        /**
          * @member {String} labelText_=''
          * @reactive
          */
         labelText_: '',
+        /**
+         * The label's width while `labelPosition` is `'left'`
+         * @member {Number|String} labelWidth_=150
+         * @reactive
+         */
+        labelWidth_: 150,
         /**
          * An array of scalars or records to normalize into an owned Store. An explicit or bound Store wins
          * during construction; assigning options later replaces it. Null clears the options Store.
@@ -113,18 +136,11 @@ class Select extends Field {
      */
     construct(config) {
         super.construct(config);
-        this.addDomListeners({change: this.onInputValueChange, scope: this});
-        this.refreshOptions()
-    }
 
-    /**
-     * @summary Detaches the field without retiring borrowed Store or Model state.
-     */
-    destroy(...args) {
-        const store = this.store;
-        this.unbindStore(store);
-        super.destroy(...args);
-        this.#ownedStores.has(store) && store.destroy()
+        let me = this;
+
+        me.addDomListeners({change: me.onInputValueChange, scope: me});
+        me.refreshOptions()
     }
 
     /**
@@ -144,8 +160,11 @@ class Select extends Field {
      */
     afterSetDisabled(value, oldValue) {
         super.afterSetDisabled(value, oldValue);
-        this.getInputEl().disabled = value;
-        this.configsApplied && this.validate(false)
+
+        let me = this;
+
+        me.getInputEl().disabled = value;
+        me.configsApplied && me.validate(false)
     }
 
     /**
@@ -154,9 +173,11 @@ class Select extends Field {
      * @protected
      */
     afterSetError(value) {
-        this.#externalError = value;
-        this.updateError(value);
-        this.update()
+        let me = this;
+
+        me.#externalError = value;
+        me.updateError(value);
+        me.update()
     }
 
     /**
@@ -165,8 +186,21 @@ class Select extends Field {
      * @protected
      */
     afterSetHideLabel(value) {
-        this.vdom.cn[0].removeDom = value;
-        this.syncLabel()
+        let me = this;
+
+        me.vdom.cn[0].removeDom = value;
+        me.syncLabel();
+        me.syncLabelWidth()
+    }
+
+    /**
+     * @summary Lays the label out beside the select or above it.
+     * @param {String} value
+     * @protected
+     */
+    afterSetLabelPosition(value) {
+        this[value === 'left' ? 'addCls' : 'removeCls']('label-left');
+        this.syncLabelWidth()
     }
 
     /**
@@ -175,6 +209,14 @@ class Select extends Field {
      */
     afterSetLabelText() {
         this.syncLabel()
+    }
+
+    /**
+     * @summary Resizes a label that sits beside the select.
+     * @protected
+     */
+    afterSetLabelWidth() {
+        this.syncLabelWidth()
     }
 
     /**
@@ -220,19 +262,36 @@ class Select extends Field {
      * @protected
      */
     afterSetStore(value, oldValue) {
-        this.unbindStore(oldValue);
-        value?.on({filter: 'refreshOptions', load: 'refreshOptions', recordChange: 'refreshOptions', scope: this});
-        this.configsApplied && this.refreshOptions();
-        this.#ownedStores.has(oldValue) && oldValue.destroy()
+        let me = this;
+
+        me.unbindStore(oldValue);
+        value?.on({filter: 'refreshOptions', load: 'refreshOptions', recordChange: 'refreshOptions', scope: me});
+        me.configsApplied && me.refreshOptions();
+        me.#ownedStores.has(oldValue) && oldValue.destroy()
     }
 
     /**
      * @summary Projects a programmatic value; Base supplies the change event sequence.
+     * @param {*} value
+     * @param {*} oldValue
      * @protected
      */
     afterSetValue(value, oldValue) {
-        if (oldValue !== undefined) this.#externalError = null;
-        this.configsApplied && this.refreshOptions()
+        let me = this;
+
+        if (oldValue !== undefined) me.#externalError = null;
+        me.configsApplied && me.refreshOptions()
+    }
+
+    /**
+     * @summary Keeps the current position when the new one is not in `labelPositions`.
+     * @param {String} value
+     * @param {String} oldValue
+     * @returns {String}
+     * @protected
+     */
+    beforeSetLabelPosition(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'labelPosition')
     }
 
     /**
@@ -253,7 +312,9 @@ class Select extends Field {
      * @protected
      */
     beforeSetStore(value) {
-        const me = this;
+        let me = this,
+            fields, store, storeClass;
+
         if (!value && !me.configsApplied && me.bind?.store) return null;
         value ??= !me.configsApplied ? me.options || [] : [];
 
@@ -264,15 +325,15 @@ class Select extends Field {
             })}
         }
 
-        const storeClass = value?.module || value?.ntype || value?.className;
+        storeClass = value?.module || value?.ntype || value?.className;
         if (Neo.isObject(value) && !value.model && [undefined, Store, 'store', 'Neo.data.Store'].includes(storeClass)) {
-            const fields = new Set([me.valueField, me.displayField, me.disabledField]);
+            fields = new Set([me.valueField, me.displayField, me.disabledField]);
             value.data?.forEach(record => Object.keys(record).forEach(key => fields.add(key)));
             value = {...value, keyProperty: value.keyProperty || me.valueField,
                 model: {fields: [...fields].map(name => ({name}))}}
         }
 
-        const store = ClassSystemUtil.beforeSetInstance(value, Store);
+        store = ClassSystemUtil.beforeSetInstance(value, Store);
         if (store !== value) me.#ownedStores.add(store);
         return store
     }
@@ -301,23 +362,42 @@ class Select extends Field {
     }
 
     /**
+     * @summary Detaches the field without retiring borrowed Store or Model state.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me      = this,
+            {store} = me;
+
+        me.unbindStore(store);
+        super.destroy(...args);
+        me.#ownedStores.has(store) && store.destroy()
+    }
+
+    /**
      * @summary Binds the label and error description to the native input's stable id.
      * @protected
      */
     ensureStableIds() {
         super.ensureStableIds();
-        const me = this;
-        me.vdom.cn[0].id  = `${me.id}__label`;
-        me.vdom.cn[0].for = me.getInputElId();
-        me.vdom.cn[2].id  = `${me.id}__error`;
+
+        let me = this;
+
+        me.vdom.cn[0].id   = `${me.id}__label`;
+        me.vdom.cn[0].for  = me.getInputElId();
+        me.vdom.cn[2].id   = `${me.id}__error`;
         me.getInputEl().id = me.getInputElId()
     }
 
     /**
      * @summary Focuses the native control.
+     * @param {Object|String} [data={}] Focus options object; any id is replaced by the field's input element
+     * @override
      */
-    focus() {
-        super.focus(this.getInputElId())
+    focus(data={}) {
+        let options = Neo.isObject(data) ? data : {};
+
+        super.focus({...options, id: this.getInputElId()})
     }
 
     /**
@@ -343,7 +423,8 @@ class Select extends Field {
      * @protected
      */
     getOptionToken(value) {
-        const type = typeof value;
+        let type = typeof value;
+
         if (!['string', 'number', 'boolean'].includes(type) || type === 'number' && !Number.isFinite(value)) {
             throw new TypeError('Select values must be strings, finite numbers or booleans')
         }
@@ -355,11 +436,13 @@ class Select extends Field {
      * @returns {Object|null}
      */
     getSelectedRecord() {
-        const {store, value, valueField} = this;
+        let {store, value, valueField} = this,
+            record;
+
         if (!store || value === null) return null;
         for (const item of store.allItems?.items || store.items) {
             // The Store must hydrate its own hidden rows too, so mapped fields and notification ownership agree.
-            const record = store.hydrateRecord(item);
+            record = store.hydrateRecord(item);
             if (record[valueField] === value) return record
         }
         return null
@@ -387,10 +470,10 @@ class Select extends Field {
      * @protected
      */
     onInputValueChange({value: token}) {
-        const me       = this,
-              record   = me.#optionsByToken.get(token),
-              oldValue = me.value,
-              input    = me.vnode && VNodeUtil.find(me.vnode, me.getInputElId())?.vnode;
+        let me       = this,
+            record   = me.#optionsByToken.get(token),
+            oldValue = me.value,
+            input    = me.vnode && VNodeUtil.find(me.vnode, me.getInputElId())?.vnode;
 
         input?.childNodes.forEach(option => {
             option.attributes.selected = String(option.attributes.value === token)
@@ -408,21 +491,24 @@ class Select extends Field {
      * @protected
      */
     refreshOptions() {
-        if (!this.configsApplied || this.isDestroyed) return;
-        const me       = this,
-              input    = me.getInputEl(),
-              selected = me.getSelectedRecord(),
-              records  = [],
-              options  = [{tag: 'option', id: `${me.id}__empty`, value: '', text: me.placeholderText, selected: !selected}],
-              tokens   = new Map();
+        let me = this;
+
+        if (!me.configsApplied || me.isDestroyed) return;
+
+        let input    = me.getInputEl(),
+            selected = me.getSelectedRecord(),
+            records  = [],
+            options  = [{tag: 'option', id: `${me.id}__empty`, value: '', text: me.placeholderText, selected: !selected}],
+            tokens   = new Map(),
+            index, token, visibleCount;
 
         me.store?.forEach(record => records.push(record));
-        const visibleCount = records.length;
+        visibleCount = records.length;
         if (selected && !records.includes(selected)) records.push(selected);
 
         records.forEach((record, position) => {
-            const index = position < visibleCount ? position : -1,
-                  token = me.getOptionToken(record[me.valueField]);
+            index = position < visibleCount ? position : -1;
+            token = me.getOptionToken(record[me.valueField]);
             if (tokens.has(token)) throw new Error(`Select option values must be unique: ${token}`);
             tokens.set(token, record);
             options.push({
@@ -434,7 +520,7 @@ class Select extends Field {
         });
 
         me.#optionsByToken = tokens;
-        input.cn = options;
+        input.cn           = options;
         me.validate();
         me.update()
     }
@@ -454,9 +540,28 @@ class Select extends Field {
      * @protected
      */
     syncLabel() {
-        this.vdom.cn[0].text = this.labelText;
-        this.getInputEl()['aria-label'] = this.hideLabel ? this.labelText : null;
-        this.update()
+        let me = this;
+
+        me.vdom.cn[0].text               = me.labelText;
+        me.getInputEl()['aria-label']    = me.hideLabel ? me.labelText : null;
+        me.update()
+    }
+
+    /**
+     * @summary Sizes the column of a label beside the select from `labelWidth`, so a percentage resolves against the
+     * field as in a TextField. A hidden label or one above the select leaves no column.
+     * @protected
+     */
+    syncLabelWidth() {
+        let me           = this,
+            {labelWidth} = me;
+
+        me.style = {
+            ...me.style,
+            gridTemplateColumns: me.labelPosition === 'left' && !me.hideLabel
+                ? `${Neo.isNumber(labelWidth) ? `${labelWidth}px` : labelWidth} minmax(0, 1fr)`
+                : null
+        }
     }
 
     /**
@@ -474,12 +579,15 @@ class Select extends Field {
      * @protected
      */
     updateError(value) {
-        const me = this, input = me.getInputEl(), error = me.vdom.cn[2];
-        error.text = value || '';
-        error.removeDom = !value || !me.showErrorTexts;
-        input['aria-invalid'] = !!value;
+        let me    = this,
+            input = me.getInputEl(),
+            error = me.vdom.cn[2];
+
+        error.text                = value || '';
+        error.removeDom           = !value || !me.showErrorTexts;
+        input['aria-invalid']     = !!value;
         input['aria-describedby'] = error.removeDom ? null : `${me.id}__error`;
-        me.cls = NeoArray.toggle(me.cls, 'neo-invalid', !!value)
+        me.cls                    = NeoArray.toggle(me.cls, 'neo-invalid', !!value)
     }
 
     /**
@@ -488,7 +596,8 @@ class Select extends Field {
      * @returns {Boolean}
      */
     validate(silent=true) {
-        const me = this;
+        let me = this;
+
         me._error = me.disabled ? null : me.value !== null && !me.getSelectedRecord()
             ? me.errorTextMissing : me.required && me.value === null ? me.errorTextRequired : me.#externalError;
         me.updateError(me._error);

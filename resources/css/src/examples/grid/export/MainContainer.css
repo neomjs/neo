@@ -1,0 +1,160 @@
+/* Keep the example's palette on each theme carrier, including proxies mounted outside its viewport. */
+.neo-examples-grid-export,
+.neo-examples-grid-export [class*=neo-theme-],
+body:has(.neo-examples-grid-export) .neo-dragproxy,
+body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
+    --neo-grid-container-border-color: var(--grid-export-border);
+    --neo-grid-container-cell-background-color: var(--grid-export-surface);
+    --neo-grid-container-cell-background-color-even: var(--grid-export-alternate);
+    --neo-grid-container-color: var(--grid-export-text);
+    --neo-grid-container-font-size: 13px;
+    --neo-grid-cell-background-color-hover: var(--grid-export-hover);
+    --neo-grid-header-button-background-color: var(--grid-export-header);
+    --neo-grid-header-button-background-color-hover: var(--grid-export-hover);
+    --neo-grid-header-button-background-image: none;
+    --neo-grid-header-button-border-right-color: var(--grid-export-border);
+    --neo-grid-header-button-color: var(--grid-export-text);
+    --neo-grid-header-button-color-hover: var(--grid-export-accent);
+    --neo-grid-header-button-font-size: 12px;
+    --neo-grid-header-button-font-weight: 600;
+    --neo-grid-header-button-glyph-color: var(--grid-export-muted);
+    --neo-grid-header-button-glyph-color-hover: var(--grid-export-accent);
+    --neo-grid-rowmodel-cell-background-color-selected: var(--grid-export-hover);
+    --neo-grid-rowmodel-cell-color-selected: var(--grid-export-title);
+
+    .neo-grid-row .neo-grid-cell {
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.neo-examples-grid-export.neo-viewport {
+    background-color: var(--grid-export-background);
+    color: var(--grid-export-text);
+    font-family: var(--neo-global-font-family);
+
+    .export-toolbar {
+        background-color: var(--grid-export-background);
+        gap: 20px;
+        padding: 24px 24px 12px;
+    }
+
+    .export-toolbar,
+    .export-controls {
+        .neo-button {
+            border: 1px solid var(--grid-export-border);
+            border-radius: 8px;
+            color: var(--grid-export-title);
+        }
+    }
+
+    .export-title {
+        color: var(--grid-export-title);
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        line-height: 1.2;
+    }
+
+    .export-instruction {
+        color: var(--grid-export-muted);
+        font-size: 13px;
+        line-height: 1.5;
+        margin-top: 6px;
+    }
+
+    .export-controls {
+        background-color: var(--grid-export-background);
+        gap: 12px 16px;
+        padding: 0 24px 16px;
+
+        .export-actions,
+        .export-delimiter {
+            background-color: transparent;
+            gap: 12px;
+        }
+
+        /* How many invoices the export holds: the answer the filter changes */
+        .export-count {
+            color: var(--grid-export-accent);
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        /* The primary action: filled with the accent, so it reads as the one that leaves the page.
+           The label and glyph read the button's variables; a `color` on the root never reaches them. */
+        .neo-button:not(.neo-button-secondary, .neo-button-ghost) {
+            --neo-button-color             : var(--grid-export-surface);
+            --neo-button-color-active      : var(--grid-export-surface);
+            --neo-button-color-hover       : var(--grid-export-surface);
+            --neo-button-glyph-color       : var(--grid-export-surface);
+            --neo-button-glyph-color-active: var(--grid-export-surface);
+            --neo-button-glyph-color-hover : var(--grid-export-surface);
+            background-color: var(--grid-export-accent);
+            border-color: var(--grid-export-accent);
+        }
+    }
+
+    .export-body {
+        box-shadow: 0 -1px 0 var(--grid-export-border);
+        min-height: 0;
+    }
+
+    .neo-grid-container {
+        background-color: var(--grid-export-surface);
+    }
+
+    .export-pane {
+        background-color: var(--grid-export-header);
+        border-inline-start: 1px solid var(--grid-export-border);
+        flex: 0 0 42%;
+        min-width: 0;
+    }
+
+    .export-pane-title {
+        border-bottom: 1px solid var(--grid-export-border);
+        color: var(--grid-export-accent);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        padding: 10px 16px;
+    }
+
+    .export-pane-text {
+        color: var(--grid-export-code);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.6;
+        margin: 0;
+        overflow: auto;
+        padding: 12px 16px;
+        white-space: pre;
+    }
+
+    /* A phone stacks the pane under the grid, so both stay readable */
+    @media (max-width: 700px) {
+        .export-toolbar {
+            gap: 12px;
+            padding: 18px 16px 10px;
+        }
+
+        .export-title {
+            font-size: 20px;
+        }
+
+        .export-controls {
+            padding: 0 16px 12px;
+        }
+
+        .export-body {
+            flex-direction: column;
+        }
+
+        .export-pane {
+            border-inline-start: none;
+            border-top: 1px solid var(--grid-export-border);
+            flex: 0 0 45%;
+        }
+    }
+}

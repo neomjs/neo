@@ -1,0 +1,126 @@
+/* Keep the example's palette on each theme carrier, including proxies mounted outside its viewport. */
+.neo-examples-grid-filtering,
+.neo-examples-grid-filtering [class*=neo-theme-],
+body:has(.neo-examples-grid-filtering) .neo-dragproxy,
+body:has(.neo-examples-grid-filtering) .neo-dragproxy [class*=neo-theme-] {
+    --neo-grid-container-border-color: var(--grid-filtering-border);
+    --neo-grid-container-cell-background-color: var(--grid-filtering-surface);
+    --neo-grid-container-cell-background-color-even: var(--grid-filtering-alternate);
+    --neo-grid-container-color: var(--grid-filtering-text);
+    --neo-grid-container-font-size: 13px;
+    --neo-grid-cell-background-color-hover: var(--grid-filtering-hover);
+    --neo-grid-header-button-background-color: var(--grid-filtering-header);
+    --neo-grid-header-button-background-color-hover: var(--grid-filtering-hover);
+    --neo-grid-header-button-background-image: none;
+    --neo-grid-header-button-border-right-color: var(--grid-filtering-border);
+    --neo-grid-header-button-color: var(--grid-filtering-text);
+    --neo-grid-header-button-color-hover: var(--grid-filtering-accent);
+    --neo-grid-header-button-filtered-color: var(--grid-filtering-accent);
+    --neo-grid-header-button-font-size: 12px;
+    --neo-grid-header-button-font-weight: 600;
+    --neo-grid-header-button-glyph-color: var(--grid-filtering-muted);
+    --neo-grid-header-button-glyph-color-hover: var(--grid-filtering-accent);
+    --neo-grid-rowmodel-cell-background-color-selected: var(--grid-filtering-hover);
+    --neo-grid-rowmodel-cell-color-selected: var(--grid-filtering-title);
+    --neo-textfield-border-color: var(--grid-filtering-border);
+    --neo-textfield-border-color-active: var(--grid-filtering-accent);
+    --neo-textfield-border-color-hover: var(--grid-filtering-accent);
+    --neo-textfield-input-background-color: var(--grid-filtering-surface);
+    --neo-textfield-input-color: var(--grid-filtering-title);
+    --neo-textfield-input-placeholder-color: var(--grid-filtering-muted);
+}
+.neo-examples-grid-filtering .neo-grid-row .neo-grid-cell,
+.neo-examples-grid-filtering [class*=neo-theme-] .neo-grid-row .neo-grid-cell,
+body:has(.neo-examples-grid-filtering) .neo-dragproxy .neo-grid-row .neo-grid-cell,
+body:has(.neo-examples-grid-filtering) .neo-dragproxy [class*=neo-theme-] .neo-grid-row .neo-grid-cell {
+    font-variant-numeric: tabular-nums;
+}
+
+.neo-examples-grid-filtering.neo-viewport {
+    background-color: var(--grid-filtering-background);
+    color           : var(--grid-filtering-text);
+    font-family     : var(--neo-global-font-family);
+
+    .grid-filtering-toolbar {
+        background-color: var(--grid-filtering-background);
+        gap             : 20px;
+        padding         : 24px;
+
+        .neo-button {
+            border       : 1px solid var(--grid-filtering-border);
+            border-radius: 8px;
+            color        : var(--grid-filtering-title);
+        }
+    }
+
+    .grid-filtering-title {
+        color         : var(--grid-filtering-title);
+        font-size     : 24px;
+        font-weight   : 700;
+        letter-spacing: -0.025em;
+        line-height   : 1.2;
+    }
+
+    .grid-filtering-instruction {
+        color      : var(--grid-filtering-muted);
+        font-size  : 13px;
+        line-height: 1.5;
+        margin-top : 6px;
+    }
+
+    /* The count leads the controls: it is the answer every filter changes. */
+    .grid-filtering-count {
+        color               : var(--grid-filtering-accent);
+        font-size           : 14px;
+        font-variant-numeric: tabular-nums;
+        font-weight         : 700;
+        white-space         : nowrap;
+    }
+
+    .neo-grid-container {
+        background-color: var(--grid-filtering-surface);
+        box-shadow      : 0 -1px 0 var(--grid-filtering-border);
+    }
+
+    /* Every header holds a filter field, which needs more than the default 29px */
+    .neo-grid-header-button {
+        height: 42px;
+    }
+
+    /* The operator toggles inside the headers take the palette instead of the theme's primary blue */
+    .neo-grid-header-button .neo-button {
+        --neo-button-background-color      : var(--grid-filtering-surface);
+        --neo-button-background-color-hover: var(--grid-filtering-hover);
+        --neo-button-background-image      : none;
+        --neo-button-border                : 1px solid var(--grid-filtering-border);
+        --neo-button-border-hover          : 1px solid var(--grid-filtering-accent);
+        --neo-button-border-radius         : 6px;
+        --neo-button-color            : var(--grid-filtering-accent);
+        --neo-button-color-hover      : var(--grid-filtering-accent);
+    }
+
+    @media (max-width: 700px) {
+        .grid-filtering-toolbar {
+            gap    : 12px;
+            padding: 18px 16px;
+
+            /* Icon buttons keep the count and both controls on one row; the text stays their accessible name */
+            .neo-button-text {
+                clip-path  : inset(50%);
+                height     : 1px;
+                overflow   : hidden;
+                position   : absolute;
+                white-space: nowrap;
+                width      : 1px;
+            }
+
+            .neo-button-glyph {
+                margin: 0;
+            }
+        }
+
+        .grid-filtering-title {
+            font-size: 20px;
+        }
+    }
+}

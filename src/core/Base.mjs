@@ -201,11 +201,12 @@ class Base {
      */
     #configs = {}
     /**
-     * Internal cache for all config subscription cleanup functions.
-     * @member {Function[]} #configSubscriptionCleanups=[]
+     * Internal cache for all active config subscription cleanup functions.
+     * Each returned disposer deletes itself on invocation so early cleanups release retained closures immediately.
+     * @member {Set.<Function>} #configSubscriptionCleanups
      * @private
      */
-    #configSubscriptionCleanups = []
+    #configSubscriptionCleanups = new Set()
     /**
      * A promise that resolves when the instance is fully initialized (after initAsync() completes).
      * @member {Promise<void>|null} #readyPromise
@@ -531,6 +532,8 @@ class Base {
             cleanup()
         });
 
+        me.#configSubscriptionCleanups.clear();
+
         if (Base.instanceManagerAvailable === true) {
             Neo.manager.Instance.unregister(me)
         } else if (Neo.idMap?.[me.id] === me) {
@@ -816,9 +819,19 @@ class Base {
             return Neo.emptyFn
         }
 
-        const cleanup = configController.subscribe({id: this.id, fn});
+        let me         = this,
+            rawCleanup = configController.subscribe({id: me.id, fn}),
+            disposed   = false;
 
-        this.#configSubscriptionCleanups.push(cleanup);
+        const cleanup = () => {
+            if (!disposed) {
+                disposed = true;
+                me.#configSubscriptionCleanups.delete(cleanup);
+                rawCleanup()
+            }
+        };
+
+        me.#configSubscriptionCleanups.add(cleanup);
 
         return cleanup
     }

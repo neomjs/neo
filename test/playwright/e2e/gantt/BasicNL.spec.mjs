@@ -1,4 +1,5 @@
-import {test, expect} from '../../fixtures.mjs';
+import {test, expect}            from '../../fixtures.mjs';
+import {measureFinishStartLinks} from '../utils/ganttLinkGeometry.mjs';
 
 test('a linked project edit and a new dependency survive reload', async ({page, neuralLink}) => {
     await page.goto('/examples/gantt/basic/index.html');
@@ -7,21 +8,17 @@ test('a linked project edit and a new dependency survive reload', async ({page, 
     const materials       = page.locator('.neo-timeline-bar[data-event-id="materials"]');
     const build           = page.locator('.neo-timeline-bar[data-event-id="build"]');
     const arrow           = page.locator('[data-dependency-id="survey-design"]');
-    const expectArrowEnds = async (path, from, to) => {
-        await expect.poll(async () => path.evaluate((element, selectors) => {
-            const source = document.querySelector(selectors.from)?.getBoundingClientRect();
-            const target = document.querySelector(selectors.to)?.getBoundingClientRect();
-            const matrix = element.getScreenCTM();
-            if (!source || !target || !matrix) return null;
-            const first = element.getPointAtLength(0).matrixTransform(matrix);
-            const last  = element.getPointAtLength(element.getTotalLength()).matrixTransform(matrix);
-            return Math.abs(first.x - source.right) <= 2 && Math.abs(last.x - target.left) <= 2 &&
-                Math.abs(first.y - (source.top + source.height / 2)) < 0.25 &&
-                Math.abs(last.y - (target.top + target.height / 2)) < 0.25
-        }, {from, to})).toBe(true)
+    const expectArrowEnds = async (id, vertical=false) => {
+        await expect.poll(async () => {
+            const measured = await page.evaluate(measureFinishStartLinks, {required:[id], only:[id]});
+            return measured.checked === 1 && !measured.off.length && (!vertical || measured.vertical.includes(id))
+        }).toBe(true)
     };
     await expect(survey).toBeVisible();
     await expect(design).toBeVisible();
+    await expect(page.locator('.neo-gantt-bar-summary')).toHaveCount(3);
+    await expect(page.locator('.neo-gantt-bar-milestone[data-event-id="water-ready"]')).toBeVisible();
+    await expect(page.locator('.neo-gantt-dependency-arrow')).toHaveCount(9);
     await expect(page.getByText('Edits stay on this device')).toBeVisible();
     const week    = page.getByRole('button', {name:'Week', exact:true});
     const day     = page.getByRole('button', {name:'Day', exact:true});
@@ -38,11 +35,13 @@ test('a linked project edit and a new dependency survive reload', async ({page, 
     await expect(week).toHaveAttribute('aria-pressed', 'true');
     await expect(arrow).toHaveAttribute('data-from-id', 'survey');
     await expect(arrow).toHaveAttribute('data-to-id', 'design');
-    await expectArrowEnds(arrow, '.neo-timeline-bar[data-event-id="survey"]', '.neo-timeline-bar[data-event-id="design"]');
+    await expectArrowEnds('survey-design', true);
 
     const app     = await neuralLink.connectToApp('GanttBasic');
     const [gantt] = await app.findInstances({className:'Neo.gantt.Container'}, ['id']);
     expect(gantt.id).toBeTruthy();
+    // Bars are measured right after moves: the cascade lands in one update (CascadeTransitionNL covers the motion)
+    await app.setProperties(gantt.id, {animateCascade:false});
 
     // The link terminal and resize handle are separate targets.
     await survey.hover();
@@ -63,6 +62,7 @@ test('a linked project edit and a new dependency survive reload', async ({page, 
         return [task.startDate, task.endDate]
     }).toEqual(['2026-11-09T01:00:00.000Z', '2026-11-10T01:00:00.000Z']);
     await expect(page.getByText('Saved on this device')).toBeVisible();
+    await expect(design).toHaveAttribute('aria-label', /01:00/);
 
     // The lower half of the finish edge resizes without moving the start.
     const beforeResize = await app.callMethod(gantt.id, 'resolveTaskRecord', ['design']);
@@ -79,14 +79,17 @@ test('a linked project edit and a new dependency survive reload', async ({page, 
     const editedDesign = await app.callMethod(gantt.id, 'resolveTaskRecord', ['design']);
     const cascaded     = await app.callMethod(gantt.id, 'resolveTaskRecord', ['materials']);
 
-    // A physical drag from the separate link port creates the next edge.
+    // The model can lead the DOM by one cascade. At this zoom a six-pixel shift puts the old
+    // terminal centre inside the resize handle. Take the pointer target from the painted revision.
+    const sourceLeft = await app.callMethod(gantt.id, 'timeAxis.dateToOffset', [cascaded.startDate]);
+    await expect.poll(() => materials.evaluate(node => parseFloat(node.style.insetInlineStart))).toBeCloseTo(sourceLeft);
     await materials.hover();
-    const linkPort = materials.locator('.neo-gantt-link-terminal');
-    await expect(linkPort).toBeVisible();
-    const linkRect = await linkPort.boundingBox(), targetRect = await build.boundingBox();
-    await page.mouse.move(linkRect.x + linkRect.width / 2, linkRect.y + linkRect.height / 2);
+    const linkPort   = materials.locator('.neo-gantt-link-terminal');
+    const targetRect = await build.boundingBox();
+    await linkPort.hover();
     await page.mouse.down();
     await page.mouse.move(targetRect.x + targetRect.width / 2, targetRect.y + targetRect.height / 2, {steps:16});
+    await expect(build).toHaveClass(/neo-gantt-link-target/);
     await page.mouse.up();
     const newArrow = page.locator('[data-from-id="materials"][data-to-id="build"]');
     await expect(newArrow).toBeVisible();
@@ -120,8 +123,8 @@ test('a linked project edit and a new dependency survive reload', async ({page, 
     await expect(newArrow).toHaveAttribute('data-from-id', 'materials');
     await expect(newArrow).toHaveAttribute('data-to-id', 'build');
     await expect(newArrow).toBeVisible();
-    await expectArrowEnds(arrow, '.neo-timeline-bar[data-event-id="survey"]', '.neo-timeline-bar[data-event-id="design"]');
-    await expectArrowEnds(newArrow, '.neo-timeline-bar[data-event-id="materials"]', '.neo-timeline-bar[data-event-id="build"]')
+    await expectArrowEnds('survey-design', true);
+    await expectArrowEnds(await newArrow.getAttribute('data-dependency-id'))
 });
 
 test('task and link previews follow the pointer without mutating the plan until release', async ({page, neuralLink}) => {
@@ -135,6 +138,8 @@ test('task and link previews follow the pointer without mutating the plan until 
     const app     = await neuralLink.connectToApp('GanttBasic');
     const [gantt] = await app.findInstances({className:'Neo.gantt.Container'}, ['id']);
     const read    = id => app.callMethod(gantt.id, 'resolveTaskRecord', [id]);
+    // Bars are measured right after moves: the cascade lands in one update (CascadeTransitionNL covers the motion)
+    await app.setProperties(gantt.id, {animateCascade:false});
 
     const beforeMove = await read('survey'), source = await survey.boundingBox();
     const proxy      = page.locator('.neo-dragproxy');

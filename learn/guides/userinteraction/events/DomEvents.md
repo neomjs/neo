@@ -1,5 +1,9 @@
 # DOM Events
 
+This page covers the events the browser fires on DOM nodes and how a component subscribes to them from the app
+worker. Events that Neo instances fire themselves, such as a button's `click` or a store's `load`, are described in
+[Custom Events](CustomEvents.md).
+
 ## Delegated global DOM Events
 
 By default, Neo.mjs will attach DOM event listeners for all common events to the `document.body`.
@@ -63,7 +67,7 @@ class MainView extends Container {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ### Handler inside the Component Tree
@@ -96,7 +100,7 @@ class MainView extends Container {
         Neo.Main.log({value: `Clicked on ${data.component.id}`})
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ### Handler inside a ViewController
@@ -139,7 +143,7 @@ class MainView extends Container {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ## Listener Options
@@ -173,7 +177,7 @@ class MainView extends Container {
         Neo.Main.log({value: `Clicked on ${data.component.id}`})
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 In case you click on the blue div, no console logs will appear.
@@ -222,7 +226,7 @@ class MainView extends Container {
         Neo.Main.log({value: `Inner Div Click ${data.component.id}`})
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 Clicking on the inner (white) div will only trigger the inner listener and you will get one log.
@@ -258,7 +262,7 @@ class MainView extends Container {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 Try it: In case you remove `priority: 2` inside the source view,

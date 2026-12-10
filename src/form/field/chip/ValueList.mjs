@@ -71,35 +71,13 @@ class ValueList extends ChipList {
     construct(config) {
         super.construct(config);
 
-        this.addDomListeners({
-            click   : this.onChipCloseClick,
+        let me = this;
+
+        me.addDomListeners({
+            click   : me.onChipCloseClick,
             delegate: 'neo-chip-close-button',
-            scope   : this
+            scope   : me
         })
-    }
-
-    /**
-     * @summary Does not destroy the previous Store: every Store assigned here is field-owned and shared.
-     * @param {Object|Neo.data.Store|null} value
-     * @param {Neo.data.Store|null} oldValue
-     * @returns {Neo.data.Store|null}
-     * @protected
-     */
-    beforeSetStore(value, oldValue) {
-        return value === null ? null : ClassSystemUtil.beforeSetInstance(value, Store)
-    }
-
-    /**
-     * @summary Detaches shared-Store listeners before the inherited list wiring attaches the replacement.
-     * @param {Neo.data.Store|null} value
-     * @param {Neo.data.Store|null} oldValue
-     * @protected
-     */
-    afterSetStore(value, oldValue) {
-        oldValue && this.detachStore(oldValue);
-
-        super.afterSetStore(value, oldValue);
-        value?.on('mutate', this.onStoreMutate, this)
     }
 
     /**
@@ -123,6 +101,32 @@ class ValueList extends ChipList {
      */
     afterSetSelectedKeys(value, oldValue) {
         oldValue !== undefined && this.store && this.createItems()
+    }
+
+    /**
+     * @summary Detaches shared-Store listeners before the inherited list wiring attaches the replacement.
+     * @param {Object|Neo.data.Store|null} value
+     * @param {Object|Neo.data.Store|null} oldValue
+     * @protected
+     */
+    afterSetStore(value, oldValue) {
+        let me = this;
+
+        oldValue && me.detachStore(oldValue);
+
+        super.afterSetStore(value, oldValue);
+        value?.on('mutate', me.onStoreMutate, me)
+    }
+
+    /**
+     * @summary Does not destroy the previous Store: every Store assigned here is field-owned and shared.
+     * @param {Object|Neo.data.Store|null} value
+     * @param {Object|Neo.data.Store|null} oldValue
+     * @returns {Neo.data.Store|null}
+     * @protected
+     */
+    beforeSetStore(value, oldValue) {
+        return value === null ? null : ClassSystemUtil.beforeSetInstance(value, Store)
     }
 
     /**
@@ -179,14 +183,74 @@ class ValueList extends ChipList {
     }
 
     /**
+     * @summary Detaches shared-Store listeners before component/list teardown.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.store && me.detachStore(me.store);
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Removes every inherited/shared Store listener without destroying the Store.
+     * @param {Neo.data.Store} store
+     * @protected
+     */
+    detachStore(store) {
+        let me = this;
+
+        store.un({
+            filter      : 'onStoreFilter',
+            load        : 'onStoreLoad',
+            recordChange: 'onStoreRecordChange',
+            sort        : 'onStoreSort',
+            scope       : me
+        });
+        store.un('mutate', me.onStoreMutate, me)
+    }
+
+    /**
      * @summary Resolves item ids against the unfiltered Store so picker filtering cannot create `-1` ids.
      * @param {Number|String} recordId
      * @returns {String}
      */
     getItemId(recordId) {
-        const source = this.store?.allItems || this.store;
+        let me     = this,
+            source = me.store?.allItems || me.store;
 
-        return `${this.id}__${source.indexOf(recordId)}`
+        return `${me.id}__${source.indexOf(recordId)}`
+    }
+
+    /**
+     * @summary Resolves the nested component and routes pointer activation through its semantic remove path.
+     * @param {Object} data
+     * @protected
+     */
+    onChipCloseClick(data) {
+        let chipNode = data.path.find(node => (Array.isArray(node.cls) ? node.cls : node.cls?.split(/\s+/))?.includes('neo-chip')),
+            chip     = chipNode && Neo.getComponent(chipNode.id);
+
+        chip?.onCloseButtonClick(data)
+    }
+
+    /**
+     * @summary Routes a chip's semantic removal intent to the owning field.
+     * @param {Object} data
+     * @param {*} data.value
+     * @protected
+     */
+    onChipRemove({value}) {
+        this.fire('removevalue', {value})
+    }
+
+    /**
+     * @summary Source replacement/mutation convergence for the shared Store.
+     * @protected
+     */
+    onStoreMutate() {
+        this.createItems()
     }
 
     /**
@@ -233,68 +297,14 @@ class ValueList extends ChipList {
             me.items.pop().destroy()
         }
     }
-
-    /**
-     * @summary Source replacement/mutation convergence for the shared Store.
-     * @protected
-     */
-    onStoreMutate() {
-        this.createItems()
-    }
-
-    /**
-     * @summary Routes a chip's semantic removal intent to the owning field.
-     * @param {Object} data
-     * @param {*} data.value
-     * @protected
-     */
-    onChipRemove({value}) {
-        this.fire('removevalue', {source: this, value})
-    }
-
-    /**
-     * @summary Resolves the nested component and routes pointer activation through its semantic remove path.
-     * @param {Object} data
-     * @protected
-     */
-    onChipCloseClick(data) {
-        const
-            chipNode = data.path.find(node => (Array.isArray(node.cls) ? node.cls : node.cls?.split(/\s+/))?.includes('neo-chip')),
-            chip     = chipNode && Neo.getComponent(chipNode.id);
-
-        chip?.onCloseButtonClick(data)
-    }
-
-    /**
-     * @summary Removes every inherited/shared Store listener without destroying the Store.
-     * @param {Neo.data.Store} store
-     * @protected
-     */
-    detachStore(store) {
-        store.un({
-            filter      : 'onStoreFilter',
-            load        : 'onStoreLoad',
-            recordChange: 'onStoreRecordChange',
-            sort        : 'onStoreSort',
-            scope       : this
-        });
-        store.un('mutate', this.onStoreMutate, this)
-    }
-
-    /**
-     * @summary Detaches shared-Store listeners before component/list teardown.
-     */
-    destroy(...args) {
-        this.store && this.detachStore(this.store);
-        super.destroy(...args)
-    }
 }
 
 /**
  * Fired when one projected chip requests removal.
  * @event removevalue
- * @param {Neo.form.field.chip.ValueList} source
- * @param {*} value
+ * @param {Object} data
+ * @param {String} data.source The sender's component id.
+ * @param {*} data.value The selected Store key to remove.
  */
 
 export default Neo.setupClass(ValueList);

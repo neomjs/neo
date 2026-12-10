@@ -10,10 +10,13 @@ const MS_PER_MINUTE = 60_000;
  * `super.onDragCancel`) and delegates all coordinate↔date conversion, snapping, and boundary clamping
  * to a `Neo.timeline.TimeAxis` (`axis`). Supports whole-bar move (`resizeEdge: null`) and edge
  * resizing (`resizeEdge: 'start' | 'end'`, with optional opposite-edge flip when
- * `enableResizingAcrossOppositeEdge: true`). Commits through `owner.commitTimelineEdit(...)` when present on
- * `owner` (or a single reactive `record.set(...)` + `store.doSort()` otherwise, never `setSilent`),
- * and restores original state without mutating `eventRecord` when `onDragCancel` or
- * `dragEnd({cancelled: true})` fires.
+ * `enableResizingAcrossOppositeEdge: true`). Once a bar gesture starts without aborting, focuses the
+ * dragged bar (`preventScroll: true`, `modality: 'pointer'`) so long-press touch drags move focus off
+ * any previously focused bar just as mouse presses do; when a committed drop moves the bar into a new
+ * row (`barId` changes), hands focus across the row re-projection via `restoreFrom`. Commits through
+ * `owner.commitTimelineEdit(...)` when present on `owner` (or a single reactive `record.set(...)` +
+ * `store.doSort()` otherwise, never `setSilent`), and restores original state without mutating
+ * `eventRecord` when `onDragCancel` or `dragEnd({cancelled: true})` fires.
  * @class Neo.timeline.draggable.EventDragZone
  * @extends Neo.draggable.DragZone
  */
@@ -80,6 +83,11 @@ class EventDragZone extends DragZone {
          */
         resizeEdge_: null,
         /**
+         * Mirrors horizontal pointer coordinates for right-to-left timelines.
+         * @member {Boolean} rtl=false
+         */
+        rtl: false,
+        /**
          * Optional store holding `eventRecord`; `doSort()` is called after a direct record update.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
@@ -121,6 +129,30 @@ class EventDragZone extends DragZone {
      * @protected
      */
     grabOffset = 0
+    /**
+     * Token identifying the in-flight `dragStart` invocation while `super.dragStart` awaits main-thread setup.
+     * @member {Object|null} #activeStart=null
+     * @private
+     */
+    #activeStart = null
+    /**
+     * Latest proxy style computed by {@link #dragMove}, re-applied once an auto-mounting proxy settles.
+     * @member {Object|null} #latestProxyStyle=null
+     * @private
+     */
+    #latestProxyStyle = null
+    /**
+     * Latest `drag:move` payload received while {@link #dragStart} is still awaiting `super.dragStart`.
+     * @member {Object|null} #pendingMoveData=null
+     * @private
+     */
+    #pendingMoveData = null
+    /**
+     * Proxies that already registered a post-mount style sync continuation.
+     * @member {WeakSet} #syncedProxies
+     * @private
+     */
+    #syncedProxies = new WeakSet()
 
     /**
      * @summary Syncs `moveHorizontal` and `moveVertical` flags when `orientation` changes.
@@ -180,7 +212,8 @@ class EventDragZone extends DragZone {
             origEndMs   = snap.endDate.getTime(),
             durationMs  = Math.max(0, origEndMs - origStartMs),
             pointerMs   = axis.snap(axis.offsetToDate(offset)).getTime(),
-            resourceId  = target?.resourceId !== undefined ? target.resourceId : snap.resourceId;
+            // An edge resize changes only the duration, never the row
+            resourceId  = !me.resizeEdge && target?.resourceId !== undefined ? target.resourceId : snap.resourceId;
 
         let startMs, endMs;
 
@@ -215,16 +248,18 @@ class EventDragZone extends DragZone {
 
     /**
      * @summary Commits the pending drop through `owner.commitTimelineEdit(...)` when present (or a single reactive
-     * `record.set(...)` + `store.doSort()` otherwise), or leaves the record untouched when `data.cancelled` is true.
+     * `record.set(...)` + `store.doSort()` otherwise), hands focus across cross-row `barId` replacement via
+     * `restoreFrom`, or leaves the record untouched when `data.cancelled` is true.
      * @param {Object} [data={}]
      */
     dragEnd(data={}) {
         const
-            me      = this,
-            edge    = me.resizeEdge,
-            owner   = me.owner,
-            pending = me.pendingDrop,
-            record  = me.eventRecord;
+            me        = this,
+            edge      = me.resizeEdge,
+            owner     = me.owner,
+            pending   = me.pendingDrop,
+            prevBarId = me.getDraggedBarId(),
+            record    = me.eventRecord;
 
         if (owner?.cls) {
             super.dragEnd(data)
@@ -258,6 +293,14 @@ class EventDragZone extends DragZone {
             }
 
             if (committed !== false && committed?.status !== 'refused') {
+                if (prevBarId && typeof owner?.focus === 'function' && typeof owner.findBarId === 'function') {
+                    const nextBarId = owner.findBarId(record.id);
+
+                    if (nextBarId && nextBarId !== prevBarId) {
+                        owner.focus({id: nextBarId, modality: 'pointer', preventScroll: true, restoreFrom: prevBarId})
+                    }
+                }
+
                 me.fire('dropCommit', {
                     record,
                     ...updates
@@ -282,7 +325,7 @@ class EventDragZone extends DragZone {
         }
 
         const
-            target = me.resolveTarget(data),
+            target = me.resizeEdge ? null : me.resolveTarget(data),
             offset = me.pointerOffset(data),
             next   = me.datesFor(offset, target);
 
@@ -296,10 +339,29 @@ class EventDragZone extends DragZone {
         };
 
         if (me.dragProxy) {
+            const
+                proxy = me.dragProxy,
+                style = me.getDragProxyStyle(next, data);
+
+            me.#latestProxyStyle = style;
+
             Neo.applyDeltas(me.windowId, [{
-                id   : me.dragProxy.id,
-                style: me.getDragProxyStyle(next, data)
-            }])
+                id: proxy.id,
+                style
+            }]);
+
+            if (!me.moveInMainThread && !proxy.mounted && proxy.mountedPromise && !me.#syncedProxies.has(proxy)) {
+                me.#syncedProxies.add(proxy);
+
+                proxy.mountedPromise.then(() => {
+                    if (me.dragProxy === proxy && !proxy.isDestroyed && me.#latestProxyStyle) {
+                        Neo.applyDeltas(me.windowId, [{
+                            id   : proxy.id,
+                            style: me.#latestProxyStyle
+                        }])
+                    }
+                }).catch(() => null)
+            }
         }
 
         me.fire('dragMove', {
@@ -324,7 +386,9 @@ class EventDragZone extends DragZone {
     }
 
     /**
-     * @summary Runs the base `DragZone#dragStart` handshake (`getMainThreadConfigs()`) and captures the initial record snapshot and grab offset.
+     * @summary Runs the base `DragZone#dragStart` handshake (`getMainThreadConfigs()`), focuses the dragged bar
+     * (`preventScroll: true`, `modality: 'pointer'`) so touch long-press gestures match mouse focus, captures the
+     * initial record snapshot and press grab offset, and applies any `drag:move` frame buffered during setup.
      * @param {Object} data
      * @param {AbortSignal} [signal] Discards the snapshot when the press ended during setup.
      */
@@ -338,25 +402,57 @@ class EventDragZone extends DragZone {
             return
         }
 
-        if (me.owner?.cls) {
-            await super.dragStart({
-                clientX: data.clientX ?? 0,
-                clientY: data.clientY ?? 0,
-                ...data,
-                path      : data.path       || [],
-                targetPath: data.targetPath || []
-            }, signal);
-            if (signal?.aborted) return
+        const
+            rtlReady   = me._pendingRtl,
+            startToken = me.#activeStart = {};
+        let   pendingMove = null;
+        me._pendingRtl     = null;
+        me.#pendingMoveData = null;
+
+        try {
+            if (me.owner?.cls) {
+                await super.dragStart({
+                    clientX: data.clientX ?? 0,
+                    clientY: data.clientY ?? 0,
+                    ...data,
+                    path      : data.path       || [],
+                    targetPath: data.targetPath || []
+                }, signal);
+                if (signal?.aborted || me.#activeStart !== startToken) return
+            }
+
+            if (rtlReady) {
+                const resolved = await rtlReady;
+                if (signal?.aborted || me.#activeStart !== startToken) return;
+                if (resolved) {
+                    me.rtl         = resolved.rtl;
+                    me.trackOrigin = resolved.trackOrigin
+                }
+            }
+
+            pendingMove = me.#pendingMoveData
+        } finally {
+            if (me.#activeStart === startToken) {
+                me.#activeStart     = null;
+                me.#pendingMoveData = null
+            }
         }
 
+        const barId = me.getDraggedBarId();
+
+        if (barId && typeof me.owner?.focus === 'function') {
+            me.owner.focus({id: barId, modality: 'pointer', preventScroll: true})
+        }
+
+        const seed = me._emptyTrackSeed;
         me.initialSnapshot = {
-            startDate : DateUtil.clone(record.startDate),
-            endDate   : DateUtil.clone(record.endDate),
+            startDate : DateUtil.clone(record.startDate ?? seed?.startDate),
+            endDate   : DateUtil.clone(record.endDate ?? seed?.endDate),
             resourceId: record.resourceId
         };
 
         const
-            barStartOffset = axis.dateToOffset(record.startDate),
+            barStartOffset = axis.dateToOffset(record.startDate ?? seed?.startDate),
             rawPointer     = me.rawPointerPosition(data);
 
         // When resizing an edge, the pointer drives the active edge directly (grabOffset = 0);
@@ -364,7 +460,24 @@ class EventDragZone extends DragZone {
         me.grabOffset  = me.resizeEdge ? 0 : (rawPointer - barStartOffset);
         me.pendingDrop = null;
 
-        me.dragMove(data)
+        me.dragMove(pendingMove || data)
+    }
+
+    /**
+     * @summary Returns the DOM/VDOM `id` of the active `.neo-timeline-bar` `dragElement`, excluding container fallback roots (`owner.vdom`).
+     * @returns {String|null}
+     * @protected
+     */
+    getDraggedBarId() {
+        const
+            {dragElement, owner} = this,
+            id                   = dragElement?.id;
+
+        if (!id || dragElement === owner?.vdom || id === owner?.id) {
+            return null
+        }
+
+        return id
     }
 
     /**
@@ -399,6 +512,7 @@ class EventDragZone extends DragZone {
 
     /**
      * @summary Returns the main-thread `DragDrop.setConfigs` handshake descriptor for this timeline drag zone.
+     * An edge resize locks the axis perpendicular to `orientation`; whole-bar moves stay free on both axes.
      * @returns {Object}
      * @protected
      */
@@ -409,8 +523,8 @@ class EventDragZone extends DragZone {
             ...super.getMainThreadConfigs(),
             alwaysFireDragMove: me.alwaysFireDragMove,
             dragElementRootId : me.getRegistrationRootId(),
-            moveHorizontal    : true,
-            moveVertical      : true
+            moveHorizontal    : me.orientation === 'horizontal' || !me.resizeEdge,
+            moveVertical      : me.orientation === 'vertical'   || !me.resizeEdge
         }
     }
 
@@ -444,11 +558,15 @@ class EventDragZone extends DragZone {
 
     /**
      * @summary Entry point invoked by `Neo.manager.DomEvent` when a `'drag:move'` event carries `data.dragZoneId === this.id`.
+     * Buffers the latest frame received while {@link #dragStart} is still awaiting `super.dragStart` so pre-delay
+     * catch-up moves apply once `initialSnapshot` is ready.
      * @param {Object} [data={}]
      */
     onDragMove(data={}) {
         if (this.initialSnapshot) {
             this.dragMove(data)
+        } else if (this.#activeStart) {
+            this.#pendingMoveData = data
         }
     }
 
@@ -472,11 +590,17 @@ class EventDragZone extends DragZone {
             return data.axisOffset
         }
 
-        const clientCoord = this.orientation === 'horizontal'
-            ? (data.clientX ?? data.x ?? 0)
-            : (data.clientY ?? data.y ?? 0);
+        const
+            me          = this,
+            clientCoord = me.orientation === 'horizontal'
+                ? (data.clientX ?? data.x ?? 0)
+                : (data.clientY ?? data.y ?? 0);
 
-        return clientCoord - (this.trackOrigin || 0)
+        if (me.orientation === 'horizontal' && me.rtl) {
+            return (me.trackOrigin || 0) - clientCoord
+        }
+
+        return clientCoord - (me.trackOrigin || 0)
     }
 
     /**
@@ -484,10 +608,14 @@ class EventDragZone extends DragZone {
      * @protected
      */
     resetDragState() {
-        this.initialSnapshot = null;
-        this.pendingDrop     = null;
-        this.grabOffset      = 0;
-        this.resizeEdge      = null
+        this.#activeStart      = null;
+        this.#latestProxyStyle = null;
+        this.#pendingMoveData  = null;
+        this.initialSnapshot   = null;
+        this.pendingDrop       = null;
+        this.grabOffset        = 0;
+        this.resizeEdge        = null;
+        this._emptyTrackSeed   = null
     }
 
     /**

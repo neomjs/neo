@@ -1,0 +1,25 @@
+:where(.neo-theme-neo-light) {
+    --header-groups-accent    : #176b72;
+    --header-groups-alternate : #f8fafc;
+    --header-groups-background: #f1f5f8;
+    --header-groups-border    : #dce5eb;
+    --header-groups-header    : #eaf1f5;
+    --header-groups-hover     : #dcefed;
+    --header-groups-muted     : #647786;
+    --header-groups-surface   : #fff;
+    --header-groups-text      : #455c6b;
+    --header-groups-title     : #182e3b;
+}
+
+:where(.neo-theme-neo-dark) {
+    --header-groups-accent    : #80d5cf;
+    --header-groups-alternate : #192835;
+    --header-groups-background: #101b25;
+    --header-groups-border    : #2b4151;
+    --header-groups-header    : #1d303e;
+    --header-groups-hover     : #244841;
+    --header-groups-muted     : #9aafbd;
+    --header-groups-surface   : #162430;
+    --header-groups-text      : #bfd0dc;
+    --header-groups-title     : #eef6fa;
+}

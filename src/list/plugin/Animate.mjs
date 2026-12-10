@@ -55,6 +55,8 @@ class Animate extends Base {
     motionWindowId = null
     ownerGetVdomUpdateMeta = null
     motionMetaHandler = null
+    /** @member {Object|null} resizeListener The exact DOM listener this plugin installs on the owner. */
+    resizeListener = null
 
     static config = {
         /**
@@ -116,6 +118,16 @@ class Animate extends Base {
          */
         orderByRow_: true,
         /**
+         * Opt-in outer edge margin in px (left, right, and top). Leave `null` to inherit
+         * {@link #itemMargin} for both internal gutters and outer edges (shipped behavior). Set to `0`
+         * (or a small non-negative number for focus-ring clearance) when the owner sits inside a
+         * padded container whose sibling headers/toolbars own the outer rail while `itemMargin`
+         * continues to control internal gutters between items.
+         * @member {Number|null} outerMargin_=null
+         * @reactive
+         */
+        outerMargin_: null,
+        /**
          * @member {DOMRect|null} ownerRect=null
          */
         ownerRect: null,
@@ -141,7 +153,14 @@ class Animate extends Base {
          * The id of the setTimeout() call which gets triggered after a transition is done.
          * @member {Number|null} transitionTimeoutId=null
          */
-        transitionTimeoutId: null
+        transitionTimeoutId: null,
+        /**
+         * The owner's shipped stylesheet supplies the containing block and item transitions.
+         * It can read --neo-list-animate-duration and --neo-list-animate-easing to share the plugin's timing.
+         * Avoids inserting a runtime style element in windows with a strict style policy.
+         * @member {Boolean} useOwnerStyles=false
+         */
+        useOwnerStyles: false
     }
 
     /**
@@ -217,7 +236,8 @@ class Animate extends Base {
         // (the owner-scoped position:relative rule rides getOwnerRules())
         owner.addCls('neo-animated-list');
 
-        owner.addDomListeners({resize: me.onOwnerResize, scope: me, local: true});
+        me.resizeListener = {resize: me.onOwnerResize, scope: me, local: true};
+        owner.addDomListeners(me.resizeListener);
 
         this.updateTransitionDetails()
     }
@@ -230,7 +250,7 @@ class Animate extends Base {
      * @protected
      */
     async addResizeObserver(mounted) {
-        let {id, windowId} = this.owner,
+        let {owner} = this, {id, windowId} = owner,
             ResizeObserver;
 
         try {
@@ -239,7 +259,11 @@ class Animate extends Base {
             return
         }
 
-        ResizeObserver?.[mounted ? 'register' : 'unregister']({id, windowId})
+        if (mounted && (this.isDestroyed || owner.isDestroyed || !owner.mounted || owner.windowId !== windowId)) return;
+        if (!mounted && !owner.isDestroyed && owner.domListeners.some(listener => listener.resize)) return;
+
+        // The native observer routes an initial or early resize only to registered component IDs.
+        ResizeObserver?.[mounted ? 'register' : 'unregister']({id, componentId: id, windowId})
     }
 
     /**
@@ -247,13 +271,16 @@ class Animate extends Base {
      * `itemWidth`; fluid mode (`minItemWidth` set while the owner declared no fixed width)
      * derives the column count and writes the fluid per-item width back onto the owner, so every
      * existing width consumer (`createItem`, `getItemPosition`) keeps reading one source.
+     * `outerMargin` (falling back to `itemMargin` when `null`) governs the outer left/right edges
+     * independently of the internal `itemMargin` gutter.
      * @param {DOMRect|Object} rect The owner's measured content rect.
      * @protected
      */
     applyGeometry(rect) {
-        let me                                = this,
-            {itemMargin, minItemWidth, owner} = me,
-            {width}                           = rect;
+        let me                                             = this,
+            {itemMargin, minItemWidth, outerMargin, owner} = me,
+            outer                                          = outerMargin ?? itemMargin,
+            {width}                                        = rect;
 
         me.ownerRect = rect;
 
@@ -262,8 +289,8 @@ class Animate extends Base {
         // `columns: 0`, whose position math (`index % 0`) is NaN, and never to a non-positive
         // width style.
         if (minItemWidth && !me.hasFixedItemWidth) {
-            me.columns      = Math.max(1, Math.floor((width - itemMargin) / (minItemWidth + itemMargin)));
-            owner.itemWidth = Math.max(1, Math.floor((width - (me.columns + 1) * itemMargin) / me.columns))
+            me.columns      = Math.max(1, Math.floor((width - 2 * outer + itemMargin) / (minItemWidth + itemMargin)));
+            owner.itemWidth = Math.max(1, Math.floor((width - 2 * outer - (me.columns - 1) * itemMargin) / me.columns))
         } else {
             me.columns = Math.max(1, Math.floor(width / owner.itemWidth))
         }
@@ -287,6 +314,25 @@ class Animate extends Base {
         }
 
         console.error('list.plugin.Animate: minItemWidth must be null or a positive finite px number', value, this.owner);
+
+        return oldValue ?? null
+    }
+
+    /**
+     * Triggered before the outerMargin config gets changed: accepts `null` (inherit `itemMargin`)
+     * or a non-negative finite number of px (`0` aligns edge items flush with the owner's box).
+     * Invalid values are refused with a console error and the previous value survives.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @returns {Number|null}
+     * @protected
+     */
+    beforeSetOuterMargin(value, oldValue) {
+        if (value === null || (Number.isFinite(value) && value >= 0)) {
+            return value
+        }
+
+        console.error('list.plugin.Animate: outerMargin must be null or a non-negative finite px number', value, this.owner);
 
         return oldValue ?? null
     }
@@ -382,6 +428,23 @@ class Animate extends Base {
     }
 
     /**
+     * Triggered after the outerMargin config got changed — re-derives the geometry from the last
+     * measured rect, repositions rendered items, and refreshes measured rows when active.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetOuterMargin(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && me.ownerRect) {
+            me.applyGeometry(me.ownerRect);
+            me.repositionItems();
+            me.measureAfterUpdate()
+        }
+    }
+
+    /**
      * Triggered after the measureItemHeight config got changed — a runtime switch re-reads the owner's
      * `itemHeight` (write that first) and re-renders; the settle pass measures.
      * @param {Boolean} value
@@ -431,6 +494,28 @@ class Animate extends Base {
      */
     afterSetTransitionEasing(value, oldValue) {
         this.isConstructed && this.updateTransitionDetails(!!oldValue)
+    }
+
+    /**
+     * @summary Migrates owner-scoped transition CSS rules when the owner moves across windows.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed && me.owner) {
+            if (oldValue && !me.useOwnerStyles) {
+                CssUtil.deleteRules(oldValue, [me.ownerSelector, `${me.ownerSelector} .neo-list-item`])
+            }
+
+            if (value) {
+                me.updateTransitionDetails()
+            }
+        }
     }
 
     /**
@@ -502,8 +587,9 @@ class Animate extends Base {
         me.endIndexedMotion();
 
         me.owner?.un({createItems: me.onOwnerCreateItems, scope: me});
+        me.owner.removeDomListeners(me.resizeListener);
         me.addResizeObserver(false);
-        ownerId && CssUtil.deleteRules(me.windowId, [me.ownerSelector, `${me.ownerSelector} .neo-list-item`]);
+        ownerId && !me.useOwnerStyles && CssUtil.deleteRules(me.windowId, [me.ownerSelector, `${me.ownerSelector} .neo-list-item`]);
 
         super.destroy(...args)
     }
@@ -516,6 +602,7 @@ class Animate extends Base {
     getItemPosition(record, index) {
         let me     = this,
             margin = me.itemMargin,
+            outer  = me.outerMargin ?? margin,
             owner  = me.owner,
             column, row, rows, x, y;
 
@@ -528,8 +615,8 @@ class Animate extends Base {
             row    = index % rows
         }
 
-        x = column * (margin + owner.itemWidth)      + margin;
-        y = row    * (margin + (me.rowHeight || 0)) + margin;
+        x = outer + column * (margin + owner.itemWidth);
+        y = outer + row    * (margin + (me.rowHeight || 0));
 
         return {x, y}
     }
@@ -764,12 +851,13 @@ class Animate extends Base {
      */
     onOwnerMounted() {
         let me    = this,
-            owner = me.owner;
+            owner = me.owner, previousRect = me.ownerRect, windowId = owner.windowId;
 
         me.addResizeObserver(true);
 
         owner.getDomRect().then(rect => {
-            me.applyGeometry(rect);
+            if (me.isDestroyed || owner.isDestroyed || !owner.mounted || owner.windowId !== windowId) return;
+            if (me.ownerRect === previousRect && rect?.width) me.applyGeometry(rect);
 
             // if the store got loaded before this plugin is ready, create the items now
             owner.store.getCount() > 0 && owner.createItems()
@@ -1032,8 +1120,18 @@ class Animate extends Base {
      * @protected
      */
     async updateTransitionDetails(deleteRule=false) {
-        let me       = this,
-            selector = me.ownerSelector;
+        let me = this,
+            selector;
+
+        if (me.useOwnerStyles) {
+            me.owner.addStyle({
+                '--neo-list-animate-duration': me.transitionDuration + 'ms',
+                '--neo-list-animate-easing'  : me.transitionEasing
+            });
+            return
+        }
+
+        selector = me.ownerSelector;
 
         if (deleteRule) {
             await CssUtil.deleteRules(me.windowId, [selector, `${selector} .neo-list-item`])
@@ -1047,7 +1145,7 @@ class Animate extends Base {
      * The per-owner dynamic rules: the containing-block guarantee on the root and the item
      * transition — pure, so specs can witness the exact inserted payload. The reduced-motion
      * override is intentionally NOT here: it lives as ONE static rule in the list stylesheet
-     * (`resources/scss/src/list/Base.scss`), because `@media` rules cannot be deleted by
+     * (`resources/css/src/list/Base.css`), because `@media` rules cannot be deleted by
      * selectorText and a per-owner copy would leak on every destroy.
      * @returns {String[]}
      */

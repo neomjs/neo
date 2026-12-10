@@ -1,0 +1,114 @@
+.docs-classhierarchy-memberslist {
+    background-color: var(--neo-docs-classhierarchy-memberslist-background-color);
+    overflow        : auto;
+
+    .docs-param-table {
+        border         : 1px solid var(--neo-docs-param-table-border-color);
+        border-collapse: collapse;
+        border-spacing : 0;
+        box-shadow     : var(--neo-docs-param-table-box-shadow);
+        font-size      : 14px;
+        margin         : 1em 0;
+        width          : 100%;
+
+        thead {
+            background-color: var(--neo-docs-param-table-thead-background-color);
+            background-image: var(--neo-docs-param-table-thead-background-image);
+        }
+
+        thead tr {
+            background-clip: var(--neo-docs-param-table-tr-background-clip);
+            border-bottom  : 1px solid var(--neo-docs-param-table-border-color);
+            color          : var(--neo-docs-param-table-tr-color);
+            font-weight    : 800;
+            text-shadow    : var(--neo-docs-param-table-tr-text-shadow);
+        }
+
+        td, th {
+            margin        : 0;
+            padding       : 10px;
+            text-align    : left;
+            vertical-align: top;
+        }
+
+        td {
+            border-top: 1px solid var(--neo-docs-param-table-border-color);
+        }
+    }
+
+    .neo-docs-memberlist-group-header {
+        background-color: var(--neo-docs-memberlist-group-header-background-color);
+        box-shadow      : var(--neo-docs-memberlist-group-header-box-shadow);
+        color           : var(--neo-docs-memberlist-group-header-color);
+        margin          : 5px;
+        padding         : 10px;
+        position        : sticky;
+        top             : 0;
+
+        &[data-list-header="CSS variables"] {
+            z-index: 4;
+        }
+    }
+
+    .neo-list-item,
+    .neo-docs-css-variable {
+        background-color: var(--neo-docs-param-table-list-item-background-color);
+        background-image: var(--neo-docs-param-table-list-item-background-image);
+        font-size       : 14px;
+        margin          : 5px;
+        padding         : 10px;
+
+        .neo-list-item-header-container {
+            display: flex;
+        }
+
+        .neo-list-item-header {
+            background-clip: var(--neo-docs-param-table-list-item-header-background-clip);
+            color          : var(--neo-docs-param-table-list-item-header-color);
+            font-size      : 20px;
+            font-weight    : 800;
+            text-shadow    : var(--neo-docs-param-table-list-item-header-text-shadow);
+
+            .neo-highlight-search {
+                background-color: var(--neo-docs-param-table-list-item-highlight-search-background-color);
+                color           : var(--neo-docs-param-table-list-item-highlight-search-color);
+            }
+        }
+
+        .neo-docs-view-source-link {
+            color          : var(--neo-docs-param-table-source-link-color);
+            text-decoration: none;
+
+            &:hover {
+                color: var(--neo-docs-param-table-source-link-color-hover);
+            }
+        }
+
+        .neo-docs-view-source-link-container {
+            margin-bottom: 10px;
+        }
+    }
+
+    .neo-docs-css-variable {
+        summary {
+            cursor: pointer;
+            overflow-wrap: anywhere;
+
+            span {
+                margin-inline-start: 0.75rem;
+                color: var(--neo-docs-param-table-list-item-header-color);
+            }
+        }
+
+        dl {
+            display: grid;
+            gap: 0.35rem 1rem;
+            grid-template-columns: max-content minmax(0, 1fr);
+            overflow-wrap: anywhere;
+
+            dd {
+                margin: 0;
+            }
+        }
+    }
+}

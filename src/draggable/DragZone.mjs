@@ -5,6 +5,7 @@ import DragProxyContainer from './DragProxyContainer.mjs';
 import NeoArray           from '../util/Array.mjs';
 import Observable         from '../core/Observable.mjs';
 import VDomUtil           from '../util/VDom.mjs';
+import {isThemeClass}     from '../util/Theme.mjs';
 
 /**
  * @class Neo.draggable.DragZone
@@ -315,7 +316,8 @@ class DragZone extends Base {
      * @summary The drag proxy's content: a fresh clone of the drag element (or of the configured proxy
      * vdom), wrapped unless `useProxyWrapper` is off. A cross-window target proxy renders the same
      * content as the local one: during a gesture the clone comes from the `dragElementSnapshot` the local
-     * proxy was built from, not from the element the sort zone has hidden since.
+     * proxy was built from, not from the element the sort zone has hidden since. Cloned form controls lose their
+     * `name`, so the copy never shares a radio group with its source.
      * @returns {Object|null} `null` while no drag element is known
      */
     getDragProxyVdom() {
@@ -323,17 +325,26 @@ class DragZone extends Base {
             source = me.dragProxyConfig?.vdom || me.dragElementSnapshot || me.dragElement,
             clone  = source && VDomUtil.clone(source);
 
+        clone && me.unnameFormControls(clone);
+
         return !clone ? null : me.useProxyWrapper ? {cn: [clone]} : clone
     }
 
     /**
-     * @param {Object}  data
-     * @param {Boolean} createComponent=true
-     * @param {AbortSignal} [signal] Cancels setup of a proxy and its placeholder.
+     * @param {Object}      data
+     * @param {Number|null} [data.boundaryGestureId] Physical gesture whose popup boundary depends on this particular proxy.
+     * @param {AbortSignal} [data.signal]            Cancels setup of a proxy and its placeholder.
+     * @param {Boolean}     [createComponent=true]
+     * @param {AbortSignal} [signal]                 Released 14.1.0 positional abort signal; normalized with `data.signal`.
      * @returns {Object|Neo.draggable.DragProxyComponent}
      */
     async createDragProxy(data, createComponent=true, signal) {
-        if (signal?.aborted) return;
+        let {boundaryGestureId=null, signal: dataSignal} = data || {},
+            effectiveSignal                              = signal && dataSignal && signal !== dataSignal
+                ? AbortSignal.any([signal, dataSignal])
+                : (signal || dataSignal);
+
+        if (effectiveSignal?.aborted) return;
         let me          = this,
             component   = Neo.getComponent(me.getDragElementRoot().id) || me.owner,
             rect        = me.dragElementRect,
@@ -348,7 +359,8 @@ class DragZone extends Base {
             parentId        : me.proxyParentId,
             windowId        : me.windowId,
 
-            ...proxyConfig
+            ...proxyConfig,
+            boundaryGestureId
         };
 
         if (isContainer) {
@@ -377,7 +389,7 @@ class DragZone extends Base {
         // OUTER boot theme, which is wrong for apps that theme-swap an inner root while
         // `document.body` keeps the boot theme. Pushing both would leave the winner to stylesheet
         // load order.
-        if (component && !config.cls.some(item => item.startsWith('neo-theme-'))) {
+        if (component && !config.cls.some(isThemeClass)) {
             config.cls.push(component.getTheme())
         }
 
@@ -404,7 +416,7 @@ class DragZone extends Base {
 
             if (isContainer) {
                 await proxy.mountedPromise;
-                if (signal?.aborted) return;
+                if (effectiveSignal?.aborted) return;
 
                 me.dragPlaceholder = Neo.create({
                     module: Component,
@@ -420,7 +432,7 @@ class DragZone extends Base {
 
                 // Fetch the vnode from the vdom worker, without mounting it.
                 const {vnode} = await Neo.vdom.Helper.create({vdom: me.dragPlaceholder.vdom});
-                if (signal?.aborted) return;
+                if (effectiveSignal?.aborted) return;
 
                 // Manual DOM manipulation to preserve Component state (e.g., Canvas or Charts)
                 await Neo.applyDeltas(me.windowId, [{
@@ -435,7 +447,7 @@ class DragZone extends Base {
                     parentId: proxy.id
                 }]);
 
-                if (signal?.aborted) return;
+                if (effectiveSignal?.aborted) return;
                 me.dragPlaceholder.set({
                     vnode,
                     mounted         : true,
@@ -484,9 +496,7 @@ class DragZone extends Base {
         let me = this, {owner} = me;
 
         if (owner) {
-            let {cls} = owner;
-            NeoArray.remove(cls, 'neo-is-dragging');
-            owner.cls = cls
+            owner.removeCls('neo-is-dragging')
         }
 
         if (me.dragProxy) {
@@ -545,8 +555,9 @@ class DragZone extends Base {
     /**
      * @param {Object} data
      * @param {AbortSignal} [signal] Stops an unfinished drag after an asynchronous setup step.
+     * @param {Number} [gestureId] Require a live Main-thread gesture for an owner that cancels unfinished setup.
      */
-    async dragStart(data, signal) {
+    async dragStart(data, signal, gestureId) {
         let me                         = this,
             {appName, owner, windowId} = me,
             {cls}                      = owner,
@@ -558,7 +569,8 @@ class DragZone extends Base {
         mainData = await Neo.main.addon.DragDrop.setConfigs({
             appName,
             windowId,
-            ...me.getMainThreadConfigs()
+            ...me.getMainThreadConfigs(data, rect),
+            ...(gestureId != null && {gestureId})
         });
 
         if (signal?.aborted) return;
@@ -577,7 +589,12 @@ class DragZone extends Base {
         });
 
         if (me.useProxy) {
-            await me.createDragProxy(rect, true, signal);
+            let boundaryGestureId = me.enableProxyToPopup && data.gestureId != null ? data.gestureId : null,
+                proxyData         = signal || boundaryGestureId !== null
+                    ? {...rect, ...(signal ? {signal} : {}), ...(boundaryGestureId !== null ? {boundaryGestureId} : {})}
+                    : rect;
+
+            await me.createDragProxy(proxyData, true);
             if (signal?.aborted) return
         }
 
@@ -627,10 +644,12 @@ class DragZone extends Base {
     /**
      * Override this method inside class extensions to add more configs
      * which get passed to main.addon.DragDrop onDragStart()
+     * @param {Object} [data] The `drag:start` data of the gesture, when called from {@link #dragStart}
+     * @param {Object} [rect] The drag element's rect, when called from {@link #dragStart}
      * @returns {Object}
      * @protected
      */
-    getMainThreadConfigs() {
+    getMainThreadConfigs(data, rect) {
         let me = this;
 
         return {
@@ -687,11 +706,15 @@ class DragZone extends Base {
     }
 
     /**
-     *
+     * @summary Retires the ended gesture after its pending events without clearing a newer gesture.
      */
     resetData() {
+        const data = this.data;
+
         this.timeout(50).then(() => {
-            this.data = null
+            if (this.data === data) {
+                this.data = null
+            }
         })
     }
 
@@ -707,6 +730,20 @@ class DragZone extends Base {
             dragZoneId : me.id,
             ...data
         }
+    }
+
+    /**
+     * @summary Drops `name` from every native form control in a proxy's vdom clone, so a cloned radio never joins its
+     * source's group and unchecks the source when the proxy renders.
+     * @param {Object} node A node of the proxy's vdom clone
+     * @protected
+     */
+    unnameFormControls(node) {
+        if (node.tag === 'input' || node.tag === 'select' || node.tag === 'textarea') {
+            delete node.name
+        }
+
+        node.cn?.forEach(child => this.unnameFormControls(child))
     }
 }
 

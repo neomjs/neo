@@ -1,0 +1,6 @@
+/* Shared tree sort proxy and drop indicator styling. */
+[class*="neo-theme-"] {
+    --neo-tree-sort-drop-indicator-color: var(--neo-color-focus-ring);
+    --neo-tree-sort-proxy-border-radius : var(--neo-radius-small);
+    --neo-tree-sort-proxy-box-shadow    : 0 2px 8px var(--neo-color-shadow);
+}

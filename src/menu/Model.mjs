@@ -1,6 +1,7 @@
 import BaseModel from '../../src/data/Model.mjs';
 
 /**
+ * @summary Data model representing an item in a Neo.menu.Store.
  * @class Neo.menu.Model
  * @extends Neo.data.Model
  */
@@ -12,14 +13,13 @@ class Model extends BaseModel {
          */
         className: 'Neo.menu.Model',
         /**
-         * @member {String} keyProperty='id'
-         * @reactive
-         */
-        keyProperty: 'id',
-        /**
          * @member {Object[]} fields
          */
         fields: [{
+            /** A boolean opts a leaf into independent checked-command behavior. Unset means ordinary command. */
+            name: 'checked',
+            type: 'Boolean'
+        }, {
             name: 'cls',
             type: 'Array'
         }, {
@@ -64,7 +64,12 @@ class Model extends BaseModel {
         }, {
             name: 'text',
             type: 'String'
-        }]
+        }],
+        /**
+         * @member {String} keyProperty='id'
+         * @reactive
+         */
+        keyProperty: 'id'
     }
 }
 

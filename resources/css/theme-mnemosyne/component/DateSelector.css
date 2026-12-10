@@ -1,0 +1,7 @@
+/* The chosen day is where you are, as a pressed button is: graphite at night, a gold wash by day. Today keeps the
+   thread's ring, and the year is a label. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-dateselector-cell-background-color-selected: var(--neo-color-background-selected-strong);
+    --neo-dateselector-cell-color-selected           : var(--neo-color-text-strong);
+    --neo-dateselector-header-year-color             : var(--neo-color-text-muted);
+}

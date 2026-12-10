@@ -54,3 +54,83 @@ export function stampReleaseNote(content, {publishedAt, version}) {
         isDraft     : false
     })
 }
+
+/**
+ * @summary Records the source paths that share this note's published date in the generated SEO catalog.
+ * @param {String} content The stamped release note
+ * @param {String[]} paths Repository-relative source paths included in the cut
+ * @returns {String}
+ */
+export function stampReleaseSeoSources(content, paths) {
+    const note = matter(content);
+
+    return matter.stringify(note.content, {...note.data, seoSourcePaths: [...new Set(paths)].sort()})
+}
+
+/**
+ * @summary Reads the cut date and its source paths from a release note's SEO stamp.
+ * @param {String} content
+ * @returns {{date: String, paths: String[]}|null}
+ */
+export function readReleaseSeoStamp(content) {
+    try {
+        const {publishedAt, seoSourcePaths} = matter(content).data,
+              date                          = Date.parse(publishedAt);
+
+        if (Number.isNaN(date) || !Array.isArray(seoSourcePaths) || !seoSourcePaths.length ||
+            seoSourcePaths.some(file => typeof file !== 'string' || !file)) return null;
+
+        return {date: new Date(date).toISOString().slice(0, 10), paths: [...new Set(seoSourcePaths)].sort()}
+    } catch {
+        return null
+    }
+}
+
+/**
+ * @summary Verifies that every Markdown-linked GitHub contributor profile also has a bare `@handle` mention.
+ *
+ * GitHub's Release Contributors widget (`mentions_count`) only extracts bare `@username` mentions from the
+ * release body and ignores Markdown links of the form `[@username](https://github.com/username)`. Checking
+ * before `publish.mjs` commits prevents releases from silently dropping credited contributors.
+ * @param {String} content Authored or stamped release note markdown
+ * @returns {String[]} Actionable problems; empty when every linked contributor has a bare mention
+ */
+export function getReleaseMentionProblems(content) {
+    const
+        body       = matter(content).content,
+        // Strip fenced code blocks and inline code spans so code examples never trigger or satisfy mentions
+        withoutCode = body
+            .replace(/(^|\n)[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '$1')
+            .replace(/(`+)(?:(?!\1)[^\n])*\1/g, ''),
+        linkedHandles = new Map(),
+        linkPattern   = /\[@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\]\(https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/?\)/gi;
+
+    for (const match of withoutCode.matchAll(linkPattern)) {
+        const [, labelHandle, urlHandle] = match;
+
+        if (labelHandle.toLowerCase() === urlHandle.toLowerCase() && !linkedHandles.has(labelHandle.toLowerCase())) {
+            linkedHandles.set(labelHandle.toLowerCase(), labelHandle)
+        }
+    }
+
+    if (!linkedHandles.size) return [];
+
+    // Strip Markdown links and bare URLs so only true bare @mentions remain
+    const
+        proseOnly   = withoutCode.replace(/\[[^\]]*\]\([^)]*\)/g, '').replace(/https?:\/\/\S+/g, ''),
+        bareHandles = new Set(),
+        barePattern = /(?:^|[^A-Za-z0-9_./\[-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)(?![A-Za-z0-9_-])/g;
+
+    for (const match of proseOnly.matchAll(barePattern)) {
+        bareHandles.add(match[1].toLowerCase())
+    }
+
+    const missing = [...linkedHandles.entries()]
+        .filter(([lower]) => !bareHandles.has(lower))
+        .map(([, handle]) => `@${handle}`)
+        .sort((a, b) => a.localeCompare(b, undefined, {sensitivity: 'base'}));
+
+    if (!missing.length) return [];
+
+    return [`Linked GitHub profile(s) lack a bare @handle mention (GitHub Release Contributors ignores [@handle](url) links): ${missing.join(', ')}`]
+}

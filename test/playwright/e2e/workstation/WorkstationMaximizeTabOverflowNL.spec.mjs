@@ -57,14 +57,14 @@ const overflowOf = async (app, page, containerId) => {
     throw new Error(`no ${OVERFLOW} is owned by ${toolbarId}`)
 };
 
-/** Resolves once the overflow plugin has no pass in flight or queued, and returns its hidden set. */
-const settledHiddenIds = async (app, pluginId) => {
+/** Resolves once the overflow plugin has measured every expected tab, has no pass in flight or queued, and returns its hidden set. */
+const settledHiddenIds = async (app, pluginId, buttonIds) => {
     let state;
 
     await expect.poll(async () => {
-        state = await app.getComponent(pluginId, ['measuring', 'projectQueued', 'appliedHiddenIds']);
-        return !state.measuring && !state.projectQueued
-    }, {message: 'the overflow projection is idle', timeout: 10000, intervals: [25, 50, 100]}).toBe(true);
+        state = await app.getComponent(pluginId, ['measuring', 'projectQueued', 'naturalWidths', 'appliedHiddenIds']);
+        return !state.measuring && !state.projectQueued && buttonIds.every(id => state.naturalWidths?.[id] > 0)
+    }, {message: 'the overflow projection is idle with every tab width measured', timeout: 10000, intervals: [25, 50, 100]}).toBe(true);
 
     return [...state.appliedHiddenIds ?? []].sort()
 };
@@ -75,28 +75,44 @@ const flipSettled = (page, containerId) => page.waitForFunction(id => {
     return el && !el.style.transform && el.getAnimations().length === 0
 }, containerId, {timeout: 15000});
 
-/** Visible header ids, and how far the last one runs past the first action's start (0 = clear). */
+/** Visible header ids, and how far the last one runs past the first action or toolbar trailing edge (0 = clear). */
 const readStrip = (page, toolbarId) => page.evaluate(id => {
     const toolbar = document.getElementById(id),
           visible = [...toolbar.querySelectorAll('.neo-tab-header-button')]
               .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'),
-          action  = [...toolbar.querySelectorAll('.neo-toolbar-action')].find(el => el.getBoundingClientRect().width > 0),
-          end     = Math.max(...visible.map(el => el.getBoundingClientRect().right));
+          action   = [...toolbar.querySelectorAll('.neo-toolbar-action')].find(el => el.getBoundingClientRect().width > 0),
+          right    = toolbar.getBoundingClientRect().right,
+          boundary = action ? Math.min(action.getBoundingClientRect().left, right) : right,
+          end      = visible.length ? Math.max(...visible.map(el => el.getBoundingClientRect().right)) : 0;
 
-    return {ids: visible.map(el => el.id).sort(), overlap: action ? Math.max(0, Math.round(end - action.getBoundingClientRect().left)) : 0}
+    return {ids: visible.map(el => el.id).sort(), overlap: visible.length ? Math.max(0, Math.round(end - boundary)) : 0}
 }, toolbarId);
 
 /**
- * Asserts the settled partition is the one a fresh projection computes: forcing `project(false)` changes no
- * hidden id, and the visible headers stop short of the action cluster.
+ * The strip once the page shows exactly the headers a split left visible. The App Worker decides a split
+ * before its DOM update reaches the page, so an idle plugin alone can still be read against the unsplit strip.
  */
-const expectSettledPartition = async ({app, page, pluginId, toolbarId, phase}) => {
-    const hidden = await settledHiddenIds(app, pluginId),
-          strip  = await readStrip(page, toolbarId);
+const paintedStrip = async (page, toolbarId, buttonIds, hidden) => {
+    const shown = buttonIds.filter(id => !hidden.includes(id)).sort();
+    let strip;
+
+    await expect.poll(async () => (strip = await readStrip(page, toolbarId)).ids,
+        {message: 'the page shows the settled split', timeout: 10000}).toEqual(shown);
+
+    return strip
+};
+
+/**
+ * Asserts the settled partition is the one a fresh projection computes: once the page shows the split, forcing
+ * `project(false)` changes no hidden id, and the visible headers stop short of the action cluster.
+ */
+const expectSettledPartition = async ({app, buttonIds, page, pluginId, toolbarId, phase}) => {
+    const hidden = await settledHiddenIds(app, pluginId, buttonIds),
+          strip  = await paintedStrip(page, toolbarId, buttonIds, hidden);
 
     await app.callMethod(pluginId, 'project', [false]);
 
-    expect(await settledHiddenIds(app, pluginId), `after ${phase} settles, a fresh projection hides the same tabs`).toEqual(hidden);
+    expect(await settledHiddenIds(app, pluginId, buttonIds), `after ${phase} settles, a fresh projection hides the same tabs`).toEqual(hidden);
     expect((await readStrip(page, toolbarId)).ids, `after ${phase}, the visible headers stay the same`).toEqual(strip.ids);
     expect(strip.overlap, `after ${phase}, no visible header runs under the action cluster`).toBe(0);
 
@@ -110,14 +126,15 @@ test.describe('Workstation maximized tab overflow (Neural Link)', () => {
     test('maximize and restore leave the overflow partitioned for the settled pane', async ({page, neuralLink}) => {
         const {app, workspaceId}    = await boot(page, neuralLink),
               chrome                = await tabChrome(app, workspaceId),
+              buttonIds             = Object.values(chrome.buttons),
               {pluginId, toolbarId} = await overflowOf(app, page, chrome.containerId),
               maximizePluginId      = (await app.callMethod(workspaceId, 'getPlugin', ['dock-maximize']))?.id,
               activeItemId          = (await app.getComponent(workspaceId, ['dockModel'])).dockModel.nodes[NODE].activeItemId;
 
         expect(maximizePluginId, 'the workspace installed its maximize plugin').toBeTruthy();
 
-        const before = await expectSettledPartition({app, page, pluginId, toolbarId, phase: 'boot'});
-        expect(before.ids.length, 'the default pane is narrow enough to overflow').toBeLessThan(Object.keys(chrome.buttons).length);
+        const before = await expectSettledPartition({app, buttonIds, page, pluginId, toolbarId, phase: 'boot'});
+        expect(before.ids.length, 'the default pane is narrow enough to overflow').toBeLessThan(buttonIds.length);
 
         // Focus reveals the focus-gated header actions, maximize among them.
         await page.locator(`#${chrome.buttons[activeItemId]}`).click();
@@ -131,7 +148,7 @@ test.describe('Workstation maximized tab overflow (Neural Link)', () => {
         await expect(page.locator(`#${chrome.containerId}`)).toHaveClass(/neo-dock-maximized/);
         await flipSettled(page, chrome.containerId);
 
-        const maximized = await expectSettledPartition({app, page, pluginId, toolbarId, phase: 'maximize'});
+        const maximized = await expectSettledPartition({app, buttonIds, page, pluginId, toolbarId, phase: 'maximize'});
         expect(maximized.ids.length, 'the maximized pane shows more headers than the default one').toBeGreaterThan(before.ids.length);
 
         await page.locator(`#${action.id}`).click();
@@ -140,6 +157,6 @@ test.describe('Workstation maximized tab overflow (Neural Link)', () => {
         await expect(page.locator(`#${chrome.containerId}`)).not.toHaveClass(/neo-dock-maximized|neo-dock-maximize-restoring/, {timeout: 10000});
         await flipSettled(page, chrome.containerId);
 
-        await expectSettledPartition({app, page, pluginId, toolbarId, phase: 'restore'})
+        await expectSettledPartition({app, buttonIds, page, pluginId, toolbarId, phase: 'restore'})
     })
 });

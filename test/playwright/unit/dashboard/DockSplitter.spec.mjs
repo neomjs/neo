@@ -234,8 +234,8 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter', () => {
             },
             boundaryIndex: 0,
             id           : 'dock-splitter-reducer',
-            onDockZoneDocumentChange(document, descriptor, instance) {
-                notifyCalls.push({document, descriptor, instance})
+            onDockZoneDocumentChange({descriptor, document, source}) {
+                notifyCalls.push({document, descriptor, instance: source})
             },
             orientation    : 'horizontal',
             parentComponent: parent,
@@ -423,8 +423,8 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter', () => {
             },
             dockZoneDocument: document,
             id              : 'dock-edge-splitter-reject',
-            onDockZoneDocumentChange(current, descriptor, instance) {
-                notifies.push({current, descriptor, instance})
+            onDockZoneDocumentChange({descriptor, document, source}) {
+                notifies.push({current: document, descriptor, instance: source})
             }
         });
 
@@ -668,7 +668,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter', () => {
 
 test.describe('Neo.dashboard.dock.interaction.DockSplitter — drag-proxy token projection', () => {
     /**
-     * The projection restates the `--dock-splitter-*` contract in JS, and a restatement drifts.
+     * The projection restates the `--neo-dock-splitter-*` contract in JS, and a restatement drifts.
      * This is the guard that makes the restatement safe: it parses the engine's own `.neo-dashboard`
      * block and fails when the two sets diverge, so a token added to the stylesheet without a line
      * in `proxyProjectedTokens` turns this red instead of silently vanishing from every drag proxy.
@@ -681,19 +681,19 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — drag-proxy token 
               path = await import('node:path'),
               url  = await import('node:url');
 
-        const scssPath = path.resolve(
+        const cssPath = path.resolve(
             path.dirname(url.fileURLToPath(import.meta.url)),
-            '../../../../resources/scss/src/dashboard/Container.scss'
+            '../../../../resources/css/src/dashboard/Container.css'
         );
 
-        const source = await fs.readFile(scssPath, 'utf8'),
+        const source = await fs.readFile(cssPath, 'utf8'),
               open   = source.indexOf('.neo-dashboard {'),
               block  = source.slice(open, source.indexOf('\n}', open));
 
         expect(open, 'the .neo-dashboard token block must be locatable').toBeGreaterThan(-1);
 
         const declared = [...new Set(
-            [...block.matchAll(/(--dock-splitter-[a-z-]+)\s*:/g)].map(match => match[1])
+            [...block.matchAll(/(--neo-dock-splitter-[a-z-]+)\s*:/g)].map(match => match[1])
         )].sort();
 
         // Non-vacuity: a regex that matched nothing would make the comparison below trivially

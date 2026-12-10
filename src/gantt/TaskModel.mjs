@@ -6,7 +6,7 @@ import {timelineFields} from '../timeline/model/Event.mjs';
  * @description Extends `Neo.data.TreeModel` (`parentId`, `collapsed`, `depth`, `isLeaf`, `childCount`,
  * `siblingCount`, `siblingIndex`) and spreads `timelineFields` (`id`, `title`, `description`, `startDate`,
  * `endDate`, `allDay`, `resourceId`) alongside Gantt-specific fields (`duration`, `durationUnit`,
- * `percentDone`, `milestone`). Parent tasks default `collapsed` to `false` so hierarchical project trees
+ * `manuallyScheduled`, `milestone`, `percentDone`). Parent tasks default `collapsed` to `false` so hierarchical project trees
  * project expanded by default unless `collapsed: true` is specified.
  * @class Neo.gantt.TaskModel
  * @extends Neo.data.TreeModel
@@ -27,6 +27,7 @@ class TaskModel extends TreeModel {
         ntype: 'gantt-task-model',
         /**
          * @member {Object[]} fields
+         * @reactive
          */
         fields: [
             ...timelineFields,
@@ -44,6 +45,11 @@ class TaskModel extends TreeModel {
                 name        : 'durationUnit',
                 type        : 'String',
                 defaultValue: 'hour'
+            },
+            {
+                name        : 'manuallyScheduled',
+                type        : 'Boolean',
+                defaultValue: false
             },
             {
                 name        : 'milestone',

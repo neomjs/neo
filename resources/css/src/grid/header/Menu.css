@@ -1,0 +1,14 @@
+.neo-grid-header-commands,
+.neo-grid-column-choices {
+    max-block-size : 65vh;
+    max-inline-size: 95vw;
+    min-inline-size: min(11rem, 95vw);
+}
+
+.neo-grid-container > .neo-grid-columns-control {
+    align-self: flex-end;
+}
+
+.neo-grid-header-commands:dir(rtl) .neo-arrow-icon {
+    transform: scaleX(-1);
+}

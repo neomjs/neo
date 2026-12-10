@@ -74,7 +74,8 @@ async function createGrid(store) {
 async function renderRows(grid) {
     grid.mounted = true;
     await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
-    [grid.bodyStart, grid.body, grid.bodyEnd].filter(Boolean).forEach(body => body.set({availableHeight: 360, containerWidth: 700}));
+    [grid.bodyStart, grid.body, grid.bodyEnd].filter(Boolean).forEach(body => body.set({containerWidth: 700}));
+    grid.view.availableHeight = 360;
     await grid.timeout(50)
 }
 
@@ -164,6 +165,27 @@ test.describe('Grid: one ARIA grid across locked regions', () => {
         bodyStart.items.filter(row => row.record).forEach(row => {
             expect(row.vdom['aria-owns']).toBe(`${rowAt(body, row.rowIndex).id} ${rowAt(bodyEnd, row.rowIndex).id}`)
         })
+    });
+
+    test('a stationary record changes its ARIA lead row when the last start column is hidden and restored', async () => {
+        grid = await createGrid(store);
+        const center      = rowAt(grid.body, 3), end = rowAt(grid.bodyEnd, 3),
+              startColumn = grid.columns.get('code');
+        grid.columns.get('id').hidden = true;
+        await grid.measureColumnRegions();
+        expect(center.vdom.role).toBe('none');
+
+        startColumn.hidden = true;
+        // A View pass can run before the asynchronous header measurements; the center's column window is unchanged.
+        grid.view.renderBodies();
+        expect(grid.bodyStart).toBeNull();
+        expect([center.vdom.role, center.vdom['aria-rowindex'], center.vdom['aria-owns']]).toEqual(['row', 5, end.id]);
+
+        startColumn.hidden = false;
+        grid.view.renderBodies();
+        expect([center.vdom.role, center.vdom['aria-rowindex'], center.vdom['aria-owns']]).toEqual(['none', undefined, undefined]);
+        expect(grid.view.scrollTop).toBe(0);
+        await grid.measureColumnRegions()
     });
 
     test('the header exposes one row: the first toolbar owns the others', async () => {
@@ -269,5 +291,25 @@ test.describe('Grid: one ARIA grid across locked regions', () => {
         expect(removed).toBe(grid.horizontalScrollbar);
         expect(vdomIds()).toEqual([grid.ariaWrapper.id, grid.verticalScrollbar.id]);
         removed.destroy()
+    });
+
+    test('a header whose own update joins the renumbering leaves no other header on its old index (#21449)', async () => {
+        grid = await createGrid(store);
+
+        let {headerToolbar, headerWrapper} = grid,
+            [name, city]                   = grid.centerColumns;
+
+        // The setup leaves the toolbar at updateDepth -1, which always ships whole: a settled cycle resets it
+        await headerToolbar.promiseUpdate();
+
+        // The renumbering writes into the headers silently, and the text change merges into the same toolbar cycle
+        headerWrapper.applyColumnButtonOrder(grid.lockedStartColumns, [city, name], grid.lockedEndColumns);
+        headerWrapper.getButton('city').text = 'Town';
+
+        await expect.poll(() => [headerToolbar, ...headerToolbar.items].every(item => !item.isVdomUpdating && !item.needsVdomUpdate)).toBe(true);
+
+        // The vnode holds what reached the DOM: the vdom has the new index either way
+        expect(Object.fromEntries(headerToolbar.items.map(button => [button.dataField, button.vnode.attributes['aria-colindex']])))
+            .toEqual({city: '3', name: '4'})
     })
 });

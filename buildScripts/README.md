@@ -27,7 +27,7 @@ The core build pipeline. Note that Neo.mjs in **development mode** requires **ze
 | `esmodules.mjs` | `npm run build-dist-esm` | Generates the `dist/` production output (minified, native ES modules). |
 | `highlightJs.mjs` | `npm run build-highlightjs` | Builds the custom HighlightJS bundle used by the docs app. |
 | `parse5.mjs` | `npm run bundle-parse5` | Bundles the Parse5 HTML parser for the platform. |
-| `themes.mjs` | `npm run build-themes` | Compiles SCSS files into CSS themes (dark/light) using Dart Sass. |
+| `themes.mjs` | `npm run build-themes` | Copies the plain-CSS theme sources into `dist/<env>/css` through autoprefixer (and cssnano for esm and production). |
 
 ---
 
@@ -40,7 +40,7 @@ Generators to quickly scaffold new code structures following project conventions
 | `app.mjs` | `npm run create-app` | Creates a new multi-window application structure. |
 | `appMinimal.mjs` | `npm run create-app-minimal` | Creates a lightweight, single-window app. |
 | `class.mjs` | `npm run create-class` | Generates a new Neo.mjs class file with standard boilerplate. |
-| `component.mjs` | `npm run create-component` | Scaffolds a new UI component with SCSS and JS. |
+| `component.mjs` | `npm run create-component` | Scaffolds a new UI component with CSS and JS. |
 | `theme.mjs` | `npm run create-theme` | Creates an editable theme from an existing base theme. |
 | `addConfig.mjs` | `npm run add-config` | Injects configuration into an existing application. |
 
@@ -54,6 +54,51 @@ Tools for generating the API documentation and handling SEO for the portal.
 | :--- | :--- | :--- |
 | `generateDocsJson.mjs` | `npm run generate-docs-json` | Parses JSDoc comments across the codebase and generates `docs/output/db.json` for the Docs App. |
 | `seo/generate.mjs` | N/A | Generates static HTML snapshots for Search Engine Optimization. |
+| `captureExamples.mjs` | `npm run capture-examples` | Captures catalog examples from recorded public-browser recipes and writes cover receipts and a contact sheet. |
+
+Start the normal local development server, then capture one example or every recipe in a family:
+
+```bash
+npm run capture-examples -- --base-url http://localhost:8080/ --record grid-cell-editing
+npm run capture-examples -- --base-url http://localhost:8080/ --family grid-table
+```
+
+The catalog lives in `apps/portal/resources/data/examples/`: one `<group>.json` per group, and `index.json`
+naming them. A record's `order` places it among all records, so a group's file can hold a featured card or one
+another group borrows through `alsoIn`; a record without `order` comes after the others. An examples PR leaves
+`apps/portal/resources/data/seo.json` alone: `buildScripts/release/prepare.mjs` regenerates it at the cut, for the
+published package that middleware-v2 reads it from.
+
+**A cover is the frame a visitor lands on.** A covered record without a recipe is captured from its landing frame:
+a 960×540 viewport at device scale 1⅓ (a 1280×720 JPEG), the whole frame, once the network is idle, a configured theme
+shows on `<body>` or inside it, the app's view has mounted and the DOM has held still for a second. Each is shot twice,
+opened with `?theme=` as the catalog in that theme opens it: Neo Dark under the base name (`devmode/<id>-<suffix>.jpg`)
+and Neo Light as its partner (`devmode/<id>-<suffix>-light.jpg`), so a card's cover follows the Portal's theme. A pass
+whose frame opens in the other scheme (an example that ignores `?theme=`) fails: a light frame is no dark cover, and a
+copy of the dark one is no partner. `--record <id>` captures a covered card in any family; a run of one `--family` or
+of all keeps to the families the manifest declares. An example whose cover needs a state (an open editor, a selection,
+a zoom) starts in that state, set in its own code, so the visitor lands on it too. The recipes in
+`buildScripts/docs/captureExamples.json`, beside this script and out of the published package, are frozen: add none,
+and delete an example's recipe once it lands on its state. A recipe cover is dark only; its record gets a light partner
+when its recipe goes. The catalog owns IDs and development URLs; each remaining
+recipe supplies its viewport, theme action, feature-state checks and 640×360 CSS region. Captures produce 1280×720
+JPEGs of at most 150,000 bytes.
+Each run uses a new empty output directory under `test-results/example-covers/` unless `--output-dir`
+names another empty directory. `report.json` records successful files, checksums and failures;
+`sheet.html` shows the actual covers at 445 px. Failed state/data checks produce no cover.
+
+`--preview` opens the real local Portal with generated image requests fulfilled from that run. The
+branch's catalog must already name those images. This previews local bytes before the companion
+Pages change; it neither routes the worker's catalog request nor verifies deployed assets. Public
+data dependencies remain explicit, and live/random examples reproduce framing and state rather
+than promising identical bytes.
+
+Recipe steps support click, double-click, fill, key press, scroll and visible-state waits. Checks
+can require an exact count, input value or distinct visible heights. `inRegion: true` requires
+the first matching target to fit wholly inside the capture. Target each required control or
+open surface explicitly; existence elsewhere on the page is insufficient. A region can use fixed
+coordinates or a selector's top-left/center; anchored regions wait for stable geometry inside
+the viewport. Recipes contain no executable JavaScript.
 
 ---
 
@@ -65,9 +110,8 @@ Utilities for maintaining code quality and developer experience.
 | :--- | :--- | :--- |
 | `addReactiveTags.mjs` | `npm run add-reactive-tags` | Automatically adds `@reactive` JSDoc tags to config properties ending in `_`. |
 | `checkReactiveTags.mjs` | `npm run check-reactive-tags` | Lints the codebase to ensure all reactive configs have the correct JSDoc tags. |
-| `convertDesignTokens.mjs` | `npm run convert-design-tokens` | Converts JSON design tokens into SCSS variables and CSS custom properties. |
 | `seatStart.mjs` | `npm run seat:start` | What a fresh seat Start needs: rebuilds the development themes only when they are missing or stale. |
-| `watchThemes.mjs` | `npm run watch-themes` | Watches SCSS files for changes and recompiles themes incrementally. |
+| `watchThemes.mjs` | `npm run watch-themes` | Watches the theme sources and rebuilds changed sheets incrementally. |
 
 ---
 
@@ -85,15 +129,13 @@ Scripts used by the maintainers to publish new versions of the platform.
 
 ## 6. Webpack Configurations (`buildScripts/webpack/`)
 
-Webpack is used **only** for:
-1. Running the development server (`npm run server-start`).
-2. Creating the production builds (`dist/`).
-
-It is **not** used for the daily development workflow, which uses native ES modules directly.
+Webpack is used **only** for creating the builds in `dist/`. It is **not** used for the daily
+development workflow, which loads native ES modules directly from the file server
+(`npm run server-start`).
 
 | Folder | Description |
 | :--- | :--- |
-| `development/` | Configs for the dev server (mapped to source). |
+| `development/` | Configs for the development build (`dist/development`). |
 | `production/` | Configs for the production build (minification, tree-shaking). |
 | `loader/` | Custom loaders for Neo.mjs templates. |
 
@@ -103,9 +145,23 @@ It is **not** used for the daily development workflow, which uses native ES modu
 
 Internal shared libraries used by the scripts above.
 
+Run `npm run check-coding-guidelines` to check tracked modules under `src`, `apps`, `examples` and
+`docs/app` against the [coding guidelines](../.github/CODING_GUIDELINES.md). Diagnostics identify
+the source location and rule (including narrow anti-dodge guards `no-instance-method-patch` and
+`no-positional-rest-dodge`). New findings fail the check. The baseline of existing findings is
+one JSON shard per area in `util/check-coding-guidelines-baseline/` (for example `src/grid.json`),
+so changes in different areas never edit the same file. Remove repaired findings in the same commit,
+by hand or with `--write-baseline`. When a rebase conflicts on a shard, run `--write-baseline` and
+stage the result rather than merging the JSON by hand. Staged and PR checks verify that
+any added baseline occurrence already exists in the source at the base revision. Syntax diagnostics
+belong to `check-parse.mjs`. An explicit full remeasurement with `--write-baseline` requires all
+scanned files to parse, so a syntax error cannot erase known findings.
+
 - `copyFile.mjs` / `copyFolder.mjs`: File system operations.
+- `measure-esm-vs-bundled.mjs`: Reproducible HTTP/2 and HTTP/3 `dist/esm`, `dist/production`, and `esbuild --splitting` measurement harness.
 - `minifyFile.mjs` / `minifyHtml.mjs`: Terser/HTMLMinifier wrappers.
 - `Sanitizer.mjs`: Input sanitization for CLI prompts.
+- `fileServer.mjs`: The development server `npm run server-start` runs (see below).
 
 ---
 
@@ -159,7 +215,15 @@ Options:
 ## `npm run build-themes`
 **Script:** `buildScripts/build/themes.mjs`
 
-Compiles SCSS into CSS.
+Copies the plain-CSS theme sources (`resources/css`, plus the root a dependency names in `"neo": {"css": "<dir>"}`) into `dist/<env>/css` and writes the theme map.
+
+The `theme-material` folder builds both Material schemes. To offer them in an app's theme switcher, add
+`neo-theme-material-light` and `neo-theme-material-dark` to the `themes` array in its `neo-config.json`.
+
+On the 14.0 development line Material is opt-in while shared widget bindings move to `theme-base`.
+To check a release candidate, run `npm run theme-census -- --require-complete`. It lists unresolved
+Engine variables by scheme and exits nonzero if a pair is incomplete. Both version preparation
+and npm publication run this strict check.
 
 ```bash
 Usage: neo.mjs buildThemes [options]
@@ -170,9 +234,15 @@ Options:
   -e, --env <value>     "all", "dev", "esm", "prod"
   -f, --framework
   -n, --noquestions
-  -t, --themes <value>  all, theme-cyberpunk, theme-dark, theme-light, theme-neo-dark, theme-neo-light
+  -t, --themes <value>  all, theme-base, theme-classic, theme-cyberpunk, theme-material, theme-neo
   -h, --help            display help for command
 ```
+
+The theme build writes `resources/theme-hooks.json` in the workspace and each built distribution.
+The manifest lists exact role names and indexes component hooks by CSS-relative file, such as
+`button/Base.css`. Each hook records its Engine declaration locations and role references, including
+declarations in other files, and the selector chains and lines where the corresponding `src` sheet
+reads it. The development watcher keeps the index current.
 
 ## `npm run build-threads`
 **Script:** `buildScripts/webpack/buildThreads.mjs`
@@ -198,11 +268,29 @@ Options:
 Lints the codebase to identify reactive configuration properties that are missing the `@reactive` JSDoc tag.
 *Note: This script has no CLI options.*
 
-## `npm run convert-design-tokens`
-**Script:** `buildScripts/helpers/convertDesignTokens.mjs`
+## `npm run check-theme-palette`
+**Script:** `buildScripts/util/check-theme-palette.mjs`
 
-Converts JSON design tokens from `resources/design-tokens/json` into SCSS variables.
-*Note: This script has no CLI options.*
+Validates every palette-bearing theme `Global.css` and product palette against the design system's grade-lightness, descent, role-set parity, and contrast-floor rules, or prints measured WCAG contrast ratios on demand:
+
+```bash
+# Default CI guard across all palettes and product overlays
+npm run check-theme-palette
+
+# Measure one foreground/background pair across light and dark schemes (short or full CSS custom property names)
+npm run theme-contrast -- text-default background-selected
+npm run theme-contrast -- --neo-color-text-muted --neo-color-background-surface --theme neo
+
+# Print every checked CONTRAST_PAIRS row (ratio, floor, PASS/FAIL verdict) for an author's theme pair or all themes
+npm run theme-contrast-report -- --theme neo
+npm run theme-contrast-report -- --theme theme-acme
+npm run theme-contrast-report -- --theme all
+
+# Report a custom foreground/background pair with an optional floor
+npm run theme-contrast-report -- text-default background-surface --floor 4.5
+```
+
+In a workspace generated by `neo-app`, run `node node_modules/neo.mjs/buildScripts/util/check-theme-palette.mjs --contrast-report --theme theme-acme` to evaluate both schemes of `resources/css/theme-acme/Global.css`. All rows print on both passing and failing palettes; weak, unresolvable, or unknown-theme runs exit non-zero with explicit diagnostics.
 
 ## `npm run create-app`
 **Script:** `buildScripts/create/app.mjs`
@@ -247,30 +335,72 @@ Options:
 
 **Script:** `buildScripts/create/theme.mjs`
 
-Choose a new theme folder and a base interactively with `npm run create-theme`, or provide both names:
+Run `npm run create-theme` to choose a new theme folder and a base interactively. In the Engine checkout or a workspace generated by `neo-app` 14.1, the following commands copy Neo's Light and Dark schemes into one editable theme and build it for development. The generated workspace installs its build tools on the first generator run.
 
 ```bash
-npm run create-theme -- --name theme-acme --base theme-neo-dark --noquestions
+npm run create-theme -- --name theme-acme --base theme-neo --noquestions
+npm run build-themes -- -n -e dev -t theme-acme
 ```
 
-From an application workspace with Neo installed, invoke the package's script:
+**Older workspaces.** If the workspace's `package.json` lacks a `create-theme` script, install the selector parser once and run the installed generator in a terminal. At the base prompt, choose a folder from the list for that installed Engine version. The generator prints the class names to register.
 
 ```bash
-node node_modules/neo.mjs/buildScripts/create/theme.mjs --name theme-acme --base theme-neo-dark --noquestions
-node node_modules/neo.mjs/buildScripts/build/themes.mjs -n -e dev -t theme-acme
+npm install --save-dev postcss-selector-parser@7.1.7
+node node_modules/neo.mjs/buildScripts/create/theme.mjs --name theme-acme
 ```
 
-The generator writes editable source under `resources/scss/theme-acme`. It takes the selected theme's
+The generator writes editable source under `resources/css/theme-acme`. It takes the selected theme's
 files from the Engine, declared component packages and workspace in build order; later files replace
-matching earlier paths. It changes the theme selector to `.neo-theme-acme`, preserving its specificity,
-and keeps shared Sass imports pointing to their original source. Existing themes and application
-configuration are left intact. An invalid name, missing base or existing destination fails without
-overwriting files.
+matching earlier paths. It changes the paired selectors to `.neo-theme-acme-light` and
+`.neo-theme-acme-dark`, preserving their specificity.
+Existing themes and application configuration are left intact. An invalid name, missing base or
+existing destination fails without overwriting files.
 
-Customize the generated variables, then put `"neo-theme-acme"` first in the relevant application's
-`neo-config.json` `themes` array to make it the default. Build again after editing SCSS. This is a
-snapshot of the base's current values; future base changes are not copied automatically. The generated
-theme still uses the shared Sass dependencies named in its imports, such as the motion vocabulary.
+Add both generated class names to your application's `neo-config.json` to make both schemes available.
+
+```json
+{
+    "themes": ["neo-theme-acme-light", "neo-theme-acme-dark"]
+}
+```
+
+Use `theme-acme` as the folder name in the build command. After adjusting the generated values, rebuild
+to see them in your app. This is a snapshot of the base's current values. Future base changes are not copied automatically. The
+snapshot includes the base's seven motion roles in its `Global.css`. The Engine's `src/Global.css`
+sets the duration roles to zero when reduced motion is enabled.
+
+To scaffold an editable light/dark OKLCH palette ramp on a palette-and-roles base (`theme-neo` by default), pass hue (`0..360`) and target chroma (`>= 0`) for all seven functional slots via `--slot <slot=hue,chroma>` (or `--palette <json-or-file>` mapping slots to `{hue, chroma}` or `[hue, chroma]`, where `hue` and `chroma` may each be a scalar or an 11-number per-grade array matching grades `50..950`, optionally wrapped as `{slots, lightness}`), plus an optional 11-grade descending `--lightness` ladder:
+
+```bash
+npm run create-theme -- \
+  --name theme-studio \
+  --base theme-neo \
+  --noquestions \
+  --slot neutral=250,0.014 \
+  --slot accent=258,0.165 \
+  --slot brand=165,0.135 \
+  --slot danger=26,0.200 \
+  --slot warning=68,0.145 \
+  --slot success=150,0.160 \
+  --slot info=235,0.130
+```
+
+A `--palette` JSON file can also supply 11-number per-grade `hue` and/or `chroma` arrays (for grades `50..950`) on any slot alongside scalar slots and a shared `lightness` ladder:
+
+```json
+{
+  "lightness": [0.985, 0.96, 0.875, 0.79, 0.7, 0.61, 0.544, 0.47, 0.39, 0.28, 0.168],
+  "slots": {
+    "neutral": {
+      "hue": [264, 264, 264, 264, 264, 264, 264, 264, 264, 264, 264],
+      "chroma": [0.002, 0.004, 0.008, 0.015, 0.025, 0.036, 0.042, 0.036, 0.026, 0.014, 0.008]
+    },
+    "accent": { "hue": 258, "chroma": 0.165 }
+  }
+}
+```
+
+At each grade (`50..950`), `create-theme` holds lightness and hue fixed across slots, reduces chroma only as needed so unclamped linear-sRGB channels stay inside `[0, 1]` (within `1e-6` tolerance), writes `resources/css/theme-studio/Global.css` only (inheriting shared widget bindings from `theme-base` without copying base `apps/`, `examples/`, or per-widget override sheets — omit `--slot`/`--palette` for a full copy-only snapshot), and runs `check-theme-palette` to surface any remaining role-contrast warnings for manual tuning.
 
 ## `npm run create-class`
 **Script:** `buildScripts/create/class.mjs`
@@ -292,14 +422,14 @@ Options:
   -M, --createModel <value>          Create a matching data.Model when generating a data.Store? Pick "yes" or "no"
   -p, --createStateProvider <value>  Create a matching state.Provider when generating a view? Pick "yes" or "no"
   -m, --createStore <value>          Create a matching data.Store when generating a data.Model? Pick "yes" or "no"
-  -r, --scss <value>                 The scss class name
+  -r, --scss <value>                 The css class name
   -h, --help                         display help for command
 ```
 
 ## `npm run create-component`
 **Script:** `buildScripts/create/component.mjs`
 
-Scaffolds a component with SCSS, JS, and optional example code.
+Scaffolds a component with CSS, JS, and optional example code.
 
 ```bash
 Usage: neo.mjs create-component [options]
@@ -311,15 +441,30 @@ Options:
   -s, --source <value>     name of the folder containing the project (default: apps)
   -b, --baseClass <value>  The base class to extend
   -c, --className <value>  The fully qualified class name
+  --no-preview             Return after the scaffold and theme build
   -h, --help               display help for command
 ```
 
-## `npm run server-start`
-**Script:** `webpack serve -c ./buildScripts/webpack/webpack.server.config.mjs --open`
+In a terminal, a `Neo.*` class ends by starting the example server on its new example. Pass `--no-preview`
+to return to the shell after the scaffold and theme build instead. App namespaces and non-TTY runs never
+start the server.
 
-Starts the development server with Hot Module Replacement (HMR).
-- Opens the App Store (portal) by default.
-- Serves the project on `localhost:8080`.
+```bash
+npm run create-component -- --no-preview
+```
+
+## `npm run server-start`
+**Script:** `node ./buildScripts/util/fileServer.mjs --open`
+
+Starts the development server: it serves the working directory as files, the way dev mode loads them.
+- Opens the browser on the served root. `-- --open <path>` opens a path under it, `-- --no-open` opens nothing.
+- Listens on `--port <n>`, else on `PORT`, and fails if that port is taken. With neither, it listens on
+  `8080` or the next free port.
+- Prints the `localhost` URL and, for a phone on the same network, one URL per LAN IPv4 address.
+- Serves `.mjs` and `.wasm` with their MIME types and honors range requests. A directory answers with its
+  `index.html`, or else with a listing.
+- Serves the engine's release notes at `/.github/RELEASE_NOTES/` and no other dot-path.
+- Warns at startup, and while theme CSS is requested, when the development themes trail their sources.
 
 ## `npm run test`
 **Script:** `playwright test`
@@ -332,12 +477,11 @@ Runs the automated test suite using Playwright.
 ## `npm run watch-themes`
 **Script:** `buildScripts/helpers/watchThemes.mjs`
 
-Watches the `resources/scss` directory and incrementally recompiles themes when files change.
+Watches the `resources/css` directory and incrementally rebuilds the changed sheets.
 
 - Run `npm run build-themes -- -n -e dev -t all` once before starting the watcher. It refuses to watch an incomplete or stale development theme tree.
 - Content changes to existing entry files keep the single-file fast path.
-- Add, rename, and delete events reconcile missing/stale outputs, remove retired CSS and source maps, and replace the generated development theme map.
-- Partial changes rebuild their owning theme root; shared-mixin changes rebuild every root and surface compiler failures.
+- Add, rename, and delete events reconcile missing/stale outputs, remove retired CSS and source maps, and replace the generated development theme map. A sheet the build cannot parse fails loudly.
 
 *Note: This script has no CLI options.*
 

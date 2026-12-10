@@ -1,25 +1,25 @@
-import { test, expect }  from '@playwright/test';
-import { execFileSync, spawnSync } from 'node:child_process';
-import fs                from 'node:fs';
-import path              from 'node:path';
-import { fileURLToPath } from 'node:url';
-import * as yaml         from 'js-yaml';
+import { test, expect }                              from '@playwright/test';
+import { execFileSync, spawnSync }                   from 'node:child_process';
+import fs                                            from 'node:fs';
+import path                                          from 'node:path';
+import { fileURLToPath }                             from 'node:url';
+import * as yaml                                     from 'js-yaml';
+import { FULL_SHARDS, selectSpecs, selectionOutput } from '../../../../../buildScripts/util/e2eCiSelection.mjs';
 
 /**
  * The scope classifier decides whether this repository's test suites run at all.
  *
  * `.github/workflows/classify-test-scope.yml` holds one inline `actions/github-script` step whose
  * outputs gate every expensive job downstream. `neomjs/neo` CI is three projects — `unit`,
- * `components` and the separately-piped `e2e` engine tier — so a classifier that answers `false`
+ * `components` and the `e2e` engine tier — so a classifier that answers `false`
  * too eagerly does not turn anything red. It produces a green run with nothing behind it — a
  * coverage loss indistinguishable from success, which is the one class of regression a test suite
  * cannot report about itself.
  *
- * **One classifier, two callers.** It lived inline in `test.yml`, which is why the e2e tier once
- * ran on every pull request and push: a workflow cannot read another workflow's job outputs, so
- * the separately-piped tier had no gate available to it. It is a reusable workflow now, called by
- * `test.yml` and `test-e2e.yml` alike, so the arms below assert one predicate rather than two
- * copies that could disagree.
+ * **One classifier, one run per push.** A workflow cannot read another workflow's job outputs, which
+ * is why the e2e tier once ran on every pull request and push from a workflow of its own, and why
+ * that tier now lives in `test.yml` beside the others: one classification serves all three. The
+ * classifier stays a reusable workflow, so the arms below assert one predicate in one place.
  *
  * **Why the subject is reached through YAML rather than imported.** The classifier is not a module.
  * It is a string inside a workflow file, evaluated by `actions/github-script` with `github`,
@@ -61,13 +61,15 @@ const readWorkflow = name => yaml.load(fs.readFileSync(path.join(workflowsDir, n
 /**
  * @summary A minimal `package-lock.json` (v3 shape) whose root depends on the given packages.
  * @param {Object} deps Package name to resolved version.
+ * @param {String} [rootVersion] Optional root package version stamp (`lock.version` and `packages[''].version`).
  * @returns {Object}
  */
-const lockWith = deps => ({
+const lockWith = (deps, rootVersion) => ({
     name           : 'neo.mjs',
+    ...(rootVersion ? {version: rootVersion} : {}),
     lockfileVersion: 3,
     packages       : {
-        ''   : {name: 'neo.mjs', devDependencies: {...deps}},
+        ''   : {name: 'neo.mjs', ...(rootVersion ? {version: rootVersion} : {}), devDependencies: {...deps}},
         ...Object.fromEntries(Object.entries(deps).map(([name, version]) => [`node_modules/${name}`, {
             version,
             resolved : `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
@@ -75,6 +77,20 @@ const lockWith = deps => ({
         }]))
     }
 });
+
+const committedDefaultConfig = fs.readFileSync(path.join(repoRoot, 'src/DefaultConfig.mjs'), 'utf8');
+
+/**
+ * @summary Produces `src/DefaultConfig.mjs` text stamped to `version` on both `@default` and `version:`.
+ * @param {String} version
+ * @param {Object} [options={}]
+ * @param {String} [options.defaultTagVersion=version] Overrides `@default` independently to test mismatched stamps.
+ * @returns {String}
+ */
+const defaultConfigWith = (version, {defaultTagVersion = version} = {}) => committedDefaultConfig.replace(
+    /(\/\*\*(?:(?!\*\/)[\s\S])*?\*\s+@default\s+')([^'\r\n]+)('(?:(?!\*\/)[\s\S])*?\*\s+@name\s+config\.version\b(?:(?!\*\/)[\s\S])*?\*\/\r?\n[ \t]*version:\s*')([^'\r\n]+)(')/,
+    `$1${defaultTagVersion}$3${version}$5`
+);
 
 /**
  * The reusable workflow that owns the predicate. Named once so an arm asserting the classifier's
@@ -87,7 +103,7 @@ const CLASSIFIER = 'classify-test-scope.yml';
  * Every test workflow and the job in it that calls {@link CLASSIFIER}.
  * @type {String[][]}
  */
-const CALLERS = [['test.yml', 'changes'], ['test-e2e.yml', 'changes']];
+const CALLERS = [['test.yml', 'changes']];
 
 /**
  * @summary The committed classifier source, read from the workflow on every call.
@@ -108,7 +124,8 @@ const scopeScript = () =>
  * fetch of it genuinely throws. A mock that ignored the owner would let a fork-blind classifier pass.
  *
  * @param {Object}  [config={}]
- * @param {String[]}[config.files] Changed paths the PR reports.
+ * @param {Array<String|Object>} [config.files] Changed paths the PR reports, or GitHub file records
+ * (`{filename, status, previous_filename}`) where removals and renames matter.
  * @param {Object}  [config.basePkg] `package.json` content at the base ref.
  * @param {Object}  [config.headPkg] `package.json` content at the head ref.
  * @param {String}  [config.headPkgRaw] Raw head content, to serve unparseable bytes.
@@ -122,23 +139,26 @@ const scopeScript = () =>
  * @returns {Object} `{calls, context, core, github, info, outputs}`
  */
 const createRuntime = ({
-    files           = ['package.json'],
-    basePkg         = {dependencies: {leftpad: '1.0.0'}, scripts: {'build:all': 'a'}},
-    headPkg         = {dependencies: {leftpad: '1.0.0'}, scripts: {'build:all': 'a', 'ai:new-script': 'b'}},
-    headPkgRaw      = null,
-    baseLock        = lockWith({'neo-agent-skills': '0.1.86', leftpad: '1.0.0'}),
-    headLock        = baseLock,
-    baseSha         = 'base-sha',
-    getContentError = null,
-    forkOwner       = null,
-    forkUnreadable  = false,
-    liveHead        = 'head-sha',
-    eventName       = 'pull_request',
+    files             = ['package.json'],
+    basePkg           = {dependencies: {leftpad: '1.0.0'}, scripts: {'build:all': 'a'}},
+    headPkg           = {dependencies: {leftpad: '1.0.0'}, scripts: {'build:all': 'a', 'ai:new-script': 'b'}},
+    headPkgRaw        = null,
+    baseLock          = lockWith({'neo-agent-skills': '0.1.86', leftpad: '1.0.0'}),
+    headLock          = baseLock,
+    baseDefaultConfig = defaultConfigWith('13.4.0'),
+    headDefaultConfig = defaultConfigWith('14.0.0'),
+    baseSha           = 'base-sha',
+    getContentError   = null,
+    forkOwner         = null,
+    forkUnreadable    = false,
+    liveHead          = 'head-sha',
+    eventName         = 'pull_request',
     // This workflow's completed push runs, newest first, as `listWorkflowRuns` returns them
-    runs            = [{ id: 1, conclusion: 'success', head_sha: 'before-sha' }],
-    runsError       = null
+    runs              = [{ id: 1, conclusion: 'success', head_sha: 'before-sha' }],
+    runsError         = null
 } = {}) => {
-    const outputs = new Map(),
+    const records = files.map(file => typeof file === 'string' ? {filename: file} : file),
+          outputs = new Map(),
           info    = [],
           notices = [],
           summary = [],
@@ -157,7 +177,7 @@ const createRuntime = ({
           github  = {
               paginate: async() => {
                   calls.listFiles++;
-                  return files.map(filename => ({ filename }));
+                  return records;
               },
               rest: {
                   pulls: {
@@ -177,23 +197,25 @@ const createRuntime = ({
                       // A push compares its two commits rather than listing a pull request's files
                       compareCommitsWithBasehead: async({ basehead }) => {
                           calls.basehead = basehead;
-                          return { data: { files: files.map(filename => ({ filename })) } };
+                          return { data: { files: records } };
                       },
                       getContent                : async({ owner, repo, path: filePath, ref }) => {
-                          const isLock = filePath === 'package-lock.json';
+                          const isLock          = filePath === 'package-lock.json',
+                                isDefaultConfig = filePath === 'src/DefaultConfig.mjs',
+                                suffix          = isLock ? ':lock' : isDefaultConfig ? ':default-config' : '';
 
                           calls.getContent++;
-                          calls.contentCalls.push(`${owner}/${repo}@${ref}${isLock ? ':lock' : ''}`);
+                          calls.contentCalls.push(`${owner}/${repo}@${ref}${suffix}`);
                           if (getContentError) throw new Error(getContentError);
                           if (ref === baseSha) {
-                              const raw = JSON.stringify(isLock ? baseLock : basePkg);
+                              const raw = isDefaultConfig ? baseDefaultConfig : JSON.stringify(isLock ? baseLock : basePkg);
                               return { data: { content: Buffer.from(raw).toString('base64') } };
                           }
                           // A fork head SHA is absent from the base repo; a deleted or private
                           // fork refuses the read even at its own coordinates.
                           if (forkOwner && owner !== forkOwner) throw new Error(`Not Found: ${ref}`);
                           if (forkUnreadable) throw new Error(`Not Found: ${owner}/${repo}`);
-                          const raw = isLock ? JSON.stringify(headLock) : headPkgRaw ?? JSON.stringify(headPkg);
+                          const raw = isDefaultConfig ? headDefaultConfig : isLock ? JSON.stringify(headLock) : headPkgRaw ?? JSON.stringify(headPkg);
                           return { data: { content: Buffer.from(raw).toString('base64') } };
                       }
                   }
@@ -245,7 +267,7 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
         const outputs = readWorkflow(CLASSIFIER).jobs.classify.outputs;
 
         expect(Object.keys(outputs).sort()).toEqual(['e2e_boundary_report', 'e2e_engine_matrix', 'e2e_engine_paths', 'e2e_engine_shards',
-            'e2e_selection', 'e2e_selection_report', 'run_components', 'run_e2e', 'run_unit', 'skip_reason']);
+            'e2e_selection', 'e2e_selection_report', 'e2e_skip_reason', 'run_components', 'run_e2e', 'run_red_on_base', 'run_unit', 'skip_reason']);
     });
 
     test('a pull request\'s e2e selection runs only for a caller that asks, and its tier verdicts win', async () => {
@@ -257,21 +279,74 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
               guarded    = classifier.jobs.classify.steps.filter(step => String(step.if).includes('inputs.select_e2e'));
 
         expect(call.inputs.select_e2e).toEqual(expect.objectContaining({type: 'boolean', default: false}));
-        expect(guarded.map(step => step.uses ?? step.id)).toEqual(['actions/checkout@v7', 'actions/setup-node@v7', 'select']);
+        expect(guarded.map(step => step.uses ?? step.id)).toEqual(['actions/checkout@v7', 'actions/setup-node@v7', 'route-parser', 'select']);
         guarded.forEach(step => expect(String(step.if)).toContain("github.event_name == 'pull_request'"));
+        const parser = guarded.find(step => step.id === 'route-parser');
+
+        expect(parser.if).toContain("contains(steps.scope.outputs.e2e_example_css, '/examples/')");
+        expect(parser.run).toContain('npm ci --ignore-scripts');
+        expect(parser['continue-on-error']).toBe(true);
+        expect(guarded.at(-1).env).toEqual({
+            E2E_FILES      : '${{ steps.scope.outputs.e2e_files }}',
+            E2E_EXAMPLE_CSS: '${{ steps.scope.outputs.e2e_example_css }}'
+        });
         expect(guarded.at(-1).run).toContain('node buildScripts/util/e2eCiSelection.mjs --select | tee -a "$GITHUB_OUTPUT"');
         expect(guarded.at(-1).run, 'a failed selection fails the step, although tee succeeds').toContain('set -o pipefail');
 
         expect(outputs.run_e2e).toBe('${{ steps.select.outputs.run_e2e || steps.scope.outputs.run_e2e }}');
+        // The selection's reason is the e2e tier's alone; the other tiers' gates print the scope's
+        expect(outputs.e2e_skip_reason).toBe('${{ steps.select.outputs.skip_reason || steps.scope.outputs.skip_reason }}');
+        expect(outputs.skip_reason).toBe('${{ steps.scope.outputs.skip_reason }}');
 
-        const runtime = createRuntime({ files: ['src/grid/Body.mjs', 'learn/blog/post.md', '.github/workflows/test.yml'] });
+        const runtime = createRuntime({ files: ['src/grid/Body.mjs', 'learn/blog/post.md', 'test/playwright/unit/grid/Body.spec.mjs'] });
 
         await executeScript(scopeScript(), runtime);
 
         const files = JSON.parse(outputsOf(runtime).e2e_files);
 
         expect(files).toEqual(['src/grid/Body.mjs']);
-        expect(readWorkflow('test-e2e.yml').jobs.changes.with).toEqual({select_e2e: true});
+        expect(JSON.parse(outputsOf(runtime).e2e_example_css)).toEqual([]);
+        expect(readWorkflow('test.yml').jobs.changes.with).toEqual({select_e2e: true});
+    });
+
+    test('a PR exposes only normalized added or modified stylesheet paths as candidates for CSS narrowing', async () => {
+        const added    = 'resources/css/src/examples/scheduler/zoom/Viewport.css',
+              modified = 'resources/css/theme-neo-dark/examples/scheduler/zoom/Viewport.css',
+              removed  = 'resources/css/src/examples/scheduler/zoom/Old.css',
+              unknown  = 'resources/css/src/examples/scheduler/zoom/Unknown.css',
+              copied   = 'resources/css/src/examples/scheduler/zoom/Copy.css',
+              previous = 'resources/css/src/examples/scheduler/zoom/Prior.css',
+              source   = 'examples/scheduler/zoom/Viewport.mjs',
+              runtime  = createRuntime({files: [
+                  {filename: added, status: 'added'},
+                  {filename: modified.replaceAll('/', '\\'), status: 'modified'},
+                  {filename: removed, status: 'removed'},
+                  {filename: unknown},
+                  {filename: copied, status: 'copied'},
+                  {filename: previous, status: 'modified', previous_filename: null},
+                  {filename: source, status: 'modified'}
+              ]});
+
+        await executeScript(scopeScript(), runtime);
+
+        expect(JSON.parse(outputsOf(runtime).e2e_files)).toEqual([added, modified, removed, unknown, copied, previous, source]);
+        expect(JSON.parse(outputsOf(runtime).e2e_example_css)).toEqual([added, modified]);
+    });
+
+    test('renames retain the CSS side of an E2E boundary crossing without permitting narrowing', async () => {
+        const css  = 'resources/css/src/examples/scheduler/zoom/Viewport.css',
+              docs = 'README.md';
+
+        for (const [filename, previous] of [[docs, css], [css, docs]]) {
+            const runtime = createRuntime({files: [{filename, status: 'renamed', previous_filename: previous.replaceAll('/', '\\')}]});
+
+            await executeScript(scopeScript(), runtime);
+
+            expect(outputsOf(runtime).run_e2e, filename).toBe('true');
+            expect(JSON.parse(outputsOf(runtime).e2e_files), filename).toEqual([css]);
+            expect(JSON.parse(outputsOf(runtime).e2e_example_css), filename).toEqual([]);
+            expect(outputsOf(runtime).e2e_boundary_report, filename).toContain(`${css}: in`);
+        }
     });
 
     test('every job output is re-declared to callers', () => {
@@ -316,7 +391,7 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
         // coverage-that-was-not-run claim inside the honesty guard itself, which is the one place
         // it would be believed. Discriminating on purpose: the gate must still emit it, so a
         // condition that silenced the summary everywhere would pass a one-sided assertion.
-        const steps    = readWorkflow('test-e2e.yml').jobs['e2e-engine'].steps,
+        const steps    = readWorkflow('test.yml').jobs['e2e-engine'].steps,
               coverage = steps.find(step => step.name === 'Report tier coverage'),
               probe    = steps.find(step => step.name === 'Report probe rate');
 
@@ -336,7 +411,7 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
         //
         // A gated spec named ALONE already fails with "No tests found"; the mixed selector is the
         // one that lies, so the guard compares requested spec FILES against what Playwright selects.
-        const run = readWorkflow('test-e2e.yml').jobs['e2e-engine'].steps
+        const run = readWorkflow('test.yml').jobs['e2e-engine'].steps
             .find(step => step.name === 'Run e2e (engine tier)').run;
 
         expect(run, 'the guard must compare requested against selected').toContain('probe selection mismatch');
@@ -360,7 +435,7 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
         // gate's 12-minute job it would have received 12 — a probe killed by a limit nothing in the
         // log names, reporting a rate that is an artifact of the bound. The job allowance must
         // exceed the step's, and the gate's own numbers must be untouched.
-        const job  = readWorkflow('test-e2e.yml').jobs['e2e-engine'],
+        const job  = readWorkflow('test.yml').jobs['e2e-engine'],
               step = job.steps.find(s => s.name === 'Run e2e (engine tier)');
 
         const nums = String(job['timeout-minutes']).match(/\d+/g).map(Number),
@@ -368,7 +443,7 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
 
         expect(Math.max(...nums), 'the dispatch job allowance').toBeGreaterThan(Math.max(...sNum));
         expect(Math.min(...nums), 'the gate job bound is unchanged').toBe(12);
-        expect(Math.min(...sNum), 'the gate test-step ceiling is unchanged').toBe(5);
+        expect(Math.min(...sNum), 'the gate test-step ceiling is six minutes').toBe(6);
     });
 
     /**
@@ -378,20 +453,23 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
      * @type {Object[]}
      */
     const SHARDED_TIERS = [{
-        workflow: 'test-e2e.yml',
+        workflow: 'test.yml',
         job     : 'e2e-engine',
         gate    : 'e2e-engine-gate',
         context : 'e2e-engine',
         output  : 'run_e2e',
+        reason  : 'e2e_skip_reason',
         verdict : 'RUN_E2E',
         skipStep: 'Skip e2e (engine tier)',
-        jobIf   : "${{ needs.changes.outputs.run_e2e == 'true' }}"
+        // A dispatch runs the tier only when it names it
+        jobIf   : "${{ needs.changes.outputs.run_e2e == 'true' && (github.event_name != 'workflow_dispatch' || inputs.suite == 'e2e') }}"
     }, {
         workflow: 'test.yml',
         job     : 'components',
         gate    : 'components-gate',
         context : 'components',
         output  : 'run_components',
+        reason  : 'skip_reason',
         verdict : 'RUN_COMPONENTS',
         skipStep: 'Skip components tests',
         // A dispatch probe of another suite rules the tier out as well.
@@ -430,12 +508,12 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
 
             expect(gate.name).toBe(tier.context);
             expect(gate.needs).toEqual(['changes', tier.job]);
-            expect(String(gate.if)).toContain('always()');
+            expect(String(gate.if)).toBe("${{ always() && !cancelled() && github.event_name != 'workflow_dispatch' }}");
             expect(step.env).toEqual({
                 CLASSIFIER    : '${{ needs.changes.result }}',
                 [tier.verdict]: `\${{ needs.changes.outputs.${tier.output} }}`,
                 SHARDS        : `\${{ needs.${tier.job}.result }}`,
-                REASON        : '${{ needs.changes.outputs.skip_reason }}'
+                REASON        : `\${{ needs.changes.outputs.${tier.reason} }}`
             });
 
             // Executed, not pattern-matched: the script runs under `bash -e`, as GitHub runs it. Only an
@@ -466,7 +544,7 @@ test.describe('Tests scope classifier — the dev push range', () => {
         // in no classified range. A cancelled run classified nothing, so it is skipped as a base.
         const runtime = createRuntime({
             eventName: 'push',
-            files    : ['src/grid/Body.mjs'],
+            files    : [{filename: 'resources/css/src/examples/scheduler/zoom/Viewport.css', status: 'modified'}],
             runs     : [
                 { id: 3, conclusion: 'cancelled', head_sha: 'cancelled-sha' },
                 { id: 2, conclusion: 'failure',   head_sha: 'completed-sha' }
@@ -477,6 +555,7 @@ test.describe('Tests scope classifier — the dev push range', () => {
 
         expect(runtime.calls.basehead).toBe('completed-sha...after-sha');
         expect(outputsOf(runtime).run_e2e).toBe('true');
+        expect(JSON.parse(outputsOf(runtime).e2e_example_css)).toEqual([]);
     });
 
     test('a push reads package.json at the base its files were diffed from, not at before', async () => {
@@ -532,7 +611,7 @@ test.describe('Tests scope classifier — the dev push range', () => {
     });
 
     test('every caller grants its classifier job actions: read alongside what it already read', () => {
-        for (const file of ['test.yml', 'test-e2e.yml']) {
+        for (const [file] of CALLERS) {
             expect(readWorkflow(file).jobs.changes.permissions, file).toEqual({
                 actions         : 'read',
                 contents        : 'read',
@@ -556,9 +635,10 @@ test.describe('Tests scope classifier — stale-head guard', () => {
         expect(runtime.calls.listFiles).toBe(0);
         expect(runtime.calls.getContent).toBe(0);
         expect(outputsOf(runtime)).toMatchObject({
-            run_components: 'false',
-            run_e2e       : 'false',
-            run_unit      : 'false'
+            run_components : 'false',
+            run_e2e        : 'false',
+            run_red_on_base: 'false',
+            run_unit       : 'false'
         });
         expect(outputsOf(runtime).skip_reason).toContain('stale workflow head');
         expect(runtime.notices.join(' ')).toContain('Skipping expensive test suites');
@@ -796,15 +876,14 @@ test.describe('Tests scope classifier — unit admission on docs and content pat
         expect(outputsOf(runtime)).toMatchObject({ run_components: 'false', run_unit: 'false' });
     });
 
-    test('the workflow classifies edits to itself into the components suite', async () => {
+    test('the workflow classifies edits to itself into every suite it runs', async () => {
         // A change to the runner must run the suites it invokes, or a scoping regression ships on
-        // the one PR guaranteed not to exercise it. `test.yml` does not invoke the e2e tier, so it
-        // does not admit it — the two runners each answer for their own suites.
+        // the one PR guaranteed not to exercise it. `test.yml` runs all three tiers, so it admits all three.
         const runtime = createRuntime({ files: ['.github/workflows/test.yml'] });
 
         await executeScript(scopeScript(), runtime);
 
-        expect(outputsOf(runtime)).toMatchObject({ run_components: 'true', run_e2e: 'false', run_unit: 'true' });
+        expect(outputsOf(runtime)).toMatchObject({ run_components: 'true', run_e2e: 'true', run_unit: 'true' });
     });
 
     test('an edit to the shared classifier admits every suite it gates', async () => {
@@ -837,10 +916,11 @@ test.describe('Tests scope classifier — unavailable diffs', () => {
         expect(runtime.calls.listFiles, 'a dispatch has no diff to list').toBe(0);
         expect(runtime.calls.pullsGet,  'and no head to compare').toBe(0);
         expect(outputsOf(runtime)).toMatchObject({
-            run_components: 'true',
-            run_e2e       : 'true',
-            run_unit      : 'true',
-            skip_reason   : 'changed files unavailable'
+            run_components : 'true',
+            run_e2e        : 'true',
+            run_red_on_base: 'true',
+            run_unit       : 'true',
+            skip_reason    : 'changed files unavailable'
         });
     });
 
@@ -850,11 +930,73 @@ test.describe('Tests scope classifier — unavailable diffs', () => {
         await executeScript(scopeScript(), runtime);
 
         expect(outputsOf(runtime)).toMatchObject({
-            run_components: 'true',
-            run_e2e       : 'true',
-            run_unit      : 'true',
-            skip_reason   : 'changed files unavailable'
+            run_components : 'true',
+            run_e2e        : 'true',
+            run_red_on_base: 'true',
+            run_unit       : 'true',
+            skip_reason    : 'changed files unavailable'
         });
+    });
+
+});
+
+test.describe('Tests scope classifier — the red-on-base falsifier', () => {
+
+    // red-on-base re-runs a pull request's changed unit specs against the merge parent's source, so
+    // it has a comparison only when the change holds both. Its runner starts on this verdict alone;
+    // `runRedOnBase.mjs` keeps the exact check on the merge commit.
+    const UNIT_SPEC = 'test/playwright/unit/grid/Body.spec.mjs';
+
+    test('a pull request that changes no unit spec starts no red-on-base runner', async () => {
+        const runtime = createRuntime({ files: ['src/grid/Body.mjs', 'test/playwright/component/grid/Body.spec.mjs'] });
+
+        await executeScript(scopeScript(), runtime);
+
+        expect(outputsOf(runtime).run_red_on_base).toBe('false');
+    });
+
+    test('a changed unit spec with a source change still runs it', async () => {
+        const runtime = createRuntime({ files: ['src/grid/Body.mjs', UNIT_SPEC] });
+
+        await executeScript(scopeScript(), runtime);
+
+        expect(outputsOf(runtime).run_red_on_base).toBe('true');
+    });
+
+    test('a test-only change leaves no base source to compare', async () => {
+        const runtime = createRuntime({ files: [UNIT_SPEC, 'test/playwright/util/helpers.mjs'] });
+
+        await executeScript(scopeScript(), runtime);
+
+        expect(outputsOf(runtime).run_red_on_base).toBe('false');
+    });
+
+    test('a removed unit spec is nothing to run, beside a source edit too', async () => {
+        const runtime = createRuntime({ files: ['src/grid/Body.mjs', {filename: UNIT_SPEC, status: 'removed'}] });
+
+        await executeScript(scopeScript(), runtime);
+
+        expect(outputsOf(runtime).run_red_on_base).toBe('false');
+    });
+
+    test('a rename from outside test/ into the unit suite still runs it', async () => {
+        // The comparison diffs without rename detection, so the old path counts as a source change
+        const runtime = createRuntime({ files: [{filename: UNIT_SPEC, status: 'renamed', previous_filename: 'src/grid/Probe.mjs'}] });
+
+        await executeScript(scopeScript(), runtime);
+
+        expect(outputsOf(runtime).run_red_on_base).toBe('true');
+    });
+
+    test('the job starts on the classifier\'s verdict and keeps no copy of its predicate', () => {
+        // A deleted selection step leaves its `if:` conditions reading an empty output, and every
+        // step after the checkout would then skip on a green job.
+        const job = readWorkflow('test.yml').jobs['red-on-base'];
+
+        expect(job.needs).toBe('changes');
+        expect(job.if).toBe("${{ github.event_name == 'pull_request' && needs.changes.outputs.run_red_on_base == 'true' }}");
+        expect(job.steps.filter(step => String(step.run).includes('git diff')), 'no step re-derives the changed files').toEqual([]);
+        expect(job.steps.filter(step => String(step.if).includes('steps.selection')), 'no step waits on one').toEqual([]);
     });
 
 });
@@ -937,19 +1079,20 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         {file: 'test/playwright/e2e/grid/RowPinning.spec.mjs',       why: 'the specs themselves'},
         {file: 'test/playwright/fixtures.mjs',                       why: 'imported by the specs'},
         {file: 'test/playwright/playwright.config.e2e.mjs',          why: 'selection and projects'},
-        {file: '.github/workflows/test-e2e.yml',                     why: 'the runner that invokes the tier'},
+        {file: '.github/workflows/test.yml',                         why: 'the runner that invokes the tier'},
         {file: 'buildScripts/util/e2eCiSelection.mjs',               why: 'decides WHICH specs the job runs'},
         // Every row below is a measured FALSE NEGATIVE of the first version of this predicate,
         // found by executing the committed script against real inputs rather than re-reading it.
         // They are the reason the boundary is now stated as rules over the job's launch chain: each
         // one is consumed by the run, and none of them is a spec, an engine file or a nav target —
         // the three shapes a location list notices.
-        {file: 'resources/scss/src/dashboard/Container.scss',        why: 'compiles to the theme the dock paint and geometry arms measure'},
+        {file: 'resources/css/src/dashboard/Container.css',          why: 'builds into the theme the dock paint and geometry arms measure'},
         {file: 'test/playwright/externalBrainSelection.mjs',         why: 'imported by playwright.config.e2e.mjs — it decides the ignored population'},
+        {file: 'test/playwright/e2eSelectionPolicy.json',            why: 'declares the selected and intentionally excluded E2E paths'},
         {file: 'test/playwright/resolveFreePort.mjs',                why: 'imported by playwright.config.e2e.mjs — it picks the server port'},
         {file: 'test/playwright/util/RmaHelpers.mjs',                why: 'imported by the shared fixtures every spec builds on'},
         {file: 'test/playwright/e2e/globalSetup.mjs',                why: 'the first half of the tier\'s own webServer.command'},
-        {file: 'buildScripts/webpack/webpack.server.config.mjs',     why: 'the server `server-start` launches for the tier to drive'},
+        {file: 'buildScripts/util/fileServer.mjs',                   why: 'the server `server-start` launches for the tier to drive'},
         {file: 'buildScripts/util/developmentThemeAssets.mjs',       why: 'builds the theme assets the run serves'},
         // Runtime reach, which no import scan sees: the Portal Videos store fetches videos.json on
         // #/news/videos (VideosNL.spec.mjs), and a Docs spec's browser setup executes the docs generator
@@ -1031,6 +1174,38 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         }
     });
 
+    test('a contributor claim change runs units; a mixed change still runs browser tests', async () => {
+        const claimHelper = 'buildScripts/util/claimResponse.mjs',
+              files       = ['.github/workflows/claim-responder.yml', 'CONTRIBUTING.md', claimHelper,
+                  'test/playwright/unit/buildScripts/util/claimResponse.spec.mjs'],
+              claimOnly   = createRuntime({files});
+
+        await executeScript(scopeScript(), claimOnly);
+        expect(outputsOf(claimOnly)).toMatchObject({run_unit: 'true', run_e2e: 'false'});
+        expect(outputsOf(claimOnly).e2e_boundary_report).toContain(`${claimHelper}: out (buildScripts outside the e2e launch chain)`);
+
+        for (const extra of ['src/grid/View.mjs', 'test/playwright/e2e/grid/New.spec.mjs', 'buildScripts/util/newHelper.mjs']) {
+            const mixed = createRuntime({files: [...files, extra]});
+            await executeScript(scopeScript(), mixed);
+            expect(outputsOf(mixed), extra).toMatchObject({run_unit: 'true', run_e2e: 'true'});
+        }
+    });
+
+    test('a new reader of the claim, standing, guidance or expiry helper requires a browser reachability check', () => {
+        // Standing, guidance and expiry import claim rules; all four are read only by contributor workflows and unit tests.
+        // Include guidance and expiry in the search so a future browser consumer of them reopens this boundary too.
+        const readers = execFileSync('git', ['grep', '--untracked', '-Il', '-E', 'claimResponse|contributorStanding|claimGuidance|claimExpiry', '--',
+            '*.mjs', '*.cjs', '*.js', '*.ts', '*.html', 'package.json', '*.sh', '.github/actions', '.github/workflows/test.yml',
+            ':!test/playwright/unit'], {cwd: repoRoot, encoding: 'utf8'}).trim().split('\n');
+
+        expect(readers).toContain('buildScripts/util/contributorStanding.mjs');
+        expect(readers).toContain('buildScripts/util/claimGuidance.mjs');
+        expect(readers).toContain('buildScripts/util/claimExpiry.mjs');
+        expect(readers.filter(file => !['buildScripts/util/claimResponse.mjs', 'buildScripts/util/contributorStanding.mjs',
+            'buildScripts/util/claimGuidance.mjs', 'buildScripts/util/claimExpiry.mjs'].includes(file)),
+            'check the new reader against the Engine browser launch chain').toEqual([]);
+    });
+
     test('the exclusions hold only while no e2e code reaches what they exclude', () => {
         // Each exclusion rests on a reachability fact, and a fact can stop being true without anyone
         // touching the classifier. These reds name the exclusion to revisit when that happens.
@@ -1046,6 +1221,9 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
                   .trim().split('\n')
                   .filter(file => file.endsWith('.mjs') && (file.startsWith('test/playwright/component/apps/') ||
                       (!file.startsWith('test/playwright/unit/') && !file.startsWith('test/playwright/component/')))),
+              componentSpecs = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'test/playwright/component'], {cwd: repoRoot, encoding: 'utf8'})
+                  .trim().split('\n')
+                  .filter(file => file.endsWith('.mjs')),
               portalCode = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'apps/portal'], {cwd: repoRoot, encoding: 'utf8'})
                   .trim().split('\n')
                   .filter(file => file.endsWith('.mjs')),
@@ -1053,13 +1231,15 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
               stripComments = source => source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''),
               opensBlog     = e2eCode.filter(file => /#\/news\/blog/.test(read(file))),
               reachesSeoData = [...portalCode, ...e2eCode].filter(file => /\b(?:seo|ssg-archive-routes)\.json\b/.test(stripComments(read(file)))),
-              reachesScript = e2eCode.filter(file => reachesExcludedBuildScript(read(file)));
+              reachesScript = e2eCode.filter(file => reachesExcludedBuildScript(read(file))),
+              reachesVersion = [...new Set([...e2eCode, ...componentSpecs])].filter(file => /\bconfig\.version\b/.test(stripComments(read(file))));
 
         expect(e2eCode.length, 'the scan found the e2e tree').toBeGreaterThan(100);
         expect(portalCode.length, 'the scan found the portal app tree').toBeGreaterThan(20);
         expect(opensBlog, 'an e2e spec opens the portal news/blog route: blog.json is reachable, admit it').toEqual([]);
         expect(reachesSeoData, 'browser Portal or e2e code references seo.json / ssg-archive-routes.json: admit it').toEqual([]);
         expect(reachesScript, 'e2e code reaches an excluded buildScripts directory: admit it').toEqual([]);
+        expect(reachesVersion, 'browser test code reads Neo.config.version: revisit DefaultConfig version-stamp exclusion').toEqual([]);
     });
 
     test('a baseline-pin-only change does NOT run the tier', async () => {
@@ -1127,7 +1307,7 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         // Absent at base, present at head: the tier's own webServer command line changing.
         const invoked = createRuntime({
             files  : ['package.json'],
-            headPkg: { dependencies: { leftpad: '1.0.0' }, scripts: { 'build:all': 'a', 'server-start': 'webpack serve --port 9000' } }
+            headPkg: { dependencies: { leftpad: '1.0.0' }, scripts: { 'build:all': 'a', 'server-start': 'node ./buildScripts/util/fileServer.mjs --port 9000' } }
         });
 
         await executeScript(scopeScript(), invoked);
@@ -1139,6 +1319,183 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
 
         await executeScript(scopeScript(), unrelated);
         expect(outputsOf(unrelated), 'an unrelated script').toMatchObject({ run_components: 'false', run_e2e: 'false' });
+    });
+
+});
+
+test.describe('Tests scope classifier — version-only release stamps vs foundation and lockfile changes', () => {
+
+    const v14ReleaseFiles = [
+        '.github/RELEASE_NOTES/v13.4.0.md',
+        '.github/RELEASE_NOTES/v14.0.0.md',
+        'ServiceWorker.mjs',
+        'apps/portal/resources/data/labels.json',
+        'apps/portal/resources/data/releases.json',
+        'apps/portal/resources/data/seo.json',
+        'apps/portal/view/home/FooterContainer.mjs',
+        'package-lock.json',
+        'package.json',
+        'src/DefaultConfig.mjs',
+        'test/playwright/unit/buildScripts/docs/RebuildContentIndexesAndSeo.spec.mjs'
+    ];
+
+    test('replaying the v14 release PR keeps Portal E2E selection on its reachable shards instead of the full matrix, logs per-file decisions, and preserves unit and build rules', async () => {
+        const runtime = createRuntime({
+            files            : v14ReleaseFiles,
+            basePkg          : {name: 'neo.mjs', version: '13.4.0', dependencies: {leftpad: '1.0.0'}, scripts: {'build:all': 'a'}},
+            headPkg          : {name: 'neo.mjs', version: '14.0.0', dependencies: {leftpad: '1.0.0'}, scripts: {'build:all': 'a'}},
+            baseLock         : lockWith({'neo-agent-skills': '2.4.0', leftpad: '1.0.0'}, '13.4.0'),
+            headLock         : lockWith({'neo-agent-skills': '2.4.0', leftpad: '1.0.0'}, '14.0.0'),
+            baseDefaultConfig: defaultConfigWith('13.4.0'),
+            headDefaultConfig: defaultConfigWith('14.0.0')
+        });
+
+        await executeScript(scopeScript(), runtime);
+
+        const outputs  = outputsOf(runtime),
+              e2eFiles = JSON.parse(outputs.e2e_files);
+
+        expect(e2eFiles).toEqual([
+            'apps/portal/resources/data/labels.json',
+            'apps/portal/resources/data/releases.json',
+            'apps/portal/view/home/FooterContainer.mjs'
+        ]);
+        expect(outputs).toMatchObject({
+            run_components : 'false',
+            run_e2e        : 'true',
+            run_red_on_base: 'true',
+            run_unit       : 'true'
+        });
+
+        // Feed the classifier's admitted e2e_files straight into the selector step (`e2eCiSelection.mjs --select`)
+        const selected  = selectSpecs({changed: e2eFiles, exampleCss: JSON.parse(outputs.e2e_example_css), root: repoRoot}),
+              selectOut = selectionOutput({changed: e2eFiles, exampleCss: JSON.parse(outputs.e2e_example_css), root: repoRoot});
+
+        expect(selected.full).toBe(false);
+        expect(selected.reasons).toEqual([]);
+        expect(selectOut).toContain('e2e_selection=selected\n');
+        expect(selectOut).toContain('run_e2e=true\n');
+        // The count follows the live inventory and durations; E2eCiSelection.spec.mjs pins the sizing rule on fixtures
+        const [shards] = JSON.parse(/^e2e_engine_shards=(.+)$/m.exec(selectOut)?.[1] || '[0]');
+        expect(shards).toBeGreaterThanOrEqual(1);
+        expect(shards).toBeLessThan(FULL_SHARDS.engine);
+        expect(JSON.parse(/^e2e_engine_matrix=(.+)$/m.exec(selectOut)?.[1] || '[]')).toEqual(Array.from({length: shards}, (_, index) => index + 1));
+        expect(selectOut).not.toContain(`e2e_engine_shards=[${FULL_SHARDS.engine}]`);
+
+        const selectedPaths = (/^e2e_engine_paths=(.+)$/m.exec(selectOut)?.[1] || '').split(' ').filter(Boolean);
+        expect(selectedPaths.length).toBeGreaterThanOrEqual(29);
+        expect(selectedPaths.every(spec => spec.startsWith('test/playwright/e2e/portal/') || spec.startsWith('test/playwright/e2e/'))).toBe(true);
+
+        // Verify the required `e2e-engine` gate job reports the selected shard result faithfully
+        const gateStep = readWorkflow('test.yml').jobs['e2e-engine-gate'].steps[0],
+              gateExit = shardsResult => spawnSync('bash', ['-e', '-c', gateStep.run], {
+                  env: {...process.env, CLASSIFIER: 'success', RUN_E2E: 'true', SHARDS: shardsResult, REASON: outputs.skip_reason, GITHUB_STEP_SUMMARY: '/dev/null'}
+              }).status;
+
+        expect(gateExit('success')).toBe(0);
+        expect(gateExit('failure')).toBe(1);
+
+        // Every one of the 11 files has its decision logged into `core.info` for the CI log
+        const logText = runtime.info.join('\n');
+        expect(logText).toContain('package-lock.json change beyond root version stamp and browser-unreachable packages: false');
+        expect(logText).toContain('src/DefaultConfig.mjs change beyond version stamp: false');
+        expect(logText).toContain([
+            'E2E boundary decisions:',
+            '.github/RELEASE_NOTES/v13.4.0.md: out (docs or content)',
+            '.github/RELEASE_NOTES/v14.0.0.md: out (docs or content)',
+            'ServiceWorker.mjs: out (no e2e rule matches)',
+            'apps/portal/resources/data/labels.json: in',
+            'apps/portal/resources/data/releases.json: in',
+            'apps/portal/resources/data/seo.json: out (portal SSR/SSG SEO metadata, never fetched by the browser SPA)',
+            'apps/portal/view/home/FooterContainer.mjs: in',
+            'package-lock.json: out (root version stamp only)',
+            'package.json: out (no dependency-kind or invoked-script change)',
+            'src/DefaultConfig.mjs: out (DefaultConfig version stamp only)',
+            'test/playwright/unit/buildScripts/docs/RebuildContentIndexesAndSeo.spec.mjs: out (no e2e rule matches)'
+        ].join('\n'));
+
+        // Release-build coverage (`build.yml` + `consumer-runtime-build.yml`) continues on its existing PR triggers
+        const buildWorkflow = readWorkflow('build.yml'),
+              buildTriggers = buildWorkflow.on ?? buildWorkflow[true];
+        expect(buildTriggers.pull_request.branches).toContain('dev');
+    });
+
+    test('real dependency or integrity mutations, other DefaultConfig edits, mismatched @default stamps, unreadable bases, and mixed foundation diffs retain full coverage', async () => {
+        const baseLock = lockWith({'neo-agent-skills': '2.4.0', leftpad: '1.0.0'}, '13.4.0');
+
+        // 1. Lockfile integrity change alongside a release version stamp
+        const tamperedIntegrityLock = structuredClone(lockWith({'neo-agent-skills': '2.4.0', leftpad: '1.0.0'}, '14.0.0'));
+        tamperedIntegrityLock.packages['node_modules/leftpad'].integrity = 'sha512-different-integrity';
+
+        const integrityRuntime = createRuntime({
+            files   : ['package-lock.json'],
+            baseLock,
+            headLock: tamperedIntegrityLock
+        });
+        await executeScript(scopeScript(), integrityRuntime);
+        expect(outputsOf(integrityRuntime)).toMatchObject({run_components: 'true', run_e2e: 'true'});
+        expect(selectSpecs({changed: JSON.parse(outputsOf(integrityRuntime).e2e_files), root: repoRoot})).toMatchObject({
+            full   : true,
+            reasons: ['package-lock.json: unmapped']
+        });
+
+        // 2. Edit to another DefaultConfig setting alongside a release version stamp
+        const configSettingRuntime = createRuntime({
+            files            : ['src/DefaultConfig.mjs', 'apps/portal/view/home/FooterContainer.mjs'],
+            baseDefaultConfig: defaultConfigWith('13.4.0'),
+            headDefaultConfig: defaultConfigWith('14.0.0').replace('useVdomWorker: false,', 'useVdomWorker: true,')
+        });
+        await executeScript(scopeScript(), configSettingRuntime);
+        expect(outputsOf(configSettingRuntime)).toMatchObject({run_components: 'true', run_e2e: 'true'});
+        expect(selectSpecs({changed: JSON.parse(outputsOf(configSettingRuntime).e2e_files), root: repoRoot})).toMatchObject({
+            full   : true,
+            reasons: ['src/DefaultConfig.mjs: foundation']
+        });
+
+        // 3. Mismatched DefaultConfig @default vs version property
+        const mismatchedStampRuntime = createRuntime({
+            files            : ['src/DefaultConfig.mjs'],
+            baseDefaultConfig: defaultConfigWith('13.4.0'),
+            headDefaultConfig: defaultConfigWith('14.0.0', {defaultTagVersion: '13.4.0'})
+        });
+        await executeScript(scopeScript(), mismatchedStampRuntime);
+        expect(outputsOf(mismatchedStampRuntime)).toMatchObject({run_components: 'true', run_e2e: 'true'});
+        expect(selectSpecs({changed: JSON.parse(outputsOf(mismatchedStampRuntime).e2e_files), root: repoRoot}).full).toBe(true);
+
+        // 4. Unreadable base ref fails toward full coverage on both stamp files
+        for (const failure of [{baseSha: '0'.repeat(40)}, {getContentError: 'HTTP 502'}]) {
+            const unreadableRuntime = createRuntime({
+                files: v14ReleaseFiles,
+                ...failure
+            });
+            await executeScript(scopeScript(), unreadableRuntime);
+            const unreadableOutputs = outputsOf(unreadableRuntime),
+                  unreadableSelect  = selectSpecs({changed: JSON.parse(unreadableOutputs.e2e_files), root: repoRoot});
+
+            expect(unreadableOutputs).toMatchObject({run_components: 'true', run_e2e: 'true', run_unit: 'true'});
+            expect(unreadableSelect.full).toBe(true);
+            expect(unreadableSelect.reasons).toEqual(expect.arrayContaining([
+                'package-lock.json: unmapped',
+                'src/DefaultConfig.mjs: foundation'
+            ]));
+        }
+
+        // 5. Mixed diff (release stamps + Portal files + foundation engine module) retains strongest (full) coverage
+        const mixedFoundationRuntime = createRuntime({
+            files            : [...v14ReleaseFiles, 'src/Neo.mjs'],
+            basePkg          : {version: '13.4.0'},
+            headPkg          : {version: '14.0.0'},
+            baseLock,
+            headLock         : lockWith({'neo-agent-skills': '2.4.0', leftpad: '1.0.0'}, '14.0.0'),
+            baseDefaultConfig: defaultConfigWith('13.4.0'),
+            headDefaultConfig: defaultConfigWith('14.0.0')
+        });
+        await executeScript(scopeScript(), mixedFoundationRuntime);
+        expect(outputsOf(mixedFoundationRuntime)).toMatchObject({run_components: 'true', run_e2e: 'true', run_unit: 'true'});
+        expect(selectSpecs({changed: JSON.parse(outputsOf(mixedFoundationRuntime).e2e_files), root: repoRoot})).toMatchObject({
+            full   : true,
+            reasons: ['src/Neo.mjs: foundation']
+        });
     });
 
 });

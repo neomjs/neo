@@ -1,0 +1,11 @@
+:where(.neo-theme-cyberpunk) {
+    --zoom-header-bg    : var(--neo-color-background-canvas);
+    --zoom-border       : var(--neo-color-border-default);
+    --zoom-title        : var(--neo-color-text-accent);
+    --zoom-muted        : var(--neo-color-text-default);
+    --zoom-track        : var(--neo-color-background-surface-raised);
+    --zoom-hover        : color-mix(in srgb, var(--neo-color-text-accent) 14%, transparent);
+    --zoom-selected     : var(--neo-color-background-accent);
+    --zoom-selected-text: var(--neo-color-background-canvas);
+    --zoom-focus        : var(--neo-color-border-brand);
+}

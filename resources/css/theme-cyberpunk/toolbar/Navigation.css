@@ -1,0 +1,3 @@
+:where(.neo-theme-cyberpunk) {
+    --neo-navigation-toolbar-button-border-radius: 0;
+}

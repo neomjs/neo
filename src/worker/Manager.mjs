@@ -3,12 +3,13 @@ import CanvasGroups, {
     CANVAS_GROUP_STORAGE_KEY,
     CANVAS_WORKER_NAME_PREFIX
 }                         from './CanvasGroups.mjs';
-import DomAccess          from '../main/DomAccess.mjs';
-import DomEvents          from '../main/DomEvents.mjs';
-import {generateUUID}     from '../util/UUID.mjs';
-import Message            from './Message.mjs';
-import Observable         from '../core/Observable.mjs';
-import RemoteMethodAccess from './mixin/RemoteMethodAccess.mjs';
+import DomAccess                  from '../main/DomAccess.mjs';
+import DomEvents                  from '../main/DomEvents.mjs';
+import {generateUUID}             from '../util/UUID.mjs';
+import Message                    from './Message.mjs';
+import Observable                 from '../core/Observable.mjs';
+import RemoteMethodAccess         from './mixin/RemoteMethodAccess.mjs';
+import {getWorkerGenerationQuery} from '../util/WorkerGeneration.mjs';
 
 const NeoConfig   = Neo.config,
       useMjsFiles = NeoConfig.environment === 'development' || NeoConfig.environment === 'dist/esm';
@@ -26,8 +27,8 @@ navigator.serviceWorker?.addEventListener('controllerchange', function() {
  * 2.  **Message Routing:** Acting as the hub for inter-worker communication. While standard messages are routed
  *     via the main thread, this manager also facilitates the initial handshake to establish direct
  *     **MessageChannel** connections between workers (e.g., App <-> Canvas) for high-performance,
- *     bi-directional communication. The VDOM update process is a notable exception, using a triangular
- *     flow (App -> VDom -> Main -> App) by design.
+ *     bi-directional communication. In worker-based VDOM updates, Main receives the DOM write set;
+ *     the VDom worker returns the VNode result to App directly.
  * 3.  **DOM Update Coordination:** intercepting VDOM update requests and synchronizing them with the
  *     browser's animation frame to ensure smooth rendering. This involves a complex promise-based
  *     mechanism to delay worker replies until the DOM changes are actually painted.
@@ -153,8 +154,7 @@ class Manager extends Base {
      */
     serviceWorker = null
     /**
-     * @summary This window's canvas group, which names the canvas SharedWorker it shares. Resolved once per boot
-     * by {@link Neo.worker.CanvasGroups.resolveCarrier}.
+     * @summary This window's canvas worker group, resolved once per boot by {@link #resolveCanvasGroup}.
      * @member {String|null} canvasGroup=null
      */
     canvasGroup = null
@@ -232,26 +232,21 @@ class Manager extends Base {
             });
 
             if (swVersion?.version && swVersion.version !== Neo.config.version) {
-                const
-                    key        = 'neoVersionReload',
-                    lastReload = parseInt(sessionStorage.getItem(key) || '0'),
-                    now        = Date.now();
-
-                if (now - lastReload < 5000) {
-                    console.error('Reload loop detected. Aborting version enforcement.');
-                    return
-                }
-
-                sessionStorage.setItem(key, String(now));
-
-                console.error(`Version Mismatch! Client: ${Neo.config.version}, SW: ${swVersion.version}. Reloading.`);
-                location.reload(true)
+                this.reloadOnce(`Version Mismatch! Client: ${Neo.config.version}, SW: ${swVersion.version}. Reloading.`)
             }
         }
     }
 
     /**
      * Creates a web worker using the passed options as well as adding error & message event listeners.
+     *
+     * A build's worker URL carries its `buildId`: a shared worker is keyed by its URL and name, so a page of a new
+     * build starts its own workers instead of joining those another tab of the previous build still runs. The name
+     * stays as it is, since a canvas worker reads its group from it.
+     *
+     * The dev (source) mode has no build to key by, so it carries an opt-in `workerGeneration` instead: rotating it in
+     * the app's `neo-config.json` and reloading one window starts a fresh shared worker generation for that window,
+     * while the tabs still open keep theirs. See `getWorkerGenerationQuery` in `src/util/WorkerGeneration.mjs`.
      * @param {Object} opts
      * @returns {SharedWorker|Worker}
      */
@@ -259,10 +254,10 @@ class Manager extends Base {
         let me            = this,
             {canvasGroup} = me,
             {fileName}    = opts,
-            filePath      = (opts.basePath || Neo.config.workerBasePath) + fileName,
+            filePath      = (opts.basePath || Neo.config.workerBasePath) + fileName + getWorkerGenerationQuery(Neo.config),
             isCanvas      = opts === me.workers.canvas,
             name          = isCanvas ? CANVAS_WORKER_NAME_PREFIX + canvasGroup : `neomjs-${fileName.substring(0, fileName.indexOf('.')).toLowerCase()}-worker`,
-            isShared      = me.sharedWorkersEnabled && NeoConfig.useSharedWorkers,
+            isShared      = me.sharedWorkersEnabled && NeoConfig.useSharedWorkers && !(isCanvas && me.usesDedicatedCanvasWorker),
             cls           = isShared ? SharedWorker : Worker,
             worker;
 
@@ -279,6 +274,9 @@ class Manager extends Base {
         isCanvas && worker.addEventListener('error', () => {
             me.sendMessage('app', {action: 'canvasStartFailed', group: canvasGroup})
         });
+        if (opts === me.workers.vdom) {
+            worker.addEventListener('error', () => me.sendMessage('app', {action: 'vdomWorkerFailed', windowId: me.windowId}))
+        }
 
         me.activeWorkers++;
 
@@ -294,23 +292,20 @@ class Manager extends Base {
      * document base beside its location, so workspace connections honor the page's base element.
      */
     createWorkers() {
-        let me                   = this,
-            config               = Neo.clone(NeoConfig, true),
-            {hash, href, search} = location,
-            {windowId}           = me,
-            ssrData              = window.__NEO_SSR__,
+        let me             = this,
+            config         = Neo.clone(NeoConfig, true),
+            {href, search} = location,
+            {windowId}     = me,
+            route          = DomEvents.getRouteConfig(windowId),
+            ssrData        = window.__NEO_SSR__,
             key, value;
 
         // remove configs which are not relevant for the workers scope
         delete config.cesiumJsToken;
 
-        // pass the initial hash value as Neo.configs
-        if (hash) {
-            config.hash = {
-                hash      : DomEvents.parseHash(hash.substring(1)),
-                hashString: hash.substring(1),
-                windowId
-            }
+        // pass the initial route as Neo.configs
+        if (route) {
+            config.hash = route
         }
 
         config.url = {base: document.baseURI, href, search};
@@ -362,6 +357,12 @@ class Manager extends Base {
         NeoConfig.hasMouseEvents   = matchMedia('(pointer:fine)').matches;
         NeoConfig.hasTouchEvents   = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
         NeoConfig.prefersDarkTheme = matchMedia('(prefers-color-scheme: dark)').matches;
+
+        // A worker's own motion clock cannot read CSS synchronously, so the preference reaches it live
+        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+        NeoConfig.prefersReducedMotion = reducedMotion.matches;
+        reducedMotion.addEventListener('change', ({matches}) => me.setNeoConfig({broadcast: true, config: {prefersReducedMotion: matches}}));
 
         // Useful for styling
         document.body.classList.add(NeoConfig.hasMouseEvents ? 'neo-mouse' : 'neo-no-mouse');
@@ -430,7 +431,17 @@ class Manager extends Base {
 
         if (deltas?.length > 0 || Object.keys(payload.meta || {}).length > 0) {
             me.promiseForwardMessage(data).then(msgData => {
-                me.sendMessage(replyDest, forward ? msgData : {action: 'reply', replyId: msgData.id, success: true})
+                const payloadData = forward ? msgData?.data : msgData,
+                      reply       = forward ? msgData : {action: 'reply', replyId: msgData.id, success: true};
+
+                if (!forward && payloadData?.skippedInserts > 0) {
+                    reply.data = {inserted: false, skippedInserts: payloadData.skippedInserts}
+                } else if (forward && payloadData?.autoMount && payloadData.skippedInserts > 0) {
+                    reply.data   = {error: `Initial mount insertNode skipped for parentId "${deltas?.[0]?.parentId}"`};
+                    reply.reject = true
+                }
+
+                me.sendMessage(replyDest, reply)
             }).catch(({originalData, error}) => {
                 // A delta failed to apply (see Main.mjs#processQueue). The reply MUST still reach the
                 // originating worker — a dropped reply permanently wedges every component awaiting the
@@ -538,6 +549,12 @@ class Manager extends Base {
         const {action, destination: dest, replyId} = data;
 
         me.fire('message:'+action, data);
+
+        // The channel handshake is acknowledged on the transferred port. Main owns no reply promise.
+        if (action === 'registerPort' && data.origin === 'vdom' && dest === 'app') {
+            me.sendMessage(dest, data, [data.transfer]);
+            return
+        }
 
         if (action === 'updateVdom') {
             if (me.isForeignWindowId(dest)) {
@@ -734,12 +751,38 @@ class Manager extends Base {
     }
 
     /**
+     * @summary Reloads the page to load one consistent set of files, unless it reloaded for this within the last five
+     * seconds: a mismatch that a reload does not cure would otherwise reload forever.
+     * @param {String} message Logged when the reload starts
+     */
+    reloadOnce(message) {
+        const
+            key        = 'neoVersionReload',
+            lastReload = parseInt(sessionStorage.getItem(key) || '0'),
+            now        = Date.now();
+
+        if (now - lastReload < 5000) {
+            console.error('Reload loop detected. Aborting version enforcement.');
+            return
+        }
+
+        sessionStorage.setItem(key, String(now));
+
+        console.error(message);
+        location.reload(true)
+    }
+
+    /**
      * @summary Resolves this window's canvas group by the carrier rule and keeps it in the window's sessionStorage,
      * where a `reload` of this window and a popup opened from it find it again.
      * @returns {String}
      * @protected
      */
     resolveCanvasGroup() {
+        if (this.usesDedicatedCanvasWorker) {
+            return CanvasGroups.mint()
+        }
+
         let stored, group;
 
         try {stored = sessionStorage.getItem(CANVAS_GROUP_STORAGE_KEY)} catch {}
@@ -757,15 +800,36 @@ class Manager extends Base {
     }
 
     /**
-     * @param {String} replyId
+     * @summary Safari can deserialize a transferred DOM canvas in a dedicated worker on network HTTP pages
+     * where its SharedWorker rejects the transfer. Give each dedicated worker its own group and App port.
+     * @returns {Boolean}
+     * @protected
      */
-    resolveDomOperationPromise(replyId) {
+    get usesDedicatedCanvasWorker() {
+        return location.protocol === 'http:' && window.isSecureContext === false && navigator.vendor === 'Apple Computer, Inc.'
+    }
+
+    /**
+     * @param {String} replyId
+     * @param {Object} [operation]
+     */
+    resolveDomOperationPromise(replyId, operation) {
         if (replyId) {
             let {promises} = this,
                 promise    = promises[replyId];
 
             if (promise) {
-                promise.resolve(promise.data);
+                let result = promise.data;
+
+                if (operation?.skippedInserts > 0) {
+                    if (result === undefined) {
+                        result = {inserted: false, skippedInserts: operation.skippedInserts}
+                    } else if (result && typeof result === 'object' && !result.skippedInserts && !result.data?.skippedInserts) {
+                        result.skippedInserts = operation.skippedInserts
+                    }
+                }
+
+                promise.resolve(result);
                 delete promises[replyId]
             }
         }
@@ -873,19 +937,16 @@ class Manager extends Base {
         item.worker = me.createWorker(item);
 
         // 3. Register Config
-        let config               = Neo.clone(NeoConfig, true),
-            {hash, href, search} = location,
-            {windowId}           = me;
+        let config         = Neo.clone(NeoConfig, true),
+            {href, search} = location,
+            {windowId}     = me,
+            route          = DomEvents.getRouteConfig(windowId);
 
         delete config.cesiumJsToken;
         config.url = {base: document.baseURI, href, search};
 
-        if (hash) {
-            config.hash = {
-                hash      : DomEvents.parseHash(hash.substring(1)),
-                hashString: hash.substring(1),
-                windowId
-            }
+        if (route) {
+            config.hash = route
         }
 
         let workerConfig = {...config, windowId};

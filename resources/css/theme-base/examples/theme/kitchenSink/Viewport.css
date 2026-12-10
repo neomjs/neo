@@ -1,0 +1,21 @@
+[class*="neo-theme-"] { /* .neo-kitchen-sink */
+    --neo-kitchen-sink-background-color            : var(--neo-color-background-canvas);
+    --neo-kitchen-sink-card-background-color       : var(--neo-color-background-surface-raised);
+    --neo-kitchen-sink-card-border-color           : var(--neo-color-border-default);
+    --neo-kitchen-sink-card-border-radius          : var(--neo-radius-large);
+    --neo-kitchen-sink-card-box-shadow             : var(--neo-elevation-1);
+    --neo-kitchen-sink-header-background-color     : var(--neo-color-background-canvas);
+    --neo-kitchen-sink-header-border-color         : var(--neo-color-border-default);
+    --neo-kitchen-sink-link-color                  : var(--neo-color-text-accent);
+    --neo-kitchen-sink-muted-text-color            : var(--neo-color-text-muted);
+    --neo-kitchen-sink-pill-active-background-color: var(--neo-color-background-accent-subtle);
+    --neo-kitchen-sink-pill-active-border-color    : var(--neo-color-border-accent);
+    --neo-kitchen-sink-pill-active-color           : var(--neo-color-text-accent);
+    --neo-kitchen-sink-pill-background-color       : var(--neo-color-background-neutral-hover);
+    --neo-kitchen-sink-pill-border-color           : var(--neo-color-border-default);
+    --neo-kitchen-sink-pill-color                  : var(--neo-color-text-muted);
+    --neo-kitchen-sink-popover-background-color    : var(--neo-color-background-surface-raised);
+    --neo-kitchen-sink-popover-border-color        : var(--neo-color-border-default);
+    --neo-kitchen-sink-popover-box-shadow          : var(--neo-elevation-3);
+    --neo-kitchen-sink-text-color                  : var(--neo-color-text-default);
+}

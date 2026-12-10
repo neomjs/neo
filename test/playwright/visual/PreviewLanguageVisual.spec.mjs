@@ -52,8 +52,8 @@ test.describe('Preview design language — the candidate specimen pair', () => {
 
             board.id = 'g5-specimen';
             board.style.cssText = 'position:fixed;left:16px;right:16px;bottom:16px;z-index:9999;display:flex;gap:16px;'
-                + 'padding:16px;background:var(--workstation-ground,#0b0e13);border:1px solid var(--workstation-line,#262f3d);'
-                + 'border-radius:10px;font:12px system-ui;color:var(--workstation-ink,#d6dce6)';
+                + 'padding:16px;background:var(--neo-color-background-canvas);border:1px solid var(--neo-color-border-default);'
+                + 'border-radius:10px;font:12px system-ui;color:var(--neo-color-text-default)';
 
             const mkCol = (title, cls) => {
                 const col = document.createElement('div');
@@ -120,11 +120,10 @@ test.describe('Preview design language — the candidate specimen pair', () => {
 
         await page.locator('button, .neo-button').filter({hasText: /light mode/i}).first().click();
 
-        // Settle on a SIGNAL, never a sleep: the swap is done when the app palette computes
-        // to the daylight ground on the dock host (the light theme file has loaded + applied).
+        // Settle on a SIGNAL, never a sleep: the swap is done when the dock host paints the
+        // daylight canvas (the light theme has applied).
         await page.waitForFunction(() =>
-            getComputedStyle(document.querySelector('.workstation-dock-host'))
-                .getPropertyValue('--workstation-ground').trim() === '#f2f5f9'
+            getComputedStyle(document.querySelector('.workstation-dock-host')).backgroundColor === 'rgb(242, 245, 249)'
         , null, {timeout: 15000});
         await page.evaluate(() => document.fonts.ready);
 

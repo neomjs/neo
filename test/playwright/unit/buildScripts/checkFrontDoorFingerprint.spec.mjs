@@ -115,6 +115,32 @@ test.describe('buildScripts.util.check-front-door-fingerprint', () => {
         fs.rmSync(dir, {recursive: true, force: true});
     });
 
+    test('a CRLF checkout measures the same dimensions as the LF file', () => {
+        const lf = DOC('**1 bytes / 1 lines / 1 sections**');
+
+        expect(computeActual(lf.replace(/\n/g, '\r\n'))).toEqual(computeActual(lf));
+    });
+
+    test('a CRLF copy of a fingerprinted file passes, and --fix on CRLF writes the LF numbers', () => {
+        const {dir, file} = fixtureFile(DOC('**1 bytes / 1 lines / 1 sections**'));
+
+        applyFix(file);
+
+        const fixedLf = fs.readFileSync(file, 'utf8');
+
+        fs.writeFileSync(file, fixedLf.replace(/\n/g, '\r\n'), 'utf8');
+        expect(checkFingerprint(file).ok, checkFingerprint(file).mismatches.join('; ')).toBe(true);
+
+        fs.writeFileSync(file, DOC('**1 bytes / 1 lines / 1 sections**').replace(/\n/g, '\r\n'), 'utf8');
+        expect(applyFix(file).converged).toBe(true);
+
+        const fixedCrlf = fs.readFileSync(file, 'utf8');
+
+        expect(parseFingerprint(fixedCrlf)).toEqual(parseFingerprint(fixedLf));
+        expect(fixedCrlf, 'the fix keeps the file\'s line endings').toBe(fixedLf.replace(/\n/g, '\r\n'));
+        fs.rmSync(dir, {recursive: true, force: true});
+    });
+
     test('the LIVE front door passes its own fingerprint check', () => {
         const result = checkFingerprint();
 

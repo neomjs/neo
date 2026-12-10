@@ -78,6 +78,66 @@ class NeoIntersectionObserver extends Base {
     }
 
     /**
+     * @summary Reads the active heading at an article's scroll edge from its current layout.
+     * @param {IntersectionObserverEntry[]} entries The changes that signal a new reading position.
+     * @param {IntersectionObserver} observer
+     */
+    findActiveContentSection(entries, observer) {
+        const {root, rootId} = observer,
+              article        = document.getElementById(rootId);
+
+        if (!article || !root?.contains(article)) return;
+
+        const edge = root.getBoundingClientRect().top + 1;
+        let target;
+
+        for (const heading of article.querySelectorAll('h1[data-record-id], h2[data-record-id], h3[data-record-id]')) {
+            const {height, top} = heading.getBoundingClientRect();
+
+            if (height > 0) {
+                if (target && top > edge) break;
+
+                target = heading
+            }
+        }
+
+        if (target) {
+            this.sendMessage({
+                data          : {...target.dataset},
+                id            : rootId,
+                isIntersecting: true,
+                path          : DomEvents.getPathFromElement(target).map(element => DomEvents.getTargetData(element)),
+                targetId      : target.id
+            })
+        }
+    }
+
+    /**
+     * @summary Reports targets that cover most of themselves or most of the observer root's height.
+     * @param {IntersectionObserverEntry[]} entries
+     * @param {IntersectionObserver} observer
+     */
+    isMostInView(entries, observer) {
+        let me = this,
+            data, path, target;
+
+        entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+
+            let rootHeight = entry.rootBounds?.height || 0,
+                fillsRoot  = rootHeight > 0 && entry.intersectionRect.height >= rootHeight * 0.6;
+
+            if (entry.intersectionRatio >= 0.6 || fillsRoot) {
+                target = entry.target;
+                data   = target.dataset && {...target.dataset} || null;
+                path   = DomEvents.getPathFromElement(target).map(e => DomEvents.getTargetData(e));
+
+                me.sendMessage({data, id: observer.rootId, isIntersecting: true, path, targetId: target.id})
+            }
+        })
+    }
+
+    /**
      * @param {IntersectionObserverEntry[]} entries
      * @param {IntersectionObserver} observer
      */
@@ -149,7 +209,7 @@ class NeoIntersectionObserver extends Base {
      * @param {String} data.callback
      * @param {String} data.id
      * @param {String|String[]} [data.observe] The querySelector to match elements
-     * @param {String} data.root
+     * @param {String} [data.root] The querySelector for the scrolling ancestor. Omit it to observe the window
      * @param {String} data.rootMargin='0px'
      * @param {Number|Number[]} data.threshold=0.0
      * @returns {Boolean}
@@ -164,7 +224,7 @@ class NeoIntersectionObserver extends Base {
             observer;
 
         me.map[id] = observer = new IntersectionObserver(me[data.callback].bind(me), {
-            root      : document.querySelector(data.root),
+            root      : data.root ? document.querySelector(data.root) : null,
             rootMargin: data.rootMargin || '0px',
             threshold : data.threshold  || 0.0
         });

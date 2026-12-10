@@ -1,6 +1,8 @@
 import Column from './Base.mjs';
 
 /**
+ * @summary Renders a 1-based (or optionally 0-based) row index number inside a grid cell.
+ *
  * @class Neo.grid.column.Index
  * @extends Neo.grid.column.Base
  */

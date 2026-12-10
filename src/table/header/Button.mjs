@@ -4,6 +4,7 @@ import TextField         from '../../form/field/Text.mjs';
 import {resolveCallback} from '../../util/Function.mjs';
 
 /**
+ * @summary Interactive `<th>` column header button handling table sorting, resizing, and inline header filtering.
  * @class Neo.table.header.Button
  * @extends Neo.button.Base
  */
@@ -67,15 +68,16 @@ class Button extends BaseButton {
          */
         filterField: null,
         /**
-         * @member {String} iconCls='fa fa-arrow-circle-up'
+         * Defaults to `'fa fa-arrow-circle-up'`.
+         * @member {String} iconCls
          * @reactive
          */
         iconCls: 'fa fa-arrow-circle-up',
         /**
-         * @member {String} iconPosition='right'
+         * @member {String} iconPosition='end'
          * @reactive
          */
-        iconPosition: 'right',
+        iconPosition: 'end',
         /**
          * 'ASC', 'DESC' or null
          * @member {String|null} isSorted_=null
@@ -128,7 +130,10 @@ class Button extends BaseButton {
         ]}
     }
 
-    /** @member {Promise|null} headerFilterReady=null @protected */
+    /**
+     * @member {Promise|null} headerFilterReady=null
+     * @protected
+     */
     headerFilterReady = null
 
     /**
@@ -244,23 +249,6 @@ class Button extends BaseButton {
 
         me.updateDepth = 2;
         me.update()
-    }
-
-    /**
-     * @summary Attaches the shared inline projection once without introducing a Table menu surface.
-     * @returns {Promise}
-     */
-    ensureHeaderFilterProjection() {
-        return this.headerFilterReady ||= import('../../plugin/HeaderFilter.mjs').then(({default: module}) => {
-            if (!this.isDestroyed && !this.isDestroying) {
-                let plugin = this.getPlugin('plugin-header-filter');
-                if (!plugin) {
-                    this.plugins = [...(this.plugins || []), {module}];
-                    plugin = this.getPlugin('plugin-header-filter')
-                }
-                plugin.syncField()
-            }
-        })
     }
 
     /**
@@ -390,12 +378,33 @@ class Button extends BaseButton {
     }
 
     /**
-     *
+     * @summary Destroys the inline filter field alongside the header button.
+     * @param {...*} args
      */
     destroy(...args) {
         this.filterField?.destroy();
 
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Attaches the shared inline projection once without introducing a Table menu surface.
+     * @returns {Promise}
+     */
+    ensureHeaderFilterProjection() {
+        let me = this;
+
+        return me.headerFilterReady ||= import('../../plugin/HeaderFilter.mjs').then(({default: module}) => {
+            if (!me.isDestroyed && !me.isDestroying) {
+                let plugin = me.getPlugin('plugin-header-filter');
+
+                if (!plugin) {
+                    me.plugins = [...(me.plugins || []), {module}];
+                    plugin = me.getPlugin('plugin-header-filter')
+                }
+                plugin.syncField()
+            }
+        })
     }
 
     /**
@@ -422,16 +431,16 @@ class Button extends BaseButton {
      * @protected
      */
     onClick(data) {
-        const {filterField} = this;
+        let me            = this,
+            {filterField} = me,
+            map;
+
         if (
             filterField && data.path.some(node => node.id === filterField.id) ||
             data.path[0]?.cls?.includes('neo-resizable')
         ) {
             return
         }
-
-        let me = this,
-            map;
 
         if (me.defaultSortDirection === 'DESC') {
             map = {

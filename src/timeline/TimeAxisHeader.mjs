@@ -1,5 +1,6 @@
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Component       from '../component/Base.mjs';
+import DateUtil        from '../util/Date.mjs';
 import TimeAxis        from './TimeAxis.mjs';
 
 /**
@@ -22,6 +23,28 @@ import TimeAxis        from './TimeAxis.mjs';
  * @see Neo.timeline.Column
  */
 class TimeAxisHeader extends Component {
+    /**
+     * @summary Formats wall-clock fields carried by a Date's UTC getters, or the range up to an inclusive end.
+     * @param {String} locale
+     * @param {Object} options `Intl.DateTimeFormat` options; the zone is UTC because the date already holds wall time
+     * @param {Date} wall
+     * @param {Date} [wallEnd]
+     * @returns {String}
+     */
+    static formatWall(locale, options, wall, wallEnd) {
+        return DateUtil.formatWall(locale, options, wall, wallEnd)
+    }
+
+    /**
+     * @summary Returns the last wall-clock moment of a tick, whose `endDate` is exclusive.
+     * @param {Neo.timeline.TimeAxis|Function} axis
+     * @param {Object} tick
+     * @returns {Date}
+     */
+    static lastWallMoment(axis, tick) {
+        return new Date(+axis.wallTime(tick.endDate) - 1)
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.timeline.TimeAxisHeader'
@@ -73,6 +96,12 @@ class TimeAxisHeader extends Component {
          * @reactive
          */
         isSorted_: null,
+        /**
+         * Locale of the default tick labels; `majorFormatter` and `minorFormatter` replace them.
+         * @member {String} locale_=Neo.config.locale
+         * @reactive
+         */
+        locale_: Neo.config.locale,
         /**
          * Multi-body lock region (`null` for the scrollable center timeline region).
          * @member {String|null} locked_=null
@@ -214,6 +243,22 @@ class TimeAxisHeader extends Component {
     #projectedMinPx = 0
 
     /**
+     * The {@link #axisLeft} the last projected window was measured from.
+     * @member {Number} #projectedAxisLeft=0
+     * @private
+     */
+    #projectedAxisLeft = 0
+
+    /**
+     * @summary The center-content x in pixels where this header starts: the width of the columns before it in its
+     * scrolling region. The time axis has scrolled `scrollLeft - axisLeft` pixels.
+     * @returns {Number}
+     */
+    get axisLeft() {
+        return this.parent?.gridContainer?.body?.columnPositions?.get(this.dataField)?.x || 0
+    }
+
+    /**
      * @summary Returns the visible width of the timeline header between the locked grid bodies.
      * @returns {Number}
      */
@@ -261,6 +306,35 @@ class TimeAxisHeader extends Component {
         if (oldValue !== undefined && this.isConstructed) {
             this.project()
         }
+    }
+
+    /**
+     * @summary Re-projects ticks when `locale` changes.
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetLocale(value, oldValue) {
+        if (oldValue !== undefined && this.isConstructed) {
+            this.project()
+        }
+    }
+
+    /**
+     * @summary Marks the header with its lock region's class, as `Neo.grid.header.Button#afterSetLocked` does, so the
+     * region seam rules of `grid/header/Button.css` reach a locked timeline.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetLocked(value, oldValue) {
+        let cls = this.cls.filter(item => item !== 'neo-locked-start' && item !== 'neo-locked-end');
+
+        if (value === 'start' || value === 'end') {
+            cls.push(`neo-locked-${value}`)
+        }
+
+        this.cls = cls
     }
 
     /**
@@ -376,7 +450,7 @@ class TimeAxisHeader extends Component {
         if (value) {
             me.width = value.totalSize;
 
-            for (const prop of ['start', 'end', 'pxPerMinute', 'size', 'tickUnit', 'tickStep', 'nonWorkingDays', 'nonWorkingDates', 'timeZone']) {
+            for (const prop of ['start', 'end', 'pxPerMinute', 'size', 'tickUnit', 'tickStep', 'nonWorkingDays', 'nonWorkingDates', 'timeZone', 'now']) {
                 me.#axisCleanups.push(
                     me.observeConfig(value, prop, () => me.onTimeAxisChange())
                 )
@@ -426,6 +500,11 @@ class TimeAxisHeader extends Component {
         me.#gridCleanups.forEach(cleanup => cleanup());
         me.#gridCleanups = [];
 
+        if (gridContainer) {
+            gridContainer.on('bodiesChange', me.onBodiesChange, me);
+            me.#gridCleanups.push(() => gridContainer.un('bodiesChange', me.onBodiesChange, me))
+        }
+
         if (toolbar instanceof Component) {
             me.scrollLeft = toolbar.scrollLeft || 0;
 
@@ -439,8 +518,18 @@ class TimeAxisHeader extends Component {
         }
 
         if (gridContainer?.body) {
+            const
+                {body}      = gridContainer,
+                // `passSizeToBody()` clears the positions, then adds them: only the second event carries the geometry
+                onPositions = ({addedItems}) => {
+                    if (addedItems?.length && me.axisLeft !== me.#projectedAxisLeft) me.project()
+                };
+
+            body.columnPositions.on('mutate', onPositions);
+
             me.#gridCleanups.push(
-                me.observeConfig(gridContainer.body, 'containerWidth', () => me.project())
+                me.observeConfig(body, 'containerWidth', () => me.project()),
+                () => body.isDestroyed || body.columnPositions.un('mutate', onPositions)
             )
         }
 
@@ -476,44 +565,63 @@ class TimeAxisHeader extends Component {
     }
 
     /**
-     * @summary Formats a major tick label using `majorFormatter` or calendar-aware unit defaults.
+     * @summary Formats a major tick label using `majorFormatter`, or a `locale` label in the axis' zone:
+     * "Mon, Nov 9, 14:00" for an hour, "Mon, Nov 9" for a day, "Nov 9 – 15" for a week,
+     * "November 2026" for a month and "2026" for a calendar year (en-US shown).
      * @param {{date: Date, endDate: Date, offset: Number, size: Number, unit: String, index: Number}} tick
      * @returns {String}
      */
     formatMajorTick(tick) {
-        if (typeof this.majorFormatter === 'function') {
-            return String(this.majorFormatter(tick, this.timeAxis))
+        const me = this;
+
+        if (typeof me.majorFormatter === 'function') {
+            return String(me.majorFormatter(tick, me.timeAxis))
         }
 
-        const d   = (this.timeAxis || TimeAxis).wallTime(tick.date);
-        const key = d.toISOString().slice(0, 10);
+        const
+            {formatWall, lastWallMoment} = me.constructor,
+            axis                         = me.timeAxis || TimeAxis,
+            {locale}                     = me,
+            wall                         = axis.wallTime(tick.date);
 
         switch (tick.unit) {
             case 'minute':
             case 'hour':
-                return `${key} ${String(d.getUTCHours()).padStart(2, '0')}:00`;
-            case 'day':
+                return formatWall(locale, {weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}, wall);
             case 'week':
-                return key;
-            case 'month':
-                return key.slice(0, 7);
+                return formatWall(locale, {month: 'short', day: 'numeric'}, wall, lastWallMoment(axis, tick));
+            case 'month': {
+                const
+                    end    = lastWallMoment(axis, tick),
+                    months = (end.getUTCFullYear() - wall.getUTCFullYear()) * 12 + end.getUTCMonth() - wall.getUTCMonth();
+
+                if (months === 0) {
+                    return formatWall(locale, {month: 'long', year: 'numeric'}, wall)
+                }
+
+                return months === 11 && wall.getUTCMonth() === 0
+                    ? formatWall(locale, {year: 'numeric'}, wall)
+                    : formatWall(locale, {month: 'short', year: 'numeric'}, wall, end)
+            }
             default:
-                return key
+                return formatWall(locale, {weekday: 'short', month: 'short', day: 'numeric'}, wall)
         }
     }
 
     /**
-     * @summary Formats a minor tick label using `minorFormatter` or calendar-aware unit defaults.
+     * @summary Formats a minor tick label using `minorFormatter`, or a short label in the axis' zone:
+     * "14:00" for a minute or an hour, "09" for a day, "Nov 9" for a week and "Nov" for a month (en-US shown).
      * @param {{date: Date, endDate: Date, offset: Number, size: Number, unit: String, index: Number}} tick
      * @returns {String}
      */
     formatMinorTick(tick) {
-        if (typeof this.minorFormatter === 'function') {
-            return String(this.minorFormatter(tick, this.timeAxis))
+        const me = this;
+
+        if (typeof me.minorFormatter === 'function') {
+            return String(me.minorFormatter(tick, me.timeAxis))
         }
 
-        const d   = (this.timeAxis || TimeAxis).wallTime(tick.date);
-        const key = d.toISOString().slice(0, 10);
+        const d = (me.timeAxis || TimeAxis).wallTime(tick.date);
 
         switch (tick.unit) {
             case 'minute':
@@ -521,18 +629,16 @@ class TimeAxisHeader extends Component {
                 return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
             case 'day':
                 return String(d.getUTCDate()).padStart(2, '0');
-            case 'week':
-                return key;
             case 'month':
-                return key.slice(0, 7);
+                return me.constructor.formatWall(me.locale, {month: 'short'}, d);
             default:
-                return key
+                return me.constructor.formatWall(me.locale, {month: 'short', day: 'numeric'}, d)
         }
     }
 
     /**
-     * @summary Computes the horizontally buffered `{visibleStart, visibleEnd, minPx, maxPx}` window.
-     * @param {Number} [scrollLeft=this.scrollLeft]
+     * @summary Computes the horizontally buffered `{visibleStart, visibleEnd, minPx, maxPx}` window in axis pixels.
+     * @param {Number} [scrollLeft=this.scrollLeft] Center-content pixels, from which {@link #axisLeft} is subtracted
      * @param {Number} [viewportWidth=this.effectiveViewportWidth]
      * @returns {{visibleStart: Date, visibleEnd: Date, minPx: Number, maxPx: Number}}
      */
@@ -541,7 +647,7 @@ class TimeAxisHeader extends Component {
             axis      = this.timeAxis,
             totalSize = axis?.totalSize || 0,
             buffer    = Math.max(0, this.bufferPx || 0),
-            left      = Math.max(0, Number(scrollLeft) || 0),
+            left      = Math.max(0, Math.abs(Number(scrollLeft) || 0) - this.axisLeft),
             width     = Math.max(1, Number(viewportWidth) || 0),
             minPx     = Math.max(0, left - buffer),
             maxPx     = Math.min(totalSize, left + width + buffer);
@@ -558,7 +664,7 @@ class TimeAxisHeader extends Component {
      * @summary Returns `true` when the visible viewport `[scrollLeft, scrollLeft + viewportWidth]`
      * extends outside the last projected `[#projectedMinPx, #projectedMaxPx]` window.
      * @description Delegates to {@link Neo.timeline.TimeAxis.needsReprojection}.
-     * @param {Number} [scrollLeft=this.scrollLeft]
+     * @param {Number} [scrollLeft=this.scrollLeft] Center-content pixels, from which {@link #axisLeft} is subtracted
      * @param {Number} [viewportWidth=this.effectiveViewportWidth]
      * @returns {Boolean}
      */
@@ -568,10 +674,19 @@ class TimeAxisHeader extends Component {
             hasProjectedWindow: this.#hasProjectedWindow,
             projectedMaxPx    : this.#projectedMaxPx,
             projectedMinPx    : this.#projectedMinPx,
-            scrollLeft,
+            scrollLeft        : Math.abs(Number(scrollLeft) || 0) - this.axisLeft,
             timeAxis          : this.timeAxis,
             viewportWidth
         })
+    }
+
+    /**
+     * @summary Rebinds body and scrollbar observers and re-projects ticks when the grid's installed body regions change.
+     * @protected
+     */
+    onBodiesChange() {
+        this.bindGridContext();
+        this.project()
     }
 
     /**
@@ -641,16 +756,17 @@ class TimeAxisHeader extends Component {
                     'aria-hidden': 'true',
                     data         : {dayKey: range.key},
                     style        : {
-                        height       : '100%',
-                        left         : `${range.x}px`,
-                        pointerEvents: 'none',
-                        position     : 'absolute',
-                        top          : '0px',
-                        width        : `${range.width}px`
+                        height          : '100%',
+                        insetInlineStart: `${range.x}px`,
+                        pointerEvents   : 'none',
+                        position        : 'absolute',
+                        top             : '0px',
+                        width           : `${range.width}px`
                     }
                 }))
                 : [];
 
+        me.#projectedAxisLeft  = me.axisLeft;
         me.#projectedMinPx     = minPx;
         me.#projectedMaxPx     = maxPx;
         me.#hasProjectedWindow = true;
@@ -664,9 +780,17 @@ class TimeAxisHeader extends Component {
             width: `${totalSize}px`
         };
 
+        const
+            nowOffset = timeAxis.getNowOffset(),
+            showNow   = nowOffset !== null && nowOffset >= minPx && nowOffset <= maxPx,
+            tickCls   = (tick, row) => showNow && nowOffset >= tick.offset && nowOffset < tick.offset + tick.size
+                ? ['neo-timeline-tick', row, 'neo-timeline-tick-current']
+                : ['neo-timeline-tick', row];
+
+        // In both rows the label is its own node, so it can stay sticky while its tick is partly scrolled out
         majorRow.cn = majorTicks.map(tick => ({
             id  : `${me.id}__major-tick-${tick.index}`,
-            cls : ['neo-timeline-tick', 'neo-timeline-tick-major'],
+            cls : tickCls(tick, 'neo-timeline-tick-major'),
             role: 'none',
             data: {
                 date : tick.date.toISOString(),
@@ -674,16 +798,16 @@ class TimeAxisHeader extends Component {
                 unit : tick.unit
             },
             style: {
-                left : `${tick.offset}px`,
-                width: `${tick.size}px`
+                insetInlineStart: `${tick.offset}px`,
+                width           : `${tick.size}px`
             },
-            text : me.formatMajorTick(tick)
+            cn: [{tag: 'span', cls: ['neo-timeline-tick-label'], text: me.formatMajorTick(tick)}]
         }));
 
         minorRow.cn = [
             ...minorTicks.map(tick => ({
                 id  : `${me.id}__minor-tick-${tick.index}`,
-                cls : ['neo-timeline-tick', 'neo-timeline-tick-minor'],
+                cls : tickCls(tick, 'neo-timeline-tick-minor'),
                 role: 'none',
                 data: {
                     date : tick.date.toISOString(),
@@ -691,12 +815,18 @@ class TimeAxisHeader extends Component {
                     unit : tick.unit
                 },
                 style: {
-                    left : `${tick.offset}px`,
-                    width: `${tick.size}px`
+                    insetInlineStart: `${tick.offset}px`,
+                    width           : `${tick.size}px`
                 },
-                text : me.formatMinorTick(tick)
+                cn: [{tag: 'span', cls: ['neo-timeline-tick-label'], text: me.formatMinorTick(tick)}]
             })),
-            ...nonWorkingNodes
+            ...nonWorkingNodes,
+            ...showNow ? [{
+                id           : `${me.id}__now`,
+                cls          : ['neo-timeline-now'],
+                'aria-hidden': 'true',
+                style        : {insetInlineStart: `${nowOffset}px`}
+            }] : []
         ];
 
         me.update();

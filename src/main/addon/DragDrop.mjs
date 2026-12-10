@@ -4,6 +4,8 @@ import DomEvents from '../DomEvents.mjs';
 import Resize    from '../draggable/Resize.mjs';
 import Rectangle from '../../util/Rectangle.mjs';
 
+let nextGestureId = 0;
+
 /**
  * @class Neo.main.addon.DragDrop
  * @extends Neo.main.addon.Base
@@ -46,13 +48,21 @@ class DragDrop extends Base {
          */
         dragElementRootId: null,
         /**
-         * True after Escape cancelled the active gesture and until the native sensor ends it.
+         * True after Escape or `pointercancel` cancelled the active gesture and until `resetDragState()` clears it.
          * While set, move/end/drop traffic is suppressed because `drag:cancel` already closed
          * the worker-side session.
          * @member {Boolean} dragCancelled=false
          * @protected
          */
         dragCancelled: false,
+        /**
+         * The current physical gesture in this window. A delayed popup admission must still match it.
+         * @member {Number|null} gestureId=null
+         * @protected
+         */
+        gestureId: null,
+        /** @member {Object|null} unmeasuredMove=null Latest forwarded move awaiting its native proxy rectangle. */
+        unmeasuredMove: null,
         /**
          * @member {String} dragProxyCls='neo-dragproxy'
          */
@@ -202,6 +212,12 @@ class DragDrop extends Base {
     }
 
     /**
+     * @member {WeakMap} terminalScrollByBatch
+     * @protected
+     */
+    terminalScrollByBatch = new WeakMap();
+
+    /**
      * @summary Subscribes the drop-zone hover events and the sensor events, and constructs the one
      * Pointer sensor for mouse, touch and pen. The device flags stay the gate: a window with neither
      * has no pointer input to sense.
@@ -218,6 +234,7 @@ class DragDrop extends Base {
             scope     : me
         });
 
+        Neo.main.DeltaUpdates.on({update: me.onDeltaUpdate, updated: me.onDeltaUpdated, scope: me});
         me.addGlobalEventListeners();
 
         if (Neo.config.hasMouseEvents || Neo.config.hasTouchEvents) {
@@ -226,6 +243,67 @@ class DragDrop extends Base {
 
                 return me.pointerSensor
             })
+        }
+    }
+
+    /**
+     * @summary Releases this addon's terminal-batch listeners.
+     */
+    destroy() {
+        Neo.main.DeltaUpdates.un({update: this.onDeltaUpdate, updated: this.onDeltaUpdated, scope: this});
+        super.destroy()
+    }
+
+    /**
+     * @summary Prepends a live SortZone's return and cleanup to its covering render batch.
+     * Descriptors remain opaque to the VDom worker. Clone them before Main's normal dispatch
+     * mutates them. Capture offsets only in the live subtree that this terminal returns.
+     * @param {Object} data The delta batch, including owner-keyed metadata.
+     * @protected
+     */
+    onDeltaUpdate(data) {
+        if (!data.meta) return;
+
+        const terminal = [];
+        for (const meta of Object.values(data.meta)) {
+            const prelude = meta?.sortZoneTerminal;
+            if (Array.isArray(prelude)) {
+                terminal.push(...structuredClone(prelude))
+            }
+        }
+        if (!terminal.length) return;
+
+        const offsets = [];
+        for (const {action, id} of terminal) {
+            if (action !== 'moveNode') continue;
+
+            const root = DomAccess.getElement(id);
+            if (!root) continue;
+
+            for (const node of [root, ...root.querySelectorAll('*')]) {
+                const {scrollLeft, scrollTop} = node;
+                if (scrollLeft || scrollTop) offsets.push({node, scrollLeft, scrollTop})
+            }
+        }
+        if (offsets.length) this.terminalScrollByBatch.set(data, offsets);
+        data.deltas.unshift(...terminal)
+    }
+
+    /**
+     * @summary Restores the dragged subtree's offsets after its final placement, before the next paint.
+     * The batch key keeps a failed apply's snapshot from affecting a later update.
+     * @param {Object} data The applied delta batch.
+     * @protected
+     */
+    onDeltaUpdated(data) {
+        const offsets = this.terminalScrollByBatch.get(data);
+        if (!offsets) return;
+
+        this.terminalScrollByBatch.delete(data);
+        for (const {node, scrollLeft, scrollTop} of offsets) {
+            if (!node.isConnected) continue;
+            if (node.scrollLeft !== scrollLeft) node.scrollLeft = scrollLeft;
+            if (node.scrollTop !== scrollTop) node.scrollTop = scrollTop
         }
     }
 
@@ -292,8 +370,8 @@ class DragDrop extends Base {
     }
 
     /**
-     * @summary Forwards the sensor's terminal, plus a `drop` when it lands on a drop zone. A captured
-     * release names the document root, so the drop takes the hit-test path and target instead.
+     * @summary Forwards the sensor's terminal: `pointercancel` routes to `drag:cancel`, while an
+     * intentional release emits `drag:end` plus `drop` when the hit-test path lands on a drop zone.
      * @param {Event} event
      */
     onDragEnd(event) {
@@ -309,32 +387,47 @@ class DragDrop extends Base {
         }
 
         if (!me.dragCancelled) {
-            let parsedEvent = me.getEventData(event),
-                isDrop      = me.pathIncludesDropZone(parsedEvent.targetPath),
-                resize      = me.dragResize?.finish(parsedEvent);
+            let parsedEvent = me.getEventData(event);
 
-            DomEvents.sendMessageToApp({
-                ...parsedEvent,
-                ...(resize ? {
-                    resizeAxis      : resize.axis,
-                    resizeGeneration: resize.generation,
-                    resizeSize      : resize.size,
-                    resizeTargetId  : resize.targetId
-                } : {}),
-                dragZoneId: me.dragZoneId,
-                isDrop,
-                offsetX   : me.offsetX,
-                offsetY   : me.offsetY,
-                type      : 'drag:end'
-            });
+            if (event.detail?.originalEvent?.type === 'pointercancel') {
+                if (!me.cancelDrag(parsedEvent)) {
+                    me.dragCancelled = true;
+                    me.dragResize?.cancel();
 
-            if (isDrop) {
+                    DomEvents.sendMessageToApp({
+                        ...parsedEvent,
+                        dragZoneId: null,
+                        type      : 'drag:cancel'
+                    })
+                }
+            } else {
+                let isDrop = me.pathIncludesDropZone(parsedEvent.targetPath),
+                    resize = me.dragResize?.finish(parsedEvent);
+
                 DomEvents.sendMessageToApp({
-                    ...DomEvents.getMouseEventData(event.detail.originalEvent),
-                    ...(event.detail.eventPath ? {path: parsedEvent.targetPath, target: parsedEvent.target} : {}),
+                    ...parsedEvent,
+                    ...(resize ? {
+                        resizeAxis      : resize.axis,
+                        resizeGeneration: resize.generation,
+                        resizeSize      : resize.size,
+                        resizeTargetId  : resize.targetId,
+                        resizeVelocity  : resize.velocity
+                    } : {}),
                     dragZoneId: me.dragZoneId,
-                    type      : 'drop'
-                })
+                    isDrop,
+                    offsetX   : me.offsetX,
+                    offsetY   : me.offsetY,
+                    type      : 'drag:end'
+                });
+
+                if (isDrop) {
+                    DomEvents.sendMessageToApp({
+                        ...DomEvents.getMouseEventData(event.detail.originalEvent),
+                        ...(event.detail.eventPath ? {path: parsedEvent.targetPath, target: parsedEvent.target} : {}),
+                        dragZoneId: me.dragZoneId,
+                        type      : 'drop'
+                    })
+                }
             }
         }
 
@@ -342,19 +435,20 @@ class DragDrop extends Base {
     }
 
     /**
-     * @summary Cancels the gesture this window owns, as Escape at the owner does.
+     * @summary Cancels the gesture this window owns, for Escape or `pointercancel` at the owner.
      * One `drag:cancel` goes to the active worker drag zone, after which native move/end events are
      * ignored until the sensor releases. Without a gesture, or once it is cancelled, nothing happens.
      * The App Worker calls it when Escape reached another window of a cross-window drag.
-     * @param {Object} [data] Fields the `drag:cancel` carries: Escape's keyboard data at the owner, or
+     * @param {Object} [data] Fields the `drag:cancel` carries: keyboard/pointer data at the owner, or
      * the App Worker's routing `windowId`
      * @returns {Boolean} true when this call cancelled the gesture
      */
     cancelDrag(data) {
         let me = this;
 
-        if (me.dragZoneId && !me.dragCancelled) {
+        if (me.dragZoneId && !me.dragCancelled && (data?.gestureId == null || data.gestureId === me.gestureId)) {
             me.dragCancelled = true;
+            me.unmeasuredMove = null;
             me.dragResize?.cancel();
 
             DomEvents.sendMessageToApp({...data, dragZoneId: me.dragZoneId, type: 'drag:cancel'});
@@ -419,10 +513,14 @@ class DragDrop extends Base {
             dragProxyCls          : 'neo-dragproxy',
             dragProxyElement      : null,
             dragZoneId            : null,
+            gestureId             : null,
+            unmeasuredMove        : null,
             dropZoneIdentifier    : null,
             initialScrollLeft     : 0,
             initialScrollTop      : 0,
             isWindowDragging      : false,
+            lastClientX           : null,
+            lastClientY           : null,
             moveHorizontal        : true,
             moveVertical          : true,
             popupHeight           : null,
@@ -437,6 +535,61 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Places `dragProxyElement` at the clamped coordinate for `clientX`/`clientY`.
+     * @param {Number} clientX
+     * @param {Number} clientY
+     * @param {Number|null} [resizedSize=null]
+     * @param {Boolean} [resizeLocally=false]
+     * @returns {{left: Number, top: Number}}
+     * @protected
+     */
+    applyProxyPosition(clientX, clientY, resizedSize=null, resizeLocally=false) {
+        let me        = this,
+            proxyRect = me.dragProxyRect,
+            rect      = me.boundaryContainerRect,
+            left      = clientX - (me.offsetX || 0),
+            top       = clientY - (me.offsetY || 0);
+
+        if (resizeLocally && Number.isFinite(resizedSize) && me.dragResize?.state) {
+            const
+                resizeState = me.dragResize.state,
+                resizeDelta = resizeState.resizeNext
+                    ? resizeState.startSize - resizedSize
+                    : resizedSize - resizeState.startSize;
+
+            if (resizeState.axis === 'width') {
+                left = resizeState.startCoordinate + resizeDelta - me.offsetX
+            } else if (resizeState.axis === 'height') {
+                top = resizeState.startCoordinate + resizeDelta - me.offsetY
+            }
+        }
+
+        if (rect && !me.allowOverdrag && proxyRect) {
+            if (left < rect.left) {
+                left = rect.left
+            } else if (left > rect.right - proxyRect.width) {
+                left = rect.right - proxyRect.width
+            }
+
+            if (top < rect.top) {
+                top = rect.top
+            } else if (top > rect.bottom - proxyRect.height) {
+                top = rect.bottom - proxyRect.height
+            }
+        }
+
+        if (me.moveHorizontal) {
+            me.dragProxyElement.style.left = `${left}px`
+        }
+
+        if (me.moveVertical) {
+            me.dragProxyElement.style.top = `${top}px`
+        }
+
+        return {left, top}
+    }
+
+    /**
      * @summary Moves the proxy or the popup window, and forwards the frame to the App Worker. The screen
      * point is the sensor's when it states one (its pixel rounding), otherwise the event's own.
      * @param {Event} event
@@ -446,7 +599,6 @@ class DragDrop extends Base {
             {detail}        = event,
             {originalEvent} = detail,
             proxyRect       = me.dragProxyRect,
-            rect            = me.boundaryContainerRect,
             screenX         = detail.screenX ?? originalEvent?.screenX,
             screenY         = detail.screenY ?? originalEvent?.screenY,
             data, left, resizeLocally, top;
@@ -487,49 +639,16 @@ class DragDrop extends Base {
             event.detail.clientY = data.clientY;
         }
 
+        if (Number.isFinite(event.detail.clientX) && Number.isFinite(event.detail.clientY)) {
+            me.lastClientX = event.detail.clientX;
+            me.lastClientY = event.detail.clientY
+        }
+
         resizeLocally = Boolean(me.dragResize?.active);
         const resizedSize = resizeLocally ? me.dragResize.apply(event.detail) : null;
 
         if (me.dragProxyElement) {
-            left = event.detail.clientX - me.offsetX;
-            top  = event.detail.clientY - me.offsetY;
-
-            if (resizeLocally && Number.isFinite(resizedSize) && me.dragResize.state) {
-                const
-                    resizeState = me.dragResize.state,
-                    resizeDelta = resizeState.resizeNext
-                        ? resizeState.startSize - resizedSize
-                        : resizedSize - resizeState.startSize;
-
-                if (resizeState.axis === 'width') {
-                    left = resizeState.startCoordinate + resizeDelta - me.offsetX
-                } else if (resizeState.axis === 'height') {
-                    top = resizeState.startCoordinate + resizeDelta - me.offsetY
-                }
-            }
-
-            if (rect && !me.allowOverdrag) {
-                if (left < rect.left) {
-                    left = rect.left
-                } else if (left > rect.right - proxyRect.width) {
-                    left = rect.right - proxyRect.width
-                }
-
-                if (top < rect.top) {
-                    top = rect.top
-                } else if (top > rect.bottom - proxyRect.height) {
-                    top = rect.bottom - proxyRect.height
-                }
-            }
-
-            if (me.moveHorizontal) {
-                me.dragProxyElement.style.left = `${left}px`
-            }
-
-
-            if (me.moveVertical) {
-                me.dragProxyElement.style.top = `${top}px`
-            }
+            ({left, top} = me.applyProxyPosition(event.detail.clientX, event.detail.clientY, resizedSize, resizeLocally))
         }
 
         if ((!me.dragProxyElement && !resizeLocally) || me.alwaysFireDragMove) {
@@ -540,7 +659,7 @@ class DragDrop extends Base {
                 proxyRect = new DOMRect(left, top, width, height);
             }
 
-            DomEvents.sendMessageToApp({
+            const move = {
                 ...me.getEventData(event),
                 dragZoneId: me.dragZoneId,
                 offsetX   : me.offsetX,
@@ -549,7 +668,9 @@ class DragDrop extends Base {
                 screenX,
                 screenY,
                 type      : 'drag:move'
-            })
+            };
+            me.unmeasuredMove = !proxyRect && !resizeLocally && me.gestureId != null ? move : null;
+            DomEvents.sendMessageToApp(move)
         }
     }
 
@@ -570,12 +691,16 @@ class DragDrop extends Base {
         me.dragZoneId = me.resolveDragZoneId(path);
 
         Object.assign(me, {
-            clientX      : event.detail.clientX,
-            clientY      : event.detail.clientY,
-            dragCancelled: false,
-            dragProxyRect: rect,
-            offsetX      : event.detail.clientX - rect.left,
-            offsetY      : event.detail.clientY - rect.top
+            clientX       : event.detail.clientX,
+            clientY       : event.detail.clientY,
+            dragCancelled : false,
+            dragProxyRect : rect,
+            gestureId     : ++nextGestureId,
+            unmeasuredMove: null,
+            lastClientX   : Number.isFinite(event.detail?.clientX) ? event.detail.clientX : null,
+            lastClientY   : Number.isFinite(event.detail?.clientY) ? event.detail.clientY : null,
+            offsetX       : event.detail.clientX - rect.left,
+            offsetY       : event.detail.clientY - rect.top
         });
 
         // Physical resize admission is Main-owned. An App listener is delivered only after this
@@ -591,6 +716,7 @@ class DragDrop extends Base {
         DomEvents.sendMessageToApp({
             ...this.getEventData(event),
             dragZoneId: me.dragZoneId,
+            gestureId : me.gestureId,
             type      : 'drag:start'
         })
     }
@@ -850,14 +976,16 @@ class DragDrop extends Base {
      * DragZones will set these configs inside their dragStart() method.
      * The gesture-scoped keys only persist until the end of a drag OP — with one exception:
      * the `dragElementRootId → dragZoneId` pair ALSO refreshes the zone registry
-     * ({@link zoneRegistrations}), which deliberately outlives the gesture (zones outlive
-     * drags, and the registry is what lets the next drag:start resolve its zone synchronously).
+     * ({@link zoneRegistrations}), which lets the next drag:start resolve its zone synchronously.
+     * A late handshake can fill a missing root mapping; only a current handshake can replace an owner
+     * or change the resize descriptor.
      * @param {Object}               data
      * @param {Boolean}              data.alwaysFireDragMove
      * @param {String|String[]|null} data.boundaryContainerId
      * @param {String}               [data.dragElementRootId] refreshes the zone registry
      * @param {String}               [data.dragZoneId]       the registry value for the root id
      * @param {String|null}          data.scrollContainerId
+     * @param {Number}               [data.gestureId] Apply only to the named source gesture
      * @param {Number}               data.scrollFactorLeft
      * @param {Number}               data.scrollFactorTop
      * @returns {Object} return the boundaryContainerRect
@@ -867,6 +995,14 @@ class DragDrop extends Base {
             {boundaryContainerId} = data,
             node, rects;
 
+        if (data.gestureId != null && (data.gestureId !== me.gestureId || me.dragCancelled)) {
+            const {dragElementRootId, dragZoneId} = data;
+            if (dragElementRootId && dragZoneId) {
+                me.zoneRegistrations[dragElementRootId] ??= dragZoneId
+            }
+            return {boundaryContainerRect: null}
+        }
+        delete data.gestureId;
         delete data.appName;
         delete data.windowId;
 
@@ -924,11 +1060,32 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Positions the mounted proxy at the last pointer move. A popup-capable zone needs
+     * that move's measured bounds even when the pointer has already come to rest outside.
      * @param {Object} data
      * @param {String} data.id
+     * @param {Number} [data.gestureId] Only the matching live gesture can complete its boundary observation.
      */
-    setDragProxyElement(data) {
-        this.dragProxyElement = document.getElementById(data.id)
+    setDragProxyElement({id, gestureId}) {
+        let me = this;
+        if (gestureId != null && (gestureId !== me.gestureId || me.dragCancelled || me.isWindowDragging)) return;
+
+        me.dragProxyElement = document.getElementById(id) || null;
+
+        if (me.dragProxyElement && !me.dragCancelled && !me.isWindowDragging && Number.isFinite(me.lastClientX) && Number.isFinite(me.lastClientY)) {
+            me.applyProxyPosition(me.lastClientX, me.lastClientY);
+            let move = me.unmeasuredMove;
+            if (gestureId != null && move && me.alwaysFireDragMove) {
+                me.unmeasuredMove = null;
+                DomEvents.sendMessageToApp({
+                    ...move,
+                    dragZoneId: me.dragZoneId,
+                    offsetX   : me.offsetX,
+                    offsetY   : me.offsetY,
+                    proxyRect : me.dragProxyElement.getBoundingClientRect()
+                })
+            }
+        }
     }
 
     /**
@@ -938,9 +1095,13 @@ class DragDrop extends Base {
      * @param {Number} data.popupHeight
      * @param {String} data.popupName
      * @param {Number} data.popupWidth
+     * @param {Number} [data.gestureId] The source gesture to which the native admission belongs
+     * @returns {Boolean} Whether the native drag was engaged
      */
-    startWindowDrag({popupHeight, popupName, popupWidth}) {
-        Object.assign(this, {isWindowDragging: true, popupHeight, popupName, popupWidth})
+    startWindowDrag({gestureId, popupHeight, popupName, popupWidth}) {
+        if (gestureId != null && (gestureId !== this.gestureId || this.dragCancelled)) return false;
+        Object.assign(this, {isWindowDragging: true, popupHeight, popupName, popupWidth});
+        return true
     }
 }
 

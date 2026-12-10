@@ -1,0 +1,15 @@
+.docs-classhierarchy-treelist.neo-list {
+    border-color: var(--neo-docs-classhierarchy-treelist-border-color);
+
+    .neo-list-item {
+        .neo-list-item-content:before {
+            content: "\f14a";
+        }
+    }
+
+    .neo-list-item.unchecked {
+        .neo-list-item-content:before {
+            content: "\f0c8";
+        }
+    }
+}

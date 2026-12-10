@@ -1,0 +1,7 @@
+{
+  "examples/sitemap/MainContainer.mjs": {
+    "class-summary-first": ["MainContainer"],
+    "method-jsdoc": ["MainContainer.createConfigurationComponents"],
+    "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.componentName","MainContainer.layout"]
+  }
+}

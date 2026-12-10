@@ -1,0 +1,9 @@
+:where(.neo-theme-cyberpunk) { /* .neo-gantt */
+    --neo-gantt-arrow-color                : var(--neo-color-text-accent);
+    --neo-gantt-summary-background         : var(--neo-color-background-surface-raised);
+    --neo-gantt-summary-border-color       : var(--neo-color-border-brand);
+    --neo-gantt-milestone-fill             : color-mix(in srgb, var(--neo-color-text-brand) 18%, var(--neo-color-background-canvas));
+    --neo-gantt-milestone-stroke           : var(--neo-color-border-brand);
+    --neo-gantt-task-proxy-box-shadow      : 0 5px 18px color-mix(in srgb, var(--neo-color-background-canvas) 28%, transparent);
+    --neo-gantt-task-proxy-milestone-filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--neo-color-background-canvas) 32%, transparent));
+}

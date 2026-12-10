@@ -87,6 +87,10 @@ class GridAnchorGrid extends GridContainer {
             {view}  = me,
             heights = new Map();
 
+        if (!view.rowGeometry) {
+            return
+        }
+
         view.bodies.forEach(body => body.items.forEach(({record}) => {
             if (record && !me.#learned.has(record.id)) {
                 me.#learned.add(record.id);
@@ -106,6 +110,8 @@ class GridAnchorGrid extends GridContainer {
 
         let me     = this,
             {view} = me;
+
+        view.contentSizedRowsReady?.then(() => me.isDestroyed || me.learnHeights());
 
         [view, ...view.bodies].forEach(component => {
             let afterUpdate = component.afterExecuteVdomUpdate;

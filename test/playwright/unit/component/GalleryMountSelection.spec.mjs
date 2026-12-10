@@ -19,13 +19,15 @@ setup({
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test.describe('Gallery initial selection', () => {
-    let view, store, originalRead, originalError, originalDeparture, read, errors;
+    let view, store, originalRead, originalError, originalDeparture, originalAccess, read, errors;
 
     test.beforeEach(() => {
         errors = [];
         originalRead = Neo.currentWorker.promiseMessage;
         originalError = console.error;
         originalDeparture = Neo.currentWorker.isDeparture;
+        originalAccess = Neo.main.DomAccess;
+        Neo.main.DomAccess = {getComputedStyle: async () => ({})};
         read = async () => ({attributes: {offsetWidth: 600, offsetHeight: 400}});
         Neo.currentWorker.promiseMessage = (destination, data) => data.attributes?.includes('offsetHeight')
             ? read(destination, data)
@@ -39,6 +41,7 @@ test.describe('Gallery initial selection', () => {
         store?.destroy();
         Neo.currentWorker.promiseMessage = originalRead;
         Neo.currentWorker.isDeparture = originalDeparture;
+        Neo.main.DomAccess = originalAccess;
         console.error = originalError
     });
 
@@ -109,6 +112,129 @@ test.describe('Gallery initial selection', () => {
         await settle();
         await mount();
         expect(view.selectionModel.getSelection()).toEqual([0]);
+        expect(errors).toEqual([])
+    });
+
+    test('selection style reads stay in the window that received the delta', async () => {
+        await create({selectOnMount: false, useInternalId: false}, [{id: 1, image: 'one.png'}]);
+        await mount();
+        const oldApply = Neo.applyDeltas, oldAccess = Neo.main.DomAccess;
+        let release, calls = [];
+        Neo.applyDeltas = () => new Promise(resolve => { release = resolve });
+        Neo.main.DomAccess = {getComputedStyle: async args => { calls.push(args); return {transform: 'matrix(1, 0, 0, 1, 10, 0)'} }};
+        try {
+            const windowId = view.windowId;
+            view.selectionModel.select(1);
+            expect(release).toBeDefined();
+            view.windowId = 'replacement-window';
+            release();
+            await settle();
+            expect(view.windowId).not.toBe(windowId);
+            expect(calls).toEqual([]);
+            expect(view.transitionTimeouts).toHaveLength(0)
+        } finally {
+            Neo.applyDeltas = oldApply;
+            Neo.main.DomAccess = oldAccess
+        }
+    });
+
+    test('stale or missing style replies cannot cancel a valid camera reset', async () => {
+        await create({selectOnMount: false, useInternalId: false}, [1, 2, 3].map(id => ({id, image: 'item.png'})));
+        await mount();
+        const oldApply = Neo.applyDeltas, oldAccess = Neo.main.DomAccess, oldSetTimeout = globalThis.setTimeout,
+            oldClearTimeout = globalThis.clearTimeout, replies = [], calls = [], timers = new Map();
+        globalThis.setTimeout = (fn, delay, ...args) => {
+            if (delay !== 330) return oldSetTimeout(fn, delay, ...args);
+            const id = {galleryReset: true};
+            timers.set(id, fn);
+            return id
+        };
+        globalThis.clearTimeout = id => id?.galleryReset ? timers.delete(id) : oldClearTimeout(id);
+        Neo.applyDeltas = async () => {};
+        Neo.main.DomAccess = {getComputedStyle: args => {
+            calls.push(args);
+            return new Promise(resolve => replies.push(resolve))
+        }};
+        try {
+            view.selectionModel.select(1);
+            await settle();
+            view.selectionModel.select(2);
+            await settle();
+            expect(replies).toHaveLength(2);
+            expect(calls[1]).toEqual({windowId: view.windowId, id: view.id + '__dolly', style: 'transform'});
+            replies[1]({transform: 'matrix(1, 0, 0, 1, 200, 0)'});
+            await settle();
+            const camera = view.vdom.cn[0].cn[0].style, reset = view.transitionTimeouts[0], turn = camera.transform;
+            expect(reset).toBeDefined();
+            expect(turn).toMatch(/^rotateY\(/);
+            expect(camera.transitionDuration).toBe('330ms');
+            replies[0]({transform: 'matrix(1, 0, 0, 1, -200, 0)'});
+            await settle();
+            expect(camera.transform).toBe(turn);
+            expect(view.transitionTimeouts).toEqual([reset]);
+            view.selectionModel.select(3);
+            await settle();
+            expect(view.transitionTimeouts).toEqual([reset]);
+            replies[2]({});
+            await settle();
+            expect(view.transitionTimeouts).toEqual([reset]);
+            timers.get(reset)();
+            expect(camera.transform).toBe('rotateY(0deg)');
+            expect(camera.transitionDuration).toBe('5000ms');
+            expect(view.transitionTimeouts).toEqual([])
+        } finally {
+            Neo.applyDeltas = oldApply;
+            Neo.main.DomAccess = oldAccess;
+            globalThis.setTimeout = oldSetTimeout;
+            globalThis.clearTimeout = oldClearTimeout
+        }
+    });
+
+    test('navigation uses the projected count and handles a selected business key of zero', async () => {
+        await create({amountRows: 2, maxItems: 4, orderByRow: true, selectOnMount: false, useInternalId: false},
+            Array.from({length: 6}, (_, id) => ({id, image: 'item.png'})));
+        await mount();
+
+        const {selectionModel} = view;
+
+        selectionModel.select(0);
+        view.navigateHorizontal(1);
+        expect(selectionModel.getSelection()).toEqual([1]);
+
+        selectionModel.onKeyDownLeft();
+        expect(selectionModel.getSelection()).toEqual([0]);
+
+        selectionModel.onKeyDownDown();
+        expect(selectionModel.getSelection()).toEqual([2])
+    });
+
+    test('horizontal navigation leaves an empty Gallery without a selection or a select event', async () => {
+        await create();
+        await mount();
+
+        const events = [];
+        view.on('select', event => events.push(event));
+        view.navigateHorizontal(1);
+        view.selectionModel.onKeyDownLeft();
+
+        expect(view.selectionModel.getSelection()).toEqual([]);
+        expect(events).toEqual([])
+    });
+
+    test('reselecting after an item removal does not mount the Gallery again', async () => {
+        await create({selectOnMount: false, useInternalId: false},
+            Array.from({length: 4}, (_, id) => ({id, image: 'item.png'})));
+
+        const mounts = [];
+        view.on('mounted', id => mounts.push(id));
+        await mount();
+        view.selectionModel.select(2);
+        view.destroyItems(0, 3);
+        // CountryGallery refreshes its measurements by calling the Gallery mount hook directly.
+        await view.afterSetMounted(true, false);
+        await settle();
+
+        expect(mounts).toEqual([view.id]);
         expect(errors).toEqual([])
     });
 

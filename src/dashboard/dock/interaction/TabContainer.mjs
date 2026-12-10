@@ -52,9 +52,9 @@ class TabContainer extends BaseTabContainer {
         // Buttons and cards exist only once construction completed; onConstructed presents then.
         if (!me.isConstructed) return;
 
-        const next     = new Set(value    || []),
-              prev     = new Set(oldValue || []),
-              provider = me.getStateProvider();
+        let next     = new Set(value    || []),
+            prev     = new Set(oldValue || []),
+            provider = me.getStateProvider();
 
         next.forEach(itemId => !prev.has(itemId) && me.presentDockLock(itemId, true));
         prev.forEach(itemId => {
@@ -106,11 +106,12 @@ class TabContainer extends BaseTabContainer {
      */
     presentDockLock(itemId, locked=(this.dockLockedItemIds || []).includes(itemId)) {
         let me     = this,
-            policy = Neo.get(me.dockWorkspaceId)?.dockHeaderActionPolicy;
+            policy = Neo.get(me.dockWorkspaceId)?.dockHeaderActionPolicy,
+            index;
 
         if (!policy) return;
 
-        const index = (me.getTabBar()?.sortZoneConfig?.dockItemIds || []).indexOf(itemId);
+        index = (me.getTabBar()?.sortZoneConfig?.dockItemIds || []).indexOf(itemId);
 
         policy.syncLockItemPresentation({
             button: me.getTabButtons().find(button => button.dockItemId === itemId) || null,

@@ -1,0 +1,60 @@
+.neo-app-content-sections-container.neo-container {
+    background-color: transparent;
+    border          : none; /* reset the default 1px */
+    display         : block;
+    flex-shrink     : 0;
+    height          : 100%;
+    inset-inline-end: 0;
+    min-width       : 250px;
+    overflow        : visible;
+    position        : fixed;
+    width           : 250px;
+    z-index         : 1;
+
+    h3 {
+        margin-bottom      : .4em;
+        margin-inline-start: 16px;
+    }
+
+    .sections-container-button {
+        display: none;
+    }
+
+    .neo-app-content-tree-list {
+        height        : 100%;
+        padding-bottom: 8em;
+    }
+
+    @media (max-width: 1296px) {
+        background-color: var(--neo-app-content-sections-background-color);
+        box-shadow      : var(--neo-app-content-sections-box-shadow);
+        inset-inline-end: -250px;
+        transition      : inset-inline-end 250ms ease-out;
+        z-index         : 100;
+
+        &.neo-expanded {
+            inset-inline-end: 0;
+        }
+
+        .sections-container-button {
+            background-color  : var(--neo-app-content-sections-button-background-color);
+            box-shadow        : var(--neo-app-content-sections-box-shadow);
+            display           : flex;
+            height            : 35px;
+            inset-inline-start: -42px;
+            min-width         : 35px;
+            position          : absolute;
+            width             : 35px;
+
+            &.neo-disabled {
+                background-color: var(--neo-app-content-sections-button-background-color-disabled);
+                opacity         : var(--neo-app-content-sections-button-opacity-disabled, .5);
+            }
+
+            .neo-button-glyph {
+                color    : var(--neo-app-content-sections-glyph-color); /* required for mobile */
+                font-size: 13px;
+            }
+        }
+    }
+}

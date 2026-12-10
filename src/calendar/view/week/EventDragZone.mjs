@@ -36,6 +36,10 @@ class EventDragZone extends DragZone {
          */
         columnHeight: 0,
         /**
+         * @member {Number} columnLeft=0
+         */
+        columnLeft: 0,
+        /**
          * @member {Number} columnTop=0
          */
         columnTop: 0,
@@ -197,6 +201,7 @@ class EventDragZone extends DragZone {
 
         Object.assign(config.style, {
             height: `${data.height}px`,
+            left  : `${data.left - me.columnLeft}px`,
             top   : `${data.y - me.columnTop}px`,
             width : `${data.width}px`
         });
@@ -506,7 +511,7 @@ class EventDragZone extends DragZone {
                     windowId: me.windowId,
                     ...me.getMainThreadConfigs()
                 }),
-                me.owner.getDomRect([me.getDragElementRoot().id, data.path[1].id])
+                me.owner.getDomRect([me.getDragElementRoot().id, me.proxyParentId])
             ]),
             eventDuration = (me.eventRecord.endDate - me.eventRecord.startDate) / 60 / 1000,
             offsetX       = data.clientX - rects[0].left,
@@ -514,6 +519,7 @@ class EventDragZone extends DragZone {
 
         Object.assign(me, {
             columnHeight   : rects[1].height,
+            columnLeft     : rects[1].left,
             columnTop      : rects[1].top,
             dragElementRect: rects[0],
             eventDuration  : Math.round(eventDuration / me.intervalSize) * me.intervalSize,

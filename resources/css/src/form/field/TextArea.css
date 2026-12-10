@@ -1,0 +1,61 @@
+.neo-textarea {
+    align-items   : stretch;
+    display       : flex;
+    flex-direction: column;
+    height        : auto;
+
+    .neo-input-wrapper {
+        flex: 1 0 auto;
+
+        /* Taller than one row, a textarea docks its trigger strip in the first row as a chip field does: one row's
+           box at the resting bottom border, closed below by an edge in the dividers' colour and width, which the
+           wrapper's clip hides at one row */
+        > .neo-field-trigger {
+            align-self   : flex-start;
+            border-bottom: var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
+            height       : calc(var(--neo-textfield-input-height) - var(--neo-textfield-top-edge) - var(--neo-textfield-border-bottom-width, var(--neo-textfield-border-width)) + var(--neo-trigger-border-width));
+            margin-bottom: calc(-1 * var(--neo-trigger-border-width));
+
+            &.neo-is-hidden {
+                border-bottom-color: transparent;
+            }
+        }
+    }
+
+    .neo-label-wrapper {
+        height: 100%;
+    }
+
+    /* The first line sits in the row its docked triggers keep; with or without triggers, the text starts there */
+    &.neo-textfield .neo-textfield-input {
+        padding: var(--neo-textarea-input-padding);
+    }
+
+    .neo-textfield-error {
+        height: 1.2em; /* 1.5em - 0.3em => margin-top */
+    }
+
+    &.label-inline {
+        display: flex;
+
+        .neo-label-wrapper {
+            height: 100%;
+        }
+    }
+
+    &.neo-invalid {
+        .neo-textfield-input {
+            border-color: var(--neo-textfield-border-color-invalid);
+        }
+    }
+
+    &:has(.neo-textfield-error) {
+        .neo-label-wrapper {
+            height: calc(100% - 1.5em);
+        }
+    }
+
+    &.neo-has-character-count.label-inline > .neo-label-wrapper {
+        height: 100%;
+    }
+}

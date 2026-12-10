@@ -21,10 +21,17 @@ class Toolbar extends Container {
     static config = {
         /**
          * Named action config factories. Subclasses can provide reusable action vocabularies while
-         * instance-level action objects remain fully customisable.
-         * @member {Object|null} actionMap=null
+         * instance-level action objects remain fully customisable. A subclass's or an instance's map
+         * merges into the inherited one entry by entry: it replaces the factories it names, keeps the
+         * others, and `null` removes one.
+         * @member {Object|null} actionMap_={[isDescriptor]: true, merge: 'shallow', value: null}
+         * @reactive
          */
-        actionMap: null,
+        actionMap_: {
+            [isDescriptor]: true,
+            merge         : 'shallow',
+            value         : null
+        },
         /**
          * Defaults applied to every materialised action before its own config. A caller-provided
          * handler deliberately wins over the toolbar's generic intent emitter.
@@ -161,6 +168,12 @@ class Toolbar extends Container {
      * @protected
      */
     measuringContextualActions = false
+    /**
+     * Counts measurement reveals, so a restore that resumes after a newer reveal began leaves that reveal on.
+     * @member {Number} measureRevealGeneration=0
+     * @protected
+     */
+    measureRevealGeneration = 0
     /**
      * Reasons a focus-gated reveal is held back — a press on the tab overflow control, an open overflow
      * menu. While any holds, {@link #applyContextualActionState} keeps a withdrawn action withdrawn and
@@ -317,6 +330,23 @@ class Toolbar extends Container {
     }
 
     /**
+     * @summary Returns the Main-thread Navigator subscription for this toolbar's direct, enabled buttons.
+     * @returns {Object}
+     * @protected
+     */
+    getNavigatorConfig() {
+        let me = this;
+
+        return {
+            appName : me.appName,
+            id      : me.id,
+            selector: `[${Neo.config.useDomIds ? 'id' : 'data-neo-id'}="${me.id}"] > .neo-button:not([disabled])`,
+            windowId: me.windowId,
+            wrap    : true
+        }
+    }
+
+    /**
      * Subscribes this toolbar's direct, enabled buttons to `Neo.main.addon.Navigator` while it is
      * mounted, and ends the subscription when it unmounts.
      * @param {Boolean} mounted
@@ -326,14 +356,7 @@ class Toolbar extends Container {
         let me = this;
 
         if (mounted && !me.navigator) {
-            me.navigator = {
-                appName: me.appName,
-                id     : me.id,
-                // Direct items only: a nested toolbar navigates its own buttons
-                selector: `[${Neo.config.useDomIds ? 'id' : 'data-neo-id'}="${me.id}"] > .neo-button:not([disabled])`,
-                windowId: me.windowId,
-                wrap    : true
-            };
+            me.navigator = me.getNavigatorConfig();
 
             Neo.main.addon.Navigator.subscribe(me.navigator)
         } else if (!mounted && me.navigator) {
@@ -504,6 +527,7 @@ class Toolbar extends Container {
                 touched = true
             });
 
+            me.measureRevealGeneration++;
             me.measuringContextualActions = true;
             me.applyContextualActionState(true);
 
@@ -512,6 +536,8 @@ class Toolbar extends Container {
                 return me.promiseUpdate ? me.promiseUpdate() : me.update?.()
             }
         } else {
+            let generation = me.measureRevealGeneration;
+
             me.getActionItems().forEach(item => {
                 if (!Object.hasOwn(item, '_toolbarActionMeasureVisibility')) {
                     return
@@ -537,6 +563,9 @@ class Toolbar extends Container {
                 me.updateDepth = -1;
                 await me.promiseUpdate()
             }
+
+            // A reveal that began while this restore waited owns the state now; its own restore ends it
+            if (generation !== me.measureRevealGeneration) return;
 
             me.measuringContextualActions = false;
             me.applyContextualActionState(true);

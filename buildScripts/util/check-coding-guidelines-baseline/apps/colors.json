@@ -1,0 +1,36 @@
+{
+  "apps/colors/childapps/widget/view/Viewport.mjs": {
+    "class-summary-first": ["Viewport"]
+  },
+  "apps/colors/model/Color.mjs": {
+    "class-summary-first": ["Color"]
+  },
+  "apps/colors/service/ColorService.mjs": {
+    "no-method-const": ["ColorService.read"]
+  },
+  "apps/colors/store/Colors.mjs": {
+    "class-summary-first": ["Colors"]
+  },
+  "apps/colors/view/BarChartComponent.mjs": {
+    "class-summary-first": ["BarChartComponent"],
+    "static-config-order": ["BarChartComponent.chartConfig"]
+  },
+  "apps/colors/view/GridContainer.mjs": {
+    "class-summary-first": ["GridContainer"]
+  },
+  "apps/colors/view/HeaderToolbar.mjs": {
+    "class-summary-first": ["HeaderToolbar"],
+    "static-config-order": ["HeaderToolbar.items"]
+  },
+  "apps/colors/view/PieChartComponent.mjs": {
+    "class-summary-first": ["PieChartComponent"],
+    "static-config-order": ["PieChartComponent.chartConfig"]
+  },
+  "apps/colors/view/Viewport.mjs": {
+    "class-summary-first": ["Viewport"],
+    "static-config-order": ["Viewport.items"]
+  },
+  "apps/colors/view/ViewportStateProvider.mjs": {
+    "class-summary-first": ["ViewportStateProvider"]
+  }
+}

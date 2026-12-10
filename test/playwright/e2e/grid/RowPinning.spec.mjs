@@ -9,29 +9,65 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
         // Wait for the grid to be visible
         await page.waitForSelector('.neo-grid-container', { state: 'visible', timeout: 30000 });
 
-        // Wait for initial data generation
-        await page.waitForTimeout(1000);
+        // Wait for the initial data generation to paint rows
+        await page.waitForSelector('.neo-grid-body [role="row"]', { state: 'visible', timeout: 30000 });
 
-        // Open the settings panel
-        await page.locator('.controls-container-button').click();
-        await page.waitForTimeout(500);
+        const controlsContainer = page.locator('.neo-examples-bigdata-controls-container'),
+              controlsButton    = page.locator('.controls-container-button');
+
+        // Open the settings panel and wait for its 250ms slide transition to settle inside the viewport
+        await controlsButton.click();
+        await expect(controlsContainer).toHaveClass(/neo-expanded/);
+        await expect.poll(async () => {
+            const box = await controlsContainer.boundingBox();
+            return box !== null && Math.round(box.x + box.width) <= 1920
+        }, {message: 'the settings panel settled inside the viewport'}).toBe(true);
 
         // Increase scale to 100k rows via the ComboBox
         // The Neo.mjs ComboBox has an input hint and the actual input. We want the interactive one.
         const rowsInput = page.locator('label:has-text("Amount Rows")').locator('..').locator('.neo-textfield-input').last();
 
         // Click to open the dropdown
-        await rowsInput.click({ force: true });
+        await rowsInput.click();
+
+        const extentBefore = await page.evaluate(() => document.querySelector('.neo-grid-view')?.scrollHeight ?? 0),
+              option100k   = page.locator('.neo-list-item:has-text("100000")');
 
         // Wait for the list to appear and click the 100000 option
-        await page.locator('.neo-list-item:has-text("100000")').click({ force: true });
+        await expect(option100k).toBeVisible();
+        await option100k.click();
 
-        // Wait for the massive data generation to complete
-        await page.waitForTimeout(5000);
+        // Wait for the massive data generation to complete. Generation runs in the App
+        // Worker and takes as long as it takes; while it runs, the main thread still
+        // shows the old dataset's extent — already past 10x the viewport and perfectly
+        // still — so neither depth nor stability alone can tell "generating" from
+        // "done". The completion state is the extent MOVING off the pre-click value to
+        // the new dataset's depth (the same depth the sibling pinning spec asserts of
+        // its own setup as a non-vacuity check) and then holding still across
+        // consecutive samples.
+        let previousExtent = null,
+            stableSamples  = 0;
 
-        // Close the settings panel
-        await page.locator('.controls-container-button').click();
-        await page.waitForTimeout(500);
+        await expect.poll(async () => {
+            const view = await page.evaluate(() => {
+                const wrapper = document.querySelector('.neo-grid-view');
+
+                return wrapper ? {depth: wrapper.scrollHeight / wrapper.clientHeight, height: wrapper.scrollHeight} : {depth: 0, height: 0}
+            });
+
+            stableSamples  = view.height === previousExtent ? stableSamples + 1 : 0;
+            previousExtent = view.height;
+
+            return view.height > extentBefore && view.depth > 10 && stableSamples >= 2
+        }, {message: 'the 100k-row generation completed (scroll extent moved to the new dataset and settled)', timeout: 60000, intervals: [500, 1000, 1000]}).toBe(true);
+
+        // Close the settings panel and wait for it to slide back off-viewport
+        await controlsButton.click();
+        await expect(controlsContainer).not.toHaveClass(/neo-expanded/);
+        await expect.poll(async () => {
+            const box = await controlsContainer.boundingBox();
+            return box !== null && Math.round(box.x) >= 1920
+        }, {message: 'the settings panel settled off-viewport'}).toBe(true);
     });
 
     test('Scroll Telemetry: Visual Blanking and Jitter Detector', async ({ page }) => {
@@ -105,7 +141,7 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
                                     bounces++;
                                     const myBody = trackingRow.closest('.neo-grid-body');
                                     window.__DEBUG_BOUNCES = window.__DEBUG_BOUNCES || [];
-                                    window.__DEBUG_BOUNCES.push(`Row ${trackingRow.id}: currentTop=${currentTop}, lastTop=${lastTop}, moveDelta=${moveDelta}, wrapperScrollTop=${wrapper.scrollTop}, scrollDelta=${scrollDelta}, bodyId=${myBody ? myBody.id : '?'}, offset=${myBody ? myBody.style.getPropertyValue('--grid-row-pin-offset') : '?'}, transform=${trackingRow.style.transform}`);
+                                    window.__DEBUG_BOUNCES.push(`Row ${trackingRow.id}: currentTop=${currentTop}, lastTop=${lastTop}, moveDelta=${moveDelta}, wrapperScrollTop=${wrapper.scrollTop}, scrollDelta=${scrollDelta}, bodyId=${myBody ? myBody.id : '?'}, offset=${myBody ? myBody.style.getPropertyValue('--neo-grid-row-pin-offset') : '?'}, transform=${trackingRow.style.transform}`);
                                 }
                             }
                         }
@@ -125,7 +161,7 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
                     window.__DEBUG_BLANKS.push({
                         time     : performance.now(),
                         scrollTop: wrapper.scrollTop,
-                        offset   : content.style.getPropertyValue('--grid-row-pin-offset'),
+                        offset   : content.style.getPropertyValue('--neo-grid-row-pin-offset'),
                         rowsTop, rowsBottom,
                         wrapperTop: wrapperRect.top, wrapperBottom: wrapperRect.bottom,
                         numRows   : rows.length
@@ -143,7 +179,7 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
                 telemetry.push({
                     time     : performance.now(),
                     scrollTop: wrapper.scrollTop,
-                    transform: content.style.getPropertyValue('--grid-row-pin-offset'),
+                    transform: content.style.getPropertyValue('--neo-grid-row-pin-offset'),
                     isBlank,
                     bounces
                 });
@@ -268,6 +304,9 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
 
         expect(saturationMetrics?.error).toBeUndefined();
 
+        // wall-clock-under-test: a post-flood settle second inside the telemetry window.
+        // The rAF monitor counts blank frames and bounces over elapsed time, so this
+        // second is observation time the measurement is made of, not a wait for a state.
         await page.waitForTimeout(1000);
 
         const { telemetry, blankFrames, bounces, debugBounces, debugBlanks } = await evaluationPromise;

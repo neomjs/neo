@@ -1,0 +1,144 @@
+.portal-about-member-container {
+    /* A member card is not a link: it keeps the centered column sizing of the standalone glass card
+       and the default cursor once .portal-content-box no longer carries surface chrome. */
+    cursor       : default;
+    margin-left  : auto;
+    margin-right : auto;
+    max-width    : 800px;
+    min-height   : 0;
+    min-width    : 600px;
+    padding      : 1.75em 2em;
+    position     : relative;
+
+    &:not(:nth-child(2)) {
+        margin-top: 1em;
+    }
+
+    .portal-profile-component {
+        align-items: center;
+        display    : flex;
+
+        .portal-profile-header {
+            align-items  : baseline;
+            display      : flex;
+            flex-wrap    : wrap;
+            gap          : 0.25em 0.6em;
+            margin-bottom: 0.35em;
+            padding-right: 5em;
+        }
+
+        h2.portal-profile-name {
+            margin        : 0;
+            padding-bottom: 0;
+        }
+
+        .portal-profile-handle {
+            color      : var(--neo-portal-muted-color);
+            font-family: var(--neo-portal-mono-font-family);
+            font-size  : 0.9rem;
+        }
+
+        .portal-profile-content {
+            flex     : 1;
+            min-width: 0;
+        }
+
+        .portal-profile-role {
+            line-height: 1.45;
+        }
+
+        .portal-profile-location-row {
+            margin-top: 0.35em;
+        }
+
+        .portal-profile-location {
+            color       : var(--neo-portal-member-location-color);
+            font-family : "Font Awesome 7 Free";
+            font-style  : normal;
+            font-weight : 600;
+            margin-right: .5em;
+
+            &:before {
+                content: "\f3c5";
+            }
+        }
+
+        .portal-profile-meta {
+            align-items: center;
+            display    : flex;
+            flex-wrap  : wrap;
+            gap        : 0.5em 0.75em;
+            margin-top : 0.65em;
+        }
+
+        .portal-profile-identity {
+            background   : var(--neo-portal-accent-subtle-background-color);
+            border       : 1px solid var(--neo-portal-border-color);
+            border-radius: 999px;
+            color        : var(--neo-portal-color);
+            font-size    : 0.78rem;
+            font-weight  : 600;
+            line-height  : 1.2;
+            padding      : 0.2em 0.65em;
+        }
+
+        .portal-profile-naming-link {
+            color          : var(--neo-portal-glass-card-link-color);
+            font-size      : 0.85rem;
+            text-decoration: none;
+
+            &:hover,
+            &:focus-visible {
+                color          : var(--neo-portal-glass-card-link-color-hover);
+                text-decoration: underline;
+            }
+        }
+
+        .portal-profile-picture {
+            border-radius: 50%;
+            flex-shrink  : 0;
+            height       : 150px;
+            margin-right : 2em;
+            object-fit   : cover;
+            width        : 150px;
+        }
+    }
+
+    .portal-profiles {
+        background-color: transparent;
+        padding         : 0;
+        position        : absolute;
+        right           : .5em;
+        top             : .5em;
+
+        .portal-profile {
+            font-size: 2em;
+        }
+    }
+
+    @media (max-width: 600px) {
+        min-height: 0;
+        min-width : 100%;
+        padding   : 1.25em;
+
+        .portal-profiles {
+            flex-direction: column;
+            right         : 0.25em;
+            top           : 0.25em;
+        }
+
+        .portal-profile-component {
+            align-items   : flex-start;
+            flex-direction: column;
+
+            .portal-profile-header {
+                padding-right: 0;
+            }
+
+            .portal-profile-content {
+                margin-top: 1em;
+                width     : 100%;
+            }
+        }
+    }
+}

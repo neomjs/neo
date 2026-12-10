@@ -43,10 +43,14 @@ export default defineConfig({
     outputDir: path.join(__dirname, 'test-results/unit-tz'),
     testMatch: [
         '**/util/Date.spec.mjs',
+        '**/calendar/MonthView.spec.mjs',
+        '**/calendar/WeekView.spec.mjs',
+        '**/calendar/YearComponent.spec.mjs',
         '**/form/field/DateSubmitValue.spec.mjs',
-        '**/selection/DateSelectorModel.spec.mjs'
+        '**/plugin/HeaderFilter.spec.mjs',
+        '**/selection/DateSelectorModel.spec.mjs',
+        '**/examples/grid/cellEditing/MainStore.spec.mjs'
     ],
-    fullyParallel: true,
     ...buildUnitRunPolicy({isCI}),
     use     : {trace: 'on-first-retry'},
     projects: [{

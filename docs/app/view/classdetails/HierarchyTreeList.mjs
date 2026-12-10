@@ -43,12 +43,18 @@ class HierarchyTreeList extends TreeList {
     }
 
     /**
-     *
+     * @summary Builds member sources after this Docs view's member index is available.
      */
-    onConstructed() {
-        super.onConstructed();
+    async initAsync() {
+        await super.initAsync();
 
         let me = this;
+
+        if (me.isDestroyed) return;
+
+        await me.up('main-container').memberDocletsPromise;
+
+        if (me.isDestroyed) return;
 
         me.createStoreItems();
         me.createItems(null, me.getListItemsRoot(), 0)

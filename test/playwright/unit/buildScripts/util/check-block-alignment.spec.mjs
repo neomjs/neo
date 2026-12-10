@@ -1019,3 +1019,113 @@ test.describe('check-block-alignment.mjs --fix --staged run-scoped ownership', (
         expect(lines[5]).toBe('    connectionPoolSize: 2');
     });
 });
+
+test.describe('--base diff-scope', () => {
+    let baseDir;
+
+    const git = (...args) => execFileSync('git', args, {cwd: baseDir, encoding: 'utf8'});
+    const run = args => {
+        const res = spawnSync('node', [scriptPath, ...args], {cwd: baseDir, encoding: 'utf8'});
+
+        return {status: res.status, output: (res.stdout ?? '') + (res.stderr ?? '')}
+    };
+
+    test.beforeEach(() => {
+        baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-blockalign-base-'));
+        git('init');
+        git('config', 'user.email', 'test@example.com');
+        git('config', 'user.name', 'Test User');
+    });
+
+    test.afterEach(() => {
+        fs.rmSync(baseDir, {recursive: true, force: true});
+    });
+
+    test('flags misaligned neo-config.json touched since base while ignoring untouched legacy drift and non-config JSON', () => {
+        const
+            legacyMjs = path.join(baseDir, 'legacy.mjs'),
+            pkgJson   = path.join(baseDir, 'package.json'),
+            cfgDir    = path.join(baseDir, 'examples', 'demo'),
+            cfgPath   = path.join(cfgDir, 'neo-config.json');
+
+        fs.mkdirSync(cfgDir, {recursive: true});
+        fs.writeFileSync(legacyMjs, "import a from 'a';\nimport bb from 'b';\n\nexport const x = 1;\n", 'utf8');
+        fs.writeFileSync(pkgJson, '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n', 'utf8');
+        fs.writeFileSync(cfgPath, '{\n    "appPath": "examples/demo/app.mjs",\n    "themes" : ["neo-theme-neo-light"]\n}\n', 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'base');
+        const baseSha = git('rev-parse', 'HEAD').trim();
+
+        // Touch legacy.mjs away from the misaligned import block, modify package.json (out of scope),
+        // and add an unaligned property to neo-config.json.
+        fs.writeFileSync(legacyMjs, "import a from 'a';\nimport bb from 'b';\n\nexport const x = 2;\n", 'utf8');
+        fs.writeFileSync(pkgJson, '{\n  "name": "demo",\n  "description": "ignored",\n  "version": "1.0.0"\n}\n', 'utf8');
+        fs.writeFileSync(cfgPath, '{\n    "appPath": "examples/demo/app.mjs",\n    "themeCatalog": true,\n    "themes" : ["neo-theme-neo-light"]\n}\n', 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'pr');
+
+        const failResult = run(['--base', baseSha]);
+        expect(failResult.status).toBe(1);
+        expect(failResult.output).toContain('examples/demo/neo-config.json');
+        expect(failResult.output).not.toContain('legacy.mjs');
+        expect(failResult.output).not.toContain('package.json');
+        expect(failResult.output).toContain('--fix');
+
+        const fixResult = run(['--fix', '--base', baseSha]);
+        expect(fixResult.status).toBe(0);
+
+        git('add', '.');
+        git('commit', '-m', 'fixed');
+
+        const passResult = run(['--base', baseSha]);
+        expect(passResult.status).toBe(0);
+    });
+
+    test('fails closed when --base is missing a ref, empty, or given another flag', () => {
+        for (const args of [['--base'], ['--base='], ['--base', '--fix']]) {
+            const res = run(args);
+            expect(res.status).toBe(1);
+            expect(res.output).toContain('--base requires a non-empty git ref');
+        }
+    });
+
+    test('discovers and checks changed files relative to gitRoot when invoked from a subdirectory', () => {
+        const
+            subDir  = path.join(baseDir, 'examples', 'demo'),
+            appFile = path.join(subDir, 'app.mjs');
+
+        fs.mkdirSync(subDir, {recursive: true});
+        fs.writeFileSync(appFile, "import a from 'a';\n\nexport const x = 1;\n", 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'base');
+        const baseSha = git('rev-parse', 'HEAD').trim();
+
+        fs.writeFileSync(appFile, "import a from 'a';\nimport bb from 'b';\n\nexport const x = 1;\n", 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'drift');
+
+        const res = spawnSync('node', [scriptPath, '--base', baseSha], {cwd: subDir, encoding: 'utf8'});
+        expect(res.status).toBe(1);
+        expect((res.stdout ?? '') + (res.stderr ?? '')).toContain('examples/demo/app.mjs');
+    });
+
+    test('--fix --base refuses to rewrite a file with uncommitted working-tree edits', () => {
+        const dirtyFile = path.join(baseDir, 'dirty.mjs');
+
+        fs.writeFileSync(dirtyFile, "import a from 'a';\n\nexport const x = 1;\n", 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'base');
+        const baseSha = git('rev-parse', 'HEAD').trim();
+
+        fs.writeFileSync(dirtyFile, "import a from 'a';\nimport bb from 'b';\n\nexport const x = 1;\n", 'utf8');
+        git('add', '.');
+        git('commit', '-m', 'drift');
+
+        const dirtyContent = "import a from 'a';\nimport bb from 'b';\n\nexport const x = 2;\n";
+        fs.writeFileSync(dirtyFile, dirtyContent, 'utf8');
+
+        const res = run(['--fix', '--base', baseSha, 'dirty.mjs']);
+        expect(res.status).toBe(1);
+        expect(fs.readFileSync(dirtyFile, 'utf8')).toBe(dirtyContent);
+    });
+});

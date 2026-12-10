@@ -1,5 +1,8 @@
-import {test, expect} from '@playwright/test';
-import {readFileSync} from 'node:fs';
+import {test, expect}                                                from '@playwright/test';
+import {spawnSync}                                                   from 'node:child_process';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import os                                                            from 'node:os';
+import path                                                          from 'node:path';
 
 import {
     DEFAULT_THRESHOLDS,
@@ -7,6 +10,7 @@ import {
     isInScopePath,
     measureSource,
     parseGrowthDeclarations,
+    parseScanRoots,
     reconcileBaseline
 } from '../../../../buildScripts/util/check-file-sizes.mjs';
 
@@ -423,14 +427,241 @@ test.describe('check-file-sizes', () => {
         });
     });
 
-    test('the workflow fetches current PR truth and never reads the event-snapshot body', () => {
-        const workflow = readFileSync('.github/workflows/file-size-guard.yml', 'utf8');
+    test('the guards job runs the ratchet against the base commit and the live PR body', () => {
+        // The shared baseline fetches the live body and the full history from v2.9.0 on, and its own contract test pins both
+        const workflow = readFileSync('.github/workflows/pr-baseline.yml', 'utf8'),
+              guard    = workflow.split('\n').find(line => line.includes('"name": "file sizes"')) || '',
+              version  = workflow.match(/reusable-pr-baseline\.yml@v(\d+)\.(\d+)\.\d+/) || [];
 
-        expect(workflow).toContain('github.rest.pulls.get');
-        expect(workflow).toContain('data.body');
-        expect(workflow).not.toContain('context.payload.pull_request.body');
-        expect(workflow).toContain('fetch-depth: 0');
-        expect(workflow).toContain('--base');
-        expect(workflow).toContain('--pr-body-file');
+        expect(guard).toContain('npm run check-file-sizes');
+        expect(guard).toContain('--base \\"$BASE_SHA\\"');
+        expect(guard).toContain('--pr-body-file \\"$BODY_FILE\\"');
+        expect(Number(version[1]) * 1000 + Number(version[2])).toBeGreaterThanOrEqual(2009);
+    });
+
+    test.describe('external repo-root and custom scan-roots parameterization', () => {
+        const scriptPath = path.resolve(import.meta.dirname, '../../../../buildScripts/util/check-file-sizes.mjs');
+
+        const makeCode = lines => Array.from({length: lines}, (_, i) => `export const line${i} = ${i};`).join('\n') + '\n';
+
+        const git = (cwd, args) => {
+            const result = spawnSync('git', args, {
+                cwd,
+                encoding: 'utf8',
+                env     : {
+                    ...process.env,
+                    GIT_AUTHOR_EMAIL   : 'test@example.test',
+                    GIT_AUTHOR_NAME    : 'Test',
+                    GIT_COMMITTER_EMAIL: 'test@example.test',
+                    GIT_COMMITTER_NAME : 'Test'
+                }
+            });
+
+            if (result.status !== 0) {
+                throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`)
+            }
+
+            return result.stdout.trim()
+        };
+
+        test('parseScanRoots normalizes valid lists and rejects empty or traversal roots', () => {
+            expect(parseScanRoots('ai/, src, ai')).toEqual(['ai', 'src']);
+            expect(parseScanRoots(['ai/services', 'src'])).toEqual(['ai/services', 'src']);
+
+            for (const bad of ['', '   ', 'ai,,src', '/ai', '../ai', 'ai/../src', 'ai\\sub', '.', []]) {
+                expect(() => parseScanRoots(bad)).toThrow()
+            }
+        });
+
+        test('parseGrowthDeclarations and evaluateMeasurements honor caller roots and baselinePath', () => {
+            const roots        = ['ai', 'src'],
+                  baselinePath = 'ai/scripts/lint/file-size-baseline.json',
+                  parsed       = parseGrowthDeclarations([
+                      'size-guard-growth: ai/services/large.mjs — extraction in next leaf',
+                      'size-guard-growth: apps/ignored.mjs — outside caller roots'
+                  ].join('\n'), roots);
+
+            expect(parsed.declarations.get('ai/services/large.mjs')).toBe('extraction in next leaf');
+            expect(parsed.declarations.has('apps/ignored.mjs')).toBe(false);
+            expect(parsed.malformed).toEqual(['size-guard-growth: apps/ignored.mjs — outside caller roots']);
+
+            const ok = evaluateMeasurements({
+                measurements: {'ai/services/large.mjs': measured(1_201)},
+                baseBaseline: {'ai/services/large.mjs': 1_200},
+                baselinePath,
+                headBaseline: {'ai/services/large.mjs': 1_201},
+                declarations: parsed,
+                compareBase : true,
+                roots,
+                thresholds  : DEFAULT_THRESHOLDS
+            });
+
+            expect(ok.violations).toEqual([]);
+
+            const badBaseline = evaluateMeasurements({
+                measurements: {'ai/services/large.mjs': measured(1_100)},
+                baseBaseline: {},
+                baselinePath,
+                headBaseline: {'apps/out.mjs': 1_100},
+                declarations: parseGrowthDeclarations('', roots),
+                compareBase : false,
+                roots,
+                thresholds  : DEFAULT_THRESHOLDS
+            });
+
+            expect(badBaseline.violations[0]).toEqual({
+                file  : baselinePath,
+                reason: 'HEAD baseline contains out-of-scope path apps/out.mjs.'
+            });
+        });
+
+        test('CLI enforces bootstrap, shrink, and growth declarations in an external git repository', () => {
+            const tempRepo = mkdtempSync(path.join(os.tmpdir(), 'neo-check-file-sizes-')),
+                  baseline = 'ai/scripts/lint/file-size-baseline.json',
+                  runCli   = args => spawnSync(process.execPath, [scriptPath, ...args], {encoding: 'utf8'});
+
+            try {
+                mkdirSync(path.join(tempRepo, 'ai/services'), {recursive: true});
+                mkdirSync(path.join(tempRepo, 'test'), {recursive: true});
+                writeFileSync(path.join(tempRepo, 'ai/services/large.mjs'), makeCode(7));
+                writeFileSync(path.join(tempRepo, 'test/ignored.mjs'), makeCode(12));
+
+                git(tempRepo, ['init', '-b', 'dev']);
+                git(tempRepo, ['add', '.']);
+                git(tempRepo, ['commit', '-m', 'seed external repo']);
+                const initialSha = git(tempRepo, ['rev-parse', 'HEAD']);
+
+                // Missing baseline without --fix fails closed
+                const missing = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai,src',
+                    '--baseline', baseline,
+                    '--target', '5', '--yellow', '8', '--red', '10'
+                ]);
+                expect(missing.status).toBe(1);
+                expect(missing.stderr).toContain('Could not read HEAD baseline');
+
+                // Invalid --roots fails closed
+                const badRoots = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', '../ai',
+                    '--baseline', baseline
+                ]);
+                expect(badRoots.status).toBe(1);
+                expect(badRoots.stderr).toContain('invalid scan root');
+
+                // Bootstrap with --fix creates the baseline JSON for caller roots only
+                const bootstrap = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai,src',
+                    '--baseline', baseline,
+                    '--target', '5', '--yellow', '8', '--red', '10',
+                    '--fix'
+                ]);
+                expect(bootstrap.status).toBe(0);
+                expect(JSON.parse(readFileSync(path.join(tempRepo, baseline), 'utf8'))).toEqual({
+                    'ai/services/large.mjs': 7
+                });
+
+                git(tempRepo, ['add', baseline]);
+                git(tempRepo, ['commit', '-m', 'commit baseline']);
+                const baseSha = git(tempRepo, ['rev-parse', 'HEAD']);
+
+                // First-time bootstrap PR against a base ref that lacks the baseline passes whole-tree audit
+                const bootstrapAgainstBase = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai,src',
+                    '--baseline', baseline,
+                    '--base', initialSha,
+                    '--target', '5', '--yellow', '8', '--red', '10'
+                ]);
+                expect(bootstrapAgainstBase.status).toBe(0);
+                expect(bootstrapAgainstBase.stdout).toContain('one-time baseline bootstrap');
+
+                // Shrink 7 -> 6 with stale baseline fails; lowered baseline passes
+                writeFileSync(path.join(tempRepo, 'ai/services/large.mjs'), makeCode(6));
+                git(tempRepo, ['add', 'ai/services/large.mjs']);
+                git(tempRepo, ['commit', '-m', 'shrink file without lowering baseline']);
+
+                const staleShrink = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai,src',
+                    '--baseline', baseline,
+                    '--base', baseSha,
+                    '--target', '5', '--yellow', '8', '--red', '10'
+                ]);
+                expect(staleShrink.status).toBe(1);
+                expect(staleShrink.stderr).toContain('lower the HEAD baseline for ai/services/large.mjs from 7 to the measured count 6');
+
+                writeFileSync(path.join(tempRepo, baseline), JSON.stringify({'ai/services/large.mjs': 6}, null, 4) + '\n');
+                const cleanShrink = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai,src',
+                    '--baseline', baseline,
+                    '--base', baseSha,
+                    '--target', '5', '--yellow', '8', '--red', '10'
+                ]);
+                expect(cleanShrink.status).toBe(0);
+
+                // Growth 7 -> 8 without declaration fails; exact ai/ declaration passes
+                writeFileSync(path.join(tempRepo, 'ai/services/large.mjs'), makeCode(8));
+                writeFileSync(path.join(tempRepo, baseline), JSON.stringify({'ai/services/large.mjs': 8}, null, 4) + '\n');
+                git(tempRepo, ['add', 'ai/services/large.mjs', baseline]);
+                git(tempRepo, ['commit', '-m', 'grow file']);
+
+                const undeclaredGrowth = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai,src',
+                    '--baseline', baseline,
+                    '--base', baseSha,
+                    '--target', '5', '--yellow', '8', '--red', '10'
+                ]);
+                expect(undeclaredGrowth.status).toBe(1);
+                expect(undeclaredGrowth.stderr).toContain('size-guard-growth: ai/services/large.mjs — <reason>');
+
+                const bodyFile = path.join(tempRepo, 'pr-body.md');
+                writeFileSync(bodyFile, 'size-guard-growth: ai/services/large.mjs — temporary extraction seam\n');
+
+                const declaredGrowth = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai,src',
+                    '--baseline', baseline,
+                    '--base', baseSha,
+                    '--pr-body-file', bodyFile,
+                    '--target', '5', '--yellow', '8', '--red', '10'
+                ]);
+                expect(declaredGrowth.status).toBe(0);
+
+                // Literal scan roots containing glob metacharacters must not enroll matching sibling directories
+                const literalBaseline = 'ai/scripts/lint/literal-root-baseline.json';
+                mkdirSync(path.join(tempRepo, 'ai/service[ab]'), {recursive: true});
+                mkdirSync(path.join(tempRepo, 'ai/serviceb'), {recursive: true});
+                writeFileSync(path.join(tempRepo, 'ai/service[ab]/large.mjs'), makeCode(7));
+                writeFileSync(path.join(tempRepo, 'ai/serviceb/large.mjs'), makeCode(7));
+
+                const literalBootstrap = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai/service[ab]',
+                    '--baseline', literalBaseline,
+                    '--target', '5', '--yellow', '8', '--red', '10',
+                    '--fix'
+                ]);
+                expect(literalBootstrap.status).toBe(0);
+                expect(JSON.parse(readFileSync(path.join(tempRepo, literalBaseline), 'utf8'))).toEqual({
+                    'ai/service[ab]/large.mjs': 7
+                });
+
+                const literalBaseBootstrap = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai/service[ab]',
+                    '--baseline', literalBaseline,
+                    '--base', baseSha,
+                    '--target', '5', '--yellow', '8', '--red', '10'
+                ]);
+                expect(literalBaseBootstrap.status).toBe(0);
+            } finally {
+                rmSync(tempRepo, {force: true, recursive: true})
+            }
+        });
     });
 });

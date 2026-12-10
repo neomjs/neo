@@ -1,0 +1,275 @@
+/*
+ * Theme Euclid, Margin Rule. Pale mauve paper and plum ink keep the record legible.
+ * Ochre marks action and selection. A teal keyline shows where the next keystroke lands.
+ * See ADR 0044 for the roles shared by both schemes.
+ */
+:root:has(> .neo-theme-euclid-light),
+.neo-theme-euclid-light {--neo-color-scheme: light}
+:root:has(> .neo-theme-euclid-dark),
+.neo-theme-euclid-dark  {--neo-color-scheme: dark}
+
+.neo-theme-euclid-light, .neo-theme-euclid-dark {
+    /* ── Palette ──────────────────────────────────────────────────────────────────────────────────────────
+       grade      50    100   200   300   400   500   600   700   800   900   950
+       lightness  0.985 0.945 0.885 0.800 0.720 0.600 0.507 0.418 0.322 0.225 0.158   (OKLCH) */
+    --neo-palette-white               : #fff;
+    --neo-palette-black               : #000;
+    /* shade darkens what is under it, tint lightens it */
+    --neo-palette-shade-1             : rgb(0 0 0 / .05);
+    --neo-palette-shade-2             : rgb(0 0 0 / .1);
+    --neo-palette-shade-3             : rgb(0 0 0 / .16);
+    --neo-palette-shade-4             : rgb(0 0 0 / .32);
+    --neo-palette-shade-5             : rgb(0 0 0 / .5);
+    --neo-palette-tint-1              : rgb(255 255 255 / .05);
+    --neo-palette-tint-2              : rgb(255 255 255 / .1);
+
+    /* Mauve paper in light, plum ink in dark. */
+    --neo-palette-neutral-50          : oklch(0.985 0.0102 315.0); /* #fdf8ff */
+    --neo-palette-neutral-100         : oklch(0.945 0.038 315.0); /* #f7e6ff */
+    --neo-palette-neutral-200         : oklch(0.885 0.038 315.0); /* #e3d2eb */
+    --neo-palette-neutral-300         : oklch(0.800 0.038 315.0); /* #c7b7cf */
+    --neo-palette-neutral-400         : oklch(0.720 0.038 315.0); /* #ae9eb5 */
+    --neo-palette-neutral-500         : oklch(0.600 0.038 315.0); /* #897a90 */
+    --neo-palette-neutral-600         : oklch(0.507 0.038 315.0); /* #6e5f74 */
+    --neo-palette-neutral-700         : oklch(0.418 0.038 315.0); /* #54465b */
+    --neo-palette-neutral-800         : oklch(0.322 0.038 315.0); /* #3b2d41 */
+    --neo-palette-neutral-900         : oklch(0.225 0.038 315.0); /* #221628 */
+    --neo-palette-neutral-950         : oklch(0.158 0.038 315.0); /* #130718 */
+
+    /* Ochre actions and the graduated selection wash. */
+    --neo-palette-accent-50           : oklch(0.985 0.0096 64.0); /* #fff9f4 */
+    --neo-palette-accent-100          : oklch(0.945 0.0364 64.0); /* #ffe8d4 */
+    --neo-palette-accent-200          : oklch(0.885 0.0796 64.0); /* #ffcfa2 */
+    --neo-palette-accent-300          : oklch(0.800 0.1478 64.0); /* #ffa74b */
+    --neo-palette-accent-400          : oklch(0.720 0.160 64.0); /* #e88b0e */
+    --neo-palette-accent-500          : oklch(0.600 0.1357 64.0); /* #b76b00 */
+    --neo-palette-accent-600          : oklch(0.507 0.1146 64.0); /* #915400 */
+    --neo-palette-accent-700          : oklch(0.418 0.0945 64.0); /* #6f3f00 */
+    --neo-palette-accent-800          : oklch(0.322 0.0728 64.0); /* #4c2a00 */
+    --neo-palette-accent-900          : oklch(0.225 0.0508 64.0); /* #2c1600 */
+    --neo-palette-accent-950          : oklch(0.158 0.0357 64.0); /* #170900 */
+
+    /* Teal keylines. */
+    --neo-palette-brand-50            : oklch(0.985 0.0204 180.0); /* #ecfffb */
+    --neo-palette-brand-100           : oklch(0.945 0.0794 180.0); /* #b1ffef */
+    --neo-palette-brand-200           : oklch(0.885 0.140 180.0); /* #52f7dd */
+    --neo-palette-brand-300           : oklch(0.800 0.140 180.0); /* #23dbc1 */
+    --neo-palette-brand-400           : oklch(0.720 0.1306 180.0); /* #00bfa8 */
+    --neo-palette-brand-500           : oklch(0.600 0.1088 180.0); /* #009583 */
+    --neo-palette-brand-600           : oklch(0.507 0.0919 180.0); /* #007667 */
+    --neo-palette-brand-700           : oklch(0.418 0.0758 180.0); /* #005a4e */
+    --neo-palette-brand-800           : oklch(0.322 0.0584 180.0); /* #003d34 */
+    --neo-palette-brand-900           : oklch(0.225 0.0408 180.0); /* #00221c */
+    --neo-palette-brand-950           : oklch(0.158 0.0286 180.0); /* #00110d */
+
+    /* danger: errors, destructive actions */
+    --neo-palette-danger-50           : oklch(0.985 0.0072 25.0); /* #fff8f8 */
+    --neo-palette-danger-100          : oklch(0.945 0.0274 25.0); /* #ffe6e4 */
+    --neo-palette-danger-200          : oklch(0.885 0.0605 25.0); /* #ffcac5 */
+    --neo-palette-danger-300          : oklch(0.800 0.1143 25.0); /* #ffa098 */
+    --neo-palette-danger-400          : oklch(0.720 0.1742 25.0); /* #ff716b */
+    --neo-palette-danger-500          : oklch(0.600 0.200 25.0); /* #de3b3d */
+    --neo-palette-danger-600          : oklch(0.507 0.200 25.0); /* #bd0d21 */
+    --neo-palette-danger-700          : oklch(0.418 0.1694 25.0); /* #930014 */
+    --neo-palette-danger-800          : oklch(0.322 0.1305 25.0); /* #66000b */
+    --neo-palette-danger-900          : oklch(0.225 0.0912 25.0); /* #3c0004 */
+    --neo-palette-danger-950          : oklch(0.158 0.064 25.0); /* #220001 */
+
+    /* warning: alerts that need attention */
+    --neo-palette-warning-50          : oklch(0.985 0.024 95.0); /* #fffae8 */
+    --neo-palette-warning-100         : oklch(0.945 0.0875 95.0); /* #ffeda9 */
+    --neo-palette-warning-200         : oklch(0.885 0.150 95.0); /* #f8d855 */
+    --neo-palette-warning-300         : oklch(0.800 0.150 95.0); /* #dcbc33 */
+    --neo-palette-warning-400         : oklch(0.720 0.1478 95.0); /* #c2a200 */
+    --neo-palette-warning-500         : oklch(0.600 0.1231 95.0); /* #977e00 */
+    --neo-palette-warning-600         : oklch(0.507 0.1041 95.0); /* #786400 */
+    --neo-palette-warning-700         : oklch(0.418 0.0858 95.0); /* #5b4b00 */
+    --neo-palette-warning-800         : oklch(0.322 0.0661 95.0); /* #3e3200 */
+    --neo-palette-warning-900         : oklch(0.225 0.0461 95.0); /* #231b00 */
+    --neo-palette-warning-950         : oklch(0.158 0.0324 95.0); /* #110c00 */
+
+    /* success: confirmations */
+    --neo-palette-success-50          : oklch(0.985 0.0236 150.0); /* #f0fff2 */
+    --neo-palette-success-100         : oklch(0.945 0.0922 150.0); /* #c1ffcc */
+    --neo-palette-success-200         : oklch(0.885 0.130 150.0); /* #98f1ab */
+    --neo-palette-success-300         : oklch(0.800 0.130 150.0); /* #7cd591 */
+    --neo-palette-success-400         : oklch(0.720 0.130 150.0); /* #62bb78 */
+    --neo-palette-success-500         : oklch(0.600 0.130 150.0); /* #3b9555 */
+    --neo-palette-success-600         : oklch(0.507 0.130 150.0); /* #17793a */
+    --neo-palette-success-700         : oklch(0.418 0.1151 150.0); /* #005d27 */
+    --neo-palette-success-800         : oklch(0.322 0.0886 150.0); /* #003f19 */
+    --neo-palette-success-900         : oklch(0.225 0.0619 150.0); /* #00230b */
+    --neo-palette-success-950         : oklch(0.158 0.0435 150.0); /* #001204 */
+
+    /* info: neutral notices */
+    --neo-palette-info-50             : oklch(0.985 0.0073 250.0); /* #f6fbff */
+    --neo-palette-info-100            : oklch(0.945 0.0272 250.0); /* #e0efff */
+    --neo-palette-info-200            : oklch(0.885 0.0583 250.0); /* #bdddff */
+    --neo-palette-info-300            : oklch(0.800 0.1048 250.0); /* #89c3ff */
+    --neo-palette-info-400            : oklch(0.720 0.1514 250.0); /* #51a9ff */
+    --neo-palette-info-500            : oklch(0.600 0.160 250.0); /* #1a83db */
+    --neo-palette-info-600            : oklch(0.507 0.1435 250.0); /* #0067b3 */
+    --neo-palette-info-700            : oklch(0.418 0.1183 250.0); /* #004e8a */
+    --neo-palette-info-800            : oklch(0.322 0.0911 250.0); /* #00345f */
+    --neo-palette-info-900            : oklch(0.225 0.0636 250.0); /* #001c38 */
+    --neo-palette-info-950            : oklch(0.158 0.0447 250.0); /* #000d1f */
+
+    /* ── Colour roles ─────────────────────────────────────────────────────────────────────────────────────
+       The second word is what the role paints, and it is the property a component variable ends with:
+       …-background-color binds to background, …-color to text, …-border-color to border. */
+
+    /* background: regions */
+    --neo-color-background-canvas           : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-950));
+    --neo-color-background-surface          : light-dark(var(--neo-palette-neutral-50), var(--neo-palette-neutral-900));
+    --neo-color-background-surface-raised   : light-dark(var(--neo-palette-white), var(--neo-palette-neutral-800));
+    --neo-color-background-field            : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
+    --neo-color-background-inverse          : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-50));
+    /* background: what dims the page under a modal surface */
+    --neo-color-background-scrim            : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5));
+    /* background: a neutral control. Translucent, so one value works on every region */
+    --neo-color-background-neutral-hover    : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-tint-1));
+    --neo-color-background-neutral-active   : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
+    --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-950));
+    /* background: tracks and their handles (switches, range sliders). 3:1 on canvas and handle on track */
+    --neo-color-background-track            : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
+    --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-background-handle           : var(--neo-palette-white);
+    /* background: accent. Solid fills are the same in both schemes; hover and active are the next grades */
+    --neo-color-background-accent           : var(--neo-palette-accent-600);
+    --neo-color-background-accent-hover     : var(--neo-palette-accent-700);
+    --neo-color-background-accent-active    : var(--neo-palette-accent-800);
+    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-900));
+    /* background: the selected row, the pressed button; selected-strong marks the active cell inside a selected row or column. Default text stays on both */
+    --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));
+    --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-700));
+    /* background: solid brand fill */
+    --neo-color-background-brand            : var(--neo-palette-brand-600);
+
+    /* background: tinted regions for identity marks and the four statuses */
+    --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900));
+    --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
+    --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
+    --neo-color-background-success-subtle   : light-dark(var(--neo-palette-success-100), var(--neo-palette-success-900));
+    --neo-color-background-info-subtle      : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900));
+
+    /* text: icons and glyphs take text roles too */
+    --neo-color-text-default                : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-100));
+    --neo-color-text-strong                 : light-dark(var(--neo-palette-black),       var(--neo-palette-white));
+    --neo-color-text-muted                  : light-dark(var(--neo-palette-neutral-800), var(--neo-palette-neutral-400));
+    --neo-color-text-subtle                 : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-600));
+    --neo-color-text-inverse                : light-dark(var(--neo-palette-white),       var(--neo-palette-black));
+    --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-400));
+    --neo-color-text-on-accent              : var(--neo-palette-white);
+    --neo-color-text-brand                  : light-dark(var(--neo-palette-brand-700),   var(--neo-palette-brand-200));
+    --neo-color-text-danger                 : light-dark(var(--neo-palette-danger-700),  var(--neo-palette-danger-300));
+    --neo-color-text-warning                : light-dark(var(--neo-palette-warning-700), var(--neo-palette-warning-300));
+    --neo-color-text-success                : light-dark(var(--neo-palette-success-700), var(--neo-palette-success-300));
+    --neo-color-text-info                   : light-dark(var(--neo-palette-info-700),    var(--neo-palette-info-300));
+
+    /* border */
+    --neo-color-border-default              : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-800));
+    --neo-color-border-subtle               : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-700));
+    /* border: an edge that has to be seen by itself, as on an outlined field. 3:1 on canvas and on field */
+    --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
+    --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
+    --neo-color-border-accent               : var(--neo-palette-accent-600);
+    --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-500));
+    --neo-color-border-brand                : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-400));
+    --neo-color-border-danger               : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-400));
+    --neo-color-border-warning              : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-400));
+    --neo-color-border-success              : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-400));
+    --neo-color-border-info                 : light-dark(var(--neo-palette-info-600),    var(--neo-palette-info-400));
+
+    /* focus and shadow. The ring keeps a raised surface's edge visible on a dark canvas */
+    --neo-color-focus-ring                  : light-dark(var(--neo-palette-brand-700), var(--neo-palette-brand-300));
+    --neo-color-shadow                      : light-dark(var(--neo-palette-shade-3),     var(--neo-palette-shade-5));
+    --neo-color-shadow-ring                 : light-dark(transparent,                    var(--neo-palette-tint-2));
+    --neo-color-shadow-strong               : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5)); /* a floating layer's contact edge */
+
+    /* ── Space: step × 4px. An index survives a density change, a pixel name does not ─────────────────── */
+    --neo-space-0-5                   : 2px;
+    --neo-space-1                     : 4px;
+    --neo-space-2                     : 8px;
+    --neo-space-3                     : 12px;
+    --neo-space-4                     : 16px;
+    --neo-space-5                     : 20px;
+    --neo-space-6                     : 24px;
+    --neo-space-8                     : 32px;
+    --neo-space-10                    : 40px;
+    --neo-space-12                    : 48px;
+    --neo-space-16                    : 64px;
+    --neo-space-20                    : 80px;
+    --neo-space-24                    : 96px;
+
+    /* ── Control: one sizing family for button, field, tab, toolbar item and row.
+          A density class re-values this family and nothing else ──────────────────────────────────────── */
+    --neo-control-height-small        : 24px;
+    --neo-control-height-medium       : 32px;
+    --neo-control-height-large        : 48px;
+    --neo-control-height-small-compact     : 20px;
+    --neo-control-height-medium-compact    : 26px;
+    --neo-control-height-large-compact     : 40px;
+    --neo-control-height-small-comfortable : 34px;
+    --neo-control-height-medium-comfortable: 44px;
+    --neo-control-height-large-comfortable : 60px;
+    --neo-control-padding-inline-small: var(--neo-space-2);
+    --neo-control-padding-inline-medium: var(--neo-space-3);
+    --neo-control-padding-inline-large: var(--neo-space-4);
+    --neo-control-font-size-small     : var(--neo-font-size-caption);
+    --neo-control-font-size-medium    : var(--neo-font-size-small);
+    --neo-control-font-size-large     : var(--neo-font-size-body);
+    --neo-control-gap                 : var(--neo-space-1);
+    --neo-control-radius              : var(--neo-radius-medium);
+    --neo-control-border-width        : var(--neo-border-width-thin);
+
+    /* ── Type: one variable per property, never a font shorthand ──────────────────────────────────────── */
+    --neo-font-family-sans            : 'Source Sans 3', sans-serif;
+    --neo-font-family-display         : "Georgia", "Times New Roman", serif;
+    --neo-font-family-mono            : 'Source Code Pro', monospace;
+    --neo-font-smoothing              : antialiased;
+    --neo-font-weight-regular         : 400;
+    --neo-font-weight-medium          : 500;
+    --neo-font-weight-semibold        : 600;
+    --neo-font-weight-bold            : 700;
+    --neo-font-size-caption           : 0.75rem;
+    --neo-font-size-small             : 0.875rem;
+    --neo-font-size-body              : 1rem;
+    --neo-font-size-code              : 0.875rem;
+    --neo-font-size-heading-3         : 1.25rem;
+    --neo-font-size-heading-2         : 1.75rem;
+    --neo-font-size-heading-1         : 2.5rem;
+    --neo-line-height-tight           : 1.2;
+    --neo-line-height-normal          : 1.5;
+    --neo-letter-spacing-heading      : -0.025em;
+
+    /* ── Shape ────────────────────────────────────────────────────────────────────────────────────────── */
+    --neo-radius-none                 : 0;
+    --neo-radius-small                : 2px;
+    --neo-radius-medium               : 3px;
+    --neo-radius-large                : 5px;
+    --neo-radius-extra-large          : 6px;
+    --neo-radius-full                 : 9999px;
+    --neo-border-width-thin           : 1px;
+    --neo-border-width-thick          : 2px;
+    --neo-focus-ring-width            : 2px;
+    --neo-focus-ring-offset           : -2px;
+    --neo-opacity-disabled            : 0.5;
+
+    /* ── Elevation: a ring and a shadow, both colours, so light-dark() carries the scheme ──────────────── */
+    --neo-elevation-0                 : none;
+    --neo-elevation-1                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 1px 2px var(--neo-color-shadow);
+    --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 16px var(--neo-color-shadow);
+    --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 12px 32px var(--neo-color-shadow);
+    --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 2px 8px var(--neo-color-shadow-strong), 0 16px 48px var(--neo-color-shadow-strong), 0 32px 80px -16px var(--neo-color-shadow);
+
+    /* Motion settles state changes without staggering input. */
+    --neo-duration-fast               : 80ms;
+    --neo-duration-base               : 150ms;
+    --neo-duration-panel              : 220ms;
+    --neo-duration-stage              : 280ms;
+    --neo-duration-stagger            : 0ms;
+    --neo-ease-out                    : cubic-bezier(0.22, 1, 0.36, 1);   /* entering, settling */
+    --neo-ease-in                     : cubic-bezier(0.55, 0, 0.55, 0.2); /* leaving */
+}

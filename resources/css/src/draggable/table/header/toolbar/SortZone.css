@@ -1,0 +1,33 @@
+.neo-table-container:has(.neo-is-dragging) {
+    border-top-width: 1px;
+}
+
+.neo-table-header-toolbar {
+    &.neo-dragproxy {
+        border-bottom: 1px solid var(--neo-table-container-border-color);
+        height : 31px !important; /* Hack to increase the height by the border-bottom height (29 + 1) */
+        padding: 0 0 1px 0;
+
+        .neo-table-header-button {
+            border-right: 1px solid var(--neo-table-container-border-color);
+        }
+    }
+
+    &.neo-is-dragging {
+        height: 32px !important;
+
+        .neo-table-header-button {
+            border-right: 1px solid var(--neo-table-container-border-color); /* Would be missing for the last button otherwise */
+            opacity     : var(--neo-table-header-button-dragging-opacity);
+        }
+
+        .neo-draggable {
+            background-color          : unset;
+            height                    : 32px !important;
+            /* container/SortZone.mjs positions items with physical left/top coordinates */
+            transition-duration       : 200ms;
+            transition-property       : left, top;
+            transition-timing-function: ease-out;
+        }
+    }
+}

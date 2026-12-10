@@ -17,8 +17,27 @@ class DomEvents extends Base {
          */
         className: 'Neo.mixin.DomEvents',
         /**
-         * An array of domListener configs
+         * DOM listener configs. A `tap` listener observes each qualifying release. Its optional
+         * `count` and `contactCount` options filter the repeat index and simultaneous contact count.
+         * Use `click` for button and link activation, including keyboard activation.
+         *
+         * A `press:start` listener can override Main's `Gesture.pressHoldMs` and
+         * `Gesture.pressMoveTolerance` with `holdMs` in milliseconds and `moveTolerance` in CSS pixels.
+         * The highest-priority `press:start` on the node supplies those overrides.
+         * The gesture terminates in `press:end` (whose `duration` includes the full hold) or `press:cancel`.
+         *
+         * On a `pan:start` listener, `atScrollStart: true` admits touch only and samples the owning
+         * scroller's top boundary once at initial contact. On that scroller, use structural CSS to
+         * apply `touch-action: pan-x pan-down pinch-zoom` while Main's `data-neo-pan-at-scroll-start`
+         * attribute is present. Leave native scrolling available when the attribute is absent.
          * @member {Object[]|null} domListeners_=null
+         * @example
+         * domListeners: [{
+         *     tap: {fn: 'onChord', count: 1, contactCount: 2},
+         *     'press:start': {fn: 'onHoldStart', holdMs: 300},
+         *     'press:end': 'onHoldEnd',
+         *     'press:cancel': 'onHoldCancel'
+         * }]
          * @example
          * afterSetStayOnHover(value, oldValue) {
          *     if (value) {

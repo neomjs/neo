@@ -29,6 +29,13 @@ class Client extends Base {
          */
         className: 'Neo.ai.Client',
         /**
+         * @summary Maximum number of offline console/error log entries retained while the transport is started
+         * but disconnected; oldest entries are evicted once full or when lowered.
+         * @member {Number} maxLogBufferSize_=500
+         * @reactive
+         */
+        maxLogBufferSize_: 500,
+        /**
          * @member {Boolean} singleton=true
          * @protected
          */
@@ -174,6 +181,40 @@ class Client extends Base {
     }
 
     /**
+     * @summary Trims already-buffered offline logs whenever {@link #maxLogBufferSize} is lowered.
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetMaxLogBufferSize(value, oldValue) {
+        this.trimLogBuffer(value)
+    }
+
+    /**
+     * @summary Buffers a console or error entry while the transport is started but disconnected,
+     * evicting the oldest entries once {@link #maxLogBufferSize} is reached.
+     * @param {Object} entry The structured log payload
+     * @protected
+     */
+    bufferLog(entry) {
+        let me   = this,
+            logs = me.#logs,
+            max  = me.maxLogBufferSize;
+
+        if (!logs) {
+            return
+        }
+
+        if (!(max > 0)) {
+            logs.length = 0;
+            return
+        }
+
+        logs.push(entry);
+        me.trimLogBuffer(max)
+    }
+
+    /**
      * @summary Starts the transport, a WebSocket to the Neural Link MCP Server. A second call keeps the first socket:
      * recovery belongs to the socket's own reconnect and to {@link #redial}.
      */
@@ -237,6 +278,7 @@ class Client extends Base {
         me.writeGuard.destroy();
         me.transactionService.destroy();
         me.socket?.destroy();
+        me.#logs = null;
 
         super.destroy(...args)
     }
@@ -329,10 +371,11 @@ class Client extends Base {
      * `(agentId, sessionId)` writer key before calling {@link Neo.ai.WriteGuard#releaseAgent} +
      * {@link Neo.ai.TransactionService#sweep}; a half-stamped frame is dropped so it can neither release a
      * whole agent (or every agent sharing a session id) nor sweep a transaction stack it cannot key.
+     * A dispatched replay holds the disconnected writer's lease until Main settles its contact cleanup.
      * @param {Object} [frame={}]
      * @param {String} [frame.agentId]
      * @param {String} [frame.sessionId]
-     * @returns {{released: Number, swept: Boolean}}
+     * @returns {Object|Promise<Object>} Counts of released locks and swept transaction state.
      */
     handleAgentDisconnected(frame = {}) {
         const
@@ -343,14 +386,16 @@ class Client extends Base {
             return {released: 0, swept: false}
         }
 
-        // The transaction lifecycle must not outlive the lock lifecycle: release the agent's held write-locks
-        // AND sweep its open transaction + undo stack on the same `agent_disconnected` frame — otherwise a
-        // disconnect (or worker restart) leaks an open transaction. `sweep` is the transaction-side counterpart
-        // to `releaseAgent`; both key on the same `(agentId, sessionId)` pair validated above.
-        const {released} = writeGuard.releaseAgent({agentId, sessionId}),
-              {swept     = false} = transactionService?.sweep({id: {agentId, sessionId}}) ?? {};
+        const writer  = {agentId, sessionId},
+              pending = this.services.interaction.cancelWriterGestures(writer),
+              release = () => {
+                  const {released} = writeGuard.releaseAgent(writer),
+                        {swept = false} = transactionService?.sweep({id: writer}) ?? {};
 
-        return {released, swept}
+                  return {released, swept}
+              };
+
+        return pending ? pending.then(release) : release()
     }
 
     /**
@@ -371,7 +416,7 @@ class Client extends Base {
      */
     async onSocketMessage({data}) {
         if (data?.type === 'agent_disconnected') {
-            this.handleAgentDisconnected(data);
+            await this.handleAgentDisconnected(data);
             return
         }
 
@@ -578,6 +623,30 @@ class Client extends Base {
                 id,
                 result
             })
+        }
+    }
+
+    /**
+     * @summary Evicts the oldest buffered offline logs so retained entries never exceed `limit`.
+     * @param {Number} [limit=this.maxLogBufferSize]
+     * @protected
+     */
+    trimLogBuffer(limit=this.maxLogBufferSize) {
+        let logs = this.#logs;
+
+        if (!logs) {
+            return
+        }
+
+        if (!(limit > 0)) {
+            logs.length = 0;
+            return
+        }
+
+        let max = Number.isFinite(limit) ? Math.floor(limit) : limit;
+
+        if (logs.length > max) {
+            logs.splice(0, logs.length - max)
         }
     }
 }

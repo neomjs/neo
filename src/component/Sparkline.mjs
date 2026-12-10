@@ -73,6 +73,12 @@ class Sparkline extends Canvas {
     }
 
     /**
+     * `true` once the renderer answered a size sync for the current registration; see {@link #syncDrawn}.
+     * @member {Boolean} #sized=false
+     */
+    #sized = false
+
+    /**
      * Updates the pulse configuration in the worker when `usePulse` changes.
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -114,7 +120,14 @@ class Sparkline extends Canvas {
      */
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
+        this.applyColorScheme()
+    }
 
+    /**
+     * @summary Sends the resolved color scheme to the renderer, once the canvas is registered.
+     * @protected
+     */
+    applyColorScheme() {
         let me = this;
 
         if (me.offscreenRegistered) {
@@ -127,18 +140,43 @@ class Sparkline extends Canvas {
     }
 
     /**
+     * @summary Unregisters the prior window's sparkline entry when `windowId` changes while still registered.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        let me = this;
+
+        if (oldValue && me.offscreenRegistered) {
+            me.renderer?.unregister({
+                canvasId: me.id,
+                windowId: oldValue
+            })
+        }
+
+        super.afterSetWindowId(value, oldValue)
+    }
+
+    /**
      * @param {Number[]|null} value
      * @param {Number[]|null} oldValue
      */
-    afterSetValues(value, oldValue) {
+    async afterSetValues(value, oldValue) {
         let me = this;
 
-        if (me.offscreenRegistered && value) {
-            me.renderer?.updateData({
-                canvasId: me.id,
-                values  : value,
-                windowId: me.windowId
-            })
+        if (me.offscreenRegistered) {
+            if (value) {
+                await me.renderer?.updateData({
+                    canvasId: me.id,
+                    values  : value,
+                    windowId: me.windowId
+                });
+
+                if (me.isDestroyed) return
+            }
+
+            me.syncDrawn()
         }
     }
 
@@ -180,13 +218,16 @@ class Sparkline extends Canvas {
     }
 
     /**
+     * Registers the canvas, sends its values and syncs its size. A sparkline destroyed while one of these calls is
+     * in flight stops at the answer: it sends nothing more and sets no flag.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      */
     async afterSetOffscreenRegistered(value, oldValue) {
+        let me = this;
+
         if (value) {
-            let me       = this,
-                {values} = me;
+            let {values} = me;
 
             await me.renderer?.register({
                 canvasId        : me.id,
@@ -197,25 +238,38 @@ class Sparkline extends Canvas {
                 windowId        : me.windowId
             });
 
+            if (me.isDestroyed) return;
+
             if (values) {
-                me.renderer?.updateData({
+                await me.renderer?.updateData({
                     canvasId: me.id,
                     values,
                     windowId: me.windowId
-                })
+                });
+
+                if (me.isDestroyed) return
             }
 
             // Initial size sync
             let rect = await me.getDomRect(me.id);
-            if (rect) {
-                me.renderer?.updateSize({
+
+            if (rect && !me.isDestroyed) {
+                await me.renderer?.updateSize({
                     canvasId        : me.id,
                     devicePixelRatio: Neo.config.devicePixelRatio,
                     height          : rect.height,
                     width           : rect.width,
                     windowId        : me.windowId
-                })
+                });
+
+                if (me.isDestroyed) return;
+
+                me.#sized = me.offscreenRegistered;
+                me.syncDrawn()
             }
+        } else {
+            me.#sized = false;
+            me.drawn  = false
         }
     }
 
@@ -297,16 +351,37 @@ class Sparkline extends Canvas {
      * proxy exists as soon as ANY window's group registered it, even while this window's group boots or failed.
      * @param {Object} data
      */
-    onResize(data) {
-        if (this.offscreenRegistered) {
-            this.renderer?.updateSize({
-                canvasId        : this.id,
+    async onResize(data) {
+        let me = this;
+
+        if (me.offscreenRegistered) {
+            await me.renderer?.updateSize({
+                canvasId        : me.id,
                 devicePixelRatio: Neo.config.devicePixelRatio,
                 height          : data.contentRect.height,
                 width           : data.contentRect.width,
-                windowId        : this.windowId
-            })
+                windowId        : me.windowId
+            });
+
+            if (me.isDestroyed) return;
+
+            me.#sized = me.offscreenRegistered;
+            me.syncDrawn()
         }
+    }
+
+    /**
+     * @summary Sets `drawn` once the renderer holds this sparkline's values at a measured size.
+     *
+     * `Neo.canvas.Sparkline` draws a first load, a snapped update and a size change before its remote call
+     * answers, so an answered `updateData` plus an answered `updateSize` stand for drawn pixels. A transition
+     * started later keeps the flag: its frames show the content on the way to the new values.
+     * @protected
+     */
+    syncDrawn() {
+        let me = this;
+
+        me.drawn = me.offscreenRegistered && me.#sized && !!me.values
     }
 }
 

@@ -44,6 +44,16 @@ const DefaultConfig = {
      */
     basePath: './',
     /**
+     * The build run the app's files come from. The build writes it into each app's `neo-config.json`, which loads
+     * network-first. Development mode builds nothing and keeps `null`. `Neo.main.addon.ServiceWorker` registers the
+     * service worker under it, so a redeploy that keeps its version still replaces the previous build's cache.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.buildId
+     * @type String|null
+     */
+    buildId: null,
+    /**
      * Pass a token in case you are using the CesiumJS main thread addon
      * See: https://github.com/neomjs/neo/blob/dev/src/main/addon/CesiumJS.mjs
      * @default undefined
@@ -198,6 +208,15 @@ const DefaultConfig = {
      */
     prefersDarkTheme: false,
     /**
+     * The user's `prefers-reduced-motion: reduce`, detected by the main thread and kept current: a change of the
+     * system preference reaches every worker. A worker that steps a motion itself reads it before and during the move.
+     * @default false
+     * @memberOf! module:Neo
+     * @name config.prefersReducedMotion
+     * @type Boolean
+     */
+    prefersReducedMotion: false,
+    /**
      * Pass the URL of a JSON-file, which contains the services and methods from your backend,
      * which you want to expose to the client.
      * See: https://github.com/neomjs/neo/projects/32
@@ -217,13 +236,65 @@ const DefaultConfig = {
      */
     renderCountDeltas: false,
     /**
-     * Add themes you want to use here. The first theme will get applied.
+     * The path in front of every `'pathname'` route, without a trailing slash: with `'/docs'`, the route
+     * `/learn/Intro` is the URL `/docs/learn/Intro`. When omitted in `'pathname'` mode, `DomEvents` adopts the
+     * document `<base href>` path if `location.pathname` is mounted under it; explicit `''` forces root mounting.
+     * Ignored in `'hash'` mode.
+     * @default ''
+     * @memberOf! module:Neo
+     * @name config.routerBasePath
+     * @type String
+     */
+    routerBasePath: '',
+    /**
+     * Path prefixes or regular-expression strings (starting with `'^'`) excluded from client-side link interception
+     * when `Neo.config.routerMode === 'pathname'`. Matched against the path after `Neo.config.routerBasePath` so
+     * standalone apps, static asset trees, or server-rendered endpoints under the same origin keep native browser
+     * navigation. Ignored in `'hash'` mode.
+     * @default []
+     * @memberOf! module:Neo
+     * @name config.routerIgnorePaths
+     * @type String[]
+     */
+    routerIgnorePaths: [],
+    /**
+     * Where a window keeps its route. `'hash'` uses `location.hash`. `'pathname'` uses the path after `routerBasePath`
+     * and moves it with the History API, so a route is a clean URL. The server then has to answer every route path
+     * with the app, and routes have to be paths (`/learn/Intro`). The App worker receives the same `hashChange`
+     * message in both modes.
+     * @default 'hash'
+     * @memberOf! module:Neo
+     * @name config.routerMode
+     * @type String
+     */
+    routerMode: 'hash',
+    /**
+     * The theme the window paints first. `MicroLoader` resolves it before Main runs, from `?theme=`, the stored choice
+     * under `themeStorageKey` and the OS color scheme (`Neo.util.Theme#resolveStartTheme`). Unset, the first of
+     * `themes` paints first.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.startTheme
+     * @type String|null
+     */
+    startTheme: null,
+    /**
+     * The themes an app offers, in order. The first paints first unless `startTheme` names another.
      * @default ['neo-theme-light','neo-theme-dark','neo-theme-neo-light']
      * @memberOf! module:Neo
      * @name config.themes
      * @type String[]
      */
     themes: ['neo-theme-light', 'neo-theme-dark', 'neo-theme-neo-light'],
+    /**
+     * The `localStorage` key under which an app keeps its user's theme choice. `MicroLoader` reads it, so a stored
+     * theme paints first. Unset, no stored choice applies.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.themeStorageKey
+     * @type String|null
+     */
+    themeStorageKey: null,
     /**
      * Flag for standalone Siesta module tests => prevent registerRemote worker messages
      * @default false
@@ -360,21 +431,24 @@ const DefaultConfig = {
      */
     useTaskWorker: false,
     /**
-     * False will create the vdom.Helper within the App worker (experimental!)
-     * @default true
+     * Per ADR 0043 [not-ticket-ref: accepted decision record required by config contract]
+     * (`learn/agentos/decisions/0043-vdom-diff-placement.md`), `false` runs `Neo.vdom.Helper` inside the
+     * App worker and starts no VDom worker. Set `useVdomWorker: true` in `neo-config.json` to opt back into the
+     * separate VDom worker, a supported option for workloads that benefit from offloading the diff.
+     * @default false
      * @memberOf! module:Neo
      * @name config.useVdomWorker
      * @type Boolean
      */
-    useVdomWorker: true,
+    useVdomWorker: false,
     /**
      * buildScripts/injectPackageVersion.mjs will update this value
-     * @default '13.4.0'
+     * @default '14.2.0'
      * @memberOf! module:Neo
      * @name config.version
      * @type String
      */
-    version: '13.4.0'
+    version: '14.2.0'
 };
 
 Object.assign(DefaultConfig, {
@@ -394,6 +468,18 @@ Object.assign(DefaultConfig, {
      * @type String
      */
     workerBasePath: `${Neo.config.basePath || DefaultConfig.basePath}src/worker/`,
+    /**
+     * Development-only worker generation token. A browser keys a SharedWorker by its script URL, and a built mode
+     * separates worker generations through its `buildId`, which the dev (source) mode has none of: an edited module is
+     * served by the dev server while a shared worker another tab keeps alive still runs the earlier code.
+     * Rotate this value in the app's `neo-config.json` and reload one window to start a fresh worker generation for
+     * that window; a built mode ignores it, because its worker URL stays keyed by `buildId`.
+     * @default null
+     * @memberOf! module:Neo
+     * @name config.workerGeneration
+     * @type String|null
+     */
+    workerGeneration: null,
 });
 
 export default DefaultConfig;

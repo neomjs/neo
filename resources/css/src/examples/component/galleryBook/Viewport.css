@@ -1,0 +1,187 @@
+.neo-gallery-book-example {
+    background        : var(--neo-color-background-canvas);
+    box-sizing        : border-box;
+    color             : var(--neo-color-text-default);
+    display           : grid;
+    grid-template-rows: max-content 1fr;
+    min-block-size    : 100dvh;
+    overflow-x        : clip;
+    overflow-y        : auto;
+    padding-block     : clamp(10px, 1.5vw, 18px);
+    padding-inline    : clamp(12px, 3vw, 32px);
+
+    .neo-gallery-book-example-header {
+        align-items      : center;
+        border-block-end : 1px solid var(--neo-color-border-subtle);
+        display          : flex;
+        flex-wrap        : wrap;
+        gap              : 8px 16px;
+        inline-size      : 100%;
+        justify-content  : space-between;
+        margin-inline    : auto;
+        max-inline-size  : 1080px;
+        overflow         : visible;
+        padding-block-end: clamp(8px, 1.2vw, 12px);
+    }
+
+    /* The canvas shows behind the header, its layout wrappers and main: the book and the status card are the sheets */
+    .neo-gallery-book-example-header,
+    .neo-gallery-book-example-header > .neo-container,
+    .neo-gallery-book-example-main {
+        background-color: transparent;
+    }
+
+    .neo-gallery-book-example-heading {
+        display        : flex;
+        flex           : 1 1 200px;
+        flex-direction : column;
+        gap            : 2px;
+        min-inline-size: 0;
+    }
+
+    .neo-gallery-book-example-title {
+        color         : var(--neo-color-text-default);
+        font-family   : Georgia, serif;
+        font-size     : clamp(1.2rem, 2vw, 1.55rem);
+        font-weight   : 500;
+        letter-spacing: -0.025em;
+        line-height   : 1.15;
+        margin        : 0;
+    }
+
+    .neo-gallery-book-example-subtitle {
+        color      : var(--neo-color-text-muted);
+        font-size  : 0.875rem;
+        line-height: 1.35;
+        margin     : 0;
+    }
+
+    .neo-gallery-book-example-header nav [aria-current="page"] .neo-button-text {
+        text-decoration      : underline;
+        text-underline-offset: .25em;
+    }
+
+    .neo-gallery-book-example-actions {
+        align-items    : center;
+        display        : flex;
+        flex           : 0 1 auto;
+        flex-wrap      : wrap;
+        gap            : 8px;
+        justify-content: flex-end;
+        max-inline-size: 100%;
+
+        .neo-gallery-book-cover-switcher {
+            flex-wrap      : wrap;
+            max-inline-size: 100%;
+
+            > .neo-button {
+                min-inline-size: 0;
+                padding-inline : clamp(7px, 1.4vw, 11px);
+            }
+        }
+    }
+
+    .neo-gallery-book-example-main {
+        align-content  : start;
+        display        : grid;
+        inline-size    : 100%;
+        margin-inline  : auto;
+        max-inline-size: 1080px;
+        min-inline-size: 0;
+        overflow       : visible;
+
+        > .neo-gallery-book {
+            padding-block : clamp(8px, 1.8vw, 18px) 0;
+            padding-inline: 0;
+
+            /* Size the whole edition for its index so the covers and plates keep their height on a page turn. */
+            .neo-book-stage {
+                min-block-size: min(
+                    calc(var(--neo-gallery-book-chapter-count, 0) * clamp(46px, 6cqi, 51px) + clamp(120px, 19cqi, 200px)),
+                    max(0px, calc(100svh - 14rem))
+                );
+            }
+
+            .neo-book-stage:not(.neo-book-closed) .neo-book-slot {
+                border: 1px solid var(--neo-color-border-subtle);
+            }
+
+            .neo-book-plate img {
+                border       : 1px solid var(--neo-color-border-subtle);
+                border-radius: var(--neo-radius-small);
+                height       : auto;
+                max-height   : 100%;
+                max-width    : 100%;
+                width        : auto;
+            }
+
+            .neo-book-controls {
+                margin-block-start: clamp(20px, 3cqi, 34px);
+            }
+
+            .neo-book-contents {
+                background    : var(--neo-color-background-surface);
+                border        : 1px solid var(--neo-color-border-subtle);
+                border-radius : var(--neo-radius-medium);
+                margin-block  : 14px 4px;
+                padding-block : 12px;
+                padding-inline: 16px;
+            }
+
+            .neo-book-contents-page:has(.neo-book-chapter-list > li:nth-child(6)) {
+                padding-block: clamp(12px, 2.5cqi, 32px);
+
+                .neo-book-chapter-list {
+                    gap: 0;
+
+                    /* The local layers cover each edge shadow once the reader reaches that end of the list. */
+                    background:
+                        linear-gradient(var(--neo-gallery-book-paper), var(--neo-gallery-book-paper)) top / 100% 10px local no-repeat,
+                        linear-gradient(var(--neo-gallery-book-paper), var(--neo-gallery-book-paper)) bottom / 100% 10px local no-repeat,
+                        linear-gradient(to bottom, var(--neo-gallery-book-rule-strong), transparent) top / 100% 8px scroll no-repeat,
+                        linear-gradient(to top, var(--neo-gallery-book-rule-strong), transparent) bottom / 100% 8px scroll no-repeat;
+                }
+
+                .neo-book-chapter-link {
+                    padding-block: 3px;
+                }
+            }
+
+            .neo-book-contents-page:has(.neo-book-chapter-list > li:nth-child(8)) {
+                padding-block: clamp(12px, 1.7cqi, 20px);
+            }
+        }
+    }
+
+    .neo-gallery-book-example-status {
+        align-items    : center;
+        background     : var(--neo-color-background-surface);
+        border         : 1px solid var(--neo-color-border-subtle);
+        border-radius  : var(--neo-radius-medium);
+        display        : flex;
+        flex-direction : column;
+        gap            : 16px;
+        justify-content: center;
+        margin-block   : clamp(24px, 6vw, 64px);
+        margin-inline  : auto;
+        max-inline-size: 480px;
+        padding-block  : 28px;
+        padding-inline : 24px;
+        text-align     : center;
+        inline-size    : 100%;
+    }
+
+    .neo-gallery-book-example-status-text {
+        color      : var(--neo-color-text-muted);
+        font-size  : 0.95rem;
+        line-height: 1.5;
+        margin     : 0;
+    }
+
+    .neo-gallery-book-example-status-actions {
+        display        : flex;
+        flex-wrap      : wrap;
+        gap            : 10px;
+        justify-content: center;
+    }
+}

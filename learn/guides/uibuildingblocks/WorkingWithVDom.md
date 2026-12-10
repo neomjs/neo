@@ -10,6 +10,9 @@
 
 While 99% of Neo.mjs development happens at the Component Tree layer, creating custom components requires working with the VDom layer. This guide covers the patterns, best practices, and techniques for effective VDom manipulation in Neo.mjs.
 
+The `live-preview` examples below run in the Portal: open their Preview tab, click around, then change the code and
+watch the result update.
+
 ## VDom Fundamentals
 
 ### VDom Structure
@@ -30,7 +33,7 @@ Neo.mjs VDom nodes are plain JavaScript objects that represent DOM elements.
     vtype    : 'vnode',              // VNode type: 'vnode', 'text', 'root'
     static   : false,                // Exclude from delta updates (optimization)
     removeDom: false,                // The recommended way to conditionally render nodes. true removes the element from the DOM while preserving the VDOM structure.
-    data     : {custom: 'value'},    // data-* attributes
+    data     : {custom: 'value', book: {chapter: 'c1'}}, // data-* attributes (supports nested objects & omits null/undefined)
     // Standard HTML attributes
     disabled: true,
     tabIndex: -1,
@@ -41,34 +44,63 @@ Neo.mjs VDom nodes are plain JavaScript objects that represent DOM elements.
 
 ### Component VDom Definition
 
-Components define their internal DOM structure via the `vdom` config:
+Components define their internal DOM structure via the `vdom` config. The button below flags its three child nodes,
+keeps its badge out of the DOM with `removeDom: true`, and listens for clicks through `domListeners`. Click it: the
+handler finds the badge by its flag, shows it, sets its text and calls `this.update()`.
 
-```javascript readonly
-import Component from './src/component/Base.mjs';
+```javascript live-preview
+import Component from '../component/Base.mjs';
+import Container from '../container/Base.mjs';
+import VdomUtil  from '../util/Vdom.mjs';
 
-class CustomButton extends Component {
+class CounterButton extends Component {
     static config = {
-        className: 'Neo.custom.Button',
-        ntype    : 'custom-button',
+        className: 'Guides.vdom1.CounterButton',
 
         // Define internal DOM structure for this component
         vdom:
-        {cls: ['neo-button', 'neo-custom-button'], cn: [
-            {tag: 'span', cls: ['neo-button-icon'], flag: 'iconNode'}, // Flag for easy access
-            {tag: 'span', cls: ['neo-button-text'], flag: 'textNode'},
-            {cls: ['neo-button-badge'], flag: 'badgeNode', removeDom: true} // Initially hidden badge
+        {tag: 'button', type: 'button', style: {cursor: 'pointer', padding: '8px 16px'}, cn: [
+            {tag: 'i',    cls: ['fa', 'fa-bell'], flag: 'iconNode', style: {marginRight: '8px'}}, // Flag for easy access
+            {tag: 'span', text: 'Notifications',  flag: 'textNode'},
+            {tag: 'span', flag: 'badgeNode', removeDom: true, style: {fontWeight: 'bold', marginLeft: '8px'}} // Initially hidden badge
         ]},
 
         // DOM event listeners are defined in static config, not VDom
         domListeners: [{
             click: 'onButtonClick'
-        }]
+        }],
+
+        // A config without a trailing underscore is a plain instance property
+        clicks: 0
     }
 
     onButtonClick(data) {
-        console.log('CustomButton clicked:', data);
+        let me        = this,
+            badgeNode = VdomUtil.getByFlag(me.vdom, 'badgeNode');
+
+        me.clicks++;
+
+        badgeNode.removeDom = false;
+        badgeNode.text      = String(me.clicks);
+
+        me.update()
     }
 }
+
+CounterButton = Neo.setupClass(CounterButton);
+
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.vdom1.MainView',
+        layout   : {ntype: 'vbox', align: 'start'},
+        items    : [{
+            module: CounterButton
+        }]
+    }
+}
+
+export default Neo.setupClass(MainView);
 ```
 
 ---
@@ -81,21 +113,24 @@ This clear separation ensures that your VDom markup remains easily serializable 
 
 For a comprehensive deep dive into all aspects of DOM event handling in Neo.mjs (including static, programmatic, string-based handlers, delegation, bubbling, and more), please refer to the dedicated **[DOM Event Handling Guide](../userinteraction/events/DomEvents.md)**.
 
-Here's a simple example of how an event handler defined via `domListeners` would interact with a component's VDom:
+Here's a simple example of how an event handler defined via `domListeners` would interact with a component's VDom.
+Click the button, then move the pointer over the area below it:
 
-```javascript readonly
-import Component from './src/component/Base.mjs';
-import VdomUtil  from './src/util/Vdom.mjs'; // For accessing VDom nodes by flag
+```javascript live-preview
+import Component from '../component/Base.mjs';
+import Container from '../container/Base.mjs';
+import VdomUtil  from '../util/Vdom.mjs'; // For accessing VDom nodes by flag
 
 class InteractiveComponent extends Component {
     static config = {
-        className: 'Neo.examples.InteractiveComponent',
+        className: 'Guides.vdom2.InteractiveComponent',
+        // Classes for the root node go into baseCls (or cls): the component owns the root node's cls
+        baseCls  : ['neo-interactive-box'],
 
         vdom: {
-            cls: ['neo-interactive-box'],
             cn: [
-                {tag: 'button', text: 'Click Me', cls: ['neo-button'], flag: 'myButton'},
-                {tag: 'div', text: 'Hover over me', cls: ['hoverable-area'], flag: 'hoverArea'}
+                {tag: 'button', type: 'button', text: 'Click Me', cls: ['neo-button'], flag: 'myButton'},
+                {tag: 'div', text: 'Hover over me', cls: ['hoverable-area'], flag: 'hoverArea', style: {marginTop: '10px', padding: '20px'}}
             ]
         },
 
@@ -109,33 +144,49 @@ class InteractiveComponent extends Component {
         }]
     }
 
-    // Access VDom nodes using VdomUtil (or flags in afterSet methods)
+    // Access VDom nodes by flag. getByFlag() searches the vdom tree you pass to it.
     get myButton() {
-        return VdomUtil.getByFlag(this, 'myButton');
+        return VdomUtil.getByFlag(this.vdom, 'myButton')
     }
 
     get hoverArea() {
-        return VdomUtil.getByFlag(this, 'hoverArea');
+        return VdomUtil.getByFlag(this.vdom, 'hoverArea')
     }
 
     onButtonClick(data) {
-        console.log('Button clicked:', data.component.id);
+        let {myButton} = this;
+
         // Imperatively modify VDom properties in response to event
-        this.myButton.text = 'Clicked!';
-        this.myButton.disabled = true;
-        this.update(); // Trigger VDom reconciliation
+        myButton.text     = 'Clicked!';
+        myButton.disabled = true;
+        this.update() // Trigger VDom reconciliation
     }
 
     onHoverAreaEnter(data) {
-        this.hoverArea.style = {backgroundColor: '#f0f0f0'};
-        this.update();
+        this.hoverArea.style = {...this.hoverArea.style, backgroundColor: 'var(--neo-color-background-neutral-hover)'};
+        this.update()
     }
 
     onHoverAreaLeave(data) {
-        this.hoverArea.style = {}; // Reset style
-        this.update();
+        this.hoverArea.style = {...this.hoverArea.style, backgroundColor: null}; // Reset the background
+        this.update()
     }
 }
+
+InteractiveComponent = Neo.setupClass(InteractiveComponent);
+
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.vdom2.MainView',
+        layout   : {ntype: 'vbox', align: 'start'},
+        items    : [{
+            module: InteractiveComponent
+        }]
+    }
+}
+
+export default Neo.setupClass(MainView);
 ```
 
 ---
@@ -147,29 +198,52 @@ class InteractiveComponent extends Component {
 The typical way to sync VDom changes to the DOM is through the component's `update()` method:
 
 ```javascript readonly
-import Component from './src/component/Base.mjs'; // Required import
+import Component from '../component/Base.mjs';
+import VdomUtil  from '../util/Vdom.mjs';
 
 class StandardComponent extends Component {
-    // Assuming these flags point to VDom nodes within this component's vdom config
-    get textNode() { return VdomUtil.getByFlag(this, 'myTextNode'); }
-    get iconNode() { return VdomUtil.getByFlag(this, 'myIconNode'); }
+    static config = {
+        className: 'MyApp.view.StandardComponent',
+
+        vdom:
+        {cn: [
+            {tag: 'i',    cls: ['fa', 'fa-circle'], flag: 'myIconNode'},
+            {tag: 'span', flag: 'myTextNode'}
+        ]}
+    }
+
+    get textNode() { return VdomUtil.getByFlag(this.vdom, 'myTextNode') }
+    get iconNode() { return VdomUtil.getByFlag(this.vdom, 'myIconNode') }
 
     changeContent() {
         // Modify VDom structure (properties of VDom nodes accessed via flags or direct object mutation)
         this.textNode.text = 'New content';
-        this.iconNode.cls = ['fa', 'fa-star'];
+        this.iconNode.cls  = ['fa', 'fa-star'];
 
-        // Send component's VDom to VDom worker via engine
+        // Hand the component's vdom to the engine
         this.update() // Engine calculates what changed
     }
 }
+
+export default Neo.setupClass(StandardComponent);
 ```
 
-**How `this.update()` works:**
-1.  Sends the component's entire VDom tree to the VDom worker.
-2.  VDom worker compares with previous state (diffing).
-3.  Worker calculates minimal deltas needed.
-4.  Deltas are sent to Main thread for efficient DOM updates.
+**How `this.update()` works:** it sends the component's vdom, expanded to its `updateDepth`, through the VDOM engine.
+The engine diffs it against the current vnode, by default inside the App worker (or in the VDom worker with
+`useVdomWorker: true`), and the Main thread writes the resulting deltas in its next frame.
+
+```mermaid
+flowchart TD
+    Edit["Your code changes this.vdom<br/>text, cls, style, removeDom"] --> Call["this.update()"]
+    Call --> Collect["The update joins a batch<br/>App worker"]
+    Collect --> Diff["vdom is diffed against the current vnode<br/>App worker by default, VDom worker if enabled"]
+    Diff --> Deltas["Deltas: the smallest set of DOM operations"]
+    Deltas --> Apply["Main thread writes the deltas in its next frame"]
+    Apply --> Adopt["The App worker adopts the new vnode"]
+```
+
+Your code only touches the first two boxes. Everything after `this.update()` is the engine's job, and
+[The VDOM Engine](../vdomengine/Overview.md) covers each step.
 
 **Use `this.update()` when:**
 * Making standard component updates.
@@ -179,13 +253,17 @@ class StandardComponent extends Component {
 
 ### Advanced Approach: `Neo.applyDeltas()`
 
-For performance-critical scenarios, you can bypass the VDom worker's diffing engine and send manually crafted deltas
-directly from the App Worker to the Main Thread. This offers precise control but requires careful manual delta construction.
+For performance-critical scenarios, you can skip the VDOM diff (and, with `useVdomWorker: true`, the round trip to the
+VDom worker) and send manually crafted deltas directly from the App Worker to the Main Thread. This offers precise control but requires careful manual delta construction.
 
 ```javascript readonly
-import Component from './src/component/Base.mjs'; // Required import
+import Component from '../component/Base.mjs';
 
 class AdvancedComponent extends Component {
+  static config = {
+    className: 'MyApp.view.AdvancedComponent'
+  }
+
   // Assume getItemId method exists to get the VDom ID of an element
   // within the component's vdom structure.
 
@@ -199,25 +277,28 @@ class AdvancedComponent extends Component {
       id : me.getItemId('my-item-id-2'),
       cls: {add: ['highlight'], remove: ['normal']}
     }, {
-      id  : me.getItemId('my-text-node-id'),
-      text: 'Updated text via direct delta'
+      id         : me.getItemId('my-text-node-id'),
+      textContent: 'Updated text via direct delta'
     }];
 
-    // Apply deltas directly to the Main Thread.
-    // This bypasses the VDom worker's diffing process and worker roundtrip.
-    Neo.applyDeltas(me.appName, deltas)
+    // Apply deltas directly to the Main Thread of this component's window.
+    // This skips the VDOM diff, and the VDom worker round trip when useVdomWorker is true.
+    Neo.applyDeltas(me.windowId, deltas)
   }
 }
+
+export default Neo.setupClass(AdvancedComponent);
 ```
 
 **How `Neo.applyDeltas()` works:**
 1.  You explicitly construct an array of delta objects (e.g., specific changes to style, classes, or text for targeted VDom nodes).
-2.  These pre-calculated deltas are sent directly from the App Worker to the Main Thread.
-3.  The Main Thread immediately applies these changes to the DOM, without any prior diffing or processing by the VDom worker.
+2.  These pre-calculated deltas are sent directly from the App Worker to the Main Thread of the window you name.
+3.  The Main Thread applies these changes in its next frame, without any diffing, and the returned promise resolves
+    once they are written.
 
 **When to use `Neo.applyDeltas()` (Primary use cases):**
-* **Extreme Transient Animations**: For highly frequent, localized visual updates (e.g., continuous animations of 300-600 items' transforms, reaching ~40,000 real DOM updates per second via mousewheel events). Here, the benefit of bypassing diffing and worker roundtrips is paramount.
-* **Buffered Rendering / Virtualized Lists**: For scenarios like virtualized lists or data grids where elements are precisely manipulated (e.g., `shift`/`unshift` operations to recycle DOM nodes). This allows you to generate a single `move` delta directly, completely avoiding the overhead of full tree parsing and worker roundtrips that the standard VDom diffing process would incur.
+* **Extreme Transient Animations**: For highly frequent, localized visual updates (e.g., continuous animations of 300-600 items' transforms, reaching ~40,000 real DOM updates per second via mousewheel events). Here, the benefit of skipping the diff (and any VDom worker round trip) is paramount.
+* **Buffered Rendering / Virtualized Lists**: For scenarios like virtualized lists or data grids where elements are precisely manipulated (e.g., `shift`/`unshift` operations to recycle DOM nodes). This allows you to generate a single `move` delta directly, completely avoiding the full diff that a standard `this.update()` would run (plus the VDom worker round trip when `useVdomWorker: true`).
 * **Precise Control**: When you have full knowledge of the exact DOM changes needed and require ultimate control over the update timing.
 
 **Important Limitations and Considerations:**
@@ -242,32 +323,40 @@ class AdvancedComponent extends Component {
 
 Flags provide efficient, direct access to specific VDom nodes within a component's `vdom` structure, avoiding the need for DOM queries.
 
-```javascript readonly
-import Component from './src/component/Base.mjs';
-import VdomUtil  from './src/util/Vdom.mjs'; // Required import for VdomUtil
-import NeoArray  from './src/util/Array.mjs'; // Required import for NeoArray
+The `IconLabel` below owns two reactive configs. Each `afterSet` method finds its node by flag, changes it in place and
+calls `this.update()`. The buttons only assign new config values; clearing a value removes its node from the DOM
+through `removeDom`.
 
-class IconButton extends Component {
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Component from '../component/Base.mjs';
+import Container from '../container/Base.mjs';
+import NeoArray  from '../util/Array.mjs';
+import VdomUtil  from '../util/Vdom.mjs';
+
+class IconLabel extends Component {
     static config = {
-    vdom:
-    {cls: ['neo-icon-button'], cn: [
-        {tag: 'i',    cls: ['neo-icon'], flag: 'iconNode'},
-        {tag: 'span', cls: ['neo-text'], flag: 'textNode'}
-    ]},
+        className: 'Guides.vdom3.IconLabel',
+        baseCls  : ['example-icon-label'],
 
-        // domListeners are included here for context, but their detailed explanation is in the dedicated guide.
-        domListeners: [{
-            click: 'onClick'
-        }]
+        vdom:
+        {style: {fontSize: '20px'}, cn: [
+            {tag: 'i',    cls: ['fa'], flag: 'iconNode', style: {marginRight: '10px'}},
+            {tag: 'span', flag: 'labelNode'}
+        ]},
+
+        // Reactive configs (note the trailing underscore): a new value calls the matching afterSet method
+        iconCls_: 'fa-sun',
+        label_  : 'Sunny'
     }
 
     // Define getters for easy access to flagged VDom nodes
     get iconNode() {
-        return VdomUtil.getByFlag(this, 'iconNode');
+        return VdomUtil.getByFlag(this.vdom, 'iconNode')
     }
 
-    get textNode() {
-        return VdomUtil.getByFlag(this, 'textNode');
+    get labelNode() {
+        return VdomUtil.getByFlag(this.vdom, 'labelNode')
     }
 
     // Manipulate VDom nodes in response to config changes
@@ -276,30 +365,65 @@ class IconButton extends Component {
 
         // Update CSS classes imperatively
         NeoArray.remove(iconNode.cls, oldValue);
-        NeoArray.add(iconNode.cls, value);
+        value && NeoArray.add(iconNode.cls, value);
 
         // Hide/show icon based on value
         iconNode.removeDom = !value;
 
-        this.update();
+        this.update()
     }
 
-    afterSetText(value, oldValue) {
-        let {textNode} = this;
+    afterSetLabel(value, oldValue) {
+        let {labelNode} = this;
 
-        textNode.text = value;
-        textNode.removeDom = !value;
+        labelNode.text      = value;
+        labelNode.removeDom = !value;
 
-        this.update();
-    }
-
-    onClick(data) {
-        this.fire('buttonClick', {
-            iconCls: this.iconCls,
-            text   : this.text
-        });
+        this.update()
     }
 }
+
+IconLabel = Neo.setupClass(IconLabel);
+
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.vdom3.MainView',
+        layout   : {ntype: 'vbox', align: 'start'},
+        items    : [{
+            module   : IconLabel,
+            reference: 'weather'
+        }, {
+            module: Container,
+            layout: {ntype: 'hbox'},
+            style : {gap: '8px', marginTop: '16px'},
+            items : [
+                {module: Button, text: 'Rain',       handler: 'up.onRain'},
+                {module: Button, text: 'No icon',    handler: 'up.onClearIcon'},
+                {module: Button, text: 'Icon only',  handler: 'up.onClearLabel'},
+                {module: Button, text: 'Sunny',      handler: 'up.onSunny'}
+            ]
+        }]
+    }
+
+    onClearIcon() {
+        this.getReference('weather').iconCls = null
+    }
+
+    onClearLabel() {
+        this.getReference('weather').label = null
+    }
+
+    onRain() {
+        this.getReference('weather').set({iconCls: 'fa-cloud-rain', label: 'Rain'})
+    }
+
+    onSunny() {
+        this.getReference('weather').set({iconCls: 'fa-sun', label: 'Sunny'})
+    }
+}
+
+export default Neo.setupClass(MainView);
 ```
 
 ### 2. Dynamic VDom Creation (List Rendering)
@@ -307,15 +431,19 @@ class IconButton extends Component {
 Build VDom structures programmatically, often in response to data changes. This is common for lists or complex, data-driven UI fragments.
 
 ```javascript readonly
-import Component from './src/component/Base.mjs'; // Required import
+import Component from '../component/Base.mjs';
 
 class DataList extends Component {
     static config = {
-        data: null, // Reactive config to hold list data
+        className: 'MyApp.view.DataList',
+        baseCls  : ['neo-data-list'],
+
+        // Reactive config to hold the list records.
+        // Not `data`: every component already has a read-only `data` config for its state provider.
+        records_: null,
 
         vdom: {
-            cls: ['neo-data-list'],
-            cn : [] // Will be populated dynamically by createListItems
+            cn: [] // Will be populated dynamically by createListItems
         },
 
         // domListeners are included for context
@@ -325,57 +453,65 @@ class DataList extends Component {
         ]
     }
 
-    // Create VDom items from component's data config
+    // Create VDom items from the component's records config
     createListItems() {
-        let {data, vdom} = this,
+        let me    = this,
             items = [];
 
-        // Ensure data exists before mapping
-        if (Array.isArray(data)) {
-            data.forEach((record) => {
-                items.push({
-                    cls: ['neo-list-item'],
-                    data: {recordId: record.id}, // Use data attributes for event identification
-                    cn: [{
-                        tag: 'img',
-                        src: record.avatar,
-                        cls: ['neo-avatar']
-                    }, {
-                        cls: ['neo-content'],
-                        cn: [
-                            {tag: 'h3', text: record.name},
-                            {tag: 'p', text: record.description}
-                        ]
-                    }]
-                })
+        me.records.forEach(record => {
+            items.push({
+                id  : `${me.id}__${record.id}`, // A stable id per item keeps the diff correct when the list changes
+                cls : ['neo-list-item'],
+                data: {recordId: record.id}, // Use data attributes for event identification
+                cn: [{
+                    tag: 'img',
+                    src: record.avatar,
+                    cls: ['neo-avatar']
+                }, {
+                    cls: ['neo-content'],
+                    cn: [
+                        {tag: 'h3', text: record.name},
+                        {tag: 'p', text: record.description}
+                    ]
+                }]
             })
-        }
+        });
 
-        vdom.cn = items; // Assign new VDom children
-        this.update();   // Trigger VDom reconciliation
+        me.vdom.cn = items; // Assign new VDom children
+        me.update()         // Trigger VDom reconciliation
     }
 
-    // Automatically update list VDom when 'data' config changes
-    afterSetData(value, oldValue) {
-        if (value) { // Only create items if data is set
-            this.createListItems();
+    // Automatically update list VDom when the 'records' config changes
+    afterSetRecords(value, oldValue) {
+        if (value) { // Only create items if records are set
+            this.createListItems()
         }
+    }
+
+    // DOM event data is serialized from the Main thread: data.path lists the event's DOM nodes,
+    // each with its data-* attributes in `data`
+    getRecordId(data) {
+        return data.path.find(node => node.cls.includes('neo-list-item'))?.data.recordId
     }
 
     onItemClick(data) {
-        let recordId = data.target.closest('.neo-list-item')?.dataset.recordId; // Use optional chaining for safety
+        let recordId = this.getRecordId(data);
+
         if (recordId) {
-            this.fire('itemSelect', {recordId});
+            this.fire('itemSelect', {recordId})
         }
     }
 
     onAvatarClick(data) {
-        let recordId = data.target.closest('.neo-list-item')?.dataset.recordId; // Use optional chaining
+        let recordId = this.getRecordId(data);
+
         if (recordId) {
-            this.fire('avatarClick', {recordId});
+            this.fire('avatarClick', {recordId})
         }
     }
 }
+
+export default Neo.setupClass(DataList);
 ```
 
 ### 3. Best Practice: Conditional Rendering via `removeDom`
@@ -407,9 +543,13 @@ Always prefer the `removeDom` flag for predictable, performant, and robust compo
 For sophisticated UI patterns like 3D visualizations or complex dynamic layouts, you might imperatively calculate and apply VDom properties or even use `Neo.applyDeltas()` for maximum performance.
 
 ```javascript readonly
-import Component from './src/component/Base.mjs'; // Base component class
+import Component from '../component/Base.mjs'; // Base component class
 
 class Helix extends Component {
+    static config = {
+        className: 'MyApp.view.Helix'
+    }
+
     /**
      * This method demonstrates complex VDom transformations by
      * programmatically building VDom deltas and applying them directly
@@ -464,12 +604,14 @@ class Helix extends Component {
         }
 
         // --- ADVANCED: Directly apply calculated deltas to the DOM ---
-        // This bypasses the VDom worker's diffing engine, sending changes
+        // This skips the VDOM diff, sending changes
         // directly from the App Worker to the Main Thread for immediate application.
         // It's used for scenarios requiring extreme performance or precise control.
-        Neo.applyDeltas(me.appName, deltas); // 'Neo' is globally available
+        Neo.applyDeltas(me.windowId, deltas); // 'Neo' is globally available
     }
 }
+
+export default Neo.setupClass(Helix);
 ```
 
 ---
@@ -489,10 +631,24 @@ Always prefer `text` over `html` unless you have an explicit and unavoidable nee
 ### XSS Prevention
 
 ```javascript readonly
-import Component from './src/component/Base.mjs'; // Required import
+import Component from '../component/Base.mjs';
+import VdomUtil  from '../util/Vdom.mjs';
 // import DOMPurify from 'dompurify'; // Example for external sanitization library
 
 class SecureComponent extends Component {
+    static config = {
+        className: 'MyApp.view.SecureComponent',
+
+        vdom:
+        {cn: [
+            {tag: 'p',   flag: 'textNode'},
+            {tag: 'div', flag: 'containerNode'}
+        ]}
+    }
+
+    get containerNode() { return VdomUtil.getByFlag(this.vdom, 'containerNode') }
+    get textNode()      { return VdomUtil.getByFlag(this.vdom, 'textNode') }
+
     // SECURE: Use text property for user-provided string content
     setContent(userInput) {
         this.textNode.text = userInput; // Automatically HTML-escaped by the engine
@@ -509,7 +665,7 @@ class SecureComponent extends Component {
 
     // AVOID: Direct HTML injection using 'html' property without sanitization
     unsafeSetContent(userInput) {
-        // This example shows a VDom node named 'containerNode' within the component's vdom.
+        // 'containerNode' is a flagged VDom node of this component.
         // It directly sets innerHTML, which is a high XSS risk if 'userInput' is not sanitized.
         this.containerNode.html = userInput; // XSS risk if userInput is untrusted!
         this.update(); // Don't forget to update!
@@ -527,6 +683,8 @@ class SecureComponent extends Component {
         this.update();
     }
 }
+
+export default Neo.setupClass(SecureComponent);
 ```
 
 ---
@@ -536,9 +694,13 @@ class SecureComponent extends Component {
 ### 1. Batch VDom Updates
 
 ```javascript readonly
-import Component from './src/component/Base.mjs'; // Required import
+import Component from '../component/Base.mjs';
 
 class PerformantComponent extends Component {
+    static config = {
+        className: 'MyApp.view.PerformantComponent'
+    }
+
     // Assume getItemNode and getItemId methods exist to access VDom nodes/IDs
 
     // BAD: Multiple individual updates (max 2 instead of 1)
@@ -548,7 +710,7 @@ class PerformantComponent extends Component {
             if (node) { // Ensure node exists
                 node.text = item.name;
             }
-            this.update(); // Too many VDom worker round-trips!
+            this.update(); // One diff and one Main thread write per item!
         });
     }
 
@@ -578,14 +740,20 @@ class PerformantComponent extends Component {
         Neo.applyDeltas(this.windowId, deltas); // Directly send pre-calculated deltas to Main Thread
     }
 }
+
+export default Neo.setupClass(PerformantComponent);
 ```
 
 ### 2. Efficient Event Delegation
 
 ```javascript readonly
-import Component from './src/component/Base.mjs'; // Required import
+import Component from '../component/Base.mjs';
 
 class EfficientEventComponent extends Component {
+    static config = {
+        className: 'MyApp.view.EfficientEventComponent'
+    }
+
     construct(config) {
         super.construct(config);
 
@@ -598,12 +766,12 @@ class EfficientEventComponent extends Component {
     }
 
     onItemInteraction(data) {
-        // data.target is a proxy for the DOM element, allowing direct DOM-like calls
-        let element = data.target.closest('.interactive-item');
+        // DOM event data is serialized from the Main thread: data.path lists the event's DOM nodes,
+        // each with its classes in `cls` and its data-* attributes in `data`
+        let element = data.path.find(node => node.cls.includes('interactive-item'));
         if (!element) { return; } // Safety check
 
-        let itemType = element.dataset.itemType;
-        let itemId   = element.dataset.itemId;
+        let {itemId, itemType} = element.data;
 
         // Route based on item type
         switch (itemType) {
@@ -626,14 +794,20 @@ class EfficientEventComponent extends Component {
     handleCardClick(itemId, data) { console.log('Card clicked:', itemId); }
     handleMenuClick(itemId, data) { console.log('Menu item clicked:', itemId); }
 }
+
+export default Neo.setupClass(EfficientEventComponent);
 ```
 
 ### 3. Memory Management
 
 ```javascript readonly
-import Component from './src/component/Base.mjs'; // Required import
+import Component from '../component/Base.mjs';
 
 class MemoryEfficientComponent extends Component {
+    static config = {
+        className: 'MyApp.view.MemoryEfficientComponent'
+    }
+
     destroy(...args) {
         // Clean up internal VDom-related references if they are not automatically managed
         this._cachedNodes = null;
@@ -657,6 +831,8 @@ class MemoryEfficientComponent extends Component {
         console.log('Processing item:', itemId);
     }
 }
+
+export default Neo.setupClass(MemoryEfficientComponent);
 ```
 
 ---
@@ -668,11 +844,13 @@ class MemoryEfficientComponent extends Component {
 Dynamically show or hide VDom nodes by setting their `removeDom` property. This is efficient as the VDom node remains in the tree, but its corresponding DOM element is removed/added from the document flow by the engine.
 
 ```javascript readonly
-import Component from './src/component/Base.mjs'; // Required import
-import VdomUtil  from './src/util/Vdom.mjs'; // Required import
+import Component from '../component/Base.mjs';
+import VdomUtil  from '../util/Vdom.mjs';
 
 class ConditionalComponent extends Component {
     static config = {
+        className: 'MyApp.view.ConditionalComponent',
+
         vdom:
         {cn: [
             {tag: 'div', flag: 'contentNode', text: 'Main Content'},
@@ -681,11 +859,11 @@ class ConditionalComponent extends Component {
     }
 
     // Access VDom nodes by flag
-    get contentNode() { return VdomUtil.getByFlag(this, 'contentNode'); }
-    get loadingNode() { return VdomUtil.getByFlag(this, 'loadingNode'); }
+    get contentNode() { return VdomUtil.getByFlag(this.vdom, 'contentNode'); }
+    get loadingNode() { return VdomUtil.getByFlag(this.vdom, 'loadingNode'); }
 
     toggleVisibility(nodeFlag, visible) {
-        let node = VdomUtil.getByFlag(this, nodeFlag);
+        let node = VdomUtil.getByFlag(this.vdom, nodeFlag);
         node.removeDom = !visible; // true to hide, false to show
         this.update(); // STANDARD: Let engine handle the DOM update
     }
@@ -702,22 +880,37 @@ class ConditionalComponent extends Component {
         this.update(); // STANDARD: Single engine update
     }
 }
+
+export default Neo.setupClass(ConditionalComponent);
 ```
 
 ### 2. List Rendering (Dynamic Children)
 
 Programmatically create and update lists of VDom nodes, typically from data. This approach is highly efficient as the VDom diffing engine optimizes the DOM updates.
 
-```javascript readonly
-import Component from './src/component/Base.mjs'; // Required import
+Each item below gets a stable `id`, which is what lets the diff remove exactly one node when you delete an item, add one
+when you add an item, and leave the rest of the DOM alone. Add a few tasks, then delete some.
+
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Component from '../component/Base.mjs';
+import Container from '../container/Base.mjs';
 
 class ListComponent extends Component {
     static config = {
-        data: [], // Example: config to hold the list data
+        className: 'Guides.vdom4.ListComponent',
+        baseCls  : ['neo-list'],
+
+        // Reactive config holding the list records
+        records_: [
+            {id: 1, name: 'Write the vdom'},
+            {id: 2, name: 'Call this.update()'},
+            {id: 3, name: 'Let the engine diff'}
+        ],
 
         vdom: {
-            cls: ['neo-list'],
-            cn: [] // This array will be populated with VDom nodes dynamically
+            tag: 'ul',
+            cn : [] // This array will be populated with VDom nodes dynamically
         },
 
         domListeners: [{
@@ -726,41 +919,67 @@ class ListComponent extends Component {
         }]
     }
 
-    // Access the VDom node where list items will be rendered
-    get listNode() {
-        // Assuming the component's root VDom is the list container
-        return this.vdom; // Or VdomUtil.getByFlag(this, 'listContainer') if you have a flag
-    }
+    // Method to generate VDom nodes from the records
+    afterSetRecords(value, oldValue) {
+        let me = this;
 
-    // Method to generate VDom nodes from an array of data
-    renderItems(items) {
-        let listItems = items.map(item => ({
-            cls: ['list-item'],
-            data: {itemId: item.id}, // Use data attributes for identifying the item
-            cn: [
-                {tag: 'span',   text: item.name},
-                {tag: 'button', text: 'Delete', cls: ['delete-button'], data: {itemId: item.id}} // Pass itemId to button
+        me.vdom.cn = value.map(record => ({
+            tag  : 'li',
+            id   : `${me.id}__item-${record.id}`, // A stable id per item keeps the diff precise
+            cls  : ['list-item'],
+            style: {marginBottom: '6px'},
+            cn   : [
+                {tag: 'span',   text: record.name, style: {marginRight: '10px'}},
+                {tag: 'button', type: 'button', text: 'Delete', cls: ['delete-button'], data: {itemId: record.id}}
             ]
         }));
 
-        this.listNode.cn = listItems; // Assign new array of VDom children
-        this.update();               // Trigger VDom reconciliation
+        me.update() // Trigger VDom reconciliation
     }
 
-    // Example handler for the delegated delete button click
+    addRecord(name) {
+        let ids = this.records.map(record => record.id);
+
+        // Assign a new array: mutating the old one in place would not call afterSetRecords()
+        this.records = [...this.records, {id: Math.max(0, ...ids) + 1, name}]
+    }
+
+    // Handler for the delegated delete button click.
+    // DOM event data is serialized: the button's data-* attributes arrive as `data.target.data`.
     onDeleteItem(data) {
-        let itemId = data.target.dataset.itemId; // Get itemId from the clicked button's data attribute
-        console.log('Delete item:', itemId);
-        this.fire('deleteItem', {itemId}); // Fire a component-level event
-    }
+        let itemId = Number(data.target.data.itemId);
 
-    // Example: Trigger list rendering when 'data' config changes
-    afterSetData(value, oldValue) {
-        if (value) {
-            this.renderItems(value);
-        }
+        this.records = this.records.filter(record => record.id !== itemId);
+        this.fire('deleteItem', {itemId}) // Fire a component-level event
     }
 }
+
+ListComponent = Neo.setupClass(ListComponent);
+
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.vdom4.MainView',
+        layout   : {ntype: 'vbox', align: 'start'},
+        items    : [{
+            module : Button,
+            handler: 'up.onAddTask',
+            iconCls: 'fa fa-plus',
+            text   : 'Add task'
+        }, {
+            module   : ListComponent,
+            reference: 'tasks'
+        }]
+    }
+
+    onAddTask() {
+        let tasks = this.getReference('tasks');
+
+        tasks.addRecord(`Task ${tasks.records.length + 1}`)
+    }
+}
+
+export default Neo.setupClass(MainView);
 ```
 
 ---

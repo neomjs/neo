@@ -26,17 +26,23 @@ test.describe('Neo.grid.Row: aria-expanded in a tree grid', () => {
     function renderRow(node) {
         const record = {id: 'r1', depth: 0, siblingCount: 1, siblingIndex: 1, ...node, get: field => field, isModifiedField: () => false},
 
+              view = {
+                  getAriaRowOwns: () => null,
+                  getRowOffset  : rowIndex => rowIndex * 32
+              },
               gridContainer = {
                   columns            : {get: dataField => columns.find(col => col.dataField === dataField) || null, getCount: () => columns.length},
                   getAriaColumnOffset: () => 0,
                   getPlugin          : () => null,
-                  isTreeGrid         : true
+                  isTreeGrid         : true,
+                  view
               },
 
               row = {
                   applyRendererOutput: Row.prototype.applyRendererOutput,
                   createVdom         : Row.prototype.createVdom,
                   getCellId          : Row.prototype.getCellId,
+                  getRowHeight       : Row.prototype.getRowHeight,
                   getRowTransform    : Row.prototype.getRowTransform,
                   id                 : 'body__row-0',
                   record,
@@ -46,10 +52,8 @@ test.describe('Neo.grid.Row: aria-expanded in a tree grid', () => {
                       cellPoolSize          : 1,
                       colspanField          : null,
                       columnPositions       : {getAt: () => ({dataField: 'name', hidden: false, width: 100, x: 0}), getCount: () => 1},
-                      getAriaRowOwns        : () => null,
                       getRecordId           : rec => rec.id,
                       getRowClass           : () => ['neo-grid-row'],
-                      getRowOffset          : rowIndex => rowIndex * 32,
                       gridContainer,
                       highlightModifiedCells: false,
                       isAriaLeadRegion      : true,
@@ -59,7 +63,8 @@ test.describe('Neo.grid.Row: aria-expanded in a tree grid', () => {
                       selectedRecordField   : null,
                       selectedRows          : null,
                       store                 : {},
-                      stripedRows           : false
+                      stripedRows           : false,
+                      view
                   }
               };
 

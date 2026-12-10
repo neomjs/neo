@@ -1,0 +1,5 @@
+:root .neo-theme-cyberpunk { /* .neo-markdown-component */
+    --neo-markdown-border-radius           : 0;
+    --neo-markdown-code-block-border-radius: 0;
+    --neo-markdown-table-border-radius     : 0;
+}

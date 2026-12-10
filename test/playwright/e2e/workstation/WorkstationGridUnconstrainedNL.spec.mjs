@@ -36,9 +36,9 @@ test.describe('Workstation — a grid without a size constraint', () => {
         await page.waitForSelector('.workstation-scale-pane .neo-grid-row', {timeout: 30000});
 
         const app      = await neuralLink.connectToApp('Workstation'),
-              bodyId   = await page.evaluate(() => document.querySelector('.workstation-scale-pane .neo-grid-body').id),
-              readBody = () => app.getComponent(bodyId, ['availableHeight', 'bufferRowRange', 'rowHeight', 'rowPoolSize']),
-              before   = await readBody();
+              viewId   = await page.evaluate(() => document.querySelector('.workstation-scale-pane .neo-grid-view').id),
+              readView = () => app.getComponent(viewId, ['availableHeight', 'bufferRowRange', 'rowHeight', 'rowPoolSize']),
+              before   = await readView();
 
         expect(await pingAppWorker(page, 5000), 'control: the App Worker answers before the layout change').toBeGreaterThanOrEqual(0);
 
@@ -53,20 +53,20 @@ test.describe('Workstation — a grid without a size constraint', () => {
         });
 
         // The grid re-measures through its buffered resize observer; a wedged App Worker never reports back
-        await expect.poll(async () => (await readBody()).availableHeight, {
+        await expect.poll(async () => (await readView()).availableHeight, {
             message: 'the App Worker reports the content-sized layout',
             timeout: 5000
         }).not.toBe(before.availableHeight);
 
-        const body           = await readBody(),
+        const view           = await readView(),
               {innerHeight}  = await page.evaluate(() => ({innerHeight: window.innerHeight})),
               viewHeight     = await page.evaluate(() => document.querySelector('.workstation-scale-pane .neo-grid-view').getBoundingClientRect().height),
-              windowPoolSize = Math.ceil(innerHeight / body.rowHeight) + 2 * body.bufferRowRange;
+              windowPoolSize = Math.ceil(innerHeight / view.rowHeight) + 2 * view.bufferRowRange;
 
         expect(await pingAppWorker(page, 1000), 'the App Worker answers within 100 ms').toBeLessThan(100);
         expect(viewHeight, 'the view stays within its window').toBeLessThanOrEqual(innerHeight);
-        expect(body.availableHeight, 'the body measures the bounded view').toBeLessThanOrEqual(innerHeight);
-        expect(body.rowPoolSize, 'the pool covers what the window can show').toBeLessThanOrEqual(windowPoolSize);
+        expect(view.availableHeight, 'the view measures the bounded height').toBeLessThanOrEqual(innerHeight);
+        expect(view.rowPoolSize, 'the pool covers what the window can show').toBeLessThanOrEqual(windowPoolSize);
         expect(await page.locator('.workstation-scale-pane .neo-grid-row').count(), 'the pane still renders its rows').toBeGreaterThan(0);
         expect(await app.getConsoleLogs('error', 'already existing id'), 'no row id is created twice').toEqual([])
     })

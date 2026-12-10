@@ -52,12 +52,28 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 In this example, we create a simple grid with two columns. The `dataField` in each column configuration maps to a
 field in the store's model. You can further customize the grid's behavior and appearance
-by providing `body` and `headerToolbarConfig`.
+by providing `body`, `view` and `headerToolbar` configs.
+
+### The Parts of a Grid
+
+A grid is more than one component, and those configs name its parts:
+
+- `Neo.grid.Container` is what you create. It holds the public configs and the chrome around the rows: the search
+  toolbar, the footer and the scrollbars.
+- The header holds one toolbar per region. Columns you lock to the start or the end get a toolbar of their own, so
+  they stay in place while the centre columns scroll. `headerToolbar` configures them.
+- `Neo.grid.View` holds the bodies, one per region, and keeps them in step: they scroll together, share one
+  selection and show the same records row by row. `view` configures it.
+- A `Neo.grid.Body` renders the rows of one region from a pool of recycled row components. `body` configures every
+  body, and `grid.body` answers the centre one.
+
+Which part owns what, and why no feature lets one body run ahead of another, is recorded in
+[ADR 0047: Grid ownership](../../agentos/decisions/0047-grid-ownership.md).
 
 ## Integrating with Stores
 
@@ -190,7 +206,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 This pattern is particularly beneficial for:
@@ -263,15 +279,76 @@ columns: [
 ```
 The `examples/grid/nestedRecordFields` example provides a live demonstration of this feature.
 
+### Grouped Column Headers
+
+An entry of `columns` that holds its own `columns` array is a header group. Its `text` labels one header cell that spans its columns, in a row above the column headers. Groups and ungrouped columns go in the same array, and each region shows them in the order you declare them.
+
+```javascript live-preview
+import GridContainer from '../grid/Container.mjs';
+import Viewport      from '../container/Viewport.mjs';
+
+class MainView extends Viewport {
+    static config = {
+        className: 'MainView',
+        layout   : {ntype: 'fit'},
+        items    : [{
+            module: GridContainer,
+            store : {
+                model: {
+                    fields: [
+                        {name: 'id',        type: 'Integer'},
+                        {name: 'firstname', type: 'String'},
+                        {name: 'lastname',  type: 'String'},
+                        {name: 'city',      type: 'String'},
+                        {name: 'country',   type: 'String'}
+                    ]
+                },
+                data: [
+                    {id: 1, firstname: 'Ada',    lastname: 'Lovelace', city: 'London',    country: 'United Kingdom'},
+                    {id: 2, firstname: 'Alan',   lastname: 'Turing',   city: 'Wilmslow',  country: 'United Kingdom'},
+                    {id: 3, firstname: 'Grace',  lastname: 'Hopper',   city: 'Arlington', country: 'United States'},
+                    {id: 4, firstname: 'Konrad', lastname: 'Zuse',     city: 'Hünfeld',   country: 'Germany'}
+                ]
+            },
+            columns: [
+                {dataField: 'id', text: '#', width: 60},
+                {text: 'Name', columns: [
+                    {dataField: 'firstname', text: 'First name', width: 120},
+                    {dataField: 'lastname',  text: 'Last name',  width: 120}
+                ]},
+                {text: 'Location', columns: [
+                    {dataField: 'city',    text: 'City',    width: 120},
+                    {dataField: 'country', text: 'Country', flex : 1, minWidth: 150}
+                ]}
+            ]
+        }]
+    }
+}
+export default Neo.setupClass(MainView);
+```
+
+The grid resolves each group into its columns ([Neo.grid.Columns](../../../src/grid/Columns.mjs) `flattenColumns()`), and each column remembers its group as `headerGroup`. A group takes these configs:
+
+- `text`: the label of its header cell.
+- `columns`: its columns, configured like any other.
+- `id` (optional): without one, the grid derives an id from the group's position.
+- `locked` (optional): `'start'` or `'end'` pins the whole group, and replaces the `locked` of each of its columns. A group without `locked` puts all its columns in the scrollable center, whatever they set themselves. Either way a group stays in one region, so set `locked` on the group, not on its columns.
+
+A group inside a group does not add a second row: its columns are labelled by the outer group.
+
+The group row is [Neo.grid.header.GroupRow](../../../src/grid/header/GroupRow.mjs). The header adds it while a column belongs to a group. Each group cell spans the positions of its columns, so it stays aligned when a column is resized or reordered, when flex columns re-lay out, and when the grid scrolls horizontally. Dragging a group cell moves the whole group as one unit among the other columns of its region; it never lands inside another group or leaves its region. Dragging stays on as long as the region's header toolbar keeps its default `dragResortable: true`.
+
+The [header groups example](../../../examples/grid/headerGroups/MainContainer.mjs) puts groups in every region: an ungrouped column locked at the start, four quarters of months in the scrolling center, and a `Year` group locked at the end.
+
 ### Header Filters
 
 Grids can include header filters, allowing users to filter data directly from the column headers. To enable this feature,
 set the `showHeaderFilters` config to `true` on the `Neo.grid.Container`.
 
 ```javascript live-preview
-import GridContainer from '../grid/Container.mjs';
-import Store         from '../data/Store.mjs';
-import Viewport      from '../container/Viewport.mjs';
+import GridContainer   from '../grid/Container.mjs';
+import NumberContainer from '../filter/NumberContainer.mjs';
+import Viewport        from '../container/Viewport.mjs';
 
 class MainView extends Viewport {
     static config = {
@@ -295,18 +372,33 @@ class MainView extends Viewport {
                 ]
             },
             columns: [
-                {text: 'City',       dataField: 'city',       filterable: true},
-                {text: 'Population', dataField: 'population', filterable: true}
+                {text: 'City', dataField: 'city'},
+                {
+                    text        : 'Population',
+                    dataField   : 'population',
+                    filterConfig: {operator: '>='},
+
+                    // The operator button cycles through `operators`, which must hold the one the filter starts with,
+                    // and the number field's default maxValue of 100 would clamp a typed population
+                    editorConfig: {
+                        module      : NumberContainer,
+                        buttonConfig: {operators: ['>=', '<=', '===']},
+                        fieldConfig : {maxValue: 10000000},
+                        operator    : '>='
+                    }
+                }
             ]
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
-For a column to be filterable, you must also set its `filterable` config to `true`. The grid automatically provides a
-text input filter for string fields and a number input filter for number fields. More complex filter types can be
-implemented by extending `Neo.grid.header.Filter`.
+Every column of such a grid gets a text field in its header, which keeps the rows whose value contains what you type
+(the `like` operator). A column chooses another field with `editorConfig`, as the population column does with
+`Neo.filter.NumberContainer`, and the comparison its filter applies with `filterConfig`. `Neo.filter` also holds a
+`DateContainer` and a `BooleanContainer`, and a `ComboBox` filters a column by a fixed set of values. The
+`examples/grid/filtering` example uses all four on 10,000 rows.
 
 ### Grid Search Toolbar
 
@@ -348,6 +440,9 @@ header-filter chip removes that contribution. The toolbar's Clear filters action
 header, and value-picker filter roles together; application-owned filters remain active. Remote projections and tree
 grids cannot provide the complete local flat population this search requires, so the toolbar reports that limitation
 instead of applying a partial result.
+
+For translated toolbar labels, menu items and accessible names, see
+[Adding a language to grid search](../../gettingstarted/Workspaces.md#adding-a-language-to-grid-search).
 
 ### Column Value Menus
 
@@ -400,6 +495,305 @@ Remote projections, incomplete data, trees, unknown fields, complex raw records 
 be compared display an explanation instead of applying a partial filter. An application needing server
 facets must supply that authority separately; visible buffered rows cannot establish complete counts.
 
+### Header Command Menu
+
+To sort, hide and restore columns from one menu, turn on `headerMenu`. It is off by default.
+
+```javascript readonly
+{
+    module    : GridContainer,
+    headerMenu: true,
+    store,
+    columns   : [
+        {dataField: 'city',       text: 'City'},
+        {dataField: 'population', text: 'Population'},
+        {dataField: 'notes',      text: 'Notes', headerMenu: false}
+    ]
+}
+```
+
+Right click a column header, or focus it and press `Shift+F10` or the context-menu key, to open
+[Neo.grid.header.Menu](../../../src/grid/header/Menu.mjs). The grid also gets a **Columns** button, which lists every
+column with a checkbox. It sits in the search toolbar when the grid has one, and above the headers otherwise.
+A column with `headerMenu: false` has no command menu of its own, but stays in that list.
+
+`headerMenu` and `columnMenu` do different jobs, and you can use either or both. `columnMenu` filters a column by its
+values. `headerMenu` is a list of commands. With both on, right clicking the header opens the commands,
+**Filter values…** opens the value picker, and the header's arrow button still opens the picker directly.
+
+The menu starts with the commands in `Neo.grid.header.Menu.defaultActions`. A lower `weight` places a command higher.
+
+| Key | Weight | Command | Shown when |
+|---|---|---|---|
+| `sortAsc` | 10 | Sort ascending | The column is sortable |
+| `sortDesc` | 20 | Sort descending | The column is sortable |
+| `filterValues` | 30 | Filter values… | The column has `columnMenu` on |
+| `columns` | 40 | Columns | You open the menu from a header |
+| `clearFilters` | 50 | Clear (column name) filter | A hidden column still has a header filter |
+
+To change them, give `headerMenu` an `actions` object instead of `true`. Refer to a command by its key: `null` removes
+it, and a new `weight` moves it. A new key adds a command of your own.
+
+```javascript readonly
+headerMenu: {
+    actions: {
+        columns   : {weight: 5},
+        sortDesc  : null,
+        hideColumn: {
+            text      : 'Hide this column',
+            weight    : 35,
+            columnOnly: true,
+            handler   : ({column}) => column.hidden = true
+        }
+    }
+}
+```
+
+A `handler` receives `{grid, column, button, menu, record}`, where `button` is the column header and `record` is the
+menu item you clicked. A command can also have an icon (`iconCls`) and be `disabled`, either with `true` or with a
+function that receives `{grid, column, button}`.
+
+The **Columns** button shows your commands too, but it has no current column. Set `columnOnly: true` on any command
+that needs one. Removing `columns` only takes it out of the header menu; the button still lists every column.
+
+The grid below has `columnMenu` on and uses the `actions` shown above, so right click any header.
+
+```javascript live-preview
+import GridContainer from '../grid/Container.mjs';
+import Viewport      from '../container/Viewport.mjs';
+
+class MainView extends Viewport {
+    static config = {
+        className: 'MainView',
+        layout   : {ntype: 'fit'},
+        items    : [{
+            module    : GridContainer,
+            columnMenu: true,
+            headerMenu: {
+                actions: {
+                    columns   : {weight: 5},
+                    sortDesc  : null,
+                    hideColumn: {
+                        text      : 'Hide this column',
+                        weight    : 35,
+                        columnOnly: true,
+                        handler   : ({column}) => column.hidden = true
+                    }
+                }
+            },
+            store: {
+                model: {
+                    fields: [
+                        {name: 'city',       type: 'String'},
+                        {name: 'state',      type: 'String'},
+                        {name: 'population', type: 'Number'}
+                    ]
+                },
+                data: [
+                    {city: 'New York',    state: 'New York',   population: 8419000},
+                    {city: 'Los Angeles', state: 'California', population: 3980000},
+                    {city: 'Chicago',     state: 'Illinois',   population: 2716000},
+                    {city: 'Houston',     state: 'Texas',      population: 2320000},
+                    {city: 'San Diego',   state: 'California', population: 1424000}
+                ]
+            },
+            columnDefaults: {width: 160},
+            columns: [
+                {text: 'City',       dataField: 'city'},
+                {text: 'State',      dataField: 'state'},
+                {text: 'Population', dataField: 'population'}
+            ]
+        }]
+    }
+}
+export default Neo.setupClass(MainView);
+```
+
+For a larger setup, see the [issues grid example](../../../examples/grid/issues/MainContainer.mjs). It passes its own
+subclass of the menu as `module` to add a **Show all columns** command, and moves **Columns** to the top.
+
+### Locked Columns & Responsive Locking
+
+The `locked` config of a column pins it to one edge of the grid, so it stays in view while the other columns scroll
+horizontally. It takes three values:
+
+- `'start'` pins the column to the start of the row.
+- `'end'` pins the column to the end of the row.
+- `null`, the default, keeps the column in the scrollable center.
+
+The grid shows its columns in region order: locked start, center, then locked end. Inside a region, columns keep the
+order of your `columns` array. `'start'` and `'end'` are logical edges rather than left and right, so on a
+right-to-left page the start region sits on the right and the end region on the left.
+
+`locked` is reactive. Setting it at runtime, for example `grid.columns.get('country').locked = 'start'`, moves the
+column into its new region.
+
+To move columns between regions as the grid gets narrower or wider, set `responsiveLockPolicy` on
+[Neo.grid.Container](../../../src/grid/Container.mjs). It is `null` by default.
+
+```javascript readonly
+responsiveLockPolicy: {
+    hysteresis : 20,
+    breakpoints: [
+        {maxWidth: 640,  columns: {country: null}},
+        {maxWidth: 4000, columns: {country: 'start'}}
+    ]
+}
+```
+
+- `breakpoints` is an array of objects. `maxWidth` is a width in pixels. `columns` maps a column's `dataField` or `id`
+  to the region it moves to: `'start'`, `'end'`, or `null` for the center. `false` also moves it to the center.
+- Whenever the grid resizes, it measures its own width, not the browser window's, and applies the breakpoint with the
+  smallest `maxWidth` that is at least that width. The order of the array does not matter.
+- A column a breakpoint does not name keeps its region. So does a column whose value is not one of the four above, and
+  a key that matches no column is skipped. A breakpoint without a positive `maxWidth` or a `columns` object is ignored.
+- When the grid is wider than every `maxWidth`, no breakpoint applies and the columns stay where the last one put them.
+  To bring back your wide layout, end with a large breakpoint that names the original regions, as `maxWidth: 4000`
+  does above.
+- `hysteresis` is optional, in pixels, and `0` by default. After a breakpoint applies, it stays active until the grid
+  grows more than `hysteresis` past its `maxWidth`, so a width that hovers around a boundary does not move columns back
+  and forth. Shrinking below a smaller breakpoint's `maxWidth` switches at once.
+- When a breakpoint moves several columns, the grid rebuilds once for all of them
+  (`Neo.grid.Columns#applyLockChanges`).
+
+The breakpoints are evaluated by `Neo.grid.plugin.ResponsiveLockPolicy`. The grid imports and attaches that plugin only
+when `responsiveLockPolicy` is set, so a grid without a policy never loads it. Setting the config back to `null`
+disables the plugin.
+
+In the grid below, `#` and `Country` are locked to the start and `Population` to the end, and the center columns are
+wide enough to scroll between them. When the preview is 640px wide or less, `Country` moves into the center so the
+scrollable area keeps more room.
+
+```javascript live-preview
+import GridContainer from '../grid/Container.mjs';
+import Viewport      from '../container/Viewport.mjs';
+
+class MainView extends Viewport {
+    static config = {
+        className: 'MainView',
+        layout   : {ntype: 'fit'},
+        items    : [{
+            module              : GridContainer,
+            responsiveLockPolicy: {
+                hysteresis : 20,
+                breakpoints: [
+                    {maxWidth: 640,  columns: {country: null}},
+                    {maxWidth: 4000, columns: {country: 'start'}}
+                ]
+            },
+            store: {
+                model: {
+                    fields: [
+                        {name: 'id',          type: 'Number'},
+                        {name: 'country',     type: 'String'},
+                        {name: 'capital',     type: 'String'},
+                        {name: 'continent',   type: 'String'},
+                        {name: 'language',    type: 'String'},
+                        {name: 'currency',    type: 'String'},
+                        {name: 'domain',      type: 'String'},
+                        {name: 'callingCode', type: 'String'},
+                        {name: 'population',  type: 'Number'}
+                    ]
+                },
+                data: [
+                    {id: 1, country: 'Brazil',  capital: 'Brasília',  continent: 'South America', language: 'Portuguese', currency: 'Real',   domain: '.br', callingCode: '+55', population: 203000000},
+                    {id: 2, country: 'Canada',  capital: 'Ottawa',    continent: 'North America', language: 'English',    currency: 'Dollar', domain: '.ca', callingCode: '+1',  population: 40000000},
+                    {id: 3, country: 'Germany', capital: 'Berlin',    continent: 'Europe',        language: 'German',     currency: 'Euro',   domain: '.de', callingCode: '+49', population: 84000000},
+                    {id: 4, country: 'India',   capital: 'New Delhi', continent: 'Asia',          language: 'Hindi',      currency: 'Rupee',  domain: '.in', callingCode: '+91', population: 1430000000},
+                    {id: 5, country: 'Japan',   capital: 'Tokyo',     continent: 'Asia',          language: 'Japanese',   currency: 'Yen',    domain: '.jp', callingCode: '+81', population: 124000000}
+                ]
+            },
+            columns: [
+                {text: '#',            dataField: 'id',          locked: 'start', width: 60},
+                {text: 'Country',      dataField: 'country',     locked: 'start', width: 140},
+                {text: 'Capital',      dataField: 'capital',     width: 160},
+                {text: 'Continent',    dataField: 'continent',   width: 160},
+                {text: 'Language',     dataField: 'language',    width: 180},
+                {text: 'Currency',     dataField: 'currency',    width: 160},
+                {text: 'Domain',       dataField: 'domain',      width: 160},
+                {text: 'Calling code', dataField: 'callingCode', width: 160},
+                {text: 'Population',   dataField: 'population',  locked: 'end',   width: 140}
+            ]
+        }]
+    }
+}
+export default Neo.setupClass(MainView);
+```
+
+The [issues grid example](../../../examples/grid/issues/MainContainer.mjs) uses the same pattern in a full app: it
+locks `#` and `Title` to the start and `State` to the end, and its policy moves `Title` and `State` into the center at
+760px or less.
+
+## Header label alignment
+
+By default every column header label sits at its left edge.
+For numeric or currency columns whose cells are right-aligned, that leaves the label ~200 px from the digits it describes.
+`headerAlign` closes that gap by moving only the label — it does not touch cell alignment.
+
+| Value | Effect |
+|---|---|
+| `'left'` (default) | Label at the left edge — no extra class, no change to existing grids. |
+| `'right'` | Label at the right edge — mirrors the digits of a right-aligned column. |
+| `'center'` | Label centred inside the header width. |
+| `'auto'` | Label tracks `cellAlign`: right column → right label, left column → left label. Changing `cellAlign` at runtime moves the label with it. |
+
+### Per-column `headerAlign`
+
+```javascript
+columns: [
+    {
+        cellAlign  : 'right',
+        dataField  : 'amount',
+        headerAlign: 'right',   // label sits over the digits
+        text       : 'Amount'
+    },
+    {dataField: 'name', text: 'Name'}  // no headerAlign → default left
+]
+```
+
+### Grid-wide `auto` alignment with `columnDefaults`
+
+`'auto'` is the most convenient choice when every numeric column already carries `cellAlign: 'right'`:
+the header label follows without any per-column config.
+
+```javascript
+{
+    module        : GridContainer,
+    columnDefaults: {headerAlign: 'auto'},
+    columns: [
+        {cellAlign: 'right', dataField: 'amount',   text: 'Amount'},
+        {cellAlign: 'right', dataField: 'quantity',  text: 'Qty'},
+        {dataField: 'name',  text: 'Name'}          // cellAlign defaults to left → label stays left
+    ]
+}
+```
+
+> [!TIP]
+> The sort glyph, column-menu trigger, and inline filter field all stay inside the header regardless of `headerAlign`.
+> Setting `headerAlign` does not affect `cellAlign`; both configs are independent.
+
+## Value Typeface and Per-Column Fonts
+
+Grid data cells read `font-family: var(--neo-grid-cell-font-family)` from `resources/css/src/grid/Body.css`, bound to `inherit` in `theme-base/grid/Body.css` so grids preserve their surrounding container or theme typography by default. Setting `--neo-grid-cell-font-family: var(--neo-font-family-mono)` in a theme switches record text across the grid body while `.neo-grid-header-button` labels, `Neo.grid.column.Icon` glyphs, and `Neo.grid.column.Component` controls (such as `Neo.button.Base` or `Neo.component.StatusBadge`) keep their own configured fonts. A header button reads its face from `--neo-grid-header-button-font-family`, bound to `inherit` in `theme-base/grid/header/Button.css`: a header takes the face of its grid unless a theme sets the variable.
+
+When prose columns should remain proportional and only identifier, timestamp, or numeric columns should use monospace, scope `--neo-grid-cell-font-family` to chosen columns with `cellCls` on `Neo.grid.column.Base` (which accepts a class string, string array, or callback) or `[data-field]`:
+
+```javascript readonly
+columns: [
+    {dataField: 'orderCode', text: 'Order',    width: 120, cellCls: 'order-mono-cell'},
+    {dataField: 'customer',  text: 'Customer', width: 200},
+    {dataField: 'amount',    text: 'Amount',   width: 110, cellAlign: 'right', headerAlign: 'auto', cellCls: 'order-mono-cell'}
+]
+```
+
+```css readonly
+.neo-grid-body .neo-grid-cell.order-mono-cell {
+    --neo-grid-cell-font-family: var(--neo-font-family-mono);
+}
+```
+
+At the same `font-size`, fixed-advance monospace glyphs consume wider horizontal advance per character than proportional sans, so a dense fixed-width column fits fewer characters before `.neo-grid-cell` paint containment (`contain: layout paint style`) clips at the cell edge. Size fixed-width code and currency columns to their expected character count or pair `cellCls` with `text-overflow: ellipsis` on an inner span when values vary in length.
+
 ## Sorting
 
 Neo.mjs grids provide built-in support for sorting data by one or more columns. Sorting is primarily managed by the
@@ -444,7 +838,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ### Initial Sorting
@@ -522,7 +916,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 Each filter object typically has:
@@ -561,19 +955,20 @@ store.filters = currentFilters;
 ## Plugins
 
 Neo.mjs grids support various plugins to extend their functionality. Plugins are typically enabled by setting a
-configuration property on the `Neo.grid.Container` or `Neo.grid.Body`. Cell editing is a plugin too, and has a section
-of its own below.
+configuration property on the `Neo.grid.Container`, `Neo.grid.View`, or `Neo.grid.Body`. Cell editing is a plugin too,
+and has a section of its own below.
 
 ### Animated Row Sorting
 
-To animate row sorting, set the `animatedRowSorting` config to `true` on the `Neo.grid.Body` (via `body`).
-The current `AnimateRows` plugin is a flat-store row sorting/filtering affordance. Do not use it as a
-TreeGrid expand/collapse animation path; TreeGrid structural animation must follow the
-[pooled row contract](./PooledGridAnimation.md).
+To animate row sorting, set the `animatedRowSorting` config to `true` on the `Neo.grid.View` (via `view`; passing
+`animatedRowSorting` on `body` at construction also seeds the view). One `AnimateRows` plugin runs on the view and
+keeps locked and center bodies moving in lockstep. The current `AnimateRows` plugin is a flat-store row
+sorting/filtering affordance. Do not use it as a TreeGrid expand/collapse animation path; TreeGrid structural animation
+must follow the [pooled row contract](./PooledGridAnimation.md).
 
 ```javascript readonly
 const myGrid = Neo.create(GridContainer, {
-    body: {
+    view: {
         animatedRowSorting: true
     },
     // ...
@@ -583,7 +978,8 @@ const myGrid = Neo.create(GridContainer, {
 ## Selection Models
 
 The grid's selection behavior is controlled by one selection model, owned by the grid's view: configure it through
-`viewConfig` (a `RowModel` is the default; `null` selects nothing), and write `grid.view.selectionModel` at runtime.
+`view` (a `RowModel` is the default; `null` selects nothing), and write `grid.view.selectionModel` at runtime. The same
+`view` object takes the View's other configs, such as `stripedRows`.
 
 Available selection models in `Neo.selection.grid`:
 - `RowModel`: Selects entire rows.
@@ -596,11 +992,16 @@ import {RowModel} from '../../../src/selection/grid/_export.mjs';
 
 const myGrid = Neo.create(GridContainer, {
     // ...
-    viewConfig: {
+    view: {
         selectionModel: RowModel
     }
 });
 ```
+
+To read a selection at the time of an action, like a toolbar button's handler, use `grid.view.selectedRecords`: the
+selected rows' records, or `[]` when the model selects cells or columns, or there is none. `grid.view.selectedRows`
+holds the grid's row ids instead, which are the store's internal ids while `useInternalId` is `true` (the default), not
+the record keys. To react to a change, listen to the model's `selectionChange` event, which carries the `records`.
 
 ## Cell Editing
 
@@ -661,7 +1062,7 @@ class MainView extends Viewport {
             columnDefaults: {editable: true},
 
             // Enter and F2 edit the selected cell, so keyboard editing needs a model that selects cells
-            viewConfig: {selectionModel: CellModel},
+            view: {selectionModel: CellModel},
 
             store: {
                 keyProperty: 'githubId',
@@ -700,7 +1101,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 `editable` is reactive. Turning it off on a column while one of its cells is being edited cancels that edit.
@@ -824,6 +1225,128 @@ While a grid edits, the cells of its columns that cannot be edited carry `aria-r
 carry nothing. The marks follow the configuration: a column turned non-editable at runtime is read-only in every
 rendered row, and a disabled or destroyed plugin leaves no cell read-only.
 
+## Exporting and Reading Cell Values
+
+A buffered grid renders only a window of its rows. The rows outside the window are not in the DOM, and the cells that are
+rendered hold markup made for display: a formatted date, a badge, a link. Reading either one back gives you a part of
+the data in a shape nobody asked for. So the grid never exports from the DOM. It reads the store, which holds every
+record, and it reads it the same way each time.
+
+That read is one value walk, `getCellValues()`. It returns cells as values, one array per record. `toCsv()` serializes
+that walk to text, and `exportCsv()` hands the text to the browser as a download. Because every reader goes through the
+same walk, a CSV file, the clipboard, a spreadsheet writer and an agent all get the same value for the same cell.
+
+### CSV Text with `toCsv()`
+
+`toCsv()` returns the grid's CSV as a String. It does not download anything, so you can show it, copy it or send it to a
+server.
+
+```javascript readonly
+myGrid.toCsv();                        // 'Name,Revenue\r\nAda,10\r\n…'
+myGrid.toCsv({delimiter: ';'});        // the same text, with ';' between fields
+myGrid.toCsv({header: false});         // rows only
+myGrid.toCsv({escapeFormulas: false}); // formula-like strings unchanged
+```
+
+It takes three options.
+
+| Option | Default | What it does |
+|---|---|---|
+| `delimiter` | `','` | The field separator. Use `';'` for spreadsheets in locales that write a decimal comma. |
+| `escapeFormulas` | `true` | Prefixes a leading `'` to string cells that start with `=`, `+`, `-`, `@`, a tab or a CR. |
+| `header` | `true` | Writes a first line with each column's header text, or its `dataField` when it has none. `false` omits it. |
+
+`escapeFormulas` exists because a spreadsheet runs a cell that starts with `=` as a formula, and the text in your store
+may have come from a user. With the prefix, the spreadsheet shows the text and runs nothing. Numbers are never prefixed,
+so `-5` stays `-5`. Set `escapeFormulas: false` only when the file is for a reader that is not a spreadsheet: it writes
+formula-like strings unchanged.
+
+What ends up in the text follows from the walk:
+
+- **Rows.** One line per store record, in the store's current filter and sort. Rows the grid has not rendered are
+  included. The store holds the data, and the rendered rows are only a window onto it.
+- **Columns.** The grid's columns in display order: locked start, center, then locked end. Only a column with a
+  `dataField` is included, in `dataFields` order.
+- **Cells.** The value `getCellValues()` yields in `export` mode: `record.get(dataField)`, or the return value of the
+  column's `exportRenderer({record, value})` when it has one.
+
+Quoting follows RFC 4180. A field that contains the delimiter, a double quote, a CR or an LF is wrapped in double
+quotes, and its inner quotes are doubled. Lines are separated by CRLF, with no line break after the last one. A `Date` becomes an ISO 8601 string, and `null`
+or `undefined` becomes an empty field.
+
+### Downloading with `exportCsv()`
+
+`exportCsv()` builds the same text and downloads it as a file. It takes the `toCsv()` options plus `fileName`, which
+defaults to `'export.csv'`. It is async, and the Promise resolves `true` once the browser has the download.
+
+```javascript readonly
+await myGrid.exportCsv({fileName: 'revenue.csv', delimiter: ';'});
+```
+
+A grid lives in the App Worker, and a worker has no DOM, so it cannot start a download. `exportCsv()` therefore sends
+the text to `Neo.main.addon.FileDownload` on the main thread of the grid's window. The addon wraps it in a Blob and
+clicks a hidden anchor that carries `download`. That works in every browser, and it shows no file picker and asks for no
+permission.
+
+You set nothing up. The addon loads on demand the first time you export, so an app that never exports never loads it,
+and you do not register it as a main-thread addon.
+
+### Exported Values with `exportRenderer`
+
+A column's `renderer` returns markup for the screen. Markup is the wrong thing to put in a file, so a `renderer` is
+never exported. Without an `exportRenderer`, a cell exports the record's value, `record.get(dataField)`. A dotted
+`dataField` such as `address.city` exports the nested value.
+
+A column whose exported value needs formatting sets `exportRenderer`. It receives `{record, value}`, and what it
+returns replaces the record's value for that cell.
+
+```javascript readonly
+columns: [{
+    dataField: 'revenue',
+    text     : 'Revenue',
+
+    // Display: markup, null-safe
+    renderer: ({value}) => value == null ? '' : `<span class="revenue">$${value.toFixed(2)}</span>`,
+
+    // Export: plain text, so the file holds `12.50` or `n/a`, never a `<span>`
+    exportRenderer: ({value}) => value == null ? 'n/a' : value.toFixed(2)
+}]
+```
+
+### Reading Cells with `getCellValues()`
+
+`getCellValues()` returns the cells of the grid as values: `values[rowIndex][columnIndex]`, one array per record and
+one value per column.
+
+```javascript readonly
+myGrid.getCellValues();                                          // every record × every column
+myGrid.getCellValues({dataFields: ['name'], records: [record]}); // [['Ada']]
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `dataFields` | `myGrid.dataFields` | The columns to read, in the order given. |
+| `mode` | `'export'` | How a cell turns into a value. See the table below. |
+| `records` | `myGrid.store.items` | The rows to read, in the order given. Every store record, in the current filter and sort order. |
+
+`myGrid.dataFields` is a read-only getter. It holds the `dataField` of every column that has one, in display order:
+locked start, center, locked end. Because `getCellValues()` reads these by default, `values[row][column]` maps back to
+a column. Pass `dataFields` and `records` to read just a part of the grid; the values come back in the order given.
+`records` accepts records, or raw row objects when the store runs in Turbo Mode.
+
+The default `mode` is `'export'`. There are two modes, and any other mode throws an `unknown mode` error.
+
+| Mode | The value of a cell |
+|---|---|
+| `'export'` (default) | The column's `exportRenderer` result when it has one, else the record's value. `undefined` becomes `null`, and an object or array that is not a `Date` becomes its JSON text. The result holds only strings, numbers, booleans, dates and `null`, which is what a serializer formats. A `dataField` that no column carries yields `null`. |
+| `'raw'` | The record's value, untouched. `exportRenderer` is ignored, objects stay objects and dates stay `Date` instances. A `dataField` that no column carries yields `undefined`. |
+
+In `'raw'` mode, a raw Turbo Mode row is not turned into a record. The store resolves the requested model fields on a
+copy, so the column reads what the row's record holds.
+
+`toCsv()` is this walk, serialized. A reader that needs a different value adds an `exportRenderer` to the column. It
+does not walk the records itself.
+
 ## Performance and Big Data
 
 The grid is designed for exceptional performance, especially when dealing with large datasets. Its virtual rendering
@@ -832,15 +1355,18 @@ reducing memory consumption and improving rendering speed.
 
 ### Optimizing Virtual Rendering
 
-You can fine-tune the virtual rendering behavior with the `bufferRowRange` and `bufferColumnRange` configs in the
-`body`. These settings define how many extra rows and columns to render outside the visible area to provide a
-smoother scrolling experience.
+You can fine-tune virtual rendering with `bufferRowRange` on `view` (one row window shared across every region; passing
+`bufferRowRange` on `body` at construction also seeds the view) and `bufferColumnRange` on `body` (horizontal column
+virtualization per region). These settings define how many extra rows and columns to render outside the visible area
+for smoother scrolling.
 
 ```javascript readonly
 const myGrid = Neo.create(GridContainer, {
+    view: {
+        bufferRowRange: 5 // Render 5 extra rows above and below the visible area
+    },
     body: {
-        bufferRowRange   : 5, // Render 5 extra rows above and below the visible area
-        bufferColumnRange: 2  // Render 2 extra columns to the left and right of the visible area
+        bufferColumnRange: 2 // Render 2 extra columns to the left and right of the visible area
     },
     // ...
 });
@@ -848,16 +1374,17 @@ const myGrid = Neo.create(GridContainer, {
 
 ### Loading a Corpus Window by Window
 
-A grid over a corpus too large to load at once appends windows as the reader scrolls. The body announces the moment
-for that: `scrollEdge` fires once each time the visible window reaches the store's last `bufferRowRange` rows, and
-again only after the store's visible count changes, so a viewport parked at the end stays quiet, an appended window
-that still touches the end announces once more, and a window a filter hides entirely does not: the viewport saw nothing
-move, and a grid that re-requested on hidden data would walk a filtered corpus with no gesture. The event carries the
-store's `total` behind its filters for consumers that want to show it. Listen on the body, request the next window, and
-append it to the store:
+A grid over a corpus too large to load at once appends windows as the reader scrolls. `Neo.grid.View` owns the vertical
+row window and announces the moment for that: `scrollEdge` fires on the view (and is forwarded on the center
+`myGrid.body`, never on locked bodies) once each time the visible window reaches the store's last `bufferRowRange`
+rows, and again only after the store's visible count changes, so a viewport parked at the end stays quiet, an appended
+window that still touches the end announces once more, and a window a filter hides entirely does not: the viewport saw
+nothing move, and a grid that re-requested on hidden data would walk a filtered corpus with no gesture. The event
+carries the store's `total` behind its filters for consumers that want to show it. Listen on the view, request the next
+window, and append it to the store:
 
 ```javascript readonly
-myGrid.body.on('scrollEdge', async ({total}) => {
+myGrid.view.on('scrollEdge', async ({total}) => {
     // the next window starts after every row the store HOLDS, filtered ones included — `total`,
     // never the visible `count` (with 11 held and 1 visible, `count` would re-request from 1)
     const next = await loadWindow({offset: total}); // your own source; it says when nothing follows

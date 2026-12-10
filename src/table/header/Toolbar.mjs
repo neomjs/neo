@@ -1,6 +1,11 @@
 import BaseToolbar from '../../toolbar/Base.mjs';
 
 /**
+ * @summary Semantic `<thead>` column header toolbar for `Neo.table.Container`.
+ *
+ * Renders a `<thead><tr>` structure without `.neo-toolbar`; its visible header band is painted by its
+ * `Neo.table.header.Button` cells (`--neo-table-header-button-background-color`).
+ *
  * @class Neo.table.header.Toolbar
  * @extends Neo.toolbar.Base
  */
@@ -26,17 +31,17 @@ class Toolbar extends BaseToolbar {
          */
         dragResortable: true,
         /**
-         * @member {String} layout='base'
-         * @reactive
-         */
-        layout: 'base',
-        /**
-         * @member {Object} itemDefaults={ntype : 'table-header-button'}
+         * @member {Object} itemDefaults={ntype:'table-header-button'}
          * @reactive
          */
         itemDefaults: {
             ntype: 'table-header-button'
         },
+        /**
+         * @member {String} layout='base'
+         * @reactive
+         */
+        layout: 'base',
         /**
          * Convenience shortcut to pass resizable to all toolbar items.
          * If set to true, header buttons can be resized via drag & drop on their right edge.

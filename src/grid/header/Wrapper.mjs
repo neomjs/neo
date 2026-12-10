@@ -1,16 +1,17 @@
-import BaseContainer from '../../container/Base.mjs';
-import GroupRow      from './GroupRow.mjs';
-import VNodeUtil     from '../../util/VNode.mjs';
+import BaseContainer   from '../../container/Base.mjs';
+import ClassSystemUtil from '../../util/ClassSystem.mjs';
+import GroupRow        from './GroupRow.mjs';
+import Toolbar         from './Toolbar.mjs';
+import VNodeUtil       from '../../util/VNode.mjs';
 
 /**
  * @summary The dedicated orchestrator for a grid's header region within the multi-body architecture.
  *
  * `Neo.grid.header.Wrapper` is the header-side counterpart to {@link Neo.grid.View} (which owns the bodies).
- * It is strictly responsible for the lifecycle of the up-to-three header toolbars of a multi-body grid:
+ * It creates and owns all up-to-three header toolbars of a multi-body grid from {@link Neo.grid.Container#headerToolbar}:
  *
  * 1. `headerStart` — the locked-start toolbar (created on demand, owned here).
- * 2. `headerToolbar` — the scrollable centre toolbar (owned as a reactive config by {@link Neo.grid.Container},
- *    placed into this Wrapper for layout).
+ * 2. `headerToolbar` — the scrollable centre toolbar (created and owned here).
  * 3. `headerEnd` — the locked-end toolbar (created on demand, owned here).
  *
  * Extracting this responsibility out of `grid.Container` removes header instantiation and column-button
@@ -43,7 +44,7 @@ class Wrapper extends BaseContainer {
         flex: 'none',
         /**
          * Back-reference to the owning grid.Container (the macro layer). The Wrapper reaches up to the
-         * container for the column distribution and the centre `headerToolbar` it does not own.
+         * container for the column distribution and raw `headerToolbar` config.
          * @member {Neo.grid.Container|null} gridContainer=null
          */
         gridContainer: null,
@@ -69,11 +70,23 @@ class Wrapper extends BaseContainer {
          */
         headerStart: null,
         /**
+         * The scrollable center header toolbar. Created from the grid's `headerToolbar` config and owned by this Wrapper.
+         * @member {Neo.grid.header.Toolbar|null} headerToolbar=null
+         * @protected
+         */
+        headerToolbar: null,
+        /**
          * @member {Object} layout={ntype:'hbox',align:'stretch'}
          * @protected
          */
         layout: {ntype: 'hbox', align: 'stretch'}
     }
+
+    /**
+     * @member {Boolean} syncingColumnMenuState=false
+     * @protected
+     */
+    syncingColumnMenuState = false
 
     /**
      * @summary Registers main-thread context-menu prevention when a detached grid is attached or moved to a window.
@@ -84,23 +97,11 @@ class Wrapper extends BaseContainer {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        if (value && this.hasColumnMenus()) {
+        if (value && (this.hasColumnMenus() || this.gridContainer?.headerMenuInstance)) {
             Neo.main.DomEvents.registerPreventDefaultTargets({
-                cls: 'neo-grid-menu-hint', name: 'contextmenu', windowId: value
+                cls: ['neo-grid-menu-hint', 'neo-grid-command-entry', 'neo-grid-header-commands'], name: 'contextmenu', windowId: value
             })
         }
-    }
-
-    /**
-     * @summary Installs delegated header context-menu and keyboard listeners for menu-disabled column hints.
-     */
-    onConstructed() {
-        super.onConstructed();
-
-        this.addDomListeners([
-            {contextmenu: this.onHeaderContextMenu, scope: this},
-            {keydown: {fn: this.onHeaderKeyDown, scope: this, bubble: true}}
-        ])
     }
 
     /**
@@ -120,60 +121,243 @@ class Wrapper extends BaseContainer {
      * @param {Object[]} lockedEndColumns
      */
     applyColumnButtonOrder(lockedStartColumns, centerColumns, lockedEndColumns) {
-        let me = this;
+        let me          = this,
+            applyRegion = (columns, toolbar) => {
+                columns.forEach((col, targetIndex) => {
+                    let btn = me.getButton(col.dataField);
 
-        const applyRegion = (columns, toolbar) => {
-            columns.forEach((col, targetIndex) => {
-                let btn = me.getButton(col.dataField);
+                    if (btn) {
+                        btn.locked = col.locked;
 
-                if (btn) {
-                    btn.locked = col.locked;
+                        if (btn.parentId !== toolbar.id) {
+                            toolbar.insert(targetIndex, btn)
+                        } else {
+                            let currentIndex = toolbar.indexOf(btn);
 
-                    if (btn.parentId !== toolbar.id) {
-                        toolbar.insert(targetIndex, btn)
-                    } else {
-                        let currentIndex = toolbar.indexOf(btn);
-
-                        if (currentIndex !== targetIndex) {
-                            toolbar.moveTo(currentIndex, targetIndex)
+                            if (currentIndex !== targetIndex) {
+                                toolbar.moveTo(currentIndex, targetIndex)
+                            }
                         }
                     }
-                }
-            })
-        };
+                })
+            };
 
         applyRegion(lockedStartColumns, me.headerStart);
-        applyRegion(centerColumns,      me.gridContainer.headerToolbar);
+        applyRegion(centerColumns,      me.headerToolbar);
         applyRegion(lockedEndColumns,   me.headerEnd);
 
-        // Buttons carry the grid-wide aria-colindex: their toolbar index plus the columns of the regions
-        // before it. Re-homed and shifted buttons, and every button after a region count changes, re-sync.
+        // Re-homed and shifted buttons, and every button after a region count changes, re-sync
         me.getToolbars().forEach(toolbar => {
-            let dirty  = false,
-                offset = toolbar.ariaColumnOffset;
-
-            toolbar.items.forEach((item, index) => {
-                let header = item.vdom;
-
-                if (header['aria-colindex'] !== index + 1 + offset) {
-                    header['aria-colindex'] = index + 1 + offset; // 1 based
-                    dirty = true
-                }
-            });
-
-            if (dirty) {
-                toolbar.updateDepth = 2;
-                toolbar.update()
-            }
+            toolbar.syncAriaColumnIndexes() && toolbar.update()
         });
 
         me.syncAriaRows()
     }
 
     /**
+     * @summary Creates one header toolbar from the grid's `headerToolbar` config for the given region.
+     *
+     * An `id` or `reference` in the grid's `headerToolbar` config names the center toolbar only; locked
+     * toolbars receive fresh ids and no reference.
+     * @param {Object[]} items
+     * @param {'start'|'end'|null} [layoutLock=null]
+     * @returns {Neo.grid.header.Toolbar}
+     * @protected
+     */
+    createToolbar(items, layoutLock=null) {
+        let me              = this,
+            {gridContainer} = me,
+            center          = me.headerToolbar,
+            rawConfig       = gridContainer.getHeaderToolbarConfig(),
+            toolbarConfig   = rawConfig ? Neo.clone(rawConfig, true, true) : {},
+            headerWide      = source => ({
+                showHeaderFilters : source.showHeaderFilters,
+                sortable          : source.sortable,
+                useTriStateSorting: source.useTriStateSorting
+            });
+
+        if (layoutLock) {
+            delete toolbarConfig.id;
+            toolbarConfig.reference = null
+        }
+
+        // The center toolbar starts from the grid's values under its config. A toolbar created later takes the
+        // center's current values, so the header stays uniform whatever changed in between.
+        return ClassSystemUtil.beforeSetInstance({
+            ...headerWide(gridContainer),
+            ...toolbarConfig,
+            ...center && headerWide(center),
+            appName: gridContainer.appName,
+            flex   : layoutLock ? 'none' : 1,
+            gridContainer,
+            items,
+            ...layoutLock ? {layoutLock} : {},
+            parentId: me.id,
+            theme   : gridContainer.theme,
+            windowId: gridContainer.windowId
+        }, Toolbar)
+    }
+
+    /**
+     * Returns the header.Button matching a given dataField, searching the locked-start, centre and
+     * locked-end toolbars in order.
+     * @param {String} dataField
+     * @returns {Neo.grid.header.Button|null}
+     */
+    getButton(dataField) {
+        let me = this;
+
+        return me.headerStart?.getColumn(dataField) ||
+               me.headerToolbar?.getColumn(dataField) ||
+               me.headerEnd?.getColumn(dataField) ||
+               null
+    }
+
+    /**
+     * @summary Returns the first active column-menu plugin in this header wrapper, if any.
+     * @returns {Neo.grid.header.plugin.Menu|null}
+     */
+    getMenuPlugin() {
+        for (let toolbar of this.getToolbars()) {
+            for (let item of toolbar.items || []) {
+                let plugin = item.getPlugin('plugin-grid-header-menu');
+
+                if (plugin) {
+                    return plugin
+                }
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary The header toolbars from left to right: locked start, centre, locked end. Absent regions are skipped.
+     * Header-wide state (sort, header settings) walks these, so a locked column never misses it.
+     * @returns {Neo.grid.header.Toolbar[]}
+     */
+    getToolbars() {
+        let me = this;
+
+        return [me.headerStart, me.headerToolbar, me.headerEnd].filter(Boolean)
+    }
+
+    /**
+     * @summary True while at least one header button in this grid enables its value menu.
+     * @returns {Boolean}
+     */
+    hasColumnMenus() {
+        return this.getToolbars().some(toolbar => (toolbar.items || []).some(item => item.columnMenu === true))
+    }
+
+    /**
+     * @summary Installs delegated header context-menu and keyboard listeners for menu-disabled column hints.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        me.addDomListeners([
+            {contextmenu: me.onHeaderContextMenu, scope: me},
+            {keydown: {fn: me.onHeaderKeyDown, scope: me, bubble: true}}
+        ])
+    }
+
+    /**
+     * @summary Shows the disabled-column hint on right-click of a menu-disabled header in a menu-enabled grid.
+     * @param {Object} data
+     */
+    onHeaderContextMenu(data) {
+        let me     = this,
+            button = me.resolveHeaderButton(data);
+
+        if (me.openHeaderCommands(button, data)) {
+            return
+        }
+
+        let menu = me.getMenuPlugin();
+
+        if (!menu || !button || button.columnMenu || !me.hasColumnMenus()) {
+            menu?.closeHint();
+            return
+        }
+
+        if (!menu.isFilterFieldEvent(data, button)) {
+            menu.openHint(button)
+        }
+    }
+
+    /**
+     * @summary Supports keyboard context-menu invocation and Escape dismissal on menu-disabled headers.
+     * @param {Object} data
+     */
+    onHeaderKeyDown(data) {
+        let me     = this,
+            button = me.resolveHeaderButton(data),
+            invoke = data.key === 'ContextMenu' || data.key === 'F10' && data.shiftKey;
+
+        if (invoke && me.openHeaderCommands(button, data)) {
+            return
+        }
+
+        let menu = me.getMenuPlugin();
+
+        if (!menu) {
+            return
+        }
+
+        if (data.key === 'Escape') {
+            menu.closeHint(true);
+            return
+        }
+
+        if (menu.hintTarget && button && button !== menu.hintTarget) {
+            menu.closeHint()
+        }
+
+        if (invoke && button && !button.columnMenu && me.hasColumnMenus() && !menu.isFilterFieldEvent(data, button)) {
+            menu.openHint(button)
+        }
+    }
+
+    /**
+     * @summary Routes a header gesture to the opted-in Grid, leaving inline editors to their native controls.
+     * @param {Neo.grid.header.Button|null} button
+     * @param {Object} data
+     * @returns {Boolean}
+     */
+    openHeaderCommands(button, data) {
+        if (!button?.cls?.includes('neo-grid-command-entry') || data.path?.some(node =>
+            node.cls?.includes('neo-grid-menu-trigger') || button.filterField && node.id === button.filterField.id)) {
+            return false
+        }
+
+        this.gridContainer.headerMenuInstance.openFor(button);
+        return true
+    }
+
+    /**
+     * @summary Resolves the column header button from a delegated DOM event path.
+     * @param {Object} data
+     * @returns {Neo.grid.header.Button|null}
+     */
+    resolveHeaderButton(data) {
+        for (let node of data?.path || []) {
+            let component = Neo.getComponent(node.id);
+
+            if (component?.hasNtype('grid-header-button')) {
+                return component
+            }
+        }
+
+        return null
+    }
+
+    /**
      * @summary Keeps one ARIA header row across the regions: the first toolbar keeps `role="row"` and owns the
      * others, which take `role="none"`, so every region's column headers read as one row, like the body rows
-     * ({@link Neo.grid.Body#getAriaRowOwns}). Below a {@link #groupRow}, that row is the second.
+     * ({@link Neo.grid.View#getAriaRowOwns}). Below a {@link #groupRow}, that row is the second.
      */
     syncAriaRows() {
         let me              = this,
@@ -195,63 +379,109 @@ class Wrapper extends BaseContainer {
     }
 
     /**
-     * Returns the header.Button matching a given dataField, searching the locked-start, centre and
-     * locked-end toolbars in order.
-     * @param {String} dataField
-     * @returns {Neo.grid.header.Button|null}
+     * @summary Toggles `neo-grid-menu-hint` on menu-disabled header buttons while the grid has at least one
+     * menu-enabled column, registers context-menu prevention for that class, and dismisses any stale hint.
      */
-    getButton(dataField) {
+    syncColumnMenuState() {
         let me = this;
 
-        return me.headerStart?.getColumn(dataField) ||
-               me.gridContainer.headerToolbar?.getColumn(dataField) ||
-               me.headerEnd?.getColumn(dataField) ||
-               null
+        if (me.syncingColumnMenuState) {
+            return
+        }
+
+        let active   = me.hasColumnMenus(),
+            commands = me.gridContainer?.headerMenuInstance;
+
+        for (let toolbar of me.getToolbars()) {
+            for (let item of toolbar.items || []) {
+                let enabled = !!commands && item.hasNtype('grid-header-button') &&
+                    me.gridContainer.columns.get(item.dataField)?.headerMenu !== false;
+
+                item.toggleCls('neo-grid-menu-hint', active && !item.columnMenu && !enabled);
+
+                if (enabled || item.cls.includes('neo-grid-command-entry')) {
+                    item.syncCommandEntry(enabled)
+                }
+            }
+        }
+
+        if ((active || commands) && me.windowId) {
+            Neo.main.DomEvents.registerPreventDefaultTargets({
+                cls: ['neo-grid-menu-hint', 'neo-grid-command-entry', 'neo-grid-header-commands'], name: 'contextmenu', windowId: me.windowId
+            })
+        }
+
+        let menu = me.getMenuPlugin();
+
+        if (!active || menu?.hintTarget?.columnMenu || menu?.hintTarget?.isDestroyed) {
+            menu?.closeHint()
+        }
     }
 
     /**
-     * @summary The header toolbars from left to right: locked start, centre, locked end. Absent regions are skipped.
-     * Header-wide state (sort, header settings) walks these, so a locked column never misses it.
-     * @returns {Neo.grid.header.Toolbar[]}
+     * @summary Creates the {@link #groupRow} while a column carries a `headerGroup` and destroys it once none does.
+     *
+     * While it exists, this Wrapper lays itself out as a CSS grid with one column per region toolbar, in the toolbars'
+     * order: `auto` for a locked region, `minmax(0, 1fr)` for the centre. The toolbars fill the second row and the
+     * group row spans the first as a subgrid. Without groups it keeps its hbox and today's DOM.
+     * @protected
      */
-    getToolbars() {
-        let me = this;
+    syncGroupRow() {
+        let me                                                    = this,
+            {gridContainer}                                       = me,
+            {centerColumns, lockedEndColumns, lockedStartColumns} = gridContainer,
+            grouped                                               = [...lockedStartColumns, ...centerColumns, ...lockedEndColumns].some(column => column.headerGroup),
+            hadGroupRow                                           = !!me.groupRow,
+            style                                                 = me.style;
 
-        return [me.headerStart, me.gridContainer.headerToolbar, me.headerEnd].filter(Boolean)
+        if (grouped && !me.groupRow) {
+            me.groupRow = Neo.create(GroupRow, {
+                appName : gridContainer.appName,
+                gridContainer,
+                parentId: me.id,
+                windowId: gridContainer.windowId
+            })
+        } else if (!grouped && me.groupRow) {
+            // Unlinked after destroy(): only a component that has left the registry is unlinked
+            let retired = {[me.groupRow.id]: me.groupRow.vnode};
+
+            me.groupRow.destroy();
+            me.groupRow = null;
+            me.vnode && VNodeUtil.unlinkRetiredReferences(me.vnode, retired)
+        }
+
+        me.toggleCls('neo-grid-header-grouped', grouped);
+
+        style.gridTemplateColumns = grouped
+            ? me.getToolbars().map(toolbar => toolbar.layoutLock ? 'auto' : 'minmax(0, 1fr)').join(' ')
+            : null;
+
+        me.style = style;
+
+        // The header row count moved: aria-rowcount follows it. Body rows take it on their next render. A grid that
+        // has no store yet counts its rows when the store arrives.
+        if (hadGroupRow !== grouped && gridContainer.store) {
+            gridContainer.updateRowCount()
+        }
     }
 
     /**
-     * Creates, updates or destroys the locked-start and locked-end header toolbars to match the current
-     * locked-column state, refreshes the centre toolbar buttons, and (re)assembles all toolbars into this
-     * Wrapper in left-to-right order. Invoked by {@link Neo.grid.Container#createOrUpdateSubGrids}.
+     * Creates, updates or destroys the center, locked-start and locked-end header toolbars to match the current
+     * column state, refreshes their buttons, and (re)assembles all toolbars into this Wrapper in left-to-right
+     * order. Invoked by {@link Neo.grid.Container#createOrUpdateSubGrids}.
      * @param {Object[]} [lockedStartButtons]
      * @param {Object[]} [centerButtons]
      * @param {Object[]} [lockedEndButtons]
      */
     updateHeaders(lockedStartButtons, centerButtons, lockedEndButtons) {
-        let me                                                                                    = this,
-            {gridContainer}                                                                       = me,
-            {centerColumns, headerToolbar, lockedEndColumns, lockedStartColumns, theme, windowId} = gridContainer,
-            // A locked toolbar is the center toolbar's class with its configs, holding the locked buttons.
-            // The clone starts from construction configs, so the header-wide ones take the center's current values.
-            lockedToolbar   = (items, layoutLock) => Neo.cloneNeoInstance(headerToolbar, {
-                flex              : 'none',
-                gridContainer,
-                items,
-                layoutLock,
-                parentId          : me.id,
-                reference         : null,
-                showHeaderFilters : headerToolbar.showHeaderFilters,
-                sortable          : headerToolbar.sortable,
-                theme,
-                useTriStateSorting: headerToolbar.useTriStateSorting,
-                windowId
-            }),
-            destroyReplacedButtons = (toolbar, nextButtons) => {
+        let me                                                    = this,
+            {gridContainer}                                       = me,
+            {centerColumns, lockedEndColumns, lockedStartColumns} = gridContainer,
+            destroyReplacedButtons                                = (toolbar, nextButtons) => {
                 if (toolbar?.items) {
-                    const retired = {};
+                    let retired = {};
 
-                    for (const item of toolbar.items) {
+                    for (let item of toolbar.items) {
                         if (item?.destroy && !nextButtons?.includes(item)) {
                             retired[item.id] = item.vnode;
                             item.destroy()
@@ -263,16 +493,18 @@ class Wrapper extends BaseContainer {
             };
 
         // --- Center (Default) ---
-        if (centerColumns.length > 0 && centerButtons) {
-            destroyReplacedButtons(headerToolbar, centerButtons);
-            headerToolbar.items = centerButtons;
-            headerToolbar.createItems()
+        if (!me.headerToolbar) {
+            me.headerToolbar = me.createToolbar(centerButtons || [])
+        } else if (centerButtons) {
+            destroyReplacedButtons(me.headerToolbar, centerButtons);
+            me.headerToolbar.items = centerButtons;
+            me.headerToolbar.createItems()
         }
 
         // --- Start (Left) ---
         if (lockedStartColumns.length > 0) {
             if (!me.headerStart) {
-                me.headerStart = lockedToolbar(lockedStartButtons || [], 'start')
+                me.headerStart = me.createToolbar(lockedStartButtons || [], 'start')
             } else if (lockedStartButtons) {
                 destroyReplacedButtons(me.headerStart, lockedStartButtons);
                 me.headerStart.items = lockedStartButtons;
@@ -283,7 +515,7 @@ class Wrapper extends BaseContainer {
         // --- End (Right) ---
         if (lockedEndColumns.length > 0) {
             if (!me.headerEnd) {
-                me.headerEnd = lockedToolbar(lockedEndButtons || [], 'end')
+                me.headerEnd = me.createToolbar(lockedEndButtons || [], 'end')
             } else if (lockedEndButtons) {
                 destroyReplacedButtons(me.headerEnd, lockedEndButtons);
                 me.headerEnd.items = lockedEndButtons;
@@ -302,7 +534,7 @@ class Wrapper extends BaseContainer {
                 me.applyColumnButtonOrder(lockedStartColumns, centerColumns, lockedEndColumns)
             }
 
-            const retired = {};
+            let retired = {};
 
             if (startEmptied) {
                 retired[me.headerStart.id] = me.headerStart.vnode;
@@ -326,157 +558,6 @@ class Wrapper extends BaseContainer {
         me.syncColumnMenuState();
         me.syncAriaRows();
         me.groupRow?.project()
-    }
-
-    /**
-     * @summary Creates the {@link #groupRow} while a column carries a `headerGroup` and destroys it once none does.
-     *
-     * While it exists, this Wrapper lays itself out as a CSS grid with one column per region toolbar, in the toolbars'
-     * order: `auto` for a locked region, `minmax(0, 1fr)` for the centre. The toolbars fill the second row and the
-     * group row spans the first as a subgrid. Without groups it keeps its hbox and today's DOM.
-     * @protected
-     */
-    syncGroupRow() {
-        let me              = this,
-            {gridContainer} = me,
-            {centerColumns, lockedEndColumns, lockedStartColumns} = gridContainer,
-            grouped         = [...lockedStartColumns, ...centerColumns, ...lockedEndColumns].some(column => column.headerGroup),
-            hadGroupRow     = !!me.groupRow,
-            style           = me.style;
-
-        if (grouped && !me.groupRow) {
-            me.groupRow = Neo.create(GroupRow, {
-                appName : gridContainer.appName,
-                gridContainer,
-                parentId: me.id,
-                windowId: gridContainer.windowId
-            })
-        } else if (!grouped && me.groupRow) {
-            // Unlinked after destroy(): only a component that has left the registry is unlinked
-            const retired = {[me.groupRow.id]: me.groupRow.vnode};
-
-            me.groupRow.destroy();
-            me.groupRow = null;
-            me.vnode && VNodeUtil.unlinkRetiredReferences(me.vnode, retired)
-        }
-
-        me.toggleCls('neo-grid-header-grouped', grouped);
-
-        style.gridTemplateColumns = grouped
-            ? me.getToolbars().map(toolbar => toolbar.layoutLock ? 'auto' : 'minmax(0, 1fr)').join(' ')
-            : null;
-
-        me.style = style;
-
-        // The header row count moved: aria-rowcount follows it. Body rows take it on their next render. A grid that
-        // has no store yet counts its rows when the store arrives.
-        if (hadGroupRow !== grouped && gridContainer.store) {
-            gridContainer.updateRowCount()
-        }
-    }
-
-    /**
-     * @summary Returns the first active column-menu plugin in this header wrapper, if any.
-     * @returns {Neo.grid.header.plugin.Menu|null}
-     */
-    getMenuPlugin() {
-        for (const toolbar of this.getToolbars()) {
-            for (const item of toolbar.items || []) {
-                const plugin = item.getPlugin('plugin-grid-header-menu');
-                if (plugin) return plugin
-            }
-        }
-        return null
-    }
-
-    /**
-     * @summary True while at least one header button in this grid enables its value menu.
-     * @returns {Boolean}
-     */
-    hasColumnMenus() {
-        return this.getToolbars().some(toolbar => (toolbar.items || []).some(item => item.columnMenu === true))
-    }
-
-    /**
-     * @member {Boolean} syncingColumnMenuState=false
-     * @protected
-     */
-    syncingColumnMenuState = false
-
-    /**
-     * @summary Toggles `neo-grid-menu-hint` on menu-disabled header buttons while the grid has at least one
-     * menu-enabled column, registers context-menu prevention for that class, and dismisses any stale hint.
-     */
-    syncColumnMenuState() {
-        if (this.syncingColumnMenuState) return;
-        const active = this.hasColumnMenus();
-
-        for (const toolbar of this.getToolbars()) {
-            for (const item of toolbar.items || []) {
-                item.toggleCls('neo-grid-menu-hint', active && !item.columnMenu)
-            }
-        }
-
-        if (active && this.windowId) {
-            Neo.main.DomEvents.registerPreventDefaultTargets({
-                cls: 'neo-grid-menu-hint', name: 'contextmenu', windowId: this.windowId
-            })
-        }
-
-        const menu = this.getMenuPlugin();
-        if (!active || menu?.hintTarget?.columnMenu || menu?.hintTarget?.isDestroyed) {
-            menu?.closeHint()
-        }
-    }
-
-    /**
-     * @summary Resolves the column header button from a delegated DOM event path.
-     * @param {Object} data
-     * @returns {Neo.grid.header.Button|null}
-     */
-    resolveHeaderButton(data) {
-        for (const node of data?.path || []) {
-            const component = Neo.getComponent(node.id);
-            if (component?.ntype === 'grid-header-button') return component
-        }
-        return null
-    }
-
-    /**
-     * @summary Shows the disabled-column hint on right-click of a menu-disabled header in a menu-enabled grid.
-     * @param {Object} data
-     */
-    onHeaderContextMenu(data) {
-        const button = this.resolveHeaderButton(data),
-              menu   = this.getMenuPlugin();
-        if (!menu || !button || button.columnMenu || !this.hasColumnMenus()) {
-            menu?.closeHint();
-            return
-        }
-        if (!menu.isFilterFieldEvent(data, button)) {
-            menu.openHint(button)
-        }
-    }
-
-    /**
-     * @summary Supports keyboard context-menu invocation and Escape dismissal on menu-disabled headers.
-     * @param {Object} data
-     */
-    onHeaderKeyDown(data) {
-        const button = this.resolveHeaderButton(data),
-              menu   = this.getMenuPlugin();
-        if (!menu) return;
-        if (data.key === 'Escape') {
-            menu.closeHint(true);
-            return
-        }
-        if (menu.hintTarget && button && button !== menu.hintTarget) {
-            menu.closeHint()
-        }
-        if ((data.key === 'ContextMenu' || data.key === 'F10' && data.shiftKey) &&
-            button && !button.columnMenu && this.hasColumnMenus() && !menu.isFilterFieldEvent(data, button)) {
-            menu.openHint(button)
-        }
     }
 }
 

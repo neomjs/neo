@@ -3,9 +3,9 @@ import {test, expect} from '../../fixtures.mjs';
 test.use({viewport: {width: 1440, height: 900}});
 
 /** @summary Opens the actual demo and installs a read-only identity observer in its own worker. */
-async function openEmail(page, neuralLink) {
+async function openEmail(page, neuralLink, theme) {
     await neuralLink.routeConfig(page.context(), config => ({...config, useAiClient: true, enableHotPatching: true}));
-    await page.goto('/apps/email/index.html');
+    await page.goto(`/apps/email/index.html${theme ? `?theme=${theme}` : ''}`);
     const app = await neuralLink.connectToApp('Email');
     await expect(page.locator('.email-workspace')).toBeVisible();
     const [workspace] = await app.queryComponent({className: 'Email.view.WorkspaceContainer'}, ['id', 'controller.id']);
@@ -76,13 +76,25 @@ async function compose(state, page) {
 }
 
 test('buffered selection drives the same functional reader through two native popup returns', async ({page, neuralLink}) => {
-    const state = await openEmail(page, neuralLink);
+    const state = await openEmail(page, neuralLink, 'neo-theme-neo-light'),
+          dark  = await page.context().newPage();
+
+    try {
+        await dark.goto('/apps/email/index.html?theme=neo-theme-neo-dark');
+        await expect(dark.locator('.email-detail-view h1')).toHaveCSS('color-scheme', 'dark');
+        await expect(page.locator('.email-detail-view h1')).toHaveCSS('color-scheme', 'light')
+    } finally {
+        await dark.close()
+    }
+
     await expect(page.locator('.email-compose-dialog')).toHaveCount(0);
+    const ready = await readyInbox(state, page), {initial, scrollport: body} = ready;
+    await expect(page.locator('.email-detail-view h1')).toHaveText('Project conversation 1');
+    await body.locator('[data-row-id="0"]').click();
     await expect(page.locator('.email-detail-view')).toHaveText('Select an email to read');
     expect(await state.app.callMethod(state.controllerId, 'openInWindow', ['detail'])).toBe(false);
-    const ready = await readyInbox(state, page), {initial, scrollport: body} = ready,
-          row   = await scrollBeyondPool(state, page, ready);
-    let selected = Number(await row.getAttribute('data-row-id')) + 1;
+    const row      = await scrollBeyondPool(state, page, ready);
+    let   selected = Number(await row.getAttribute('data-row-id')) + 1;
     await row.click();
     await expect.poll(async () => (await state.snapshot()).selected).toBe(selected);
     await expect(page.locator('.email-detail-view h1')).toHaveText(`Project conversation ${selected}`);
@@ -92,6 +104,7 @@ test('buffered selection drives the same functional reader through two native po
         await page.getByText('Open in window', {exact: true}).click();
         const popup = await opened;
         await expect(popup.locator('.email-detail-view h1')).toHaveText(`Project conversation ${selected}`);
+        await expect(popup.locator('.email-detail-view h1')).toHaveCSS('color-scheme', 'light');
         await expect(popup.locator('.email-workspace')).toHaveCount(0);
         await expect(page.locator('.email-detail-panel')).toHaveCount(0);
         expect(await state.app.callMethod(state.controllerId, 'openInWindow', ['detail'])).toBe(false);
@@ -104,6 +117,7 @@ test('buffered selection drives the same functional reader through two native po
         }
         await popup.close({runBeforeUnload: true});
         await expect(page.locator('.email-detail-panel')).toHaveCount(1);
+        await expect(page.locator('.email-detail-view h1')).toHaveCSS('color-scheme', 'light');
         await expect.poll(async () => (await state.snapshot()).detached).toBe(0);
         const returned = await state.snapshot();
         expect(returned.objects.detail).toMatchObject({...initial.objects.detail, mounted: true});
@@ -114,7 +128,7 @@ test('buffered selection drives the same functional reader through two native po
 
 test('buffered scroll readiness waits while the actual inbox layout is withheld', async ({page, neuralLink}) => {
     await page.route('**/apps/email/index.html', async route => {
-        const response = await route.fetch(), html = await response.text();
+        const response = await route.fetch({maxRetries: 2}), html = await response.text();
         await route.fulfill({response, body: html.replace('</head>',
             '<style id="email-layout-gate">.email-inbox {display:none!important}</style></head>')})
     });
@@ -139,7 +153,7 @@ test('buffered scroll readiness waits while the actual inbox layout is withheld'
 });
 
 test('draft survives hide, animated maximize, refusal and guarded native popup return', async ({page, context, neuralLink}) => {
-    const state   = await openEmail(page, neuralLink);
+    const state   = await openEmail(page, neuralLink, 'neo-theme-neo-light');
     const fields  = await compose(state, page);
     const subject = page.locator(`#${fields.draftSubject.id} input`);
     const body    = page.locator(`#${fields.draftBody.id} textarea`);
@@ -191,6 +205,7 @@ test('draft survives hide, animated maximize, refusal and guarded native popup r
     release();
     await expect(popup.locator(`#${fields.draftSubject.id} input`)).toHaveValue('A retained draft');
     await expect(popup.locator(`#${fields.draftBody.id} textarea`)).toBeVisible();
+    await expect(popup.locator('.email-compose-dialog')).toHaveCSS('color-scheme', 'light');
     await popup.screenshot({path: test.info().outputPath('compose-popup.png')});
     await expect(popup.locator('.email-workspace')).toHaveCount(0);
     await expect(page.locator('.email-compose-dialog')).toHaveCount(0);
@@ -200,6 +215,7 @@ test('draft survives hide, animated maximize, refusal and guarded native popup r
     await expect.poll(async () => (await state.snapshot()).objects.draftBody.value).toBe('Edited in the popup');
     await popup.close({runBeforeUnload: true});
     await expect(body).toHaveValue('Edited in the popup');
+    await expect(page.locator('.email-compose-dialog')).toHaveCSS('color-scheme', 'light');
     const returned = await state.snapshot();
     expect(returned.detached).toBe(0);
     for (const name of ['compose', 'draft', 'draftTo', 'draftSubject', 'draftBody']) {
@@ -246,25 +262,30 @@ test('a detached draft remains editable after the source closes, without a retir
 
 test('reader and draft detach together and return independently', async ({page, context, neuralLink}) => {
     const state = await openEmail(page, neuralLink);
-    await page.locator('.neo-grid-body [data-row-id="0"]').click();
+    await expect(page.locator('.email-detail-view h1')).toHaveText('Project conversation 1');
+    await expect(page.locator('.email-detail-view h1')).toHaveCSS('color-scheme', 'dark');
     const fields = await compose(state, page);
     await page.locator(`#${fields.draftBody.id} textarea`).fill('Independent draft');
     const detailOpened = page.waitForEvent('popup');
     await page.locator('.email-detail-panel').getByText('Open in window', {exact: true}).click();
     const detailPopup = await detailOpened;
     await expect(detailPopup.locator('.email-detail-view h1')).toHaveText('Project conversation 1');
+    await expect(detailPopup.locator('.email-detail-view h1')).toHaveCSS('color-scheme', 'dark');
     const composeOpened = page.waitForEvent('popup');
     await (await action(state, page, 'popout')).click();
     const composePopup = await composeOpened;
     await expect(composePopup.locator(`#${fields.draftBody.id} textarea`)).toHaveValue('Independent draft');
+    await expect(composePopup.locator('.email-compose-dialog')).toHaveCSS('color-scheme', 'dark');
     expect(context.pages()).toHaveLength(3);
     expect((await state.snapshot()).detached).toBe(2);
     await detailPopup.close({runBeforeUnload: true});
     await expect(page.locator('.email-detail-view h1')).toHaveText('Project conversation 1');
+    await expect(page.locator('.email-detail-view h1')).toHaveCSS('color-scheme', 'dark');
     await expect.poll(async () => (await state.snapshot()).detached).toBe(1);
     await composePopup.locator(`#${fields.draftBody.id} textarea`).fill('Other popup still works');
     await composePopup.close({runBeforeUnload: true});
     await expect(page.locator(`#${fields.draftBody.id} textarea`)).toHaveValue('Other popup still works');
+    await expect(page.locator('.email-compose-dialog')).toHaveCSS('color-scheme', 'dark');
     await expect.poll(async () => (await state.snapshot()).detached).toBe(0);
     const returned = await state.snapshot();
     expect(Object.values(returned.objects).every(item => item.same)).toBe(true);

@@ -1,0 +1,21 @@
+:where(.neo-theme-cyberpunk) {
+    --depot-header-bg        : var(--neo-color-background-canvas);
+    --depot-status-bg        : var(--neo-color-background-surface-raised);
+    --depot-border           : var(--neo-color-border-default);
+    --depot-title            : var(--neo-color-text-accent);
+    --depot-muted            : var(--neo-color-text-default);
+    --depot-badge-bg         : color-mix(in srgb, var(--neo-color-background-accent) 12%, var(--neo-color-background-surface-raised));
+    --depot-badge-border     : var(--neo-color-border-default);
+    --depot-badge-text       : var(--neo-color-text-accent);
+    --depot-control-bg       : var(--neo-color-background-surface-raised);
+    --depot-hover-bg         : color-mix(in srgb, var(--neo-color-background-accent) 14%, transparent);
+    --depot-selected-bg      : var(--neo-color-background-accent);
+    --depot-selected-text    : var(--neo-color-background-canvas);
+    --depot-focus            : var(--neo-color-border-brand);
+    --depot-preview-pill-bg  : color-mix(in srgb, var(--neo-color-background-accent) 20%, var(--neo-color-background-surface-raised));
+    --depot-preview-pill-text: var(--neo-color-text-accent);
+    --depot-moved-pill-bg    : color-mix(in srgb, #10b981 22%, var(--neo-color-background-surface-raised));
+    --depot-moved-pill-text  : #6ee7b7;
+    --depot-resized-pill-bg  : color-mix(in srgb, var(--neo-color-text-brand) 22%, var(--neo-color-background-surface-raised));
+    --depot-resized-pill-text: var(--neo-color-text-brand);
+}

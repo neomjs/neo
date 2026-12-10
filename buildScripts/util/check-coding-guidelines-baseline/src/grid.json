@@ -1,0 +1,33 @@
+{
+  "src/grid/Container.mjs": {
+    "max-positional-params": ["GridContainer.createOrUpdateSubGrids"],
+    "prefer-batch-set": ["GridContainer.construct"]
+  },
+  "src/grid/View.mjs": {
+    "max-positional-params": ["View.getVdomUpdatePayload"]
+  },
+  "src/grid/column/AnimatedCurrency.mjs": {
+    "class-summary-first": ["AnimatedCurrency"],
+    "prefer-me-alias": ["AnimatedCurrency.getAnimationCls"],
+    "static-config-order": ["AnimatedCurrency.compareField"]
+  },
+  "src/grid/column/Component.mjs": {
+    "max-positional-params": ["Component.applyRecordConfigs"]
+  },
+  "src/grid/column/Currency.mjs": {
+    "class-summary-first": ["Currency"],
+    "static-config-order": ["Currency.currency"]
+  },
+  "src/grid/column/Progress.mjs": {
+    "max-positional-params": ["Progress.applyRecordConfigs"]
+  },
+  "src/grid/header/Button.mjs": {
+    "max-positional-params": ["Button.getVdomUpdatePayload"]
+  },
+  "src/grid/header/Wrapper.mjs": {
+    "max-positional-params": ["Wrapper.applyColumnButtonOrder","Wrapper.updateHeaders"]
+  },
+  "src/grid/plugin/CellEditing.mjs": {
+    "max-positional-params": ["CellEditing.startEdit"]
+  }
+}

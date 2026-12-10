@@ -1,3 +1,5 @@
+import {getWorkerGenerationQuery} from '../../src/util/WorkerGeneration.mjs';
+
 /**
  * @summary Binds a page's own SharedWorker App Worker through the browser's CDP targets, behind the `evaluate`
  * a Playwright `Worker` offers, so the off-socket `neuralLink` adapter serves SharedWorker apps unchanged.
@@ -11,21 +13,47 @@
  */
 
 /**
- * @summary Reads the absolute script URL the page's own App Worker loads, the way
+ * @summary Reads the parts the page's own App Worker script URL is built from, the way
  * `Neo.worker.Manager#createWorker` builds it, or null while the page has no Neo main thread yet.
  * @param {Object} page A Playwright `Page`
- * @returns {Promise<String|null>}
+ * @returns {Promise<Object|null>} `{basePath, baseURI, buildId, environment, fileName, workerGeneration}`
  */
-async function readPageAppWorkerUrl(page) {
+async function readPageAppWorkerConfig(page) {
     try {
         return await page.evaluate(() => {
-            const app = globalThis.Neo?.worker?.Manager?.workers?.app;
+            const neo = globalThis.Neo,
+                  app = neo?.worker?.Manager?.workers?.app;
 
-            return app ? new URL((app.basePath || globalThis.Neo.config.workerBasePath) + app.fileName, document.baseURI).href : null
+            if (!app) {
+                return null
+            }
+
+            const {buildId, environment, workerBasePath, workerGeneration} = neo.config;
+
+            return {
+                basePath: app.basePath || workerBasePath,
+                baseURI : document.baseURI,
+                buildId,
+                environment,
+                fileName: app.fileName,
+                workerGeneration
+            }
         })
     } catch {
         return null
     }
+}
+
+/**
+ * @summary Reads the absolute script URL the page's own App Worker loads, keyed by the same
+ * `getWorkerGenerationQuery` the worker Manager applies, or null while the page has no Neo main thread yet.
+ * @param {Object} page A Playwright `Page`
+ * @returns {Promise<String|null>}
+ */
+async function readPageAppWorkerUrl(page) {
+    const config = await readPageAppWorkerConfig(page);
+
+    return config && new URL(config.basePath + config.fileName + getWorkerGenerationQuery(config), config.baseURI).href
 }
 
 /**

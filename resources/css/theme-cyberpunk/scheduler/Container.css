@@ -1,0 +1,10 @@
+:where(.neo-theme-cyberpunk) { /* .neo-scheduler */
+    --neo-scheduler-bar-emerald-background      : var(--neo-color-background-success-subtle);
+    --neo-scheduler-bar-emerald-border-color    : var(--neo-color-border-success);
+    --neo-scheduler-bar-amber-background        : color-mix(in srgb, var(--neo-color-text-brand) 16%, var(--neo-color-background-canvas));
+    --neo-scheduler-bar-amber-border-color      : var(--neo-color-border-brand);
+    --neo-scheduler-bar-violet-background       : var(--neo-color-background-info-subtle);
+    --neo-scheduler-bar-violet-border-color     : var(--neo-color-border-info);
+    --neo-scheduler-drag-preview-box-shadow     : 0 5px 18px color-mix(in srgb, var(--neo-color-background-canvas) 28%, transparent);
+    --neo-scheduler-drag-preview-border-radius  : 0;
+}

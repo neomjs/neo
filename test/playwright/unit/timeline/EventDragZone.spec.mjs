@@ -15,13 +15,16 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import DragZone       from '../../../../src/draggable/DragZone.mjs';
-import EventDragZone  from '../../../../src/timeline/draggable/EventDragZone.mjs';
-import EventStore     from '../../../../src/timeline/store/Events.mjs';
-import TimeAxis       from '../../../../src/timeline/TimeAxis.mjs';
+import {test, expect}         from '@playwright/test';
+import Neo                    from '../../../../src/Neo.mjs';
+import * as core              from '../../../../src/core/_export.mjs';
+import Component              from '../../../../src/component/Base.mjs';
+import DragZone               from '../../../../src/draggable/DragZone.mjs';
+import EventDragZone          from '../../../../src/timeline/draggable/EventDragZone.mjs';
+import EventStore             from '../../../../src/timeline/store/Events.mjs';
+import GanttEventDragZone     from '../../../../src/gantt/EventDragZone.mjs';
+import SchedulerEventDragZone from '../../../../src/scheduler/EventDragZone.mjs';
+import TimeAxis               from '../../../../src/timeline/TimeAxis.mjs';
 
 test.describe('Neo.timeline.draggable.EventDragZone', () => {
     test('computes horizontal and vertical proxy geometry from the snapped interval', () => {
@@ -94,7 +97,7 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
               baseStarted = 0;
         store.on('recordChange', () => { recordChg++ });
 
-        const owner = {cls: []};
+        const owner = {cls: [], removeCls: Component.prototype.removeCls};
         const zone  = Neo.create(EventDragZone, {
             appName,
             axis,
@@ -152,6 +155,7 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
         const record = store.get('event'), calls = [], commits = [];
         const zone   = Neo.create(EventDragZone, {appName, axis, store, eventRecord: record, owner: {
             cls: [],
+            removeCls: Component.prototype.removeCls,
             commitTimelineEdit(item, dates, meta) {
                 calls.push({item, dates, meta});
                 return false
@@ -200,7 +204,7 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
             appName,
             axis,
             eventRecord: record,
-            owner      : {cls: ['neo-is-dragging']},
+            owner      : {cls: ['neo-is-dragging'], removeCls: Component.prototype.removeCls},
             store
         });
 
@@ -249,7 +253,7 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
             axis,
             eventRecord    : record,
             minimumDuration: 30,
-            owner          : {cls: ['neo-is-dragging']},
+            owner          : {cls: ['neo-is-dragging'], removeCls: Component.prototype.removeCls},
             resizeEdge     : 'end',
             store
         });
@@ -274,6 +278,34 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
         zone.destroy();
         store.destroy();
         axis.destroy();
+    });
+
+    test('an edge resize keeps its row and locks the perpendicular axis; a whole-bar move does not', () => {
+        const axis     = Neo.create(TimeAxis, {start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z', pxPerMinute: 1});
+        const zone     = Neo.create(EventDragZone, {axis, owner: {cls: []}});
+        const otherRow = {resourceId: 'res-b'};
+
+        zone.resolveTarget   = () => otherRow;
+        zone.initialSnapshot = {startDate: new Date('2026-11-09T02:00Z'), endDate: new Date('2026-11-09T03:00Z'), resourceId: 'res-a'};
+
+        try {
+            for (const edge of ['start', 'end']) {
+                zone.resizeEdge = edge;
+                expect(zone.datesFor(60, otherRow).resourceId).toBe('res-a');
+                zone.dragMove({axisOffset: 240});
+                expect(zone.pendingDrop.resourceId).toBe('res-a');
+                expect(zone.getMainThreadConfigs()).toMatchObject({moveHorizontal: true, moveVertical: false})
+            }
+
+            zone.orientation = 'vertical';
+            expect(zone.getMainThreadConfigs()).toMatchObject({moveHorizontal: false, moveVertical: true});
+
+            zone.orientation = 'horizontal';
+            zone.resizeEdge  = null;
+            zone.dragMove({axisOffset: 240});
+            expect(zone.pendingDrop.resourceId).toBe('res-b');
+            expect(zone.getMainThreadConfigs()).toMatchObject({moveHorizontal: true, moveVertical: true})
+        } finally { zone.destroy(); axis.destroy() }
     });
 
     test('preserves exact duration on moves (5-min, milestone, axis-spanning) and honors minimumDuration on axis-end start flip', async () => {
@@ -335,5 +367,344 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
 
         zone.destroy();
         axis.destroy();
+    });
+
+    test('focuses dragged bar at dragStart with pointer modality and hands focus across cross-row barId replacement at dragEnd', async () => {
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 8, 0, 0, 0),
+            end        : new Date(2026, 10, 9, 18, 0, 0, 0),
+            pxPerMinute: 2,
+            snapMinutes: 15
+        });
+
+        const store = Neo.create(EventStore, {
+            data: [{
+                id        : 'ev-focus',
+                title     : 'Focus Move',
+                resourceId: 'res-1',
+                startDate : new Date(2026, 10, 9, 9, 0, 0, 0),
+                endDate   : new Date(2026, 10, 9, 10, 0, 0, 0)
+            }]
+        });
+
+        const focusCalls = [],
+              ownerVdom  = {id: 'scheduler-1'},
+              owner      = {
+                  id       : 'scheduler-1',
+                  vdom     : ownerVdom,
+                  focus    : (...args) => focusCalls.push(args),
+                  findBarId: id => `row-${record.resourceId}__bar__${id}`
+              },
+              record     = store.get('ev-focus'),
+              zone       = Neo.create(EventDragZone, {
+                  appName,
+                  axis,
+                  dragElement: ownerVdom,
+                  eventRecord: record,
+                  owner,
+                  store
+              });
+
+        // Container fallback root (owner.vdom) does not trigger bar focus
+        await zone.dragStart({axisOffset: 120});
+        expect(focusCalls).toEqual([]);
+        zone.dragEnd({cancelled: true});
+
+        // Active bar node focuses at dragStart and skips restoreFrom on same-row drop
+        zone.dragElement = {id: 'row-res-1__bar__ev-focus', cls: ['neo-timeline-bar']};
+        await zone.dragStart({axisOffset: 120});
+        expect(focusCalls).toEqual([[{id: 'row-res-1__bar__ev-focus', modality: 'pointer', preventScroll: true}]]);
+
+        zone.dragMove({axisOffset: 180, targetPath: [{id: 'row-1', cls: ['neo-timeline-row'], data: {resourceId: 'res-1'}}]});
+        zone.dragEnd({});
+        expect(focusCalls.length).toBe(1);
+
+        // Cross-row drop hands focus to the new row's bar node via restoreFrom
+        focusCalls.length = 0;
+        zone.dragElement  = {id: 'row-res-1__bar__ev-focus', cls: ['neo-timeline-bar']};
+        await zone.dragStart({axisOffset: 180});
+        zone.dragMove({axisOffset: 240, targetPath: [{id: 'row-2', cls: ['neo-timeline-row'], data: {resourceId: 'res-2'}}]});
+        zone.dragEnd({});
+
+        expect(focusCalls).toEqual([
+            [{id: 'row-res-1__bar__ev-focus', modality: 'pointer', preventScroll: true}],
+            [{id: 'row-res-2__bar__ev-focus', modality: 'pointer', preventScroll: true, restoreFrom: 'row-res-1__bar__ev-focus'}]
+        ]);
+
+        zone.destroy();
+        store.destroy();
+        axis.destroy();
+    });
+
+    test('buffers onDragMove during async dragStart keeping press grabOffset and flushes latest proxy style when mountedPromise settles', async () => {
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 8, 0, 0, 0),
+            end        : new Date(2026, 10, 9, 18, 0, 0, 0),
+            pxPerMinute: 2,
+            snapMinutes: 15
+        });
+
+        const store = Neo.create(EventStore, {
+            data: [{
+                id        : 'ev-buffer',
+                title     : 'Startup Sweep',
+                resourceId: 'res-a',
+                startDate : new Date(2026, 10, 9, 9, 0, 0, 0),  // 120px
+                endDate   : new Date(2026, 10, 9, 10, 0, 0, 0)  // 240px
+            }]
+        });
+
+        const record          = store.get('ev-buffer'),
+              appliedDeltas   = [],
+              origApplyDeltas = Neo.applyDeltas;
+
+        let resolveSetConfigs, resolveProxyMount;
+
+        Neo.applyDeltas = (windowId, deltas) => {
+            appliedDeltas.push(deltas);
+            return Promise.resolve()
+        };
+
+        Neo.main.addon.DragDrop.setConfigs = () => new Promise(resolve => {
+            resolveSetConfigs = resolve
+        });
+
+        const owner = {cls: [], removeCls: Component.prototype.removeCls};
+        const zone  = Neo.create(EventDragZone, {
+            appName,
+            axis,
+            dragElement     : {id: 'bar-buffer', cls: ['neo-timeline-bar'], rect: {left: 120, top: 40, x: 120, y: 40, width: 120, height: 24}},
+            eventRecord     : record,
+            moveInMainThread: false,
+            owner,
+            store,
+            useProxy        : true
+        });
+
+        zone.createDragProxy = async () => {
+            const proxy = {
+                id            : 'proxy-buffer-1',
+                isDestroyed   : false,
+                mounted       : false,
+                mountedPromise: new Promise(resolve => { resolveProxyMount = resolve }),
+                destroy() { this.isDestroyed = true }
+            };
+            zone.dragProxy = proxy;
+            return proxy
+        };
+
+        try {
+            // Press 20px inside the bar (140px) and sweep to 380px (+240px = +2h -> 11:00) while setConfigs is in flight
+            const starting = zone.dragStart({
+                axisOffset: 140,
+                targetPath: [{id: 'row-a', cls: ['neo-timeline-row'], resourceId: 'res-a'}]
+            });
+
+            zone.onDragMove({
+                axisOffset: 380,
+                targetPath: [{id: 'row-b', cls: ['neo-timeline-row'], resourceId: 'res-b'}]
+            });
+
+            expect(zone.initialSnapshot).toBeNull();
+            expect(zone.pendingDrop).toBeNull();
+
+            resolveSetConfigs({});
+            await starting;
+
+            // grabOffset comes from drag:start (140 - 120 = 20), while pendingDrop reflects the buffered 380px move
+            expect(zone.grabOffset).toBe(20);
+            expect(zone.pendingDrop.startDate.getTime()).toBe(new Date(2026, 10, 9, 11, 0, 0, 0).getTime());
+            expect(zone.pendingDrop.resourceId).toBe('res-b');
+            expect(appliedDeltas).toEqual([[{id: 'proxy-buffer-1', style: {left: '360px', width: '120px'}}]]);
+
+            // Move again to 440px (bar start -> 420px = 11:30) before proxy finishes mounting, then resolve mountedPromise
+            zone.onDragMove({
+                axisOffset: 440,
+                targetPath: [{id: 'row-b', cls: ['neo-timeline-row'], resourceId: 'res-b'}]
+            });
+            expect(appliedDeltas).toHaveLength(2);
+
+            resolveProxyMount();
+            await Promise.resolve();
+
+            // Post-mount continuation flushes the latest style (420px) once so async insertNode cannot leave left at start
+            expect(appliedDeltas).toHaveLength(3);
+            expect(appliedDeltas[2]).toEqual([{id: 'proxy-buffer-1', style: {left: '420px', width: '120px'}}]);
+
+            zone.dragEnd({});
+            expect(record.startDate.getTime()).toBe(new Date(2026, 10, 9, 11, 30, 0, 0).getTime());
+            expect(record.resourceId).toBe('res-b');
+
+            // Cancelling before mountedPromise settles emits no late delta after teardown
+            appliedDeltas.length = 0;
+            const secondStart = zone.dragStart({axisOffset: 420});
+            zone.onDragMove({axisOffset: 540});
+            resolveSetConfigs({});
+            await secondStart;
+            const countBeforeCancel = appliedDeltas.length;
+            zone.onDragCancel({});
+            resolveProxyMount();
+            await Promise.resolve();
+            expect(appliedDeltas).toHaveLength(countBeforeCancel)
+        } finally {
+            Neo.applyDeltas = origApplyDeltas;
+            zone.destroy();
+            store.destroy();
+            axis.destroy()
+        }
+    });
+
+    test('mirrors horizontal pointer coordinates, move/resize dates, and proxy bounds in RTL', async () => {
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 7, 0, 0, 0),
+            end        : new Date(2026, 10, 9, 19, 0, 0, 0),
+            pxPerMinute: 2, // 120px/hour
+            snapMinutes: 15
+        });
+        const store = Neo.create(EventStore, {
+            data: [{
+                id        : 'ev-rtl',
+                resourceId: 'res-a',
+                title     : 'RTL Task',
+                startDate : new Date(2026, 10, 9, 9, 0, 0, 0), // 240px from trackOrigin
+                endDate   : new Date(2026, 10, 9, 11, 0, 0, 0) // 480px from trackOrigin
+            }]
+        });
+        const
+            record      = store.get('ev-rtl'),
+            trackOrigin = 1000,
+            zone        = Neo.create(EventDragZone, {
+                appName,
+                axis,
+                eventRecord: record,
+                rtl        : true,
+                store,
+                trackOrigin
+            });
+
+        try {
+            // In RTL, axis offset grows as clientX moves leftward from trackOrigin (1000).
+            expect(zone.rawPointerPosition({clientX: 760})).toBe(240);
+            expect(zone.rawPointerPosition({clientX: 520})).toBe(480);
+
+            // Drag start 20px inside the bar (240 + 20 = 260 -> clientX 740).
+            await zone.dragStart({clientX: 740, clientY: 50});
+            expect(zone.grabOffset).toBe(20);
+
+            // Dragging leftward by 120px (clientX 620) moves startDate 1h later (10:00..12:00).
+            zone.dragMove({clientX: 620, clientY: 50});
+            expect(zone.pendingDrop.startDate.getTime()).toBe(new Date(2026, 10, 9, 10, 0, 0, 0).getTime());
+            expect(zone.pendingDrop.endDate.getTime()).toBe(new Date(2026, 10, 9, 12, 0, 0, 0).getTime());
+
+            // Dragging rightward by 120px from start (clientX 860) moves startDate 1h earlier (08:00..10:00).
+            zone.dragMove({clientX: 860, clientY: 50});
+            expect(zone.pendingDrop.startDate.getTime()).toBe(new Date(2026, 10, 9, 8, 0, 0, 0).getTime());
+            expect(zone.pendingDrop.endDate.getTime()).toBe(new Date(2026, 10, 9, 10, 0, 0, 0).getTime());
+            zone.onDragCancel({});
+
+            // Resizing the end edge (left side in RTL, 480px -> clientX 520) leftward extends endDate (+1h -> 12:00).
+            zone.resizeEdge = 'end';
+            await zone.dragStart({clientX: 520, clientY: 50});
+            zone.dragMove({clientX: 400, clientY: 50});
+            expect(zone.pendingDrop.startDate.getTime()).toBe(new Date(2026, 10, 9, 9, 0, 0, 0).getTime());
+            expect(zone.pendingDrop.endDate.getTime()).toBe(new Date(2026, 10, 9, 12, 0, 0, 0).getTime());
+            zone.onDragCancel({});
+
+            // Resizing the start edge (right side in RTL, 240px -> clientX 760) leftward moves startDate later (+1h -> 10:00).
+            zone.resizeEdge = 'start';
+            await zone.dragStart({clientX: 760, clientY: 50});
+            zone.dragMove({clientX: 640, clientY: 50});
+            expect(zone.pendingDrop.startDate.getTime()).toBe(new Date(2026, 10, 9, 10, 0, 0, 0).getTime());
+            expect(zone.pendingDrop.endDate.getTime()).toBe(new Date(2026, 10, 9, 11, 0, 0, 0).getTime());
+            zone.onDragCancel({});
+
+            const schedulerZone = Neo.create(SchedulerEventDragZone, {
+                appName,
+                axis,
+                dragElementRect: {top: 40},
+                eventRecord    : record,
+                resizeEdge     : 'end',
+                rtl            : true,
+                trackOrigin
+            });
+            const ganttZone = Neo.create(GanttEventDragZone, {
+                appName,
+                axis,
+                dragElementRect: {top: 40},
+                eventRecord    : record,
+                owner          : {minBarWidthPx: 4, rowHeight: 40},
+                rtl            : true,
+                trackOrigin
+            });
+            const next = {
+                startDate: new Date(2026, 10, 9, 9, 0, 0, 0), // offset 240
+                endDate  : new Date(2026, 10, 9, 11, 0, 0, 0) // offset 480, width 240
+            };
+
+            try {
+                // Physical left in RTL = trackOrigin - offset - width = 1000 - 240 - 240 = 520px
+                expect(schedulerZone.getDragProxyStyle(next, {clientY: 50})).toEqual({
+                    left : '520px',
+                    top  : '40px',
+                    width: '240px'
+                });
+                expect(ganttZone.getDragProxyStyle(next, {clientY: 50})).toEqual({
+                    left : '520px',
+                    top  : '40px',
+                    width: '240px'
+                });
+
+                ganttZone.eventRecord = {milestone: true, isLeaf: true};
+                const milestoneNext = {
+                    startDate: new Date(2026, 10, 9, 9, 0, 0, 0),
+                    endDate  : new Date(2026, 10, 9, 9, 0, 0, 0)
+                };
+                // Milestone half = 11 -> left = 1000 - 240 - 11 = 749px
+                expect(ganttZone.getDragProxyStyle(milestoneNext, {clientY: 50})).toEqual({
+                    height: '22px',
+                    left  : '749px',
+                    top   : '40px',
+                    width : '22px'
+                })
+            } finally {
+                schedulerZone.destroy();
+                ganttZone.destroy()
+            }
+        } finally {
+            zone.destroy();
+            store.destroy();
+            axis.destroy()
+        }
+    });
+
+    // Empty-track drag-create sets useProxy false so Gantt dragStart does not require a rendered bar
+    test('allows Gantt dragStart without a rendered bar when useProxy is false', async () => {
+        const axis = Neo.create(TimeAxis, {
+            start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z', pxPerMinute: 1
+        });
+        const record = {
+            id: 'unsched', startDate: new Date('2026-11-09T01:00Z'), endDate: new Date('2026-11-09T02:00Z')
+        };
+        const zone = Neo.create(GanttEventDragZone, {
+            appName,
+            axis,
+            useProxy   : false,
+            dragElement: {id: 'track-only', cls: ['neo-timeline-track', 'neo-draggable']},
+            eventRecord: record,
+            resizeEdge : 'end',
+            owner      : {
+                cls             : ['neo-is-dragging'],
+                removeCls       : Component.prototype.removeCls,
+                canLinkTasks    : () => false,
+                resolveTaskRecord: () => record
+            }
+        });
+
+        try {
+            await expect(zone.dragStart({axisOffset: 60})).resolves.toBeUndefined()
+        } finally {
+            zone.destroy();
+            axis.destroy()
+        }
     });
 });

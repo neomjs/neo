@@ -1,0 +1,36 @@
+.neo-calendar-timeaxis {
+    background-color     : var(--neo-calendar-week-header-background-color);
+    background-position-x: 100%;
+    background-position-y: 0;
+    background-repeat    : repeat-y;
+    border-inline-end    : 1px solid var(--neo-calendar-week-border-color);
+    box-shadow           : -1px 0 0 var(--neo-calendar-week-header-background-color); /* hack for the annoying 1px gap */
+    flex                 : none;
+    inset-inline-start   : 0;
+    margin-top           : -1px;
+    position             : sticky;
+    width                : 50px;
+    z-index              : 150;
+
+    .neo-c-w-timeaxis-item {
+        align-items    : center;
+        color          : var(--neo-calendar-week-timeaxis-item-color);
+        display        : flex;
+        font-size      : 0.625em;
+        justify-content: center;
+
+        > div {
+            height: 1em;
+        }
+    }
+}
+
+.neo-timeaxis-end {
+    .neo-calendar-timeaxis {
+        background-position-x: 0;
+        border-inline-end    : none;
+        border-inline-start  : 1px solid var(--neo-calendar-week-border-color);
+        inset-inline-end     : 0;
+        inset-inline-start   : unset;
+    }
+}

@@ -3,14 +3,6 @@ import DateUtil      from '../../../util/Date.mjs';
 import NeoArray      from '../../../util/Array.mjs';
 import VDomUtil      from '../../../util/VDom.mjs';
 
-const todayDate = new Date();
-
-const today = {
-    day  : todayDate.getDate(),
-    month: todayDate.getMonth(),
-    year : todayDate.getFullYear()
-};
-
 /**
  * @class Neo.calendar.view.month.Component
  * @extends Neo.component.Base
@@ -377,7 +369,8 @@ class Component extends BaseComponent {
      * @protected
      */
     afterSetShowWeekends(value, oldValue) {
-        if (oldValue !== undefined) {
+        // Provider bindings run during `super.construct` before `createContent` populates the week rows
+        if (oldValue !== undefined && this.isConstructed) {
             let me     = this,
                 {vdom} = me,
                 i, item;
@@ -504,6 +497,7 @@ class Component extends BaseComponent {
             i                           = 0,
             {calendarStore, eventStore} = me,
             header                      = null,
+            today                       = DateUtil.convertToyyyymmdd(new Date()),
             ymdDate                     = DateUtil.convertToyyyymmdd(date),
             calendarRecord, day, dayConfig, dayRecords, recordKey, row, weekDay;
 
@@ -550,6 +544,10 @@ class Component extends BaseComponent {
             };
 
             weekDay = date.getDay();
+
+            if (ymdDate === today) {
+                dayConfig.cn[0]['aria-current'] = 'date'
+            }
 
             if (weekDay === 0 || weekDay === 6) {
                 dayConfig.cls.push('neo-weekend');
@@ -702,9 +700,10 @@ class Component extends BaseComponent {
                         windowId: me.windowId
                     });
 
-                date = new Date(container.cn[container.cn.length - 1].flag);
+                date = DateUtil.convertFromyyyymmdd(container.cn[container.cn.length - 1].flag);
 
-                date.setDate(date.getDate() - (date.getDay() - me.weekStartDay));
+                // back to the start of the flag's week: a row flag can be the first of a month on any weekday
+                date.setDate(date.getDate() - (date.getDay() - me.weekStartDay + 7) % 7);
 
                 for (; i < 6; i++) {
                     if (container.cn[1].cls.includes('neo-month-header')) {
@@ -740,12 +739,12 @@ class Component extends BaseComponent {
 
             else if (data.deltaY < 0 && Math.round(data.scrollTop / (data.clientHeight - me.headerHeight) * 6) < 1) {
                 if (container.cn[0].flag) {
-                    date = new Date(container.cn[0].flag)
+                    date = DateUtil.convertFromyyyymmdd(container.cn[0].flag)
                 } else {
-                    date = new Date(container.cn[1].flag)
+                    date = DateUtil.convertFromyyyymmdd(container.cn[1].flag)
                 }
 
-                date.setDate(date.getDate() - (date.getDay() - me.weekStartDay));
+                date.setDate(date.getDate() - (date.getDay() - me.weekStartDay + 7) % 7);
 
                 for (; i < 6; i++) {
                     len = container.cn.length;
@@ -869,8 +868,14 @@ class Component extends BaseComponent {
      * @param {Boolean} [create=false]
      */
     updateHeader(create=false) {
-        let me     = this,
-            date   = me.currentDate, // cloned
+        let me = this;
+
+        // Provider bindings run during `super.construct` before `construct` invokes `updateHeader(true)`
+        if (!create && !me.isConstructed) {
+            return
+        }
+
+        let date = me.currentDate, // cloned
             {vdom} = me,
             header = vdom.cn[0].cn[0],
             i      = 1,

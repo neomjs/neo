@@ -1,0 +1,31 @@
+.neo-video {
+  position: relative;
+
+  & > * {
+    position: absolute;
+    inset: 0;
+  }
+
+  .neo-video-ghost {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    height: 100%;
+    width: 100%;
+    background-color: var(--neo-video-ghost-color);
+
+    .fa-solid {
+      height: var(--neo-video-ghost-size);
+      width: var(--neo-video-ghost-size);
+      font-size: var(--neo-video-ghost-size);
+      cursor: pointer;
+    }
+  }
+
+  .neo-video-media {
+    height: 100%;
+    width: 100%;
+    background: var(--neo-video-media-background-color);
+  }
+}

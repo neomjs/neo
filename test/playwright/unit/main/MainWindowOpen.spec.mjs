@@ -11,17 +11,21 @@ const
 
 /**
  * @summary Loads `src/Main.mjs` in a stubbed main-thread context whose `window.open` returns one fake
- * popup with the given geometry, opens a window through `Main#windowOpen`, and reports every
- * `resizeTo` call the popup received.
+ * popup with the given geometry, opens a window through `Main#windowOpen`, and reports what the
+ * popup was opened with, where it navigated and every `resizeTo` call it received.
  *
  * The geometry is what the opener can read synchronously after `window.open()`: an unemulated
  * Chrome answers `outerWidth`/`outerHeight` 0 for a popup that has no frame yet, an emulated page
  * answers the requested extent at once.
  * @param {Object} geometry `{innerWidth, innerHeight, outerWidth, outerHeight}`
  * @param {String} windowFeatures
- * @returns {Promise<{opened: Boolean, resizes: Number[][]}>}
+ * @param {Object} [page] The opener page. `baseURI` defaults to `href`, as on a page without `<base>`.
+ * @param {String} [page.baseURI]
+ * @param {String} [page.href='http://localhost:8080/apps/workstation/index.html']
+ * @param {String} [page.url='./index.html?popout=metrics'] The URL passed to `windowOpen`.
+ * @returns {Promise<{navigations: String[], opened: Boolean, opens: String[], resizes: Number[][]}>}
  */
-async function openWith(geometry, windowFeatures) {
+async function openWith(geometry, windowFeatures, {baseURI, href='http://localhost:8080/apps/workstation/index.html', url='./index.html?popout=metrics'}={}) {
     const script = `
         import Neo from '${REPO_ROOT}/src/Neo.mjs';
         import * as core from '${REPO_ROOT}/src/core/_export.mjs';
@@ -30,6 +34,7 @@ async function openWith(geometry, windowFeatures) {
         setup({mockMain: false, neoConfig: {unitTestMode: true}});
 
         globalThis.document = {
+            baseURI            : ${JSON.stringify(baseURI ?? href)},
             readyState         : 'loading',
             hidden             : false,
             visibilityState    : 'visible',
@@ -44,7 +49,7 @@ async function openWith(geometry, windowFeatures) {
         globalThis.window              = globalThis;
         globalThis.addEventListener    = () => {};
         globalThis.removeEventListener = () => {};
-        globalThis.location            = {href: 'http://localhost:8080/apps/workstation/index.html', origin: 'http://localhost:8080'};
+        globalThis.location            = {href: ${JSON.stringify(href)}, origin: 'http://localhost:8080'};
         globalThis.screen              = {orientation: {}};
         globalThis.matchMedia          = () => ({matches: false, addEventListener: () => {}, removeEventListener: () => {}});
         globalThis.Worker              = class {};
@@ -54,27 +59,31 @@ async function openWith(geometry, windowFeatures) {
         delete Neo.main.DomAccess;
         delete Neo.worker.Manager;
 
-        const resizes = [];
+        const navigations = [], opens = [], resizes = [];
 
-        globalThis.open = () => ({
-            ...${JSON.stringify(geometry)},
-            closed        : false,
-            document      : {createElement: () => ({}), head: {append() {}}},
-            location      : {replace() {}},
-            sessionStorage: {removeItem() {}, setItem() {}},
-            close() {},
-            resizeTo(width, height) {resizes.push([width, height])}
-        });
+        globalThis.open = target => {
+            opens.push(target);
+
+            return {
+                ...${JSON.stringify(geometry)},
+                closed        : false,
+                document      : {createElement: () => ({}), head: {append() {}}},
+                location      : {replace(next) {navigations.push(next)}},
+                sessionStorage: {removeItem() {}, setItem() {}},
+                close() {},
+                resizeTo(width, height) {resizes.push([width, height])}
+            }
+        };
 
         const {default: Main} = await import('${REPO_ROOT}/src/Main.mjs');
 
         const opened = Main.windowOpen({
-            url           : './index.html?popout=metrics',
+            url           : ${JSON.stringify(url)},
             windowFeatures: ${JSON.stringify(windowFeatures)},
             windowName    : 'tearout-metrics'
         });
 
-        console.log('PROBE ' + JSON.stringify({opened, resizes}));
+        console.log('PROBE ' + JSON.stringify({navigations, opened, opens, resizes}));
         process.exit(0)
     `;
 
@@ -117,5 +126,28 @@ test.describe('Neo.Main#windowOpen — the requested size is the popup\'s total 
 
         expect(result.opened).toBe(true);
         expect(result.resizes).toEqual([])
+    })
+});
+
+/**
+ * @summary `Main#windowOpen` resolves a relative URL against the document's base URL, as
+ * `window.open()` itself does. Under a pathname router the location names a route, not a
+ * directory: the released Portal runs at `/home`, while its `<base href>` names the build
+ * directory that holds `childapps/`.
+ */
+test.describe('Neo.Main#windowOpen — a relative URL resolves against the document base', () => {
+    test('a routed page with a <base> opens its child app under the base, not under the route', async () => {
+        const result = await openWith(
+            {innerHeight: 240, innerWidth: 320, outerHeight: 306, outerWidth: 320},
+            'height=240,left=0,top=0,width=320',
+            {
+                baseURI: 'http://localhost:8080/dist/production/apps/portal/',
+                href   : 'http://localhost:8080/home',
+                url    : './childapps/preview/index.html?id=neo-live-preview-1'
+            }
+        );
+
+        expect(result.navigations).toEqual(['http://localhost:8080/dist/production/apps/portal/childapps/preview/index.html?id=neo-live-preview-1']);
+        expect(result.opens).toEqual(['about:blank'])
     })
 });

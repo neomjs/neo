@@ -1,0 +1,86 @@
+.neo-accordion-item {
+  box-shadow: var(--neo-accordion-item-box-shadow);
+  background-color: var(--neo-accordion-item-background-color);
+  border: 1px solid var(--neo-accordion-item-border-color);
+  border-radius: var(--neo-accordion-item-border-radius);
+
+  transition: max-height 0.5s cubic-bezier(0, 1, 0, 1);
+  max-height: var(--neo-accordion-item-header-height);
+
+  overflow: hidden;
+
+  &:not(:first-child) {
+    margin-top: 15px;
+  }
+
+  & > div {
+    background-color: transparent;
+  }
+
+  &.neo-expanded {
+    max-height: 1000px;
+    transition: max-height 1s ease-in-out;
+
+    .neo-toolbar {
+      border-bottom-color: var(--neo-accordion-item-border-color);
+
+      .neo-accordion-header-arrow::before {
+        transform: rotate(0deg);
+      }
+    }
+  }
+
+  &.neo-scrollable {
+    .neo-accordion-content {
+      overflow: auto;
+    }
+  }
+
+  .neo-toolbar {
+    max-height: var(--neo-accordion-item-header-height);
+    min-height: var(--neo-accordion-item-header-height);
+    border-bottom: 1px solid transparent;
+
+    /* The spacing sits on the icon's own box: on its ::before it pushed a wide glyph over the title */
+    .neo-accordion-header-icon {
+      flex-shrink  : 0;
+      margin-block : 0;
+      margin-inline: 10px 15px;
+      text-align   : center;
+
+      &.no-icon {
+        margin-block : 0;
+        margin-inline: 10px 0;
+      }
+    }
+
+    .neo-accordion-header-title {
+      flex: 1 !important;
+      font-weight: 600;
+    }
+
+    .neo-accordion-header-arrow {
+      background-color: var(--neo-accordion-item-arrow-background-color);
+      height: 30px;
+      width: 30px;
+      border-radius: var(--neo-accordion-item-border-radius);
+      box-shadow: var(--neo-accordion-item-arrow-box-shadow);
+      padding: 7px;
+      text-align: center;
+
+
+      &::before {
+        display: inline-block;
+        transform: rotate(-180deg);
+        transition: transform .5s ease-out;
+      }
+    }
+  }
+
+  .neo-accordion-content {
+    background-color       : var(--neo-accordion-item-content-background-color);
+    border-end-end-radius  : var(--neo-accordion-item-border-radius);
+    border-end-start-radius: var(--neo-accordion-item-border-radius);
+    padding                : 15px;
+  }
+}

@@ -10,6 +10,9 @@ const enterActivatedTags = {
     BUTTON: 1
 };
 
+// The keys a `workerChords` subscriber leaves to the App Worker while Ctrl or Cmd is down
+const chordKeys = new Set(['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'End', 'Home']);
+
 /**
  * Addon for Navigator
  * @class Neo.main.addon.Navigator
@@ -36,6 +39,13 @@ class Navigator extends Base {
             ]
         }
     }
+
+    /**
+     * Subscriptions outlive their subject's DOM node until the owner unsubscribes.
+     * @member {Map<String,Object>} subscriptions
+     * @protected
+     */
+    subscriptions = new Map()
 
     /**
      * @param {HTMLElement} el
@@ -65,6 +75,19 @@ class Navigator extends Base {
     }
 
     /**
+     * @summary Releases the observers and listeners owned by this addon.
+     */
+    destroy() {
+        let me = this;
+
+        for (const id of me.subscriptions.keys()) {
+            me.unsubscribe({id})
+        }
+
+        super.destroy()
+    }
+
+    /**
      * The navigables we are dealing with, if they are focusable must *not* be tabbable.
      * Only *one* must be tabbable, so that tabbing into the subject element goes to the
      * one active element.
@@ -75,6 +98,11 @@ class Navigator extends Base {
      * @param {Object} data
      */
     fixItemFocusability(data) {
+        // The subscriber renders its own Tab stop
+        if (data.focusOnly) {
+            return
+        }
+
         // If the key events are being read from an external element, then that will always contain
         // focus, so we have nothing to do here. The navigable items wil be inert and not
         // focusable. Navigation will be "virtual". Select field navigates its dropdowns like this.
@@ -134,7 +162,7 @@ class Navigator extends Base {
             // This was internal navigation.
             // The items must be focusable, but *not* tabbable.
             // So remove tabbability on the last active item
-            if (subject.contains(relatedTarget)) {
+            if (!data.focusOnly && subject.contains(relatedTarget)) {
                 relatedTarget.tabIndex = -1
             }
         }
@@ -151,26 +179,22 @@ class Navigator extends Base {
         target.closest(data.selector)?.classList.remove(data.activeCls);
 
         // On focusout, leave the last active item as tabbable so user can TAB back in here
-        if (!DomUtils.isTabbable(target)) {
+        if (!data.focusOnly && !DomUtils.isTabbable(target)) {
             target.tabIndex = 0
         }
     }
 
     /**
+     * @summary Returns the next matching item in the given direction, leaving wrapping to the caller.
      * @param {Number} direction
      * @param {Object} data
+     * @returns {HTMLElement|null}
      */
     navigateGetAdjacent(direction=1, data) {
         let {treeWalker} = data;
 
-        // Walk forwards or backwards to the next or previous node which matches our selector
         treeWalker.currentNode = this.navigatorGetActiveItem(data) || data.subject;
-        treeWalker[direction < 0 ? 'previousNode' : 'nextNode']();
-
-        // A walker that finds no target keeps its current node; the callers own wrapping
-        if (treeWalker.currentNode !== data.activeItem) {
-            return treeWalker.currentNode
-        }
+        return direction < 0 ? treeWalker.previousNode() : treeWalker.nextNode()
     }
 
     /**
@@ -184,52 +208,53 @@ class Navigator extends Base {
     }
 
     /**
+     * @summary Moves focus using explicit keys or the subject's current painted axis.
      * @param {KeyboardEvent} keyEvent
      * @param {Object} data
      */
     navigateKeyDownHandler(keyEvent, data) {
-        if (data.workerKeys?.includes(keyEvent.key)) {
+        // A nested subscription can already have moved focus. The same key still bubbles so other listeners
+        // (including the App worker) receive it, but it must not move the enclosing navigator a second time.
+        if (keyEvent.defaultPrevented && DomUtils.closest(keyEvent.target, el => el.$navigator?.eventSource === el, data.eventSource)) {
+            return
+        }
+
+        if (data.workerKeys?.includes(keyEvent.key) || data.workerChords && (keyEvent.ctrlKey || keyEvent.metaKey) && chordKeys.has(keyEvent.key)) {
             keyEvent.preventDefault();
             return
         }
 
-        const
-            me              = this,
-            {subject, wrap} = data,
-            firstItem       = subject.querySelector(data.selector);
+        const me = this;
 
-        if (!data.nextKey && firstItem) {
+        let {key, target}                         = keyEvent,
+            {nextKey, previousKey, subject, wrap} = data,
+            newActiveElement;
+
+        const firstItem = (!nextKey || !previousKey) && key.startsWith('Arrow')
+            ? subject.querySelector(data.selector)
+            : null;
+
+        if (firstItem) {
             const
                 containerStyle = getComputedStyle(subject),
-                itemStyle      = getComputedStyle(firstItem);
+                itemStyle      = getComputedStyle(firstItem),
+                horizontal     = containerStyle.display === 'flex' && containerStyle.flexDirection === 'row'
+                    || itemStyle.display === 'inline' || itemStyle.display === 'inline-block';
 
-            // Detect what the next and prev keys should be.
-            // Child elements layed out horizontally.
-            if (containerStyle.display === 'flex' && containerStyle.flexDirection === 'row'
-                || itemStyle.display === 'inline' || itemStyle.display === 'inline-block') {
-                data.previousKey = 'ArrowLeft';
-                data.nextKey     = 'ArrowRight'
-            }
-            // Child elements layed out vertically.
-            else {
-                data.previousKey = 'ArrowUp';
-                data.nextKey     = 'ArrowDown'
-            }
+            previousKey ||= horizontal ? 'ArrowLeft' : 'ArrowUp';
+            nextKey     ||= horizontal ? 'ArrowRight' : 'ArrowDown'
         }
-
-        let {key, target} = keyEvent,
-            newActiveElement;
 
         switch (key) {
             // Move to the previous navigable item
-            case data.previousKey:
+            case previousKey:
                 newActiveElement = me.navigateGetAdjacent(-1, data);
                 if (!newActiveElement && wrap) {
                     newActiveElement = me.navigateGetLast(data)
                 }
                 break;
             // Move to the next navigable item
-            case data.nextKey:
+            case nextKey:
                 newActiveElement = me.navigateGetAdjacent(1, data);
                 if (!newActiveElement && wrap) {
                     newActiveElement = subject.querySelector(data.selector)
@@ -246,7 +271,16 @@ class Navigator extends Base {
             // Click the currently active item if necessary
             case 'Enter':
                 if (data.activeItem && !enterActivatedTags[target.tagName]) {
-                    this.clickItem(data.activeItem)
+                    if (data.clickSelector) {
+                        const clickTarget = data.activeItem.querySelector(data.clickSelector);
+
+                        if (clickTarget) {
+                            keyEvent.preventDefault();
+                            this.clickItem(clickTarget)
+                        }
+                    } else {
+                        this.clickItem(data.activeItem)
+                    }
                 }
         }
 
@@ -293,16 +327,16 @@ class Navigator extends Base {
     navigateTargetChildListChange(mutations, data) {
         this.fixItemFocusability(data);
 
-        if (data.keepFocusIndex) {
-            // Active item gone.
-            // Try to activate the item at the same index;
-            if (data.activeItem && !data.subject.contains(data.activeItem)) {
-                const allItems = data.subject.querySelectorAll(data.selector);
+        if (data.activeItem && !data.subject.contains(data.activeItem)) {
+            const allItems = data.subject.querySelectorAll(data.selector);
 
-                allItems.length && this.navigateTo({
+            if (data.keepFocusIndex && allItems.length) {
+                this.navigateTo({
                     data,
                     target: allItems[Math.max(Math.min(data.activeIndex, allItems.length - 1), 0)]
                 })
+            } else {
+                this.setActiveItem(null, data)
             }
         }
     }
@@ -407,11 +441,12 @@ class Navigator extends Base {
     }
 
     /**
-     * @param {HTMLElement} newActiveElement
+     * @summary Updates the active option, or clears this subscription’s active reference when the option is null.
+     * @param {HTMLElement|Number|null} newActiveElement
      * @param {Object} data
      */
     setActiveItem(newActiveElement, data) {
-        const allItems = Array.from(data.subject.querySelectorAll(data.selector));
+        const allItems = newActiveElement == null ? null : Array.from(data.subject.querySelectorAll(data.selector));
 
         // Can navigate by index. This is useful if the active item is deleted.
         // We can navigate to the same index and preserve UI stability.
@@ -423,8 +458,19 @@ class Navigator extends Base {
         data.previousActiveRecordId = data.activeRecordId;
         (data.previousActiveItem = data.activeItem)?.classList.remove(data.activeCls);
         (data.activeItem = newActiveElement)?.classList.add(data.activeCls);
-        data.activeIndex = newActiveElement ? allItems.indexOf(newActiveElement) : -1;
         data.activeRecordId = newActiveElement?.dataset.recordId;
+
+        if (!newActiveElement) {
+            delete data.activeIndex;
+
+            if (!data.focusOnly && data.eventSource.getAttribute('aria-activedescendant') === data.previousActiveItem?.id) {
+                data.eventSource.removeAttribute('aria-activedescendant')
+            }
+
+            return
+        }
+
+        data.activeIndex = allItems.indexOf(newActiveElement);
 
         data.scrollIntoView !== false && newActiveElement.scrollIntoView({
             behavior: 'smooth',
@@ -433,7 +479,7 @@ class Navigator extends Base {
         });
 
         // Link the event source or the encapsulating element to the active item for A11Y
-        (data.eventSource || data.subject).setAttribute('aria-activedescendant', data.activeItem.id);
+        data.focusOnly || (data.eventSource || data.subject).setAttribute('aria-activedescendant', data.activeItem.id);
 
         // navigating to the same element should get ignored
         if (data.activeItem !== data.previousActiveItem || data.activeRecordId !== data.previousActiveRecordId) {
@@ -495,19 +541,28 @@ class Navigator extends Base {
      * @param {Boolean} data.wrap Pass as `true` to have navigation wrap from first to last and vice versa.
      * @param {Boolean} [data.autoClick=false] Pass as `true` to have navigation click the target navigated to.
      * TabPanels will use this on their tab toolbar.
+     * @param {String} [data.clickSelector] Optional CSS selector inside `activeItem` clicked on `Enter` instead of `activeItem`.
+     * @param {Boolean} [data.focusOnly=false] Pass as `true` when the items are real focusable elements whose Tab stop and
+     * state the subscriber renders, as an index of links does: the keys only move focus, and no `tabIndex` or
+     * `aria-activedescendant` is written.
      * @param {String[]} [data.workerKeys] Keys owned by logical App-Worker navigation. Cancels their
      * browser default without a mounted-DOM action; the event still reaches the worker.
+     * @param {Boolean} [data.workerChords=false] True when the App Worker owns the arrow, Home and End keys pressed
+     * with Ctrl or Cmd, as a launcher's reorder does: the same treatment as `workerKeys`, while plain keys navigate.
      * @param {Boolean} [data.scrollIntoView=true] False when the worker owns logical scrolling.
      */
     subscribe(data) {
         const
             me          = this,
-            subject     = data.subject = DomAccess.getElement(data.id),
-            eventSource = data.eventSource = data.eventSource ? DomAccess.getElement(data.eventSource) : subject;
+            subject     = DomAccess.getElement(data.id),
+            eventSource = data.eventSource ? DomAccess.getElement(data.eventSource) : subject;
+
+        me.unsubscribe(data);
+
+        data.subject     = subject;
+        data.eventSource = eventSource;
 
         if (subject && eventSource) {
-            subject.$navigator = data;
-
             if (!data.activeCls) {
                 data.activeCls = 'neo-navigator-active-item'
             }
@@ -539,26 +594,37 @@ class Navigator extends Base {
             subject.addEventListener('mousedown',   data.l2 = e => me.navigateMouseDownHandler(e, data));
             subject.addEventListener('click',       data.l3 = e => me.navigateClickHandler(e, data));
             subject.addEventListener('focusin',     data.l4 = e => me.navigateFocusInHandler(e, data));
-            subject.addEventListener('focusout',    data.l5 = e => me.navigateFocusOutHandler(e, data))
+            subject.addEventListener('focusout',    data.l5 = e => me.navigateFocusOutHandler(e, data));
+
+            subject.$navigator = data;
+            me.subscriptions.set(data.id, data)
         }
     }
 
     /**
-     * @param {Object} data
+     * @summary Releases navigation state and event listeners even when the subject has left the DOM.
+     * @param {Object} config
+     * @param {String} config.id The subscribed subject's ID.
      */
-    unsubscribe(data) {
-        const target = DomAccess.getElement(data.id);
-
-        data = target?.$navigator;
+    unsubscribe({id}) {
+        const data = this.subscriptions.get(id);
 
         if (data) {
-            delete target.$navigator;
+            const {eventSource, subject} = data;
+
+            this.subscriptions.delete(id);
+            this.setActiveItem(null, data);
+
+            if (subject.$navigator === data) {
+                delete subject.$navigator
+            }
+
             data.targetMutationMonitor.disconnect();
-            data.eventSource.removeEventListener('keydown', data.l1);
-            target.removeEventListener('mousedown',    data.l2);
-            target.removeEventListener('click',        data.l3);
-            target.removeEventListener('focusin',      data.l4);
-            target.removeEventListener('focusout',     data.l5)
+            eventSource.removeEventListener('keydown', data.l1);
+            subject.removeEventListener('mousedown',   data.l2);
+            subject.removeEventListener('click',       data.l3);
+            subject.removeEventListener('focusin',     data.l4);
+            subject.removeEventListener('focusout',    data.l5)
         }
     }
 }

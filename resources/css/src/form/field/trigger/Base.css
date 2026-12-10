@@ -1,0 +1,33 @@
+.neo-field-trigger {
+    align-items        : center;
+    border-inline-start: var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
+    color              : var(--neo-trigger-color);
+    cursor             : pointer;
+    display            : flex;
+    flex-shrink        : 0;
+    font-size          : 14px;
+    justify-content    : center;
+    line-height        : 26px;
+    text-align         : center;
+    width              : var(--neo-trigger-width);
+
+    &.neo-align-start {
+        border-inline-end  : var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
+        border-inline-start: 0;
+    }
+
+    &::before {
+        line-height: 1;
+    }
+
+    &:hover {
+        background-color: var(--neo-trigger-background-color-hover);
+        color           : var(--neo-trigger-color-hover);
+    }
+}
+
+.neo-focus {
+    .neo-field-trigger {
+        outline: none;
+    }
+}

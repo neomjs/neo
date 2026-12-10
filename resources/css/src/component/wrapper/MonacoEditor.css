@@ -1,0 +1,6 @@
+.neo-monaco-editor {
+    background-color: var(--neo-monaco-editor-background-color);
+    direction       : ltr;
+    overflow        : hidden;
+    text-align      : start;
+}

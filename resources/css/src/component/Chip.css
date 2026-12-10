@@ -1,0 +1,60 @@
+.neo-chip {
+    align-items     : var(--neo-chip-align-items);
+    background-color: var(--neo-chip-background-color);
+    border          : var(--neo-chip-border);
+    border-radius   : var(--neo-chip-border-radius);
+    /* display will get handled on component level => either flex or inline-flex */
+    flex-direction  : row;
+    height          : var(--neo-chip-height);
+    justify-content : var(--neo-chip-justify-content);
+    transition      : border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+    &:focus {
+        border-color: var(--neo-chip-border-color-focus);
+        outline     : 0;
+    }
+
+    .neo-chip-close-button {
+        background: none;
+        border    : 0;
+        color     : var(--neo-chip-close-button-color);
+        cursor    : pointer;
+        font-size : inherit;
+        line-height: 1;
+        margin    : 0 calc(15px / 2);
+        padding   : 0;
+        transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+        &:hover {
+            color: var(--neo-chip-close-button-color-hover);
+        }
+
+        &:focus-visible {
+            outline       : 2px solid var(--neo-chip-border-color-focus);
+            outline-offset: 1px;
+        }
+    }
+
+    .neo-chip-glyph {
+        color         : var(--neo-chip-glyph-color);
+        margin        : 0 calc(15px / 2);
+        pointer-events: none;
+    }
+
+    .neo-chip-text {
+        color         : var(--neo-chip-color);
+        flex          : 1;
+        font-size     : var(--neo-chip-text-font-size);
+        pointer-events: none;
+        text-align    : var(--neo-chip-text-align);
+
+        /* Without a glyph or a close button beside it, the text keeps their distance from the border */
+        &:first-child {
+            margin-inline-start: calc(15px / 2);
+        }
+
+        &:last-child {
+            margin-inline-end: calc(15px / 2);
+        }
+    }
+}

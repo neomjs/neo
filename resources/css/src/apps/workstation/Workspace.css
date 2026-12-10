@@ -1,0 +1,401 @@
+/* Workstation — dense, living-data composition. Its colours are theme Blue Slate's roles; all motion rides the
+   dashboard aliases, including the reduced-motion collapse owned by Neo.dashboard.Container. */
+
+/* The recording pointer is one orange in every theme and scheme, so a film reads the same cursor
+   (`check-theme-surfaces` lists this rule as its one literal colour). */
+.workstation-film-cursor {
+    background-color: rgb(255 90 0 / .92);
+    border-radius   : 50%;
+    box-shadow      : 0 0 10px rgb(255 90 0 / .95), 0 0 3px rgb(255 255 255 / .85);
+    display         : block;
+    height          : 16px;
+    pointer-events  : none;
+    position        : fixed;
+    width           : 16px;
+    z-index         : 99999;
+}
+
+.workstation-workspace {
+    /* Workspace-only presentation the `?popout=` vessel must not inherit: the gradient backdrop belongs to the dense
+       composition, not to a bare pane host. */
+    background:
+        radial-gradient(circle at 22% 8%, color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent), transparent 32%),
+        var(--neo-color-background-canvas);
+    color: var(--neo-color-text-default);
+
+    .workstation-tourbar,
+    .workstation-statusbar {
+        transition: background var(--neo-dock-transition-duration-fast) var(--neo-dock-transition-timing-function),
+                    color var(--neo-dock-transition-duration-fast) var(--neo-dock-transition-timing-function);
+    }
+
+    .neo-dashboard-dock-edge-zone,
+    .neo-dashboard-dock-rail-frame {
+        gap: 7px;
+    }
+
+    .neo-dashboard-dock-edge-row {
+        gap: 7px;
+    }
+
+    /* DockLayoutAdapter already projects one real DockSplitter per split boundary. Paint that
+       exact six-pixel interaction target instead of adding a disconnected decorative handle. */
+    /* Values only. Ring and glow are Workstation's accent language, so they live here rather than in
+       the engine's affordance floor, whose identity slots an app fills. The band, the 36x2 handle and
+       the hover/active behaviour are engine capability.
+
+       The `opacity: 1 !important` this block used to carry is gone rather than moved: it was
+       fighting a competing rule, and the engine now owns the active state at its own
+       specificity, so there is nothing left to fight. */
+    .neo-dashboard-dock-splitter {
+        --neo-dock-splitter-background-color        : color-mix(in srgb, var(--neo-color-background-accent) 9%, transparent);
+        --neo-dock-splitter-background-color-hover  : color-mix(in srgb, var(--neo-color-background-accent) 18%, transparent);
+        --neo-dock-splitter-background-color-active : color-mix(in srgb, var(--neo-color-background-accent) 30%, transparent);
+        --neo-dock-splitter-handle-color            : color-mix(in srgb, var(--neo-color-background-accent) 42%, var(--neo-color-border-default));
+        --neo-dock-splitter-handle-color-hover      : color-mix(in srgb, var(--neo-color-background-accent) 78%, var(--neo-color-text-default));
+        --neo-dock-splitter-handle-color-active     : var(--neo-color-background-accent);
+        --neo-dock-splitter-handle-glow-hover       : 0 0 9px color-mix(in srgb, var(--neo-color-background-accent) 48%, transparent);
+        --neo-dock-splitter-ring                    : inset 0 0 0 1px color-mix(in srgb, var(--neo-color-border-accent) 18%, transparent);
+        --neo-dock-splitter-ring-hover              : inset 0 0 0 1px color-mix(in srgb, var(--neo-color-border-accent) 38%, transparent);
+        --neo-dock-splitter-ring-active             : inset 0 0 0 1px var(--neo-color-border-accent),
+                                                      0 0 12px color-mix(in srgb, var(--neo-color-background-accent) 32%, transparent);
+    }
+
+    /* The band is dock chrome and stays; `.neo-tab-container` was grouped with it and is pane
+       skin, so the pair had to split rather than move together. Zero only the CROSS axis:
+       the drag axis carries the engine's `min-inline/block-size` floor vars, which the
+       splitter's live-resize clamp reads as its inward bound — a physical `min-width: 0`
+       here out-cascades those logical floors and lets a drag collapse the band to 0px,
+       an extent the document model refuses to commit. */
+    .neo-dashboard-dock-edge-band-left,
+    .neo-dashboard-dock-edge-band-right {
+        min-height: 0;
+    }
+
+    .neo-dashboard-dock-edge-band-bottom,
+    .neo-dashboard-dock-edge-band-top {
+        min-width: 0;
+    }
+
+    /* Values only. The rail's structural paint moved to `src/dashboard/Container.css`, where the
+       engine declares it against these tokens — this block used to be the only place in the tree
+       that answered "what does a dock rail look like", so a second consumer could reach that answer
+       only by copying it. `overflow` rides along because it is what clips the tabs to the 7px
+       corners: it belongs to the radius decision made here, not to every rail. The rail sits on the
+       canvas, the role nearest its old ground (within 0.02 ΔE_OK in both schemes). */
+    .neo-dashboard-dock-edge-rail {
+        --neo-dock-edge-rail-background   : color-mix(in srgb, var(--neo-color-background-accent) 18%, var(--neo-color-background-canvas));
+        --neo-dock-edge-rail-border       : 1px solid color-mix(in srgb, var(--neo-color-border-accent) 52%, var(--neo-color-border-default));
+        --neo-dock-edge-rail-border-radius: 7px;
+        --neo-dock-edge-rail-box-shadow   : 0 0 22px color-mix(in srgb, var(--neo-color-background-accent) 12%, transparent);
+        --neo-dock-edge-rail-overflow     : hidden;
+
+        /* `.neo-button` sets `min-width: var(--neo-button-min-width)` (`0,1,0` in `src/button/Base.css`,
+           valued at `--neo-button-size-medium-height` = `32px` by default in the Neo themes). On the 14px
+           vertical rail that floor defeats the cross-axis stretch and pushes the rotated label span
+           outside the clipped strip: the rail renders as an empty pill. This app used to release that
+           floor itself with its own (0,4,0) `min-width: 0`; the engine now owns that release in
+           `src/dashboard/Container.css`, so no consumer needs a local escape hatch to get a working rail.
+           Values only: the structural paint and the glyph/text inherit fix live in
+           `src/dashboard/Container.css`. */
+        .neo-button.neo-dashboard-dock-rail-tab {
+            --neo-dock-rail-tab-background-hover: color-mix(in srgb, var(--neo-color-background-accent) 14%, transparent);
+            --neo-dock-rail-tab-color           : var(--neo-color-text-muted);
+            --neo-dock-rail-tab-color-hover     : var(--neo-color-text-default);
+            --neo-dock-rail-tab-font-family     : var(--neo-font-family-mono);
+        }
+    }
+
+    .neo-dashboard-dock-reveal-overlay {
+        --neo-dock-reveal-background      : var(--neo-color-background-canvas);
+        --neo-dock-reveal-border          : 1px solid color-mix(in srgb, var(--neo-color-border-accent) 46%, var(--neo-color-border-default));
+        --neo-dock-reveal-min-block-size  : 16rem;
+        --neo-dock-reveal-min-inline-size : 20rem;
+        --neo-dock-reveal-border-radius   : 8px;
+        --neo-dock-reveal-box-shadow      : 0 14px 38px color-mix(in srgb, var(--neo-color-background-canvas) 72%, transparent),
+                                            0 0 20px color-mix(in srgb, var(--neo-color-background-accent) 16%, transparent);
+    }
+
+    /* Horizontal rails read as an app-edge info line: give their labels the tourbar caption's
+       breathing room instead of the shared strip's 1px inline padding. The vertical rails keep the
+       slim shared padding — the physical 1px inline is what lets the rotated label fit the 14px
+       strip at all. */
+    .neo-dashboard-dock-edge-rail-top .neo-button.neo-dashboard-dock-rail-tab,
+    .neo-dashboard-dock-edge-rail-bottom .neo-button.neo-dashboard-dock-rail-tab {
+        padding: 4px 10px;
+    }
+
+}
+
+.workstation-controls {
+    background   : var(--neo-color-background-surface-raised);
+    border-bottom: 1px solid var(--neo-color-border-default);
+}
+
+.workstation-topologybar {
+    /* `.neo-toolbar` paints its padding from this token, so a plain `padding` here loses the cascade
+       to it on source order at equal specificity — the declaration this replaces computed to the
+       shared 5px. Going through the token is also what gives the trailing button's badge room: the
+       bar is flush right, and at 5px the count overflows the viewport edge. */
+    --neo-toolbar-background-color: transparent;
+    --neo-toolbar-padding         : 6px 12px;
+
+    gap: 6px;
+
+    /* Every axis the button paints on is named here on purpose. `button/Base.css` keeps `color`
+       inheriting at the root so the child glyph and text nodes can own themed colours — which means
+       a consumer that sets only background and text hands the disabled state to the UA
+       `button:disabled` cascade, and Chromium paints GrayText. Glyph and disabled tokens are not
+       polish; they are the half of the contract the engine deliberately leaves to us. Opacity stays
+       at 1 so the state reads as a colour change rather than a wash over the label. */
+    .neo-button {
+        --neo-button-background-color         : var(--neo-color-background-surface-raised);
+        --neo-button-background-color-disabled: var(--neo-color-background-surface-raised);
+        --neo-button-background-color-hover   : color-mix(in srgb, var(--neo-color-background-accent) 12%, var(--neo-color-background-surface-raised));
+        --neo-button-badge-background-color   : var(--neo-color-background-accent);
+        --neo-button-badge-color              : var(--neo-color-background-surface);
+        --neo-button-border                   : 1px solid var(--neo-color-border-default);
+        --neo-button-border-disabled          : 1px solid var(--neo-color-border-default);
+        --neo-button-glyph-color              : var(--neo-color-text-muted);
+        --neo-button-glyph-color-disabled     : color-mix(in srgb, var(--neo-color-text-muted) 45%, transparent);
+        --neo-button-glyph-color-hover        : var(--neo-color-text-accent);
+        --neo-button-opacity-disabled         : 1;
+        --neo-button-color                    : var(--neo-color-text-default);
+        --neo-button-color-disabled           : color-mix(in srgb, var(--neo-color-text-default) 45%, transparent);
+    }
+
+}
+
+.workstation-tourbar {
+    /* The tour bar's own control height, on purpose: one line with the arrangement switch's 34px pill */
+    --neo-button-height: 34px;
+
+    background: linear-gradient(90deg,
+        color-mix(in srgb, var(--neo-color-background-accent) 13%, var(--neo-color-background-surface)),
+        var(--neo-color-background-surface) 55%);
+    border-bottom: 1px solid color-mix(in srgb, var(--neo-color-border-accent) 30%, var(--neo-color-border-default));
+    box-shadow   : 0 8px 28px color-mix(in srgb, var(--neo-color-background-canvas) 66%, transparent);
+    gap    : 12px;
+    height : 64px;
+    padding: 8px 14px;
+
+    .workstation-tour-story {
+        background: transparent;
+        gap       : 8px;
+        min-width : 0;
+    }
+
+    .workstation-tour-caption {
+        color        : var(--neo-color-text-muted);
+        font-family  : var(--neo-font-family-mono);
+        font-size    : 12px;
+        overflow     : hidden;
+        padding-left : 12px;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .workstation-tour-pips {
+        display: flex;
+        gap    : 5px;
+        padding: 0 12px;
+
+        .workstation-pip {
+            background   : var(--neo-color-border-default);
+            border-radius: 999px;
+            flex  : 1;
+            height: 4px;
+            max-width    : 48px;
+            transition   : background .2s ease, box-shadow .2s ease;
+        }
+
+        .workstation-pip-done {
+            background: var(--neo-color-background-accent);
+            box-shadow: 0 0 8px color-mix(in srgb, var(--neo-color-background-accent) 45%, transparent);
+        }
+    }
+
+    .workstation-theme-button {
+        --neo-button-background-color       : var(--neo-color-background-surface-raised);
+        --neo-button-background-color-active: color-mix(in srgb, var(--neo-color-background-accent) 18%, var(--neo-color-background-surface-raised));
+        --neo-button-background-color-hover : color-mix(in srgb, var(--neo-color-background-accent) 12%, var(--neo-color-background-surface-raised));
+        --neo-button-border                 : 1px solid var(--neo-color-border-default);
+        --neo-button-border-active          : 1px solid var(--neo-color-border-accent);
+        --neo-button-border-hover           : 1px solid color-mix(in srgb, var(--neo-color-border-accent) 55%, var(--neo-color-border-default));
+        --neo-button-glyph-color            : var(--neo-color-text-muted);
+        --neo-button-glyph-color-active     : var(--neo-color-text-accent);
+        --neo-button-glyph-color-hover      : var(--neo-color-text-accent);
+        --neo-button-ripple-background-color: color-mix(in srgb, var(--neo-color-background-accent) 32%, transparent);
+        --neo-button-color                  : var(--neo-color-text-default);
+        --neo-button-color-active           : var(--neo-color-text-default);
+        --neo-button-color-hover            : var(--neo-color-text-default);
+        border-radius: 7px;
+        font-family  : var(--neo-font-family-mono);
+        margin       : 0;
+    }
+
+    /* The declared arrangements as one segmented control: the pressed segment is the arrangement
+       the workspace is in, so the pressed state carries the fill rather than the border alone. */
+    .workstation-arrangement-switch {
+        background   : var(--neo-color-background-surface-raised);
+        border       : 1px solid var(--neo-color-border-default);
+        border-radius: 8px;
+        flex         : none;
+        gap          : 2px;
+        padding      : 2px;
+
+        .neo-button {
+            --neo-button-background-color       : transparent;
+            --neo-button-background-color-active: color-mix(in srgb, var(--neo-color-background-accent) 18%, transparent);
+            --neo-button-background-color-hover : color-mix(in srgb, var(--neo-color-background-accent) 10%, transparent);
+            --neo-button-border                 : 1px solid transparent;
+            --neo-button-border-active          : 1px solid transparent;
+            --neo-button-border-hover           : 1px solid transparent;
+            --neo-button-border-pressed         : 1px solid color-mix(in srgb, var(--neo-color-border-accent) 55%, var(--neo-color-border-default));
+            --neo-button-glyph-color            : color-mix(in srgb, var(--neo-color-text-muted) 67%, var(--neo-color-background-canvas));
+            --neo-button-glyph-color-active     : var(--neo-color-text-accent);
+            --neo-button-glyph-color-hover      : var(--neo-color-text-accent);
+            /* Between the small and medium sizes on purpose: the switch's border and padding make one 34px pill */
+            --neo-button-height                 : 28px;
+            --neo-button-ripple-background-color: color-mix(in srgb, var(--neo-color-background-accent) 28%, transparent);
+            --neo-button-color                  : var(--neo-color-text-muted);
+            --neo-button-color-active           : var(--neo-color-text-default);
+            --neo-button-color-hover            : var(--neo-color-text-default);
+            border-radius: 6px;
+            font-family  : var(--neo-font-family-mono);
+            margin       : 0;
+
+            &.pressed {
+                --neo-button-background-color      : color-mix(in srgb, var(--neo-color-background-accent) 16%, var(--neo-color-background-surface));
+                --neo-button-background-color-hover: color-mix(in srgb, var(--neo-color-background-accent) 20%, var(--neo-color-background-surface));
+                --neo-button-glyph-color           : var(--neo-color-text-accent);
+                --neo-button-color                 : var(--neo-color-text-default);
+            }
+        }
+    }
+}
+
+/* The tour's play and continue buttons are the accent fill, with on-accent ink. */
+.workstation-workspace .neo-button.workstation-tour-play,
+.workstation-workspace .neo-button.workstation-tour-continue {
+    --neo-button-background-color       : var(--neo-color-background-accent);
+    --neo-button-background-color-active: color-mix(in srgb, var(--neo-color-background-accent) 78%, var(--neo-color-text-default));
+    --neo-button-background-color-hover : color-mix(in srgb, var(--neo-color-background-accent) 88%, var(--neo-color-background-surface));
+    --neo-button-border                 : 1px solid var(--neo-color-border-accent);
+    --neo-button-border-active          : 1px solid var(--neo-color-border-accent);
+    --neo-button-border-hover           : 1px solid var(--neo-color-border-accent);
+    --neo-button-glyph-color            : var(--neo-color-text-on-accent);
+    --neo-button-glyph-color-active     : var(--neo-color-text-on-accent);
+    --neo-button-glyph-color-hover      : var(--neo-color-text-on-accent);
+    --neo-button-ripple-background-color: color-mix(in srgb, var(--neo-color-text-on-accent) 24%, transparent);
+    --neo-button-color                  : var(--neo-color-text-on-accent);
+    --neo-button-color-active           : var(--neo-color-text-on-accent);
+    --neo-button-color-hover            : var(--neo-color-text-on-accent);
+}
+
+/* Beat generic button focus/pressed descendant colors without relying on theme load order. */
+.workstation-workspace .workstation-tourbar {
+    .workstation-theme-button {
+        .neo-button-glyph,
+        .neo-button-text {
+            color: var(--neo-color-text-default);
+        }
+    }
+}
+
+.workstation-statusbar {
+    align-items  : center;
+    display: flex;
+    flex-wrap: wrap;
+    gap    : 8px;
+    min-height   : 34px;
+    min-width    : 0;
+    padding : 5px 12px;
+    position: relative;
+    z-index      : 2;
+
+    span {
+        background: color-mix(in srgb, var(--neo-color-background-accent) 9%, var(--neo-color-background-surface));
+        border    : 1px solid color-mix(in srgb, var(--neo-color-border-accent) 32%, var(--neo-color-border-default));
+        border-radius : 999px;
+        color         : var(--neo-color-text-muted);
+        font-family   : var(--neo-font-family-mono);
+        font-size     : 10px;
+        letter-spacing: .04em;
+        padding       : 3px 9px;
+        text-transform: uppercase;
+    }
+}
+
+.workstation-dock-host {
+    /* Workstation owns density policy; the shared dashboard owns projection hooks and defaults.
+       Root-font-relative floors remain readable while the fluid preferred terms follow this
+       definite-size host, including when the standalone app becomes a child workspace.
+       No max overrides: boot width is governed by each edge's committed document extent (the
+       projection's inline percentage), so a rem cap here only limits how far the USER may drag —
+       and a cap at or below the boot width pins the band with zero outward headroom. The engine's
+       50% default then bounds each edge INDIVIDUALLY — a container-relative per-band cap, not an
+       aggregate center reservation (opposing edges dragged to their caps can meet in the middle). */
+    /* The dock's own containers are the ground the panes sit on, not the theme's surface. */
+    --neo-container-background-color          : var(--neo-color-background-canvas);
+    --neo-dock-edge-band-left-inline-size     : 20.3125cqi;
+    --neo-dock-edge-band-left-min-inline-size : 11.25rem;
+    --neo-dock-edge-band-right-inline-size    : 25cqi;
+    --neo-dock-edge-band-right-min-inline-size: 13.75rem;
+    --neo-dock-edge-band-bottom-block-size    : 28cqb;
+    --neo-dock-edge-band-bottom-min-block-size: 8.75rem;
+
+    padding : 12px;
+    position: relative;
+
+    .workstation-popup-guidance {
+        background    : color-mix(in srgb, var(--neo-dock-preview-reject-color) 14%, var(--neo-color-background-surface-raised));
+        border        : 1px solid color-mix(in srgb, var(--neo-dock-preview-reject-color) 58%, var(--neo-color-border-default));
+        border-radius : 7px;
+        box-shadow    : 0 12px 28px color-mix(in srgb, var(--neo-color-background-canvas) 64%, transparent);
+        color         : var(--neo-color-text-default);
+        font-family   : var(--neo-font-family-mono);
+        font-size     : 12px;
+        left          : 50%;
+        line-height   : 1.4;
+        max-width     : min(680px, calc(100% - 32px));
+        padding       : 8px 14px;
+        pointer-events: none;
+        position      : absolute;
+        top           : 16px;
+        transform     : translateX(-50%);
+        z-index       : 20;
+    }
+
+    /* Persistent drag affordances share this host's local geometry. `position: relative` above is
+       the whole contract this app owes them: the preview and the indicator layer both position
+       themselves against it from the engine sheet. This app used to re-declare the preview's
+       `inset`/`position`/`z-index` here — the engine now owns that pair, so the copy is gone. */
+}
+
+/* The generic overflow button is a floating direct-body child. Scope its cockpit skin to
+   documents that actually contain Workstation rather than coupling the shared plugin to this app. */
+body:has(.workstation-workspace) .neo-button.neo-tab-overflow-control {
+    --neo-button-background-color       : color-mix(in srgb, var(--neo-color-background-accent) 12%, var(--neo-color-background-surface-raised));
+    --neo-button-background-color-active: color-mix(in srgb, var(--neo-color-background-accent) 24%, var(--neo-color-background-surface-raised));
+    --neo-button-background-color-hover : color-mix(in srgb, var(--neo-color-background-accent) 18%, var(--neo-color-background-surface-raised));
+    --neo-button-border                 : 1px solid color-mix(in srgb, var(--neo-color-border-accent) 42%, var(--neo-color-border-default));
+    --neo-button-border-active          : 1px solid var(--neo-color-border-accent);
+    --neo-button-border-hover           : 1px solid color-mix(in srgb, var(--neo-color-border-accent) 70%, var(--neo-color-border-default));
+    --neo-button-glyph-color            : var(--neo-color-text-accent);
+    --neo-button-glyph-color-active     : var(--neo-color-text-accent);
+    --neo-button-glyph-color-hover      : var(--neo-color-text-accent);
+    --neo-button-ripple-background-color: color-mix(in srgb, var(--neo-color-background-accent) 32%, transparent);
+    border-radius: 6px;
+}
+
+/* The tab overflow menu is a floating direct-body embodiment: the theme paints it, and these are the two values the
+   menu has no variable for. */
+body:has(.workstation-viewport) .neo-menu-list.neo-tab-overflow-menu {
+    box-shadow: 0 12px 28px color-mix(in srgb, var(--neo-color-background-canvas) 58%, transparent);
+    font-size : 12px;
+}
+
+/* Pane skin — `.workstation-placeholder`, `.workstation-resident-*`, `.workstation-data-pane` and
+   `.workstation-heat-*` — moved to `Viewport.css`. They are what the reported `?popout=` vessel
+   actually hosts, and this file's generated sheet never loads there. */

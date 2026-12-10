@@ -2,6 +2,8 @@ import Component from '../../../component/Base.mjs';
 import NeoArray  from '../../../util/Array.mjs';
 
 /**
+ * @summary Renders a pooled tree cell with indentation, expand/collapse toggle, and label content for `Neo.grid.column.Tree`.
+ *
  * @class Neo.grid.column.component.Tree
  * @extends Neo.component.Base
  */
@@ -106,7 +108,7 @@ class Tree extends Component {
     afterExecuteVdomUpdate() {
         let gridBody = this.parent?.parent;
 
-        gridBody?.rowGeometry && gridBody.gridContainer.view.scheduleRowMeasure()
+        gridBody?.rowGeometry && gridBody.gridContainer.view.fire('rowMeasureRequest')
     }
 
     /**
@@ -128,7 +130,7 @@ class Tree extends Component {
             vdom = me.vdom;
 
         vdom.style = vdom.style || {};
-        vdom.style['--tree-depth'] = value;
+        vdom.style['--neo-tree-depth'] = value;
         me.update()
     }
 

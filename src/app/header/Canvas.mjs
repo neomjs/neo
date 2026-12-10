@@ -1,5 +1,5 @@
 import ComponentManager from '../../manager/Component.mjs';
-import SharedCanvas     from '../SharedCanvas.mjs';
+import MotionCanvas     from '../MotionCanvas.mjs';
 
 /**
  * @summary The App Worker component for the HeaderToolbar canvas overlay.
@@ -15,10 +15,10 @@ import SharedCanvas     from '../SharedCanvas.mjs';
  * ensuring the main thread and App Worker remain unblocked.
  *
  * @class Neo.app.header.Canvas
- * @extends Neo.app.SharedCanvas
+ * @extends Neo.app.MotionCanvas
  * @see Neo.canvas.Header
  */
-class Canvas extends SharedCanvas {
+class Canvas extends MotionCanvas {
     static config = {
         /**
          * @member {String} className='Neo.app.header.Canvas'
@@ -46,7 +46,30 @@ class Canvas extends SharedCanvas {
         /**
          * @member {String} rendererImportPath='src/canvas/Header.mjs'
          */
-        rendererImportPath: 'src/canvas/Header.mjs'
+        rendererImportPath: 'src/canvas/Header.mjs',
+        /**
+         * @member {Object} themeVariables
+         */
+        themeVariables: {
+            colors: [
+                '--neo-header-canvas-background-center-color',
+                '--neo-header-canvas-background-edge-color',
+                '--neo-header-canvas-background-secondary-edge-color',
+                '--neo-header-canvas-helix-primary-color',
+                '--neo-header-canvas-helix-secondary-color',
+                '--neo-header-canvas-helix-tertiary-color',
+                '--neo-header-canvas-highlight-color',
+                '--neo-header-canvas-hot-core-color',
+                '--neo-header-canvas-hover-color',
+                '--neo-header-canvas-primary-color',
+                '--neo-header-canvas-ribbon-background-center-color',
+                '--neo-header-canvas-ribbon-background-edge-color',
+                '--neo-header-canvas-ribbon-foreground-center-color',
+                '--neo-header-canvas-ribbon-foreground-edge-color',
+                '--neo-header-canvas-secondary-color',
+                '--neo-header-canvas-selection-wash-color'
+            ]
+        }
     }
 
     /**
@@ -60,6 +83,30 @@ class Canvas extends SharedCanvas {
     navRectsTimeoutId = null
 
     /**
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     */
+    async afterSetActiveId(value, oldValue) {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            await me.renderer.updateActiveId({id: value, windowId: me.windowId})
+        }
+    }
+
+    /**
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     */
+    async afterSetHoverId(value, oldValue) {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            await me.renderer.updateHoverId({id: value, windowId: me.windowId})
+        }
+    }
+
+    /**
      * @param {Boolean} value
      * @param {Boolean} oldValue
      */
@@ -68,7 +115,8 @@ class Canvas extends SharedCanvas {
 
         let me = this;
 
-        if (value && me.activeId) {
+        if (value) {
+            me.renderer.updateConfig({still: me.still, windowId: me.windowId});
             me.renderer.updateActiveId({id: me.activeId, windowId: me.windowId})
         }
     }
@@ -102,23 +150,59 @@ class Canvas extends SharedCanvas {
     }
 
     /**
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * @summary Updates the renderer clock independently of the user's pulse setting.
+     * @param {Boolean} value
+     * @protected
      */
-    async afterSetActiveId(value, oldValue) {
-        if (this.isCanvasReady) {
-            await this.renderer.updateActiveId({id: value, windowId: this.windowId})
-        }
+    afterSetStill(value) {
+        let me = this;
+
+        me.isCanvasReady && me.renderer.updateConfig({still: value, windowId: me.windowId})
     }
 
     /**
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * @summary Maps resolved `--neo-header-canvas-*` CSS variables into the `Neo.canvas.Header` palette shape.
+     * @param {{colors: Object<String,String>, values: Object<String,String>}} resolved
+     * @returns {Object|null}
+     * @protected
      */
-    async afterSetHoverId(value, oldValue) {
-        if (this.isCanvasReady) {
-            await this.renderer.updateHoverId({id: value, windowId: this.windowId})
+    buildThemePalette({colors}) {
+        if (!colors || Object.keys(colors).length === 0) {
+            return null
         }
+
+        let primary     = colors['--neo-header-canvas-primary-color'],
+            secondary   = colors['--neo-header-canvas-secondary-color'],
+            highlight   = colors['--neo-header-canvas-highlight-color'],
+            hotCore     = colors['--neo-header-canvas-hot-core-color'],
+            hover       = colors['--neo-header-canvas-hover-color'],
+            helix1      = colors['--neo-header-canvas-helix-primary-color'],
+            helix2      = colors['--neo-header-canvas-helix-secondary-color'],
+            helix3      = colors['--neo-header-canvas-helix-tertiary-color'],
+            wash        = colors['--neo-header-canvas-selection-wash-color'],
+            bgEdge      = colors['--neo-header-canvas-background-edge-color'],
+            bgCenter    = colors['--neo-header-canvas-background-center-color'],
+            bg2Edge     = colors['--neo-header-canvas-background-secondary-edge-color'],
+            bgRibEdge   = colors['--neo-header-canvas-ribbon-background-edge-color'],
+            bgRibCenter = colors['--neo-header-canvas-ribbon-background-center-color'],
+            fgRibEdge   = colors['--neo-header-canvas-ribbon-foreground-edge-color'],
+            fgRibCenter = colors['--neo-header-canvas-ribbon-foreground-center-color'],
+            palette     = {};
+
+        if (primary && highlight)       palette.grad1         = [primary, highlight, primary];
+        if (secondary && highlight)     palette.grad2         = [secondary, highlight, secondary];
+        if (highlight && hotCore)       palette.grad1Hot      = palette.grad2Hot = [highlight, hotCore, highlight];
+        if (hotCore)                    palette.hotCore       = hotCore;
+        if (hover)                      palette.hover         = hover;
+        if (highlight)                  palette.particle      = palette.shockwave = highlight;
+        if (helix1 && helix2 && helix3) palette.helix         = [helix1, helix2, helix3];
+        if (wash)                       palette.selectionWash = wash;
+        if (bgEdge && bgCenter)         palette.background    = [bgEdge, bgCenter, bgEdge];
+        if (bg2Edge && bgCenter)        palette.background2   = [bg2Edge, bgCenter, bg2Edge];
+        if (bgRibEdge && bgRibCenter)   palette.bgRibbon      = [bgRibEdge, bgRibCenter, bgRibEdge];
+        if (fgRibEdge && fgRibCenter)   palette.fgRibbon      = [fgRibEdge, fgRibCenter, fgRibEdge];
+
+        return Object.keys(palette).length > 0 ? palette : null
     }
 
     /**
@@ -156,8 +240,7 @@ class Canvas extends SharedCanvas {
     pendingNavRectsUpdate = false
 
     /**
-     * Synchronizes the positions of the navigation buttons with the Shared Worker.
-     * This allows the physics engine to "divert" the energy streams around the buttons.
+     * @summary Sends visible navigation button bounds to the Canvas Worker so the waves clear the controls.
      *
      * @param {Boolean} [isFallback=false]
      * @returns {Promise<void>}
@@ -201,7 +284,7 @@ class Canvas extends SharedCanvas {
 
                 if (canvasRect) {
                     me.navRects = rects.map((r, index) => {
-                        if (!r) return null;
+                        if (!r?.width || !r.height) return null;
                         return {
                             id    : ids[index],
                             x     : r.x - canvasRect.x,

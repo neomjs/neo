@@ -46,8 +46,8 @@ const
 
 test.describe('Neo.dashboard.dock.interaction.Preview', () => {
     test.describe('stylesheet contract (visible affordances)', () => {
-        test('the structural scss backs the emitted affordance classes with visible styling', () => {
-            const scss = fs.readFileSync(path.join(repoRoot, 'resources/scss/src/dashboard/dock/interaction/Preview.scss'), 'utf8');
+        test('the structural sheet backs the emitted affordance classes with visible styling', () => {
+            const scss = fs.readFileSync(path.join(repoRoot, 'resources/css/src/dashboard/dock/interaction/Preview.css'), 'utf8');
 
             expect(scss).toContain('.neo-dock-preview-affordance');
             expect(scss).toContain('.neo-dock-preview-accepted');
@@ -65,9 +65,9 @@ test.describe('Neo.dashboard.dock.interaction.Preview', () => {
         });
 
         test('shared consumers stay on the declared DockPreview contract', () => {
-            const structural = fs.readFileSync(path.join(repoRoot, 'resources/scss/src/dashboard/dock/interaction/Preview.scss'), 'utf8'),
+            const structural = fs.readFileSync(path.join(repoRoot, 'resources/css/src/dashboard/dock/interaction/Preview.css'), 'utf8'),
                   consumers  = [...new Set(
-                      [...structural.matchAll(/var\((--(?:fm|dock-transition)-[\w-]+)/g)].map(match => match[1])
+                      [...structural.matchAll(/var\((--(?:fm|(?:neo-)?dock-transition)-[\w-]+)/g)].map(match => match[1])
                   )].sort();
 
             // The structural (shared-tier) file is where CONSUMPTION happens — it may read the
@@ -75,17 +75,17 @@ test.describe('Neo.dashboard.dock.interaction.Preview', () => {
             // invents a pseudo-token or reaches for an --fm-* app palette directly (the shared
             // tier must stay app-neutral; apps project palettes through the domain aliases).
             expect(consumers).toEqual([
-                '--dock-transition-duration',
-                '--dock-transition-easing'
+                '--neo-dock-transition-duration',
+                '--neo-dock-transition-timing-function'
             ])
         })
 
         test('the proxy surface and signal language have no fallbacks and stay dock-owned', () => {
             const
-                containerScss = fs.readFileSync(path.join(repoRoot, 'resources/scss/src/dashboard/Container.scss'), 'utf8'),
-                previewScss   = fs.readFileSync(path.join(repoRoot, 'resources/scss/src/dashboard/dock/interaction/Preview.scss'), 'utf8'),
-                // strip line comments: the census asserts on SELECTORS and declarations, not prose
-                uncomment     = source => source.replace(/\/\/[^\n]*/g, ''),
+                containerScss = fs.readFileSync(path.join(repoRoot, 'resources/css/src/dashboard/Container.css'), 'utf8'),
+                previewScss   = fs.readFileSync(path.join(repoRoot, 'resources/css/src/dashboard/dock/interaction/Preview.css'), 'utf8'),
+                // strip comments: the census asserts on SELECTORS and declarations, not prose
+                uncomment     = source => source.replace(/\/\*[\s\S]*?\*\//g, ''),
                 signalStart   = containerScss.indexOf('.neo-preview-lang-signal');
 
             expect(signalStart).toBeGreaterThan(-1);
@@ -94,11 +94,11 @@ test.describe('Neo.dashboard.dock.interaction.Preview', () => {
             // fallback-masking class this variant's whole review cycle exists to kill — an
             // equal-valued literal hides a missing app projection in exactly one mode. Every
             // shared signal consumer (the indicator/chip section + the proxy edge-light in
-            // Container.scss) consumes the aliases bare.
+            // Container.css) consumes the aliases bare.
             [containerScss.slice(signalStart), previewScss].forEach(source => {
-                expect([...source.matchAll(/var\(--agent-dock-preview-signal[\w-]*\s*,/g)]).toEqual([])
+                expect([...source.matchAll(/var\(--neo-dock-preview-signal-color[\w-]*\s*,/g)]).toEqual([])
             });
-            expect([...containerScss.matchAll(/var\(--agent-dock-proxy[\w-]*\s*,/g)]).toEqual([]);
+            expect([...containerScss.matchAll(/var\(--neo-dock-proxy[\w-]*\s*,/g)]).toEqual([]);
 
             // Ownership census: the proxy treatment scopes to the dock-owned embodiment marker
             // (stamped by DockTabSortZone#getDragProxyConfig), NEVER to the generic
@@ -108,43 +108,37 @@ test.describe('Neo.dashboard.dock.interaction.Preview', () => {
             const selectors = uncomment(containerScss);
 
             expect(selectors).toContain('body > .neo-dock-dragproxy.neo-tab-header-toolbar {');
-            expect(selectors).toContain('--tab-button-glyph-color: var(--agent-dock-proxy-text)');
-            expect(selectors).toContain('--tab-button-text-color : var(--agent-dock-proxy-text)');
+            expect(selectors).toContain('--neo-tab-button-glyph-color: var(--neo-dock-proxy-color)');
+            expect(selectors).toContain('--neo-tab-button-color : var(--neo-dock-proxy-color)');
             // the Signal ring nests in the ground rule: as a sibling rule it loses the cascade to `body >`
             expect(selectors).toMatch(/body > \.neo-dock-dragproxy\.neo-tab-header-toolbar \{[^}]*&\.neo-preview-lang-signal \{/);
-            expect(selectors).toContain('background   : var(--agent-dock-proxy-ground)');
-            expect(selectors).toContain('border       : 1px solid var(--agent-dock-proxy-border)');
-            expect(selectors).toContain('color        : var(--agent-dock-proxy-text)');
+            expect(selectors).toContain('background   : var(--neo-dock-proxy-background)');
+            expect(selectors).toContain('border       : 1px solid var(--neo-dock-proxy-border-color)');
+            expect(selectors).toContain('color        : var(--neo-dock-proxy-color)');
             expect(selectors).not.toContain(':root:has(');
             expect([...selectors.matchAll(/(?<![\w-])\.neo-dragproxy(?![\w-])/g)]).toEqual([])
         })
 
-        test('the workstation projects every dock-affordance domain alias in both modes', () => {
-            const
-                dark  = fs.readFileSync(path.join(repoRoot, 'resources/scss/theme-neo-dark/apps/workstation/Viewport.scss'), 'utf8'),
-                light = fs.readFileSync(path.join(repoRoot, 'resources/scss/theme-neo-light/apps/workstation/Viewport.scss'), 'utf8');
+        test('theme-base declares every dock-affordance domain alias, for every theme in both schemes', () => {
+            const base = fs.readFileSync(path.join(repoRoot, 'resources/css/theme-base/dashboard/Container.css'), 'utf8');
 
-            // The flagship consumes the shared preview family (default AND signal), so BOTH mode
-            // files must project the full preview + proxy contract. With the no-fallback census above,
-            // a deleted or forgotten projection row now fails HERE instead of silently rendering
-            // another app's chroma — the exact miss the cycle-2 review falsified on the proxy.
+            // theme-base builds for every theme and reads light-dark() roles, so it carries the full preview + proxy
+            // contract a theme such as Blue Slate re-values. With the no-fallback census above, a deleted row fails
+            // HERE instead of silently rendering another theme's chroma.
             [
-                '--agent-dock-preview-accept',
-                '--agent-dock-preview-accept-fill',
-                '--agent-dock-preview-reject',
-                '--agent-dock-preview-reject-fill',
-                '--agent-dock-preview-signal',
-                '--agent-dock-preview-signal-fill',
-                '--agent-dock-preview-signal-ground',
-                '--agent-dock-proxy-border',
-                '--agent-dock-proxy-ground',
-                '--agent-dock-proxy-shadow',
-                '--agent-dock-proxy-text'
+                '--neo-dock-preview-accept-color',
+                '--neo-dock-preview-accept-background-color',
+                '--neo-dock-preview-reject-color',
+                '--neo-dock-preview-reject-background-color',
+                '--neo-dock-preview-signal-color',
+                '--neo-dock-preview-signal-background-color',
+                '--neo-dock-preview-signal-background',
+                '--neo-dock-proxy-border-color',
+                '--neo-dock-proxy-background',
+                '--neo-dock-proxy-box-shadow',
+                '--neo-dock-proxy-color'
             ].forEach(alias => {
-                const declaration = new RegExp(`${alias}\\s*:`);
-
-                expect(dark, `${alias} projected in dark`).toMatch(declaration);
-                expect(light, `${alias} projected in light`).toMatch(declaration)
+                expect(base, `${alias} declared in theme-base`).toMatch(new RegExp(`${alias}\\s*:`))
             })
         })
     });
@@ -184,6 +178,16 @@ test.describe('Neo.dashboard.dock.interaction.Preview', () => {
             expect(affordance).not.toBe(null);
             expect(affordance.group).toBe('tab');
             expect(affordance.accepted).toBe(false)
+        });
+
+        test('a zone placement paints the whole well it targets', () => {
+            const affordance = DockPreview.mapPreviewToAffordance(preview({
+                target   : {containerId: 'workspace', nodeId: 'root'},
+                placement: {kind: 'zone-center', tabsNodeId: 'root-center-0'}
+            }));
+
+            expect(affordance.group).toBe('zone');
+            expect(DockPreview.affordanceGeometry(affordance, {x: 10, y: 20, width: 300, height: 200})).toEqual({x: 10, y: 20, width: 300, height: 200})
         });
 
         test('returns null for a rejected placement (no candidate to draw)', () => {

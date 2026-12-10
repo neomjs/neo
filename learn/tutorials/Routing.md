@@ -13,7 +13,7 @@ navigation between them using Neo.mjs's built-in routing system.
 
 - **View Controllers**: Centralizing the logic for a view, including route handling.
 - **Card Layout**: A layout that shows only one child item at a time, perfect for managing different views.
-- **Routes Config**: A declarative way to map URL hash fragments to controller methods.
+- **Routes Config**: A declarative way to map URL hash fragments (or clean pathnames in `'pathname'` mode) to controller methods.
 - **Declarative Navigation**: Using the `route` config on buttons to handle navigation automatically.
 
 ---
@@ -62,7 +62,7 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 At this point, you should see a toolbar and the "Home View". The other two views exist but are not visible because the
@@ -95,7 +95,7 @@ import Toolbar    from '../../src/toolbar/Base.mjs';
 class ViewController extends Controller {
     static config = {
         className: 'Tutorial.Routing.ViewController',
-        
+
         // The routes config maps hash patterns to handler methods
         routes: {
             '/home'   : 'onHomeRoute',
@@ -122,7 +122,7 @@ ViewController = Neo.setupClass(ViewController);
 class MainView extends Container {
     static config = {
         className: 'Tutorial.Routing.MainView',
-        
+
         // 3. Attach the controller to the view
         controller: ViewController,
 
@@ -151,7 +151,7 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 Now, if you manually change the URL hash in your browser's address bar (e.g., add `#/about` to the end of the URL),
@@ -229,7 +229,7 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 Now, clicking the buttons in the toolbar will update the URL hash, which in turn triggers the correct handler in your
@@ -272,7 +272,7 @@ class ViewController extends Controller {
     // The 'params' object will contain the value from the URL
     onUserRoute(params) {
         const userView = this.getReference('user-view');
-        
+
         // Update the user view with the parameter
         userView.text = `Displaying profile for: ${params.name}`;
 
@@ -311,12 +311,63 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 Now, when you click the "User: John" or "User: Jane" buttons, the `onUserRoute` handler is called.
 It receives the name from the URL, updates the content of the user view, and then makes that view active.
 </details>
+
+---
+
+## Opting Into Pathname Routing
+
+Hash routing (`routerMode: 'hash'`) stays the zero-config default because it works on `file://` URLs and static hosts without SPA rewrites. Opt into `'pathname'` when you want clean History API URLs (`/users/Jane`) and control server fallback.
+
+### Configuring `routerMode`, `routerBasePath`, `routerIgnorePaths`, and `<base href>`
+
+Enable `'pathname'` in `neo-config.json` (see `src/DefaultConfig.mjs`) and add `<base href>` in `index.html` so relative asset URLs and sub-path mounts resolve cleanly:
+
+```json
+{
+    "routerMode"       : "pathname",
+    "routerIgnorePaths": ["/docs/", "^/assets/"]
+}
+```
+
+```html
+<base href="/apps/myapp/">
+```
+
+- **`routerBasePath`**: Optional sub-path prefix stripped before route matching. Leave it unset for an app served at `/` or at both its directory (`/apps/myapp/`) and `/` (`spaRoot`): when omitted, `DomEvents#resolveRouterBasePath()` adopts the `<base href>` pathname under `/apps/myapp/...` and resolves to `''` at `/`, so `Neo.Main.setRoute()` and `Neo.Main.editRoute()` keep URL writes inside whichever mount the reader is on. Setting an explicit `routerBasePath` (such as `"/apps/myapp"`, or `""` to force root-only matching) pins every URL write to that prefix, moving a reader on `/` over to `/apps/myapp/...` on the first route edit.
+- **`routerIgnorePaths`**: Prefixes or `^`-anchored regex strings evaluated against the raw pathname after `routerBasePath` *before* trailing-slash canonicalization (`src/util/Route.mjs`). Matched paths and `STATIC_ASSET_EXTENSIONS` keep native browser navigation.
+- **Dist builds**: `dist/esm`, `dist/development`, and `dist/production` transforms (`rewritePathnameConfig` and `rewritePathnameHtml` in `buildScripts/util/esmDistTransforms.mjs`) rewrite `<base href>` (and any non-empty `routerBasePath`, leaving omitted/`''` configs intact for root `spaRoot` mounts) to the emitted output directory without server-side HTML rewriting.
+
+### Reading `?search` Parameters and `Neo.Main.editRoute`
+
+Controller `routes` still match `value.hashString` (the path). In `'pathname'` mode, `value.hash` holds typed parsed query values, `value.query` holds raw strings or arrays for repeated keys and `key[]`, and `value.search` holds the query string without `?`:
+
+```javascript
+onUserRoute(params, value) {
+    console.log(value.query, value.search);
+    Neo.Main.editRoute({tab: 'activity', filter: ['open', 'assigned']});
+    Neo.Main.editRoute({tab: null}); // removes key, including the last remaining key
+}
+```
+
+### `SharedWorker` Per-Window Links (`windowId`)
+
+In `SharedWorker` apps with multiple windows, pass an explicit `windowId` to `Neo.util.String.toRouteHref(route, this.windowId)` and read `Neo.windowConfigs[windowId]` instead of worker-global `Neo.config` so each window keeps its own `routerMode` and `routerBasePath`.
+
+### Local Serving (`fileServer.mjs`) and Hosting Boundary
+
+`buildScripts/util/fileServer.mjs` enables shell fallback for sub-path apps whose on-disk `neo-config.json` sets `"routerMode": "pathname"` while keeping physical files and static assets untouched. In an `npx neo-app` workspace (`neomjs/create-app`), `npm run server-start` calls `fileServer.mjs` `run({open})` with no `spaRoot` configured so workspace browsing at `/` stays unchanged until you opt in. Set `"neo": {"spaRoot": "apps/<app>"}` in `package.json` (as `neomjs/neo` sets for `apps/portal`), or pass `--spa-root <dir>` / `--no-spa-root` per run, to mount an app at `/` in **either** `'hash'` or `'pathname'` mode:
+
+- `/` serves `<spaRoot>/index.html` in both router modes, while deep-path shell fallback stays `'pathname'`-only because `'hash'` apps own no deep server routes.
+- Direct requests to `/<spaRoot>`, `/<spaRoot>/`, and `/<spaRoot>/index.html`, as well as `'pathname'` trailing-slash route canonicalization, answer `307 Temporary Redirect` (preserving `?search` and client `#/...` fragments without permanent browser redirect caching); physical directory trailing-slash redirects stay `301`.
+- Any `spaRoot` app needs `<base href="/<spaRoot>/">` in `index.html` in **both** `'hash'` and `'pathname'` modes so `src/MicroLoader.mjs` resolves `./neo-config.json` and relative assets when the shell is served from `/`. `fileServer.mjs` prints one startup warning naming `<spaRoot>/index.html` when `<base href>` is missing and never rewrites HTML.
+
+The engine router and `fileServer.mjs` handle interactive human-browser routing only. SEO snapshots, status codes, and redirects belong to your deployment's server — `fileServer.mjs` never rewrites HTML or emulates bot snapshots.
 
 ## Summary
 
@@ -328,3 +379,4 @@ You now know how to:
 - Define a `routes` config to map URL hashes to controller methods.
 - Use the `route` config on buttons for easy, declarative navigation.
 - Create dynamic routes that accept parameters from the URL.
+- Opt into `'pathname'` routing with `routerBasePath`, `routerIgnorePaths`, `?search` edits (`Neo.Main.editRoute`), `SharedWorker` `windowId` links (`Neo.util.String.toRouteHref`), and `fileServer.mjs` `spaRoot`.

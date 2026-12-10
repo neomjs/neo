@@ -1,13 +1,17 @@
-import BaseList  from '../list/Base.mjs';
-import ListModel from '../selection/menu/ListModel.mjs';
-import Store     from './Store.mjs';
-import TreeStore from '../data/TreeStore.mjs';
+import BaseList        from '../list/Base.mjs';
+import ClassSystemUtil from '../util/ClassSystem.mjs';
+import DataStore       from '../data/Store.mjs';
+import ListModel       from '../selection/menu/ListModel.mjs';
+import Store           from './Store.mjs';
+import TreeStore       from '../data/TreeStore.mjs';
 
 /**
+ * @summary Floating or inline hierarchical menu list supporting nested items, shared TreeStore sources, and checkable commands.
+ *
  * A floating root menu forms one interaction island with its exact align target and every mounted
- * descendant submenu. While mounted, it listens on its own app main view so outside pointer input
- * can dismiss it even when a non-focusable target produces no focus transition. Focus movement uses
- * the same structural island; timing is never the ownership signal.
+ * descendant submenu. A leaf with a boolean `checked` field toggles that field before its handler runs
+ * and keeps the cascade open for further choices. The mounted root listens on its app main view for outside
+ * presses, including on non-focusable targets. Focus movement uses the same interaction island.
  *
  * @class Neo.menu.List
  * @extends Neo.list.Base
@@ -54,7 +58,15 @@ class List extends BaseList {
          */
         hideOnLeafItemClick: true,
         /**
-         * Optionally pass menu.Store data directly
+         * Internal flag.
+         * True for a top level menu, false for sub-menus.
+         * @member {Boolean} isRoot=true
+         * @protected
+         */
+        isRoot: true,
+        /**
+         * Optionally pass menu.Store data directly. A leaf with `checked: true` or `checked: false`
+         * passes its updated record to the handler. Writing `record.checked` also updates an open menu.
          * @member {Object[]|null} items_=null
          * @reactive
          */
@@ -83,13 +95,6 @@ class List extends BaseList {
          */
         nonInteractiveItemCls: [...BaseList.config.nonInteractiveItemCls, 'neo-menu-separator'],
         /**
-         * Internal flag.
-         * True for a top level menu, false for sub-menus.
-         * @member {Boolean} isRoot=true
-         * @protected
-         */
-        isRoot: true,
-        /**
          * Storing the list item index of the parent menu in case it exists.
          * @member {Number} parentIndex=0
          * @protected
@@ -102,11 +107,6 @@ class List extends BaseList {
          */
         parentMenu: null,
         /**
-         * Value for the list.Base selectionModel_ config
-         * @member {Neo.selection.menu.ListModel} selectionModel=ListModel
-         * @reactive
-         */
-        /**
          * The key of the record whose children this level renders.
          *
          * Only relevant when the menu is driven by a `Neo.data.TreeStore`. The root menu keeps the
@@ -115,8 +115,12 @@ class List extends BaseList {
          * @member {String|Number} parentRecordId='root'
          */
         parentRecordId: 'root',
+        /** @member {String} role='menu' */
+        role: 'menu',
         /**
+         * Value for the list.Base selectionModel_ config
          * @member {Neo.selection.menu.ListModel} selectionModel=ListModel
+         * @reactive
          */
         selectionModel: ListModel,
         /**
@@ -158,11 +162,11 @@ class List extends BaseList {
          */
         subMenuMap: null,
         /**
-         * We are applying a z-index style which is 1 number higher to each sub-menu
-         * @member {Number} zIndex_=100
+         * Optional explicit `z-index` override; `null` uses `.neo-floating` (`1000`) and DOM order, while a number cascades `+ 1` per submenu.
+         * @member {Number|null} zIndex_=null
          * @reactive
          */
-        zIndex_: 100,
+        zIndex_: null,
         /**
          * @member {Object} _vdom
          */
@@ -170,6 +174,8 @@ class List extends BaseList {
         {tag: 'ul', cn: []}
     }
 
+    /** @member {String} itemRole='menuitem' */
+    itemRole = 'menuitem'
     /**
      * The exact listener config attached to the owning app's main view while this floating root is mounted.
      * @member {Object|null} outsidePointerListener=null
@@ -191,13 +197,18 @@ class List extends BaseList {
     /**
      * The hierarchy source, when this menu is driven by a `Neo.data.TreeStore`.
      *
-     * The tree store is the single source of truth and is shared by every level of the cascade; it is
-     * never owned by a level and never destroyed by one. Each level renders the flat `store` derived
-     * from it. Null for the classic nested-`items` API.
+     * The tree store is the single source of truth and is shared by every level of the cascade. One handed in as
+     * an instance stays its owner's; one the root built from a class or config is the root's, and only the root
+     * destroys it. Each level renders the flat `store` derived from it. Null for the classic nested-`items` API.
      * @member {Neo.data.TreeStore|null} sourceStore=null
      * @protected
      */
     sourceStore = null
+    /**
+     * True when this menu built its `sourceStore` from a class or config, so destroy() takes it along.
+     * @member {Boolean} #ownsSourceStore=false
+     */
+    #ownsSourceStore = false
 
     /**
      * @param {Object} config
@@ -210,7 +221,7 @@ class List extends BaseList {
         me.addDomListeners({
             mouseenter: me.onItemMouseEnter,
             mouseleave: me.cancelRest,
-            delegate  : path => me.getInteractiveItemIndex(path),
+            delegate  : me.getNavigableItemSelector(),
             scope     : me
         })
     }
@@ -242,10 +253,16 @@ class List extends BaseList {
      * @protected
      */
     afterSetItems(value, oldValue) {
-        let {store} = this;
+        let me      = this,
+            {store} = me;
 
-        oldValue && store.clear(); // we can not use remove() here, since items are no records => often no id
-        value    && store.add(value)
+        if (oldValue) {
+            // A submenu is built once from its item's nested items, so items that replace them need their own
+            me.destroySubMenus();
+            store.clear() // we can not use remove() here, since items are no records => often no id
+        }
+
+        value && store.add(value)
     }
 
     /**
@@ -291,6 +308,18 @@ class List extends BaseList {
     }
 
     /**
+     * Triggered after the store config got changed. A tree store that replaces another after construction fills
+     * this level and gets its listeners here; onConstructed() does it for the first one.
+     * @param {Neo.data.Store|null} value
+     * @param {Neo.data.Store|null} oldValue
+     * @protected
+     */
+    afterSetStore(value, oldValue) {
+        super.afterSetStore(value, oldValue);
+        this.isConstructed && this.bindSource()
+    }
+
+    /**
      * Triggered after the theme config got changed
      * @param {String|null} value
      * @param {String|null} oldValue
@@ -305,13 +334,22 @@ class List extends BaseList {
     }
 
     /**
-     * Triggered after the zIndex config got changed
-     * @param {Number} value
-     * @param {Number} oldValue
+     * @summary Syncs explicit `z-index` overrides onto root style and cached submenus; `null` defers to `.neo-floating`.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
      * @protected
      */
     afterSetZIndex(value, oldValue) {
-        this.style = {...this.style, zIndex: value}
+        let me = this;
+
+        // Skip the initial null so style stays untouched and .neo-floating governs; a later null clears a prior override
+        if (value !== null || oldValue !== undefined) {
+            me.style = {...me.style, zIndex: value};
+
+            Object.values(me.subMenuMap || {}).forEach(menu => {
+                menu.zIndex = Neo.isNumber(value) ? value + 1 : null
+            })
+        }
     }
 
     /**
@@ -325,14 +363,32 @@ class List extends BaseList {
      *
      * Instead the tree store is kept as `sourceStore` and this level receives its own flat store
      * holding exactly the records it renders. `syncLevelRecords()` fills it once the configs are applied.
+     * A class or config is built first, so a tree store is recognised however it arrives. A store that replaces
+     * another after construction first retires the cascade the old source drove; the current store or tree source
+     * assigned again changes nothing.
      * @param {Object|Neo.data.Store|Neo.data.TreeStore} value
      * @param {Object|Neo.data.Store} oldValue
-     * @returns {Neo.data.Store}
+     * @returns {Neo.data.Store|undefined} Nothing for a store or source that is already in place
      * @protected
      */
     beforeSetStore(value, oldValue) {
+        let me    = this,
+            built = !!value && Neo.typeOf(value) !== 'NeoInstance';
+
+        if (me.isConstructed) {
+            // Assigned again: the level, its source's listeners and who owns that source stay as they are
+            if (value && (value === oldValue || value === me.sourceStore)) {
+                return
+            }
+
+            me.releaseSource()
+        }
+
+        built && (value = ClassSystemUtil.beforeSetInstance(value, DataStore));
+
         if (value instanceof TreeStore) {
-            this.sourceStore = value;
+            me.sourceStore      = value;
+            me.#ownsSourceStore = built;
 
             // The level store reuses the tree store's model CLASS, so its records keep every field the
             // hierarchy declares (isLeaf, parentId, depth) next to the menu fields. Re-adding records
@@ -345,6 +401,40 @@ class List extends BaseList {
     }
 
     /**
+     * A mutation anywhere in the shared tree is broadcast to every level. Only the records parented by
+     * this level's `parentRecordId` belong here.
+     * @param {Object} record
+     * @returns {Boolean}
+     * @protected
+     */
+    belongsToLevel(record) {
+        return (record.parentId || 'root') === this.parentRecordId
+    }
+
+    /**
+     * Fills this level from its tree source and listens to it, if it has one.
+     * @protected
+     */
+    bindSource() {
+        let me            = this,
+            {sourceStore} = me;
+
+        if (sourceStore) {
+            me.syncLevelRecords();
+
+            // Its own object: Observable#on() and #un() CONSUME keys from what they are handed
+            // (`scope` among them), so the two calls can never share one literal.
+            sourceStore.on({
+                filter      : me.onSourceStoreFilter,
+                mutate      : me.onSourceStoreMutate,
+                recordChange: me.onSourceStoreRecordChange,
+                sort        : me.onSourceStoreSort,
+                scope       : me
+            })
+        }
+    }
+
+    /**
      * Drops the rest still pending on one of this menu's items, if any, whichever input started it.
      * @protected
      */
@@ -354,33 +444,7 @@ class List extends BaseList {
     }
 
     /**
-     * @summary Starts a rest on one of this menu's items: the pointer entered it, or the keyboard moved onto it.
-     *
-     * One timer for both, so the last rest wins whichever input started it, and either cancels the other's
-     * pending one. The configs are read from the root menu, so a whole cascade follows one switch.
-     * @param {String} nodeId
-     * @protected
-     */
-    startRest(nodeId) {
-        let me                                      = this,
-            {showSubMenuOnHover, subMenuHoverDelay} = me.getRootMenu();
-
-        me.cancelRest();
-
-        if (showSubMenuOnHover) {
-            if (subMenuHoverDelay > 0) {
-                me.restTimeoutId = setTimeout(() => {
-                    me.restTimeoutId = null;
-                    me.onItemRest(nodeId)
-                }, subMenuHoverDelay)
-            } else {
-                me.onItemRest(nodeId)
-            }
-        }
-    }
-
-    /**
-     * Renders a `separator` record as a rule rather than a command.
+     * Renders ordinary, checkable, and submenu commands with their accessible roles and separators as rules.
      *
      * The class is what the stylesheet paints and what `nonInteractiveItemCls` excludes, so this and
      * that config are two halves of one contract — see the config's own note.
@@ -401,19 +465,24 @@ class List extends BaseList {
         let me   = this,
             item = super.createItem(record, index, poolIndex);
 
-        if (item && me.hasChildren(record)) {
-            item['aria-expanded'] = !!me.getSubMenu(record)?.mounted
-        }
+        if (!item) return item;
 
-        if (item && record.separator) {
+        if (record.separator) {
             item.cls.push('neo-menu-separator');
 
             item.removeDom = false;
             item.role      = 'separator';
 
-            delete item['aria-selected'];
             delete item.tabIndex
+        } else if (me.hasChildren(record)) {
+            item['aria-expanded'] = !!me.getSubMenu(record)?.mounted;
+            item['aria-haspopup'] = 'menu'
+        } else if (me.isCheckableCommand(record)) {
+            item.role            = 'menuitemcheckbox';
+            item['aria-checked'] = String(record.checked)
         }
+
+        if (item.role === 'separator' || item.role?.startsWith('menuitem')) delete item['aria-selected'];
 
         return item
     }
@@ -445,75 +514,38 @@ class List extends BaseList {
 
         if (me.hasChildren(record)) {
             vdomCn.push({tag: 'i', cls: ['neo-arrow-icon', 'neo-icon', 'fas fa-chevron-right'], id: me.getArrowIconId(id)})
+        } else if (me.isCheckableCommand(record)) {
+            vdomCn.push({tag: 'span', cls: ['neo-menu-check'], 'aria-hidden': true, text: record.checked ? '✓' : ''})
         }
 
         return vdomCn
     }
 
     /**
-     *
+     * @summary Releases outside listeners, tree-source subscriptions, and cached submenus before destroying the list.
+     * @param {...*} args
      */
     destroy(...args) {
-        let me              = this,
-            {activeSubMenu} = me,
-            subMenuMap      = me.subMenuMap || {};
+        let me = this;
 
         me.syncOutsidePointerListener(false);
-        activeSubMenu?.unmount();
-
-        // The tree store outlives every level, so a level that stops rendering must stop listening.
-        // Its own object literal — on() and un() both consume keys from what they are handed.
-        me.sourceStore?.un({
-            mutate      : me.onSourceStoreMutate,
-            recordChange: me.onSourceStoreRecordChange,
-            sort        : me.onSourceStoreSort,
-            scope       : me
-        });
-
-        Object.entries(subMenuMap).forEach(([key, value]) => {
-            value.destroy();
-            subMenuMap[key] = null
-        });
+        me.releaseSource();
+        // The submenus of the classic nested-items API; a tree source's went with it
+        me.destroySubMenus();
 
         super.destroy(...args)
     }
 
     /**
-     * @summary Tests whether a serialized DOM path belongs to this menu tree or its exact trigger.
-     * @param {Object[]} [path]
-     * @returns {Boolean}
+     * Hides the open submenu and destroys every cached one, so the next `showSubMenu()` builds from the current records
      * @protected
      */
-    isInteractionPath(path=[]) {
-        const
-            ids   = new Set(path.map(item => item.id).filter(Boolean)),
-            root  = this.getRootMenu(),
-            menus = [root];
-        let   menu;
+    destroySubMenus() {
+        let me = this;
 
-        while ((menu = menus.pop())) {
-            if (ids.has(menu.id)) {
-                return true
-            }
-
-            Object.values(menu.subMenuMap || {}).forEach(submenu => {
-                submenu?.mounted && menus.push(submenu)
-            })
-        }
-
-        return Neo.isString(root.align?.target) && ids.has(root.align.target)
-    }
-
-    /**
-     * Dismisses a floating root from pointer input outside the complete menu interaction island.
-     * @param {Object} data
-     * @param {Object[]} [data.path]
-     * @protected
-     */
-    onAppMouseDown(data) {
-        if (this.isRoot && this.floating && !this.isInteractionPath(data.path)) {
-            this.unmount()
-        }
+        me.hideSubMenu(false);
+        Object.values(me.subMenuMap || {}).forEach(menu => menu.destroy());
+        me.subMenuMap = null
     }
 
     /**
@@ -542,14 +574,6 @@ class List extends BaseList {
     }
 
     /**
-     * @summary Hides this submenu and puts focus back on the item that opened it, through the parent's
-     * `hideSubMenu()`. A root menu has nothing to leave.
-     */
-    leaveSubMenu() {
-        this.parentMenu?.hideSubMenu()
-    }
-
-    /**
      * @summary Returns the top level of this cascade.
      * @returns {Neo.menu.List}
      */
@@ -573,7 +597,9 @@ class List extends BaseList {
      * @protected
      */
     getSubMenu(record) {
-        return this.subMenuMap?.[this.getMenuMapId(this.store.getKey(record))]
+        let me = this;
+
+        return me.subMenuMap?.[me.getMenuMapId(me.store.getKey(record))]
     }
 
     /**
@@ -616,6 +642,20 @@ class List extends BaseList {
     }
 
     /**
+     * Hides the open submenu once its item has left this tree-driven level, so no floating level outlives the
+     * item that opened it. Focus inside that submenu has no item left to return to.
+     * @protected
+     */
+    hideOrphanedSubMenu() {
+        let me              = this,
+            {activeSubMenu} = me;
+
+        if (activeSubMenu && !me.store.get(activeSubMenu.parentRecordId)) {
+            me.hideSubMenu(false)
+        }
+    }
+
+    /**
      * @summary Hides the submenu showing for one of this menu's items, with every level below it.
      *
      * Focus inside that branch moves to the item that opened it first, while the branch is still mounted, so it
@@ -635,6 +675,72 @@ class List extends BaseList {
             activeSubMenu.unmount();
             me.activeSubMenu = null
         }
+    }
+
+    /**
+     * @summary A boolean on a command leaf is its checked state. Explicit list checkboxes retain their selection model.
+     * @param {Object} record
+     * @returns {Boolean}
+     */
+    isCheckableCommand(record) {
+        let me = this;
+
+        return me.role === 'menu' && !me.useCheckBoxes && typeof record.checked === 'boolean' && !record.separator && !me.hasChildren(record)
+    }
+
+    /**
+     * @summary Tests whether a serialized DOM path belongs to this menu tree or its exact trigger.
+     * @param {Object[]} [path]
+     * @returns {Boolean}
+     * @protected
+     */
+    isInteractionPath(path=[]) {
+        let ids   = new Set(path.map(item => item.id).filter(Boolean)),
+            root  = this.getRootMenu(),
+            menus = [root],
+            menu;
+
+        while ((menu = menus.pop())) {
+            if (ids.has(menu.id)) {
+                return true
+            }
+
+            Object.values(menu.subMenuMap || {}).forEach(submenu => {
+                submenu?.mounted && menus.push(submenu)
+            })
+        }
+
+        return Neo.isString(root.align?.target) && ids.has(root.align.target)
+    }
+
+    /**
+     * @summary Hides this submenu and puts focus back on the item that opened it, through the parent's
+     * `hideSubMenu()`. A root menu has nothing to leave.
+     */
+    leaveSubMenu() {
+        this.parentMenu?.hideSubMenu()
+    }
+
+    /**
+     * Dismisses a floating root from pointer input outside the complete menu interaction island.
+     * @param {Object}   data
+     * @param {Object[]} [data.path]
+     * @protected
+     */
+    onAppMouseDown(data) {
+        let me = this;
+
+        if (me.isRoot && me.floating && !me.isInteractionPath(data.path)) {
+            me.unmount()
+        }
+    }
+
+    /**
+     * @summary Binds the tree source once construction completes.
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.bindSource()
     }
 
     /**
@@ -683,26 +789,15 @@ class List extends BaseList {
     }
 
     /**
-     * Adds or removes one retained `mousedown` config on the owning app main view.
-     * @param {Boolean} attach
-     * @protected
+     * @param {Object} node
+     * @param {Object} data
      */
-    syncOutsidePointerListener(attach) {
-        let me    = this,
-            owner = me.outsidePointerListenerOwner;
+    onItemClick(node, data) {
+        if (node.cls?.some(cls => this.nonInteractiveItemCls.includes(cls))) return;
 
-        if (attach && !owner) {
-            owner = me.app?.mainView;
+        super.onItemClick(node, data);
 
-            if (owner) {
-                me.outsidePointerListener ||= {mousedown: me.onAppMouseDown, scope: me};
-                owner.addDomListeners(me.outsidePointerListener);
-                me.outsidePointerListenerOwner = owner
-            }
-        } else if (!attach && owner) {
-            owner.removeDomListeners(me.outsidePointerListener);
-            me.outsidePointerListenerOwner = null
-        }
+        this.onKeyDownEnter(node.id)
     }
 
     /**
@@ -734,46 +829,20 @@ class List extends BaseList {
     }
 
     /**
-     * @param {Object} node
-     * @param {Object} data
-     */
-    onItemClick(node, data) {
-        super.onItemClick(node, data);
-
-        this.onKeyDownEnter(node.id)
-    }
-
-    /**
-     *
-     */
-    onConstructed() {
-        super.onConstructed();
-
-        let me = this;
-
-        if (me.sourceStore) {
-            me.syncLevelRecords();
-
-            // Its own object: Observable#on() and #un() CONSUME keys from what they are handed
-            // (`scope` among them), so the two calls can never share one literal.
-            me.sourceStore.on({
-                mutate      : me.onSourceStoreMutate,
-                recordChange: me.onSourceStoreRecordChange,
-                sort        : me.onSourceStoreSort,
-                scope       : me
-            })
-        }
-    }
-
-    /**
      * @param {String} nodeId
      */
     onKeyDownEnter(nodeId) {
         if (nodeId) {
-            let me          = this,
-                recordId    = me.getItemRecordId(nodeId),
-                record      = me.store.get(recordId),
-                hasChildren = me.hasChildren(record);
+            let me     = this,
+                record = me.store.get(me.getItemRecordId(nodeId)),
+                checkable, hasChildren;
+
+            if (!record || record.separator || record[me.disabledField]) return;
+
+            hasChildren = me.hasChildren(record);
+            checkable   = me.isCheckableCommand(record);
+
+            if (checkable) record.checked = !record.checked;
 
             me.callback(record.handler, me, [record]);
 
@@ -784,7 +853,7 @@ class List extends BaseList {
 
             // hasChildren() is the single branch predicate: it is store-shape aware, and it does not
             // treat an empty `items: []` array as a parent the way a raw truthiness test would.
-            if (me.hideOnLeafItemClick && !hasChildren) {
+            if (me.hideOnLeafItemClick && !hasChildren && !checkable) {
                 // The root closes the cascade and this level with it. An embedded root only collapses its submenus,
                 // so its own leaf still unmounts it here
                 me.getRootMenu().menuFocus = false;
@@ -834,6 +903,124 @@ class List extends BaseList {
     }
 
     /**
+     * Re-derives this level after the tree store's filters change.
+     *
+     * A filter changes which nodes the store keeps without adding or removing any, so, as with a sort, there
+     * is nothing to splice.
+     * @protected
+     */
+    onSourceStoreFilter() {
+        this.syncLevelRecords();
+        this.hideOrphanedSubMenu()
+    }
+
+    /**
+     * Splices this level for a tree mutation, rather than re-deriving it.
+     *
+     * Records contributed to a group after mount therefore appear without rebuilding the cascade, and
+     * order follows the Structural Layer — so a sort applied to the tree store reaches every level.
+     * Additions the tree store's filters hide stay out.
+     *
+     * A level renders structure, not expansion: a collapse projects rows out that `TreeStore#get()` still
+     * resolves, so only a node the tree no longer holds leaves the level, and an expansion re-adds none it lists.
+     * @param {Object} data
+     * @param {Object[]} data.addedItems
+     * @param {Object[]} data.removedItems
+     * @protected
+     */
+    onSourceStoreMutate(data) {
+        let me                   = this,
+            {sourceStore, store} = me,
+            removed              = (data.removedItems || [])
+                .filter(record => me.belongsToLevel(record) && !sourceStore.get(sourceStore.getKey(record))),
+            added                = (data.addedItems || [])
+                .filter(record => me.belongsToLevel(record) && sourceStore.isKept(record) && !store.get(sourceStore.getKey(record)))
+                // Resolve every addition through the source before inserting it. The mutate payload can
+                // carry raw data, and letting the level store hydrate that would mint a SECOND record
+                // instance for the same key. Levels resolve a later recordChange by identity, so a clone
+                // is not merely wasteful — the row silently stops updating for the rest of its life.
+                .map(record => sourceStore.get(sourceStore.getKey(record)) || record);
+
+        // Splicing the level store is enough to repaint it: the collection turns a mutation into a
+        // `load` (via onCollectionMutate), which list.Base already re-renders on. Calling createItems()
+        // here as well rendered the level twice per contribution.
+        removed.length && store.remove(removed);
+        added.length   && store.add(added);
+
+        me.hideOrphanedSubMenu()
+    }
+
+    /**
+     * Repaints the single row a changed record occupies, if this level renders it.
+     *
+     * A level shares record INSTANCES with the tree store, so the data is already current — only the
+     * rendering needs to catch up. `data.index` from the source is the tree's projection index and is
+     * meaningless here, so the row is resolved against this level's own store.
+     * @param {Object} data
+     * @param {Object} data.record
+     * @protected
+     */
+    onSourceStoreRecordChange(data) {
+        let me    = this,
+            index = me.store.indexOf(data.record);
+
+        index > -1 && me.onStoreRecordChange({...data, index})
+    }
+
+    /**
+     * Re-derives this level after the tree store sorts.
+     *
+     * A sort reorders the Structural Layer wholesale, so sibling order is controlled at the tree and
+     * every level follows it. Re-deriving is correct here precisely because nothing is spliceable —
+     * unlike a mutation, a sort has no added or removed set.
+     * @protected
+     */
+    onSourceStoreSort() {
+        // syncLevelRecords() clears and refills the level store, and that mutation repaints it through
+        // the same load path a contribution uses. No explicit re-render here either.
+        this.syncLevelRecords()
+    }
+
+    /**
+     * @summary Refreshes a cached submenu instance before reopening it.
+     *
+     * Called by {@link #showSubMenu} only when reusing an already-cached submenu from `subMenuMap`
+     * (initial creation receives its data from {@link #getSubMenuData}). Subclasses whose record `items`
+     * can change while a submenu is closed override this hook to sync the cached submenu before mount.
+     * @param {Neo.menu.List} subMenu Cached submenu instance being reopened
+     * @param {Object}        record  Parent menu item record
+     * @protected
+     */
+    refreshSubMenu(subMenu, record) {}
+
+    /**
+     * Retires what a tree source drove: the submenus derived from it and this level's listeners. A source this
+     * menu built goes with them; one handed in stays its owner's.
+     * @protected
+     */
+    releaseSource() {
+        let me            = this,
+            {sourceStore} = me;
+
+        if (sourceStore) {
+            sourceStore.un({
+                filter      : me.onSourceStoreFilter,
+                mutate      : me.onSourceStoreMutate,
+                recordChange: me.onSourceStoreRecordChange,
+                sort        : me.onSourceStoreSort,
+                scope       : me
+            });
+
+            me.destroySubMenus();
+
+            me.#ownsSourceStore && sourceStore.destroy();
+
+            me.sourceStore      = null;
+            me.#ownsSourceStore = false
+        }
+    }
+
+    /**
      * Marks whether the submenu of an item is showing.
      * @param {String}  nodeId
      * @param {Boolean} expanded
@@ -855,13 +1042,13 @@ class List extends BaseList {
      * @param {Boolean} [focus=true] False previews: the submenu shows without taking focus
      */
     showSubMenu(nodeId, record, focus=true) {
-        const
-            me           = this,
+        let me           = this,
             {store}      = me,
             recordId     = store.getKey(record),
             subMenuMap   = me.subMenuMap || (me.subMenuMap = {}),
             subMenuMapId = me.getMenuMapId(recordId),
-            subMenu      = subMenuMap[subMenuMapId] || (subMenuMap[subMenuMapId] = Neo.create({
+            cached       = subMenuMap[subMenuMapId],
+            subMenu      = cached || (subMenuMap[subMenuMapId] = Neo.create({
                 module: List,
                 align : {
                     target      : nodeId,
@@ -878,11 +1065,12 @@ class List extends BaseList {
                 ...me.getSubMenuData(record),
                 isRoot         : false,
                 parentComponent: me,
-                parentId       : me.app.mainView.id,
+                // Floating roots keep submenus in their own portal; inline roots escape their host container to body
+                parentId       : me.floating ? me.parentId : 'document.body',
                 parentIndex    : store.indexOf(record),
                 parentMenu     : me,
                 theme          : me.theme,
-                zIndex         : me.zIndex + 1
+                zIndex         : Neo.isNumber(me.zIndex) ? me.zIndex + 1 : null
             }));
 
         // Every way into a submenu comes through here, so this ends a pending rest: a focus rest has no leave event,
@@ -891,6 +1079,7 @@ class List extends BaseList {
 
         // At most one submenu per level: a sibling's left mounted would have nothing tracking it
         if (me.activeSubMenu !== subMenu) {
+            cached && me.refreshSubMenu(subMenu, record);
             me.hideSubMenu();
             me.activeSubMenu     = subMenu;
             subMenu.focusOnMount = focus;
@@ -898,83 +1087,40 @@ class List extends BaseList {
         } else if (focus) {
             // Entering a preview: a mount still in flight takes focus when it lands
             subMenu.focusOnMount = true;
-            subMenu.mounted && subMenu.focus(subMenu.id, true)
+            subMenu.mounted && subMenu.focus({children: true})
         }
     }
 
     /**
-     * A mutation anywhere in the shared tree is broadcast to every level. Only the records parented by
-     * this level's `parentRecordId` belong here.
-     * @param {Object} record
-     * @returns {Boolean}
-     * @protected
-     */
-    belongsToLevel(record) {
-        return (record.parentId || 'root') === this.parentRecordId
-    }
-
-    /**
-     * Splices this level for a tree mutation, rather than re-deriving it.
+     * @summary Starts a rest on one of this menu's items: the pointer entered it, or the keyboard moved onto it.
      *
-     * Records contributed to a group after mount therefore appear without rebuilding the cascade, and
-     * order follows the Structural Layer — so a sort applied to the tree store reaches every level.
-     * @param {Object} data
-     * @param {Object[]} data.addedItems
-     * @param {Object[]} data.removedItems
+     * One timer for both, so the last rest wins whichever input started it, and either cancels the other's
+     * pending one. The configs are read from the root menu, so a whole cascade follows one switch.
+     * @param {String} nodeId
      * @protected
      */
-    onSourceStoreMutate(data) {
-        let me            = this,
-            {sourceStore} = me,
-            removed       = (data.removedItems || []).filter(record => me.belongsToLevel(record)),
-            added         = (data.addedItems   || [])
-                .filter(record => me.belongsToLevel(record))
-                // Resolve every addition through the source before inserting it. The mutate payload can
-                // carry raw data, and letting the level store hydrate that would mint a SECOND record
-                // instance for the same key. Levels resolve a later recordChange by identity, so a clone
-                // is not merely wasteful — the row silently stops updating for the rest of its life.
-                .map(record => sourceStore.get(sourceStore.getKey(record)) || record);
+    startRest(nodeId) {
+        let me                                      = this,
+            {showSubMenuOnHover, subMenuHoverDelay} = me.getRootMenu();
 
-        // Splicing the level store is enough to repaint it: the collection turns a mutation into a
-        // `load` (via onCollectionMutate), which list.Base already re-renders on. Calling createItems()
-        // here as well rendered the level twice per contribution.
-        removed.length && me.store.remove(removed);
-        added.length   && me.store.add(added)
+        me.cancelRest();
+
+        if (showSubMenuOnHover) {
+            if (subMenuHoverDelay > 0) {
+                me.restTimeoutId = setTimeout(() => {
+                    me.restTimeoutId = null;
+                    me.onItemRest(nodeId)
+                }, subMenuHoverDelay)
+            } else {
+                me.onItemRest(nodeId)
+            }
+        }
     }
 
     /**
-     * Re-derives this level after the tree store sorts.
-     *
-     * A sort reorders the Structural Layer wholesale, so sibling order is controlled at the tree and
-     * every level follows it. Re-deriving is correct here precisely because nothing is spliceable —
-     * unlike a mutation, a sort has no added or removed set.
-     * @protected
-     */
-    onSourceStoreSort() {
-        // syncLevelRecords() clears and refills the level store, and that mutation repaints it through
-        // the same load path a contribution uses. No explicit re-render here either.
-        this.syncLevelRecords()
-    }
-
-    /**
-     * Repaints the single row a changed record occupies, if this level renders it.
-     *
-     * A level shares record INSTANCES with the tree store, so the data is already current — only the
-     * rendering needs to catch up. `data.index` from the source is the tree's projection index and is
-     * meaningless here, so the row is resolved against this level's own store.
-     * @param {Object} data
-     * @param {Object} data.record
-     * @protected
-     */
-    onSourceStoreRecordChange(data) {
-        let me    = this,
-            index = me.store.indexOf(data.record);
-
-        index > -1 && me.onStoreRecordChange({...data, index})
-    }
-
-    /**
-     * Fills this level's flat store with exactly the records it renders.
+     * Fills this level's flat store with exactly the records it renders: the children of `parentRecordId`
+     * that the tree store's filters keep. `TreeStore#getChildren()` reads the Structural Layer and returns
+     * filtered-out children too, so the level applies `TreeStore#isKept()` itself.
      *
      * A no-op for the classic nested-`items` API, where `afterSetItems()` already owns the contents.
      * Driven from `onConstructed()` rather than a config setter because the derivation needs both
@@ -983,11 +1129,35 @@ class List extends BaseList {
      * @protected
      */
     syncLevelRecords() {
-        let me = this;
+        let me            = this,
+            {sourceStore} = me;
 
-        if (me.sourceStore) {
+        if (sourceStore) {
             me.store.clear();
-            me.store.add(me.sourceStore.getChildren(me.parentRecordId))
+            me.store.add(sourceStore.getChildren(me.parentRecordId).filter(record => sourceStore.isKept(record)))
+        }
+    }
+
+    /**
+     * Adds or removes the outside-press listeners on the owning app main view.
+     * @param {Boolean} attach
+     * @protected
+     */
+    syncOutsidePointerListener(attach) {
+        let me    = this,
+            owner = me.outsidePointerListenerOwner;
+
+        if (attach && !owner) {
+            owner = me.app?.mainView;
+
+            if (owner) {
+                me.outsidePointerListener ||= {mousedown: me.onAppMouseDown, touchstart: me.onAppMouseDown, scope: me};
+                owner.addDomListeners(me.outsidePointerListener);
+                me.outsidePointerListenerOwner = owner
+            }
+        } else if (!attach && owner) {
+            owner.removeDomListeners(me.outsidePointerListener);
+            me.outsidePointerListenerOwner = null
         }
     }
 

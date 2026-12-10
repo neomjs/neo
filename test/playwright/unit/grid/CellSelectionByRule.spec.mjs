@@ -116,7 +116,7 @@ const createStore = () => Neo.create(Store, {
 const createGrid = async (store, selectionModel) => {
     const grid = Neo.create(GridContainer, {
         appName, columns, height: 300, rowHeight: 40, store, useInternalId: false, width: 400,
-        viewConfig: {selectionModel}
+        view: {selectionModel}
     });
 
     await grid.initVnode();
@@ -124,7 +124,8 @@ const createGrid = async (store, selectionModel) => {
     await grid.timeout(50);
 
     // the harness has no geometry to derive the row pool from: 3 visible rows and 3 buffer rows on each side
-    grid.body.set({availableRows: 3, availableWidth: 400, containerWidth: 400});
+    grid.body.set({availableWidth: 400, containerWidth: 400});
+    grid.view.availableRows = 3;
     await grid.timeout(20);
 
     return grid
@@ -215,13 +216,13 @@ test.describe('A grid selection model that selects cells by a rule', () => {
         model.setRectangle({fields: ['col1'], rows: [9, 10]});
         await grid.timeout(20);
 
-        expect(grid.body.mountedRows, 'precondition: the rectangle lies below the mounted rows').toEqual([0, 9]);
+        expect(grid.view.mountedRows, 'precondition: the rectangle lies below the mounted rows').toEqual([0, 9]);
         expect(painted(grid)).toEqual([]);
 
-        grid.body.startIndex = 6;
+        grid.view.startIndex = 6;
         await grid.timeout(20);
 
-        expect(grid.body.mountedRows).toEqual([3, 12]);
+        expect(grid.view.mountedRows).toEqual([3, 12]);
         expect(painted(grid)).toEqual(['9:col1', '10:col1']);
         expect(selected(grid)).toEqual(['9:col1', '10:col1'])
     });
@@ -329,7 +330,7 @@ test.describe('The shipped models and the per-cell answer', () => {
             }
         });
 
-        grid.body.createViewData(true, true);
+        grid.view.createViewData(true, true);
 
         expect(scans, 'no array scan while 27 cells render').toBe(0);
         expect(painted(grid)).toEqual(['2:col2']);

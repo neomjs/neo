@@ -387,11 +387,11 @@ test.describe('Neo.list.plugin.Animate', () => {
             list.mounted = true;
             await list.timeout(20);
 
-            expect(calls.some(call => call.op === 'register' && call.id === list.id)).toBe(true);
+            expect(calls.some(call => call.op === 'register' && call.id === list.id && call.componentId === list.id)).toBe(true);
 
             const {id} = list;
             list.destroy();
-            await expect.poll(() => calls.some(call => call.op === 'unregister' && call.id === id)).toBe(true)
+            await expect.poll(() => calls.some(call => call.op === 'unregister' && call.id === id && call.componentId === id)).toBe(true)
         } finally {
             Neo.currentWorker.getAddon = prior
         }
@@ -459,6 +459,81 @@ test.describe('Neo.list.plugin.Animate', () => {
 
         plugin.minItemWidth = null;                           // fixed-mode opt-out stays legal
         expect(plugin.minItemWidth).toBeNull();
+
+        list.destroy()
+    });
+
+    test('outerMargin: 0 aligns edge items flush to both rails while keeping internal itemMargin gutters', async () => {
+        // 2 columns at minItemWidth 410 + 10px internal gutter = 830px exact fit with outerMargin: 0
+        const {list, plugin} = await createFixture({
+            pluginConfig: {itemMargin: 10, minItemWidth: 410, outerMargin: 0},
+            rect        : {width: 830, height: 400}
+        });
+
+        expect(plugin.columns).toBe(2);
+        expect(list.itemWidth).toBe(410);
+
+        const nodes = itemNodes(list);
+
+        expect(nodes[0].style.transform).toBe('translate(0px, 0px)');       // col 0, row 0 flush
+        expect(nodes[1].style.transform).toBe('translate(420px, 0px)');     // 410 + 10 gutter; right edge = 830
+        expect(nodes[2].style.transform).toBe('translate(0px, 136px)');     // 126 + 10 row gutter
+        expect(nodes[3].style.transform).toBe('translate(420px, 136px)');
+        expect(nodes[0].style.width).toBe('410px');
+
+        // Narrower by 1px (829) drops to 1 full-width column (829px) flush on both edges
+        plugin.onOwnerResize({rect: {width: 829, height: 400}});
+        expect(plugin.columns).toBe(1);
+        expect(list.itemWidth).toBe(829);
+        expect(itemNodes(list)[0].style.transform).toBe('translate(0px, 0px)');
+
+        list.destroy()
+    });
+
+    test('outerMargin supports custom positive edges, runtime reflow, reset to null, narrow clamping, and rejects invalid values', async () => {
+        const {list, plugin} = await createFixture({
+            pluginConfig: {itemMargin: 10, minItemWidth: 400, outerMargin: 3},
+            rect        : {width: 816, height: 400}
+        });
+
+        // 816 - 2*3 - 10 = 800 / 2 = 400
+        expect(plugin.columns).toBe(2);
+        expect(list.itemWidth).toBe(400);
+        expect(itemNodes(list)[0].style.transform).toBe('translate(3px, 3px)');
+        expect(itemNodes(list)[1].style.transform).toBe('translate(413px, 3px)');   // 3 + 400 + 10; right = 813 = 816 - 3
+
+        // Runtime reset to null restores itemMargin (10) on outer edges: 816 < 400*2 + 30 -> 1 col of 796
+        plugin.outerMargin = null;
+        expect(plugin.outerMargin).toBeNull();
+        expect(plugin.columns).toBe(1);
+        expect(list.itemWidth).toBe(796);
+        expect(itemNodes(list)[0].style.transform).toBe('translate(10px, 10px)');
+
+        // Runtime switch to 0 re-expands to 2 columns flush to the rail
+        plugin.outerMargin = 0;
+        expect(plugin.columns).toBe(2);
+        expect(list.itemWidth).toBe(403);
+        expect(itemNodes(list)[0].style.transform).toBe('translate(0px, 0px)');
+
+        // Invalid values are refused and previous valid value (0) survives
+        const priorError = console.error;
+        console.error = () => {};
+
+        try {
+            for (const bad of [-1, -10, NaN, Infinity, '0']) {
+                plugin.outerMargin = bad;
+                expect(plugin.outerMargin).toBe(0)
+            }
+        } finally {
+            console.error = priorError
+        }
+
+        // Narrow pane with large outerMargin clamps cleanly without NaN or <= 0 width
+        plugin.outerMargin = 20;
+        plugin.onOwnerResize({rect: {width: 10, height: 400}});
+        expect(plugin.columns).toBe(1);
+        expect(list.itemWidth).toBe(1);
+        expect(itemNodes(list)[0].style.transform).toBe('translate(20px, 20px)');
 
         list.destroy()
     });

@@ -151,9 +151,10 @@ export const STRUCTURAL_ACTIONS = new Set([
 
 /**
  * Inside `updateNode.attributes`, these values are in-band deletion sentinels: the consumer
- * removes the attribute instead of writing the value. Exception: the `value` pseudo-attribute
- * of input fields is cleared (set to `''`), never removed. Void attributes (e.g. `checked`)
- * are boolean-coerced from their string form.
+ * removes the attribute instead of writing the value. Exceptions: the `value` pseudo-attribute
+ * of input fields is cleared (set to `''`), never removed, and `data-*` attributes preserve
+ * explicit `''` (`setAttribute(key, '')`) while removing only on `null`. Void attributes
+ * (e.g. `checked`) are boolean-coerced from their string form.
  * @type {ReadonlyArray<null|String>}
  */
 export const ATTRIBUTE_REMOVAL_SENTINELS = Object.freeze([null, '']);

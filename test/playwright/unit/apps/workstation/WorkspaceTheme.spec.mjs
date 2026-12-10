@@ -41,10 +41,11 @@ test.describe('Workstation retained-pane themes', () => {
             const result = workspace.applyDockZoneOperation({operation: 'splitNode', itemId: 'security',
                 targetNodeId: 'scale-tabs', orientation: 'vertical', edge: 'bottom', sizes: [0.72, 0.28]});
             expect(result.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(result.document);
+            await workspace.onDockZoneDocumentChange({document: result.document});
             await workspace.refreshPromise;
             expect(workspace.paneCache.scale).toBe(pane);
-            expect(pane.theme).toBe(light);
+            expect(pane.getParents()).toContain(workspace);
+            expect(pane.getTheme(), 'the pane still resolves the light scope immediately after the split').toBe(light);
             expect(custom.theme).toBe(explicit);
 
             expect(workspace.setWorkspaceTheme(dark)).toBe(dark);

@@ -132,7 +132,7 @@ your main App.
 
 * Your App will import your used Components
 * Meaning: your Component instances live within the App-Worker
-* View Models & View Controllers also live here
+* State Providers & View Controllers also live here
 * Most parts of the Neo.mjs application engine live here
 * You can directly communicate with other Actors via remote method access (RPC)
 
@@ -167,6 +167,8 @@ This is a triangle communication:
 4. The VDom-Worker will send the deltas & the new vnode to the Main Thread
 5. Main will apply the deltas (piped through `requestAnimationFrame()`) and pass the vnode to the App-Worker
 6. At this point (async), the next update-cycle can start
+
+[The VDOM Engine](../../guides/vdomengine/Overview.md) maps each step to the code.
 
 If you think about it: This solves the problem of requiring an "immutable state tree" out of the box.
 We can modify vdom trees multiple times before starting an update-cycle. Once we do, the vdom gets serialised

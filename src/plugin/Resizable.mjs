@@ -3,6 +3,7 @@ import NeoArray from '../util/Array.mjs';
 import Plugin   from './Base.mjs';
 
 /**
+ * @summary Adds directional edge and corner resize handles with live drag-proxy geometry updates to a component.
  * @class Neo.plugin.Resizable
  * @extends Neo.plugin.Base
  */
@@ -46,12 +47,6 @@ class Resizable extends Plugin {
          * @protected
          */
         ntype: 'plugin-resizable',
-        /**
-         * The name of the App this instance belongs to
-         * @member {String|null} appName_=null
-         * @reactive
-         */
-        appName_: null,
         /**
          * @member {String|null} boundaryContainerId='document.body'
          */
@@ -162,12 +157,40 @@ class Resizable extends Plugin {
          */
         nodeTopRight: null,
         /**
+         * The style config that takes the resize, on the owner and on its drag proxy. On a single-root component
+         * `style` wins over `wrapperStyle`, so an owner that keeps its geometry in `style`, as `Neo.dialog.Base`
+         * does with its moves, needs `'style'`, or every key there masks the resize.
+         * @member {'style'|'wrapperStyle'} styleConfig='wrapperStyle'
+         */
+        styleConfig: 'wrapperStyle',
+        /**
+         * Pauses resize input and cancels a pending or active gesture. Configured directions stay available on resume.
+         * @member {Boolean} suspended_=false
+         * @reactive
+         */
+        suspended_: false,
+        /**
          * vdom node which matches the delegationCls to add resize handles
          * @member {Object} targetNode=null
          * @protected
          */
         targetNode: null
     }
+
+    /**
+     * The owner's opacity before a resize dimmed it, undefined if its style held none. Both ends of the gesture, a
+     * cancel included, restore it.
+     * @member {Number|String|undefined} ownerOpacity
+     * @protected
+     */
+    ownerOpacity = undefined
+
+    /**
+     * Distinguishes an actual resize from a pressed handle and fences asynchronous drag setup.
+     * @member {AbortController|null} resizeAbortController=null
+     * @protected
+     */
+    resizeAbortController = null
 
     /**
      * @param {Object} config
@@ -236,18 +259,35 @@ class Resizable extends Plugin {
     }
 
     /**
-     * Triggered after the windowId config got changed
-     * @param {Number} value
+     * @summary Retires a pending or active resize and removes its handles while suspended.
+     * @param {Boolean} value
+     * @param {Boolean|undefined} oldValue
+     * @protected
+     */
+    afterSetSuspended(value, oldValue) {
+        let me = this;
+
+        if (value && oldValue !== undefined) {
+            if (me.resizeAbortController) {
+                me.dragZone.onDragCancel({dragZoneId: me.dragZone.id})
+            } else {
+                me.isDragging = false;
+                me.removeAllNodes()
+            }
+        }
+    }
+
+    /**
+     * @summary Injects theme files and keeps `dragZone.windowId` aligned with the plugin's `windowId`.
+     * @param {Number|null} value
      * @param {Number|null} oldValue
      * @protected
      */
     afterSetWindowId(value, oldValue) {
-        let me = this;
+        super.afterSetWindowId(value, oldValue);
 
-        value && Neo.currentWorker.insertThemeFiles(value, me.__proto__);
-
-        if (me.dragZone) {
-            me.dragZone.windowId = value
+        if (this.dragZone) {
+            this.dragZone.windowId = value
         }
     }
 
@@ -274,12 +314,15 @@ class Resizable extends Plugin {
     }
 
     /**
-     * @param {Object} data
+     * Closes a resize gesture: resets its state and gives the owner back the opacity it had before the gesture
+     * @param {Object} style The owner's style config, holding the geometry the owner keeps
+     * @protected
      */
-    onDragEnd(data) {
-        let me      = this,
-            {owner} = me,
-            style   = owner.wrapperStyle; // todo: delegation target
+    closeGesture(style) {
+        let me = this;
+
+        me.resizeAbortController?.abort();
+        me.resizeAbortController = null;
 
         Object.assign(me, {
             boundaryContainerRect: null,
@@ -287,20 +330,56 @@ class Resizable extends Plugin {
             isDragging           : false
         });
 
+        // null, not delete: a single-node owner keeps a deleted key's last value (see Neo.component.Base#style_)
+        style.opacity = me.ownerOpacity ?? null;
+
+        me.owner[me.styleConfig] = style;
+
+        me.removeBodyCursorCls()
+    }
+
+    /**
+     * Escape cancelled the resize: the drag zone already removed its proxy and swallows the later `drag:end`, so the
+     * owner keeps its committed geometry
+     */
+    onDragCancel() {
+        let me = this;
+
+        if (me.resizeAbortController) {
+            me.closeGesture(me.owner[me.styleConfig]);
+            me.removeAllNodes()
+        }
+    }
+
+    /**
+     * Commits the drag proxy's geometry to the owner
+     * @param {Object} data
+     */
+    onDragEnd(data) {
+        let me                             = this,
+            {dragZone, owner, styleConfig} = me,
+            style;
+
+        if (!me.resizeAbortController) return;
+
+        if (!dragZone.dragProxy) {
+            dragZone.onDragCancel({dragZoneId: dragZone.id});
+            return
+        }
+
+        style = owner[styleConfig];
+
         Object.assign(style, {
-            opacity  : 1,
             transform: 'none',
-            ...me.dragZone.dragProxy.wrapperStyle
+            ...dragZone.dragProxy[styleConfig]
         });
 
-        owner.wrapperStyle = style;
+        me.closeGesture(style);
 
-        me.removeBodyCursorCls();
-
-        me.dragZone.dragEnd();
+        dragZone.dragEnd();
         me.removeAllNodes();
 
-        owner.focus(owner.id, true)
+        owner.focus({children: true})
     }
 
     /**
@@ -314,10 +393,12 @@ class Resizable extends Plugin {
             rect   = me.initialRect,
             dist, size, style;
 
+        if (!me.resizeAbortController) return;
+
         if (!node) {
             me.onDragEnd({})
         } else if (me.dragZone.dragProxy) {
-            style = me.dragZone.dragProxy.wrapperStyle;
+            style = me.dragZone.dragProxy[me.styleConfig];
 
             if (node.includes('bottom')) {
                 size = Math.max(minHeight, data.clientY - rect.top);
@@ -379,7 +460,7 @@ class Resizable extends Plugin {
                 style.width = `${size}px`
             }
 
-            me.dragZone.dragProxy.wrapperStyle = style
+            me.dragZone.dragProxy[me.styleConfig] = style
         }
     }
 
@@ -387,18 +468,23 @@ class Resizable extends Plugin {
      * @param {Object} data
      */
     onDragStart(data) {
-        let me                         = this,
-            containerId                = me.boundaryContainerId,
-            i                          = 0,
-            len                        = data.path.length,
-            {appName, owner, windowId} = me,
-            style                      = owner.wrapperStyle, // todo: delegation target
-            target, vdom, vdomStyle;
+        let me                                      = this,
+            containerId                             = me.boundaryContainerId,
+            i                                       = 0,
+            len                                     = data.path.length,
+            {appName, owner, styleConfig, windowId} = me,
+            style                                   = owner[styleConfig], // todo: delegation target
+            controller, target, vdom, vdomStyle;
 
-        me.isDragging = true;
+        if (me.suspended || me.resizeAbortController) return;
+
+        controller = me.resizeAbortController = new AbortController();
+
+        me.isDragging   = true;
+        me.ownerOpacity = style.opacity;
 
         style.opacity = 0.3;
-        owner.wrapperStyle = style;
+        owner[styleConfig] = style;
 
         for (; i < len; i++) {
             target = data.path[i];
@@ -415,9 +501,12 @@ class Resizable extends Plugin {
             }
         }
 
+        // A container that is no ancestor of the dragged element (a dialog lives on the body) is measured by its id
         if (!me.boundaryContainerRect) {
-            owner.getDomRect(me.boundaryContainerRect).then(rect => {
-                me.boundaryContainerRect = rect
+            owner.getDomRect(containerId).then(rect => {
+                if (!controller.signal.aborted) {
+                    me.boundaryContainerRect = rect
+                }
             })
         }
 
@@ -446,12 +535,14 @@ class Resizable extends Plugin {
                 owner,
                 windowId,
                 ...me.dragZoneConfig
-            })
+            });
+
+            me.dragZone.on('dragCancel', me.onDragCancel, me)
         } else {
             me.dragZone.boundaryContainerId = owner.boundaryContainerId
         }
 
-        me.dragZone.dragStart(data)
+        me.dragZone.dragStart(data, controller.signal, data.gestureId)
     }
 
     /**
@@ -459,7 +550,21 @@ class Resizable extends Plugin {
      * @param {Object} data
      */
     onMouseDown(data) {
-        this.isDragging = true
+        !this.suspended && (this.isDragging = true)
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onMouseLeave(data) {
+        let me = this;
+
+        if (!me.isDragging && !me.owner.isDragging) {
+            // limit the event to delegation targets
+            if (data.path[0].cls.includes(me.delegationCls)) {
+                me.removeAllNodes()
+            }
+        }
     }
 
     /**
@@ -474,7 +579,7 @@ class Resizable extends Plugin {
             len = data.path.length,
             bottom, left, right, target, top;
 
-        if (!me.isDragging && !owner.isDragging) {
+        if (!me.suspended && !me.isDragging && !owner.isDragging) {
             for (; i < len; i++) {
                 if (data.path[i].cls.includes(me.delegationCls)) {
                     target = data.path[i];
@@ -516,20 +621,6 @@ class Resizable extends Plugin {
                 else if (dir.includes('t')  && top)             {if (!me.nodeTop)         {h = me.addNode('top')}}
 
                 h && owner.update()
-            }
-        }
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onMouseLeave(data) {
-        let me = this;
-
-        if (!me.isDragging && !me.owner.isDragging) {
-            // limit the event to delegation targets
-            if (data.path[0].cls.includes(me.delegationCls)) {
-                me.removeAllNodes()
             }
         }
     }

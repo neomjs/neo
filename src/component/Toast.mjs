@@ -13,28 +13,28 @@ import ToastManager from '../manager/Toast.mjs';
             msg             : 'Alarm was set to 11:30 for journey into Neo development',
             windowId        : this.component.windowId
             // optional                        defaults
-            closable        : true,         // false
-            iconCls         : 'fa fa-bell', // null
-            maxWidth        : 300,          // 250
-            position        : 'br',         // 'tr'
-            slideDirection  : 'right',      // 'right'
-            title           : 'Alarm Clock' // null
+            closable      : true,         // false
+            iconCls       : 'fa fa-bell', // null
+            maxWidth      : 300,          // 320
+            position      : 'bottom-end', // 'top-end'
+            slideDirection: 'end',        // 'end'
+            title         : 'Alarm Clock' // null
         })
  */
 class Toast extends Component {
     /**
      * Valid values for positions
-     * @member {String[]} positions = ['tl','tc','tr','bl','bc','br']
+     * @member {String[]} positions=['bottom-center','bottom-end','bottom-start','top-center','top-end','top-start']
      * @protected
      * @static
      */
-    static positions = ['tl', 'tc', 'tr', 'bl', 'bc', 'br']
+    static positions = ['bottom-center', 'bottom-end', 'bottom-start', 'top-center', 'top-end', 'top-start']
     /**
-     * True automatically applies the core/Observable.mjs mixin
-     * @member {String[]} slideDirections = ['down','up','left','right']
+     * Valid values for slideDirections
+     * @member {String[]} slideDirections=['down','end','start','up']
      * @static
      */
-    static slideDirections = ['down', 'up', 'left', 'right']
+    static slideDirections = ['down', 'end', 'start', 'up']
 
     static config = {
         /**
@@ -47,6 +47,12 @@ class Toast extends Component {
          * @protected
          */
         ntype: 'toast',
+        /**
+         * Optional native action. The callback is consumed once and the toast closes after activation.
+         * @member {Object|null} action_=null
+         * @reactive
+         */
+        action_: null,
         /**
          * @member {String[]} baseCls=['neo-toast']
          * @protected
@@ -71,11 +77,12 @@ class Toast extends Component {
          */
         iconCls_: null,
         /**
-         * Limits the width of the Toast
-         * @member {Number} maxWidth=250
+         * Limits the width of the Toast. 320 fits a one-line message of about forty characters at the toast's own
+         * size; a title-less toast shows its message at that size.
+         * @member {Number} maxWidth=320
          * @reactive
          */
-        maxWidth: 250,
+        maxWidth: 320,
         /**
          * Sets the minimum height of the Toast
          * @member {Number} minHeight=50
@@ -89,19 +96,19 @@ class Toast extends Component {
          */
         msg_: null,
         /**
-         * Describes the position of the toast, e.g. bl=bottom-left
-         * This creates a cls `noe-toast-position`
-         * @member {'tl'|'tc'|'tr'|'bl'|'bc'|'br'} position_='tr'
+         * Describes the logical position of the toast, e.g. `top-end` (top-right in LTR, top-left in RTL).
+         * Applies `neo-toast-${position}`.
+         * @member {'bottom-center'|'bottom-end'|'bottom-start'|'top-center'|'top-end'|'top-start'} position_='top-end'
          * @reactive
          */
-        position_: 'tr',
+        position_: 'top-end',
         /**
-         * Describes which direction from which side the toasts slides-in
-         * This creates a cls `neo-toast-slide-${direction}-in`
-         * @member {'down'|'up'|'left'|'right'} slideDirection_='right'
+         * Describes the logical side from which the toast slides in (`start` / `end` mirror in RTL).
+         * Applies `neo-toast-slide-${direction}-in`.
+         * @member {'down'|'end'|'start'|'up'} slideDirection_='end'
          * @reactive
          */
-        slideDirection_: 'right',
+        slideDirection_: 'end',
         /**
          * Adds a title to the toast
          * @member {Number} title_=null
@@ -120,7 +127,8 @@ class Toast extends Component {
                     {cls: ['neo-toast-title'], removeDom: true},
                     {cls: 'neo-toast-msg'}
                 ]},
-                {cls: ['neo-toast-close', 'fa', 'fa-close'], removeDom: true}
+                {cls: ['neo-toast-close', 'fa', 'fa-close'], removeDom: true},
+                {tag: 'button', type: 'button', cls: ['neo-toast-action'], removeDom: true}
             ]}
         ]}
     }
@@ -146,12 +154,48 @@ class Toast extends Component {
 
         let me = this;
 
-        // click listener for close
         me.addDomListeners([
-            {click: {fn: me.destroy, delegate: '.neo-toast-close', scope: me}}
+            {click: {fn: me.destroy, delegate: '.neo-toast-close', scope: me}},
+            {click: {fn: me.onToastAction, delegate: '.neo-toast-action', scope: me}}
         ]);
 
         ToastManager.register(me)
+    }
+
+    /**
+     * @summary Shows one native button only when the toast has an actionable label and callback.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetAction(value, oldValue) {
+        const button = this.getVdomInner().cn[3],
+              text   = typeof value?.text === 'string' ? value.text.trim() : '';
+
+        button.text = text;
+        button.removeDom = !text || typeof value.handler !== 'function';
+        oldValue !== undefined && this.update()
+    }
+
+    /**
+     * @summary Consumes the action before calling it so a repeated activation cannot run it twice.
+     * @param {Object} data
+     * @protected
+     */
+    onToastAction(data) {
+        const {action} = this;
+
+        if (typeof action?.handler !== 'function') return;
+
+        this.action = null;
+
+        try {
+            action.handler(data)
+        } finally {
+            if (!this.isDestroyed) {
+                this.destroy()
+            }
+        }
     }
 
     /**
@@ -191,12 +235,27 @@ class Toast extends Component {
     }
 
     /**
-     * Apply a cls, based on the position
+     * @summary Applies the logical position class, clears an obsolete vertical offset, and notifies `ToastManager` to reflow stacks on live moves.
      * @param {String} value
      * @param {String} oldValue
      */
     afterSetPosition(value, oldValue) {
-        value && this.addCls(`neo-toast-${value}`)
+        let me = this;
+
+        me.removeAddCls(oldValue ? `neo-toast-${oldValue}` : null, value ? `neo-toast-${value}` : null);
+
+        if (oldValue !== undefined && value && value !== oldValue) {
+            let oldEdge = oldValue.startsWith('top-') ? 'top' : 'bottom',
+                newEdge = value.startsWith('top-')    ? 'top' : 'bottom';
+
+            if (oldEdge !== newEdge) {
+                me.style = {...me.style, [oldEdge]: null}
+            }
+
+            if (me.running) {
+                ToastManager.repositionToast({newPosition: value, oldPosition: oldValue, toast: me})
+            }
+        }
     }
 
     /**
@@ -205,7 +264,10 @@ class Toast extends Component {
      * @param {String} oldValue
      */
     afterSetSlideDirection(value, oldValue) {
-        value && this.addCls(`neo-toast-slide-${value}-in`)
+        this.removeAddCls(
+            oldValue ? `neo-toast-slide-${oldValue}-in` : null,
+            value ? `neo-toast-slide-${value}-in` : null
+        )
     }
 
     /**
@@ -263,11 +325,12 @@ class Toast extends Component {
     }
 
     /**
-     * Initiates the toast fade-out sequence and unregisters/destroys the instance on `animationend`.
+     * @summary Fades the toast before unregistering it and removing it from the DOM.
      * Guards against duplicate invocations when manual close and {@link #removeDelay} overlap.
-     * @param {...*} args
+     * @param {Boolean} [updateParentVdom=true] Whether to remove the rendered node.
+     * @param {Boolean} [silent=false] Whether to update the parent VDOM silently.
      */
-    async destroy(...args) {
+    async destroy(updateParentVdom=true, silent=false) {
         let me = this;
 
         if (me.isDestroyed || me.cls.includes('neo-toast-fade-out')) {
@@ -280,7 +343,7 @@ class Toast extends Component {
             animationend: function () {
                 ToastManager.removeToast(me.id);
                 ToastManager.unregister(me);
-                superDestroy(...args);
+                superDestroy(updateParentVdom, silent);
             }
         });
 

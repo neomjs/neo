@@ -94,10 +94,11 @@ async function popOutAndReturnByTitlebar({app, page, workspaceId, managerId, coo
  * @param {Object} data
  * @param {Boolean} data.booting Hold the vessel's page back, so the hand comes back before it connects.
  * @param {Boolean} data.edge Come back only over the right column, short of the reattach overlap; else deep inside.
+ * @param {Boolean} [data.lateProxy=false] Let the final pointer move precede Main's first proxy binding.
  * @returns {Promise<{popups: Object[], tabInto: Boolean, target: (String|null)}>} The accepted preview under
  *     the hand at the release: its target node, and whether it joins that node's tabs.
  */
-async function tearOutAndCarryBack({app, page, workspaceId, itemId, booting, edge}) {
+async function tearOutAndCarryBack({app, page, workspaceId, itemId, booting, edge, lateProxy=false}) {
     const popups = [];
 
     booting && await page.context().route(url => url.href.includes('popout='), async route => {
@@ -107,6 +108,17 @@ async function tearOutAndCarryBack({app, page, workspaceId, itemId, booting, edg
     });
 
     page.on('popup', popup => popups.push(popup));
+
+    if (lateProxy) {
+        await page.evaluate(async () => {
+            const {default: DragDrop} = await import('/src/main/addon/DragDrop.mjs'),
+                  bind                = DragDrop.prototype.setDragProxyElement;
+            DragDrop.prototype.setDragProxyElement = function(data) {
+                DragDrop.prototype.setDragProxyElement = bind;
+                window.bindStationaryProxy = () => bind.call(this, data)
+            }
+        })
+    }
 
     const
         sourceNodeId = (await homeOf(app, workspaceId, itemId)).node,
@@ -133,6 +145,14 @@ async function tearOutAndCarryBack({app, page, workspaceId, itemId, booting, edg
         await page.waitForTimeout(16)
     }
 
+    if (lateProxy) {
+        await page.waitForFunction(() => typeof window.bindStationaryProxy === 'function', null, {timeout: 5000});
+        expect(popups).toHaveLength(0);
+        await page.evaluate(() => {
+            window.bindStationaryProxy();
+            delete window.bindStationaryProxy
+        })
+    }
     await expect.poll(() => popups.length, {message: `${itemId}'s vessel opens on the exit`, timeout: 5000}).toBeGreaterThan(0);
 
     // wall-clock-under-test: how long the hand holds the vessel outside — 0.2 s comes back before the held
@@ -197,11 +217,11 @@ test.describe('Workstation — a popup\'s pane comes home where main shows it wi
         expect(ctx.pageErrors).toEqual([])
     });
 
-    for (const booting of [false, true]) {
-        test(`a vessel carried back over the main window's edge drops its pane where main previewed it${booting ? ', while the vessel still boots' : ''}`, async ({page, neuralLink}) => {
+    for (const [booting, lateProxy] of [[false, false], [true, false], [true, true]]) {
+        test(`a vessel carried back over the main window's edge drops its pane where main previewed it${booting ? ', while the vessel still boots' : ''}${lateProxy ? ' and the proxy binds on a stationary exit' : ''}`, async ({page, neuralLink}) => {
             const ctx = await boot({page, neuralLink});
 
-            const {popups, tabInto, target} = await tearOutAndCarryBack({...ctx, itemId: 'alerts', booting, edge: true});
+            const {popups, tabInto, target} = await tearOutAndCarryBack({...ctx, itemId: 'alerts', booting, edge: true, lateProxy});
 
             expect(target, 'main previews an accepted drop under the hand before the release').not.toBeNull();
             await expect.poll(() => homeOf(ctx.app, ctx.workspaceId, 'alerts'), {

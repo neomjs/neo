@@ -209,7 +209,8 @@ class Container extends GridContainer {
          */
         minBarWidthPx_: 4,
         /**
-         * Minimum allowed event duration in minutes (`>= 1`) during drag-resize, keyboard resize, and {@link #moveEvent}.
+         * Minimum allowed event duration in minutes (`>= 1`) during drag-resize, keyboard resize, and {@link #moveEvent},
+         * which clamp to it. The editor refuses a range below it ({@link #commitTimelineEdit}).
          * @member {Number} minimumDuration_=15
          * @reactive
          */
@@ -315,10 +316,27 @@ class Container extends GridContainer {
     eventEditor = null
 
     /**
+     * Cached horizontal RTL direction resolved from computed styles on mount, bar focus, drag start, or keyboard edit.
+     * @member {Boolean} isRtlDirection=false
+     * @protected
+     */
+    isRtlDirection = false
+
+    /**
+     * Serialized promise chain for async direction-checked keyboard bar move/resize steps.
+     * @member {Promise|null} keyboardMoveQueue=null
+     * @protected
+     */
+    keyboardMoveQueue = null
+
+    /**
      * Synthesized center {@link Neo.timeline.Column} instance.
      * @member {Neo.timeline.Column|null} timelineColumn=null
      */
     timelineColumn = null
+
+    /** A theme supplied at editor creation takes precedence for that editor's lifetime. */
+    #editorInheritsTheme = false
 
     /** Axis instances constructed from this container's config. */
     #ownedAxes = new WeakSet()
@@ -338,6 +356,8 @@ class Container extends GridContainer {
         me.addDomListeners([
             {dblclick    : me.onBarDoubleClick, delegate: '.neo-timeline-bar', scope: me},
             {'drag:start': me.onBarDragStart,   delegate: '.neo-timeline-bar', scope: me},
+            {'drag:start': me.onBarDragStart,   delegate: '.neo-timeline-track.neo-draggable', scope: me},
+            {focusin     : me.onBarFocusIn,     delegate: '.neo-timeline-bar', scope: me},
             {keydown     : me.onBarKeyDown,     delegate: '.neo-timeline-bar', scope: me},
             {keydown     : me.onSchedulerKeyDown, scope: me}
         ]);
@@ -399,6 +419,32 @@ class Container extends GridContainer {
         if (oldValue && oldValue !== value && this.#ownedStores.has(oldValue)) oldValue.destroy()
     }
 
+    /**
+     * @summary Resolves the active writing direction once mounted so keyboard navigation mirrors in RTL.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+        value && this.syncRtlDirection()
+    }
+
+    /**
+     * @summary Keeps the floating editor in its owner's theme unless the editor declares its own.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+
+        const editor = this.eventEditor;
+        if (this.#editorInheritsTheme && editor && !editor.isDestroyed) {
+            editor.theme = this.getTheme()
+        }
+    }
+
     /** @summary Relays a replacement axis before releasing the previous owned axis. */
     afterSetTimeAxis(value, oldValue) {
         this.relayTimelineConfig('timeAxis', value, oldValue);
@@ -432,6 +478,54 @@ class Container extends GridContainer {
         if (this.eventEditor) {
             this.eventEditor.windowId = value
         }
+    }
+
+    /**
+     * @summary Applies one horizontal keyboard move or end-edge resize step using the resolved writing direction.
+     * @param {Object}                   data
+     * @param {String|Number}            data.eventId  Event record id
+     * @param {Boolean}                  data.isRtl    True when horizontal timeline runs right-to-left
+     * @param {'ArrowLeft'|'ArrowRight'} data.key      Pressed arrow key
+     * @param {Boolean}                  data.shiftKey True to resize `endDate` instead of shifting the event
+     * @returns {Object|null}
+     * @protected
+     */
+    applyBarKeyStep({eventId, isRtl, key, shiftKey}) {
+        let me     = this,
+            axis   = me.timeAxis,
+            record = me.resolveEventRecord(eventId),
+            deltaMs, direction, endMs, rtlSign, startMs, stepMinutes;
+
+        if (!record || !axis) {
+            return null
+        }
+
+        rtlSign     = isRtl ? -1 : 1;
+        direction   = (key === 'ArrowRight' ? 1 : -1) * rtlSign;
+        stepMinutes = Math.max(1, axis.snapMinutes || me.minimumDuration || 15);
+        deltaMs     = direction * stepMinutes * MS_PER_MINUTE;
+        startMs     = new Date(record[me.startDateField]).getTime();
+        endMs       = new Date(record[me.endDateField]).getTime();
+
+        if (shiftKey) {
+            if (!me.resizableBars || record.milestone) {
+                return null
+            }
+
+            return me.moveEvent(record, {
+                endDate: new Date(endMs + deltaMs)
+            }, {
+                resizeEdge: 'end',
+                source    : 'keyboard'
+            })
+        }
+
+        return me.moveEvent(record, {
+            endDate  : new Date(endMs + deltaMs),
+            startDate: new Date(startMs + deltaMs)
+        }, {
+            source: 'keyboard'
+        })
     }
 
     /**
@@ -640,8 +734,11 @@ class Container extends GridContainer {
         this.eventEditor?.destroy();
         this.eventEditor    = null;
         this.eventDragZone?.destroy();
-        this.eventDragZone  = null;
-        this.timelineColumn = null;
+        this.setSilent({
+            eventDragZone    : null,
+            keyboardMoveQueue: null,
+            timelineColumn   : null
+        });
 
         super.destroy(...args);
         if (axis && this.#ownedAxes.has(axis)) axis.destroy();
@@ -649,15 +746,31 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Commits an editor or drag gesture through the scheduler's single writer.
+     * @summary Commits an editor or drag gesture through the scheduler's single writer. The editor holds what the person
+     * typed, so its range below {@link #getMinimumDurationMs} is refused where a gesture would be clamped.
      * @param {Neo.data.Model} record Current event record.
      * @param {Object} changes Requested changes.
      * @param {Object} [meta] Gesture metadata.
-     * @returns {Object|Boolean} Applied changes, or false when the edit was not accepted.
+     * @returns {Object|Boolean} Applied changes, `{status: 'refused', message}` for an editor range below the minimum,
+     * or false when the edit was not accepted.
      */
     commitTimelineEdit(record, changes, meta={}) {
         if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return false;
-        return this.moveEvent(record, {...changes, fields: {...changes, ...changes.fields}}, meta) ?? false
+
+        const me = this;
+
+        if (meta.source === 'editor') {
+            const
+                start   = changes[me.startDateField] ?? changes.startDate ?? record[me.startDateField],
+                end     = changes[me.endDateField]   ?? changes.endDate   ?? record[me.endDateField],
+                minutes = me.getMinimumDurationMs() / MS_PER_MINUTE;
+
+            if (new Date(end) - new Date(start) < minutes * MS_PER_MINUTE) {
+                return {status: 'refused', message: `The end must be at least ${minutes} minute${minutes === 1 ? '' : 's'} after the start`}
+            }
+        }
+
+        return me.moveEvent(record, {...changes, fields: {...changes, ...changes.fields}}, meta) ?? false
     }
 
     /**
@@ -668,16 +781,17 @@ class Container extends GridContainer {
         const me = this;
 
         if (!me.eventEditor || me.eventEditor.isDestroyed) {
+            const config = {...me.getDefaultEditorConfig(), ...me.editorConfig};
             me.eventEditor = Neo.create({
                 module  : EventEditor,
                 appName : me.appName,
                 id      : `${me.id}__event-editor`,
                 owner   : me,
-                theme   : me.theme,
+                theme   : me.getTheme(),
                 windowId: me.windowId,
-                ...me.getDefaultEditorConfig(),
-                ...me.editorConfig
-            })
+                ...config
+            });
+            me.#editorInheritsTheme = !Object.hasOwn(config, 'theme')
         }
 
         return me.eventEditor
@@ -783,6 +897,54 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Resolves the horizontal track origin in viewport pixels for a timeline bar or empty-track gesture.
+     * @param {Object}              [data={}]
+     * @param {Object|null}         [data.barNode=null]   Dragged bar VDOM node, if dragging an existing bar
+     * @param {Neo.data.Model|null} [data.record=null]    Event or task record associated with the gesture
+     * @param {Boolean}             [data.rtl=false]      True when resolving the right-edge origin in RTL mode
+     * @param {Object|null}         [data.trackNode=null] Owning track VDOM node
+     * @returns {Number}
+     * @protected
+     */
+    getBarTrackOrigin({barNode=null, record=null, rtl=false, trackNode=null}={}) {
+        let me = this;
+
+        if (rtl) {
+            if (Number.isFinite(trackNode?.rect?.right)) {
+                return trackNode.rect.right
+            }
+
+            if (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)) {
+                return trackNode.rect.left + trackNode.rect.width
+            }
+
+            if (Number.isFinite(barNode?.rect?.right)) {
+                return barNode.rect.right + me.timeAxis.dateToOffset(record[me.startDateField])
+            }
+
+            if (Number.isFinite(barNode?.rect?.left) && Number.isFinite(barNode?.rect?.width)) {
+                return barNode.rect.left + barNode.rect.width + me.timeAxis.dateToOffset(record[me.startDateField])
+            }
+
+            return 0
+        }
+
+        if (Number.isFinite(trackNode?.rect?.left)) {
+            return trackNode.rect.left
+        }
+
+        if (Number.isFinite(trackNode?.rect?.x)) {
+            return trackNode.rect.x
+        }
+
+        if (Number.isFinite(barNode?.rect?.left)) {
+            return barNode.rect.left - me.timeAxis.dateToOffset(record[me.startDateField])
+        }
+
+        return 0
+    }
+
+    /**
      * @summary Default config overrides for {@link #eventEditor} per container subclass.
      * @returns {Object}
      * @protected
@@ -792,6 +954,14 @@ class Container extends GridContainer {
             showResourceField: Boolean(this.eventStore),
             title            : 'Edit event'
         }
+    }
+
+    /**
+     * @summary The shortest an event may last: {@link #minimumDuration}, else the axis' `snapMinutes`, else 15 minutes.
+     * @returns {Number} Milliseconds
+     */
+    getMinimumDurationMs() {
+        return Math.max(1, this.minimumDuration || this.timeAxis?.snapMinutes || 15) * MS_PER_MINUTE
     }
 
     /**
@@ -872,9 +1042,9 @@ class Container extends GridContainer {
     /**
      * @summary Single writer for rescheduling, reassigning, or editing an event record (`drag`, `resize`, `keyboard`,
      * `EventEditor`, or programmatic/NL API). Validates and clamps `[startDate, endDate]` against {@link #timeAxis} and
-     * {@link #minimumDuration}, merges any extra `fields` into one reactive `record.set(updates)` (running
-     * `eventStore.doSort()` only when `eventStore.sorters?.length > 0`), and fires `eventChange`. Returns `null` when
-     * nothing changed.
+     * {@link #minimumDuration} (the editor is refused below the minimum first, in {@link #commitTimelineEdit}), merges
+     * any extra `fields` into one reactive `record.set(updates)` (running `eventStore.doSort()` only when
+     * `eventStore.sorters?.length > 0`), and fires `eventChange`. Returns `null` when nothing changed.
      * @param {Neo.data.Model|Object|String|Number} eventIdOrRecord Record instance, record key, or single-object options `{record|key|eventId, startDate, endDate, resourceId, percentDone, title, fields, meta}`
      * @param {Object} [changes={}] Accepts `startDate` (or `[startDateField]`), `endDate` (or `[endDateField]`),
      * `resourceId`, `percentDone` (or `[percentDoneField]`), `title` (or `[titleField]`), and `fields` (plain object of extra model fields; `keyProperty` is refused)
@@ -888,7 +1058,7 @@ class Container extends GridContainer {
      * @param {String} [meta.action]
      * @param {Boolean} [meta.clamp=true]
      * @param {String|null} [meta.resizeEdge=null]
-     * @param {String} [meta.source='api']
+     * @param {String} [meta.source='api'] Edit origin delivered as `eventChange.changeSource`; the event's `source` is the sender id.
      * @returns {Object|null} The applied `updates` object, or `null` if no-op/invalid
      */
     moveEvent(eventIdOrRecord, changes={}, meta={}) {
@@ -938,7 +1108,7 @@ class Container extends GridContainer {
             return null
         }
 
-        const minMs = Math.max(1, me.minimumDuration || axis?.snapMinutes || 15) * MS_PER_MINUTE;
+        const minMs = me.getMinimumDurationMs();
 
         if (hasStartInput || hasEndInput) {
             if (axis && meta.clamp !== false) {
@@ -1042,14 +1212,14 @@ class Container extends GridContainer {
 
         me.fire('eventChange', {
             action,
-            changes   : updates,
-            endDate   : nextEnd,
+            changeSource: meta.source || 'api',
+            changes     : updates,
+            endDate     : nextEnd,
             previous,
             record,
-            resizeEdge: meta.resizeEdge || null,
-            resourceId: nextResource,
-            source    : meta.source || 'api',
-            startDate : nextStart,
+            resizeEdge  : meta.resizeEdge || null,
+            resourceId  : nextResource,
+            startDate   : nextStart,
             updates
         });
 
@@ -1109,54 +1279,121 @@ class Container extends GridContainer {
 
     /**
      * @summary Handles delegated drag starts on timeline bars and resize handles.
-     * @param {Object} data Pointer event data.
+     * @param {Object} [data={}] Pointer event data.
+     * @returns {Promise|undefined}
      * @protected
      */
-    async onBarDragStart(data={}) {
-        const me = this;
+    onBarDragStart(data={}) {
+        let me = this,
+            axis, barNode, clientX, endDate, endVal, eventId, gesture, isRtl, left, offset, origin, path, record,
+            resizeEdge, rowComp, rowId, seed, startDate, startVal, trackCls, trackNode, width, zone;
 
         if ((!me.barDraggable && !me.eventDragZone) || !me.timeAxis || !me.getTimelineRecordStore()) {
             return
         }
 
-        const
-            path                             = data.path || data.targetPath || [],
-            {barNode, resizeEdge, trackNode} = me.extractBarTarget(path),
-            eventId                          = barNode?.data?.eventId,
-            record                           = me.resolveEventRecord(eventId);
+        path                             = data.path || data.targetPath || [];
+        ({barNode, resizeEdge, trackNode} = me.extractBarTarget(path));
+        eventId                          = barNode?.data?.eventId;
+        record                           = me.resolveEventRecord(eventId);
 
-        if (!barNode || !record || (resizeEdge && !me.resizableBars)) {
+        // Empty neo-draggable track may continue (seed+resize-create follows in later edits)
+        if (!barNode) {
+            trackCls = Array.isArray(trackNode?.cls) ? trackNode.cls : String(trackNode?.cls || '').split(/\s+/);
+
+            if (!trackNode || !trackCls.includes('neo-draggable')) {
+                return
+            }
+        } else if (!record || (resizeEdge && !me.resizableBars)) {
             return
         }
 
-        const zone    = me.ensureEventDragZone();
-        const gesture = me.getBarDragContext(zone, path);
-        if (!gesture) return;
+        // Resolve the unscheduled task from the empty neo-draggable track
+        // Seed only after the gesture is confirmed (below), so a missing gesture cannot leave dates.
+        if (!barNode && !record) {
+            rowId   = typeof trackNode.id === 'string' && trackNode.id.endsWith('__track')
+                ? trackNode.id.slice(0, -'__track'.length)
+                : null;
+            rowComp = rowId && globalThis.Neo?.getComponent?.(rowId);
+            record  = me.resolveEventRecord(rowComp?.record ?? rowComp?.data?.record);
 
-        let trackOrigin = 0;
-
-        if (Number.isFinite(trackNode?.rect?.left)) {
-            trackOrigin = trackNode.rect.left
-        } else if (Number.isFinite(trackNode?.rect?.x)) {
-            trackOrigin = trackNode.rect.x
-        } else if (Number.isFinite(barNode?.rect?.left)) {
-            trackOrigin = barNode.rect.left - me.timeAxis.dateToOffset(record[me.startDateField])
+            if (!record) {
+                return
+            }
         }
+
+        // Empty-track drag-create is only for eligible unscheduled Gantt tasks.
+        if (!barNode) {
+            startVal = record[me.startDateField] ?? record.get?.(me.startDateField);
+            endVal   = record[me.endDateField]   ?? record.get?.(me.endDateField);
+
+            if (me.ntype !== 'gantt' || me.store?.isDerivedParent?.(record) || (startVal != null && endVal != null)) {
+                return
+            }
+        }
+
+        zone    = me.ensureEventDragZone();
+        gesture = me.getBarDragContext(zone, path, record);
+
+        if (!gesture) {
+            return
+        }
+
+        isRtl = me.vdom?.dir === 'rtl' || me.isRtlDirection;
+
+        // Seed min-duration provisional dates only after the gesture is confirmed
+        if (!barNode) {
+            axis                 = me.timeAxis;
+            origin               = me.getBarTrackOrigin({rtl: isRtl, trackNode});
+            clientX              = data.clientX ?? data.pageX ?? origin;
+            offset               = Math.max(0, isRtl ? origin - clientX : clientX - origin);
+            startDate            = axis.snap(axis.offsetToDate(offset));
+            endDate              = new Date(startDate.getTime() + me.getMinimumDurationMs());
+            zone._emptyTrackSeed = {endDate, startDate}
+        }
+
+        // Resolve computed RTL direction in parallel with zone.dragStart so synchronous
+        // drag:move buffering (#activeStart) opens without yielding first.
+        zone._pendingRtl = me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle
+            ? me.syncRtlDirection().then(rtl => ({rtl, trackOrigin: me.getBarTrackOrigin({barNode, record, rtl, trackNode})}))
+            : null;
 
         zone.set({
             axis       : me.timeAxis,
-            dragElement: barNode,
+            // Empty-track drag uses the track node as the drag element
+            dragElement: barNode || trackNode,
             eventRecord: record,
-            resizeEdge,
+            // Empty-track drag-create resizes from the end edge (createEdge)
+            resizeEdge : barNode ? resizeEdge : 'end',
+            rtl        : isRtl,
             store      : me.getTimelineRecordStore(),
-            trackOrigin
+            trackOrigin: me.getBarTrackOrigin({barNode, record, rtl: isRtl, trackNode})
         });
 
         if (zone.useProxy) {
-            me.configureEventDragPreview(zone, barNode, record)
+            // Empty-track drag-create has no bar yet; keep the snapped range in the preview.
+            if (barNode) {
+                me.configureEventDragPreview(zone, barNode, record)
+            } else if (zone._emptyTrackSeed) {
+                seed  = zone._emptyTrackSeed;
+                left  = me.timeAxis.dateToOffset(seed.startDate);
+                width = Math.max(1, me.timeAxis.dateToOffset(seed.endDate) - left);
+                me.configureEventDragPreview(zone, {
+                    cls  : ['neo-timeline-bar'],
+                    style: {insetInlineStart: `${left}px`, width: `${width}px`}
+                }, record)
+            }
         }
 
-        await zone.dragStart(data, gesture.terminal)
+        return zone.dragStart(data, gesture.terminal)
+    }
+
+    /**
+     * @summary Refreshes cached writing direction when a timeline bar gains focus.
+     * @protected
+     */
+    onBarFocusIn() {
+        this.mounted && this.syncRtlDirection()
     }
 
     /**
@@ -1166,7 +1403,7 @@ class Container extends GridContainer {
      * - `ArrowLeft` / `ArrowRight` shifts `[startDate, endDate]` by `±snapMinutes`;
      * - `Shift+ArrowLeft` / `Shift+ArrowRight` resizes `endDate` by `±snapMinutes`.
      * @param {Object} data
-     * @returns {Neo.timeline.EventEditor|null|undefined}
+     * @returns {Neo.timeline.EventEditor|Promise|Object|null|undefined}
      * @protected
      */
     onBarKeyDown(data={}) {
@@ -1200,40 +1437,30 @@ class Container extends GridContainer {
             return
         }
 
-        const
-            {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
-            record    = me.resolveEventRecord(barNode?.data?.eventId);
+        let {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
+            eventId   = barNode?.data?.eventId,
+            shiftKey  = Boolean(data.shiftKey),
+            run;
 
-        if (!record || !axis) {
+        if (eventId === undefined || eventId === null || !axis || !me.resolveEventRecord(eventId)) {
             return
         }
 
-        const
-            direction   = key === 'ArrowRight' ? 1 : -1,
-            stepMinutes = Math.max(1, axis.snapMinutes || me.minimumDuration || 15),
-            deltaMs     = direction * stepMinutes * MS_PER_MINUTE,
-            startMs     = new Date(record[me.startDateField]).getTime(),
-            endMs       = new Date(record[me.endDateField]).getTime();
+        if (me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle) {
+            run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
+                me.isDestroyed ? null : me.applyBarKeyStep({eventId, isRtl, key, shiftKey})
+            ));
 
-        if (data.shiftKey) {
-            if (!me.resizableBars) {
-                return
-            }
-
-            me.moveEvent(record, {
-                endDate: new Date(endMs + deltaMs)
-            }, {
-                resizeEdge: 'end',
-                source    : 'keyboard'
-            })
-        } else {
-            me.moveEvent(record, {
-                endDate  : new Date(endMs + deltaMs),
-                startDate: new Date(startMs + deltaMs)
-            }, {
-                source: 'keyboard'
-            })
+            me.keyboardMoveQueue = (me.keyboardMoveQueue || Promise.resolve()).then(run, run);
+            return me.keyboardMoveQueue
         }
+
+        return me.applyBarKeyStep({
+            eventId,
+            isRtl: me.vdom?.dir ? me.vdom.dir === 'rtl' : me.isRtlDirection,
+            key,
+            shiftKey
+        })
     }
 
     /**
@@ -1318,7 +1545,68 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Applies a named zoom preset (`'hour' | 'day' | 'week'`) or custom `timeAxis` configuration object.
+     * @summary Scrolls the timeline so `date` sits at its visible left edge, as far as the timeline's end allows.
+     * @description Waits for the horizontal scrollbar's update first: after a scale change the scrollbar takes the
+     * timeline's new width in that update, and a scroll sent before it lands is clamped to the old width.
+     * @param {Date} date
+     * @returns {Promise<void>}
+     */
+    async scrollToDate(date) {
+        let me                                    = this,
+            {horizontalScrollbar, timelineColumn} = me,
+            isRtl, offset, position;
+
+        if (horizontalScrollbar && timelineColumn) {
+            isRtl = me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle
+                ? await me.syncRtlDirection()
+                : (me.vdom?.dir === 'rtl' || me.isRtlDirection);
+
+            if (me.isDestroyed) {
+                return
+            }
+
+            await horizontalScrollbar.promiseUpdate();
+
+            position = !me.isDestroyed && me.body.columnPositions?.get(timelineColumn.dataField);
+            offset   = position ? position.x + me.timeAxis.dateToOffset(date) : 0;
+
+            position && await Neo.main.DomAccess.scrollTo({
+                direction: 'left',
+                id       : horizontalScrollbar.id,
+                value    : isRtl ? -offset : offset,
+                windowId : me.windowId
+            })
+        }
+    }
+
+    /**
+     * @summary Caches computed horizontal writing direction once mounted.
+     * @returns {Promise<Boolean>}
+     * @protected
+     */
+    async syncRtlDirection() {
+        let me     = this,
+            styles = Neo.main?.DomAccess?.getComputedStyle && me.windowId
+                ? await Neo.main.DomAccess.getComputedStyle({id: me.id, style: 'direction', windowId: me.windowId}).catch(() => null)
+                : null;
+
+        if (!me.isDestroyed) {
+            if (styles?.direction) {
+                me.isRtlDirection = styles.direction === 'rtl'
+            } else if (me.vdom?.dir) {
+                me.isRtlDirection = me.vdom.dir === 'rtl'
+            }
+        }
+
+        return me.isRtlDirection
+    }
+
+    /**
+     * @summary Applies a named zoom preset (`'hour' | 'day' | 'week'`) or custom `timeAxis` configuration object,
+     * keeping the date at the visible timeline's left edge where it is.
+     * @description A new scale changes how many pixels a minute takes, so the old scroll offset would show another
+     * date. The date at the visible timeline's left edge is read before the scale changes and scrolled back to the
+     * edge after it ({@link #scrollToDate}). While the timeline's start is in view, nothing scrolls.
      * @param {String|Object} presetOrConfig
      * @returns {Neo.timeline.TimeAxis|null}
      */
@@ -1336,6 +1624,13 @@ class Container extends GridContainer {
 
         const {majorTickStep, majorTickUnit, ...axisConfig} = config;
 
+        const
+            {timelineColumn} = me,
+            position         = me.mounted && timelineColumn && me.body.columnPositions?.get(timelineColumn.dataField),
+            // The visible timeline's start edge on the axis, 0 while the timeline's start is in view
+            edgeOffset       = position ? Math.min(axis.totalSize, Math.abs(timelineColumn.scrollLeft || 0) - position.x) : 0,
+            edgeDate         = edgeOffset > 0 ? axis.offsetToDate(edgeOffset) : null;
+
         if (majorTickUnit !== undefined) {
             me.majorTickUnit = majorTickUnit
         }
@@ -1344,6 +1639,9 @@ class Container extends GridContainer {
         }
 
         axis.set(axisConfig);
+
+        // The new scale moved that date: bring it back to the edge
+        edgeDate && me.scrollToDate(edgeDate);
         return axis
     }
 }

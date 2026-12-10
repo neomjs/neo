@@ -18,7 +18,7 @@ import {expect, test} from '../../fixtures.mjs';
  * zero and writes nothing observable. The sequence below therefore engages the pin with a real
  * jump, proves it engaged, and only then stops the world.
  *
- * The observable is `--grid-row-pin-offset` — the CSS custom property `applyPinning` writes
+ * The observable is `--neo-grid-row-pin-offset` — the CSS custom property `applyPinning` writes
  * onto the body nodes — rather than a screenshot, so the assertion and the defect are the same
  * quantity and no rendering judgement enters the loop.
  */
@@ -29,7 +29,7 @@ test.describe('Desktop (1920x1080): BigData Grid Paused Thumb Drag Pinning', () 
         await page.goto('/examples/grid/bigData/index.html');
 
         await page.waitForSelector('.neo-grid-container', { state: 'visible', timeout: 30000 });
-        await page.waitForTimeout(1000);
+        await page.waitForSelector('.neo-grid-body [role="row"]', { state: 'visible', timeout: 30000 });
 
         // 100k rows: the pin only has work to do when the thumb jump outruns the App Worker, and a
         // small store lets the worker keep up, which would make every assertion below vacuously true.
@@ -39,8 +39,33 @@ test.describe('Desktop (1920x1080): BigData Grid Paused Thumb Drag Pinning', () 
         const rowsInput = page.locator('label:has-text("Amount Rows")').locator('..').locator('.neo-textfield-input').last();
 
         await rowsInput.click({ force: true });
+
+        const extentBefore = await page.evaluate(() => document.querySelector('.neo-grid-view')?.scrollHeight ?? 0);
+
         await page.locator('.neo-list-item:has-text("100000")').click({ force: true });
-        await page.waitForTimeout(5000);
+        // Wait for the 100k generation to complete. Generation runs in the App Worker and
+        // takes as long as it takes; while it runs, the main thread still shows the old
+        // dataset's extent — already past 10x the viewport and perfectly still — so neither
+        // depth nor stability alone can tell "generating" from "done", and a commit that
+        // lands mid-test resets scrollTop under the held thumb. The completion state is
+        // the extent MOVING off the pre-click value to the new dataset's depth (the depth
+        // the test below asserts as its non-vacuity control) and then holding still
+        // across consecutive samples.
+        let previousExtent = null,
+            stableSamples  = 0;
+
+        await expect.poll(async () => {
+            const view = await page.evaluate(() => {
+                const wrapper = document.querySelector('.neo-grid-view');
+
+                return wrapper ? {depth: wrapper.scrollHeight / wrapper.clientHeight, height: wrapper.scrollHeight} : {depth: 0, height: 0}
+            });
+
+            stableSamples  = view.height === previousExtent ? stableSamples + 1 : 0;
+            previousExtent = view.height;
+
+            return view.height > extentBefore && view.depth > 10 && stableSamples >= 2
+        }, {message: 'the 100k-row generation completed (scroll extent moved to the new dataset and settled)', timeout: 60000, intervals: [500, 1000, 1000]}).toBe(true);
 
         await page.locator('.controls-container-button').click();
         await page.waitForTimeout(500);
@@ -82,7 +107,7 @@ test.describe('Desktop (1920x1080): BigData Grid Paused Thumb Drag Pinning', () 
 
                     window.__PIN_SAMPLES.push({
                         t        : performance.now(),
-                        offset   : body.style.getPropertyValue('--grid-row-pin-offset') || '',
+                        offset   : body.style.getPropertyValue('--neo-grid-row-pin-offset') || '',
                         rowCount : rows.length,
                         painted,
                         scrollTop: wrapper.scrollTop
@@ -137,6 +162,8 @@ test.describe('Desktop (1920x1080): BigData Grid Paused Thumb Drag Pinning', () 
 
         // Longer than any plausible inactivity timeout. The press is held and nothing moves: no
         // scroll events, so no `applyPinning` re-entry can quietly repair dropped state.
+        // wall-clock-under-test: the event-free held-thumb pause is the scenario itself —
+        // the assertions slice the frame samples by this interval's start and end.
         await page.waitForTimeout(2500);
 
         const pauseEnd = await page.evaluate(() => performance.now());
@@ -154,7 +181,7 @@ test.describe('Desktop (1920x1080): BigData Grid Paused Thumb Drag Pinning', () 
 
         const settled = await page.evaluate(async () => {
             const body  = document.querySelector('.neo-grid-body'),
-                  read  = () => Math.abs(parseFloat(body.style.getPropertyValue('--grid-row-pin-offset')) || 0),
+                  read  = () => Math.abs(parseFloat(body.style.getPropertyValue('--neo-grid-row-pin-offset')) || 0),
                   start = performance.now();
 
             while (performance.now() - start < 4000) {

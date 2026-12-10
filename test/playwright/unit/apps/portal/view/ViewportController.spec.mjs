@@ -6,11 +6,14 @@ setup({
     }
 });
 
-import {test, expect}     from '@playwright/test';
-import Neo                from '../../../../../../src/Neo.mjs';
-import * as core          from '../../../../../../src/core/_export.mjs';
-import Component          from '../../../../../../src/component/Base.mjs';
-import ViewportController from '../../../../../../apps/portal/view/ViewportController.mjs';
+import {test, expect}        from '@playwright/test';
+import Neo                   from '../../../../../../src/Neo.mjs';
+import * as core             from '../../../../../../src/core/_export.mjs';
+import Component             from '../../../../../../src/component/Base.mjs';
+import Container             from '../../../../../../src/container/Base.mjs';
+import HeaderToolbar         from '../../../../../../apps/portal/view/HeaderToolbar.mjs';
+import ViewportController    from '../../../../../../apps/portal/view/ViewportController.mjs';
+import ViewportStateProvider from '../../../../../../apps/portal/view/ViewportStateProvider.mjs';
 
 /**
  * `onSwitchTheme` awaits a REMOTE method before applying the theme. The engine itself resolves
@@ -24,10 +27,14 @@ import ViewportController from '../../../../../../apps/portal/view/ViewportContr
 test.describe('Portal.view.ViewportController — the theme switch survives its decorative reveal', () => {
     /**
      * Runs `onSwitchTheme` against a stubbed engine and reports what the theme did.
-     * @param {Object} config {bootTheme, data, reject, startResult, startingTheme}
+     * @param {Object} [options] Boot theme, reveal result and optional header layout callbacks.
      * @returns {Promise<Object>} {calls, themeAfter, threw}
      */
-    async function switchThemeWith({bootTheme = null, data = {clientX: 40, clientY: 12}, noEvent = false, reject = false, startResult = true, startingTheme = 'neo-theme-neo-light'} = {}) {
+    async function switchThemeWith({
+        bootTheme = null, configuredThemes, data = {clientX: 40, clientY: 12}, loadTheme = async () => true, noEvent = false,
+        order = [], reject = false, startResult = true, startingTheme = 'neo-theme-neo-light', updateHeader = () => {},
+        waitForLayout = async () => {}
+    } = {}) {
         const
             originalDomAccess = Neo.main.DomAccess,
             domAccess         = originalDomAccess ?? Neo.ns('Neo.main.DomAccess', true),
@@ -40,6 +47,7 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
 
         domAccess.startViewTransition = async payload => {
             calls.push(payload);
+            order.push('transition');
 
             if (reject) {
                 throw new Error('remote round trip rejected')
@@ -53,15 +61,19 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
         // lines, and the extra machinery would be noise this arm cannot fail on meaningfully.
         // The component carries the engine's real `getTheme()`, so a viewport whose `theme` is
         // still null resolves the boot theme exactly the way the shipped Portal does.
-        const context = {
-            component: {cls: [], getTheme: Component.prototype.getTheme, parent: null, theme: startingTheme, windowId: 1},
-            windowId : 1,
-            setTheme : theme => {themeAfter = theme}
-        };
+        const canvas  = {updateNavRects: updateHeader},
+              toolbar = {getReference: ref => ref === 'header-canvas' ? canvas : null},
+              context = {
+                  component: {
+                      cls  : [], getTheme: Component.prototype.getTheme, loadTheme, parent: null, promiseUpdate: waitForLayout,
+                      theme: startingTheme, windowId: 1
+                  },
+                  getReference: ref => ref === 'header-toolbar' ? toolbar : null,
+                  windowId    : 1,
+                  setTheme    : theme => {themeAfter = theme}
+              };
 
-        if (bootTheme) {
-            Neo.config.themes = [bootTheme]
-        }
+        Neo.config.themes = configuredThemes || [...new Set([bootTheme || startingTheme, 'neo-theme-neo-light', 'neo-theme-neo-dark'])];
 
         try {
             // `noEvent` calls with NO argument, which is the real shape. Passing `data: undefined`
@@ -89,11 +101,48 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
         expect(themeAfter, 'the theme switches even when the transition never happened').toBe('neo-theme-neo-dark')
     });
 
+    test('a toggle with no configured opposite keeps the current scheme', async () => {
+        const {calls, themeAfter} = await switchThemeWith({configuredThemes: ['neo-theme-neo-light']});
+        expect(calls).toEqual([]);
+        expect(themeAfter).toBeNull()
+    });
+
     test('a browser without the View Transition API still switches the theme', async () => {
         const {themeAfter, threw} = await switchThemeWith({startResult: false});
 
         expect(threw, 'a false return is the documented no-API answer, not a failure').toBeNull();
         expect(themeAfter, 'the pre-existing floor: the theme switches either way').toBe('neo-theme-neo-dark')
+    });
+
+    test('refreshes header geometry after the theme layout commits', async () => {
+        const layout    = Promise.withResolvers(),
+              started   = Promise.withResolvers(),
+              calls     = [],
+              switching = switchThemeWith({
+                  updateHeader : () => {calls.push('refreshed')},
+                  waitForLayout: () => {
+                      started.resolve();
+                      return layout.promise
+                  }
+              });
+
+        await started.promise;
+        expect(calls).toEqual([]);
+        layout.resolve();
+
+        expect(await switching).toMatchObject({themeAfter: 'neo-theme-neo-dark', threw: null});
+        expect(calls).toEqual(['refreshed'])
+    });
+
+    test('a viewport destroyed while awaiting its layout skips the geometry refresh', async () => {
+        const calls  = [],
+              result = await switchThemeWith({
+                  updateHeader : () => {calls.push('refreshed')},
+                  waitForLayout: async () => {throw Neo.isDestroyed}
+              });
+
+        expect(result).toMatchObject({themeAfter: 'neo-theme-neo-dark', threw: null});
+        expect(calls).toEqual([])
     });
 
     test('the pointer reaches the engine, which owns the reveal geometry', async () => {
@@ -136,43 +185,140 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
         const {themeAfter} = await switchThemeWith({bootTheme: 'neo-theme-neo-light', startingTheme: null});
 
         expect(themeAfter, 'the fallback follows the boot theme, not a hardcoded one').toBe('neo-theme-neo-dark')
-    })
+    });
+
+    test('a theme the window has not loaded comes in before the transition starts', async () => {
+        const load      = Promise.withResolvers(),
+              order     = [],
+              switching = switchThemeWith({order, loadTheme: theme => {order.push(`load ${theme}`); return load.promise}});
+
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(order, 'nothing transitions while its sheets load').toEqual(['load neo-theme-neo-dark']);
+
+        load.resolve(true);
+
+        expect((await switching).themeAfter).toBe('neo-theme-neo-dark');
+        expect(order).toEqual(['load neo-theme-neo-dark', 'transition'])
+    });
+
+    for (const [outcome, loadTheme] of [
+        ['a later switch superseded the load', async () => false],
+        ['the load failed', async () => {throw new Error('sheet unreachable')}]
+    ]) {
+        test(`no transition and no switch when ${outcome}`, async () => {
+            const {calls, themeAfter, threw} = await switchThemeWith({loadTheme});
+
+            expect(threw).toBeNull();
+            expect(calls).toEqual([]);
+            expect(themeAfter, 'the painted theme stays').toBeNull()
+        })
+    }
 });
 
-test.describe('Portal.view.ViewportController — the theme button icon matches the theme on screen', () => {
+test.describe('Portal.view.ViewportController — the theme button icon and the state provider follow the theme on screen', () => {
     /**
-     * Runs a controller method against a stub button and reports the icon it ends up with.
+     * Runs a controller method against a stub button and state provider, and reports what each ends up with.
      * @param {String} method
      * @param {String} theme
-     * @returns {String}
+     * @returns {{icon: String, state: Object}}
      */
-    function iconAfter(method, theme) {
-        const btn = {iconCls: 'fa-solid fa-moon'};
+    function runOnStubs(method, theme) {
+        const btn   = {iconCls: 'fa-solid fa-moon'},
+              state = {};
 
         const context = {
             component            : {},
             getReference         : ref => ref === 'theme-switch-button' ? btn : null,
+            setState             : data => Object.assign(state, data),
+            syncTheme            : ViewportController.prototype.syncTheme,
             updateThemeSwitchIcon: ViewportController.prototype.updateThemeSwitchIcon,
             windowId             : 1
         };
 
         ViewportController.prototype[method].call(context, theme, false);
 
-        return btn.iconCls
+        return {icon: btn.iconCls, state}
     }
 
     test('a dark theme on screen shows the sun', () => {
         // The Portal's button starts as a moon, but it boots dark. This sync is what the
         // no-stored-theme path in `onConstructed` runs, so the first icon is right as well.
-        expect(iconAfter('updateThemeSwitchIcon', 'neo-theme-neo-dark')).toBe('fa-solid fa-sun')
+        expect(runOnStubs('syncTheme', 'neo-theme-neo-dark').icon).toBe('fa-solid fa-sun')
     });
 
     test('a light theme on screen shows the moon', () => {
-        expect(iconAfter('updateThemeSwitchIcon', 'neo-theme-neo-light')).toBe('fa-solid fa-moon')
+        expect(runOnStubs('syncTheme', 'neo-theme-neo-light').icon).toBe('fa-solid fa-moon')
     });
 
     test('setTheme keeps the icon in step with every switch', () => {
-        expect(iconAfter('setTheme', 'neo-theme-neo-dark')).toBe('fa-solid fa-sun');
-        expect(iconAfter('setTheme', 'neo-theme-neo-light')).toBe('fa-solid fa-moon')
+        expect(runOnStubs('setTheme', 'neo-theme-neo-dark').icon).toBe('fa-solid fa-sun');
+        expect(runOnStubs('setTheme', 'neo-theme-neo-light').icon).toBe('fa-solid fa-moon')
+    });
+
+    test('the boot sync and every switch give the state provider the theme the examples\' launch links pass on', () => {
+        ['syncTheme', 'setTheme'].forEach(method => {
+            expect(runOnStubs(method, 'neo-theme-neo-light').state, method).toEqual({theme: 'neo-theme-neo-light'});
+            expect(runOnStubs(method, 'neo-theme-neo-dark').state,  method).toEqual({theme: 'neo-theme-neo-dark'})
+        })
+    })
+});
+
+test.describe('Portal.view.HeaderToolbar & ViewportController — single-row phone header', () => {
+    test('home-button drops its wordmark at x-small, icon buttons carry aria-labels, and social actions stay inline on every route', async () => {
+        const host = Neo.create(Container, {
+            appName      : 'PortalViewportControllerTest',
+            stateProvider: ViewportStateProvider,
+            items        : [{
+                module   : HeaderToolbar,
+                reference: 'header-toolbar'
+            }]
+        });
+
+        const toolbar     = host.items[0],
+              homeBtn     = toolbar.getReference('home-button'),
+              socialIcons = toolbar.getReference('header-social-icons'),
+              themeBtn    = toolbar.getReference('theme-switch-button'),
+              githubBtn   = toolbar.getReference('github-header-button'),
+              discordBtn  = toolbar.getReference('discord-header-button'),
+              examplesBtn = toolbar.getReference('examples-button');
+
+        expect(homeBtn.ariaLabel).toBe('Neo.mjs Home');
+        expect(homeBtn.getVdomRoot()['aria-label']).toBe('Neo.mjs Home');
+        expect(themeBtn.ariaLabel).toBe('Switch Theme');
+        expect(themeBtn.getVdomRoot()['aria-label']).toBe('Switch Theme');
+        expect(githubBtn.ariaLabel).toBe('GitHub');
+        expect(githubBtn.getVdomRoot()['aria-label']).toBe('GitHub');
+        expect(discordBtn.ariaLabel).toBe('Join Discord');
+        expect(discordBtn.getVdomRoot()['aria-label']).toBe('Join Discord');
+
+        host.stateProvider.setData({size: 'x-small'});
+        expect(homeBtn.text).toBeNull();
+        expect(homeBtn.cls).toContain('no-text');
+
+        for (const activeIndex of [0, 1, 2, 3, 4, 5, 6]) {
+            ViewportController.prototype.updateHeaderToolbar.call({
+                activeIndex,
+                getReference: ref => toolbar.getReference(ref) || (ref === 'header-toolbar' ? toolbar : null),
+                size        : 'x-small'
+            });
+
+            expect(socialIcons.hidden).toBe(false);
+            expect(socialIcons.cls).not.toContain('separate-bar');
+            expect(socialIcons.cls).not.toContain('hide-sidebar')
+        }
+
+        ViewportController.prototype.updateHeaderToolbar.call({
+            activeIndex : 4,
+            getReference: ref => toolbar.getReference(ref) || (ref === 'header-toolbar' ? toolbar : null),
+            size        : 'x-small'
+        });
+        expect(toolbar.activeId).toBe(examplesBtn.id);
+
+        host.stateProvider.setData({size: 'large'});
+        expect(homeBtn.text).toBe('Neo.mjs');
+
+        await host.timeout(20);
+        host.destroy()
     })
 });

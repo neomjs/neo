@@ -6,42 +6,48 @@ import {test, expect} from '@playwright/test';
 import {
     BADGES_SINCE,
     INVITATIONS,
+    PORTFOLIO_INVITATION,
     RUNGS,
     badgeFolder,
     badgeLine,
-    decideHeadsUp,
+    claimLimit,
+    countMergedPrItems,
     decideMergeComment,
     headsUpMarker,
     invitation,
+    isUnsearchableUserError,
     mergeMarker,
     nextIssues,
     parseOptOut,
+    resolveOrgMergedPrCount,
     standing
 } from '../../../../../buildScripts/util/contributorStanding.mjs';
 
+import {TEAM_PERMISSIONS} from '../../../../../buildScripts/util/claimResponse.mjs';
+
 const
+    // A comment on a pull request needs the pull request's scope: GitHub refuses it under `issues: write`
+    COMMENT_PERMISSIONS = /\npermissions:\n {2}contents: read .*\n {2}issues: read .*\n {2}pull-requests: write .*\n\njobs:/,
     REPO_URL = 'https://github.com/neomjs/neo',
     LIST_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open no:assignee -linked:pr label:"good first issue","help wanted"')}`,
     ENGINE   = ['src/grid/Body.mjs'],
     DOCS     = ['learn/guides/Intro.md'],
-    BOT      = {login: 'github-actions[bot]', type: 'Bot'},
-    NEXT     = `**Next, if you want one:** #20701 (also \`grid\`) and #20702 are open and unclaimed; a comment on either claims it. [The full list](${LIST_URL}) has more if both are taken by then.`,
-    OPT_OUT  = 'To be left out of the records, [open an issue in neomjs/pages](https://github.com/neomjs/pages/issues/new).';
+    // A Fleet app file: a sibling repository's `apps/` holds its own app, not the engine
+    FLEET           = ['apps/agentos/util/SpineBanner.mjs'],
+    INSTITUTION_URL = 'https://github.com/neomjs/neo-agent-institution',
+    NEXT     = `**Next, if you want one:** #20701 (also \`grid\`) and #20702 are open and unclaimed; a comment on either claims it. [The full list](${LIST_URL}) has more if both are taken by then.`;
 
-/**
- * The paragraph that hands over the badge of the account in `pullRequest()`.
- */
-const badgeParagraph = place => `**Your badge**, if you would like to show it, ${place} https://neomjs.com/badges/outside-dev-4242/ with three forms to choose from. The card's line:\n\`${badgeLine('Outside-Dev', 4242)}\``;
+const BADGE_URL = 'https://neomjs.com/badges/outside-dev-4242/';
 
 /**
  * A REST-shaped pull request, merged and from an outside contributor unless told otherwise.
  */
-const pullRequest = ({association = 'CONTRIBUTOR', login = 'Outside-Dev', merged = true, type = 'User'} = {}) => ({
+const pullRequest = ({association = 'CONTRIBUTOR', id = 4242, login = 'Outside-Dev', merged = true, mergedAt = '2026-11-14T10:00:00Z', number = 20999, type = 'User'} = {}) => ({
     author_association: association,
     merged,
-    merged_at         : '2026-11-14T10:00:00Z',
-    number            : 20999,
-    user              : {id: 4242, login, type}
+    merged_at         : mergedAt,
+    number,
+    user              : {id, login, type}
 });
 
 const candidate = (number, ...labels) => ({number, labels: labels.map(name => ({name}))});
@@ -63,22 +69,12 @@ const comment = (mergedBefore, options = {}) => decideMergeComment({
     ...options
 })?.body;
 
-/**
- * The heads-up for an account whose badge shows `count` merges, with the same pull request, candidates, labels, paths
- * and opt-out list as `comment()`.
- */
-const headsUp = (count, options = {}) => decideHeadsUp({
-    candidates  : CANDIDATES,
-    closedLabels: ['grid', 'bug'],
-    count,
-    optOut      : [],
-    paths       : ENGINE,
-    pullRequest : pullRequest(),
-    repoUrl     : REPO_URL,
-    ...options
-});
-
 test.describe('buildScripts/util/contributorStanding', () => {
+    test('the returning rung admits two curated claims, with invalid counts failing closed', () => {
+        expect([0, 4, 5, 250].map(claimLimit)).toEqual([1, 1, 2, 2]);
+        expect([undefined, null, NaN, Infinity, '5'].map(claimLimit)).toEqual([1, 1, 1, 1, 1])
+    });
+
     test('the rungs are the published inventory, frozen: the badge art in neomjs/pages has a colour for each slug', () => {
         expect(RUNGS.map(({slug, merges, name}) => `${slug} ${merges} ${name}`)).toEqual([
             'contributor 1 Contributor',
@@ -166,42 +162,77 @@ test.describe('buildScripts/util/contributorStanding', () => {
         expect(nextIssues({candidates, seed: 'alice'})[0].number).not.toBe(nextIssues({candidates, seed: 'bob'})[0].number)
     });
 
-    test('the invitation follows what the pull request changed', () => {
+    test('the invitation follows what the pull request changed, and in which repository', () => {
         expect(invitation(ENGINE)).toBe(INVITATIONS.engine);
-        expect(invitation(['resources/scss/src/grid/Body.scss', 'CONTRIBUTING.md'])).toBe(INVITATIONS.engine);
+        expect(invitation(['resources/css/src/grid/Body.css', 'CONTRIBUTING.md'])).toBe(INVITATIONS.engine);
         expect(invitation(DOCS)).toBe(INVITATIONS.skills);
-        expect(invitation([])).toBe(INVITATIONS.skills)
+        expect(invitation([])).toBe(INVITATIONS.skills);
+        expect(invitation(ENGINE, REPO_URL)).toBe(INVITATIONS.engine);
+        // A sibling's app sits under `apps/` too, and is not the engine
+        expect(invitation(FLEET, INSTITUTION_URL)).toBe(INVITATIONS.skills)
     });
 
     test.describe('decideMergeComment', () => {
-        test('a first merge gets the full form and is offered the badge', () => {
-            expect(comment(0)).toBe([
-                'Merged. Thank you: this is your first merged pull request in Neo.mjs.',
-                '**Standing:** Contributor (1 merged). 4 more reach Returning Contributor.',
-                badgeParagraph('exists within the hour at'),
-                NEXT,
-                INVITATIONS.engine,
-                'A star helps others find the project.',
-                mergeMarker(20999)
-            ].join('\n\n'))
+        test('a first merge names the scheduled badge or the written folder in the full comment', () => {
+            const line = badgeLine('Outside-Dev', 4242);
+            for (const [folderWritten, badge] of [
+                [false, `**Your badge**, if you would like to show it, is written by a scheduled run that has not counted this merge yet. From then on it is at ${BADGE_URL} in three forms to choose from, and the card's line shows it:\n\`${line}\``],
+                [true, `**Your badge**, if you would like to show it, is at ${BADGE_URL} with three forms to choose from. The card's line:\n\`${line}\``]
+            ]) {
+                expect(comment(0, {folderWritten})).toBe([
+                    'Merged. Thank you: this is your first merged pull request in Neo.mjs.',
+                    '**Standing:** Contributor (1 merged). 4 more reach Returning Contributor.',
+                    badge,
+                    PORTFOLIO_INVITATION,
+                    NEXT,
+                    INVITATIONS.engine,
+                    'A star helps others find the project.',
+                    mergeMarker(20999)
+                ].join('\n\n'))
+            }
+            expect(comment(0)).toBe(comment(0, {folderWritten: false}))
         });
 
-        test('a later rung gets the full form with the count and says the badge shows it, and no sentence promises a rule that has not shipped', () => {
-            const body = comment(4, {paths: DOCS});
-
-            expect(body).toContain('Merged. Thank you: that makes 5 merged pull requests of yours in Neo.mjs.');
-            expect(body).toContain('**Standing:** Returning Contributor (5 merged). 5 more reach Bronze Contributor.\n\nYour badge shows it within the hour.\n\n**Next');
-            expect(body).toContain(INVITATIONS.skills);
-            expect(body).not.toContain('**Your badge**');
-            expect(body).not.toMatch(/claim.*at once/)
+        test('the returning rung announces the claim limit and links only a written badge', () => {
+            for (const folderWritten of [false, true]) {
+                const paragraphs = [
+                    'Merged. Thank you: that makes 5 merged pull requests of yours in Neo.mjs.',
+                    '**Standing:** Returning Contributor (5 merged). 5 more reach Bronze Contributor. You can now hold two curated claims at once in this repository.'
+                ];
+                if (folderWritten) paragraphs.push(`**Your badge** at ${BADGE_URL} shows the new rung once a scheduled run has counted this merge.`);
+                paragraphs.push(PORTFOLIO_INVITATION, NEXT, INVITATIONS.skills, 'A star helps others find the project.', mergeMarker(20999));
+                expect(comment(4, {folderWritten, paths: DOCS})).toBe(paragraphs.join('\n\n'))
+            }
+            for (const earlier of [0, 3]) expect(comment(earlier)).not.toContain('You can now hold two curated claims');
+            for (const later of [5, 9, 249]) expect(comment(later)).not.toContain('You can now hold two curated claims')
         });
 
-        test('a merge between rungs gets standing and next issues only, and names no badge', () => {
-            expect(comment(5)).toBe([
-                'Merged. **Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.',
-                NEXT,
-                mergeMarker(20999)
-            ].join('\n\n'))
+        test('every full form offers the portfolio, with or without a badge and in any repository; between rungs none does', () => {
+            expect(PORTFOLIO_INVITATION).not.toMatch(/badge/i);
+
+            for (const options of [{}, {paths: DOCS}, {paths: FLEET, repoUrl: INSTITUTION_URL}, {badgesSince: null}, {optOut: [4242]}]) {
+                expect(comment(0, options)).toContain(`\n\n${PORTFOLIO_INVITATION}\n\n`);
+                expect(comment(4, options)).toContain(`\n\n${PORTFOLIO_INVITATION}\n\n`)
+            }
+
+            for (const before of [1, 5, 300]) expect(comment(before)).not.toContain(PORTFOLIO_INVITATION)
+        });
+
+        test('a merge between rungs links a written record on the standing line', () => {
+            const standing = 'Merged. **Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.';
+            for (const [folderWritten, line] of [[false, standing], [true, `${standing} Your record and badge: ${BADGE_URL}`]]) {
+                expect(comment(5, {folderWritten})).toBe([line, NEXT, mergeMarker(20999)].join('\n\n'))
+            }
+        });
+
+        test('badge wording never promises a duration, at or between any rungs', () => {
+            for (const {merges} of RUNGS) {
+                for (const before of [merges - 1, merges]) {
+                    for (const folderWritten of [false, true]) {
+                        expect(comment(before, {folderWritten})).not.toMatch(/\b(within|hours?|minutes?)\b/i)
+                    }
+                }
+            }
         });
 
         test('the top rung names no next rung', () => {
@@ -210,6 +241,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
         });
 
         test('one candidate reads in the singular, and none leaves the paragraph out', () => {
+            expect(comment(0, {candidates: []})).toContain('`npx neo-app@latest`');
             expect(comment(5, {candidates: [CANDIDATES[1]]})).toContain('#20702 is open and unclaimed; a comment on it claims it.');
             expect(comment(5, {candidates: []})).toBe(`Merged. **Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.\n\n${mergeMarker(20999)}`)
         });
@@ -235,7 +267,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
         test('the badges count from before the organisation\'s first pull request, and null switches them off', () => {
             // The organisation's first pull request was opened on 2019-11-11
             expect(BADGES_SINCE).toBe('2019-11-01T00:00:00Z');
-            [0, 4, 5].forEach(before => expect(comment(before, {badgesSince: null})).not.toContain('badge'))
+            [0, 4, 5].forEach(before => expect(comment(before, {badgesSince: null, folderWritten: true})).not.toContain('badge'))
         });
 
         test('a merge older than the time the badges count from never names the badge, and a merge at that time is offered it', () => {
@@ -247,9 +279,10 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
         test('an account on the Pages opt-out list is offered no badge, and neither is anyone while the list is unknown', () => {
             expect(comment(0, {optOut: [990000004]})).toContain('**Your badge**');
-            expect(comment(0, {optOut: [4242]})).not.toContain('badge');
-            expect(comment(9, {optOut: [4242]})).not.toContain('badge');
-            expect(comment(0, {optOut: null})).not.toContain('badge');
+            for (const before of [0, 4, 5]) {
+                expect(comment(before, {optOut: [4242], folderWritten: true})).not.toContain('badge');
+                expect(comment(before, {optOut: null, folderWritten: true})).not.toContain('badge')
+            }
             // A caller that read no list offers no badge
             expect(decideMergeComment({mergedBefore: 0, pullRequest: pullRequest(), repoUrl: REPO_URL}).body).not.toContain('badge')
         });
@@ -260,74 +293,231 @@ test.describe('buildScripts/util/contributorStanding', () => {
         });
     });
 
-    test.describe('decideHeadsUp', () => {
-        const
-            OPENING     = 'This pull request was merged before Neo.mjs kept a standing for its contributors. It does now, counted in merged pull requests, so here is yours.',
-            CLOSING     = `This note comes once. From here on a comment arrives with each merge. ${OPT_OUT}`,
-            byBot       = body => ({body, user: BOT}),
-            withoutNext = `card.svg" alt="Neo.mjs contributor"></a>\`\n\n${INVITATIONS.engine}`;
-
-        test('a pull request without a merge comment gets standing, badge, next issues and an invitation', () => {
-            expect(headsUp(1)).toEqual({form: 'standing', body: [
-                OPENING,
-                '**Standing:** Contributor (1 merged). 4 more reach Returning Contributor.',
-                badgeParagraph('is at'),
-                NEXT,
-                INVITATIONS.engine,
-                CLOSING,
-                headsUpMarker(20999)
-            ].join('\n\n')})
+    test.describe('isUnsearchableUserError', () => {
+        test('recognizes HTTP 422 search-hidden user errors from message or response errors payload', () => {
+            expect(isUnsearchableUserError(Object.assign(new Error('Validation Failed: The listed users cannot be searched'), {status: 422}))).toBe(true);
+            expect(isUnsearchableUserError({
+                message : 'Validation Failed',
+                response: {
+                    data  : {errors: [{code: 'invalid', field: 'q', message: 'The listed users cannot be searched because the users do not exist or their profile is hidden.', resource: 'Search'}]},
+                    status: 422
+                }
+            })).toBe(true);
         });
 
-        test('the standing is the count the badge shows, between rungs and at the top rung, and the invitation follows the paths', () => {
-            const between = headsUp(6, {paths: DOCS}).body;
+        test('rejects non-422 errors and unrelated 422 validation errors', () => {
+            expect(isUnsearchableUserError(null)).toBe(false);
+            expect(isUnsearchableUserError(undefined)).toBe(false);
+            expect(isUnsearchableUserError(Object.assign(new Error('The listed users cannot be searched'), {status: 500}))).toBe(false);
+            expect(isUnsearchableUserError(Object.assign(new Error('The listed users cannot be searched'), {status: 403}))).toBe(false);
+            expect(isUnsearchableUserError(Object.assign(new Error('Validation Failed'), {
+                response: {data: {errors: [{code: 'invalid', field: 'title', message: 'The listed users cannot be searched', resource: 'Search'}]}},
+                status  : 422
+            }))).toBe(false);
+            expect(isUnsearchableUserError(Object.assign(new Error('Unprocessable Entity'), {status: 422}))).toBe(false)
+        });
+    });
 
-            expect(between).toContain(`${OPENING}\n\n**Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.\n\n**Your badge**`);
-            expect(between).toContain(`\n\n${INVITATIONS.skills}\n\n${CLOSING}`);
-            expect(headsUp(250).body).toContain('**Standing:** Core Contributor (250 merged).\n\n**Your badge**')
+    test.describe('countMergedPrItems', () => {
+        test('counts merged pull requests and enforces strict < mergedBeforeMs', () => {
+            const
+                cutoff = Date.parse('2026-11-14T10:00:00Z'),
+                items  = [
+                    {number: 1, pull_request: {merged_at: '2026-11-14T09:59:59Z'}},
+                    {number: 2, pull_request: {merged_at: '2026-11-14T10:00:00Z'}},
+                    {number: 3, pull_request: {merged_at: '2026-11-14T10:00:01Z'}},
+                    {number: 4, pull_request: {merged_at: null}},
+                    {number: 5, pull_request: {merged_at: 'not-a-date'}},
+                    {number: 6}
+                ];
+
+            expect(countMergedPrItems(items)).toBe(3);
+            expect(countMergedPrItems(items, {mergedBeforeMs: cutoff})).toBe(1);
+            expect(countMergedPrItems(null)).toBe(0);
+            expect(countMergedPrItems(undefined)).toBe(0);
+            expect(() => countMergedPrItems(items, {mergedBeforeMs: NaN})).toThrow(TypeError);
+            expect(() => countMergedPrItems(items, {mergedBeforeMs: '2026-11-14T10:00:00Z'})).toThrow(TypeError)
+        });
+    });
+
+    test.describe('resolveOrgMergedPrCount', () => {
+        const makeSearchHiddenError = () => Object.assign(
+            new Error('Validation Failed: The listed users cannot be searched.'),
+            {
+                response: {
+                    data  : {errors: [{code: 'invalid', field: 'q', message: 'The listed users cannot be searched.', resource: 'Search'}]},
+                    status: 422
+                },
+                status: 422
+            }
+        );
+
+        test('validates login and mergedBeforeMs', async () => {
+            const github = {paginate: async () => [], rest: {search: {issuesAndPullRequests: async () => ({data: {incomplete_results: false, total_count: 0}})}}};
+
+            await expect(resolveOrgMergedPrCount({github, login: ''})).rejects.toThrow(TypeError);
+            await expect(resolveOrgMergedPrCount({github, login: '   '})).rejects.toThrow(TypeError);
+            await expect(resolveOrgMergedPrCount({github, login: null})).rejects.toThrow(TypeError);
+            await expect(resolveOrgMergedPrCount({github, login: 'alice', mergedBeforeMs: NaN})).rejects.toThrow(TypeError);
+            await expect(resolveOrgMergedPrCount({github, login: 'alice', mergedBeforeMs: Infinity})).rejects.toThrow(TypeError)
         });
 
-        test('one candidate reads in the singular, and none leaves the paragraph out', () => {
-            expect(headsUp(1).body).not.toContain(withoutNext);
-            expect(headsUp(1, {candidates: [CANDIDATES[1]]}).body).toContain('#20702 is open and unclaimed; a comment on it claims it.');
-            expect(headsUp(1, {candidates: []}).body).toContain(withoutNext)
+        test('uses 1 Search call and 0 repo calls on the happy path', async () => {
+            let   listForOrgCalls = 0;
+            const queries         = [];
+            const github          = {
+                paginate: async () => { listForOrgCalls++; return [] },
+                rest    : {
+                    repos : {listForOrg: Symbol('listForOrg')},
+                    search: {
+                        issuesAndPullRequests: async ({q}) => {
+                            queries.push(q);
+                            return {data: {incomplete_results: false, total_count: 7}}
+                        }
+                    }
+                }
+            };
+
+            await expect(resolveOrgMergedPrCount({github, login: 'alice'})).resolves.toEqual({count: 7, via: 'search'});
+            expect(queries).toEqual(['org:neomjs is:public is:pr is:merged author:alice']);
+            expect(listForOrgCalls).toBe(0);
+
+            // requireExplicitComplete: true rejects omitted incomplete_results, while default allows it
+            const omittedGithub = {
+                paginate: async () => [],
+                rest    : {search: {issuesAndPullRequests: async () => ({data: {total_count: 3}})}}
+            };
+            await expect(resolveOrgMergedPrCount({github: omittedGithub, login: 'alice'})).resolves.toEqual({count: 3, via: 'search'});
+            await expect(resolveOrgMergedPrCount({github: omittedGithub, login: 'alice', requireExplicitComplete: true})).rejects.toThrow('incomplete or invalid')
         });
 
-        test('a merge comment that names no badge gets the badge alone, and one that names it gets nothing', () => {
-            expect(headsUp(1, {comments: [byBot(comment(0, {badgesSince: null}))]})).toEqual({form: 'badge', body: [
-                'Contributors to Neo.mjs now have a badge, and the comment above did not name yours.',
-                badgeParagraph('is at'),
-                OPT_OUT,
-                headsUpMarker(20999)
-            ].join('\n\n')});
-            // A later rung says that the badge shows it, and a merge between rungs says nothing: neither hands the address over
-            expect(headsUp(5, {comments: [byBot(comment(4))]}).form).toBe('badge');
-            expect(headsUp(6, {comments: [byBot(comment(5))]}).form).toBe('badge');
-            expect(headsUp(1, {comments: [byBot(comment(0))]})).toBeNull();
-            // A pasted merge comment is none
-            expect(headsUp(1, {comments: [{body: comment(0), user: {login: 'someone', type: 'User'}}]}).form).toBe('standing')
+        test('falls back to bounded public repo scan on 422, skips private repos, and honors mergedBeforeMs and 410 pulls.list', async () => {
+            const
+                cutoff        = Date.parse('2026-11-14T10:00:00Z'),
+                infoLogs      = [],
+                scannedRepos  = [],
+                pullsListArgs = [];
+            let
+                active = 0,
+                peak   = 0;
+
+            const closedByRepo = {
+                neo: [
+                    {number: 10, pull_request: {merged_at: '2026-11-10T10:00:00Z'}},
+                    {number: 11, pull_request: {merged_at: '2026-11-14T10:00:00Z'}},
+                    {number: 12, pull_request: {merged_at: '2026-11-15T10:00:00Z'}},
+                    {number: 13}
+                ],
+                pages: [
+                    {number: 20, pull_request: {merged_at: '2026-11-01T00:00:00Z'}},
+                    {number: 21, pull_request: {merged_at: null}}
+                ],
+                empty: []
+            };
+
+            const github = {
+                paginate: async (fn, args) => {
+                    if (fn === github.rest.repos.listForOrg) {
+                        expect(args).toEqual({org: 'neomjs', per_page: 100, type: 'public'});
+                        return [
+                            {name: 'neo', private: false},
+                            {name: 'pages', private: false},
+                            {name: 'secret', private: true},
+                            {name: 'no-issues', private: false},
+                            {name: 'empty', private: false},
+                            null
+                        ]
+                    }
+                    if (fn === github.rest.issues.listForRepo) {
+                        scannedRepos.push(args.repo);
+                        active++;
+                        peak = Math.max(peak, active);
+                        await Promise.resolve();
+                        active--;
+
+                        if (args.repo === 'no-issues') {
+                            throw Object.assign(new Error('Issues are disabled for this repo'), {status: 410})
+                        }
+                        return closedByRepo[args.repo] || []
+                    }
+                    if (fn === github.rest.pulls.list) {
+                        pullsListArgs.push(args);
+                        return [
+                            {merged_at: '2026-11-12T08:00:00Z', user: {login: 'Beehtrix'}},
+                            {merged_at: '2026-11-14T10:00:00Z', user: {login: 'beehtrix'}},
+                            {merged_at: '2026-11-11T08:00:00Z', user: {login: 'someone-else'}},
+                            {merged_at: null, user: {login: 'beehtrix'}}
+                        ]
+                    }
+                    throw new Error('unexpected paginate target')
+                },
+                rest: {
+                    issues: {listForRepo: Symbol('listForRepo')},
+                    pulls : {list: Symbol('pulls.list')},
+                    repos : {listForOrg: Symbol('listForOrg')},
+                    search: {
+                        issuesAndPullRequests: async () => {
+                            throw makeSearchHiddenError()
+                        }
+                    }
+                }
+            };
+
+            const result = await resolveOrgMergedPrCount({
+                concurrency   : 2,
+                github,
+                logger        : {info: msg => infoLogs.push(msg)},
+                login         : 'beehtrix',
+                mergedBeforeMs: cutoff
+            });
+
+            expect(result).toEqual({count: 3, via: 'repo-scan'});
+            expect(scannedRepos).not.toContain('secret');
+            expect(scannedRepos.sort()).toEqual(['empty', 'neo', 'no-issues', 'pages']);
+            expect(pullsListArgs).toEqual([{owner: 'neomjs', per_page: 100, repo: 'no-issues', state: 'closed'}]);
+            expect(peak).toBeLessThanOrEqual(2);
+            expect(infoLogs).toEqual(['Search rejected author:beehtrix with 422; falling back to public repository scan across neomjs.'])
         });
 
-        test('a bot-authored heads-up marker stops a second run, and a pasted one does not', () => {
-            const marked = type => headsUp(1, {comments: [{body: `noted ${headsUpMarker(20999)}`, user: {login: 'someone', type}}]});
+        test('rethrows non-422 errors and incomplete results without scanning, and rethrows mid-scan failures', async () => {
+            let listForOrgCalls = 0;
 
-            expect(marked('Bot')).toBeNull();
-            expect(marked('User').form).toBe('standing')
-        });
+            for (const responder of [
+                async () => { throw Object.assign(new Error('Forbidden'), {status: 403}) },
+                async () => { throw Object.assign(new Error('Server Error'), {status: 500}) },
+                async () => ({data: {incomplete_results: true, total_count: 0}})
+            ]) {
+                const github = {
+                    paginate: async () => { listForOrgCalls++; return [] },
+                    rest    : {
+                        repos : {listForOrg: Symbol('listForOrg')},
+                        search: {issuesAndPullRequests: responder}
+                    }
+                };
 
-        test('a bot, a team author, an unmerged pull request and an account without a badge folder get nothing', () => {
-            expect(headsUp(1, {pullRequest: pullRequest({login: 'dependabot[bot]', type: 'Bot'})})).toBeNull();
-            expect(headsUp(1, {pullRequest: pullRequest({association: 'MEMBER'})})).toBeNull();
-            expect(headsUp(1, {pullRequest: pullRequest({merged: false})})).toBeNull();
-            expect(headsUp(1, {optOut: [4242]})).toBeNull();
-            expect(headsUp(1, {optOut: null})).toBeNull();
-            expect(headsUp(1, {badgesSince: null})).toBeNull();
-            // A caller that read no list tells nobody
-            expect(decideHeadsUp({count: 1, pullRequest: pullRequest(), repoUrl: REPO_URL})).toBeNull()
-        });
+                await expect(resolveOrgMergedPrCount({github, login: 'beehtrix'})).rejects.toThrow();
+                expect(listForOrgCalls).toBe(0)
+            }
 
-        test('a count below one throws, so the run lists the account instead of posting a wrong standing', () => {
-            [0, -1, 1.5, undefined, '3'].forEach(count => expect(() => headsUp(count)).toThrow(TypeError))
+            const midScanGithub = {
+                paginate: async (fn, args) => {
+                    if (fn === midScanGithub.rest.repos.listForOrg) {
+                        return [{name: 'neo', private: false}, {name: 'pages', private: false}]
+                    }
+                    if (fn === midScanGithub.rest.issues.listForRepo) {
+                        if (args.repo === 'pages') throw Object.assign(new Error('rate limit'), {status: 502});
+                        return [{number: 1, pull_request: {merged_at: '2026-11-10T10:00:00Z'}}]
+                    }
+                    throw new Error('unexpected paginate')
+                },
+                rest: {
+                    issues: {listForRepo: Symbol('listForRepo')},
+                    repos : {listForOrg: Symbol('listForOrg')},
+                    search: {issuesAndPullRequests: async () => { throw makeSearchHiddenError() }}
+                }
+            };
+
+            await expect(resolveOrgMergedPrCount({github: midScanGithub, login: 'beehtrix'})).rejects.toThrow('rate limit')
         });
     });
 
@@ -341,33 +531,52 @@ test.describe('buildScripts/util/contributorStanding', () => {
         /**
          * Runs the workflow's script against a stand-in GitHub, recording every query, post and warning.
          */
-        const run = async ({comments = [], eventName = 'pull_request_target', incomplete = () => false, inputs, optOutText = '[]', searchError} = {}) => {
-            const calls = {contents: [], inFlight: 0, peakSearches: 0, posted: [], queries: [], summary: [], warnings: []};
+        const run = async ({author = {}, comments = [], eventName = 'pull_request_target', folderStatus = 404, incomplete = () => false, inputs, listClosedPulls = () => [], listForOrg = () => [], listForRepo = () => [], optOutText = '[]', paths = ENGINE, permission = 'read', repo = 'neo', searchAuthorError, searchError} = {}) => {
+            const
+                pr    = pullRequest(author),
+                calls = {contents: [], inFlight: 0, info: [], orgScans: [], peakSearches: 0, permissions: [], posted: [], queries: [], repoScans: [], summary: [], warnings: []};
 
             const github = {
                 graphql : async () => ({repository: {pullRequest: {closingIssuesReferences: {nodes: [{labels: {nodes: [{name: 'grid'}]}}]}}}}),
-                paginate: async fn => {
+                paginate: async (fn, args) => {
                     if (fn === github.rest.issues.listComments) return comments;
+                    if (fn === github.rest.repos.listForOrg) { calls.orgScans.push(args); return listForOrg(args) }
+                    if (fn === github.rest.issues.listForRepo) { calls.repoScans.push(args); return listForRepo(args) }
+                    if (fn === github.rest.pulls.list) return listClosedPulls(args);
                     throw new Error('unexpected paginate target')
                 },
                 rest    : {
                     issues: {
                         createComment: async args => { calls.posted.push(args); return {data: {}} },
-                        listComments : Symbol('listComments')
+                        listComments : Symbol('listComments'),
+                        listForRepo  : Symbol('listForRepo')
                     },
                     pulls : {
-                        get      : async () => ({data: pullRequest()}),
-                        listFiles: async () => ({data: ENGINE.map(filename => ({filename}))})
+                        get      : async () => ({data: pr}),
+                        list     : Symbol('pulls.list'),
+                        listFiles: async () => ({data: paths.map(filename => ({filename}))})
                     },
                     repos : {
-                        // The Pages opt-out list is empty unless the arm passes its text, and null answers Not Found
+                        // The author can read unless the arm passes a permission, and null answers Not Found
+                        getCollaboratorPermissionLevel: async ({username}) => {
+                            calls.permissions.push({searchesBefore: calls.queries.length, username});
+
+                            if (permission === null) throw Object.assign(new Error('Not Found'), {status: 404});
+
+                            return {data: {permission}}
+                        },
                         getContent: async ({owner, repo, path: file, ref}) => {
                             calls.contents.push(`${owner}/${repo}@${ref}:${file}`);
 
-                            if (optOutText === null) throw Object.assign(new Error('Not Found'), {status: 404});
-
-                            return {data: {content: Buffer.from(optOutText).toString('base64'), encoding: 'base64'}}
-                        }
+                            if (file === 'badges/optout.json') {
+                                if (optOutText === null) throw Object.assign(new Error('Not Found'), {status: 404});
+                                return {data: {content: Buffer.from(optOutText).toString('base64'), encoding: 'base64'}}
+                            }
+                            if (file !== `badges/${badgeFolder(pr.user.login, pr.user.id)}`) throw new Error(`Unexpected path: ${file}`);
+                            if (folderStatus === 200) return {data: [{name: 'index.html', type: 'file'}]};
+                            throw Object.assign(new Error(`Folder read returned ${folderStatus}`), {status: folderStatus})
+                        },
+                        listForOrg: Symbol('listForOrg')
                     },
                     search: {
                         issuesAndPullRequests: async ({q}) => {
@@ -378,6 +587,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
                             calls.inFlight--;
 
                             if (searchError) throw new Error(searchError);
+                            if (q.startsWith('org:') && searchAuthorError) throw searchAuthorError;
 
                             const partial = incomplete(q) ? {incomplete_results: true} : {};
 
@@ -397,8 +607,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             await runStep(
                 github,
-                {eventName, payload: {inputs, pull_request: pullRequest()}, repo: {owner: 'neomjs', repo: 'neo'}},
-                {info: () => {}, summary, warning: message => calls.warnings.push(message)}
+                {eventName, payload: {inputs, pull_request: pr}, repo: {owner: 'neomjs', repo}},
+                {info: message => calls.info.push(message), summary, warning: message => calls.warnings.push(message)}
             );
 
             return calls
@@ -429,12 +639,12 @@ test.describe('buildScripts/util/contributorStanding', () => {
             }
         };
 
-        let checkoutOutcome, workspace;
+        let fetchOutcome, workspace;
 
         test.beforeAll(() => {
-            checkoutOutcome              = process.env.CHECKOUT_OUTCOME;
+            fetchOutcome                 = process.env.FETCH_OUTCOME;
             workspace                    = process.env.GITHUB_WORKSPACE;
-            process.env.CHECKOUT_OUTCOME = 'success';
+            process.env.FETCH_OUTCOME    = 'success';
             process.env.GITHUB_WORKSPACE = process.cwd()
         });
 
@@ -442,28 +652,100 @@ test.describe('buildScripts/util/contributorStanding', () => {
             process.env.GITHUB_WORKSPACE = workspace;
 
             // Assigning undefined would store the string "undefined"
-            if (checkoutOutcome === undefined) {
-                delete process.env.CHECKOUT_OUTCOME
+            if (fetchOutcome === undefined) {
+                delete process.env.FETCH_OUTCOME
             } else {
-                process.env.CHECKOUT_OUTCOME = checkoutOutcome
+                process.env.FETCH_OUTCOME = fetchOutcome
             }
         });
 
-        test('it checks out only the two modules, never the head, and reads the payload in script only', () => {
-            expect(raw).toMatch(/\non:\n  pull_request_target:\n    types: \[closed\]\n  workflow_dispatch:/);
-            expect(raw).toMatch(/persist-credentials: false\n {10}sparse-checkout: \|\n {12}buildScripts\/util\/claimResponse\.mjs\n {12}buildScripts\/util\/contributorStanding\.mjs\n/);
+        test('it fetches only the two modules, from neomjs/neo at its own commit, and reads the payload in script only', () => {
+            const shell = raw.split('run: |\n')[1].split('\n\n')[0];
+
+            expect(raw).toMatch(/\non:\n  pull_request_target:\n    types: \[closed\]\n  workflow_call:\n  workflow_dispatch:/);
+            expect(raw).not.toContain('actions/checkout');
+            expect(raw).toContain('WORKFLOW_SHA: ${{ job.workflow_sha }}');
+            expect(shell).toMatch(/\[\[ ! "\$WORKFLOW_SHA" =~ \^\[0-9a-f\]\{40\}\$ \]\]/);
+            expect(shell).toMatch(/for module in claimResponse\.mjs contributorStanding\.mjs; do\n +gh api -H 'Accept: application\/vnd\.github\.raw' \\\n +"repos\/neomjs\/neo\/contents\/buildScripts\/util\/\$\{module\}\?ref=\$\{WORKFLOW_SHA\}"/);
+            // The one shell step expands no expression: event data never reaches a shell
+            expect(raw.match(/^\s+run:/gm)).toHaveLength(1);
+            expect(shell).not.toContain('${{');
             expect(raw).not.toMatch(/^\s+ref:/m);
-            expect(raw).not.toMatch(/^\s+run:/m)
+            expect(raw).toMatch(COMMENT_PERMISSIONS)
+        });
+
+        test('a sibling\'s call comments on its own pull request with its own next issues and invitation, from the same org-wide count and badge reads', async () => {
+            const [calls, engine] = [await run({paths: FLEET, repo: 'neo-agent-institution'}), await run()];
+
+            expect(calls.queries).toEqual([
+                'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"good first issue" no:assignee -linked:pr',
+                'repo:neomjs/neo-agent-institution is:issue is:open label:"help wanted" no:assignee -linked:pr'
+            ]);
+            expect(calls.contents).toEqual(['neomjs/pages@main:badges/optout.json', 'neomjs/pages@main:badges/outside-dev-4242']);
+            expect(calls.posted).toHaveLength(1);
+            expect(calls.posted[0]).toMatchObject({issue_number: 20999, owner: 'neomjs', repo: 'neo-agent-institution'});
+            expect(calls.posted[0].body).toBe(comment(0, {paths: FLEET, repoUrl: INSTITUTION_URL}));
+            // The words a Fleet author reads at a first merge, pinned apart from the renderer, against an Engine control
+            expect(calls.posted[0].body).toContain('**Take it with you:**');
+            expect(calls.posted[0].body).not.toContain(INVITATIONS.engine);
+            expect(calls.posted[0].body).toContain(PORTFOLIO_INVITATION);
+            expect(engine.posted[0].body).toContain('`npx neo-app@latest`');
+            expect(engine.posted[0].body).toContain('https://neomjs.com/examples');
+            expect(engine.posted[0].body).toContain('https://github.com/neomjs/create-app#coding-agents');
+            expect(calls.warnings).toEqual([])
+        });
+
+        test('the team is whoever can write here: its author gets nothing and costs no search, at a merge and on a dispatch with post', async () => {
+            for (const permission of TEAM_PERMISSIONS) {
+                for (const calls of [await run({permission}), await run({eventName: 'workflow_dispatch', inputs: {pr: '20999', post: 'true'}, permission})]) {
+                    expect(calls.permissions).toEqual([{searchesBefore: 0, username: 'Outside-Dev'}]);
+                    expect(calls.queries).toEqual([]);
+                    expect(calls.posted).toEqual([]);
+                    expect(calls.summary).toEqual([]);
+                    expect(calls.warnings).toEqual([])
+                }
+            }
+        });
+
+        test('an outside author is asked about once, before the first search, and a bot or a team association not at all', async () => {
+            const outside = await run();
+
+            expect(outside.permissions).toEqual([{searchesBefore: 0, username: 'Outside-Dev'}]);
+            expect(outside.posted).toHaveLength(1);
+
+            for (const calls of [await run({author: {type: 'Bot'}}), await run({author: {association: 'MEMBER'}})]) {
+                expect(calls.permissions).toEqual([]);
+                expect(calls.queries).toEqual([]);
+                expect(calls.posted).toEqual([]);
+                expect(calls.warnings).toEqual([])
+            }
+        });
+
+        test('a permission that cannot be read, or that names none, warns and posts nothing', async () => {
+            const [missing, unnamed] = [await run({permission: null}), await run({permission: 'owner'})];
+
+            expect(missing.warnings).toEqual(['No merge comment: Not Found']);
+            expect(unnamed.warnings).toEqual(['No merge comment: "owner" names no repository permission']);
+
+            for (const calls of [missing, unnamed]) {
+                expect(calls.queries).toEqual([]);
+                expect(calls.posted).toEqual([]);
+                expect(calls.summary).toEqual([])
+            }
         });
 
         test('a merged outside pull request is commented on once, from a count that never waits for the index', async () => {
             const calls = await run();
 
             expect(calls.queries).toEqual([
-                'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00+00:00',
+                'org:neomjs is:public is:pr is:merged author:Outside-Dev merged:<2026-11-14T10:00:00Z',
                 'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee -linked:pr',
                 'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee -linked:pr'
             ]);
+            // A plus sign reaches the search as a space: an offset of `+00:00` became the search term `00:00`
+            expect(calls.queries.filter(query => query.includes('+'))).toEqual([]);
+            expect(calls.info).toContain('Outside-Dev had 0 merged before #20999.');
             // GitHub's secondary rate limit refuses bursts of searches
             expect(calls.peakSearches).toBe(1);
             expect(calls.posted).toHaveLength(1);
@@ -493,7 +775,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
             }
         });
 
-        test('modules that fail to load warn and post nothing, and a failed checkout does not fail the job', async () => {
+        test('modules that fail to load warn and post nothing, and a failed fetch does not fail the job', async () => {
             const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-comment-'));
 
             process.env.GITHUB_WORKSPACE = empty;
@@ -508,38 +790,54 @@ test.describe('buildScripts/util/contributorStanding', () => {
                 fs.rmSync(empty, {force: true, recursive: true})
             }
 
-            expect(raw).toMatch(/uses: actions\/checkout@v7\n(?: +#.*\n)* +continue-on-error: true\n/)
+            expect(raw).toMatch(/id: fetch\n(?: +#.*\n)* +continue-on-error: true\n/)
         });
 
-        test('a checkout that failed after writing both modules warns and posts nothing: the step\'s outcome decides, not the files', async () => {
-            expect(raw).toMatch(/- name: Check out the comment modules\n {8}id: checkout\n/);
-            expect(raw).toContain('CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}');
+        test('a fetch that failed after writing both modules warns and posts nothing: the step\'s outcome decides, not the files', async () => {
+            expect(raw).toMatch(/- name: Fetch the comment modules\n {8}id: fetch\n/);
+            expect(raw).toContain('FETCH_OUTCOME: ${{ steps.fetch.outcome }}');
 
-            process.env.CHECKOUT_OUTCOME = 'failure';
+            process.env.FETCH_OUTCOME = 'failure';
 
             try {
                 const calls = await run();
 
                 expect(calls.queries).toEqual([]);
                 expect(calls.posted).toEqual([]);
-                expect(calls.warnings).toEqual(['No merge comment: the checkout ended failure'])
+                expect(calls.warnings).toEqual(['No merge comment: the module fetch ended failure'])
             } finally {
-                process.env.CHECKOUT_OUTCOME = 'success'
+                process.env.FETCH_OUTCOME = 'success'
             }
         });
 
-        test('the Pages opt-out list decides the badge: an empty list offers it, a listed account and an unreadable list do not, and with the badges switched off it is not read', async () => {
-            const [open, listed, missing, garbled] = [await run(), await run({optOutText: '[4242]'}), await run({optOutText: null}), await run({optOutText: '["4242"]'})];
+        test('the folder read follows the opt-out read; a missing folder and a failed read still allow the comment', async () => {
+            for (const status of [200, 404, 500]) {
+                const result = await run({folderStatus: status});
+                expect(result.contents).toEqual(['neomjs/pages@main:badges/optout.json', 'neomjs/pages@main:badges/outside-dev-4242']);
+                expect(result.posted).toHaveLength(1);
+                expect(result.posted[0].body).toBe(comment(0, {folderWritten: status === 200}));
+                expect(result.warnings).toHaveLength(status === 500 ? 1 : 0)
+            }
+        });
 
-            expect(open.contents).toEqual(['neomjs/pages@main:badges/optout.json']);
-            expect(open.posted[0].body).toContain('**Your badge**');
-            expect(open.warnings).toEqual([]);
+        test('a refused folder name warns and still posts standing without a badge or a folder request', async () => {
+            const calls = await run({author: {login: '-outside'}});
+            expect(calls.contents).toEqual(['neomjs/pages@main:badges/optout.json']);
+            expect(calls.posted).toHaveLength(1);
+            expect(calls.posted[0].body).toContain('**Standing:** Contributor (1 merged).');
+            expect(calls.posted[0].body).not.toContain('badge');
+            expect(calls.warnings).toHaveLength(1)
+        });
 
+        test('a listed account, an unreadable opt-out list and disabled badges all skip the folder read', async () => {
+            const [listed, missing, garbled] = [await run({optOutText: '[4242]'}), await run({optOutText: null}), await run({optOutText: '["4242"]'})];
+            expect(listed.contents).toEqual(['neomjs/pages@main:badges/optout.json']);
             expect(listed.posted[0].body).toBe(comment(0, {optOut: [4242]}));
             expect(listed.posted[0].body).not.toContain('badge');
             expect(listed.warnings).toEqual([]);
 
             for (const unreadable of [missing, garbled]) {
+                expect(unreadable.contents).toEqual(['neomjs/pages@main:badges/optout.json']);
                 expect(unreadable.posted[0].body).toBe(comment(0, {optOut: null}));
                 expect(unreadable.warnings).toEqual(['No badge in the merge comment: the opt-out list of neomjs/pages is unreadable.'])
             }
@@ -561,250 +859,47 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             expect(posted.posted).toHaveLength(1)
         });
-    });
 
-    test.describe('.github/workflows/contributor-heads-up.yml', () => {
-        const
-            raw           = fs.readFileSync(path.resolve(process.cwd(), '.github/workflows/contributor-heads-up.yml'), 'utf8'),
-            scriptBlock   = raw.split('script: |\n')[1].split('\n').map(line => line.slice(12)).join('\n'),
-            AsyncFunction = Object.getPrototypeOf(async function () {}).constructor,
-            // The script's timer is a parameter here, so a replay records each wait and sits none out
-            runStep       = new AsyncFunction('github', 'context', 'core', 'setTimeout', scriptBlock);
+        test('422 Search fallback resolves mergedBefore=0 and mergedBefore=1 strictly before mergedAt, and fallback failure warns without posting', async () => {
+            const
+                mergedAt = '2026-11-14T10:00:00Z',
+                author   = {id: 990001, login: 'Beehtrix', mergedAt, number: 22972},
+                error422 = Object.assign(new Error('Validation Failed: The listed users cannot be searched.'), {status: 422});
 
-        const
-            account = (id, login, count) => ({count, firstMerge: '2024-01-01T00:00:00Z', id, logins: [login]}),
-            merge   = (number, id, login, mergedAt, association = 'CONTRIBUTOR') => ({
-                author_association: association,
-                number,
-                pull_request      : {merged_at: mergedAt},
-                user              : {id, login, type: 'User'}
+            const firstMerge = await run({
+                author,
+                listForOrg       : async () => [{name: 'neo', private: false}],
+                listForRepo      : async () => [{number: 22972, pull_request: {merged_at: mergedAt}}],
+                searchAuthorError: error422
             });
 
-        // Six accounts, out of order. 101, 102 and 106 have a merge here that was never told of a badge, 103 was told,
-        // 104 joined the team and 105 no longer answers.
-        const
-            LEDGER = [account(103, 'gamma', 2), account(101, 'alpha', 2), account(106, 'zeta', 1), account(102, 'beta', 6), account(104, 'delta', 3), account(105, 'gone', 1)],
-            MERGES = {
-                alpha: [merge(10, 101, 'alpha', '2023-03-01T00:00:00Z'), merge(11, 101, 'alpha', '2024-03-01T00:00:00Z')],
-                beta : [merge(12, 102, 'beta', '2026-11-14T15:00:00Z')],
-                gamma: [merge(13, 103, 'gamma', '2025-01-01T00:00:00Z')],
-                delta: [merge(14, 104, 'delta', '2025-02-01T00:00:00Z', 'MEMBER')],
-                zeta : [merge(16, 106, 'zeta', '2025-06-01T00:00:00Z')]
-            },
-            COMMENTS = {
-                12: [{body: `Merged. **Standing:** Returning Contributor (6 merged).\n\n${mergeMarker(12)}`, user: BOT}],
-                13: [{body: headsUpMarker(13), user: BOT}]
-            },
-            link     = number => `<a href="${REPO_URL}/pull/${number}">#${number}</a>`;
+            expect(firstMerge.warnings).toEqual([]);
+            expect(firstMerge.info).toContain('Beehtrix had 0 merged before #22972.');
+            expect(firstMerge.posted).toHaveLength(1);
+            expect(firstMerge.posted[0].body).toBe(comment(0, {pullRequest: pullRequest(author)}));
 
-        /**
-         * The note the run renders for `item`, the latest merge of an account whose badge shows `count`.
-         */
-        const note = (item, count) => decideHeadsUp({
-            candidates  : CANDIDATES,
-            closedLabels: ['grid'],
-            comments    : COMMENTS[item.number],
-            count,
-            optOut      : [],
-            paths       : ENGINE,
-            pullRequest : {author_association: item.author_association, merged: true, merged_at: item.pull_request.merged_at, number: item.number, user: item.user},
-            repoUrl     : REPO_URL
-        }).body;
+            const secondMerge = await run({
+                author,
+                listForOrg : async () => [{name: 'neo', private: false}, {name: 'pages', private: false}],
+                listForRepo: async ({repo}) => repo === 'neo'
+                    ? [{number: 22970, pull_request: {merged_at: '2026-11-10T10:00:00Z'}}, {number: 22972, pull_request: {merged_at: mergedAt}}]
+                    : [],
+                searchAuthorError: error422
+            });
 
-        /**
-         * Runs the workflow's script against a stand-in GitHub, recording every search, wait, post, table and failure.
-         */
-        const run = async ({comments = COMMENTS, inputs = {}, ledgerText = JSON.stringify({accounts: LEDGER}), listed = {}, optOutText = '[]', refuse, users = {}} = {}) => {
-            const calls = {failed: [], inFlight: 0, peakSearches: 0, posted: [], queries: [], rendered: [], tables: [], waits: [], warnings: []};
+            expect(secondMerge.warnings).toEqual([]);
+            expect(secondMerge.info).toContain('Beehtrix had 1 merged before #22972.');
+            expect(secondMerge.posted).toHaveLength(1);
+            expect(secondMerge.posted[0].body).toBe(comment(1, {pullRequest: pullRequest(author)}));
 
-            const github = {
-                graphql : async () => ({repository: {pullRequest: {closingIssuesReferences: {nodes: [{labels: {nodes: [{name: 'grid'}]}}]}}}}),
-                paginate: async (fn, {issue_number}) => {
-                    if (fn === github.rest.issues.listComments) return comments[issue_number] || [];
-                    throw new Error('unexpected paginate target')
-                },
-                request : async (route, {account_id}) => {
-                    const login = users[account_id] || LEDGER.find(entry => entry.id === account_id)?.logins[0];
+            const failedFallback = await run({
+                author,
+                listForOrg       : async () => { throw Object.assign(new Error('org list unavailable'), {status: 503}) },
+                searchAuthorError: error422
+            });
 
-                    if (route !== 'GET /user/{account_id}' || !login || login === 'gone') throw Object.assign(new Error('Not Found'), {status: 404});
-
-                    return {data: {id: account_id, login, type: 'User'}}
-                },
-                rest    : {
-                    issues: {
-                        createComment: async args => {
-                            if (args.issue_number === refuse) throw new Error('secondary rate limit');
-
-                            calls.posted.push(args);
-                            return {data: {}}
-                        },
-                        listComments : Symbol('listComments')
-                    },
-                    pulls: {listFiles: async () => ({data: ENGINE.map(filename => ({filename}))})},
-                    repos: {
-                        getContent: async ({path: file}) => {
-                            const text = file === 'badges/ledger.json' ? ledgerText : optOutText;
-
-                            if (text === null) throw Object.assign(new Error('Not Found'), {status: 404});
-
-                            return {data: {content: Buffer.from(text).toString('base64'), encoding: 'base64'}}
-                        }
-                    },
-                    search: {
-                        issuesAndPullRequests: async ({q}) => {
-                            calls.queries.push(q);
-                            calls.peakSearches = Math.max(calls.peakSearches, ++calls.inFlight);
-                            // One microtask is enough for a concurrent caller to start its next search here
-                            await null;
-                            calls.inFlight--;
-
-                            if (q.includes('is:issue')) return {data: {items: q.includes('good first issue') ? [CANDIDATES[0]] : [CANDIDATES[1]]}};
-
-                            const login = q.split('author:')[1],
-                                  items = MERGES[login] || [];
-
-                            return {data: {items, total_count: listed[login] ?? items.length}}
-                        }
-                    }
-                }
-            };
-
-            const summary = {
-                addCodeBlock: text => { calls.rendered.push(text); return summary },
-                addHeading  : () => summary,
-                addRaw      : () => summary,
-                addTable    : rows => { calls.tables.push(rows.slice(1).map(row => row.map(cell => cell.data))); return summary },
-                write       : async () => summary
-            };
-
-            await runStep(
-                github,
-                {payload: {inputs}, repo: {owner: 'neomjs', repo: 'neo'}},
-                {info: () => {}, setFailed: message => calls.failed.push(message), summary, warning: message => calls.warnings.push(message)},
-                (resolve, ms) => { calls.waits.push(ms); resolve() }
-            );
-
-            return calls
-        };
-
-        let workspace;
-
-        test.beforeAll(() => {
-            workspace                    = process.env.GITHUB_WORKSPACE;
-            process.env.GITHUB_WORKSPACE = process.cwd()
-        });
-
-        test.afterAll(() => {
-            // Assigning undefined would store the string "undefined"
-            if (workspace === undefined) {
-                delete process.env.GITHUB_WORKSPACE
-            } else {
-                process.env.GITHUB_WORKSPACE = workspace
-            }
-        });
-
-        test('it runs by hand only, checks out only the two modules and reads its inputs in script only', () => {
-            expect(raw.split('\non:\n')[1].split('\n\n')[0].split('\n').filter(line => /^ {2}\S/.test(line))).toEqual(['  workflow_dispatch:']);
-            expect(raw).toMatch(/persist-credentials: false\n {10}sparse-checkout: \|\n {12}buildScripts\/util\/claimResponse\.mjs\n {12}buildScripts\/util\/contributorStanding\.mjs\n/);
-            expect(raw).not.toMatch(/^\s+ref:/m);
-            expect(raw).not.toMatch(/^\s+run:/m);
-            // No expression anywhere: an input reaches the job through the script's context alone
-            expect(raw).not.toContain('${{')
-        });
-
-        test('a run without post posts nothing and renders every note, on the latest outside merge of each account', async () => {
-            const calls = await run();
-
-            expect(calls.posted).toEqual([]);
-            expect(calls.failed).toEqual([]);
-            expect(calls.rendered).toEqual([note(MERGES.alpha[1], 2), note(MERGES.beta[0], 6), note(MERGES.zeta[0], 1)]);
-            expect(calls.tables).toEqual([
-                [['would post', '3'], ['already told', '1'], ['no outside pull request in this repository', '1'], ['failed', '1']],
-                [
-                    ['101', link(11), 'Contributor (2)', 'standing', 'would post'],
-                    ['102', link(12), 'Returning Contributor (6)', 'badge', 'would post'],
-                    ['103', link(13), '', '', 'already told'],
-                    ['104', '', '', '', 'no outside pull request in this repository'],
-                    ['105', '', '', '', 'failed: Not Found'],
-                    ['106', link(16), 'Contributor (1)', 'standing', 'would post']
-                ]
-            ]);
-            expect(calls.warnings).toEqual(['Account 105: Not Found'])
-        });
-
-        test('searches run one at a time and 2.1 s apart: one per curated label, then one per account that answers', async () => {
-            const calls = await run();
-
-            expect(calls.queries).toEqual([
-                'repo:neomjs/neo is:issue is:open label:"good first issue" no:assignee -linked:pr',
-                'repo:neomjs/neo is:issue is:open label:"help wanted" no:assignee -linked:pr',
-                ...['alpha', 'beta', 'gamma', 'delta', 'zeta'].map(login => `repo:neomjs/neo is:pr is:merged author:${login}`)
-            ]);
-            expect(calls.peakSearches).toBe(1);
-            expect(calls.waits).toHaveLength(calls.queries.length - 1);
-            // The wait is 2,100 ms less the time since the search before, which is next to nothing against a stand-in
-            calls.waits.forEach(ms => expect(ms > 1500 && ms <= 2100).toBe(true))
-        });
-
-        test('with post it posts each note once, limit stops it after that many, and a second run tells nobody twice', async () => {
-            const limited = await run({inputs: {limit: '2', post: 'true'}});
-
-            expect(limited.posted).toEqual([
-                {body: note(MERGES.alpha[1], 2), issue_number: 11, owner: 'neomjs', repo: 'neo'},
-                {body: note(MERGES.beta[0], 6), issue_number: 12, owner: 'neomjs', repo: 'neo'}
-            ]);
-            expect(limited.tables[1].map(row => row[4])).toEqual(['posted', 'posted']);
-
-            const
-                first  = await run({inputs: {post: 'true'}}),
-                told   = Object.fromEntries(first.posted.map(({body, issue_number}) => [issue_number, [...(COMMENTS[issue_number] || []), {body, user: BOT}]])),
-                second = await run({comments: {...COMMENTS, ...told}, inputs: {post: 'true'}});
-
-            expect(first.posted.map(args => args.issue_number)).toEqual([11, 12, 16]);
-            expect(second.posted).toEqual([]);
-            expect(second.tables[0]).toEqual([['already told', '4'], ['no outside pull request in this repository', '1'], ['failed', '1']])
-        });
-
-        test('an unreadable ledger or opt-out list posts nothing and searches nothing', async () => {
-            for (const unreadable of [{ledgerText: null}, {ledgerText: 'not json'}, {ledgerText: '{}'}, {optOutText: null}, {optOutText: '["101"]'}]) {
-                const calls = await run({inputs: {post: 'true'}, ...unreadable});
-
-                expect(calls.posted).toEqual([]);
-                expect(calls.queries).toEqual([]);
-                expect(calls.failed).toEqual(['Nothing posted: the ledger or the opt-out list of neomjs/pages is unreadable.'])
-            }
-        });
-
-        test('an account in skip is listed and left out, and one on the opt-out list is not listed at all', async () => {
-            const calls = await run({inputs: {post: 'true', skip: '101, 106'}, optOutText: '[102]'});
-
-            expect(calls.posted).toEqual([]);
-            expect(calls.tables[1].map(row => [row[0], row[4]])).toEqual([
-                ['101', 'skipped'],
-                ['103', 'already told'],
-                ['104', 'no outside pull request in this repository'],
-                ['105', 'failed: Not Found'],
-                ['106', 'skipped']
-            ])
-        });
-
-        test('an account is passed over when the ledger does not hold its login or its merges fill more than a page', async () => {
-            const calls = await run({inputs: {post: 'true'}, listed: {alpha: 101}, users: {106: 'zeta-new'}});
-
-            expect(calls.posted.map(args => args.issue_number)).toEqual([12]);
-            expect(calls.warnings).toEqual([
-                'Account 101: 101 merged pull requests, more than one page',
-                'Account 105: Not Found',
-                'Account 106: renamed to zeta-new since its badge was written'
-            ])
-        });
-
-        test('a refused post stops the run, so a limit on new content is not pushed against', async () => {
-            const calls = await run({inputs: {post: 'true'}, refuse: 12});
-
-            expect(calls.posted.map(args => args.issue_number)).toEqual([11]);
-            expect(calls.failed).toEqual(['Stopped at account 102: the post to #12 failed (secondary rate limit). A second run tells nobody twice.']);
-            expect(calls.tables[1].map(row => row[4])).toEqual(['posted', 'failed: secondary rate limit'])
+            expect(failedFallback.posted).toEqual([]);
+            expect(failedFallback.warnings).toEqual(['No merge comment: org list unavailable'])
         });
     });
 });

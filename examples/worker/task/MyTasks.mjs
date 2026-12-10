@@ -1,6 +1,11 @@
-import Base from '../../../src/core/Base.mjs';
+import Base        from '../../../src/core/Base.mjs';
+import countPrimes from './countPrimes.mjs';
 
 /**
+ * @summary Task Worker singleton exposing remote prime-counting batches to the App Worker.
+ *
+ * Executes inclusive range prime counts off the App Worker so UI heartbeats and typing remain responsive.
+ *
  * @class Neo.examples.worker.task.MyTasks
  * @extends Neo.core.Base
  * @singleton
@@ -30,16 +35,14 @@ class MyTasks extends Base {
     }
 
     /**
+     * @summary Counts one inclusive range on the Task Worker.
      * @param {Object} data
-     * @returns {Object}
+     * @param {Number} data.first
+     * @param {Number} data.last
+     * @returns {Number}
      */
-    compute(data) {
-        console.log('compute', {
-            data,
-            workerId: Neo.workerId
-        });
-
-        return {success: true}
+    compute({first, last}) {
+        return countPrimes(first, last)
     }
 }
 

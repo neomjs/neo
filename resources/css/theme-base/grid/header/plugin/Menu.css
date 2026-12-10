@@ -1,0 +1,7 @@
+/* Grid column header menu, every theme: raised popup surface, default border, elevation, and small corner radius. */
+[class*="neo-theme-"] {
+    --neo-grid-column-menu-background-color: var(--neo-color-background-surface-raised);
+    --neo-grid-column-menu-border-color    : var(--neo-color-border-default);
+    --neo-grid-column-menu-border-radius   : var(--neo-radius-small);
+    --neo-grid-column-menu-box-shadow      : var(--neo-elevation-2);
+}

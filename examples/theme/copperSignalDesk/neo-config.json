@@ -1,0 +1,7 @@
+{
+    "appPath"    : "examples/theme/copperSignalDesk/app.mjs",
+    "basePath"   : "../../../",
+    "environment": "development",
+    "mainPath"   : "./Main.mjs",
+    "themes"     : ["neo-theme-sophie-light", "neo-theme-sophie-dark", "neo-theme-neo-light", "neo-theme-neo-dark"]
+}

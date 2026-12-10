@@ -1,0 +1,21 @@
+/* Portal services/Container, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
+[class*="neo-theme-"] {
+    --neo-portal-services-canvas-accent-1-color        : var(--neo-color-text-accent);
+    --neo-portal-services-canvas-accent-2-color        : var(--neo-color-text-brand);
+    --neo-portal-services-canvas-accent-3-color        : var(--neo-color-text-info);
+    --neo-portal-services-canvas-accent-4-color        : var(--neo-color-text-success);
+    --neo-portal-services-canvas-agent-head-color      : var(--neo-color-text-strong);
+    --neo-portal-services-canvas-background-end-color  : var(--neo-color-background-surface);
+    --neo-portal-services-canvas-background-start-color: var(--neo-color-background-canvas);
+    --neo-portal-services-canvas-hex-active-color      : color-mix(in srgb, var(--neo-color-background-accent) 18%, transparent);
+    --neo-portal-services-canvas-hex-line-color        : color-mix(in srgb, var(--neo-color-border-accent) 16%, transparent);
+    --neo-portal-services-canvas-kernel-color          : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
+    --neo-portal-services-canvas-particle-1-color      : var(--neo-color-text-default);
+    --neo-portal-services-canvas-particle-2-color      : var(--neo-color-text-accent);
+    --neo-portal-services-canvas-particle-3-color      : var(--neo-color-text-brand);
+    --neo-portal-services-canvas-particle-4-color      : var(--neo-color-text-muted);
+    --neo-portal-services-canvas-runner-color          : var(--neo-color-text-accent);
+    --neo-portal-services-canvas-strata-color          : color-mix(in srgb, var(--neo-color-border-brand) 8%, transparent);
+    --neo-portal-services-canvas-super-hex-color       : color-mix(in srgb, var(--neo-color-border-accent) 30%, transparent);
+    --neo-portal-services-headline-text-shadow         : 0 0 20px color-mix(in srgb, var(--neo-color-background-accent) 30%, transparent);
+}

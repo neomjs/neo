@@ -1,0 +1,87 @@
+/* Keep the example's palette on each theme carrier, including proxies mounted outside its viewport. */
+.neo-examples-grid-header-groups,
+.neo-examples-grid-header-groups [class*=neo-theme-],
+body:has(.neo-examples-grid-header-groups) .neo-dragproxy,
+body:has(.neo-examples-grid-header-groups) .neo-dragproxy [class*=neo-theme-] {
+    --neo-grid-container-border-color: var(--header-groups-border);
+    --neo-grid-container-cell-background-color: var(--header-groups-surface);
+    --neo-grid-container-cell-background-color-even: var(--header-groups-alternate);
+    --neo-grid-container-color: var(--header-groups-text);
+    --neo-grid-container-font-size: 13px;
+    --neo-grid-cell-background-color-hover: var(--header-groups-hover);
+    --neo-grid-header-button-background-color: var(--header-groups-header);
+    --neo-grid-header-button-background-color-hover: var(--header-groups-hover);
+    --neo-grid-header-button-background-image: none;
+    --neo-grid-header-button-border-right-color: var(--header-groups-border);
+    --neo-grid-header-button-color: var(--header-groups-text);
+    --neo-grid-header-button-color-hover: var(--header-groups-accent);
+    --neo-grid-header-button-font-size: 12px;
+    --neo-grid-header-button-font-weight: 600;
+    --neo-grid-header-button-glyph-color: var(--header-groups-muted);
+    --neo-grid-header-button-glyph-color-hover: var(--header-groups-accent);
+    --neo-grid-rowmodel-cell-background-color-selected: var(--header-groups-hover);
+    --neo-grid-rowmodel-cell-color-selected: var(--header-groups-title);
+}
+.neo-examples-grid-header-groups .neo-grid-header-group-row .neo-grid-header-group-cell,
+.neo-examples-grid-header-groups [class*=neo-theme-] .neo-grid-header-group-row .neo-grid-header-group-cell,
+body:has(.neo-examples-grid-header-groups) .neo-dragproxy .neo-grid-header-group-row .neo-grid-header-group-cell,
+body:has(.neo-examples-grid-header-groups) .neo-dragproxy [class*=neo-theme-] .neo-grid-header-group-row .neo-grid-header-group-cell {
+    color: var(--header-groups-accent);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+.neo-examples-grid-header-groups .neo-grid-row .neo-grid-cell,
+.neo-examples-grid-header-groups [class*=neo-theme-] .neo-grid-row .neo-grid-cell,
+body:has(.neo-examples-grid-header-groups) .neo-dragproxy .neo-grid-row .neo-grid-cell,
+body:has(.neo-examples-grid-header-groups) .neo-dragproxy [class*=neo-theme-] .neo-grid-row .neo-grid-cell {
+    font-variant-numeric: tabular-nums;
+}
+
+.neo-examples-grid-header-groups.neo-viewport {
+    background-color: var(--header-groups-background);
+    color           : var(--header-groups-text);
+    font-family     : var(--neo-global-font-family);
+
+    .header-groups-toolbar {
+        background-color: var(--header-groups-background);
+        gap             : 20px;
+        padding         : 24px;
+
+        .neo-button {
+            border       : 1px solid var(--header-groups-border);
+            border-radius: 8px;
+            color        : var(--header-groups-title);
+        }
+    }
+
+    .header-groups-title {
+        color         : var(--header-groups-title);
+        font-size     : 24px;
+        font-weight   : 700;
+        letter-spacing: -0.025em;
+        line-height   : 1.2;
+    }
+
+    .header-groups-instruction {
+        color      : var(--header-groups-muted);
+        font-size  : 13px;
+        line-height: 1.5;
+        margin-top : 6px;
+    }
+
+    .neo-grid-container {
+        background-color: var(--header-groups-surface);
+        box-shadow      : 0 -1px 0 var(--header-groups-border);
+    }
+
+    @media (max-width: 700px) {
+        .header-groups-toolbar {
+            gap    : 12px;
+            padding: 18px 16px;
+        }
+
+        .header-groups-title {
+            font-size: 20px;
+        }
+    }
+}

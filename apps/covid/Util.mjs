@@ -71,10 +71,15 @@ class Util extends Base {
     }
 
     /**
+     * @summary Maps a country name to its public flag icon URL, returning null when the name is missing or blank.
      * @param {String} name
-     * @returns {String} url
+     * @returns {String|null} url
      */
     static getCountryFlagUrl(name) {
+        if (!name || typeof name !== 'string' || !name.trim()) {
+            return null
+        }
+
         const map = {
             'bosnia'                               : 'bosnia-and-herzegovina',
             'cabo-verde'                           : 'cape-verde',
@@ -97,35 +102,36 @@ class Util extends Base {
             'holy-see-(vatican-city-state)'        : 'vatican-city',
             'iran,-islamic-republic-of'            : 'iran',
             'lao-people\'s-democratic-republic'    : 'laos',
-            'libyan-arab-jamahiriya'               : 'libya',
-            'macedonia'                            : 'republic-of-macedonia',
-            'marshall-islands'                     : 'marshall-island',
-            'mayotte'                              : 'france', // ?
-            'moldova,-republic-of'                 : 'moldova',
-            'ms-zaandam'                           : 'netherlands', // cruise ship
-            'new-caledonia'                        : 'france',
-            'palestinian-territory,-occupied'      : 'palestine',
-            'poland'                               : 'republic-of-poland',
-            'réunion'                              : 'france',
-            's.-korea'                             : 'south-korea',
-            'st.-barth'                            : 'st-barts',
-            'saint-helena'                         : 'united-kingdom', // sorry, icon not included
-            'saint-lucia'                          : 'st-lucia',
-            'saint-martin'                         : 'sint-maarten',
-            'saint-pierre-miquelon'                : 'france',
-            'saint-vincent-and-the-grenadines'     : 'st-vincent-and-the-grenadines',
-            'syrian-arab-republic'                 : 'syria',
-            'tanzania,-united-republic-of'         : 'tanzania',
-            'timor-leste'                          : 'east-timor',
-            'turks-and-caicos-islands'             : 'turks-and-caicos',
-            'u.s.-virgin-islands'                  : 'virgin-islands',
-            'uae'                                  : 'united-arab-emirates',
-            'uk'                                   : 'united-kingdom',
-            'usa'                                  : 'united-states-of-america',
-            'uzbekistan'                           : 'uzbekistn',
-            'venezuela,-bolivarian-republic-of'    : 'venezuela',
-            'viet-nam'                             : 'vietnam',
-            'wallis-and-futuna'                    : 'france'
+            'libyan-arab-jamahiriya'           : 'libya',
+            'macedonia'                        : 'republic-of-macedonia',
+            'marshall-islands'                 : 'marshall-island',
+            'mayotte'                          : 'france', // ?
+            'moldova,-republic-of'             : 'moldova',
+            'ms-zaandam'                       : 'netherlands', // cruise ship
+            'n.-korea'                         : 'north-korea',
+            'new-caledonia'                    : 'france',
+            'palestinian-territory,-occupied'  : 'palestine',
+            'poland'                           : 'republic-of-poland',
+            'réunion'                          : 'france',
+            's.-korea'                         : 'south-korea',
+            'st.-barth'                        : 'st-barts',
+            'saint-helena'                     : 'united-kingdom', // sorry, icon not included
+            'saint-lucia'                      : 'st-lucia',
+            'saint-martin'                     : 'sint-maarten',
+            'saint-pierre-miquelon'            : 'france',
+            'saint-vincent-and-the-grenadines' : 'st-vincent-and-the-grenadines',
+            'syrian-arab-republic'             : 'syria',
+            'tanzania,-united-republic-of'     : 'tanzania',
+            'timor-leste'                      : 'east-timor',
+            'turks-and-caicos-islands'         : 'turks-and-caicos',
+            'u.s.-virgin-islands'              : 'virgin-islands',
+            'uae'                              : 'united-arab-emirates',
+            'uk'                               : 'united-kingdom',
+            'usa'                              : 'united-states-of-america',
+            'uzbekistan'                       : 'uzbekistn',
+            'venezuela,-bolivarian-republic-of': 'venezuela',
+            'viet-nam'                         : 'vietnam',
+            'wallis-and-futuna'                : 'france'
         };
 
         let imageName = name.toLowerCase().replace(Util.flagRegEx, '-');

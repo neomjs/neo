@@ -1,6 +1,8 @@
+import AppearanceButton  from './AppearanceButton.mjs';
 import BaseHeaderToolbar from '../../../src/app/header/Toolbar.mjs';
 
 /**
+ * @summary Portal navigation with a theme menu on every screen and a separate one-click scheme toggle on desktop.
  * @class Portal.view.HeaderToolbar
  * @extends Neo.app.header.Toolbar
  */
@@ -20,12 +22,13 @@ class HeaderToolbar extends BaseHeaderToolbar {
          * @member {Object[]} items
          */
         items: [{
+            ariaLabel: 'Neo.mjs Home',
+            // Keep `x-small` (`Viewport#getSize` <= 640px) aligned with `@media (max-width: 640px)` in HeaderToolbar.css
+            bind     : {text: data => data.size === 'x-small' ? null : 'Neo.mjs'},
             cls      : ['logo'],
             iconCls  : 'neo-logo-blue',
-            minWidth : 60,
             reference: 'home-button',
-            route    : '/',
-            text     : 'Neo.mjs'
+            route    : '/'
         }, '->', {
             reference: 'learn-button',
             text     : 'Learn',
@@ -44,6 +47,7 @@ class HeaderToolbar extends BaseHeaderToolbar {
             route    : '/services',
             text     : 'Connect'
         }, {
+            cls      : ['portal-header-actions'],
             ntype    : 'container',
             layout   : 'hbox',
             reference: 'header-social-icons',
@@ -55,32 +59,46 @@ class HeaderToolbar extends BaseHeaderToolbar {
             },
 
             items: [{
-                handler: 'onSwitchTheme',
-                iconCls: 'fa-solid fa-moon',
+                module   : AppearanceButton,
+                handler  : null,
+                reference: 'appearance-button',
+                tooltip  : {text: 'Choose appearance'}
+            }, {
+                ariaLabel: 'Switch Theme',
+                bind     : {hidden: data => data.size === 'x-small'},
+                cls      : ['portal-header-scheme-toggle'],
+                handler  : 'onSwitchTheme',
+                iconCls  : 'fa-solid fa-moon',
                 reference: 'theme-switch-button',
-                tooltip: {
+                tooltip  : {
                     text     : 'Switch Theme',
-                    showDelay: 0,
-                    hideDelay: 0
+                    showDelay: 0
                 }
             }, {
-                iconCls: 'fa-brands fa-github',
-                url    : 'https://github.com/neomjs/neo',
-                tooltip: {
+                ariaLabel: 'GitHub',
+                iconCls  : 'fa-brands fa-github',
+                reference: 'github-header-button',
+                url      : 'https://github.com/neomjs/neo',
+                tooltip  : {
                     text     : 'GitHub',
-                    showDelay: 0,
-                    hideDelay: 0
+                    showDelay: 0
                 }
             }, {
-                iconCls: 'fa-brands fa-discord',
-                url    : 'https://discord.gg/6p8paPq',
-                tooltip: {
+                ariaLabel: 'Join Discord',
+                iconCls  : 'fa-brands fa-discord',
+                reference: 'discord-header-button',
+                url      : 'https://discord.gg/6p8paPq',
+                tooltip  : {
                     text     : 'Join Discord',
-                    showDelay: 0,
-                    hideDelay: 0
+                    showDelay: 0
                 }
             }]
-        }]
+        }],
+        /**
+         * @member {Boolean} raised=true
+         * @reactive
+         */
+        raised: true
     }
 }
 

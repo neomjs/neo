@@ -2,6 +2,7 @@ import Container    from '../../container/Base.mjs';
 import SectionsList from './SectionsList.mjs';
 
 /**
+ * @summary Aside container hosting the table-of-contents sections list and its disclosure trigger.
  * @class Neo.app.content.SectionsContainer
  * @extends Neo.container.Base
  */
@@ -21,11 +22,13 @@ class SectionsContainer extends Container {
          * @member {Object[]} items
          */
         items: [{
-            ntype  : 'button',
-            cls    : ['sections-container-button'],
-            handler: 'onPageSectionsToggleButtonClick',
-            iconCls: 'fas fa-bars',
-            ui     : 'secondary',
+            ntype    : 'button',
+            ariaLabel: 'On this page',
+            cls      : ['sections-container-button'],
+            handler  : 'onPageSectionsToggleButtonClick',
+            iconCls  : 'fas fa-bars',
+            reference: 'sections-disclosure',
+            ui       : 'secondary',
 
             bind: {
                 disabled: data => data.countSections < 1,

@@ -4,7 +4,7 @@ import Picker      from './Picker.mjs';
 import TimeTrigger from './trigger/Time.mjs';
 
 /**
- *
+ * @summary Form time input with a floating slot list that closes and returns focus to the input on selection by default.
  * @class Neo.form.field.Time
  * @extends Neo.form.field.Picker
  */
@@ -28,6 +28,11 @@ class Time extends Picker {
          * @member {Neo.collection.Base|null} collection=null
          */
         collection: null,
+        /**
+         * True hides the floating time list and restores input focus when a slot is picked.
+         * @member {Boolean} hidePickerOnSelect=true
+         */
+        hidePickerOnSelect: true,
         /**
          * @member {String} inputType='time'
          * @reactive
@@ -73,7 +78,7 @@ class Time extends Picker {
          */
         stepSize_: 60 * 5, // 5min
         /**
-         * @member {Object|Object[]} triggers=[{module: TimeTrigger}]
+         * @member {Object|Object[]} triggers=[{module:TimeTrigger}]
          * @protected
          * @reactive
          */
@@ -119,7 +124,7 @@ class Time extends Picker {
             module        : List,
             displayField  : 'value',
             itemsFocusable: false,
-            navigator     : {eventSource: me.getInputElId(), windowId},
+            navigator     : {eventSource: me.getInputElId(), windowId, workerKeys: ['Enter']},
             store         : me.collection,
             useInternalId : false,
             windowId,
@@ -166,14 +171,18 @@ class Time extends Picker {
     }
 
     /**
-     * Triggered after the pickerIsMounted config got changed
+     * @summary Syncs the active list item on open and resets `list.focusIndex` on close so a cancelled arrow preview is not committed on the next Enter.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetPickerIsMounted(value, oldValue) {
+        let me = this;
+
         if (value) {
-            this.selectCurrentListItem()
+            me.selectCurrentListItem()
+        } else if (me.list) {
+            me.list.focusIndex = null
         }
     }
 
@@ -275,13 +284,12 @@ class Time extends Picker {
             end         = me.maxValue.split(':').map(Number),
             endDate     = new Date(),
             start       = me.minValue.split(':').map(Number),
-            listItems   = [];
-
-        const dt = new Intl.DateTimeFormat(Neo.config.locale, {
-            hour  : '2-digit',
-            minute: '2-digit',
-            second: me.stepSize < 60 ? '2-digit' : undefined
-        });
+            listItems   = [],
+            dt          = new Intl.DateTimeFormat(Neo.config.locale, {
+                hour  : '2-digit',
+                minute: '2-digit',
+                second: me.stepSize < 60 ? '2-digit' : undefined
+            });
 
         currentDate.setHours(...start);
         endDate    .setHours(...end);
@@ -328,7 +336,7 @@ class Time extends Picker {
      */
     formatTime(value) {
         if (value) {
-            const date = new Date(`November 23, 2019  ${value}`);
+            let date = new Date(`November 23, 2019  ${value}`);
 
             return isNaN(date) ? null : this.valueFormat.format(date)
         }
@@ -337,11 +345,39 @@ class Time extends Picker {
     }
 
     /**
+     * @summary Resolves the collection item matching the field's normalized 24h `value` across 12h and 24h locales.
+     * @returns {Object|null}
+     * @protected
+     */
+    getCurrentRecord() {
+        let me      = this,
+            {value} = me;
+
+        if (!value || !me.collection) {
+            return null
+        }
+
+        return me.collection.get(value) || me.collection.items.find(item => me.formatTime(item.value) === value) || null
+    }
+
+    /**
+     * @summary Hides the floating time list and restores DOM focus to the input element.
+     * @protected
+     */
+    hidePickerAndFocusInput() {
+        let me = this;
+
+        me.hidePicker();
+        Neo.main.DomAccess && me.focus(me.getInputElId())
+    }
+
+    /**
+     * @summary Closes the open time list and restores focus to the input when Enter lands inside the list container.
      * @param {Object} data
      * @protected
      */
     onContainerKeyDownEnter(data) {
-        this.hidePicker()
+        this.hidePickerOnSelect && this.hidePickerAndFocusInput()
     }
 
     /**
@@ -353,28 +389,37 @@ class Time extends Picker {
     }
 
     /**
+     * @summary Commits the active time slot on Enter when the list is open, or opens a closed picker when allowed.
      * @param {Object} data
      * @protected
      */
     onKeyDownEnter(data) {
-        let me = this;
+        let me = this,
+            record;
 
         if (me.pickerIsMounted) {
-            super.onKeyDownEnter(data);
-            me.selectCurrentListItem()
+            record = Neo.isNumber(me.list.focusIndex)
+                ? me.collection.getAt(me.list.focusIndex)
+                : me.getCurrentRecord();
+
+            if (record) {
+                me.onListItemClick({record})
+            } else if (me.hidePickerOnSelect) {
+                me.hidePickerAndFocusInput()
+            }
         } else {
             super.onKeyDownEnter(data, me.selectCurrentListItem)
         }
     }
 
     /**
-     * Assigns the picked item through the value config, so subscribers and two-way bindings receive it
-     * and re-picking the current time is no change at all
+     * @summary Assigns the picked item through the `value` config and optionally closes the list, returning focus to the input.
      * @param {Object} data
      * @param {Object} data.record
      */
     onListItemClick(data) {
-        let me = this;
+        let me      = this,
+            wasOpen = me.picker?.hidden === false;
 
         me.preventListSelect = true;
 
@@ -382,6 +427,10 @@ class Time extends Picker {
             me.value = data.record.value
         } finally {
             me.preventListSelect = false
+        }
+
+        if (wasOpen && me.hidePickerOnSelect) {
+            me.hidePickerAndFocusInput()
         }
     }
 
@@ -412,36 +461,35 @@ class Time extends Picker {
     }
 
     /**
+     * @summary Selects and activates the current time slot in the list once its DOM items exist.
      * @param {Boolean} [preventFocus=false]
      */
     selectCurrentListItem(preventFocus=false) {
         let me     = this,
             {list} = me,
+            record = me.getCurrentRecord(),
             id;
 
-        // An empty field has no current item, and the list cannot build an item id for one
-        if (!me.value) {
+        // An empty or unmatched field has no current item, and the list cannot build an item id for one
+        if (!record) {
             list.selectionModel.deselectAll();
             return
         }
 
-        id = list.getItemId(me.value);
+        id = list.getItemId(record.value);
 
         list.selectionModel.select(id);
 
         if (!preventFocus) {
-
-            if (list.mounted) {
+            if (list.mounted && list.vdom.cn.length) {
                 list.focus(id)
             } else {
-                list.on('mounted', () => {
-                    list.focus(id)
+                list.on(list.vdom.cn.length ? 'mounted' : 'createItems', () => {
+                    me.pickerIsMounted && list.focus(id)
                 }, me, {once: true})
             }
-
-            list.focus(id)
         } else {
-            Neo.main.DomAccess.scrollIntoView({
+            Neo.main.DomAccess?.scrollIntoView({
                 appName: me.appName,
                 id     : id
             })

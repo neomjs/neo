@@ -4,9 +4,6 @@ import WorkspaceDocument from '../model/WorkspaceDocument.mjs';
 import Operations        from '../model/Operations.mjs';
 
 /**
- * @class Neo.dashboard.dock.persistence.RestorePlanner
- * @extends Neo.core.Base
- *
  * @summary Plans + applies a same-topology perspective RESTORE through semantic operations.
  *
  * Restore is where object permanence must hold: reaching a captured layout must happen via the
@@ -24,6 +21,8 @@ import Operations        from '../model/Operations.mjs';
  *
  * The planner is a PURE fold over `TopologyDiff.diffDockDocuments(current, captured)` (direction:
  * current → captured, planning TOWARD the capture). Application is a sequential, fail-closed executor pass.
+ * @class Neo.dashboard.dock.persistence.RestorePlanner
+ * @extends Neo.core.Base
  */
 class RestorePlanner extends Base {
     static config = {
@@ -138,7 +137,7 @@ class RestorePlanner extends Base {
 
         // `resizeSplit` accepts exactly what `normalizeSplitSizes` accepts, counted against the LIVE split.
         diff.resizes.forEach(({nodeId, toSizes}) => {
-            const count = current.nodes?.[nodeId]?.children?.length ?? 0;
+            let count = current.nodes?.[nodeId]?.children?.length ?? 0;
 
             if (!WorkspaceDocument.normalizeSplitSizes(toSizes, count, nodeId).errors.length) {
                 plan.push({operation: 'resizeSplit', splitNodeId: nodeId, sizes: [...toSizes]})
@@ -159,7 +158,7 @@ class RestorePlanner extends Base {
         // `setItemAutoHidden` refuses a non-pinnable item in BOTH directions (it gates on `pinnable`
         // before the value) and refuses auto-hiding a pinned one; the pane keeps its live visibility.
         diff.autoHideFlips.forEach(({itemId, to}) => {
-            const item = current.items?.[itemId];
+            let item = current.items?.[itemId];
 
             if (item && item.pinnable !== false && !(to && item.pinned === true)) {
                 plan.push({operation: 'setItemAutoHidden', itemId, autoHidden: to})

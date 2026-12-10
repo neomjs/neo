@@ -1,0 +1,12 @@
+.neo-grid-view {
+    /* Rows transition only while a sort or a filter moves them. Pooled rows recycle through their transforms
+       while the body scrolls, which must not animate. */
+    &.neo-animate-rows.neo-animate-rows-moving {
+        .neo-grid-body:not(.neo-is-scrolling) .neo-grid-row {
+            transition:
+                background-color var(--neo-grid-animate-rows-transition-duration) var(--neo-grid-animate-rows-transition-timing-function),
+                opacity          var(--neo-grid-animate-rows-transition-duration) var(--neo-grid-animate-rows-transition-timing-function),
+                transform        var(--neo-grid-animate-rows-transition-duration) var(--neo-grid-animate-rows-transition-timing-function);
+        }
+    }
+}

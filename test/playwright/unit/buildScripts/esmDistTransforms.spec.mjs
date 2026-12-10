@@ -1,5 +1,7 @@
+import fs             from 'fs';
 import path           from 'path';
 import {test, expect} from '@playwright/test';
+import {parse}        from 'parse5';
 
 /**
  * `dist/esm` is a copy-and-minify transform with no module resolver, so every path assumption it
@@ -18,6 +20,74 @@ import {test, expect} from '@playwright/test';
  *
  * @see https://github.com/neomjs/neo/issues/17921
  */
+test.describe('pathname dist mounts', () => {
+    let transforms;
+    test.beforeAll(async () => {transforms = await import('../../../../buildScripts/util/esmDistTransforms.mjs')});
+
+    for (const tier of ['esm', 'development', 'production']) {
+        test(`${tier} keeps HTML and config on the same emitted mount`, () => {
+            const mount = `dist/${tier}/apps/camelCase`, config = {routerMode: 'pathname', routerBasePath: '/source'},
+                  html  = '<!doctype html><html><head><base target="_self" href="/source/"><title>app</title></head><body></body></html>';
+            expect(transforms.rewritePathnameConfig(config, mount)).toBe(config);
+            expect(config.routerBasePath).toBe('/' + mount);
+            const result = transforms.rewritePathnameHtml(html, config, mount);
+            expect(result).toContain(`target="_self" href="/${mount}/"`);
+            expect(transforms.rewritePathnameHtml(result, config, mount)).toBe(result)
+        })
+    }
+
+    test('ESM rewrite uses the emitted app folder, which need not own the entry module', () => {
+        const config = transforms.rewriteNeoConfig({routerMode: 'pathname', routerBasePath: '/source',
+            basePath: '../../', appPath: 'apps/shared/app.mjs'}, {insideNeo: true, appSubPath: 'apps/entry'});
+        expect(config.routerBasePath).toBe('/dist/esm/apps/entry')
+    });
+
+    test('pathname configs without a non-empty routerBasePath stay omitted or empty for spaRoot mounts while HTML base still rewrites (#22229)', () => {
+        for (const tier of ['esm', 'development', 'production']) {
+            const mount   = `dist/${tier}/apps/portal`,
+                  omitted = {routerMode: 'pathname'},
+                  rootPin = {routerMode: 'pathname', routerBasePath: ''},
+                  html    = '<!doctype html><html><head><base href="/apps/portal/"><title>portal</title></head><body></body></html>';
+
+            transforms.rewritePathnameConfig(omitted, mount);
+            transforms.rewritePathnameConfig(rootPin, mount);
+
+            expect(Object.hasOwn(omitted, 'routerBasePath')).toBe(false);
+            expect(rootPin.routerBasePath).toBe('');
+            expect(transforms.rewritePathnameHtml(html, omitted, mount)).toContain(`href="/${mount}/"`)
+        }
+
+        const esmOmitted = transforms.rewriteNeoConfig(
+            {routerMode: 'pathname', basePath: '../../', appPath: 'apps/portal/app.mjs'},
+            {insideNeo: true}
+        );
+        expect(Object.hasOwn(esmOmitted, 'routerBasePath')).toBe(false)
+    });
+
+    test('hash HTML and routing config remain byte-identical', () => {
+        const html   = '<HTML>\n<HEAD><base href=\'/old/\'></HEAD><BODY>hash</BODY></HTML>',
+              config = {routerMode: 'hash', routerBasePath: '/old', custom: true}, original = JSON.stringify(config);
+        expect(transforms.rewritePathnameHtml(html, config, 'dist/production/apps/hash')).toBe(html);
+        transforms.rewritePathnameConfig(config, 'dist/production/apps/hash');
+        expect(JSON.stringify(config)).toBe(original)
+    });
+
+    test('insertion and attribute edits ignore base-like text in comments and scripts', () => {
+        const config = {routerMode: 'pathname'}, mount = 'dist/esm/apps/route',
+              fake   = '<!-- <base href="/fake/"> --><script>const text = \'<base href="/fake/">\';</script>';
+        for (const base of ['', '<base target="_blank">', '<BASE HREF=\'/old/\'>', '<base href=/old/>']) {
+            const html   = `<!doctype html><html><head>${fake}${base}</head><body></body></html>`,
+                  result = transforms.rewritePathnameHtml(html, config, mount), document = parse(result),
+                  head   = document.childNodes.find(node => node.tagName === 'html').childNodes.find(node => node.tagName === 'head'),
+                  bases  = head.childNodes.filter(node => node.tagName === 'base');
+            expect(result).toContain(fake);
+            expect(bases).toHaveLength(1);
+            expect(bases[0].attrs.find(attr => attr.name === 'href').value).toBe('/dist/esm/apps/route/');
+            if (base.includes('target')) expect(bases[0].attrs.find(attr => attr.name === 'target').value).toBe('_blank')
+        }
+    });
+});
+
 test.describe('esmDistTransforms — a dist/esm build that finishes must also be able to boot', () => {
     let transforms;
 
@@ -35,7 +105,20 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
         transforms = await import('../../../../buildScripts/util/esmDistTransforms.mjs')
     });
 
-    test.describe('rewriteImportPaths — the workspace rewrite must see house-style code', () => {
+    test.describe('rewriteEsmImports — the planned workspace rewrite must see house-style code', () => {
+        /** @summary Exercises the production AST rewrite with the nonempty file plan the build supplies. */
+        const rewrite = (source, depth = 3) => {
+            const workspaceRoot = path.resolve('/rewrite-workspace'),
+                  engineRoot    = path.join(workspaceRoot, 'node_modules/neo.mjs'),
+                  outputRoot    = path.join(workspaceRoot, 'dist/esm'),
+                  relativePath  = path.join(...Array.from({length: depth}, (_, index) => 'level' + index), 'Module.mjs'),
+                  sourcePath    = path.join(workspaceRoot, relativePath), outputPath = path.join(outputRoot, relativePath),
+                  files         = new Map([[sourcePath, {outputPath, type: 'module'}]]);
+            for (const file of ['src/core/Base.mjs', 'src/Neo.mjs', 'src/util/Function.mjs', 'src/A.mjs']) {
+                files.set(path.join(engineRoot, file), {outputPath: path.join(outputRoot, file), type: 'module'})
+            }
+            return transforms.rewriteEsmImports(source, {sourcePath, outputPath, workspaceRoot, engineRoot, packageRoots: [], files})
+        };
         /**
          * The engine's convention, and every generated workspace's, is the single quote. The shipped
          * pattern matched double quotes and backticks only, so the rewrite that exists for exactly
@@ -46,15 +129,19 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
             test(`static import, quoted with ${quote}`, () => {
                 const source = `import Base from ${quote}../../../node_modules/neo.mjs/src/core/Base.mjs${quote};`;
 
-                expect(transforms.rewriteImportPaths(source))
-                    .toBe(`import Base from ${quote}../../../src/core/Base.mjs${quote};`)
+                if (quote === '`') {
+                    expect(() => rewrite(source), 'static imports cannot use template literals').toThrow()
+                } else {
+                    expect(transforms.relativeSpecifiers(rewrite(source)))
+                        .toEqual([literal('../../../src/core/Base.mjs')])
+                }
             });
 
             test(`dynamic import, quoted with ${quote}`, () => {
                 const source = `const m = await import(${quote}../../node_modules/neo.mjs/src/Neo.mjs${quote});`;
 
-                expect(transforms.rewriteImportPaths(source))
-                    .toBe(`const m = await import(${quote}../../src/Neo.mjs${quote});`)
+                expect(transforms.relativeSpecifiers(rewrite(source, 2)))
+                    .toEqual([literal('../../src/Neo.mjs')])
             })
         });
 
@@ -65,10 +152,10 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
          * nothing, which is the failure this whole file is about.
          */
         test('the relative depth is preserved exactly', () => {
-            const rewritten = transforms.rewriteImportPaths(
-                "import x from '../../../../node_modules/neo.mjs/src/util/Function.mjs';");
+            const rewritten = rewrite(
+                "import x from '../../../../node_modules/neo.mjs/src/util/Function.mjs';", 4);
 
-            expect(rewritten).toBe("import x from '../../../../src/util/Function.mjs';")
+            expect(transforms.relativeSpecifiers(rewritten)).toEqual([literal('../../../../src/util/Function.mjs')])
         });
 
         /**
@@ -86,7 +173,8 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
              "export * as Neo from '../src/Neo.mjs';"]
         ].forEach(([source, expected], index) => {
             test(`a re-export of the engine is rewritten too (form ${index})`, () => {
-                expect(transforms.rewriteImportPaths(source)).toBe(expected)
+                expect(transforms.relativeSpecifiers(rewrite(source, index === 0 ? 2 : 1)))
+                    .toEqual(transforms.relativeSpecifiers(expected))
             })
         });
 
@@ -94,35 +182,36 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
         test('an exported string that merely contains node_modules is untouched', () => {
             const source = "export const dir = 'x/node_modules/neo.mjs/y';";
 
-            expect(transforms.rewriteImportPaths(source)).toBe(source)
+            expect(rewrite(source)).toBe(source)
+        });
+
+        test('source-like imports inside prose strings are untouched', () => {
+            const source = `const example = "import Base from '../../node_modules/neo.mjs/src/core/Base.mjs';";`;
+            expect(rewrite(source)).toBe(source)
         });
 
         /** A third-party package is not flattened; it moves two levels deeper with the output tree. */
         test('a non-neo package keeps node_modules and gains the output-tree offset', () => {
-            expect(transforms.rewriteImportPaths("import x from '../../node_modules/some-lib/index.mjs';"))
-                .toBe("import x from '../../../../node_modules/some-lib/index.mjs';")
+            expect(transforms.relativeSpecifiers(rewrite("import x from '../../node_modules/some-lib/index.mjs';", 2)))
+                .toEqual([literal('../../../../node_modules/some-lib/index.mjs')])
         });
 
         /** Nothing without `node_modules` is touched; the rewrite must not be a general path mangler. */
         test('a plain relative import is left alone', () => {
             const source = "import x from '../view/Viewport.mjs';";
 
-            expect(transforms.rewriteImportPaths(source)).toBe(source)
+            expect(rewrite(source)).toBe(source)
         });
 
-        /**
-         * The pattern carries the `g` flag. Handing callers one shared instance would leak
-         * `lastIndex` between them and drop matches depending on call order, so it is a factory —
-         * asserted here because the failure would be intermittent and blamed on anything else.
-         */
+        /** Each call owns its AST edits; earlier input must not affect a later rewrite. */
         test('repeated calls are independent', () => {
             const source = "import a from '../node_modules/neo.mjs/src/A.mjs';";
 
-            expect(transforms.rewriteImportPaths(source)).toBe(transforms.rewriteImportPaths(source))
+            expect(rewrite(source, 1)).toBe(rewrite(source, 1))
         })
     });
 
-    test.describe('rewriteMainAddonImports — package addons share the emitted Engine (#20821)', () => {
+    test.describe('rewriteEsmImports — package addons share the emitted Engine (#20821)', () => {
         const workspaceRoot = path.resolve('/main-addon-workspace'),
               engineRoot    = path.join(workspaceRoot, 'node_modules/neo.mjs'),
               relativeRoot  = 'node_modules/@fixture/native-tools/src/main/addon',
@@ -140,7 +229,7 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
                 "import Base from '../../../../../neo.mjs/src/main/addon/Base.mjs';",
                 "import DeltaUpdates from '../../../../../neo.mjs/src/main/DeltaUpdates.mjs';"
             ].join('\n');
-            const emitted    = transforms.rewriteMainAddonImports(source, options),
+            const emitted    = transforms.rewriteEsmImports(source, options),
                   specifiers = transforms.relativeSpecifiers(emitted),
                   targets    = specifiers.map(entry => resolveOutput(entry.specifier));
 
@@ -162,7 +251,7 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
                 "export * from '../../../../../neo.mjs/src/Neo.mjs';",
                 'export const load = name => import(`../../../../../neo.mjs/src/main/${name}.mjs`);'
             ].join('\n');
-            const emitted = transforms.rewriteMainAddonImports(source, options),
+            const emitted = transforms.rewriteEsmImports(source, options),
                   entries = transforms.relativeSpecifiers(emitted);
 
             expect(entries).toHaveLength(3);
@@ -182,7 +271,7 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
                       "export {default as Peer} from '../../../../peer/src/native/Peer.mjs';",
                       "import External from '../../../../plain/External.mjs';"
                   ].join('\n'),
-                  emitted = transforms.rewriteMainAddonImports(source, {...options, packageRoots: [...packageRoots, peer]});
+                  emitted = transforms.rewriteEsmImports(source, {...options, packageRoots: [...packageRoots, peer]});
 
             expect(transforms.relativeSpecifiers(emitted).map(entry => resolveOutput(entry.specifier))).toEqual([
                 path.join(outputRoot, relativeRoot, 'support/Local.mjs'),
@@ -199,7 +288,7 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
                   source     = [text, comment, expression,
                       "export const literal = () => import('../../../../../neo.mjs/src/main/${name}.mjs');"
                   ].join('\n'),
-                  emitted = transforms.rewriteMainAddonImports(source, options),
+                  emitted = transforms.rewriteEsmImports(source, options),
                   entries = transforms.relativeSpecifiers(emitted);
 
             expect(emitted).toContain(text);
@@ -218,7 +307,7 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
                       'const workspace = name => import(`../../../src/main/addon/${name}.mjs`);',
                       'const engine = name => import(`./main/addon/${name}.mjs`);'
                   ].join('\n'),
-                  emitted = transforms.rewriteMainAddonImports(source, {
+                  emitted = transforms.rewriteEsmImports(source, {
                       ...options, sourcePath: path.join(engineRoot, 'src/Main.mjs'), outputPath: mainOutput
                   }),
                   entries = transforms.relativeSpecifiers(emitted);
@@ -235,6 +324,22 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
             }
         });
 
+        test("the real Canvas worker's package context targets emitted node_modules while its other contexts keep their roots", () => {
+            const canvasOutput = path.join(outputRoot, 'src/worker/Canvas.mjs'),
+                  source       = fs.readFileSync(path.resolve(import.meta.dirname, '../../../../src/worker/Canvas.mjs'), 'utf8'),
+                  emitted      = transforms.rewriteEsmImports(source, {
+                      ...options, sourcePath: path.join(engineRoot, 'src/worker/Canvas.mjs'), outputPath: canvasOutput
+                  });
+
+            expect(transforms.relativeSpecifiers(emitted).filter(entry => entry.computed)).toEqual([
+                computed('../canvas/${path.slice(11)}.mjs'),
+                computed('../../node_modules/${path.slice(13)}.mjs'),
+                computed('../../${path}.mjs'),
+                computed('../../${path}/canvas.mjs')
+            ]);
+            expect(path.resolve(path.dirname(canvasOutput), '../../node_modules')).toBe(path.join(outputRoot, 'node_modules'))
+        });
+
         test('ordinary workspace modules retain the established Engine and external-package rewrite', () => {
             const source = [
                 "import Base from '../../node_modules/neo.mjs/src/core/Base.mjs';",
@@ -242,15 +347,17 @@ test.describe('esmDistTransforms — a dist/esm build that finishes must also be
                 "import Local from './Local.mjs';"
             ].join('\n');
 
-            expect(transforms.rewriteMainAddonImports(source, {
+            const sourcePath = path.join(workspaceRoot, 'apps/probe/Viewport.mjs'),
+                  outputPath = path.join(outputRoot, 'apps/probe/Viewport.mjs'),
+                  emitted    = transforms.rewriteEsmImports(source, {
                 ...options,
-                sourcePath: path.join(workspaceRoot, 'apps/probe/Viewport.mjs'),
-                outputPath: path.join(outputRoot, 'apps/probe/Viewport.mjs')
-            })).toBe([
-                "import Base from '../../src/core/Base.mjs';",
-                "export {default as Other} from '../../../../node_modules/other/index.mjs';",
-                "import Local from './Local.mjs';"
-            ].join('\n'))
+                sourcePath, outputPath, files: new Map([[sourcePath, {outputPath, type: 'module'}]])
+            });
+            expect(transforms.relativeSpecifiers(emitted)).toEqual([
+                literal('../../src/core/Base.mjs'),
+                literal('../../../../node_modules/other/index.mjs'),
+                literal('./Local.mjs')
+            ])
         })
     });
 

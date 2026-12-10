@@ -131,10 +131,12 @@ function createFakeChromium({attachError, targets, workerNeo, workerNeos}) {
  * @param {String}   browserContextId
  * @param {Object[]} [workers=[]]
  * @param {String} [appWorkerUrl=APP_URL]
- * @param {String} [workerId] The page's remote App Worker id
+ * @param {String}   [workerId] The page's remote App Worker id
+ * @param {String}   [buildId]
+ * @param {Object}   [config={}] Further `Neo.config` entries, such as `environment` and `workerGeneration`
  * @returns {Object}
  */
-function createFakePage(browserContextId, workers = [], appWorkerUrl = APP_URL, workerId = '99999999-8888-7777-6666-555555555555') {
+function createFakePage(browserContextId, workers = [], appWorkerUrl = APP_URL, workerId = '99999999-8888-7777-6666-555555555555', buildId = null, config = {}) {
     return {
         context: () => ({
             async newCDPSession() {
@@ -149,7 +151,7 @@ function createFakePage(browserContextId, workers = [], appWorkerUrl = APP_URL, 
         // Execute the actual page-side read, including the SharedWorker remote's reply envelope.
         evaluate: async fn => vm.runInNewContext(`(${fn})()`, {
             Neo: {
-                config: {workerBasePath: ''},
+                config: {buildId, workerBasePath: '', ...config},
                 worker: {
                     App    : {getWorkerId: async () => ({data: workerId})},
                     Manager: {workers: {app: appWorkerUrl ? {basePath: '', fileName: appWorkerUrl} : null}}
@@ -196,6 +198,52 @@ test.describe('test/playwright/sharedWorkerAppWorker — the page\'s own SharedW
         expect(handle.targetId, 'a page of root B binds root B').toBe('root-b');
         expect(browser.sessions.map(session => session.attachedTo), 'root A is never attached').toEqual(['root-b'])
     });
+
+    test('keys the App Worker URL by the development generation, and a built mode ignores it', async () => {
+        const development = createFakeChromium({
+                  targets  : [sharedWorkerTarget('ctx-mine', 'dev', `${APP_URL}?workerGeneration=dev-7`)],
+                  workerNeo: createSharedWorkerNeo().neo
+              }),
+              dist = createFakeChromium({
+                  targets  : [sharedWorkerTarget('ctx-mine', 'dist', APP_URL)],
+                  workerNeo: createSharedWorkerNeo().neo
+              });
+
+        const devHandle = await attachPageSharedAppWorker({
+                  browser: development,
+                  page   : createFakePage('ctx-mine', [], APP_URL, undefined, null, {environment: 'development', workerGeneration: 'dev-7'})
+              }),
+              distHandle = await attachPageSharedAppWorker({
+                  browser: dist,
+                  page   : createFakePage('ctx-mine', [], APP_URL, undefined, null, {environment: 'dist/production', workerGeneration: 'dev-7'})
+              });
+
+        expect(devHandle.targetId, 'development keys the URL by its generation').toBe('dev');
+        expect(distHandle.targetId, 'a built mode keeps the URL without the dev-only generation').toBe('dist')
+    });
+
+    for (const path of ['dist/production/appworker.js', 'dist/esm/src/worker/App.mjs']) {
+        test(`binds the stamped App Worker for ${path}`, async () => {
+            const script  = `http://localhost:8080/${path}`,
+                  buildId = 'release 1/+?',
+                  stamped = `${script}?buildId=${encodeURIComponent(buildId)}`,
+                  browser = createFakeChromium({
+                      targets: [
+                          sharedWorkerTarget('ctx-mine', 'unstamped', script),
+                          sharedWorkerTarget('ctx-mine', 'wrong-build', `${script}?buildId=older`),
+                          sharedWorkerTarget('ctx-other', 'other-context', stamped),
+                          sharedWorkerTarget('ctx-mine', 'matching', stamped)
+                      ],
+                      workerNeo: createSharedWorkerNeo().neo
+                  });
+
+            const handle = await attachPageSharedAppWorker({browser, page: createFakePage('ctx-mine', [], script, undefined, buildId)});
+
+            expect(handle.targetId).toBe('matching');
+            expect(browser.sessions.map(session => session.attachedTo)).toEqual(['matching']);
+            expect(handle.url()).toBe(stamped)
+        })
+    }
 
     test('two candidates for the page\'s App Worker script are refused, and the browser session is released', async () => {
         const browser = createFakeChromium({targets: [sharedWorkerTarget('ctx-mine', 'first'), sharedWorkerTarget('ctx-mine', 'second')]});
@@ -286,7 +334,7 @@ test.describe('test/playwright/dedicatedWorkerNeuralLink — the fixture on a Sh
      * @param {Object} page
      * @returns {Object} The fixtures `runDedicatedWorkerNeuralLink` receives
      */
-    const fixtures = (browser, page) => ({browser, context: {async route() {}}, page});
+    const fixtures = (browser, page) => ({browser, context: {async addInitScript() {}, async route() {}}, page});
 
     test('an id-bound second context releases before navigation and on its last window closing', async () => {
         const workerId        = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
@@ -315,7 +363,12 @@ test.describe('test/playwright/dedicatedWorkerNeuralLink — the fixture on a Sh
 
             await app.setProperties('cold', {text: 'first boot'});
 
-            const navigation = routes.find(({pattern}) => pattern.test('http://localhost:8080/apps/workstation/index.html'));
+            const navigation = routes.find(({pattern}) =>
+                pattern.test('http://localhost:8080/apps/workstation/index.html') &&
+                pattern.test('http://localhost:8080/learn/guides/uibuildingblocks/DockLayouts') &&
+                pattern.test('http://localhost:8080/docs/Neo.component.Base') &&
+                !pattern.test('http://localhost:8080/src/Main.mjs')
+            );
 
             await navigation.handler({
                 fallback: async () => {},

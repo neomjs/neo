@@ -1,0 +1,41 @@
+:where(.neo-theme-neo-light) {
+    --neo-portal-services-canvas-accent-1-color        : #00BFFF;
+    --neo-portal-services-canvas-accent-2-color        : #536DFE;
+    --neo-portal-services-canvas-accent-3-color        : #3E63DD;
+    --neo-portal-services-canvas-accent-4-color        : #00E5FF;
+    --neo-portal-services-canvas-agent-head-color      : #3E63DD;
+    --neo-portal-services-canvas-background-end-color  : rgba(245, 247, 255, 1);
+    --neo-portal-services-canvas-background-start-color: rgba(255, 255, 255, 1);
+    --neo-portal-services-canvas-hex-active-color      : rgba(0, 191, 255, 0.2);
+    --neo-portal-services-canvas-hex-line-color        : rgba(62, 99, 221, 0.25);
+    --neo-portal-services-canvas-kernel-color          : rgba(62, 99, 221, 0.08);
+    --neo-portal-services-canvas-particle-1-color      : #3E63DD;
+    --neo-portal-services-canvas-particle-2-color      : #00BFFF;
+    --neo-portal-services-canvas-particle-3-color      : #536DFE;
+    --neo-portal-services-canvas-particle-4-color      : #283593;
+    --neo-portal-services-canvas-runner-color          : #00BFFF;
+    --neo-portal-services-canvas-strata-color          : rgba(62, 99, 221, 0.05);
+    --neo-portal-services-canvas-super-hex-color       : rgba(62, 99, 221, 0.3);
+    --neo-portal-services-headline-text-shadow         : 0 0 20px rgba(62, 99, 221, 0.3);
+}
+
+:where(.neo-theme-neo-dark) {
+    --neo-portal-services-canvas-accent-1-color        : #00BFFF;
+    --neo-portal-services-canvas-accent-2-color        : #536DFE;
+    --neo-portal-services-canvas-accent-3-color        : #3E63DD;
+    --neo-portal-services-canvas-accent-4-color        : #00E5FF;
+    --neo-portal-services-canvas-agent-head-color      : #FFFFFF;
+    --neo-portal-services-canvas-background-end-color  : rgba(20, 20, 25, 1);
+    --neo-portal-services-canvas-background-start-color: rgba(30, 30, 35, 1);
+    --neo-portal-services-canvas-hex-active-color      : rgba(0, 191, 255, 0.15);
+    --neo-portal-services-canvas-hex-line-color        : rgba(139, 166, 255, 0.1);
+    --neo-portal-services-canvas-kernel-color          : rgba(62, 99, 221, 0.08);
+    --neo-portal-services-canvas-particle-1-color      : #E0E0E0;
+    --neo-portal-services-canvas-particle-2-color      : #00BFFF;
+    --neo-portal-services-canvas-particle-3-color      : #3E63DD;
+    --neo-portal-services-canvas-particle-4-color      : #8BA6FF;
+    --neo-portal-services-canvas-runner-color          : #00BFFF;
+    --neo-portal-services-canvas-strata-color          : rgba(139, 166, 255, 0.08);
+    --neo-portal-services-canvas-super-hex-color       : rgba(62, 99, 221, 0.3);
+    --neo-portal-services-headline-text-shadow         : 0 0 20px rgba(62, 99, 221, 0.3);
+}

@@ -1,0 +1,3 @@
+:root .neo-theme-cyberpunk { /* .neo-container */
+    --neo-container-raised-box-shadow      : 0 0 10px var(--neo-color-border-accent);
+}

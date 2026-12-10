@@ -3,5 +3,7 @@
     "basePath"        : "../../../",
     "environment"     : "development",
     "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["DragDrop", "Navigator", "Stylesheet"]
+    "mainThreadAddons": ["DragDrop", "Navigator", "Stylesheet"],
+    "themeCatalog": true,
+    "themes"      : ["neo-theme-light"]
 }

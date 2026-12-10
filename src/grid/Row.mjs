@@ -68,22 +68,40 @@ class Row extends Component {
          */
         rowIndex: null,
         /**
-         * @member {Number} updateDepth=-1
+         * @member {Object} _vdom
          */
-        updateDepth: -1,
-        /**
-         * @member {Object} _vdom={cn: []}
-         */
-        _vdom:
-        {cn: []}
+        _vdom: {cn: []}
     }
 
+    /**
+     * Last locale change payload applied to this row, deduplicating notifications when both
+     * {@link Neo.grid.View#onLocaleChange} and the locale provider visit this row in the same tick.
+     * @member {Object|null} #lastLocalePayload=null
+     * @private
+     */
+    #lastLocalePayload = null
     /**
      * The view's page offset this row last rendered with, see {@link Neo.grid.View#pageOffset}
      * @member {Number} renderedPageOffset=0
      * @protected
      */
     renderedPageOffset = 0
+
+    /**
+     * Gives a recycled cell the id of its new slot. A content-sized text container inside it takes the matching
+     * id, so no two elements of a row share one.
+     * @param {Object} cell The cell's vdom
+     * @param {String} id
+     */
+    static setCellId(cell, id) {
+        let text = cell.cn?.[0];
+
+        cell.id = id;
+
+        if (text?.cls?.includes('neo-grid-cell-text')) {
+            text.id = `${id}__text`
+        }
+    }
 
     /**
      * Triggered after an update of this row landed in the DOM, e.g. for a changed record. Content-sized rows
@@ -93,7 +111,7 @@ class Row extends Component {
     afterExecuteVdomUpdate() {
         let gridBody = this.parent;
 
-        gridBody?.rowGeometry && gridBody.gridContainer.view.scheduleRowMeasure()
+        gridBody?.rowGeometry && gridBody.gridContainer.view.fire('rowMeasureRequest')
     }
 
     /**
@@ -132,27 +150,10 @@ class Row extends Component {
     }
 
     /**
-     * Relays one lifecycle config to every cell component this row owns. A row is a component,
-     * not a container, so the cascade `container.Base` performs for its items is done here by hand
-     * for the configs a pooled cell depends on: `mounted`, `theme` and `windowId`.
-     * @param {String} key
-     * @param {*} value
-     * @protected
-     */
-    forwardToCells(key, value) {
-        const {components} = this;
-
-        if (components) {
-            for (const cellKey in components) {
-                components[cellKey][key] = value
-            }
-        }
-    }
-
-    /**
      * @summary Generates the VDOM configuration for a single cell.
      *
      * @param {Object} data
+     * @param {Object} data.cache
      * @param {String} [data.cellId]
      * @param {Object} data.column
      * @param {Number} data.columnIndex
@@ -160,14 +161,16 @@ class Row extends Component {
      * @param {Object} data.record
      * @param {Number} data.rowIndex
      * @param {Boolean} [data.silent]
-     * @returns {Object} VDOM object for the cell
+     * @returns {Object|null} VDOM object for the cell
      */
     applyRendererOutput({cache, cellId, column, columnIndex, isLastColumn, record, rowIndex, silent}) {
         let {cellSelectionModel, colspanField, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store} = cache;
 
         // Premeasurement projects declared text only, without constructing component cells or an edit surface. A
         // component column declares its cells' depth, also when it builds them from `defaults` like column.Tree.
-        if (cache.measureOnly && column.cellDepth) return null;
+        if (cache.measureOnly && column.cellDepth) {
+            return null
+        }
 
         let me          = this,
             cellCls     = ['neo-grid-cell'],
@@ -229,6 +232,13 @@ class Row extends Component {
             }
         }
 
+        // A column whose cells carry state, like AnimatedChange's change marks, renders it with every pass
+        let stateCls = column.getCellStateCls?.(rendererConfig);
+
+        if (stateCls) {
+            NeoArray.add(cellCls, stateCls)
+        }
+
         if (rendererOutput instanceof AbstractComponent) {
             me.components ??= {};
 
@@ -282,9 +292,7 @@ class Row extends Component {
         }
 
         if (isLastColumn) {
-            if (column.locked !== 'start') {
-                cellCls.push('neo-last-column')
-            }
+            cellCls.push(column.locked === 'start' ? 'neo-locked-start-last-column' : 'neo-last-column')
         }
 
         if (column.locked === 'start') {
@@ -299,10 +307,10 @@ class Row extends Component {
 
         cellConfig = {
             // 1 based, counting the columns of the regions before this one (Neo.grid.Container#getAriaColumnOffset)
-            'aria-colindex': columnIndex + 1 + (cache.ariaColumnOffset || 0),
+            'aria-colindex': column.ariaColumnIndex ?? columnIndex + 1 + (cache.ariaColumnOffset || 0),
+            cls            : cellCls,
             data           : {field: dataField, recordId},
             id             : cellId,
-            cls            : cellCls,
             role           : 'gridcell',
             style          : rendererOutput.style || {}
         };
@@ -396,48 +404,80 @@ class Row extends Component {
         if (!record) {
             // Only the record claim goes, never the `data` object: `rowId` identifies the pool
             // SLOT, which the row still is once its record is gone, and pooled updates need it.
+            // Withdraw only what selection writers painted so hidden pool slots never match
+            // `.neo-selected` or report `aria-selected="true"` while renderer classes stay intact.
             // Staged either way — under `silent`, nothing below reaches the browser from here.
+            let view               = gridContainer?.view,
+                selectionModel     = view?.selectionModel ?? null,
+                cellSelectionModel = view?.cellSelectionModel ?? null,
+                selectedColumns    = selectionModel?.selectedColumns,
+                selectedColCls     = selectionModel?.selectedColumnCellCls || 'neo-selected';
+
             delete vdom.data?.recordId;
 
+            view?.rowSelectionModel ? view.rowSelectionModel.applyRowSelection(me, null) : delete vdom['aria-selected'];
+
+            if (Array.isArray(vdom.cn)) {
+                for (let cell of vdom.cn) {
+                    if (cell) {
+                        let field = cell.data?.field;
+
+                        cellSelectionModel?.applyCellSelection(cell, null, field);
+
+                        if (Array.isArray(cell.cls) && selectedColumns?.includes(field)) {
+                            NeoArray.remove(cell.cls, selectedColCls)
+                        }
+                    }
+                }
+            }
+
             vdom.style = {display: 'none'};
-            silent ? (gridBody && (gridBody.hasSilentVdomChanges = true)) : me.update();
+            if (!silent) {
+                if (me.components && Object.keys(me.components).length > 0) {
+                    me.updateDepth = -1
+                }
+
+                me.update()
+            }
             return
         }
 
         let {
                 cellPoolSize, columnPositions, colspanField, highlightModifiedCells,
-                mountedColumns, rowHeight, store
-            }              = gridBody,
+                mountedColumns, store
+            }                  = gridBody,
             // selection is the View's: a row paints its projection and never holds or mutates it
             view               = gridContainer?.view,
             cellSelectionModel = view?.cellSelectionModel ?? null,
             selectionModel     = view?.selectionModel ?? null,
-            {rowGeometry}  = gridBody,
-            recordId       = gridBody.getRecordId(record),
-            countColumns   = columns.getCount(),
-            cellEditing    = gridContainer.getPlugin('grid-cell-editing'),
-            editSession    = cellEditing?.session ?? null,
-            editsCells     = !!cellEditing && !cellEditing.disabled,
-            ariaColumnOffset = gridContainer.getAriaColumnOffset(gridBody.region),
-            ariaRow        = gridBody.isAriaLeadRegion,
-            cache          = {ariaColumnOffset, cellSelectionModel, colspanField, columnPositions, editSession, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store};
+            recordId           = gridBody.getRecordId(record),
+            countColumns       = columns.getCount(),
+            cellEditing        = gridContainer.getPlugin('grid-cell-editing'),
+            editSession        = cellEditing?.session ?? null,
+            editsCells         = !!cellEditing && !cellEditing.disabled,
+            ariaColumnOffset   = gridContainer.getAriaColumnOffset(gridBody.region),
+            ariaRow            = gridBody.isAriaLeadRegion,
+            cache              = {ariaColumnOffset, cellSelectionModel, colspanField, columnPositions, editSession, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store},
+            rowHeight;
 
         me.renderedPageOffset = gridBody.pageOffset;
+        rowHeight             = me.getRowHeight(rowIndex) + 'px';
 
         Object.assign(vdom, {
             data : {recordId, rowId: rowIndex},
             // Content-sized rows take height and offset from the view's geometry, fixed rows multiply
             style: {
-                display  : null, // Reset display in case it was hidden
-                height   : (rowGeometry ? rowGeometry.heightAt(rowIndex) : rowHeight) + 'px',
-                transform: me.getRowTransform(gridBody.getRowOffset(rowIndex))
+                display                     : null, // Reset display in case it was hidden
+                height                      : rowHeight,
+                '--neo-grid-row-cell-height': rowHeight,
+                transform                   : me.getRowTransform(view.getRowOffset(rowIndex))
             }
         });
 
         // One ARIA row per record: the lead region's row carries the row semantics and owns the rows the other
         // regions render for the same record, which leave the accessibility tree as `role="none"`
         if (ariaRow) {
-            let owns = gridBody.getAriaRowOwns(rowIndex);
+            let owns = view.getAriaRowOwns(gridBody, rowIndex);
 
             vdom['aria-rowindex'] = rowIndex + 1 + gridContainer.headerRowCount; // body rows follow the header rows
             vdom.role             = 'row';
@@ -483,19 +523,10 @@ class Row extends Component {
             rowCls.push('neo-even')
         }
 
-        let selectedRows = gridContainer?.view?.selectedRows;
-
-        if (selectedRows?.length > 0 && selectedRows.includes(recordId)) {
-            rowCls.push('neo-selected');
-            ariaRow ? (vdom['aria-selected'] = true) : delete vdom['aria-selected'];
-            // Note: fire('select') should ideally be handled by the SelectionModel observing the store/records,
-            // or we keep it here but suppress events during rendering if needed.
-            // gridContainer.fire('select', {record})
-        } else {
-            delete vdom['aria-selected']
-        }
-
         vdom.cls = rowCls;
+
+        // The View's row model writes its own answer, as on a granular repaint
+        view?.rowSelectionModel ? view.rowSelectionModel.applyRowSelection(me, record) : delete vdom['aria-selected'];
 
         let countPositions      = columnPositions.getCount(),
             columnItems         = columns._items,
@@ -520,16 +551,21 @@ class Row extends Component {
 
         // Pass 1: Render Pooled Cells (hideMode === 'removeDom' && !locked)
         // We render the FULL pool to ensure stable VDOM structure (0 inserts/moves).
-        for (i=mountedColumns[0]; i <= mountedColumns[1]; i++) {
+        for (i = mountedColumns[0]; i <= mountedColumns[1]; i++) {
             columnPosition = columnPositions.getAt(i);
-            if (!columnPosition) continue;
+
+            if (!columnPosition) {
+                continue
+            }
 
             column = columnItems?.[i]?.dataField === columnPosition.dataField
                 ? columnItems[i]
                 : columns.get(columnPosition.dataField);
 
             // Sanity check for bounds (e.g. if column count changed)
-            if (!column) continue;
+            if (!column) {
+                continue
+            }
 
             if (column.hideMode === 'removeDom' && !column.locked) {
                 poolIndex = i % poolSize;
@@ -541,12 +577,12 @@ class Row extends Component {
                     if (oldNode && oldNode.data?.recordId === recordId) {
                         // We must update the ID and colindex to match the new physical slot
                         Row.setCellId(oldNode, `${me.id}__cell-${poolIndex}`);
-                        oldNode['aria-colindex'] = i + 1 + ariaColumnOffset;
+                        oldNode['aria-colindex'] = column.ariaColumnIndex ?? i + 1 + ariaColumnOffset;
 
                         // Update position
                         if (columnPosition) {
-                            oldNode.style.left  = columnPosition.x + 'px';
-                            oldNode.style.width = columnPosition.width + 'px';
+                            oldNode.style.insetInlineStart = columnPosition.x + 'px';
+                            oldNode.style.width            = columnPosition.width + 'px';
                             // Reset visibility in case it was hidden by drag
                             if (!columnPosition.hidden) {
                                 oldNode.style.visibility = null
@@ -575,8 +611,8 @@ class Row extends Component {
 
                 cellConfig.style = {
                     ...cellConfig.style,
-                    left : columnPosition.x     + 'px',
-                    width: columnPosition.width + 'px'
+                    insetInlineStart: columnPosition.x     + 'px',
+                    width           : columnPosition.width + 'px'
                 };
 
                 // Happens during a column header drag OP, when leaving the painted range
@@ -604,16 +640,21 @@ class Row extends Component {
         // We MUST render these even if they are off-screen to preserve their DOM state (e.g. Canvas context).
         // This loop is O(TotalColumns), but typically few columns use this mode.
         if (hasPermanentColumns) {
-            for (i=0; i < countPositions; i++) {
+            for (i = 0; i < countPositions; i++) {
                 columnPosition = columnPositions.getAt(i);
-                if (!columnPosition) continue;
+
+                if (!columnPosition) {
+                    continue
+                }
 
                 column = columnItems?.[i]?.dataField === columnPosition.dataField
                     ? columnItems[i]
                     : columns.get(columnPosition.dataField);
 
                 // Sanity check
-                if (!column) continue;
+                if (!column) {
+                    continue
+                }
 
                 if (column.hideMode !== 'removeDom' || column.locked) {
                     isMounted = i >= mountedColumns[0] && i <= mountedColumns[1];
@@ -631,11 +672,11 @@ class Row extends Component {
                             // into a single row, and id-based diffing collapses (id-less insert
                             // storms, the DOM accumulating both generations).
                             Row.setCellId(oldNode, `${me.id}__${column.dataField}`);
-                            oldNode['aria-colindex'] = i + 1 + ariaColumnOffset;
+                            oldNode['aria-colindex'] = column.ariaColumnIndex ?? i + 1 + ariaColumnOffset;
 
                             if (columnPosition) {
-                                oldNode.style.left  = columnPosition.x + 'px';
-                                oldNode.style.width = columnPosition.width + 'px';
+                                oldNode.style.insetInlineStart = columnPosition.x + 'px';
+                                oldNode.style.width            = columnPosition.width + 'px';
 
                                 if (isMounted || column.locked) {
                                     if (columnPosition.hidden) {
@@ -674,8 +715,8 @@ class Row extends Component {
 
                     cellConfig.style = {
                         ...cellConfig.style,
-                        left : columnPosition.x     + 'px',
-                        width: columnPosition.width + 'px'
+                        insetInlineStart: columnPosition.x     + 'px',
+                        width           : columnPosition.width + 'px'
                     };
 
                     // Visibility Logic
@@ -696,7 +737,13 @@ class Row extends Component {
             }
         }
 
-        silent ? (gridBody && (gridBody.hasSilentVdomChanges = true)) : me.update()
+        if (!silent) {
+            if (me.components && Object.keys(me.components).length > 0) {
+                me.updateDepth = -1
+            }
+
+            me.update()
+        }
     }
 
     /**
@@ -707,12 +754,36 @@ class Row extends Component {
         let me = this;
 
         if (me.components) {
-            for (const key in me.components) {
+            for (let key in me.components) {
                 me.components[key].destroy()
             }
         }
 
         super.destroy(updateParentVdom, silent)
+    }
+
+    /**
+     * Relays one lifecycle config to every cell component this row owns. A row is a component,
+     * not a container, so the cascade `container.Base` performs for its items is done here by hand
+     * for the configs a pooled cell depends on: `mounted`, `theme` and `windowId`.
+     * @param {String} key
+     * @param {*} value
+     * @protected
+     */
+    forwardToCells(key, value) {
+        let {components} = this;
+
+        if (components) {
+            for (let cellKey in components) {
+                let component = components[cellKey];
+
+                if (key === 'theme' && component.applyParentTheme) {
+                    component.applyParentTheme(value)
+                } else {
+                    component[key] = value
+                }
+            }
+        }
     }
 
     /**
@@ -724,49 +795,111 @@ class Row extends Component {
     }
 
     /**
-     * The transform that places this row at an offset in px. `--grid-row-pin-offset` is the scroll pinning
+     * The height in px this row renders at an index: the grid's `rowHeight`, or in content-sized mode the view's
+     * geometry height without the extra height. The extra is room below the row inside its slot, so the cells
+     * keep the row's own height and a click there does not reach the row.
+     * @param {Number} rowIndex
+     * @returns {Number}
+     * @protected
+     */
+    getRowHeight(rowIndex) {
+        let {rowGeometry, rowHeight} = this.parent;
+
+        return rowGeometry ? rowGeometry.heightAt(rowIndex) - rowGeometry.extraHeightAt(rowIndex) : rowHeight
+    }
+
+    /**
+     * The transform that places this row at an offset in px. `--neo-grid-row-pin-offset` is the scroll pinning
      * delta of the `GridRowScrollPinning` main-thread addon.
      * @param {Number} offset
      * @returns {String}
      */
     getRowTransform(offset) {
-        return `translate3d(0px, calc(${offset}px + var(--grid-row-pin-offset, 0px)), 0px)`
+        return `translate3d(0px, calc(${offset}px + var(--neo-grid-row-pin-offset, 0px)), 0px)`
     }
 
     /**
      * Rows move while their record and index stay the same: every row when the view crosses into another scroll page,
      * and a content-sized row when a row above it changes its height. True if the page offset, height or offset this
-     * row rendered no longer matches the view's.
+     * row rendered no longer matches the view's. A change of only its extra height leaves the row itself current.
      * @returns {Boolean}
      * @protected
      */
     hasStaleGeometry() {
         let me            = this,
             gridBody      = me.parent,
+            view          = gridBody.view,
             {rowGeometry} = gridBody,
             {rowIndex}    = me,
             {style}       = me.vdom;
 
         return !!me.record && (me.renderedPageOffset !== gridBody.pageOffset || !!rowGeometry && (
-            style.height    !== rowGeometry.heightAt(rowIndex) + 'px' ||
-            style.transform !== me.getRowTransform(gridBody.getRowOffset(rowIndex))
+            style.height    !== me.getRowHeight(rowIndex) + 'px' ||
+            style.transform !== me.getRowTransform(view.getRowOffset(rowIndex))
         ))
     }
 
     /**
-     * Gives a recycled cell the id of its new slot. A content-sized text container inside it takes the matching
-     * id, so no two elements of a row share one.
-     * @param {Object} cell The cell's vdom
-     * @param {String} id
+     * @summary Handles locale-provider notifications on a pooled row: shared View-level providers flush through
+     * {@link Neo.grid.View#onLocaleChange}; body- or row-scoped providers and direct row overrides/owner switches
+     * route into the View's owning flush.
+     * @param {Object} payload Locale change payload from the owning `Neo.localization.Provider`
+     * @protected
      */
-    static setCellId(cell, id) {
-        let text = cell.cn?.[0];
+    onLocaleChange(payload) {
+        let me       = this,
+            gridBody = me.parent,
+            view     = gridBody?.view,
+            provider = payload?.provider,
+            reason   = payload?.reason;
 
-        cell.id = id;
-
-        if (text?.cls?.includes('neo-grid-cell-text')) {
-            text.id = `${id}__text`
+        if (payload && me.#lastLocalePayload === payload) {
+            return
         }
+
+        // Direct silent call (no payload) or shared provider on/above View: View#onLocaleChange owns the single batch
+        if (!payload || (provider && reason !== 'overrides' && reason !== 'owner' && view?.localized && view.getLocaleProvider() === provider)) {
+            me.refreshLocaleVdom(payload);
+            return
+        }
+
+        // Body-scoped provider notifications (below View) flush that whole body once through View
+        if (view && provider && reason !== 'overrides' && reason !== 'owner' && gridBody?.getLocaleProvider() === provider) {
+            view.onLocaleChange(payload, gridBody);
+            return
+        }
+
+        // Row-scoped provider, direct i18nOverrides, or owner switch (including detach to null): flush through View
+        if (me.refreshLocaleVdom(payload) && view?.vnodeInitialized) {
+            view.flushRowUpdates({includeComponents: true, rows: [me]})
+        } else if (!view) {
+            super.onLocaleChange(payload)
+        }
+    }
+
+    /**
+     * @summary Re-renders this pooled row silently against its bound record on a locale change, deduplicating per payload.
+     * @param {Object} [payload] Locale change payload from the owning `Neo.localization.Provider`
+     * @returns {Boolean} True when this row rendered a fresh VDOM for `payload`
+     * @protected
+     */
+    refreshLocaleVdom(payload) {
+        let me = this;
+
+        if (payload && me.#lastLocalePayload === payload) {
+            return false
+        }
+
+        if (payload) {
+            me.#lastLocalePayload = payload
+        }
+
+        if (me.record) {
+            me.createVdom(true, false);
+            return true
+        }
+
+        return false
     }
 
     /**
@@ -786,8 +919,9 @@ class Row extends Component {
                 identifier = proto.ntype || proto.className
             }
 
-            for (const key in me.components) {
+            for (let key in me.components) {
                 let component = me.components[key];
+
                 if (isString ? (component.ntype === identifier || component.className === identifier) : (component instanceof identifier)) {
                     component.set(config)
                 }
@@ -808,6 +942,7 @@ class Row extends Component {
      * @param {Boolean} [data.recycle=true] True to reuse cell VDOMs only while retaining the same record instance.
      * @param {Number} data.rowIndex The new row index.
      * @param {Boolean} [data.silent=false] True to prevent an immediate VDOM update (useful for batching).
+     * @returns {Boolean} True when this row's VDOM was updated, false when skipped.
      */
     updateContent({force=false, record, recycle=true, rowIndex, silent=false}) {
         let me = this;
@@ -815,14 +950,15 @@ class Row extends Component {
         // Optimization: Skip VDOM generation if the state hasn't changed.
         // This prevents thousands of redundant updates during simple scrolling.
         if (!force && me.record === record && me.rowIndex === rowIndex && !me.hasStaleGeometry()) {
-            return
+            return false
         }
 
         recycle     = recycle && me.record === record;
         me.record   = record;
         me.rowIndex = rowIndex;
 
-        me.createVdom(silent, recycle)
+        me.createVdom(silent, recycle);
+        return true
     }
 }
 

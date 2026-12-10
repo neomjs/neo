@@ -1,19 +1,20 @@
-import Base from '../../plugin/Base.mjs';
+import Base       from '../../plugin/Base.mjs';
+import VDomUpdate from '../../manager/VDomUpdate.mjs';
 
 /**
- * @summary Animates the rows of a grid body to their new positions after a sort or a filter.
+ * @summary Animates the rows of a grid view across all bodies to their new positions after a sort or a filter.
  *
- * The body's rows are a fixed pool: a sort or a filter re-binds pooled rows to records, and nothing may reorder,
- * append or remove a row (`learn/guides/datahandling/PooledGridAnimation.md`). So this plugin follows records,
- * never rows. Before the body re-binds, it notes where each displayed record sits. After the silent re-bind, every
- * row shows its new record at that record's previous offset, and a row whose record was not displayed is
- * transparent. One update later, the rows move to their new offsets and fade in under `neo-animate-rows-moving`,
- * the only class under which a row transitions. Scrolling (`neo-is-scrolling`) and the next store change end
- * the transition, so pooled rows never animate while they recycle.
+ * Attached once to {@link Neo.grid.View} instead of once per body, so start, center, and end regions share one
+ * Step-1 hold flush and one Step-2 transition flush with no static sibling map and no replaced body methods.
  *
- * The positions are fixed-height ones (`rowIndex × rowHeight`). With `contentSizedRows` the plugin stands aside:
- * the body handles the store events itself and renders its rows at their geometry offsets, without transitions.
- * The plugin follows the mode through the body's `rowGeometryChange` event, which fires before the rows re-render.
+ * The rows are a fixed pool (`learn/guides/datahandling/PooledGridAnimation.md`), so this plugin follows records,
+ * never rows. Before the View re-binds, it notes each displayed record's index. After the silent re-bind across
+ * all bodies, every row shows its new record at that record's previous offset, and a record that was not displayed
+ * starts transparent. One paint frame later, the rows move to their new offsets and fade in under
+ * `neo-animate-rows-moving`. Scrolling (`isScrollingChange`) and the next store change settle the transition.
+ *
+ * With `contentSizedRows` the plugin stands aside: it removes `neo-animate-rows` from the View, warns once, and
+ * lets the View handle store events directly.
  * @class Neo.grid.plugin.AnimateRows
  * @extends Neo.plugin.Base
  */
@@ -53,28 +54,26 @@ class AnimateRows extends Base {
     }
 
     /**
-     * The id of the setTimeout() call which ends the current transition.
-     * @member {Number|null} transitionTimeoutId=null
-     * @protected
-     */
-    transitionTimeoutId = null
-
-    /**
-     * The body's own store handlers, which this plugin replaces. Content-sized rows hand the events back to them.
-     * @member {Object|null} #bodyHandlers=null
-     */
-    #bodyHandlers = null
-    /**
      * Counts store changes and settles, so a step scheduled for an older change leaves the rows alone.
      * @member {Number} #change=0
      */
     #change = 0
     /**
-     * The rows the first step placed at their records' previous offsets, each mapped to the record it showed then.
-     * Cleared once the second step moves them, or once `settle()` puts them back.
-     * @member {Map|null} #pending=null
+     * Rows held at their records' previous offsets awaiting Step 2.
+     * @member {Map<Neo.grid.Row, Object>|null} #pending=null
      */
     #pending = null
+    /**
+     * The id of the setTimeout() call which ends the current transition.
+     * @member {Number|null} transitionTimeoutId=null
+     * @protected
+     */
+    transitionTimeoutId = null
+    /**
+     * Rows whose Step 2 target offsets were staged for a View update that has not landed yet.
+     * @member {Map<Neo.grid.Row, Object>|null} #unlanded=null
+     */
+    #unlanded = null
     /**
      * @member {Boolean} #warned=false
      */
@@ -87,19 +86,7 @@ class AnimateRows extends Base {
         super.construct(config);
 
         let me      = this,
-            {owner} = me,
-            {store} = owner;
-
-        // Remove the previous view listeners
-        owner.store = null;
-
-        me.#bodyHandlers = {filter: owner.onStoreFilter, load: owner.onStoreLoad};
-
-        owner.onStoreFilter = me.onStoreFilter.bind(me);
-        owner.onStoreLoad   = me.onStoreLoad  .bind(me);
-
-        // Add the re-bound listeners
-        owner.store = store;
+            {owner} = me;
 
         owner.on({
             isScrollingChange: me.onIsScrollingChange,
@@ -117,7 +104,7 @@ class AnimateRows extends Base {
      * @protected
      */
     afterSetTransitionDuration(value, oldValue) {
-        this.owner.addStyle({'--neo-duration': value + 'ms'})
+        this.owner.addStyle({'--neo-grid-animate-rows-transition-duration': value + 'ms'})
     }
 
     /**
@@ -127,13 +114,14 @@ class AnimateRows extends Base {
      * @protected
      */
     afterSetTransitionEasing(value, oldValue) {
-        this.owner.addStyle({'--neo-easing': value})
+        this.owner.addStyle({'--neo-grid-animate-rows-transition-timing-function': value})
     }
 
     /**
      * Triggered before the transitionEasing config gets changed
      * @param {String} value
      * @param {String} oldValue
+     * @returns {String}
      * @protected
      */
     beforeSetTransitionEasing(value, oldValue) {
@@ -145,38 +133,104 @@ class AnimateRows extends Base {
      */
     destroy(...args) {
         let me      = this,
-            {owner} = me,
-            {store} = owner;
+            {owner} = me;
 
         me.settle();
 
-        if (me.#bodyHandlers) {
-            store && (owner.store = null);
-            owner.onStoreFilter = me.#bodyHandlers.filter;
-            owner.onStoreLoad   = me.#bodyHandlers.load;
-            store && (owner.store = store);
-            me.#bodyHandlers    = null
+        if (!owner.isDestroyed) {
+            owner.removeCls('neo-animate-rows');
+
+            owner.un({
+                isScrollingChange: me.onIsScrollingChange,
+                rowGeometryChange: me.onRowGeometryChange,
+                scope            : me
+            });
+
+            owner.addStyle({
+                '--neo-grid-animate-rows-transition-duration'       : null,
+                '--neo-grid-animate-rows-transition-timing-function': null
+            })
         }
-
-        owner.removeCls('neo-animate-rows');
-
-        owner.un({
-            isScrollingChange: me.onIsScrollingChange,
-            rowGeometryChange: me.onRowGeometryChange,
-            scope            : me
-        });
-
-        owner.addStyle({
-            '--neo-duration': null,
-            '--neo-easing'  : null
-        });
 
         super.destroy(...args)
     }
 
     /**
-     * Scrolling recycles the pooled rows through their transforms, which must not animate
+     * @summary Returns the current animation epoch counter (monotonically incremented on each move or settle).
+     * @returns {Number}
+     */
+    getChangeId() {
+        return this.#change
+    }
+
+    /**
+     * @summary Intercepts `grid.View#onStoreFilter` to animate row reordering when not standing aside.
      * @param {Object} data
+     * @returns {Boolean} True when this plugin handled the filter pass.
+     */
+    handleStoreFilter(data) {
+        let me = this;
+
+        me.settle();
+
+        if (me.standAside()) {
+            return false
+        }
+
+        me.updateView();
+        return true
+    }
+
+    /**
+     * @summary Intercepts `grid.View#onStoreLoad` on sorts to animate row reordering when not standing aside.
+     * @param {Object}  data
+     * @param {Boolean} [data.isSort]
+     * @returns {Boolean} True when this plugin handled the sort pass.
+     */
+    handleStoreLoad(data) {
+        let me = this;
+
+        me.settle();
+
+        if (me.standAside() || !data?.isSort) {
+            return false
+        }
+
+        me.updateView();
+        return true
+    }
+
+    /**
+     * @summary Shows a row where Step 1 needs it: at its record's previous offset, or transparent when newly mounted.
+     * @param {Neo.grid.Row}      row
+     * @param {Number|undefined}  from The record's previous row index.
+     * @protected
+     */
+    hold(row, from) {
+        let {owner} = this,
+            {style} = row.vdom;
+
+        if (from === undefined) {
+            style.opacity = 0
+        } else {
+            style.transform = row.getRowTransform(from * owner.rowHeight - owner.pageOffset)
+        }
+    }
+
+    /**
+     * @summary Re-applies Step 1 holds when a repaint or record mutation runs before Step 2 dispatches.
+     */
+    holdPending() {
+        let me = this;
+
+        me.#pending?.forEach(({from, record}, row) => {
+            !row.isDestroyed && row.record === record && me.hold(row, from)
+        })
+    }
+
+    /**
+     * Scrolling recycles pooled rows through their transforms, which must not animate.
+     * @param {Object}  data
      * @param {Boolean} data.value
      * @protected
      */
@@ -185,40 +239,12 @@ class AnimateRows extends Base {
     }
 
     /**
-     * A switch to or from content-sized rows re-renders every row at the body's own offsets
+     * A switch to or from content-sized rows re-renders every row at the View's own offsets.
      * @protected
      */
     onRowGeometryChange() {
         this.settle();
         this.standAside()
-    }
-
-    /**
-     * @param {Object} data
-     * @param {Boolean} data.isFiltered
-     * @param {Object[]} data.items
-     * @param {Object[]} data.oldItems
-     * @param {Neo.data.Store} data.scope
-     */
-    onStoreFilter(data) {
-        let me = this;
-
-        me.settle();
-        me.standAside() ? me.#bodyHandlers.filter.call(me.owner, data) : me.updateView()
-    }
-
-    /**
-     * A sort moves the displayed records. Any other load replaces them, and the body renders it as usual.
-     * Either way, a move still in progress settles first.
-     * @param {Object} data
-     * @param {Boolean} [data.isSort]
-     * @protected
-     */
-    onStoreLoad(data) {
-        let me = this;
-
-        me.settle();
-        me.standAside() || !data.isSort ? me.#bodyHandlers.load.call(me.owner, data) : me.updateView()
     }
 
     /**
@@ -234,20 +260,82 @@ class AnimateRows extends Base {
     }
 
     /**
-     * @summary Ends any transition and puts every row the first step displaced back at its own offset.
-     *
-     * Also invalidates the second step of a pending change, so a late update neither moves a row that has been
-     * recycled for another record nor brings the transition back. A row that shows another record by now was
-     * re-rendered by the body and sits where it belongs.
+     * @summary Awaits Step 1 settlement and one browser paint frame, then dispatches one View-level Step 2 flight.
+     * @param {Object}                    data
+     * @param {Number}                    data.change Generation counter for this animated move
+     * @param {Map<Neo.grid.Row, Object>} data.moved  Rows participating in the move with their record snapshots
+     * @param {Promise<Object>}           data.step1  Promise settling once Step 1 transforms land
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async runStep2({change, moved, step1}) {
+        let me      = this,
+            {owner} = me;
+
+        try {
+            await step1
+        } catch (reason) {
+            change === me.#change && !me.isDestroyed && me.settle();
+            reason !== Neo.isDestroyed && console.error('grid.plugin.AnimateRows: the first step failed', reason);
+            return
+        }
+
+        if (me.isDestroyed || owner.isDestroyed || change !== me.#change) {
+            return
+        }
+
+        let framed = await me.waitForPaintFrame();
+
+        if (me.isDestroyed || owner.isDestroyed || change !== me.#change) {
+            return
+        }
+
+        if (!framed) {
+            me.settle();
+            return
+        }
+
+        me.#pending  = null;
+        me.#unlanded = moved;
+
+        moved.forEach(({record}, row) => {
+            !row.isDestroyed && row.record === record && me.place(row)
+        });
+
+        // View (1) -> Body (2) -> Row (3) carries view cls and all bodies' row transform/opacity in one batch
+        owner.silentVdomUpdate = true;
+        owner.addCls('neo-animate-rows-moving');
+        owner.silentVdomUpdate = false;
+
+        owner.denseUpdate = true;
+        owner.updateDepth = owner.updateDepth === -1 ? -1 : Math.max(owner.updateDepth || 1, 3);
+
+        owner.promiseUpdate().then(() => {
+            if (change === me.#change) {
+                me.#unlanded = null
+            }
+        }, reason => {
+            !me.isDestroyed && change === me.#change && me.settle();
+            reason !== Neo.isDestroyed && console.error('grid.plugin.AnimateRows: the second step failed', reason)
+        });
+
+        me.transitionTimeoutId = setTimeout(() => {
+            change === me.#change && me.settle()
+        }, me.transitionDuration)
+    }
+
+    /**
+     * @summary Ends any transition and puts every displaced row across all bodies back at its own offset.
      * @protected
      */
     settle() {
         let me      = this,
             {owner} = me,
-            pending = me.#pending;
+            pending = me.#pending || me.#unlanded;
 
         me.#change++;
-        me.#pending = null;
+        me.#pending  = null;
+        me.#unlanded = null;
 
         clearTimeout(me.transitionTimeoutId);
         me.transitionTimeoutId = null;
@@ -257,15 +345,15 @@ class AnimateRows extends Base {
         }
 
         if (pending) {
-            pending.forEach((record, row) => {
+            pending.forEach(({record}, row) => {
                 !row.isDestroyed && row.record === record && me.place(row)
             });
 
-            owner.updateDepth = -1
+            owner.denseUpdate = true;
+            owner.updateDepth = owner.updateDepth === -1 ? -1 : Math.max(owner.updateDepth || 1, 3)
         }
 
         if (owner.cls.includes('neo-animate-rows-moving')) {
-            // Its update carries the placed rows, too
             owner.removeCls('neo-animate-rows-moving')
         } else if (pending) {
             owner.update()
@@ -273,11 +361,9 @@ class AnimateRows extends Base {
     }
 
     /**
-     * Content-sized rows have no fixed-height positions to animate to, and this plugin does not read the row
-     * geometry. In that mode it takes `neo-animate-rows` off the body and warns, once, that `animatedRowSorting`
-     * is ignored; a store event goes to the body's own handler. Back in fixed-height mode, the class returns.
-     * Runs on every store event, and on `rowGeometryChange`, before the rows re-render for a new mode.
-     * @returns {Boolean} True if the plugin stands aside
+     * Content-sized rows have no fixed-height positions to animate to. In that mode the plugin removes
+     * `neo-animate-rows` from the View and warns once.
+     * @returns {Boolean} True if the plugin stands aside.
      * @protected
      */
     standAside() {
@@ -296,87 +382,85 @@ class AnimateRows extends Base {
     }
 
     /**
-     * @summary Re-binds the pooled rows to the store's new order, then moves each displayed record from its
-     * previous offset to its new one.
-     *
-     * The first update shows every row with its new record at that record's previous offset, so the screen does
-     * not change yet; a record that was not displayed starts transparent at its new offset. The second update
-     * adds `neo-animate-rows-moving` and the new offsets, and the browser transitions between the two. A record
-     * that left the display has no row anymore; its slot shows another record.
-     *
-     * A scroll, the next store event, a switch of row mode, a destroy, or a failed first update between the two
-     * steps settles the rows instead (`settle()`). The store handlers settle any earlier move before calling this.
+     * @summary Re-binds all bodies' pooled rows silently, holds moved records at their previous offsets in one
+     * View Step-1 flight, then transitions them in one View Step-2 flight.
      * @protected
      */
     updateView() {
-        let me          = this,
-            {owner}     = me,
-            {rowHeight} = owner,
-            change      = me.#change,
-            moved       = new Map(),
-            previous    = new Map();
+        let me       = this,
+            {owner}  = me,
+            change   = me.#change,
+            moved    = new Map(),
+            previous = new Map();
 
-        // The body defers a re-bind while its own update is in flight: this change renders without a transition
-        if (owner.isVdomUpdating) {
-            owner.createViewData();
+        if (!owner.store || owner.store.isLoading || owner.availableRows < 1) {
             return
         }
 
-        owner.items.forEach(row => {
-            row.record && previous.set(owner.getRecordId(row.record), row.rowIndex)
-        });
+        for (let body of owner.bodies) {
+            body.items.forEach(row => {
+                row.record && previous.set(owner.getRecordId(row.record), row.rowIndex)
+            });
 
-        // A body that cannot render yet binds nothing here, so every row keeps its index and none moves
-        owner.createViewData(true);
-
-        owner.items.forEach(row => {
-            if (row.record) {
-                let from    = previous.get(owner.getRecordId(row.record)),
-                    {style} = row.vdom;
-
-                if (from === undefined) {
-                    style.opacity = 0;
-                    moved.set(row, row.record)
-                } else if (from !== row.rowIndex) {
-                    style.transform = row.getRowTransform(from * rowHeight - owner.pageOffset);
-                    moved.set(row, row.record)
-                }
+            if (previous.size > 0) {
+                break
             }
-        });
+        }
 
-        owner.updateDepth = -1;
+        owner.renderBodies({updatePages: true});
+
+        for (let body of owner.bodies) {
+            body.items.forEach(row => {
+                if (row.record) {
+                    let from = previous.get(owner.getRecordId(row.record));
+
+                    if (from !== row.rowIndex) {
+                        me.hold(row, from);
+                        moved.set(row, {from, record: row.record})
+                    }
+                }
+            })
+        }
 
         if (moved.size < 1) {
-            owner.update();
+            owner.flushWindow();
             return
         }
 
         me.#pending = moved;
 
-        owner.promiseUpdate().then(() => {
-            // settle() has put the rows back, or a newer change owns them
-            if (me.isDestroyed || owner.isDestroyed || change !== me.#change) {
-                return
-            }
+        let step1;
 
-            me.#pending = null;
+        if (owner.isVdomUpdating) {
+            owner.prepareWindowFlush();
+            step1 = new Promise(resolve => {
+                VDomUpdate.registerPostUpdate(owner.id, owner.id, resolve)
+            })
+        } else {
+            step1 = owner.flushWindow(true)
+        }
 
-            moved.forEach((record, row) => {
-                row.record === record && me.place(row)
-            });
+        me.runStep2({change, moved, step1})
+    }
 
-            // The class and the new offsets reach the DOM in one update, so the browser transitions to them
-            owner.updateDepth = -1;
-            owner.addCls('neo-animate-rows-moving');
+    /**
+     * @summary Waits for one browser animation frame so Step 1's held row transforms commit before Step 2 arrives.
+     * @returns {Promise<Boolean>}
+     * @protected
+     */
+    async waitForPaintFrame() {
+        let {owner} = this,
+            fn      = Neo.main?.DomAccess?.waitForNextFrame;
 
-            me.transitionTimeoutId = setTimeout(() => {
-                change === me.#change && me.settle()
-            }, me.transitionDuration)
-        }, reason => {
-            // Only this change's rows are put back: a newer change owns the rows by now
-            change === me.#change && !me.isDestroyed && me.settle();
-            reason !== Neo.isDestroyed && console.error('grid.plugin.AnimateRows: the first step failed', reason)
-        })
+        if (typeof fn !== 'function') {
+            return false
+        }
+
+        try {
+            return await fn.call(Neo.main.DomAccess, {windowId: owner.windowId})
+        } catch {
+            return false
+        }
     }
 }
 

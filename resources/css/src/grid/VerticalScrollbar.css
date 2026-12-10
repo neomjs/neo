@@ -1,0 +1,46 @@
+.neo-grid-vertical-scrollbar {
+    color-scheme    : var(--neo-grid-scrollbar-color-scheme, light);
+    inset-block     : 31px 1px; /* header-toolbar height at block-start */
+    inset-inline-end: 0;
+    opacity         : 0;
+    overflow-x      : hidden;
+    overflow-y      : scroll;
+    position        : absolute;
+    transition      : opacity 1s ease-out;
+    width           : var(--neo-grid-scrollbar-width, 16px);
+    z-index         : 10;
+
+    &:hover {
+        opacity: 1;
+    }
+
+    .neo-grid-scrollbar-content {
+        width: 10px;
+    }
+}
+
+/* In the dev branch, the wrapper class might be different,
+   let's apply this hover logic to the container itself. */
+.neo-grid-container:has(.neo-grid-body.neo-is-scrolling) {
+    .neo-grid-vertical-scrollbar {
+        opacity: 1;
+    }
+}
+
+body.neo-has-touch {
+    .neo-grid-vertical-scrollbar {
+        opacity: 1;
+        width  : var(--neo-grid-scrollbar-touch-width, 40px);
+
+        &::-webkit-scrollbar {
+            width: var(--neo-grid-scrollbar-touch-width, 40px);
+        }
+
+        &::-webkit-scrollbar-thumb {
+            background-clip : padding-box;
+            background-color: var(--neo-grid-scrollbar-thumb-color, rgba(128, 128, 128, 0.5));
+            border          : 8px solid transparent;
+            border-radius   : var(--neo-grid-scrollbar-thumb-border-radius);
+        }
+    }
+}

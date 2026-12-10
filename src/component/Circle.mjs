@@ -10,8 +10,8 @@ let DragZone;
 /**
  * @summary A highly interactive circular component for displaying and arranging items in a radial layout.
  *
- * This component renders a central circle that can be expanded or collapsed on mouse interaction. When expanded,
- * it reveals a series of items arranged in an outer circle. The component is flippable, showing a backside
+ * This component renders a central circle that expands on mouse hover, or toggles with a long press on touch.
+ * When expanded, it reveals a series of items arranged in an outer circle. The component is flippable, showing a backside
  * with additional actions. Items within the circle are draggable.
  *
  * This class is a sophisticated example of leveraging the framework's VDOM manipulation for complex animations
@@ -152,6 +152,19 @@ class Circle extends Component {
     }
 
     /**
+     * Cancels proxy setup if the item gesture ends before the zone is ready.
+     * @member {AbortController|null} dragStartAbortController=null
+     * @protected
+     */
+    dragStartAbortController = null;
+
+    /** @member {Number|null} #itemDragGestureId The active item gesture ID from DragDrop. */
+    #itemDragGestureId = null
+
+    /** @member {Object|null} #rotationGesture The angle and item index before the admitted pair started. */
+    #rotationGesture = null
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -175,9 +188,9 @@ class Circle extends Component {
         }
 
         me.addDomListeners([{
-            mouseenter: me.expand,
-            mouseleave: me.collapse,
-            scope     : me
+            pointerenter: me.onHoverEnter,
+            pointerleave: me.onHoverLeave,
+            scope       : me
         }, {
             contextmenu: me.onContextMenu,
             delegate   : 'neo-circle-back',
@@ -201,6 +214,16 @@ class Circle extends Component {
                 local  : true,
                 passive: false
             }
+        }, {
+            'press:start': me.onGesturePress,
+            delegate     : 'neo-circle',
+            scope        : me
+        }, {
+            'rotate:start' : me.onGestureRotate,
+            'rotate:move'  : me.onGestureRotate,
+            'rotate:end'   : me.onGestureRotate,
+            'rotate:cancel': me.onGestureRotate,
+            scope          : me
         }]);
 
         me.store = Neo.create(Collection, {
@@ -214,6 +237,22 @@ class Circle extends Component {
         me.updateTitle(true);
 
         me.update()
+    }
+
+    /**
+     * @summary Restores the last committed angle if the Circle detaches during a rotation.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        let me = this;
+
+        super.afterSetMounted(value, oldValue);
+
+        if (!value && me.#rotationGesture) {
+            me.onGestureRotate({gestureId: me.#rotationGesture.gestureId, phase: 'cancel'})
+        }
     }
 
     /**
@@ -250,7 +289,7 @@ class Circle extends Component {
         value && import('../draggable/DragZone.mjs').then(module => {
             DragZone = module.default;
 
-            if (!me.dragListenersAdded) {
+            if (!me.isDestroying && !me.isDestroyed && me.draggable && !me.dragListenersAdded) {
                 domListeners.push(
                     {'drag:end'  : me.onDragEnd,   scope: me, delegate: 'neo-circle-item'},
                     {'drag:start': me.onDragStart, scope: me, delegate: 'neo-circle-item'}
@@ -359,7 +398,9 @@ class Circle extends Component {
      * @protected
      */
     afterSetRotateZ(value, oldValue) {
-        oldValue && this.vnodeInitialized && this.rotate()
+        if (oldValue !== undefined && this.vnodeInitialized && !this.isDestroying) {
+            this.rotate()
+        }
     }
 
     /**
@@ -432,7 +473,7 @@ class Circle extends Component {
     }
 
     /**
-     *
+     * @summary Collapses the ring and removes the portraits from rendering and hit testing.
      */
     collapse() {
         let me = this;
@@ -507,9 +548,9 @@ class Circle extends Component {
         for (; i < countItems; i++) {
             frontEl.cn.push({
                 id      : me.getItemId(i),
-                cls     : itemCls,
+                cls     : [...itemCls],
                 tabIndex: -1,
-                style: {
+                style   : {
                     height: itemSize              + 'px',
                     left  : itemPositions[i].left + 'px',
                     top   : itemPositions[i].top  + 'px',
@@ -684,70 +725,192 @@ class Circle extends Component {
     }
 
     /**
-     * @param data
+     * @summary Finishes the item gesture and lets the zone remove its drag proxy.
+     * @param {Object} data
      */
     onDragEnd(data) {
-        console.log('onDragEnd', data)
+        let me = this;
+
+        if (!me.dragStartAbortController || (data.gestureId != null && data.gestureId !== me.#itemDragGestureId)) return;
+
+        me.resetDragStart();
+        me.dragZone?.dragEnd(data)
     }
 
     /**
-     * @param data
+     * @summary Starts an item drag using the VDOM of the delegated item and the gesture's abort signal.
+     * @param {Object} data
      */
     onDragStart(data) {
-        console.log('onDragStart', data)
+        let me = this,
+            dragElement;
 
-        let me           = this,
-            wrapperStyle = me.wrapperStyle || {};
+        if (me.#rotationGesture) {
+            me.cancelItemDrag(data.gestureId);
+            return
+        }
 
-        me.isDragging = true;
+        dragElement = me.getItemEl(data.currentTarget);
+
+        if (!dragElement) return;
 
         if (!me.dragZone) {
             me.dragZone = Neo.create({
                 module         : DragZone,
                 appName        : me.appName,
                 bodyCursorStyle: 'move !important',
-                dragElement    : me.vdom,
-                dragProxyConfig: {vdom: me.getProxyVdom()},
+                dragElement,
                 owner          : me,
                 useProxyWrapper: false,
                 windowId       : me.windowId,
                 ...me.dragZoneConfig
-            })
+            });
+
+            me.dragZone.on('dragCancel', me.resetDragStart, me)
         }
 
-        me.dragZone.dragStart(data);
-
-        wrapperStyle.opacity = 0.7;
-
-        me.wrapperStyle = wrapperStyle
+        me.dragStartAbortController?.abort();
+        me.dragStartAbortController = new AbortController();
+        me.#itemDragGestureId       = data.gestureId ?? null;
+        me.dragZone.dragElement     = dragElement;
+        me.dragZone.dragStart(data, me.dragStartAbortController.signal)
     }
 
     /**
+     * @summary Applies the same angle bounds and item index to wheel and touch input.
+     * @param {Number} angle
+     * @protected
+     */
+    applyInputRotation(angle) {
+        let me         = this,
+            {maxItems} = me,
+            itemAngle,
+            maxAngle,
+            rotateZ;
+
+        if (maxItems <= 0) return;
+
+        itemAngle = 360 / maxItems;
+        maxAngle  = Math.max(0, (me.store.getCount() - maxItems) * itemAngle);
+        rotateZ   = Math.max(0, Math.min(maxAngle, angle));
+
+        me.set({rotationIndex: Math.floor(rotateZ / itemAngle), rotateZ})
+    }
+
+    /**
+     * @summary Toggles the presentation on a long press of the disc. Touch has no hover, so this is its gesture;
+     * a tap leaves the presentation alone, so a stray touch never flips it.
+     * @param {Object} data Gesture data from the owning Main window.
+     * @protected
+     */
+    onGesturePress(data) {
+        if (data.pointerType !== 'mouse') {
+            this.collapsed ? this.expand() : this.collapse()
+        }
+    }
+
+    /**
+     * @summary Applies cumulative rotation from the admitted pair and rolls back on cancellation.
+     * @param {Object} data Gesture data from the owning Main window.
+     */
+    onGestureRotate({gestureId, phase, rotation}) {
+        let me      = this,
+            gesture = me.#rotationGesture;
+
+        if (phase === 'start') {
+            if (gesture) return;
+
+            me.#rotationGesture = {gestureId, angle: me.rotateZ, index: me.rotationIndex};
+            me.cancelItemDrag(me.#itemDragGestureId, me.dragStartAbortController);
+            return
+        }
+
+        if (!gesture || gesture.gestureId !== gestureId) return;
+
+        if (phase === 'end' || phase === 'cancel') me.#rotationGesture = null;
+
+        if (phase === 'cancel') {
+            me.set({rotationIndex: gesture.index, rotateZ: gesture.angle})
+        } else if (Number.isFinite(rotation)) {
+            me.applyInputRotation(gesture.angle + rotation)
+        }
+    }
+
+    /**
+     * @summary Expands Circle when a mouse pointer enters its surface.
+     * @param {Object} data
+     * @protected
+     */
+    onHoverEnter(data) {
+        if (data.pointerType === 'mouse') {
+            this.expand()
+        }
+    }
+
+    /**
+     * @summary Collapses Circle when a mouse pointer leaves its surface.
+     * @param {Object} data
+     * @protected
+     */
+    onHoverLeave(data) {
+        if (data.pointerType === 'mouse') {
+            this.collapse()
+        }
+    }
+
+    /**
+     * @summary Keeps the normal local wheel action available outside an admitted pair.
      * @param {Object} data
      */
-    onMouseWheel(data) {
-        let me        = this,
-            deltaY    = data.deltaY,
-            itemAngle = 360 / me.maxItems,
-            maxAngle  = Math.max(0, (me.store.getCount() - me.maxItems) * itemAngle),
-            rotateZ   = me.rotateZ;
+    onMouseWheel({deltaY}) {
+        if (!this.#rotationGesture) {
+            this.applyInputRotation(this.rotateZ + (Math.abs(deltaY) > 1 ? deltaY : 0))
+        }
+    }
 
-        if (deltaY >  1 || deltaY < -1) {
-            rotateZ += deltaY
+    /**
+     * @summary Cancels the matching DragDrop gesture and aborts pending proxy setup before rotating.
+     * @param {Number|null} gestureId The DragDrop gesture ID, independent of the rotation ID.
+     * @param {AbortController|null} [controller] Present when Circle already accepted the item drag.
+     * @protected
+     */
+    cancelItemDrag(gestureId, controller) {
+        let me         = this,
+            {windowId} = me,
+            finish     = () => {
+                if (controller && me.dragStartAbortController === controller && !me.isDestroying && !me.isDestroyed) {
+                    me.dragZone?.onDragCancel({gestureId, windowId})
+                }
+            };
+
+        controller?.abort();
+
+        if (gestureId == null) {
+            finish();
+            return
         }
 
-        if (rotateZ < 0) {
-            rotateZ = 0;
-        } else if (rotateZ > maxAngle) {
-            rotateZ = maxAngle
-        }
+        Neo.main.addon.DragDrop.cancelDrag({gestureId, windowId}).then(cancelled => {
+            if (!cancelled) finish()
+        }, error => {
+            finish();
 
-        if (!(me.rotateZ === 0 && rotateZ === 0) && !(me.rotateZ === maxAngle && rotateZ === maxAngle)) {
-            me.rotateZ       = rotateZ;
-            me.rotationIndex = Math.floor(rotateZ / itemAngle);
+            if (error !== Neo.isDestroyed && error?.name !== 'PortDisconnectedError') {
+                console.error('Circle: item drag cancellation failed', error)
+            }
+        })
+    }
 
-            me.rotate()
-        }
+    /**
+     * @summary Stops proxy setup when the item gesture is released or cancelled.
+     * @protected
+     */
+    resetDragStart() {
+        let me = this;
+
+        me.dragStartAbortController?.abort();
+        me.dragStartAbortController = null;
+        me.#itemDragGestureId       = null
     }
 
     /**
@@ -756,26 +919,24 @@ class Circle extends Component {
     rotate() {
         let me             = this,
             circleCenterEl = me.vdom.cn[0],
-            transform = [
-                `rotateX(${me.rotateX}deg)`,
-                `rotateY(${me.rotateY}deg)`,
-                `rotateZ(${me.rotateZ}deg)`
-            ].join(' ');
+            paint          = () => {
+                if (me.isDestroying || me.isDestroyed) return;
+
+                me.updateItemAngle(true);
+                circleCenterEl.style.transform = `rotateX(${me.rotateX}deg) rotateY(${me.rotateY}deg) rotateZ(${me.rotateZ}deg)`;
+                me.update()
+            };
 
         if (me.circleCenterHasTransitionCls) {
             NeoArray.add(circleCenterEl.cls, 'no-transition');
 
             me.circleCenterHasTransitionCls = false;
 
-            me.promiseUpdate().then(() => {
-                me.updateItemAngle(true);
-                circleCenterEl.style.transform = transform;
-                me.update()
+            me.promiseUpdate().then(paint, error => {
+                if (error !== Neo.isDestroyed) console.error('Circle: rotation update failed', error)
             })
         } else {
-            me.updateItemAngle(true);
-            circleCenterEl.style.transform = transform;
-            me.update()
+            paint()
         }
     }
 
@@ -861,6 +1022,7 @@ class Circle extends Component {
     }
 
     /**
+     * @summary Updates the visible ring and portrait presentation together.
      * @param {Boolean} silent=false
      */
     updateOuterCircle(silent=false) {
@@ -887,6 +1049,7 @@ class Circle extends Component {
             }
         }
 
+        NeoArray[me.collapsed ? 'add' : 'remove'](me.getFrontEl().cls, 'neo-circle-collapsed');
         Object.assign(outerCircle.style, opts);
 
         !silent && me.update()

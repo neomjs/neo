@@ -1,0 +1,11 @@
+:where(.neo-theme-cyberpunk) { /* .neo-timeline-event-editor */
+    --neo-timeline-editor-border-color         : var(--neo-color-border-accent);
+    --neo-timeline-editor-border-radius        : 0;
+    --neo-timeline-editor-box-shadow           : 0 0 10px var(--neo-color-border-accent), 0 12px 32px color-mix(in srgb, var(--neo-color-background-canvas) 75%, transparent);
+    --neo-timeline-editor-font-family          : var(--neo-global-font-family);
+    --neo-timeline-editor-font-size            : 14px;
+    --neo-timeline-editor-accent-color         : var(--neo-color-text-accent);
+    --neo-timeline-editor-accent-contrast-color: var(--neo-color-background-canvas);
+    --neo-timeline-editor-cancel-background    : var(--neo-color-background-canvas);
+    --neo-timeline-editor-button-border-radius : 0;
+}

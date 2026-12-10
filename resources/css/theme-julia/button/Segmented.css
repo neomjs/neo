@@ -1,0 +1,4 @@
+/* Campanile segmented control: Romanesque threshold sill matching button radii instead of a pill. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-segmented-button-border-radius: var(--neo-control-radius);
+}

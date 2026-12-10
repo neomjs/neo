@@ -1,5 +1,6 @@
 import Controller        from '../../../../src/controller/Component.mjs';
 import CubeLayoutButton  from './CubeLayoutButton.mjs'; // required for the Portal App .md file
+import HashHistory       from '../../../../src/util/HashHistory.mjs';
 import SeoService        from '../../service/Seo.mjs';
 import {getSearchParams} from '../../Util.mjs';
 
@@ -22,6 +23,9 @@ class MainContainerController extends Controller {
             '/learn/{*itemId}': 'onRouteLearnItem'
         }
     }
+
+    /** @member {Number} #learnRouteRequest Identifies the latest Learn navigation while the tree loads. */
+    #learnRouteRequest = 0
 
     /**
      * @param {Object} config
@@ -96,6 +100,9 @@ class MainContainerController extends Controller {
     onRouteDefault(data) {
         let currentPageRecord = this.getStateProvider().data.currentPageRecord;
 
+        this.#learnRouteRequest++;
+        this.getReference('content')?.setRouteSection(currentPageRecord);
+
         if (!currentPageRecord) {
             this.onRouteLearnItem({itemId: 'benefits/Introduction'})
         } else {
@@ -104,7 +111,7 @@ class MainContainerController extends Controller {
     }
 
     /**
-     * @summary Selects the matching learn tree leaf record and refines the window title when loaded.
+     * @summary Selects the requested article and section and sets the window title.
      * @param {Object} data
      * @param {String} data.itemId
      * @param {Object} value
@@ -120,9 +127,11 @@ class MainContainerController extends Controller {
         // through means an exact-lookup miss and a blank page — the id has to be separated from the
         // in-page anchor here. Route params are the app's to interpret; widening the shared router's
         // wildcard would change capture semantics for every routed app.
-        const recordId     = itemId.split('#')[0],
-              route        = value?.hashString || `/learn/${recordId}`,
-              navigationId = value?.hashString
+        const request                  = ++this.#learnRouteRequest,
+              [recordId, itemFragment] = itemId.split('#', 2),
+              fragment                 = itemFragment || value?.fragment,
+              route                    = value?.hashString || `/learn/${recordId}`,
+              navigationId             = value?.hashString
                   ? SeoService.registerNavigation({route: value.hashString, windowId: this.windowId})
                   : undefined;
 
@@ -132,6 +141,8 @@ class MainContainerController extends Controller {
         }
 
         const select = async () => {
+            if (request !== this.#learnRouteRequest || this.isDestroyed) return;
+
             const record = store.get(recordId);
 
             if (record?.route) {
@@ -142,6 +153,14 @@ class MainContainerController extends Controller {
                 return
             }
 
+            const currentTop       = HashHistory.first(this.windowId),
+                  resolvedFragment = itemFragment ?? (
+                      currentTop?.windowId === this.windowId && currentTop.hashString === route
+                          ? currentTop.fragment
+                          : fragment
+                  );
+
+            this.getReference('content')?.setRouteSection(record, resolvedFragment);
             stateProvider.data.currentPageRecord = record;
 
             if (record?.name) {
@@ -168,6 +187,24 @@ class MainContainerController extends Controller {
                 delay: 10,
                 once : true
             })
+        }
+    }
+
+    /**
+     * @summary Synchronizes the contents selection and reveals an explicitly routed heading.
+     * @param {Object} data
+     * @param {Object|null} data.record
+     * @param {Boolean} [data.scrollToHeading=true]
+     */
+    onRouteSection({record, scrollToHeading=true}) {
+        const {list} = this.getReference('page-sections-container');
+
+        if (record) {
+            list.selectionModel.select(record);
+
+            if (scrollToHeading) return list.onSelectionChange({record})
+        } else {
+            list.selectionModel.deselectAll()
         }
     }
 

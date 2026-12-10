@@ -1,0 +1,34 @@
+import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
+
+/**
+ * @summary Presents the configured themes with the Engine's radio menu. The Portal controller applies a
+ * choice through the same reveal, storage and example-link path as the header's scheme toggle.
+ * @class Portal.view.AppearanceButton
+ * @extends Neo.button.ThemeSwitcher
+ */
+class AppearanceButton extends ThemeSwitcher {
+    static config = {
+        /**
+         * @member {String} className='Portal.view.AppearanceButton'
+         * @protected
+         */
+        className: 'Portal.view.AppearanceButton',
+        /**
+         * @member {Boolean} showText=false
+         */
+        showText: false
+    }
+
+    /**
+     * @summary Routes a menu choice through the same persisted appearance change as the scheme button.
+     * @param {String} theme
+     * @param {Object|null} [data]
+     * @returns {Promise<void>}
+     * @protected
+     */
+    selectTheme(theme, data) {
+        return this.up('viewport').getController().onSwitchTheme(data, theme)
+    }
+}
+
+export default Neo.setupClass(AppearanceButton);

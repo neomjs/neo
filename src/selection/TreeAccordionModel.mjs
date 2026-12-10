@@ -47,7 +47,7 @@ class TreeAccordionModel extends TreeModel {
      * @returns {Object|null}
      */
     checkForParent({parentId}) {
-        return parentId ? this.view.store.get(parentId) : null
+        return parentId != null ? this.view.store.get(parentId) : null
     }
 
     /**
@@ -95,34 +95,30 @@ class TreeAccordionModel extends TreeModel {
      * @returns {Object|null}
      */
     checkNextParentSibling(record) {
-        let me            = this,
-            parent        = me.view.store.get(record.parentId),
-            parentSibling = me.checkForSibling(parent, 1);
+        let me     = this,
+            parent = record?.parentId != null ? me.view.store.get(record.parentId) : null,
+            parentSibling;
 
-        if (!parentSibling && parent.parentId) {
-            me.checkNextParentSibling(parent)
+        // Reached the root: there is no ancestor left which could have a next sibling
+        if (!parent) {
+            return null
+        }
+
+        parentSibling = me.checkForSibling(parent, 1);
+
+        if (!parentSibling && parent.parentId != null) {
+            parentSibling = me.checkNextParentSibling(parent)
         }
 
         return parentSibling
     }
 
     /**
-     * Called by keys (List.mjs:register)
-     * Toggle collapse or if isLeaf select next item
+     * @summary Enter belongs to the Navigator, as in `Neo.selection.TreeModel`: it clicks the focused item, which opens
+     * or closes a folder and selects a leaf. Acting on the selection here as well moved it one item past the focused one.
      * @param {Object} data
      */
-    onKeyDownEnter(data) {
-        let me     = this,
-            {view} = me,
-            itemId = me.getSelection()[0],
-            record = view.store.get(view.getItemRecordId(itemId));
-
-        if (record.isLeaf || record.collapsed) {
-            me.onKeyDownRight(data)
-        } else {
-            me.onKeyDownLeft(data)
-        }
-    }
+    onKeyDownEnter(data) {}
 
     /**
      * Called by keys (List.mjs:register)
@@ -200,7 +196,10 @@ class TreeAccordionModel extends TreeModel {
                 if (!record.isLeaf && !record.collapsed) {
                     // find first child
                     newRecord = me.checkForChild(record)
-                } else {
+                }
+
+                // leaf, collapsed folder or expanded folder without children
+                if (!newRecord) {
                     // find next sibling
                     newRecord = me.checkForSibling(record, step);
                     // no ==> loop through parent next siblings until no parent

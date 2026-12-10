@@ -1,0 +1,29 @@
+:where(.neo-theme-neo-light) {
+    --plan-header-bg   : #ffffff;
+    --plan-border      : #d8dee8;
+    --plan-title       : #17243a;
+    --plan-muted       : #56657a;
+    --plan-badge-bg    : #eef4ff;
+    --plan-badge-border: #b8cdf0;
+    --plan-badge-text  : #1e3a6e;
+    --plan-control-bg  : #f6f8fb;
+    --plan-hover-bg    : #e7edf6;
+    --plan-selected-bg : #243e70;
+    --plan-selected-text: #ffffff;
+    --plan-focus       : #285bd4;
+}
+
+:where(.neo-theme-neo-dark) {
+    --plan-header-bg   : #171e2c;
+    --plan-border      : #38465b;
+    --plan-title       : #f1f5fb;
+    --plan-muted       : #b0bed0;
+    --plan-badge-bg    : #1f2b40;
+    --plan-badge-border: #4a6389;
+    --plan-badge-text  : #dbeafe;
+    --plan-control-bg  : #253145;
+    --plan-hover-bg    : #34445c;
+    --plan-selected-bg : #b9ccf6;
+    --plan-selected-text: #18253c;
+    --plan-focus       : #a9c7ff;
+}

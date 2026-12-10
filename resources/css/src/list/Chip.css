@@ -1,0 +1,42 @@
+.neo-chip-list.neo-list {
+    border  : var(--neo-list-container-border);
+    overflow: auto;
+
+    .neo-list-item {
+        /* The item paints the chip's fill, so the list's hover, active and selected surfaces still reach the chip.
+           Declared on the item: a list carrying its own theme class out-ranks a token set on the list. */
+        --neo-list-item-background-color: var(--neo-chip-background-color);
+
+        border-radius: var(--neo-chip-border-radius); /* the item shares the chip's box: its surfaces fill the pill, never a square */
+        outline      : 0 none;
+        padding      : 0;
+
+        &:focus,
+        &.neo-navigator-active-item {
+            outline: 0 none;
+        }
+
+        .neo-chip {
+            background-color: transparent;
+        }
+
+        &[aria-selected="true"] {
+            background-color: inherit;
+            color           : inherit;
+            outline         : 0 none;
+
+            .neo-chip {
+                background-color: var(--neo-list-item-background-color-selected);
+            }
+
+            .neo-chip-close-button {
+                color: var(--neo-chip-close-button-color-hover);
+            }
+        }
+        &.neo-navigator-active-item {
+            .neo-chip {
+                border-color : var(--neo-list-item-border-color-active);
+            }
+        }
+    }
+}

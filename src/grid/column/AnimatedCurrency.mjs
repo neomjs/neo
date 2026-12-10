@@ -59,7 +59,7 @@ class AnimatedCurrency extends AnimatedChange {
      */
     cellRenderer({column, value}) {
         if (value === null || value === undefined) {
-            return ''
+            return null
         }
 
         return column.formatter.format(value)

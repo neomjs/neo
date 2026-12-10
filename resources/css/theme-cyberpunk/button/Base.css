@@ -1,0 +1,156 @@
+:root .neo-theme-cyberpunk {
+    --neo-button-background-color                   : transparent;
+    --neo-button-background-color-active            : var(--neo-color-background-surface-raised);
+    --neo-button-background-color-disabled          : transparent;
+    --neo-button-background-color-hover             : var(--neo-color-background-accent-subtle);
+    --neo-button-background-color-pressed           : var(--neo-color-background-accent-subtle);
+    --neo-button-background-image                   : none;
+    --neo-button-gradient-end-color                 : none;
+    --neo-button-gradient-start-color               : none;
+    --neo-button-badge-background-color             : var(--neo-color-background-danger-subtle);
+    --neo-button-badge-color                        : var(--neo-color-text-danger);
+    --neo-button-border                             : 1px solid var(--neo-color-border-default);
+    --neo-button-border-active                      : 1px solid var(--neo-color-border-accent);
+    --neo-button-border-disabled                    : 1px solid var(--neo-color-border-default);
+    --neo-button-border-hover                       : 1px solid var(--neo-color-border-accent);
+    --neo-button-border-pressed                     : 1px solid var(--neo-color-border-accent);
+    --neo-button-border-radius                      : 0px;
+    --neo-button-border-width                       : 1px;
+    --neo-button-glyph-color                        : var(--neo-color-text-accent);
+    --neo-button-glyph-color-active                 : var(--neo-color-text-accent);
+    --neo-button-glyph-color-disabled               : var(--neo-color-text-disabled);
+    --neo-button-glyph-color-hover                  : var(--neo-color-text-strong);
+    --neo-button-glyph-color-pressed                : var(--neo-color-text-strong);
+    --neo-button-glyph-margin-block                 : 1px 0;
+    --neo-button-glyph-margin-inline                : 0 6px;
+    --neo-button-height                             : initial;
+    --neo-button-margin                             : 2px;
+    --neo-button-opacity-disabled                   : var(--neo-global-opacity-disabled);
+    --neo-button-outline-active                     : none;
+    --neo-button-padding                            : 5px 12px 5px 12px;
+    --neo-button-ripple-background-color            : color-mix(in srgb, var(--neo-color-background-accent) 30%, transparent);
+    --neo-button-color                              : var(--neo-color-text-default);
+    --neo-button-color-active                       : var(--neo-color-text-accent);
+    --neo-button-color-disabled                     : var(--neo-color-text-disabled);
+    --neo-button-color-hover                        : var(--neo-color-text-strong);
+    --neo-button-color-pressed                      : var(--neo-color-text-strong);
+    --neo-button-text-font-family                   : var(--neo-global-font-family);
+    --neo-button-text-font-size                     : 13px;
+    --neo-button-text-font-weight                   : 600;
+    /* The glyph's 12px, so a button with text and one with only an icon are equally tall */
+    --neo-button-text-line-height                   : 12px;
+    --neo-button-use-gradients                      : false;
+
+    /* {module: Button, ui: --primary} */
+    --neo-button-primary-background-color           : transparent;
+    --neo-button-primary-background-color-active    : var(--neo-color-background-surface-raised);
+    --neo-button-primary-background-color-disabled  : transparent;
+    --neo-button-primary-background-color-hover     : var(--neo-color-background-accent-subtle);
+    --neo-button-primary-background-color-pressed   : var(--neo-color-background-accent-subtle);
+    --neo-button-primary-badge-background-color     : var(--neo-color-background-danger-subtle);
+    --neo-button-primary-badge-color                : var(--neo-color-text-danger);
+    --neo-button-primary-border                     : 1px solid var(--neo-color-border-default);
+    --neo-button-primary-border-active              : 1px solid var(--neo-color-border-accent);
+    --neo-button-primary-border-disabled            : 1px solid var(--neo-color-border-default);
+    --neo-button-primary-border-hover               : 1px solid var(--neo-color-border-accent);
+    --neo-button-primary-border-pressed             : 1px solid var(--neo-color-border-accent);
+    --neo-button-primary-glyph-color                : var(--neo-color-text-accent);
+    --neo-button-primary-glyph-color-active         : var(--neo-color-text-accent);
+    --neo-button-primary-glyph-color-disabled       : var(--neo-color-text-disabled);
+    --neo-button-primary-glyph-color-hover          : var(--neo-color-text-strong);
+    --neo-button-primary-glyph-color-pressed        : var(--neo-color-text-strong);
+    --neo-button-primary-opacity-disabled           : var(--neo-global-opacity-disabled);
+    --neo-button-primary-ripple-background-color    : color-mix(in srgb, var(--neo-color-background-accent) 30%, transparent);
+    --neo-button-primary-color                      : var(--neo-color-text-default);
+    --neo-button-primary-color-active               : var(--neo-color-text-accent);
+    --neo-button-primary-color-disabled             : var(--neo-color-text-disabled);
+    --neo-button-primary-color-hover                : var(--neo-color-text-strong);
+    --neo-button-primary-color-pressed              : var(--neo-color-text-strong);
+
+    /* {module: Button, ui: --ghost} */
+    --neo-button-ghost-background-color-active      : var(--neo-color-background-surface-raised);
+    --neo-button-ghost-background-color-disabled    : inherit;
+    --neo-button-ghost-background-color-hover       : transparent;
+    --neo-button-ghost-background-color-pressed     : transparent;
+    --neo-button-ghost-badge-background-color       : var(--neo-color-background-danger-subtle);
+    --neo-button-ghost-badge-color                  : var(--neo-color-text-danger);
+    --neo-button-ghost-border-active                : 1px solid var(--neo-color-border-accent);
+    --neo-button-ghost-border-disabled              : inherit;
+    --neo-button-ghost-border-hover                 : 1px solid var(--neo-color-border-accent);
+    --neo-button-ghost-border-pressed               : 1px solid var(--neo-color-border-accent);
+    --neo-button-ghost-glyph-color-active           : var(--neo-color-text-default);
+    --neo-button-ghost-glyph-color-disabled         : inherit;
+    --neo-button-ghost-glyph-color-hover            : var(--neo-color-text-default);
+    --neo-button-ghost-glyph-color-pressed          : var(--neo-color-text-default);
+    --neo-button-ghost-opacity-disabled             : var(--neo-global-opacity-disabled);
+    --neo-button-ghost-ripple-background-color      : inherit;
+    --neo-button-ghost-color-active                 : var(--neo-color-text-default);
+    --neo-button-ghost-color-disabled               : inherit;
+    --neo-button-ghost-color-hover                  : var(--neo-color-text-default);
+    --neo-button-ghost-color-pressed                : var(--neo-color-text-default);
+
+    /* {module: Button, ui: --secondary} */
+    --neo-button-secondary-background-color         : var(--neo-color-background-accent);
+    --neo-button-secondary-background-color-active  : var(--neo-color-background-surface-raised);
+    --neo-button-secondary-background-color-disabled: inherit;
+    --neo-button-secondary-background-color-hover   : var(--neo-color-background-accent-hover);
+    --neo-button-secondary-background-color-pressed : var(--neo-color-background-accent);
+    --neo-button-secondary-badge-background-color   : var(--neo-color-background-danger-subtle);
+    --neo-button-secondary-badge-color              : var(--neo-color-text-danger);
+    --neo-button-secondary-border                   : 1px solid var(--neo-color-border-accent);
+    --neo-button-secondary-border-active            : 1px solid var(--neo-color-border-accent);
+    --neo-button-secondary-border-disabled          : inherit;
+    --neo-button-secondary-border-hover             : 1px solid var(--neo-color-border-accent-hover);
+    --neo-button-secondary-border-pressed           : 1px solid var(--neo-color-border-accent);
+    --neo-button-secondary-glyph-color              : var(--neo-color-text-on-accent);
+    --neo-button-secondary-glyph-color-active       : var(--neo-color-text-accent);
+    --neo-button-secondary-glyph-color-disabled     : inherit;
+    --neo-button-secondary-glyph-color-hover        : var(--neo-color-text-on-accent);
+    --neo-button-secondary-glyph-color-pressed      : var(--neo-color-text-on-accent);
+    --neo-button-secondary-opacity-disabled         : var(--neo-global-opacity-disabled);
+    --neo-button-secondary-ripple-background-color  : inherit;
+    --neo-button-secondary-color                    : var(--neo-color-text-on-accent);
+    --neo-button-secondary-color-active             : var(--neo-color-text-accent);
+    --neo-button-secondary-color-disabled           : inherit;
+    --neo-button-secondary-color-hover              : var(--neo-color-text-on-accent);
+    --neo-button-secondary-color-pressed            : var(--neo-color-text-on-accent);
+
+    /* {module: Button, ui: --tertiary} */
+    --neo-button-tertiary-background-color-active   : var(--neo-color-background-surface-raised);
+    --neo-button-tertiary-background-color-disabled : inherit;
+    --neo-button-tertiary-background-color-hover    : var(--neo-color-background-accent-subtle);
+    --neo-button-tertiary-background-color-pressed  : var(--neo-color-background-accent-subtle);
+    --neo-button-tertiary-badge-background-color    : var(--neo-color-background-danger-subtle);
+    --neo-button-tertiary-badge-color               : var(--neo-color-text-danger);
+    --neo-button-tertiary-border                    : 1px solid transparent;
+    --neo-button-tertiary-border-active             : 1px solid var(--neo-color-border-accent);
+    --neo-button-tertiary-border-disabled           : inherit;
+    --neo-button-tertiary-border-hover              : 1px solid var(--neo-color-border-accent);
+    --neo-button-tertiary-border-pressed            : 1px solid var(--neo-color-border-accent);
+    --neo-button-tertiary-glyph-color-disabled      : inherit;
+    --neo-button-tertiary-glyph-color-pressed       : var(--neo-color-text-accent);
+    --neo-button-tertiary-opacity-disabled          : var(--neo-global-opacity-disabled);
+    --neo-button-tertiary-color                     : var(--neo-color-text-default);
+    --neo-button-tertiary-color-active              : var(--neo-color-text-default);
+    --neo-button-tertiary-color-disabled            : inherit;
+    --neo-button-tertiary-color-hover               : var(--neo-color-text-default);
+    --neo-button-tertiary-color-pressed             : var(--neo-color-text-default);
+
+    /* Moved out of a selector block: the rule is structural, only these values are the theme's. */
+    --neo-button-min-width                          : auto;
+    --neo-button-tertiary-text-decoration           : none;
+    --neo-button-tertiary-text-decoration-color     : currentColor;
+    --neo-button-tertiary-text-underline-offset     : auto;
+
+    /* The three sizes a button's `size` config picks, content-sized like the default, which is the medium one */
+    --neo-button-size-small-font-size               : 11px;
+    --neo-button-size-small-height                  : initial;
+    --neo-button-size-small-padding                 : 2px 8px;
+    --neo-button-size-medium-font-size              : 13px;
+    --neo-button-size-medium-height                 : initial;
+    --neo-button-size-medium-padding                : 5px 12px;
+    --neo-button-size-large-font-size               : 15px;
+    --neo-button-size-large-height                  : initial;
+    --neo-button-size-large-padding                 : 9px 16px;
+    --neo-button-badge-border-radius                : 0;
+}

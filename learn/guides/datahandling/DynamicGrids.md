@@ -65,7 +65,7 @@ You can change the `dataField` of a `Neo.grid.column.Base` instance at runtime.
 When you update `column.dataField = 'newField'`:
 
 1.  **State Sync:** The column automatically updates the Grid Body's internal `columnPositions` map. Crucially, it does this **in-place** to preserve the column's spatial order, ensuring virtualization logic remains correct.
-2.  **View Refresh:** The Grid triggers a `createViewData` call.
+2.  **View Refresh:** The Grid triggers a `repaintCells()` call, which delegates to the view's `createViewData()` for a single flush across regions.
 3.  **Row Recycling:** The Grid rows are **not** destroyed. They are recycled. The `Row` component uses the new `dataField` to look up the column configuration and render the correct cell content.
 
 ### Code Example

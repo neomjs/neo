@@ -1,9 +1,46 @@
 globalThis.Neo ??= {};
 
-globalThis.Neo.config = {
+// Engine singletons (`vdom/Helper`, `main/DeltaUpdates`, `worker/Manager`) cache `const NeoConfig = Neo.config`
+// at module evaluation time. Lock `Neo.config` to one object identity across the worker lifetime so specs
+// mutate in place (`setup({neoConfig})` / `Object.assign`) rather than detaching cached references;
+// self-assignment (`Neo.config = Neo.config || {}` in `src/DefaultConfig.mjs`) remains a no-op.
+const canonicalNeoConfig = Object.assign(globalThis.Neo.config || {}, {
     environment : 'development',
     unitTestMode: true
-};
+});
+
+/**
+ * Installs a reference-locking accessor for `Neo.config` on the active `Neo` namespace (`src/Neo.mjs`
+ * re-creates `globalThis.Neo` via `Object.assign`, so `setup()` re-applies the accessor after import).
+ * @param {Object} [neoNamespace=globalThis.Neo]
+ */
+function lockNeoConfigIdentity(neoNamespace = globalThis.Neo) {
+    if (!neoNamespace || Object.getOwnPropertyDescriptor(neoNamespace, 'config')?.set) {
+        return
+    }
+
+    if (neoNamespace.config && neoNamespace.config !== canonicalNeoConfig) {
+        Object.assign(canonicalNeoConfig, neoNamespace.config)
+    }
+
+    Object.defineProperty(neoNamespace, 'config', {
+        configurable: true,
+        enumerable  : true,
+        get() {
+            return canonicalNeoConfig
+        },
+        set(value) {
+            if (value !== canonicalNeoConfig) {
+                throw new TypeError(
+                    'test/playwright/setup.mjs: mutate Neo.config in place or via setup({neoConfig}); ' +
+                    'reassigning Neo.config detaches cached engine references (e.g. VdomHelper).'
+                )
+            }
+        }
+    })
+}
+
+lockNeoConfigIdentity();
 
 globalThis.DOMRect = class DOMRect {
     constructor(x, y, width, height) {
@@ -62,10 +99,19 @@ Neo.currentWorker ??= {
     }),
     // Every window is visible until a spec says otherwise
     hiddenTick      : {isHidden: () => false},
+    // What each window's body last received from a viewport (`worker.App#bodyThemes`)
+    bodyThemes      : new Map(),
+    // Every window paints every theme until a spec holds its loads (`util/heldThemeLoads.mjs`)
+    canPaintTheme   : () => true,
+    // A window admits its listed themes: nothing loads one at runtime
+    getWindowThemes : windowId => (Neo.windowConfigs?.[windowId] || Neo.config).themes || [],
     insertThemeFiles: () => {},
     isDeparture     : () => false,
     isSharedWorker  : false,
+    loadThemeFiles  : async () => {},
     on              : () => {},
+    // An Application announces itself to its worker; a spec may create a real one
+    registerApp     : () => {},
     un              : () => {},
     promiseMessage  : async (dest, msg) => {
         if (msg?.action === 'readDom') {
@@ -90,6 +136,8 @@ Neo.currentWorker ??= {
 };
 
 export function setup(options = {}) {
+    lockNeoConfigIdentity();
+
     const {
         appConfig        = {},
         mockLocalStorage = true,
@@ -118,6 +166,10 @@ export function setup(options = {}) {
         })
     }
 
+    // A window's last body publication outlives the viewport that made it, as the body's class does
+    // (`worker.App#bodyThemes`): each file starts on a body nothing has published to
+    Neo.currentWorker.bodyThemes?.clear();
+
     priorNeoConfigOverrides = {};
     Object.keys(neoConfig).forEach(key => {
         priorNeoConfigOverrides[key] = Neo.config[key]
@@ -135,10 +187,12 @@ export function setup(options = {}) {
         vnodeInitialising: false
     };
 
-    const finalAppConfig = { ...defaultAppConfig, ...appConfig };
+    // The facade names the window it is registered under, as `Application#construct` does
+    const windowId       = appConfig.windowId || 1,
+          finalAppConfig = {...defaultAppConfig, windowId, ...appConfig};
 
     Neo.apps ??= {};
-    Neo.apps[appConfig.windowId || 1] = finalAppConfig;
+    Neo.apps[windowId] = finalAppConfig;
     Neo.appsByName = {[finalAppConfig.name]: [finalAppConfig]};
 
     // Standardized Global Mocks to prevent cross-contamination in Playwright worker reuse
@@ -193,7 +247,9 @@ export function setup(options = {}) {
         // Blink's measured cap. A spec that pages a grid's rows sets a lower one on the grid's view.
         getMaxScrollHeight: async () => 33554428,
         scrollIntoView    : async () => {},
-        scrollTo          : async () => {}
+        scrollTo          : async () => {},
+        setStyle          : async ({id}) => ({id}),
+        waitForNextFrame  : async () => true
     };
 
     // Production's App Worker always exposes the Stylesheet addon. Component-composition unit

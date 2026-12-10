@@ -89,18 +89,22 @@ class HashHistory extends Base {
     }
 
     /**
+     * @summary Pushes a route entry onto the window's history stack unless both `hashString` and `search` match top-of-stack.
      * @param {Object} data
-     * @param {String} data.appName
+     * @param {String} [data.appName]
      * @param {Object} data.hash
      * @param {String} data.hashString
-     * @param {Number} data.windowId
+     * @param {Object} [data.query]
+     * @param {String} [data.search]
+     * @param {Number|String} data.windowId
      */
     push(data) {
         let me         = this,
             {windowId} = data,
-            stack      = me.getStack(windowId);
+            stack      = me.getStack(windowId),
+            top        = stack[0];
 
-        if (stack[0]?.hashString !== data.hashString) {
+        if (!top || top.hashString !== data.hashString || (top.search ?? '') !== (data.search ?? '')) {
             delete data[windowId];
             stack.unshift(data);
 
@@ -119,6 +123,30 @@ class HashHistory extends Base {
      */
     second(windowId) {
         return this.getAt(1, windowId)
+    }
+
+    /**
+     * @summary Updates the active top-of-stack entry's `fragment` in place without pushing an entry or firing `change`.
+     * @param {Object} [data={}]
+     * @param {String} [data.fragment]
+     * @param {String} data.hashString
+     * @param {Number|String} data.windowId
+     * @returns {Boolean}
+     */
+    updateFragment({fragment, hashString, windowId} = {}) {
+        const top = windowId != null ? this.first(windowId) : null;
+
+        if (!top || top.windowId !== windowId || top.hashString !== hashString) {
+            return false
+        }
+
+        if (fragment) {
+            top.fragment = fragment
+        } else {
+            delete top.fragment
+        }
+
+        return true
     }
 }
 

@@ -529,7 +529,7 @@ class Workspace extends Container {
     scheduledProjection = null
 
     /**
-     * The newest projection {@link #refreshDockWorkspace} parked because its window had departed, as
+     * The newest projection {@link #refreshDockWorkspace} parked because its host is headless or its window had departed, as
      * `{document, refreshOptions, tabInsertDescriptor}`; the next mount runs it (see {@link #afterSetMounted}).
      * @member {Object|null} departedProjection=null
      * @protected
@@ -546,6 +546,16 @@ class Workspace extends Container {
      * @protected
      */
     projectionCycle = null
+
+    /**
+     * The newest commit's supersession. {@link #projectDockZoneDocument} creates one per commit and aborts the one
+     * before it, whether that refresh is in flight or still queued; a refresh queued outside a commit joins the one
+     * current when it is queued ({@link #getProjectionAbort}). The reconciler hands its signal to the overflow
+     * recaptures it starts, so a read that never answers cannot hold a newer projection behind it.
+     * @member {AbortController|null} projectionAbort=null
+     * @protected
+     */
+    projectionAbort = null
 
     /**
      * @summary The Group-owned native lifecycle; this view contributes effects, not native state.
@@ -734,7 +744,7 @@ class Workspace extends Container {
                 applyOperation      : descriptor => this.applyTearOutOperation(descriptor),
                 awaitRefresh        : () => this.refreshPromise,
                 closeVessel         : vessel => this.nativeWindows?.retire(this.id, vessel) ?? false,
-                commitReturn        : document => this.onDockZoneDocumentChange(document),
+                commitReturn        : document => this.onDockZoneDocumentChange({document}),
                 findContainingTabsId: (document, itemId) => WorkspaceDocument.findContainingTabsId(document, itemId),
                 getDocument         : () => this.dockModel,
                 materializePane     : itemId => this.materializeDockPane(itemId),
@@ -885,7 +895,7 @@ class Workspace extends Container {
         const descriptor = {operation: 'addItem', itemId, item, ...(target === undefined ? {} : {target})},
               result     = me.applyDockZoneOperation(descriptor);
 
-        if (!result.errors.length) await me.onDockZoneDocumentChange(result.document, descriptor, me);
+        if (!result.errors.length) await me.onDockZoneDocumentChange({descriptor, document: result.document, source: me});
         return result.errors.length ? result : {document: me.dockModel, errors: []}
     }
 
@@ -1157,13 +1167,14 @@ class Workspace extends Container {
      * still overrides, and the override remains authoritative.
      * @param {Object} request
      * @param {String} request.itemId
-     * @param {Object} [request.proxyRect] Where the user released the drag proxy.
+     * @param {Object} [request.proxyRect] Where the user released the drag proxy: the vessel's position.
+     * @param {Object|null} [request.sourceRect] The pane's rect, measured at drag arming: the vessel's size.
      * @param {Object} request.topologyIdentity The slot the host reserved; `Main.windowOpen` writes it
      *   into the vessel's carrier, and the vessel presents it when it connects.
-     * @returns {Promise<Object|null>} `{windowName}`, or `null` when no vessel opened.
+     * @returns {Promise<Object|null>} `{popupHeight, popupWidth, windowName}`, or `null` when no vessel opened.
      * @protected
      */
-    async openTearOutVessel({itemId, proxyRect, topologyIdentity}={}) {
+    async openTearOutVessel({itemId, proxyRect, sourceRect=null, topologyIdentity}={}) {
         let me         = this,
             {windowId} = me;
 
@@ -1176,28 +1187,27 @@ class Workspace extends Container {
         }
 
         try {
-            let [hostUrl, winData] = await Promise.all([
+            // The vessel's size rule lives with the Group's placement, which a single-window app never loads.
+            let [hostUrl, winData, {default: Placement}, {default: NativeVesselTransaction}] = await Promise.all([
                     Neo.Main.getByPath({path: 'document.URL', windowId}),
-                    Neo.Main.getWindowData({windowId})
+                    Neo.Main.getWindowData({windowId}),
+                    import('./window/Placement.mjs'),
+                    import('./window/NativeVesselTransaction.mjs')
                 ]),
                 url = new URL(hostUrl);
 
-            // The vessel boots the SAME document. Which pane it shows is content, so `tearout` stays a
-            // URL parameter; whom it belongs to is identity, which rides the topology carrier — nothing
-            // about the owner is in the URL. Stripping first matters: a vessel re-torn from a vessel
-            // would otherwise inherit the parent's item and connect as the wrong pane.
-            url.searchParams.delete('tearout');
+            // The vessel boots the same document. Setting `tearout` replaces any inherited pane;
+            // ownership travels in the topology carrier.
             url.searchParams.set('tearout', itemId);
 
-            // The proxy rect is the pane the user dragged, so the vessel opens where they let go.
-            // Floors keep a degenerate rect (a collapsed rail tab) from opening an unusable window.
-            let height     = Math.max(Math.round(proxyRect?.height || 360), 240),
-                width      = Math.max(Math.round(proxyRect?.width  || 480), 320),
-                left       = Math.round((proxyRect?.x ?? 120) + (winData?.screenLeft || 0)),
-                top        = Math.round((proxyRect?.y ?? 120) + ((winData?.outerHeight - winData?.innerHeight) || 0) + (winData?.screenTop || 0)),
-                windowName = me.tearOutWindowName(itemId, topologyIdentity?.workspaceKey);
+            // The vessel opens at the pane's size and where the user let go. A tab drag's proxy is the
+            // tab's header button, so it places the window and never sizes it.
+            let {height, width} = Placement.resolveVesselSize({screen: winData?.screen, sourceRect}),
+                left            = Math.round((proxyRect?.x ?? 120) + (winData?.screenLeft || 0)),
+                top             = Math.round((proxyRect?.y ?? 120) + ((winData?.outerHeight - winData?.innerHeight) || 0) + (winData?.screenTop || 0)),
+                windowName      = me.tearOutWindowName(itemId, topologyIdentity?.workspaceKey);
 
-            const opened = await Neo.Main.windowOpen({
+            const opened = await NativeVesselTransaction.openVessel({
                 nativeCapabilities: {close: true, position: true, resize: true},
                 topologyIdentity,
                 url               : url.href,
@@ -1213,7 +1223,7 @@ class Workspace extends Container {
                 return null
             }
 
-            return {windowName}
+            return {popupHeight: height, popupWidth: width, windowName}
         } catch (error) {
             console.warn(`Dock tear-out: opening a vessel for "${itemId}" threw`, me.id, error);
             return null
@@ -1307,7 +1317,7 @@ class Workspace extends Container {
             itemId   = operation?.itemId;
 
         detached && me.tearOutHandlers.capturePane(itemId);
-        me.onDockZoneDocumentChange(document, operation, me);
+        me.onDockZoneDocumentChange({descriptor: operation, document, source: me});
         detached && me.tearOutHandlers.adoptPane(itemId, vessel, me.nativeWindows.getConnection(me.id, vessel?.workspaceKey))
     }
 
@@ -1539,9 +1549,7 @@ class Workspace extends Container {
      * @protected
      */
     async observeWindowGeometry(windowId) {
-        const WindowPosition = await Neo.currentWorker.getAddon('WindowPosition', windowId);
-
-        return WindowPosition.setConfigs({observeMovement: true, observeResize: true, windowId})
+        return NativeVesselTransaction.observeWindowGeometry(windowId)
     }
 
     /**
@@ -1666,10 +1674,12 @@ class Workspace extends Container {
     }
 
     /**
-     * Stamps the FLIP marker class onto a plain pane config so a newly materialized pane joins the
-     * addon's geometry correlation. `cls` is accepted as a single class String or a String[] and
-     * normalized to an array either way. Live component instances are returned untouched — their
-     * identity resolves through the committed document, never through a class stamp.
+     * @summary Stamps the FLIP marker class onto a plain pane config while preserving class-level `cls`.
+     * When `config.cls` is omitted (`undefined`), resolves the target class's `static config.cls` from
+     * `config.module`, `config.className`, or `config.ntype` before appending the FLIP marker.
+     * `cls` is accepted as a single class String or a String[] and normalized to an array either way.
+     * Live component instances are returned untouched — their identity resolves through the committed
+     * document, never through a class stamp.
      * @param {*} config Resolved pane config or live component instance.
      * @param {String} itemId
      * @returns {*}
@@ -1681,6 +1691,15 @@ class Workspace extends Container {
         }
 
         let {cls} = config;
+
+        if (cls === undefined) {
+            let className = typeof config.className === 'string'
+                    ? config.className
+                    : typeof config.ntype === 'string' ? Neo.ntypeMap[config.ntype] : null,
+                ctor      = typeof config.module === 'function' ? config.module : className ? Neo.ns(className, false) : null;
+
+            cls = ctor?.config?.cls
+        }
 
         cls = Array.isArray(cls) ? cls : cls ? [cls] : [];
 
@@ -1709,6 +1728,7 @@ class Workspace extends Container {
         me.dockPreviewProducer?.destroy();
         me.dockPreviewProducer = null;
         me.dockHeaderActionPolicy?.destroy();
+        me.projectionCycle?.retire();
         me.refreshPromise = null;
         super.destroy(...args)
     }
@@ -2082,7 +2102,7 @@ class Workspace extends Container {
         }
 
         if (!me.getDockHost()?.items?.[me.dockShellIndex]) {
-            me.onDockZoneDocumentChange(me.dockModel);
+            me.onDockZoneDocumentChange({document: me.dockModel});
             return me.refreshPromise
         }
 
@@ -2145,7 +2165,7 @@ class Workspace extends Container {
         result     = me.applyDockZoneOperation(descriptor);
 
         if (result && !result.errors?.length && result.document) {
-            me.onDockZoneDocumentChange(result.document, descriptor, container)
+            me.onDockZoneDocumentChange({descriptor, document: result.document, source: container})
         } else if (container) {
             let itemIds = container.getTabBar()?.sortZoneConfig?.dockItemIds || [],
                 index   = itemIds.indexOf(committed);
@@ -2296,17 +2316,11 @@ class Workspace extends Container {
               classes    = new Set(Array.isArray(operations)
                   ? operations.map(value => Operations.changeClassFor(value?.operation)) : []);
 
-        if (classes.size !== 1) return {};
+        const changeClass = classes.size === 1 ? classes.values().next().value : null;
 
-        switch (classes.values().next().value) {
-            case 'geometry':
-                return {geometryOnly: true};
+        if (changeClass === 'geometry') return {geometryOnly: true};
 
-            case 'itemFlags':
-                return {retainTopology: true}
-        }
-
-        return {}
+        return changeClass === 'activation' || changeClass === 'itemFlags' ? {retainTopology: true} : {}
     }
 
     /**
@@ -2388,7 +2402,7 @@ class Workspace extends Container {
             let result = me.applyDockZoneOperation(descriptor);
 
             if (result && !result.errors?.length && result.document) {
-                me.onDockZoneDocumentChange(result.document, descriptor, me)
+                me.onDockZoneDocumentChange({descriptor, document: result.document, source: me})
             }
         }
     }
@@ -2408,26 +2422,33 @@ class Workspace extends Container {
      * refresh's own outcome, so a rejection is the awaiting caller's to observe and the next
      * commit still projects. The one-use `addTab` correlation and the refresh options are captured
      * in THIS closure, so they are consumed by exactly one projection.
-     * @param {Object|null} document The committed dock-zone document; `null` clears the workspace
+     * @param {Object}      [data={}]
+     * @param {Object|null} [data.descriptor=null] The semantic operation that produced `document`.
+     * @param {Object|null} [data.document=null]   The committed dock-zone document; `null` clears the workspace
      *     toward the empty projection.
-     * @param {Object|null} [descriptor=null] The semantic operation that produced `document`.
-     * @param {Object|null} [source=null] The committing surface, when it identifies itself.
+     * @param {Object|null} [data.source=null]     The committing surface, when it identifies itself.
      * @returns {Promise} The scheduled projection's outcome.
      */
-    onDockZoneDocumentChange(document, descriptor=null, source=null) {
-        const me = this, set = me.workspaceSet;
+    onDockZoneDocumentChange({descriptor=null, document=null, source=null}={}) {
+        let me  = this,
+            set = me.workspaceSet;
+
         if (set && me.topologyGroupId && document !== me.dockModel) {
-            const manager      = Neo.manager.Transaction;
-            const workspaceKey = me.workspaceKey ?? set.ids()
-                .find(key => manager.getParticipant(me.topologyGroupId, key)?.componentId === me.id);
+            let workspaceKey = me.workspaceKey ?? set.ids()
+                .find(key => Neo.manager.Transaction.getParticipant(me.topologyGroupId, key)?.componentId === me.id);
+
             if (!workspaceKey) return Promise.reject(new Error('dock participant not registered'));
-            const pending = descriptor?.operation
+
+            let pending = descriptor?.operation
                 ? set.commit(workspaceKey, [descriptor], {provenance: {origin: 'human'}})
                 : set.write({[workspaceKey]: document}, {cause: 'dock', provenance: {origin: 'human'}});
+
             pending.catch(error => Neo.logError(error));
             return pending
         }
-        const projection = me.projectDockZoneDocument(document, descriptor, source, {previousDocument: me.dockModel});
+
+        let projection = me.projectDockZoneDocument(document, descriptor, source, {previousDocument: me.dockModel});
+
         me.dockModel = document;
         return projection
     }
@@ -2471,7 +2492,7 @@ class Workspace extends Container {
             commitOptions, preserved, tabInsertDescriptor, refreshOptions, tail;
 
         // Presentation owners release transient state before the outgoing shell is reconciled.
-        me.fire('beforeDockZoneDocumentChange', {descriptor, document, previousDocument, source, workspaceKey});
+        me.fire('beforeDockZoneDocumentChange', {descriptor, document, previousDocument, workspaceKey});
 
         tabInsertDescriptor = me.getTabInsertProjectionDescriptor(document, descriptor);
         commitOptions       = me.getRefreshOptions(descriptor, source);
@@ -2490,7 +2511,7 @@ class Workspace extends Container {
 
         // The cycle's own record (see {@link #projectionCycle}), handed to the refresh beside the options
         // rather than inside them: the options are a consumer-visible contract, the cycle is not.
-        const cycle = me.projectionCycle = Neo.create(ProjectionCycle, {waitedForTail: Boolean(me.refreshPromise)});
+        const cycle = me.projectionCycle = ProjectionCycle.replace(me.projectionCycle, me.refreshPromise);
 
         // Header truth is written at the commit boundary: every leaf self-diffs, so the bindings
         // whose inputs this commit changed re-evaluate now — a lock reaches its header, its pane and
@@ -2504,8 +2525,13 @@ class Workspace extends Container {
         // commit as the newer one and stands down — a `null` document, the clear, included.
         me.scheduledProjection = {document};
 
-        me.refreshPromise = cycle.run(tail, me, () => me.refreshDockWorkspace(tabInsertDescriptor, document, refreshOptions, cycle));
-        return me.refreshPromise
+        // Every refresh this commit replaces is superseded, the one in flight or one still queued: its overflow
+        // recaptures stop waiting on their reads, so this projection never queues behind a read that may not answer.
+        me.projectionAbort?.abort();
+
+        const projectionAbort = me.projectionAbort = new AbortController();
+
+        return me.refreshPromise = cycle.run(tail, me, () => me.refreshDockWorkspace(tabInsertDescriptor, document, refreshOptions, cycle, projectionAbort))
     }
 
     /**
@@ -2636,7 +2662,8 @@ class Workspace extends Container {
     }
 
     /**
-     * Re-projects a committed document through the identity-preserving reconciler: the outgoing
+     * @summary Re-projects a committed document through the identity-preserving reconciler.
+     * The outgoing
      * geometry is FLIP-snapshotted FIRST, then the consumer's chrome hook runs (so chrome mutation
      * can never alter the captured first rects), the staged shell is projected with hidden
      * placeholders, the reconciler hands every surviving pane and tab button into it, and the FLIP
@@ -2669,10 +2696,12 @@ class Workspace extends Container {
      * @param {Neo.dashboard.dock.projection.Cycle|null} [cycle=null] The scheduling commit's record of
      *     this one cycle, kept out of the options the hooks receive: the refresh stamps its receipt and
      *     settles its adoption once the reconcile has landed.
+     * @param {AbortController|null} [abort=null] The supersession this refresh answers to, taken where it was queued,
+     *     so a commit queued behind it has aborted it before it starts. A call outside the queue takes the current one.
      * @returns {Promise<void>}
      * @protected
      */
-    async refreshDockWorkspace(tabInsertDescriptor=null, document=this.dockModel, refreshOptions={}, cycle=null) {
+    async refreshDockWorkspace(tabInsertDescriptor=null, document=this.dockModel, refreshOptions={}, cycle=null, abort=null) {
         const
             me                 = this,
             host               = me.getDockHost(),
@@ -2680,23 +2709,24 @@ class Workspace extends Container {
             placeholders       = new Map(),
             {flipMarkerPrefix} = me,
             {geometryOnly=false, retainTopology=false} = refreshOptions,
+            projectionAbort    = abort || me.getProjectionAbort(),
             superseded         = () => refreshOptions.isCurrent?.() === false;
 
         if (!host) {
             throw new Error(`Workspace ${me.id}: dockHostReference "${me.dockHostReference}" resolved to no live dock host — the committed document is not rendered`)
         }
 
-        // A departed window renders nothing a projection could land in, and the warm reload that adopts this
-        // Workspace into the next window would move the host mid-transaction, leaving a staged shell hidden over
-        // the panes it took. The newest such projection waits for the next mount.
-        if (Neo.currentWorker?.isWindowDeparted?.(host.windowId)) {
+        // A departed window or an unmounted headless host renders nothing a projection could land in;
+        // parking the newest snapshot lets the next mount project once without stranding promiseUpdate().
+        if (Neo.currentWorker?.isWindowDeparted?.(host.windowId) || (!host.mounted && !host.windowId && !host.parent && (!Neo.config.unitTestMode || Neo.config.allowVdomUpdatesInTests))) {
             me.departedProjection = {document, refreshOptions, tabInsertDescriptor};
             return
         }
 
         if (!host.mounted) {
             try {
-                await host.promiseUpdate()
+                await host.promiseUpdate();
+                cycle?.stamp('hostMounted')
             } catch (error) {
                 if (error === Neo.isDestroyed || me.isDestroyed || host.isDestroyed) {
                     return
@@ -2717,6 +2747,8 @@ class Workspace extends Container {
             await flip?.captureFirst({hostId: host.id, markerPrefix: flipMarkerPrefix, windowId: host.windowId})
         } catch (error) {/* instant landing */}
 
+        cycle?.stamp('captured');
+
         if (me.isDestroyed || superseded()) {
             return
         }
@@ -2724,6 +2756,7 @@ class Workspace extends Container {
         me.beforeRefreshDockWorkspace(document, refreshOptions);
 
         await me.releaseStaleRevealPanes(document);
+        cycle?.stamp('released');
 
         if (me.isDestroyed || superseded()) {
             return
@@ -2753,6 +2786,7 @@ class Workspace extends Container {
             me.getReconcileOptions(document, refreshOptions) || {};
 
         const projection = {
+            cycle,
             geometryOnly,
             host,
             nextConfig,
@@ -2771,6 +2805,7 @@ class Workspace extends Container {
             ),
             retainTopology: forcedRetainTopology ?? retainTopology,
             shellIndex    : me.dockShellIndex,
+            signal        : projectionAbort.signal,
             waitForOverflowProjection
         };
 
@@ -2792,6 +2827,14 @@ class Workspace extends Container {
         // over a shell the committed document does not describe would animate the recovery itself,
         // and `afterRefreshDockWorkspace` consumers read `result` as a completed projection.
         if (result === null) return;
+
+        // A newer committed document is queued behind this one. Its refresh releases panes and runs the
+        // presentation against the catalog that is current then, so this obsolete catalog cannot retire a
+        // pane the newer document restarts. The landed document still adopts: it is in the host.
+        if (projectionAbort.signal.aborted || superseded()) {
+            cycle?.adopt(result);
+            return
+        }
 
         me.releaseDeclaredPanes(document);
 
@@ -2913,18 +2956,30 @@ class Workspace extends Container {
      * @protected
      */
     chainProjection({document, refreshOptions, tabInsertDescriptor}) {
-        const me   = this,
-              tail = me.refreshPromise?.catch(() => {}) || Promise.resolve();
+        const me    = this,
+              abort = me.getProjectionAbort(),
+              tail  = me.refreshPromise?.catch(() => {}) || Promise.resolve();
 
         me.refreshPromise = tail
             .then(() => me.timeout(0).catch(error => {if (error !== Neo.isDestroyed) throw error}))
             .then(() => {
                 if (me.isDestroyed || (me.scheduledProjection && me.scheduledProjection.document !== document)) return;
 
-                return me.refreshDockWorkspace(tabInsertDescriptor, document, refreshOptions)
+                return me.refreshDockWorkspace(tabInsertDescriptor, document, refreshOptions, null, abort)
             });
 
         return me.refreshPromise
+    }
+
+    /**
+     * @summary The supersession a refresh queued now answers to, which the next commit aborts.
+     * A repair, a parked replay or a direct projection supersedes nothing, so it joins the one current when it is
+     * queued: bound when it starts, it would hold a live signal while a newer commit waits behind it.
+     * @returns {AbortController} The newest commit's, or one bound now when no commit has bound one yet.
+     * @protected
+     */
+    getProjectionAbort() {
+        return this.projectionAbort ??= new AbortController()
     }
 
     /**

@@ -1,5 +1,6 @@
-import Markdown from '../../component/Markdown.mjs';
-import {marked} from '../../../dist/marked.mjs';
+import Markdown   from '../../component/Markdown.mjs';
+import StringUtil from '../../util/String.mjs';
+import {marked}   from '../../../dist/marked.mjs';
 
 /**
  * @summary Displays interactive content (Markdown) within the Portal application.
@@ -25,7 +26,12 @@ class Component extends Markdown {
             record: data => data.currentPageRecord
         },
         /**
-         * The route prefix a relative Markdown link is rewritten onto, e.g. `'#/learn/'`.
+         * @member {String[]} contentObserverSelectors=['.neo-h2','.neo-h3']
+         * @protected
+         */
+        contentObserverSelectors: ['.neo-h2', '.neo-h3'],
+        /**
+         * The route prefix a relative Markdown link is rewritten onto, e.g. `'/learn/'`.
          *
          * Null by default for the same reason issuesUrl is: this generic content base must not bake in
          * an app route. A consuming view declares its own, and while unset no rewriting happens at all.
@@ -36,7 +42,7 @@ class Component extends Markdown {
         // issuesUrl is intentionally NOT defaulted here: this generic content base must not bake in a
         // portal-app route. It inherits Neo.component.Markdown's neutral default
         // (https://github.com/neomjs/neo/issues/); each consuming portal view sets its own cross-link
-        // target (e.g. '#/news/tickets/') as a per-content-type config.
+        // target (e.g. '/news/tickets/') as a per-content-type config.
         /**
          * @member {Object} record_=null
          * @reactive
@@ -46,6 +52,11 @@ class Component extends Markdown {
          * @member {Boolean} replaceTicketIds=true
          */
         replaceTicketIds: true,
+        /**
+         * Gives the article's section records URL anchors and enables routed section selection.
+         * @member {Boolean} routeSections=false
+         */
+        routeSections: false,
         /**
          * @member {String} tag='article'
          * @reactive
@@ -64,6 +75,27 @@ class Component extends Markdown {
     headlineData = null
 
     /**
+     * @member {Number} #contentRequest=0
+     * @private
+     */
+    #contentRequest = 0
+
+    /** @member {Promise|null} #contentRender The current Markdown render. */
+    #contentRender = null
+
+    /** @member {Object|null} #renderedRecord The article that has reached the DOM. */
+    #renderedRecord = null
+
+    /** @member {Object[]} #renderedSections Section rows awaiting publication with the article. */
+    #renderedSections = []
+
+    /** @member {Object|null} #routeSection The route's record and decoded fragment. */
+    #routeSection = null
+
+    /** @member {Set|null} #sectionSlugs Slugs assigned during the current Markdown parse. */
+    #sectionSlugs = null
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -74,7 +106,11 @@ class Component extends Markdown {
         me.addDomListeners({
             intersect: 'onIntersect',
             scope    : me
-        })
+        });
+
+        if (me.routeSections && typeof Neo.currentWorker?.on === 'function') {
+            Neo.currentWorker.on('fragmentChange', me.onFragmentChange, me)
+        }
     }
 
     /**
@@ -91,7 +127,7 @@ class Component extends Markdown {
         if (value) {
             me.timeout(50).then(() => {
                 Neo.main.addon.IntersectionObserver.register({
-                    callback: 'findTopmostItem',
+                    callback: me.routeSections ? 'findActiveContentSection' : 'findTopmostItem',
                     id      : me.id,
                     root    : `#${me.parentId}`,
                     windowId: me.windowId
@@ -101,19 +137,49 @@ class Component extends Markdown {
     }
 
     /**
-     * Triggered after the nextPageRecord config got changed
+     * @summary Loads the selected article and scrolls only while its request remains current.
      * @param {Object} value
      * @param {Object} oldValue
      */
     async afterSetRecord(value, oldValue) {
+        let me      = this,
+            request = ++me.#contentRequest;
+
+        me.#renderedRecord = null;
+
         if (value) {
-            let me = this;
+            await me.doFetchContent(value, request);
 
-            await me.doFetchContent(value);
+            if (!me.isCurrentContentRequest(request)) return;
 
-            if (oldValue) {
-                await me.timeout(50);
+            if (me.routeSections && value.isLeaf) {
+                await me.#contentRender;
 
+                if (!me.isCurrentContentRequest(request)) return;
+
+                await me.promiseUpdate().catch(error => {
+                    if (error !== Neo.isDestroyed) throw error
+                });
+
+                if (!me.isCurrentContentRequest(request)) return;
+
+                me.#renderedRecord = value;
+
+                if (me.updateSectionsStore) {
+                    me.getStateProvider().getStore('sections').data = me.#renderedSections
+                }
+
+                me.observeSections();
+
+                me.applyRouteSection();
+                return
+            } else if (oldValue) {
+                await me.timeout(50).catch(error => {
+                    if (error !== Neo.isDestroyed) throw error
+                })
+            }
+
+            if (oldValue && me.isCurrentContentRequest(request)) {
                 Neo.main.DomAccess.scrollTo({
                     direction: 'top',
                     id       : me.parentId,
@@ -125,30 +191,76 @@ class Component extends Markdown {
     }
 
     /**
-     * @param {Object} record
+     * @summary Tracks the Markdown render so route scrolling can wait for its DOM update.
+     * @param {String|null} value
+     * @param {String|null} oldValue
      * @returns {Promise<void>}
      */
-    async doFetchContent(record) {
-        let me         = this,
-            {windowId} = me,
-            content, data, path;
+    afterSetValue(value, oldValue) {
+        return this.#contentRender = super.afterSetValue(value, oldValue)
+    }
 
-        path = me.getContentPath(record);
+    /**
+     * @summary Reveals a matching heading or returns to the start of the rendered article.
+     * @protected
+     */
+    applyRouteSection() {
+        let me       = this,
+            section  = me.#routeSection,
+            sections = me.updateSectionsStore ? me.getStateProvider().getStore('sections') : null,
+            record   = section && section.record === me.#renderedRecord
+                ? sections?.find('anchor', section.fragment, true)
+                : null;
+
+        if (record) {
+            me.fire('routeSection', {record});
+            return
+        }
+
+        Neo.main.DomAccess.scrollTo({
+            behavior: 'instant',
+            id      : me.parentId,
+            value   : 0,
+            windowId: me.windowId
+        });
+        me.fire('routeSection', {record: sections?.getAt(0) ?? null, scrollToHeading: false})
+    }
+
+    /**
+     * @summary Unregisters the worker fragment listener on destruction.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        if (me.routeSections && typeof Neo.currentWorker?.un === 'function') {
+            Neo.currentWorker.un('fragmentChange', me.onFragmentChange, me)
+        }
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Loads the article body and publishes it only for the current content request.
+     * @param {Object} record
+     * @param {Number} [request] Request already started by the record change
+     * @returns {Promise<void>}
+     */
+    async doFetchContent(record, request=++this.#contentRequest) {
+        let me   = this,
+            path = me.getContentPath(record),
+            content, data;
 
         if (record.isLeaf && path) {
             data    = await fetch(path);
             content = await data.text();
 
-            me.value = content;
+            if (!me.isCurrentContentRequest(request)) return;
 
+            me.value = content;
             me.toggleCls('lab', record.name?.startsWith('Lab:'));
 
-            Neo.main.addon.IntersectionObserver.observe({
-                disconnect: true,
-                id        : me.id,
-                observe   : ['.neo-h2', '.neo-h3'],
-                windowId
-            });
+            if (!me.routeSections) me.observeSections()
         }
     }
 
@@ -161,21 +273,115 @@ class Component extends Markdown {
     }
 
     /**
+     * @summary Checks request identity across record changes, including returning to the same record.
+     * @param {Number} request
+     * @returns {Boolean}
+     * @protected
+     */
+    isCurrentContentRequest(request) {
+        return !this.isDestroyed && request === this.#contentRequest
+    }
+
+    /**
      * Updates the sections VM store and replaces ## with h2 tags
      * @param {String} content
      * @returns {String}
      */
     modifyMarkdown(content) {
-        this.headlineData = [];
-        const result = super.modifyMarkdown(content);
+        let me              = this,
+            {routeSections} = me,
+            result;
 
-        // Using 'sections' store (generic name)
-        if (this.updateSectionsStore) {
-            this.getStateProvider().getStore('sections').data = this.headlineData
+        me.headlineData = [];
+
+        if (routeSections) me.#sectionSlugs = new Set();
+
+        result = super.modifyMarkdown(content);
+
+        if (me.updateSectionsStore) {
+            if (routeSections) {
+                me.#renderedSections = me.headlineData
+            } else {
+                me.getStateProvider().getStore('sections').data = me.headlineData
+            }
         }
 
-        this.headlineData = null;
+        me.headlineData = null;
+
+        if (routeSections) me.#sectionSlugs = null;
+
         return result
+    }
+
+    /**
+     * @summary Watches the headings owned by this article.
+     * @protected
+     */
+    observeSections() {
+        let {contentObserverSelectors, id, routeSections, windowId} = this;
+
+        Neo.main.addon.IntersectionObserver.observe({
+            disconnect: true,
+            id,
+            observe   : routeSections
+                ? ['.neo-h1', ...contentObserverSelectors].map(selector => `#${id} ${selector}`)
+                : contentObserverSelectors,
+            windowId
+        })
+    }
+
+    /**
+     * @summary Applies same-route `#fragment` updates in `'pathname'` mode without re-fetching the article.
+     * @param {Object} data
+     */
+    onFragmentChange(data) {
+        let me           = this,
+            targetRecord = me.record || me.#routeSection?.record;
+
+        if (me.routeSections && data?.windowId === me.windowId && targetRecord && (me.mounted || !me.#renderedRecord)) {
+            me.setRouteSection(targetRecord, data.fragment)
+        }
+    }
+
+    /**
+     * @summary Creates the rendered heading and its matching contents-panel record.
+     * @param {Object} data
+     * @param {Number} data.index
+     * @param {String} data.tag
+     * @param {String} data.text
+     * @returns {String}
+     */
+    onHeadline({index, tag, text}) {
+        // Markdown titles can contain inline code, which we don't want to display inside SectionsList.
+        let me           = this,
+            sideNavTitle = text.replaceAll('`', ''),
+            headline     = marked.parseInline(text),
+            section      = {id: index, name: sideNavTitle, sourceId: me.id, tag};
+
+        if (me.routeSections) {
+            let parser         = new marked.Parser(marked.getDefaults()),
+                {textRenderer} = parser;
+
+            textRenderer.html  = () => '';
+            textRenderer.image = () => '';
+
+            let headingText = parser.parseInline(marked.Lexer.lexInline(text), textRenderer),
+                slugParts   = headingText.match(/&(?:#\w+|[a-z][\da-z]*);|[\p{L}\p{M}\p{N}_ -]+/giu) ?? [],
+                slug        = slugParts.filter(part => !part.startsWith('&')).join('').trim().toLowerCase().replaceAll(' ', '-'),
+                anchor      = slug,
+                suffix      = 1;
+
+            while (me.#sectionSlugs.has(anchor)) {
+                anchor = `${slug}-${suffix++}`
+            }
+
+            me.#sectionSlugs.add(anchor);
+            section.anchor = anchor
+        }
+
+        me.headlineData.push(section);
+
+        return `<${tag} class="neo-${tag}" data-record-id="${index}">${headline}</${tag}>`
     }
 
     /**
@@ -192,9 +398,8 @@ class Component extends Markdown {
      */
     resolveContentId(target) {
         // The record's own id names a file, so its last segment is a sibling, not a directory.
-        const segments = this.record.id.split('/').slice(0, -1);
-
-        let escaped = false;
+        let segments = this.record.id.split('/').slice(0, -1),
+            escaped  = false;
 
         target.replace(/\.md$/, '').split('/').forEach(part => {
             if (part === '' || part === '.') {
@@ -232,19 +437,54 @@ class Component extends Markdown {
      * @returns {String}
      */
     rewriteLinks(html) {
-        let me             = this,
-            {contentRoute} = me;
+        let me                       = this,
+            {contentRoute, windowId} = me,
+            windowConfig             = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config,
+            isRoute                  = Boolean(contentRoute?.startsWith('#/') || (contentRoute?.startsWith('/') && !contentRoute.startsWith('//'))),
+            routePrefix              = isRoute ? StringUtil.toRouteHref(contentRoute, windowId) : contentRoute,
+            isInternal;
 
-        if (!contentRoute || !me.record?.id) {
+        if (!routePrefix || !me.record?.id) {
             return html
         }
+
+        isInternal = routePrefix.startsWith('#') ||
+            (windowConfig.routerMode === 'pathname' && routePrefix.startsWith('/') && !routePrefix.startsWith('//'));
 
         // Quote-style agnostic on purpose: this must extract exactly what the build-time guard
         // extracts (`check-relative-links.mjs` HTML_HREF), or one half of the contract validates a
         // link the other half never rewrites. A single-quoted raw-HTML anchor is ordinary authoring
         // — the corpus already contains them — and it would render a href that works in a file tree
         // and 404s in the SPA, which is the exact failure this pair exists to prevent.
-        return html.replace(/(<a\b[^>]*\bhref\s*=\s*(["']))([^"']+)\2/gi, (match, prefix, quote, href) => {
+        return html.replace(/<a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>/gi, openTag => {
+            let closeLen  = openTag.endsWith('/>') ? 2 : 1,
+                attrsText = openTag.slice(2, openTag.length - closeLen),
+                attrRegex = /([^\t\n\f\r "'/>=]+)(?:(\s*=\s*)(?:(")([^"]*)"|(')([^']*)'|([^\t\n\f\r >]*)))?/g,
+                hasTarget = false,
+                hrefAttr  = null,
+                attrMatch, attrEnd, fragment, href, id, name, quote, target, targetAttr, valueStart;
+
+            while ((attrMatch = attrRegex.exec(attrsText)) !== null) {
+                name = attrMatch[1].toLowerCase();
+
+                if (name === 'target') {
+                    hasTarget = true
+                } else if (name === 'href' && !hrefAttr && (attrMatch[3] || attrMatch[5])) {
+                    quote      = attrMatch[3] || attrMatch[5];
+                    href       = attrMatch[3] ? attrMatch[4] : attrMatch[6];
+                    valueStart = 2 + attrMatch.index + attrMatch[1].length + attrMatch[2].length + 1;
+                    attrEnd    = 2 + attrMatch.index + attrMatch[0].length;
+
+                    hrefAttr = {attrEnd, href, quote, valueStart}
+                }
+            }
+
+            if (!hrefAttr) {
+                return openTag
+            }
+
+            ({attrEnd, href, quote, valueStart} = hrefAttr);
+
             // Case-insensitive because URI schemes are (RFC 3986 §3.1), and a browser follows
             // `HTTPS://…` exactly like `https://…`. A case-sensitive test rewrote
             // `HTTPS://example.com/docs/Foo.md` into `#/learn/…`, corrupting an absolute URL — and
@@ -252,38 +492,44 @@ class Component extends Markdown {
             // a dead repository path. The rule is pinned against the guard's `EXTERNAL_TARGET` in
             // test/playwright/unit/app/content/LinkPredicateParity.spec.mjs; change both or neither.
             if (/^(?:[a-z][a-z0-9+.-]*:|#|\/)/i.test(href) || !/\.md($|#)/i.test(href)) {
-                return match
+                return openTag
             }
 
-            const [target, fragment] = href.split('#'),
-                  id                 = me.resolveContentId(target);
+            [target, fragment] = href.split('#');
+            id                 = me.resolveContentId(target);
 
             // A target outside the content root has no id to route to. Leaving the relative href
             // untouched keeps it correct for a file-tree reader and visibly unresolved here, which
             // beats routing it to an id that does not exist.
             if (id === null) {
-                return match
+                return openTag
             }
 
-            return `${prefix}${contentRoute}${id}${fragment ? `#${fragment}` : ''}${quote}`
+            targetAttr = isInternal || hasTarget ? '' : ` target=${quote}_blank${quote}`;
+
+            return `${openTag.slice(0, valueStart)}${routePrefix}${id}${fragment ? `#${fragment}` : ''}${quote}${targetAttr}${openTag.slice(attrEnd)}`
         })
     }
 
     /**
-     * @param {String} tag
-     * @param {String} text
-     * @param {Number} index
-     * @returns {String}
+     * @summary Applies the routed fragment or resets the reading position within the current article.
+     * @param {Object} record
+     * @param {String} [fragment]
      */
-    onHeadline(tag, text, index) {
-        // Markdown titles can contain inline code, which we don't want to display inside SectionsList.
-        const sideNavTitle = text.replaceAll('`', '');
+    setRouteSection(record, fragment) {
+        let me = this;
 
-        this.headlineData.push({id: index, name: sideNavTitle, sourceId: this.id, tag});
+        if (fragment) {
+            try {
+                fragment = decodeURIComponent(fragment)
+            } catch {
+                fragment = null
+            }
+        }
 
-        const headline = marked.parseInline(text);
+        me.#routeSection = fragment ? {record, fragment} : null;
 
-        return `<${tag} class="neo-${tag}" data-record-id="${index}">${headline}</${tag}>`
+        if (record && record === me.#renderedRecord) me.applyRouteSection()
     }
 }
 

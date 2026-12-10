@@ -42,7 +42,7 @@ const tuckInspector = async ({ app, holderId, page }) => {
         { autoHidden: true, itemId: 'inspector', operation: 'setItemAutoHidden' }
     ]);
     expect(commitResult?.errors, 'the auto-hide commit must pass the model guards').toEqual([]);
-    await app.callMethod(holderId, 'onDockZoneDocumentChange', [commitResult.document]);
+    await app.callMethod(holderId, 'onDockZoneDocumentChange', [{document: commitResult.document}]);
     await page.waitForTimeout(1000)
 };
 
@@ -121,8 +121,14 @@ test.describe('Dock auto-hide reveal/pin journey (Neural Link)', () => {
         await page.evaluate(() => {
             window.__neoDockRevealAnimationStarts = 0;
 
+            // ENTRY animations only. The leave keyframes (`neo-dock-reveal-fade-out`,
+            // `neo-dock-reveal-to-*`) share the `neo-dock-reveal-` prefix, so a bare prefix match
+            // counts the dismissal too: the re-reveal poll below would then be satisfied by the
+            // Escape's own leave animation before any second reveal had rendered.
+            const entryRevealAnimation = /^neo-dock-reveal-(fade$|from-)/;
+
             document.addEventListener('animationstart', event => {
-                if (event.animationName.startsWith('neo-dock-reveal-')) {
+                if (entryRevealAnimation.test(event.animationName)) {
                     window.__neoDockRevealAnimationStarts++
                 }
             })
@@ -159,8 +165,6 @@ test.describe('Dock auto-hide reveal/pin journey (Neural Link)', () => {
             message: 'the token-scoped reveal animation must start on the first reveal'
         }).toBeGreaterThan(0);
 
-        const firstRevealAnimationStarts = await page.evaluate(() => window.__neoDockRevealAnimationStarts);
-
         // Reveal is runtime-only: worker truth is byte-stable across the reveal.
         const revealed = await readModel();
         expect(JSON.stringify(revealed), 'the committed document must NOT change on reveal').toBe(JSON.stringify(hidden));
@@ -177,14 +181,32 @@ test.describe('Dock auto-hide reveal/pin journey (Neural Link)', () => {
         expect(JSON.stringify(await readModel()), 'Escape dismissal must not touch the document').toBe(JSON.stringify(hidden));
 
         // Outside-click dismissal (focused reveal): clicking outside moves focus out -> focus-leave dismisses.
+        // Snapshot AFTER the Escape settled: the count is entry-animations-started so far, and the
+        // re-reveal poll has to mean "a NEW entry animation started", not "the dismissal animated".
+        const firstRevealAnimationStarts = await page.evaluate(() => window.__neoDockRevealAnimationStarts);
+
         await railTab.click();
-        await page.waitForTimeout(400);
         await expect(overlay).toBeVisible();
         await expect.poll(() => page.evaluate(() => window.__neoDockRevealAnimationStarts), {
             message: 'the token-scoped reveal animation must restart on re-reveal'
         }).toBeGreaterThan(firstRevealAnimationStarts);
+        // Order the outside click by state, not by a wall-clock guess: the re-reveal's own
+        // focus continuation has to have run, or the click races the reveal it is dismissing.
+        await expect.poll(() => page.evaluate(() =>
+            document.activeElement?.closest('.neo-dashboard-dock-reveal-overlay') !== null
+        ), {message: 'the re-reveal must move real focus into the overlay'}).toBe(true);
+        // The dismissal under test is an OUTSIDE click. If the header sat under the overlay, the
+        // press would arrive as an inside click (the overlay is the rail's own child) and the
+        // assertion below would be measuring the wrong contract.
+        expect(await page.evaluate(() => {
+            const button = [...document.querySelectorAll('.neo-tab-header-button')]
+                .find(element => element.textContent.includes('Strategy')),
+                  rect   = button?.getBoundingClientRect(),
+                  hit    = rect && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+
+            return !!hit && hit.closest('.neo-dashboard-dock-reveal-overlay') === null
+        }), 'the outside click must land outside the reveal overlay').toBe(true);
         await page.locator('.neo-tab-header-button', { hasText: 'Strategy' }).first().click();
-        await page.waitForTimeout(400);
         await expect(overlay, 'an outside click must dismiss the focused reveal').toBeHidden();
         expect(JSON.stringify(await readModel()), 'outside-click dismissal must not touch the document').toBe(JSON.stringify(hidden));
 
@@ -319,7 +341,7 @@ test.describe('Dock auto-hide reveal/pin journey (Neural Link)', () => {
         const document                     = createFourEdgeRailDocument();
 
         // Drive the example's real view-sync seam so DockLayoutAdapter projects all four rails.
-        await app.callMethod(holderId, 'onDockZoneDocumentChange', [document]);
+        await app.callMethod(holderId, 'onDockZoneDocumentChange', [{document}]);
         await expect.poll(async () => {
             const rails = await app.findInstances({ntype: 'dashboard-dock-rail'}, ['edge', 'id']);
             return Array.isArray(rails) ? rails.length : rails ? 1 : 0

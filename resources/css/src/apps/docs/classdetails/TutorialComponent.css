@@ -1,0 +1,34 @@
+.neo-classdetails-tutorialcomponent {
+    font-size: 20px;
+    padding: 10px;
+
+    .neo-header-text-container {
+        background-color: var(--neo-docs-classdetails-tutorialcomponent-background-color);
+        box-shadow      : var(--neo-docs-classdetails-tutorialcomponent-header-box-shadow);
+        color           : var(--neo-docs-classdetails-tutorialcomponent-color);
+        padding-left    : 10px;
+        position        : sticky;
+        top             : -10px;
+        z-index         : 2;
+    }
+
+    .neo-header-text {
+        background-clip: var(--neo-docs-classdetails-tutorialcomponent-header-background-clip);
+        color          : var(--neo-docs-classdetails-tutorialcomponent-header-color);
+        font-size      : 28px;
+        font-weight    : 800;
+        text-shadow    : var(--neo-docs-classdetails-tutorialcomponent-header-text-shadow);
+    }
+
+    a {
+        color: var(--neo-docs-classdetails-tutorialcomponent-link-color);
+    }
+
+    a:visited {
+        color: var(--neo-docs-classdetails-tutorialcomponent-link-color);
+    }
+
+    hr {
+        border-style: groove;
+    }
+}

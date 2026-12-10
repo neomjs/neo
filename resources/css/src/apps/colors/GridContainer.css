@@ -1,0 +1,64 @@
+.colors-grid-container.neo-grid-container {
+    width: 100%;
+
+    .neo-grid-header-toolbar {
+        .neo-grid-header-button {
+            &:not(:first-child) {
+                width: 10%;
+            }
+        }
+    }
+
+    .neo-grid-row .neo-grid-cell {
+        &.color-1 {
+            background-color: #1c60a0;
+        }
+
+        &.color-2 {
+            background-color: #206db6;
+        }
+
+        &.color-3 {
+            background-color: #247acb;
+        }
+
+        &.color-4 {
+            background-color: #2e87da;
+        }
+
+        &.color-5 {
+            background-color: #4493de;
+        }
+
+        &.color-6 {
+            background-color: #59a0e2;
+        }
+
+        &.color-7 {
+            background-color: #6face6;
+        }
+
+        &.color-8 {
+            background-color: #85b9ea;
+        }
+
+        &.color-9 {
+            background-color: #9bc5ed;
+        }
+
+        &.color-10 {
+            background-color: #b0d2f1;
+        }
+    }
+
+    .neo-grid-view {
+        .neo-grid-row {
+            &:hover {
+                .neo-grid-cell {
+                    background-color: #d0aa72;
+                    color           : #2b2b2b;
+                }
+            }
+        }
+    }
+}

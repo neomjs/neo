@@ -1,10 +1,14 @@
 import BaseComponent     from '../../../component/Base.mjs';
 import DateUtil          from '../../../util/Date.mjs';
+import IntervalPacker    from '../../../timeline/util/IntervalPacker.mjs';
 import NeoArray          from '../../../util/Array.mjs';
 import TimeAxisComponent from './TimeAxisComponent.mjs';
 import VDomUtil          from '../../../util/VDom.mjs';
 
-const todayDate = new Date();
+const dayInMs            = 86400000,
+      eventHeadingHeight = 34,
+      minuteInMs         = 60000,
+      todayDate          = new Date();
 
 const today = {
     day  : todayDate.getDate(),
@@ -13,6 +17,7 @@ const today = {
 };
 
 /**
+ * @summary Multi-day scroll container for calendar week and day views, rendering both timed events and an all-day lane row.
  * @class Neo.calendar.view.week.Component
  * @extends Neo.component.Base
  */
@@ -203,7 +208,7 @@ class Component extends BaseComponent {
          * @protected
          */
         totalColumns: null,
-        updateDepth: -1,
+        updateDepth : -1,
         /**
          * @member {Object} vdom
          */
@@ -212,6 +217,10 @@ class Component extends BaseComponent {
             {cls: ['neo-scroll-overlay']},
             {cls: ['neo-c-w-scrollcontainer'], flag: 'neo-c-w-scrollcontainer', cn: [
                 {cls: ['neo-header-row'], flag: 'neo-header-row', cn: []},
+                {cls: ['neo-allday-row'], flag: 'neo-allday-row', removeDom: true, cn: [
+                    {cls: ['neo-allday-spacer']},
+                    {cls: ['neo-allday-lanes'], flag: 'neo-allday-lanes', style: {}, cn: []}
+                ]},
                 {cls: ['neo-c-w-column-timeaxis-container'], flag: 'neo-c-w-column-timeaxis-container', cn: [
                     {cls: ['neo-c-w-column-container'], flag: 'neo-c-w-column-container', style: {}, cn: []}
                 ]}
@@ -228,11 +237,34 @@ class Component extends BaseComponent {
 
     /**
      * Last-seen horizontal scroll offset of `.neo-c-w-scrollcontainer`, used by `onScroll`
-     * to ignore vertical-only scroll events (`deltaX === 0`).
+     * to ignore vertical-only scroll events (`deltaX === 0`). A programmatic scroll sets it to its target first, so
+     * `onScroll` sees no delta and pages nothing.
      * @member {Number} lastScrollLeft=0
      * @protected
      */
     lastScrollLeft = 0
+
+    /**
+     * Last-seen width of this view, used by `onDomResize` to re-center only when the width changes.
+     * `null` until the resize listener reports the first width.
+     * @member {Number|null} lastWidth=null
+     * @protected
+     */
+    lastWidth = null
+
+    /**
+     * True once the first mount added the resize listener, which a card layout's remounts must not add again.
+     * @member {Boolean} listensToResize=false
+     * @protected
+     */
+    listensToResize = false
+
+    /**
+     * The latest `centerColumns()` request. Each one measures the columns asynchronously, so only the latest scrolls:
+     * an older one measured a width the view may no longer have.
+     * @member {Number} #centerRequest=0
+     */
+    #centerRequest = 0
 
     /**
      * @param {Object} config
@@ -244,6 +276,7 @@ class Component extends BaseComponent {
 
         me.addDomListeners([
             {dblclick: me.onEventDoubleClick, scope: me, delegate: '.neo-event'},
+            {dblclick: me.onEventDoubleClick, scope: me, delegate: '.neo-allday-event'},
             {scroll  : me.onScroll,           scope: me},
             {wheel   : me.onWheel,            scope: me}
         ]);
@@ -285,9 +318,9 @@ class Component extends BaseComponent {
 
         for (; i < rowsPerItem; i++) {
             gradient.push(
-                `var(--c-w-background-color) ${i * rowHeight + i}px`,
-                `var(--c-w-background-color) ${(i + 1) * rowHeight + i}px`,
-                'var(--c-w-border-color) 0'
+                `var(--neo-calendar-week-background-color) ${i * rowHeight + i}px`,
+                `var(--neo-calendar-week-background-color) ${(i + 1) * rowHeight + i}px`,
+                'var(--neo-calendar-week-border-color) 0'
             )
         }
 
@@ -474,8 +507,7 @@ class Component extends BaseComponent {
     async afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        let me = this,
-            scrollContainerId, rect;
+        let me = this;
 
         if (value) {
             if (me.needsEventUpdate) {
@@ -483,16 +515,37 @@ class Component extends BaseComponent {
                 me.needsEventUpdate = false
             }
 
+            if (!me.listensToResize) {
+                me.listensToResize = true;
+                me.addDomListeners([{resize: me.onDomResize, scope: me}])
+            }
+
             await me.timeout(100);
+            await me.centerColumns()
+        }
+    }
 
-            rect              = await me.getDomRect(me.getColumnContainer().id);
-            scrollContainerId = me.getScrollContainer().id;
+    /**
+     * @summary Scrolls the middle third of the buffered columns into view: the active week, or the active day in the
+     * day view. Only the latest request scrolls, and its scroll never pages the buffered columns.
+     * @returns {Promise<void>}
+     */
+    async centerColumns() {
+        let me                = this,
+            request           = ++me.#centerRequest,
+            rect              = await me.getDomRect(me.getColumnContainer().id),
+            scrollContainerId = me.getScrollContainer().id,
+            value;
 
-            scrollContainerId && Neo.main.DomAccess.scrollTo({
+        if (request === me.#centerRequest && scrollContainerId) {
+            value             = Math.round(rect.width * me.columnsBuffer / me.columnsVisible / 3);
+            me.lastScrollLeft = value;
+
+            await Neo.main.DomAccess.scrollTo({
                 appName  : me.appName,
                 direction: 'left',
                 id       : scrollContainerId,
-                value    : rect.width * me.columnsBuffer / me.columnsVisible / 3,
+                value,
                 windowId : me.windowId
             })
         }
@@ -637,6 +690,31 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Returns the sticky all-day row container VDOM node.
+     * @returns {Object}
+     */
+    getAllDayContainer() {
+        return VDomUtil.getByFlag(this.vdom, 'neo-allday-row')
+    }
+
+    /**
+     * @summary Returns the deterministic DOM id for an all-day event bar.
+     * @param {Number|String} recordId
+     * @returns {String}
+     */
+    getAllDayEventId(recordId) {
+        return `${this.id}__allday__${recordId}`
+    }
+
+    /**
+     * @summary Returns the lanes track VDOM node holding positioned all-day bars.
+     * @returns {Object}
+     */
+    getAllDayLanesContainer() {
+        return VDomUtil.getByFlag(this.vdom, 'neo-allday-lanes')
+    }
+
+    /**
      *
      */
     getColumnContainer() {
@@ -697,6 +775,48 @@ class Component extends BaseComponent {
     }
 
     /**
+     * @summary Packs connected timed overlaps and allows an isolated pair with vertically separated headings to use wide cards.
+     * @param {Object[]} events Intervals on the displayed time axis with their event VDOM nodes
+     * @returns {Object[]} Event VDOM nodes in paint order
+     * @protected
+     */
+    layoutTimedEvents(events) {
+        let {interval, rowHeight} = this.timeAxis;
+
+        events.sort((a, b) => (a.start - b.start) || (b.end - a.end) ||
+            String(a.node.flag).localeCompare(String(b.node.flag)));
+
+        for (let first = 0; first < events.length;) {
+            let end  = events[first].end,
+                next = first + 1;
+
+            while (next < events.length && events[next].start < end) {
+                end = Math.max(end, events[next].end);
+                next++
+            }
+
+            if (next - first > 1) {
+                let cluster   = events.slice(first, next),
+                    startGap  = (cluster[1].start - cluster[0].start) / minuteInMs,
+                    staggered = cluster.length === 2 && startGap / interval * (rowHeight + 1) >= eventHeadingHeight;
+
+                for (let {item, lane, laneCount} of IntervalPacker.pack(cluster, {endField: 'end', startField: 'start'})) {
+                    let width = 100 / laneCount,
+                        left  = `${lane * width}%`;
+
+                    item.node.style.left  = staggered && lane ? `var(--neo-calendar-staggered-inset, ${left})` : left;
+                    item.node.style.width = staggered ?
+                        `var(--neo-calendar-staggered-width, calc(${width}% - 1px))` : `calc(${width}% - 1px)`
+                }
+            }
+
+            first = next
+        }
+
+        return events.map(({node}) => node)
+    }
+
+    /**
      * @param {Object[]} data
      */
     onCalendarStoreLoad(data) {
@@ -715,19 +835,35 @@ class Component extends BaseComponent {
      */
     onEventDoubleClick(data) {
         if (this.data.events.enableEdit) {
-            let {path} = data;
+            let {path}   = data,
+                barIndex = path.findIndex(node => node.cls?.includes('neo-event') || node.cls?.includes('neo-allday-event'));
 
-            !path[0].cls.includes('neo-event') && path.shift();
+            if (barIndex < 0) {
+                return
+            }
 
-            let me                 = this,
+            let me                   = this,
                 {editEventContainer} = me.owner,
-                eventNode          = path[0],
-                eventVdom          = VDomUtil.find(me.vdom, eventNode.id).vdom,
-                record             = me.eventStore.get(eventVdom.flag),
-                {style}            = editEventContainer;
+                eventNode            = path[barIndex],
+                parentNode           = path[barIndex + 1],
+                eventVdom            = VDomUtil.find(me.vdom, eventNode.id).vdom,
+                record               = me.eventStore.get(eventVdom.flag),
+                style                = {...editEventContainer.style};
 
-            Object.assign(style, {left: `${eventNode.rect.width + 15}px`, top: eventVdom.style.top});
-            editEventContainer.setSilent({parentId: path[1].id, record, style});
+            if (editEventContainer.mounted) {
+                editEventContainer.unmount()
+            }
+
+            if (eventNode.cls.includes('neo-allday-event')) {
+                Object.assign(style, {
+                    left: eventVdom.style.left,
+                    top : `${(parseFloat(eventVdom.style.top) || 0) + 26}px`
+                })
+            } else {
+                Object.assign(style, {left: `${eventNode.offsetLeft + eventNode.rect.width + 15}px`, top: eventVdom.style.top})
+            }
+
+            editEventContainer.setSilent({_hidden: false, parentId: parentNode.id, record, style});
             editEventContainer.initVnode(true)
         }
     }
@@ -752,10 +888,27 @@ class Component extends BaseComponent {
      * @param {Object[]} data.path
      */
     onFocusChange(data) {
-        let {oldPath, path} = data;
+        let {oldPath, path} = data,
+            isEventNode     = node => node?.cls.includes('neo-event') || node?.cls.includes('neo-allday-event');
 
-        oldPath?.[0]?.cls.includes('neo-event') && Neo.applyDeltas(this.windowId, {id: oldPath[0].id, cls: {remove: ['neo-focus']}});
-        path   ?.[0]?.cls.includes('neo-event') && Neo.applyDeltas(this.windowId, {id: path[0]   .id, cls: {add:    ['neo-focus']}})
+        isEventNode(oldPath?.[0]) && Neo.applyDeltas(this.windowId, {id: oldPath[0].id, cls: {remove: ['neo-focus']}});
+        isEventNode(path   ?.[0]) && Neo.applyDeltas(this.windowId, {id: path[0]   .id, cls: {add:    ['neo-focus']}})
+    }
+
+    /**
+     * @summary The columns follow this view's width, its scroll position does not: a folded side panel or a rotated phone
+     * would leave the view between two weeks or days. A width change re-centers the middle third.
+     * @param {Object} data The resize event of this view's root
+     */
+    onDomResize(data) {
+        let me    = this,
+            width = Math.round(data.borderBoxSize.inlineSize);
+
+        if (data.id === me.id && width !== me.lastWidth) {
+            // The first report arrives as the observer attaches; the mount scroll centers that one
+            me.lastWidth !== null && me.mounted && me.centerColumns();
+            me.lastWidth = width
+        }
     }
 
     /**
@@ -812,7 +965,7 @@ class Component extends BaseComponent {
             // console.log(data.scrollLeft, Math.round(data.scrollLeft / (data.clientWidth - timeAxisWidth) * 7));
 
             if (data.deltaX > 0 && Math.round(data.scrollLeft / width * columnsBuffer) > columnsBuffer + columnsVisible - 1) {
-                date = new Date(columns.cn[columns.cn.length - 1].flag);
+                date = DateUtil.convertFromyyyymmdd(columns.cn[columns.cn.length - 1].flag);
 
                 columns.cn.splice(0, columnsBuffer);
                 header .cn.splice(0, columnsBuffer);
@@ -836,7 +989,7 @@ class Component extends BaseComponent {
             }
 
             else if (data.deltaX < 0 && Math.round(data.scrollLeft / width * columnsBuffer) < 1) {
-                date = new Date(columns.cn[0].flag);
+                date = DateUtil.convertFromyyyymmdd(columns.cn[0].flag);
 
                 columns.cn.length = columnsBuffer + columnsVisible;
                 header .cn.length = columnsBuffer + columnsVisible;
@@ -862,6 +1015,8 @@ class Component extends BaseComponent {
             if (scrollValue) {
                 me.isUpdating     = true;
                 me.lastScrollLeft = data.scrollLeft + scrollValue;
+
+                me.updateAllDayEvents();
 
                 me.promiseUpdate().then(() => {
                     Neo.main.DomAccess.scrollBy({
@@ -902,7 +1057,109 @@ class Component extends BaseComponent {
     }
 
     /**
-     * The algorithm relies on the eventStore being sorted by startDate ASC
+     * @summary Packs and positions active all-day bars into the sticky all-day row across rendered columns.
+     * @protected
+     */
+    updateAllDayEvents() {
+        let me                          = this,
+            allDayRow                   = me.getAllDayContainer(),
+            lanesContainer              = me.getAllDayLanesContainer(),
+            {calendarStore, eventStore} = me,
+            columns                     = me.getColumnContainer()?.cn.filter(col => !col.removeDom) || [],
+            colCount                    = columns.length;
+
+        if (!colCount || !calendarStore || !eventStore) {
+            allDayRow.removeDom = true;
+            lanesContainer.cn   = [];
+            delete lanesContainer.style.height;
+            return
+        }
+
+        let [startY, startM, startD] = columns[0].flag.split('-').map(Number),
+            [endY,   endM,   endD]   = columns[colCount - 1].flag.split('-').map(Number),
+            records                  = eventStore.getAllDayRecords(new Date(startY, startM - 1, startD), new Date(endY, endM - 1, endD)),
+            spans                    = [];
+
+        records.forEach(record => {
+            let calendarRecord = calendarStore.get(record.calendarId);
+
+            if (!calendarRecord?.active) {
+                return
+            }
+
+            let eventStartKey = DateUtil.convertToyyyymmdd(record.startDate),
+                eventEndKey   = DateUtil.convertToyyyymmdd(record.endDate),
+                startIdx      = -1,
+                endIdx        = -1,
+                k             = 0;
+
+            for (; k < colCount; k++) {
+                let colKey = columns[k].flag;
+
+                if (colKey >= eventStartKey && colKey <= eventEndKey) {
+                    if (startIdx === -1) {
+                        startIdx = k
+                    }
+                    endIdx = k
+                }
+            }
+
+            if (startIdx !== -1) {
+                spans.push({
+                    calendarRecord,
+                    end  : new Date((endIdx + 1) * dayInMs),
+                    endIdx,
+                    record,
+                    start: new Date(startIdx * dayInMs),
+                    startIdx
+                })
+            }
+        });
+
+        if (!spans.length) {
+            allDayRow.removeDom = true;
+            lanesContainer.cn   = [];
+            delete lanesContainer.style.height;
+            return
+        }
+
+        let packed   = IntervalPacker.pack(spans, {endField: 'end', startField: 'start'}),
+            maxLanes = 1;
+
+        lanesContainer.cn = packed.map(({item, lane}) => {
+            maxLanes = Math.max(maxLanes, lane + 1);
+
+            let {calendarRecord, endIdx, record, startIdx} = item,
+                recordKey                                  = record[eventStore.keyProperty],
+                barId                                      = me.getAllDayEventId(recordKey),
+                leftPct                                    = (startIdx / colCount * 100).toFixed(4),
+                widthPct                                   = ((endIdx - startIdx + 1) / colCount * 100).toFixed(4);
+
+            return {
+                cls     : ['neo-allday-event', `neo-${calendarRecord.color}`],
+                flag    : recordKey,
+                id      : barId,
+                tabIndex: -1,
+                style   : {
+                    height: '22px',
+                    left  : `calc(${leftPct}% + 1px)`,
+                    top   : `${lane * 26 + 2}px`,
+                    width : `calc(${widthPct}% - 3px)`
+                },
+                cn: [{
+                    cls : ['neo-event-title'],
+                    id  : `${barId}__title`,
+                    text: record.title
+                }]
+            }
+        });
+
+        allDayRow.removeDom         = false;
+        lanesContainer.style.height = `${maxLanes * 26 + 4}px`
+    }
+
+    /**
+     * @summary Projects visible timed events into each day column and refreshes the all-day row.
      * @param {Boolean} [silent=false]
      * @param {Number} [startIndex=0]
      * @param {Number} [endIndex=this.totalColumns]
@@ -916,22 +1173,26 @@ class Component extends BaseComponent {
             me.needsEventUpdate = true
         } else {
             let {calendarStore, eventStore, showEventEndTime, timeAxis, vdom} = me,
-                endTime   = timeAxis.getTime(me.endTime),
-                startTime = timeAxis.getTime(me.startTime),
-                totalTime = endTime - startTime,
-                date      = DateUtil.clone(me.firstColumnDate),
-                content   = me.getColumnContainer(),
-                j         = startIndex,
+                endTime                                                       = timeAxis.getTime(me.endTime),
+                startTime                                                     = timeAxis.getTime(me.startTime),
+                totalTime                                                     = endTime - startTime,
+                date                                                          = DateUtil.clone(me.firstColumnDate),
+                content                                                       = me.getColumnContainer(),
+                j                                                             = startIndex,
                 calendarRecord, column, dayRecords, duration, endDate, eventCls, eventIntervals, hasOverflow, height, i,
-                len, record, recordKey, startDate, startHours, top;
+                len, record, recordKey, showEndTime, startDate, startMinutes, top;
 
             date.setDate(date.getDate() + startIndex);
 
             for (; j < endIndex; j++) {
-                column = content.cn[j];
+                let events       = [],
+                    visibleStart = DateUtil.clone(date),
+                    visibleEnd   = DateUtil.clone(date);
 
-                column.cn = []; // remove previous events from the vdom
+                visibleStart.setHours(startTime, 0, 0, 0);
+                visibleEnd.setHours(endTime, 0, 0, 0);
 
+                column     = content.cn[j];
                 dayRecords = eventStore.getDayRecords(date);
                 len        = dayRecords.length;
 
@@ -939,48 +1200,36 @@ class Component extends BaseComponent {
                     record         = dayRecords[i];
                     calendarRecord = calendarStore.get(record.calendarId);
 
-                    if (calendarRecord?.active) {
-                        endDate   = record.endDate;
-                        startDate = record.startDate;
-
-                        if (endTime <= startDate.getHours() || startTime >= endDate.getHours()) {
+                    if (calendarRecord?.active && !record.allDay) {
+                        if (record.startDate >= visibleEnd || record.endDate <= visibleStart) {
                             continue
                         }
 
-                        if (endTime < endDate.getHours()) {
-                            endDate = DateUtil.clone(endDate);
-                            endDate.setHours(endTime);
-                            endDate.setMinutes(0)
-                        }
+                        endDate   = record.endDate > visibleEnd ? visibleEnd : record.endDate;
+                        startDate = record.startDate < visibleStart ? visibleStart : record.startDate;
 
-                        if (startTime > startDate.getHours()) {
-                            startDate = DateUtil.clone(startDate);
-                            startDate.setHours(startTime);
-                            startDate.setMinutes(0)
-                        }
-
-                        duration       = (endDate - startDate) / 60 / 60 / 1000; // duration in hours
+                        duration       = (endDate - startDate) / minuteInMs / 60; // duration in hours
                         eventCls       = ['neo-event', 'neo-draggable', `neo-${calendarRecord.color}`];
                         eventIntervals = duration * 60 / timeAxis.interval;
                         hasOverflow    = false;
                         height         = Math.round(duration / totalTime * 100 * 1000) / 1000;
                         recordKey      = record[eventStore.keyProperty];
-                        startHours     = (startDate.getHours() * 60 + startDate.getMinutes()) / 60;
-                        top            = Math.round((startHours - startTime) / totalTime * 100 * 1000) / 1000;
+                        startMinutes   = startDate.getHours() * 60 + startDate.getMinutes();
+                        top            = Math.round((startMinutes / 60 - startTime) / totalTime * 100 * 1000) / 1000;
 
                         if (eventIntervals <= 2) {
-                            hasOverflow = timeAxis.rowHeight * eventIntervals < (showEventEndTime ? 50 : 34);
+                            hasOverflow = timeAxis.rowHeight * eventIntervals < (showEventEndTime ? 50 : eventHeadingHeight);
 
-                            if (hasOverflow && !(showEventEndTime && (timeAxis.rowHeight / eventIntervals >= 34))) {
+                            if (hasOverflow && !(showEventEndTime && (timeAxis.rowHeight / eventIntervals >= eventHeadingHeight))) {
                                 eventCls.push('neo-overflow')
                             }
                         }
 
-                        showEventEndTime = !(hasOverflow && eventIntervals === 1 || !showEventEndTime);
+                        showEndTime = showEventEndTime && !(hasOverflow && eventIntervals === 1);
 
-                        showEventEndTime && eventCls.push('neo-show-end-time');
+                        showEndTime && eventCls.push('neo-show-end-time');
 
-                        column.cn.push({
+                        let node = {
                             cls     : eventCls,
                             flag    : recordKey,
                             id      : me.getEventId(recordKey),
@@ -997,7 +1246,7 @@ class Component extends BaseComponent {
                             }, {
                                 cls      : ['neo-event-time', 'neo-event-end-time'],
                                 id       : `${me.id}__enddate__${recordKey}`,
-                                removeDom: !showEventEndTime,
+                                removeDom: !showEndTime,
                                 text     : me.intlFormat_time.format(record.endDate)
                             }],
 
@@ -1006,12 +1255,19 @@ class Component extends BaseComponent {
                                 top   : `calc(${top}% + 1px)`,
                                 width : 'calc(100% - 1px)'
                             }
-                        })
+                        };
+
+                        // Repeated local times share a slot on the displayed axis, even when their timestamps differ.
+                        let start = startMinutes * minuteInMs;
+                        events.push({end: start + (endDate - startDate), node, start})
                     }
                 }
 
+                column.cn = me.layoutTimedEvents(events);
                 date.setDate(date.getDate() + 1)
             }
+
+            me.updateAllDayEvents();
 
             !silent && me.update()
         }

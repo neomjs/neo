@@ -138,9 +138,12 @@ class SparklineCanvas extends SharedCanvas {
 }
 ```
 
-The same path loads in raw development and in development and production builds. A build reads the
-declaration from the workspace's direct dependencies, devDependencies and optionalDependencies, and admits
-exactly the declared directories into the Canvas worker. Every other installed package stays out of it, so
+The same path loads in raw development, in development and production builds, and in the `dist/esm`
+build. That build copies the declared directories into its emitted `node_modules` and rewrites their Engine
+imports to its one emitted Engine, so the renderer and the worker share one class system; a helper outside
+the declared directories whose imports reach Engine fails the build, as it does for Main-thread addons. A
+build reads the declaration from the workspace's direct dependencies, devDependencies and
+optionalDependencies, and admits exactly the declared directories into the Canvas worker. Every other installed package stays out of it, so
 a package that declares nothing costs the worker nothing. As with Main-thread addons, a declared entry is a
 package-relative directory: absolute paths, upward traversal and directories that resolve outside the
 package are rejected. The key reaches the Canvas worker alone; Main-thread addons have their own,
@@ -174,6 +177,74 @@ me.gradients.grad1 = grad1;
 // render()
 drawStrand(bufA, me.gradients.grad1, ...);
 ```
+
+## Colours from a Theme
+
+A canvas never reads a stylesheet itself. Its colours travel from the host config, through a main-thread resolution, into a renderer palette — and the palette is the only thing `render()` reads.
+
+### 1. The host names the variables
+
+The host is a `Neo.app.SharedCanvas` (`src/app/SharedCanvas.mjs`). It declares what it needs in its `themeVariables` config: `colors`, the CSS custom-property names, and `values`, the names whose values are plain values rather than colours. When the theme changes, `readThemeVariables()` resolves those names through `Stylesheet#resolveThemeVariables` and passes `{colors, values}` to `applyThemeVariables()`. The default implementation calls `buildThemePalette(resolved)` and forwards a non-null palette through `renderer.setPalette()` when the canvas is ready. The Portal hero overrides `applyThemeVariables()` to overlay the resolved values on its own `look.palettes[scheme]` and send the updated look through `RoundTable#setLook()`.
+
+### 2. The main thread resolves them
+
+`Neo.main.addon.Stylesheet#resolveThemeVariables` (`src/main/addon/Stylesheet.mjs`) resolves the listed names on the host's node into concrete colour strings. A variable that is unset or empty is omitted from the result — it is not resolved to an empty string, and it does not clear anything.
+
+### 3. The renderer keeps the palette
+
+The renderer is a `Neo.canvas.Base` (`src/canvas/Base.mjs`). It receives the palette through `setPalette()`, and reads it back through `getColors()`, which returns one cached object until the palette or the scheme changes. Nothing in the render loop rebuilds it.
+
+The Portal hero shows the three steps side by side. Its host, `apps/portal/view/home/parts/hero/Canvas.mjs`, lists the variables it needs:
+
+```js
+themeVariables: {
+    colors: [
+        '--neo-portal-hero-canvas-card-background-color',
+        // ...
+        '--neo-portal-hero-canvas-group-claude-color',
+        '--neo-portal-hero-canvas-group-gemini-color',
+        '--neo-portal-hero-canvas-group-gpt-color',
+        // ...
+        '--neo-portal-hero-canvas-warn-color'
+    ],
+    values: [
+        '--neo-portal-hero-canvas-chord-opacity'
+    ]
+}
+```
+
+Its theme sheet, `resources/css/theme-base/apps/portal/home/parts/hero/Canvas.css`, sets the matching variables for the current theme:
+
+```css
+[class*="neo-theme-"] {
+    --neo-portal-hero-canvas-card-background-color: color-mix(in srgb, var(--neo-color-background-surface-raised) 95%, transparent);
+    --neo-portal-hero-canvas-chord-opacity        : 0.8;
+    --neo-portal-hero-canvas-door-color           : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-ground-end-color     : color-mix(in srgb, var(--neo-color-background-brand) 8%, transparent);
+    --neo-portal-hero-canvas-ground-start-color   : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
+    --neo-portal-hero-canvas-ink-color            : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-ink-dim-color        : var(--neo-color-text-muted);
+    --neo-portal-hero-canvas-line-color           : color-mix(in srgb, var(--neo-color-border-strong) 30%, transparent);
+    --neo-portal-hero-canvas-merge-color          : var(--neo-color-text-strong);
+    --neo-portal-hero-canvas-warn-color           : var(--neo-color-text-warning);
+}
+```
+
+### What happens when a theme leaves a variable unset
+
+The hero's three family colours — Claude, Gemini and GPT — are record data, not theme data. In theme-base, the `--neo-portal-hero-canvas-group-*-color` variables stay unset, so a theme pair that does not set them keeps the host's values instead: in the dark palette, Claude `#B49BFF`, Gemini `#5EA2FF` and GPT `#3DD6C4`; in the light palette, Claude `#6D4AE6`, Gemini `#1F6FEB` and GPT `#0E8F82`. A theme that does set a group variable overrides only that colour; the others still fall back to the host.
+
+### The render-loop rule
+
+A renderer reads `getColors()` in `render()` and builds no palette there. `getColors()` reuses the merged palette until the palette or the scheme changes. Reusing the cache keeps steady-state rendering within the zero-allocation discipline described in [Zero-Allocation Rendering](#zero-allocation-rendering).
+
+### Where each Portal canvas lists its variables
+
+- Header — `resources/css/theme-base/app/header/Canvas.css`
+- Hero — `resources/css/theme-base/apps/portal/home/parts/hero/Canvas.css`
+- Footer — `resources/css/theme-base/apps/portal/home/FooterContainer.css`
+- Services — `resources/css/theme-base/apps/portal/services/Container.css`
+- Timeline — `resources/css/theme-base/apps/portal/content/TimelineCanvas.css`
 
 ## The "Luminous Flux" Theme
 
@@ -242,64 +313,17 @@ if (distX < span) {
 
 ## Semantic State Visualization
 
-A key innovation in the Header Canvas is the use of the canvas itself to provide semantic feedback for UI states (Active and Hover), replacing traditional CSS effects. This creates a deeply integrated "living UI".
+The two navigation states have different jobs. `Neo.app.header.Toolbar` sets `aria-current="page"` on the link for the current route and forwards the same button ID to the canvas. A separate `hoverId` identifies the button under the pointer. Hovering News while reading Learn leaves Learn visibly selected.
 
-### 1. The "Energy Surge" (Active State)
-A semantic highlighting effect that makes the currently active navigation item glow.
+### Current route
 
-**Implementation Challenge:**
-We needed to highlight the active section *without* disrupting the flow or adding clashing geometry (like a bounding box or overlay).
+The main streams continue around every button. Beneath the current link, the lower stream opens into two intertwined filaments with short cross-links. The filaments share the existing stream at either end of the button. Placing their crossings below the label keeps text, badges and keyboard focus readable, even in the compact header.
 
-**Solution: Localized Redraw**
-We use a **Multi-Pass Rendering** technique. After the main stream is drawn, we perform a second pass that draws *only* the segment of the stream corresponding to the active item's position.
-*   **Visuals:** This segment is drawn with `strokeStyle: 'white'` (simulating heat) and a high `shadowBlur` (glow).
-*   **Animation:** We apply a faster alpha oscillation ("nervous pulse") to this segment, making the energy feel "excited" compared to the calm rest of the stream.
-*   **Zero-Cost Physics:** We reuse the *same* geometry buffers (`waveBuffers`) calculated for the main stream. No new physics are run.
+`Neo.canvas.Header#calculateStrandGeometry` writes the opposite phases into reusable foreground buffers. `drawActiveOverlay` paints just the selected span, using the current theme's colors. With reduced motion, a still frame shows the same connected shape; a route, size or theme change repaints it.
 
-```javascript
-// drawActiveOverlay(ctx, width)
-// 1. Find the active rect (Zero-Allocation: use for-loop)
-for (const r of me.navRects) {
-    if (r.id === me.activeId) {
-        rect = r;
-        break;
-    }
-}
+### Hover
 
-// 2. Set "Energy" styles
-ctx.strokeStyle = '#FFFFFF';
-ctx.shadowBlur  = 20;
-ctx.globalAlpha = 0.6 + (Math.sin(me.time * 3) * 0.2); // Fast pulse
-
-// 3. Draw segment (Inline loop to avoid closures)
-ctx.beginPath();
-ctx.moveTo(startI * step, bufA[startI]);
-for (let i = startI + 1; i <= endI; i++) {
-    ctx.lineTo(i * step, bufA[i]);
-}
-ctx.stroke();
-```
-
-### 2. The "Preview Glow" (Hover State)
-We replaced the standard CSS `background-color` hover effect with a canvas-based glow. This solves contrast issues (ghost buttons on complex backgrounds) and reinforces the visual theme.
-
-*   **Bridge Pattern:** The `HeaderToolbar` (App Worker) captures `mouseenter` events and updates the `hoverId` in the `HeaderCanvas` (Shared Worker).
-*   **Visual Distinction:** Unlike the Active state (White, Pulsing), the Hover state is drawn in **Cyan** (Theme Highlight) with a **Static Alpha** (No Pulse). This clearly distinguishes "current location" from "interaction focus".
-*   **Priority:** The Hover effect is drawn *after* the Active effect, ensuring interaction feedback is always visible.
-
-```javascript
-// drawHoverOverlay(ctx, width)
-// ... find rect ...
-
-// Hover Style: Cyan, Static
-ctx.strokeStyle = themeColors.hover; // e.g. Cyan
-ctx.shadowBlur  = 15;
-ctx.globalAlpha = 1; // No pulse = Stable feedback
-
-// Edge Handling:
-// Special logic clamps the drawing range near the canvas edge to prevent visual artifacts.
-endX = Math.min(width - 3, rect.x + rect.width + pad);
-```
+The controller sends the hovered button ID to the renderer. A lighter stroke follows the waves immediately around that button. The selected helix is painted last, so a neighboring hover keeps its own visual treatment without covering the current route.
 
 ## Shockwaves
 Interactive pulses triggered by clicks. They displace the waves and repel particles.

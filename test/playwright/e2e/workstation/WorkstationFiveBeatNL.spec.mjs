@@ -744,6 +744,68 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
             evidence.unpaintedCursors     += counts.reduce((sum, entry) => sum + entry.unpainted, 0)
         };
 
+        // A 16ms host poll can miss a dot that mounts and retires between two ticks (a beat that
+        // throws on its first dwell). Each page records every added `.film-cursor` synchronously,
+        // judging paint while the node is still attached; the poll keeps the cross-page counts.
+        // Installed on each main-frame commit, never awaiting load. A popup's real document reuses
+        // its `about:blank` Window, so records carry over and init scripts would not run again.
+        const observeDocument = () => {
+            const prior = window.__filmCursorObserver;
+            if (prior?.document === document) return;
+
+            const records = prior?.collect() ?? {seen: 0, unpainted: 0};
+            const record  = mutations => {
+                for (const {addedNodes} of mutations) {
+                    for (const added of addedNodes) {
+                        if (added.nodeType !== Node.ELEMENT_NODE) continue;
+
+                        const nodes = [...added.querySelectorAll('.film-cursor')];
+                        added.matches('.film-cursor') && nodes.unshift(added);
+
+                        for (const node of nodes) {
+                            records.seen++;
+                            // Removed again before this callback: it was there, but has no paint to judge
+                            if (!node.isConnected) continue;
+
+                            const rect    = node.getBoundingClientRect(), style = getComputedStyle(node);
+                            const painted = rect.width === 16 && rect.height === 16
+                                && style.position === 'fixed' && style.pointerEvents === 'none'
+                                && style.backgroundColor === 'rgba(255, 90, 0, 0.92)' && style.boxShadow !== 'none';
+                            painted || records.unpainted++
+                        }
+                    }
+                }
+            };
+            const observer = new MutationObserver(record);
+
+            observer.observe(document, {childList: true, subtree: true});
+            window.__filmCursorObserver = {
+                document,
+                collect() {
+                    record(observer.takeRecords());
+                    observer.disconnect();
+                    delete window.__filmCursorObserver;
+                    return records
+                }
+            }
+        };
+        const observedPages = new Map();
+        const installs      = [];
+        const onPage        = candidate => {
+            const install = () => installs.push(candidate.evaluate(observeDocument).catch(() => {
+                // A popup may close or navigate mid-install; host sampling covers it, a commit reinstalls.
+            }));
+            const onNavigated = frame => frame === candidate.mainFrame() && install();
+
+            candidate.on('framenavigated', onNavigated);
+            observedPages.set(candidate, onNavigated);
+            install()
+        };
+
+        page.context().pages().filter(candidate => !candidate.isClosed()).forEach(onPage);
+        page.context().on('page', onPage);
+        await Promise.all(installs);
+
         await sample();
         evidence.initialTotal = evidence.finalTotal;
 
@@ -763,7 +825,27 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
         } finally {
             running = false;
             await observer;
-            await sample()
+            await sample();
+
+            page.context().off('page', onPage);
+            observedPages.forEach((onNavigated, candidate) => candidate.off('framenavigated', onNavigated));
+            await Promise.all(installs);
+
+            for (const candidate of observedPages.keys()) {
+                let records = null;
+
+                try {
+                    records = await candidate.evaluate(() => window.__filmCursorObserver?.collect() ?? null)
+                } catch {
+                    // A popup may close after the gesture; its cursors were sampled by the host poll.
+                }
+
+                if (records) {
+                    evidence.sourceSeen       ||= candidate === sourcePage && records.seen > 0;
+                    evidence.targetSeen       ||= candidate === targetPage && records.seen > 0;
+                    evidence.unpaintedCursors  += records.unpainted
+                }
+            }
         }
 
         return {evidence, result}
@@ -1423,31 +1505,31 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
             beatLog.push({beat: 'resize-commit', runnerBeats: spec.log.length, sizes: [0.52, 0.48]});
 
             // ── beat 3: daylight changes nothing but the light — theme round-trip ────────────
-            await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-neo-light']);
+            await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-blue-slate-light']);
 
             await expect.poll(async () =>
                 (await app.getComponent(wsId, ['theme'])).theme, {
                 message: 'the workspace must reach the light theme',
                 timeout: 10000
-            }).toBe('neo-theme-neo-light');
+            }).toBe('neo-theme-blue-slate-light');
 
             // The poll above is the correctness gate. This fixed wait is presentation pacing only:
             // B-03's light-theme beat must remain readable for at least three seconds on film.
             themeDwell && await page.waitForTimeout(themeDwell);
 
-            await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-neo-dark']);
+            await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-blue-slate-dark']);
 
             await expect.poll(async () =>
                 (await app.getComponent(wsId, ['theme'])).theme, {
                 message: 'the workspace must return to the dark theme',
                 timeout: 10000
-            }).toBe('neo-theme-neo-dark');
+            }).toBe('neo-theme-blue-slate-dark');
 
             // The document survived both flips untouched — the skin is not the state.
             const afterThemes = await readDocument(app, wsId);
 
             expect(afterThemes.nodes['split-main'].sizes).toEqual([0.52, 0.48]);
-            beatLog.push({beat: 'theme-roundtrip', finalTheme: 'neo-theme-neo-dark'});
+            beatLog.push({beat: 'theme-roundtrip', finalTheme: 'neo-theme-blue-slate-dark'});
 
             // ── continuity: the heartbeat moved FORWARD through every beat, never reset ──────
             const heartbeatAtClose = await readHeartbeat(app, wsId);
@@ -1772,11 +1854,11 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
     test('scene 2 — the tear-out: a real pointer drag births a vessel MID-GESTURE', async ({page, neuralLink}) => {
         const {app, pageErrors, popupProbe, wsId} = await boot({page, neuralLink});
 
-        await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-neo-light']);
+        await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-blue-slate-light']);
 
         expect((await app.getComponent(wsId, ['theme'])).theme,
             'the parent Neo theme, not the host preference, is the popup birth authority')
-            .toBe('neo-theme-neo-light');
+            .toBe('neo-theme-blue-slate-light');
         if (!filmTake) {
             expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches),
                 'ordinary scene 2 must oppose Neo light with a dark host preference').toBe(true)
@@ -1837,19 +1919,19 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
         }, {
             message: 'the child viewport must be born with the carried Neo light theme',
             timeout: 15000
-        }).toBe('neo-theme-neo-light');
+        }).toBe('neo-theme-blue-slate-light');
 
-        expect(new URL(popup.url()).searchParams.get('theme')).toBe('neo-theme-neo-light');
+        expect(new URL(popup.url()).searchParams.get('theme')).toBe('neo-theme-blue-slate-light');
         expect(popupBirth.bootstrap).toEqual({
             colorScheme : 'light',
-            defaultTheme: 'neo-theme-neo-dark',
-            schemes     : {'neo-theme-neo-dark': 'dark', 'neo-theme-neo-light': 'light'},
+            defaultTheme: 'neo-theme-blue-slate-dark',
+            schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
             shell       : false,
-            theme       : 'neo-theme-neo-light'
+            theme       : 'neo-theme-blue-slate-light'
         });
         expect(popupBirth.metaContents, 'the final document must own exactly one active-theme scheme')
             .toEqual(['light']);
-        expect(popupBirth.themeClasses).toEqual(['neo-theme-neo-light']);
+        expect(popupBirth.themeClasses).toEqual(['neo-theme-blue-slate-light']);
         if (!filmTake) {
             expect(popupBirth.hostPrefersDark,
                 'the popup must retain the opposing host preference used by this matrix row').toBe(true)
@@ -1877,30 +1959,37 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
 
         // …and the vessel must STYLE the pane it hosts, not merely own it. Every assertion above
         // stayed green while the tear-out rendered as bare text on the ground colour, because the
-        // grid/tab token bridge was scoped to `.workstation-workspace` — a class this window
-        // deliberately never mounts. Note what this does NOT assert: the theme class was
-        // present throughout that bug, so a class check on the vessel document would have passed
-        // the whole time. Read the RESOLVED token instead, and compare it to the palette rather
-        // than to a hex literal, so a future palette edit moves both sides together.
-        const vesselTokens = await popup.evaluate(() => {
-            const viewport = document.querySelector('.workstation-viewport'),
-                  styles   = viewport && getComputedStyle(viewport);
+        // palette bridge was scoped to `.workstation-workspace` — a class this window deliberately
+        // never mounts. Note what this does NOT assert: the theme class was present throughout that
+        // bug, so a class check on the vessel document would have passed the whole time. Read the
+        // RESOLVED role on the hosted pane instead, and compare it to the role rather than to a hex
+        // literal, so a future palette edit moves both sides together. A custom property computes to
+        // its `light-dark()` text, so a probe in the pane paints each side.
+        const readVesselTokens = () => popup.evaluate(() => {
+            const pane  = document.querySelector('.workstation-placeholder'),
+                  probe = pane?.appendChild(document.createElement('div')),
+                  paint = value => {
+                      probe.style.color = value;
+                      return getComputedStyle(probe).color
+                  },
+                  result = probe && {
+                      frame : getComputedStyle(pane).borderTopColor,
+                      line  : paint('var(--neo-color-border-subtle)'),
+                      panel : paint('var(--neo-color-background-surface)'),
+                      panel2: paint('var(--neo-color-background-surface-raised)')
+                  };
 
-            return {
-                isVessel: !!document.querySelector('.workstation-popout-host'),
-                cellBg  : styles?.getPropertyValue('--grid-container-cell-background-color').trim(),
-                stripBg : styles?.getPropertyValue('--tab-strip-background-color').trim(),
-                panel   : styles?.getPropertyValue('--workstation-panel').trim(),
-                panel2  : styles?.getPropertyValue('--workstation-panel-2').trim()
-            }
+            probe?.remove();
+
+            return {isVessel: !!document.querySelector('.workstation-popout-host'), ...result}
         });
 
+        const vesselTokens = await readVesselTokens();
+
         expect(vesselTokens.isVessel, 'the committed popup must be the pop-out vessel host').toBe(true);
-        expect(vesselTokens.panel, 'the vessel must inherit the Workstation palette').toBeTruthy();
-        expect(vesselTokens.cellBg, 'the vessel must bridge grid tokens onto the Workstation palette')
-            .toBe(vesselTokens.panel);
-        expect(vesselTokens.stripBg, 'the vessel must bridge tab tokens onto the Workstation palette')
-            .toBe(vesselTokens.panel2);
+        expect(vesselTokens.panel, 'the vessel must wear the theme').not.toBe(vesselTokens.panel2);
+        expect(vesselTokens.frame, 'the hosted pane must paint its frame in the theme\'s soft line')
+            .toBe(vesselTokens.line);
 
         // Tokens are one of TWO reachability gates, and asserting only this one is how the pane stayed
         // visibly unskinned through a green suite. Cross-window CSS needs BOTH:
@@ -1961,36 +2050,26 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
         // whatever the Stylesheet addon put there at boot. Carrier-presence at birth proves
         // initial styling only; an open vessel stranding on its birth theme is invisible to every
         // assertion above. Flip, then read the same tokens back through the popup.
-        const themeBefore = vesselTokens.cellBg;
+        const themeBefore = vesselTokens.frame;
 
-        await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-neo-dark']);
+        await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-blue-slate-dark']);
 
         // Poll the OBSERVABLE transition rather than sleeping a frame count. The flip crosses a
         // worker→two-main-threads boundary and commits through a vdom update the popup does not
         // publish an event for, so any fixed wait encodes a guess about someone else's scheduler:
         // two rAFs sampled BEFORE the commit and failed deterministically at this exact head.
         // Polling states the actual contract — the vessel restyles, eventually and observably.
-        const readVesselTokens = () => popup.evaluate(() => {
-            const viewport = document.querySelector('.workstation-viewport'),
-                  styles   = viewport && getComputedStyle(viewport);
-
-            return {
-                cellBg: styles?.getPropertyValue('--grid-container-cell-background-color').trim(),
-                panel : styles?.getPropertyValue('--workstation-panel').trim()
-            }
-        });
-
-        await expect.poll(async () => (await readVesselTokens()).cellBg, {
+        await expect.poll(async () => (await readVesselTokens()).frame, {
             message: 'the open vessel must restyle when the workspace theme flips',
             timeout: 15000
         }).not.toBe(themeBefore);
 
         const flipped = await readVesselTokens();
 
-        // Changing is not enough: it must land on the NEW palette. A vessel that merely moved off
-        // its birth value — to a stock Neo default, say — would satisfy the assertion above.
-        expect(flipped.cellBg, 'and it must land on the NEW palette, not merely change')
-            .toBe(flipped.panel);
+        // Changing is not enough: it must land on the NEW scheme's role. A vessel that merely moved
+        // off its birth value — to a stock default, say — would satisfy the assertion above.
+        expect(flipped.frame, 'and it must land on the NEW scheme\'s role, not merely change')
+            .toBe(flipped.line);
 
         await expect.poll(async () => {
             const found = await app.findInstances(
@@ -2002,10 +2081,20 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
         }, {
             message: 'the open child viewport must retain live Neo theme authority after birth',
             timeout: 15000
-        }).toBe('neo-theme-neo-dark');
+        }).toBe('neo-theme-blue-slate-dark');
         expect(await popup.locator('.workstation-viewport').evaluate(viewport =>
             [...viewport.classList].filter(name => name.startsWith('neo-theme-'))
-        )).toEqual(['neo-theme-neo-dark']);
+        )).toEqual(['neo-theme-blue-slate-dark']);
+
+        if (!filmTake) {
+            const close   = page.locator('.workstation-dock-host').getByRole('button', {name: /^close$/i}).first(),
+                  tooltip = page.locator('.neo-tooltip').filter({hasText: /^Close$/});
+
+            // The tooltip mounts under body and needs the retained header action's worker theme.
+            await close.hover();
+            await expect(tooltip).toBeVisible();
+            await expect(tooltip).toHaveClass(/\bneo-theme-blue-slate-dark\b/)
+        }
 
         // The heartbeat moved FORWARD — nothing reloaded, nothing recreated.
         expect(await readHeartbeat(app, wsId)).toBeGreaterThan(heartbeatBefore);
@@ -2772,7 +2861,7 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
                 cls: expect.arrayContaining([
                     'neo-dock-dragproxy',
                     'workstation-vessel-dragproxy',
-                    'neo-theme-neo-dark'
+                    'neo-theme-blue-slate-dark'
                 ]),
                 computedOpacity: .7,
                 header         : true,
@@ -2860,7 +2949,7 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
         const readMainGround = () => page.evaluate(() => {
             const probe = document.createElement('div');
 
-            probe.style.background = 'var(--workstation-ground)';
+            probe.style.background = 'var(--neo-color-background-canvas)';
             document.querySelector('.workstation-viewport').appendChild(probe);
 
             const ground = getComputedStyle(probe).backgroundColor;
@@ -2893,7 +2982,7 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
 
         await targetPopup.emulateMedia({reducedMotion: null});
 
-        await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-neo-light']);
+        await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-blue-slate-light']);
         await new Promise(resolve => setTimeout(resolve, 600));
 
         const expectedLightGround = await readMainGround();
@@ -2916,7 +3005,7 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
                         after = getComputedStyle(root, '::after'),
                         probe = document.createElement('div');
 
-                    probe.style.background = 'var(--workstation-ground)';
+                    probe.style.background = 'var(--neo-color-background-canvas)';
                     root.appendChild(probe);
 
                     const groundNow = getComputedStyle(probe).backgroundColor;
@@ -3122,27 +3211,27 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
                 intervals: [100, 250]
             }).toEqual([0.52, 0.48]);
 
-            await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-neo-light']);
+            await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-blue-slate-light']);
 
             await expect.poll(async () =>
                 (await app.getComponent(wsId, ['theme'])).theme, {
                 message: 'the uninterrupted journey must reach the light theme',
                 timeout: 10000
-            }).toBe('neo-theme-neo-light');
+            }).toBe('neo-theme-blue-slate-light');
 
             themeDwell && await page.waitForTimeout(themeDwell);
 
-            await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-neo-dark']);
+            await app.callMethod(wsId, 'setWorkspaceTheme', ['neo-theme-blue-slate-dark']);
 
             await expect.poll(async () =>
                 (await app.getComponent(wsId, ['theme'])).theme, {
                 message: 'the uninterrupted journey must return to the dark theme',
                 timeout: 10000
-            }).toBe('neo-theme-neo-dark');
+            }).toBe('neo-theme-blue-slate-dark');
 
             beatLog.push({
                 beat      : 'room-alive',
-                finalTheme: 'neo-theme-neo-dark',
+                finalTheme: 'neo-theme-blue-slate-dark',
                 heavyCount: opening.nodes['heavy-tabs'].items.length,
                 railed    : ['graph', 'inspector'],
                 sizes     : [0.52, 0.48]
@@ -3180,7 +3269,7 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
                     cls: expect.arrayContaining([
                         'neo-dock-dragproxy',
                         'workstation-vessel-dragproxy',
-                        'neo-theme-neo-dark'
+                        'neo-theme-blue-slate-dark'
                     ]),
                     computedOpacity: .7,
                     header         : true,

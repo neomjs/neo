@@ -17,6 +17,22 @@ setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false, useDomApi
     appConfig: {name: appName, isMounted: () => true, vnodeInitialising: false}});
 
 test.describe('Neo.scheduler.Container', () => {
+    test('a theme change keeps editor creation lazy and preserves an explicitly themed editor', () => {
+        const scheduler = Neo.create(SchedulerContainer, {appName, editorConfig: {theme: 'neo-theme-cyberpunk'}});
+
+        try {
+            scheduler.theme = 'neo-theme-neo-light';
+            expect(scheduler.eventEditor).toBeNull();
+
+            const editor = scheduler.ensureEventEditor();
+            scheduler.theme = 'neo-theme-neo-dark';
+            expect(scheduler.eventEditor).toBe(editor);
+            expect(editor.theme).toBe('neo-theme-cyberpunk')
+        } finally {
+            scheduler.destroy()
+        }
+    });
+
     test('translates snapped proxy geometry to the visible track and pointer', () => {
         const axis = Neo.create(TimeAxis, {start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z', pxPerMinute: 1});
         const zone = Neo.create(SchedulerEventDragZone, {axis, trackOrigin: -100, offsetY: 12});
@@ -25,6 +41,19 @@ test.describe('Neo.scheduler.Container', () => {
                 .toEqual({left: '140px', top: '238px', width: '180px'});
             expect(zone.getDragProxyStyle({startDate: new Date('2026-11-09T04:00Z'), endDate: new Date('2026-11-09T08:00Z')}, {clientY: 250}).width)
                 .toBe('240px')
+        } finally { zone.destroy(); axis.destroy() }
+    });
+
+    test('an edge resize pins the floating preview to its own row', () => {
+        const axis = Neo.create(TimeAxis, {start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z', pxPerMinute: 1});
+        const zone = Neo.create(SchedulerEventDragZone, {axis, trackOrigin: -100, offsetY: 12});
+        const next = {startDate: new Date('2026-11-09T04:00Z'), endDate: new Date('2026-11-09T07:00Z')};
+        try {
+            zone.dragElementRect = {top: 180};
+            zone.resizeEdge      = 'end';
+            expect(zone.getDragProxyStyle(next, {clientY: 400}).top).toBe('180px');
+            zone.resizeEdge      = null;
+            expect(zone.getDragProxyStyle(next, {clientY: 400}).top).toBe('388px')
         } finally { zone.destroy(); axis.destroy() }
     });
     let scheduler;
@@ -145,6 +174,39 @@ test.describe('Neo.scheduler.Container', () => {
         } finally { events.destroy(); resources.destroy() }
     });
 
+    test('applies pointer moves buffered during booking dragStart and discards them when cancelled mid-start', async () => {
+        const resources = Neo.create(Store, {keyProperty: 'id', model: {fields: [{name: 'id', type: 'String'}]}, data: [{id: 'r'}]});
+        const events    = Neo.create(EventStore, {data: [{id: 'e', resourceId: 'r', title: 'Score mix',
+            startDate: '2026-11-09T01:00Z', endDate: '2026-11-09T02:00Z'}]});
+        scheduler = Neo.create(SchedulerContainer, {appName, store: resources, eventStore: events,
+            timeAxis: {start: '2026-11-09T00:00Z', end: '2026-11-09T12:00Z', pxPerMinute: 1, snapMinutes: 15}});
+        const zone = scheduler.eventDragZone;
+        const bar  = {id: 'buffered-start-bar', cls: ['neo-timeline-bar'], data: {eventId: 'e'}, rect: {left: 60, top: 20, x: 60, y: 20, width: 60, height: 24}};
+        let resolveHandshake;
+        Neo.main.addon.DragDrop.setConfigs = () => new Promise(resolve => { resolveHandshake = resolve });
+
+        try {
+            // Cancelled mid-start discards buffered move
+            const cancelledStart = scheduler.onBarDragStart({axisOffset: 75, clientX: 75, clientY: 30, path: [bar]});
+            zone.onDragMove({axisOffset: 165, clientX: 165, clientY: 30});
+            scheduler.onSchedulerKeyDown({key: 'Escape'});
+            resolveHandshake({});
+            await cancelledStart;
+            expect(zone.pendingDrop).toBeNull();
+
+            // Active start applies buffered move without needing a post-handshake pointer frame
+            const activeStart = scheduler.onBarDragStart({axisOffset: 75, clientX: 75, clientY: 30, path: [bar]});
+            zone.onDragMove({axisOffset: 165, clientX: 165, clientY: 30});
+            resolveHandshake({});
+            await activeStart;
+            expect(zone.grabOffset).toBe(15);
+            expect(zone.pendingDrop?.startDate.toISOString()).toBe('2026-11-09T02:30:00.000Z');
+            zone.onDragEnd({});
+            expect(events.get('e').startDate.toISOString()).toBe('2026-11-09T02:30:00.000Z');
+            expect(events.get('e').endDate.toISOString()).toBe('2026-11-09T03:30:00.000Z')
+        } finally { events.destroy(); resources.destroy() }
+    });
+
     test('assembles locked-start resourceColumns + center Neo.timeline.Column + TimeAxisHeader and projects overlapping bars', () => {
         const
             resourceStore = Neo.create(Store, {
@@ -195,10 +257,8 @@ test.describe('Neo.scheduler.Container', () => {
         expect(scheduler.timelineColumn.headerComponent).toBeInstanceOf(TimeAxisHeader);
         expect(scheduler.timelineColumn.width).toBe(720);
 
-        scheduler.body.set({
-            availableHeight: 200,
-            containerWidth : 640
-        });
+        scheduler.view.availableHeight = 200;
+        scheduler.body.containerWidth  = 640;
         scheduler.timelineColumn.refreshMountedRows();
 
         const r1Bars = getRowTrackBars(scheduler, 0);
@@ -288,6 +348,7 @@ test.describe('Neo.scheduler.Container', () => {
         expect(setCalls).toBe(1);
         expect(sortCalls).toBe(1);
         expect(changes.length).toBe(1);
+        expect(changes[0]).toMatchObject({changeSource: 'api', source: scheduler.id});
         expect(changes[0].action).toBe('move');
         expect(changes[0].record).toBe(record);
         expect(changes[0].changes).toEqual(moved);
@@ -308,8 +369,9 @@ test.describe('Neo.scheduler.Container', () => {
         scheduler.moveEvent(record, {
             startDate: '2026-11-08T22:00:00Z',
             endDate  : '2026-11-08T22:10:00Z'
-        });
+        }, {source: 'integration'});
 
+        expect(changes[1]).toMatchObject({changeSource: 'integration', source: scheduler.id});
         expect(record.startDate.toISOString()).toBe('2026-11-09T00:00:00.000Z');
         expect(record.endDate.toISOString()).toBe('2026-11-09T00:30:00.000Z');
 
@@ -411,10 +473,8 @@ test.describe('Neo.scheduler.Container', () => {
             viewportWidth: 400
         });
 
-        scheduler.body.set({
-            availableHeight: 200,
-            containerWidth : 600
-        });
+        scheduler.view.availableHeight = 200;
+        scheduler.body.containerWidth  = 600;
         scheduler.timelineColumn.refreshMountedRows();
 
         const
@@ -543,15 +603,16 @@ test.describe('Neo.scheduler.Container', () => {
             }
         });
 
-        scheduler.body.set({
-            availableHeight: 200,
-            containerWidth : 600
-        });
+        scheduler.view.availableHeight = 200;
+        scheduler.body.containerWidth  = 600;
         scheduler.timelineColumn.refreshMountedRows();
 
         const
             record  = eventStore.get('ev-1'),
             barNode = getRowTrackBars(scheduler, 0)[0];
+
+        const changes = [];
+        scheduler.on('eventChange', payload => changes.push(payload));
 
         // ArrowRight shifts +15m -> 02:15..03:15
         scheduler.onBarKeyDown({
@@ -589,6 +650,13 @@ test.describe('Neo.scheduler.Container', () => {
         expect(record.startDate.toISOString()).toBe('2026-11-09T02:00:00.000Z');
         expect(record.endDate.toISOString()).toBe('2026-11-09T03:00:00.000Z');
 
+        expect(changes.map(({action, changeSource, source}) => ({action, changeSource, source}))).toEqual([
+            {action: 'move',   changeSource: 'keyboard', source: scheduler.id},
+            {action: 'move',   changeSource: 'keyboard', source: scheduler.id},
+            {action: 'resize', changeSource: 'keyboard', source: scheduler.id},
+            {action: 'resize', changeSource: 'keyboard', source: scheduler.id}
+        ]);
+
         eventStore.destroy();
         resourceStore.destroy()
     });
@@ -616,6 +684,74 @@ test.describe('Neo.scheduler.Container', () => {
         scheduler.commitTimelineEdit(record, {note: 'New'}, {source: 'editor'});
         expect(record.note).toBe('New');
         scheduler.destroy(); scheduler = null; events.destroy(); resources.destroy()
+    });
+
+    test.describe('the editor below the minimum (#21722)', () => {
+        const message = 'The end must be at least 30 minutes after the start';
+        let events, resources;
+
+        test.beforeEach(() => {
+            resources = Neo.create(Store, {keyProperty: 'id', data: [{id: 'r-1'}]});
+            events    = Neo.create(EventStore, {data: [
+                {id: 'long', resourceId: 'r-1', title: 'Three hours',    startDate: '2026-11-09T08:00:00Z', endDate: '2026-11-09T11:00:00Z'},
+                {id: 'min',  resourceId: 'r-1', title: 'At the minimum', startDate: '2026-11-09T12:00:00Z', endDate: '2026-11-09T12:30:00Z'}
+            ]});
+            scheduler = Neo.create(SchedulerContainer, {appName, editable: true, minimumDuration: 30, store: resources, eventStore: events,
+                timeAxis: {timeZone: 'UTC', start: '2026-11-09', end: '2026-11-10', snapMinutes: 15}})
+        });
+
+        test.afterEach(() => {
+            scheduler.destroy(); scheduler = null; events.destroy(); resources.destroy()
+        });
+
+        test('an end that leaves an event shorter than the minimum is refused, not moved', () => {
+            const record = events.get('long'), editor = scheduler.openEventEditor('long');
+
+            editor.setFieldValue('endDate', '2026-11-09T08:15');
+
+            expect(editor.save(), 'the editor keeps its draft').toBe(false);
+            expect(record.endDate.toISOString(), 'the record keeps its end').toBe('2026-11-09T11:00:00.000Z');
+            // Only the end's time changed, so its time field carries the refusal
+            expect(editor.getField('endDate__time').error).toBe(message);
+            expect(editor.getField('endDate').error).toBeFalsy()
+        });
+
+        test('an event already at the minimum gets the same refusal', () => {
+            const record = events.get('min'), editor = scheduler.openEventEditor('min');
+
+            editor.setFieldValue('endDate', '2026-11-09T12:15');
+
+            expect(editor.save()).toBe(false);
+            expect(record.endDate.toISOString()).toBe('2026-11-09T12:30:00.000Z');
+            expect(editor.getField('endDate__time').error).toBe(message);
+            expect(editor.getField('endDate').error).toBeFalsy()
+        });
+
+        test('a start moved within the minimum of the end is refused on the Start time field', () => {
+            const record = events.get('long'), editor = scheduler.openEventEditor('long');
+
+            editor.setFieldValue('startDate', '2026-11-09T10:45');
+
+            expect(editor.save()).toBe(false);
+            expect(record.startDate.toISOString()).toBe('2026-11-09T08:00:00.000Z');
+            expect(editor.getField('startDate__time').error).toBe(message);
+            expect(editor.getField('startDate').error).toBeFalsy()
+        });
+
+        test('a range at the minimum saves, and a gesture below it is still clamped', () => {
+            const record = events.get('long'), editor = scheduler.openEventEditor('long');
+
+            editor.setFieldValue('endDate', '2026-11-09T08:30');
+            editor.save();
+            expect(record.endDate.toISOString()).toBe('2026-11-09T08:30:00.000Z');
+
+            scheduler.moveEvent(record, {endDate: '2026-11-09T08:10:00Z'}, {resizeEdge: 'end', source: 'resize'});
+            expect(record.endDate.toISOString(), 'a resize clamps to the minimum').toBe('2026-11-09T08:30:00.000Z');
+
+            scheduler.moveEvent(record, {endDate: '2026-11-09T09:00:00Z'}, {resizeEdge: 'end', source: 'resize'});
+            scheduler.moveEvent(record, {endDate: '2026-11-09T08:05:00Z'}, {resizeEdge: 'end', source: 'resize'});
+            expect(record.endDate.toISOString(), 'from a longer range too').toBe('2026-11-09T08:30:00.000Z')
+        });
     });
 
     test('resource identity agrees across projection, editor options and the writer', () => {
@@ -667,8 +803,10 @@ test.describe('Neo.scheduler.Container', () => {
         const foreignResources = Neo.create(Store, {keyProperty: 'id', model: {fields: [{name: 'id', type: 'Number'}]}, data: [{id: 9}]});
         scheduler = Neo.create(SchedulerContainer, {appName, store: resources, eventStore: {}, timeAxis: {}});
         const foreign = Neo.create(SchedulerContainer, {appName, store: foreignResources, eventStore: {}, timeAxis: {}});
-        scheduler.body.set({availableHeight: 150, containerWidth: 600});
-        foreign.body.set({availableHeight: 150, containerWidth: 600});
+        scheduler.view.availableHeight = 150;
+        scheduler.body.containerWidth  = 600;
+        foreign.view.availableHeight   = 150;
+        foreign.body.containerWidth    = 600;
         try {
             const row = scheduler.body.items[1], otherRow = foreign.body.items[0];
             expect(row.record.id).toBe(8);
@@ -703,5 +841,85 @@ test.describe('Neo.scheduler.Container', () => {
         expect(borrowedStore.isDestroyed).not.toBe(true);
         expect(borrowedAxis.isDestroyed).not.toBe(true);
         borrowedStore.destroy(); borrowedAxis.destroy(); resources.destroy()
+    });
+
+    test('onBarKeyDown refreshes active writing direction when mounted and serializes rapid arrow steps', async () => {
+        const
+            resourceStore = Neo.create(Store, {
+                keyProperty: 'id',
+                model      : {fields: [{name: 'id', type: 'String'}, {name: 'name', type: 'String'}]},
+                data       : [{id: 'r-1', name: 'Bay 1'}]
+            }),
+            eventStore    = Neo.create(EventStore, {
+                data: [{
+                    id        : 'ev-1',
+                    resourceId: 'r-1',
+                    title     : 'Stop 14',
+                    startDate : new Date('2026-11-20T07:15:00.000Z'),
+                    endDate   : new Date('2026-11-20T07:45:00.000Z')
+                }]
+            }),
+            origDomAccess = Neo.main?.DomAccess;
+
+        let liveDirection = 'ltr';
+
+        Neo.main           = Neo.main || {};
+        Neo.main.DomAccess = {
+            ...origDomAccess,
+            getComputedStyle: async () => {
+                await Promise.resolve();
+                return {direction: liveDirection}
+            }
+        };
+
+        try {
+            scheduler = Neo.create(SchedulerContainer, {
+                appName,
+                eventStore,
+                store   : resourceStore,
+                timeAxis: {
+                    end        : '2026-11-20T12:00:00.000Z',
+                    snapMinutes: 15,
+                    start      : '2026-11-20T06:00:00.000Z',
+                    timeZone   : 'UTC'
+                },
+                windowId: 'main'
+            });
+
+            scheduler.view.availableHeight = 160;
+            scheduler.body.containerWidth  = 600;
+            scheduler.timelineColumn.refreshMountedRows();
+            scheduler.mounted = true;
+
+            const
+                record  = eventStore.get('ev-1'),
+                barNode = getRowTrackBars(scheduler, 0)[0];
+
+            // LTR: ArrowRight moves +15m (07:30..08:00)
+            await scheduler.onBarKeyDown({key: 'ArrowRight', path: [barNode], shiftKey: false});
+            expect(record.startDate.toISOString()).toBe('2026-11-20T07:30:00.000Z');
+            expect(record.endDate.toISOString()).toBe('2026-11-20T08:00:00.000Z');
+
+            // Flip document direction to RTL without firing focusin; rapid ArrowLeft + Shift+ArrowLeft serialize in order
+            liveDirection = 'rtl';
+            const p1 = scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: false});
+            const p2 = scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: true});
+            await Promise.all([p1, p2]);
+
+            expect(scheduler.isRtlDirection).toBe(true);
+            expect(record.startDate.toISOString()).toBe('2026-11-20T07:45:00.000Z');
+            expect(record.endDate.toISOString()).toBe('2026-11-20T08:30:00.000Z');
+
+            // Flip back to LTR without focusin: ArrowLeft moves -15m (07:30..08:15)
+            liveDirection = 'ltr';
+            await scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: false});
+            expect(scheduler.isRtlDirection).toBe(false);
+            expect(record.startDate.toISOString()).toBe('2026-11-20T07:30:00.000Z');
+            expect(record.endDate.toISOString()).toBe('2026-11-20T08:15:00.000Z')
+        } finally {
+            Neo.main.DomAccess = origDomAccess;
+            eventStore.destroy();
+            resourceStore.destroy()
+        }
     });
 });

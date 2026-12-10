@@ -1,4 +1,5 @@
-import Base from '../../../../src/component/Base.mjs';
+import Base       from '../../../../src/component/Base.mjs';
+import StringUtil from '../../../../src/util/String.mjs';
 
 /**
  * @class Portal.view.home.ContentBox
@@ -12,10 +13,11 @@ class ContentBox extends Base {
          */
         className: 'Portal.view.home.ContentBox',
         /**
-         * @member {String[]} baseCls=['portal-content-box']
+         * The shared glass card chrome: a hover or keyboard focus lights the card and never moves it.
+         * @member {String[]} baseCls=['portal-content-box', 'portal-glass-card']
          * @protected
          */
-        baseCls: ['portal-content-box'],
+        baseCls: ['portal-content-box', 'portal-glass-card'],
         /**
          * @member {String[]|null} content_=null
          * @reactive
@@ -83,15 +85,34 @@ class ContentBox extends Base {
     afterSetRoute(value, oldValue) {
         let {vdom} = this;
 
-        vdom.href = value;
-
         if (value?.startsWith('http')) {
+            vdom.href   = value;
             vdom.target = '_blank'
         } else {
+            vdom.href = value ? StringUtil.toRouteHref(value, this.windowId) : value;
             delete vdom.target
         }
 
         this.update()
+    }
+
+    /**
+     * Re-evaluates internal route hrefs when the component binds or moves to a window with a distinct `routerMode`.
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        if (value != null && this.route && !this.route.startsWith('http')) {
+            const nextHref = StringUtil.toRouteHref(this.route, value);
+
+            if (this.vdom.href !== nextHref) {
+                this.vdom.href = nextHref;
+                this.update()
+            }
+        }
     }
 }
 

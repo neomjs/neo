@@ -1,0 +1,35 @@
+[class*="neo-theme-"] { /* .neo-calendar-maincontainer */
+    --neo-calendar-border-color                    : var(--neo-color-border-default);
+    --neo-calendar-delete-button-border-color-hover: var(--neo-color-border-danger);
+    --neo-calendar-delete-button-color             : var(--neo-color-text-danger);
+    --neo-calendar-event-focus-outline             : 2px solid currentColor;
+    --neo-calendar-event-focus-outline-offset: -3px;
+    --neo-calendar-event-label-color         : var(--neo-color-text-default);
+    --neo-calendar-header-period-color       : var(--neo-color-text-default);
+    --neo-event-border-radius                : 3px;
+
+    /* Six stored calendar identities use the released light and dark colors. */
+    --neo-event-blue-background-color        : color-mix(in srgb, var(--neo-event-blue-color) 12%, transparent);
+    --neo-event-blue-background-color-focus  : color-mix(in srgb, var(--neo-event-blue-color) 24%, transparent);
+    --neo-event-blue-color                   : light-dark(#0050b5, #6495ed);
+    --neo-event-green-background-color       : color-mix(in srgb, var(--neo-event-green-color) 12%, transparent);
+    --neo-event-green-background-color-focus : color-mix(in srgb, var(--neo-event-green-color) 24%, transparent);
+    --neo-event-green-color                  : light-dark(#008000, #90ee90);
+    --neo-event-orange-background-color      : color-mix(in srgb, var(--neo-event-orange-color) 12%, transparent);
+    --neo-event-orange-background-color-focus: color-mix(in srgb, var(--neo-event-orange-color) 24%, transparent);
+    --neo-event-orange-color                 : light-dark(#ff6400, #ffa500);
+    --neo-event-pink-background-color        : color-mix(in srgb, var(--neo-event-pink-color) 12%, transparent);
+    --neo-event-pink-background-color-focus  : color-mix(in srgb, var(--neo-event-pink-color) 24%, transparent);
+    --neo-event-pink-color                   : light-dark(#ff1493, #ff69b4);
+    --neo-event-red-background-color         : color-mix(in srgb, var(--neo-event-red-color) 12%, transparent);
+    --neo-event-red-background-color-focus   : color-mix(in srgb, var(--neo-event-red-color) 24%, transparent);
+    --neo-event-red-color                    : light-dark(#f00, #ff6347);
+    --neo-event-yellow-background-color      : color-mix(in srgb, var(--neo-event-yellow-border-color) 12%, transparent);
+    --neo-event-yellow-background-color-focus: light-dark(
+        color-mix(in srgb, var(--neo-event-yellow-border-color) 24%, transparent),
+        color-mix(in srgb, var(--neo-event-yellow-border-color) 70%, transparent)
+    );
+    --neo-event-yellow-border-color          : #fc0;
+    --neo-event-yellow-color                 : light-dark(#aa0, #ffd700);
+    --neo-event-yellow-color-focus           : light-dark(var(--neo-color-text-default), var(--neo-color-text-inverse));
+}

@@ -1,0 +1,186 @@
+/* Keep the example palette on every theme carrier inside the viewport. */
+.neo-examples-grid-streaming,
+.neo-examples-grid-streaming [class*=neo-theme-] {
+    --neo-grid-container-border-color              : var(--grid-streaming-border);
+    --neo-grid-container-cell-background-color     : var(--grid-streaming-surface);
+    --neo-grid-container-cell-background-color-even: var(--grid-streaming-alternate);
+    --neo-grid-container-color                     : var(--grid-streaming-text);
+    --neo-grid-container-font-size                 : 13px;
+    --neo-grid-cell-background-color-hover         : var(--grid-streaming-hover);
+    --neo-grid-footer-toolbar-background-color     : var(--grid-streaming-header);
+    --neo-grid-footer-toolbar-color                : var(--grid-streaming-text);
+    --neo-grid-footer-toolbar-padding              : 10px 24px;
+    --neo-grid-header-button-background-color      : var(--grid-streaming-header);
+    --neo-grid-header-button-background-color-hover: var(--grid-streaming-hover);
+    --neo-grid-header-button-background-image      : none;
+    --neo-grid-header-button-border-right-color    : var(--grid-streaming-border);
+    --neo-grid-header-button-color                 : var(--grid-streaming-text);
+    --neo-grid-header-button-color-hover           : var(--grid-streaming-accent);
+    --neo-grid-header-button-font-size             : 12px;
+    --neo-grid-header-button-font-weight           : 600;
+    --neo-grid-header-button-glyph-color           : var(--grid-streaming-muted);
+    --neo-grid-header-button-glyph-color-hover     : var(--grid-streaming-accent);
+    --neo-grid-rowmodel-cell-background-color-selected: var(--grid-streaming-hover);
+    --neo-grid-rowmodel-cell-color-selected        : var(--grid-streaming-title);
+
+    .neo-grid-row .neo-grid-cell {
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.neo-examples-grid-streaming.neo-viewport {
+    background-color: var(--grid-streaming-background);
+    color           : var(--grid-streaming-text);
+    font-family     : var(--neo-global-font-family);
+
+    .streaming-toolbar {
+        background-color: var(--grid-streaming-background);
+        gap             : 20px;
+        padding         : 24px 24px 16px;
+    }
+
+    .streaming-toolbar,
+    .streaming-footer-toolbar {
+        .neo-button {
+            border       : 1px solid var(--grid-streaming-border);
+            border-radius: 8px;
+            color        : var(--grid-streaming-title);
+        }
+    }
+
+    .streaming-title {
+        color         : var(--grid-streaming-title);
+        font-size     : 24px;
+        font-weight   : 700;
+        letter-spacing: -0.025em;
+        line-height   : 1.2;
+    }
+
+    .streaming-instruction {
+        color      : var(--grid-streaming-muted);
+        font-size  : 13px;
+        line-height: 1.5;
+        margin-top : 6px;
+    }
+
+    .neo-grid-container {
+        background-color: var(--grid-streaming-surface);
+        box-shadow      : 0 -1px 0 var(--grid-streaming-border);
+    }
+
+    .neo-grid-header-button.streaming-header-right {
+        justify-content: flex-end;
+        text-align     : right;
+    }
+
+    .neo-grid-body:not(:has(.neo-grid-row[data-record-id]))::after {
+        align-items   : center;
+        color         : var(--grid-streaming-muted);
+        content       : 'Starting 50,000-row stream…';
+        display       : flex;
+        font-size     : 13px;
+        inset         : 0;
+        justify-content: center;
+        pointer-events: none;
+        position      : absolute;
+    }
+
+    .streaming-footer-toolbar {
+        align-items: center;
+        flex-wrap  : wrap;
+        gap        : 10px 16px;
+    }
+
+    .streaming-status-label {
+        color               : var(--grid-streaming-title);
+        font-size           : 13px;
+        font-variant-numeric: tabular-nums;
+        font-weight         : 600;
+        min-width           : 192px;
+        white-space         : nowrap;
+    }
+
+    .streaming-progress {
+        accent-color    : var(--grid-streaming-accent);
+        appearance      : none;
+        background-color: var(--grid-streaming-track);
+        border          : none;
+        border-radius   : 999px;
+        height          : 8px;
+        overflow        : hidden;
+        width           : 190px;
+
+        &[value="0"]::-webkit-progress-value {
+            display: none;
+        }
+
+        &[value="0"]::-moz-progress-bar {
+            width: 0;
+        }
+
+        &::-webkit-progress-bar {
+            background-color: var(--grid-streaming-track);
+            border-radius   : 999px;
+        }
+
+        &::-webkit-progress-value {
+            background-color: var(--grid-streaming-accent);
+            border-radius   : 999px;
+        }
+
+        &::-moz-progress-bar {
+            background-color: var(--grid-streaming-accent);
+            border-radius   : 999px;
+        }
+    }
+
+    /* The label and glyph read the button's variables; a `color` on the root never reaches them */
+    .streaming-reload-button {
+        --neo-button-color             : var(--grid-streaming-surface);
+        --neo-button-color-active      : var(--grid-streaming-surface);
+        --neo-button-color-hover       : var(--grid-streaming-surface);
+        --neo-button-glyph-color       : var(--grid-streaming-surface);
+        --neo-button-glyph-color-active: var(--grid-streaming-surface);
+        --neo-button-glyph-color-hover : var(--grid-streaming-surface);
+        background-color               : var(--grid-streaming-accent);
+        border-color                   : var(--grid-streaming-accent);
+    }
+
+    @media (max-width: 560px) {
+        .streaming-toolbar {
+            gap    : 12px;
+            padding: 18px 16px 12px;
+        }
+
+        .streaming-title {
+            font-size: 20px;
+        }
+
+        .streaming-footer-spacer {
+            display: none;
+        }
+
+        .streaming-status-label {
+            min-width: 0;
+            order    : 1;
+        }
+
+        .streaming-reload-button {
+            margin-left: auto;
+            order      : 2;
+        }
+
+        .neo-progress-wrapper {
+            display: flex;
+            flex   : 1 0 100%;
+            order  : 3;
+            width  : 100%;
+        }
+
+        .streaming-progress {
+            width: 100%;
+        }
+
+        --neo-grid-footer-toolbar-padding: 10px 16px;
+    }
+}

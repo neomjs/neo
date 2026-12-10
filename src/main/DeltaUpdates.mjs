@@ -401,6 +401,7 @@ class DeltaUpdates extends Base {
      * @param {String}         delta.parentId               The ID of the parent DOM node.
      * @param {Object[]}       [delta.postMountUpdates]     Array of post-mount updates (e.g. scroll state).
      * @param {Neo.vdom.VNode} [delta.vnode]                The VNode representation of the new node (for direct DOM API mounting).
+     * @returns {Boolean} `true` when the node was inserted into a resolved parent, `false` when skipped.
      */
     insertNode({hasLeadingTextChildren, index, outerHTML, parentId, postMountUpdates, vnode}) {
         this.checkRendererAvailability();
@@ -462,12 +463,16 @@ class DeltaUpdates extends Base {
                         }
                     })
                 }
+
+                return true
             } else {
                 console.error('insertNode: Failed to create newNode', {outerHTML, vnode});
             }
         } else {
             console.error('insertNode: Parent not found', {parentId, index});
         }
+
+        return false
     }
 
     /**
@@ -476,6 +481,7 @@ class DeltaUpdates extends Base {
      * into a single DocumentFragment insertion, minimizing browser reflows.
      *
      * @param {Object[]} batch Array of delta objects to insert.
+     * @returns {Boolean} `true` when the parent resolved and every batch node was created, `false` otherwise.
      * @protected
      */
     insertNodeBatch(batch) {
@@ -504,6 +510,7 @@ class DeltaUpdates extends Base {
                 {render}            = Neo.main,
                 namespace           = NeoConfig.useDomApiRenderer ? render.DomApiRenderer.getChildNamespace(parentNode) : null,
                 allPostMountUpdates = [];
+            let insertedAll = true;
 
             batch.forEach(delta => {
                 let localPostMountUpdates = delta.postMountUpdates || [],
@@ -528,6 +535,7 @@ class DeltaUpdates extends Base {
                         allPostMountUpdates.push(...localPostMountUpdates)
                     }
                 } else {
+                    insertedAll = false;
                     console.error('insertNodeBatch: Failed to create node', delta);
                 }
             });
@@ -553,9 +561,13 @@ class DeltaUpdates extends Base {
                     }
                 })
             }
+
+            return insertedAll
         } else {
             console.error('insertNodeBatch: Parent not found', {parentId, index});
         }
+
+        return false
     }
 
     /**
@@ -574,8 +586,8 @@ class DeltaUpdates extends Base {
      *
      * **Fragment Support:**
      * If the target `id` refers to a Fragment (which has no single DOM node), this method uses XPath
-     * to find the "Start Anchor", extracts the full range of nodes (Start...End) into a `DocumentFragment`,
-     * and moves that lightweight wrapper to the new location.
+     * to find the "Start Anchor" and moves the full range of nodes (Start...End): node by node with
+     * `moveBefore()`, which takes no `DocumentFragment`, else as one `DocumentFragment` by `insertBefore`.
      *
      * @param {Object} delta
      * @param {String} delta.id       The ID of the DOM node to move.
@@ -623,8 +635,25 @@ class DeltaUpdates extends Base {
                 const fragmentData = this.getFragmentNodes(startNode.parentNode, id);
 
                 if (fragmentData) {
+                    const rangeNodes = [fragmentData.startNode, ...fragmentData.nodes, fragmentData.endNode];
+
+                    if (this.nativeMoveBefore === null) {
+                        this.nativeMoveBefore = typeof parentNode.moveBefore === 'function'
+                    }
+
+                    // moveBefore() takes no DocumentFragment: the range moves node by node, each keeping its state.
+                    // A target inside the range is where the range already is.
+                    if (this.nativeMoveBefore) {
+                        if (!rangeNodes.includes(siblingRef)) {
+                            rangeNodes.forEach(rangeNode => parentNode.moveBefore(rangeNode, siblingRef || null));
+                            (this.pendingLayoutHeals ||= new Set()).add(parentNode)
+                        }
+
+                        return
+                    }
+
                     const fragment = document.createDocumentFragment();
-                    fragment.append(fragmentData.startNode, ...fragmentData.nodes, fragmentData.endNode);
+                    fragment.append(...rangeNodes);
                     node = fragment
                 }
             }
@@ -689,9 +718,11 @@ class DeltaUpdates extends Base {
      * running transitions rather than pausing them — see the gate's own reasoning below.
      *
      * The toggle zeroes the parent's own scroll position and can drop focus, so both are captured
-     * immediately before it and restored after. Boundary, unchanged from the per-move form: scrolled
-     * DESCENDANTS inside the parent also reset and are not walked here, since that would reintroduce a
-     * subtree scan.
+     * immediately before it and restored after. A scrolled ANCESTOR loses its place too: for the forced
+     * layout the parent's content leaves the ancestor's scroll extent, and the browser clamps the offset
+     * (a board column's cards root inside its scrolled body). The ancestor chain is O(depth), so it is
+     * captured and restored as well. Boundary, unchanged from the per-move form: scrolled DESCENDANTS
+     * inside the parent also reset and are not walked here, since that would reintroduce a subtree scan.
      * @protected
      */
     flushLayoutHeals() {
@@ -726,6 +757,12 @@ class DeltaUpdates extends Base {
             // reorders siblings that carry no transitions, so this gate never fires there.
             if (parentNode.getAnimations?.({subtree: true}).length > 0) return;
 
+            const scrolledAncestors = [];
+
+            for (let node = parentNode.parentElement; node; node = node.parentElement) {
+                (node.scrollLeft || node.scrollTop) && scrolledAncestors.push([node, node.scrollLeft, node.scrollTop])
+            }
+
             parentNode.style.display = 'none';
             void parentNode.offsetHeight;
             parentNode.style.display = displayValue;
@@ -734,6 +771,11 @@ class DeltaUpdates extends Base {
                 parentNode.scrollLeft = scrollLeft;
                 parentNode.scrollTop  = scrollTop
             }
+
+            scrolledAncestors.forEach(([node, left, top]) => {
+                node.scrollLeft = left;
+                node.scrollTop  = top
+            });
 
             if (containsFocus && document.activeElement !== activeElement) {
                 activeElement.focus()
@@ -893,8 +935,12 @@ class DeltaUpdates extends Base {
                             val = value[key];
 
                             if (voidAttributes.has(key)) {
-                                node[key] = val === 'true' // vnode attribute values get converted into strings
-                            } else if (val === null || val === '') {
+                                if (key === 'readonly') {
+                                    node.toggleAttribute(key, val === 'true' || val === true)
+                                } else {
+                                    node[key] = val === 'true' // vnode attribute values get converted into strings
+                                }
+                            } else if (val === null || (val === '' && !key.startsWith('data-'))) {
                                 if (key === 'value') {
                                     node[key] = '' // input fields => pseudo attribute can not be removed
                                 } else {
@@ -937,12 +983,18 @@ class DeltaUpdates extends Base {
                                 val = value[key];
                                 let important;
 
+                                if (val === null || val === '') {
+                                    node.style.removeProperty(Neo.styleKeyToCssProperty(key));
+                                    continue
+                                }
+
                                 if (Neo.isString(val) && val.includes('!important')) {
                                     val = val.replace('!important', '').trim();
                                     important = 'important'
                                 }
 
-                                node.style.setProperty(Neo.decamel(key), val, important)
+                                // custom properties (--brandTint) are case-sensitive and keep their name
+                                node.style.setProperty(Neo.styleKeyToCssProperty(key), val, important)
                             }
                         }
                         break
@@ -1145,14 +1197,18 @@ class DeltaUpdates extends Base {
                     }
 
                     if (batch.length > 1) {
-                        me.insertNodeBatch(batch);
+                        if (me.insertNodeBatch(batch) === false) {
+                            data.skippedInserts = (data.skippedInserts || 0) + 1
+                        }
                         i = j; // Skip the processed batch
                         continue
                     }
                 }
 
                 // Fallback for non-batched operations
-                me[delta.action || 'updateNode'](delta);
+                if (me[delta.action || 'updateNode'](delta) === false && delta.action === 'insertNode') {
+                    data.skippedInserts = (data.skippedInserts || 0) + 1
+                }
                 i++
             }
         } finally {

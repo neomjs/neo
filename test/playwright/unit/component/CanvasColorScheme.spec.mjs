@@ -32,16 +32,18 @@ class ThemedScope extends Container {
 ThemedScope = Neo.setupClass(ThemedScope);
 
 /**
- * The scheme each shipped theme declares as `--neo-color-scheme` in its own `Global.scss`.
+ * The scheme each shipped theme declares as `--neo-color-scheme` in its own `Global.css`.
  * `neo-theme-cyberpunk` is the row that matters: it is dark, its name says nothing, and a substring
  * test on the name answers `light` for it.
  */
 const SHIPPED_THEMES = [
-    ['neo-theme-cyberpunk', 'dark'],
-    ['neo-theme-dark',      'dark'],
-    ['neo-theme-light',     'light'],
-    ['neo-theme-neo-dark',  'dark'],
-    ['neo-theme-neo-light', 'light']
+    ['neo-theme-cyberpunk',      'dark'],
+    ['neo-theme-dark',           'dark'],
+    ['neo-theme-light',          'light'],
+    ['neo-theme-material-dark',  'dark'],
+    ['neo-theme-material-light', 'light'],
+    ['neo-theme-neo-dark',       'dark'],
+    ['neo-theme-neo-light',      'light']
 ];
 
 test.describe('Neo.component.Canvas#resolveColorScheme', () => {

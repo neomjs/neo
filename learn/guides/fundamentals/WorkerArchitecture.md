@@ -25,12 +25,13 @@ It contains almost **no** application logic. This architecture ensures the UI ca
 ### 2. The App Worker (The Brain)
 This is where your code lives. The App worker hosts:
 *   Component trees and their Virtual DOM (VDOM).
-*   Controllers and ViewModels.
+*   Controllers and state providers.
 *   Application state.
 *   Business logic.
 
 ### 3. The VDom Worker (The Diffing Engine)
-A dedicated worker for comparing VDOM trees. When a component changes, the App worker sends the new VDOM structure to this worker. It calculates the minimum set of changes (deltas) required to update the real DOM.
+An optional dedicated worker for comparing VDOM trees. By default the App worker computes the deltas locally; setting
+`useVdomWorker: true` moves the diff to this worker.
 
 ### 4. The Data Worker
 Handles data-intensive operations like sorting, filtering, and grouping large datasets inside `Neo.data.Store` instances. This prevents data crunching from blocking the UI logic in the App worker.
@@ -127,31 +128,10 @@ To simplify this, Neo.mjs components provide high-level abstractions that handle
 const componentRect = await this.getDomRect();
 ```
 
-### 2. The Triangular Communication (VDOM Updates)
-For VDOM updates, the engine uses a specialized flow to minimize latency and main-thread overhead. Instead of a simple request-response, the data flows in a triangle:
-
-1.  **App Worker:** Generates a new VDOM structure and sends it to the **VDom Worker**.
-2.  **VDom Worker:** Calculates the deltas (diff) and sends a "reply" message.
-3.  **Main Thread (Interception):** Crucially, the Main thread **intercepts** this reply. It sees the deltas, applies them to the DOM immediately via `Neo.worker.Manager.handleDomUpdate()`, and *then* forwards the success/failure confirmation to the App Worker.
-4.  **App Worker:** Receives the confirmation and resolves the promise.
-
-**Why?** This avoids an extra round-trip. If the VDom worker sent the diff back to the App worker, the App worker would then have to send it to the Main thread to be applied. The triangular path cuts out the middleman for the critical rendering path.
-
-```text
-   [App Worker]
-        |
-        | 1. VDOM Update
-        v
-   [VDom Worker]
-        |
-        | 2. Deltas (Diff)
-        |
-   [Main Thread] <--- 3. Intercept & Apply to DOM
-        |
-        | 4. Success Reply
-        v
-   [App Worker]
-```
+### 2. VDOM Updates
+By default the App worker diffs locally and sends deltas to Main. With the opt-in VDom worker, its vnode reply travels
+directly to App while deltas travel to Main. App waits for both the vnode and any required write acknowledgement before
+adopting the result. [The VDOM Engine](../vdomengine/Overview.md) maps the paths.
 
 ### 3. Direct MessageChannels (Peer-to-Peer)
 For high-frequency or heavy payloads, direct channels are used.
@@ -196,6 +176,43 @@ Neo.currentWorker.on('disconnect', (data) => {
     }
 });
 ```
+
+### Reloading edited source with SharedWorkers
+
+Open the Tooltip example in two tabs and rename its **New ticket** button in the source. When you hard-reload one tab, the
+other tab keeps the App SharedWorker alive. The reloaded tab rejoins that worker with its live state and already-loaded
+JavaScript modules. The server can serve your edit while the shared worker continues running the earlier code.
+
+- **Refresh the shared session.** Close every tab and popup using that worker, then reopen the app. A fresh worker loads
+  the edited modules and starts with a fresh heap.
+- **Keep the old session open.** Start another development server on an unused port, for example:
+
+  ```sh
+  npm run server-start -- --port 8081 --no-open
+  ```
+
+  Open every test window for the new session at `http://localhost:8081`. The new port gives them a separate origin, so
+  they share a fresh worker with each other while the old windows keep their original worker and state.
+- **Iterate on a single window.** Set `useSharedWorkers: false` in the local app config. Each tab has its own App Worker,
+  and reloading that tab starts a fresh worker.
+- **Rotate the worker generation.** Keep `useSharedWorkers: true` and give the app a `workerGeneration` in its
+  `neo-config.json`:
+
+  ```json
+  {
+      "useSharedWorkers": true,
+      "workerGeneration": "1"
+  }
+  ```
+
+  Edit a source file, change the token to `"2"`, and reload the window you are working in. Its worker URL now carries
+  `?workerGeneration=2`, which the browser keys a SharedWorker by, so that window starts a fresh worker and loads your
+  edit while the other tabs keep the worker and state they had. They join the new generation on their next reload. The
+  key is read in `development` mode only: `dist/production` and `dist/esm` keep keying by `buildId`, so a build's
+  worker URLs do not move. Leave it out and nothing changes.
+
+A generated build with a new `buildId` also starts a fresh worker alongside one still serving the previous build.
+[DockLayouts across windows](../uibuildingblocks/DockLayoutsWindows.md) explains what state survives each kind of reload.
 
 ## Debugging & Error Handling
 

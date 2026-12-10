@@ -1,8 +1,9 @@
 import esbuild         from 'esbuild';
 import fs              from 'node:fs';
+import path            from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const output = new URL('../../dist/monaco/', import.meta.url);
+const output = path.resolve('dist/monaco');
 
 /**
  * The bundles this build emits, keyed by output name and resolved through monaco-editor's own `exports`
@@ -53,9 +54,9 @@ const npmSanitizer = {
  * font esbuild emits beside it, plus one bundle per language worker. The build refuses to emit when
  * the vendored module is still in the graph, or when the editor carries anything but one DOMPurify.
  *
- * Consumed by {@link Neo.main.addon.MonacoEditor}. A consumer installs the Engine's build
- * dependencies and runs `bundle-browser-deps` to generate these files in the installed Engine;
- * the npm package carries their source and build scripts, never generated `dist/` output.
+ * Consumed by {@link Neo.main.addon.MonacoEditor}, whose URL starts at the application's base path.
+ * `bundle-browser-deps` writes the files in the calling workspace. The npm package carries the
+ * build script, and its imports resolve from the installed Engine.
  * @returns {Promise<void>}
  */
 const build = async () => {
@@ -70,14 +71,14 @@ const build = async () => {
             loader      : {'.ttf': 'file'},
             metafile    : true,
             minify      : true,
-            outdir      : fileURLToPath(output),
+            outdir      : output,
             outExtension: {'.js': '.mjs'},
             plugins     : [npmSanitizer]
         });
 
         const outputs    = Object.values(result.metafile.outputs),
               vendored   = Object.keys(result.metafile.inputs).some(input => input.endsWith('/dompurify/dompurify.js')),
-              sanitizers = [...new Set([...fs.readFileSync(new URL('editor.mjs', output), 'utf8').matchAll(SANITIZER_VERSION)].map(([, version]) => version))];
+              sanitizers = [...new Set([...fs.readFileSync(path.join(output, 'editor.mjs'), 'utf8').matchAll(SANITIZER_VERSION)].map(([, version]) => version))];
 
         if (vendored || sanitizers.length !== 1) {
             throw new Error(`the editor must carry exactly one DOMPurify, the one npm resolved: found ${JSON.stringify(sanitizers)}, vendored module ${vendored ? 'still bundled' : 'absent'}`)

@@ -1,0 +1,11 @@
+/* A grid on an app window's glass: the grid's own variables take the window's text and line tones */
+.webdesktop-glass-grid {
+    --neo-grid-container-border-color              : var(--neo-desktop-app-window-border-color);
+    --neo-grid-container-cell-background-color     : transparent;
+    --neo-grid-container-cell-background-color-even: var(--neo-desktop-app-window-border-color);
+    --neo-grid-container-color                     : var(--neo-desktop-app-window-color);
+    --neo-grid-header-button-background-color      : transparent;
+    --neo-grid-header-button-background-color-hover: var(--neo-desktop-app-window-border-color);
+    --neo-grid-header-button-color                 : var(--neo-desktop-app-window-icon-color);
+    --neo-grid-header-button-color-hover           : var(--neo-desktop-app-window-color);
+}

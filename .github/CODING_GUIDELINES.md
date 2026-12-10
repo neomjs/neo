@@ -67,7 +67,7 @@ Neo.tab.header.Button
 
 ## 4. Anatomy of a neo class / JS module
 
-Between the imports and the class there are `import`s, constants and lookup tables — and nothing else.
+The guard `check-class-module-scope.mjs` enforces one top-level class per `{src,apps,examples}/**/*.mjs` file. Only immutable internal constants belong between imports and the class.
 Behaviour lives on the class, because module scope is not reachable by a subclass, a mixin or
 `Neo.overwrites`: see [§8 Class methods](#8-class-methods).
 
@@ -118,11 +118,13 @@ class Base extends Component {
         /**
          * Change the browser hash value on click
          * @member {String|null} route_=null
+         * @reactive
          */
         route_: null,
         /**
          * True adds an expanding circle on click
          * @member {Boolean} useRippleEffect_=true
+         * @reactive
          */
         useRippleEffect_: true,
         /**
@@ -192,12 +194,14 @@ export default Neo.setupClass(Base);
 * (18) Use JSDoc based comments for all top-level items (classes, methods, configs).
   + For class top-level comments, a `@summary` tag is **mandatory**. It **must** be the first tag and **must** be followed by an empty line, then a detailed description of the class.
   + Single-line tags like `@class` and `@extends` do not require an empty line after them.
+  + `npm run check-coding-guidelines` enforces the first tag as `class-summary-first`.
 * (19) Class content order:
   - static configs (ordered alphabetically)
   - static config as the last item. This one does not need a comment, but is prefixed with an empty line.
   - non-static class fields (ordered alphabetically)
   - construct() in case you are using it
   - all other class methods are ordered alphabetically and are prefixed with an empty line.
+  - `npm run check-coding-guidelines` enforces the method order as `method-order`: non-static methods in plain string order, a private method by its name without the `#`. `construct()`, getters, setters and static methods are not compared.
 * (20) Module order:
   - Import statements formatted according to 1.
   - empty line
@@ -207,6 +211,17 @@ export default Neo.setupClass(Base);
   - empty line
   - export statement
   - empty line
+
+Runtime classes extend `Neo.core.Base` or one of its subclasses and register with
+`Neo.setupClass` in the module or factory that defines them. This includes internal helpers,
+local class declarations, and class expressions. `src/core/Base.mjs` defines the class-system root.
+Use `Neo.create` to construct instances so their configs and lifecycle hooks run. Registered classes
+also support `Neo.overwrites`.
+
+`buildScripts/util/check-coding-guidelines.mjs` checks registration and locally
+detectable superclass violations in `src`, `apps`, `examples`, and `docs/app`.
+The baseline records existing findings by source path and class. The base-revision
+check rejects new findings recorded in the baseline.
 
 ## 5. Config order
 
@@ -220,6 +235,10 @@ A config is considered **reactive** if its definition within the `static config`
 
 - The `@reactive` tag **MUST** be included in the JSDoc comment block for any config that is reactive.
 - This tag signals that the framework generates public `get()` and `set()` methods, along with `beforeGet`, `beforeSet`, and `afterSet` hooks.
+
+`npm run check-coding-guidelines` checks each locally declared `foo_` for a standalone `@reactive`
+tag line. A subclass may override it as `foo` and retain the tag. `npm run check-reactive-tags`
+checks inherited reactivity using the generated class documentation.
 
 **Correct Example:**
 ```javascript
@@ -263,11 +282,13 @@ static config = {
     /**
      * Change the browser hash value on click
      * @member {String|null} route_=null
+     * @reactive
      */
     route_: null,
     /**
      * True adds an expanding circle on click
      * @member {Boolean} useRippleEffect_=true
+     * @reactive
      */
     useRippleEffect_: true,
     /**
@@ -288,7 +309,7 @@ static config = {
   + className first
   + ntype second (if used)
   + All other configs are ordered alphabetically
-  + _vdom last
+  + `vdom` or `_vdom` last
   + configs use camel-case syntax
   + JSDoc comments are required
   + no empty lines between configs
@@ -398,9 +419,10 @@ class does not tidy it; it removes an override seam and fragments the class's re
 So a helper becomes an instance method, a `static` method, or a getter — or, when it genuinely belongs
 to no class, its own module under `src/util/**` consumed by import.
 
-`import`s, constants and lookup tables stay at module scope: nobody overrides data.
+Keep immutable internal constants such as regexes and private grammar tables at module scope.
+Use a `static config` descriptor (`{[isDescriptor]: true, merge: 'shallow', value: {...}}`) or a static class field for consumer- or subclass-extensible maps, labels and options.
 
-`buildScripts/util/check-class-module-scope.mjs` enforces this over `src/**/*.mjs`, gated on the file
+`buildScripts/util/check-class-module-scope.mjs` enforces this over `{src,apps,examples}/**/*.mjs`, gated on the file
 declaring a class. A new helper fails `lint-staged` and CI. The baseline records debt being paid down —
 it is not a place to put new debt.
 
@@ -434,9 +456,9 @@ adjustTotalHeight(data, silent=false) {
 
     for (; i < rowsPerItem; i++) {
         gradient.push(
-            `var(--c-w-background-color) ${i * rowHeight + i}px`,
-            `var(--c-w-background-color) ${(i + 1) * rowHeight + i}px`,
-            'var(--c-w-border-color) 0'
+            `var(--neo-calendar-week-background-color) ${i * rowHeight + i}px`,
+            `var(--neo-calendar-week-background-color) ${(i + 1) * rowHeight + i}px`,
+            'var(--neo-calendar-week-border-color) 0'
         );
     }
 
@@ -451,6 +473,19 @@ adjustTotalHeight(data, silent=false) {
 }
 ```
 * (29) Above every class method is one empty line
+* (29a) Put replaceable behavior in public or `@protected` methods so subclasses, mixins, and
+  `Neo.overwrites` can specialize it. A `#private` field may hold internal state. Reserve private
+  methods for non-replaceable class-system invariants and document the invariant in the method's
+  JSDoc. The guard exempts `#preDestroyHook` in `src/core/Base.mjs` because it ensures destruction runs once.
+* (29b) The four classes that implement construction-time `mergeConfig()` are `Neo.core.Base`,
+  `Neo.component.Base`, `Neo.container.Base`, and `Neo.form.field.Text`. Leaf classes declare their
+  defaults in `static config`. An inherited descriptor supplies its merge strategy. Use `[isDescriptor]` to
+  declare one and `[mergeFrom]` to apply a named child config. In `construct(config)`, delegate
+  the merge to the normal initialization path through `super.construct(config)`.
+* (29c) Keep replaceable or hot-path behavior on class methods rather than inline functions or closures (whether `function` or `=>`).
+  + **Why:** Inline closures cannot be overridden by subclasses, patched via `Neo.overwrites`, or inspected/hot-patched through Neural Link (`get_method_source`, `patch_code`), and they allocate a fresh closure per call on hot paths.
+  + **Boundary:** Trivial callbacks (`items.map(item => item.id)`) and small leaf handlers in `examples/` (e.g. a button incrementing a counter) are fine inline for simplicity. In `src/` and `apps/` (apps are live Neural Link targets, not leaf examples), put non-trivial handlers, multi-line helpers, and hot-path logic on class methods — and in `static config`, prefer declarative `handler: 'up.on...'` (`this` there is the class constructor, not the instance).
+  + **Never:** Assigning an inline function or closure onto another instance (`other.onFoo = () => ...` / `function(...)`). Where a plugin must wrap an owner method that has no hook, bind the plugin's own class method (`owner.onFoo = me.onFoo.bind(me)`), keep the original to delegate to, and restore it on destroy. `npm run check-coding-guidelines` enforces this inside class methods as `no-instance-method-patch` (leaving self assignments on `this`/`me`, local plain-object literals, computed dynamic registries, and lowercase browser IDL event properties such as `onmessage`/`onerror` permitted).
 * (30) Each class method has JSDoc comments.
   + **No empty line** allowed between the method description and the first `@param` tag.
   + `@returns` is used instead of `@return` for consistency.
@@ -460,6 +495,8 @@ adjustTotalHeight(data, silent=false) {
     + **Name Column Width**: Determined by the longest `parameterName` + 1 space.
     + **Description Column**: Starts exactly at the `Type Column Width` + `Name Column Width` offset.
   + Do **not** use hyphens (`-`) to separate the parameter name from the description. Use whitespace for alignment.
+  + `npm run check-coding-guidelines` enforces a multiline block with an `@param` per parameter as `method-jsdoc`, and `@returns` as `returns-tag`.
+* (30a) Methods taking 3 or more parameters accept a single options object (`data={}`) instead of positional arguments (e.g. `focus(data={})`). Built-in 3-argument framework callbacks — `controller.Base` route handlers referenced in `static config` (`routes`, `routes_`, `defaultRoute`) and `state.Provider#onDataPropertyChange(key, value, oldValue)` — are exempt. Do not unpack a `...args` rest parameter positionally (`[a, b] = args`, `args[0]`) to bypass this rule. `npm run check-coding-guidelines` enforces the 3-parameter ceiling as `max-positional-params` and positional rest unpacking as `no-positional-rest-dodge` (while allowing pass-through `...args` forwarding).
 * (31) Try to define most (if not all) variables at the top of the method body.
 * (32) Variables do use block formatting
 * (33) Variables are separated by commas (file size)
@@ -470,6 +507,31 @@ adjustTotalHeight(data, silent=false) {
     callback-binding or readability case makes `me` useful. Existing call sites are grandfathered; clean them up only
     when editing the surrounding code or via a dedicated follow-up ticket.
 * (35) The framework source code is using `const` very(!) rarely. The only reason is the minified bundle size.
+  + `npm run check-coding-guidelines` enforces this inside class methods as `no-method-const`. The binding of a `for...of` or `for...in`
+    head is not counted, because the minified-size argument does not apply to it.
+* (35a) Batch consecutive property and config assignments on `Neo.core.Base` / `Neo.component.Abstract` instances through `set({...})` (or `setSilent({...})` on components when suppressing a trailing VDOM flush) with alphabetically sorted, block-formatted keys rather than writing them line by line.
+  + Mandatory for 3 or more consecutive non-private assignments on `me` / `this`; recommended for 2+ reactive configs and for child Neo instances (`proxy.set({...})`, `toolbar.set({...})`).
+  + `Base#set()` batches plain fields and reactive configs inside a single `EffectManager` pause so every `afterSet*` hook sees the full update; `Component#set()` also collapses reactive updates into one `promiseUpdate()`.
+  + Do **not** substitute `Object.assign(me, {...})` on `Neo.core.Base` instances — it bypasses `EffectManager.pause()`, `configSymbol` staging, and `Component#set` VDOM batching. Reserve `Object.assign(target, {...})` for plain non-`Base` objects (such as `.style` or VDOM nodes).
+  + Exemptions (all enforced directly by the analyzer): `#private` class fields (`me.#foo = ...`) and direct `_` backing-field writes (`me._vdom = ...`, `me._needsVdomUpdate = ...` that intentionally bypass reactive setters), intra-run read-after-write dependencies (`me.a = fn(); me.b = me.a + 1`), duplicate keys in one run, static methods, `src/core/Base.mjs` / `src/component/Abstract.mjs` bootstrap and setter internals plus pre-`super.construct()` statements in `construct()` and post-`super.destroy()` teardown in `destroy()`, and classes that do not extend `Neo.core.Base` (such as `extends DOMRect`).
+  + `npm run check-coding-guidelines` enforces 3+ consecutive independent non-private `me.*` / `this.*` assignments across `{src,apps,examples,docs/app}/**/*.mjs` as `prefer-batch-set`.
+
+Example (`set({...})` vs line-by-line):
+```javascript
+// Good: one atomic batch, alphabetically sorted keys
+me.set({
+    animationId: null,
+    canvas     : null,
+    context    : null,
+    isPaused   : false
+});
+
+// Bad: sequential line-by-line assignments
+me.animationId = null;
+me.canvas      = null;
+me.context     = null;
+me.isPaused    = false;
+```
 
 Example:
 ```javascript
@@ -523,6 +585,9 @@ fields: [{
   + Bad: `let obj = {a: function() {/**/}};`
   + Good: `let obj = {a() {/**/}};`
   + https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Method_definitions
+  + `npm run check-coding-guidelines` enforces this inside class methods as `no-function-keyword`. An object-literal method
+    definition, getter, or setter is fine. Converting an inline `function` to an arrow only hides the finding — see `§8 (29c)`
+    for when inline arrows vs. class methods apply.
 * (45) Use shorthand property names when possible
   + Bad: `let obj = {record: record}`
   + Good: `let obj = {record};`
