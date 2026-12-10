@@ -381,7 +381,7 @@ class DemoAWorkspace extends DockWorkspace {
 
         if (me.tourRunner.log.length) {
             // restart semantics: reset the stage to the opening document before replaying
-            me.onDockZoneDocumentChange(WorkspaceDocument.clone(initialDocument));
+            me.onDockZoneDocumentChange({document: WorkspaceDocument.clone(initialDocument)});
             await me.refreshPromise
         }
 

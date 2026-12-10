@@ -71,13 +71,7 @@ class Logger extends Base {
             log     : 'log',
             logError: 'logError',
             warn    : 'warn'
-        }, true);
-
-        me.timeout(50).then(() => {
-            if (!Neo.config.enableLogsInProduction && Neo.config.environment === 'dist/production') {
-                me.write = Neo.emptyFn
-            }
-        })
+        }, true)
     }
 
     /**
@@ -225,13 +219,18 @@ class Logger extends Base {
     }
 
     /**
-     * Output method
+     * Output method. Silences logs in `dist/production` unless `Neo.config.enableLogsInProduction` is true.
      * @param {Object} args
      * @param {String} level
      * @protected
      */
     write(args, level) {
-        let me = this;
+        let me       = this,
+            {config} = Neo;
+
+        if (config.environment === 'dist/production' && !config.enableLogsInProduction) {
+            return
+        }
 
         if (me.beforeSetLevel(level) < me.level) {
             return

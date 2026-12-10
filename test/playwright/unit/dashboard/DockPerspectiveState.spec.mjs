@@ -57,7 +57,7 @@ function fixture({group = false, stateProvider, ...config} = {}) {
     return {workspace, set, groupId: binding?.groupId,
         state: () => workspace.stateProvider.getData('dock.perspective'),
         async select(name) {workspace.activePerspective = name; return workspace.perspectiveSelection.pending},
-        async write(document) {return workspace.onDockZoneDocumentChange(document)},
+        async write(document) {return workspace.onDockZoneDocumentChange({document})},
         destroy() {
             if (!workspace.isDestroyed) workspace.destroy();
             set && set.destroy();
@@ -96,7 +96,7 @@ test('one-sided edge extent changes count; policy and sub-epsilon changes do not
               descriptor = {operation: 'resizeEdgeZone', edgeZoneId: 'root', edge: 'right', extent: 0.3},
               resized    = f.workspace.applyDockZoneOperation(descriptor);
         expect(resized.errors).toEqual([]);
-        await f.workspace.onDockZoneDocumentChange(resized.document, descriptor);
+        await f.workspace.onDockZoneDocumentChange({descriptor, document: resized.document});
         expect(f.state().modified, 'an absent-to-present extent differs').toBe(true);
         await f.workspace.resetPerspective();
         expect(f.state().modified).toBe(false);
@@ -129,7 +129,7 @@ test('captured names and baselines survive edits to the initial declaration obje
         const descriptor = {operation: 'moveItem', itemId: 'preview', targetNodeId: tabs, index: 0},
               result = f.workspace.applyDockZoneOperation(descriptor);
         expect(result.errors ?? []).toEqual([]);
-        await f.workspace.onDockZoneDocumentChange(result.document, descriptor);
+        await f.workspace.onDockZoneDocumentChange({descriptor, document: result.document});
         expect(f.state().modified).toBe(true)
     } finally {f.destroy()}
 });

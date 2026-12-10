@@ -234,8 +234,8 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter', () => {
             },
             boundaryIndex: 0,
             id           : 'dock-splitter-reducer',
-            onDockZoneDocumentChange(document, descriptor, instance) {
-                notifyCalls.push({document, descriptor, instance})
+            onDockZoneDocumentChange({descriptor, document, source}) {
+                notifyCalls.push({document, descriptor, instance: source})
             },
             orientation    : 'horizontal',
             parentComponent: parent,
@@ -423,8 +423,8 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter', () => {
             },
             dockZoneDocument: document,
             id              : 'dock-edge-splitter-reject',
-            onDockZoneDocumentChange(current, descriptor, instance) {
-                notifies.push({current, descriptor, instance})
+            onDockZoneDocumentChange({descriptor, document, source}) {
+                notifies.push({current: document, descriptor, instance: source})
             }
         });
 

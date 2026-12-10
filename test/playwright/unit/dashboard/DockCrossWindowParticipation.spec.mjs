@@ -1211,7 +1211,7 @@ test.describe('Neo.dashboard.dock.window.Participation (ADR 0029 §2.3 — works
             getDockProjectionOptions() {
                 return projectionOptions ?? {}
             },
-            onDockZoneDocumentChange(document, descriptor) {
+            onDockZoneDocumentChange({descriptor=null, document=null}={}) {
                 this.changes.push([document, descriptor])
             },
             resolvePane(itemId, item) {

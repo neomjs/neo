@@ -140,7 +140,7 @@ class LazyRailFixtureWorkspace extends DockWorkspace {
 
         const result = this.applyDockZoneOperation(JSON.parse(value));
 
-        result && !result.errors?.length && this.onDockZoneDocumentChange(result.document)
+        result && !result.errors?.length && this.onDockZoneDocumentChange({document: result.document})
     }
 
     /**
@@ -238,7 +238,7 @@ class LazyRailFixtureWorkspace extends DockWorkspace {
 
         // The proven deferred-boot dance: seed the empty shell, then commit the real document.
         this.add(this.projectDockModel());
-        this.onDockZoneDocumentChange(structuredClone(fixtureDocument))
+        this.onDockZoneDocumentChange({document: structuredClone(fixtureDocument)})
     }
 
     /**

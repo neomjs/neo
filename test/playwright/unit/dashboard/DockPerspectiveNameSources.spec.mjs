@@ -208,13 +208,13 @@ test.describe('Neo.dashboard.dock — perspective names come from the declared l
                   restored = Persistence.restoreSavedLayout(layout);
 
             expect(restored.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(restored.document, {operation: 'restoreSavedLayout', layoutId: 'snap', ...layout.metadata}, workspace);
+            await workspace.onDockZoneDocumentChange({descriptor: {operation: 'restoreSavedLayout', layoutId: 'snap', ...layout.metadata}, document: restored.document, source: workspace});
             await workspace.refreshPromise;
             expect(workspace.activePerspective).toBe('review');
             expect(selection.committedName).toBe('review');
 
             const originless = Persistence.capturePerspective(selection.document('operator'), {layoutId: 'snap-2'});
-            await workspace.onDockZoneDocumentChange(Persistence.restoreSavedLayout(originless.layout).document, {operation: 'restoreSavedLayout', layoutId: 'snap-2'}, workspace);
+            await workspace.onDockZoneDocumentChange({descriptor: {operation: 'restoreSavedLayout', layoutId: 'snap-2'}, document: Persistence.restoreSavedLayout(originless.layout).document, source: workspace});
             await workspace.refreshPromise;
             expect(workspace.activePerspective).toBe('review');
             expect(selection.committedName).toBe('review');
