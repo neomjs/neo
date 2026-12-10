@@ -59,4 +59,49 @@ test.describe('docs doclet pipeline — deterministic source order (#17499)', ()
             fs.rmSync(tempDir, {recursive: true, force: true})
         }
     })
+
+    test('explicit node_modules/neo.mjs roots are discovered, other dependencies are not (#23936)', async () => {
+        const
+            tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-doclet-engine-')),
+            cwd     = process.cwd(),
+            files   = [
+                'apps/probe/view/Viewport.mjs',
+                'node_modules/neo.mjs/src/button/Base.mjs',
+                'node_modules/neo.mjs/docs/app/view/MainContainer.mjs',
+                'node_modules/neo.mjs/src/node_modules/neo.mjs/src/Dup.mjs',
+                'apps/probe/node_modules/neo.mjs/src/Leak.mjs',
+                'node_modules/other-pkg/src/Other.mjs'
+            ];
+
+        for (const file of files) {
+            fs.mkdirSync(path.dirname(path.join(tempDir, file)), {recursive: true});
+            fs.writeFileSync(path.join(tempDir, file), `/** @class X */\nexport default class X {}\n`)
+        }
+
+        try {
+            process.chdir(tempDir);
+
+            let observed;
+
+            await parse({
+                files: [
+                    'node_modules/neo.mjs/src/**/*.mjs',
+                    'node_modules/neo.mjs/docs/app/**/*.mjs',
+                    'apps/probe/**/*.mjs',
+                    'apps/probe/node_modules/**/*.mjs',
+                    'node_modules/neo.mjs/src/node_modules/**/*.mjs',
+                    'node_modules/*/src/**/*.mjs'
+                ]
+            }, {runJSDoc: async runnerOptions => {observed = runnerOptions.files.slice(); return []}});
+
+            expect(observed).toEqual([
+                'apps/probe/view/Viewport.mjs',
+                'node_modules/neo.mjs/docs/app/view/MainContainer.mjs',
+                'node_modules/neo.mjs/src/button/Base.mjs'
+            ])
+        } finally {
+            process.chdir(cwd);
+            fs.rmSync(tempDir, {recursive: true, force: true})
+        }
+    })
 });

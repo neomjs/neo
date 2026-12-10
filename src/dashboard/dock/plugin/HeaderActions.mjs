@@ -123,7 +123,7 @@ class HeaderActions extends Plugin {
             // Which refresh this close must wait for is decided by an observable test, not by
             // which branch ran: did the call publish a new refresh? (Timing: see `refreshPromise`.)
             const published = me.refreshPromise,
-                  pending   = me.onDockZoneDocumentChange(result.document, descriptor, tabContainer),
+                  pending   = me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer}),
                   focus     = () => {
                       if (!me.isDestroyed && !this.isDestroyed && this.owner === me) {
                           return this.focusDockCloseTarget({dockNodeId: modelNodeId, itemId: focusId})
@@ -174,7 +174,7 @@ class HeaderActions extends Plugin {
             result     = me.applyDockZoneOperation(descriptor);
 
         if (result && !result.errors?.length && result.document) {
-            me.onDockZoneDocumentChange(result.document, descriptor, tabContainer)
+            me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer})
         }
 
         return result
@@ -476,7 +476,7 @@ class HeaderActions extends Plugin {
                 // Awaited: the seam reads the committed `dockModel`, and only the direct path assigns
                 // it synchronously. Under a Group the publish is a pending transaction, so an
                 // unawaited step 2 reduces against a document step 1 has not reached.
-                await me.onDockZoneDocumentChange(result.document, descriptor, tabContainer)
+                await me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer})
             }
         } catch (error) {
             // `error?.message ?? String(error)` rather than `error.message`: a rejection value is not

@@ -15,6 +15,7 @@ import {
     devReloadClient,
     isAllowedHost,
     listen,
+    listLanUrls,
     main,
     openBrowser,
     parseOptions,
@@ -537,6 +538,74 @@ test.describe('buildScripts/util/fileServer (#21215)', () => {
         }
     });
 
+    test('a taken port the command line asked for fails with a hint on --port and automatic selection (#23854)', async () => {
+        const blocker       = net.createServer(),
+              taken         = await new Promise(resolve => blocker.listen(0, () => resolve(blocker.address().port))),
+              errors        = [],
+              exits         = [],
+              originalError = console.error,
+              originalExit  = process.exit;
+
+        console.error = (...args) => errors.push(args.join(' '));
+        process.exit  = code => exits.push(code);
+
+        try {
+            await run({argv: ['node', SCRIPT, '--port', String(taken), '--no-open']})
+        } finally {
+            console.error = originalError;
+            process.exit  = originalExit;
+            blocker.close()
+        }
+
+        expect(exits).toEqual([1]);
+        expect(errors).toEqual([
+            `[file-server] port ${taken} is taken: pass --port <n> to use another, or omit --port and PORT to take the next free one`
+        ])
+    });
+
+    test('lists one URL per non-internal IPv4 address, for a phone on the LAN (#23854)', () => {
+        const interfaces = {
+            lo    : [{address: '127.0.0.1', family: 'IPv4', internal: true}, {address: '::1', family: 'IPv6', internal: true}],
+            eth0  : [{address: '192.168.1.20', family: 'IPv4', internal: false}, {address: 'fe80::1', family: 'IPv6', internal: false}],
+            wlan0 : [{address: '10.0.0.7', family: 'IPv4', internal: false}],
+            docker: []
+        };
+
+        expect(listLanUrls(8080, interfaces)).toEqual(['http://192.168.1.20:8080/', 'http://10.0.0.7:8080/']);
+        expect(listLanUrls(8080, {lo: interfaces.lo})).toEqual([]);
+        expect(listLanUrls(8080, {})).toEqual([])
+    });
+
+    test('main prints the LAN URLs right after the localhost line, and no LAN line without them (#23854)', async () => {
+        const originalLog        = console.log,
+              originalInterfaces = os.networkInterfaces,
+              start              = async interfaces => {
+                  const port = await freePort(),
+                        logs = [];
+
+                  console.log          = (...args) => logs.push(args.join(' '));
+                  os.networkInterfaces = () => interfaces;
+
+                  try {
+                      (await main({argv: ['node', SCRIPT, '--port', String(port), '--no-open'], env: {}, root})).close()
+                  } finally {
+                      console.log          = originalLog;
+                      os.networkInterfaces = originalInterfaces
+                  }
+
+                  return {logs, port}
+              };
+
+        const lan     = await start({eth0: [{address: '192.168.1.20', family: 'IPv4', internal: false}], wlan0: [{address: '10.0.0.7', family: 'IPv4', internal: false}]}),
+              offline = await start({lo: [{address: '127.0.0.1', family: 'IPv4', internal: true}]});
+
+        expect(lan.logs).toEqual([
+            `[file-server] serving ${root} at http://localhost:${lan.port}/`,
+            `[file-server] on your network: http://192.168.1.20:${lan.port}/, http://10.0.0.7:${lan.port}/`
+        ]);
+        expect(offline.logs).toEqual([`[file-server] serving ${root} at http://localhost:${offline.port}/`])
+    });
+
     test('reads --port, then PORT, then 8080; the last open flag wins', () => {
         const argv = (...args) => ['node', SCRIPT, ...args];
 
@@ -707,6 +776,69 @@ test.describe('fileServer --record-gestures (#22869)', () => {
 
         expect(parseOptions(['node', SCRIPT, '--record-gestures', traceFile], {})).toMatchObject({gestureTraces: traceFile});
         expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('gestureTraces')
+    });
+
+    test('a trace file in missing directories outside the served root creates them; inside or through a link, nothing is created (#23854)', async () => {
+        const nested  = path.join(outside, 'missing', 'deeper', 'traces.ndjson'),
+              link    = path.join(outside, 'into-root'),
+              created = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-record-other-')),
+              entries = () => fs.readdirSync(root).sort(),
+              before  = entries();
+
+        let traced;
+
+        try {
+            traced = createFileServer({root, freshness: quiet, gestureTraces: nested});
+            expect(fs.statSync(path.dirname(nested)).isDirectory()).toBe(true);
+
+            // The trace lands in the directory that was created.
+            const tracedBase = `http://localhost:${await listen(traced, {port: 0, strict: true})}`,
+                  response   = await fetch(`${tracedBase}/__gesture-traces`, {
+                      body   : JSON.stringify({target: 'nested', frames: []}),
+                      headers: {'Content-Type': 'application/json', Origin: tracedBase},
+                      method : 'POST'
+                  });
+
+            expect(response.status).toBe(204);
+            expect(fs.readFileSync(nested, 'utf8')).toBe('{"target":"nested","frames":[]}\n');
+
+            // A junction needs no privilege on Windows; other platforms ignore the type and make a symlink.
+            fs.rmSync(link, {force: true});
+            fs.symlinkSync(root, link, 'junction');
+
+            for (const inside of [path.join(root, 'missing', 'deeper', 'traces.ndjson'), path.join(link, 'missing', 'deeper', 'traces.ndjson')]) {
+                expect(() => createFileServer({root, freshness: quiet, gestureTraces: inside}), inside).toThrow('outside the served root');
+                expect(entries(), inside).toEqual(before)
+            }
+
+            // A path that cannot become a directory fails with the flag's name, not a raw ENOENT.
+            fs.writeFileSync(path.join(created, 'file'), '');
+            expect(() => createFileServer({root, freshness: quiet, gestureTraces: path.join(created, 'file', 'sub', 'traces.ndjson')}))
+                .toThrow('--record-gestures cannot create the directory of');
+
+            // POSIX lstat answers a path below a file with ENOTDIR, where Windows answers ENOENT: the same message either way.
+            const originalLstat = fs.lstatSync,
+                  belowFile     = path.join(created, 'file') + path.sep;
+
+            fs.lstatSync = (entry, ...rest) => {
+                if (String(entry).startsWith(belowFile)) {
+                    throw Object.assign(new Error(`ENOTDIR: not a directory, lstat '${entry}'`), {code: 'ENOTDIR'})
+                }
+                return originalLstat(entry, ...rest)
+            };
+
+            try {
+                expect(() => createFileServer({root, freshness: quiet, gestureTraces: path.join(created, 'file', 'sub', 'traces.ndjson')}))
+                    .toThrow('--record-gestures cannot create the directory of')
+            } finally {
+                fs.lstatSync = originalLstat
+            }
+        } finally {
+            traced?.closeAllConnections();
+            traced?.close();
+            fs.rmSync(link, {force: true});
+            fs.rmSync(created, {force: true, recursive: true})
+        }
     });
 });
 

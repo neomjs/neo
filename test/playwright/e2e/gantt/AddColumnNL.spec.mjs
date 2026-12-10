@@ -81,7 +81,7 @@ test('the toolbar Add column menu adds Start with zero dummy header or blank bod
     await expect(page.locator('.neo-gantt-add-column-toolbar')).toHaveCount(0);
     await expect(page.locator(ADD_BUTTON)).toHaveText('Add column');
     await expect.poll(() => firstRowFields(page, 0)).toEqual([
-        'outline', 'title', 'owner', 'endDate', 'days', 'percentDone'
+        'wbs', 'title', 'owner', 'endDate', 'days', 'percentDone'
     ]);
     await expect.poll(() => splitAlignmentDelta(page)).toBeLessThanOrEqual(1);
 
@@ -94,7 +94,7 @@ test('the toolbar Add column menu adds Start with zero dummy header or blank bod
     await expect.poll(() => headerLabels(page)).toEqual(['#', 'Task', 'Owner', 'Finish', 'Days', 'Done', 'Start']);
     await expect.poll(() => ariaColCount(page)).toBe(initialColCount + 1);
     await expect.poll(() => firstRowFields(page, 0)).toEqual([
-        'outline', 'title', 'owner', 'endDate', 'days', 'percentDone', 'startDate'
+        'wbs', 'title', 'owner', 'endDate', 'days', 'percentDone', 'startDate'
     ]);
     await expect.poll(() => splitAlignmentDelta(page)).toBeLessThanOrEqual(1);
     await expect(shortlistStart(page)).toHaveText('26 Apr');
@@ -159,7 +159,7 @@ test('Owner keeps its resized width and order while hidden across a breakpoint a
     await app.setProperties(owner.id, {hidden: true});
     await page.locator(ADD_BUTTON).click();
     await page.locator(MENU_ITEMS).filter({hasText: 'Start'}).click();
-    await expect.poll(() => firstRowFields(page, 1)).toEqual(['outline', 'endDate', 'days', 'percentDone', 'startDate', 'timeline']);
+    await expect.poll(() => firstRowFields(page, 1)).toEqual(['wbs', 'endDate', 'days', 'percentDone', 'startDate', 'timeline']);
     const retained = await getOwner();
     expect(retained.hidden).toBe(true);
     await app.setProperties(retained.id, {hidden: false});
@@ -194,7 +194,7 @@ test('at narrow viewport width under responsiveLockPolicy, every region shows on
 
     await expect.poll(() => firstRowFields(page, 0)).toEqual(['title']);
     await expect.poll(() => firstRowFields(page, 1)).toEqual([
-        'outline', 'owner', 'endDate', 'days', 'percentDone', 'timeline'
+        'wbs', 'owner', 'endDate', 'days', 'percentDone', 'timeline'
     ]);
 
     await page.locator(ADD_BUTTON).click();
@@ -202,7 +202,7 @@ test('at narrow viewport width under responsiveLockPolicy, every region shows on
     await page.locator(MENU_ITEMS).filter({hasText: 'Start'}).click();
 
     await expect.poll(() => firstRowFields(page, 1)).toEqual([
-        'outline', 'owner', 'endDate', 'days', 'percentDone', 'startDate', 'timeline'
+        'wbs', 'owner', 'endDate', 'days', 'percentDone', 'startDate', 'timeline'
     ]);
     await expect.poll(() => firstRowFields(page, 0)).toEqual(['title'])
 });
@@ -239,7 +239,7 @@ test('the shared Grid header menu adds Start once, disables Add task column when
     await expect.poll(() => headerLabels(page)).toEqual(['#', 'Task', 'Owner', 'Finish', 'Days', 'Done', 'Start']);
     await expect.poll(() => ariaColCount(page)).toBe(initialColCount + 1);
     await expect.poll(() => firstRowFields(page, 0)).toEqual([
-        'outline', 'title', 'owner', 'endDate', 'days', 'percentDone', 'startDate'
+        'wbs', 'title', 'owner', 'endDate', 'days', 'percentDone', 'startDate'
     ]);
     await expect.poll(() => splitAlignmentDelta(page)).toBeLessThanOrEqual(1);
     await expect(shortlistStart(page)).toHaveText('26 Apr');

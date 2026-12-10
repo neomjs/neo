@@ -42,11 +42,6 @@
     "method-jsdoc": ["KeyNavigation.add"],
     "method-order": ["KeyNavigation.toJSON"]
   },
-  "src/util/Logger.mjs": {
-    "class-summary-first": ["Logger"],
-    "local-reactive-tag": ["Logger.level_"],
-    "no-positional-rest-dodge": ["Logger.resolveArgs"]
-  },
   "src/util/Matrix.mjs": {
     "class-summary-first": ["Matrix"],
     "method-jsdoc": ["Matrix.e","Matrix.x"]

@@ -140,11 +140,11 @@ test.describe('Dock pin action', () => {
             // rather than the single-step path an already-unpinned item would take.
             const restored = workspace.applyDockZoneOperation({operation: 'setItemAutoHidden', itemId: 'inspector', autoHidden: false});
             expect(restored.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(restored.document, {operation: 'setItemAutoHidden', itemId: 'inspector', autoHidden: false});
+            await workspace.onDockZoneDocumentChange({descriptor: {operation: 'setItemAutoHidden', itemId: 'inspector', autoHidden: false}, document: restored.document});
 
             const repinned = workspace.applyDockZoneOperation({operation: 'setItemPinned', itemId: 'inspector', pinned: true});
             expect(repinned.errors).toEqual([]);
-            await workspace.onDockZoneDocumentChange(repinned.document, {operation: 'setItemPinned', itemId: 'inspector', pinned: true});
+            await workspace.onDockZoneDocumentChange({descriptor: {operation: 'setItemPinned', itemId: 'inspector', pinned: true}, document: repinned.document});
             expect(set.getDocument('main').items.inspector.pinned, 'restore must re-pin').toBe(true);
 
             await collapseInspector(workspace);

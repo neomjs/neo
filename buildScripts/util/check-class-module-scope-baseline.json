@@ -220,11 +220,6 @@
         "count": 1
     },
     {
-        "file": "src/manager/GestureClaimArbiter.mjs",
-        "name": "createGestureClaimArbiter",
-        "count": 1
-    },
-    {
         "file": "src/manager/transaction/History.mjs",
         "name": "deepFreeze",
         "count": 1

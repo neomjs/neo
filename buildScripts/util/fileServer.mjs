@@ -2,6 +2,7 @@ import {spawn}                                                               fro
 import fs                                                                    from 'node:fs';
 import http                                                                  from 'node:http';
 import net                                                                   from 'node:net';
+import os                                                                    from 'node:os';
 import path                                                                  from 'node:path';
 import {pipeline}                                                            from 'node:stream';
 import {Command}                                                             from 'commander';
@@ -27,13 +28,14 @@ import {recordGestures}                                                      fro
  * Static files and missing asset requests keep their normal file-server behavior; HTML is never rewritten
  * unless gestures are recorded.
  *
- * It listens on every interface, so a phone on the LAN reaches it by IP, and answers only a `Host`
- * that is an IP literal, `localhost` or a `*.localhost` name, as the webpack dev server's
- * `allowedHosts: 'auto'` did: a page on any other name could rebind that name to this machine.
+ * It listens on every interface, so a phone on the LAN reaches it by an IP the startup log lists, and
+ * answers only a `Host` that is an IP literal, `localhost` or a `*.localhost` name, as the webpack dev
+ * server's `allowedHosts: 'auto'` did: a page on any other name could rebind that name to this machine.
  *
  * `--record-gestures <file>` serves a phone session: every HTML page gets `recordGestures` inlined
  * first, and each trace a page finishes is appended to `<file>` as one JSON line, a replay fixture
- * candidate. The file must lie outside the served root, so a raw recording is never served or committed.
+ * candidate. The file must lie outside the served root, so a raw recording is never served or committed;
+ * its missing directories are created.
  *
  * Port: `--port`, else `PORT` (how an agent seat's launcher tells the server its port), and a taken
  * one fails loudly. With neither, 8080 and up, as the webpack dev server did.
@@ -183,6 +185,18 @@ export function isAllowedHost(host = '') {
 }
 
 /**
+ * @summary The URLs a phone on the same network opens the server at: one per non-internal IPv4 address.
+ * @param {Number} port
+ * @param {Object} [interfaces] `os.networkInterfaces()` or a stand-in.
+ * @returns {String[]}
+ */
+export function listLanUrls(port, interfaces = os.networkInterfaces()) {
+    return Object.values(interfaces).flat()
+        .filter(info => info?.family === 'IPv4' && !info.internal)
+        .map(({address}) => `http://${address}:${port}/`)
+}
+
+/**
  * @summary Escapes text for HTML element content and attribute values.
  * @param {String} text
  * @returns {String}
@@ -320,13 +334,32 @@ async function sendWithScript(request, response, file, script) {
  * @summary Resolves the gesture trace file through the filesystem and refuses one inside a served directory.
  * Both sides are canonical, so a symlink, an alias such as macOS's `/tmp`, or a served root of `/` cannot
  * place it inside unseen. Appends go to the path returned, the one that was checked.
+ *
+ * Missing directories resolve through their deepest existing ancestor, and are created only once the
+ * canonical path has passed the check, so a link into a served root never gets a directory made inside it.
  * @param {String} file
  * @param {String[]} servedRoots Existing directories this server serves.
  * @returns {String}
  */
 function resolveTraceFile(file, servedRoots) {
-    const target   = path.resolve(file),
-          resolved = fs.existsSync(target) ? fs.realpathSync(target) : path.join(fs.realpathSync(path.dirname(target)), path.basename(target)),
+    const target = path.resolve(file),
+          // POSIX answers a path below a file with ENOTDIR, Windows with ENOENT: both mean the entry is missing.
+          exists = entry => {
+              try {
+                  return Boolean(fs.lstatSync(entry, {throwIfNoEntry: false}))
+              } catch (error) {
+                  if (error.code === 'ENOTDIR') return false;
+                  throw error
+              }
+          };
+
+    let existing = target;
+
+    while (!exists(existing) && path.dirname(existing) !== existing) {
+        existing = path.dirname(existing)
+    }
+
+    const resolved = path.join(fs.realpathSync(existing), path.relative(existing, target)),
           inside   = served => {
               const relative = path.relative(fs.realpathSync(served), resolved);
               return !(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
@@ -334,6 +367,12 @@ function resolveTraceFile(file, servedRoots) {
 
     if (servedRoots.some(inside)) {
         throw new Error('--record-gestures needs a file outside the served root, so a recording is never served or committed')
+    }
+
+    try {
+        fs.mkdirSync(path.dirname(resolved), {recursive: true})
+    } catch (error) {
+        throw new Error(`--record-gestures cannot create the directory of ${resolved}: ${error.message}`)
     }
 
     return resolved
@@ -753,9 +792,12 @@ export function parseOptions(argv = process.argv, env = process.env) {
 export async function main({argv = process.argv, env = process.env, root = process.cwd(), opener = openBrowser} = {}) {
     const {autoRefresh = false, gestureTraces, open, port, strict, spaRoot} = parseOptions(argv, env),
           server                                                           = createFileServer({autoRefresh, gestureTraces, root, spaRoot}),
-          url                                                              = `http://localhost:${await listen(server, {port, strict})}/`;
+          bound                                                            = await listen(server, {port, strict}),
+          url                                                              = `http://localhost:${bound}/`,
+          lanUrls                                                          = listLanUrls(bound);
 
     console.log(`[file-server] serving ${root} at ${url}`);
+    if (lanUrls.length) console.log(`[file-server] on your network: ${lanUrls.join(', ')}`);
     if (autoRefresh) console.log('[file-server] watching project CSS and app files for live reload');
     if (gestureTraces) console.log(`[file-server] recording the gestures of every served page into ${path.resolve(gestureTraces)}`);
 
@@ -779,7 +821,7 @@ export function run({argv = process.argv, open, opener} = {}) {
     const [node, script, ...flags] = argv;
 
     return main({argv: open ? [node, script, '--open', open, ...flags] : argv, opener}).catch(error => {
-        console.error(`[file-server] ${error.code === 'EADDRINUSE' ? `port ${error.port} is taken` : error.message}`);
+        console.error(`[file-server] ${error.code === 'EADDRINUSE' ? `port ${error.port} is taken: pass --port <n> to use another, or omit --port and PORT to take the next free one` : error.message}`);
         process.exit(1)
     })
 }

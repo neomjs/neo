@@ -840,11 +840,12 @@ class DemoBWorkspace extends Container {
     /**
      * The view-sync half: stores the committed document and re-projects, deferred one tick
      * (the normative guard — a committing interaction surface is never destroyed mid-handler).
-     * @param {Object} document
-     * @param {Object|null} [descriptor=null] The semantic operation admitted by the Group.
+     * @param {Object}      [data={}]
+     * @param {Object|null} [data.descriptor=null] The semantic operation admitted by the Group.
+     * @param {Object|null} [data.document=null]   The committed dock-zone document.
      * @returns {Promise}
      */
-    onDockZoneDocumentChange(document, descriptor=null) {
+    onDockZoneDocumentChange({descriptor=null, document=null}={}) {
         return this.onWorkspaceDocumentChange(DemoBWorkspace.MAIN_WORKSPACE_ID, document, {descriptor})
     }
 
@@ -1214,7 +1215,7 @@ class DemoBWorkspace extends Container {
             onDockCrossZoneDragCancel: data => me.onDockCrossZoneDragCancel(workspaceId, data),
             onDockCrossZoneDragMove  : data => me.onDockCrossZoneDragMove(workspaceId, data),
             onDockCrossZoneDrop      : data => me.onDockCrossZoneDrop(workspaceId, data),
-            onDockZoneDocumentChange : (nextDocument, descriptor) => me.onWorkspaceDocumentChange(workspaceId, nextDocument, {descriptor}),
+            onDockZoneDocumentChange : ({descriptor=null, document: nextDocument=null}={}) => me.onWorkspaceDocumentChange(workspaceId, nextDocument, {descriptor}),
             resolveComponentRef      : resolveComponentRef
                 || ((reference, item, itemId) => me.resolvePane(itemId, item)),
             resolveRevealComponentRef: (reference, item, itemId) => me.resolvePane(itemId, item),

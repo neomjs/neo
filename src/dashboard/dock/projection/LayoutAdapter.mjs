@@ -1538,7 +1538,7 @@ class LayoutAdapter extends Base {
                         result = context.applyDockZoneOperation?.({operation: 'addTab', itemId, tabsNodeId: nodeId, index: data.toIndex});
 
                     if (result && !result.errors?.length && result.document) {
-                        context.onDockZoneDocumentChange?.(result.document, {operation: 'addTab', itemId, tabsNodeId: nodeId, index: data.toIndex}, null)
+                        context.onDockZoneDocumentChange?.({descriptor: {operation: 'addTab', itemId, tabsNodeId: nodeId, index: data.toIndex}, document: result.document, source: null})
                     }
                 }
             },
