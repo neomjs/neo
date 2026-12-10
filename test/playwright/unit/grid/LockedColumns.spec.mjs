@@ -649,4 +649,135 @@ test.describe('Grid Locked Columns', () => {
 
         expect(actualOrder).toEqual(expectedOrder);
     });
+
+    test('Destroying an emptied locked-start header toolbar mid-flight leaks no unhandled VDOM batch cancellation', async () => {
+        const headerStart      = grid.headerWrapper.headerStart,
+              col3Button       = headerStart.getColumn('col3'),
+              origUpdateBatch  = VdomHelper.updateBatch.bind(VdomHelper),
+              unhandled        = [],
+              consoleErrors    = [],
+              origConsoleError = console.error,
+              onUnhandled      = reason => unhandled.push(reason);
+        let   releaseBatch  = null,
+              batchPaused   = null,
+              pausedPromise = new Promise(resolve => {batchPaused = resolve}),
+              interceptNext = true;
+
+        process.on('unhandledRejection', onUnhandled);
+        console.error = (...args) => {
+            consoleErrors.push(args);
+            origConsoleError(...args)
+        };
+
+        VdomHelper.updateBatch = async data => {
+            if (interceptNext && data?.updates && Object.hasOwn(data.updates, headerStart.id)) {
+                interceptNext = false;
+                const result = await origUpdateBatch(data);
+                batchPaused();
+                await new Promise(resolve => {releaseBatch = resolve});
+                return result
+            }
+            return origUpdateBatch(data)
+        };
+
+        try {
+            // Replicate Resizable#onDragEnd order: child button updates via set() while its parent
+            // locked-start toolbar updates in the same tick, merging col3Button as a live co-root
+            // into headerStart's executeVdomUpdate batch.
+            col3Button.set({flex: 'none', width: 150, wrapperStyle: {flex: 'none', width: '150px'}});
+            headerStart.addCls('neo-is-resizing');
+
+            await pausedPromise;
+
+            // Empty locked: 'start' while headerStart's executeVdomUpdate batch is in flight:
+            // Wrapper#updateHeaders detaches headerStart immediately, moves col3Button to headerToolbar
+            // (still alive!), and lets the in-flight batch settle before destroying headerStart.
+            grid.columns.applyLockChanges([
+                {column: grid.columns.get('col3'), locked: null},
+                {column: grid.columns.get('col4'), locked: null}
+            ]);
+
+            expect(grid.headerWrapper.headerStart).toBeNull();
+
+            releaseBatch();
+            await grid.timeout(50);
+
+            expect(headerStart.isDestroyed).toBe(true);
+            expect(unhandled).toEqual([]);
+            expect(consoleErrors).toEqual([]);
+            expect(grid.headerToolbar.getColumn('col3')).toBeTruthy();
+            expect(grid.headerToolbar.getColumn('col4')).toBeTruthy();
+
+            // Genuine unexpected errors on measureAfterUpdate() must still surface, never be swallowed.
+            const origPromiseUpdate = grid.headerToolbar.promiseUpdate.bind(grid.headerToolbar);
+            grid.headerToolbar.promiseUpdate = () => Promise.reject(new Error('unexpected-vdom-failure'));
+            try {
+                await expect(grid.headerToolbar.measureAfterUpdate()).rejects.toThrow('unexpected-vdom-failure')
+            } finally {
+                grid.headerToolbar.promiseUpdate = origPromiseUpdate
+            }
+        } finally {
+            releaseBatch?.();
+            VdomHelper.updateBatch = origUpdateBatch;
+            console.error          = origConsoleError;
+            process.off('unhandledRejection', onUnhandled)
+        }
+    });
+
+    test('Destroying an emptied locked-start toolbar mid-flight with a fire-and-forget button update logs no vdom error', async () => {
+        const headerStart      = grid.headerWrapper.headerStart,
+              col3Button       = headerStart.getColumn('col3'),
+              origUpdateBatch  = VdomHelper.updateBatch.bind(VdomHelper),
+              unhandled        = [],
+              consoleErrors    = [],
+              origConsoleError = console.error,
+              onUnhandled      = reason => unhandled.push(reason);
+        let   releaseBatch  = null,
+              batchPaused   = null,
+              pausedPromise = new Promise(resolve => {batchPaused = resolve}),
+              interceptNext = true;
+
+        process.on('unhandledRejection', onUnhandled);
+        console.error = (...args) => {
+            consoleErrors.push(args);
+            origConsoleError(...args)
+        };
+
+        VdomHelper.updateBatch = async data => {
+            if (interceptNext && data?.updates && Object.hasOwn(data.updates, headerStart.id)) {
+                interceptNext = false;
+                const result = await origUpdateBatch(data);
+                batchPaused();
+                await new Promise(resolve => {releaseBatch = resolve});
+                return result
+            }
+            return origUpdateBatch(data)
+        };
+
+        try {
+            col3Button.setSilent({flex: 'none', width: 150, wrapperStyle: {flex: 'none', width: '150px'}});
+            col3Button.update();
+            headerStart.addCls('neo-is-resizing');
+
+            await pausedPromise;
+
+            grid.columns.applyLockChanges([
+                {column: grid.columns.get('col3'), locked: null},
+                {column: grid.columns.get('col4'), locked: null}
+            ]);
+
+            releaseBatch();
+            await grid.timeout(50);
+
+            expect(headerStart.isDestroyed).toBe(true);
+            expect(unhandled).toEqual([]);
+            expect(consoleErrors).toEqual([]);
+            expect(grid.headerToolbar.getColumn('col3')).toBeTruthy();
+        } finally {
+            releaseBatch?.();
+            VdomHelper.updateBatch = origUpdateBatch;
+            console.error          = origConsoleError;
+            process.off('unhandledRejection', onUnhandled)
+        }
+    });
 });

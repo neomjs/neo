@@ -786,7 +786,13 @@ class Button extends BaseButton {
         if (me.menuRootWrapped && me.vnode && me.vnode.id !== me.vdom.id && me.parent?.vnode) {
             me._needsVdomUpdate   = false;
             me.parent.updateDepth = -1;
-            me.parent.promiseUpdate().then(resolve, reject);
+
+            if (resolve || reject) {
+                me.parent.promiseUpdate().then(resolve, reject)
+            } else {
+                me.parent.update()
+            }
+
             return
         }
 
