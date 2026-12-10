@@ -669,37 +669,26 @@ class GalleryBook extends Component {
             end = direction > 0 ? 1 : 0;
 
         if (me.turn) {
-            let activeTurn = me.turn,
-                wasDrag    = Boolean(me.drag);
+            let active = me.turn,
+                isDrag = Boolean(me.drag);
 
             me.drag = null;
 
-            if (!wasDrag && activeTurn.direction === direction && activeTurn.end === end) {
-                let targetSpread = Math.max(-1, Math.min(me.maxSpreadIndex(), activeTurn.targetSpread + direction));
+            if (!isDrag && active.direction === direction && active.end === end) {
+                let targetSpread = Math.max(-1, Math.min(me.maxSpreadIndex(), active.targetSpread + direction));
 
-                if (targetSpread !== activeTurn.targetSpread) {
-                    let prevDistance = Math.max(1, activeTurn.last - activeTurn.first),
-                        newDistance  = Math.abs(targetSpread - activeTurn.origin),
-                        moved        = direction > 0 ? activeTurn.progress : 1 - activeTurn.progress,
-                        scaledMoved  = Math.max(0, Math.min(.85, moved * (prevDistance / newDistance))),
-                        progress     = direction > 0 ? scaledMoved : 1 - scaledMoved;
-
-                    activeTurn.generation++;
-
-                    let turn = me.beginTurnTo({
-                        commitOnInterrupt: activeTurn.commitOnInterrupt,
-                        progress,
-                        targetPageId     : me.pageIdForSpreadIndex(targetSpread),
-                        targetSpread
-                    });
-
+                if (targetSpread !== active.targetSpread) {
+                    let moved    = Math.max(0, Math.min(.85, (direction > 0 ? active.progress : 1 - active.progress) * (Math.max(1, active.last - active.first) / Math.abs(targetSpread - active.origin)))),
+                        progress = direction > 0 ? moved : 1 - moved;
+                    active.generation++;
+                    let turn = me.beginTurnTo({commitOnInterrupt: active.commitOnInterrupt, progress, targetPageId: me.pageIdForSpreadIndex(targetSpread), targetSpread});
                     if (turn) me.animateTurn(turn, end)
                 }
 
                 return
             }
 
-            me.animateTurn(activeTurn, end)
+            me.animateTurn(active, end)
         } else if (Neo.config.prefersReducedMotion || !me.mounted) {
             let target = me.adjacentSpread(direction);
 
