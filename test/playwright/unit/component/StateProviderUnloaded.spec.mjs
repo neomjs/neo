@@ -105,7 +105,7 @@ test.describe('Inline stateProvider when Neo.state.Provider is unloaded (#23957)
         expect(result.brokenStateProvider).toBeNull();
         expect(result.errors.length).toBe(1);
         expect(result.errors[0][0]).toContain('Neo.state.Provider');
-        expect(result.errors[0][0]).toContain("import Provider from 'neo.mjs/src/state/Provider.mjs';");
+        expect(result.errors[0][0]).toContain("import Provider from '../../../node_modules/neo.mjs/src/state/Provider.mjs';");
         expect(result.errors[0][0]).toContain('module: Provider');
 
         expect(result.hasProvider).toBe(true);
@@ -149,7 +149,7 @@ test.describe('Inline stateProvider when Neo.state.Provider is unloaded (#23957)
             expect(brokenView.stateProvider).toBeNull();
             expect(errors.length).toBe(1);
             expect(errors[0][0]).toContain('Neo.state.Provider');
-            expect(errors[0][0]).toContain('neo.mjs/src/state/Provider.mjs');
+            expect(errors[0][0]).toContain('../../../node_modules/neo.mjs/src/state/Provider.mjs');
             expect(errors[0][0]).toContain('module: Provider');
         } finally {
             brokenView?.destroy();

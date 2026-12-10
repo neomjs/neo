@@ -148,7 +148,7 @@ test.describe('Neo.util.ClassSystem', () => {
             expect(result).toBeNull();
         });
 
-        test('logs an actionable import hint and returns null when a Neo.* string DefaultClass is not loaded', () => {
+        test('logs an actionable workspace-relative import hint and returns null when a Neo.* string DefaultClass is not loaded', () => {
             const originalError = console.error,
                   errors        = [],
                   config        = {data: {count: 1}};
@@ -161,7 +161,8 @@ test.describe('Neo.util.ClassSystem', () => {
                 expect(result).toBeNull();
                 expect(errors.length).toBe(1);
                 expect(errors[0][0]).toContain('Neo.unloaded.SampleProvider');
-                expect(errors[0][0]).toContain("import SampleProvider from 'neo.mjs/src/unloaded/SampleProvider.mjs';");
+                expect(errors[0][0]).toContain("import SampleProvider from '../../../node_modules/neo.mjs/src/unloaded/SampleProvider.mjs';");
+                expect(errors[0][0]).toContain('adjusting "../" to your file depth');
                 expect(errors[0][0]).toContain('module: SampleProvider');
                 expect(errors[0][1]).toBe(config);
             } finally {
@@ -212,6 +213,42 @@ test.describe('Neo.util.ClassSystem', () => {
 
             fromModule.destroy();
             fromNtype.destroy();
+        });
+
+        test('preserves module and className selectors supplied through defaultValues alongside an unloaded string DefaultClass', () => {
+            const originalError = console.error,
+                  errors        = [];
+
+            console.error = (...args) => errors.push(args);
+
+            let fromDefaultModule, fromDefaultClassName;
+
+            try {
+                fromDefaultModule = ClassSystemUtil.beforeSetInstance(
+                    {label: 'caller-label-module'},
+                    'Neo.unloaded.SampleProvider',
+                    {count: 8, label: 'default-label', module: TestInstanceClass}
+                );
+
+                fromDefaultClassName = ClassSystemUtil.beforeSetInstance(
+                    {label: 'caller-label-classname'},
+                    'Neo.unloaded.SampleProvider',
+                    {className: 'Test.Unit.Util.ClassSystem.TestInstanceClass', count: 9, label: 'default-label'}
+                );
+
+                expect(errors).toEqual([]);
+                expect(fromDefaultModule).toBeInstanceOf(TestInstanceClass);
+                expect(fromDefaultModule.label).toBe('caller-label-module');
+                expect(fromDefaultModule.count).toBe(8);
+
+                expect(fromDefaultClassName).toBeInstanceOf(TestInstanceClass);
+                expect(fromDefaultClassName.label).toBe('caller-label-classname');
+                expect(fromDefaultClassName.count).toBe(9);
+            } finally {
+                fromDefaultModule?.destroy();
+                fromDefaultClassName?.destroy();
+                console.error = originalError;
+            }
         });
     });
 });

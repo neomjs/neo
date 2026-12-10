@@ -42,22 +42,6 @@ class ClassSystem extends Base {
                     ...defaultValues,
                     ...config
                 })
-            } else if (!DefaultClass && defaultClassName && !config.className && !config.module) {
-                let importHint = ' Import the class first or pass "module" in the config object.';
-
-                if (defaultClassName.startsWith('Neo.')) {
-                    let className  = defaultClassName.split('.').at(-1),
-                        modulePath = `neo.mjs/src/${defaultClassName.slice(4).replace(/\./g, '/')}.mjs`;
-
-                    importHint = ` Import it (e.g. "import ${className} from '${modulePath}';") and pass "module: ${className}" in the config object.`
-                }
-
-                console.error(
-                    `ClassSystem.beforeSetInstance: default class "${defaultClassName}" is not loaded.${importHint}`,
-                    config
-                );
-
-                return null
             } else {
                 let newConfig = {};
 
@@ -69,6 +53,24 @@ class ClassSystem extends Base {
                     ...defaultValues,
                     ...config
                 });
+
+                if (!newConfig.className && !newConfig.module && defaultClassName) {
+                    let importHint = ' Import the class first or pass "module" in the config object.';
+
+                    if (defaultClassName.startsWith('Neo.')) {
+                        let className  = defaultClassName.split('.').at(-1),
+                            modulePath = `../../../node_modules/neo.mjs/src/${defaultClassName.slice(4).replace(/\./g, '/')}.mjs`;
+
+                        importHint = ` Import it via a workspace-relative path (e.g. "import ${className} from '${modulePath}';", adjusting "../" to your file depth) and pass "module: ${className}" in the config object.`
+                    }
+
+                    console.error(
+                        `ClassSystem.beforeSetInstance: default class "${defaultClassName}" is not loaded.${importHint}`,
+                        config
+                    );
+
+                    return null
+                }
 
                 config = Neo.create(newConfig)
             }
