@@ -237,7 +237,7 @@ jobs:
 
   # Advisory falsifier: head specs meet the merge parent's source with head dependencies kept.
   # Warnings are not failures. Missing reports fail this optional job; it is never a merge gate.
-  # Its runner starts only when the classifier reports a changed unit spec and a path outside test/.
+  # Its runner starts only when the classifier reports a changed unit spec and a source path (outside test/, or a non-spec test harness module).
   red-on-base:
     name: red-on-base (advisory)
     needs: changes

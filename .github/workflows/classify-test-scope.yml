@@ -38,7 +38,7 @@ on:
         description: Whether the e2e (engine tier) suite is relevant to the changed paths.
         value: ${{ jobs.classify.outputs.run_e2e }}
       run_red_on_base:
-        description: Whether a pull request changed a unit spec and a path outside test/, so red-on-base has a comparison to run.
+        description: Whether a pull request changed a unit spec and a source path (outside test/, or a non-spec test harness module), so red-on-base has a comparison to run.
         value: ${{ jobs.classify.outputs.run_red_on_base }}
       e2e_selection:
         description: With `select_e2e` on a pull request the boundary admits, `full` or `selected`; empty otherwise, and every admitted tier then runs in full.
