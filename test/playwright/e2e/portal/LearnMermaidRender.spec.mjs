@@ -88,6 +88,11 @@ const ROUTES = [{
     name   : 'a VDom guide route — the update diagram between live previews',
     source : '/learn/guides/uibuildingblocks/WorkingWithVDom.md',
     url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/WorkingWithVDom'
+}, {
+    editors: true,
+    name   : 'an overlay guide route — the choice and lifecycle diagrams between live previews',
+    source : '/learn/guides/uibuildingblocks/DialogsAndSheets.md',
+    url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/DialogsAndSheets'
 }];
 
 test.describe('learn guide mermaid rendering', () => {
