@@ -83,6 +83,11 @@ const ROUTES = [{
     name   : 'a theme guide route — the boot diagram beside a live preview',
     source : '/learn/guides/uibuildingblocks/ThemesOnDemand.md',
     url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/ThemesOnDemand'
+}, {
+    editors: true,
+    name   : 'a VDom guide route — the update diagram between live previews',
+    source : '/learn/guides/uibuildingblocks/WorkingWithVDom.md',
+    url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/WorkingWithVDom'
 }];
 
 test.describe('learn guide mermaid rendering', () => {
