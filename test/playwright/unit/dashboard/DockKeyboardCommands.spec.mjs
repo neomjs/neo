@@ -7,12 +7,11 @@ setup({
 });
 
 import {test, expect}               from '@playwright/test';
-// the machine module is deliberately pure (no Neo import), so THIS spec must populate the
-// Neo namespace setup() touches — without these, the file is green in a shared worker (a
-// sibling spec populated Neo first) and red run ALONE: a test-isolation leak, not a machine fact
+// This spec must populate the Neo namespace setup() touches. Without these imports the file
+// can pass in a shared worker and fail when run alone.
 import Neo                          from '../../../../src/Neo.mjs';
 import * as core                    from '../../../../src/core/_export.mjs';
-import {createDockKeyboardCommands} from '../../../../src/dashboard/dock/interaction/KeyboardCommands.mjs';
+import KeyboardCommands             from '../../../../src/dashboard/dock/interaction/KeyboardCommands.mjs';
 
 /**
  * @summary The keyboard detach command machine, driven end-to-end through its injected seams —
@@ -31,11 +30,11 @@ const CYCLE_TARGETS = [
     {workspaceId: 'pop-2', tabsId: 'tabs-c', label: 'Popup two'}
 ];
 
-test.describe('Neo.dashboard.dock.interaction.KeyboardCommands — createDockKeyboardCommands', () => {
+test.describe('Neo.dashboard.dock.interaction.KeyboardCommands', () => {
     const harness = ({admit = true, commitErrors = [], commitThrows = false, focusGranted = true, targets = CYCLE_TARGETS} = {}) => {
         const calls = {announced: [], applied: [], closed: [], committed: [], focused: [], focusedWs: [], highlights: [], opened: [], synced: []};
 
-        const commands = createDockKeyboardCommands({
+        const commands = Neo.create(KeyboardCommands, {
             announce      : announcement => calls.announced.push(announcement),
             applyOperation: operation => {
                 calls.applied.push(operation);
@@ -294,7 +293,7 @@ test.describe('Neo.dashboard.dock.interaction.KeyboardCommands — createDockKey
     const asyncHarness = commitImpl => {
         const calls = {announced: [], committed: [], focusedWs: []};
 
-        const commands = createDockKeyboardCommands({
+        const commands = Neo.create(KeyboardCommands, {
             announce      : announcement => calls.announced.push(announcement),
             applyOperation: () => ({document: {}, errors: []}),
             closeVessel   : () => {},

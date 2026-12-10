@@ -17,7 +17,7 @@ import ProjectionCycle                          from './projection/Cycle.mjs';
 import Reconciler                               from './projection/Reconciler.mjs';
 import StateProvider                            from '../../state/Provider.mjs';
 import TearOut                                  from './window/TearOut.mjs';
-import {retireParticipation, syncParticipation} from './window/ParticipationLifecycle.mjs';
+import ParticipationLifecycle                   from './window/ParticipationLifecycle.mjs';
 import WorkspaceDocument                        from './model/WorkspaceDocument.mjs';
 import Operations                               from './model/Operations.mjs';
 import PreviewContract                          from './model/PreviewContract.mjs';
@@ -1837,7 +1837,7 @@ class Workspace extends Container {
      * @returns {Promise<Neo.dashboard.dock.window.Participation|null>}
      */
     syncDockParticipation(options) {
-        return syncParticipation(this, options)
+        return ParticipationLifecycle.syncParticipation(this, options)
     }
 
     /**
@@ -1845,7 +1845,7 @@ class Workspace extends Container {
      * @protected
      */
     retireDockParticipation() {
-        retireParticipation(this)
+        ParticipationLifecycle.retireParticipation(this)
     }
 
     /**
