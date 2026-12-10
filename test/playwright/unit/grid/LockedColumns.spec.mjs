@@ -37,6 +37,7 @@ import * as core          from '../../../../src/core/_export.mjs';
 import InstanceManager    from '../../../../src/manager/Instance.mjs';
 import GridContainer      from '../../../../src/grid/Container.mjs';
 import Store              from '../../../../src/data/Store.mjs';
+import VDomUpdate         from '../../../../src/manager/VDomUpdate.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
 
@@ -778,6 +779,59 @@ test.describe('Grid Locked Columns', () => {
             VdomHelper.updateBatch = origUpdateBatch;
             console.error          = origConsoleError;
             process.off('unhandledRejection', onUnhandled)
+        }
+    });
+
+    test('Wrapper#retireToolbar merged-child follow-up cleans up on every outcome and rethrows unexpected errors', async () => {
+        const wrapper           = grid.headerWrapper,
+              origPromiseUpdate = wrapper.promiseUpdate.bind(wrapper),
+              unexpected        = new Error('unexpected-wrapper-failure'),
+              cases             = [
+                  {expectReject: false, reason: Neo.isDestroyed},
+                  {expectReject: false, reason: new Error('VDOM batch canceled by a destroyed component')},
+                  {expectReject: true,  reason: unexpected}
+              ];
+
+        try {
+            for (const {expectReject, reason} of cases) {
+                const toolbar = wrapper.createToolbar([], 'start');
+                let   continuation;
+
+                toolbar.isVdomUpdating = true;
+                VDomUpdate.registerMerged(toolbar.id, `${toolbar.id}__merged-child`, 1, 1);
+
+                wrapper.promiseUpdate = () => {
+                    const p        = Promise.reject(reason),
+                          origThen = p.then.bind(p);
+
+                    p.then = (...args) => {
+                        continuation = origThen(...args);
+                        return continuation
+                    };
+
+                    return p
+                };
+
+                try {
+                    wrapper.retireToolbar(toolbar, {});
+                    VDomUpdate.executePreUpdates(toolbar.id);
+
+                    expect(continuation).toBeDefined();
+
+                    if (expectReject) {
+                        await expect(continuation).rejects.toBe(unexpected)
+                    } else {
+                        await expect(continuation).resolves.toBeUndefined()
+                    }
+
+                    expect(toolbar.isDestroyed).toBe(true)
+                } finally {
+                    VDomUpdate.mergedCallbackMap.remove(toolbar.id);
+                    !toolbar.isDestroyed && toolbar.destroy()
+                }
+            }
+        } finally {
+            wrapper.promiseUpdate = origPromiseUpdate
         }
     });
 });

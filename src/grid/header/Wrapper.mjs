@@ -413,7 +413,13 @@ class Wrapper extends BaseContainer {
             }
 
             if (VDomUpdate.mergedCallbackMap.get(toolbar.id)?.children?.size > 0 && !me.isDestroyed) {
-                me.promiseUpdate().then(finish, finish);
+                me.promiseUpdate().then(finish, err => {
+                    finish();
+
+                    if (!toolbar.isUpdateCancellation(err)) {
+                        throw err
+                    }
+                });
                 return
             }
 
