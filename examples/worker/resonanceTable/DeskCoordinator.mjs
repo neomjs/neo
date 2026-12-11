@@ -43,9 +43,9 @@ const DESK_ROLES = {
  * @summary SharedWorker coordinator mapping open Resonance Table OS windows into one continuous wave tank.
  *
  * Tracks each registered window's live screen-space `innerRect` via `WindowPosition` and `Neo.manager.Window`,
- * combines it with each window's canvas DOM offset, maintains a latched padded desktop world frame so dragging
- * windows never resets the live GPU PDE field, pushes unified apparatus coordinates to `DeskRenderer`, and
- * distributes live hydrophone RMS / phase telemetry back to each `DeskWindow`.
+ * combines it with each window's canvas DOM offset, maintains a latched padded desktop world frame whose live
+ * wave field remaps continuously across bounds expansions or shifts, pushes unified apparatus coordinates to
+ * `DeskRenderer`, and distributes live hydrophone RMS / phase telemetry back to each `DeskWindow`.
  *
  * @class Neo.examples.worker.resonanceTable.DeskCoordinator
  * @extends Neo.core.Base
@@ -81,6 +81,8 @@ class DeskCoordinator extends Base {
     damping = 0.0014
     /** @member {Number} nextPopupSeq=0 */
     nextPopupSeq = 0
+    /** @member {Number} openGeneration=0 */
+    openGeneration = 0
     /** @member {Neo.container.Viewport|null} ownerViewport=null */
     ownerViewport = null
     /** @member {String|null} ownerWindowId=null */
@@ -209,13 +211,14 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Closes all spawned desk popup windows owned by this session.
+     * @summary Invalidates pending popup opens and closes all confirmed desk popups owned by this session.
      * @param {String} openerWindowId
      */
     closeAllPopups(openerWindowId) {
         let me    = this,
             names = Array.from(me.spawnedWindowNames);
 
+        me.openGeneration++;
         me.spawnedWindowNames.clear();
 
         if (names.length && typeof Neo.Main?.windowClose === 'function') {
@@ -242,15 +245,23 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Detects Wayland / headless same-origin reporting and assigns clean staggered virtual offsets if needed.
+     * @summary Detects Wayland / headless same-origin reporting, assigns staggered virtual offsets when needed, and clears automatic offsets once real origins diverge.
      * @protected
      */
     detectSameOrigin() {
-        let me      = this,
-            entries = Array.from(me.windows.values());
+        let me               = this,
+            entries          = Array.from(me.windows.values()),
+            clearAutoOffsets = () => {
+                for (let entry of entries) {
+                    if (!entry.virtualOffsetManual && (entry.virtualOffset.x !== 0 || entry.virtualOffset.y !== 0)) {
+                        entry.virtualOffset = {x: 0, y: 0}
+                    }
+                }
+            };
 
         if (entries.length < 2) {
             me.sameOriginDetected = false;
+            clearAutoOffsets();
             return
         }
 
@@ -263,6 +274,7 @@ class DeskCoordinator extends Base {
         me.sameOriginDetected = sameOrigin;
 
         if (!sameOrigin) {
+            clearAutoOffsets();
             return
         }
 
@@ -450,6 +462,7 @@ class DeskCoordinator extends Base {
      */
     async openDeskWindow({openerWindowId, role='slit', theme='neo-theme-neo-dark'}) {
         let me      = this,
+            gen     = me.openGeneration,
             spec    = DESK_ROLES[role] || DESK_ROLES.slit,
             seq     = ++me.nextPopupSeq,
             winName = `resonance-desk-${role}-${seq}`,
@@ -469,21 +482,38 @@ class DeskCoordinator extends Base {
             } catch { /* fall back to default coordinates */ }
         }
 
+        if (me.openGeneration !== gen || typeof Neo.Main?.windowOpen !== 'function') {
+            return null
+        }
+
         let themeParam = theme === 'neo-theme-neo-light' ? 'light' : 'dark',
             url        = `./index.html?desk=${encodeURIComponent(role)}&owner=${encodeURIComponent(openerWindowId)}&theme=${themeParam}`,
-            features   = `height=${POPUP_SIZE},left=${left},popup=yes,top=${top},width=${POPUP_SIZE}`;
+            features   = `height=${POPUP_SIZE},left=${left},popup=yes,top=${top},width=${POPUP_SIZE}`,
+            opened;
 
-        me.spawnedWindowNames.add(winName);
-
-        if (typeof Neo.Main?.windowOpen === 'function') {
-            await Neo.Main.windowOpen({
+        try {
+            opened = await Neo.Main.windowOpen({
                 url,
                 windowFeatures: features,
                 windowId      : openerWindowId,
                 windowName    : winName
             })
+        } catch {
+            return null
         }
 
+        if (!opened) {
+            return null
+        }
+
+        if (me.openGeneration !== gen) {
+            if (typeof Neo.Main?.windowClose === 'function') {
+                Neo.Main.windowClose({names: [winName], windowId: openerWindowId})
+            }
+            return null
+        }
+
+        me.spawnedWindowNames.add(winName);
         return winName
     }
 
@@ -583,7 +613,7 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Latches a padded desktop world bounding box so smooth window drags never reset the live wave field.
+     * @summary Latches a padded desktop world bounding box and emits continuous non-resetting updates when bounds expand or shift.
      * @param {Object[]} surfaces
      * @returns {{resetWave: Boolean, worldRect: Object}}
      */
@@ -630,7 +660,7 @@ class DeskCoordinator extends Base {
         };
 
         me.worldRect = next;
-        return {resetWave: true, worldRect: next}
+        return {resetWave: false, worldRect: next}
     }
 
     /**

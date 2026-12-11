@@ -83,6 +83,34 @@ void main() {
     outState = vec4(uNext, u, nextEnergy, uNext - u);
 }`;
 
+const REMAP_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+
+uniform sampler2D uPrevState;
+uniform vec4      uPrevRect;
+uniform vec4      uNextRect;
+
+out vec4 outState;
+
+void main() {
+    vec2 worldPos = vec2(
+        uNextRect.x + vUv.x * uNextRect.z,
+        uNextRect.y + (1.0 - vUv.y) * uNextRect.w
+    );
+    vec2 prevUv = vec2(
+        (worldPos.x - uPrevRect.x) / uPrevRect.z,
+        1.0 - (worldPos.y - uPrevRect.y) / uPrevRect.w
+    );
+
+    if (prevUv.x < 0.0 || prevUv.x > 1.0 || prevUv.y < 0.0 || prevUv.y > 1.0) {
+        outState = vec4(0.0);
+        return;
+    }
+
+    outState = texture(uPrevState, prevUv);
+}`;
+
 /**
  * @summary Real-time 2D damped wave-equation PDE solver for Resonance Table inside `Neo.worker.Canvas`.
  *
@@ -122,6 +150,8 @@ class WaveSolver extends Base {
         worldWidth: Presets.TANK_WIDTH
     }
 
+    /** @member {Function|null} compileProgram=null */
+    compileProgram = null
     /** @member {Float32Array|null} cpuCurr=null */
     cpuCurr = null
     /** @member {Float32Array|null} cpuEnergy=null */
@@ -159,6 +189,8 @@ class WaveSolver extends Base {
     probeReadBuf = new Float32Array(4)
     /** @member {WebGLBuffer|null} quadBuf=null */
     quadBuf = null
+    /** @member {Object|null} remapProg=null */
+    remapProg = null
     /** @member {Number} simTime=0 */
     simTime = 0
     /** @member {Number} stepCount=0 */
@@ -229,6 +261,141 @@ class WaveSolver extends Base {
     }
 
     /**
+     * @summary Remaps in-flight wave state, solver clock, and pending impulse from `prevSolver` onto a new world rectangle.
+     * @param {Object} data
+     * @param {{height: Number, width: Number, x: Number, y: Number}} data.nextWorldRect
+     * @param {Neo.examples.worker.resonanceTable.canvas.WaveSolver} data.prevSolver
+     * @param {{height: Number, width: Number, x: Number, y: Number}} data.prevWorldRect
+     */
+    copyStateFrom({nextWorldRect, prevSolver, prevWorldRect}) {
+        let me = this,
+            gl = me.gl;
+
+        if (!prevSolver || !prevWorldRect || !nextWorldRect) {
+            return
+        }
+
+        me.simTime   = prevSolver.simTime   || 0;
+        me.stepCount = prevSolver.stepCount || 0;
+
+        if (prevSolver.pendingImpulse && prevWorldRect.width > 0 && prevWorldRect.height > 0 && nextWorldRect.width > 0 && nextWorldRect.height > 0) {
+            let imp    = prevSolver.pendingImpulse,
+                wx     = prevWorldRect.x + imp.u * prevWorldRect.width,
+                wy     = prevWorldRect.y + (1 - imp.v) * prevWorldRect.height,
+                nextU  = (wx - nextWorldRect.x) / nextWorldRect.width,
+                nextV  = 1 - (wy - nextWorldRect.y) / nextWorldRect.height,
+                worldR = imp.radius * prevWorldRect.width;
+
+            if (nextU >= 0 && nextU <= 1 && nextV >= 0 && nextV <= 1) {
+                me.pendingImpulse = {
+                    radius  : worldR / nextWorldRect.width,
+                    strength: imp.strength,
+                    u       : nextU,
+                    v       : nextV
+                }
+            }
+        }
+
+        if (me.useGpuFbo && prevSolver.useGpuFbo && gl && me.fbos[0] && prevSolver.getStateTexture()) {
+            if (!me.remapProg && typeof me.compileProgram === 'function') {
+                let prog = me.compileProgram({fsSrc: REMAP_FS, gl, vsSrc: STEP_VS});
+
+                if (prog) {
+                    me.remapProg = {
+                        prog,
+                        uNextRect : gl.getUniformLocation(prog, 'uNextRect'),
+                        uPrevRect : gl.getUniformLocation(prog, 'uPrevRect'),
+                        uPrevState: gl.getUniformLocation(prog, 'uPrevState')
+                    }
+                }
+            }
+
+            let rp = me.remapProg;
+
+            if (rp) {
+                gl.disable(gl.BLEND);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[0]);
+                gl.viewport(0, 0, me.gridW, me.gridH);
+                gl.useProgram(rp.prog);
+                gl.bindVertexArray(me.vao);
+
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, prevSolver.getStateTexture());
+                gl.uniform1i(rp.uPrevState, 0);
+                gl.uniform4f(rp.uPrevRect, prevWorldRect.x, prevWorldRect.y, prevWorldRect.width, prevWorldRect.height);
+                gl.uniform4f(rp.uNextRect, nextWorldRect.x, nextWorldRect.y, nextWorldRect.width, nextWorldRect.height);
+
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                gl.bindTexture(gl.TEXTURE_2D, null);
+                gl.bindVertexArray(null);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                me.pingIdx = 0
+            }
+
+            return
+        }
+
+        if (!me.useGpuFbo && !prevSolver.useGpuFbo && me.cpuCurr && prevSolver.cpuCurr) {
+            let nw      = me.gridW,
+                nh      = me.gridH,
+                ow      = prevSolver.gridW,
+                oh      = prevSolver.gridH,
+                oCurr   = prevSolver.cpuCurr,
+                oPrev   = prevSolver.cpuPrev,
+                oEnergy = prevSolver.cpuEnergy,
+                nCurr   = me.cpuCurr,
+                nPrev   = me.cpuPrev,
+                nEnergy = me.cpuEnergy;
+
+            for (let ny = 0; ny < nh; ny++) {
+                let wy   = nextWorldRect.y + (1 - (ny + 0.5) / nh) * nextWorldRect.height,
+                    oldV = 1 - (wy - prevWorldRect.y) / prevWorldRect.height;
+
+                if (oldV < 0 || oldV > 1) {
+                    continue
+                }
+
+                let fy = oldV * oh - 0.5,
+                    y0 = Math.max(0, Math.min(oh - 1, Math.floor(fy))),
+                    y1 = Math.min(oh - 1, y0 + 1),
+                    ty = Math.max(0, Math.min(1, fy - y0)),
+                    r0 = y0 * ow,
+                    r1 = y1 * ow,
+                    nr = ny * nw;
+
+                for (let nx = 0; nx < nw; nx++) {
+                    let wx   = nextWorldRect.x + ((nx + 0.5) / nw) * nextWorldRect.width,
+                        oldU = (wx - prevWorldRect.x) / prevWorldRect.width;
+
+                    if (oldU < 0 || oldU > 1) {
+                        continue
+                    }
+
+                    let fx  = oldU * ow - 0.5,
+                        x0  = Math.max(0, Math.min(ow - 1, Math.floor(fx))),
+                        x1  = Math.min(ow - 1, x0 + 1),
+                        tx  = Math.max(0, Math.min(1, fx - x0)),
+                        i00 = r0 + x0,
+                        i10 = r0 + x1,
+                        i01 = r1 + x0,
+                        i11 = r1 + x1,
+                        w00 = (1 - tx) * (1 - ty),
+                        w10 = tx * (1 - ty),
+                        w01 = (1 - tx) * ty,
+                        w11 = tx * ty,
+                        idx = nr + nx;
+
+                    nCurr[idx]   = oCurr[i00] * w00 + oCurr[i10] * w10 + oCurr[i01] * w01 + oCurr[i11] * w11;
+                    nPrev[idx]   = oPrev[i00] * w00 + oPrev[i10] * w10 + oPrev[i01] * w01 + oPrev[i11] * w11;
+                    nEnergy[idx] = oEnergy[i00] * w00 + oEnergy[i10] * w10 + oEnergy[i01] * w01 + oEnergy[i11] * w11
+                }
+            }
+
+            me.uploadCpuState()
+        }
+    }
+
+    /**
      * @summary Creates a clamped 2D WebGL2 texture.
      * @param {Object} data
      * @returns {WebGLTexture}
@@ -245,6 +412,15 @@ class WaveSolver extends Base {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, null);
         return tex
+    }
+
+    /**
+     * @summary Releases allocated WebGL2 buffers/textures and unregisters this solver instance cleanly.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.release();
+        super.destroy(...args)
     }
 
     /**
@@ -299,8 +475,10 @@ class WaveSolver extends Base {
         if (me.quadBuf) gl.deleteBuffer(me.quadBuf);
         if (me.vao) gl.deleteVertexArray(me.vao);
         if (me.stepProg?.prog) gl.deleteProgram(me.stepProg.prog);
+        if (me.remapProg?.prog) gl.deleteProgram(me.remapProg.prog);
 
         Object.assign(me, {
+            compileProgram: null,
             cpuCurr       : null,
             cpuEnergy     : null,
             cpuNext       : null,
@@ -313,6 +491,7 @@ class WaveSolver extends Base {
             pendingImpulse: null,
             pingIdx       : 0,
             quadBuf       : null,
+            remapProg     : null,
             stateTexs     : [],
             stepProg      : null,
             vao           : null
@@ -430,6 +609,7 @@ class WaveSolver extends Base {
         gl.getExtension('OES_texture_half_float_linear');
 
         Object.assign(me, {
+            compileProgram,
             gl,
             gridH     : resolvedH,
             gridW     : resolvedW,
@@ -817,7 +997,10 @@ class WaveSolver extends Base {
 
         let structures = elements.filter(el => el.kind !== 'emitter' && el.kind !== 'probe'),
             worldH     = me.worldHeight,
-            worldW     = me.worldWidth;
+            worldW     = me.worldWidth,
+            cellX      = worldW / w,
+            cellY      = worldH / h,
+            maxCell    = Math.max(cellX, cellY);
 
         for (let gy = 0; gy < h; gy++) {
             let ty    = (1 - (gy + 0.5) / h) * worldH,
@@ -841,8 +1024,9 @@ class WaveSolver extends Base {
                         ly  = dx * sin + dy * cos;
 
                     if (el.kind === 'baffle') {
-                        let halfT = (el.thickness || 16) * 0.5,
-                            halfL = (el.length || 470) * 0.5;
+                        let normalSpan = Math.abs(cos) * cellX + Math.abs(sin) * cellY,
+                            halfT      = Math.max((el.thickness || 16) * 0.5, normalSpan * 0.55),
+                            halfL      = (el.length || 470) * 0.5;
 
                         if (Math.abs(lx) <= halfT && Math.abs(ly) <= halfL) {
                             let count  = el.slitCount || 2,
@@ -876,9 +1060,10 @@ class WaveSolver extends Base {
                         let halfH  = (el.aperture || 340) * 0.5,
                             depth  = el.depth || 92,
                             normY  = ly / Math.max(halfH, 1),
-                            curveX = depth * (normY * normY) - depth * 0.5;
+                            curveX = depth * (normY * normY) - depth * 0.5,
+                            halfT  = Math.max((el.thickness || 14) * 0.5, maxCell * 0.55);
 
-                        if (Math.abs(ly) <= halfH && Math.abs(lx - curveX) <= (el.thickness || 14) * 0.5) {
+                        if (Math.abs(ly) <= halfH && Math.abs(lx - curveX) <= halfT) {
                             obstacle = 255;
                             kind     = 220
                         }
@@ -886,7 +1071,7 @@ class WaveSolver extends Base {
                         let rx   = el.rx || 335,
                             ry   = el.ry || 245,
                             norm = Math.hypot(lx / rx, ly / ry),
-                            band = (el.thickness || 14) / Math.min(rx, ry);
+                            band = Math.max(el.thickness || 14, maxCell * 1.1) / Math.min(rx, ry);
 
                         if (Math.abs(norm - 1.0) <= band * 0.55) {
                             obstacle = 255;

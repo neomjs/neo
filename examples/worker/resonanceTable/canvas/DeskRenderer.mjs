@@ -162,6 +162,8 @@ class DeskRenderer extends Base {
     masterCanvas = null
     /** @member {WebGL2RenderingContext|null} masterGl=null */
     masterGl = null
+    /** @member {Set<String>} pausedSurfaces */
+    pausedSurfaces = new Set()
     /** @member {Number|null} rafId=null */
     rafId = null
     /** @member {Neo.examples.worker.resonanceTable.canvas.WaveSolver|null} solver=null */
@@ -209,6 +211,8 @@ class DeskRenderer extends Base {
         if (canvasId) {
             let surface = me.surfaces.get(canvasId);
 
+            me.pausedSurfaces.delete(canvasId);
+
             if (surface) {
                 surface.waitGen++;
                 me.resolveWaiters(surface, false);
@@ -223,12 +227,17 @@ class DeskRenderer extends Base {
                 surface.canvas = null;
                 surface.ctx    = null
             }
-            me.surfaces.clear()
+            me.surfaces.clear();
+            me.pausedSurfaces.clear()
         }
 
         if (me.surfaces.size === 0) {
+            me.isPaused = false;
             me.stopLoop();
             me.releaseMaster()
+        } else if (!me.hasUnpausedSurface()) {
+            me.isPaused = true;
+            me.stopLoop()
         }
     }
 
@@ -412,11 +421,14 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Ensures the single internal WebGL2 master canvas and shared `WaveSolver` match `worldRect`.
-     * @param {Boolean} [resetWave=false]
+     * @summary Ensures the single internal WebGL2 master canvas and shared `WaveSolver` match `worldRect`, preserving live wave state across bounds shifts.
+     * @param {Object} [data={}]
+     * @param {Object|null} [data.prevWorldRect=null]
+     * @param {Boolean} [data.resetWave=false]
+     * @param {Boolean} [data.worldMoved=false]
      * @protected
      */
-    ensureMaster(resetWave=false) {
+    ensureMaster({prevWorldRect=null, resetWave=false, worldMoved=false}={}) {
         let me     = this,
             worldW = Math.max(320, me.worldRect.width  || 1200),
             worldH = Math.max(240, me.worldRect.height || 620),
@@ -465,23 +477,39 @@ class DeskRenderer extends Base {
             }
         }
 
-        let needsRebuild = !me.solver || resetWave ||
+        let needsRebuild = !me.solver || resetWave || worldMoved ||
             Math.abs(me.solver.gridW - target.gridW) > 24 ||
             Math.abs(me.solver.gridH - target.gridH) > 24;
 
         if (needsRebuild) {
-            me.solver?.release();
-            me.solver = Neo.create(WaveSolver, {
-                damping    : me.damping,
-                worldHeight: worldH,
-                worldWidth : worldW
-            });
-            me.solver.setup({
+            let prevSolver = me.solver,
+                nextSolver = Neo.create(WaveSolver, {
+                    damping    : me.damping,
+                    worldHeight: worldH,
+                    worldWidth : worldW
+                });
+
+            nextSolver.setup({
                 compileProgram: opts => me.compileProgram(opts),
                 gl,
                 gridH         : target.gridH,
                 gridW         : target.gridW
-            })
+            });
+
+            if (prevSolver && !resetWave) {
+                nextSolver.copyStateFrom({
+                    nextWorldRect: me.worldRect,
+                    prevSolver,
+                    prevWorldRect: prevWorldRect || me.worldRect
+                })
+            }
+
+            if (prevSolver) {
+                prevSolver.release();
+                prevSolver.destroy()
+            }
+
+            me.solver = nextSolver
         } else {
             me.solver.damping     = me.damping;
             me.solver.worldHeight = worldH;
@@ -495,6 +523,21 @@ class DeskRenderer extends Base {
      */
     getDeskTelemetry() {
         return this.lastTelemetry
+    }
+
+    /**
+     * @summary Returns `true` when at least one registered desk surface is currently unpaused.
+     * @returns {Boolean}
+     * @protected
+     */
+    hasUnpausedSurface() {
+        for (let surface of this.surfaces.values()) {
+            if (!surface.paused) {
+                return true
+            }
+        }
+
+        return false
     }
 
     /**
@@ -514,6 +557,7 @@ class DeskRenderer extends Base {
                 ctx          : null,
                 dpr          : 1,
                 mountedDrawn : false,
+                paused       : me.pausedSurfaces.has(canvasId),
                 viewRect     : {height: 360, width: 360, x: 0, y: 0},
                 waitGen      : 0,
                 waitResolvers: [],
@@ -521,11 +565,48 @@ class DeskRenderer extends Base {
             };
             me.surfaces.set(canvasId, surface)
         } else {
+            me.pausedSurfaces.delete(canvasId);
+            surface.paused   = false;
             surface.windowId = windowId;
             surface.waitGen++
         }
 
         me.waitForSurface(surface, surface.waitGen)
+    }
+
+    /**
+     * @summary Pauses rendering for one desk surface (or all surfaces if omitted), stopping the shared loop only when every surface is paused.
+     * @param {Object} [data={}]
+     * @param {String} [data.canvasId]
+     * @param {String} [data.windowId]
+     */
+    pause({canvasId, windowId}={}) {
+        let me = this;
+
+        if (canvasId) {
+            me.pausedSurfaces.add(canvasId);
+            let surface = me.surfaces.get(canvasId);
+            if (surface) {
+                surface.paused = true
+            }
+        } else if (windowId) {
+            for (let surface of me.surfaces.values()) {
+                if (surface.windowId === windowId) {
+                    surface.paused = true;
+                    me.pausedSurfaces.add(surface.canvasId)
+                }
+            }
+        } else {
+            for (let surface of me.surfaces.values()) {
+                surface.paused = true;
+                me.pausedSurfaces.add(surface.canvasId)
+            }
+        }
+
+        if (!me.hasUnpausedSurface()) {
+            me.isPaused = true;
+            me.stopLoop()
+        }
     }
 
     /**
@@ -536,8 +617,11 @@ class DeskRenderer extends Base {
         let me = this,
             gl = me.masterGl;
 
-        me.solver?.release();
-        me.solver = null;
+        if (me.solver) {
+            me.solver.release();
+            me.solver.destroy();
+            me.solver = null
+        }
 
         if (gl && me.displayProg) {
             gl.deleteProgram(me.displayProg.prog);
@@ -643,6 +727,41 @@ class DeskRenderer extends Base {
     }
 
     /**
+     * @summary Resumes rendering for one desk surface (or all surfaces if omitted) and restarts the shared loop when active.
+     * @param {Object} [data={}]
+     * @param {String} [data.canvasId]
+     * @param {String} [data.windowId]
+     */
+    resume({canvasId, windowId}={}) {
+        let me = this;
+
+        if (canvasId) {
+            me.pausedSurfaces.delete(canvasId);
+            let surface = me.surfaces.get(canvasId);
+            if (surface) {
+                surface.paused = false
+            }
+        } else if (windowId) {
+            for (let surface of me.surfaces.values()) {
+                if (surface.windowId === windowId) {
+                    surface.paused = false;
+                    me.pausedSurfaces.delete(surface.canvasId)
+                }
+            }
+        } else {
+            me.pausedSurfaces.clear();
+            for (let surface of me.surfaces.values()) {
+                surface.paused = false
+            }
+        }
+
+        if (me.hasUnpausedSurface()) {
+            me.isPaused = false;
+            me.startLoop()
+        }
+    }
+
+    /**
      * @summary Applies unified desktop geometry, apparatus elements, and per-window viewport slices.
      * @param {Object} data
      * @param {Number} [data.damping]
@@ -652,7 +771,8 @@ class DeskRenderer extends Base {
      * @param {Object} [data.worldRect]
      */
     setDeskState({damping, elements=[], resetWave=false, surfaces=[], worldRect}) {
-        let me = this;
+        let me            = this,
+            prevWorldRect = {...me.worldRect};
 
         if (typeof damping === 'number') {
             me.damping = damping
@@ -682,7 +802,7 @@ class DeskRenderer extends Base {
             }
         }
 
-        me.ensureMaster(resetWave || worldMoved);
+        me.ensureMaster({prevWorldRect, resetWave, worldMoved});
 
         if (me.solver) {
             let relElements = elements.map(el => ({
@@ -707,20 +827,22 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Starts the shared animation loop when at least one desk surface is active.
+     * @summary Starts the shared animation loop when at least one unpaused desk surface is active.
      * @protected
      */
     startLoop() {
         let me = this;
 
-        if (me.rafId !== null || me.surfaces.size === 0) {
+        if (me.rafId !== null || !me.hasUnpausedSurface()) {
             return
         }
+
+        me.isPaused = false;
 
         let stepFrame = () => {
             me.rafId = null;
             me.tick();
-            if (me.surfaces.size > 0 && !me.isPaused) {
+            if (me.hasUnpausedSurface() && !me.isPaused) {
                 me.rafId = hasRaf ? requestAnimationFrame(stepFrame) : setTimeout(stepFrame, 16)
             }
         };
@@ -767,11 +889,13 @@ class DeskRenderer extends Base {
             me.clearGraph({canvasId: id})
         }
 
-        if (me.surfaces.size === 0) {
+        if (!me.hasUnpausedSurface()) {
+            me.isPaused = me.surfaces.size > 0;
+            me.stopLoop();
             return
         }
 
-        me.ensureMaster(false);
+        me.ensureMaster();
 
         if (me.solver) {
             me.solver.step(3)
@@ -784,7 +908,7 @@ class DeskRenderer extends Base {
             probeById = new Map(probes.map(p => [p.id, p]));
 
         for (let surface of me.surfaces.values()) {
-            if (surface.ctx) {
+            if (surface.ctx && !surface.paused) {
                 me.renderSurface(surface, probeById)
             }
         }

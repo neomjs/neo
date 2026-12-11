@@ -401,6 +401,7 @@ class ViewportController extends Component {
         }
 
         me.deskMode = false;
+        DeskCoordinator.closeAllPopups(viewport.windowId);
 
         if (me.deskWindow && !me.deskWindow.isDestroyed) {
             viewport.remove(me.deskWindow, true)

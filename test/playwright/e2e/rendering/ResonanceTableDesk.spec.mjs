@@ -108,8 +108,14 @@ test.describe('examples/worker/resonanceTable — Across the Desk multi-window w
 
             const initialRect = await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rect');
             const initialRms  = parseFloat(await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rms'));
+            const getDeskStep = () => worker.evaluate(async () => {
+                const carrier = Neo.examples.worker.resonanceTable.DeskCoordinator.getCarrierWindow();
+                const tel     = await carrier?.canvas?.renderer?.getDeskTelemetry({windowId: carrier.windowId});
+                return tel?.stepCount || 0
+            });
+            const initialStep = await getDeskStep();
 
-            // AC-3: Drag Hydrophone window by its OS title bar and verify live unified coordinate update + RMS shift.
+            // AC-3: Drag Hydrophone window inside padded margin and verify live coordinate update, continuous solver clock, and energized RMS shift.
             await moveDeskWindow(worker, ids.hydrophone, {innerHeight: 360, innerWidth: 360, screenLeft: 900, screenTop: 220});
 
             await expect.poll(async () => {
@@ -120,6 +126,49 @@ test.describe('examples/worker/resonanceTable — Across the Desk multi-window w
                 const raw = await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rms');
                 return raw ? Math.abs(parseFloat(raw) - initialRms) : 0
             }, {timeout: 10000}).toBeGreaterThan(0.001);
+            expect(await getDeskStep()).toBeGreaterThan(initialStep);
+
+            // AC-3 (bounds-crossing continuity): move Hydrophone to the padded edge, then 1 px past it;
+            // verify worldRect expands while the GPU solver clock advances monotonically and live wave energy survives.
+            const edgeInfo = await worker.evaluate(() => {
+                const rect = Neo.examples.worker.resonanceTable.DeskCoordinator.worldRect;
+                return {edgeX: rect.x + rect.width - 50 - 360, width: rect.width}
+            });
+
+            await moveDeskWindow(worker, ids.hydrophone, {innerHeight: 360, innerWidth: 360, screenLeft: edgeInfo.edgeX, screenTop: 120});
+            await expect.poll(async () => {
+                const raw = await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rms');
+                return raw ? parseFloat(raw) : 0
+            }, {timeout: 15000}).toBeGreaterThan(0.015);
+
+            const stepBeforeCross = await getDeskStep();
+
+            await moveDeskWindow(worker, ids.hydrophone, {innerHeight: 360, innerWidth: 360, screenLeft: edgeInfo.edgeX + 1, screenTop: 120});
+
+            await expect.poll(async () => worker.evaluate(() => {
+                return Neo.examples.worker.resonanceTable.DeskCoordinator.worldRect.width
+            }), {timeout: 10000}).toBeGreaterThan(edgeInfo.width);
+
+            await expect.poll(async () => await getDeskStep(), {timeout: 10000}).toBeGreaterThan(stepBeforeCross + 3);
+            const rmsAfterCross = parseFloat(await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rms'));
+            expect(rmsAfterCross, 'in-flight GPU wave field must remain energized across 1-px bounds expansion').toBeGreaterThan(0.012);
+
+            // Surface-aware pause & resume: pausing just the Slit host keeps visible peers and shared solver stepping, and resume stays live.
+            const stepBeforeSlitPause = await getDeskStep();
+            await worker.evaluate(slitWinId => {
+                const entry = Neo.examples.worker.resonanceTable.DeskCoordinator.windows.get(slitWinId);
+                entry?.canvas?.pause()
+            }, ids.slit);
+
+            await expect.poll(async () => await getDeskStep(), {timeout: 10000}).toBeGreaterThan(stepBeforeSlitPause + 6);
+
+            const stepBeforeSlitResume = await getDeskStep();
+            await worker.evaluate(slitWinId => {
+                const entry = Neo.examples.worker.resonanceTable.DeskCoordinator.windows.get(slitWinId);
+                entry?.canvas?.resume()
+            }, ids.slit);
+
+            await expect.poll(async () => await getDeskStep(), {timeout: 10000}).toBeGreaterThan(stepBeforeSlitResume + 6);
 
             // AC-1: Spawn an additional Lens popup from the primary Source window.
             await page.getByRole('button', {name: 'Lens'}).click();
