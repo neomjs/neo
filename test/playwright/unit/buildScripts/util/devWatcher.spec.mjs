@@ -85,7 +85,7 @@ test.describe('buildScripts/util/devWatcher (#23576)', () => {
         expect(resolveAppWatchDirs(root, 'dist/production/apps/portal')).toEqual(resolveAppWatchDirs(root))
     });
 
-    test('debounces app source and CSS edits, with reload superseding css in the same window', async () => {
+    test('debounces app source and CSS edits into separate css and reload notifications', async () => {
         const appsDir = path.join(root, 'apps');
         fs.mkdirSync(appsDir, {recursive: true});
 
@@ -109,17 +109,17 @@ test.describe('buildScripts/util/devWatcher (#23576)', () => {
 
             expect(events).toEqual([{type: 'css', files: [path.join('apps', 'portal', 'app.css')]}]);
 
-            // Mixed CSS + JS burst -> reload supersedes css
+            // A mixed burst keeps CSS paint and source reload in their own channels.
             events.length = 0;
             stub.emit(appsDir, 'change', path.join('portal', 'app.css'));
             stub.emit(appsDir, 'change', path.join('portal', 'Main.mjs'));
             stub.emit(appsDir, 'change', path.join('portal', '.swp'));
             await new Promise(resolve => setTimeout(resolve, 60));
 
-            expect(events).toEqual([{
-                type : 'reload',
-                files: [path.join('apps', 'portal', 'app.css'), path.join('apps', 'portal', 'Main.mjs')]
-            }])
+            expect(events).toEqual([
+                {type: 'css', files: [path.join('apps', 'portal', 'app.css')]},
+                {type: 'reload', files: [path.join('apps', 'portal', 'Main.mjs')]}
+            ])
         } finally {
             watcher.close()
         }
@@ -132,13 +132,18 @@ test.describe('buildScripts/util/devWatcher (#23576)', () => {
               outputFile = path.join('dist/development/css', themeFile);
         fs.mkdirSync(cssRoot, {recursive: true});
 
-        const stubUnready = createStubWatch();
+        const warnings    = [],
+              stubUnready = createStubWatch();
         const unready     = createDevWatcher({
             root,
             watch        : stubUnready.watch,
-            inspectThemes: () => ({ready: false})
+            inspectThemes: () => ({ready: false}),
+            logger       : {warn: message => warnings.push(message)}
         });
         expect(unready.watchedDirs).toEqual([]);
+        expect(warnings).toEqual([
+            '[file-server] Theme watching is unavailable. Build development themes, then restart the server.'
+        ]);
         unready.close();
         fs.mkdirSync(outputRoot, {recursive: true});
 

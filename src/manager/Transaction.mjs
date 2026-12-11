@@ -500,6 +500,21 @@ class Transaction extends Manager {
     }
 
     /**
+     * @summary A generation-zero binding without a window is reserved for its first admission.
+     * A released binding has already had an admitted generation and does not indicate an opening window.
+     * @returns {Boolean}
+     */
+    hasPendingWindowReservation() {
+        for (const group of this.items) {
+            for (const binding of group.bindings.values()) {
+                if (binding.generation === 0 && binding.windowId === null) return true
+            }
+        }
+
+        return false
+    }
+
+    /**
      * The keys a Group holds participants under, in registration order.
      * @param {String} groupId
      * @returns {String[]}

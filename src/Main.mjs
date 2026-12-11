@@ -240,7 +240,8 @@ class Main extends core.Base {
     construct(config) {
         super.construct(config);
 
-        let me = this;
+        let me         = this,
+            devRefresh = globalThis.neoDevRefresh;
 
         WorkerManager.on({
             'automount' : me.onRender,
@@ -249,6 +250,10 @@ class Main extends core.Base {
         });
 
         DomEvents.on('domContentLoaded', me.onDomContentLoaded, me);
+
+        if (devRefresh) {
+            devRefresh.requestSourceReload = me.requestDevSourceReload.bind(me)
+        }
 
         if (document.readyState !== 'loading') {
             DomEvents.onDomContentLoaded()
@@ -793,10 +798,24 @@ class Main extends core.Base {
     }
 
     /**
+     * @summary Reloads this document. The opt-in development path checks native opens again at the Main boundary.
      * @param {Object} data
+     * @param {Boolean} [data.devRefresh] Source save authorized by the App Worker.
      * @param {Boolean} [data.force]
+     * @returns {Boolean|undefined} Whether a development reload could start.
      */
     reloadWindow(data) {
+        if (data?.devRefresh) {
+            let devRefresh = globalThis.neoDevRefresh;
+
+            if (!devRefresh || Object.values(this.openWindows).some(entry => entry.sameOrigin && !entry.win.closed)) {
+                return false
+            }
+
+            devRefresh.reload();
+            return true
+        }
+
         location.reload(data?.force)
     }
 
@@ -831,6 +850,15 @@ class Main extends core.Base {
         }
 
         me.running = false
+    }
+
+    /**
+     * @summary Routes an opt-in source save to the App Worker once an application has registered.
+     * @returns {Boolean|Promise<Boolean>|undefined}
+     */
+    requestDevSourceReload() {
+        return WorkerManager.appNames.length > 0 &&
+            Neo.worker.App?.requestDevReload?.({windowId: WorkerManager.windowId})
     }
 
     /**
@@ -1538,8 +1566,9 @@ class Main extends core.Base {
                 renewal           : renewNativeRouteOnReload === true && stagedUrl
                     ? {url: stagedUrl.split('#', 1)[0], targetIds: new Set()}
                     : null,
+                sameOrigin: Boolean(stagedUrl),
                 targetName,
-                win               : openedWindow,
+                win       : openedWindow,
                 windowName
             };
 

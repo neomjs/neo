@@ -55,6 +55,7 @@ class App extends Base {
                 'getWorkerId',
                 'loadModule',
                 'moveComponent',
+                'requestDevReload',
                 'setConfigs',
                 'setGlobalConfig' // points to worker.Base: setGlobalConfig()
             ]
@@ -1428,6 +1429,35 @@ class App extends Base {
         }
 
         return removed
+    }
+
+    /**
+     * @summary Dispatches an opted-in source reload only to a settled, single-document app worker.
+     * The remote call is sent in the same worker turn as the admission check so a later native-open request cannot
+     * overtake it on that Main port. Main also checks its live handles before navigating.
+     * @param {Object} options
+     * @param {String} options.windowId The Main document that received the source-change event.
+     * @returns {Boolean|Promise<Boolean>} False to hold the document and show the source-change notice.
+     */
+    requestDevReload({windowId}) {
+        let me          = this,
+            environment = (Neo.windowConfigs?.[windowId] ?? Neo.config).environment;
+
+        if (!Neo.apps?.[windowId] || (environment !== 'development' && environment !== 'dist/development')) {
+            return false
+        }
+
+        if (me.isSharedWorker) {
+            let [onlyPort] = me.ports;
+
+            if (me.ports.length !== 1 || onlyPort?.windowId !== windowId ||
+                [...me.departedWindowIds].some(id => Neo.windowConfigs?.[id]) ||
+                Neo.manager.Transaction?.hasPendingWindowReservation()) {
+                return false
+            }
+        }
+
+        return Neo.Main.reloadWindow({devRefresh: true, windowId})
     }
 
     /**

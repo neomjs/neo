@@ -468,14 +468,20 @@ Starts the development server: it serves the working directory as files, the way
 
 ### Live reload in development
 
-Run `npm run server-start -- --auto-refresh`. The browser reloads its current route when you save
-source in `apps/`, `examples/`, `src/`, or the configured development app mount. Rapid saves share
-one update once the edits settle.
+Run `npm run server-start -- --auto-refresh`. Saving source in `apps/`, `examples/`, `src/`, or the
+configured development app mount reloads a ready single-window app on its current route. Rapid
+source saves share one update once the edits settle.
+
+When multiple windows use the same App SharedWorker, a source save shows a notice and keeps the
+windows open. The guard also holds navigation while a popup is opening or while Neo is starting.
+Styles still refresh during a mixed save. To load the edited source, save your work, close every
+window using that development worker, and reopen the app. A SharedWorker keeps the old modules as
+long as another window holds it.
 
 The server rebuilds watched theme sources in `resources/css/` after a successful initial development
 theme build. Completed updates under `dist/development/css/` also refresh the styles in place, so
-the app keeps its current state. If styles are missing or stale, run the development theme build
-shown by the server, then save or rebuild again.
+the app keeps its current state. A failed theme build leaves the last good styles applied. If the
+server reports that theme watching is unavailable, build the development themes and restart it.
 
 The plain `server-start` command keeps its usual static behavior. Compiled production and ESM pages
 keep their original HTML when served alongside development apps. Use `--no-auto-refresh` to turn the
