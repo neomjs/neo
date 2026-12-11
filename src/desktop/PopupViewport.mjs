@@ -73,10 +73,10 @@ class PopupViewport extends Viewport {
     setAppRecord(record) {
         if (this.isDestroying || this.isDestroyed) return;
 
-        const toolbar = this.getReference('desktopPopupToolbar'),
-              icon    = toolbar.getReference('desktopPopupIcon'),
-              title   = toolbar.getReference('desktopPopupTitle'),
-              spacer  = toolbar.getReference('desktopPopupSpacer');
+        let toolbar = this.getReference('desktopPopupToolbar'),
+            icon    = toolbar.getReference('desktopPopupIcon'),
+            title   = toolbar.getReference('desktopPopupTitle'),
+            spacer  = toolbar.getReference('desktopPopupSpacer');
 
         icon.set({
             cellIconCls: record?.iconCls || null,
@@ -97,8 +97,8 @@ class PopupViewport extends Viewport {
     setReturnHandler(handler) {
         if (this.isDestroying || this.isDestroyed) return;
 
-        const toolbar = this.getReference('desktopPopupToolbar'),
-              button  = toolbar.getReference('desktopPopupReturn');
+        let toolbar = this.getReference('desktopPopupToolbar'),
+            button  = toolbar.getReference('desktopPopupReturn');
 
         button.handler = handler;
         toolbar.hidden = !handler
