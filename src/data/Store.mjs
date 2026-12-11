@@ -1828,7 +1828,14 @@ class Store extends Collection {
         // history's observers hear of it once this publication is over. A prepared change belongs to the owner that
         // adopted it: this store's batch records in writeRows(), any other in its own seal.
         opens && history.admit();
-        history?.recordEdits([{changes: data.fields, key: this.getKey(data.record)}]);
+
+        try {
+            history?.recordEdits([{changes: data.fields, key: this.getKey(data.record)}])
+        } catch (error) {
+            // the write stands and still publishes; only its undo step is lost
+            opens && history.revert();
+            Neo.logError(error)
+        }
 
         try {
             this.#reapply(refilter, resort);
@@ -2092,28 +2099,39 @@ class Store extends Collection {
         }
 
         if (rows.size) {
-            let fields;
+            // a recorded batch reaches the history's observers after its whole publication, rowsChange included
+            let history = me.history,
+                opens   = history && !me.#historySeal && !history.admitting,
+                written = false,
+                fields;
 
             rows = [...rows.values()];
-            me.#rowBatchDepth++;
+            opens && history.admit();
 
             try {
-                errors = me.writeRows(rows);
+                me.#rowBatchDepth++;
 
-                // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
-                fields = [...new Set([...rows.flatMap(({values}) => Object.keys(values)), ...model.calculatedFieldsMap.keys()])];
+                try {
+                    errors  = me.writeRows(rows);
+                    written = true;
 
-                const changed = fields.map(name => ({name}));
+                    // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
+                    fields = [...new Set([...rows.flatMap(({values}) => Object.keys(values)), ...model.calculatedFieldsMap.keys()])];
 
-                me.#reapply(
-                    me.shouldReapplyFilters(null, changed),
-                    rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item}))
-                )
+                    const changed = fields.map(name => ({name}));
+
+                    me.#reapply(
+                        me.shouldReapplyFilters(null, changed),
+                        rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item}))
+                    )
+                } finally {
+                    me.#rowBatchDepth--
+                }
+
+                me.fire('rowsChange', {fields, keys: rows.map(row => row.key)})
             } finally {
-                me.#rowBatchDepth--
+                opens && (written ? history.deliver() : history.revert())
             }
-
-            me.fire('rowsChange', {fields, keys: rows.map(row => row.key)})
         }
 
         return {errors, missing}
@@ -2158,11 +2176,10 @@ class Store extends Collection {
             {model}  = me,
             history  = me.history,
             owner    = me.#historySeal,
-            opens    = history && !owner && !history.admitting,
             previous = me.#batchRecords,
             records  = [],
             raw      = [],
-            before, errors;
+            before;
 
         me.#historySeal = null;
 
@@ -2175,10 +2192,8 @@ class Store extends Collection {
 
         me.#batchRecords = new Set(records.map(({item}) => item));
 
-        opens && history.admit();
-
         try {
-            errors = RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
+            return RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
                 // The history call comes first: if it throws, no raw row was written. It is the replay's seal, or the
                 // batch's one row, so the cursor is final before the first record notification.
                 owner ? owner() : before && history.recordBatch(rows, before);
@@ -2201,15 +2216,7 @@ class Store extends Collection {
                         }
                     }
                 })
-            });
-
-            // the batch's records published and its raw rows hold their values: the history's observers may hear of it
-            opens && history.deliver();
-
-            return errors
-        } catch (error) {
-            opens && history.revert();
-            throw error
+            })
         } finally {
             me.#batchRecords = previous
         }

@@ -171,10 +171,12 @@ class StoreHistory extends History {
     /**
      * @summary A field value as the plain data a row keeps: a `Date` as its ISO string, `undefined` as `null`,
      * objects and arrays as copies.
-     * @param {*} value
-     * @returns {*} The plain value, or `undefined` for one a row cannot keep: a function, a class instance, an invalid `Date`
+     * @param {*}   value
+     * @param {Set} [path] The objects on the way down, to refuse a cycle
+     * @returns {*} The plain value, or `undefined` for one a row cannot keep: a function, a class instance, an invalid
+     * `Date`, a cycle
      */
-    toPlain(value) {
+    toPlain(value, path=new Set()) {
         let me   = this,
             type = Neo.typeOf(value),
             out, plain;
@@ -188,17 +190,25 @@ class StoreHistory extends History {
         }
 
         if (type === 'Array' || type === 'Object') {
+            if (path.has(value)) {
+                return
+            }
+
             out = type === 'Array' ? [] : {};
+            path.add(value);
 
             for (const key of Object.keys(value)) {
-                plain = me.toPlain(value[key]);
+                plain = me.toPlain(value[key], path);
 
                 if (plain === undefined) {
+                    path.delete(value);
                     return
                 }
 
                 out[key] = plain
             }
+
+            path.delete(value);
 
             return out
         }

@@ -17,6 +17,7 @@ import {test, expect}     from '@playwright/test';
 import Neo                from '../../../../src/Neo.mjs';
 import * as core          from '../../../../src/core/_export.mjs';
 import DataHistory        from '../../../../src/data/History.mjs';
+import Effect             from '../../../../src/core/Effect.mjs';
 import Model              from '../../../../src/data/Model.mjs';
 import RecordFactory      from '../../../../src/data/RecordFactory.mjs';
 import Store              from '../../../../src/data/Store.mjs';
@@ -198,6 +199,64 @@ test.describe('Neo.data.History with a participant (#23994)', () => {
 
         expect(() => history.undo()).toThrow(/seal/);
         expect(flags(history)).toEqual([true, false])
+    });
+
+    test('a step reaches afterSet hooks, and an effect reading both flags runs once per step', () => {
+        const hooks = [];
+
+        class Watched extends DataHistory {
+            static config = {className: 'Test.data.WatchedHistory'}
+
+            afterSetCanRedo(value, oldValue) {
+                hooks.push(['canRedo', value, oldValue])
+            }
+
+            afterSetCanUndo(value, oldValue) {
+                hooks.push(['canUndo', value, oldValue])
+            }
+        }
+
+        const history = Neo.create(Neo.setupClass(Watched), {participant: {apply: ({seal}) => (seal(), {status: 'committed'})}});
+        let   runs    = 0;
+        const effect  = new Effect(() => {
+            runs++;
+            history.canUndo;
+            history.canRedo
+        });
+
+        owned.push(history);
+        hooks.length = 0;
+
+        history.append({n: 1});
+
+        const afterAppend = runs;
+
+        history.undo();
+
+        expect(hooks).toEqual([['canUndo', true, false], ['canRedo', true, false], ['canUndo', false, true]]);
+        expect(runs - afterAppend, 'one pass for a two-flag step').toBe(1);
+
+        effect.destroy()
+    });
+
+    test('a step an observer appends while hearing of another is delivered next, in order; an undo there is busy', () => {
+        const {history} = create(commit),
+              answers   = [],
+              heard     = [];
+
+        history.append({n: 1});
+        history.observeConfig(history, 'canRedo', value => {
+            if (value) {
+                answers.push(history.undo().reason);
+                history.append({n: 2})
+            }
+        });
+        history.observeConfig(history, 'canUndo', (value, oldValue) => heard.push([value, oldValue]));
+
+        expect(history.undo()).toEqual({status: 'committed'});
+        expect(answers).toEqual(['busy']);
+        expect(heard, 'the undo, then the append: never inverted').toEqual([[false, true], [true, false]]);
+        expect(flags(history), 'the flags match the cursor').toEqual([true, false])
     });
 
     test('a seal kept from an earlier undo cannot move a later redo', () => {
@@ -464,6 +523,57 @@ test.describe('Neo.data.Store history (#23994)', () => {
         expect(answers, 'refused inside the publication').toEqual([{reason: 'busy', status: 'refused'}]);
         expect(store.history.undo()).toEqual({status: 'committed'});
         expect(store.get(1).score).toBe(1)
+    });
+
+    test('a cyclic value stays unrecorded and publishes; a recording that throws is reverted, logged and published', async () => {
+        const store      = await create(),
+              record     = store.get(1),
+              events     = recording(store),
+              cycle      = {},
+              logged     = [],
+              {logError} = Neo;
+
+        cycle.self  = cycle;
+        record.meta = cycle;
+
+        expect(events, 'it published').toEqual([['record', 1, undefined]]);
+        expect(flags(store.history), 'and is no step').toEqual([false, false]);
+
+        store.history.recordEdits = () => {throw new Error('recording')};
+        Neo.logError = error => logged.push(error.message);
+
+        try {
+            record.score = 10
+        } finally {
+            Neo.logError = logError;
+            delete store.history.recordEdits
+        }
+
+        expect(logged).toEqual(['recording']);
+        expect([record.score, events.at(-1)], 'the write stands and published').toEqual([10, ['record', 1, undefined]]);
+        expect(store.history.admitting, 'no admission is left open').toBe(false);
+
+        record.score = 20;
+
+        expect(store.history.undo(), 'later edits still undo').toEqual({status: 'committed'});
+        expect(record.score).toBe(10)
+    });
+
+    test('a batch reaches the history\'s observers after its whole publication, and its listeners are refused busy', async () => {
+        const store   = await create({filters: [{property: 'active', reapplyOnRecordChange: true, value: true}]}),
+              heard   = [],
+              answers = [];
+
+        store.observeConfig(store.history, 'canUndo', value => heard.push([value, store.isUpdatingRows, store.getCount()]));
+        store.on({
+            filter    : () => answers.push(['filter', store.history.undo().reason]),
+            rowsChange: () => answers.push(['rows', store.history.undo().reason])
+        });
+
+        store.updateRows([{key: 1, values: {active: false}}]);
+
+        expect(heard, 'once rowsChange fired: no batch running, the filtered count').toEqual([[true, false, 1]]);
+        expect(answers).toEqual([['filter', 'busy'], ['rows', 'busy']])
     });
 
     test('a nested field round-trips for a record and for a Turbo row', async () => {

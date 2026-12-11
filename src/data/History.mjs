@@ -158,25 +158,49 @@ class History extends Base {
     }
 
     /**
-     * @summary Closes the admission: the observers of `canUndo` and `canRedo` hear what changed since they last heard.
-     * The action is committed by now, so an observer that throws is logged and the other flag is still delivered.
+     * @summary Closes the admission: the observers of `canUndo` and `canRedo` hear the step through the regular setter,
+     * in one reactive batch, so `afterSet` hooks fire and an effect reading both runs once. The admission stays open
+     * while they hear of it: an undo or a redo is refused as `busy`, and a step an observer appends joins it and is
+     * delivered next, never inverted. The action is committed by now, so an observer that throws is logged.
      */
     deliver() {
         let me        = this,
-            admission = me.#admission;
+            admission = me.#admission,
+            heard     = admission,
+            round     = 0,
+            live;
 
-        if (admission) {
-            me.#admission = null;
+        if (!admission || admission.delivering) {
+            return
+        }
 
-            for (const name of ['canRedo', 'canUndo']) {
-                if (admission[name] !== me[name]) {
-                    try {
-                        me.getConfig(name).notify(me[name], admission[name])
-                    } catch (error) {
-                        Neo.logError(error)
-                    }
+        admission.delivering = true;
+
+        try {
+            for (; round < 10; round++) {
+                live = {canRedo: me.#history.canRedo, canUndo: me.#history.canUndo};
+
+                if (live.canRedo === heard.canRedo && live.canUndo === heard.canUndo) {
+                    return
                 }
+
+                // what the observers last heard of, silently, so the setter reports the step from there
+                me._canRedo = heard.canRedo;
+                me._canUndo = heard.canUndo;
+
+                try {
+                    Neo.batch(() => me.set(live))
+                } catch (error) {
+                    Neo.logError(error)
+                }
+
+                heard = live
             }
+
+            Neo.logError(`${me.className}: observers kept appending while they heard of steps; the flags stay silent`);
+            me.setFlags()
+        } finally {
+            me.#admission = null
         }
     }
 
