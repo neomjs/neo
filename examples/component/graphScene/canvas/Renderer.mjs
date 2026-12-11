@@ -70,7 +70,7 @@ class Renderer extends GraphScene {
      */
     static stepLap(lap, now) {
         if (lap.last !== null) {
-            const gap = now - lap.last;
+            let gap = now - lap.last;
 
             lap.frames++;
             lap.maxGap = Math.max(lap.maxGap, gap);
@@ -80,7 +80,7 @@ class Renderer extends GraphScene {
         lap.last = now;
 
         if (lap.time >= lap.seconds * 1000) {
-            const next = lap.levels[lap.levels.indexOf(lap.level) + 1];
+            let next = lap.levels[lap.levels.indexOf(lap.level) + 1];
 
             lap.results[lap.level] = {
                 fps     : Math.round(lap.frames / lap.time * 10000) / 10,
@@ -105,7 +105,7 @@ class Renderer extends GraphScene {
      * @returns {Object}
      */
     getStats() {
-        const {lodLap} = this;
+        let {lodLap} = this;
 
         return {...super.getStats(), lodLap: lodLap && {done: lodLap.done, level: lodLap.level, restarts: lodLap.restarts, results: {...lodLap.results}}}
     }
@@ -114,7 +114,7 @@ class Renderer extends GraphScene {
      * @summary Loses the context the way a GPU reset would.
      */
     loseContext() {
-        const me = this;
+        let me = this;
 
         me.loseExtension = me.gl?.getExtension('WEBGL_lose_context') ?? null;
         me.loseExtension?.loseContext()
@@ -125,7 +125,7 @@ class Renderer extends GraphScene {
      * frame time, and counts the restart.
      */
     pause() {
-        const {lodLap: lap} = this;
+        let {lodLap: lap} = this;
 
         super.pause();
 
@@ -140,7 +140,7 @@ class Renderer extends GraphScene {
      * every frame so every frame draws, and each level is timed for the lap's `seconds`.
      */
     render() {
-        const me = this, {lodLap: lap} = me;
+        let me = this, {lodLap: lap} = me;
 
         super.render();
 
@@ -171,7 +171,7 @@ class Renderer extends GraphScene {
      * @param {Number} [data.seconds=5]
      */
     startLodLap({seconds = 5} = {}) {
-        const me = this;
+        let me = this;
 
         me.lodLap         = {done: false, frames: 0, last: null, level: 'full', levels: ['full', 'far', 'mid', 'near'], maxGap: 0, restarts: 0, results: {}, seconds, time: 0};
         me.camera.touched = true;

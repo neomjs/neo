@@ -194,7 +194,7 @@ class MainContainer extends ConfigurationViewport {
             badgeText: '0',
             flex     : 'none',
             handler  : data => {
-                const next  = String((Number.parseInt(data.component.badgeText, 10) || 0) + 1),
+                let next    = String((Number.parseInt(data.component.badgeText, 10) || 0) + 1),
                       field = me.down({labelText: 'badgeText'});
 
                 data.component.badgeText = next;
@@ -203,11 +203,11 @@ class MainContainer extends ConfigurationViewport {
                     field.value = next
                 }
             },
-            height   : 50,
-            iconCls  : 'fa fa-home',
-            text     : 'Hello World',
-            ui       : 'primary',
-            width    : 150
+            height : 50,
+            iconCls: 'fa fa-home',
+            text   : 'Hello World',
+            ui     : 'primary',
+            width  : 150
         }
     }
 }

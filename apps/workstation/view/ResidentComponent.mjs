@@ -47,8 +47,8 @@ class ResidentComponent extends Component {
      * @param {Object} config
      */
     construct(config) {
-        const {itemId, title} = config,
-              story           = paneStories[itemId] || {
+        let {itemId, title} = config,
+              story         = paneStories[itemId] || {
                   detail: 'resident operational',
                   icon  : 'fa-circle-nodes',
                   kicker: 'LIVE MODULE',

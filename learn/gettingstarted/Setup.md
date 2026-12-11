@@ -29,12 +29,32 @@ This script automates the entire setup process:
 1.  It scaffolds the workspace directory structure.
 2.  It creates a `package.json` file for your project.
 3.  It installs all necessary dependencies (`npm install`).
-4.  It runs the initial Neo.mjs builds (`npm run build-all`).
+4.  It builds the development themes, so development mode renders styled right away. The `dist/` builds are not created yet (see [Building and Previewing Distribution Builds](#building-and-previewing-distribution-builds)).
 5.  It starts the development server for you (`npm run server-start`).
 
 For `'pathname'` routing and `spaRoot` / `--no-spa-root` options on `npm run server-start`, see [Local Serving in the Routing tutorial](../tutorials/Routing.md#local-serving-fileservermjs-and-hosting-boundary).
 
 When you're finished, you will have a complete Neo.mjs workspace, as described in [Workspaces and Applications](./Workspaces.md), which follows.
+
+## Building and Previewing Distribution Builds
+
+Development mode needs no build. When you want to check or deploy `dist/development`, `dist/esm` or `dist/production`, run this from inside the workspace folder:
+
+```bash readonly
+npm run build-all
+```
+
+The first run adds the build tools to your `package.json` and installs them. To preview a build, start the file server. `--no-open` skips opening a browser tab and `--port` picks the port:
+
+```bash readonly
+npm run server-start -- --no-open --port 8080
+```
+
+The server serves the same app from each environment:
+
+-   Development: `http://localhost:8080/apps/<app>/`
+-   Production build: `http://localhost:8080/dist/production/apps/<app>/`
+-   ESM build: `http://localhost:8080/dist/esm/apps/<app>/`
 
 ## Understanding the Four Environments
 

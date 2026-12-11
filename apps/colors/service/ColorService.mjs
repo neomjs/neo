@@ -43,15 +43,15 @@ class ColorService extends Base {
      * per row (`id`, then `columnA` onwards, each a colour index from 1), `summaryData` a `{color, count}` per colour
      */
     read({amountColors, amountColumns, amountRows}) {
-        const counts      = new Array(amountColors).fill(0),
+        let counts        = new Array(amountColors).fill(0),
               firstColumn = 'A'.charCodeAt(0),
               tableData   = [];
 
         for (let row = 1; row <= amountRows; row++) {
-            const record = {id: `row${row}`};
+            let record = {id: `row${row}`};
 
             for (let column = 0; column < amountColumns; column++) {
-                const color = Math.floor(Math.random() * amountColors) + 1;
+                let color = Math.floor(Math.random() * amountColors) + 1;
 
                 record['column' + String.fromCharCode(firstColumn + column)] = color;
                 counts[color - 1]++

@@ -129,7 +129,6 @@ class DueDatesViewport extends Viewport {
                 module: Component,
                 cls   : ['due-legend'],
                 vdom  : {
-                    tag         : 'div',
                     'aria-label': 'Deadline states',
                     cn          : [
                         {tag: 'span', cls: ['due-legend-chip', 'is-overdue'], text: '! Overdue'},
@@ -189,7 +188,7 @@ class DueDatesViewport extends Viewport {
             return
         }
 
-        const
+        let
             me     = this,
             store  = me.#getDeliverablesStore(),
             board  = me.getReference('board'),
@@ -220,7 +219,7 @@ class DueDatesViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             me    = this,
             store = me.#getDeliverablesStore();
 
@@ -241,7 +240,7 @@ class DueDatesViewport extends Viewport {
      * @summary Restores the 20-card relative-to-today dataset and clears the `Late only` filter.
      */
     onResetBoard() {
-        const
+        let
             me               = this,
             board            = me.getReference('board'),
             store            = me.#getDeliverablesStore(),
@@ -276,7 +275,7 @@ class DueDatesViewport extends Viewport {
      * @summary Recomputes live overdue and due-today counts across all canonical store records and updates the toolbar.
      */
     syncSummary() {
-        const
+        let
             me         = this,
             store      = me.#getDeliverablesStore(),
             population = store ? (store.allItems || store).items : [],
@@ -334,7 +333,7 @@ class DueDatesViewport extends Viewport {
      * @private
      */
     #captureBaseline(store) {
-        const
+        let
             population = (store.allItems || store).items,
             map        = new Map();
 
@@ -352,7 +351,7 @@ class DueDatesViewport extends Viewport {
      * @private
      */
     #isStoreDirty(population) {
-        const baseline = this.#baselineSnapshot;
+        let baseline = this.#baselineSnapshot;
 
         if (!baseline || baseline.size !== population.length) {
             return false

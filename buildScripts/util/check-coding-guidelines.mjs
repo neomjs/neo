@@ -25,6 +25,10 @@ const ROOTS        = ['src', 'apps', 'examples', 'docs/app'],
           ['src/core/Base.mjs', new Set(['construct', 'initConfig', 'set', 'setFields'])],
           ['src/component/Abstract.mjs', new Set(['set', 'setSilent'])]
       ]),
+      PLAIN_CLASSES = new Map([
+          ['src/component/markdown/Parser.mjs', 'MarkdownParser'],
+          ['src/functional/util/html.mjs', 'HtmlTemplate']
+      ]),
       RULES = {
           'class-summary-first'     : '§4 (18): Start the class JSDoc with @summary.',
           'compact-jsdoc-loss'      : '§12: Use a lossless JSDoc member/default form and start each tag on its own line.',
@@ -94,7 +98,7 @@ function scopeBinding(scope, name) {
 
 /** @summary Matches registrations to the visible class in the same execution context. */
 function scanClasses(ast, file) {
-    const calls = [], classes = new Map(), registrations = new Map();
+    const calls = [], classes = new Map(), gatekept = new Set(), registrations = new Map();
 
     function scan(statements, parent, {execution = parent?.execution ?? ast, parameters = [], inactive = false,
         inactiveNodes = [], ownVarScope = false} = {}) {
@@ -180,8 +184,8 @@ function scanClasses(ast, file) {
 
             const callee = node.callee;
             if (!dormant && node.type === 'CallExpression' && callee?.type === 'MemberExpression' &&
-                callee.object.name === 'Neo' && keyName(callee) === 'setupClass') {
-                calls.push({argument: node.arguments[0], scope})
+                callee.object.name === 'Neo' && ['gatekeep', 'setupClass'].includes(keyName(callee))) {
+                calls.push({argument: node.arguments[0], gatekeep: keyName(callee) === 'gatekeep', scope})
             }
 
             forEachChild(node, child => inspect(child, node, dormant))
@@ -191,18 +195,22 @@ function scanClasses(ast, file) {
     }
 
     scan(ast.body, null);
-    for (const {argument, scope} of calls) {
+    for (const {argument, gatekeep, scope} of calls) {
         const receiver = scopeBinding(scope, 'Neo');
         if (receiver !== undefined && receiver !== NEO_IMPORT) continue;
 
         if (argument?.type === 'ClassExpression') {
-            registrations.set(argument, argument.id?.name || 'default')
+            if (gatekeep) gatekept.add(argument);
+            else registrations.set(argument, argument.id?.name || 'default')
         } else if (argument?.type === 'Identifier') {
             const declaration = scopeBinding(scope, argument.name);
-            if (classes.get(declaration)?.scope.execution === scope.execution) registrations.set(declaration, argument.name)
+            if (classes.get(declaration)?.scope.execution === scope.execution) {
+                if (gatekeep) gatekept.add(declaration);
+                else registrations.set(declaration, argument.name)
+            }
         }
     }
-    return {classes, registrations}
+    return {classes, gatekept, registrations}
 }
 
 /** @summary Detects absent or unbound superclasses and follows known same-module class bindings. */
@@ -770,10 +778,19 @@ function inspectSource(source, file) {
             checkedTags.add(tag)
         }
     }
-    const {classes, registrations} = scanClasses(ast, file);
-    for (const [declaration, {name}] of classes) {
-        const rule = !registrations.has(declaration) ? 'neo-class-setup' :
-            hasNonNeoBase(declaration, classes, file) ? 'neo-class-base' : null;
+    const {classes, gatekept, registrations} = scanClasses(ast, file);
+    for (const [declaration, {name, scope}] of classes) {
+        // Neo.gatekeep is the documented registration for plain classes that cannot extend
+        // Neo.core.Base, and platform subclasses cannot extend it either.
+        let parent       = declaration.superClass,
+            platformBase = parent?.type === 'Identifier' &&
+                ['DOMRect', 'Error', 'HTMLElement'].includes(parent.name) &&
+                scopeBinding(scope, parent.name) === undefined,
+            plainClass   = PLAIN_CLASSES.get(file) === name,
+            rule         = gatekept.has(declaration) || plainClass ||
+                platformBase && !registrations.has(declaration) ? null :
+                !registrations.has(declaration) ? 'neo-class-setup' :
+                hasNonNeoBase(declaration, classes, file) ? 'neo-class-base' : null;
         if (rule) findings.push({file, rule, name, line: declaration.loc.start.line})
     }
     for (const [declaration, className] of registrations) {

@@ -120,7 +120,7 @@ class MainContainer extends Viewport {
         if (value && !this.#landingOpened) {
             this.#landingOpened = true;
 
-            const opener = this.getReference('editorOpener');
+            let opener = this.getReference('editorOpener');
 
             opener.mountedPromise.then(() => {
                 if (!this.isDestroyed && this.mounted && !this.dialog) {
@@ -151,7 +151,7 @@ class MainContainer extends Viewport {
     createDialog(data) {
         if (this.dialog) return;
 
-        const list   = this.getReference('contactList'),
+        let list     = this.getReference('contactList'),
               itemId = list.selectionModel?.items[0],
               record = (itemId && list.store.get(list.getItemRecordId(itemId))) || list.store.getAt(0);
 

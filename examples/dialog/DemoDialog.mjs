@@ -62,8 +62,8 @@ class DemoDialog extends Dialog {
      * @param {Object} config
      */
     construct(config) {
-        const {record} = config,
-              width    = 'min(34rem, calc(100vw - 2rem))';
+        let {record} = config,
+              width  = 'min(34rem, calc(100vw - 2rem))';
 
         super.construct({
             ...config,
@@ -160,12 +160,12 @@ class DemoDialog extends Dialog {
         this.#openingDialog = true;
 
         try {
-            const style = this.maximized ? undefined : await this.getNestedPosition();
+            let style = this.maximized ? undefined : await this.getNestedPosition();
 
             if (!this.mounted || this.hidden || this.isDestroyed) return;
 
-            const contacts = this.app.mainView.getReference('contactList').store,
-                  next     = (contacts.indexOf(this.record) + 1) % contacts.getCount();
+            let contacts = this.app.mainView.getReference('contactList').store,
+                  next   = (contacts.indexOf(this.record) + 1) % contacts.getCount();
 
             this.dialog = Neo.create(DemoDialog, {
                 animated               : this.animated,
@@ -191,12 +191,12 @@ class DemoDialog extends Dialog {
      * @returns {Promise<Object|undefined>}
      */
     async getNestedPosition() {
-        const [parent, body] = await this.getDomRect([this.id, 'document.body']);
+        let [parent, body] = await this.getDomRect([this.id, 'document.body']);
 
         if (!parent || !body) return;
 
-        const shift = (position, start, end, size) => {
-            const step   = 24,
+        let shift = (position, start, end, size) => {
+            let step     = 24,
                   min    = start + 8,
                   max    = Math.max(min, end - size - 8),
                   before = position - min,
@@ -215,7 +215,7 @@ class DemoDialog extends Dialog {
 
     /** @summary Commits the draft to the contact and closes the editor. */
     save() {
-        const team = this.getReference('contactTeam').value;
+        let team = this.getReference('contactTeam').value;
 
         this.record.set({
             name : this.getReference('contactName').value,

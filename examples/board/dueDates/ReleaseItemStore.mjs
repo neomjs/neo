@@ -37,7 +37,7 @@ class ReleaseItemStore extends Store {
      * @returns {String}
      */
     static offsetIsoDate(dayOffset, anchor=new Date()) {
-        const shifted = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + dayOffset, 12, 0, 0, 0);
+        let shifted = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + dayOffset, 12, 0, 0, 0);
 
         return DateUtil.convertToyyyymmdd(shifted)
     }
@@ -51,7 +51,7 @@ class ReleaseItemStore extends Store {
      * @returns {Object[]}
      */
     static buildReleaseItems(anchor=new Date()) {
-        const d = offset => ReleaseItemStore.offsetIsoDate(offset, anchor);
+        let d = offset => ReleaseItemStore.offsetIsoDate(offset, anchor);
 
         return [
         // Backlog (5 cards: 1 overdue, 4 upcoming)

@@ -851,9 +851,13 @@ test.describe('fileServer auto-refresh (#23576)', () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-autorefresh-root-'));
 
         fs.mkdirSync(path.join(root, 'apps/demo'), {recursive: true});
+        fs.mkdirSync(path.join(root, 'examples/demo'), {recursive: true});
+        fs.mkdirSync(path.join(root, 'dist/development/css'), {recursive: true});
         fs.writeFileSync(path.join(root, 'index.html'), '<!DOCTYPE html>\n<html><head><title>dev</title></head></html>');
         fs.writeFileSync(path.join(root, 'apps/demo/app.css'), 'body { color: red; }\n');
         fs.writeFileSync(path.join(root, 'apps/demo/Main.mjs'), 'export default {};\n');
+        fs.writeFileSync(path.join(root, 'examples/demo/app.mjs'), 'export default {};\n');
+        fs.writeFileSync(path.join(root, 'dist/development/css/Global.css'), 'body { color: red; }\n');
         fs.writeFileSync(path.join(root, 'plain.txt'), 'plain');
 
         server = createFileServer({
@@ -931,9 +935,41 @@ test.describe('fileServer auto-refresh (#23576)', () => {
         expect(clientCode).toContain(JSON.stringify({endpoint: DEV_RELOAD_PATH}))
     });
 
-    test('streams css and reload SSE events when watched app files change', async () => {
+    test('preserves compiled HTML and its validators when an opted-in server mounts it', async () => {
+        const mount = 'dist/production/apps/demo',
+              dir   = path.join(root, mount),
+              html  = `<!doctype html><base href="/${mount}/"><title>Built app</title>`;
+
+        fs.mkdirSync(dir, {recursive: true});
+        fs.writeFileSync(path.join(dir, 'index.html'), html);
+        fs.writeFileSync(path.join(dir, 'neo-config.json'), JSON.stringify({environment: 'dist/production', routerMode: 'pathname'}));
+        fs.mkdirSync(path.join(root, 'apps/deployed'));
+        fs.writeFileSync(path.join(root, 'apps/deployed/index.html'), html);
+        fs.writeFileSync(path.join(root, 'apps/deployed/neo-config.json'), JSON.stringify({environment: 'dist/production'}));
+
+        const mounted = createFileServer({root, freshness: quiet, spaRoot: mount, autoRefresh: true}),
+              origin  = `http://localhost:${await listen(mounted, {port: 0, strict: true})}`;
+
+        try {
+            for (const route of [`/${mount}/index.html`, '/rooms/north', '/apps/deployed/index.html']) {
+                const url = `${origin}${route}`,
+                      res = await fetch(url),
+                      tag = res.headers.get('etag');
+
+                expect(res.status).toBe(200);
+                expect(await res.text()).toBe(html);
+                expect(tag).toBeTruthy();
+                expect((await fetch(url, {headers: {'If-None-Match': tag}})).status).toBe(304)
+            }
+        } finally {
+            mounted.closeAllConnections();
+            mounted.close()
+        }
+    });
+
+    test('streams app and example edits and generated development CSS updates', async () => {
         const controller = new AbortController(),
-              response   = await fetch(`${base}${DEV_RELOAD_PATH}`, {signal: controller.signal});
+              response   = await fetch(`${base}${DEV_RELOAD_PATH}`, {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])});
 
         expect(response.status).toBe(200);
         expect(response.headers.get('content-type')).toContain('text/event-stream');
@@ -960,7 +996,15 @@ test.describe('fileServer auto-refresh (#23576)', () => {
             await readUntil(text => text.includes('event: css\n'));
 
             fs.writeFileSync(path.join(root, 'apps/demo/Main.mjs'), 'export default {v: 2};\n');
-            await readUntil(text => text.includes('event: reload\n'))
+            await readUntil(text => text.includes('event: reload\n'));
+
+            buffer = '';
+            fs.writeFileSync(path.join(root, 'examples/demo/app.mjs'), 'export default {v: 3};\n');
+            await readUntil(text => text.includes('event: reload\n') && text.includes('examples'));
+
+            buffer = '';
+            fs.writeFileSync(path.join(root, 'dist/development/css/Global.css'), 'body { color: green; }\n');
+            await readUntil(text => text.includes('event: css\n') && text.includes('Global.css'))
         } finally {
             controller.abort()
         }

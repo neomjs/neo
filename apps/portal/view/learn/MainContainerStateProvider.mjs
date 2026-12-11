@@ -123,7 +123,7 @@ class MainContainerStateProvider extends StateProvider {
 
             case 'deck': {
                 if (value) {
-                    const folder = value === 'learnneo' ? 'learn/' : `resources/data/deck/${value}/`;
+                    let folder = value === 'learnneo' ? 'learn/' : `resources/data/deck/${value}/`;
                     me.data.contentPath = Neo.config.basePath + folder
                 }
 

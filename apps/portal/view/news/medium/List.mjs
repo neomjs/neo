@@ -1,6 +1,6 @@
-import BaseList  from '../../../../../src/list/Base.mjs';
+import BaseList   from '../../../../../src/list/Base.mjs';
 import BlogMedium from '../../../store/BlogMedium.mjs';
-import VDomUtil  from '../../../../../src/util/VDom.mjs';
+import VDomUtil   from '../../../../../src/util/VDom.mjs';
 
 /**
  * @class Portal.view.news.medium.List
@@ -123,7 +123,7 @@ class List extends BaseList {
     createItemContent(record) {
         let {imageBasePath} = this;
 
-        const vdomCn = [
+        let vdomCn = [
             {cls: ['content'], data: {recordId: record.id}, cn: [
                 {cls: ['neo-relative'], cn: [
                     {cls: ['neo-full-size', 'preview-image'], flag: `image-${record.id}`},

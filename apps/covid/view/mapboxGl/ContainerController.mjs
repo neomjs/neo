@@ -34,7 +34,7 @@ class ContainerController extends ComponentController {
      * @param {Object} data
      */
     onDetailCirclesChange(data) {
-        const visibility = data.value ? 'visible' : 'none';
+        let visibility = data.value ? 'visible' : 'none';
 
         this.changeLayerVisibility('covid19-circle',      visibility);
         this.changeLayerVisibility('covid19-circle-text', visibility);

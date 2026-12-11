@@ -103,7 +103,7 @@ const
     zeroMargins = [0, 0, 0, 0],
     edgeAlignRE = /^([trblc])(\d*)(%|px)?-([trblc])(\d*)(%|px)?$/;
 
-export default class Rectangle extends DOMRect {
+class Rectangle extends DOMRect {
     static config = {
         /**
          * @member {String} className='Neo.util.Rectangle'
@@ -750,3 +750,5 @@ export default class Rectangle extends DOMRect {
         return {bottom, height, left, minHeight, minWidth, right, top, width, x, y}
     }
 }
+
+export default Neo.gatekeep(Rectangle, 'Neo.util.Rectangle');

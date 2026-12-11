@@ -37,7 +37,7 @@ class ViewportController extends Component {
     async initAsync() {
         await super.initAsync();
 
-        const me = this;
+        let me = this;
 
         await LegitService.ready();
 
@@ -51,7 +51,7 @@ class ViewportController extends Component {
      * @param {Object} data
      */
     async onAddFileDialogSave(data) {
-        const
+        let
             me        = this,
             dialog    = me.addDialog,
             textField = dialog.getReference('filename'),
@@ -78,7 +78,7 @@ class ViewportController extends Component {
 
         if (data.dataField === 'timestamp') {
             return new Intl.DateTimeFormat('default', {
-                hour: 'numeric',
+                hour  : 'numeric',
                 minute: 'numeric',
                 second: 'numeric'
             }).format(new Date(data.value * 1000));
@@ -107,9 +107,9 @@ class ViewportController extends Component {
      * @returns {Promise<void>}
      */
     async onNewFileButtonClick(data) {
-        let me          = this,
-            {addDialog} = me,
-            button      = data.component,
+        let me                         = this,
+            {addDialog}                = me,
+            button                     = data.component,
             {appName, theme, windowId} = button;
 
         button.disabled = true;
@@ -135,7 +135,7 @@ class ViewportController extends Component {
      * @param {Object} data
      */
     async onSaveButtonClick(data) {
-        const
+        let
             me          = this,
             livePreview = me.getReference('code-live-preview'),
             currentFile = me.getState('currentFile');
@@ -155,7 +155,7 @@ class ViewportController extends Component {
      * @param {String}   data.source    // id of the event-firing instance
      */
     async onTreeListSelect({records}) {
-        const
+        let
             livePreview = this.getReference('code-live-preview'),
             record      = records?.[0],
             language    = record.id.includes('.md') ? 'markdown' : 'neomjs';
@@ -163,7 +163,7 @@ class ViewportController extends Component {
         if (record?.isLeaf) {
             this.setState({currentFile: record.id});
 
-            const value = await LegitService.readFile(`${LegitService.path}/${record.id}`, 'utf-8');
+            let value = await LegitService.readFile(`${LegitService.path}/${record.id}`, 'utf-8');
 
             await livePreview.set({language, value});
         }
@@ -188,9 +188,9 @@ class ViewportController extends Component {
                 return;
             }
 
-            const commitStore = me.getStore('commitStore');
-            const fileStore   = me.getStore('fileStore');
-            const treeDelta   = await LegitService.loadTreeDelta(me.currentTreeState, newState);
+            let commitStore = me.getStore('commitStore');
+            let fileStore   = me.getStore('fileStore');
+            let treeDelta   = await LegitService.loadTreeDelta(me.currentTreeState, newState);
 
             commitStore.data = await LegitService.loadHistory();
 

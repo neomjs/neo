@@ -13,14 +13,5 @@
     "compact-jsdoc-loss": ["Parser.read"],
     "method-jsdoc": ["Parser.read"],
     "missing-config-jsdoc": ["Parser.className"]
-  },
-  "examples/data/pipeline/HeartbeatRow.mjs": {
-    "no-method-const": ["HeartbeatRow.updateBar"]
-  },
-  "examples/data/pipeline/Report.mjs": {
-    "no-method-const": ["Report.postParse"]
-  },
-  "examples/data/pipeline/StageList.mjs": {
-    "no-method-const": ["StageList.createItemContent"]
   }
 }

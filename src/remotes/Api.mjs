@@ -25,7 +25,7 @@ class Api extends Base {
      * @returns {function(*=, *=): Promise<any>}
      */
     generateRemote(service, method) {
-        return function(...args) {
+        return (...args) => {
             return Neo.currentWorker.promiseMessage('data', {
                 action: 'rpc',
                 method,
@@ -57,7 +57,7 @@ class Api extends Base {
             });
         }
 
-        return function(params, callback) {
+        return (params, callback) => {
             let callbackId = Neo.core.IdGenerator.getId('rpc-stream-');
 
             if (typeof callback !== 'function') {
@@ -87,9 +87,9 @@ class Api extends Base {
             return () => {
                 delete Neo.worker.App.rpcStreamCallbacks[callbackId];
                 Neo.currentWorker.sendMessage('data', {
-                    action    : 'rpcStreamUnsubscribe',
+                    action: 'rpcStreamUnsubscribe',
                     callbackId,
-                    method    : stream,
+                    method: stream,
                     service
                 })
             }
@@ -162,7 +162,7 @@ class Api extends Base {
 
                         let pipeline = Neo.create(PipelineModule.default, pipelineConfig);
 
-                        ns[method] = function(...args) {
+                        ns[method] = (...args) => {
                             return pipeline.execute(method, args[0]);
                         }
                     });

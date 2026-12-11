@@ -15,9 +15,11 @@ import {sanitizeInput}           from '../util/sanitizer.mjs';
 
 const __dirname   = path.resolve(),
       cwd         = process.cwd(),
-      cpOpts      = {env: process.env, cwd: cwd, stdio: 'inherit', shell: true},
-      nodeCmd     = os.platform().startsWith('win') ? 'node.exe' : 'node', // node binary based on OS
-      npmCmd      = os.platform().startsWith('win') ? 'npm.cmd'  : 'npm',  // npm binary based on OS
+      isWin       = os.platform().startsWith('win'),
+      cpOpts      = {env: process.env, cwd: cwd, stdio: 'inherit'},
+      npmCpOpts   = isWin ? {...cpOpts, shell: true} : cpOpts,
+      nodeCmd     = isWin ? 'node.exe' : 'node', // node binary based on OS
+      npmCmd      = isWin ? 'npm.cmd'  : 'npm',  // npm binary based on OS
       requireJson = path => JSON.parse(fs.readFileSync((path))),
       packageJson = requireJson(path.join(__dirname, 'package.json')),
       program     = new Command(),
@@ -25,6 +27,17 @@ const __dirname   = path.resolve(),
       webpackPath = path.resolve(neoPath, 'buildScripts/webpack'),
       programName = `${packageJson.name} buildAll`,
       questions   = [];
+
+/**
+ * @summary Builds a `[command, args, options]` tuple for static `npm` invocations without triggering Node `DEP0190`.
+ * On Windows, `npm.cmd` requires a shell, so static arguments are joined into the command string with an empty `args`
+ * array; on POSIX, `npm` runs directly with `args` and no shell.
+ * @param {String[]} args
+ * @returns {[String, String[], Object]}
+ */
+function npmStep(args) {
+    return isWin ? [`${npmCmd} ${args.join(' ')}`, [], npmCpOpts] : [npmCmd, args, cpOpts]
+}
 
 program
     .name(programName)
@@ -36,6 +49,7 @@ program
     .option('-n, --noquestions')
     .option('-p, --parsedocs <value>',  '"yes", "no"', sanitizeInput)
     .option('-t, --themes <value>',     '"yes", "no"', sanitizeInput)
+    .option('-v, --verbose',            'print per-file build output')
     .option('-w, --threads <value>',    '"yes", "no"', sanitizeInput)
     .allowUnknownOption()
     .on('--help', () => {
@@ -140,7 +154,7 @@ if (programOpts.info) {
         console.log(chalk.green(`Build id: ${BuildId.getBuildId()}`));
 
         if (npminstall === 'yes') {
-            childProcess = spawnSync(npmCmd, ['i'], cpOpts);
+            childProcess = spawnSync(...npmStep(['i']));
             childProcess.status && process.exit(childProcess.status);
         }
 
@@ -165,7 +179,9 @@ if (programOpts.info) {
         childProcess.status && process.exit(childProcess.status);
 
         if (themes === 'yes') {
-            childProcess = spawnSync(nodeCmd, [`${neoPath}/buildScripts/build/themes.mjs`].concat(cpArgs), cpOpts);
+            const themeArgs = [`${neoPath}/buildScripts/build/themes.mjs`, ...cpArgs];
+            programOpts.verbose && themeArgs.push('-v');
+            childProcess = spawnSync(nodeCmd, themeArgs, cpOpts);
             childProcess.status && process.exit(childProcess.status);
         }
 
@@ -179,10 +195,14 @@ if (programOpts.info) {
             // build-all builds every thread, so the run asks no thread question; `build-threads` keeps that choice
             env !== 'esm' && steps.push(['threads', nodeCmd, [`${webpackPath}/buildThreads.mjs`, '-e', env, '-t', 'all', ...cpArgs.slice(2), '--no-stamp']]);
 
-            (env === 'all' || env === 'esm') && steps.push(['esmodules', nodeCmd, [`${neoPath}/buildScripts/build/esmodules.mjs`, '--no-stamp', '--no-docs-output']])
+            if (env === 'all' || env === 'esm') {
+                const esmArgs = [`${neoPath}/buildScripts/build/esmodules.mjs`, '--no-stamp', '--no-docs-output'];
+                programOpts.verbose && esmArgs.push('-v');
+                steps.push(['esmodules', nodeCmd, esmArgs])
+            }
         }
 
-        hasDocs && parsedocs === 'yes' && steps.push(['docs json', npmCmd, ['run', 'generate-docs-json']]);
+        hasDocs && parsedocs === 'yes' && steps.push(['docs json', ...npmStep(['run', 'generate-docs-json'])]);
 
         const failed = (await runSteps(steps, cpOpts)).find(result => result.status);
 
@@ -202,17 +222,19 @@ if (programOpts.info) {
         }
 
         if (hasDocs) {
+            const copyFolderScript = `${neoPath}/buildScripts/util/copyFolder.mjs`;
+
             if (parsedocs === 'yes' && (env === 'all' || env === 'dev')) {
-                childProcess = spawnSync(nodeCmd, [`${neoPath}/buildScripts/util/copyFolder.mjs -s ${path.resolve(cwd, 'docs/output')   } -t ${path.resolve(cwd, 'dist/development/docs/output')}`],    cpOpts);
+                childProcess = spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/output'),    '-t', path.resolve(cwd, 'dist/development/docs/output')],    cpOpts);
                 childProcess.status && process.exit(childProcess.status);
-                childProcess = spawnSync(nodeCmd, [`${neoPath}/buildScripts/util/copyFolder.mjs -s ${path.resolve(cwd, 'docs/resources')} -t ${path.resolve(cwd, 'dist/development/docs/resources')}`], cpOpts);
+                childProcess = spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/resources'), '-t', path.resolve(cwd, 'dist/development/docs/resources')], cpOpts);
                 childProcess.status && process.exit(childProcess.status);
             }
 
             if (parsedocs === 'yes' && (env === 'all' || env === 'prod')) {
-                childProcess = spawnSync(nodeCmd, [`${neoPath}/buildScripts/util/copyFolder.mjs -s ${path.resolve(cwd, 'docs/output')   } -t ${path.resolve(cwd, 'dist/production/docs/output')}`],    cpOpts);
+                childProcess = spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/output'),    '-t', path.resolve(cwd, 'dist/production/docs/output')],    cpOpts);
                 childProcess.status && process.exit(childProcess.status);
-                childProcess = spawnSync(nodeCmd, [`${neoPath}/buildScripts/util/copyFolder.mjs -s ${path.resolve(cwd, 'docs/resources')} -t ${path.resolve(cwd, 'dist/production/docs/resources')}`], cpOpts);
+                childProcess = spawnSync(nodeCmd, [copyFolderScript, '-s', path.resolve(cwd, 'docs/resources'), '-t', path.resolve(cwd, 'dist/production/docs/resources')], cpOpts);
                 childProcess.status && process.exit(childProcess.status);
             }
         }

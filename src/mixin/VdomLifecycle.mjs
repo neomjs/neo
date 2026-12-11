@@ -967,7 +967,7 @@ class VdomLifecycle extends Base {
 
         if (!unitTestMode && autoMount && worker.countLoadingThemeFiles !== 0) {
             return new Promise((resolve, reject) => {
-                worker.on('themeFilesLoaded', function() {
+                worker.on('themeFilesLoaded', () => {
                     me.mounted ? resolve() : me.initVnode(mount).then(resolve, reject)
                 }, me, {once: true})
             })
@@ -1639,7 +1639,7 @@ class VdomLifecycle extends Base {
                 if (!config.isMiddleware && !config.unitTestMode && worker.countLoadingThemeFiles !== 0) {
                     me.needsVdomUpdate = true;
 
-                    worker.on('themeFilesLoaded', function() {
+                    worker.on('themeFilesLoaded', () => {
                         me.updateVdom(resolve, reject)
                     }, me, {once: true})
                 } else {

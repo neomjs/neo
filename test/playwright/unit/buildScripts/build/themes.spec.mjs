@@ -574,4 +574,132 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
             expect(fs.existsSync(path.join(root, 'dist/development'))).toBe(false);
         });
     }
+
+    function seedConsumerWorkspace(prefix) {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+
+        const engine = path.join(root, 'node_modules/neo.mjs');
+
+        fs.mkdirSync(engine, {recursive: true});
+        fs.writeFileSync(path.join(root, 'package.json'),   JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));
+        fs.writeFileSync(path.join(engine, 'package.json'), JSON.stringify({name: 'neo.mjs', version: '1.0.0'}));
+
+        writeTargetCss(engine, 'src/button/Base.css',                   '.neo-btn { color: black; }\n');
+        writeTargetCss(engine, 'src/apps/docs/MainContainer.css',       '.docs-main { color: navy; }\n');
+        writeTargetCss(engine, 'src/apps/portal/Hero.css',              '.portal-hero { color: red; }\n');
+        writeTargetCss(engine, 'src/examples/grid/Demo.css',            '.example-grid { color: red; }\n');
+        writeTargetCss(engine, 'theme-base/apps/docs/MainContainer.css', '.docs-main { --docs-base: 1; }\n');
+        writeTargetCss(engine, 'theme-neo/Global.css',                  '.neo-theme-neo-light { --neo-color-scheme: light; }\n');
+        writeTargetCss(engine, 'theme-neo/button/Base.css',             '.neo-theme-neo-light { --btn: 1; }\n');
+        writeTargetCss(engine, 'theme-neo/apps/portal/Hero.css',        '.neo-theme-neo-light { --portal: 1; }\n');
+        writeTargetCss(engine, 'theme-neo/examples/grid/Demo.css',      '.neo-theme-neo-light { --ex: 1; }\n');
+
+        fs.writeFileSync(path.join(engine, 'resources/theme-map.json'), JSON.stringify({
+            Neo : {button: {Base: ['src', 'theme-neo']}, examples: {grid: {Demo: ['src', 'theme-neo']}}},
+            apps: {
+                docs  : {MainContainer: ['src', 'theme-base']},
+                portal: {Hero: ['src', 'theme-neo']}
+            }
+        }));
+
+        // Workspace's own app stylesheet (always compiled).
+        writeTargetCss(root, 'src/apps/demo/Widget.css', '.demo-widget { color: green; }\n');
+
+        return root
+    }
+
+    test('a fresh consumer workspace skips engine apps/ and examples/ CSS and seed keys while keeping engine components and workspace sheets', () => {
+        seedConsumerWorkspace('neo-themes-consumer-fresh-');
+
+        const defaultStdout = runBuild(root, 'all');
+
+        expect(defaultStdout).not.toContain('Writing file:');
+        expect(defaultStdout).toContain('dist/development:');
+        expect(defaultStdout).toContain('files compiled');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const cssDir = path.join(root, 'dist', mode, 'css');
+
+            expect(fs.existsSync(path.join(cssDir, 'src/button/Base.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'theme-neo/button/Base.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'src/apps/demo/Widget.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'src/apps/docs/MainContainer.css')), mode).toBe(false);
+            expect(fs.existsSync(path.join(cssDir, 'theme-base/apps/docs/MainContainer.css')), mode).toBe(false);
+            expect(fs.existsSync(path.join(cssDir, 'src/apps/portal/Hero.css')), mode).toBe(false);
+            expect(fs.existsSync(path.join(cssDir, 'src/examples/grid/Demo.css')), mode).toBe(false);
+            expect(fs.existsSync(path.join(cssDir, 'theme-neo/apps/portal/Hero.css')), mode).toBe(false);
+            expect(fs.existsSync(path.join(cssDir, 'theme-neo/examples/grid/Demo.css')), mode).toBe(false);
+        }
+
+        const map = readMap(root);
+
+        expect(map.Neo.button.Base).toEqual(expect.arrayContaining(['src', 'theme-neo']));
+        expect(map.apps.demo.Widget).toEqual(['src']);
+        expect(map.apps.docs).toBeUndefined();
+        expect(map.apps.portal).toBeUndefined();
+        expect(map.Neo.examples).toBeUndefined();
+
+        // Verbose mode restores per-file logging; --framework retains all engine apps/examples.
+        const verboseRes = spawnSync('node', [scriptPath, '-n', '-e', 'dev', '-t', 'all', '-v', '-f'], {cwd: root, encoding: 'utf8'});
+
+        expect(verboseRes.status).toBe(0);
+        expect(verboseRes.stdout).toContain('Writing file:');
+        expect(fs.existsSync(path.join(root, 'dist/development/css/src/apps/portal/Hero.css'))).toBe(true);
+        expect(fs.existsSync(path.join(root, 'dist/development/css/src/apps/docs/MainContainer.css'))).toBe(true);
+        expect(fs.existsSync(path.join(root, 'dist/development/css/src/examples/grid/Demo.css'))).toBe(true);
+    });
+
+    test('a consumer workspace with copied example modules keeps engine examples/** CSS and Neo.examples keys without workspace CSS copies', () => {
+        seedConsumerWorkspace('neo-themes-consumer-examples-');
+
+        // Matches `npm run copy-examples`: copies `.mjs` modules into `examples/` and zero stylesheets into `resources/css/`.
+        fs.mkdirSync(path.join(root, 'examples/grid'), {recursive: true});
+        fs.writeFileSync(path.join(root, 'examples/grid/Demo.mjs'), 'export default {};\n');
+
+        runBuild(root, 'all');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const cssDir = path.join(root, 'dist', mode, 'css');
+
+            expect(fs.existsSync(path.join(cssDir, 'src/examples/grid/Demo.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'theme-neo/examples/grid/Demo.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'src/apps/portal/Hero.css')), mode).toBe(false);
+            expect(fs.existsSync(path.join(cssDir, 'src/apps/docs/MainContainer.css')), mode).toBe(false);
+        }
+
+        const map = readMap(root);
+
+        expect(map.Neo.examples.grid.Demo).toEqual(expect.arrayContaining(['src', 'theme-neo']));
+        expect(map.apps.portal).toBeUndefined();
+        expect(map.apps.docs).toBeUndefined();
+    });
+
+    test('a consumer workspace with a copied docs app keeps engine apps/docs/** and examples/** CSS and seed keys while skipping other engine apps', () => {
+        seedConsumerWorkspace('neo-themes-consumer-docs-');
+
+        // Matches `npx neo-app --docs`: copies `docs/app` modules (whose Examples tab mounts `node_modules/neo.mjs/examples/`)
+        // and zero stylesheets into `resources/css/`.
+        fs.mkdirSync(path.join(root, 'docs/app/view'), {recursive: true});
+        fs.writeFileSync(path.join(root, 'docs/app/view/MainContainer.mjs'), 'export default {};\n');
+
+        runBuild(root, 'all');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const cssDir = path.join(root, 'dist', mode, 'css');
+
+            expect(fs.existsSync(path.join(cssDir, 'src/apps/docs/MainContainer.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'theme-base/apps/docs/MainContainer.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'src/examples/grid/Demo.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'theme-neo/examples/grid/Demo.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'src/apps/portal/Hero.css')), mode).toBe(false);
+            expect(fs.existsSync(path.join(cssDir, 'theme-neo/apps/portal/Hero.css')), mode).toBe(false);
+        }
+
+        const map = readMap(root);
+
+        expect(map.apps.docs.MainContainer).toEqual(expect.arrayContaining(['src', 'theme-base']));
+        expect(map.Neo.examples.grid.Demo).toEqual(expect.arrayContaining(['src', 'theme-neo']));
+        expect(map.apps.demo.Widget).toEqual(['src']);
+        expect(map.apps.portal).toBeUndefined();
+    });
 });

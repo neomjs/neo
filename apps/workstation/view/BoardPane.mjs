@@ -90,7 +90,7 @@ class BoardPane extends BoardContainer {
      * @param {...*} args
      */
     destroy(...args) {
-        const {people} = this;
+        let {people} = this;
 
         if (people && !people.isDestroyed) people.un(this.#peopleListeners());
         super.destroy(...args)
@@ -142,7 +142,7 @@ class BoardPane extends BoardContainer {
      * @param {String} event.source
      */
     onPeopleRecordChange({fields, isBatch, record, source}) {
-        const {people} = this;
+        let {people} = this;
 
         if (source === people?.id && !isBatch && fields.some(field => field.name === 'name')) {
             this.#renderPeopleCards(new Set([people.getKey(record)]))

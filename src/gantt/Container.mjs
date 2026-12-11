@@ -1,9 +1,12 @@
 import ClassSystemUtil    from '../util/ClassSystem.mjs';
 import Component          from '../component/Base.mjs';
+import Events             from '../timeline/store/Events.mjs';
 import SchedulerContainer from '../scheduler/Container.mjs';
 import TimeAxis           from '../timeline/TimeAxis.mjs';
 import {isDescriptor}     from '../core/ConfigSymbols.mjs';
 import AddColumn          from './AddColumn.mjs';
+import AssignedResources  from './column/AssignedResources.mjs';
+import AssignmentStore    from './AssignmentStore.mjs';
 import BarTooltip         from './BarTooltip.mjs';
 import Body               from './Body.mjs';
 import Cascade            from './Cascade.mjs';
@@ -12,6 +15,7 @@ import Column             from './Column.mjs';
 import DependencyLayer    from './DependencyLayer.mjs';
 import DependencyStore    from './DependencyStore.mjs';
 import EventDragZone      from './EventDragZone.mjs';
+import ResourceStore      from './ResourceStore.mjs';
 import TaskOperations     from './TaskOperations.mjs';
 import TaskStore          from './TaskStore.mjs';
 import * as ganttColumn   from './column/_export.mjs';
@@ -32,8 +36,8 @@ const GanttColumn = Column, GanttBody = Body,
  */
 class Container extends SchedulerContainer {
     /**
-     * The grid's column types and the Gantt's own: `deadline`, `enddate`, `milestone`, `note`, `sequence`,
-     * `startdate` and `wbs`, so `taskColumns: [{type: 'wbs'}]` resolves without a `module`
+     * The grid's column types and the Gantt's own: `assignedResources`, `deadline`, `enddate`, `milestone`, `note`,
+     * `sequence`, `startdate` and `wbs`, so `taskColumns: [{type: 'wbs'}]` resolves without a `module`
      * ({@link Neo.grid.Columns#resolveColumnClass}).
      * @member {Object} columnTypes
      * @protected
@@ -41,6 +45,7 @@ class Container extends SchedulerContainer {
      */
     static columnTypes = {
         ...SchedulerContainer.columnTypes,
+        assignedResources: AssignedResources,
         ...Object.fromEntries(Object.values(ganttColumn).map(col => [col.config.type, col]))
     }
 
@@ -92,6 +97,12 @@ class Container extends SchedulerContainer {
          * @reactive
          */
         animateCascade_: false,
+        /**
+         * Task-to-resource assignment records.
+         * @member {Neo.gantt.AssignmentStore|Object|null} assignmentStore_=null
+         * @reactive
+         */
+        assignmentStore_: null,
         /**
          * Padding around bars in each row.
          * @member {Number} barMarginPct=14
@@ -193,6 +204,12 @@ class Container extends SchedulerContainer {
          */
         mixins: [AddColumn, BarTooltip, TaskOperations],
         /**
+         * Assignable resource records.
+         * @member {Neo.gantt.ResourceStore|Object|null} resourceStore_=null
+         * @reactive
+         */
+        resourceStore_: null,
+        /**
          * Optional service borrowed from the application. It writes accepted edits into the same task and
          * dependency stores the chart displays. If supplied, its `store` and `dependencyStore` must be the
          * same instances as the chart's. Each hook is optional:
@@ -257,6 +274,12 @@ class Container extends SchedulerContainer {
      */
     #analysisPrevious = null
     /**
+     * Functions that remove this chart's listeners from the current assignment store.
+     * @member {Function[]} #assignmentCleanups=[]
+     * @private
+     */
+    #assignmentCleanups = []
+    /**
      * The motion that moves a cascade's bars and links, created on first use.
      * @member {Neo.gantt.CascadeMotion|null} #cascadeMotion=null
      * @private
@@ -299,6 +322,12 @@ class Container extends SchedulerContainer {
      */
     _movingTask = false
     /**
+     * The assignment stores this chart created from a config, which it destroys.
+     * @member {WeakSet} #ownedAssignments
+     * @private
+     */
+    #ownedAssignments = new WeakSet()
+    /**
      * The cascade collaborators this chart created from a config or `null`, which it destroys.
      * @member {WeakSet} #ownedCascades
      * @private
@@ -311,6 +340,12 @@ class Container extends SchedulerContainer {
      */
     #ownedDependencies = new WeakSet()
     /**
+     * The resource stores this chart created from a config, which it destroys.
+     * @member {WeakSet} #ownedResources
+     * @private
+     */
+    #ownedResources = new WeakSet()
+    /**
      * The task stores this chart created from a config, which it destroys.
      * @member {WeakSet} #ownedTasks
      * @private
@@ -322,6 +357,12 @@ class Container extends SchedulerContainer {
      * @private
      */
     #pendingCleanup = null
+    /**
+     * Functions that remove this chart's listeners from the current resource store.
+     * @member {Function[]} #resourceCleanups=[]
+     * @private
+     */
+    #resourceCleanups = []
     /**
      * The link record each selected key named when it was selected: a key that later names another record, in a
      * replaced store or after a replaced record, no longer selects it.
@@ -387,6 +428,19 @@ class Container extends SchedulerContainer {
     afterSetAppName(value, oldValue) {
         super.afterSetAppName(value, oldValue);
         this.relayTimelineConfig('appName', value, oldValue)
+    }
+
+    /**
+     * @summary Rebinds assignment listeners, refreshes assigned-resource cells, and releases an owned store.
+     * @param {Neo.gantt.AssignmentStore|null} value
+     * @param {Neo.gantt.AssignmentStore|null} oldValue
+     * @protected
+     */
+    afterSetAssignmentStore(value, oldValue) {
+        let me = this;
+
+        me.observeAssignedStore(value, me.#assignmentCleanups);
+        if (oldValue && oldValue !== value && me.#ownedAssignments.has(oldValue)) oldValue.destroy()
     }
 
     /**
@@ -507,6 +561,19 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Rebinds resource listeners, refreshes assigned-resource cells, and releases an owned store.
+     * @param {Neo.gantt.ResourceStore|Neo.data.Store|null} value
+     * @param {Neo.gantt.ResourceStore|Neo.data.Store|null} oldValue
+     * @protected
+     */
+    afterSetResourceStore(value, oldValue) {
+        let me = this;
+
+        me.observeAssignedStore(value, me.#resourceCleanups);
+        if (oldValue && oldValue !== value && me.#ownedResources.has(oldValue)) oldValue.destroy()
+    }
+
+    /**
      * @summary Forwards row size changes to the overlay.
      * @param {Number} value
      * @param {Number} oldValue
@@ -599,7 +666,14 @@ class Container extends SchedulerContainer {
                     }))
                 },
                 // A sort moves rows, never dates: it lands a running move, and the links follow without a schedule pass
-                listeners = {load: land, mutate: changed, recordChange, rowsChange: recordChange, filter: changed, sort: data => { land(); settle(false, data) }};
+                mutate       = data => {
+                    let removedIds = data?.removedTaskIds || data?.removedItems
+                        ?.map(item => item && typeof item === 'object' ? value.getKey(item) : item)
+                        .filter(id => id != null && !value.get(id));
+                    if (removedIds?.length) this.assignmentStore?.removeTaskAssignments(removedIds);
+                    changed(data)
+                },
+                listeners    = {load: land, mutate, recordChange, rowsChange: recordChange, filter: changed, sort: data => { land(); settle(false, data) }};
             value.on(listeners);
             me.#storeCleanups.push(() => value.un(listeners))
         }
@@ -703,6 +777,19 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Creates and tracks a configured assignment store.
+     * @param {Neo.gantt.AssignmentStore|Object|null} value
+     * @returns {Neo.gantt.AssignmentStore|null}
+     * @protected
+     */
+    beforeSetAssignmentStore(value) {
+        if (!value) return null;
+        let store = ClassSystemUtil.beforeSetInstance(value, AssignmentStore);
+        if (store !== value) this.#ownedAssignments.add(store);
+        return store
+    }
+
+    /**
      * @summary Creates or binds the chart's cascade collaborator.
      * @param {Neo.gantt.Cascade|Function|Object|null} value
      * @returns {Neo.gantt.Cascade}
@@ -744,6 +831,19 @@ class Container extends SchedulerContainer {
         let record = value?.record;
 
         return record ? {barId: value.barId ?? null, record, row: this.body?.items.find(item => item.record === record)} : null
+    }
+
+    /**
+     * @summary Creates and tracks a configured resource store.
+     * @param {Neo.gantt.ResourceStore|Neo.data.Store|Object|null} value
+     * @returns {Neo.gantt.ResourceStore|Neo.data.Store|null}
+     * @protected
+     */
+    beforeSetResourceStore(value) {
+        if (!value) return null;
+        let store = ClassSystemUtil.beforeSetInstance(value, ResourceStore);
+        if (store !== value) this.#ownedResources.add(store);
+        return store
     }
 
     /**
@@ -816,8 +916,8 @@ class Container extends SchedulerContainer {
                 : {},
             updates                  = {},
             forbiddenKeys            = new Set([
-                'id', keyProp, 'endDate', 'eventId', 'fields', 'key', 'meta', 'percentDone', 'record', 'startDate', 'taskId', 'title',
-                startField, endField, pctField, titleField
+                'id', keyProp, 'assignments', 'endDate', 'eventId', 'fields', 'key', 'meta', 'percentDone', 'record',
+                'startDate', 'taskId', 'title', startField, endField, pctField, titleField
             ]);
 
         if (startMs !== prevStartMs) updates[startField] = new Date(startMs);
@@ -847,7 +947,10 @@ class Container extends SchedulerContainer {
         if (rawTitleInput !== undefined && rawTitleInput !== prevTitle) updates[titleField] = rawTitleInput;
 
         for (let [fieldKey, fieldVal] of Object.entries(rawFields)) {
-            if (!forbiddenKeys.has(fieldKey) && fieldVal !== undefined && fieldVal !== record[fieldKey]) {
+            if (forbiddenKeys.has(fieldKey) || fieldVal === undefined) {
+                continue
+            }
+            if (fieldKey === 'resourceId' ? !Events.sameResourceId(fieldVal, record.resourceId) : fieldVal !== record[fieldKey]) {
                 updates[fieldKey] = fieldVal
             }
         }
@@ -956,9 +1059,55 @@ class Container extends SchedulerContainer {
      * @returns {Object|Boolean} Applied changes or a service receipt; false when the gesture did not commit.
      */
     commitTimelineEdit(record, changes, meta={}) {
-        let result = this.moveTask(record, {...changes, fields: {...changes, ...changes.fields}}, meta);
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return false;
+
+        let me = this;
+
+        if (Object.hasOwn(changes, 'assignments') && me.assignmentStore) {
+            let nextAssigns = changes.assignments,
+                taskChanges = {...changes},
+                taskFields  = changes.fields && typeof changes.fields === 'object' && !Array.isArray(changes.fields)
+                    ? {...changes.fields}
+                    : {};
+
+            delete taskChanges.assignments;
+            delete taskChanges.fields;
+            delete taskFields.assignments;
+
+            for (let [key, value] of Object.entries(taskChanges)) {
+                if (!Object.hasOwn(taskFields, key)) {
+                    taskFields[key] = value
+                }
+            }
+
+            let hasTaskEdits = Object.keys(taskChanges).length > 0 || Object.keys(taskFields).length > 0,
+                result       = hasTaskEdits ? me.moveTask(record, {...taskChanges, fields: taskFields}, meta) : null;
+
+            if (hasTaskEdits) {
+                if (meta.source !== 'editor' && result?.status && result.status !== 'committed') {
+                    me.fire('scheduleResult', {record, result});
+                    return false
+                }
+
+                if (!result || (result.status && result.status !== 'committed')) {
+                    return result ?? false
+                }
+            } else {
+                if (me.schedule && !me.usesService(me.schedule)) {
+                    return {status: 'refused', message: me.labels.refusedStoreMismatch}
+                }
+                if (!me.resolveTaskRecord(record)) {
+                    return false
+                }
+            }
+
+            let applied = me.assignmentStore.setTaskAssignments(me.store.getKey(record), {record, resourceIds: nextAssigns});
+            return result ? {...result, assignments: applied} : {assignments: applied}
+        }
+
+        let result = me.moveTask(record, {...changes, fields: {...changes, ...changes.fields}}, meta);
         if (meta.source !== 'editor' && result?.status && result.status !== 'committed') {
-            this.fire('scheduleResult', {record, result});
+            me.fire('scheduleResult', {record, result});
             return false
         }
         return result ?? false
@@ -1019,11 +1168,15 @@ class Container extends SchedulerContainer {
         me.#cleanups.forEach(fn => fn());
         me.#storeCleanups.forEach(fn => fn());
         me.#dependencyCleanups.forEach(fn => fn());
+        me.#assignmentCleanups.forEach(fn => fn());
+        me.#resourceCleanups.forEach(fn => fn());
         me.destroyBarTooltip();
         me.destroyTaskContextMenu();
-        let cascade = me.cascade,
-            deps    = me.dependencyStore,
-            tasks   = me.store;
+        let assignments = me.assignmentStore,
+            cascade     = me.cascade,
+            deps        = me.dependencyStore,
+            resources   = me.resourceStore,
+            tasks       = me.store;
         me.dependencyLayer?.destroy();
         me.dependencyLayer = null;
         super.destroy(...args);
@@ -1034,7 +1187,9 @@ class Container extends SchedulerContainer {
                 cascade.chart = null
             }
         }
+        if (assignments && me.#ownedAssignments.has(assignments)) assignments.destroy();
         if (deps && me.#ownedDependencies.has(deps)) deps.destroy();
+        if (resources && me.#ownedResources.has(resources)) resources.destroy();
         if (tasks && me.#ownedTasks.has(tasks)) tasks.destroy()
     }
 
@@ -1155,9 +1310,11 @@ class Container extends SchedulerContainer {
      * @protected
      */
     getDefaultEditorConfig() {
+        let me = this;
+
         return {
-            showResourceField: false,
-            title            : this.labels.editTask
+            showResourceField: Boolean(me.resourceStore || me.assignmentStore),
+            title            : me.labels.editTask
         }
     }
 
@@ -1206,6 +1363,30 @@ class Container extends SchedulerContainer {
      */
     getMinimumTaskDuration({axis, isMilestone, record}) {
         return (isMilestone ?? record.milestone) ? 0 : Math.max(1, this.minimumDuration || axis?.snapMinutes || 15) * MS_PER_MINUTE
+    }
+
+    /**
+     * @summary Returns all explicit assignments for `resourceIdOrRecord` plus implicit `record.resourceId` fallback
+     * assignments for tasks without explicit assignment rows.
+     * @param {Neo.data.Model|Object|String|Number} resourceIdOrRecord Resource record or key
+     * @returns {Array<Neo.gantt.AssignmentModel|Object>}
+     */
+    getResourceAssignments(resourceIdOrRecord) {
+        let me = this;
+
+        return AssignmentStore.resolveResourceAssignments({assignmentStore: me.assignmentStore, resourceIdOrRecord, resourceStore: me.resourceStore, tasks: me.collectAllTasks(), taskStore: me.store})
+    }
+
+    /**
+     * @summary Returns explicit assignments for `taskIdOrRecord`, or an implicit `{taskId, resourceId, units: 100}`
+     * entry when none exist and `record.resourceId` is set.
+     * @param {Neo.data.Model|Object|String|Number} taskIdOrRecord Task record or key
+     * @returns {Array<Neo.gantt.AssignmentModel|Object>}
+     */
+    getTaskAssignments(taskIdOrRecord) {
+        let me = this;
+
+        return AssignmentStore.resolveTaskAssignments({assignmentStore: me.assignmentStore, record: me.resolveTaskRecord(taskIdOrRecord), taskIdOrRecord, taskStore: me.store})
     }
 
     /**
@@ -1385,6 +1566,30 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Binds listener cleanup for an assignment or resource store while skipping mid-batch row writes.
+     * @param {Neo.data.Store|null} value
+     * @param {Function[]}          cleanups
+     * @protected
+     */
+    observeAssignedStore(value, cleanups) {
+        let me = this;
+
+        cleanups.forEach(fn => fn());
+        cleanups.length = 0;
+        if (value) {
+            let changed = () => {
+                    if (value.isUpdatingRows) return;
+                    me.refreshAssignedResourceCells()
+                },
+                listeners = {mutate: changed, recordChange: changed, rowsChange: changed, filter: changed, load: changed};
+            value.on(listeners);
+            cleanups.push(() => value.un(listeners))
+        }
+        me.syncEditorResourceVisibility();
+        me.refreshAssignedResourceCells()
+    }
+
+    /**
      * @summary Routes link keys and delegates ordinary task editing keys.
      * @param {Object} [data={}] The keydown event data
      * @returns {Neo.timeline.EventEditor|Object|null|undefined} A link result, or what the scheduler's handler returns
@@ -1422,6 +1627,7 @@ class Container extends SchedulerContainer {
         if (!Neo.isEqual(this.selectedDependencyIds, ids)) this.selectedDependencyIds = ids
     }
 
+    /**
     /**
      * @summary With links selected, Escape clears the selection and Delete or Backspace removes the links through
      * {@link #unlinkTasks}. A key typed into a field is left to the field.
@@ -1584,6 +1790,18 @@ class Container extends SchedulerContainer {
         if (cycles.length > 0) me.fire('dependencyCycle', {cycles, record});
 
         return me.publishTaskChange({cascaded, cycles, meta, previous, record, span, updates})
+    }
+
+    /**
+     * @summary Re-renders mounted rows when an `assignedResources` column is active after assignment or resource store updates.
+     * @protected
+     */
+    refreshAssignedResourceCells() {
+        let me = this;
+
+        if (me.isConstructed && me.columns?.items.some(col => col instanceof AssignedResources)) {
+            me.repaintCells()
+        }
     }
 
     /**
@@ -1836,6 +2054,22 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Replaces a task's explicit assignments in {@link #assignmentStore} for the supplied resource ids,
+     * preserving existing assignment records (and their `units`) for kept resources and syncing `record.resourceId`.
+     * @param {Neo.data.Model|Object|String|Number} taskIdOrRecord Task record or key
+     * @param {Array<String|Number>}                [resourceIds=[]] Target resource keys
+     * @returns {Neo.gantt.AssignmentModel[]} Resulting explicit assignments for the task
+     */
+    setTaskAssignments(taskIdOrRecord, resourceIds=[]) {
+        let me = this;
+
+        let record  = me.resolveTaskRecord(taskIdOrRecord),
+            taskKey = record ? me.store.getKey(record) : taskIdOrRecord;
+
+        return me.assignmentStore?.setTaskAssignments(taskKey, {record, resourceIds}) || []
+    }
+
+    /**
      * @summary Draws the dependency layer after the data in the chart's stores or on its axis changed: sends the
      * current geometry and highlights, then projects once.
      * @returns {Object[]} The projected arrow descriptors
@@ -1865,6 +2099,20 @@ class Container extends SchedulerContainer {
             scrollLeft   : me.headerToolbar?.scrollLeft || 0,
             viewportWidth: column?.effectiveViewportWidth || me.viewportWidth
         })
+    }
+
+    /**
+     * @summary Keeps an already-created task editor's resource field visibility aligned with active stores.
+     * @protected
+     */
+    syncEditorResourceVisibility() {
+        let me = this;
+
+        let editor = me.eventEditor;
+
+        if (editor && !editor.isDestroyed && !Object.hasOwn(me.editorConfig || {}, 'showResourceField')) {
+            editor.showResourceField = Boolean(me.resourceStore || me.assignmentStore)
+        }
     }
 
     /**
