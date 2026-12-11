@@ -228,6 +228,8 @@ class GridContainer extends BaseContainer {
         /**
          * The data source for the grid. This is the structural foundation for both flat Data Grids and hierarchical TreeGrids.
          * The grid will automatically infer its `isTreeGrid` state based on whether this store is an instance of `Neo.data.TreeStore`.
+         * A store the grid builds from a config or class is its own: the grid destroys it with itself or when another
+         * store replaces it. A store instance it is given, such as one bound from a state provider, stays alive.
          * @member {Neo.data.Store|Neo.data.TreeStore|null} store_=null
          * @reactive
          */
@@ -269,6 +271,18 @@ class GridContainer extends BaseContainer {
         }
     }
 
+    /**
+     * True from beforeSetStore() to afterSetStore() when the incoming store is one this grid builds.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
+    #buildsStore = false
+    /**
+     * The store this grid built from a config or class: destroyed with the grid or when another store replaces it.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
+    #ownedStore = null
     /**
      * Deduplicates concurrent lazy imports of {@link Neo.grid.plugin.ResponsiveLockPolicy}.
      * @member {Promise<Neo.grid.plugin.ResponsiveLockPolicy|null>|null} #responsiveLockPolicyFlight=null
@@ -891,7 +905,11 @@ class GridContainer extends BaseContainer {
         });
 
         me.syncValueBandingFields();
-        me.syncFilteredHeaders()
+        me.syncFilteredHeaders();
+
+        // nothing of the grid follows a replaced store any more, so one it built goes now
+        oldValue && oldValue === me.#ownedStore && oldValue.destroy();
+        me.#ownedStore = me.#buildsStore ? value : null
     }
 
     /**
@@ -1110,6 +1128,8 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     beforeSetStore(value, oldValue) {
+        this.#buildsStore = !!value && Neo.typeOf(value) !== 'NeoInstance';
+
         if (value) {
             value = ClassSystemUtil.beforeSetInstance(value, Store)
         }
@@ -1244,7 +1264,11 @@ class GridContainer extends BaseContainer {
      * @param {...*} args
      */
     destroy(...args) {
-        let me = this;
+        let me    = this,
+            store = me.#ownedStore;
+
+        // the store this grid built goes last, once nothing of the grid follows it
+        me.#ownedStore = null;
 
         me.headerMenuInstance?.destroy(true, false);
         me.headerMenuInstance = null;
@@ -1263,7 +1287,9 @@ class GridContainer extends BaseContainer {
             }))
         }
 
-        super.destroy(...args)
+        super.destroy(...args);
+
+        store?.destroy()
     }
 
     /**
