@@ -1,12 +1,13 @@
 {
-    "appPath"                     : "apps/portal/app.mjs",
-    "basePath"                    : "../../",
-    "corpusBasePath"              : "resources/content/",
-    "environment"                 : "development",
-    "mainPath"                    : "./Main.mjs",
-    "releaseNotesBasePath"        : ".github/RELEASE_NOTES/",
-    "remotesApiUrl"               : "remotes-api.json",
-    "routerIgnorePaths"           : [
+    "appPath"             : "apps/portal/app.mjs",
+    "basePath"            : "../../",
+    "corpusBasePath"      : "resources/content/",
+    "enableDocsPreviewCta": false,
+    "environment"         : "development",
+    "mainPath"            : "./Main.mjs",
+    "releaseNotesBasePath": ".github/RELEASE_NOTES/",
+    "remotesApiUrl"       : "remotes-api.json",
+    "routerIgnorePaths"   : [
         "^/(?:dist|raw|resources|resources_pub|badges|node_modules|apps|test)(?:/|$)",
         "^/examples/(?:[^/]+/|(?!(?:apps|board|buttons|calendar|charts|components|dashboard|dialogs|drag-drop|forms|functional|gantt|grid|layouts|lists|multi-window|new-in-preview-01|platform|scheduler|state|tabs|tree)$)[^/]+$)",
         "^/docs/"

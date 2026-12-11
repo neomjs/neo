@@ -211,7 +211,11 @@ if (programOpts.info) {
             process.exit(failed.status)
         }
 
-        // `dist/esm` takes its copy of the docs JSON only now, once `generate-docs-json` has stopped writing it
+        // `dist/esm` copies any present `docs/output` once `generate-docs-json` finishes (including
+        // pre-existing `docs/output` on reused workspaces when `parsedocs=no`, pinned by `buildId.spec.mjs`;
+        // `dist/{development,production}` below copy `docs/output` only when `parsedocs === 'yes'`).
+        // Fresh `parsedocs=no` workspaces have no `docs/output` so all three dist targets omit it;
+        // reused `-p yes` runs atomically rebuild `docs/output/reference-preview` before copying here.
         if (threads === 'yes' && (env === 'all' || env === 'esm') && fs.existsSync(path.join(cwd, 'docs/output'))) {
             fs.copySync(path.join(cwd, 'docs/output'), path.join(cwd, esmOutputRoot, 'docs/output'))
         }
