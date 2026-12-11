@@ -18,19 +18,6 @@ import Neo            from '../../../../../../src/Neo.mjs';
 import * as core      from '../../../../../../src/core/_export.mjs';
 import MainContainer  from '../../../../../../examples/grid/filtering/MainContainer.mjs';
 
-/**
- * @summary Reads the handlers a Store keeps for one event from Observable's private registry: a destroyed scope is
- * pruned only when the event fires again, so retention shows nowhere else.
- * @param {Neo.data.Store} store
- * @param {String} name The event name
- * @returns {Object[]}
- */
-function handlers(store, name) {
-    const registry = Object.getOwnPropertySymbols(store).find(symbol => symbol.description === 'eventMap');
-
-    return store[registry]?.[name] ?? []
-}
-
 let addedDomEventsStub = false;
 
 // The number and date fields register their disabled input characters with the main thread on construction
@@ -47,19 +34,13 @@ test.afterAll(() => {
     addedDomEventsStub && delete Neo.main.DomEvents
 });
 
-test('the page releases its Store observations when it is destroyed, while the Store lives on', () => {
+test('the page leaves no Store behind: its grid built the Store from the class and destroys it with itself', () => {
     const page  = Neo.create(MainContainer, {appName: 'GridFilteringTest', applyBodyCls: false, autoMount: false}),
-          store = page.getReference('grid').store,
-          held  = name => handlers(store, name).filter(({scope}) => scope === page).length;
+          store = page.getReference('grid').store;
 
-    expect(held('filter')).toBe(1);
-    expect(held('load')).toBe(1);
+    expect(Neo.get(store.id)).toBe(store);
 
     page.destroy();
 
-    expect(store.isDestroyed).toBeFalsy();
-    expect(held('filter')).toBe(0);
-    expect(held('load')).toBe(0);
-
-    store.destroy()
+    expect(Neo.get(store.id), 'the Store went with the grid').toBeFalsy()
 });
