@@ -530,11 +530,11 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
 
                     if (propJsdoc.memberName && propJsdoc.memberName !== sourceKey && propJsdoc.memberName !== publicName) {
                         diagnostics.push({
-                            code     : 'nameMismatch',
-                            declared : propJsdoc.memberName,
-                            line     : prop.loc?.start?.line ?? null,
-                            member   : publicName,
-                            message  : `@member names '${propJsdoc.memberName}' on static config '${sourceKey}'`,
+                            code    : 'nameMismatch',
+                            declared: propJsdoc.memberName,
+                            line    : prop.loc?.start?.line ?? null,
+                            member  : publicName,
+                            message : `@member names '${propJsdoc.memberName}' on static config '${sourceKey}'`,
                             sourceKey
                         })
                     }
@@ -572,25 +572,25 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
                     const prose = combineProse(propJsdoc.summary, propJsdoc.description);
 
                     configs.push({
-                        access            : propJsdoc.access || 'public',
+                        access         : propJsdoc.access || 'public',
                         declaresReactivity,
-                        default           : resolvedDefault,
-                        deprecated        : propJsdoc.deprecated || false,
-                        description       : prose,
-                        descriptionHtml   : prose ? marked.parse(prose).trim() : '',
+                        default        : resolvedDefault,
+                        deprecated     : propJsdoc.deprecated || false,
+                        description    : prose,
+                        descriptionHtml: prose ? marked.parse(prose).trim() : '',
                         descriptor,
-                        hooks             : [],
-                        kind              : 'config',
-                        line              : prop.loc?.start?.line ?? null,
-                        name              : publicName,
-                        overrides         : null,
-                        reactive          : declaresReactivity,
-                        readOnly          : Boolean(propJsdoc.readonly),
-                        source            : {line: prop.loc?.start?.line ?? null, path: canonicalSrcPath},
+                        hooks          : [],
+                        kind           : 'config',
+                        line           : prop.loc?.start?.line ?? null,
+                        name           : publicName,
+                        overrides      : null,
+                        reactive       : declaresReactivity,
+                        readOnly       : Boolean(propJsdoc.readonly),
+                        source         : {line: prop.loc?.start?.line ?? null, path: canonicalSrcPath},
                         sourceKey,
-                        static            : false,
-                        summary           : propJsdoc.summary || '',
-                        type              : propJsdoc.memberType || ''
+                        static         : false,
+                        summary        : propJsdoc.summary || '',
+                        type           : propJsdoc.memberType || ''
                     })
                 }
                 continue
@@ -627,8 +627,8 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
                     })
                 }
 
-                const astDefault = element.value ? evaluateStaticLiteral(element.value, source) : {raw: '', state: 'unresolved'};
-                let resolvedDefault = astDefault;
+                const astDefault      = element.value ? evaluateStaticLiteral(element.value, source) : {raw: '', state: 'unresolved'};
+                let   resolvedDefault = astDefault;
                 if (astDefault.state === 'unresolved' && elemJsdoc.defaultOverride) {
                     resolvedDefault = {
                         fromTag: true,
@@ -805,21 +805,21 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
                 eventProvenance: enclosingMethod
                     ? {method: enclosingMethod.name, placement: 'inline'}
                     : {placement: 'file-tail'},
-                kind           : 'event',
-                line           : evDoc.line,
-                name           : evDoc.eventName,
-                payload        : evDoc.params.map(p => ({
+                kind   : 'event',
+                line   : evDoc.line,
+                name   : evDoc.eventName,
+                payload: evDoc.params.map(p => ({
                     defaultValue: p.defaultValue,
                     description : p.description,
                     name        : p.name,
                     optional    : p.optional,
                     type        : p.type
                 })),
-                payloadSource  : 'authored',
-                source         : {line: evDoc.line, path: canonicalSrcPath},
-                sourceKey      : evDoc.eventName,
-                static         : false,
-                summary        : evDoc.summary || ''
+                payloadSource: 'authored',
+                source       : {line: evDoc.line, path: canonicalSrcPath},
+                sourceKey    : evDoc.eventName,
+                static       : false,
+                summary      : evDoc.summary || ''
             })
         }
 
@@ -880,9 +880,9 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
             }
         }
 
-        const dotIdx    = canonicalId.lastIndexOf('.'),
-              shortName = dotIdx > -1 ? canonicalId.slice(dotIdx + 1) : canonicalId,
-              namespace = dotIdx > -1 ? canonicalId.slice(0, dotIdx) : '',
+        const dotIdx     = canonicalId.lastIndexOf('.'),
+              shortName  = dotIdx > -1 ? canonicalId.slice(dotIdx + 1) : canonicalId,
+              namespace  = dotIdx > -1 ? canonicalId.slice(0, dotIdx) : '',
               classProse = combineProse(classJsdoc.summary, classJsdoc.description);
 
         results.push({
