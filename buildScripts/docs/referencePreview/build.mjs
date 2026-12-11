@@ -78,24 +78,72 @@ function loadLocalThemeHooks(cwd, engineRoot) {
 }
 
 /**
- * @summary Derives a class's example link(s) from `docs/examples.json` or matching `examples/<pkg>/<name>/index.html`.
- * @param {Object} cls
+ * @summary Walks `<engineRoot>/examples` once via `fsSync.readdirSync` and maps lowercased POSIX
+ * relative paths (`examples/<pkg>/<name>/index.html`) to their canonical on-disk casing.
  * @param {String} engineRoot
+ * @returns {Map<String, String>}
+ */
+export function collectCanonicalExampleIndex(engineRoot) {
+    const index        = new Map(),
+          examplesRoot = path.join(engineRoot, 'examples');
+
+    if (!fsSync.existsSync(examplesRoot) || !fsSync.statSync(examplesRoot).isDirectory()) {
+        return index
+    }
+
+    const walk = (absDir, relPrefix) => {
+        const entries = fsSync.readdirSync(absDir, {withFileTypes: true})
+            .sort((a, b) => a.name < b.name ? -1 : (a.name > b.name ? 1 : 0));
+
+        for (const entry of entries) {
+            if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+
+            const full = path.join(absDir, entry.name),
+                  rel  = `${relPrefix}/${entry.name}`;
+
+            let isDir  = entry.isDirectory(),
+                isFile = entry.isFile();
+
+            if (entry.isSymbolicLink()) {
+                try {
+                    const stat = fsSync.statSync(full);
+                    isDir  = stat.isDirectory();
+                    isFile = stat.isFile()
+                } catch {
+                    continue
+                }
+            }
+
+            if (isDir) {
+                walk(full, rel)
+            } else if (isFile && entry.name === 'index.html') {
+                const key = rel.toLowerCase();
+                if (!index.has(key)) {
+                    index.set(key, rel)
+                }
+            }
+        }
+    };
+
+    walk(examplesRoot, 'examples');
+    return index
+}
+
+/**
+ * @summary Resolves a class's example link(s) from the canonical on-disk `examples/<pkg>/<name>/index.html` index.
+ * @param {Object}              cls
+ * @param {Map<String, String>} exampleIndex
  * @returns {Array<{title: String, path: String}>}
  */
-function resolveClassExamples(cls, engineRoot) {
-    if (!cls.isEngineSource || !cls.id.startsWith('Neo.')) {
+export function resolveClassExamples(cls, exampleIndex) {
+    if (!cls.isEngineSource || !cls.id.startsWith('Neo.') || !exampleIndex?.size) {
         return []
     }
 
-    const parts = cls.id.slice(4).split('.').map(p => p.toLowerCase()),
-          rel   = `examples/${parts.join('/')}/index.html`;
+    const parts     = cls.id.slice(4).split('.').map(p => p.toLowerCase()),
+          canonical = exampleIndex.get(`examples/${parts.join('/')}/index.html`);
 
-    if (fsSync.existsSync(path.join(engineRoot, rel))) {
-        return [{path: rel, title: cls.name}]
-    }
-
-    return []
+    return canonical ? [{path: canonical, title: cls.name}] : []
 }
 
 /**
@@ -275,6 +323,7 @@ export async function buildReferencePreview({
           revision       = sourceRevision || resolveSourceRevision({cwd, engineRoot: resolvedRoot, env, insideNeo: isEngine}),
           coveredFiles   = revision.source === 'git-checkout' ? null : new Set(collectEngineSourceFiles(resolvedRoot)),
           themeHooks     = themeHooksManifest ?? loadLocalThemeHooks(cwd, resolvedRoot),
+          exampleIndex   = collectCanonicalExampleIndex(resolvedRoot),
           sortedIds      = [...catalog.keys()].sort((a, b) => a.localeCompare(b)),
           stagingDir     = path.join(path.dirname(targetDir), `.reference-preview-tmp-${process.pid}-${Date.now()}`),
           stagingClasses = path.join(stagingDir, 'classes');
@@ -308,7 +357,7 @@ export async function buildReferencePreview({
         for (const id of sortedIds) {
             const cls        = catalog.get(id),
                   clsHooks   = resolveThemeHooksForClass(cls, themeHooks),
-                  examples   = resolveClassExamples(cls, resolvedRoot),
+                  examples   = resolveClassExamples(cls, exampleIndex),
                   ownConfigs = cls.configs.filter(m => m.provenance.via === 'own'),
                   ownFields  = cls.fields.filter(m => m.provenance.via === 'own'),
                   ownAccs    = cls.accessors.filter(m => m.provenance.via === 'own'),
