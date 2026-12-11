@@ -174,7 +174,7 @@ async function expectNumber(page, app, fieldId, value, operator, text=operator) 
 }
 
 for (const [kind, definition] of Object.entries(examples)) {
-    test(`${kind}: external inline replacement, recreation and source/field rebinding paint without echo writes`, async ({page, neuralLink}, testInfo) => {
+    test(`${kind}: external inline replacement, recreation and source/field rebinding paint without echo writes`, async ({page, neuralLink, workerErrors}, testInfo) => {
         const state  = await openExample(page, neuralLink, definition), {app, containerId} = state;
         const others = [{property: 'score', operator: '>=', value: 0},
             {property: 'lastname', operator: 'typedIncluded', value: ['Able', 'Baker', 'Carter'], ownerRole: 'header-picker'}];
@@ -212,7 +212,12 @@ for (const [kind, definition] of Object.entries(examples)) {
         const replacementStoreId = (await app.getComponent(containerId, ['store.id']))['store.id'];
         expect(replacementStoreId).not.toBe(storeId);
         await expectText(page, app, header.fieldId, 'Re');
-        await app.setProperties(storeId, {filters: [inline('firstname', 'obsolete')]});
+        if (kind === 'Grid') {
+            // a grid destroys the store it built once another replaces it, so the old source cannot be written; the
+            // client logs that miss as a worker error, which this write caused, so it names that one line
+            workerErrors.expect(new RegExp(`Failed to handle message (Error: )?Instance not found: ${storeId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`));
+            await expect(app.setProperties(storeId, {filters: [inline('firstname', 'obsolete')]})).rejects.toThrow(/Instance not found/)
+        } else await app.setProperties(storeId, {filters: [inline('firstname', 'obsolete')]});
         await expectText(page, app, header.fieldId, 'Re');
         if (kind === 'Grid') {
             const props  = await app.getComponent(containerId, ['columns.id']);

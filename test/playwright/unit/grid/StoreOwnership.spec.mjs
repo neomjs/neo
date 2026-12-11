@@ -21,13 +21,13 @@ setup({
     }
 });
 
-import {test, expect}  from '@playwright/test';
-import Neo             from '../../../../src/Neo.mjs';
-import * as core       from '../../../../src/core/_export.mjs';
-import Component       from '../../../../src/component/Base.mjs';
-import GridContainer   from '../../../../src/grid/Container.mjs';
-import StateProvider   from '../../../../src/state/Provider.mjs';
-import Store           from '../../../../src/data/Store.mjs';
+import {test, expect} from '@playwright/test';
+import Neo            from '../../../../src/Neo.mjs';
+import * as core      from '../../../../src/core/_export.mjs';
+import Component      from '../../../../src/component/Base.mjs';
+import GridContainer  from '../../../../src/grid/Container.mjs';
+import StateProvider  from '../../../../src/state/Provider.mjs';
+import Store          from '../../../../src/data/Store.mjs';
 
 const
     rows        = () => [{id: 1, name: 'Ada'}, {id: 2, name: 'Grace'}, {id: 3, name: 'Vega'}],
