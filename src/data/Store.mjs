@@ -1027,7 +1027,7 @@ class Store extends Collection {
         if (me.isPipelinePushProjectionUncertain()) {
             return {refused: true, reason: 'remote-projection'}
         }
-        if (me.isLoading || me.isStreaming || (me.pipeline && !me.isLoaded)) {
+        if (me.isPopulationIncomplete()) {
             return {refused: true, reason: 'incomplete-population'}
         }
         if (!me.model?.getField(property)) return {refused: true, reason: 'unknown-field'};
@@ -1659,6 +1659,18 @@ class Store extends Collection {
         let me = this;
 
         return me.remoteFilter || me.remoteSort || me.pageSize > 0
+    }
+
+    /**
+     * @summary Returns true when the current projection is still loading or has rows outside `items`.
+     * A loaded remote page can be complete even when the remote `totalCount` is larger.
+     * @returns {Boolean}
+     * @protected
+     */
+    isPopulationIncomplete() {
+        let me = this;
+
+        return me.isLoading || me.isStreaming || !!(me.pipeline && !me.isLoaded) || me.count > (me.items?.length ?? 0)
     }
 
     /**
