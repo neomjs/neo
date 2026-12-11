@@ -1,6 +1,6 @@
 import BoardContainer   from '../../../src/board/Container.mjs';
 import Button           from '../../../src/button/Base.mjs';
-import {isCardOverdue}  from '../../../src/board/CardItems.mjs';
+import CardItems        from '../../../src/board/CardItems.mjs';
 import Component        from '../../../src/component/Base.mjs';
 import Container        from '../../../src/container/Base.mjs';
 import DateUtil         from '../../../src/util/Date.mjs';
@@ -205,7 +205,7 @@ class DueDatesViewport extends Viewport {
         if (store) {
             store.filters = value ? [{
                 fields               : ['dueDate', 'status'],
-                filterBy             : ({item}) => !isCardOverdue(item, DUE_DATE_ITEM),
+                filterBy             : ({item}) => !CardItems.isCardOverdue({item: DUE_DATE_ITEM, record: item}),
                 reapplyOnRecordChange: true
             }] : []
         }
@@ -289,7 +289,7 @@ class DueDatesViewport extends Viewport {
             todayCount   = 0;
 
         for (const record of population) {
-            if (isCardOverdue(record, DUE_DATE_ITEM)) {
+            if (CardItems.isCardOverdue({item: DUE_DATE_ITEM, record})) {
                 overdueCount++
             } else if (record.status !== 'shipped' && String(record.dueDate || '').slice(0, 10) === todayIso) {
                 todayCount++

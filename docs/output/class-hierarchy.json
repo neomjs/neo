@@ -129,6 +129,7 @@
  "Neo.app.roundtable.Canvas": "Neo.app.MotionCanvas",
  "Neo.board.Card": "Neo.component.Base",
  "Neo.board.CardEditor": "Neo.dialog.Base",
+ "Neo.board.CardItems": "Neo.core.Base",
  "Neo.board.CardModel": "Neo.data.Model",
  "Neo.board.Column": "Neo.container.Base",
  "Neo.board.ColumnBody": "Neo.container.Base",
