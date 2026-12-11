@@ -215,7 +215,8 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(stagedTampered.status).toBe('unverified');
             expect(stagedTampered.commit).toBeNull();
 
-            // 3. Integrity-verified npm lockfile + gitHead passes
+            // 3. Registry lockfile integrity alone without an installed-file digest fails closed,
+            //    verifies when paired with a matching packageDigest, and fails closed if installed source is edited
             fs.writeFileSync(path.join(tmpWs, 'package-lock.json'), JSON.stringify({
                 packages: {
                     'node_modules/neo.mjs': {
@@ -225,8 +226,29 @@ test.describe('buildScripts/docs/referencePreview', () => {
                     }
                 }
             }));
+            const registryNoDigest = resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false});
+            expect(registryNoDigest.status).toBe('unverified');
+            expect(registryNoDigest.commit).toBeNull();
+
+            fs.writeFileSync(path.join(tmpWs, 'package-lock.json'), JSON.stringify({
+                packages: {
+                    'node_modules/neo.mjs': {
+                        gitHead      : validSha,
+                        integrity    : 'sha512-verifiedIntegrityToken==',
+                        packageDigest: realDigest,
+                        version      : '14.2.0'
+                    }
+                }
+            }));
             const registryOk = resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false});
-            expect(registryOk).toMatchObject({commit: validSha, source: 'npm-registry-githead', status: 'verified'})
+            expect(registryOk).toMatchObject({commit: validSha, packageDigest: realDigest, source: 'npm-registry-githead', status: 'verified'});
+
+            // Modifying an installed Engine file while keeping package-lock.json fixed MUST fail closed
+            fs.writeFileSync(path.join(engineDir, 'src/core/Base.mjs'), 'class Base { /* modified */ }\nexport default Base;\n');
+            const registryModified = resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false});
+            expect(registryModified.status).toBe('unverified');
+            expect(registryModified.commit).toBeNull();
+            expect(registryModified.packageDigest).not.toBe(realDigest)
         } finally {
             fs.rmSync(tmpWs, {force: true, recursive: true})
         }

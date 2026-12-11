@@ -324,7 +324,14 @@ test('distinguishes mixin provenance and renders verified vs unverified source l
         'data-source-status': 'unverified',
         text                : 'Source unverified (src/mixin/DomEvents.mjs#L65)'
     });
-    expect(unverifiedNav.some(item => item.tag === 'a' && String(item.href).includes('github.com'))).toBe(false)
+    expect(unverifiedNav.some(item => {
+        if (item.tag !== 'a' || !item.href) return false;
+        try {
+            return new URL(item.href).hostname === 'github.com'
+        } catch {
+            return false
+        }
+    })).toBe(false)
 });
 
 test('dark-launches with enableDocsPreviewCta: false in Portal and Docs configs', () => {

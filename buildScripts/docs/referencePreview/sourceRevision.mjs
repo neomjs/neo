@@ -124,21 +124,24 @@ function defaultExecGit(cwd, args) {
 }
 
 /**
- * @summary Reads optional integrity-verified `gitHead` metadata for `neo.mjs` from `package.json` or
- * an enclosing `package-lock.json` when no staged provenance file is present.
+ * @summary Reads optional integrity- and digest-verified `gitHead` metadata for `neo.mjs` from
+ * `package.json` or an enclosing `package-lock.json`. Fails closed unless a declared installed-file
+ * `packageDigest` matches the live Engine files on disk — a lockfile archive `integrity` alone does
+ * not detect post-install edits to `node_modules/neo.mjs`.
  * @param {Object} params
  * @param {String} params.cwd
- * @param {String} params.engineRoot
  * @param {Object} params.enginePkg
+ * @param {String} params.packageDigest Live SHA-256 digest computed from installed Engine files.
  * @returns {{commit: String, source: String, integrity: String|null}|null}
  */
-function readVerifiedRegistryGitHead({cwd, engineRoot, enginePkg}) {
+function readVerifiedRegistryGitHead({cwd, enginePkg, packageDigest}) {
     const directGitHead = typeof enginePkg?.gitHead === 'string' && COMMIT_SHA_RE.test(enginePkg.gitHead.trim())
         ? enginePkg.gitHead.trim().toLowerCase()
         : null;
 
     let lockIntegrity = null,
-        lockGitHead   = null;
+        lockGitHead   = null,
+        lockDigest    = null;
 
     const lockPath = path.join(cwd, 'package-lock.json');
     if (fs.existsSync(lockPath)) {
@@ -153,29 +156,24 @@ function readVerifiedRegistryGitHead({cwd, engineRoot, enginePkg}) {
                 if (typeof pkgEntry.gitHead === 'string' && COMMIT_SHA_RE.test(pkgEntry.gitHead.trim())) {
                     lockGitHead = pkgEntry.gitHead.trim().toLowerCase()
                 }
+                if (typeof pkgEntry.packageDigest === 'string' && pkgEntry.packageDigest.trim()) {
+                    lockDigest = pkgEntry.packageDigest.trim()
+                }
             }
         } catch {
             // Unreadable lockfile falls through cleanly to unverified
         }
     }
 
-    const commit = directGitHead || lockGitHead;
+    const commit         = directGitHead || lockGitHead,
+          integrity      = lockIntegrity || enginePkg?._integrity || null,
+          declaredDigest = lockDigest || (typeof enginePkg?.packageDigest === 'string' ? enginePkg.packageDigest.trim() : null);
 
-    if (commit && (lockIntegrity || enginePkg?._integrity)) {
+    if (commit && integrity && declaredDigest && declaredDigest === packageDigest) {
         return {
             commit,
-            integrity: lockIntegrity || enginePkg._integrity,
-            source   : 'npm-registry-githead'
-        }
-    }
-
-    // Direct `gitHead` in installed package.json paired with a matching verified `.neo-source-revision.json`
-    // is handled in staged provenance; bare unverified `gitHead` without integrity returns null unless verified.
-    if (directGitHead && fs.existsSync(path.join(engineRoot, 'package.json')) && enginePkg?._resolved) {
-        return {
-            commit   : directGitHead,
-            integrity: enginePkg._integrity || null,
-            source   : 'npm-registry-githead'
+            integrity,
+            source: 'npm-registry-githead'
         }
     }
 
@@ -287,9 +285,9 @@ export function resolveSourceRevision({
         }
     }
 
-    // 3. Integrity-verified npm registry metadata `gitHead` in consumer workspaces
+    // 3. Integrity- and digest-verified npm registry metadata `gitHead` in consumer workspaces
     if (!isEngine) {
-        const registryBinding = readVerifiedRegistryGitHead({cwd, enginePkg, engineRoot: resolvedRoot});
+        const registryBinding = readVerifiedRegistryGitHead({cwd, enginePkg, packageDigest});
         if (registryBinding) {
             return {
                 commit   : registryBinding.commit,

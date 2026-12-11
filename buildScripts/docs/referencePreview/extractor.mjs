@@ -305,6 +305,35 @@ function resolveImportBinding(fromSrcPath, specifier, appNames) {
 }
 
 /**
+ * @summary Linear-time check that `text` contains only whitespace and `// ...` single-line comments.
+ * @param {String} text
+ * @returns {Boolean}
+ */
+function isOnlyWhitespaceAndLineComments(text) {
+    let i = 0;
+
+    while (i < text.length) {
+        const ch = text[i];
+
+        if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n' || ch === '\f' || ch === '\v') {
+            i++;
+            continue
+        }
+
+        if (ch === '/' && text[i + 1] === '/') {
+            const nextNewline = text.indexOf('\n', i + 2);
+            if (nextNewline === -1) return true;
+            i = nextNewline + 1;
+            continue
+        }
+
+        return false
+    }
+
+    return true
+}
+
+/**
  * @summary Finds the closest preceding JSDoc comment immediately before a given byte offset.
  * @param {Object[]} comments Sorted Acorn comment array.
  * @param {Number}   startPos Byte offset of target AST node.
@@ -318,14 +347,12 @@ function findLeadingJsdoc(comments, startPos, source) {
         const c = comments[i];
         if (c.end > startPos) continue;
         if (c.type === 'Block' && c.value.startsWith('*')) {
-            const between = source.slice(c.end, startPos);
-            if (/^(?:\s|\/\/[^\n]*\n?)*$/.test(between)) {
+            if (isOnlyWhitespaceAndLineComments(source.slice(c.end, startPos))) {
                 best = c
             }
             break
         }
-        const between = source.slice(c.end, startPos);
-        if (!/^(?:\s|\/\/[^\n]*\n?)*$/.test(between)) {
+        if (!isOnlyWhitespaceAndLineComments(source.slice(c.end, startPos))) {
             break
         }
     }
