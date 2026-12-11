@@ -1,6 +1,7 @@
 import fs                           from 'fs-extra';
 import {parse, writeJSON}           from './docletPipeline/index.mjs';
 import {publishedMemberDefault}     from './docletPipeline/memberDefaults.mjs';
+import {buildReferencePreview}      from './referencePreview/build.mjs';
 import {marked}                     from 'marked';
 import path                         from 'path';
 import {getNamespace, setNamespace} from './namespaceTree.mjs';
@@ -468,6 +469,21 @@ parse(options)
                 indent: 0,
                 force : true
             }, neoStructure)
+        );
+
+        // Atomically rebuild the normalized Option E API reference preview manifest
+        // alongside legacy outputs so stale preview indexes/class JSONs never survive a rebuild.
+        writePromises.push(
+            buildReferencePreview({
+                appNames,
+                cwd,
+                excludePattern: new RegExp(options.excludePattern),
+                files         : options.files,
+                insideNeo,
+                outputDir     : path.resolve(cwd, 'docs/output/reference-preview')
+            }).then(result => {
+                console.log(`Generated docs/output/reference-preview (${result.index.counts.classes} classes, sourceRevision: ${result.index.sourceRevision.status})`);
+            })
         );
 
         // Wait for all writes to complete in parallel

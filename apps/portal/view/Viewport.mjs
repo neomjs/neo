@@ -6,6 +6,7 @@ import ViewportController    from './ViewportController.mjs';
 import ViewportStateProvider from './ViewportStateProvider.mjs';
 
 /**
+ * @summary Hosts the Portal header and the route-controlled content cards.
  * @class Portal.view.Viewport
  * @extends Neo.container.Viewport
  */
@@ -30,11 +31,6 @@ class Viewport extends BaseViewport {
          */
         controller: ViewportController,
         /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         * @reactive
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -55,9 +51,15 @@ class Viewport extends BaseViewport {
                 {module: () => import('./services/Container.mjs')},
                 {module: () => import('./examples/MainContainer.mjs')},
                 {module: () => import('./about/Container.mjs')},
-                {module: () => import('../../../docs/app/view/MainContainer.mjs')}
+                {module: () => import('../../../docs/app/view/MainContainer.mjs')},
+                {module: () => import('../../../docs/app/preview/MainContainer.mjs'), controller: null, routePrefix: '/docs-preview/'}
             ]
         }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         * @reactive
+         */
+        layout: {ntype: 'vbox', align: 'stretch'},
         /**
          * @member {Boolean} monitorSize=true
          * @reactive

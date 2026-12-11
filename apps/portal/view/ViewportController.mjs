@@ -59,18 +59,21 @@ class ViewportController extends Controller {
          * @member {Object} routes
          */
         routes: {
-            '/'                  : 'onHomeRoute',
-            '/about-us'          : 'onAboutUsRoute',
-            '/docs'              : 'onDocsRoute',
-            '/examples'          : 'onExamplesRoute',
-            '/examples/{itemId}' : 'onExamplesRoute',
-            '/home'              : 'onHomeRoute',
-            '/learn'             : 'onLearnRoute',
-            '/learn/{*itemId}'   : 'onLearnRoute',
-            '/news'              : 'onNewsRoute',
-            '/news/{*itemId}'    : 'onNewsRoute',
-            '/services'          : 'onServicesRoute',
-            '/services/{section}': 'onServicesRoute'
+            '/'                                        : 'onHomeRoute',
+            '/about-us'                                : 'onAboutUsRoute',
+            '/docs'                                    : 'onDocsRoute',
+            '/docs-preview'                            : 'onDocsPreviewRoute',
+            '/docs-preview/{classId}'                  : 'onDocsPreviewRoute',
+            '/docs-preview/{classId}/{kind}/{memberId}': 'onDocsPreviewRoute',
+            '/examples'                                : 'onExamplesRoute',
+            '/examples/{itemId}'                       : 'onExamplesRoute',
+            '/home'                                    : 'onHomeRoute',
+            '/learn'                                   : 'onLearnRoute',
+            '/learn/{*itemId}'                         : 'onLearnRoute',
+            '/news'                                    : 'onNewsRoute',
+            '/news/{*itemId}'                          : 'onNewsRoute',
+            '/services'                                : 'onServicesRoute',
+            '/services/{section}'                      : 'onServicesRoute'
         },
         /**
          * Values are: large, medium, small, xSmall
@@ -200,6 +203,43 @@ class ViewportController extends Controller {
         Neo.currentWorker.on({
             disconnect: me.onAppDisconnect,
             scope     : me
+        })
+    }
+
+    /**
+     * @summary Keeps the preview pathname in Portal and opens the selected class/member (or landing
+     * view) in its lazy reader card, with deterministic withdrawal fallback to `/docs`.
+     * @param {Object} params The class and member path segments.
+     * @param {Object} route  The active route, including query state.
+     * @returns {Promise<void>|undefined}
+     */
+    async onDocsPreviewRoute(params, route) {
+        let me           = this,
+            windowConfig = Neo.windowConfigs?.[me.windowId] ?? Neo.config;
+
+        if (windowConfig.disableDocsPreview === true) {
+            await me.setMainContentIndex(6);
+            Neo.Main.setRoute({value: '/docs', windowId: me.windowId});
+            return
+        }
+
+        let {classId, kind, memberId} = params,
+            index                     = 7,
+            content                   = me.getReference('main-content');
+
+        me.docsPreviewRoute = route;
+        await me.setMainContentIndex(index);
+
+        let item   = content.items[index],
+            reader = item instanceof Neo.component.Base ? item : item ? await content.layout.loadModule(item, index) : null;
+
+        if (!reader || me.activeIndex !== index || me.docsPreviewRoute !== route) return;
+
+        return reader.openMember({
+            classId : classId || null,
+            kind    : classId ? kind : null,
+            memberId: classId ? memberId : null,
+            search  : route?.search ?? windowConfig?.url?.search ?? ''
         })
     }
 

@@ -1,7 +1,11 @@
-import MainContainer from './app/view/MainContainer.mjs';
+import Host from './app/view/Host.mjs';
 
-export const onStart = () => Neo.app({
-    mainView: MainContainer,
-    name    : 'Docs'
-});
+export const onStart = () => {
+    let windowId     = Neo.bootingWindowId,
+        initialRoute = Neo.windowConfigs?.[windowId]?.hash ?? Neo.config.hash ?? '';
 
+    return Neo.app({
+        mainView: {module: Host, initialRoute},
+        name    : 'Docs'
+    })
+};

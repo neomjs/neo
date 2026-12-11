@@ -59,6 +59,11 @@ export const FORBIDDEN_PREFIXES = [
         prefix: '.neo-ai-data/',
         allow : [],
         why   : 'Agent OS plane state — server logs, wake-daemon files, deployment snapshots, and the Memory Core SQLite graph (agent memories, session records, A2A edges). Nothing under it ships; the concept ontology lives in the plane.'
+    },
+    {
+        prefix: 'test/fixtures/reference-preview/',
+        allow : [],
+        why   : 'Test-only Option E reference-preview parity fixtures stay out of the npm package; runtime manifests are generated into docs/output/reference-preview/.'
     }
 ];
 

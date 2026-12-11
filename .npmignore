@@ -14,6 +14,8 @@
 # imports the Playwright configs, `setup.mjs`, `fixtures.mjs` and their helpers from the test tree and never
 # runs the engine's suite. `check-package-contents` names the class too.
 *.spec.mjs
+# Test-only parity fixtures for the Option E API reference preview (`neomjs/neo#24049`).
+/test/fixtures/reference-preview
 # The frozen example capture recipes: input of `buildScripts/docs/captureExamples.mjs`, the Portal's cover tool,
 # which a workspace never runs.
 /buildScripts/docs/captureExamples.json

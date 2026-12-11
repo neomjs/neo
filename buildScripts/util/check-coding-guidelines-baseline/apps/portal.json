@@ -95,10 +95,6 @@
   "apps/portal/store/Videos.mjs": {
     "compact-jsdoc-loss": ["Videos.filters","Videos.sorters"]
   },
-  "apps/portal/view/Viewport.mjs": {
-    "class-summary-first": ["Viewport"],
-    "static-config-order": ["Viewport.items"]
-  },
   "apps/portal/view/ViewportStateProvider.mjs": {
     "class-summary-first": ["ViewportStateProvider"]
   },

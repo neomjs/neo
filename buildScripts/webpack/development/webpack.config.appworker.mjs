@@ -1,10 +1,10 @@
-import fs                                                                from 'fs-extra';
-import path                                                              from 'path';
-import webpack                                                           from 'webpack';
-import {spawnSync}                                                       from 'child_process';
-import {copyDistAppAssets, copyDistExampleFavicon, excludedResourcesFor} from '../../util/distAppAssets.mjs';
-import workerContextRebasePlugin                                         from '../workerContextRebasePlugin.mjs';
-import {rewritePathnameConfig, rewritePathnameHtml}                      from '../../util/esmDistTransforms.mjs';
+import fs                                                                    from 'fs-extra';
+import path                                                                  from 'path';
+import webpack                                                               from 'webpack';
+import {spawnSync}                                                           from 'child_process';
+import {copyDistAppAssets, copyDistExampleFavicon, excludedResourcesFor}     from '../../util/distAppAssets.mjs';
+import workerContextRebasePlugin                                             from '../workerContextRebasePlugin.mjs';
+import {preserveDocsExampleMode, rewritePathnameConfig, rewritePathnameHtml} from '../../util/esmDistTransforms.mjs';
 
 const cwd                   = process.cwd(),
       cpOpts                = {env: process.env, cwd: cwd, stdio: 'inherit', shell: true},
@@ -76,6 +76,7 @@ export default env => {
 
         content = requireJson(inputPath);
         const appConfig = content, outputDirectory = path.join(buildTarget.folder, folder, lAppName);
+        preserveDocsExampleMode(appConfig);
         rewritePathnameConfig(appConfig, outputDirectory);
 
         // Strip parent-dir (`..`) path segments — complete by construction (no substring-replace

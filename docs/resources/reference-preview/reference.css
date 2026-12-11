@@ -1,0 +1,419 @@
+.docs-shell {
+    --reference-background: var(--neo-color-background-canvas, var(--neo-global-background-color, light-dark(#f7f8fa, #111723)));
+    --reference-text: var(--neo-color-text-default, var(--neo-global-color, light-dark(#172335, #edf3fb)));
+    --reference-surface: var(--neo-color-background-surface, light-dark(#fff, #1a2330));
+    --reference-border: var(--neo-color-border-default, light-dark(#d8e1eb, #45556b));
+    --reference-muted: var(--neo-color-text-muted, light-dark(#43566b, #b9c9dc));
+    --reference-accent: var(--neo-color-text-accent, light-dark(#174679, #c1dfff));
+    --reference-selection: var(--neo-color-background-selected, light-dark(#e7eef7, #263d54));
+
+    background: var(--reference-background);
+    color: var(--reference-text);
+    color-scheme: light dark;
+    display: block;
+    font: 16px / 1.55 var(--neo-font-family-sans, var(--neo-global-font-family, system-ui, sans-serif));
+    min-height: 100%;
+    overflow: auto;
+    width: 100%;
+}
+
+.docs-shell .top-bar,
+.docs-shell .search-band,
+.docs-shell .reader-layout {
+    padding-inline: max(1.25rem, calc((100% - 76rem) / 2));
+}
+
+.docs-shell .top-bar,
+.docs-shell .search-band {
+    align-items: center;
+    background: var(--reference-surface);
+    border-bottom: 1px solid var(--reference-border);
+    display: flex;
+    gap: .75rem;
+}
+
+.docs-shell .top-bar {
+    justify-content: space-between;
+    min-height: 4.25rem;
+}
+
+.docs-shell .top-links {
+    display: flex;
+    gap: 1rem;
+}
+
+.docs-shell a {
+    color: var(--reference-accent);
+    text-underline-offset: .2em;
+}
+
+.docs-shell :is(a, button, input, .reference-content h1):focus-visible {
+    outline: 3px solid var(--reference-accent);
+    outline-offset: 3px;
+}
+
+.docs-shell .route-status {
+    clip-path: inset(50%);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
+.docs-shell .brand {
+    color: var(--reference-text);
+    font-size: 1.15rem;
+    font-weight: 720;
+    text-decoration: none;
+}
+
+.docs-shell .search-band {
+    padding-block: 1rem;
+}
+
+.docs-shell .search-label {
+    color: var(--reference-text);
+    font-weight: 650;
+}
+
+.docs-shell .reference-search,
+.docs-shell .inherited-toggle,
+.docs-shell .protected-toggle {
+    background: var(--reference-background);
+    border: 1px solid var(--reference-border);
+    border-radius: .4rem;
+    color: var(--reference-text);
+    font: inherit;
+    padding: .5rem .65rem;
+}
+
+.docs-shell .reference-search {
+    flex: 1;
+    min-width: 6rem;
+}
+
+.docs-shell .reference-search::placeholder {
+    color: var(--reference-muted);
+    opacity: 1;
+}
+
+.docs-shell .inherited-toggle,
+.docs-shell .protected-toggle {
+    cursor: pointer;
+}
+
+.docs-shell :is(.inherited-toggle, .protected-toggle)[aria-pressed="true"] {
+    background: var(--reference-selection);
+    border-color: var(--reference-accent);
+}
+
+.docs-shell .reader-layout {
+    align-items: start;
+    display: grid;
+    gap: 2rem;
+    grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
+    padding-block: 1.8rem 3rem;
+}
+
+.docs-shell .ns-group + .ns-group {
+    margin-top: .4rem;
+}
+
+.docs-shell .ns-toggle {
+    background: transparent;
+    border: 0;
+    border-radius: .3rem;
+    color: var(--reference-text);
+    cursor: pointer;
+    display: block;
+    font: 600 .88rem / 1.4 inherit;
+    padding: .35rem .45rem;
+    text-align: left;
+    width: 100%;
+}
+
+.docs-shell .ns-toggle:hover {
+    background: var(--reference-selection);
+}
+
+.docs-shell .reference-nav :is(h2, h3),
+.docs-shell .reference-content :is(h1, h2, p) {
+    color: var(--reference-text);
+}
+
+.docs-shell .reference-nav h2,
+.docs-shell .reference-content h2 {
+    font-size: 1.05rem;
+    margin: 0 0 .65rem;
+}
+
+.docs-shell .member-link,
+.docs-shell .result-link {
+    border-radius: .3rem;
+    display: flex;
+    flex-direction: column;
+    padding: .3rem .6rem .3rem 1.25rem;
+    text-decoration: none;
+}
+
+.docs-shell .member-link:hover,
+.docs-shell .result-link:hover,
+.docs-shell .member-link[aria-current="page"] {
+    background: var(--reference-selection);
+}
+
+.docs-shell .member-link[aria-current="page"] {
+    box-shadow: inset 3px 0 var(--reference-accent);
+}
+
+.docs-shell :is(.member-link, .result-link) span,
+.docs-shell :is(code, .class-path) {
+    font-family: var(--neo-font-family-mono, var(--neo-global-code-font-family, ui-monospace, monospace));
+}
+
+.docs-shell :is(.member-link, .result-link) small,
+.docs-shell .reference-nav .result-count {
+    color: var(--reference-muted);
+}
+
+.docs-shell .reference-content {
+    background: var(--reference-surface);
+    border: 1px solid var(--reference-border);
+    border-radius: .55rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: clamp(1.15rem, 4vw, 2.6rem);
+}
+
+.docs-shell .reference-content .class-path {
+    color: var(--reference-muted);
+    font-size: .9rem;
+    margin: 0 0 .35rem;
+}
+
+.docs-shell .reference-content h1 {
+    font-size: clamp(1.8rem, 4vw, 2.8rem);
+    line-height: 1.15;
+    margin: 0 0 .5rem;
+}
+
+.docs-shell .class-badges,
+.docs-shell .section-toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+    margin: .75rem 0 1rem;
+}
+
+.docs-shell .badge {
+    background: var(--reference-selection);
+    border: 1px solid var(--reference-border);
+    border-radius: .3rem;
+    color: var(--reference-text);
+    font-size: .78rem;
+    font-weight: 600;
+    padding: .1rem .45rem;
+}
+
+.docs-shell .badge-accent {
+    border-color: var(--reference-accent);
+    color: var(--reference-accent);
+}
+
+.docs-shell .badge-muted {
+    color: var(--reference-muted);
+}
+
+.docs-shell .section-jump {
+    background: var(--reference-background);
+    border: 1px solid var(--reference-border);
+    border-radius: .35rem;
+    color: var(--reference-text);
+    cursor: pointer;
+    font: 600 .85rem / 1.3 inherit;
+    padding: .35rem .65rem;
+}
+
+.docs-shell .section-jump:hover {
+    background: var(--reference-selection);
+    border-color: var(--reference-accent);
+}
+
+.docs-shell .section-heading {
+    border-bottom: 1px solid var(--reference-border);
+    margin-top: 1.8rem;
+    padding-bottom: .35rem;
+}
+
+.docs-shell .member-cards,
+.docs-shell .landing-grid {
+    display: grid;
+    gap: .65rem;
+    list-style: none;
+    margin: .75rem 0 1.4rem;
+    padding: 0;
+}
+
+.docs-shell .landing-grid {
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+
+.docs-shell .member-card,
+.docs-shell .landing-card,
+.docs-shell .stat-card {
+    background: var(--reference-background);
+    border: 1px solid var(--reference-border);
+    border-radius: .4rem;
+    padding: .65rem .85rem;
+}
+
+.docs-shell .member-card-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+}
+
+.docs-shell .member-card-head a {
+    font-family: var(--neo-font-family-mono, ui-monospace, monospace);
+    font-weight: 650;
+}
+
+.docs-shell .member-card-type {
+    font-size: .88rem;
+    margin-top: .25rem;
+}
+
+.docs-shell .member-card-summary {
+    color: var(--reference-muted);
+    font-size: .92rem;
+    margin: .3rem 0 0;
+}
+
+.docs-shell .landing-stats {
+    display: grid;
+    gap: .75rem;
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+    margin: 1.25rem 0 1.75rem;
+}
+
+.docs-shell .stat-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.docs-shell .stat-card strong {
+    font-size: 1.5rem;
+    line-height: 1.2;
+}
+
+.docs-shell .stat-card span {
+    color: var(--reference-muted);
+    font-size: .85rem;
+}
+
+.docs-shell .reference-content .member-kind {
+    color: var(--reference-accent);
+    font-size: .9rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.docs-shell .summary {
+    font-size: 1.05rem;
+    max-width: 65ch;
+}
+
+.docs-shell .facts,
+.docs-shell .payload {
+    display: grid;
+    gap: .4rem 1rem;
+    grid-template-columns: max-content minmax(0, 1fr);
+    margin: 1.4rem 0;
+}
+
+.docs-shell :is(.facts, .payload) dt {
+    color: var(--reference-muted);
+    font-weight: 650;
+}
+
+.docs-shell :is(.facts, .payload) dd {
+    margin: 0;
+}
+
+.docs-shell .payload small {
+    color: var(--reference-muted);
+    display: block;
+    font-weight: 400;
+}
+
+.docs-shell code {
+    background: var(--reference-selection);
+    border-radius: .2rem;
+    color: var(--reference-text);
+    padding: .06em .25em;
+}
+
+.docs-shell .member-resources {
+    align-items: center;
+    border-top: 1px solid var(--reference-border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+}
+
+.docs-shell .source-unverified {
+    color: var(--reference-muted);
+    font-family: var(--neo-font-family-mono, ui-monospace, monospace);
+    font-size: .88rem;
+}
+
+.neo-docs-host .docs-shell {
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+}
+
+@media (max-width: 650px) {
+    .docs-shell .search-band {
+        flex-wrap: wrap;
+        gap: .5rem;
+    }
+
+    .docs-shell .search-label {
+        flex: 1 1 100%;
+    }
+
+    .docs-shell .reference-search {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .docs-shell .inherited-toggle,
+    .docs-shell .protected-toggle {
+        flex: 1 1 0;
+        text-align: center;
+    }
+
+    .docs-shell .reader-layout {
+        gap: 1rem;
+        grid-template-columns: minmax(0, 1fr);
+        padding-top: 1rem;
+    }
+
+    .docs-shell .reference-nav[aria-label="API classes"] {
+        order: 2;
+    }
+
+    .docs-shell .facts .reference-type {
+        grid-column: 1 / -1;
+    }
+
+    .docs-shell .payload {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

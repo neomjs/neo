@@ -1,11 +1,11 @@
-import fs                                                                from 'fs-extra';
-import path                                                              from 'path';
-import {spawnSync}                                                       from 'child_process';
-import {copyDistAppAssets, copyDistExampleFavicon, excludedResourcesFor} from '../../util/distAppAssets.mjs';
-import {minifyHtml}                                                      from '../../util/minifyHtml.mjs';
-import * as Terser                                                       from 'terser';
-import workerContextRebasePlugin                                         from '../workerContextRebasePlugin.mjs';
-import {rewritePathnameConfig, rewritePathnameHtml}                      from '../../util/esmDistTransforms.mjs';
+import fs                                                                    from 'fs-extra';
+import path                                                                  from 'path';
+import {spawnSync}                                                           from 'child_process';
+import {copyDistAppAssets, copyDistExampleFavicon, excludedResourcesFor}     from '../../util/distAppAssets.mjs';
+import {minifyHtml}                                                          from '../../util/minifyHtml.mjs';
+import * as Terser                                                           from 'terser';
+import workerContextRebasePlugin                                             from '../workerContextRebasePlugin.mjs';
+import {preserveDocsExampleMode, rewritePathnameConfig, rewritePathnameHtml} from '../../util/esmDistTransforms.mjs';
 
 const
     cwd            = process.cwd(),
@@ -93,6 +93,7 @@ export default async function(env) {
 
         content = requireJson(inputPath);
         const appConfig = content, outputDirectory = path.join(buildTarget.folder, folder, lAppName);
+        preserveDocsExampleMode(appConfig);
         rewritePathnameConfig(appConfig, outputDirectory);
         delete content.environment;
 
