@@ -534,6 +534,83 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
                 view.isThumbDragging   = false;
                 VdomHelper.updateBatch = originalUpdateBatch
             }
+        });
+
+        test('filtering or clearing to no rows drops both inline heights; restoring rows brings them back', async () => {
+            let {body, verticalScrollbar, view} = grid,
+                expectEmpty                     = () => {
+                    expect(view.getScrollExtent()).toBe(0);
+                    expect(view.paged).toBe(false);
+                    expect(body.vdom.height).toBeUndefined();
+                    expect(body.vnode.style?.height).toBeFalsy();
+                    expect(verticalScrollbar.vdom.cn[0].height).toBeUndefined()
+                };
+
+            store.filters = [{property: 'id', operator: '<', value: 0}];
+            await view.promiseUpdate();
+            expect(store.count).toBe(0);
+            expectEmpty();
+
+            store.filters = null;
+            await view.promiseUpdate();
+            expect(view.paged).toBe(true);
+            expect(body.vdom.height).toBe(`${maxHeight}px`);
+            expect(verticalScrollbar.vdom.cn[0].height).toBe(`${maxHeight}px`);
+
+            store.clear();
+            await view.promiseUpdate();
+            expectEmpty()
+        });
+
+        test('replacing the store with an empty one or null drops both inline heights',async () => {
+            let {body, verticalScrollbar, view} = grid,
+                empty                           = createStore(0);
+
+            grid.store = empty;
+            await view.promiseUpdate();
+
+            expect(view.getScrollExtent()).toBe(0);
+            expect(view.paged).toBe(false);
+            expect(body.vdom.height).toBeUndefined();
+            expect(verticalScrollbar.vdom.cn[0].height).toBeUndefined();
+
+            // swapping a populated store back in sizes both again, without a load
+            grid.store = store;
+            await view.promiseUpdate();
+            expect(body.vdom.height).toBe(`${maxHeight}px`);
+            expect(verticalScrollbar.vdom.cn[0].height).toBe(`${maxHeight}px`);
+            expect(view.paged).toBe(true);
+
+            // detaching the store entirely drops them again
+            grid.store = null;
+            await view.promiseUpdate();
+            expect(view.getScrollExtent()).toBe(0);
+            expect(view.paged).toBe(false);
+            expect(body.vdom.height).toBeUndefined();
+            expect(body.vnode.style?.height).toBeFalsy();
+            expect(verticalScrollbar.vdom.cn[0].height).toBeUndefined();
+
+            // re-attaching the populated store after null restores both, without a load
+            grid.store = store;
+            await view.promiseUpdate();
+            expect(view.getScrollExtent()).toBe(extent);
+            expect(view.paged).toBe(true);
+            expect(body.vdom.height).toBe(`${maxHeight}px`);
+            expect(verticalScrollbar.vdom.cn[0].height).toBe(`${maxHeight}px`);
+            empty.destroy()
+        });
+
+        test('destroying the grid does not resize what it tears down', async () => {
+            let {verticalScrollbar, view} = grid,
+                calls                     = 0;
+
+            view.updateScrollHeight = verticalScrollbar.updateScrollHeight = () => calls++;
+
+            grid.destroy();
+            expect(calls).toBe(0);
+
+            // afterEach tears down a live grid
+            grid = await createGrid(store)
         })
     })
 });
