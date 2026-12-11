@@ -122,8 +122,10 @@ test.describe('buildScripts/docs/referencePreview', () => {
                     {path: ['pageContainer'], source: {state: 'literal', value: 'pageContainerConfig'}}
                 ],
                 options  : {
-                    clone: {state: 'literal', value: 'deep'},
-                    merge: {state: 'literal', value: 'deep'}
+                    clone     : {state: 'literal', value: 'deep'},
+                    cloneOnGet: {state: 'literal', value: 'none'},
+                    isEqual   : {state: 'callable'},
+                    merge     : {state: 'literal', value: 'deep'}
                 }
             });
             expect(content.configs.find(c => c.name === 'layout')).toMatchObject({
@@ -176,7 +178,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
         }
     });
 
-    test('resolveSourceRevision binds commit + packageDigest strictly and fails closed on enclosing repos or tampered digests (OQ-9)', () => {
+    test('resolveSourceRevision binds commit + packageDigest strictly and fails closed on enclosing repos or tampered digests (OQ-9)', async () => {
         const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-source-rev-'));
 
         try {
@@ -243,7 +245,38 @@ test.describe('buildScripts/docs/referencePreview', () => {
             const registryOk = resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false});
             expect(registryOk).toMatchObject({commit: validSha, packageDigest: realDigest, source: 'npm-registry-githead', status: 'verified'});
 
-            // Modifying an installed Engine file while keeping package-lock.json fixed MUST fail closed
+            // Modifying an installed Engine file under src/ OR docs/app/ while keeping staged/lockfile provenance fixed MUST fail closed
+            const docsCtrlPath = path.join(engineDir, 'docs/app/view/HostController.mjs');
+            fs.mkdirSync(path.dirname(docsCtrlPath), {recursive: true});
+            fs.writeFileSync(docsCtrlPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass HostController extends Base { static config = { className: \'Docs.view.HostController\' } }\nexport default HostController;\n');
+            const withDocsDigest = computeEnginePackageDigest(engineDir);
+            const docsUnedited   = await buildReferencePreview({
+                cwd      : tmpWs,
+                env      : {NEO_DOCS_PACKAGE_DIGEST: withDocsDigest, NEO_DOCS_SOURCE_COMMIT: validSha},
+                insideNeo: false,
+                outputDir: path.join(tmpWs, 'out-unedited')
+            });
+            expect(docsUnedited.sourceRevision).toMatchObject({commit: validSha, packageDigest: withDocsDigest, status: 'verified'});
+            const uneditedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-unedited/classes/Docs.view.HostController.json'), 'utf8'));
+            expect(uneditedCtrl.sourceRevision.status).toBe('verified');
+            expect(uneditedCtrl.line).toBe(2);
+
+            // Prepending a comment to the installed Docs file shifts line numbers and MUST invalidate the staged binding
+            fs.writeFileSync(docsCtrlPath, '// prepended comment\n' + fs.readFileSync(docsCtrlPath, 'utf8'));
+            const docsEdited = await buildReferencePreview({
+                cwd      : tmpWs,
+                env      : {NEO_DOCS_PACKAGE_DIGEST: withDocsDigest, NEO_DOCS_SOURCE_COMMIT: validSha},
+                insideNeo: false,
+                outputDir: path.join(tmpWs, 'out-docs-edited')
+            });
+            expect(docsEdited.sourceRevision.status).toBe('unverified');
+            expect(docsEdited.sourceRevision.commit).toBeNull();
+            const editedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-docs-edited/classes/Docs.view.HostController.json'), 'utf8'));
+            expect(editedCtrl.sourceRevision.status).toBe('unverified');
+            expect(editedCtrl.revision).toBeNull();
+
+            // Restoring docs file and editing an installed src/ control MUST also fail closed
+            fs.writeFileSync(docsCtrlPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass HostController extends Base { static config = { className: \'Docs.view.HostController\' } }\nexport default HostController;\n');
             fs.writeFileSync(path.join(engineDir, 'src/core/Base.mjs'), 'class Base { /* modified */ }\nexport default Base;\n');
             const registryModified = resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false});
             expect(registryModified.status).toBe('unverified');
@@ -251,6 +284,38 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(registryModified.packageDigest).not.toBe(realDigest)
         } finally {
             fs.rmSync(tmpWs, {force: true, recursive: true})
+        }
+    });
+
+    test('retains inherited config descriptor options and excludes class-setup mixins from effective configs on real WeekContainer', async () => {
+        const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-week-container-'));
+        try {
+            await buildReferencePreview({
+                cwd  : repoRoot,
+                files: [
+                    'src/core/Base.mjs',
+                    'src/component/Abstract.mjs',
+                    'src/component/Base.mjs',
+                    'src/container/Base.mjs',
+                    'src/calendar/view/settings/WeekContainer.mjs',
+                    'src/mixin/DomEvents.mjs',
+                    'src/mixin/VdomLifecycle.mjs',
+                    'src/core/Observable.mjs'
+                ],
+                insideNeo: true,
+                outputDir: tmpOut
+            });
+
+            const weekRecord       = JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes/Neo.calendar.view.settings.WeekContainer.json'), 'utf8'));
+            const itemDefaultsCfg  = weekRecord.configs.find(cfg => cfg.name === 'itemDefaults');
+            const mixinsConfigItem = weekRecord.configs.find(cfg => cfg.name === 'mixins');
+
+            expect(itemDefaultsCfg).toBeTruthy();
+            expect(itemDefaultsCfg.descriptor?.options?.merge).toEqual({state: 'literal', value: 'deep'});
+            expect(mixinsConfigItem).toBeUndefined();
+            expect(weekRecord.mixins.map(m => m.classId)).toContain('Neo.mixin.VdomLifecycle')
+        } finally {
+            fs.rmSync(tmpOut, {force: true, recursive: true})
         }
     });
 

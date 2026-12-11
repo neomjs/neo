@@ -273,6 +273,8 @@ test('distinguishes mixin provenance and renders verified vs unverified source l
         installedOn   : 'Neo.component.Abstract',
         source        : {path: 'src/mixin/DomEvents.mjs', line: 65}
     };
+    const validSha     = '5174f7c02e57fe46e573c08a6780e0fa0020acf8';
+    const validDigest  = 'sha256:' + 'a'.repeat(64);
     const verifiedView = Object.assign(Object.create(MainContainer.prototype), {
         catalog       : {classes: []},
         catalogClasses: new Map(),
@@ -280,9 +282,10 @@ test('distinguishes mixin provenance and renders verified vs unverified source l
             id            : 'Neo.component.Base',
             isEngineSource: true,
             sourceRevision: {
-                commit : '5174f7c02e57fe46e573c08a6780e0fa0020acf8',
-                repoUrl: 'https://github.com/neomjs/neo',
-                status : 'verified'
+                commit       : validSha,
+                packageDigest: validDigest,
+                repoUrl      : 'https://github.com/neomjs/neo',
+                status       : 'verified'
             },
             examples      : []
         },
@@ -302,40 +305,45 @@ test('distinguishes mixin provenance and renders verified vs unverified source l
     ]);
     expect(nodes.find(node => node.tag === 'nav').cn).toContainEqual({
         tag : 'a',
-        href: 'https://github.com/neomjs/neo/blob/5174f7c02e57fe46e573c08a6780e0fa0020acf8/src/mixin/DomEvents.mjs#L65',
+        href: `https://github.com/neomjs/neo/blob/${validSha}/src/mixin/DomEvents.mjs#L65`,
         text: 'Source'
     });
 
-    // Unverified sourceRevision must NEVER emit a guessed GitHub blob link
-    const unverifiedView = Object.assign(Object.create(MainContainer.prototype), {
-        catalog       : {classes: []},
-        catalogClasses: new Map(),
-        currentClass  : {
-            id            : 'Neo.component.Base',
-            isEngineSource: true,
-            sourceRevision: {commit: null, repoUrl: 'https://github.com/neomjs/neo', status: 'unverified'},
-            examples      : []
-        },
-        currentMember: member,
-        routePrefix  : '#/reference/'
-    });
-    Object.defineProperty(unverifiedView, 'headingId', {value: 'test-reader__main-heading'});
+    // Incomplete or unverified bindings (explicit unverified, missing sourceRevision, revision-only, or absent digest)
+    // must NEVER emit a guessed GitHub blob link.
+    const incompleteRecords = [
+        {id: 'Neo.component.Base', isEngineSource: true, sourceRevision: {commit: null, packageDigest: validDigest, repoUrl: 'https://github.com/neomjs/neo', status: 'unverified'}, examples: []},
+        {id: 'Neo.component.Base', isEngineSource: true, examples: []},
+        {id: 'Neo.component.Base', isEngineSource: true, revision: validSha, examples: []},
+        {id: 'Neo.component.Base', isEngineSource: true, sourceRevision: {commit: validSha, repoUrl: 'https://github.com/neomjs/neo', status: 'verified'}, examples: []}
+    ];
 
-    const unverifiedNav = unverifiedView.renderMember().find(node => node.tag === 'nav').cn;
-    expect(unverifiedNav).toContainEqual({
-        tag                 : 'span',
-        cls                 : ['source-unverified'],
-        'data-source-status': 'unverified',
-        text                : 'Source unverified (src/mixin/DomEvents.mjs#L65)'
-    });
-    expect(unverifiedNav.some(item => {
-        if (item.tag !== 'a' || !item.href) return false;
-        try {
-            return new URL(item.href).hostname === 'github.com'
-        } catch {
-            return false
-        }
-    })).toBe(false)
+    for (const badRecord of incompleteRecords) {
+        const unverifiedView = Object.assign(Object.create(MainContainer.prototype), {
+            catalog       : {classes: []},
+            catalogClasses: new Map(),
+            currentClass  : badRecord,
+            currentMember : member,
+            routePrefix   : '#/reference/'
+        });
+        Object.defineProperty(unverifiedView, 'headingId', {value: 'test-reader__main-heading'});
+
+        const unverifiedNav = unverifiedView.renderMember().find(node => node.tag === 'nav').cn;
+        expect(unverifiedNav).toContainEqual({
+            tag                 : 'span',
+            cls                 : ['source-unverified'],
+            'data-source-status': 'unverified',
+            text                : 'Source unverified (src/mixin/DomEvents.mjs#L65)'
+        });
+        expect(unverifiedNav.some(item => {
+            if (item.tag !== 'a' || !item.href) return false;
+            try {
+                return new URL(item.href).hostname === 'github.com'
+            } catch {
+                return false
+            }
+        })).toBe(false)
+    }
 });
 
 test('dark-launches with enableDocsPreviewCta: false in Portal and Docs configs', () => {

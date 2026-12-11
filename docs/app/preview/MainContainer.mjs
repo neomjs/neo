@@ -1189,8 +1189,9 @@ class MainContainer extends Component {
     }
 
     /**
-     * @summary Builds a GitHub blob link strictly from a verified Engine `sourceRevision` commit, or
-     * renders an explicit unverified source badge whenever that binding is missing.
+     * @summary Builds a GitHub blob link strictly from a verified Engine `sourceRevision` binding
+     * carrying both a 40-char commit SHA and a `sha256:` package digest, or renders an explicit
+     * unverified source badge whenever any part of that binding is missing.
      * @param {Object}      data
      * @param {Object}      data.record      Active class manifest record.
      * @param {String|null} data.sourcePath  Engine-relative POSIX file path.
@@ -1201,10 +1202,9 @@ class MainContainer extends Component {
         if (!sourcePath) return null;
 
         let rev      = record?.sourceRevision,
-            verified = rev
-                ? (rev.status === 'verified' && Boolean(rev.commit) && record.isEngineSource !== false)
-                : Boolean(record?.revision && record.isEngineSource !== false),
-            commit   = rev ? rev.commit : record?.revision,
+            commit   = typeof rev?.commit === 'string' && /^[0-9a-f]{40}$/i.test(rev.commit) ? rev.commit : null,
+            digestOk = typeof rev?.packageDigest === 'string' && /^sha256:[0-9a-f]{64}$/i.test(rev.packageDigest),
+            verified = Boolean(rev && rev.status === 'verified' && commit && digestOk && record.isEngineSource !== false),
             repoUrl  = rev?.repoUrl || 'https://github.com/neomjs/neo',
             cleanRel = String(sourcePath).replace(/^node_modules\/neo\.mjs\//, ''),
             linePart = line ? `#L${line}` : '';

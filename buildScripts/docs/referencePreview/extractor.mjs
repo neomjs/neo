@@ -544,15 +544,20 @@ export function extractFileClasses({absPath, srcPath, repoPath = null, isEngineS
                         declaredSingleton = true
                     } else if (publicName === 'additionalThemeFiles' && astDefault.state === 'literal' && Array.isArray(astDefault.value)) {
                         additionalThemes = astDefault.value.filter(item => typeof item === 'string')
-                    } else if (publicName === 'mixins' && valueNode?.type === 'ArrayExpression') {
-                        for (const item of valueNode.elements) {
-                            if (item?.type === 'Identifier' && importMap.has(item.name)) {
-                                const binding = importMap.get(item.name);
-                                astMixinEntries.push({classId: binding.className, source: binding.repoPath, symbol: item.name})
-                            } else if (item?.type === 'Literal' && typeof item.value === 'string') {
-                                astMixinEntries.push({classId: item.value, source: null, symbol: item.value})
+                    } else if (publicName === 'mixins') {
+                        // Neo.setupClass consumes static config.mixins via applyMixins() and deletes it from ctor.config;
+                        // surface it strictly in the separate mixins list, never as an effective public config.
+                        if (valueNode?.type === 'ArrayExpression') {
+                            for (const item of valueNode.elements) {
+                                if (item?.type === 'Identifier' && importMap.has(item.name)) {
+                                    const binding = importMap.get(item.name);
+                                    astMixinEntries.push({classId: binding.className, source: binding.repoPath, symbol: item.name})
+                                } else if (item?.type === 'Literal' && typeof item.value === 'string') {
+                                    astMixinEntries.push({classId: item.value, source: null, symbol: item.value})
+                                }
                             }
                         }
+                        continue
                     }
 
                     if (propJsdoc.memberName && propJsdoc.memberName !== sourceKey && propJsdoc.memberName !== publicName) {
@@ -1018,6 +1023,32 @@ export function resolveClassCatalog(rawClasses) {
               eventMap    = new Map(),
               allMixins   = new Map();
 
+        // Merge config descriptors across inheritance/mixins using Neo.setupClass's last-defined-wins option merge
+        // so subclass overrides without a new descriptor still preserve inherited merge/clone/isEqual behavior.
+        const mergeDescriptors = (cur, prev) => {
+            if (!prev && !cur) return null;
+            if (!cur) {
+                return {
+                    mergeFrom: [...(prev.mergeFrom || [])],
+                    options  : {...(prev.options || {})}
+                }
+            }
+            if (!prev) {
+                return {
+                    mergeFrom: [...(cur.mergeFrom || [])],
+                    options  : {...(cur.options || {})}
+                }
+            }
+            const mergedFrom = new Map();
+            for (const item of [...(prev.mergeFrom || []), ...(cur.mergeFrom || [])]) {
+                mergedFrom.set((item.path || []).join('.'), item)
+            }
+            return {
+                mergeFrom: [...mergedFrom.values()],
+                options  : {...(prev.options || {}), ...(cur.options || {})}
+            }
+        };
+
         const applyMixinClass = (mixinEntry, installedOn) => {
             const mixinCls = byId.get(mixinEntry.classId);
             if (!mixinCls) return;
@@ -1042,8 +1073,9 @@ export function resolveClassCatalog(rawClasses) {
             for (const cfg of mixinCls.configs) {
                 const prev = configMap.get(cfg.name);
                 configMap.set(cfg.name, stamp(cfg, {
-                    overrides: prev ? prev.declaringClass : null,
-                    reactive : Boolean(cfg.declaresReactivity || prev?.reactive)
+                    descriptor: mergeDescriptors(cfg.descriptor, prev?.descriptor),
+                    overrides : prev ? prev.declaringClass : null,
+                    reactive  : Boolean(cfg.declaresReactivity || prev?.reactive)
                 }))
             }
             for (const fld of mixinCls.fields) {
@@ -1082,7 +1114,8 @@ export function resolveClassCatalog(rawClasses) {
                 const prev = configMap.get(cfg.name);
                 configMap.set(cfg.name, stamp(cfg, {
                     ...mergeInherited(cfg, prev),
-                    reactive: Boolean(cfg.declaresReactivity || prev?.reactive)
+                    descriptor: mergeDescriptors(cfg.descriptor, prev?.descriptor),
+                    reactive  : Boolean(cfg.declaresReactivity || prev?.reactive)
                 }))
             }
             for (const fld of step.fields) {

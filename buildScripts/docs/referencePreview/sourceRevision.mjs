@@ -22,6 +22,7 @@ import path           from 'node:path';
 
 const COMMIT_SHA_RE    = /^[0-9a-f]{40}$/i;
 const DEFAULT_REPO_URL = 'https://github.com/neomjs/neo';
+export const ENGINE_SOURCE_ROOTS = ['src', 'ai', 'docs/app'];
 
 /**
  * @summary Normalizes a `package.json` repository URL into a clean HTTPS GitHub repository base URL.
@@ -47,10 +48,10 @@ export function normalizeRepoUrl(repository) {
 
 /**
  * @summary Computes a deterministic SHA-256 package digest over the Engine's `package.json`
- * (`name`, `version`) and sorted `src/*.mjs` / source files so staged or npm-installed Engine trees
- * can be cryptographically verified against a declared source revision.
+ * (`name`, `version`) and sorted Engine `.mjs` source files (`src/`, `ai/`, `docs/app/`) so staged
+ * or npm-installed Engine trees can be cryptographically verified against a declared source revision.
  * @param {String}   engineRoot  Absolute path to the Engine root (`cwd` or `node_modules/neo.mjs`).
- * @param {String[]} [relFiles]  Optional Engine-relative POSIX paths (defaults to sorted `src/**\/*.mjs`).
+ * @param {String[]} [relFiles]  Optional Engine-relative POSIX paths (defaults to sorted `ENGINE_SOURCE_ROOTS` `.mjs` files).
  * @returns {String} Hex-encoded SHA-256 digest prefixed with `sha256:`.
  */
 export function computeEnginePackageDigest(engineRoot, relFiles) {
@@ -80,17 +81,13 @@ export function computeEnginePackageDigest(engineRoot, relFiles) {
 }
 
 /**
- * @summary Collects sorted Engine-relative POSIX `.mjs` paths under `src/` for package-digest binding.
+ * @summary Collects sorted Engine-relative POSIX `.mjs` paths across every Engine source root
+ * eligible for verified Source links (`src/`, `ai/`, `docs/app/`).
  * @param {String} engineRoot
  * @returns {String[]}
  */
-function collectEngineSourceFiles(engineRoot) {
-    const srcRoot = path.join(engineRoot, 'src'),
-          results = [];
-
-    if (!fs.existsSync(srcRoot)) {
-        return results
-    }
+export function collectEngineSourceFiles(engineRoot) {
+    const results = [];
 
     const walk = dir => {
         const entries = fs.readdirSync(dir, {withFileTypes: true}).sort((a, b) => a.name.localeCompare(b.name));
@@ -105,8 +102,14 @@ function collectEngineSourceFiles(engineRoot) {
         }
     };
 
-    walk(srcRoot);
-    return results
+    for (const rootRel of ENGINE_SOURCE_ROOTS) {
+        const absRoot = path.join(engineRoot, rootRel);
+        if (fs.existsSync(absRoot)) {
+            walk(absRoot)
+        }
+    }
+
+    return results.sort()
 }
 
 /**

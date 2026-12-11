@@ -3,7 +3,7 @@ import fsSync from 'node:fs';
 import path   from 'node:path';
 import {extractFileClasses,
         resolveClassCatalog}   from './extractor.mjs';
-import {resolveSourceRevision} from './sourceRevision.mjs';
+import {collectEngineSourceFiles, resolveSourceRevision} from './sourceRevision.mjs';
 import {getThemeNamespace,
         getThemeSheetPath}     from '../../../src/util/Theme.mjs';
 
@@ -273,6 +273,7 @@ export async function buildReferencePreview({
 
     const catalog        = resolveClassCatalog(rawClasses),
           revision       = sourceRevision || resolveSourceRevision({cwd, engineRoot: resolvedRoot, env, insideNeo: isEngine}),
+          coveredFiles   = revision.source === 'git-checkout' ? null : new Set(collectEngineSourceFiles(resolvedRoot)),
           themeHooks     = themeHooksManifest ?? loadLocalThemeHooks(cwd, resolvedRoot),
           sortedIds      = [...catalog.keys()].sort((a, b) => a.localeCompare(b)),
           stagingDir     = path.join(path.dirname(targetDir), `.reference-preview-tmp-${process.pid}-${Date.now()}`),
@@ -321,11 +322,27 @@ export async function buildReferencePreview({
             totals.events      += ownEvents.length;
             totals.diagnostics += cls.diagnostics.length;
 
+            // Every Engine file linked from a non-git consumer/staged build must be covered by the verified digest;
+            // otherwise mark the class unverified rather than emitting a verified link to unhashed bytes.
+            const linkedPaths = [
+                      cls.repoPath,
+                      ...cls.members.map(m => m.source?.path?.replace(/^node_modules\/neo\.mjs\//, ''))
+                  ].filter(Boolean),
+                  uncovered   = Boolean(
+                      cls.isEngineSource &&
+                      revision.status === 'verified' &&
+                      coveredFiles &&
+                      linkedPaths.some(rel => !coveredFiles.has(rel))
+                  ),
+                  clsRevision = uncovered
+                      ? {...revision, commit: null, status: 'unverified'}
+                      : revision;
+
             const classFileRel = `classes/${id}.json`,
                   classPayload = {
                       schemaVersion : SCHEMA_VERSION,
-                      sourceRevision: revision,
-                      revision      : revision.status === 'verified' ? revision.commit : null,
+                      sourceRevision: clsRevision,
+                      revision      : clsRevision.status === 'verified' ? clsRevision.commit : null,
                       examples,
                       ...cls,
                       themeHooks    : clsHooks
