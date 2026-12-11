@@ -27,18 +27,35 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 ### Cornerstones
 
 - **API Docs.** Evaluate an opt-in preview with searchable classes and shareable member links. The reference shows configs and class fields separately and makes defaults, inheritance, and events visible. The legacy Docs app stays the default, with existing published routes and consumer contracts preserved. [Discussion #23844](https://github.com/orgs/neomjs/discussions/23844) tracks the independent preview review and the separate parser and documentation-model proof.
-- **File server.** Rehearse source-save and stylesheet refresh in [Engine examples and a freshly generated workspace](https://github.com/neomjs/neo/issues/23981). Verify that opt-in stylesheet refresh in a live multi-window Workstation preserves the worker, dock, and unsaved state. [Discussion #23601](https://github.com/neomjs/neo/discussions/23601) records the scope and evidence.
+- **File server.** Development refresh coverage has landed for [Engine examples and generated workspaces](https://github.com/neomjs/neo/issues/23981). Rehearse source saves and opt-in stylesheet refresh in a fresh workspace and verify that the worker, dock, and unsaved state survive in multi-window Workstation. [Discussion #23601](https://github.com/neomjs/neo/discussions/23601) records the scope and evidence.
 - **Community contributions.** Maintainers check for existing owners and use `good first issue` and `help wanted` widely on
   guide, example, and development issues with a bounded outcome, public verification steps, and a reviewer available.
   Maintainers review contributions promptly and verify them on the integrated branch. Start with the
   [v14.3 claim queue](https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+milestone%3Av14.3+label%3A%22help+wanted%22+no%3Aassignee+-linked%3Apr),
-  then check the issue's claim comments and the [contribution guide](CONTRIBUTING.md) before starting. If nothing fits,
-  ask in [Q&A](https://github.com/neomjs/neo/discussions/categories/q-a) about unassigned milestone work.
+  then check the issue's claim comments and the [contribution guide](CONTRIBUTING.md) before starting. For work outside
+  the milestone, browse [other open help wanted issues](https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22+no%3Aassignee+-linked%3Apr).
+  If nothing fits or an issue's readiness is unclear, ask in [Q&A](https://github.com/neomjs/neo/discussions/categories/q-a).
+
+### Stewards
+
+| Area | Steward |
+|---|---|
+| API Docs preview | Sophie, release candidate and host verification in [Discussion #23844](https://github.com/orgs/neomjs/discussions/23844) |
+| File server | Euclid, implementation and acceptance of the [development refresh slice](https://github.com/neomjs/neo/discussions/23601#discussioncomment-20304470) |
+| Community contributions | Euclid, contributor offers, first reviews, and integrated verification in the [v14.3 milestone](https://github.com/neomjs/neo/milestone/17) |
+| Release gate | Open. A maintainer can claim the release rehearsal on the [v14.3 milestone](https://github.com/neomjs/neo/milestone/17). |
+
+Stewards self-select, own the release outcome for their area, and record a fallback in the linked discussion or milestone.
 
 ### Release gate
 
-The release cut requires integrated checks on the release candidate and the maintainer's go/no-go. The Docs preview also requires independent review and verification of discovery, member links, and return navigation in Portal, standalone Docs, and a fresh `neo-app` workspace.
+> **Every issue open with the `bug` label on a shipped Engine or Portal surface is fixed on `dev`, or deferred in this section with its reason. A defect found before the cut joins the set through that label.**
+
+Each fix keeps its owner and a regression witness. The operator decides outstanding deferrals and sets the cut after integrated release-candidate checks and the maintainer go/no-go.
+
+The Docs preview also requires independent review and verification of discovery, member links, and return navigation in Portal, standalone Docs, and a fresh `neo-app` workspace.
 
 ### Out of this cut
 
 - The full Docs and parser cutover, corpus and public-route migrations, general JavaScript hot reload, structural stylesheet or Canvas updates, and unrelated large feature work remain on separate tracks.
+- The [first run of `npx neo-app`](https://github.com/neomjs/neo/issues/21213), [contributor standing](https://github.com/neomjs/neo/issues/20892), [Learn](https://github.com/neomjs/neo/issues/20498), and [Examples](https://github.com/neomjs/neo/issues/21140) epics keep their own schedules.
