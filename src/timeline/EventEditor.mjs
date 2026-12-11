@@ -29,23 +29,23 @@ class EventEditor extends Dialog {
      * @static
      */
     static i18n = {
-        'neo.timeline.eventEditor.action.cancel'      : {context: 'Discard the event edit and close the editor', default: 'Cancel'},
-        'neo.timeline.eventEditor.action.save'        : {context: 'Save the event edit and close the editor', default: 'Save'},
-        'neo.timeline.eventEditor.bound.end'          : {context: 'Name of the end bound inside a validation message', default: 'end'},
-        'neo.timeline.eventEditor.bound.start'        : {context: 'Name of the start bound inside a validation message', default: 'start'},
+        'neo.timeline.eventEditor.action.cancel'       : {context: 'Discard the event edit and close the editor', default: 'Cancel'},
+        'neo.timeline.eventEditor.action.save'         : {context: 'Save the event edit and close the editor', default: 'Save'},
+        'neo.timeline.eventEditor.bound.end'           : {context: 'Name of the end bound inside a validation message', default: 'end'},
+        'neo.timeline.eventEditor.bound.start'         : {context: 'Name of the start bound inside a validation message', default: 'start'},
         'neo.timeline.eventEditor.error.endBeforeStart': {context: 'Validation error when the end precedes the start', default: 'End date must not precede start date'},
-        'neo.timeline.eventEditor.error.invalidDate'  : {context: 'Validation error for an unreadable bound date', default: 'Invalid {label} date', params: ['label']},
-        'neo.timeline.eventEditor.error.invalidTime'  : {context: 'Validation error for an unreadable bound time', default: 'Invalid {label} time', params: ['label']},
-        'neo.timeline.eventEditor.error.saveRefused'  : {context: 'Fallback error when the owner refuses an edit without a message', default: 'The edit could not be saved.'},
-        'neo.timeline.eventEditor.field.end'          : {context: 'Label of the end date field', default: 'End'},
-        'neo.timeline.eventEditor.field.endTime'      : {context: 'Label of the end time field', default: 'End time'},
-        'neo.timeline.eventEditor.field.progress'     : {context: 'Label of the percent done field', default: 'Progress (%)'},
-        'neo.timeline.eventEditor.field.resource'     : {context: 'Label of the single resource field', default: 'Resource'},
-        'neo.timeline.eventEditor.field.resources'    : {context: 'Label of the multi resource assignment field', default: 'Resources'},
-        'neo.timeline.eventEditor.field.start'        : {context: 'Label of the start date field', default: 'Start'},
-        'neo.timeline.eventEditor.field.startTime'    : {context: 'Label of the start time field', default: 'Start time'},
-        'neo.timeline.eventEditor.field.title'        : {context: 'Label of the event title field', default: 'Title'},
-        'neo.timeline.eventEditor.title'              : {context: 'Default dialog title of the event editor', default: 'Edit event'}
+        'neo.timeline.eventEditor.error.invalidDate'   : {context: 'Validation error for an unreadable bound date', default: 'Invalid {label} date', params: ['label']},
+        'neo.timeline.eventEditor.error.invalidTime'   : {context: 'Validation error for an unreadable bound time', default: 'Invalid {label} time', params: ['label']},
+        'neo.timeline.eventEditor.error.saveRefused'   : {context: 'Fallback error when the owner refuses an edit without a message', default: 'The edit could not be saved.'},
+        'neo.timeline.eventEditor.field.end'           : {context: 'Label of the end date field', default: 'End'},
+        'neo.timeline.eventEditor.field.endTime'       : {context: 'Label of the end time field', default: 'End time'},
+        'neo.timeline.eventEditor.field.progress'      : {context: 'Label of the percent done field', default: 'Progress (%)'},
+        'neo.timeline.eventEditor.field.resource'      : {context: 'Label of the single resource field', default: 'Resource'},
+        'neo.timeline.eventEditor.field.resources'     : {context: 'Label of the multi resource assignment field', default: 'Resources'},
+        'neo.timeline.eventEditor.field.start'         : {context: 'Label of the start date field', default: 'Start'},
+        'neo.timeline.eventEditor.field.startTime'     : {context: 'Label of the start time field', default: 'Start time'},
+        'neo.timeline.eventEditor.field.title'         : {context: 'Label of the event title field', default: 'Title'},
+        'neo.timeline.eventEditor.title'               : {context: 'Default dialog title of the event editor', default: 'Edit event'}
     }
 
     static config = {
@@ -953,14 +953,14 @@ class EventEditor extends Dialog {
         }
 
         let labels = {
-            [me.getTitleField()]      : 'neo.timeline.eventEditor.field.title',
-            [me.getStartDateField()]  : 'neo.timeline.eventEditor.field.start',
+            [me.getTitleField()]               : 'neo.timeline.eventEditor.field.title',
+            [me.getStartDateField()]           : 'neo.timeline.eventEditor.field.start',
             [`${me.getStartDateField()}__time`]: 'neo.timeline.eventEditor.field.startTime',
-            [me.getEndDateField()]    : 'neo.timeline.eventEditor.field.end',
+            [me.getEndDateField()]             : 'neo.timeline.eventEditor.field.end',
             [`${me.getEndDateField()}__time`]  : 'neo.timeline.eventEditor.field.endTime',
-            [me.getPercentDoneField()]: 'neo.timeline.eventEditor.field.progress',
-            resourceId                : 'neo.timeline.eventEditor.field.resource',
-            assignments               : 'neo.timeline.eventEditor.field.resources'
+            [me.getPercentDoneField()]         : 'neo.timeline.eventEditor.field.progress',
+            resourceId                         : 'neo.timeline.eventEditor.field.resource',
+            assignments                        : 'neo.timeline.eventEditor.field.resources'
         };
 
         Object.entries(labels).forEach(([name, key]) => {

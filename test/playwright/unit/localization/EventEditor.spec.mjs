@@ -1,12 +1,12 @@
-import {setup}              from '../../setup.mjs';
-import {test, expect}       from '@playwright/test';
-import Neo                  from '../../../../src/Neo.mjs';
+import {setup}        from '../../setup.mjs';
+import {test, expect} from '@playwright/test';
+import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
-import Catalog              from '../../../../src/localization/Catalog.mjs';
-import deCatalog            from '../../../../src/localization/catalogs/de.mjs';
-import esCatalog            from '../../../../src/localization/catalogs/es.mjs';
-import EventEditor          from '../../../../src/timeline/EventEditor.mjs';
+import Catalog     from '../../../../src/localization/Catalog.mjs';
+import deCatalog   from '../../../../src/localization/catalogs/de.mjs';
+import esCatalog   from '../../../../src/localization/catalogs/es.mjs';
+import EventEditor from '../../../../src/timeline/EventEditor.mjs';
 import '../../../../src/gantt/HeaderMenu.mjs';
 import '../../../../src/grid/SearchToolbar.mjs';
 
@@ -30,17 +30,17 @@ test.afterEach(() => {
 
 function labels(editor) {
     return {
-        title    : editor.title,
+        title     : editor.title,
         titleField: editor.getField('title').labelText,
-        start    : editor.getField('startDate').labelText,
-        startTime: editor.getField('startDate__time').labelText,
-        end      : editor.getField('endDate').labelText,
-        endTime  : editor.getField('endDate__time').labelText,
-        progress : editor.getField('percentDone').labelText,
-        resource : editor.getField('resourceId').labelText,
-        resources: editor.getField('assignments').labelText,
-        cancel   : editor.footerToolbar.items[0].text,
-        save     : editor.footerToolbar.items[1].text
+        start     : editor.getField('startDate').labelText,
+        startTime : editor.getField('startDate__time').labelText,
+        end       : editor.getField('endDate').labelText,
+        endTime   : editor.getField('endDate__time').labelText,
+        progress  : editor.getField('percentDone').labelText,
+        resource  : editor.getField('resourceId').labelText,
+        resources : editor.getField('assignments').labelText,
+        cancel    : editor.footerToolbar.items[0].text,
+        save      : editor.footerToolbar.items[1].text
     }
 }
 
