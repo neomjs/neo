@@ -94,6 +94,11 @@ class Store extends Collection {
      */
     #batchRecords = null;
     /**
+     * @member {Function|null} #historySeal=null The seal of the history row being replayed, until {@link #writeRows} takes it.
+     * @private
+     */
+    #historySeal = null;
+    /**
      * @member {Number} #rowBatchDepth=0 The {@link #updateRows} batches running, a nested one included.
      * @private
      */
@@ -184,6 +189,14 @@ class Store extends Collection {
          * @reactive
          */
         data_: null,
+        /**
+         * The undo and redo history of this store's field edits. An object creates the store's own
+         * `Neo.data.StoreHistory` from it, and an instance becomes the store's own; `null` records nothing.
+         * The app imports `src/data/StoreHistory.mjs`, or passes it as the object's `module`: the store never does.
+         * @member {Object|Neo.data.StoreHistory|null} history_=null
+         * @reactive
+         */
+        history_: null,
         /**
          * The initial chunk size for adding large datasets. Set to 0 to disable chunking.
          * @member {Number} initialChunkSize=0
@@ -455,6 +468,16 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Retires the replaced history with its rows.
+     * @param {Neo.data.StoreHistory|null} value
+     * @param {Neo.data.StoreHistory|null} oldValue
+     * @protected
+     */
+    afterSetHistory(value, oldValue) {
+        oldValue?.destroy()
+    }
+
+    /**
      * @param value
      * @param oldValue
      * @protected
@@ -651,6 +674,24 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Creates the store's own history from an object and binds it to this store.
+     * The class is named, not imported: `src/manager/transaction/` stays out of every app that never records history.
+     * @param {Object|Neo.data.StoreHistory|null} value
+     * @param {Object|Neo.data.StoreHistory|null} oldValue
+     * @protected
+     * @returns {Neo.data.StoreHistory|null}
+     */
+    beforeSetHistory(value, oldValue) {
+        value = value && ClassSystemUtil.beforeSetInstance(value, 'Neo.data.StoreHistory');
+
+        if (value) {
+            value.store = this
+        }
+
+        return value || null
+    }
+
+    /**
      * @summary Creates the Model from a class or config and borrows a passed instance; releases only a Model it created.
      * Records keep reading the Model that created them, so a replaced Model is released, never destroyed.
      * @param {Neo.data.Model|Object} value
@@ -702,14 +743,15 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Detaches the owned unfiltered projection's edit forwarding, retires the Store, then releases a Model it
-     * created. Records can outlive the Store and still read that Model, so it is released, never destroyed; a passed
-     * Model instance stays its owner's.
+     * @summary Detaches the owned unfiltered projection's edit forwarding, retires the Store and its history, then
+     * releases a Model it created. Records can outlive the Store and still read that Model, so it is released, never
+     * destroyed; a passed Model instance stays its owner's.
      */
     destroy() {
         let me    = this,
             model = me.#ownsModel ? me.model : null;
 
+        me.history?.destroy();
         me.getSource()?.un('load', me.onSourceLoad, me);
         me.allItems?.un('recordChange', me.onAllItemsRecordChange, me);
         me.allItems?.un('recordBaselineChange', me.onRecordBaselineChange, me);
@@ -766,6 +808,8 @@ class Store extends Collection {
         config.autoLoad = false;
         // Membership is copied and mirrored by Collection; replaying initial data here creates a second population.
         config.data = null;
+        // The projection's edits reach this store's own history, and a passed history instance is not shared with it.
+        config.history = null;
         const allItems = super.createAllItems(config);
         allItems.on('recordChange', this.onAllItemsRecordChange, this);
         allItems.on('recordBaselineChange', this.onRecordBaselineChange, this);
@@ -1776,14 +1820,33 @@ class Store extends Collection {
         }
         const isBatch  = data.prepared === true && !!this.#batchRecords?.has(data.record),
               refilter = !isBatch && !this.#sortingRecordChange && this.shouldReapplyFilters(data.record),
-              resort   = !isBatch && this.shouldReapplySorters(data);
+              resort   = !isBatch && this.shouldReapplySorters(data),
+              history  = data.prepared === true ? null : this.history,
+              opens    = history && !history.admitting;
 
-        this.#reapply(refilter, resort);
+        // An ordinary write records its row before any observer, the filter and sort pass below included, and the
+        // history's observers hear of it once this publication is over. A prepared change belongs to the owner that
+        // adopted it: this store's batch records in writeRows(), any other in its own seal.
+        opens && history.admit();
 
-        const event = isBatch ? {...data, isBatch} : {...data};
+        try {
+            history?.recordEdits([{changes: data.fields, key: this.getKey(data.record)}])
+        } catch (error) {
+            // the write stands and still publishes; only its undo step is lost
+            opens && history.revert();
+            Neo.logError(error)
+        }
 
-        Object.defineProperty(event, 'index', {enumerable: true, get: () => this.indexOf(data.record)});
-        this.fire('recordChange', event)
+        try {
+            this.#reapply(refilter, resort);
+
+            const event = isBatch ? {...data, isBatch} : {...data};
+
+            Object.defineProperty(event, 'index', {enumerable: true, get: () => this.indexOf(data.record)});
+            this.fire('recordChange', event)
+        } finally {
+            opens && history.deliver()
+        }
     }
 
     /**
@@ -2036,31 +2099,62 @@ class Store extends Collection {
         }
 
         if (rows.size) {
-            let fields;
+            // a recorded batch reaches the history's observers after its whole publication, rowsChange included
+            let history = me.history,
+                opens   = history && !me.#historySeal && !history.admitting,
+                written = false,
+                fields;
 
             rows = [...rows.values()];
-            me.#rowBatchDepth++;
+            opens && history.admit();
 
             try {
-                errors = me.writeRows(rows);
+                me.#rowBatchDepth++;
 
-                // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
-                fields = [...new Set([...rows.flatMap(({values}) => Object.keys(values)), ...model.calculatedFieldsMap.keys()])];
+                try {
+                    errors  = me.writeRows(rows);
+                    written = true;
 
-                const changed = fields.map(name => ({name}));
+                    // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
+                    fields = [...new Set([...rows.flatMap(({values}) => Object.keys(values)), ...model.calculatedFieldsMap.keys()])];
 
-                me.#reapply(
-                    me.shouldReapplyFilters(null, changed),
-                    rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item}))
-                )
+                    const changed = fields.map(name => ({name}));
+
+                    me.#reapply(
+                        me.shouldReapplyFilters(null, changed),
+                        rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item}))
+                    )
+                } finally {
+                    me.#rowBatchDepth--
+                }
+
+                me.fire('rowsChange', {fields, keys: rows.map(row => row.key)})
             } finally {
-                me.#rowBatchDepth--
+                opens && (written ? history.deliver() : history.revert())
             }
-
-            me.fire('rowsChange', {fields, keys: rows.map(row => row.key)})
         }
 
         return {errors, missing}
+    }
+
+    /**
+     * @summary Writes changes as one {@link #updateRows} batch whose adoption seal calls `seal` first, before any raw
+     * row is written: how {@link #history} replays a row.
+     * @param {Object[]} changes As {@link #updateRows} takes them
+     * @param {Function} seal    The history's seal
+     * @returns {{errors: Error[], missing: Array}}
+     * @protected
+     */
+    updateRowsSealed(changes, seal) {
+        let me = this;
+
+        me.#historySeal = seal;
+
+        try {
+            return me.updateRows(changes)
+        } finally {
+            me.#historySeal = null
+        }
     }
 
     /**
@@ -2071,6 +2165,8 @@ class Store extends Collection {
      * rewrites besides them, such as a group that sums them, it appends to `rows` as `{item, key, values}` once
      * `super.writeRows()` returned: the batch's `rowsChange` then reports it after them, and the batch's filters and
      * sorters check its fields too.
+     * With a `history`, the seal's first call records the rows `super.writeRows()` gets as one step, or is the seal of
+     * the replayed row: a row appended afterwards is derived again by a replay.
      * @param {Object[]} rows One per row: `{item, key, values}`, the item being the raw row or the record
      * @returns {Error[]} The errors subscribers threw while the records published
      * @protected
@@ -2078,16 +2174,30 @@ class Store extends Collection {
     writeRows(rows) {
         let me       = this,
             {model}  = me,
+            history  = me.history,
+            owner    = me.#historySeal,
             previous = me.#batchRecords,
             records  = [],
-            raw      = [];
+            raw      = [],
+            before;
+
+        me.#historySeal = null;
 
         rows.forEach(row => (RecordFactory.isRecord(row.item) ? records : raw).push(row));
+
+        // the values the rows hold before anything is written; a replay records nothing, its row has them
+        if (history && !owner) {
+            before = rows.map(({item, values}) => history.readValues(item, Object.keys(values)))
+        }
 
         me.#batchRecords = new Set(records.map(({item}) => item));
 
         try {
             return RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
+                // The history call comes first: if it throws, no raw row was written. It is the replay's seal, or the
+                // batch's one row, so the cursor is final before the first record notification.
+                owner ? owner() : before && history.recordBatch(rows, before);
+
                 raw.forEach(({item, values}) => {
                     // the row's own data again: values derived from the old data derive anew
                     RecordFactory.restoreOwnValues(item);

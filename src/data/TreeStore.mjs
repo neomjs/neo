@@ -169,6 +169,20 @@ class TreeStore extends Store {
     }
 
     /**
+     * @summary Refuses a history: expanding, collapsing and moving a node are field writes here, which a
+     * field-edit history would record as undo steps, each dropping the redo tail.
+     * @param {Object|Neo.data.StoreHistory|null} value
+     * @param {Object|Neo.data.StoreHistory|null} oldValue
+     * @protected
+     * @returns {null}
+     */
+    beforeSetHistory(value, oldValue) {
+        value && Neo.logError(`${this.className}: a TreeStore does not support history`);
+
+        return null
+    }
+
+    /**
      * Triggered before the pathNormalizer config gets changed.
      * Instantiates a config object, defaulting to `Neo.data.normalizer.Path`. A falsy value stays
      * falsy on purpose: the normalizer is created on first `materializePath()` call, not eagerly for
