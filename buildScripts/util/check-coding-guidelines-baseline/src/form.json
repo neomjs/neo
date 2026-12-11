@@ -85,7 +85,6 @@
     "no-private-methods": ["ZipCode.#detachCountryField"]
   },
   "src/form/field/trigger/CopyToClipboard.mjs": {
-    "class-summary-first": ["CopyToClipboard"],
     "compact-jsdoc-loss": ["CopyToClipboard.iconCls"]
   },
   "src/form/field/trigger/Date.mjs": {
