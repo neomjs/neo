@@ -1,5 +1,37 @@
+import fs                     from 'node:fs';
 import path                   from 'node:path';
 import {declaredPackageRoots} from './declaredPackageRoots.mjs';
+
+/**
+ * @summary Selects installed Engine demos for a normal consumer theme build and its watcher.
+ * The copied docs app also loads Engine examples. Workspace and declared-package roots do
+ * not use this filter.
+ * @param {String} repoRoot Consumer workspace root.
+ * @returns {{docs: Boolean, examples: Boolean, shouldSkipDir: Function}}
+ */
+export function consumerDemoCssPolicy(repoRoot) {
+    const docs     = Boolean(fs.statSync(path.join(repoRoot, 'docs/app'), {throwIfNoEntry: false})?.isDirectory());
+    let   examples = docs;
+
+    if (!examples) {
+        try {
+            examples = fs.readdirSync(path.join(repoRoot, 'examples')).length > 0
+        } catch {}
+    }
+
+    return {
+        docs,
+        examples,
+
+        shouldSkipDir(relativePath, dirName) {
+            if (relativePath === '') {
+                return (dirName === 'examples' && !examples) || (dirName === 'apps' && !docs)
+            }
+
+            return relativePath === 'apps' && dirName !== 'docs'
+        }
+    }
+}
 
 /**
  * @summary The theme source roots of a repository, in override order: the Engine's, then the root each
