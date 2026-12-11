@@ -200,14 +200,14 @@ class RoundTable extends Base {
             return []
         }
 
-        const
+        let
             left  = Math.min(...blocks.map(block => block.x)),
             right = Math.max(...blocks.map(block => block.x + block.width)),
             parts = [...blocks, ...bands.map(({height, y}) => ({height, width: right - left, x: left, y}))].sort((a, b) => a.y - b.y),
             calm  = [...parts];
 
         parts.slice(1).forEach((next, n) => {
-            const prev = parts[n], x = Math.max(prev.x, next.x), end = Math.min(prev.x + prev.width, next.x + next.width), y = prev.y + prev.height;
+            let prev = parts[n], x = Math.max(prev.x, next.x), end = Math.min(prev.x + prev.width, next.x + next.width), y = prev.y + prev.height;
 
             end > x && next.y > y && calm.push({height: next.y - y, width: end - x, x, y})
         });
@@ -222,7 +222,7 @@ class RoundTable extends Base {
      * @returns {String}
      */
     static dayLabel(from, day) {
-        const date = new Date(from + day * 86400000);
+        let date = new Date(from + day * 86400000);
 
         return `${WEEK[date.getUTCDay()]} ${date.getUTCDate()}`
     }
@@ -251,13 +251,13 @@ class RoundTable extends Base {
      * @returns {Object|null}
      */
     static index(record) {
-        const {items, seats} = record ?? {}, from = Date.parse(record?.from), minutes = (Date.parse(record?.to) - from) / 60000;
+        let {items, seats} = record ?? {}, from = Date.parse(record?.from), minutes = (Date.parse(record?.to) - from) / 60000;
 
         if (!Array.isArray(items) || !Array.isArray(seats) || !(minutes > 0) || seats.length > 255) {
             return null
         }
 
-        const
+        let
             rows     = items.filter(row => Array.isArray(row) && seats[row[2]] && row[5] >= 0 && row[5] < minutes && row[4] <= row[5]).sort((a, b) => a[5] - b[5]),
             count    = rows.length,
             days     = Math.ceil(minutes / DAY),
@@ -276,7 +276,7 @@ class RoundTable extends Base {
             flat     = [];
 
         rows.forEach((row, i) => {
-            const reviews = (Array.isArray(row[6]) ? row[6] : []).filter(review => seats[review[0]] && review[2] <= row[5]), last = reviews.at(-1);
+            let reviews = (Array.isArray(row[6]) ? row[6] : []).filter(review => seats[review[0]] && review[2] <= row[5]), last = reviews.at(-1);
 
             author[i]   = row[2];
             opened[i]   = row[4];
@@ -294,11 +294,11 @@ class RoundTable extends Base {
         });
 
         // interval colouring: the lowest place that is free again when the item needs one
-        const colour = (order, start, end, target, ofSeat) => {
-            const ends = new Map();
+        let colour = (order, start, end, target, ofSeat) => {
+            let ends = new Map();
 
             order.forEach(i => {
-                const key = ofSeat ? author[i] : 0, list = ends.get(key) || ends.set(key, []).get(key);
+                let key = ofSeat ? author[i] : 0, list = ends.get(key) || ends.set(key, []).get(key);
 
                 let place = list.findIndex(free => free <= start[i]);
 
@@ -356,7 +356,7 @@ class RoundTable extends Base {
      * @returns {Object} `{mode, ring, merge, seats, sides, strip}`
      */
     static layout({bands, blocks, dayMax, days, deskMax, height, measures, nameWidths, seats, width}) {
-        const
+        let
             {margin}  = measures,
             cx        = width / 2,
             top       = blocks.length ? Math.min(...blocks.map(b => b.y)) : height * 0.24,
@@ -370,7 +370,7 @@ class RoundTable extends Base {
             place     = {merge: null, mode: 'none', ring: null, seats: new Float32Array(seats.length * 2), sides: new Int8Array(seats.length), strip: null};
 
         // the strip: the widest ring the names allow gives its width, the room below the statement its height
-        const
+        let
             nameMax = Math.max(0, ...left.concat(right).map(i => nameWidths[i] || 0)),
             ringRx  = Math.min(width * 0.4, cx - nameMax - 30),
             // a ring is worth trying where it reaches past the statement's side
@@ -378,14 +378,14 @@ class RoundTable extends Base {
             room    = height - bottom - margin / 2,
             // a strip under a ring leaves the merge seat its row; where that does not fit, the strip stands alone
             fit     = (ringed, squares = measures.squares) => {
-                const
+                let
                     stripW = ringed ? tryRing * 2 : Math.min(width - 32, 1180),
                     dayGap = stripW < 600 ? 8 : measures.dayGap,
                     dayW   = (stripW - (days - 1) * dayGap) / days,
                     words  = stripW >= 600 ? measures.small + 7 : 0, // the day names' row
                     // every size that stands, largest first, with the room it leaves below
                     stands = days > 0 ? squares.map(([size, gap]) => {
-                        const
+                        let
                             pitch   = size + gap,
                             columns = Math.max(1, (dayW + gap) / pitch | 0),
                             rows    = Math.max(1, Math.ceil(dayMax / columns));
@@ -401,7 +401,7 @@ class RoundTable extends Base {
                     return null
                 }
 
-                const
+                let
                     {columns, gap, pitch, rows, size} = strip,
                     captionY                          = height - Math.min(measures.bottom, strip.free) - 4,
                     baseline                          = captionY - measures.small - 6 - words;
@@ -426,22 +426,22 @@ class RoundTable extends Base {
         }
 
         // the ring: through the merge seat, as far above the statement as below it
-        const
+        let
             mergeY   = place.strip.top - 24,
             ringT    = Math.max(22, top - (mergeY - bottom) - 6),
             cy       = (ringT + mergeY) / 2,
             ry       = (mergeY - ringT) / 2,
             [a0, a1] = measures.arc,
             seatAt   = (rx, list, side) => {
-                const free = [];
+                let free = [];
 
                 for (let angle = a1; angle >= a0; angle--) {
-                    const
+                    let
                         x     = cx + side * -rx * Math.cos((180 - angle) * RAD) * -1,
                         y     = cy + ry * Math.sin(angle * RAD),
                         ok    = !bands.some(band => y > band.y - margin && y < band.y + band.height + margin),
                         boxes = list.map(i => {
-                            const depth = 14 + Math.ceil((deskMax[i] || 1) / 2) * 11, name = (nameWidths[i] || 0) + 12;
+                            let depth = 14 + Math.ceil((deskMax[i] || 1) / 2) * 11, name = (nameWidths[i] || 0) + 12;
 
                             return side < 0
                                 ? [x - name, y - 14, name + 10 + depth, 28]
@@ -452,8 +452,8 @@ class RoundTable extends Base {
                 }
 
                 // top to bottom, as far apart as the free places allow: the widest step that still seats everyone
-                const take = step => {
-                    const taken = free.length ? [free[0]] : [];
+                let take = step => {
+                    let taken = free.length ? [free[0]] : [];
 
                     for (const spot of free) {
                         if (taken.length < list.length && spot[1] >= taken.at(-1)[1] + step) {
@@ -467,7 +467,7 @@ class RoundTable extends Base {
                 let low = 26, high = free.length ? (free.at(-1)[1] - free[0][1]) / Math.max(1, list.length - 1) : 0, taken = take(low);
 
                 for (let round = 0; taken && round < 10 && high > low; round++) {
-                    const mid = (low + high) / 2, wider = take(mid);
+                    let mid = (low + high) / 2, wider = take(mid);
 
                     wider ? (taken = wider, low = mid) : high = mid
                 }
@@ -514,7 +514,7 @@ class RoundTable extends Base {
      * @returns {Float32Array} `out`
      */
     static locate(out, i, clock, data, place, span) {
-        const {strip} = place, slot = data.slot[i], merged = data.merged[i];
+        let {strip} = place, slot = data.slot[i], merged = data.merged[i];
 
         out[0] = strip.x + data.day[i] * (strip.dayW + strip.dayGap) + slot % strip.columns * strip.pitch;
         out[1] = strip.baseline - ((slot / strip.columns | 0) + 1) * strip.pitch + strip.gap;
@@ -534,7 +534,7 @@ class RoundTable extends Base {
             return out
         }
 
-        const
+        let
             {merge, ring, seats, sides} = place,
             seat                        = data.author[i],
             side                        = sides[seat] || -1,
@@ -552,7 +552,7 @@ class RoundTable extends Base {
 
         if (ride > 0) {
             // along the rim: a curve whose control point lies outside the ring, below the desk
-            const
+            let
                 cX = ring.cx - side * ring.rx * 0.74,
                 cY = ring.cy + ring.ry * 0.98,
                 u  = 1 - ride;
@@ -563,7 +563,7 @@ class RoundTable extends Base {
         }
 
         if (clock >= merged) {
-            const fall = (clock - merged) / span.flight;
+            let fall = (clock - merged) / span.flight;
 
             x += (out[0] + strip.size / 2 - x) * RoundTable.smooth(fall);
             y += (out[1] + strip.size / 2 - y) * fall * fall
@@ -610,7 +610,7 @@ class RoundTable extends Base {
      * @returns {String}
      */
     captionOf(landed, fits) {
-        const
+        let
             {indexed: data, record, still} = this,
             [period, ...rest]              = String(record.caption ?? '').split(' · ').filter(Boolean),
             lead                           = still ? period : period ? `Replay of ${period}` : 'Replay',
@@ -621,7 +621,7 @@ class RoundTable extends Base {
         let text = '';
 
         for (const unit of units) {
-            const
+            let
                 words = unit && ` ${unit}`,
                 count = still ? words && `${data.count}${words}` : `${landed} of ${data.count}${words}`,
                 // what a square is goes before any part does; a count that lost its unit keeps the window alone
@@ -644,7 +644,7 @@ class RoundTable extends Base {
      * @summary Forgets the scene with the canvas; the host hands its inputs over again once a canvas returns.
      */
     clearGraph() {
-        const me = this;
+        let me = this;
 
         me.cancelFrame();
         super.clearGraph();
@@ -694,7 +694,7 @@ class RoundTable extends Base {
      * goes quiet under the statement's blocks, the ground fills in beneath it, and the pointer's card goes on top.
      */
     draw() {
-        const
+        let
             me                     = this,
             ctx                    = me.context,
             size                   = me.canvasSize,
@@ -707,7 +707,7 @@ class RoundTable extends Base {
         ctx.globalAlpha = 1;
 
         if (palette && data && place && place.mode !== 'none') {
-            const span = me.spanOf(), clock = me.still ? data.minutes + span.flight : me.clock;
+            let span = me.spanOf(), clock = me.still ? data.minutes + span.flight : me.clock;
 
             me.findHover(clock, span);
 
@@ -744,7 +744,7 @@ class RoundTable extends Base {
      * @param {Object} palette
      */
     drawCard(ctx, palette) {
-        const
+        let
             me                       = this,
             {hover, measures, mouse} = me,
             {width, height}          = me.canvasSize,
@@ -753,7 +753,7 @@ class RoundTable extends Base {
 
         ctx.font = `600 ${measures.label}px ${measures.font}`;
 
-        const
+        let
             w = Math.min(width - 16, Math.max(...hover.lines.map(text => ctx.measureText(text).width)) + pad * 2),
             h = hover.lines.length * line + pad * 2 - 6,
             x = Math.max(8, Math.min(width - w - 8, mouse.x + 14)),
@@ -787,7 +787,7 @@ class RoundTable extends Base {
      * @param {Object} span
      */
     drawChords(ctx, palette, clock, span) {
-        const
+        let
             me                                   = this,
             {indexed: data, place, record, spot} = me,
             {reviews}                            = data,
@@ -796,13 +796,13 @@ class RoundTable extends Base {
         ctx.lineCap = 'round';
 
         for (let r = me.firstReview(clock - span.chord); r < reviews.count && reviews.at[r] <= clock; r++) {
-            const item = reviews.item[r];
+            let item = reviews.item[r];
 
             RoundTable.locate(spot, item, clock, data, place, span);
 
             // a chord ends with its item's merge: one that followed the fall would hang off whatever it passes
             if (spot[2] > 0 && !spot[3] && clock < data.merged[item]) {
-                const
+                let
                     p      = (clock - reviews.at[r]) / span.chord,
                     reach  = Math.min(1, p / 0.45),
                     fade   = p < 0.45 ? 1 : 1 - (p - 0.45) / 0.55,
@@ -849,7 +849,7 @@ class RoundTable extends Base {
      * @param {Object} span
      */
     drawItems(ctx, palette, clock, span) {
-        const
+        let
             me                                   = this,
             {indexed: data, place, record, spot} = me,
             {reviews}                            = data,
@@ -869,13 +869,13 @@ class RoundTable extends Base {
 
                 for (let r = from; r < reviews.count && reviews.at[r] <= clock; r++) {
                     if (reviews.item[r] === i) {
-                        const p = (clock - reviews.at[r]) / span.chord;
+                        let p = (clock - reviews.at[r]) / span.chord;
 
                         if (p > 0.45) {
-                            const wave = Math.sin((p - 0.45) / 0.55 * Math.PI);
+                            let wave = Math.sin((p - 0.45) / 0.55 * Math.PI);
 
                             if (reviews.state[r] === 2) {
-                                const dx = x - seats[reviews.seat[r] * 2], dy = y - seats[reviews.seat[r] * 2 + 1], d = Math.hypot(dx, dy) || 1;
+                                let dx = x - seats[reviews.seat[r] * 2], dy = y - seats[reviews.seat[r] * 2 + 1], d = Math.hypot(dx, dy) || 1;
 
                                 x += dx / d * 8 * wave;
                                 y += dy / d * 8 * wave
@@ -886,7 +886,7 @@ class RoundTable extends Base {
                     }
                 }
 
-                const half = side * scale / 2;
+                let half = side * scale / 2;
 
                 ctx.globalAlpha = me.hover?.kind === 'item' && me.hover.index !== i ? 0.5 : 0.95;
                 ctx.fillStyle   = me.colourOf(palette, record.seats[data.author[i]]);
@@ -902,7 +902,7 @@ class RoundTable extends Base {
      * @param {OffscreenCanvasRenderingContext2D} ctx
      */
     drawQuiet(ctx) {
-        const ratio = this.canvasSize.devicePixelRatio || 1;
+        let ratio = this.canvasSize.devicePixelRatio || 1;
 
         ctx.globalAlpha              = 1;
         ctx.globalCompositeOperation = 'destination-out';
@@ -925,7 +925,7 @@ class RoundTable extends Base {
      * @param {Object} palette
      */
     drawRim(ctx, palette) {
-        const {cx, cy, rx, ry} = this.place.ring;
+        let {cx, cy, rx, ry} = this.place.ring;
 
         ctx.globalAlpha = 0.5;
         ctx.strokeStyle = palette.line;
@@ -944,7 +944,7 @@ class RoundTable extends Base {
      * @param {Object} span
      */
     drawSeats(ctx, palette, clock, span) {
-        const
+        let
             me                                       = this,
             {indexed: data, measures, place, record} = me,
             {reviews}                                = data,
@@ -959,7 +959,7 @@ class RoundTable extends Base {
             }
 
             for (let i = 0; i < data.count; i++) {
-                const age = (clock - data.opened[i]) / span.chord;
+                let age = (clock - data.opened[i]) / span.chord;
 
                 age >= 0 && age < 1 && (heat[data.author[i]] = Math.max(heat[data.author[i]], 1 - age))
             }
@@ -968,7 +968,7 @@ class RoundTable extends Base {
         ctx.font = `600 ${measures.label}px ${measures.font}`;
 
         record.seats.forEach((seat, s) => {
-            const
+            let
                 x      = seats[s * 2],
                 y      = seats[s * 2 + 1],
                 colour = me.colourOf(palette, seat),
@@ -999,7 +999,7 @@ class RoundTable extends Base {
 
             ctx.fill();
 
-            const side = seat.kind === 'merge' ? -1 : sides[s];
+            let side = seat.kind === 'merge' ? -1 : sides[s];
 
             ctx.globalAlpha = dim ? 0.45 : seat.kind === 'seat' ? 0.92 : 0.78;
             ctx.fillStyle   = palette.ink;
@@ -1018,7 +1018,7 @@ class RoundTable extends Base {
      * @param {Object} span
      */
     drawStrip(ctx, palette, clock, span) {
-        const
+        let
             me                                                           = this,
             {hover, indexed: data, measures, place, record, spot, words} = me,
             {strip}                                                      = place,
@@ -1044,7 +1044,7 @@ class RoundTable extends Base {
         ctx.textAlign = 'left';
 
         // the day the replay is in, or none once it holds its end state
-        const today = me.still || clock >= data.minutes ? -1 : clock / DAY | 0;
+        let today = me.still || clock >= data.minutes ? -1 : clock / DAY | 0;
 
         let landed = 0;
 
@@ -1054,7 +1054,7 @@ class RoundTable extends Base {
             if (strip.words) {
                 // each day's name, dim until the replay reaches it; beside it how many have landed in it so far,
                 // and at the day the replay is in, its clock where the row has room for one
-                const y = strip.baseline + measures.small + 4;
+                let y = strip.baseline + measures.small + 4;
 
                 let x = strip.x + day * (strip.dayW + strip.dayGap);
 
@@ -1070,7 +1070,7 @@ class RoundTable extends Base {
                 }
 
                 if (day === today && words.zone !== null) {
-                    const tick = clock / 5 | 0;
+                    let tick = clock / 5 | 0;
 
                     tick !== words.tick && (words.tick = tick, words.clock = me.stamp(tick * 5, words.zone));
                     ctx.fillStyle = palette.inkDim;
@@ -1089,7 +1089,7 @@ class RoundTable extends Base {
             ctx.textAlign = 'right';
 
             for (let n = words.legend.length - 1; n >= 0; n--) {
-                const [name, key] = words.legend[n];
+                let [name, key] = words.legend[n];
 
                 ctx.fillStyle = palette.inkDim;
                 ctx.fillText(name, end, strip.captionY);
@@ -1132,7 +1132,7 @@ class RoundTable extends Base {
      * @param {Object} span
      */
     findHover(clock, span) {
-        const me = this, {indexed: data, mouse, place, record, spot} = me, {x, y} = mouse;
+        let me = this, {indexed: data, mouse, place, record, spot} = me, {x, y} = mouse;
 
         let kind = null, index = -1, best = 81;
 
@@ -1141,7 +1141,7 @@ class RoundTable extends Base {
                 RoundTable.locate(spot, i, clock, data, place, span);
 
                 if (spot[2] > 0) {
-                    const half = spot[3] ? place.strip.size / 2 : 0, d = (spot[0] + half - x) ** 2 + (spot[1] + half - y) ** 2;
+                    let half = spot[3] ? place.strip.size / 2 : 0, d = (spot[0] + half - x) ** 2 + (spot[1] + half - y) ** 2;
 
                     d < (spot[3] ? 64 : best) && d < best && (best = d, kind = 'item', index = i)
                 }
@@ -1149,7 +1149,7 @@ class RoundTable extends Base {
 
             if (!kind && place.mode === 'table') {
                 record.seats.forEach((seat, s) => {
-                    const dx = x - place.seats[s * 2], dy = y - place.seats[s * 2 + 1], side = seat.kind === 'merge' ? -1 : place.sides[s];
+                    let dx = x - place.seats[s * 2], dy = y - place.seats[s * 2 + 1], side = seat.kind === 'merge' ? -1 : place.sides[s];
 
                     (dx * dx + dy * dy < 200 || Math.abs(dy) < 10 && dx * side > 0 && dx * side < (me.nameWidths?.[s] || 0) + 16)
                         && (kind = 'seat', index = s)
@@ -1170,12 +1170,12 @@ class RoundTable extends Base {
      * @returns {Number}
      */
     firstReview(minute) {
-        const {at, count} = this.indexed.reviews;
+        let {at, count} = this.indexed.reviews;
 
         let low = 0, high = count;
 
         while (low < high) {
-            const mid = low + high >> 1;
+            let mid = low + high >> 1;
 
             at[mid] < minute ? low = mid + 1 : high = mid
         }
@@ -1190,12 +1190,12 @@ class RoundTable extends Base {
      * with its caption row, and both are `null` where the layout holds none
      */
     getStats() {
-        const me = this, {canvasSize, indexed: data, measures, place, record} = me, span = data && me.spanOf();
+        let me = this, {canvasSize, indexed: data, measures, place, record} = me, span = data && me.spanOf();
 
         let landed = 0;
 
         if (data && place) {
-            const clock = me.still ? data.minutes + span.flight : me.clock;
+            let clock = me.still ? data.minutes + span.flight : me.clock;
 
             for (let i = 0; i < data.count; i++) {
                 clock >= data.merged[i] + span.flight && landed++
@@ -1211,7 +1211,7 @@ class RoundTable extends Base {
             mode  : place?.mode ?? null,
             record: !!record,
             seats : place?.mode === 'table' ? record.seats.map((seat, s) => {
-                const x    = place.seats[s * 2], y = place.seats[s * 2 + 1], side = seat.kind === 'merge' ? -1 : place.sides[s],
+                let x      = place.seats[s * 2], y = place.seats[s * 2 + 1], side = seat.kind === 'merge' ? -1 : place.sides[s],
                       name = (me.nameWidths?.[s] || 0) + 16;
 
                 return {box: [side < 0 ? x - name - 6 : x - 6, y - 9, name + 12, 18], kind: seat.kind, name: seat.name, x, y}
@@ -1229,14 +1229,14 @@ class RoundTable extends Base {
      * @returns {String[]}
      */
     itemLines(i) {
-        const
+        let
             me                      = this,
             {indexed: data, record} = me,
             {reviews}               = data,
             names                   = [];
 
         for (let r = 0; r < reviews.count; r++) {
-            const name = record.seats[reviews.seat[r]].name;
+            let name = record.seats[reviews.seat[r]].name;
 
             reviews.item[r] === i && !names.includes(name) && names.push(name)
         }
@@ -1251,7 +1251,7 @@ class RoundTable extends Base {
      * @summary Measures the names, then lays the scene out for the current size, statement and record.
      */
     arrange() {
-        const me = this, {canvasSize, context, indexed: data, measures, quiet, record} = me;
+        let me = this, {canvasSize, context, indexed: data, measures, quiet, record} = me;
 
         me.place = null;
         me.hover = null;
@@ -1264,7 +1264,7 @@ class RoundTable extends Base {
             me.nameWidths = me.labels.map(label => context.measureText(label).width);
 
             // the strip's words, written once: the day names with their widths, the counts, the legend
-            const days = Array.from({length: data.days}, (_, day) => RoundTable.dayLabel(data.from, day));
+            let days = Array.from({length: data.days}, (_, day) => RoundTable.dayLabel(data.from, day));
 
             let changes = 0;
 
@@ -1308,7 +1308,7 @@ class RoundTable extends Base {
 
             // the replay's clock ends a gap before the next day's name, beside the widest name and the fullest count
             // with their gaps as drawn: with its zone, else without it, else it is left out
-            const
+            let
                 {strip} = me.place,
                 lead    = Math.max(...me.words.dayWidths) + 7 + context.measureText(me.words.numbers.at(-1)).width + 9,
                 room    = strip?.words ? strip.dayW + strip.dayGap - lead - 9 : -1;
@@ -1321,7 +1321,7 @@ class RoundTable extends Base {
      * @summary An input changed: a moving scene shows it on its next frame, a still one draws it now.
      */
     refresh() {
-        const me = this;
+        let me = this;
 
         (me.still || me.animationId == null) && me.render()
     }
@@ -1332,7 +1332,7 @@ class RoundTable extends Base {
      * so every entry owns at most one successor.
      */
     render() {
-        const me = this;
+        let me = this;
 
         me.cancelFrame();
 
@@ -1340,12 +1340,12 @@ class RoundTable extends Base {
             return
         }
 
-        const now = performance.now(), dt = me.lastTime ? Math.min(now - me.lastTime, 50) / 1000 : 0, moving = !me.still && !!me.indexed && !!me.place;
+        let now = performance.now(), dt = me.lastTime ? Math.min(now - me.lastTime, 50) / 1000 : 0, moving = !me.still && !!me.indexed && !!me.place;
 
         me.lastTime = now;
 
         if (moving) {
-            const span = me.spanOf(), end = me.indexed.minutes + span.flight + me.pace.hold * span.minute;
+            let span = me.spanOf(), end = me.indexed.minutes + span.flight + me.pace.hold * span.minute;
 
             me.clock += dt * span.minute;
             me.clock > end && (me.clock = 0)
@@ -1365,7 +1365,7 @@ class RoundTable extends Base {
      * @returns {String[]}
      */
     seatLines(s) {
-        const
+        let
             {indexed: data, record} = this,
             seat                    = record.seats[s],
             group                   = record.groups?.find(g => g.id === seat.group)?.name,
@@ -1391,7 +1391,7 @@ class RoundTable extends Base {
      * @param {String} [data.windowId]
      */
     setLook({measures, pace, palettes}) {
-        const me = this;
+        let me = this;
 
         me.palettes = palettes || null;
         measures && (me.measures = {...me.measures, ...measures});
@@ -1410,7 +1410,7 @@ class RoundTable extends Base {
      * @param {String}  [data.windowId]
      */
     setMotion({still}) {
-        const me = this, next = still !== false;
+        let me = this, next = still !== false;
 
         if (next !== me.still) {
             me.cancelFrame();
@@ -1430,7 +1430,7 @@ class RoundTable extends Base {
      * @param {String}   [data.windowId]
      */
     setQuiet({bands = [], blocks = []}) {
-        const me = this, usable = rect => rect?.width > 0 && rect?.height > 0;
+        let me = this, usable = rect => rect?.width > 0 && rect?.height > 0;
 
         me.quiet = {
             bands : bands.filter(usable).map(({height, y}) => ({height, y})),
@@ -1448,7 +1448,7 @@ class RoundTable extends Base {
      * @param {String}      [data.windowId]
      */
     setRecord({record = null}) {
-        const me = this;
+        let me = this;
 
         me.indexed = RoundTable.index(record);
         me.record  = me.indexed ? record : null;
@@ -1463,7 +1463,7 @@ class RoundTable extends Base {
      * @returns {Object} `{appear, chord, flight, minute, ride}`
      */
     spanOf() {
-        const {pace} = this, minute = DAY / pace.day;
+        let {pace} = this, minute = DAY / pace.day;
 
         return {appear: pace.appear * minute, chord: pace.chord * minute, flight: pace.flight * minute, minute, ride: pace.ride * minute}
     }
@@ -1476,7 +1476,7 @@ class RoundTable extends Base {
      * @returns {String}
      */
     stamp(clock, zone = ' UTC') {
-        const date = new Date(this.indexed.from + Math.max(clock, 0) * 60000), pad = n => String(n).padStart(2, '0');
+        let date = new Date(this.indexed.from + Math.max(clock, 0) * 60000), pad = n => String(n).padStart(2, '0');
 
         return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}${zone}`
     }
@@ -1487,14 +1487,14 @@ class RoundTable extends Base {
      * @param {Number} height
      */
     updateResources(width, height) {
-        const me = this, palette = me.palettes?.[me.theme] || me.palettes?.dark;
+        let me = this, palette = me.palettes?.[me.theme] || me.palettes?.dark;
 
         me.gradients.ground = null;
         me.glows.clear();
 
         if (me.context && palette) {
             if (palette.ground) {
-                const ground = me.context.createLinearGradient(0, 0, width, height);
+                let ground = me.context.createLinearGradient(0, 0, width, height);
 
                 ground.addColorStop(0, palette.ground[0]);
                 ground.addColorStop(1, palette.ground[1]);
@@ -1503,7 +1503,7 @@ class RoundTable extends Base {
 
             if (typeof OffscreenCanvas === 'function') {
                 for (const colour of new Set([palette.door, palette.merge, ...Object.values(palette.groups || {})].filter(Boolean))) {
-                    const sprite = new OffscreenCanvas(GLOW, GLOW), ctx = sprite.getContext('2d'), glow = ctx.createRadialGradient(GLOW / 2, GLOW / 2, 0, GLOW / 2, GLOW / 2, GLOW / 2);
+                    let sprite = new OffscreenCanvas(GLOW, GLOW), ctx = sprite.getContext('2d'), glow = ctx.createRadialGradient(GLOW / 2, GLOW / 2, 0, GLOW / 2, GLOW / 2, GLOW / 2);
 
                     glow.addColorStop(0, colour);
                     glow.addColorStop(1, 'transparent');
@@ -1527,7 +1527,7 @@ class RoundTable extends Base {
      * @param {Number} [size.devicePixelRatio=1]
      */
     updateSize(size) {
-        const me = this, drawn = me.canvasSize;
+        let me = this, drawn = me.canvasSize;
 
         if (me.context && drawn?.width === size.width && drawn.height === size.height && (drawn.devicePixelRatio || 1) === (size.devicePixelRatio || 1)) {
             return
@@ -1536,7 +1536,7 @@ class RoundTable extends Base {
         me.canvasSize = size;
 
         if (me.context) {
-            const ratio = size.devicePixelRatio || 1;
+            let ratio = size.devicePixelRatio || 1;
 
             me.context.canvas.width  = Math.round(size.width  * ratio);
             me.context.canvas.height = Math.round(size.height * ratio);

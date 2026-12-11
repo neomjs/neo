@@ -205,7 +205,7 @@ class Header extends Base {
     initParticles(width, height) {
         let me = this;
         me.particles = [];
-        const
+        let
             count       = 60,
             themeColors = me.getColors(),
             alphas      = themeColors.particleAlpha;
@@ -246,7 +246,7 @@ class Header extends Base {
             return
         }
 
-        const
+        let
             ctx    = me.context,
             width  = me.canvasSize?.width  || 100,
             height = me.canvasSize?.height || 50,
@@ -292,7 +292,7 @@ class Header extends Base {
 
         // 3. Draw "Auras" (Hover Effects) => 3D Ribbon + Neon Tube
         // Backpressure: If we are dropping frames (> 32ms), disable the hot overlay
-        const isStressed = me.still || me.avgFrameTime > 32;
+        let isStressed = me.still || me.avgFrameTime > 32;
         me.drawAuras(ctx, width, height, isStressed);
 
         me.drawHoverOverlay(ctx, width);
@@ -337,7 +337,7 @@ class Header extends Base {
             return null
         }
 
-        const
+        let
             bufA    = me.waveBuffers.fgA,
             bufB    = me.waveBuffers.fgB,
             step    = 2,
@@ -398,9 +398,9 @@ class Header extends Base {
         }
 
         // Move the helix with aria-current on the first frame. The old link resumes its ordinary wave at the same phase.
-        const active = me.getNavRect(me.activeId);
+        let active = me.getNavRect(me.activeId);
         if (active) {
-            const first  = Math.max(0, Math.ceil(active.x / step)),
+            let   first  = Math.max(0, Math.ceil(active.x / step)),
                   last   = Math.min(count - 1, Math.floor((active.x + active.width) / step)),
                   turns  = Math.max(1, active.width / 58),
                   phase  = me.time * 0.4,
@@ -409,7 +409,7 @@ class Header extends Base {
                   maxY   = height - Math.min(8, height * 0.14);
 
             for (let i = first; i <= last; i++) {
-                const u     = (i * step - active.x) / active.width,
+                let   u     = (i * step - active.x) / active.width,
                       taper = Math.min(1, u * 6, (1 - u) * 6),
                       axis  = bufB[i] + taper * (Math.max(minY, Math.min(maxY, bufB[i])) - bufB[i]),
                       twist = Math.sin(u * turns * 2 * Math.PI - phase) * radius * taper;
@@ -442,7 +442,7 @@ class Header extends Base {
     drawParticles(ctx, width, height) {
         let me = this;
 
-        const
+        let
             themeColors = me.getColors(),
             pColor      = themeColors.particle;
 
@@ -541,10 +541,10 @@ class Header extends Base {
      * @param {Number} width
      */
     drawActiveOverlay(ctx, width) {
-        const me = this, rect = me.getNavRect(me.activeId);
+        let me = this, rect = me.getNavRect(me.activeId);
         if (!rect || !me.waveBuffers.helix) return;
 
-        const {fgA, fgB, helix} = me.waveBuffers,
+        let   {fgA, fgB, helix} = me.waveBuffers,
               palette           = me.getColors(),
               colors            = palette.helix ?? palette.grad1,
               step              = 2,
@@ -556,14 +556,14 @@ class Header extends Base {
         ctx.lineJoin = ctx.lineCap = 'round';
         ctx.fillStyle = palette.selectionWash ?? palette.fgRibbon[1];
         ctx.beginPath();
-        const centerY = me.canvasSize.height / 2;
+        let centerY = me.canvasSize.height / 2;
         ctx.moveTo(first * step, centerY);
         for (let i = first + 1; i <= last; i++) {
-            const edge = Math.min(1, (i - first) / 6, (last - i) / 6);
+            let edge = Math.min(1, (i - first) / 6, (last - i) / 6);
             ctx.lineTo(i * step, centerY + (fgA[i] - centerY) * edge)
         }
         for (let i = last - 1; i >= first; i--) {
-            const edge = Math.min(1, (i - first) / 6, (last - i) / 6);
+            let edge = Math.min(1, (i - first) / 6, (last - i) / 6);
             ctx.lineTo(i * step, centerY + ((fgB[i] + helix[i]) / 2 - centerY) * edge)
         }
         ctx.closePath();
@@ -579,7 +579,7 @@ class Header extends Base {
         ctx.stroke();
 
         for (let strand = 0; strand < 2; strand++) {
-            const rail = strand === 0 ? fgB : helix;
+            let rail = strand === 0 ? fgB : helix;
             ctx.strokeStyle = colors[strand];
             ctx.lineWidth   = strand === 0 ? 2.2 : 1.8;
             ctx.beginPath();
@@ -594,7 +594,7 @@ class Header extends Base {
         ctx.lineWidth   = 2.4;
         for (let i = first + 1; i <= last; i++) {
             if (fgB[i - 1] <= helix[i - 1] && fgB[i] > helix[i]) {
-                const from = Math.max(first, i - 2), to = Math.min(last, i + 2);
+                let from = Math.max(first, i - 2), to = Math.min(last, i + 2);
                 ctx.moveTo(from * step, fgB[from]);
                 for (let j = from + 1; j <= to; j++) ctx.lineTo(j * step, fgB[j])
             }
@@ -613,10 +613,10 @@ class Header extends Base {
      * @param {Number} width
      */
     drawHoverOverlay(ctx, width) {
-        const me = this, rect = me.getNavRect(me.hoverId);
+        let me = this, rect = me.getNavRect(me.hoverId);
         if (!rect || me.hoverId === me.activeId || !me.waveBuffers.fgA) return;
 
-        const
+        let
             step        = 2, // Must match calculateStrandGeometry
             startI      = Math.max(0, Math.ceil(rect.x / step)),
             endI        = Math.min(Math.ceil(width / step) - 1, Math.floor((rect.x + rect.width) / step)),
@@ -711,7 +711,7 @@ class Header extends Base {
         ctx.lineJoin  = 'round';
 
         // Use cached gradients
-        const drawStroke = (buffer, strokeStyle) => {
+        let drawStroke = (buffer, strokeStyle) => {
             ctx.strokeStyle = strokeStyle;
             ctx.beginPath();
             ctx.moveTo(0, buffer[0]);
@@ -744,11 +744,11 @@ class Header extends Base {
         if (!Array.isArray(me.navRects)) return;
 
         // 1. Calculate Physics (Shared for Ribbon and Strands) - Returns metadata, data is in buffers
-        const geometry = me.calculateStrandGeometry(width, height);
+        let geometry = me.calculateStrandGeometry(width, height);
 
         if (!geometry) return;
 
-        const
+        let
             {shimmerA, shimmerB, count} = geometry,
             bufA                        = me.waveBuffers.fgA,
             bufB                        = me.waveBuffers.fgB,
@@ -776,8 +776,8 @@ class Header extends Base {
         ctx.lineJoin    = 'round';
 
         // Helper to draw a strand from buffer
-        const drawStrand = (buffer, gradient, shimmer, color, isCore, overlayGradient, heat) => {
-            const coreColor = themeColors.hotCore || '#FFFFFF';
+        let drawStrand = (buffer, gradient, shimmer, color, isCore, overlayGradient, heat) => {
+            let coreColor = themeColors.hotCore || '#FFFFFF';
 
             ctx.beginPath();
             ctx.strokeStyle = isCore ? coreColor : gradient;
@@ -816,10 +816,10 @@ class Header extends Base {
 
         // Draw Glows (Outer Tube)
         // Extract base color from gradient array for shadow
-        const color1 = themeColors.grad1[0];
-        const color2 = themeColors.grad2[0];
+        let color1 = themeColors.grad1[0];
+        let color2 = themeColors.grad2[0];
         // Disable heat if stressed OR if animations are globally disabled
-        const heat   = (isStressed || !me.usePulse) ? 0 : Math.max(0, me.timeScale - 1);
+        let heat = (isStressed || !me.usePulse) ? 0 : Math.max(0, me.timeScale - 1);
 
         drawStrand(bufA, me.gradients.grad1, shimmerA, color1, false, me.gradients.grad1Hot, heat);
         drawStrand(bufB, me.gradients.grad2, shimmerB, color2, false, me.gradients.grad2Hot, heat);
@@ -855,7 +855,7 @@ class Header extends Base {
             intensity = 0, // 0 to 1 (Hover magnitude)
             isIconZone = 0; // 0 to 1 (Proximity to an Icon Button)
 
-        const
+        let
             verticalPadding = 10,
             maxSafeOffset   = (height / 2) - verticalPadding;
 
@@ -864,7 +864,7 @@ class Header extends Base {
         // Given the low item count (<20), a simple linear scan is efficient.
         for (const rect of me.navRects) {
             // Buffer zone for smooth transition
-            const buffer = 40;
+            let buffer = 40;
 
             if (x >= rect.x - buffer && x <= rect.x + rect.width + buffer) {
                 // We are inside the influence zone of this button
@@ -872,7 +872,7 @@ class Header extends Base {
                 // Shape Detection
                 // Discriminate between square-ish icons (socials) and wide text buttons
                 // to apply different diversion envelopes.
-                const
+                let
                     ratio   = rect.width / rect.height,
                     isIcon  = ratio < 1.5, // Threshold for "Circle" vs "Rectangle"
                     centerX = rect.x + rect.width / 2,
@@ -939,7 +939,7 @@ class Header extends Base {
 
         if (me.shockwaves.length === 0) return;
 
-        const themeColors = me.getColors();
+        let themeColors = me.getColors();
 
         for (let i = me.shockwaves.length - 1; i >= 0; i--) {
             let wave = me.shockwaves[i];
@@ -1065,12 +1065,12 @@ class Header extends Base {
 
         // 1. Re-allocate Buffers (Float32Array)
         // Background: step = 10
-        const bgCount = Math.ceil(width / 10) + 1;
+        let bgCount = Math.ceil(width / 10) + 1;
         me.waveBuffers.bgA = new Float32Array(bgCount);
         me.waveBuffers.bgB = new Float32Array(bgCount);
 
         // Foreground: step = 2
-        const fgCount = Math.ceil(width / 2) + 1;
+        let fgCount = Math.ceil(width / 2) + 1;
         me.waveBuffers.fgA = new Float32Array(fgCount);
         me.waveBuffers.fgB = new Float32Array(fgCount);
         me.waveBuffers.helix = new Float32Array(fgCount);
@@ -1078,53 +1078,53 @@ class Header extends Base {
         // 2. Cache Gradients
         if (!ctx) return;
 
-        const themeColors = me.getColors();
+        let themeColors = me.getColors();
 
         // Foreground Gradients
-        const grad1 = ctx.createLinearGradient(0, 0, width, 0);
+        let grad1 = ctx.createLinearGradient(0, 0, width, 0);
         grad1.addColorStop(0,   themeColors.grad1[0]);
         grad1.addColorStop(0.5, themeColors.grad1[1]);
         grad1.addColorStop(1,   themeColors.grad1[2]);
         me.gradients.grad1 = grad1;
 
-        const grad2 = ctx.createLinearGradient(0, 0, width, 0);
+        let grad2 = ctx.createLinearGradient(0, 0, width, 0);
         grad2.addColorStop(0,   themeColors.grad2[0]);
         grad2.addColorStop(0.5, themeColors.grad2[1]);
         grad2.addColorStop(1,   themeColors.grad2[2]);
         me.gradients.grad2 = grad2;
 
-        const grad1Hot = ctx.createLinearGradient(0, 0, width, 0);
+        let grad1Hot = ctx.createLinearGradient(0, 0, width, 0);
         grad1Hot.addColorStop(0,   themeColors.grad1Hot[0]);
         grad1Hot.addColorStop(0.5, themeColors.grad1Hot[1]);
         grad1Hot.addColorStop(1,   themeColors.grad1Hot[2]);
         me.gradients.grad1Hot = grad1Hot;
 
-        const grad2Hot = ctx.createLinearGradient(0, 0, width, 0);
+        let grad2Hot = ctx.createLinearGradient(0, 0, width, 0);
         grad2Hot.addColorStop(0,   themeColors.grad2Hot[0]);
         grad2Hot.addColorStop(0.5, themeColors.grad2Hot[1]);
         grad2Hot.addColorStop(1,   themeColors.grad2Hot[2]);
         me.gradients.grad2Hot = grad2Hot;
 
-        const fgRibbon = ctx.createLinearGradient(0, 0, width, 0);
+        let fgRibbon = ctx.createLinearGradient(0, 0, width, 0);
         fgRibbon.addColorStop(0,   themeColors.fgRibbon[0]);
         fgRibbon.addColorStop(0.5, themeColors.fgRibbon[1]);
         fgRibbon.addColorStop(1,   themeColors.fgRibbon[2]);
         me.gradients.fgRibbon = fgRibbon;
 
         // Background Gradients
-        const bgGrad1 = ctx.createLinearGradient(0, 0, width, 0);
+        let bgGrad1 = ctx.createLinearGradient(0, 0, width, 0);
         bgGrad1.addColorStop(0,   themeColors.background[0]);
         bgGrad1.addColorStop(0.5, themeColors.background[1]);
         bgGrad1.addColorStop(1,   themeColors.background[2]);
         me.gradients.bgGrad1 = bgGrad1;
 
-        const bgGrad2 = ctx.createLinearGradient(0, 0, width, 0);
+        let bgGrad2 = ctx.createLinearGradient(0, 0, width, 0);
         bgGrad2.addColorStop(0,   themeColors.background2[0]);
         bgGrad2.addColorStop(0.5, themeColors.background2[1]);
         bgGrad2.addColorStop(1,   themeColors.background2[2]);
         me.gradients.bgGrad2 = bgGrad2;
 
-        const bgRibbon = ctx.createLinearGradient(0, 0, width, 0);
+        let bgRibbon = ctx.createLinearGradient(0, 0, width, 0);
         bgRibbon.addColorStop(0,   themeColors.bgRibbon[0]);
         bgRibbon.addColorStop(0.5, themeColors.bgRibbon[1]);
         bgRibbon.addColorStop(1,   themeColors.bgRibbon[2]);
