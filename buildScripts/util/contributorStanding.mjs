@@ -10,7 +10,8 @@
  * the merge. "Outside" is `isOutsideHuman` of `claimResponse.mjs`; this module writes no second definition.
  *
  * The badge generator of `neomjs/pages` reads {@link RUNGS}, {@link standing}, {@link BADGES_SINCE},
- * {@link badgeFolder}, {@link badgeLine} and the outside test from here, so they are a contract across repositories:
+ * {@link MERGE_PAGES_SINCE}, {@link badgeFolder}, {@link badgeLine}, {@link mergePageFolder}, {@link mergePageUrl},
+ * {@link hasMergePage} and the outside test from here, so they are a contract across repositories:
  * a rung's slug is never renamed, removed or repurposed, and its badge art has a colour for each slug. A renamed rung
  * changes its `name`; a new rung adds an entry and its art. Each reader checks out exactly this file and
  * `claimResponse.mjs`, so this module imports nothing else.
@@ -43,6 +44,13 @@ export const RUNGS = Object.freeze([
 export const BADGES_SINCE = '2019-11-01T00:00:00Z';
 
 /**
+ * The time from which a merged pull request gets its own merge page under the account's badge folder, as an ISO
+ * timestamp. null switches merge pages off: the generator writes no merge page and no merge comment hands one over.
+ * @member {String|null} MERGE_PAGES_SINCE
+ */
+export const MERGE_PAGES_SINCE = null;
+
+/**
  * The invitation a comment at a rung closes with, chosen by {@link invitation}.
  * @member {Object} INVITATIONS
  */
@@ -65,6 +73,7 @@ const
     ENGINE_REPO     = 'https://github.com/neomjs/neo',
     GENERIC_LABELS  = new Set([...CURATED_LABELS, 'ai', 'bug', 'documentation', 'enhancement']),
     HEADS_UP_PREFIX = '<!-- contributor-heads-up:',
+    ISO_TIMESTAMP   = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/,
     MARKER_PREFIX   = '<!-- merge-comment:',
     RETURNING_AT    = RUNGS.find(entry => entry.slug === 'returning').merges;
 
@@ -311,6 +320,135 @@ export function badgeLine(login, id, form = 'card') {
     const url = `${BADGE_ROOT}/${badgeFolder(login, id)}/`;
 
     return `<a href="${url}"><img src="${url}${form}.svg" alt="Neo.mjs contributor"></a>`
+}
+
+/**
+ * @summary The folder under `badges/` for a merged pull request's page: the account's {@link badgeFolder}, then the
+ * repository name in lowercase and pull request number (`<login>-<id>/<repository>-<number>`).
+ * @param {String} login
+ * @param {Number|String} id
+ * @param {String} repository Alphanumeric-bounded repository name within the organisation without `..` (e.g. `neo`,
+ * `neo-agent-skills`, `neo.mjs`; leading-dot names like `.github` are refused so no hidden folder is written)
+ * @param {Number|String} number Positive pull request number
+ * @returns {String}
+ * @throws {TypeError} When the account fails {@link badgeFolder}, `repository` is not an alphanumeric-bounded plain
+ * path segment without `..`, or `number` is not a positive integer
+ */
+export function mergePageFolder(login, id, repository, number) {
+    const
+        account   = badgeFolder(login, id),
+        validRepo = typeof repository === 'string' && /^[a-z\d](?:[a-z\d._-]*[a-z\d])?$/i.test(repository) && !repository.includes('..'),
+        validNum  = (typeof number === 'number' && Number.isSafeInteger(number) && number > 0) ||
+            (typeof number === 'string' && /^[1-9]\d*$/.test(number));
+
+    if (!validRepo || !validNum) {
+        throw new TypeError(`no merge page folder for repository ${repository} and number ${number}`)
+    }
+
+    return `${account}/${repository.toLowerCase()}-${number}`
+}
+
+/**
+ * @summary The public URL of a merged pull request's page under {@link BADGE_ROOT}, with the trailing slash.
+ * @param {String} login
+ * @param {Number|String} id
+ * @param {String} repository Alphanumeric-bounded repository name within the organisation without `..`
+ * @param {Number|String} number Positive pull request number
+ * @returns {String}
+ * @throws {TypeError} When any argument fails {@link mergePageFolder} validation
+ */
+export function mergePageUrl(login, id, repository, number) {
+    return `${BADGE_ROOT}/${mergePageFolder(login, id, repository, number)}/`
+}
+
+/**
+ * @summary Parses an explicit ISO-8601 timestamp with timezone (`Z` or `±HH:MM`, optional 1-3 fractional digits) or a
+ * finite epoch millisecond number, rejecting ambiguous locale dates and impossible calendar rollovers (such as
+ * `2026-02-30`).
+ * @param {String|Number|null|undefined} value
+ * @returns {Number} Epoch milliseconds, or `NaN` when invalid
+ * @private
+ */
+function parseTimestampMs(value) {
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : NaN
+    }
+
+    if (typeof value !== 'string') {
+        return NaN
+    }
+
+    const match = ISO_TIMESTAMP.exec(value);
+
+    if (!match) {
+        return NaN
+    }
+
+    const
+        year   = Number(match[1]),
+        month  = Number(match[2]),
+        day    = Number(match[3]),
+        hour   = Number(match[4]),
+        minute = Number(match[5]),
+        second = Number(match[6]),
+        ms     = match[7] ? Number(match[7].padEnd(3, '0')) : 0;
+
+    if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+        return NaN
+    }
+
+    let offsetMs = 0;
+
+    if (match[8] !== 'Z') {
+        const
+            offsetHours   = Number(match[10]),
+            offsetMinutes = Number(match[11]);
+
+        if (offsetHours > 23 || offsetMinutes > 59) {
+            return NaN
+        }
+
+        offsetMs = (match[9] === '+' ? -1 : 1) * (offsetHours * 60 + offsetMinutes) * 60000
+    }
+
+    const utcDate = new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms));
+
+    if (
+        utcDate.getUTCFullYear() !== year ||
+        utcDate.getUTCMonth() !== month - 1 ||
+        utcDate.getUTCDate() !== day
+    ) {
+        return NaN
+    }
+
+    return utcDate.getTime() + offsetMs
+}
+
+/**
+ * @summary Reports whether a merge timestamp qualifies for a merge page under `since`. Accepts only explicit ISO-8601
+ * timestamps with timezone (`Z` or `±HH:MM`) or finite epoch milliseconds (rejecting calendar rollovers and ambiguous
+ * non-ISO dates). Returns `false` while `since` is `null` or `mergedAt` is absent/invalid; throws on an invalid
+ * non-null `since` so a cutover typo cannot silently switch merge pages off.
+ * @param {String|Number|null|undefined} mergedAt Explicit ISO-8601 timestamp with timezone or finite epoch milliseconds
+ * @param {String|Number|null} [since=MERGE_PAGES_SINCE] Cutover timestamp (explicit ISO-8601 with timezone or finite
+ * epoch milliseconds), or `null` when off
+ * @returns {Boolean}
+ * @throws {TypeError} When `since` is non-null and not a valid ISO-8601 timestamp with timezone or finite epoch ms
+ */
+export function hasMergePage(mergedAt, since = MERGE_PAGES_SINCE) {
+    if (since === null) {
+        return false
+    }
+
+    const sinceMs = parseTimestampMs(since);
+
+    if (!Number.isFinite(sinceMs)) {
+        throw new TypeError(`since must be null, a valid ISO-8601 timestamp with timezone, or finite epoch ms, got ${since}`)
+    }
+
+    const mergedMs = parseTimestampMs(mergedAt);
+
+    return Number.isFinite(mergedMs) && mergedMs >= sinceMs
 }
 
 /**
