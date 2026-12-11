@@ -10,8 +10,8 @@ import os      from 'os';
 /**
  * @summary Runs build steps that share no output, as many at once as a quarter of the machine's cores allows: four on
  * 18 cores, one on a 4-core CI runner, where they keep their sequence. After a failed step no new one starts.
- * @param {Array[]} steps  `[label, command, args]` each
- * @param {Object}  cpOpts The `child_process.spawn` options every step runs with
+ * @param {Array[]} steps  `[label, command, args, stepOpts?]` each
+ * @param {Object}  cpOpts The default `child_process.spawn` options every step runs with unless overridden per step
  * @returns {Promise<Object[]>} `{label, status}` for each step that ran
  */
 export async function runSteps(steps, cpOpts) {
@@ -22,7 +22,8 @@ export async function runSteps(steps, cpOpts) {
 
     const lane = async () => {
         while (queue.length) {
-            const result = await startStep(...queue.shift(), cpOpts);
+            const [label, command, args, stepOpts] = queue.shift(),
+                  result                           = await startStep(label, command, args, stepOpts || cpOpts);
 
             results.push(result);
             result.status && queue.splice(0)
