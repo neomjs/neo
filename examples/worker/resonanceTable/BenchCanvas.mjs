@@ -124,18 +124,17 @@ class BenchCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Arms the Canvas Worker freeze-measurement window before blocking the page main thread.
-     * @param {Number} [duration=3000]
+     * @summary Arms timestamped frame and clock-arrival recording in the Canvas Worker before blocking the main thread.
      * @returns {Promise<void>}
      */
-    announceBlock(duration=3000) {
+    announceBlock() {
         let me = this;
 
         if (!me.isCanvasReady) {
             return Promise.resolve()
         }
 
-        return me.renderer.announceBlock({canvasId: me.getCanvasId(), duration, windowId: me.windowId})
+        return me.renderer.announceBlock({canvasId: me.getCanvasId(), windowId: me.windowId})
     }
 
     /**
@@ -182,6 +181,23 @@ class BenchCanvas extends SharedCanvas {
             x: Math.max(0, Math.min(Presets.TANK_WIDTH, ((pt.x - tx) / tw) * Presets.TANK_WIDTH)),
             y: Math.max(0, Math.min(Presets.TANK_HEIGHT, ((pt.y - ty) / th) * Presets.TANK_HEIGHT))
         }
+    }
+
+    /**
+     * @summary Finalizes freeze measurement over the proven inside-stall interval `[start, end]` and returns updated worker stats.
+     * @param {Object} data
+     * @param {Number} data.end
+     * @param {Number} data.start
+     * @returns {Promise<Object|null>}
+     */
+    finishBlock({end, start}) {
+        let me = this;
+
+        if (!me.isCanvasReady) {
+            return Promise.resolve(null)
+        }
+
+        return me.renderer.finishBlock({canvasId: me.getCanvasId(), end, start, windowId: me.windowId})
     }
 
     /**

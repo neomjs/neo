@@ -92,16 +92,43 @@ test.describe('examples/worker/resonanceTable — WebGL2 wave tank, telemetry, s
             return {presetId: ctrl?.activePresetId, vizMode: ctrl?.vizMode}
         })).toEqual({presetId: 'refractive-lens', vizMode: 'energy'});
 
-        // 4. Main-thread 3s freeze proof: page rAF stalls while Canvas Worker keeps solving PDE steps and painting frames
+        // 4. Pause preserves paused solver state and disables Freeze until Play resumes
+        const freezeBtn = page.getByRole('button', {name: 'Freeze Main Thread (3s)'});
+
         await page.getByRole('button', {name: 'Double-Slit'}).click();
         await expect.poll(async () => reloadedWorker.evaluate(() => {
             const ctrl = Neo.manager.Instance.find({className: 'Neo.examples.worker.resonanceTable.ViewportController'})[0];
             return ctrl?.activePresetId
         })).toBe('double-slit');
 
-        const stepsBefore = await reloadedWorker.evaluate(() => {
-            const ctrl = Neo.manager.Instance.find({className: 'Neo.examples.worker.resonanceTable.ViewportController'})[0];
-            return ctrl?.lastTelemetry?.stepCount || 0
+        await page.getByRole('button', {name: 'Pause'}).click();
+        await expect(freezeBtn, 'Freeze button disables while simulation is paused').toBeDisabled();
+
+        const pausedSnap = await reloadedWorker.evaluate(async () => {
+            const ctrl   = Neo.manager.Instance.find({className: 'Neo.examples.worker.resonanceTable.ViewportController'})[0],
+                  canvas = ctrl?.getReference('bench-canvas'),
+                  before = await canvas?.getStats();
+
+            await ctrl.onFreezeClick({component: ctrl.getReference('freeze-btn')});
+
+            const after = await canvas?.getStats();
+
+            return {afterSteps: after?.stepCount || 0, beforeSteps: before?.stepCount || 0, isPlaying: ctrl?.isPlaying}
+        });
+
+        expect(pausedSnap.isPlaying,   'Pause state remains intact after declined Freeze').toBe(false);
+        expect(pausedSnap.afterSteps,  'PDE stepCount does not advance while paused').toBe(pausedSnap.beforeSteps);
+
+        await page.getByRole('button', {name: 'Play'}).click();
+        await expect(freezeBtn, 'Freeze button re-enables once Play resumes').toBeEnabled();
+
+        // 5. Main-thread 3s freeze proof: page rAF stalls while Canvas Worker advances strictly inside proven stall overlap
+        const stepsBefore = await reloadedWorker.evaluate(async () => {
+            const ctrl   = Neo.manager.Instance.find({className: 'Neo.examples.worker.resonanceTable.ViewportController'})[0],
+                  canvas = ctrl?.getReference('bench-canvas'),
+                  stats  = await canvas?.getStats();
+
+            return stats?.stepCount || 0
         });
 
         await page.evaluate(() => {
@@ -114,22 +141,23 @@ test.describe('examples/worker/resonanceTable — WebGL2 wave tank, telemetry, s
             requestAnimationFrame(tick)
         });
 
-        await page.getByRole('button', {name: 'Freeze Main Thread (3s)'}).click();
-        await expect(page.locator('.resonance-preset-caption')).toHaveAttribute('data-freeze-result', /blockSteps/, {timeout: 20000});
+        await freezeBtn.click();
+        await expect(page.locator('.resonance-preset-caption')).toHaveAttribute('data-freeze-result', /overlapMs/, {timeout: 20000});
 
         const
             freezeResult = JSON.parse(await page.locator('.resonance-preset-caption').getAttribute('data-freeze-result')),
             pageGap      = await page.evaluate(() => window.__resonanceGap.max);
 
         expect(freezeResult.blockedMs,   'main thread blocked for the full 3 s window').toBeGreaterThanOrEqual(2900);
+        expect(freezeResult.overlapMs,   'proven inside-stall interval [tResolve-blocked, tDispatch+blocked] spans >= 2.4 s').toBeGreaterThanOrEqual(2400);
         expect(pageGap,                  'page requestAnimationFrame stalled during the 3 s main-thread block').toBeGreaterThanOrEqual(2400);
-        expect(freezeResult.clockWrites, 'App Worker kept emitting 10 Hz clock ticks throughout the 3 s block').toBeGreaterThanOrEqual(20);
-        expect(freezeResult.clockGap,    'Canvas Worker received App Worker clock continuously with < 800 ms max gap').toBeLessThan(800);
-        expect(freezeResult.blockFrames, 'Canvas Worker painted live WebGL2 frames strictly inside the 3 s block').toBeGreaterThanOrEqual(12);
-        expect(freezeResult.blockSteps,  'Canvas Worker advanced PDE steps strictly inside the 3 s block').toBeGreaterThanOrEqual(24);
+        expect(freezeResult.clockWrites, 'App Worker delivered 10 Hz clock ticks strictly inside the proven stall interval').toBeGreaterThanOrEqual(18);
+        expect(freezeResult.clockGap,    'Canvas Worker received App Worker clock continuously with < 800 ms max gap inside stall').toBeLessThan(800);
+        expect(freezeResult.blockFrames, 'Canvas Worker painted live WebGL2 frames strictly inside the proven stall interval').toBeGreaterThanOrEqual(12);
+        expect(freezeResult.blockSteps,  'Canvas Worker advanced PDE steps strictly inside the proven stall interval').toBeGreaterThanOrEqual(24);
         expect(freezeResult.stepCount,   'cumulative PDE step count advanced past pre-freeze baseline').toBeGreaterThan(stepsBefore);
 
-        // 5. Dark <-> Light ThemeSwitcher transitions cleanly
+        // 6. Dark <-> Light ThemeSwitcher transitions cleanly
         await page.locator('.neo-themeswitcher').first().click();
         await expect(page.locator('.resonance-table-viewport')).toHaveClass(/\bneo-theme-neo-light\b/);
         await page.locator('.neo-themeswitcher').first().click();
