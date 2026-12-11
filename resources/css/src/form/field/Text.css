@@ -20,9 +20,14 @@
     transition   : --neo-textfield-focus-extent var(--neo-textfield-focus-indicator-duration, 0s) var(--neo-ease-out, ease-out);
     white-space  : nowrap;
 
-    /* Size to label + input without letting parent grid/flex row stretch inflate the input box. */
+    /* Size to label + input without letting accidental grid/flex row stretch inflate the input box. */
     &:where(.label-top, .label-bottom) {
         height: max-content;
+    }
+
+    /* Preserve explicit cross-axis fill in row flex containers (e.g. fixed-height HBox with align: 'stretch'). */
+    :where(.neo-flex-align-stretch:not(.neo-flex-direction-column, .neo-flex-direction-column-reverse)) > &:where(.label-top, .label-bottom) {
+        height: auto;
     }
 
     &:not(.neo-chipfield) > :is(.neo-input-wrapper, .neo-textfield-input) {

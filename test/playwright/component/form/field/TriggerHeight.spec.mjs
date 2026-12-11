@@ -637,5 +637,59 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
             expect(afterWrapped.input.height).toBeCloseTo(beforeWrapped.input.height, 0);
             expect(afterWrapped.field.height).toBeCloseTo(beforeWrapped.field.height, 0);
         });
+
+        test(`preserves explicit HBox align: 'stretch' fill for ${labelPosition}-labelled fields with no validation message (#24023)`, async ({page}) => {
+            const host = await page.evaluate(() => Neo.worker.App.createNeoInstance({
+                importPath: '../container/Base.mjs',
+                ntype     : 'container',
+                parentId  : 'component-test-viewport',
+                flex      : 'none',
+                height    : 96,
+                width     : 480,
+                layout    : {ntype: 'hbox', align: 'stretch', gap: '12px'}
+            }));
+
+            expect(host.success).toBe(true);
+            rootIds.push(host.id);
+
+            const stretchedId = await mountField(page, {
+                clearable: true,
+                flex     : 1,
+                labelPosition,
+                labelText: 'Stretched',
+                parentId : host.id,
+                style    : {margin: 0},
+                value    : 'Fill height',
+                width    : null
+            });
+
+            const fixedId = await mountField(page, {
+                clearable: true,
+                flex     : 1,
+                height   : 72,
+                labelPosition,
+                labelText: 'Fixed',
+                parentId : host.id,
+                style    : {margin: 0},
+                value    : 'Configured height',
+                width    : null
+            });
+
+            await expect(page.locator(`#${stretchedId} .neo-trigger-clear`)).toBeVisible();
+            await expect(page.locator(`#${fixedId} .neo-trigger-clear`)).toBeVisible();
+
+            const stretched = await readFieldGeometry(page, stretchedId),
+                  fixed     = await readFieldGeometry(page, fixedId);
+
+            // Unconfigured field fills the explicit 96px align: 'stretch' HBox; triggers span wrapper height
+            expect(stretched.field.height).toBeCloseTo(96, 0);
+            expect(stretched.wrapper.height).toBeGreaterThanOrEqual(70);
+            expect(stretched.triggers[0].height).toBeCloseTo(stretched.wrapper.clientHeight, 0);
+
+            // Explicit child height stays respected inside the same HBox
+            expect(fixed.field.height).toBeCloseTo(72, 0);
+            expect(fixed.wrapper.height).toBeGreaterThanOrEqual(46);
+            expect(fixed.triggers[0].height).toBeCloseTo(fixed.wrapper.clientHeight, 0);
+        });
     }
 });
