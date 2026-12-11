@@ -12,7 +12,11 @@ class MarkerDialog extends DialogBase {
         draggable: false,
         resizable: false,
 
-        // custom property
+        /**
+         * Selected marker record rendered in the popup body.
+         * @member {Object|null} record_=null
+         * @reactive
+         */
         record_: null,
 
         containerConfig: {style: {padding: '10px'}},

@@ -39,8 +39,7 @@
     "static-config-order": ["RevealOverlay.pinTooltip","RevealOverlay.revealedItem_"]
   },
   "src/dashboard/dock/interaction/RevealStateMachine.mjs": {
-    "compact-jsdoc-loss": ["RevealStateMachine.DISMISS_GRACE_MS","RevealStateMachine.DWELL_MS","RevealStateMachine.className","RevealStateMachine.dwellMs_","RevealStateMachine.graceMs_","RevealStateMachine.onChange_","RevealStateMachine.pendingItemId","RevealStateMachine.revealOnHover_","RevealStateMachine.transitionController"],
-    "local-reactive-tag": ["RevealStateMachine.dwellMs_","RevealStateMachine.graceMs_","RevealStateMachine.onChange_","RevealStateMachine.revealOnHover_"],
+    "compact-jsdoc-loss": ["RevealStateMachine.DISMISS_GRACE_MS","RevealStateMachine.DWELL_MS","RevealStateMachine.className","RevealStateMachine.pendingItemId","RevealStateMachine.transitionController"],
     "max-positional-params": ["RevealStateMachine.transition","RevealStateMachine.transitionAfter"],
     "method-jsdoc": ["RevealStateMachine.outsideClick","RevealStateMachine.overlayFocusEnter","RevealStateMachine.overlayFocusLeave","RevealStateMachine.overlayPointerEnter","RevealStateMachine.overlayPointerLeave","RevealStateMachine.tabHoverOut"],
     "method-order": ["RevealStateMachine.isCurrentTransition"],

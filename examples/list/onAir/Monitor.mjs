@@ -17,8 +17,13 @@ class Monitor extends Component {
     static config = {
         className: 'Neo.examples.list.onAir.Monitor',
         cls      : ['air-monitor'],
-        feed_    : 'titles',
-        vdom     : {cn: [
+        /**
+         * Active program source key rendered on the monitor screen.
+         * @member {String} feed_='titles'
+         * @reactive
+         */
+        feed_: 'titles',
+        vdom : {cn: [
             {cls: ['air-monitor-head'], cn: [
                 {tag: 'span', cls: ['air-tally'], text: 'On air'},
                 {tag: 'span', cls: ['air-channel'], text: 'Program  /  01'}

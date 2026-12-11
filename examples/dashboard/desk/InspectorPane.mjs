@@ -28,6 +28,7 @@ class InspectorPane extends Container {
         /**
          * The selected agent's id, bound to the desk
          * @member {String|null} agentId_=null
+         * @reactive
          */
         agentId_: null,
         /**
@@ -75,6 +76,7 @@ class InspectorPane extends Container {
         /**
          * The desk's agents, owned by its provider
          * @member {Neo.data.Store|null} store_=null
+         * @reactive
          */
         store_: null
     }

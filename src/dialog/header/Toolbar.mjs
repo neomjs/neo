@@ -44,7 +44,8 @@ class Toolbar extends Base {
          */
         actions: ['maximize', 'close'],
         /**
-         * @member {String|null} title=null
+         * @member {String|null} title_=null
+         * @reactive
          */
         title_: null
     }

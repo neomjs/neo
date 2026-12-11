@@ -15,8 +15,9 @@ class Iframe extends Base {
          * @member {String[]} baseCls=['neo-iframe']
          */
         baseCls: ['neo-iframe'],
-        /*
+        /**
          * @member {String|null} src_=null
+         * @reactive
          */
         src_: null,
         /*

@@ -14,6 +14,11 @@ class CardAdministration extends Container {
         className: 'Route.view.center.CardAdministration',
         baseCls: ['route_card_simple_page', 'neo-container'],
 
+        /**
+         * Username rendered in the access-granted heading.
+         * @member {String} username_=''
+         * @reactive
+         */
         username_: '',
 
         vdom: {

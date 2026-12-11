@@ -8,7 +8,6 @@
   },
   "src/plugin/Popover.mjs": {
     "class-summary-first": ["Popover"],
-    "local-reactive-tag": ["Popover.align_"],
     "max-positional-params": ["Popover.testInputValue"],
     "no-method-const": ["Popover.addListeners","Popover.addPopover","Popover.preparePopoverTarget","Popover.testInputValue"]
   }

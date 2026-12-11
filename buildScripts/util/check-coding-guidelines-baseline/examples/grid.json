@@ -108,8 +108,7 @@
     "static-config-order": ["MainStore.data"]
   },
   "examples/grid/nestedRecordFields/EditUserDialog.mjs": {
-    "local-reactive-tag": ["EditUserDialog.record_"],
-    "missing-config-jsdoc": ["EditUserDialog.className","EditUserDialog.closeAction","EditUserDialog.cls","EditUserDialog.containerConfig","EditUserDialog.itemDefaults","EditUserDialog.items","EditUserDialog.keys","EditUserDialog.modal","EditUserDialog.record_","EditUserDialog.style","EditUserDialog.title","EditUserDialog.trapFocus"],
+    "missing-config-jsdoc": ["EditUserDialog.className","EditUserDialog.closeAction","EditUserDialog.cls","EditUserDialog.containerConfig","EditUserDialog.itemDefaults","EditUserDialog.items","EditUserDialog.keys","EditUserDialog.modal","EditUserDialog.style","EditUserDialog.title","EditUserDialog.trapFocus"],
     "prefer-me-alias": ["EditUserDialog.onCancelButtonClick"],
     "static-config-order": ["EditUserDialog.containerConfig","EditUserDialog.style"]
   },

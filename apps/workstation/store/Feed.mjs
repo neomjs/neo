@@ -19,7 +19,11 @@ class Feed extends Store {
         className: 'Workstation.store.Feed',
         /** @member {Number} batchSize=5 Records produced on each interval. */
         batchSize: 5,
-        /** @member {Number} batchCount_=0 Completed producer batches. @reactive */
+        /**
+         * Completed producer batches.
+         * @member {Number} batchCount_=0
+         * @reactive
+         */
         batchCount_: 0,
         /** @member {Number} intervalMs=500 Producer cadence in milliseconds. */
         intervalMs: 500,
@@ -35,7 +39,11 @@ class Feed extends Store {
          * @member {Neo.data.Model} model=Record
          */
         model: Record,
-        /** @member {Number} sequence_=0 Last generated record sequence. @reactive */
+        /**
+         * Last generated record sequence.
+         * @member {Number} sequence_=0
+         * @reactive
+         */
         sequence_: 0,
         /**
          * @member {Object[]} sorters

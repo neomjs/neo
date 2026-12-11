@@ -212,9 +212,8 @@
   },
   "examples/component/wrapper/googleMaps/MarkerDialog.mjs": {
     "class-summary-first": ["MarkerDialog"],
-    "local-reactive-tag": ["MarkerDialog.record_"],
     "method-jsdoc": ["MarkerDialog.calcVisualDate","MarkerDialog.onInitVnode"],
-    "missing-config-jsdoc": ["MarkerDialog.className","MarkerDialog.containerConfig","MarkerDialog.draggable","MarkerDialog.headerConfig","MarkerDialog.itemTpl","MarkerDialog.items","MarkerDialog.offsetConfig","MarkerDialog.record_","MarkerDialog.resizable"],
+    "missing-config-jsdoc": ["MarkerDialog.className","MarkerDialog.containerConfig","MarkerDialog.draggable","MarkerDialog.headerConfig","MarkerDialog.itemTpl","MarkerDialog.items","MarkerDialog.offsetConfig","MarkerDialog.resizable"],
     "static-config-order": ["MarkerDialog.containerConfig","MarkerDialog.items","MarkerDialog.record_"]
   },
   "examples/component/wrapper/mermaid/MainContainer.mjs": {
@@ -242,9 +241,8 @@
   },
   "examples/component/wrapper/openStreetMaps/MarkerDialog.mjs": {
     "class-summary-first": ["MarkerDialog"],
-    "local-reactive-tag": ["MarkerDialog.record_"],
     "method-jsdoc": ["MarkerDialog.calcVisualDate","MarkerDialog.onInitVnode"],
-    "missing-config-jsdoc": ["MarkerDialog.className","MarkerDialog.containerConfig","MarkerDialog.draggable","MarkerDialog.headerConfig","MarkerDialog.itemTpl","MarkerDialog.items","MarkerDialog.offsetConfig","MarkerDialog.record_","MarkerDialog.resizable"],
+    "missing-config-jsdoc": ["MarkerDialog.className","MarkerDialog.containerConfig","MarkerDialog.draggable","MarkerDialog.headerConfig","MarkerDialog.itemTpl","MarkerDialog.items","MarkerDialog.offsetConfig","MarkerDialog.resizable"],
     "static-config-order": ["MarkerDialog.containerConfig","MarkerDialog.items","MarkerDialog.record_"]
   }
 }

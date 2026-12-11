@@ -4,7 +4,6 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/calendar/birthdays/BirthdayPicker.mjs": {
-    "local-reactive-tag": ["BirthdayPicker.occasionStore_"],
     "method-jsdoc": ["BirthdayPicker.afterSetOccasionStore","BirthdayPicker.destroy","BirthdayPicker.onOccasionsChange"],
     "method-order": ["BirthdayPicker.createDayViewContent"],
     "missing-config-jsdoc": ["BirthdayPicker.className","BirthdayPicker.cls"],
@@ -14,7 +13,6 @@
     "missing-config-jsdoc": ["BirthdayRoster.autoDestroyStore","BirthdayRoster.className","BirthdayRoster.cls","BirthdayRoster.disableSelection","BirthdayRoster.itemsFocusable"]
   },
   "examples/calendar/birthdays/DayDetail.mjs": {
-    "local-reactive-tag": ["DayDetail.selection_"],
     "method-jsdoc": ["DayDetail.afterSetSelection"],
     "method-order": ["DayDetail.afterSetSelection"],
     "missing-config-jsdoc": ["DayDetail._vdom","DayDetail.className","DayDetail.cls"],

@@ -37,11 +37,13 @@ class LaneRow extends Container {
         /**
          * True hides {@link #columnContainer} and keeps {@link #header} with its count badge visible
          * @member {Boolean} collapsed_=false
+         * @reactive
          */
         collapsed_: false,
         /**
          * Total number of cards across all columns in this lane row, updated by the board after column reconciliation
          * @member {Number} count_=0
+         * @reactive
          */
         count_: 0,
         /**
@@ -72,6 +74,7 @@ class LaneRow extends Container {
         /**
          * The header text; defaults to `value`, or `board.emptyLaneTitle` (`'Unassigned'`) when `value` is `null`
          * @member {String|null} title_=null
+         * @reactive
          */
         title_: null,
         /**

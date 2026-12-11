@@ -16,7 +16,11 @@ class DayDetail extends Component {
         cls      : ['birthday-detail'],
         /** @member {Neo.data.Store|null} occasionStore The roster owned by the viewport's state provider. */
         occasionStore: null,
-        /** @member {String|null} selection_ ISO calendar date or the id of an undated occasion. */
+        /**
+         * ISO calendar date or the id of an undated occasion.
+         * @member {String|null} selection_=null
+         * @reactive
+         */
         selection_: null,
         _vdom     : {tag: 'section', tabIndex: -1, 'aria-label': 'Occasions', 'aria-live': 'polite', cn: []}
     }
