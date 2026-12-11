@@ -31,6 +31,14 @@ Evidence: L<X> (<what you ran locally or in CI>) -> L<Y> required (<ticket ACs>)
      ## Before and after
         two image embeds, the whole page as released and as changed
         (or the line `Zero-paint witness: <command> — 0 differences`)
+        For a brand new page or example there is no before image, so attach rendered frames of the new
+        surface instead, desktop and phone widths and light and dark mode where they apply. Do not use
+        the zero paint witness line for a new page, since it only proves an existing surface did not change.
+        Keep screenshots out of the final tree. Drag and drop them into this body, or commit them, link
+        them pinned to that commit, and remove them in a later commit of the same pull request.
+        Outside contributor pull requests do not fail CI for missing agent only visual headings, and a
+        reviewer can capture frames when needed. Screenshots still help review move faster.
+        Full guidance: https://github.com/neomjs/neo/blob/dev/CONTRIBUTING.md#visual-evidence-for-ui-changes-and-new-pages
      ## Cold look
         two context-free readers' grades of the unlabelled pair for a new or re-composed surface,
         or only the line `Cold look: n/a — <reason>` for a change that composes nothing new -->
