@@ -401,7 +401,7 @@ class TabSortZone extends TabHeaderSortZone {
             parent   = me.owner;
 
         while (parent && !(language && theme)) {
-            const parentCls = parent.cls || [];
+            let parentCls = parent.cls || [];
 
             language ??= parentCls.find(item => item.startsWith('neo-preview-lang-'));
             theme    ??= parentCls.find(isThemeClass);
@@ -630,7 +630,7 @@ class TabSortZone extends TabHeaderSortZone {
 
         try {
             if (me.enableCrossZoneDrag !== false && me.sortGroup && me.dragComponent) {
-                const completion = me.dragCoordinator?.[data.cancelled ? 'onDragCancel' : 'onDragEnd']({
+                let completion = me.dragCoordinator?.[data.cancelled ? 'onDragCancel' : 'onDragEnd']({
                     draggedItem   : me.dragComponent,
                     sourceSortZone: me
                 });
@@ -651,8 +651,8 @@ class TabSortZone extends TabHeaderSortZone {
         if (me.stackDragActive) {
             let terminalItemId = me.dragComponent?.dockItemId ?? itemId ?? null;
 
-            const committed = !data.cancelled && !commitError && me.remoteDropCommitted,
-                outcome     = committed ? 'committed' : data.cancelled ? 'cancelled' : 'rejected';
+            let committed = !data.cancelled && !commitError && me.remoteDropCommitted,
+                outcome   = committed ? 'committed' : data.cancelled ? 'cancelled' : 'rejected';
 
             try {
                 tabContainer?.fire('dockStackDragTerminal', {
@@ -739,7 +739,7 @@ class TabSortZone extends TabHeaderSortZone {
         // independent of the base's local sort result. `dragCoordinator` is preloaded at
         // {@link #construct}, so this is a synchronous field read, never a drag-time import.
         if (me.enableCrossZoneDrag !== false && me.sortGroup && me.dragComponent && data?.proxyRect && Neo.isNumber(data.screenX)) {
-            const coordinatorFrame = {
+            let coordinatorFrame = {
                 draggedItem: me.dragComponent,
                 offsetX    : data.offsetX,
                 offsetY    : data.offsetY,
@@ -799,7 +799,7 @@ class TabSortZone extends TabHeaderSortZone {
      * @protected
      */
     isReleasedInside({clientX, clientY} = {}) {
-        const rect = this.boundaryContainerRect;
+        let rect = this.boundaryContainerRect;
 
         return Boolean(rect) && Neo.isNumber(clientX) && Neo.isNumber(clientY) &&
             clientX >= rect.x && clientX <= (rect.right  ?? rect.x + rect.width) &&

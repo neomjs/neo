@@ -70,7 +70,7 @@ class WorkspaceSet extends Base {
      * @protected
      */
     getParticipant(workspaceId) {
-        const id    = this.resolveGroupId(),
+        let   id    = this.resolveGroupId(),
               entry = id ? this.manager.getParticipant(id, workspaceId) : null;
 
         return typeof entry?.getDocument === 'function' ? entry : null
@@ -83,7 +83,7 @@ class WorkspaceSet extends Base {
      */
     getParticipantForBinding(bindingKey) {
         if (typeof bindingKey !== 'string' || !bindingKey) return null;
-        const entries = this.ids().map(workspaceId => ({workspaceId, participant: this.getParticipant(workspaceId)}))
+        let entries = this.ids().map(workspaceId => ({workspaceId, participant: this.getParticipant(workspaceId)}))
             .filter(({participant}) => participant.bindingKey === bindingKey &&
                 participant.nativeWindow !== null && typeof participant.nativeWindow === 'object' &&
                 typeof participant.adopt === 'function' && typeof participant.compensate === 'function');
@@ -131,7 +131,7 @@ class WorkspaceSet extends Base {
      * @returns {Boolean} true when both documents were adopted
      */
     adoptTransfer({sourceDocument, sourceWorkspaceId, targetDocument, targetWorkspaceId}) {
-        const
+        let
             source = this.getParticipant(sourceWorkspaceId),
             target = this.getParticipant(targetWorkspaceId);
 
@@ -143,7 +143,7 @@ class WorkspaceSet extends Base {
             return false
         }
 
-        const
+        let
             previousSourceDocument = source.getDocument(),
             previousTargetDocument = target.getDocument(),
             compensate             = (entry, document) => {
@@ -185,7 +185,7 @@ class WorkspaceSet extends Base {
      * @returns {Boolean} true when every workspace adopted its keyed document
      */
     adoptAll(workspaces) {
-        const
+        let
             isRecord = workspaces !== null && typeof workspaces === 'object' && !Array.isArray(workspaces) &&
                 (Object.getPrototypeOf(workspaces) === Object.prototype || Object.getPrototypeOf(workspaces) === null),
             ids      = this.ids(),
@@ -200,10 +200,10 @@ class WorkspaceSet extends Base {
             return false
         }
 
-        const written = [];
+        let written = [];
 
         for (let index = 0; index < ids.length; index++) {
-            const entry = entries[index];
+            let entry = entries[index];
 
             written.push([entry, entry.getDocument()]);
 
@@ -277,7 +277,7 @@ class WorkspaceSet extends Base {
      */
     register(workspaceId, {getDocument, setDocument, getRevision, project, dispose, bindingKey = workspaceId,
         componentId, nativeWindow, resolveReturnDescriptor} = {}) {
-        const id                       = this.resolveGroupId(),
+        let   id                       = this.resolveGroupId(),
               {documentModel, manager} = this;
 
         if (!id || !workspaceId || typeof workspaceId !== 'string' || typeof getDocument !== 'function' ||
@@ -286,30 +286,30 @@ class WorkspaceSet extends Base {
             return false
         }
 
-        const participantKeys = this.constructor.getParticipantKeys.bind(this.constructor, manager, id);
-        let   initialized     = false, lastDocument, revision = 0;
+        let participantKeys = this.constructor.getParticipantKeys.bind(this.constructor, manager, id);
+        let initialized     = false, lastDocument, revision = 0;
 
         // Registration never reads a document: the first transaction establishes the reference.
-        const observeDocument = () => {
-            const value = getDocument();
+        let observeDocument = () => {
+            let value = getDocument();
             if (!getRevision && initialized && value !== lastDocument) revision++;
             initialized = true;
             lastDocument = value;
             return value
         };
-        const cloneDocument = value => {
+        let cloneDocument = value => {
             if (typeof documentModel?.clone !== 'function' || typeof documentModel?.validate !== 'function') {
                 throw new TypeError('WorkspaceSet transactions require an injected documentModel')
             }
             return documentModel.clone(value)
         };
-        const entry = {
+        let entry = {
             domain     : 'dock',
             bindingKey,
             getDocument,
             setDocument: typeof setDocument === 'function' ? setDocument : null,
             capture    : () => {
-                const binding = manager.getBinding(id, bindingKey);
+                let binding = manager.getBinding(id, bindingKey);
                 return {
                     value     : observeDocument(),
                     generation: binding ? `${binding.generationToken}:${binding.generation}` : 0,
@@ -319,14 +319,14 @@ class WorkspaceSet extends Base {
             prepare: (input, captured, context) => {
                 let candidate = input;
                 if (input.kind === 'returnWorkspace') {
-                    const {placements, sourceWorkspaceId, targetWorkspaceId} = input,
+                    let   {placements, sourceWorkspaceId, targetWorkspaceId} = input,
                           targetOwner                                        = manager.getParticipant(id, targetWorkspaceId),
                           resolve                                            = targetOwner?.resolveReturnDescriptor || Operations.appendingReturnDescriptor;
                     let sourceDocument = context.valuesBefore[sourceWorkspaceId],
                         targetDocument = context.valuesBefore[targetWorkspaceId];
 
                     for (const itemId of WorkspaceSet.getReturnItemIds(sourceDocument, placements)) {
-                        const placement = placements[itemId] ?? null,
+                        let   placement = placements[itemId] ?? null,
                               target    = resolve(targetDocument, itemId, placement) ?? {
                                   operation : 'restoreTab',
                                   tabsNodeId: placement?.tabsNodeId ?? `returned:${itemId}`,
@@ -340,8 +340,8 @@ class WorkspaceSet extends Base {
                     }
                     candidate = workspaceId === sourceWorkspaceId ? sourceDocument : targetDocument
                 } else if (input.transfer) {
-                    const descriptor = input.transfer;
-                    const result     = Operations[descriptor.operation](context.valuesBefore[descriptor.sourceWorkspaceId],
+                    let descriptor = input.transfer;
+                    let result     = Operations[descriptor.operation](context.valuesBefore[descriptor.sourceWorkspaceId],
                         context.valuesBefore[descriptor.targetWorkspaceId], descriptor);
                     if (result.errors.length) throw new TypeError(result.errors.join('; '));
                     candidate = workspaceId === descriptor.sourceWorkspaceId ? result.sourceDocument : result.targetDocument
@@ -349,13 +349,13 @@ class WorkspaceSet extends Base {
                 if (Array.isArray(input.operations)) {
                     candidate = captured.value;
                     for (const descriptor of input.operations) {
-                        const result = Operations.applyOperation(candidate, descriptor);
+                        let result = Operations.applyOperation(candidate, descriptor);
                         if (result.errors.length) throw new TypeError(result.errors.join('; '));
                         candidate = result.document
                     }
                 }
                 candidate = cloneDocument(candidate);
-                const errors = documentModel.validate(candidate);
+                let errors = documentModel.validate(candidate);
                 if (errors.length) throw new TypeError(`invalid dock document: ${errors.join('; ')}`);
                 return candidate
             }
@@ -363,13 +363,13 @@ class WorkspaceSet extends Base {
 
         if (entry.setDocument) {
             entry.adopt = (candidate, context) => {
-                const result = setDocument(cloneDocument(candidate), context);
+                let result = setDocument(cloneDocument(candidate), context);
                 if (result === false || result?.then) return result;
                 observeDocument();
                 return result
             };
             entry.compensate = (captured, context) => {
-                const result = setDocument(cloneDocument(captured.value), context);
+                let result = setDocument(cloneDocument(captured.value), context);
                 if (result === false || result?.then) return result;
                 lastDocument = getDocument();
                 initialized = true;
@@ -379,7 +379,7 @@ class WorkspaceSet extends Base {
         }
 
         if (typeof project === 'function') entry.project = context => {
-            const {revision} = entry.capture();
+            let {revision} = entry.capture();
             return project({
                 ...context,
                 // A failed newer write compensates with a cloned document but restores the revision
@@ -393,7 +393,7 @@ class WorkspaceSet extends Base {
         if (typeof resolveReturnDescriptor === 'function') entry.resolveReturnDescriptor = resolveReturnDescriptor;
         if (typeof dispose === 'function') entry.dispose = dispose;
 
-        const registered = manager.registerParticipant({
+        let registered = manager.registerParticipant({
             groupId     : id,
             participant : entry,
             workspaceKey: workspaceId
@@ -411,7 +411,7 @@ class WorkspaceSet extends Base {
      * @returns {Promise<Object>} The manager's complete transaction result.
      */
     async write(workspaces, {cause, provenance = {}, descriptor = {}, cursorAction = 'append'} = {}) {
-        const id = this.resolveGroupId();
+        let id = this.resolveGroupId();
         if (!id) throw new Error('WorkspaceSet.write requires a bound Group');
         if (!workspaces || typeof workspaces !== 'object' || Array.isArray(workspaces) ||
             (Object.getPrototypeOf(workspaces) !== Object.prototype && Object.getPrototypeOf(workspaces) !== null)) {
@@ -440,7 +440,7 @@ class WorkspaceSet extends Base {
      * @returns {Promise<Object>} The committed Group transaction.
      */
     commit(workspaceKey, operations, options = {}) {
-        const
+        let
             me       = this,
             groupId  = me.resolveGroupId(),
             admitted = Neo.clone({operations, options}, true),
@@ -482,7 +482,7 @@ class WorkspaceSet extends Base {
      */
     async returnWorkspace(sourceWorkspaceId, targetWorkspaceId,
         {placements = {}, guard, cause = 'popup-close', provenance = {origin: 'human'}} = {}) {
-        const id = this.resolveGroupId();
+        let id = this.resolveGroupId();
         if (!id || typeof sourceWorkspaceId !== 'string' || !sourceWorkspaceId ||
             typeof targetWorkspaceId !== 'string' || !targetWorkspaceId || sourceWorkspaceId === targetWorkspaceId) {
             throw new TypeError('a workspace return needs a Group and distinct workspace keys')
@@ -491,37 +491,37 @@ class WorkspaceSet extends Base {
             throw new TypeError('a workspace return needs registered writable source and target participants')
         }
         if (guard !== undefined && typeof guard !== 'function') throw new TypeError('a workspace return guard must be a function');
-        const {documentModel, manager} = this;
-        const serializedPlacements     = structuredClone(placements),
+        let {documentModel, manager} = this;
+        let serializedPlacements     = structuredClone(placements),
               input                = {kind: 'returnWorkspace', sourceWorkspaceId, targetWorkspaceId, placements: serializedPlacements},
               empty                = new Error('workspace return has no source items');
         let emptyResult, returnedItemIds;
 
         try {
-            const result = await manager.write({
+            let result = await manager.write({
                 groupId          : id, cause, provenance,
                 changes          : [sourceWorkspaceId, targetWorkspaceId].map(workspaceKey => ({workspaceKey, input})),
                 descriptor       : {operation: 'returnPopupWorkspace', workspaceId: sourceWorkspaceId, targetWorkspaceId},
                 prepareDescriptor: ({descriptor, snapshot}) => {
-                    const allowed = guard?.();
+                    let allowed = guard?.();
                     if (allowed === false) throw new Error('workspace return refused by its guard');
                     if (allowed?.then) {
                         Promise.resolve(allowed).catch(() => {});
                         throw new TypeError('a workspace return guard must be synchronous')
                     }
                     if ([sourceWorkspaceId, targetWorkspaceId].some(key => {
-                        const entry = manager.getParticipant(id, key);
+                        let entry = manager.getParticipant(id, key);
                         return typeof entry?.getDocument !== 'function' || typeof entry?.adopt !== 'function' ||
                             typeof entry?.compensate !== 'function'
                     })) throw new TypeError('a workspace return needs registered writable source and target participants');
-                    const sourceDocument = manager.getParticipant(id, sourceWorkspaceId).getDocument(),
+                    let   sourceDocument = manager.getParticipant(id, sourceWorkspaceId).getDocument(),
                           itemIds        = WorkspaceSet.getReturnItemIds(sourceDocument, serializedPlacements);
                     returnedItemIds = itemIds;
                     if (!itemIds.length) {
                         if (typeof documentModel?.validate !== 'function') {
                             throw new TypeError('WorkspaceSet transactions require an injected documentModel')
                         }
-                        const errors = [...documentModel.validate(sourceDocument),
+                        let errors = [...documentModel.validate(sourceDocument),
                             ...documentModel.validate(manager.getParticipant(id, targetWorkspaceId).getDocument())];
                         if (errors.length) throw new TypeError(`invalid dock document: ${errors.join('; ')}`);
                         emptyResult = {row: null, snapshot: snapshot ?? null, participants: [],
@@ -544,7 +544,7 @@ class WorkspaceSet extends Base {
      * @returns {Boolean} true when a participant was removed
      */
     unregister(workspaceId) {
-        const id      = this.resolveGroupId(),
+        let   id      = this.resolveGroupId(),
               removed = id ? this.manager.unregisterParticipant({groupId: id, workspaceKey: workspaceId}) : false;
 
         if (removed) this.memberIds = this.ids();

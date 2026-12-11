@@ -604,7 +604,7 @@ class WorkspaceDocument extends Base {
         let parent = document.nodes[home.parentId];
 
         if (parent?.type === 'edge-zone' && typeof home.slot === 'string') {
-            const occupant = WorkspaceDocument.getZoneNodeId(parent.zones?.[home.slot]);
+            let occupant = WorkspaceDocument.getZoneNodeId(parent.zones?.[home.slot]);
 
             // An edge zone holds ONE node per key, so writing the slot REPLACES whatever is there.
             // A vessel is long-lived: the user can dock another pane to this edge while the pane is
@@ -685,7 +685,7 @@ class WorkspaceDocument extends Base {
     static findParentSlot(document, nodeId) {
         for (const [parentId, node] of Object.entries(document.nodes)) {
             if (node.type === 'split' && Array.isArray(node.children)) {
-                const index = node.children.indexOf(nodeId);
+                let index = node.children.indexOf(nodeId);
                 if (index > -1) return {parentId, slot: index}
             } else if (node.type === 'edge-zone' && node.zones) {
                 for (const [zone, descriptor] of Object.entries(node.zones)) {
@@ -953,7 +953,7 @@ class WorkspaceDocument extends Base {
                 continue
             }
             if (node.type === 'split') {
-                const children = node.children || [];
+                let children = node.children || [];
                 if (!Array.isArray(children)) errors.push(`split "${nodeId}" children must be an array`);
                 else children.forEach(childId => {
                     if (!nodes[childId]) errors.push(`split "${nodeId}" references missing node "${childId}"`)
@@ -1015,7 +1015,7 @@ class WorkspaceDocument extends Base {
                     }
                 }
             } else if (node.type === 'tabs') {
-                const members = node.items || [];
+                let members = node.items || [];
                 if (!Array.isArray(members)) {
                     errors.push(`tabs "${nodeId}" items must be an array`);
                     continue
@@ -1049,7 +1049,7 @@ class WorkspaceDocument extends Base {
      * @static
      */
     static validateItemPolicy(itemId, item) {
-        const errors = [];
+        let errors = [];
         if (!WorkspaceDocument.isJsonRecord(item)) return errors;
 
         if (Object.hasOwn(item, 'pinned') && typeof item.pinned !== 'boolean') {
@@ -1084,7 +1084,7 @@ class WorkspaceDocument extends Base {
     static normalizeTree(document) {
         let doc = WorkspaceDocument.clone(document);
 
-        const collapse = nodeId => {
+        let collapse = nodeId => {
             let node = doc.nodes[nodeId];
 
             if (!node) return nodeId;
@@ -1225,11 +1225,11 @@ class WorkspaceDocument extends Base {
             return {fingerprint: null, errors: ['fingerprint requires a document with a nodes record']}
         }
 
-        const counts  = {'edge-zone': 0, split: 0, tabs: 0},
+        let   counts  = {'edge-zone': 0, split: 0, tabs: 0},
               visited = new Set();
 
-        const walk = nodeId => {
-            const node = document.nodes[nodeId];
+        let walk = nodeId => {
+            let node = document.nodes[nodeId];
 
             if (!node) {
                 errors.push(`fingerprint walk found no node for id "${nodeId}"`);
@@ -1258,7 +1258,7 @@ class WorkspaceDocument extends Base {
                         return '?'
                     }
 
-                    const zones = node.zones;
+                    let zones = node.zones;
 
                     return `e{${[...WorkspaceDocument.dockZoneEdgeKeys]
                         .map(zone => {
@@ -1283,7 +1283,7 @@ class WorkspaceDocument extends Base {
             }
         };
 
-        const shape = walk(document.root);
+        let shape = walk(document.root);
 
         if (errors.length) {
             return {fingerprint: null, errors}
@@ -1318,10 +1318,10 @@ class WorkspaceDocument extends Base {
             return {fingerprint: null, errors: ['topology fingerprint requires a non-empty keyed workspace record']}
         }
 
-        const workspaceKeys = Object.keys(workspaceFingerprints).sort();
+        let workspaceKeys = Object.keys(workspaceFingerprints).sort();
 
         workspaceKeys.forEach(workspaceKey => {
-            const entry = workspaceFingerprints[workspaceKey];
+            let entry = workspaceFingerprints[workspaceKey];
 
             if (!workspaceKey.trim()) {
                 errors.push('topology fingerprint workspace keys must be non-empty strings')

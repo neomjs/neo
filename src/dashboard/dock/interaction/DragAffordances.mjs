@@ -158,7 +158,7 @@ class DragAffordances extends Base {
             // host — the ordinary whole-arrangement root, which is most documents
             rootIndex   = dockable && dockable.component !== host ? measureIds.push(dockable.component.id) - 1 : 0;
 
-        const promise = host.getDomRect(measureIds).then(rects => {
+        let promise = host.getDomRect(measureIds).then(rects => {
             let hostRect  = rects[0],
                 zoneRects = rects.slice(1, zoneEntries.length + 1);
 
@@ -210,7 +210,7 @@ class DragAffordances extends Base {
      * @protected
      */
     getGeometrySignature() {
-        const windowId = this.host?.windowId,
+        let   windowId = this.host?.windowId,
               rect     = windowId != null ? Neo.manager?.Window?.get(windowId)?.innerRect : null;
 
         return rect ? JSON.stringify([windowId, rect.width, rect.height]) : null
@@ -292,7 +292,7 @@ class DragAffordances extends Base {
 
         if (!geometry) return null;
 
-        const zone = producer.hitTestZone(geometry.zones, pointer),
+        let   zone = producer.hitTestZone(geometry.zones, pointer),
               set  = indicators?.candidateSet;
 
         if (indicators && ((zone?.nodeId ?? null) !== (set?.zone?.nodeId ?? null) || zone?.rect !== set?.zone?.rect ||
@@ -302,7 +302,7 @@ class DragAffordances extends Base {
                 : null
         }
 
-        const candidate = indicators?.updatePointer(pointer);
+        let candidate = indicators?.updatePointer(pointer);
 
         // Both tiers pass the same guard: a root chip selected from the MENU would otherwise
         // promise a wrap the release refuses, which is the mismatch this whole seam exists to end.
@@ -330,7 +330,7 @@ class DragAffordances extends Base {
      * @protected
      */
     guardEmptyWrap(preview, itemId) {
-        const document = this.owner?.dockModel,
+        let   document = this.owner?.dockModel,
               target   = document?.nodes?.[preview?.target?.nodeId],
               items    = document?.items;
 
@@ -347,13 +347,13 @@ class DragAffordances extends Base {
      * @returns {Object|null} The published preview.
      */
     renderPreview(dockPreview, dwell=null) {
-        const me = this, {preview} = me;
+        let me = this, {preview} = me;
 
         if (preview) {
             preview.dwell = dwell;
             preview.dockPreview = dockPreview;
 
-            const targetRect = me.previewTargetRect(dockPreview);
+            let targetRect = me.previewTargetRect(dockPreview);
             targetRect && preview.applyTargetGeometry(me.localRect(targetRect, me.geometry.hostRect))
         }
 
@@ -393,7 +393,7 @@ class DragAffordances extends Base {
         // geometry mid-await — a late measurement can never resurrect its overlays.
         if (!geometry || me.dragGeometry !== geometryPromise || me.isDestroyed) return;
 
-        const dockPreview = me.resolvePreview({
+        let dockPreview = me.resolvePreview({
             groupNodeId, itemId, pointer: {x: clientX, y: clientY}, sourceNodeId
         });
 
@@ -462,7 +462,7 @@ class DragAffordances extends Base {
      * @returns {Object|null}
      */
     previewAt({itemId, pointer, sourceNodeId}) {
-        const me = this, {geometry} = me, candidate = me.indicators?.hitTest(pointer);
+        let me = this, {geometry} = me, candidate = me.indicators?.hitTest(pointer);
 
         // the hover guards both tiers, so the release reads both through the same guard
         if (candidate?.preview?.itemId === itemId) return me.guardEmptyWrap(candidate.preview, itemId);

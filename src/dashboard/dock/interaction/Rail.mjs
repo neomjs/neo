@@ -290,7 +290,7 @@ class Rail extends Container {
      * @protected
      */
     createRevealMachine() {
-        const me = this;
+        let me = this;
 
         return Neo.create(RevealStateMachine, {
             onChange     : me.onRevealStateChange.bind(me),
@@ -525,7 +525,7 @@ class Rail extends Container {
             }
 
             parent = pane.parent;
-            const retain = me.retainRevealPane?.(pane, itemId) === true;
+            let retain = me.retainRevealPane?.(pane, itemId) === true;
 
             if (parent?.items?.includes(pane)) {
                 // Splice the slot before publishing, then let the removal land before reuse.
@@ -581,7 +581,7 @@ class Rail extends Container {
     destroy(...args) {
         let me = this;
 
-        const slot = me.revealOverlay?.paneSlot, pane = slot?.items?.[0];
+        let slot = me.revealOverlay?.paneSlot, pane = slot?.items?.[0];
         if (pane && me.retainRevealPane?.(pane, me.revealOverlay.revealPaneItemId) === true) {
             slot.remove(pane, false)
         }
@@ -918,7 +918,7 @@ class Rail extends Container {
      * @protected
      */
     applyRevealIntent(itemId, intent) {
-        const machine = this.revealMachine;
+        let machine = this.revealMachine;
 
         if (!machine || !(this.railItems || []).some(item => item.dockItemId === itemId)) {
             return null
@@ -1022,7 +1022,7 @@ class Rail extends Container {
      * @protected
      */
     currentRevealRailItem() {
-        const me = this;
+        let me = this;
 
         return (me.railItems || []).find(item => item.dockItemId === me.revealMachine?.revealedItemId) || null
     }
@@ -1064,7 +1064,7 @@ class Rail extends Container {
      * @protected
      */
     createRevealPlaceholder(itemId) {
-        const item = this.dockZoneDocument?.items?.[itemId];
+        let item = this.dockZoneDocument?.items?.[itemId];
 
         return Neo.dashboard?.dock?.projection?.LayoutAdapter?.createPlaceholder?.(itemId, item)
             ?? {cls: ['neo-dashboard-dock-placeholder'], dockItemId: itemId, ntype: 'component'}
