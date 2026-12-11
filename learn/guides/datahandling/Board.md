@@ -320,7 +320,8 @@ The example imports `Segmented` from `../../../src/button/Segmented.mjs` and use
 Once the module is loaded, declarative configs can use `ntype: 'segmented-button'` for the same segmented control.
 Give the control an `ariaLabel` and an ordered `choices` array of `{value, text, disabled?}`. Bind its `value` or
 listen for `change({value, oldValue})`. A programmatic selection follows the same path as a click. Arrow keys move
-focus between enabled buttons, and Enter or Space selects one. Replacing the choices preserves the selection if it
+focus between enabled buttons, Home moves focus to the first enabled choice and End to the last enabled
+choice. Pressing Enter or Space selects the focused button. Replacing the choices preserves the selection if it
 is still enabled, otherwise the first enabled choice becomes active. With no enabled choices the value is `null`.
 
 **The card editor:** Double-clicking a card or pressing `Enter` on the focused card fires `cardActivate` with
