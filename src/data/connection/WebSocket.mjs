@@ -85,7 +85,7 @@ class Socket extends Base {
         me.reconnectAttempts++;
 
         if (me.reconnectAttempts < me.maxReconnectAttempts) {
-            const delay = me.backoffStrategy(me.reconnectAttempts);
+            let delay = me.backoffStrategy(me.reconnectAttempts);
 
             me.fire('reconnecting', {
                 attempt    : me.reconnectAttempts,
@@ -107,7 +107,7 @@ class Socket extends Base {
                 })
             }
         } else {
-            const failure = {handled: false};
+            let failure = {handled: false};
 
             // An owner that reports the failure its own way marks it handled; otherwise it is an error
             me.fire('reconnectFailed', failure);
@@ -198,7 +198,7 @@ class Socket extends Base {
      * @param {Boolean}    event.wasClean Whether the connection was cleanly closed.
      */
     onClose(event) {
-        const {code, reason, wasClean} = event;
+        let {code, reason, wasClean} = event;
 
         this.fire('close', {event, reason, wasClean});
 

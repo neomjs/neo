@@ -41,13 +41,13 @@ class Pipeline extends Base {
      * @static
      */
     static setGlobalInterceptors(descriptors) {
-        const definitions = InterceptorChain.validateDescriptors(descriptors),
+        let   definitions = InterceptorChain.validateDescriptors(descriptors),
               change      = (Pipeline.globalInterceptorChange || Promise.resolve()).catch(() => {}).then(async () => {
                   if (Neo.workerId === 'data') await Pipeline.preloadInterceptors(definitions, Neo.currentWorker);
-                  const chain = definitions.length ? Neo.create(InterceptorChain, {descriptors: definitions}) : null;
+                  let chain = definitions.length ? Neo.create(InterceptorChain, {descriptors: definitions}) : null;
 
                   try {
-                      const lease = await chain?.acquire(), previous = Pipeline.globalInterceptorChain;
+                      let lease = await chain?.acquire(), previous = Pipeline.globalInterceptorChain;
                       Pipeline.globalInterceptorChain = chain;
                       lease?.release();
                       previous?.retire();
@@ -71,11 +71,11 @@ class Pipeline extends Base {
      * @static
      */
     static async preloadInterceptors(descriptors, worker=Neo.worker.Data) {
-        const definitions = InterceptorChain.validateDescriptors(descriptors);
+        let definitions = InterceptorChain.validateDescriptors(descriptors);
 
         for (const definition of definitions) {
             if (definition.modulePath) {
-                const result = await worker.loadModule({path: definition.modulePath, className: definition.className});
+                let result = await worker.loadModule({path: definition.modulePath, className: definition.className});
                 if (!result.success) throw new Error(result.error)
             }
         }
@@ -231,9 +231,9 @@ class Pipeline extends Base {
      * @param {Object} [config={}]
      */
     construct(config = {}) {
-        const ttl = config.cacheTTL === undefined ? this.cacheTTL : config.cacheTTL;
+        let ttl = config.cacheTTL === undefined ? this.cacheTTL : config.cacheTTL;
         if (!Number.isFinite(ttl) || ttl < 0) throw new RangeError('Pipeline cacheTTL must be finite and nonnegative');
-        const interceptors = config.interceptors === undefined ? this.interceptors : config.interceptors;
+        let interceptors = config.interceptors === undefined ? this.interceptors : config.interceptors;
         if (interceptors != null) InterceptorChain.validateDescriptors(interceptors);
 
         super.construct(config);
@@ -253,7 +253,7 @@ class Pipeline extends Base {
      * @returns {Promise<Number>}
      */
     setInterceptors(descriptors) {
-        const me     = this, definitions = InterceptorChain.validateDescriptors(descriptors),
+        let me       = this, definitions = InterceptorChain.validateDescriptors(descriptors),
               change = (me.interceptorChange || Promise.resolve()).catch(() => {}).then(async () => {
                   if (me.isDestroyed) throw new Error('Cannot configure a destroyed Pipeline');
 
@@ -261,20 +261,20 @@ class Pipeline extends Base {
                       if (!me.remoteId) await me.initRemoteExecution();
                       if (me.isDestroyed) throw new Error('Pipeline destroyed during interceptor loading');
                       if (!me.remoteId) throw new Error('Data-worker Pipeline could not be created');
-                      const wire  = await Pipeline.preloadInterceptors(me.serializeConfig(definitions));
-                      const count = await me.remote.data.setInterceptors([wire]);
+                      let wire  = await Pipeline.preloadInterceptors(me.serializeConfig(definitions));
+                      let count = await me.remote.data.setInterceptors([wire]);
                       if (!me.isDestroyed) me.interceptors = definitions.length ? definitions : null;
                       return count
                   }
 
-                  const chain = definitions.length ? Neo.create(InterceptorChain, {descriptors: definitions}) : null;
+                  let chain = definitions.length ? Neo.create(InterceptorChain, {descriptors: definitions}) : null;
                   try {
-                      const lease = await chain?.acquire();
+                      let lease = await chain?.acquire();
                       if (me.isDestroyed) {
                           lease?.release();
                           throw new Error('Pipeline destroyed during interceptor readiness')
                       }
-                      const previous = me.interceptorChain;
+                      let previous = me.interceptorChain;
                       me.interceptorChain = chain;
                       me.interceptorConfigured = true;
                       me.interceptors = definitions.length ? definitions : null;
@@ -345,10 +345,10 @@ class Pipeline extends Base {
      * @protected
      */
     onConnectionPush(data) {
-        const me = this, consume = async () => {
+        let me = this, consume = async () => {
             if (me.isDestroyed) return;
             let observation;
-            const shapedData = me.telemetry
+            let shapedData = me.telemetry
                 ? (observation = await me.profile({operation: 'push', params: data})).result
                 : await me.runLocal('push', data);
 
@@ -360,7 +360,7 @@ class Pipeline extends Base {
         };
 
         if (!me.interceptors && !me.interceptorChain && !Pipeline.globalInterceptorChain) return consume();
-        const pending = (me.pushTail || Promise.resolve()).catch(() => {}).then(consume);
+        let pending = (me.pushTail || Promise.resolve()).catch(() => {}).then(consume);
         me.pushTail = pending;
         pending.catch(error => {
             if (!me.isDestroyed) me.publishPipelineEvent('error', {operation: 'push', message: error?.message || String(error)})
@@ -500,10 +500,10 @@ class Pipeline extends Base {
      * @returns {Promise<void>}
      */
     initRemoteExecution() {
-        const me = this;
+        let me = this;
         if (me.isDestroyed) return Promise.resolve();
         if (me.remoteConnectionPromise) return me.remoteConnectionPromise;
-        const pending = me.createRemoteExecution(), clear = () => {
+        let pending = me.createRemoteExecution(), clear = () => {
             if (!me.isDestroyed && me.remoteConnectionPromise === pending) me.remoteConnectionPromise = null
         };
         me.remoteConnectionPromise = pending;
@@ -522,14 +522,14 @@ class Pipeline extends Base {
      * @protected
      */
     async createRemoteExecution() {
-        const me         = this;
-        let   preloading = true;
+        let me         = this;
+        let preloading = true;
         me.isRemoteConnecting = true;
         me.remoteInitializationError = null;
         me.remotePreloadError = null;
 
         try {
-            const remoteConfig = {
+            let remoteConfig = {
                 appPipelineId: me.id,
                 cache        : me.cache, cacheTTL: me.cacheTTL, className: me.className,
                 connection   : me.serializeConfig(me._connection),
@@ -539,11 +539,11 @@ class Pipeline extends Base {
                 telemetry : me.telemetry, workerExecution: 'app'
             };
             // Admit every descriptor before starting any IPC, including otherwise valid earlier stages.
-            const stages = [];
+            let stages = [];
             for (const name of ['connection', 'normalizer', 'parser']) {
-                const config = remoteConfig[name];
+                let config = remoteConfig[name];
                 if (!config) continue;
-                const {className, modulePath} = config;
+                let {className, modulePath} = config;
                 if (modulePath !== undefined) {
                     InterceptorChain.validateModulePath(modulePath, `${name} (${className}).modulePath`);
                     if (typeof className !== 'string' || !className) {
@@ -559,14 +559,14 @@ class Pipeline extends Base {
                 delete config.modulePath
             }
 
-            const modulesToLoad = stages.map(async ({className, modulePath}) => {
+            let modulesToLoad = stages.map(async ({className, modulePath}) => {
                 let result;
                 try {
                     result = await (modulePath === undefined
                         ? Neo.worker.Data.loadDataModule({className})
                         : Neo.worker.Data.loadModule({path: modulePath, className}));
                 } catch (error) {
-                    const failure = new Error(`Failed to load ${className}: ${error?.message ?? error}`, {cause: error});
+                    let failure = new Error(`Failed to load ${className}: ${error?.message ?? error}`, {cause: error});
                     if (modulePath === undefined) failure[retryableLoaderCall] = true;
                     throw failure
                 }
@@ -583,7 +583,7 @@ class Pipeline extends Base {
             if (me.isDestroyed) return;
 
             preloading = false;
-            const data = await Neo.worker.Data.createInstance({
+            let data = await Neo.worker.Data.createInstance({
                 config: remoteConfig,
                 path  : 'src/data/Pipeline.mjs'
             });
@@ -650,7 +650,7 @@ class Pipeline extends Base {
      * @protected
      */
     async executeRemoteOrLocal(operation, params = {}, attempt = 1, method = operation) {
-        const me = this, profiled = me.telemetry, {maxRemoteRetries} = me;
+        let me = this, profiled = me.telemetry, {maxRemoteRetries} = me;
 
         if (me.workerExecution === 'data') {
             if (me.interceptorChange) await me.interceptorChange.catch(() => {});
@@ -663,14 +663,14 @@ class Pipeline extends Base {
                 throw me.remoteInitializationError
             }
 
-            const retryable = operation === 'read' || operation === 'execute';
-            const retry     = () => operation === 'read' ? me.read(params, attempt + 1) : me.execute(method, params, attempt + 1);
+            let retryable = operation === 'read' || operation === 'execute';
+            let retry     = () => operation === 'read' ? me.read(params, attempt + 1) : me.execute(method, params, attempt + 1);
             try {
-                const response = profiled
+                let response = profiled
                     ? await me.remote.data.profile({operation, params, method})
                     : await me.remote.data[operation](operation === 'execute' ? [method, params] : params);
                 if (me.isDestroyed) return null;
-                const result = profiled && response !== null ? response.result : response;
+                let result = profiled && response !== null ? response.result : response;
                 if (profiled && response !== null) me.publishTelemetry(response.telemetry);
                 if (retryable && result === null && attempt <= maxRemoteRetries) {
                     console.warn(`Pipeline: Remote ${operation} returned null, retrying (attempt ${attempt}/${maxRemoteRetries})...`);
@@ -694,7 +694,7 @@ class Pipeline extends Base {
         }
 
         if (!profiled) return me.runLocal(operation, params, method);
-        const response = await me.profile({operation, params, method});
+        let response = await me.profile({operation, params, method});
         me.publishTelemetry(response.telemetry);
         return response.result
     }
@@ -710,7 +710,7 @@ class Pipeline extends Base {
      * @protected
      */
     async runLocal(operation, params, method = operation, telemetry = null) {
-        const me = this, appPipelineId = me.appPipelineId;
+        let me = this, appPipelineId = me.appPipelineId;
         if (me.interceptorChange) {
             try { await me.interceptorChange } catch (error) {
                 if (!me.interceptorConfigured) throw error
@@ -718,16 +718,16 @@ class Pipeline extends Base {
         }
         if (Pipeline.globalInterceptorChange) await Pipeline.globalInterceptorChange;
 
-        const globalChain = Pipeline.globalInterceptorChain, localChain = me.interceptorChain,
-              chains      = [globalChain, localChain].filter(Boolean);
+        let globalChain = Pipeline.globalInterceptorChain, localChain = me.interceptorChain,
+              chains    = [globalChain, localChain].filter(Boolean);
         if (!chains.length) return me.runPrepared(operation, params, method, telemetry);
 
-        const acquired = await Promise.allSettled(chains.map(chain => chain.acquire())),
+        let   acquired = await Promise.allSettled(chains.map(chain => chain.acquire())),
               leases   = acquired.filter(item => item.status === 'fulfilled').map(item => item.value);
         try {
-            const failure = acquired.find(item => item.status === 'rejected');
+            let failure = acquired.find(item => item.status === 'rejected');
             if (failure) throw failure.reason;
-            const context = {
+            let context = {
                 pipeline: me, operation, method, params,
                 handlers: leases.flatMap(lease => lease.handlers),
                 globalChain, localChain,
@@ -744,7 +744,7 @@ class Pipeline extends Base {
                 try { reason = structuredClone(error) } catch {
                     let message = 'Pipeline interception failed';
                     try {
-                        const property = Object.getOwnPropertyDescriptor(error, 'message');
+                        let property = Object.getOwnPropertyDescriptor(error, 'message');
                         if (typeof property?.value === 'string') message = property.value
                     } catch {}
                     reason = new Error(message)
@@ -768,7 +768,7 @@ class Pipeline extends Base {
     async intercept(stage, value, context) {
         for (const handler of context.handlers) {
             if (this.isDestroyed) throw new Error('Pipeline destroyed during interception');
-            const next = await handler[stage](value, {
+            let next = await handler[stage](value, {
                 pipeline: this, operation: context.operation, method: context.method,
                 params  : stage === 'request' ? value : context.params
             });
@@ -790,7 +790,7 @@ class Pipeline extends Base {
         for (const handler of context.handlers) {
             if (this.isDestroyed) throw new Error('Pipeline destroyed during interception');
             try {
-                const next = await handler[rejected ? 'responseError' : 'response'](value, {
+                let next = await handler[rejected ? 'responseError' : 'response'](value, {
                     pipeline: this, operation: context.operation, method: context.method, params: context.params
                 });
                 if (next !== undefined) {
@@ -818,7 +818,7 @@ class Pipeline extends Base {
      * @protected
      */
     async runPrepared(operation, params, method, telemetry, context=null) {
-        const me = this, Stream = Neo.ns('Neo.data.parser.Stream', false);
+        let me = this, Stream = Neo.ns('Neo.data.parser.Stream', false);
 
         if (operation === 'read' && me.cache && !(Stream && me.parser instanceof Stream)) {
             if (context) {
@@ -850,7 +850,7 @@ class Pipeline extends Base {
      * @protected
      */
     async runStages(operation, params, method = operation, telemetry = null, context=null) {
-        const me = this, {connection} = me;
+        let me = this, {connection} = me;
         let invoke, rawData = operation === 'push' ? params : undefined;
         if (operation !== 'push' && connection) {
             if (operation === 'execute') {
@@ -871,10 +871,10 @@ class Pipeline extends Base {
         if (telemetry) telemetry.rawSize = me.getTelemetrySize(rawData);
         if (!rawData && (invoke || operation === 'execute')) return null;
 
-        let   shapedData = rawData;
-        const {parser}   = me, Stream = Neo.ns('Neo.data.parser.Stream', false),
+        let shapedData = rawData;
+        let {parser}   = me, Stream = Neo.ns('Neo.data.parser.Stream', false),
               streaming    = !!(Stream && parser instanceof Stream);
-        const parserMethod = operation === 'execute' && typeof parser?.[method] === 'function' ? method
+        let parserMethod = operation === 'execute' && typeof parser?.[method] === 'function' ? method
             : ['read', 'execute', 'push'].includes(operation) ? 'read' : operation;
         if (parser && (operation === 'read' || parser[parserMethod])) {
             shapedData = await me.measureStage(telemetry, 'parser', () => parser[parserMethod](shapedData,
@@ -884,8 +884,8 @@ class Pipeline extends Base {
             shapedData = await me.measureStage(telemetry, 'postParse', () => me.intercept('postParse', shapedData, context))
         }
         if (telemetry) telemetry.parsedSize = me.getTelemetrySize(shapedData);
-        const {normalizer}     = me;
-        const normalizerMethod = operation === 'execute' && typeof normalizer?.[method] === 'function' ? method
+        let {normalizer}     = me;
+        let normalizerMethod = operation === 'execute' && typeof normalizer?.[method] === 'function' ? method
             : ['read', 'execute', 'push'].includes(operation) ? 'normalize' : operation;
         if (normalizer && (operation === 'read' || normalizer[normalizerMethod])) {
             shapedData = await me.measureStage(telemetry, 'normalizer', () => normalizer[normalizerMethod](shapedData))
@@ -900,7 +900,7 @@ class Pipeline extends Base {
      * @returns {Promise<Number>} The number of entries removed in the executing Pipeline.
      */
     async clearCache() {
-        const count = this.invalidateReadCache();
+        let count = this.invalidateReadCache();
         return this.workerExecution === 'data' && this.remoteId && !this.isDestroyed
             ? this.remote.data.clearCache() : count
     }
@@ -911,7 +911,7 @@ class Pipeline extends Base {
      * @protected
      */
     invalidateReadCache() {
-        const entries = this.readCacheEntries, count = entries.size;
+        let entries = this.readCacheEntries, count = entries.size;
         entries.clear();
         return count
     }
@@ -923,28 +923,28 @@ class Pipeline extends Base {
      * @protected
      */
     getReadCacheKey(value) {
-        const path   = new Set();
-        const encode = item => {
+        let path   = new Set();
+        let encode = item => {
             if (item === null) return ['null'];
-            const type = typeof item;
+            let type = typeof item;
             if (type === 'undefined') return ['undefined'];
             if (type === 'string' || type === 'boolean' || type === 'bigint') return [type, String(item)];
             if (type === 'number' && Number.isFinite(item)) return ['number', Object.is(item, -0) ? '-0' : String(item)];
             if (type !== 'object' || path.has(item)) throw new Error('unsupported cache key');
             if (Object.getPrototypeOf(item) === Date.prototype) {
                 if (Reflect.ownKeys(item).length) throw new Error('decorated date');
-                const time = Date.prototype.getTime.call(item);
+                let time = Date.prototype.getTime.call(item);
                 if (!Number.isFinite(time)) throw new Error('invalid date');
                 return ['date', time]
             }
-            const array = Array.isArray(item), prototype = Object.getPrototypeOf(item);
+            let array = Array.isArray(item), prototype = Object.getPrototypeOf(item);
             if (array && prototype !== Array.prototype) throw new Error('behavioral array');
             if (!array && prototype !== Object.prototype && prototype !== null) throw new Error('unsupported cache key');
             path.add(item);
-            const descriptors = Object.getOwnPropertyDescriptors(item), keys = Reflect.ownKeys(descriptors);
+            let descriptors = Object.getOwnPropertyDescriptors(item), keys = Reflect.ownKeys(descriptors);
             if (keys.some(key => typeof key === 'symbol')) throw new Error('unsupported cache key');
-            const values = keys.filter(key => !(array && key === 'length')).sort().map(key => {
-                const descriptor = descriptors[key];
+            let values = keys.filter(key => !(array && key === 'length')).sort().map(key => {
+                let descriptor = descriptors[key];
                 if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) throw new Error('unsupported cache property');
                 return [key, encode(descriptor.value)]
             });
@@ -961,12 +961,12 @@ class Pipeline extends Base {
      * @protected
      */
     cloneReadCacheValue(value) {
-        const seen     = new Set();
-        const validate = item => {
+        let seen     = new Set();
+        let validate = item => {
             if (item === null || !['object', 'function', 'symbol'].includes(typeof item)) return;
             if (typeof item !== 'object') throw new Error('behavioral cache value');
             if (seen.has(item)) return;
-            const prototype = Object.getPrototypeOf(item), array = Array.isArray(item);
+            let prototype = Object.getPrototypeOf(item), array = Array.isArray(item);
             if (prototype === Date.prototype || prototype === ArrayBuffer.prototype) {
                 if (Reflect.ownKeys(item).length) throw new Error('decorated intrinsic');
                 if (prototype === Date.prototype) Date.prototype.getTime.call(item);
@@ -978,7 +978,7 @@ class Pipeline extends Base {
             seen.add(item);
             for (const key of Reflect.ownKeys(item)) {
                 if (array && key === 'length') continue;
-                const descriptor = Object.getOwnPropertyDescriptor(item, key);
+                let descriptor = Object.getOwnPropertyDescriptor(item, key);
                 if (typeof key === 'symbol' || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
                     throw new Error('behavioral cache value')
                 }
@@ -999,25 +999,25 @@ class Pipeline extends Base {
      * @protected
      */
     async readCached(params, method, telemetry, context=null) {
-        const me       = this, connection = me.connection,
+        let me         = this, connection = me.connection,
               identity = context ? [connection?.resolveUrl?.(connection.url) ?? connection?.url,
                   method, connection?.defaultHeaders ?? null, params] : [connection?.url, params],
               key = me.getReadCacheKey(identity), entries = me.readCacheEntries, now = Date.now();
         if (key === null || (context && !context.isCurrent())) return me.runStages('read', params, method, telemetry, context);
         for (const [entryKey, value] of entries) if (value.ready && value.expiresAt <= now) entries.delete(entryKey);
-        const previous = entries.get(key);
+        let previous = entries.get(key);
         if (previous?.ready) return me.cloneReadCacheValue(previous.value);
 
-        const entry = {};
+        let entry = {};
         entries.set(key, entry);
         try {
-            const result = await me.runStages('read', params, method, telemetry, context);
+            let result = await me.runStages('read', params, method, telemetry, context);
             if (!me.isDestroyed && me.cache && (!context || context.isCurrent()) && entries.get(key) === entry && result != null) {
                 try {
                     if (Object.getOwnPropertyDescriptor(Object(result), 'success')?.value === false) {
                         entries.delete(key)
                     } else {
-                        const snapshot = me.cloneReadCacheValue(result);
+                        let snapshot = me.cloneReadCacheValue(result);
                         if (!me.isDestroyed && me.cache && (!context || context.isCurrent()) && entries.get(key) === entry) {
                             entry.value = snapshot;
                             entry.expiresAt = me.cacheTTL ? Date.now() + me.cacheTTL : Infinity;
@@ -1045,7 +1045,7 @@ class Pipeline extends Base {
      */
     async profile({operation, params, method = operation}) {
         if (!['create', 'execute', 'read', 'update', 'push'].includes(operation)) throw new Error('Invalid Pipeline operation');
-        const telemetry = {
+        let telemetry = {
             id: generateUUID(), pipelineId: this.appPipelineId || this.id,
             operation, status: 'fulfilled', worker: Neo.workerId ?? null,
             requestStart  : null, requestEnd: null, connectionStart: null, connectionEnd: null,
@@ -1065,7 +1065,7 @@ class Pipeline extends Base {
     /** @summary Observes one asynchronous stage, keeping skipped stages and unavailable clocks null. */
     measureStage(telemetry, stage, invoke) {
         if (!telemetry) return invoke();
-        const now = () => {try {return performance.now()} catch {return null}};
+        let now = () => {try {return performance.now()} catch {return null}};
         telemetry[stage + 'Start'] = now();
         return (async () => {
             try {return await invoke()}
@@ -1084,7 +1084,7 @@ class Pipeline extends Base {
             if (typeof value === 'string') return {bytes: new TextEncoder().encode(value).byteLength, records: null};
             if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return {bytes: value.byteLength, records: null};
             if (Array.isArray(value)) return {bytes: null, records: value.length};
-            const data = value && Object.getOwnPropertyDescriptor(value, 'data');
+            let data = value && Object.getOwnPropertyDescriptor(value, 'data');
             if (data && Array.isArray(data.value)) return {bytes: null, records: data.value.length}
         } catch {}
         return {bytes: null, records: null}
@@ -1098,7 +1098,7 @@ class Pipeline extends Base {
      */
     publishTelemetry(telemetry) {
         try {
-            const sample = Object.freeze({...telemetry,
+            let sample = Object.freeze({...telemetry,
                 rawSize: Object.freeze({...telemetry.rawSize}), parsedSize: Object.freeze({...telemetry.parsedSize})});
             if (this.appPipelineId) {
                 Neo.currentWorker.sendMessage('app', {action: 'pipelineTelemetry', id: this.appPipelineId, data: sample})

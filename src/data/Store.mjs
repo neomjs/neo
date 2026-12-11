@@ -365,7 +365,7 @@ class Store extends Collection {
             threshold = me.initialChunkSize;
 
         if (init) {
-            const prepared = me.prepareAddedItems(items);
+            let prepared = me.prepareAddedItems(items);
 
             me.isLoaded = true;
             super.add(prepared);
@@ -376,7 +376,7 @@ class Store extends Collection {
         }
 
         if (threshold > 0 && items.length > threshold) {
-            const total = me.count + items.length,
+            let   total = me.count + items.length,
                   chunk = items.splice(0, threshold);
 
             me.chunkingTotal = total;
@@ -536,12 +536,12 @@ class Store extends Collection {
      * @protected
      */
     afterSetSourceId(value, oldValue) {
-        const me = this;
+        let me = this;
 
         oldValue && Neo.get(oldValue)?.un('load', me.onSourceLoad, me);
         super.afterSetSourceId(value, oldValue);
 
-        const source = me.getSource();
+        let source = me.getSource();
 
         if (source instanceof Store) {
             me.isLoaded = source.isLoaded;
@@ -577,7 +577,7 @@ class Store extends Collection {
      * @private
      */
     #notifyAs(continuation, fn) {
-        const me = this, previous = me.#appendNotification;
+        let me = this, previous = me.#appendNotification;
 
         me.#appendNotification = continuation;
 
@@ -720,7 +720,7 @@ class Store extends Collection {
         let me = this;
 
         if (!me.autoInitRecords && me.model?.hasComplexFields && me.sorters.length > 0) {
-            const
+            let
                 sortProperties = me.sorters.map(s => s.property),
                 len            = sortProperties.length;
 
@@ -728,7 +728,7 @@ class Store extends Collection {
                 // Ensure item is not already a Record (mixed mode safety)
                 if (!RecordFactory.isRecord(item)) {
                     for (let i = 0; i < len; i++) {
-                        const property = sortProperties[i];
+                        let property = sortProperties[i];
 
                         // Only resolve if the property is missing on the raw object
                         if (!Object.hasOwn(item, property)) {
@@ -810,7 +810,7 @@ class Store extends Collection {
         config.data = null;
         // The projection's edits reach this store's own history, and a passed history instance is not shared with it.
         config.history = null;
-        const allItems = super.createAllItems(config);
+        let allItems = super.createAllItems(config);
         allItems.on('recordChange', this.onAllItemsRecordChange, this);
         allItems.on('recordBaselineChange', this.onRecordBaselineChange, this);
         return allItems
@@ -870,7 +870,7 @@ class Store extends Collection {
         let me = this;
 
         if (!me.autoInitRecords && me.model?.hasComplexFields && me.filters.length > 0) {
-            const
+            let
                 activeFilters    = me.filters.filter(f => f.effective),
                 filterProperties = activeFilters.flatMap(f => f.fields || (f.property === null ? [] : [f.property])),
                 len              = filterProperties.length;
@@ -882,12 +882,12 @@ class Store extends Collection {
                 // we will hydrate both if they exist, or just the active one.
                 // Safest bet: Hydrate the source that filter() will use.
                 // Collection.filter uses: items = me.allItems?._items || me._items
-                const itemsToHydrate = me.allItems ? me.allItems._items : me._items;
+                let itemsToHydrate = me.allItems ? me.allItems._items : me._items;
 
                 itemsToHydrate.forEach(item => {
                     if (!RecordFactory.isRecord(item)) {
                         for (let i = 0; i < len; i++) {
-                            const property = filterProperties[i];
+                            let property = filterProperties[i];
 
                             if (!Object.hasOwn(item, property)) {
                                 me.resolveField(item, property)
@@ -928,7 +928,7 @@ class Store extends Collection {
      * @returns {Array}
      */
     findBy(fn, scope=this, start=0, end=this.count) {
-        const result = super.findBy(fn, scope, start, end);
+        let result = super.findBy(fn, scope, start, end);
         return result.map(item => this.get(this.getKey(item)));
     }
 
@@ -998,7 +998,7 @@ class Store extends Collection {
      * @protected
      */
     getRow(key) {
-        const {map} = this.allItems || this;
+        let {map} = this.allItems || this;
         return map.get(map.has(key) ? key : this.getCanonicalKey(key))
     }
 
@@ -1017,7 +1017,7 @@ class Store extends Collection {
      */
     getFilterValues(property, excludeFilter=null) {
         // A filter's read set is its declared fields, else its property; callbacks without fields read nothing checked.
-        const me       = this, items = me.allItems?._items || me._items,
+        let me         = this, items = me.allItems?._items || me._items,
             properties = new Set([property, ...me.filters.filter(filter => !filter.disabled && filter !== excludeFilter)
                 .flatMap(filter => filter.fields || (filter.filterBy || filter.property === null ? [] : [filter.property]))]);
 
@@ -1038,7 +1038,7 @@ class Store extends Collection {
                     return {refused: true, reason: 'raw-complex-fields'}
                 }
                 for (const name of properties) {
-                    const field = me.model.getField(name), value = item[name], type = field?.type?.toLowerCase();
+                    let field = me.model.getField(name), value = item[name], type = field?.type?.toLowerCase();
                     if (!field || !Object.hasOwn(item, name) || (value === undefined && Object.hasOwn(field, 'defaultValue')) ||
                         (type === 'date' && value !== null && !(value instanceof Date)) ||
                         (value && ((type === 'string' || type === 'html') && typeof value !== 'string' ||
@@ -1049,7 +1049,7 @@ class Store extends Collection {
                     }
                 }
             }
-            const value = item[property];
+            let value = item[property];
             try {
                 Filter.getValueKey(value)
             } catch (error) {
@@ -1057,9 +1057,9 @@ class Store extends Collection {
             }
         }
 
-        const buckets = new Map();
+        let buckets = new Map();
         for (const item of me.getFilteredItems(excludeFilter)) {
-            const value = item[property], key = Filter.getValueKey(value), bucket = buckets.get(key);
+            let value = item[property], key = Filter.getValueKey(value), bucket = buckets.get(key);
             if (bucket) bucket.count++;
             else buckets.set(key, {key, value: value instanceof Date ? new Date(value) : value, count: 1})
         }
@@ -1075,14 +1075,14 @@ class Store extends Collection {
      * @returns {String|null} 'remote-projection', 'unknown-field' or 'unsupported-field'
      */
     getSearchRefusal(fields, fieldText=null) {
-        const me = this;
+        let me = this;
 
         if (me.remoteFilter || me.isPipelinePushProjectionUncertain()) {
             return 'remote-projection'
         }
 
         for (const name of fields) {
-            const field = me.model?.getField(name);
+            let field = me.model?.getField(name);
 
             if (!field) {
                 return 'unknown-field'
@@ -1200,7 +1200,7 @@ class Store extends Collection {
         let me = this;
 
         if (item && !RecordFactory.isRecord(item)) {
-            const
+            let
                 rawKey         = me.getKey(item),
                 rawPropertyKey = item[me.getKeyProperty()],
                 record         = RecordFactory.createRecord(me.modelOf(item), item),
@@ -1319,7 +1319,7 @@ class Store extends Collection {
      * @protected
      */
     async load(opts={}) {
-        const me = this;
+        let me = this;
 
         ++me.#pendingLoads;
         me.isLoadPending = true;
@@ -1361,7 +1361,7 @@ class Store extends Collection {
             params.sorters = me.exportSorters()
         }
 
-        const pipeline = me.pipeline;
+        let pipeline = me.pipeline;
 
         if (pipeline) {
             if (me.items.length > 0 && !append) {
@@ -1372,7 +1372,7 @@ class Store extends Collection {
 
             let receivedData = false;
 
-            const onData = (data) => {
+            let onData = (data) => {
                 if (me.isDestroyed) return;
 
                 if (data != null && (!Array.isArray(data) || data.length > 0)) {
@@ -1390,12 +1390,12 @@ class Store extends Collection {
                 }
             };
 
-            const onProgress = (data) => {
+            let onProgress = (data) => {
                 if (!me.isDestroyed) me.fire('progress', data);
             };
 
             // Subscription ids keep removal local to this read even when concurrent handlers share names.
-            const subscriptions = [
+            let   subscriptions = [
                       ['data', pipeline.on('data', onData)],
                       ['progress', pipeline.on('progress', onProgress)]
                   ],
@@ -1413,7 +1413,7 @@ class Store extends Collection {
                     params.url = opts.url;
 
                     if (!pipeline.connection) {
-                        const ConnectionXhr = (await import('./connection/Xhr.mjs')).default;
+                        let ConnectionXhr = (await import('./connection/Xhr.mjs')).default;
                         pipeline.connection = {
                             module: ConnectionXhr,
                             url   : opts.url
@@ -1421,7 +1421,7 @@ class Store extends Collection {
                     }
                 }
 
-                const response = await pipeline.read(params);
+                let response = await pipeline.read(params);
                 release();
                 if (me.isDestroyed) throw Neo.isDestroyed;
 
@@ -1469,11 +1469,11 @@ class Store extends Collection {
             if (!service) {
                 console.error('Api is not defined', this)
             } else {
-                const response = await me.trap(service[fn](params));
+                let response = await me.trap(service[fn](params));
 
                 if (response.success) {
                     me.totalCount = response.totalCount;
-                    const items = Neo.ns(me.responseRoot, false, response);
+                    let items = Neo.ns(me.responseRoot, false, response);
 
                     if (append) {
                         items && me.addLoadedItems(items, true);
@@ -1494,9 +1494,9 @@ class Store extends Collection {
             try {
                 // Fallback for non-browser based envs like nodejs
                 if (globalThis.process?.release) {
-                    const { readFile } = await import(/* webpackIgnore: true */ 'fs/promises');
-                    const content      = await me.trap(readFile(opts.url, 'utf-8'));
-                    let   data         = {json: JSON.parse(content)};
+                    let { readFile } = await import(/* webpackIgnore: true */ 'fs/promises');
+                    let content      = await me.trap(readFile(opts.url, 'utf-8'));
+                    let data         = {json: JSON.parse(content)};
 
                     if (data) {
                         me.data = Neo.ns(me.responseRoot, false, data.json) || data.json // fires the load event
@@ -1546,7 +1546,7 @@ class Store extends Collection {
         let me = this;
 
         if (me.isConstructed && !me.isLoading) {
-            const isFirstChunk = opts.addedItems && me.count === opts.addedItems.length;
+            let isFirstChunk = opts.addedItems && me.count === opts.addedItems.length;
 
             me.fire('load', {
                 isLoading    : !!me.isStreaming,
@@ -1593,7 +1593,7 @@ class Store extends Collection {
      * @protected
      */
     onSourceLoad(...args) {
-        const me     = this,
+        let   me     = this,
               source = args.at(-1);
 
         if (me.isLoaded || source !== me.getSource()) return;
@@ -1818,7 +1818,7 @@ class Store extends Collection {
             this.#keyChanges.set(data.record, data);
             return
         }
-        const isBatch  = data.prepared === true && !!this.#batchRecords?.has(data.record),
+        let   isBatch  = data.prepared === true && !!this.#batchRecords?.has(data.record),
               refilter = !isBatch && !this.#sortingRecordChange && this.shouldReapplyFilters(data.record),
               resort   = !isBatch && this.shouldReapplySorters(data),
               history  = data.prepared === true ? null : this.history,
@@ -1840,7 +1840,7 @@ class Store extends Collection {
         try {
             this.#reapply(refilter, resort);
 
-            const event = isBatch ? {...data, isBatch} : {...data};
+            let event = isBatch ? {...data, isBatch} : {...data};
 
             Object.defineProperty(event, 'index', {enumerable: true, get: () => this.indexOf(data.record)});
             this.fire('recordChange', event)
@@ -1900,14 +1900,14 @@ class Store extends Collection {
      * @protected
      */
     shouldReapplySorters({fields, model=this.model, record}) {
-        const me = this;
+        let me = this;
         if (me.isDestroyed || me.#sortingRecordChange || !me.autoSort || me.isLoading || me.isStreaming ||
             me.isPipelinePushProjectionUncertain()) return false;
 
         if (!me.sorters.some(sorter => sorter.reapplyOnRecordChange && (!fields || me.#reads(sorter, fields, model)))) return false;
 
         // a filtered flat store sorts only the rows its filters keep; any other store every row it holds
-        const key = me.getKey(record);
+        let key = me.getKey(record);
         return (me.allItems ? me.map.get(key) : me.getRow(key)) === record
     }
 
@@ -1923,7 +1923,7 @@ class Store extends Collection {
      * @private
      */
     #reads(rule, fields, model=this.model) {
-        const read = rule.fields || (rule.filterBy || rule.sortBy ? null : [rule.property]);
+        let read = rule.fields || (rule.filterBy || rule.sortBy ? null : [rule.property]);
         return !read || read.some(name => !!model.getField(name)?.virtual || typeof name === 'string' &&
             fields.some(({name: changed}) => changed === name || name.startsWith(changed + '.') || changed.startsWith(name + '.')))
     }
@@ -1952,7 +1952,7 @@ class Store extends Collection {
      * @param {String|Number} newKey
      */
     updateKey(item, newKey) {
-        const oldKey = this.getKey(item);
+        let oldKey = this.getKey(item);
         if (oldKey === newKey ||
             !(this.shouldReapplyFilters(item) && !this.hasNtype('tree-store') ||
               this.shouldReapplySorters({record: item}))) {
@@ -2008,13 +2008,13 @@ class Store extends Collection {
      * @returns {{errors: Error[], missing: Array}} The result of {@link #updateRows}.
      */
     updateRecords(records) {
-        const me          = this,
+        let   me          = this,
               keyProperty = me.getKeyProperty(),
               {model}     = me;
 
         let collect = (data, values, prefix='') => {
             for (const [name, value] of Object.entries(data)) {
-                const path  = prefix + name,
+                let   path  = prefix + name,
                       field = model.getField(path);
 
                 if (me.#isWritableRowField(path, field, keyProperty)) {
@@ -2026,7 +2026,7 @@ class Store extends Collection {
         }
 
         return me.updateRows(records.map(record => {
-            const values = {};
+            let values = {};
 
             collect(record, values);
             return {key: record[keyProperty], values}
@@ -2085,7 +2085,7 @@ class Store extends Collection {
             }
 
             for (const name in values) {
-                const field = model.getField(name);
+                let field = model.getField(name);
 
                 if (!me.#isWritableRowField(name, field, keyProperty)) {
                     throw new TypeError(`Expected a declared, non-key, non-calculated field: ${name}`)
@@ -2118,7 +2118,7 @@ class Store extends Collection {
                     // every field written, also to the rows writeRows() added, and the calculated ones, which may read them
                     fields = [...new Set([...rows.flatMap(({values}) => Object.keys(values)), ...model.calculatedFieldsMap.keys()])];
 
-                    const changed = fields.map(name => ({name}));
+                    let changed = fields.map(name => ({name}));
 
                     me.#reapply(
                         me.shouldReapplyFilters(null, changed),

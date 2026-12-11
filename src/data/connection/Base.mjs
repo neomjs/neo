@@ -96,7 +96,7 @@ class Base extends CoreBase {
      * @returns {String} The resolved workspace URL, or the original URL outside that layout.
      */
     resolveUrl(url, insideNeo=false) {
-        const base = Neo.config.url?.base,
+        let   base = Neo.config.url?.base,
               href = globalThis.location?.href;
 
         if (insideNeo || !base || !href || typeof url !== 'string' ||
@@ -104,7 +104,7 @@ class Base extends CoreBase {
             return url
         }
 
-        const packagePath = '/node_modules/neo.mjs/';
+        let packagePath = '/node_modules/neo.mjs/';
 
         return new URL(href).pathname.includes(packagePath) && !new URL(base).pathname.includes(packagePath)
             ? new URL(url, base).href
