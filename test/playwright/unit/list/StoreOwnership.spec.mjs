@@ -25,7 +25,7 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Container      from '../../../../src/container/Base.mjs';
-import List  from '../../../../src/list/Base.mjs';
+import List           from '../../../../src/list/Base.mjs';
 import StateProvider  from '../../../../src/state/Provider.mjs';
 import Store          from '../../../../src/data/Store.mjs';
 
@@ -112,13 +112,13 @@ test.describe('Neo.list.Base store ownership', () => {
 
     test('a store bound through a parent state provider is borrowed', () => {
         const
-            item = {module: List, displayField: 'name', bind: {store: 'stores.people'}},
+            item   = {module: List, displayField: 'name', bind: {store: 'stores.people'}},
             parent = Neo.create(Container, {
                 appName      : 'ListStoreOwnershipTest',
                 items        : [{...item}, {...item}],
                 stateProvider: {module: StateProvider, stores: {people: storeConfig()}}
             }),
-            store = parent.getStateProvider().getStore('people');
+            store  = parent.getStateProvider().getStore('people');
 
         expect(parent.items[0].store).toBe(store);
         expect(parent.items[1].store).toBe(store);
