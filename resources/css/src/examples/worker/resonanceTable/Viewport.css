@@ -115,7 +115,7 @@
     }
 
     .resonance-desk-meter {
-        background   : var(--rt-bg);
+        background   : var(--rt-elevated);
         border       : 1px solid var(--rt-border);
         border-radius: 4px;
         height       : 10px;
@@ -136,6 +136,10 @@
         padding-block : 2px;
         padding-inline: 7px;
         white-space   : nowrap;
+    }
+
+    .resonance-desk-rotate-start {
+        margin-inline-start: auto;
     }
 
     .resonance-desk-canvas {

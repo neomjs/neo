@@ -229,7 +229,7 @@ class DeskWindow extends Container {
                 {
                     module    : Button,
                     angleDelta: -15,
-                    cls       : ['resonance-desk-btn'],
+                    cls       : ['resonance-desk-btn', 'resonance-desk-rotate-start'],
                     flex      : 'none',
                     handler   : 'up.onRotateClick',
                     hidden    : me.deskRole !== 'slit' && me.deskRole !== 'lens',
