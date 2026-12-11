@@ -148,7 +148,7 @@ class TransactionService extends Base {
      * @returns {{ok: Boolean, reason: (String|null)}}
      */
     begin({id, txId, metadata}) {
-        const key = stackKey(id);
+        let key = stackKey(id);
 
         if (!key || typeof txId !== 'string' || txId === '') {
             return {ok: false, reason: 'invalid-session-or-tx'}
@@ -194,7 +194,7 @@ class TransactionService extends Base {
      * @returns {{ok: Boolean, reason: (String|null)}}
      */
     record({id, txId, op}) {
-        const entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(stackKey(id) ?? '');
 
         if (!entry?.open || entry.open.txId !== txId) {
             return {ok: false, reason: 'no-open-transaction'}
@@ -204,7 +204,7 @@ class TransactionService extends Base {
             return {ok: false, reason: 'malformed-op'}
         }
 
-        const {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
+        let {sequenceId, originWriter, targetSubtreePath, forward, reverse, label} = op;
 
         // Every required reverse-record field must be present + well-typed — a malformed descriptor fails closed
         // here, never stored half-formed and never reached by cloneOp / undo downstream.
@@ -259,13 +259,13 @@ class TransactionService extends Base {
      * @returns {{ok: Boolean, reason: (String|null)}}
      */
     commit({id, txId}) {
-        const entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(stackKey(id) ?? '');
 
         if (!entry?.open || entry.open.txId !== txId) {
             return {ok: false, reason: 'no-open-transaction'}
         }
 
-        const tx = entry.open;
+        let tx = entry.open;
 
         entry.open = null;
 
@@ -298,13 +298,13 @@ class TransactionService extends Base {
      * @returns {{txId: (String|null), reverseOps: (Object[]|null)}}
      */
     undo({id}) {
-        const entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(stackKey(id) ?? '');
 
         if (!entry || entry.committed.length === 0) {
             return {txId: null, reverseOps: null}
         }
 
-        const tx = entry.committed.pop();
+        let tx = entry.committed.pop();
 
         tx.status = 'undone';
         entry.redo.push(tx); // retain the undone transaction so `redo` can re-apply it (Slice-2)
@@ -326,13 +326,13 @@ class TransactionService extends Base {
      * @returns {{txId: (String|null), forwardOps: (Object[]|null)}}
      */
     redo({id}) {
-        const entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(stackKey(id) ?? '');
 
         if (!entry || entry.redo.length === 0) {
             return {txId: null, forwardOps: null}
         }
 
-        const tx = entry.redo.pop();
+        let tx = entry.redo.pop();
 
         tx.status = 'committed';
         entry.committed.push(tx); // restored to the undo stack — undoable again (the undo↔redo cycle)
@@ -350,7 +350,7 @@ class TransactionService extends Base {
      * @returns {{aborted: Boolean}}
      */
     abort({id, txId}) {
-        const entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(stackKey(id) ?? '');
 
         if (!entry?.open || entry.open.txId !== txId) {
             return {aborted: false}
@@ -374,7 +374,7 @@ class TransactionService extends Base {
      * @returns {{timedOut: Boolean}}
      */
     timeout({id, txId}) {
-        const entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(stackKey(id) ?? '');
 
         if (!entry?.open || entry.open.txId !== txId) {
             return {timedOut: false}
@@ -396,7 +396,7 @@ class TransactionService extends Base {
      * @returns {{swept: Boolean}}
      */
     sweep({id}) {
-        const key = stackKey(id);
+        let key = stackKey(id);
 
         if (!key || !this.sessions.has(key)) {
             return {swept: false}
@@ -430,7 +430,7 @@ class TransactionService extends Base {
      * @returns {{open: (Object|null), committed: Object[]}}
      */
     stackOf({id}) {
-        const entry = this.sessions.get(stackKey(id) ?? '');
+        let entry = this.sessions.get(stackKey(id) ?? '');
 
         if (!entry) {
             return {open: null, committed: [], redo: []}

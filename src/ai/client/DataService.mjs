@@ -41,13 +41,13 @@ class DataService extends Service {
         let record;
 
         if (storeId) {
-            const store = Neo.get(storeId);
+            let store = Neo.get(storeId);
             if (!store) throw new Error(`Store not found: ${storeId}`);
             record = store.get(recordId)
         } else {
-            const matches = [];
+            let matches = [];
             StoreManager.items.forEach(store => {
-                const rec = store.get(recordId);
+                let rec = store.get(recordId);
                 if (rec) matches.push(rec)
             });
 
@@ -69,7 +69,7 @@ class DataService extends Service {
      * @returns {Object}
      */
     inspectStateProvider({providerId}) {
-        const provider = Neo.get(providerId);
+        let provider = Neo.get(providerId);
         if (!provider) throw new Error(`StateProvider not found: ${providerId}`);
 
         return provider.toJSON()
@@ -83,7 +83,7 @@ class DataService extends Service {
      * @returns {Object}
      */
     inspectStore({limit=50, offset=0, storeId}) {
-        const store = Neo.get(storeId);
+        let store = Neo.get(storeId);
         if (!store) throw new Error(`Store not found: ${storeId}`);
 
         return {
@@ -114,7 +114,7 @@ class DataService extends Service {
      * @returns {Object}
      */
     modifyStateProvider({data, providerId}) {
-        const provider = Neo.get(providerId);
+        let provider = Neo.get(providerId);
         if (!provider) throw new Error(`StateProvider not found: ${providerId}`);
 
         provider.setData(data);
