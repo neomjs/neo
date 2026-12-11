@@ -1160,7 +1160,15 @@ If you intended to create custom logic, use the 'beforeGet${Neo.capitalize(key)}
         // Return null for null or undefined
         if (item == null) return null;
 
-        return typeDetector[typeof item]?.(item) || Object.getPrototypeOf(item)?.constructor?.name || item.constructor?.name
+        const type = typeDetector[typeof item]?.(item);
+
+        if (type) return type;
+
+        if (Object.getPrototypeOf(item) === Object.prototype && Object.hasOwn(item, 'constructor')) {
+            return Object.prototype.constructor.name
+        }
+
+        return item.constructor?.name
     }
 }, Neo);
 

@@ -2,6 +2,8 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import {isDescriptor} from '../../../../src/core/ConfigSymbols.mjs';
+import Store          from '../../../../src/data/Store.mjs';
+import Provider       from '../../../../src/state/Provider.mjs';
 
 class SampleWidget extends core.Base {
     static config = {
@@ -221,6 +223,26 @@ test.describe('Neo.clone — NeoInstance combinations, cycle preservation, and b
             expect(copy.prototype).toBe('own-prototype');
             expect(copy.safe).toBe(3);
             expect(Object.getPrototypeOf(copy)).toBe(Object.prototype)
+        }
+    });
+
+    test('preserves live Provider store views when constructor lookup is shadowed', () => {
+        const
+            store    = Neo.create(Store, {storeId: 'TestUnitCoreNeoCloneOrders', data: []}),
+            provider = Neo.create(Provider, {data: {}, stores: {orders: store}});
+
+        try {
+            const source = provider.getHierarchyData().stores;
+
+            expect(source.orders).toBe(store);
+
+            for (const copy of [Neo.clone(source, false), Neo.clone(source, true)]) {
+                expect(copy).toBe(source);
+                expect(copy.orders).toBe(store)
+            }
+        } finally {
+            provider.destroy();
+            !store.isDestroyed && store.destroy()
         }
     });
 
