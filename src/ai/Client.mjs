@@ -156,7 +156,7 @@ class Client extends Base {
             runtime    : Neo.create(RuntimeService,     {client: me})
         };
 
-        const {component, data, dock, instance, interaction, runtime} = me.services;
+        let {component, data, dock, instance, interaction, runtime} = me.services;
 
         // Registration order is prefix precedence: the first registered prefix a method starts with wins.
         me.serviceMap = {};
@@ -314,7 +314,7 @@ class Client extends Base {
             throw new Error('Neo.ai.Client: a test request needs a full {agentId, sessionId} writer pair')
         }
 
-        const {agentId, sessionId} = context;
+        let {agentId, sessionId} = context;
 
         return this.handleRequest(method, params, {agentId, sessionId})
     }
@@ -339,7 +339,7 @@ class Client extends Base {
      */
     onAppWorkerWindowConnect(data) {
         if (this.isConnected) {
-            const
+            let
                 win                 = WindowManager.get(data.windowId),
                 {appName, windowId} = data;
 
@@ -378,7 +378,7 @@ class Client extends Base {
      * @returns {Object|Promise<Object>} Counts of released locks and swept transaction state.
      */
     handleAgentDisconnected(frame = {}) {
-        const
+        let
             {agentId, sessionId}             = frame,
             {transactionService, writeGuard} = this;
 
@@ -386,10 +386,10 @@ class Client extends Base {
             return {released: 0, swept: false}
         }
 
-        const writer  = {agentId, sessionId},
+        let   writer  = {agentId, sessionId},
               pending = this.services.interaction.cancelWriterGestures(writer),
               release = () => {
-                  const {released} = writeGuard.releaseAgent(writer),
+                  let   {released} = writeGuard.releaseAgent(writer),
                         {swept = false} = transactionService?.sweep({id: writer}) ?? {};
 
                   return {released, swept}
@@ -404,7 +404,7 @@ class Client extends Base {
      * @returns {Boolean}
      */
     isWriterPair(context) {
-        const {agentId, sessionId} = context || {};
+        let {agentId, sessionId} = context || {};
 
         return typeof agentId === 'string' && agentId !== '' && typeof sessionId === 'string' && sessionId !== ''
     }
@@ -420,11 +420,11 @@ class Client extends Base {
             return
         }
 
-        const {jsonrpc, context} = parseAgentEnvelope(data);
+        let {jsonrpc, context} = parseAgentEnvelope(data);
 
         if (jsonrpc?.method) {
             try {
-                const result = await this.handleRequest(jsonrpc.method, jsonrpc.params, context);
+                let result = await this.handleRequest(jsonrpc.method, jsonrpc.params, context);
                 this.sendResponse(jsonrpc.id, result)
             } catch (e) {
                 console.error('Neo.ai.Client: Failed to handle message', e);
@@ -441,7 +441,7 @@ class Client extends Base {
         this.#opened  = true;
 
         // Flush buffered logs, which are older than the line announcing this connection
-        const logs = this.#logs;
+        let logs = this.#logs;
 
         if (logs?.length > 0) {
             logs.forEach(log => {
@@ -452,7 +452,7 @@ class Client extends Base {
 
         console.log('Neo.ai.Client: Connected to MCP Server');
 
-        const appWorker = Neo.worker.App;
+        let appWorker = Neo.worker.App;
 
         // 1. Register the worker
         this.socket.sendMessage({
@@ -493,7 +493,7 @@ class Client extends Base {
         }
 
         // 3. Rehydrate drag state (if active)
-        const dragCoordinator = Neo.manager?.DragCoordinator;
+        let dragCoordinator = Neo.manager?.DragCoordinator;
 
         if (dragCoordinator?.activeTargetZone) {
             this.sendNotification('drag_active', {

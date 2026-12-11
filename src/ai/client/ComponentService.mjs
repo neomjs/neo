@@ -47,7 +47,7 @@ class ComponentService extends Service {
      * @returns {Object}
      */
     async getComputedStyles({componentId, variables}) {
-        const component = Neo.getComponent(componentId);
+        let component = Neo.getComponent(componentId);
 
         if (!component) {
             throw new Error(`Component not found: ${componentId}`)
@@ -59,7 +59,7 @@ class ComponentService extends Service {
             if (!variables.length) return {styles: {}}
         }
 
-        const styles = await Neo.main.DomAccess.getComputedStyle({
+        let styles = await Neo.main.DomAccess.getComputedStyle({
             id      : component.id,
             style   : variables,
             windowId: component.windowId
@@ -75,12 +75,12 @@ class ComponentService extends Service {
      * @protected
      */
     async discoverThemeHookNames(component) {
-        const config   = Neo.windowConfigs?.[component.windowId] || Neo.config,
+        let   config   = Neo.windowConfigs?.[component.windowId] || Neo.config,
               manifest = await loadThemeHookManifest(config);
 
         if (!manifest) return [];
 
-        const classes = new Set(),
+        let   classes = new Set(),
               names   = new Set();
 
         for (let proto = component; proto?.className; proto = Object.getPrototypeOf(proto)) {
@@ -91,7 +91,7 @@ class ComponentService extends Service {
         for (const className of classes) {
             if (!className.startsWith('Neo.')) continue;
 
-            const file = className.slice(4).replaceAll('.', '/') + '.css';
+            let file = className.slice(4).replaceAll('.', '/') + '.css';
 
             manifest.components?.[file]?.forEach(hook => names.add(hook.name))
         }
@@ -110,13 +110,13 @@ class ComponentService extends Service {
         }
 
         // Use the first component to resolve the windowId context
-        const component = Neo.getComponent(componentIds[0]);
+        let component = Neo.getComponent(componentIds[0]);
 
         if (!component) {
             throw new Error(`Component not found: ${componentIds[0]}`)
         }
 
-        const rects = await component.getDomRect(componentIds);
+        let rects = await component.getDomRect(componentIds);
 
         return {
             rects: Array.isArray(rects) ? rects : [rects]
@@ -142,8 +142,8 @@ class ComponentService extends Service {
         componentIds = ComponentService.normalizeIdArray(componentIds, 'componentIds');
         nodeIds      = ComponentService.normalizeIdArray(nodeIds,      'nodeIds');
 
-        const components = componentIds.map(id => {
-            const component = Neo.getComponent(id);
+        let components = componentIds.map(id => {
+            let component = Neo.getComponent(id);
 
             if (!component) {
                 throw new Error(`Component not found: ${id}`)
@@ -155,7 +155,7 @@ class ComponentService extends Service {
         windowId ??= components[0]?.windowId;
 
         if (cellsOf?.rowId) {
-            const rowNodeIds = await Neo.main.DomAccess.getChildNodeIds({id: cellsOf.rowId, windowId});
+            let rowNodeIds = await Neo.main.DomAccess.getChildNodeIds({id: cellsOf.rowId, windowId});
 
             if (rowNodeIds === null) {
                 throw new Error(`Row node not found: ${cellsOf.rowId}`)
@@ -171,13 +171,13 @@ class ComponentService extends Service {
         durationMs = Math.max(100, Math.min(durationMs, 8000));
         intervalMs = Math.max(16,  Math.min(intervalMs, 1000));
 
-        const
+        let
             samples   = [],
             start     = Date.now(),
             targetIds = componentIds.concat(nodeIds);
 
         while (Date.now() - start < durationMs) {
-            const
+            let
                 t     = Date.now() - start,
                 rects = componentIds.length > 0 && nodeIds.length === 0 && !cellsOf ?
                     await components[0].getDomRect(componentIds) :
@@ -205,13 +205,13 @@ class ComponentService extends Service {
      * @returns {Object}
      */
     async verifyComponentConsistency({componentId}) {
-        const component = Neo.getComponent(componentId);
+        let component = Neo.getComponent(componentId);
 
         if (!component) {
             throw new Error(`Component not found: ${componentId}`)
         }
 
-        const
+        let
             itemIds    = (component.items || []).map(item => item?.id).filter(Boolean),
             childNodes = component.getVdomItemsRoot?.()?.cn || component.vdom?.cn || [],
             vdomIds    = childNodes.map(node => node?.componentId || node?.id).filter(Boolean),
@@ -221,7 +221,7 @@ class ComponentService extends Service {
                 .map(node => node.componentId || node.id).filter(Boolean),
             rootId      = component.getVdomItemsRoot?.()?.id || componentId;
 
-        const domIds = await Neo.main.DomAccess.getChildNodeIds({id: rootId, windowId: component.windowId});
+        let domIds = await Neo.main.DomAccess.getChildNodeIds({id: rootId, windowId: component.windowId});
 
         return ComponentService.diffChildSurfaces({componentId, domIds, itemIds, vdomIds, withheldIds})
     }
@@ -237,7 +237,7 @@ class ComponentService extends Service {
      * @returns {Object}
      */
     static diffChildSurfaces({componentId, domIds, itemIds, vdomIds, withheldIds = []}) {
-        const
+        let
             mismatches  = [],
             dupes       = ids => ids.filter((id, index) => id && ids.indexOf(id) !== index),
             withheld    = new Set(withheldIds),
@@ -249,7 +249,7 @@ class ComponentService extends Service {
         }
 
         [['items', itemIds], ['vdom', vdomIds], ['dom', domIds || []]].forEach(([surface, ids]) => {
-            const duplicates = dupes(ids);
+            let duplicates = dupes(ids);
 
             if (duplicates.length > 0) {
                 mismatches.push({type: 'duplicates', surface, ids: duplicates})
@@ -334,7 +334,7 @@ class ComponentService extends Service {
 
         options = options || {};
 
-        const
+        let
             color     = options.color    || 'red',
             duration  = options.duration || 2000,
             mode      = options.style    || 'outline', // 'outline' or 'box-shadow'
@@ -377,7 +377,7 @@ class ComponentService extends Service {
      * @returns {Object}
      */
     getVdomTree({depth, rootId}) {
-        const component = this.getComponentRoot(rootId);
+        let component = this.getComponentRoot(rootId);
         if (!component) throw new Error('Root component not found');
         return {vdom: TreeBuilder.getVdomTree(component.vdom, depth)}
     }
@@ -389,7 +389,7 @@ class ComponentService extends Service {
      * @returns {Object}
      */
     getVnodeTree({depth, rootId}) {
-        const component = this.getComponentRoot(rootId);
+        let component = this.getComponentRoot(rootId);
         if (!component) throw new Error('Root component not found');
         return {vnode: TreeBuilder.getVnodeTree(component.vnode, depth)}
     }
@@ -401,7 +401,7 @@ class ComponentService extends Service {
      * @returns {Object}
      */
     getVdomVnode({depth, rootId}) {
-        const component = this.getComponentRoot(rootId);
+        let component = this.getComponentRoot(rootId);
         if (!component) throw new Error('Root component not found');
         return {
             vdom : TreeBuilder.getVdomTree(component.vdom, depth),
@@ -422,16 +422,16 @@ class ComponentService extends Service {
         let matches;
 
         if (rootId) {
-            const component = Neo.getComponent(rootId);
+            let component = Neo.getComponent(rootId);
             if (!component) throw new Error(`Root component not found: ${rootId}`);
             matches = component.down(selector, false)
         } else {
             matches = Neo.manager.Component.find(selector)
         }
 
-        const components = matches.map(c => {
+        let components = matches.map(c => {
             if (Array.isArray(returnProperties) && returnProperties.length > 0) {
-                const props = {};
+                let props = {};
                 returnProperties.forEach(prop => {
                     props[prop] = this.safeSerialize(Neo.ns(prop, false, c)) ?? null
                 });
@@ -456,10 +456,10 @@ class ComponentService extends Service {
      * @returns {Object}
      */
     queryVdom({rootId, selector}) {
-        const component = this.getComponentRoot(rootId);
+        let component = this.getComponentRoot(rootId);
         if (!component) throw new Error('Root component not found');
 
-        const result = VdomUtil.find(component.vdom, selector);
+        let result = VdomUtil.find(component.vdom, selector);
 
         return {
             vdom    : result?.vdom || null,
@@ -477,7 +477,7 @@ class ComponentService extends Service {
             return Neo.getComponent(rootId)
         }
 
-        const apps = Object.values(Neo.apps || {});
+        let apps = Object.values(Neo.apps || {});
 
         if (apps.length > 0) {
             return apps[0].mainView
@@ -510,7 +510,7 @@ class ComponentService extends Service {
         }
 
         if (maxDepth === -1 || currentDepth < maxDepth) {
-            const children = Neo.manager.Component.getDirectChildren(component.id);
+            let children = Neo.manager.Component.getDirectChildren(component.id);
 
             if (children && children.length > 0) {
                 result.items = children.map(child => this.serializeComponent({

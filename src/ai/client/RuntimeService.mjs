@@ -73,7 +73,7 @@ class RuntimeService extends Service {
      * @returns {Object}
      */
     getDomEventListeners({componentId}) {
-        const
+        let
             listeners = [],
             eventMap  = DomEventManager.items?.[componentId];
 
@@ -99,7 +99,7 @@ class RuntimeService extends Service {
      * @returns {Object}
      */
     getDomEventSummary(params) {
-        const summary = {
+        let summary = {
             byComponent: {},
             byEvent    : {},
             totalEvents: 0
@@ -109,7 +109,7 @@ class RuntimeService extends Service {
             let componentCount = 0;
 
             Object.entries(eventMap).forEach(([eventName, events]) => {
-                const count = events.length;
+                let count = events.length;
 
                 summary.totalEvents       += count;
                 componentCount            += count;
@@ -129,7 +129,7 @@ class RuntimeService extends Service {
      * @returns {Object}
      */
     getDragState(params) {
-        const dragCoordinator = Neo.manager?.DragCoordinator;
+        let dragCoordinator = Neo.manager?.DragCoordinator;
 
         if (dragCoordinator) {
             return dragCoordinator.toJSON()
@@ -147,11 +147,11 @@ class RuntimeService extends Service {
      * @returns {Object}
      */
     getDragTrace({clear = false} = {}) {
-        const
+        let
             SortZone = Neo.draggable?.container?.SortZone,
             traces   = SortZone?.traces || [];
 
-        const result = {count: traces.length, traces: [...traces]};
+        let result = {count: traces.length, traces: [...traces]};
 
         if (clear && SortZone) {
             SortZone.traces.length = 0
@@ -168,13 +168,13 @@ class RuntimeService extends Service {
      * @returns {Object} {success: Boolean, source?: String, error?: String}
      */
     getMethodSource({className, methodName}) {
-        const cls = Neo.ns(className);
+        let cls = Neo.ns(className);
 
         if (!cls) {
             return {success: false, error: `Class '${className}' not found`}
         }
 
-        const type = Neo.typeOf(cls);
+        let type = Neo.typeOf(cls);
         let proto;
 
         if (type === 'NeoClass') {
@@ -202,7 +202,7 @@ class RuntimeService extends Service {
      * @returns {Object}
      */
     getNamespaceTree({root='Neo'}) {
-        const
+        let
             me        = this,
             startNode = Neo.ns(root),
             tree      = {};
@@ -235,7 +235,7 @@ class RuntimeService extends Service {
      * @returns {Object}
      */
     getRouteHistory({windowId}) {
-        const stack = HashHistory.getStack(windowId);
+        let stack = HashHistory.getStack(windowId);
 
         return {
             count   : stack.length,
@@ -249,7 +249,7 @@ class RuntimeService extends Service {
      * @returns {Object}
      */
     getWindowInfo(params) {
-        const windowManager = Neo.manager?.Window;
+        let windowManager = Neo.manager?.Window;
 
         if (windowManager) {
             return windowManager.toJSON()
@@ -267,13 +267,13 @@ class RuntimeService extends Service {
      * @returns {Promise<Object>}
      */
     async openComponentWindow({componentId, dashboardId, rect} = {}) {
-        const component = Neo.getComponent(componentId);
+        let component = Neo.getComponent(componentId);
 
         if (!component) {
             return {success: false, error: `Unknown componentId '${componentId}'.`}
         }
 
-        const dashboard = this.#resolveDashboardHost(component, dashboardId);
+        let dashboard = this.#resolveDashboardHost(component, dashboardId);
 
         if (!dashboard) {
             return {
@@ -284,7 +284,7 @@ class RuntimeService extends Service {
             }
         }
 
-        const popupData = await dashboard.openWidgetInPopup(component, await this.#normalizePopupRect(component, rect));
+        let popupData = await dashboard.openWidgetInPopup(component, await this.#normalizePopupRect(component, rect));
 
         if (!popupData) {
             return {
@@ -309,7 +309,7 @@ class RuntimeService extends Service {
      * @returns {Promise<Object>}
      */
     async closeWindow({windowId} = {}) {
-        const windowEntry = this.#getKnownWindow(windowId);
+        let windowEntry = this.#getKnownWindow(windowId);
 
         if (!windowEntry) {
             return {success: false, error: `Unknown windowId '${windowId}'.`}
@@ -317,7 +317,7 @@ class RuntimeService extends Service {
 
         // This runtime dispatches AS the route's owner rather than asserting it owns the window, so it
         // asserts no owner and passes ownerWindowId straight through to Main.
-        const {route} = WindowManager.resolveNativeRoute({capability: 'close', route: windowEntry.nativeRoute});
+        let {route} = WindowManager.resolveNativeRoute({capability: 'close', route: windowEntry.nativeRoute});
 
         if (!route) {
             return {
@@ -327,7 +327,7 @@ class RuntimeService extends Service {
             }
         }
 
-        const accepted = await Neo.Main.windowNativeClose({
+        let accepted = await Neo.Main.windowNativeClose({
             nativeHandleKey: route.nativeHandleKey,
             targetWindowId : route.targetWindowId,
             windowId       : route.ownerWindowId
@@ -365,13 +365,13 @@ class RuntimeService extends Service {
      * @returns {Promise<Object>}
      */
     async positionWindow({windowId, x, y} = {}) {
-        const windowEntry = this.#getKnownWindow(windowId);
+        let windowEntry = this.#getKnownWindow(windowId);
 
         if (!windowEntry) {
             return {success: false, error: `Unknown windowId '${windowId}'.`}
         }
 
-        const {route} = WindowManager.resolveNativeRoute({capability: 'position', route: windowEntry.nativeRoute});
+        let {route} = WindowManager.resolveNativeRoute({capability: 'position', route: windowEntry.nativeRoute});
 
         if (!route) {
             return {
@@ -381,7 +381,7 @@ class RuntimeService extends Service {
             }
         }
 
-        const positioned = await Neo.Main.windowNativeMoveTo({
+        let positioned = await Neo.Main.windowNativeMoveTo({
             nativeHandleKey: route.nativeHandleKey,
             targetWindowId : route.targetWindowId,
             windowId       : route.ownerWindowId,
@@ -407,13 +407,13 @@ class RuntimeService extends Service {
      * @returns {Promise<Object>}
      */
     async focusWindow({windowId} = {}) {
-        const windowEntry = this.#getKnownWindow(windowId);
+        let windowEntry = this.#getKnownWindow(windowId);
 
         if (!windowEntry) {
             return {success: false, error: `Unknown windowId '${windowId}'.`}
         }
 
-        const {route} = WindowManager.resolveNativeRoute({capability: 'focus', route: windowEntry.nativeRoute});
+        let {route} = WindowManager.resolveNativeRoute({capability: 'focus', route: windowEntry.nativeRoute});
 
         if (!route) {
             return {
@@ -423,7 +423,7 @@ class RuntimeService extends Service {
             }
         }
 
-        const focused = await Neo.Main.windowNativeFocus({
+        let focused = await Neo.Main.windowNativeFocus({
             nativeHandleKey: route.nativeHandleKey,
             targetWindowId : route.targetWindowId,
             windowId       : route.ownerWindowId
@@ -448,20 +448,20 @@ class RuntimeService extends Service {
      * @returns {Object}
      */
     inspectClass({className, detail='standard'}) {
-        const cls = Neo.ns(className);
+        let cls = Neo.ns(className);
 
         if (!cls) {
             throw new Error(`Class not found: ${className}`)
         }
 
-        const
+        let
             isClass = cls.isClass,
             ctor    = isClass ? cls : cls.constructor,
             proto   = ctor.prototype;
 
         // 1. Hierarchy & Mixins
-        const getMixinNames = (obj) => {
-            const names = [];
+        let getMixinNames = (obj) => {
+            let names = [];
             if (Neo.isObject(obj)) {
                 Object.values(obj).forEach(value => {
                     if (value && value.isClass) {
@@ -475,7 +475,7 @@ class RuntimeService extends Service {
         };
 
         // 2. Configs & Methods
-        const
+        let
             configs      = {},
             methods      = new Set(),
             configKeys   = new Set(Object.keys(ctor.config)),
@@ -486,10 +486,10 @@ class RuntimeService extends Service {
             getHookName    = (prefix, key) => prefix + key[0].toUpperCase() + key.slice(1);
 
         // Serialize the default values first
-        const defaultValues = this.serializeConfig(ctor.config);
+        let defaultValues = this.serializeConfig(ctor.config);
 
         // Get superclass config for comparison in compact mode
-        const
+        let
             superCtor   = ctor.__proto__,
             superConfig = superCtor?.config || {};
 
@@ -497,7 +497,7 @@ class RuntimeService extends Service {
         Object.keys(defaultValues).forEach(key => {
             // In compact mode, only include configs that are "own" (not in super or changed)
             if (detail === 'compact') {
-                const isOwn = !Object.hasOwn(superConfig, key) || superConfig[key] !== ctor.config[key];
+                let isOwn = !Object.hasOwn(superConfig, key) || superConfig[key] !== ctor.config[key];
                 if (!isOwn) return
             }
 
@@ -511,9 +511,9 @@ class RuntimeService extends Service {
             }
 
             // Check for Hooks
-            const hooks = [];
+            let hooks = [];
             ['beforeGet', 'beforeSet', 'afterSet'].forEach(prefix => {
-                const hookName = getHookName(prefix, key);
+                let hookName = getHookName(prefix, key);
                 // In compact mode, only check for hooks on the current prototype
                 if (detail === 'compact') {
                     if (Object.hasOwn(proto, hookName)) {
@@ -544,14 +544,14 @@ class RuntimeService extends Service {
                     !name.startsWith('#')
                 ) {
                     // Check if it's a hook
-                    const hookMatch = name.match(hookRegex);
+                    let hookMatch = name.match(hookRegex);
                     if (hookMatch) {
                         // It is a hook. We only care if it wasn't already caught by the config loop.
                         // But since we want a clean method list, we generally exclude hooks here.
                         // The config loop above captures hooks *associated with known configs*.
                         // Orphaned hooks (for non-existent configs?) are rare/invalid.
                     } else {
-                        const descriptor = Object.getOwnPropertyDescriptor(currentProto, name);
+                        let descriptor = Object.getOwnPropertyDescriptor(currentProto, name);
                         if (typeof descriptor.value === 'function') {
                             methods.add(name)
                         }
@@ -596,7 +596,7 @@ class RuntimeService extends Service {
             }
         }
 
-        const cls = Neo.ns(className);
+        let cls = Neo.ns(className);
 
         if (!cls) {
             return {
@@ -616,7 +616,7 @@ class RuntimeService extends Service {
             // Use new Function to parse the source code safely into a function object.
             // This avoids direct use of eval() and ensures the code runs in the global scope.
             // eslint-disable-next-line no-new-func
-            const fn = new Function('return ' + source)();
+            let fn = new Function('return ' + source)();
 
             if (typeof fn !== 'function') {
                 return {
@@ -696,7 +696,7 @@ class RuntimeService extends Service {
      */
     #resolveDashboardHost(component, dashboardId) {
         if (dashboardId) {
-            const dashboard = Neo.getComponent(dashboardId);
+            let dashboard = Neo.getComponent(dashboardId);
 
             return typeof dashboard?.openWidgetInPopup === 'function' ? dashboard : null
         }
@@ -728,7 +728,7 @@ class RuntimeService extends Service {
 
         source ||= {};
 
-        const
+        let
             width  = Number(source.width  ?? 480),
             height = Number(source.height ?? 320),
             x      = Number(source.x ?? source.left ?? 0),
@@ -749,7 +749,7 @@ class RuntimeService extends Service {
      */
     #traverseNamespace(node, path, output) {
         Object.keys(node).forEach(key => {
-            const
+            let
                 value       = node[key],
                 type        = Neo.typeOf(value),
                 currentPath = path ? `${path}.${key}` : key;
