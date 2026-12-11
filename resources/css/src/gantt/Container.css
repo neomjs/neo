@@ -362,6 +362,10 @@
         top                : 0;
         width              : 2px;
         z-index            : 2;
+
+        &.neo-gantt-deadline-marker-late {
+            background: var(--neo-gantt-deadline-late-color);
+        }
     }
 
     .neo-gantt-deadline-late {

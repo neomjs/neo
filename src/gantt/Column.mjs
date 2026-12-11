@@ -1,3 +1,4 @@
+import Deadline        from './column/Deadline.mjs';
 import DependencyLayer from './DependencyLayer.mjs';
 import TimelineColumn  from '../timeline/Column.mjs';
 
@@ -27,7 +28,7 @@ class Column extends TimelineColumn {
             node   = super.buildBarVdom(descriptor, context, !grid?.store?.isDerivedParent(record)),
             bracket, half, progress, size;
 
-        if (record.deadlineDate && descriptor.endDate > record.deadlineDate) {
+        if (Deadline.isTaskLate(record, {axis: this.timeAxis, endDate: descriptor.endDate, endDateField: this.endDateField})) {
             node.cls.push('neo-gantt-bar-late')
         }
         if (record.isLeaf === false) {
@@ -123,33 +124,38 @@ class Column extends TimelineColumn {
     }
 
     /**
-     * @summary Adds a visible task deadline to its track when the deadline is inside the projected date window.
+     * @summary Adds a visible task deadline marker to its track when its resolved boundary falls inside the projected date window.
      * @param {Object} data Renderer data for one task row.
      * @returns {Object} Timeline-cell VDOM with an optional deadline marker.
      */
     cellRenderer(data) {
-        let me           = this,
-            node         = super.cellRenderer(data),
-            deadlineDate = data.record?.deadlineDate ?? data.record?.get?.('deadlineDate'),
-            range, track;
+        let axis     = this.timeAxis,
+            node     = super.cellRenderer(data),
+            resolved = Deadline.resolveDeadline(data.record?.deadlineDate ?? data.record?.get?.('deadlineDate'), axis),
+            cls, range, track;
 
-        if (!deadlineDate || isNaN(deadlineDate)) {
+        if (!resolved) {
             return node
         }
 
-        range = me.getProjectedDateRange();
+        range = this.getProjectedDateRange();
 
-        if (deadlineDate < range.visibleStart || deadlineDate > range.visibleEnd) {
+        if (resolved.boundary < range.visibleStart || resolved.boundary > range.visibleEnd) {
             return node
         }
 
+        cls   = ['neo-gantt-deadline-marker'];
         track = node.cn[0];
+
+        if (Deadline.isTaskLate(data.record, {axis, deadlineDate: resolved.date, endDateField: data.gridContainer?.endDateField})) {
+            cls.push('neo-gantt-deadline-marker-late')
+        }
 
         track.cn.push({
             'aria-hidden': 'true',
-            cls          : ['neo-gantt-deadline-marker'],
+            cls,
             id           : `${track.id}__deadline`,
-            style        : {insetInlineStart: `${me.timeAxis.dateToOffset(deadlineDate)}px`}
+            style        : {insetInlineStart: `${axis.dateToOffset(resolved.boundary)}px`}
         });
 
         return node
