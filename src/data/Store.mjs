@@ -1670,7 +1670,7 @@ class Store extends Collection {
     isPopulationIncomplete() {
         let me = this;
 
-        return me.isLoading || me.isStreaming || !!(me.pipeline && !me.isLoaded) || me.count > (me.items?.length ?? 0)
+        return me.isLoading || me.isStreaming || !!(me.pipeline && !me.isLoaded) || me.count > (me._items?.length ?? 0)
     }
 
     /**
