@@ -148,7 +148,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
     });
 
     test('mergePageFolder and mergePageUrl refuse a repository name or number that is not a plain path segment', () => {
-        for (const badRepo of ['', '.', '..', '.git', 'neo.', 'foo..bar', '-neo', 'neo-', 'neomjs/neo', 'neo\\sub', 'neo?a=1', 'neo#1', 'neo repo', null, undefined, 42]) {
+        for (const badRepo of ['', '.', '..', '.github', '.git', 'neo.', 'foo..bar', '-neo', 'neo-', 'neomjs/neo', 'neo\\sub', 'neo?a=1', 'neo#1', 'neo repo', null, undefined, 42]) {
             expect(() => mergePageFolder('outside-dev', 4242, badRepo, 20999)).toThrow(TypeError);
             expect(() => mergePageUrl('outside-dev', 4242, badRepo, 20999)).toThrow(TypeError)
         }
@@ -162,7 +162,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
         expect(() => mergePageUrl('outside-dev', 'x42', 'neo', 20999)).toThrow(TypeError)
     });
 
-    test('MERGE_PAGES_SINCE starts off as null, and hasMergePage is false while null or before cutover and true at or after', () => {
+    test('MERGE_PAGES_SINCE starts off as null, and hasMergePage is false while null or before cutover, true at or after, and throws on invalid non-null since', () => {
         const cutover = '2026-12-12T00:00:00Z';
 
         expect(MERGE_PAGES_SINCE).toBeNull();
@@ -173,9 +173,13 @@ test.describe('buildScripts/util/contributorStanding', () => {
         expect(hasMergePage('2026-12-12T00:00:01Z', cutover)).toBe(true);
         expect(hasMergePage(Date.parse(cutover), Date.parse(cutover))).toBe(true);
 
-        for (const badTime of [null, undefined, '', 'not-a-date', NaN, Infinity]) {
-            expect(hasMergePage(badTime, cutover)).toBe(false);
-            expect(hasMergePage(cutover, badTime)).toBe(false)
+        for (const badMergedAt of [null, undefined, '', 'not-a-date', NaN, Infinity]) {
+            expect(hasMergePage(badMergedAt, cutover)).toBe(false)
+        }
+
+        for (const badSince of ['', 'not-a-date', '2026-13-45T00:00:00Z', NaN, Infinity, {}]) {
+            expect(() => hasMergePage(cutover, badSince)).toThrow(TypeError);
+            expect(() => hasMergePage(null, badSince)).toThrow(TypeError)
         }
     });
 

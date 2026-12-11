@@ -326,11 +326,12 @@ export function badgeLine(login, id, form = 'card') {
  * repository name in lowercase and pull request number (`<login>-<id>/<repository>-<number>`).
  * @param {String} login
  * @param {Number|String} id
- * @param {String} repository Plain repository name within the organisation (e.g. `neo`, `neo-agent-skills`)
+ * @param {String} repository Alphanumeric-bounded repository name within the organisation without `..` (e.g. `neo`,
+ * `neo-agent-skills`, `neo.mjs`; leading-dot names like `.github` are refused so no hidden folder is written)
  * @param {Number|String} number Positive pull request number
  * @returns {String}
- * @throws {TypeError} When the account fails {@link badgeFolder}, `repository` is not a plain path segment, or
- * `number` is not a positive integer
+ * @throws {TypeError} When the account fails {@link badgeFolder}, `repository` is not an alphanumeric-bounded plain
+ * path segment without `..`, or `number` is not a positive integer
  */
 export function mergePageFolder(login, id, repository, number) {
     const
@@ -350,7 +351,7 @@ export function mergePageFolder(login, id, repository, number) {
  * @summary The public URL of a merged pull request's page under {@link BADGE_ROOT}, with the trailing slash.
  * @param {String} login
  * @param {Number|String} id
- * @param {String} repository Plain repository name within the organisation (e.g. `neo`, `neo-agent-skills`)
+ * @param {String} repository Alphanumeric-bounded repository name within the organisation without `..`
  * @param {Number|String} number Positive pull request number
  * @returns {String}
  * @throws {TypeError} When any argument fails {@link mergePageFolder} validation
@@ -361,21 +362,27 @@ export function mergePageUrl(login, id, repository, number) {
 
 /**
  * @summary Reports whether a merge timestamp qualifies for a merge page under `since`. Returns `false` while `since`
- * is `null` or either timestamp cannot be parsed.
+ * is `null` or `mergedAt` is absent/unparseable; throws on a non-null `since` that cannot be parsed so a cutover typo
+ * cannot silently switch merge pages off.
  * @param {String|Number|null|undefined} mergedAt ISO timestamp or epoch milliseconds
  * @param {String|Number|null} [since=MERGE_PAGES_SINCE] Cutover ISO timestamp, epoch milliseconds, or `null` when off
  * @returns {Boolean}
+ * @throws {TypeError} When `since` is non-null and not a parseable ISO timestamp or finite epoch millisecond value
  */
 export function hasMergePage(mergedAt, since = MERGE_PAGES_SINCE) {
-    if (since === null || since === undefined || since === '') {
+    if (since === null) {
         return false
     }
 
-    const
-        mergedMs = typeof mergedAt === 'number' ? mergedAt : typeof mergedAt === 'string' ? Date.parse(mergedAt) : NaN,
-        sinceMs  = typeof since    === 'number' ? since    : typeof since    === 'string' ? Date.parse(since)    : NaN;
+    const sinceMs = typeof since === 'number' ? since : typeof since === 'string' ? Date.parse(since) : NaN;
 
-    return Number.isFinite(mergedMs) && Number.isFinite(sinceMs) && mergedMs >= sinceMs
+    if (!Number.isFinite(sinceMs)) {
+        throw new TypeError(`since must be null or a valid timestamp, got ${since}`)
+    }
+
+    const mergedMs = typeof mergedAt === 'number' ? mergedAt : typeof mergedAt === 'string' ? Date.parse(mergedAt) : NaN;
+
+    return Number.isFinite(mergedMs) && mergedMs >= sinceMs
 }
 
 /**
