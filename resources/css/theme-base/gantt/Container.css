@@ -3,6 +3,8 @@
     --neo-gantt-arrow-color                   : var(--neo-color-text-muted);
     --neo-gantt-arrow-color-active            : var(--neo-color-text-info);
     --neo-gantt-divider-border-color          : var(--neo-color-border-default);
+    --neo-gantt-deadline-late-color           : var(--neo-color-text-danger);
+    --neo-gantt-deadline-marker-color         : var(--neo-color-border-warning);
     --neo-gantt-highlight-color               : var(--neo-color-border-danger);
     --neo-gantt-label-color                   : var(--neo-color-text-default);
     --neo-gantt-link-status-background-color  : var(--neo-color-background-surface);

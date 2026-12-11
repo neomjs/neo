@@ -416,6 +416,7 @@
  "Neo.gantt.TaskOperations": "Neo.core.Base",
  "Neo.gantt.TaskStore": "Neo.data.TreeStore",
  "Neo.gantt.column.AssignedResources": "Neo.grid.column.Base",
+ "Neo.gantt.column.Deadline": "Neo.grid.column.Base",
  "Neo.gantt.column.EndDate": "Neo.gantt.column.StartDate",
  "Neo.gantt.column.Milestone": "Neo.grid.column.Base",
  "Neo.gantt.column.Note": "Neo.grid.column.Base",

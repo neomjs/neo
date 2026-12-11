@@ -36,8 +36,8 @@ const GanttColumn = Column, GanttBody = Body,
  */
 class Container extends SchedulerContainer {
     /**
-     * The grid's column types and the Gantt's own: `assignedResources`, `startdate`, `enddate`, `milestone`, `note`,
-     * `sequence` and `wbs`, so `taskColumns: [{type: 'wbs'}]` resolves without a `module`
+     * The grid's column types and the Gantt's own: `assignedResources`, `deadline`, `enddate`, `milestone`, `note`,
+     * `sequence`, `startdate` and `wbs`, so `taskColumns: [{type: 'wbs'}]` resolves without a `module`
      * ({@link Neo.grid.Columns#resolveColumnClass}).
      * @member {Object} columnTypes
      * @protected
@@ -46,12 +46,7 @@ class Container extends SchedulerContainer {
     static columnTypes = {
         ...SchedulerContainer.columnTypes,
         assignedResources: AssignedResources,
-        enddate          : ganttColumn.EndDate,
-        milestone        : ganttColumn.Milestone,
-        note             : ganttColumn.Note,
-        sequence         : ganttColumn.Sequence,
-        startdate        : ganttColumn.StartDate,
-        wbs              : ganttColumn.Wbs
+        ...Object.fromEntries(Object.values(ganttColumn).map(col => [col.config.type, col]))
     }
 
     /**
