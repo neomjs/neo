@@ -1,4 +1,6 @@
 import Button        from '../button/Base.mjs';
+import Catalog       from '../localization/Catalog.mjs';
+import ChipField     from '../form/field/Chip.mjs';
 import Container     from '../container/Base.mjs';
 import DateField     from '../form/field/Date.mjs';
 import Dialog        from '../dialog/Base.mjs';
@@ -21,6 +23,31 @@ import Events        from './store/Events.mjs';
  * @extends Neo.dialog.Base
  */
 class EventEditor extends Dialog {
+    /**
+     * English labels and translator context for the editor chrome.
+     * @member {Object} i18n
+     * @static
+     */
+    static i18n = {
+        'neo.timeline.eventEditor.action.cancel'      : {context: 'Discard the event edit and close the editor', default: 'Cancel'},
+        'neo.timeline.eventEditor.action.save'        : {context: 'Save the event edit and close the editor', default: 'Save'},
+        'neo.timeline.eventEditor.bound.end'          : {context: 'Name of the end bound inside a validation message', default: 'end'},
+        'neo.timeline.eventEditor.bound.start'        : {context: 'Name of the start bound inside a validation message', default: 'start'},
+        'neo.timeline.eventEditor.error.endBeforeStart': {context: 'Validation error when the end precedes the start', default: 'End date must not precede start date'},
+        'neo.timeline.eventEditor.error.invalidDate'  : {context: 'Validation error for an unreadable bound date', default: 'Invalid {label} date', params: ['label']},
+        'neo.timeline.eventEditor.error.invalidTime'  : {context: 'Validation error for an unreadable bound time', default: 'Invalid {label} time', params: ['label']},
+        'neo.timeline.eventEditor.error.saveRefused'  : {context: 'Fallback error when the owner refuses an edit without a message', default: 'The edit could not be saved.'},
+        'neo.timeline.eventEditor.field.end'          : {context: 'Label of the end date field', default: 'End'},
+        'neo.timeline.eventEditor.field.endTime'      : {context: 'Label of the end time field', default: 'End time'},
+        'neo.timeline.eventEditor.field.progress'     : {context: 'Label of the percent done field', default: 'Progress (%)'},
+        'neo.timeline.eventEditor.field.resource'     : {context: 'Label of the single resource field', default: 'Resource'},
+        'neo.timeline.eventEditor.field.resources'    : {context: 'Label of the multi resource assignment field', default: 'Resources'},
+        'neo.timeline.eventEditor.field.start'        : {context: 'Label of the start date field', default: 'Start'},
+        'neo.timeline.eventEditor.field.startTime'    : {context: 'Label of the start time field', default: 'Start time'},
+        'neo.timeline.eventEditor.field.title'        : {context: 'Label of the event title field', default: 'Title'},
+        'neo.timeline.eventEditor.title'              : {context: 'Default dialog title of the event editor', default: 'Edit event'}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.timeline.EventEditor'
@@ -73,6 +100,11 @@ class EventEditor extends Dialog {
          * @member {Boolean} hidden=true
          */
         hidden: true,
+        /**
+         * @member {Boolean} localized=true
+         * @reactive
+         */
+        localized: true,
         /**
          * @member {Boolean} modal=true
          */
@@ -127,6 +159,19 @@ class EventEditor extends Dialog {
     form = null
 
     /**
+     * True when the owner supplied its own dialog title, which locale changes must not overwrite.
+     * @member {Boolean} hasCustomTitle=false
+     */
+    hasCustomTitle = false
+
+    /**
+     * True while {@link #refreshLocalizedStrings} writes the translated default title.
+     * @member {Boolean} applyingLocalizedTitle=false
+     * @protected
+     */
+    applyingLocalizedTitle = false
+
+    /**
      * Snapshot of normalized initial field values when {@link #record} is bound, so untouched fields never report a
      * synthetic diff.
      * @member {Object} initialValues={}
@@ -149,7 +194,7 @@ class EventEditor extends Dialog {
      * @returns {Boolean} Whether the bar takes the focus back
      */
     #focusBar(restoreFrom) {
-        const {barId, owner} = this;
+        let {barId, owner} = this;
 
         if (!this.containsFocus || !barId || !owner) {
             return false
@@ -179,10 +224,13 @@ class EventEditor extends Dialog {
      * @param {Object} config
      */
     construct(config) {
+        this.hasCustomTitle = Boolean(config && Object.hasOwn(config, 'title') && config.title != null);
+
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
+        me.refreshLocalizedTitle();
         me.createForm();
         me.record && me.syncFormFields(me.record)
     }
@@ -214,9 +262,32 @@ class EventEditor extends Dialog {
      * @protected
      */
     afterSetShowResourceField(value, oldValue) {
-        const resField = this.fieldMap.get('resourceId');
+        let
+            me          = this,
+            resField    = me.fieldMap.get('resourceId'),
+            assignField = me.fieldMap.get('assignments'),
+            showAssign  = me.shouldShowAssignmentField();
+
         if (resField) {
-            resField.hidden = !this.shouldShowResourceField()
+            resField.hidden = !me.shouldShowResourceField() || showAssign
+        }
+
+        if (assignField) {
+            assignField.hidden = !showAssign
+        }
+    }
+
+    /**
+     * @summary Remembers an owner supplied title so locale changes keep it.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTitle(value, oldValue) {
+        super.afterSetTitle(value, oldValue);
+
+        if (!this.applyingLocalizedTitle && oldValue !== undefined) {
+            this.hasCustomTitle = value != null
         }
     }
 
@@ -224,7 +295,7 @@ class EventEditor extends Dialog {
      * @summary Discards any unsaved edits, clears validation errors, and hides the dialog without writing to the record.
      */
     cancel() {
-        const me = this;
+        let me = this;
 
         me.clearErrors();
         me.record && me.syncFormFields(me.record);
@@ -248,11 +319,14 @@ class EventEditor extends Dialog {
      * opens across the whole row, below it (`errorPositionAbsolute`, placed by `EventEditor.css`), so the row
      * keeps its height.
      * @param {String} name Record field the pair writes
-     * @param {String} label `'Start'` or `'End'`
+     * @param {String} label `'start'`, `'end'`, or a custom label text
      * @returns {Object} Container config
      */
     createDateTimeItem(name, label) {
-        const me = this;
+        let me       = this,
+            bound    = label === 'start' || label === 'end' ? label : null,
+            dateText = bound ? me.t(`neo.timeline.eventEditor.field.${bound}`) : label,
+            timeText = bound ? me.t(`neo.timeline.eventEditor.field.${bound}Time`) : `${label} time`;
 
         return {
             module: Container,
@@ -265,7 +339,7 @@ class EventEditor extends Dialog {
                 errorPositionAbsolute: true,
                 flex                 : 1,
                 id                   : `${me.id}__field__${name}`,
-                labelText            : label,
+                labelText            : dateText,
                 name,
                 required             : true
             }, {
@@ -274,7 +348,7 @@ class EventEditor extends Dialog {
                 errorPositionAbsolute: true,
                 hideLabel            : true,
                 id                   : `${me.id}__field__${name}__time`,
-                labelText            : `${label} time`,
+                labelText            : timeText,
                 maxValue             : '23:59',
                 minValue             : '00:00',
                 name                 : `${name}__time`,
@@ -290,7 +364,7 @@ class EventEditor extends Dialog {
      * `percentDone`, `resourceId`), and the Cancel/Save footer toolbar.
      */
     createForm() {
-        const
+        let
             me                  = this,
             {appName, windowId} = me,
             titleField          = me.getTitleField(),
@@ -302,18 +376,18 @@ class EventEditor extends Dialog {
                     module   : TextField,
                     clearable: false,
                     id       : `${me.id}__field__${titleField}`,
-                    labelText: 'Title',
+                    labelText: me.t('neo.timeline.eventEditor.field.title'),
                     name     : titleField,
                     required : true
                 },
-                me.createDateTimeItem(startDateField, 'Start'),
-                me.createDateTimeItem(endDateField,   'End'),
+                me.createDateTimeItem(startDateField, 'start'),
+                me.createDateTimeItem(endDateField,   'end'),
                 {
                     module        : NumberField,
                     clearable     : false,
                     disabledChars : null,
                     id            : `${me.id}__field__${percentDoneField}`,
-                    labelText     : 'Progress (%)',
+                    labelText     : me.t('neo.timeline.eventEditor.field.progress'),
                     maxValue      : 100,
                     minValue      : 0,
                     name          : percentDoneField,
@@ -322,12 +396,24 @@ class EventEditor extends Dialog {
                 {
                     module       : SelectField,
                     displayField : 'name',
-                    hidden       : !me.shouldShowResourceField(),
+                    hidden       : !me.shouldShowResourceField() || me.shouldShowAssignmentField(),
                     id           : `${me.id}__field__resourceId`,
                     labelPosition: 'left',
-                    labelText    : 'Resource',
+                    labelText    : me.t('neo.timeline.eventEditor.field.resource'),
                     name         : 'resourceId',
                     options      : me.getResourceOptions(me.record),
+                    valueField   : 'id'
+                },
+                {
+                    module       : ChipField,
+                    clearable    : false,
+                    displayField : 'name',
+                    hidden       : !me.shouldShowAssignmentField(),
+                    id           : `${me.id}__field__assignments`,
+                    labelPosition: 'left',
+                    labelText    : me.t('neo.timeline.eventEditor.field.resources'),
+                    name         : 'assignments',
+                    store        : {data: me.shouldShowAssignmentField() ? me.getResourceOptions(me.record) : []},
                     valueField   : 'id'
                 }
             ];
@@ -371,14 +457,14 @@ class EventEditor extends Dialog {
                 handler     : 'onCancelButtonClick',
                 handlerScope: me,
                 id          : `${me.id}__cancel`,
-                text        : 'Cancel'
+                text        : me.t('neo.timeline.eventEditor.action.cancel')
             }, {
                 module      : Button,
                 cls         : ['neo-timeline-event-editor-save'],
                 handler     : 'onSaveButtonClick',
                 handlerScope: me,
                 id          : `${me.id}__save`,
-                text        : 'Save'
+                text        : me.t('neo.timeline.eventEditor.action.save')
             }]
         });
 
@@ -406,7 +492,7 @@ class EventEditor extends Dialog {
             return ''
         }
 
-        const wall = (this.owner?.timeAxis || TimeAxis).wallTime(date);
+        let wall = (this.owner?.timeAxis || TimeAxis).wallTime(date);
         return wall.toISOString().slice(0, wall.getUTCSeconds() ? 19 : 16)
     }
 
@@ -417,7 +503,7 @@ class EventEditor extends Dialog {
      * @returns {*}
      */
     formatFieldValue(name, value) {
-        const
+        let
             me               = this,
             startDateField   = me.getStartDateField(),
             endDateField     = me.getEndDateField(),
@@ -434,13 +520,49 @@ class EventEditor extends Dialog {
             return value == null || value === '' ? 0 : Number(value)
         }
 
-        const field = me.fieldMap.get(name);
+        let field = me.fieldMap.get(name);
 
         if (field instanceof NumberField) {
             return value == null || value === '' ? null : Number(value)
         }
 
         return value ?? ''
+    }
+
+    /**
+     * @summary Resolves unique assigned resource keys for `record`, aligned to the picker options' typed keys.
+     * @param {Neo.data.Model|Object|null} [record=this.record]
+     * @param {Array<{id: *, name: String}>} [options=this.getResourceOptions(record)]
+     * @returns {Array}
+     */
+    getAssignmentResourceIds(record, options) {
+        let me = this;
+
+        record  ??= me.record;
+        options ??= me.getResourceOptions(record);
+
+        if (!record) {
+            return []
+        }
+
+        let
+            owner       = me.owner,
+            assignments = typeof owner?.getTaskAssignments === 'function'
+                ? owner.getTaskAssignments(record)
+                : record.resourceId != null ? [{resourceId: record.resourceId}] : [],
+            seen        = new Set(),
+            ids         = [];
+
+        assignments.forEach(item => {
+            let rawId = item?.resourceId;
+            if (rawId != null && !seen.has(String(rawId))) {
+                seen.add(String(rawId));
+                let option = options.find(opt => Events.sameResourceId(opt.id, rawId));
+                ids.push(option ? option.id : rawId)
+            }
+        });
+
+        return ids
     }
 
     /**
@@ -452,7 +574,7 @@ class EventEditor extends Dialog {
      * @protected
      */
     getBoundErrorField(name) {
-        const
+        let
             me           = this,
             field        = me.resolveDateField(name),
             dateInput    = me.getField(field),
@@ -470,7 +592,7 @@ class EventEditor extends Dialog {
      * @returns {Object} Only the fields whose values changed
      */
     getChanges({startDate, endDate}={}) {
-        const
+        let
             me               = this,
             {record}         = me,
             changes          = {},
@@ -483,22 +605,23 @@ class EventEditor extends Dialog {
             return changes
         }
 
-        const
-            titleInput = me.getField(titleField),
-            startInput = me.getField(startDateField),
-            endInput   = me.getField(endDateField),
-            pctInput   = me.getField(percentDoneField),
-            resInput   = me.getField('resourceId');
+        let
+            titleInput  = me.getField(titleField),
+            startInput  = me.getField(startDateField),
+            endInput    = me.getField(endDateField),
+            pctInput    = me.getField(percentDoneField),
+            resInput    = me.getField('resourceId'),
+            assignInput = me.getField('assignments');
 
         if (titleInput && !me.isSameFieldValue(titleInput.value, me.initialValues[titleField])) {
-            const nextTitle = titleInput.value == null ? '' : String(titleInput.value);
+            let nextTitle = titleInput.value == null ? '' : String(titleInput.value);
             if (nextTitle !== (record[titleField] ?? '')) {
                 changes[titleField] = nextTitle
             }
         }
 
         if (startInput && !me.isSameFieldValue(me.getDateTimeValue(startDateField), me.initialValues[startDateField])) {
-            const
+            let
                 nextStart   = startDate instanceof Date ? startDate : me.parseDateValue(me.getDateTimeValue(startDateField)),
                 rawPrev     = record[startDateField],
                 prevStartMs = rawPrev instanceof Date ? rawPrev.getTime() : new Date(rawPrev).getTime();
@@ -509,7 +632,7 @@ class EventEditor extends Dialog {
         }
 
         if (endInput && !me.isSameFieldValue(me.getDateTimeValue(endDateField), me.initialValues[endDateField])) {
-            const
+            let
                 nextEnd   = endDate instanceof Date ? endDate : me.parseDateValue(me.getDateTimeValue(endDateField)),
                 rawPrev   = record[endDateField],
                 prevEndMs = rawPrev instanceof Date ? rawPrev.getTime() : new Date(rawPrev).getTime();
@@ -520,7 +643,7 @@ class EventEditor extends Dialog {
         }
 
         if (pctInput && !me.isSameFieldValue(pctInput.value, me.initialValues[percentDoneField])) {
-            const
+            let
                 rawPct  = pctInput.value,
                 nextPct = rawPct === '' || rawPct == null ? 0 : Math.min(100, Math.max(0, Number(rawPct) || 0)),
                 prevPct = record[percentDoneField] ?? 0;
@@ -530,8 +653,16 @@ class EventEditor extends Dialog {
             }
         }
 
-        if (resInput && me.shouldShowResourceField() && !Events.sameResourceId(resInput.value, me.initialValues.resourceId)) {
-            const
+        if (assignInput && me.shouldShowAssignmentField()) {
+            let
+                nextIds = assignInput.getSubmitValue(),
+                prevIds = me.initialValues.assignments || [];
+
+            if (!me.sameResourceIdList(nextIds, prevIds)) {
+                changes.assignments = nextIds
+            }
+        } else if (resInput && me.shouldShowResourceField() && !Events.sameResourceId(resInput.value, me.initialValues.resourceId)) {
+            let
                 nextRes = resInput.value,
                 prevRes = record.resourceId;
 
@@ -549,7 +680,7 @@ class EventEditor extends Dialog {
      * @returns {String} `''` while the date or the time is empty; an unreadable time is empty, never midnight
      */
     getDateTimeValue(name) {
-        const
+        let
             me    = this,
             field = me.resolveDateField(name),
             date  = field && me.getField(field)?.value,
@@ -589,7 +720,7 @@ class EventEditor extends Dialog {
      * @returns {Object}
      */
     getFieldValues() {
-        const
+        let
             me               = this,
             titleField       = me.getTitleField(),
             startDateField   = me.getStartDateField(),
@@ -606,11 +737,23 @@ class EventEditor extends Dialog {
                 percentDone       : me.getFieldValue(percentDoneField)
             };
 
-        if (me.shouldShowResourceField()) {
+        if (me.shouldShowAssignmentField()) {
+            values.assignments = me.getField('assignments')?.getSubmitValue() || []
+        } else if (me.shouldShowResourceField()) {
             values.resourceId = me.getFieldValue('resourceId')
         }
 
         return values
+    }
+
+    /**
+     * @summary Falls back to the owning timeline container locale provider, since the editor dialog
+     * renders detached from the container subtree.
+     * @param {String} [ntype]
+     * @returns {Neo.localization.Provider|null}
+     */
+    getLocaleProvider(ntype) {
+        return super.getLocaleProvider(ntype) || this.owner?.getLocaleProvider?.(ntype) || null
     }
 
     /**
@@ -622,12 +765,12 @@ class EventEditor extends Dialog {
     }
 
     /**
-     * @summary Builds the `{id, name}` options list for the `resourceId` SelectField from `owner.store`.
+     * @summary Builds the `{id, name}` options list for the resource fields from `owner.resourceStore` or `owner.store`.
      * @param {Neo.data.Model|Object|null} [record=this.record]
      * @returns {Array<{id: *, name: String}>}
      */
     getResourceOptions(record=this.record) {
-        const
+        let
             me    = this,
             owner = me.owner,
             seen  = new Map();
@@ -636,19 +779,30 @@ class EventEditor extends Dialog {
             return []
         }
 
-        const
-            resKeyField = owner?.resourceIdField || 'id',
-            items       = owner?.store?.items || [];
+        let
+            resStore    = owner?.resourceStore,
+            hasResStore = Boolean(owner && 'resourceStore' in owner),
+            resKeyField = owner?.resourceIdField || resStore?.keyProperty || 'id',
+            items       = hasResStore ? (resStore?.allItems || resStore)?.items || [] : (owner?.store?.items || []);
 
         items.forEach(item => {
-            const
-                id   = owner?.timelineColumn?.getResourceId?.(item) ?? item?.[resKeyField] ?? item?.id,
+            let
+                id   = (!hasResStore ? owner?.timelineColumn?.getResourceId?.(item) : null) ?? item?.[resKeyField] ?? item?.id,
                 name = item?.name ?? item?.title ?? (id != null ? String(id) : '');
 
             if (id != null && !seen.has(String(id))) {
                 seen.set(String(id), {id, name: String(name)})
             }
         });
+
+        if (typeof owner?.getTaskAssignments === 'function' && record) {
+            owner.getTaskAssignments(record).forEach(assignment => {
+                let id = assignment?.resourceId;
+                if (id != null && !seen.has(String(id))) {
+                    seen.set(String(id), {id, name: String(id)})
+                }
+            })
+        }
 
         if (record?.resourceId != null && !seen.has(String(record.resourceId))) {
             seen.set(String(record.resourceId), {id: record.resourceId, name: String(record.resourceId)})
@@ -708,6 +862,15 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Refreshes every translated label in place, keeping unsaved draft values intact.
+     * @param {Object} payload Locale provider notification
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+        this.refreshLocalizedStrings()
+    }
+
+    /**
      * @summary Save button handler.
      * @param {Object} data
      */
@@ -722,7 +885,7 @@ class EventEditor extends Dialog {
      * @returns {Neo.timeline.EventEditor}
      */
     openForRecord(record, barId=null) {
-        const me = this;
+        let me = this;
 
         me.barId           = barId || null;
         me.animateTargetId = barId || null;
@@ -748,16 +911,16 @@ class EventEditor extends Dialog {
             return new Date(rawValue)
         }
         if (typeof rawValue === 'string') {
-            const trimmed = rawValue.trim();
+            let trimmed = rawValue.trim();
             if (!trimmed) {
                 return new Date(NaN)
             }
             if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
                 return (this.owner?.timeAxis || TimeAxis).parseDayKey(trimmed)
             }
-            const localMatch = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(trimmed);
+            let localMatch = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(trimmed);
             if (localMatch) {
-                const axis = this.owner?.timeAxis;
+                let axis = this.owner?.timeAxis;
                 if (axis) {
                     return axis.fromWallTime(new Date(trimmed.replace(' ', 'T') + 'Z'))
                 }
@@ -777,12 +940,61 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Reprojects the dialog title, field labels and footer buttons for the active locale.
+     * Field values and errors are left untouched, so an open draft survives a locale switch.
+     */
+    refreshLocalizedStrings() {
+        let me = this;
+
+        me.refreshLocalizedTitle();
+
+        if (!me.form) {
+            return
+        }
+
+        let labels = {
+            [me.getTitleField()]      : 'neo.timeline.eventEditor.field.title',
+            [me.getStartDateField()]  : 'neo.timeline.eventEditor.field.start',
+            [`${me.getStartDateField()}__time`]: 'neo.timeline.eventEditor.field.startTime',
+            [me.getEndDateField()]    : 'neo.timeline.eventEditor.field.end',
+            [`${me.getEndDateField()}__time`]  : 'neo.timeline.eventEditor.field.endTime',
+            [me.getPercentDoneField()]: 'neo.timeline.eventEditor.field.progress',
+            resourceId                : 'neo.timeline.eventEditor.field.resource',
+            assignments               : 'neo.timeline.eventEditor.field.resources'
+        };
+
+        Object.entries(labels).forEach(([name, key]) => {
+            let field = me.fieldMap.get(name);
+            field && (field.labelText = me.t(key))
+        });
+
+        let [cancelButton, saveButton] = me.footerToolbar?.items || [];
+
+        cancelButton && (cancelButton.text = me.t('neo.timeline.eventEditor.action.cancel'));
+        saveButton   && (saveButton.text   = me.t('neo.timeline.eventEditor.action.save'))
+    }
+
+    /**
+     * @summary Writes the translated default title unless the owner supplied its own.
+     * @protected
+     */
+    refreshLocalizedTitle() {
+        let me = this;
+
+        if (!me.hasCustomTitle) {
+            me.applyingLocalizedTitle = true;
+            me.title                  = me.t('neo.timeline.eventEditor.title');
+            me.applyingLocalizedTitle = false
+        }
+    }
+
+    /**
      * @summary Returns the record field a date name addresses, accepting the canonical `startDate` and `endDate`.
      * @param {String} name
      * @returns {String|null} `null` when `name` is not a bound of the bar
      */
     resolveDateField(name) {
-        const
+        let
             me    = this,
             start = me.getStartDateField(),
             end   = me.getEndDateField();
@@ -793,12 +1005,23 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Compares two resource-id lists across numeric model keys and string values.
+     * @param {Array} [a=[]]
+     * @param {Array} [b=[]]
+     * @returns {Boolean}
+     * @protected
+     */
+    sameResourceIdList(a=[], b=[]) {
+        return a.length === b.length && a.every((id, index) => Events.sameResourceId(id, b[index]))
+    }
+
+    /**
      * @summary Validates and commits changed fields through the owner hook or the record. Each attempt starts
      * without the last one's errors, so a refusal marks only the field it names, never beside an older one.
      * @returns {Object|Boolean|null}
      */
     save() {
-        const
+        let
             me              = this,
             {owner, record} = me,
             startDateField  = me.getStartDateField(),
@@ -811,7 +1034,7 @@ class EventEditor extends Dialog {
 
         me.clearErrors();
 
-        const
+        let
             startDate = me.parseDateValue(me.getDateTimeValue(startDateField)),
             endDate   = me.parseDateValue(me.getDateTimeValue(endDateField));
 
@@ -820,15 +1043,15 @@ class EventEditor extends Dialog {
         }
 
         if (endDate.getTime() < startDate.getTime()) {
-            const endInput = me.getBoundErrorField(endDateField);
+            let endInput = me.getBoundErrorField(endDateField);
 
             if (endInput) {
-                endInput.error = 'End date must not precede start date'
+                endInput.error = me.t('neo.timeline.eventEditor.error.endBeforeStart')
             }
             return false
         }
 
-        const
+        let
             changes = me.getChanges({startDate, endDate}),
             keys    = Object.keys(changes);
 
@@ -841,8 +1064,8 @@ class EventEditor extends Dialog {
         if (typeof owner?.commitTimelineEdit === 'function') {
             result = owner.commitTimelineEdit(record, changes, {source: 'editor'});
             if (result === false || result?.status === 'refused') {
-                const field = me.resolveDateField(keys[0]) ? me.getBoundErrorField(keys[0]) : me.getField(keys[0]);
-                if (field) field.error = result?.message || 'The edit could not be saved.';
+                let field = me.resolveDateField(keys[0]) ? me.getBoundErrorField(keys[0]) : me.getField(keys[0]);
+                if (field) field.error = result?.message || me.t('neo.timeline.eventEditor.error.saveRefused');
                 return false
             }
         } else {
@@ -861,7 +1084,7 @@ class EventEditor extends Dialog {
      * @param {Date|Number|String|null} value
      */
     setDateTimeValue(name, value) {
-        const
+        let
             me           = this,
             field        = me.resolveDateField(name),
             instant      = value == null || value === '' ? null : me.parseDateValue(value),
@@ -877,7 +1100,7 @@ class EventEditor extends Dialog {
      * @param {*} value
      */
     setFieldValue(name, value) {
-        const
+        let
             me    = this,
             field = me.getField(name);
 
@@ -903,6 +1126,14 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Returns whether the multi-resource assignment chip selector is enabled.
+     * @returns {Boolean}
+     */
+    shouldShowAssignmentField() {
+        return Boolean(this.shouldShowResourceField() && this.owner?.assignmentStore)
+    }
+
+    /**
      * @summary Returns whether the resource selector is enabled.
      * @returns {Boolean}
      */
@@ -915,13 +1146,17 @@ class EventEditor extends Dialog {
      * @param {Neo.data.Model|Object|null} record
      */
     syncFormFields(record) {
-        const
+        let
             me               = this,
             titleField       = me.getTitleField(),
             startDateField   = me.getStartDateField(),
             endDateField     = me.getEndDateField(),
             percentDoneField = me.getPercentDoneField(),
-            resInput         = me.fieldMap.get('resourceId');
+            resInput         = me.fieldMap.get('resourceId'),
+            assignInput      = me.fieldMap.get('assignments'),
+            showResource     = me.shouldShowResourceField(),
+            showAssign       = me.shouldShowAssignmentField(),
+            options          = showResource ? me.getResourceOptions(record) : [];
 
         me.initialValues = {};
 
@@ -933,9 +1168,24 @@ class EventEditor extends Dialog {
 
         if (resInput) {
             resInput.set({
-                hidden : !me.shouldShowResourceField(),
-                options: me.getResourceOptions(record)
+                hidden : !showResource || showAssign,
+                options
             })
+        }
+
+        if (assignInput) {
+            let assignedIds = showAssign ? me.getAssignmentResourceIds(record, options) : [];
+
+            assignInput.hidden = !showAssign;
+
+            if (assignInput.store) {
+                assignInput.store.data = options
+            } else {
+                assignInput.store = {data: options}
+            }
+
+            me.initialValues.assignments = assignedIds;
+            assignInput.value            = assignedIds
         }
 
         for (const name of [startDateField, endDateField]) {
@@ -944,14 +1194,18 @@ class EventEditor extends Dialog {
         }
 
         // The date and time rows have no name of their own and are filled above
-        const uniqueFields = new Set((me.form?.items || []).filter(item => item.name));
+        let uniqueFields = new Set((me.form?.items || []).filter(item => item.name));
 
         uniqueFields.forEach(field => {
-            const name = field.name, rawValue = record ? record[name] : null;
+            if (field === assignInput) {
+                return
+            }
+
+            let name = field.name, rawValue = record ? record[name] : null;
             let formatted;
             if (field === resInput) {
                 // The Select binds the option's typed key. Keep the record's original key until the user changes it.
-                const option = field.options?.find(item => Events.sameResourceId(item.id, rawValue));
+                let option = field.options?.find(item => Events.sameResourceId(item.id, rawValue));
                 formatted = option?.id ?? rawValue ?? null
             } else {
                 formatted = record ? me.formatFieldValue(name, rawValue) : ''
@@ -981,19 +1235,25 @@ class EventEditor extends Dialog {
             return true
         }
 
-        const
+        let
             me        = this,
             dateInput = me.getField(field),
             timeInput = me.getField(`${field}__time`);
 
+        let boundLabel = label === 'start' || label === 'end'
+            ? me.t(`neo.timeline.eventEditor.bound.${label}`)
+            : label;
+
         if (dateInput?.value && timeInput) {
-            timeInput.error = `Invalid ${label} time`
+            timeInput.error = me.t('neo.timeline.eventEditor.error.invalidTime', {label: boundLabel})
         } else if (dateInput) {
-            dateInput.error = `Invalid ${label} date`
+            dateInput.error = me.t('neo.timeline.eventEditor.error.invalidDate', {label: boundLabel})
         }
 
         return false
     }
 }
+
+Catalog.registerDefaults(EventEditor.i18n, 'Neo.timeline.EventEditor');
 
 export default Neo.setupClass(EventEditor);

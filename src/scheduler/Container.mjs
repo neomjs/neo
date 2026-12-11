@@ -951,8 +951,7 @@ class Container extends GridContainer {
      */
     getDefaultEditorConfig() {
         return {
-            showResourceField: Boolean(this.eventStore),
-            title            : 'Edit event'
+            showResourceField: Boolean(this.eventStore)
         }
     }
 

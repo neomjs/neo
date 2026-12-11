@@ -18,7 +18,8 @@ test('the installed localization authoring surface requires exact tarball paths'
               'src/grid/SearchToolbarMessages.mjs',
               'src/localization/Catalog.mjs',
               'src/localization/Provider.mjs',
-              'src/localization/catalogs/de.mjs'
+              'src/localization/catalogs/de.mjs',
+              'src/localization/catalogs/es.mjs'
           ];
 
     expect(findMissingLocalizationFiles(files)).toEqual([]);
