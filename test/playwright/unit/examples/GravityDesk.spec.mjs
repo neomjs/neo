@@ -160,6 +160,26 @@ test.describe('Gravity Desk launcher', () => {
     });
 
     for (let type of ['planet', 'star', 'blackHole']) {
+        test(`placing a ${type} starts at rest until gravity acts`, () => {
+            let {bodies} = SpaceRenderer.engine,
+                count    = bodies.length;
+
+            SpaceRenderer.configure({type, mass: 42, playing: false});
+            SpaceRenderer.updateLaunch({phase: 'place', x: 600, y: 150});
+            SpaceRenderer.advanceFrame(100);
+            SpaceRenderer.advanceFrame(200);
+
+            expect(bodies).toHaveLength(count + 1);
+            expect(bodies.at(-1)).toMatchObject({type, mass: 42, x: 200, y: -200, vx: 0, vy: 0});
+            expect(SpaceRenderer.aim).toBeNull();
+
+            SpaceRenderer.configure({playing: true});
+            SpaceRenderer.advanceFrame(300);
+            SpaceRenderer.advanceFrame(400);
+            expect(bodies.at(-1).vx).toBeLessThan(0);
+            expect(bodies.at(-1).vy).toBeGreaterThan(0)
+        });
+
         test(`preview then release one ${type} with the selected mass and velocity`, () => {
             let {bodies} = SpaceRenderer.engine,
                 count    = bodies.length;
@@ -179,6 +199,18 @@ test.describe('Gravity Desk launcher', () => {
             expect(bodies.at(-1)).toMatchObject({type, mass: 42, x: 200, y: -200, vx: 100, vy: -20})
         })
     }
+
+    test('a tap at the pan threshold cannot also place a second body', () => {
+        let {bodies} = SpaceRenderer.engine,
+            count    = bodies.length;
+
+        SpaceRenderer.updateLaunch({phase: 'start', x: 608, y: 150, deltaX: 8, deltaY: 0});
+        SpaceRenderer.updateLaunch({phase: 'place', x: 608, y: 150});
+        SpaceRenderer.updateLaunch({phase: 'end', x: 608, y: 150, deltaX: 8, deltaY: 0});
+
+        expect(bodies).toHaveLength(count + 1);
+        expect(bodies.at(-1)).toMatchObject({x: 200, y: -200, vx: 16, vy: 0})
+    });
 
     test('cancelling a pan discards the preview and a later release cannot launch', () => {
         let {bodies} = SpaceRenderer.engine,

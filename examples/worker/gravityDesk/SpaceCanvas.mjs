@@ -19,13 +19,16 @@ class SpaceCanvas extends SharedCanvas {
          */
         cls: ['gravity-space'],
         /**
+         * Register tap first so a release exactly at the pan threshold reaches the active preview.
          * @member {Object[]} domListeners
+         * @reactive
          */
         domListeners: [{
-            'pan:start' : {fn: 'onPan', local: true, bubble: false},
-            'pan:move'  : {fn: 'onPan', local: true, bubble: false},
-            'pan:end'   : {fn: 'onPan', local: true, bubble: false},
-            'pan:cancel': {fn: 'onPan', local: true, bubble: false}
+            tap         : {fn: 'onLaunch', local: true, bubble: false, contactCount: 1},
+            'pan:start' : {fn: 'onLaunch', local: true, bubble: false},
+            'pan:move'  : {fn: 'onLaunch', local: true, bubble: false},
+            'pan:end'   : {fn: 'onLaunch', local: true, bubble: false},
+            'pan:cancel': {fn: 'onLaunch', local: true, bubble: false}
         }],
         /** @member {String} rendererClassName='Neo.examples.worker.gravityDesk.canvas.SpaceRenderer' */
         rendererClassName: 'Neo.examples.worker.gravityDesk.canvas.SpaceRenderer',
@@ -40,7 +43,7 @@ class SpaceCanvas extends SharedCanvas {
          * @member {Object} _vdom
          */
         _vdom:
-        {tag: 'canvas', 'aria-label': 'Orbital field. Drag in the direction of launch.'}
+        {tag: 'canvas', 'aria-label': 'Orbital field. Click or tap to place a body at rest. Drag to launch.'}
     }
 
     /**
@@ -72,10 +75,10 @@ class SpaceCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Forwards one local pan sample per message. A second finger cancels the launch.
-     * @param {Object} event Canvas-local pan coordinates and cumulative translation
+     * @summary A tap has no phase and places a body at rest. A pan sets its velocity.
+     * @param {Object} event Canvas-local gesture coordinates and cumulative translation
      */
-    onPan({contacts, deltaX, deltaY, phase, x, y}) {
+    onLaunch({contacts, deltaX, deltaY, phase='place', x, y}) {
         let me = this;
 
         if (me.isCanvasReady) {

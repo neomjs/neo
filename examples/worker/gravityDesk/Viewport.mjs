@@ -37,12 +37,13 @@ class Viewport extends BaseViewport {
                 cls   : ['gravity-brand'],
                 flex  : 1,
                 vdom  :
-                {cn: [
-                    {tag: 'h1', text: 'Gravity Desk'},
-                    {tag: 'span', text: 'N-body simulator'}
+                {tag: 'h1', cn: [
+                    {tag: 'span', text: 'Gravity '},
+                    {tag: 'em', text: 'Desk'}
                 ]}
             }, {
                 module : Button,
+                cls    : ['gravity-play'],
                 handler: 'up.onPlay',
                 iconCls: 'fa-solid fa-pause',
                 text   : 'Pause'
@@ -71,7 +72,12 @@ class Viewport extends BaseViewport {
             }, {
                 module: Component,
                 cls   : ['gravity-hint'],
-                text  : 'Drag to set velocity · Release to launch'
+                vdom  :
+                {cn: [
+                    {tag: 'span', cls: ['gravity-click'], text: 'Click to place'},
+                    {tag: 'span', cls: ['gravity-tap'], text: 'Tap to place'},
+                    {tag: 'span', text: 'Drag to launch'}
+                ]}
             }]
         }, {
             module: Container,
@@ -85,59 +91,68 @@ class Viewport extends BaseViewport {
                 role  : 'group',
                 items : [{
                     module   : Button,
+                    cls      : ['gravity-planet'],
                     handler  : 'up.onBody',
-                    iconCls  : 'fa-solid fa-earth-americas',
                     pressed  : true,
                     reference: 'planet',
                     text     : 'Planet'
                 }, {
                     module   : Button,
+                    cls      : ['gravity-star'],
                     handler  : 'up.onBody',
-                    iconCls  : 'fa-solid fa-sun',
                     pressed  : false,
                     reference: 'star',
                     text     : 'Star'
                 }, {
                     module   : Button,
+                    cls      : ['gravity-hole'],
                     handler  : 'up.onBody',
-                    iconCls  : 'fa-solid fa-circle-dot',
                     pressed  : false,
                     reference: 'blackHole',
                     text     : 'Black Hole'
                 }]
             }, {
-                module       : Range,
-                labelPosition: 'top',
-                labelText    : 'Mass · 2',
-                listeners    : {change: 'up.onMass'},
-                maxValue     : 80,
-                minValue     : 1,
-                reference    : 'mass',
-                useInputEvent: true,
-                value        : 2
+                module          : Range,
+                labelId         : 'Mass',
+                labelIdSeparator: ' ',
+                labelPosition   : 'top',
+                labelText       : '2',
+                labelWidth      : '100%',
+                listeners       : {change: 'up.onMass'},
+                maxValue        : 80,
+                minValue        : 1,
+                reference       : 'mass',
+                useInputEvent   : true,
+                value           : 2
             }, {
-                module       : Range,
-                labelPosition: 'top',
-                labelText    : 'Time scale · 1×',
-                listeners    : {change: 'up.onSpeed'},
-                maxValue     : 4,
-                minValue     : 0.25,
-                stepSize     : 0.25,
-                useInputEvent: true,
-                value        : 1
+                module          : Range,
+                labelId         : 'Time scale',
+                labelIdSeparator: ' ',
+                labelPosition   : 'top',
+                labelText       : '1×',
+                labelWidth      : '100%',
+                listeners       : {change: 'up.onSpeed'},
+                maxValue        : 4,
+                minValue        : 0.25,
+                stepSize        : 0.25,
+                useInputEvent   : true,
+                value           : 1
             }, {
-                module       : Range,
-                labelPosition: 'top',
-                labelText    : 'Lensing · 100%',
-                listeners    : {change: 'up.onLens'},
-                maxValue     : 200,
-                stepSize     : 5,
-                useInputEvent: true,
-                value        : 100
+                module          : Range,
+                labelId         : 'Lensing',
+                labelIdSeparator: ' ',
+                labelPosition   : 'top',
+                labelText       : '100%',
+                labelWidth      : '100%',
+                listeners       : {change: 'up.onLens'},
+                maxValue        : 200,
+                stepSize        : 5,
+                useInputEvent   : true,
+                value           : 100
             }, {
                 module : Button,
+                cls    : ['gravity-grid'],
                 handler: 'up.onGrid',
-                iconCls: 'fa-solid fa-border-all',
                 pressed: true,
                 text   : 'Spacetime grid'
             }]
@@ -185,7 +200,7 @@ class Viewport extends BaseViewport {
      * @param {Object} data
      */
     onLens({component, value}) {
-        component.labelText = `Lensing · ${value}%`;
+        component.labelText = `${value}%`;
         this.configure({lens: value / 100})
     }
 
@@ -197,7 +212,7 @@ class Viewport extends BaseViewport {
         let {type} = this.getReference('space').settings,
             mass   = value * {planet: 1, star: 10, blackHole: 100}[type];
 
-        component.labelText = `Mass · ${mass}`;
+        component.labelText = String(mass);
         this.configure({mass})
     }
 
@@ -208,7 +223,7 @@ class Viewport extends BaseViewport {
     onOccupancy({capacity, count, mode}) {
         this.getReference('readout').text = count === capacity
             ? `${count} bodies · Reset to launch more`
-            : `${mode} · ${count} ${count === 1 ? 'body' : 'bodies'}`
+            : `Canvas Worker · ${mode} · ${count} ${count === 1 ? 'body' : 'bodies'}`
     }
 
     /**
@@ -234,7 +249,7 @@ class Viewport extends BaseViewport {
      * @param {Object} data
      */
     onSpeed({component, value}) {
-        component.labelText = `Time scale · ${value}×`;
+        component.labelText = `${value}×`;
         this.configure({speed: Number(value)})
     }
 }

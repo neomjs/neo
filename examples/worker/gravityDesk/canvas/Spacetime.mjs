@@ -40,11 +40,47 @@ float noiseAt(vec2 p) {
                mix(hash(i + vec2(0,1)), hash(i + 1.), f.x), f.y);
 }
 
+// Uneven dust lanes along an oblique galactic plane. Sample in lensed source space.
+float dustLane(vec2 p) {
+    vec2 uv = mat2(.86, .51, -.51, .86) * p * vec2(.0028, .005);
+    float cloud = 0., amplitude = .5;
+    vec2 q = uv;
+
+    for (int i = 0; i < 6; i++) {
+        cloud += amplitude * (noiseAt(q) - .5);
+        q = mat2(1.7, -1.23, 1.23, 1.7) * q + 13.65;
+        amplitude *= .57;
+    }
+
+    float distanceToPlane = abs(uv.y + cloud + .22);
+    return exp(-distanceToPlane * 1.6) * smoothstep(-.21, .27, cloud + .08)
+         * (.3 + .7 * smoothstep(.01, .2, abs(uv.y - cloud)));
+}
+
 float stars(vec2 p, float spacing, float radius) {
     vec2 tile = floor(p / spacing);
-    vec2 center = .1 + .8 * vec2(hash(tile), hash(tile + 31.));
+    vec2 center = .12 + .76 * vec2(hash(tile), hash(tile + 31.));
     vec2 d = (fract(p / spacing) - center) * spacing;
-    return hash(tile + 17.) * exp(-dot(d, d) / (radius * radius));
+    float power = hash(tile + 17.);
+    float dist = dot(d, d) / (radius * radius);
+    return power * power * (exp(-dist) + .12 * exp(-dist * .1));
+}
+
+// Sharp diffraction rays around a compact luminous source.
+float rays(vec2 d) {
+    vec2 a = abs(d);
+    return exp(-min(a.x, a.y) * 7. - max(a.x, a.y) * .55);
+}
+
+vec3 accretion(vec2 d, float q, vec3 gold) {
+    vec2 disk = mat2(.97, .24, -.24, .97) * d;
+    float band = length(disk * vec2(1., 5.2));
+    float dust = noiseAt(vec2(band * 17., disk.x * 2.));
+    float streaks = (.25 + dust) * exp(-abs(band - 1.75) * 1.18) * smoothstep(.8, 1.3, band);
+    float rim = abs(q - 1.);
+    vec3 hot = mix(gold, vec3(1., .94, .74), .45);
+    return gold * (.36 * exp(-rim * 1.75) + streaks * (1.3 - .24 * disk.x))
+         + hot * (1.5 * exp(-rim * 34.) + .6 * exp(-abs(band - 1.65) * 10.));
 }
 
 float segment(vec2 p, vec2 v) {
@@ -60,10 +96,10 @@ void main() {
     vec2 p = (gl_FragCoord.xy - size * .5) * vec2(pixel, -pixel);
     vec2 source = p, sheet = p;
     float potential = 0.;
-    vec3 cyan = light ? vec3(.10,.25,.51) : vec3(.20,.86,1.);
-    vec3 gold = light ? vec3(.65,.28,.04) : vec3(1.,.57,.18);
-    vec3 glow = vec3(0.);
-    float horizon = 0.;
+    vec3 cyan = light ? vec3(.10,.25,.51) : vec3(.35,.81,1.);
+    vec3 gold = light ? vec3(.65,.28,.04) : vec3(1.,.51,.16);
+    vec3 glow = vec3(0.), sphere = vec3(0.);
+    float cover = 0., horizon = 0.;
 
     for (int i = 0; i < count; i++) {
         vec4 body = bodies[i];
@@ -74,45 +110,55 @@ void main() {
         source -= lens * body.z * d / max(r2, 1.);
         float well = weight * inversesqrt(r2 + 4900.);
         potential += well;
-        sheet += d * (105. * well);
+        sheet += d * (135. * well);
         if (body.w > 1.5) {
-            float radius = 16. + 37. * weight;
+            float radius = 16. + 42. * weight;
             float q = r / radius;
             horizon = max(horizon, 1. - smoothstep(.96, 1., q));
-            glow += gold * (.68 * exp(-abs(q - 1.) * 3.) + 1.2 * exp(-abs(q - 1.) * 42.));
-            // Foreshortened accretion disk with hot, finely separated bands.
-            vec2 disk = mat2(.97, .24, -.24, .97) * d / radius;
-            float band = length(disk * vec2(1., 4.5));
-            float dust = noiseAt(vec2(band * 14., disk.x * 1.5));
-            glow += gold * (.2 + dust) * exp(-abs(band - 1.85) * 1.35) * smoothstep(.85, 1.25, band);
-        } else {
-            float radius = (body.w > .5 ? 9. : 6.) + pow(body.z, .33);
+            if (q < 9.) glow += accretion(d / radius, q, gold);
+        } else if (body.w > .5) {
+            float radius = 8. + pow(body.z, .33);
             float q = r / radius;
-            vec3 tint = body.w > .5 ? gold : cyan;
-            glow += tint * (.7 * exp(-q * .42) + 1.3 * exp(-q * 1.45));
-            glow += (light ? tint : vec3(1.)) * (1. - smoothstep(.82, 1., q));
+            glow += gold * (exp(-q * .37) + 1.5 * exp(-q * 1.35));
+            glow += vec3(1.,.86,.66) * (.95 * rays(d / radius) + 1. - smoothstep(.85, 1., q));
+        } else {
+            float radius = 11. + pow(body.z, .33);
+            float q = r / radius;
+            glow += cyan * .36 * exp(-abs(q - 1.) * 1.6);
+            if (q < 1.1) {
+                vec3 normal = vec3(d / radius, sqrt(max(0., 1. - q * q)));
+                vec3 sun = normalize(vec3(bodies[0].xy - body.xy, 95.));
+                float lit = smoothstep(-.18, .98, dot(normal, sun));
+                sphere = mix(vec3(.026,.064,.14), vec3(.47,.85,1.), lit);
+                sphere += vec3(.24,.36,.44) * pow(q, 5.);
+                cover = 1. - smoothstep(1. - pixel / radius, 1.05, q);
+            }
         }
     }
 
-    vec2 gas = source * .003;
-    float cloud = noiseAt(gas) + .5 * noiseAt(gas * 3.) + .25 * noiseAt(gas * 9.);
-    float mist = exp(-abs(gas.y + .52 * gas.x + cloud - .88) * 2.2) * cloud;
-    float starlight = stars(source, 22., .88) * .64 + stars(source, 61., 1.4) * 1.1;
-    // A bright fixed source lies behind the opening black hole, so its ring moves with the lens.
-    starlight += 1.4 * exp(-length(source) * .19);
-    vec3 sky = light ? vec3(.978,.957,.898) : vec3(.016,.027,.064);
-    sky += (light ? vec3(-.09,-.09,-.03) : vec3(.048,.12,.20)) * mist;
-    sky = mix(sky, light ? cyan : vec3(.79,.9,1.), min(starlight, 1.));
+    float mist = dustLane(source);
+    float grain = hash(floor(source)) - .5;
+    vec3 sky = light ? vec3(.978,.957,.898) : vec3(.015,.022,.048);
+    vec3 clouds = mix(vec3(.10,.22,.37), vec3(.48,.29,.18), smoothstep(-.55, .65, sin(source.x * .006)));
+    sky += (light ? vec3(-.082,-.074,-.043) : clouds) * mist * (.8 + grain * .34);
+    sky += grain * (light ? .026 : .013);
 
     if (grid) {
-        sheet.y = sheet.y * 1.5 - 10300. * potential;
-        vec2 uv = mat2(.94, .342, -.342, .94) * sheet / 65.;
+        sheet.y = sheet.y * 1.58 - 17000. * potential;
+        vec2 uv = mat2(.94, .342, -.342, .94) * sheet / 81.;
         vec2 edge = abs(fract(uv + .5) - .5) / max(fwidth(uv), vec2(.001));
-        float lines = 1. - smoothstep(.05, 1.1, min(edge.x, edge.y));
-        sky = mix(sky, cyan, lines * (.18 + 19. * potential));
+        float line = 1. - smoothstep(.04, 1., min(edge.x, edge.y));
+        float strength = clamp(.055 + 25. * potential, .055, .46);
+        sky = mix(sky, cyan, line * strength);
     }
+
+    float starlight = stars(source, 14., .76) * (.57 + mist) + stars(source, 51., 1.4);
+    starlight += 1.65 * stars(source, 137., 2.1);
+    // An aligned background star forms the opening ring. The deflection changes with every orbit.
+    starlight += 1.2 * exp(-length(source) * .23);
+    sky = mix(sky, light ? cyan : vec3(.91,.94,1.), min(starlight, 1.));
     sky = light ? mix(sky, gold, clamp(glow.r, 0., 1.)) : sky + glow;
-    if (light) sky = mix(sky, cyan, clamp(glow.b - glow.r * .06, 0., 1.));
+    sky = mix(sky, sphere, cover);
     sky = mix(sky, light ? vec3(.095,.12,.24) : vec3(.004,.005,.012), horizon);
 
     if (aiming) {
@@ -255,7 +301,7 @@ class Spacetime extends Base {
         let {gl, uniforms, vertices} = this,
             index                    = (cursor + trail.length - samples * 2) % trail.length,
             planet                   = type === 'planet',
-            width                    = 1800 / Math.min(gl.canvas.width, gl.canvas.height);
+            width                    = 1250 / Math.min(gl.canvas.width, gl.canvas.height);
 
         for (let i = 0; i < samples; i++) {
             let px    = trail[index],
@@ -264,15 +310,16 @@ class Spacetime extends Base {
                 dx    = (i + 1 === samples ? x : trail[next]) - px,
                 dy    = (i + 1 === samples ? y : trail[next + 1]) - py,
                 fade  = i / samples,
+                alpha = fade * Math.min(1, Math.hypot(x - px, y - py) / 18),
                 scale = width * (.25 + fade) / (Math.hypot(dx, dy) || 1),
                 pos   = i * 6;
 
             vertices[pos]     = px - dy * scale;
             vertices[pos + 1] = py + dx * scale;
-            vertices[pos + 2] = fade * .82;
+            vertices[pos + 2] = alpha;
             vertices[pos + 3] = px + dy * scale;
             vertices[pos + 4] = py - dx * scale;
-            vertices[pos + 5] = fade * .82;
+            vertices[pos + 5] = alpha;
             index             = next
         }
 

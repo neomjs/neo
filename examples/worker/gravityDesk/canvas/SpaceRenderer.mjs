@@ -137,11 +137,11 @@ class SpaceRenderer extends Base {
             {aim, context}  = me,
             {height, width} = context.canvas,
             scale           = Math.min(width, height) / 1000,
-            cyan            = light ? '#1b407d' : '#62e6ff',
-            gold            = light ? '#a24b11' : '#ffc37a';
+            cyan            = light ? '#1b407d' : '#79d7ff',
+            gold            = light ? '#a24b11' : '#ffb869';
 
         context.setTransform(scale, 0, 0, scale, width / 2, height / 2);
-        context.fillStyle = light ? '#faf4e6' : '#050b18';
+        context.fillStyle = light ? '#faf4e6' : '#060912';
         context.fillRect(-width / scale / 2, -height / scale / 2, width / scale, height / scale);
         context.fillStyle = cyan;
 
@@ -155,29 +155,37 @@ class SpaceRenderer extends Base {
         }
 
         if (me.options.grid) {
+            let span = Math.hypot(width, height) / scale;
+
+            context.save();
+            context.scale(1, .64);
+            context.rotate(-.35);
             context.beginPath();
-            context.globalAlpha = .2;
+            context.globalAlpha = .14;
             context.strokeStyle = cyan;
             context.lineWidth   = 1 / scale;
 
-            for (let i = -24; i <= 24; i++) {
-                context.moveTo(-1600, i * 65);
-                context.lineTo(1600, i * 65);
-                context.moveTo(i * 65, -1600);
-                context.lineTo(i * 65, 1600)
+            for (let i = -Math.floor(span / 81) * 81; i <= span; i += 81) {
+                context.moveTo(-span, i);
+                context.lineTo(span, i);
+                context.moveTo(i, -span);
+                context.lineTo(i, span)
             }
 
-            context.stroke()
+            context.stroke();
+            context.restore()
         }
 
         for (let {cursor, mass, samples, trail, type, x, y} of bodies) {
-            let color = type === 'planet' ? cyan : gold,
-                hole  = type === 'blackHole';
+            let planet = type === 'planet',
+                color  = planet ? cyan : gold,
+                hole   = type === 'blackHole',
+                radius = hole ? 16 + 42 * Math.sqrt(mass / 8000) : (planet ? 11 : 8) + Math.cbrt(mass);
 
             context.beginPath();
             context.globalAlpha = .7;
             context.strokeStyle = color;
-            context.lineWidth   = 2 / scale;
+            context.lineWidth   = 1.5 / scale;
 
             for (let i = samples; i > 0; i--) {
                 let index = (cursor + trail.length - 2 * i) % trail.length;
@@ -187,15 +195,30 @@ class SpaceRenderer extends Base {
 
             context.stroke();
             context.globalAlpha = 1;
-            context.fillStyle   = hole ? '#070812' : color;
             context.shadowColor = color;
-            context.shadowBlur  = 16;
+            context.shadowBlur  = planet ? 7 : 16;
+
+            if (hole) {
+                context.fillStyle = light ? '#192340' : '#05060b';
+                context.beginPath();
+                context.ellipse(x, y, radius * 2.5, radius * .45, -.24, 0, 2 * Math.PI);
+                context.stroke()
+            } else {
+                let surface = context.createRadialGradient(x - radius * .38, y - radius * .38, 0, x, y, radius);
+
+                surface.addColorStop(0, planet ? '#ddfbff' : '#fff6d2');
+                surface.addColorStop(.45, color);
+                surface.addColorStop(1, planet ? '#112a50' : '#e97128');
+                context.fillStyle = surface
+            }
+
             context.beginPath();
-            context.arc(x, y, hole ? 16 + 37 * Math.sqrt(mass / 8000) : 8 + Math.cbrt(mass), 0, 2 * Math.PI);
+            context.arc(x, y, radius, 0, 2 * Math.PI);
             context.fill();
             context.stroke();
 
             if (hole && me.options.lens) {
+                context.strokeStyle = light ? cyan : '#fff7e7';
                 context.beginPath();
                 context.arc(x, y, Math.sqrt(me.options.lens * mass), 0, 2 * Math.PI);
                 context.stroke()
@@ -301,11 +324,11 @@ class SpaceRenderer extends Base {
     }
 
     /**
-     * @summary Converts a pan to world units. The first recognized sample already includes
-     * the threshold displacement, so subtract it to recover the actual press position.
+     * @summary Converts a tap or pan to world units. Subtract the initial pan displacement
+     * to recover the press position. A tap has no displacement and commits immediately.
      * @param {Object} data The cumulative vector spans one second of initial velocity.
      */
-    updateLaunch({deltaX, deltaY, phase, x, y}) {
+    updateLaunch({deltaX=0, deltaY=0, phase, x, y}) {
         let me   = this,
             size = me.canvasSize;
 
@@ -313,11 +336,16 @@ class SpaceRenderer extends Base {
             return
         }
 
-        let scale = 1000 / Math.min(size.width, size.height);
+        let {options} = me,
+            scale     = 1000 / Math.min(size.width, size.height);
 
         if (phase === 'cancel') {
             me.aim = null
-        } else if (phase === 'start' && me.engine.bodies.length < PhysicsEngine.capacity) {
+        } else if (phase === 'start' || phase === 'place') {
+            if (me.aim || me.engine.bodies.length >= PhysicsEngine.capacity) {
+                return
+            }
+
             me.aim = {
                 vx: deltaX * scale,
                 vy: deltaY * scale,
@@ -325,15 +353,13 @@ class SpaceRenderer extends Base {
                 y : (y - deltaY - size.height / 2) * scale
             }
         } else if (me.aim) {
-            let {aim, options} = me;
+            me.aim.vx = deltaX * scale;
+            me.aim.vy = deltaY * scale
+        }
 
-            aim.vx = deltaX * scale;
-            aim.vy = deltaY * scale;
-
-            if (phase === 'end') {
-                me.engine.addBody({...aim, mass: options.mass, type: options.type});
-                me.aim = null
-            }
+        if (me.aim && (phase === 'end' || phase === 'place')) {
+            me.engine.addBody({...me.aim, mass: options.mass, type: options.type});
+            me.aim = null
         }
 
         me.requestDraw()
