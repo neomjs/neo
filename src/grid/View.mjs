@@ -759,12 +759,10 @@ class View extends Base {
 
         me.fire('storeChange', {oldValue, value});
 
-        // a store that already holds its records fires no load for them
-        if (value?.count) {
-            me.adoptSelectedRecords();
-            me.updateScrollHeight(!me.mounted)
-        } else if (oldValue && !me.isDestroying && !me.gridContainer?.isDestroying) {
-            // an empty or null store drops the old extent
+        // a store that already holds its records fires no load for them; an empty or null one drops the old extent
+        value?.count && me.adoptSelectedRecords();
+
+        if (value?.count || (oldValue && !me.isDestroying && !me.gridContainer?.isDestroying)) {
             me.updateScrollHeight(!me.mounted)
         }
     }
@@ -2329,12 +2327,11 @@ class View extends Base {
     updateScrollHeight(silent=false, updatePages=true) {
         let me           = this,
             countRecords = me.#initialTotalSize || me.store?.count || 0,
-            dirty        = false,
-            height;
+            dirty        = false;
 
         if (me.rowHeight > 0) {
             // no rows: drop the inline height so the body falls back to CSS `height: 100%`
-            height = countRecords > 0 ? `${Math.min(me.getScrollExtent(), me.maxScrollHeight)}px` : null;
+            let height = countRecords > 0 ? `${Math.min(me.getScrollExtent(), me.maxScrollHeight)}px` : null;
 
             me.bodies.forEach(body => {
                 if (body.setScrollHeight(height)) {

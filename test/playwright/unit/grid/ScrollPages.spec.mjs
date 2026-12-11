@@ -562,7 +562,7 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
             expectEmpty()
         });
 
-        test('replacing the store with an empty one drops both inline heights', async () => {
+        test('replacing the store with an empty one or null drops both inline heights',async () => {
             let {body, verticalScrollbar, view} = grid,
                 empty                           = createStore(0);
 
@@ -579,6 +579,16 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
             await view.promiseUpdate();
             expect(body.vdom.height).toBe(`${maxHeight}px`);
             expect(verticalScrollbar.vdom.cn[0].height).toBe(`${maxHeight}px`);
+            expect(view.paged).toBe(true);
+
+            // detaching the store entirely drops them again
+            grid.store = null;
+            await view.promiseUpdate();
+            expect(view.getScrollExtent()).toBe(0);
+            expect(view.paged).toBe(false);
+            expect(body.vdom.height).toBeUndefined();
+            expect(body.vnode.style?.height).toBeFalsy();
+            expect(verticalScrollbar.vdom.cn[0].height).toBeUndefined();
             empty.destroy()
         });
 
