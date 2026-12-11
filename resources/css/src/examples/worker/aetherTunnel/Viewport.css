@@ -1,0 +1,207 @@
+.aether-tunnel-viewport {
+    --aether-bg      : #050912;
+    --aether-panel   : #0b1220;
+    --aether-elevated: #121c2e;
+    --aether-border  : rgba(92, 200, 240, 0.22);
+    --aether-fg      : #edf6fc;
+    --aether-muted   : #93a9c0;
+    --aether-accent  : #2fd8ff;
+    --aether-warm    : #ff5ad2;
+    background       : var(--aether-bg);
+    color            : var(--aether-fg);
+    height           : 100dvh;
+    overflow         : auto;
+    width            : 100vw;
+
+    &.neo-theme-neo-light {
+        --aether-bg      : #f3efe4;
+        --aether-panel   : #fffdf6;
+        --aether-elevated: #e9eef2;
+        --aether-border  : rgba(20, 70, 90, 0.20);
+        --aether-fg      : #14263a;
+        --aether-muted   : #52677c;
+        --aether-accent  : #087a96;
+        --aether-warm    : #c23a4e;
+    }
+
+    .aether-header {
+        background   : var(--aether-panel);
+        border-bottom: 1px solid var(--aether-border);
+        gap          : 8px 12px;
+        padding      : 10px 16px;
+    }
+
+    .aether-brand {
+        display    : flex;
+        align-items: baseline;
+        gap        : 12px;
+        min-width  : 240px;
+
+        h1 {
+            font-size     : 20px;
+            font-weight   : 700;
+            letter-spacing: -0.02em;
+            line-height   : 1.15;
+            margin        : 0;
+            white-space   : nowrap;
+        }
+    }
+
+    .aether-tagline {
+        color        : var(--aether-muted);
+        font-size    : 12px;
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .aether-stats {
+        background   : var(--aether-elevated);
+        border       : 1px solid var(--aether-border);
+        border-radius: 6px;
+        color        : var(--aether-accent);
+        font-family  : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size    : 12px;
+        padding      : 5px 10px;
+        white-space  : nowrap;
+    }
+
+    .aether-main {
+        gap        : 0;
+        min-height : 0;
+    }
+
+    .aether-stage {
+        background  : #050912;
+        flex        : 1 1 0 !important;
+        min-height  : 320px;
+        min-width   : 0;
+        touch-action: none;
+
+        canvas {
+            display: block;
+            height : 100%;
+            width  : 100%;
+        }
+    }
+
+    .aether-panel {
+        background : var(--aether-panel);
+        border-left: 1px solid var(--aether-border);
+        gap        : 10px;
+        overflow   : auto;
+        flex       : 0 0 304px !important;
+        padding    : 16px;
+        width      : 304px;
+    }
+
+    .aether-panel-title {
+        color         : var(--aether-accent);
+        font-size     : 12px;
+        font-weight   : 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+    }
+
+    .aether-button-row {
+        gap: 6px;
+    }
+
+    .aether-choice,
+    .aether-action {
+        background   : var(--aether-elevated);
+        border       : 1px solid var(--aether-border);
+        border-radius: 6px;
+        color        : var(--aether-fg);
+        cursor       : pointer;
+        font-size    : 12px;
+        padding      : 5px 10px;
+    }
+
+    .aether-choice-active {
+        background  : var(--aether-accent);
+        border-color: var(--aether-accent);
+        color       : #04222e;
+        font-weight : 700;
+    }
+
+    .aether-slider {
+        min-height: 44px;
+
+        .neo-slider {
+            height  : 28px;
+            position: relative;
+        }
+
+        .neo-slider-rail {
+            inset   : 0;
+            position: absolute;
+        }
+
+        .neo-slider-track {
+            background   : var(--aether-elevated);
+            border       : 1px solid var(--aether-border);
+            border-radius: 999px;
+            height       : 6px;
+            left         : 0;
+            overflow     : hidden;
+            position     : absolute;
+            right        : 0;
+            top          : 11px;
+        }
+
+        .neo-slider-fill {
+            background: var(--aether-accent);
+            height    : 100%;
+            position  : absolute;
+        }
+
+        .neo-slider-thumb {
+            background   : var(--aether-fg);
+            border       : 2px solid var(--aether-accent);
+            border-radius: 50%;
+            cursor       : pointer;
+            height       : 16px;
+            margin-left  : -8px;
+            position     : absolute;
+            top          : 6px;
+            width        : 16px;
+        }
+
+        .neo-sliderfield-label {
+            color    : var(--aether-muted);
+            font-size: 12px;
+        }
+    }
+
+    .aether-hint {
+        background   : var(--aether-elevated);
+        border       : 1px solid var(--aether-border);
+        border-radius: 8px;
+        color        : var(--aether-muted);
+        font-size    : 12px;
+        line-height  : 1.55;
+        padding      : 10px 12px;
+    }
+
+    @media (max-width: 760px) {
+        .aether-stage {
+            flex      : 0 0 100% !important;
+            height    : 300px;
+            min-height: 300px;
+            min-width : 0;
+            width     : 100%;
+        }
+
+        .aether-panel {
+            border-left: none;
+            border-top : 1px solid var(--aether-border);
+            flex       : 1 1 auto !important;
+            width      : auto;
+        }
+
+        .aether-tagline {
+            display: none;
+        }
+    }
+}
