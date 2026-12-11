@@ -28,11 +28,11 @@ test.describe('Aether Tunnel fluid geometry and CPU fallback solver', () => {
     });
 
     test('obstacle masks cover airfoil cylinder and venturi bodies', () => {
-        let count = mask => mask.reduce((sum, value) => sum + (value ? 1 : 0), 0),
-            airfoil = FluidSolver.buildMask({angle: 4, height: 128, profile: '2412', shape: 'airfoil', width: 256}),
-            tilted  = FluidSolver.buildMask({angle: 22, height: 128, profile: '2412', shape: 'airfoil', width: 256}),
-            cylinder= FluidSolver.buildMask({height: 128, shape: 'cylinder', width: 256}),
-            venturi = FluidSolver.buildMask({height: 128, shape: 'venturi', width: 256});
+        let count    = mask => mask.reduce((sum, value) => sum + (value ? 1 : 0), 0),
+            airfoil  = FluidSolver.buildMask({angle: 4, height: 128, profile: '2412', shape: 'airfoil', width: 256}),
+            tilted   = FluidSolver.buildMask({angle: 22, height: 128, profile: '2412', shape: 'airfoil', width: 256}),
+            cylinder = FluidSolver.buildMask({height: 128, shape: 'cylinder', width: 256}),
+            venturi  = FluidSolver.buildMask({height: 128, shape: 'venturi', width: 256});
 
         expect(count(airfoil)).toBeGreaterThan(200);
         expect(count(tilted)).toBeGreaterThan(200);
@@ -50,7 +50,7 @@ test.describe('Aether Tunnel fluid geometry and CPU fallback solver', () => {
             solver.step({dt: 0.016, viscosity: 0.35, vorticity: 18, wind: 1.15})
         }
 
-        let dyeTotal = solver.dye.reduce((sum, value) => sum + value, 0),
+        let dyeTotal   = solver.dye.reduce((sum, value) => sum + value, 0),
             solidSpeed = 0;
 
         solver.mask.forEach((value, idx) => {

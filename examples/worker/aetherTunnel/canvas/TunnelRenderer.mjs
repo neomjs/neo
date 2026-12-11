@@ -585,17 +585,17 @@ class TunnelRenderer extends Base {
 
         me.glState = {
             buf,
-            curl      : null,
-            divergence: null,
-            dye       : null,
+            curl       : null,
+            divergence : null,
+            dye        : null,
             fallbackTex: me.createTarget({filter: gl.LINEAR, format: gl.RGBA, gl, height: 72, internalFormat: gl.RGBA8, type: gl.UNSIGNED_BYTE, width: 144}),
-            mask      : me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: simH, internalFormat: gl.RGBA8, type: gl.UNSIGNED_BYTE, width: simW}),
-            pressure  : null,
-            programs  : {},
+            mask       : me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: simH, internalFormat: gl.RGBA8, type: gl.UNSIGNED_BYTE, width: simW}),
+            pressure   : null,
+            programs   : {},
             simH,
             simW,
             vao,
-            velocity  : null
+            velocity   : null
         };
 
         Object.keys(SHADERS).forEach(name => {

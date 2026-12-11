@@ -393,14 +393,14 @@ class FluidSolver extends Base {
      * @param {Number} [data.wind=1] Inflow speed
      */
     step({dt=0.016, viscosity=0.35, vorticity=18, wind=1}={}) {
-        let me     = this,
-            w      = me.width,
-            h      = me.height,
-            uNext  = new Float32Array(me.u),
-            vNext  = new Float32Array(me.v),
-            dyeNext= new Float32Array(me.dye),
-            aspect = w / h,
-            keep   = 1 - viscosity * 0.012;
+        let me      = this,
+            w       = me.width,
+            h       = me.height,
+            uNext   = new Float32Array(me.u),
+            vNext   = new Float32Array(me.v),
+            dyeNext = new Float32Array(me.dye),
+            aspect  = w / h,
+            keep    = 1 - viscosity * 0.012;
 
         for (let i=0; i < 9; i++) {
             me.addSplat({amount: 0.55, radius: 0.012, x: 0.015, y: 0.12 + i * 0.095})
