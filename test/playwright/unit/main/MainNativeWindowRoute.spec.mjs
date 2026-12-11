@@ -12,6 +12,8 @@ const
     REPO_ROOT               = path.resolve(__dirname, '../../../..'),
     WORKSTATION_CONFIG_PATH = path.join(REPO_ROOT, 'apps/workstation/neo-config.json'),
     WORKSTATION_HTML_PATH   = path.join(REPO_ROOT, 'apps/workstation/index.html'),
+    WORKSTATION_BOOTSTRAP   = './resources/theme-bootstrap.js',
+    WORKSTATION_SCRIPT_PATH = path.resolve(path.dirname(WORKSTATION_HTML_PATH), WORKSTATION_BOOTSTRAP),
     DARK_SCHEME_MAPPING     = "'neo-theme-blue-slate-dark': 'dark'",
     MICRO_LOADER_SCRIPT     = '<script src="../../src/MicroLoader.mjs" type="module"></script>',
     execFileAsync           = promisify(execFile);
@@ -66,14 +68,15 @@ function inspectWorkstationBootstrap(source) {
             && getAttribute(node, 'name')?.toLowerCase() === 'color-scheme'),
         loaders         = elements.filter(node => node.tagName === 'script'
             && getAttribute(node, 'src')?.split(/[?#]/)[0].endsWith('/src/MicroLoader.mjs')),
-        bootstrapScripts = elements.filter(node => node.tagName === 'script'
-            && !getAttribute(node, 'src')
-            && node.childNodes?.some(child => child.value?.includes('WorkstationBootstrap'))),
+        bootstrapScripts = elements.filter(node => node.tagName === 'script' && (
+            getAttribute(node, 'src') === WORKSTATION_BOOTSTRAP ||
+            node.childNodes?.some(child => child.value?.includes('WorkstationBootstrap'))
+        )),
         bootstrapScript = bootstrapScripts[0],
         loader          = loaders[0],
-        scriptText      = bootstrapScript?.childNodes?.map(child => child.value || '').join('') || '',
         directHead      = bootstrapScripts.length === 1 && bootstrapScript.parentNode === head,
         parserBlocking  = bootstrapScripts.length === 1
+            && getAttribute(bootstrapScript, 'src') === WORKSTATION_BOOTSTRAP
             && !hasAttribute(bootstrapScript, 'async')
             && !hasAttribute(bootstrapScript, 'defer')
             && [null, '', 'text/javascript'].includes(getAttribute(bootstrapScript, 'type')),
@@ -91,7 +94,6 @@ function inspectWorkstationBootstrap(source) {
         parserBlocking,
         scriptEnd     : bootstrapScript?.sourceCodeLocation.endOffset ?? null,
         scriptStart   : bootstrapScript?.sourceCodeLocation.startOffset ?? null,
-        scriptText,
         valid         : metas.length === 0
             && directHead
             && parserBlocking
@@ -102,13 +104,12 @@ function inspectWorkstationBootstrap(source) {
 
 /**
  * @summary Executes the parser-blocking Workstation prepaint contract against a minimal document.
- * @param {String} source Workstation HTML source.
+ * @param {String} scriptText Workstation bootstrap JavaScript.
  * @param {String} search URL search to expose to the bootstrap.
  * @returns {Object} Inserted meta, frozen carried authority, and the URL the bootstrap replaced the entry with, if any.
  */
-function runWorkstationBootstrap(source, search) {
+function runWorkstationBootstrap(scriptText, search) {
     const
-        {scriptText} = inspectWorkstationBootstrap(source),
         inserted     = [],
         replaced     = [],
         context      = {
@@ -154,17 +155,18 @@ function runWorkstationBootstrap(source, search) {
 /**
  * @summary Validates structural ordering plus the opposing-theme runtime matrix.
  * @param {String} source Workstation HTML source.
+ * @param {String} bootstrapSource Workstation bootstrap JavaScript.
  * @returns {Boolean}
  */
-function validatesWorkstationBootstrap(source) {
+function validatesWorkstationBootstrap(source, bootstrapSource) {
     const contract = inspectWorkstationBootstrap(source);
 
     if (!contract.valid) return false;
 
     try {
         const
-            dark  = runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-dark'),
-            light = runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-light');
+            dark  = runWorkstationBootstrap(bootstrapSource, '?theme=neo-theme-blue-slate-dark'),
+            light = runWorkstationBootstrap(bootstrapSource, '?theme=neo-theme-blue-slate-light');
 
         return JSON.stringify(dark) === JSON.stringify({
             bootstrap: {
@@ -754,14 +756,15 @@ async function runNativeWindowRouteProbe(scenario) {
 test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
     test('Workstation resolves one parser-blocking active-theme canvas before MicroLoader', async () => {
         const
-            [source, configSource] = await Promise.all([
+            [source, configSource, bootstrapSource] = await Promise.all([
                 readFile(WORKSTATION_HTML_PATH, 'utf8'),
-                readFile(WORKSTATION_CONFIG_PATH, 'utf8')
+                readFile(WORKSTATION_CONFIG_PATH, 'utf8'),
+                readFile(WORKSTATION_SCRIPT_PATH, 'utf8')
             ]),
             config   = JSON.parse(configSource),
             contract = inspectWorkstationBootstrap(source),
-            dark     = runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-dark'),
-            light    = runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-light');
+            dark     = runWorkstationBootstrap(bootstrapSource, '?theme=neo-theme-blue-slate-dark'),
+            light    = runWorkstationBootstrap(bootstrapSource, '?theme=neo-theme-blue-slate-light');
 
         expect(config.themes).toEqual(['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light']);
         expect(Object.keys(dark.bootstrap.schemes)).toEqual(config.themes);
@@ -800,42 +803,47 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
 
     test('Workstation bootstrap rejects removal, duplication, late placement, scheme lists, and arbitrary themes', async () => {
         const
-            source    = await readFile(WORKSTATION_HTML_PATH, 'utf8'),
+            [source, bootstrapSource] = await Promise.all([
+                readFile(WORKSTATION_HTML_PATH, 'utf8'),
+                readFile(WORKSTATION_SCRIPT_PATH, 'utf8')
+            ]),
             contract  = inspectWorkstationBootstrap(source),
             script    = source.slice(contract.scriptStart, contract.scriptEnd),
             mutations = {
                 afterLoader: source
                     .replace(script, '')
                     .replace(MICRO_LOADER_SCRIPT, `${MICRO_LOADER_SCRIPT}\n    ${script}`),
-                duplicate : source.replace(script, `${script}\n    ${script}`),
-                removal   : source.replace(script, ''),
-                schemeList: source.replace(DARK_SCHEME_MAPPING, "'neo-theme-blue-slate-dark': 'dark light'")
+                duplicate: source.replace(script, `${script}\n    ${script}`),
+                inline   : source.replace(script, `<script>${bootstrapSource}</script>`),
+                removal  : source.replace(script, '')
             };
 
         expect(Object.fromEntries(Object.entries(mutations).map(([name, html]) => [
             name,
-            validatesWorkstationBootstrap(html)
+            validatesWorkstationBootstrap(html, bootstrapSource)
         ]))).toEqual({
             afterLoader: false,
             duplicate  : false,
-            removal    : false,
-            schemeList : false
+            inline     : false,
+            removal    : false
         });
-        expect(runWorkstationBootstrap(source, '').bootstrap)
+        expect(validatesWorkstationBootstrap(source,
+            bootstrapSource.replace(DARK_SCHEME_MAPPING, "'neo-theme-blue-slate-dark': 'dark light'"))).toBe(false);
+        expect(runWorkstationBootstrap(bootstrapSource, '').bootstrap)
             .toEqual({
                 colorScheme : 'dark',
                 defaultTheme: 'neo-theme-blue-slate-dark',
                 schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
                 theme       : 'neo-theme-blue-slate-dark'
             });
-        expect(runWorkstationBootstrap(source, '?theme=neo-theme-candidate').bootstrap)
+        expect(runWorkstationBootstrap(bootstrapSource, '?theme=neo-theme-candidate').bootstrap)
             .toEqual({
                 colorScheme : 'dark',
                 defaultTheme: 'neo-theme-blue-slate-dark',
                 schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
                 theme       : 'neo-theme-blue-slate-dark'
             });
-        expect(runWorkstationBootstrap(source, '?theme=dark%20light').bootstrap)
+        expect(runWorkstationBootstrap(bootstrapSource, '?theme=dark%20light').bootstrap)
             .toEqual({
                 colorScheme : 'dark',
                 defaultTheme: 'neo-theme-blue-slate-dark',
@@ -846,9 +854,9 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
 
     test('a launcher in another theme carries its scheme, and the URL the App Worker reads is canonical', async () => {
         const
-            source = await readFile(WORKSTATION_HTML_PATH, 'utf8'),
-            light  = runWorkstationBootstrap(source, '?theme=neo-theme-neo-light&tour=off'),
-            dark   = runWorkstationBootstrap(source, '?theme=neo-theme-neo-dark');
+            bootstrapSource = await readFile(WORKSTATION_SCRIPT_PATH, 'utf8'),
+            light           = runWorkstationBootstrap(bootstrapSource, '?theme=neo-theme-neo-light&tour=off'),
+            dark            = runWorkstationBootstrap(bootstrapSource, '?theme=neo-theme-neo-dark');
 
         // The Portal's launcher carries its own theme class: a light Portal must open Workstation light
         expect(light.bootstrap.theme).toBe('neo-theme-blue-slate-light');
@@ -857,7 +865,7 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
             .toBe('/apps/workstation/index.html?theme=neo-theme-blue-slate-light&tour=off#/home');
         expect(dark.bootstrap.theme).toBe('neo-theme-blue-slate-dark');
         expect(dark.replacedUrl).toBe('/apps/workstation/index.html?theme=neo-theme-blue-slate-dark#/home');
-        expect(runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-light').replacedUrl,
+        expect(runWorkstationBootstrap(bootstrapSource, '?theme=neo-theme-blue-slate-light').replacedUrl,
             'a class Workstation wears is already canonical').toBeUndefined()
     });
 

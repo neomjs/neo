@@ -55,7 +55,6 @@ class App extends Base {
                 'getWorkerId',
                 'loadModule',
                 'moveComponent',
-                'requestDevReload',
                 'setConfigs',
                 'setGlobalConfig' // points to worker.Base: setGlobalConfig()
             ]
@@ -1042,6 +1041,7 @@ class App extends Base {
 
     /**
      * @param {Object} msg
+     * @param {Boolean} [msg.devRefresh] This Main document received the opt-in development client.
      * @param {Object} [sourcePort]
      */
     onRegisterNeoConfig(msg, sourcePort) {
@@ -1058,7 +1058,23 @@ class App extends Base {
 
         Neo.windowConfigs = Neo.windowConfigs || {};
 
-        Neo.windowConfigs[data.windowId] = Neo.clone(data, true);
+        const windowConfig = Neo.clone(data, true);
+
+        windowConfig.devRefresh = msg.devRefresh === true &&
+            (data.environment === 'development' || data.environment === 'dist/development');
+        Neo.windowConfigs[data.windowId] = windowConfig;
+
+        // A running SharedWorker can admit windows with different server settings. Register only
+        // on the opted-in port, outside the remotes the worker replays to every future document.
+        if (windowConfig.devRefresh) {
+            me.sendMessage('main', {
+                action   : 'registerRemote',
+                className: me.className,
+                methods  : ['requestDevReload'],
+                port     : sourcePort?.id,
+                windowId : data.windowId
+            })
+        }
 
         if (!me.themeMapRequest) {
             if (config.environment === 'development' || config.environment === 'dist/esm') {
@@ -1440,10 +1456,9 @@ class App extends Base {
      * @returns {Boolean|Promise<Boolean>} False to hold the document and show the source-change notice.
      */
     requestDevReload({windowId}) {
-        let me          = this,
-            environment = (Neo.windowConfigs?.[windowId] ?? Neo.config).environment;
+        let me = this;
 
-        if (!Neo.apps?.[windowId] || (environment !== 'development' && environment !== 'dist/development')) {
+        if (!Neo.apps?.[windowId] || Neo.windowConfigs?.[windowId]?.devRefresh !== true) {
             return false
         }
 
