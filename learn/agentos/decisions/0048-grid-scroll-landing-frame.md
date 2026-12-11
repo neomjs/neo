@@ -7,7 +7,7 @@
 | **Status** | Proposed (#23581); accepted on merge |
 | **Author** | `@neo-opus-ada` (Ada, Claude Opus 5.5, Claude Code). Built on the hop traces of neomjs/benchmarks#31, the 14.2.0 report of neomjs/benchmarks#33, and the falsifier runs recorded in section 3 |
 | **Implemented by** | No engine change follows |
-| **Depends on** | [ADR 0043](./0043-vdom-diff-placement.md): the App worker owns the vnode; Main writes deltas in its frame and acknowledges them. [ADR 0047](./0047-grid-ownership.md): one vertical window, owned by the View |
+| **Depends on** | The engine guides [Overview](../../guides/vdomengine/Overview.md), [App Worker](../../guides/vdomengine/AppWorker.md), [VDom Worker](../../guides/vdomengine/VdomWorker.md) and [Main Thread](../../guides/vdomengine/MainThread.md). [ADR 0043](./0043-vdom-diff-placement.md): the App worker owns the vnode; Main writes deltas in its frame and acknowledges them. [ADR 0047](./0047-grid-ownership.md): one vertical window, owned by the View |
 | **Connects to** | #23521 (the epic this answers) · #23307 (the no-regression gates) · Discussion #20751 (the pipeline stage probes) · neomjs/benchmarks#31 (the hop trace) |
 | **Anti-anchor for** | Draining Main's write queue outside the animation frame to shorten a benchmark row · growing the row or column buffer to hide a jump · predicting the next window on Main |
 
@@ -25,7 +25,7 @@ AG Grid computes its window on the main thread, inside the scroll handler, so it
 
 ## 2. Decision
 
-1. **A jump that needs worker-computed rows or columns paints in F+2.** This is the floor of the current ownership model. The event and F+1's animation callbacks share one task, and the worker's reply is a later task. No scheduling change in Main can paint it in F+1.
+1. **A jump that needs worker-computed rows or columns paints in F+2**, with its reply arriving 4.1–7.0 ms before F+2's animation callbacks. This is the floor of the current ownership model. The event and F+1's animation callbacks share one task, and the worker's reply is a later task. No scheduling change in Main can paint it in F+1.
 2. **Main keeps writing deltas in its animation frame** (MainThread guide, ADR 0043). Draining a write on arrival moves the harness's landing stamp earlier, but not the pixels (section 3).
 3. **The row and column buffers keep their configured sizes.** A larger buffer cannot reach a 15,000-row jump, and it costs more per flight (section 3).
 4. **#23521's first-frame target is retired**, under #23581 AC-3. The published report keeps measuring time to valid DOM. This record states what that number can and cannot reach.
@@ -38,8 +38,9 @@ Measured with the hop trace on the M5 Max, with the 1-min load under 9 and n = 3
 |---|---|---|
 | **Larger buffers** (row/column) | 14.2.0, hop 3: 5/3, 10/6, 25/15, 50/30, 500/60 | Deltas rise from 539 to 839, 2,099 and 5,398, and the window takes 8.4, 10.1, 19.1 and 35.9 ms. Vertical landing slips from F+2 to F+2/F+3, then F+3, then F+5 to F+13. At 500/60 no jump lands: `Helper.updateBatch` overflows the stack (defect-note, 2026-12-11) |
 | **Apply on arrival** (drain the write queue on a task, as a hidden document does) | Spike on `62f259b7ed`, 9 hops on, 6 off | The wait for the frame drops from 3.8–6.4 ms to 0–0.2 ms, and the measured rows fall 12–47%. But the frame that paints the write starts within 5 ms of the baseline's. The landing stamp precedes that frame in 26 of 27 hops. The longest frame reaches 19–22.7 ms in 3 of 6 rows |
-| **An earlier signal** (post-frame poll, observers, wheel or touch) | Stored hop-3 traces | The slack between the reply and F+1's frame is −2.6 to +2.5 ms. Compositor-driven scroll gives no earlier signal |
-| **Main-thread paint of the new window** | Not run | It needs records and renderers on Main and lets the DOM lead the vnode. That breaks Overview rule 1, ADR 0043 I2 and ADR 0047's single vertical window |
+| **An earlier signal** (post-frame poll, observers, wheel or touch) | Stored hop-3 traces on `6a16c2c153` | The slack between the reply and F+1's frame is −2.6 to +2.5 ms. Compositor-driven scroll gives no earlier signal |
+
+Not weighed: painting the new window on Main. It needs records and renderers on Main and lets the DOM lead the vnode, which breaks Overview rule 1, ADR 0043 I2 and ADR 0047's single vertical window.
 
 ## 4. Consequences
 
