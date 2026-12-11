@@ -1,0 +1,199 @@
+.gravity-desk {
+    --gravity-accent : light-dark(#283e83, #66e0fa);
+    --gravity-border : light-dark(#c8c4b6, #27384b);
+    --gravity-ink    : light-dark(#1a2b52, #ecf7ff);
+    --gravity-muted  : light-dark(#47597d, #a6bdd3);
+    --gravity-panel  : light-dark(#faf6ec, #0a1220);
+    --gravity-tint   : light-dark(#e1e6ef, #11344a);
+    background-color : var(--gravity-panel);
+    color            : var(--gravity-ink);
+
+    .gravity-header,
+    .gravity-controls {
+        background-color: var(--gravity-panel);
+        padding         : 14px clamp(14px, 3vw, 48px);
+    }
+
+    .gravity-header {
+        border-bottom: 1px solid var(--gravity-border);
+        gap          : 10px;
+    }
+
+    .gravity-brand {
+        align-items: center;
+        display    : flex;
+        gap        : 16px;
+        min-width  : 0;
+
+        &::before {
+            background   : radial-gradient(circle, var(--gravity-accent) 0 22%, transparent 24%);
+            border       : 1px solid var(--gravity-accent);
+            border-radius: 50%;
+            box-shadow   : 0 0 0 4px var(--gravity-panel), 0 0 0 5px var(--gravity-border);
+            content      : '';
+            height       : 16px;
+            margin-inline: 6px 0;
+            transform    : rotate(-35deg);
+            width        : 30px;
+        }
+
+        h1 {
+            font          : 500 26px/1.2 Georgia, serif;
+            letter-spacing: -.035em;
+            margin        : 0;
+        }
+
+        span {
+            border-inline-start: 1px solid var(--gravity-border);
+            padding-inline     : 16px;
+        }
+    }
+
+    .gravity-brand span,
+    .gravity-readout {
+        color         : var(--gravity-muted);
+        font          : 500 11px/1.5 ui-monospace, monospace;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
+
+    .neo-button {
+        background-color: transparent;
+        border          : 1px solid var(--gravity-border);
+        border-radius   : 8px;
+        min-height      : 38px;
+        padding-inline  : 14px;
+
+        .neo-button-text,
+        .neo-button-glyph {
+            color: var(--gravity-ink);
+        }
+
+        &:hover,
+        &[aria-pressed=true] {
+            background-color: var(--gravity-tint);
+            border-color    : var(--gravity-accent);
+
+            .neo-button-text,
+            .neo-button-glyph {
+                color: var(--gravity-accent);
+            }
+        }
+    }
+
+    .gravity-stage {
+        min-height: 0;
+        overflow  : hidden;
+        position  : relative;
+    }
+
+    .gravity-space {
+        cursor      : crosshair;
+        display     : block;
+        height      : 100%;
+        touch-action: none;
+        width       : 100%;
+    }
+
+    .gravity-readout,
+    .gravity-hint {
+        pointer-events: none;
+        position      : absolute;
+        text-shadow   : 0 1px 4px var(--gravity-panel);
+    }
+
+    .gravity-readout {
+        inset-block-start : 20px;
+        inset-inline-start: 3vw;
+    }
+
+    .gravity-hint {
+        background-color: color-mix(in srgb, var(--gravity-panel) 85%, transparent);
+        border          : 1px solid var(--gravity-border);
+        border-radius   : 20px;
+        bottom          : 16px;
+        color           : var(--gravity-ink);
+        font-size       : 13px;
+        left            : 50%;
+        padding         : 8px 16px;
+        transform       : translateX(-50%);
+        white-space     : nowrap;
+    }
+
+    .gravity-controls {
+        align-items          : center;
+        border-top           : 1px solid var(--gravity-border);
+        display              : grid;
+        gap                  : 12px clamp(12px, 2vw, 36px);
+        grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto;
+        padding-block        : 20px;
+
+        .neo-rangefield {
+            --neo-rangefield-thumb-background: var(--gravity-accent);
+            --neo-rangefield-track-background: var(--gravity-border);
+            font-variant-numeric             : tabular-nums;
+            min-width                        : 0;
+            width                            : 100%;
+
+            label {
+                color: var(--gravity-ink);
+            }
+        }
+    }
+
+    .gravity-launcher {
+        background-color: transparent;
+        gap             : 5px;
+    }
+
+    @media (max-width: 1020px) {
+        .gravity-controls {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+
+            > .neo-button {
+                grid-area: 1 / 3;
+            }
+        }
+
+        .gravity-launcher {
+            grid-column: span 2;
+        }
+    }
+
+    @media (max-width: 700px) {
+        .gravity-header {
+            gap: 5px;
+        }
+
+        .gravity-brand {
+            gap: 8px;
+
+            h1 {
+                font-size: 21px;
+            }
+
+            span,
+            &::before {
+                display: none;
+            }
+        }
+
+        .neo-button {
+            padding-inline: 9px;
+        }
+
+        .gravity-controls {
+            gap                  : 10px 16px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            padding-block        : 14px;
+
+            > .neo-button {
+                grid-area: auto;
+            }
+        }
+
+        .gravity-launcher {
+            justify-content: space-between;
+        }
+    }
+}
