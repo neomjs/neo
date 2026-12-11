@@ -6,7 +6,8 @@
     --aether-fg      : #edf6fc;
     --aether-muted   : #93a9c0;
     --aether-accent  : #2fd8ff;
-    --aether-warm    : #ff5ad2;
+    --aether-stage   : #050912;
+    --aether-on-accent: #04222e;
     background       : var(--aether-bg);
     color            : var(--aether-fg);
     height           : 100dvh;
@@ -21,7 +22,8 @@
         --aether-fg      : #14263a;
         --aether-muted   : #52677c;
         --aether-accent  : #087a96;
-        --aether-warm    : #c23a4e;
+        --aether-stage   : #101820;
+        --aether-on-accent: #ffffff;
     }
 
     .aether-header {
@@ -72,7 +74,7 @@
     }
 
     .aether-stage {
-        background  : #050912;
+        background  : var(--aether-stage);
         flex        : 1 1 0 !important;
         min-height  : 320px;
         min-width   : 0;
@@ -121,7 +123,7 @@
     .aether-choice-active {
         background  : var(--aether-accent);
         border-color: var(--aether-accent);
-        color       : #04222e;
+        color       : var(--aether-on-accent);
         font-weight : 700;
     }
 

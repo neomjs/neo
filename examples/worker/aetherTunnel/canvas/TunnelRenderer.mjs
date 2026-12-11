@@ -1,5 +1,6 @@
-import Base        from '../../../../src/canvas/Base.mjs';
-import FluidSolver from './FluidSolver.mjs';
+import Base               from '../../../../src/canvas/Base.mjs';
+import FluidSolver        from './FluidSolver.mjs';
+import {DEFAULT_SETTINGS} from '../settings.mjs';
 
 const hasRaf = typeof requestAnimationFrame === 'function';
 
@@ -287,16 +288,7 @@ class TunnelRenderer extends Base {
      * @member {Object} settings
      * @protected
      */
-    settings = {
-        angle    : 4,
-        mode     : 'smoke',
-        obstacle : 'airfoil',
-        playing  : true,
-        profile  : '2412',
-        viscosity: 0.35,
-        vorticity: 18,
-        wind     : 1.15
-    }
+    settings = {...DEFAULT_SETTINGS}
     /**
      * @member {Object[]} splats=[]
      * @protected
@@ -310,7 +302,7 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Queues a pointer smoke and velocity brush stroke.
-     * @param {Object} data
+     * @param {Object} data Options object
      * @param {Number} data.dx Horizontal brush force
      * @param {Number} data.dy Vertical brush force
      * @param {Number} data.x Tunnel x coordinate
@@ -328,8 +320,8 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Repaints when the theme changes.
-     * @param {String} value
-     * @param {String} oldValue
+     * @param {String} value New value
+     * @param {String} oldValue Previous value
      * @protected
      */
     afterSetTheme(value, oldValue) {
@@ -369,10 +361,11 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Binds a texture to a unit and assigns its sampler uniform.
-     * @param {Function} set Uniform setter from pass
-     * @param {String} uniform Sampler uniform name
-     * @param {Number} unit Texture unit
-     * @param {Object} target Render target holding the texture
+     * @param {Object} opts Options object
+     * @param {Function} opts.set Uniform setter from pass
+     * @param {String} opts.uniform Sampler uniform name
+     * @param {Number} opts.unit Texture unit
+     * @param {Object} opts.target Render target holding the texture
      * @protected
      */
     bindTex({set, target, uniform, unit}) {
@@ -385,7 +378,7 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Stops the loop and releases solver state when the canvas departs.
-     * @param {Object} [data]
+     * @param {Object} [data] Options object
      */
     clearGraph(data) {
         let me = this;
@@ -398,7 +391,7 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Compiles one shader program and caches its uniform locations.
-     * @param {WebGL2RenderingContext} gl
+     * @param {WebGL2RenderingContext} gl WebGL2 context
      * @param {String} fragment Fragment shader source
      * @returns {Object}
      * @protected
@@ -436,10 +429,11 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Creates a ping pong pair of render targets.
-     * @param {WebGL2RenderingContext} gl
-     * @param {Number} width
-     * @param {Number} height
-     * @param {Number} filter
+     * @param {Object} opts Options object
+     * @param {WebGL2RenderingContext} opts.gl WebGL2 context
+     * @param {Number} opts.width Width in texels
+     * @param {Number} opts.height Height in texels
+     * @param {Number} opts.filter Texture filter
      * @returns {Object}
      * @protected
      */
@@ -460,13 +454,14 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Creates a render target texture and framebuffer.
-     * @param {WebGL2RenderingContext} gl
-     * @param {Number} width
-     * @param {Number} height
-     * @param {Number} internalFormat
-     * @param {Number} format
-     * @param {Number} type
-     * @param {Number} filter
+     * @param {Object} opts Options object
+     * @param {WebGL2RenderingContext} opts.gl WebGL2 context
+     * @param {Number} opts.width Width in texels
+     * @param {Number} opts.height Height in texels
+     * @param {Number} opts.internalFormat Internal texture format
+     * @param {Number} opts.format Pixel format
+     * @param {Number} opts.type Pixel type
+     * @param {Number} opts.filter Texture filter
      * @returns {Object}
      * @protected
      */
@@ -522,6 +517,33 @@ class TunnelRenderer extends Base {
     }
 
     /**
+     * @summary Releases GPU targets and programs from a previous allocation.
+     * @protected
+     */
+    disposeGlState() {
+        let me    = this,
+            gl    = me.context,
+            state = me.glState;
+
+        if (!gl || !state) {
+            return
+        }
+
+        [state.curl, state.divergence, state.fallbackTex, state.mask,
+         state.dye?.read, state.dye?.write, state.pressure?.read, state.pressure?.write,
+         state.velocity?.read, state.velocity?.write].forEach(target => {
+            if (target) {
+                gl.deleteFramebuffer(target.fbo);
+                gl.deleteTexture(target.texture)
+            }
+        });
+        Object.values(state.programs || {}).forEach(program => gl.deleteProgram(program.prog));
+        state.buf && gl.deleteBuffer(state.buf);
+        state.vao && gl.deleteVertexArray(state.vao);
+        me.glState = null
+    }
+
+    /**
      * @summary Returns live renderer statistics for the studio readout.
      * @returns {Object}
      */
@@ -547,14 +569,21 @@ class TunnelRenderer extends Base {
         let me = this,
             gl = me.context;
 
+        me.disposeGlState();
+
         if (!gl) {
             me.fallback = true;
             return
         }
 
-        let simW   = 256,
-            simH   = 128,
-            linear = gl.getExtension('OES_texture_half_float_linear') ? gl.LINEAR : gl.NEAREST,
+        let simW = 256,
+            // Square cells: grid height follows the canvas aspect, so obstacles keep their shape.
+            simH = me.canvas?.width && me.canvas?.height
+                ? Math.max(64, Math.min(256, Math.round(simW * me.canvas.height / me.canvas.width)))
+                : 128,
+            // WebGL2 filters half float textures linearly in core. The WebGL1 extension
+            // OES_texture_half_float_linear is never exposed here and must not gate this.
+            linear = gl.LINEAR,
             ext    = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'),
             probe  = null;
 
@@ -651,9 +680,10 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Runs one fullscreen shader pass into a target or the canvas.
-     * @param {String} name Program name
-     * @param {Object|null} target Render target or null for the canvas
-     * @param {Function} setup Uniform setup callback receiving a setter
+     * @param {Object} opts Options object
+     * @param {String} opts.name Program name
+     * @param {Object|null} opts.target Render target or null for the canvas
+     * @param {Function} opts.setup Uniform setup callback receiving a setter
      * @protected
      */
     pass({name, setup, target}) {
@@ -811,7 +841,7 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Resolves pending whenDrawn promises.
-     * @param {Boolean} value
+     * @param {Boolean} value New value
      * @protected
      */
     resolveWaiters(value) {
@@ -863,11 +893,12 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Adds a gaussian splat into a ping pong field.
-     * @param {Object} pair Ping pong field
-     * @param {Number[]} value Added value
-     * @param {Number} x Tunnel x coordinate
-     * @param {Number} y Tunnel y coordinate
-     * @param {Number} radius Squared brush radius
+     * @param {Object} opts Options object
+     * @param {Object} opts.pair Ping pong field
+     * @param {Number[]} opts.value Added value
+     * @param {Number} opts.x Tunnel x coordinate
+     * @param {Number} opts.y Tunnel y coordinate
+     * @param {Number} opts.radius Squared brush radius
      * @protected
      */
     splatPass({pair, radius, value, x, y}) {
@@ -999,7 +1030,7 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Resizes the drawing buffer and repaints.
-     * @param {Object} size
+     * @param {Object} size Canvas size payload
      */
     updateSize(size) {
         let me     = this,
@@ -1014,6 +1045,13 @@ class TunnelRenderer extends Base {
 
         canvas.width  = Math.max(1, Math.round(size.width * dpr));
         canvas.height = Math.max(1, Math.round(size.height * dpr));
+
+        let desiredSimH = Math.max(64, Math.min(256, Math.round(256 * canvas.height / canvas.width)));
+
+        if (me.glState && Math.abs(desiredSimH - me.glState.simH) > 12) {
+            me.initGl()
+        }
+
         me.renderFrame(performance.now(), false)
     }
 

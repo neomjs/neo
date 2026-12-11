@@ -57,7 +57,7 @@ class FluidSolver extends Base {
 
     /**
      * @summary Creates a CPU solver grid with laminar inflow already established.
-     * @param {Object} [data]
+     * @param {Object} config Component config Options object
      * @param {Number} [data.height=72]
      * @param {Number} [data.width=144]
      */
@@ -82,7 +82,7 @@ class FluidSolver extends Base {
 
     /**
      * @summary Adds dye and momentum inside a circular brush.
-     * @param {Object} data
+     * @param {Object} data Options object
      * @param {Number} [data.amount=1] Dye amount
      * @param {Number} [data.dx=0] Horizontal force
      * @param {Number} [data.dy=0] Vertical force
@@ -163,7 +163,7 @@ class FluidSolver extends Base {
 
     /**
      * @summary Builds a solid obstacle mask for the selected tunnel body.
-     * @param {Object} data
+     * @param {Object} data Options object
      * @param {Number} [data.angle=4] Angle of attack in degrees
      * @param {Number} data.height Grid height in cells
      * @param {String} [data.profile='2412'] NACA profile code
@@ -224,7 +224,7 @@ class FluidSolver extends Base {
 
     /**
      * @summary Tests whether a tunnel point lies inside the rotated NACA airfoil.
-     * @param {Object} data
+     * @param {Object} data Options object
      * @param {Number} data.angle Angle of attack in degrees
      * @param {String} data.profile NACA profile code
      * @param {Number} data.x Tunnel x coordinate
@@ -298,7 +298,7 @@ class FluidSolver extends Base {
 
     /**
      * @summary Renders the CPU fields into an RGBA pixel buffer for the fallback display.
-     * @param {Object} data
+     * @param {Object} data Options object
      * @param {Boolean} [data.light=false] True for the daylight palette
      * @param {String} [data.mode='smoke'] Visualization mode
      * @returns {Uint8Array}
@@ -353,9 +353,10 @@ class FluidSolver extends Base {
 
     /**
      * @summary Samples a grid field with bilinear interpolation in tunnel coordinates.
-     * @param {Float32Array} field Grid field
-     * @param {Number} x Tunnel x coordinate
-     * @param {Number} y Tunnel y coordinate
+     * @param {Object} opts Options object
+     * @param {Float32Array} opts.field Grid field
+     * @param {Number} opts.x Tunnel x coordinate
+     * @param {Number} opts.y Tunnel y coordinate
      * @returns {Number}
      * @protected
      */
@@ -386,7 +387,7 @@ class FluidSolver extends Base {
 
     /**
      * @summary Advances the CPU solver by one stable fluids step.
-     * @param {Object} data
+     * @param {Object} data Options object
      * @param {Number} [data.dt=0.016] Time step in seconds
      * @param {Number} [data.viscosity=0.35] Dissipation control from zero to one
      * @param {Number} [data.vorticity=18] Vorticity confinement strength

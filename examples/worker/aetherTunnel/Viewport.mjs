@@ -1,10 +1,11 @@
-import Button        from '../../../src/button/Base.mjs';
-import Component     from '../../../src/component/Base.mjs';
-import Container     from '../../../src/container/Base.mjs';
-import SliderField   from '../../../src/form/field/Slider.mjs';
-import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
-import TunnelCanvas  from './TunnelCanvas.mjs';
-import Viewport      from '../../../src/container/Viewport.mjs';
+import Button             from '../../../src/button/Base.mjs';
+import Component          from '../../../src/component/Base.mjs';
+import Container          from '../../../src/container/Base.mjs';
+import SliderField        from '../../../src/form/field/Slider.mjs';
+import ThemeSwitcher      from '../../../src/button/ThemeSwitcher.mjs';
+import TunnelCanvas       from './TunnelCanvas.mjs';
+import {DEFAULT_SETTINGS} from './settings.mjs';
+import Viewport           from '../../../src/container/Viewport.mjs';
 
 /**
  * @summary Wind Tunnel Studio viewport for Aether Tunnel.
@@ -147,49 +148,49 @@ class TunnelViewport extends Viewport {
                     cls          : ['aether-slider'],
                     flex         : 'none',
                     labelPosition: 'top',
-                    labelText    : 'Angle of Attack',
+                    labelText    : `Angle of Attack: ${DEFAULT_SETTINGS.angle}°`,
                     listeners    : {change: 'up.onAngleChange'},
                     maxValue     : 28,
                     minValue     : -15,
                     reference    : 'angle-slider',
                     step         : 1,
-                    value        : 4
+                    value        : DEFAULT_SETTINGS.angle
                 }, {
                     module       : SliderField,
                     cls          : ['aether-slider'],
                     flex         : 'none',
                     labelPosition: 'top',
-                    labelText    : 'Wind Speed',
+                    labelText    : `Wind Speed: ${Math.round(DEFAULT_SETTINGS.wind * 100)}%`,
                     listeners    : {change: 'up.onWindChange'},
                     maxValue     : 250,
                     minValue     : 20,
                     reference    : 'wind-slider',
                     step         : 5,
-                    value        : 115
+                    value        : DEFAULT_SETTINGS.wind * 100
                 }, {
                     module       : SliderField,
                     cls          : ['aether-slider'],
                     flex         : 'none',
                     labelPosition: 'top',
-                    labelText    : 'Viscosity',
+                    labelText    : `Viscosity: ${Math.round(DEFAULT_SETTINGS.viscosity * 100)}%`,
                     listeners    : {change: 'up.onViscosityChange'},
                     maxValue     : 100,
                     minValue     : 0,
                     reference    : 'viscosity-slider',
                     step         : 1,
-                    value        : 35
+                    value        : DEFAULT_SETTINGS.viscosity * 100
                 }, {
                     module       : SliderField,
                     cls          : ['aether-slider'],
                     flex         : 'none',
                     labelPosition: 'top',
-                    labelText    : 'Vorticity Confinement',
+                    labelText    : `Vorticity Confinement: ${DEFAULT_SETTINGS.vorticity}`,
                     listeners    : {change: 'up.onVorticityChange'},
                     maxValue     : 40,
                     minValue     : 0,
                     reference    : 'vorticity-slider',
                     step         : 1,
-                    value        : 18
+                    value        : DEFAULT_SETTINGS.vorticity
                 }, {
                     module: Component,
                     cls   : ['aether-panel-title'],
@@ -250,19 +251,10 @@ class TunnelViewport extends Viewport {
      * @member {Object} settings
      * @protected
      */
-    settings = {
-        angle    : 4,
-        mode     : 'smoke',
-        obstacle : 'airfoil',
-        playing  : true,
-        profile  : '2412',
-        viscosity: 0.35,
-        vorticity: 18,
-        wind     : 1.15
-    }
+    settings = {...DEFAULT_SETTINGS}
 
     /**
-     * @param {Object} config
+     * @param {Object} config Component config
      */
     construct(config) {
         super.construct(config);
@@ -294,15 +286,7 @@ class TunnelViewport extends Viewport {
     markActive(rowReference, activeButton) {
         let row = this.getReference(rowReference);
 
-        (row?.items || []).forEach(item => {
-            let cls = (item.cls || []).filter(name => name !== 'aether-choice-active');
-
-            if (item === activeButton) {
-                cls.push('aether-choice-active')
-            }
-
-            item.cls = cls
-        })
+        (row?.items || []).forEach(item => item.toggleCls('aether-choice-active', item === activeButton))
     }
 
     /**
@@ -310,6 +294,7 @@ class TunnelViewport extends Viewport {
      * @param {Object} data Change payload
      */
     onAngleChange(data) {
+        this.getReference('angle-slider').labelText = `Angle of Attack: ${data.value}°`;
         this.applySettings({angle: data.value})
     }
 
@@ -369,6 +354,7 @@ class TunnelViewport extends Viewport {
      * @param {Object} data Change payload
      */
     onViscosityChange(data) {
+        this.getReference('viscosity-slider').labelText = `Viscosity: ${data.value}%`;
         this.applySettings({viscosity: data.value / 100})
     }
 
@@ -377,6 +363,7 @@ class TunnelViewport extends Viewport {
      * @param {Object} data Change payload
      */
     onVorticityChange(data) {
+        this.getReference('vorticity-slider').labelText = `Vorticity Confinement: ${data.value}`;
         this.applySettings({vorticity: data.value})
     }
 
@@ -385,6 +372,7 @@ class TunnelViewport extends Viewport {
      * @param {Object} data Change payload
      */
     onWindChange(data) {
+        this.getReference('wind-slider').labelText = `Wind Speed: ${data.value}%`;
         this.applySettings({wind: data.value / 100})
     }
 
@@ -404,7 +392,7 @@ class TunnelViewport extends Viewport {
                 label.text = `${stats.fps} fps · ${stats.frames} frames · ${stats.fallback ? 'CPU fallback' : 'WebGL2 solver'}`
             }
 
-            await new Promise(resolve => setTimeout(resolve, 1000))
+            await me.timeout(1000)
         }
     }
 }

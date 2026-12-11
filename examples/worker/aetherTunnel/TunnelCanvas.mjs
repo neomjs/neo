@@ -53,7 +53,7 @@ class TunnelCanvas extends SharedCanvas {
     pointerDown = false
 
     /**
-     * @param {Object} config
+     * @param {Object} config Component config
      */
     construct(config) {
         super.construct(config);
@@ -61,18 +61,19 @@ class TunnelCanvas extends SharedCanvas {
         let me = this;
 
         me.addDomListeners([{
-            mousedown : me.onPointerDown,
-            mouseleave: me.onPointerUp,
-            mousemove : {fn: me.onPointerMove, local: true},
-            mouseup   : me.onPointerUp,
-            scope     : me
+            pointercancel: me.onPointerUp,
+            pointerdown  : me.onPointerDown,
+            pointerleave : me.onPointerUp,
+            pointermove  : {fn: me.onPointerMove, local: true},
+            pointerup    : me.onPointerUp,
+            scope        : me
         }])
     }
 
     /**
      * @summary Pushes pending settings once the worker surface is ready.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
+     * @param {Boolean} value New value
+     * @param {Boolean} oldValue Previous value
      * @protected
      */
     async afterSetIsCanvasReady(value, oldValue) {
