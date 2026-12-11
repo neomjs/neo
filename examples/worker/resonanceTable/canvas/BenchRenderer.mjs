@@ -264,7 +264,7 @@ class BenchRenderer extends Base {
         let me = this;
 
         me.stopLoop();
-        me.solver?.release();
+        me.solver?.destroy();
         me.solver = null;
 
         if (me.context && me.glProgs) {

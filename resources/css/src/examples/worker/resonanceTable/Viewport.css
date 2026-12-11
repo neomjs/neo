@@ -56,11 +56,106 @@
     }
 
     .resonance-audio-btn,
+    .resonance-desk-launch-btn,
     .resonance-share-btn {
         font-size     : 12px;
         padding-block : 4px;
         padding-inline: 10px;
         white-space   : nowrap;
+    }
+
+    .resonance-desk-window {
+        background: var(--rt-bg);
+        min-height: 0;
+        min-width : 0;
+        position  : relative;
+    }
+
+    .resonance-desk-bar {
+        background      : var(--rt-panel);
+        border-block-end: 1px solid var(--rt-border);
+        gap             : 5px;
+        padding-block   : 6px;
+        padding-inline  : 8px;
+    }
+
+    .resonance-desk-row {
+        background    : transparent;
+        border        : none;
+        gap           : 5px;
+        min-width     : 0;
+        padding-block : 0;
+        padding-inline: 0;
+    }
+
+    .resonance-desk-badge {
+        background    : var(--rt-elevated);
+        border        : 1px solid var(--rt-border);
+        border-radius : 4px;
+        color         : var(--rt-accent);
+        font-family   : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size     : 10.5px;
+        font-weight   : 700;
+        letter-spacing: 0.04em;
+        padding-block : 2px;
+        padding-inline: 7px;
+        text-transform: uppercase;
+        white-space   : nowrap;
+    }
+
+    .resonance-desk-status {
+        color               : var(--rt-muted);
+        font-family         : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size           : 11px;
+        font-variant-numeric: tabular-nums;
+        min-width           : 54px;
+        overflow            : hidden;
+        text-overflow       : ellipsis;
+        white-space         : nowrap;
+    }
+
+    .resonance-desk-meter {
+        background   : var(--rt-elevated);
+        border       : 1px solid var(--rt-border);
+        border-radius: 4px;
+        height       : 10px;
+        overflow     : hidden;
+        width        : 64px;
+    }
+
+    .resonance-desk-meter-fill {
+        background: linear-gradient(90deg, var(--rt-accent), var(--rt-gold));
+        height    : 100%;
+        transition: width 110ms ease-out;
+        width     : 0%;
+    }
+
+    .resonance-desk-btn {
+        font-size     : 11px;
+        min-height    : 22px;
+        padding-block : 2px;
+        padding-inline: 7px;
+        white-space   : nowrap;
+    }
+
+    .resonance-desk-rotate-start {
+        margin-inline-start: auto;
+    }
+
+    .resonance-desk-canvas {
+        cursor    : crosshair;
+        display   : block;
+        flex      : 1 1 0;
+        height    : 100%;
+        min-height: 0;
+        min-width : 0;
+        outline   : none;
+        width     : 100%;
+
+        &:focus-visible {
+            outline       : 2px solid var(--rt-accent);
+            outline-offset: -2px;
+        }
     }
 
     .resonance-worker-badge {
