@@ -763,6 +763,9 @@ class View extends Base {
         if (value?.count) {
             me.adoptSelectedRecords();
             me.updateScrollHeight(!me.mounted)
+        } else if (oldValue && !me.isDestroying && !me.gridContainer?.isDestroying) {
+            // an empty or null store drops the old extent
+            me.updateScrollHeight(!me.mounted)
         }
     }
 
@@ -1202,13 +1205,15 @@ class View extends Base {
     }
 
     /**
-     * @summary Returns the logical scroll extent in px: {@link #getContentHeight} plus one row of scroll room.
+     * @summary Returns the logical scroll extent in px: {@link #getContentHeight} plus one row of scroll room, or 0
+     * without rows.
      * @returns {Number}
      */
     getScrollExtent() {
-        let {rowGeometry, rowHeight} = this;
+        let {rowGeometry, rowHeight} = this,
+            contentHeight            = this.getContentHeight();
 
-        return this.getContentHeight() + (rowGeometry ? rowGeometry.estimate : rowHeight)
+        return contentHeight > 0 ? contentHeight + (rowGeometry ? rowGeometry.estimate : rowHeight) : 0
     }
 
     /**
@@ -2327,8 +2332,9 @@ class View extends Base {
             dirty        = false,
             height;
 
-        if (countRecords > 0 && me.rowHeight > 0) {
-            height = `${Math.min(me.getScrollExtent(), me.maxScrollHeight)}px`;
+        if (me.rowHeight > 0) {
+            // no rows: drop the inline height so the body falls back to CSS `height: 100%`
+            height = countRecords > 0 ? `${Math.min(me.getScrollExtent(), me.maxScrollHeight)}px` : null;
 
             me.bodies.forEach(body => {
                 if (body.setScrollHeight(height)) {
