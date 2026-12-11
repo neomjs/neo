@@ -1,0 +1,122 @@
+
+.theme-variables-viewport {
+    background: var(--neo-color-background-canvas);
+    color: var(--neo-color-text-default);
+}
+
+.theme-variables-header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--neo-color-border-default);
+}
+
+.theme-variables-navigation {
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--neo-color-border-default);
+}
+
+.theme-variables-content {
+    padding: 24px;
+    overflow: auto;
+}
+
+.theme-variable-category {
+    margin-bottom: 28px;
+}
+
+.theme-variable-category h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.theme-variable-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+}
+
+.theme-variable-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--neo-color-border-default);
+    border-radius: var(--neo-radius-medium);
+    background: var(--neo-card-background-color);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.theme-variable-card:hover {
+    border-color: var(--neo-color-text-default);
+    box-shadow: var(--neo-box-shadow);
+}
+
+.theme-variable-swatch {
+    width: 100%;
+    height: 64px;
+    border: 1px solid var(--neo-color-border-default);
+    border-radius: var(--neo-radius-medium);
+}
+
+.theme-variable-name {
+    overflow-wrap: anywhere;
+    font-family: monospace;
+    font-size: 13px;
+}
+
+
+.theme-hook-component {
+    margin-bottom: 28px;
+}
+
+.theme-hook-component h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.theme-hook-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 14px;
+}
+
+.theme-hook-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--neo-color-border-default);
+    border-radius: var(--neo-radius-medium);
+    background: var(--neo-card-background-color);
+}
+
+.theme-hook-name {
+    font-family: monospace;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.theme-hook-roles,
+.theme-hook-declared,
+.theme-hook-reader {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    color: var(--neo-color-text-default);
+}
+
+.theme-hook-reader {
+    padding-top: 8px;
+    border-top: 1px solid var(--neo-color-border-default);
+}
+
+.theme-hook-swatch {
+    width: 100%;
+    height: 48px;
+    border: 1px solid var(--neo-color-border-default);
+    border-radius: var(--neo-radius-medium);
+}
