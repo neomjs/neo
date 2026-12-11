@@ -106,34 +106,32 @@ export function createDevWatcher({
     root = path.resolve(root);
 
     const watchers    = [],
-          watchedDirs = [];
+          watchedDirs = [],
+          pending     = {css: new Set(), reload: new Set()};
 
-    let closed       = false,
-        pendingFiles = new Set(),
-        pendingType  = null,
-        themeBuilds  = 0,
-        timer        = null;
+    let closed      = false,
+        themeBuilds = 0,
+        timer       = null;
 
     function flush() {
         timer = null;
 
-        if (closed || !pendingType) return;
+        if (closed) return;
 
-        const type  = pendingType,
-              files = [...pendingFiles];
+        for (const [type, paths] of Object.entries(pending)) {
+            if (!paths.size) continue;
 
-        pendingType = null;
-        pendingFiles.clear();
-
-        onNotify?.({type, files})
+            const files = [...paths];
+            paths.clear();
+            onNotify?.({type, files})
+        }
     }
 
     function scheduleNotify(type, files) {
         if (closed) return;
 
-        // A full reload supersedes a CSS-only refresh in the same debounce window.
-        pendingType = pendingType === 'reload' || type === 'reload' ? 'reload' : 'css';
-        files.forEach(file => pendingFiles.add(file));
+        // A source save can hold navigation while the CSS part of the same burst still paints.
+        files.forEach(file => pending[type].add(file));
         armNotification()
     }
 
@@ -142,7 +140,7 @@ export function createDevWatcher({
         if (timer) clearTimeout(timer);
         timer = null;
 
-        if (closed || themeBuilds || !pendingType) return;
+        if (closed || themeBuilds || (!pending.css.size && !pending.reload.size)) return;
 
         timer = setTimeout(flush, debounceMs);
         timer.unref?.()
@@ -199,6 +197,8 @@ export function createDevWatcher({
                         armNotification()
                     })
             })
+        } else {
+            logger.warn?.('[file-server] Theme watching is unavailable. Build development themes, then restart the server.')
         }
     }
 
@@ -243,8 +243,8 @@ export function createDevWatcher({
                 timer = null
             }
 
-            pendingFiles.clear();
-            pendingType = null;
+            pending.css.clear();
+            pending.reload.clear();
 
             for (const watcher of watchers) {
                 try {

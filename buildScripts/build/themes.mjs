@@ -23,8 +23,8 @@ import {
     cascadeLayerPlugin,
     themeBoundarySelectors
 }                                from '../util/themeCssLayers.mjs';
-import {themeCssRoots}        from '../util/themeCssRoots.mjs';
-import {resolveThemePreviews} from '../util/themePreviews.mjs';
+import {consumerDemoCssPolicy, themeCssRoots} from '../util/themeCssRoots.mjs';
+import {resolveThemePreviews}                 from '../util/themePreviews.mjs';
 
 const
     __dirname        = path.resolve(),
@@ -114,16 +114,14 @@ if (programOpts.info) {
     });
 
     (questions.length ? inquirer.prompt(questions) : Promise.resolve({})).then(async answers => {
-        const env                  = answers.env      || programOpts.env    || 'all',
-              themes               = answers.themes   || programOpts.themes || 'all',
-              activeRoots          = programOpts.framework ? [frameworkCssPath] : cssRoots,
-              trimEngineDemos      = !insideNeo && !programOpts.framework,
-              hasWorkspaceExamples = hasDirectoryEntries(path.join(cwd, 'examples')),
-              hasWorkspaceDocsApp  = Boolean(fs.statSync(path.join(cwd, 'docs/app'), {throwIfNoEntry: false})?.isDirectory()),
-              keepEngineExamples   = hasWorkspaceExamples || hasWorkspaceDocsApp,
-              verbose              = Boolean(programOpts.verbose),
-              startDate            = new Date(),
-              fileCount            = {development: 0, esm: 0, production: 0};
+        const env             = answers.env      || programOpts.env    || 'all',
+              themes          = answers.themes   || programOpts.themes || 'all',
+              activeRoots     = programOpts.framework ? [frameworkCssPath] : cssRoots,
+              trimEngineDemos = !insideNeo && !programOpts.framework,
+              consumerDemos   = trimEngineDemos ? consumerDemoCssPolicy(cwd) : null,
+              verbose         = Boolean(programOpts.verbose),
+              startDate       = new Date(),
+              fileCount       = {development: 0, esm: 0, production: 0};
 
         // A folder no theme class maps to is never built: name it, so sheets left behind by a moved theme are not lost silently
         skippedCssFolders(activeRoots).forEach(({folder, root}) => console.warn(chalk.yellow(
@@ -232,42 +230,6 @@ if (programOpts.info) {
         }
 
         /**
-         * @summary Returns whether a workspace directory exists and contains at least one entry.
-         * @param {String} dirPath
-         * @returns {Boolean}
-         */
-        function hasDirectoryEntries(dirPath) {
-            try {
-                return fs.statSync(dirPath).isDirectory() && fs.readdirSync(dirPath).length > 0
-            } catch {
-                return false
-            }
-        }
-
-        /**
-         * @summary Decides whether a directory under the Engine's own `resources/css/<target>/` root is omitted in a
-         * consumer workspace build. Fresh consumer workspaces skip Engine-internal `apps/` and `examples/` sheets;
-         * workspaces with copied examples (`examples/`) keep Engine `examples/**`, and workspaces with a copied docs
-         * app (`docs/app`) keep both Engine `apps/docs/**` and `examples/**`, because the docs app mounts Engine
-         * examples by reference in its Examples tab while neither create-app copier copies stylesheets.
-         * @param {String} relativePath Path relative to the target root (`''`, `'/apps'`, …).
-         * @param {String} dirName      Immediate subdirectory name being entered.
-         * @returns {Boolean}
-         */
-        function shouldSkipEngineDir(relativePath, dirName) {
-            if (relativePath === '') {
-                return (dirName === 'examples' && !keepEngineExamples)
-                    || (dirName === 'apps'     && !hasWorkspaceDocsApp)
-            }
-
-            if (relativePath === '/apps') {
-                return dirName !== 'docs'
-            }
-
-            return false
-        }
-
-        /**
          * @summary Collects all stylesheet descriptors across the active CSS roots for one target (`src` or a theme).
          * @param {String} target
          * @returns {Object[]}
@@ -275,7 +237,7 @@ if (programOpts.info) {
         function getAllCssFiles(target) {
             return activeRoots.flatMap(root => {
                 const targetPath    = path.resolve(root, target),
-                      shouldSkipDir = trimEngineDemos && root === frameworkCssPath ? shouldSkipEngineDir : null;
+                      shouldSkipDir = root === frameworkCssPath ? consumerDemos?.shouldSkipDir : null;
                 return fs.existsSync(targetPath) ? getCssFiles(targetPath, [], '', shouldSkipDir) : [];
             });
         }
@@ -297,7 +259,7 @@ if (programOpts.info) {
                 filePath = path.join(dirPath + '/' + file);
 
                 if (fs.statSync(filePath).isDirectory()) {
-                    if (shouldSkipDir?.(relativePath, file)) {
+                    if (shouldSkipDir?.(relativePath.slice(1), file)) {
                         return
                     }
                     arrayOfFiles = getCssFiles(filePath, arrayOfFiles, relativePath + '/' + file, shouldSkipDir);
@@ -417,14 +379,14 @@ if (programOpts.info) {
             ? requireJson(path.resolve(neoPath, themeMapFile))
             : null;
 
-        if (engineSeedMap && trimEngineDemos) {
-            if (hasWorkspaceDocsApp && engineSeedMap.apps?.docs) {
+        if (engineSeedMap && consumerDemos) {
+            if (consumerDemos.docs && engineSeedMap.apps?.docs) {
                 engineSeedMap.apps = {docs: engineSeedMap.apps.docs}
             } else {
                 delete engineSeedMap.apps
             }
 
-            if (!keepEngineExamples && engineSeedMap.Neo) {
+            if (!consumerDemos.examples && engineSeedMap.Neo) {
                 delete engineSeedMap.Neo.examples
             }
         }

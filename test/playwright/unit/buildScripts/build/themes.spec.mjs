@@ -4,6 +4,10 @@ import fs                         from 'node:fs';
 import os                         from 'node:os';
 import path                       from 'node:path';
 import {fileURLToPath}            from 'node:url';
+import {
+    inspectThemeWatcherAssets,
+    reconcileThemeStructure
+}                                 from '../../../../../buildScripts/helpers/watchThemes.mjs';
 import {compileThemeHookManifest} from '../../../../../buildScripts/util/themeHookManifest.mjs';
 
 const
@@ -608,7 +612,7 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         return root
     }
 
-    test('a fresh consumer workspace skips engine apps/ and examples/ CSS and seed keys while keeping engine components and workspace sheets', () => {
+    test('a fresh consumer workspace skips engine apps/ and examples/ CSS and seed keys while keeping engine components and workspace sheets', async () => {
         seedConsumerWorkspace('neo-themes-consumer-fresh-');
 
         const defaultStdout = runBuild(root, 'all');
@@ -638,6 +642,28 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(map.apps.docs).toBeUndefined();
         expect(map.apps.portal).toBeUndefined();
         expect(map.Neo.examples).toBeUndefined();
+
+        expect(inspectThemeWatcherAssets({repoRoot: root})).toMatchObject({
+            mapMissing: [],
+            missing   : [],
+            ready     : true
+        });
+
+        const workspaceSheet = 'src/apps/demo/Widget.css',
+              compiledSheet  = path.join(root, 'dist/development/css', workspaceSheet);
+
+        fs.rmSync(compiledSheet);
+        expect(inspectThemeWatcherAssets({repoRoot: root})).toMatchObject({
+            missing: [path.join('dist/development/css', workspaceSheet)],
+            ready  : false
+        });
+
+        const rebuilt = await reconcileThemeStructure({repoRoot: root, logger: {log() {}}});
+
+        expect(rebuilt.built).toEqual([path.normalize(workspaceSheet)]);
+        expect(rebuilt.themeMap.apps).toEqual({demo: {Widget: ['src']}});
+        expect(rebuilt.themeMap.Neo.examples).toBeUndefined();
+        expect(inspectThemeWatcherAssets({repoRoot: root}).ready).toBe(true);
 
         // Verbose mode restores per-file logging; --framework retains all engine apps/examples.
         const verboseRes = spawnSync('node', [scriptPath, '-n', '-e', 'dev', '-t', 'all', '-v', '-f'], {cwd: root, encoding: 'utf8'});
@@ -672,6 +698,7 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(map.Neo.examples.grid.Demo).toEqual(expect.arrayContaining(['src', 'theme-neo']));
         expect(map.apps.portal).toBeUndefined();
         expect(map.apps.docs).toBeUndefined();
+        expect(inspectThemeWatcherAssets({repoRoot: root}).ready).toBe(true);
     });
 
     test('a consumer workspace with a copied docs app keeps engine apps/docs/** and examples/** CSS and seed keys while skipping other engine apps', () => {
@@ -701,5 +728,6 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(map.Neo.examples.grid.Demo).toEqual(expect.arrayContaining(['src', 'theme-neo']));
         expect(map.apps.demo.Widget).toEqual(['src']);
         expect(map.apps.portal).toBeUndefined();
+        expect(inspectThemeWatcherAssets({repoRoot: root}).ready).toBe(true);
     });
 });

@@ -342,7 +342,8 @@ class Manager extends Base {
 
             me.sendMessage(key, {
                 action: 'registerNeoConfig',
-                data  : workerConfig
+                data  : workerConfig,
+                ...(key === 'app' && globalThis.neoDevRefresh ? {devRefresh: true} : {})
             })
         }
     }

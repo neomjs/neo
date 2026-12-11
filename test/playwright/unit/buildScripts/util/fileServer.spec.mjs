@@ -932,7 +932,28 @@ test.describe('fileServer auto-refresh (#23576)', () => {
         expect(clientRes.headers.get('content-type')).toContain('text/javascript');
         expect(clientRes.headers.get('cache-control')).toBe('no-store');
         expect(clientCode).toContain('function devReloadClient(');
-        expect(clientCode).toContain(JSON.stringify({endpoint: DEV_RELOAD_PATH}))
+        expect(clientCode).toContain(JSON.stringify({endpoint: DEV_RELOAD_PATH, noticeStyles: `${DEV_RELOAD_PATH}/notice.css`}))
+    });
+
+    test('marks configured Neo pages for guarded reload without marking a plain page', async () => {
+        const directory = path.join(root, 'apps/demo'),
+              html      = '<!doctype html><title>Application</title>';
+
+        fs.writeFileSync(path.join(directory, 'index.html'), html);
+        fs.writeFileSync(path.join(directory, 'neo-config.json'), JSON.stringify({environment: 'development'}));
+
+        expect(await (await fetch(`${base}/apps/demo/index.html`)).text())
+            .toContain(`<script src="${DEV_RELOAD_CLIENT_PATH}" data-neo-dev-app></script>`);
+        expect(await (await fetch(`${base}/index.html`)).text())
+            .toContain(`<script src="${DEV_RELOAD_CLIENT_PATH}"></script>`);
+
+        fs.writeFileSync(path.join(directory, 'notes.html'), html);
+        expect(await (await fetch(`${base}/apps/demo/notes.html`)).text()).toContain('data-neo-dev-app');
+
+        const css = await fetch(`${base}${DEV_RELOAD_PATH}/notice.css`);
+        expect(css.status).toBe(200);
+        expect(css.headers.get('content-type')).toContain('text/css');
+        expect(await css.text()).toContain('#neo-dev-reload-notice')
     });
 
     test('preserves compiled HTML and its validators when an opted-in server mounts it', async () => {
@@ -1007,6 +1028,67 @@ test.describe('fileServer auto-refresh (#23576)', () => {
             await readUntil(text => text.includes('event: css\n') && text.includes('Global.css'))
         } finally {
             controller.abort()
+        }
+    });
+
+    test('configured Neo page holds source saves until its runtime authorizes reload', async () => {
+        const savedEventSource = globalThis.EventSource,
+              savedDocument    = globalThis.document,
+              savedWindow      = globalThis.window,
+              savedBridge      = globalThis.neoDevRefresh,
+              body             = [],
+              head             = [];
+
+        let currentSource,
+            reloads = 0;
+
+        class FakeEventSource extends EventTarget {
+            constructor() {
+                super();
+                currentSource = this
+            }
+            close() {}
+        }
+
+        const win = new EventTarget();
+        win.location = {reload: () => { reloads++ }};
+
+        globalThis.EventSource = FakeEventSource;
+        globalThis.window = win;
+        globalThis.document = {
+            currentScript : {hasAttribute: name => name === 'data-neo-dev-app'},
+            body          : {append: node => body.push(node)},
+            head          : {append: node => head.push(node)},
+            createElement : tagName => ({tagName, setAttribute(name, value) {this[name] = value}}),
+            getElementById: id => body.find(node => node.id === id)
+        };
+
+        try {
+            devReloadClient({endpoint: DEV_RELOAD_PATH, noticeStyles: `${DEV_RELOAD_PATH}/notice.css`});
+
+            currentSource.dispatchEvent(new Event('reload'));
+            await expect.poll(() => body.length).toBe(1);
+            const notice = body[0];
+            expect(notice.role).toBe('status');
+            expect(head[0].href).toBe(`${DEV_RELOAD_PATH}/notice.css`);
+            expect(reloads).toBe(0);
+
+            let requests = 0;
+            globalThis.neoDevRefresh.requestSourceReload = () => { requests++; return false; };
+            currentSource.dispatchEvent(new Event('reload'));
+            await expect.poll(() => requests).toBe(1);
+            expect(body).toEqual([notice]);
+            expect(head).toHaveLength(1);
+            expect(reloads).toBe(0);
+
+            globalThis.neoDevRefresh.requestSourceReload = () => { globalThis.neoDevRefresh.reload(); return true; };
+            currentSource.dispatchEvent(new Event('reload'));
+            await expect.poll(() => reloads).toBe(1)
+        } finally {
+            savedEventSource === undefined ? delete globalThis.EventSource : globalThis.EventSource = savedEventSource;
+            savedDocument    === undefined ? delete globalThis.document    : globalThis.document = savedDocument;
+            savedWindow      === undefined ? delete globalThis.window      : globalThis.window = savedWindow;
+            savedBridge      === undefined ? delete globalThis.neoDevRefresh : globalThis.neoDevRefresh = savedBridge
         }
     });
 
