@@ -187,13 +187,16 @@ class BenchRenderer extends Base {
         remote: {
             app: [
                 'addImpulse',
+                'announceBlock',
                 'clearGraph',
                 'clearWave',
+                'finishBlock',
                 'getStats',
                 'getTelemetry',
                 'initGraph',
                 'pause',
                 'resume',
+                'setClock',
                 'setPlaying',
                 'setScene',
                 'setSimOptions',
@@ -211,6 +214,18 @@ class BenchRenderer extends Base {
     }
 
     /**
+     * Active freeze-recording buffer (`{clocks: Number[], frames: {steps: Number, t: Number}[]}`), or `null` when idle.
+     * @member {Object|null} blockRecording=null
+     * @protected
+     */
+    blockRecording = null
+    /**
+     * Latest App-Worker clock text observed over the worker channel.
+     * @member {Object} clock
+     * @protected
+     */
+    clock = {text: ''}
+    /**
      * @member {Object[]} elements=[]
      */
     elements = []
@@ -226,6 +241,12 @@ class BenchRenderer extends Base {
     glProgs = null
     /** @member {Boolean} isPlaying=true */
     isPlaying = true
+    /**
+     * Summarized stats from the last completed proven inside-stall interval.
+     * @member {Object} lastBlockStats
+     * @protected
+     */
+    lastBlockStats = {clockGap: 0, clockWrites: 0, frames: 0, overlapMs: 0, steps: 0}
     /** @member {Number} lastSampledStep=-1 */
     lastSampledStep = -1
     /** @member {Object|null} lastTelemetry=null */
@@ -257,6 +278,19 @@ class BenchRenderer extends Base {
     }
 
     /**
+     * @summary Arms timestamped frame and clock-arrival recording before a main-thread block without altering playback state.
+     */
+    announceBlock() {
+        let me = this;
+
+        Object.assign(me, {
+            blockRecording: {clocks: [], frames: []},
+            lastBlockStats: {clockGap: 0, clockWrites: 0, frames: 0, overlapMs: 0, steps: 0}
+        });
+        me.startLoop()
+    }
+
+    /**
      * @summary Releases WebGL2 programs, solver buffers, and the render loop cleanly.
      * @param {Object} data
      */
@@ -278,7 +312,10 @@ class BenchRenderer extends Base {
         }
 
         me.set({
+            blockRecording : null,
+            clock          : {text: ''},
             glProgs        : null,
+            lastBlockStats : {clockGap: 0, clockWrites: 0, frames: 0, overlapMs: 0, steps: 0},
             lastSampledStep: -1,
             lastTelemetry  : null,
             mountedDrawn   : false
@@ -449,19 +486,68 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Returns live Canvas Worker performance & solver telemetry.
+     * @summary Finalizes freeze measurement strictly over the proven inside-stall interval `[start, end]` and returns updated stats.
+     * @param {Object} [data={}]
+     * @param {Number} [data.end=0] Guaranteed upper bound inside the main-thread stall (`tDispatch + blocked`)
+     * @param {Number} [data.start=0] Guaranteed lower bound inside the main-thread stall (`tResolve - blocked`)
+     * @returns {Object}
+     */
+    finishBlock({end=0, start=0}={}) {
+        let me          = this,
+            rec         = me.blockRecording,
+            overlapMs   = end > start ? Math.round(end - start) : 0,
+            frames      = 0,
+            steps       = 0,
+            clockWrites = 0,
+            clockGap    = 0;
+
+        if (rec && overlapMs > 0) {
+            for (let f of rec.frames) {
+                if (f.t >= start && f.t <= end) {
+                    frames++;
+                    steps += f.steps
+                }
+            }
+
+            let prev = start;
+
+            for (let t of rec.clocks) {
+                if (t >= start && t <= end) {
+                    clockWrites++;
+                    clockGap = Math.max(clockGap, t - prev);
+                    prev     = t
+                }
+            }
+
+            clockGap = Math.round(Math.max(clockGap, end - prev))
+        }
+
+        me.blockRecording = null;
+        me.lastBlockStats = {clockGap, clockWrites, frames, overlapMs, steps};
+
+        return me.getStats()
+    }
+
+    /**
+     * @summary Returns live Canvas Worker performance, proven inside-stall frame/step counts, clock cadence, and solver telemetry.
      * @returns {Object}
      */
     getStats() {
-        let me = this;
+        let me = this,
+            bs = me.lastBlockStats;
 
         return {
-            fps       : me.fps,
-            frameCount: me.frameCount,
-            gpuFbo    : Boolean(me.solver?.useGpuFbo),
-            gridH     : me.solver?.gridH || 0,
-            gridW     : me.solver?.gridW || 0,
-            stepCount : me.solver?.stepCount || 0
+            blockFrames: bs.frames,
+            blockSteps : bs.steps,
+            clockGap   : bs.clockGap,
+            clockWrites: bs.clockWrites,
+            fps        : me.fps,
+            frameCount : me.frameCount,
+            gpuFbo     : Boolean(me.solver?.useGpuFbo),
+            gridH      : me.solver?.gridH || 0,
+            gridW      : me.solver?.gridW || 0,
+            overlapMs  : bs.overlapMs,
+            stepCount  : me.solver?.stepCount || 0
         }
     }
 
@@ -471,6 +557,15 @@ class BenchRenderer extends Base {
      */
     getTelemetry() {
         return this.lastTelemetry || this.collectTelemetry()
+    }
+
+    /**
+     * @summary Returns a shared-epoch high-resolution timestamp in ms aligned across App and Canvas workers.
+     * @returns {Number}
+     * @protected
+     */
+    nowEpoch() {
+        return (performance.timeOrigin || 0) + performance.now()
     }
 
     /**
@@ -604,8 +699,11 @@ class BenchRenderer extends Base {
             return
         }
 
+        let stepBatch = 0;
+
         if (me.isPlaying) {
-            me.solver.step(me.solver.useGpuFbo ? 3 : 2)
+            stepBatch = me.solver.useGpuFbo ? 3 : 2;
+            me.solver.step(stepBatch)
         }
 
         me.collectTelemetry();
@@ -644,6 +742,10 @@ class BenchRenderer extends Base {
         me.fpsFrames++;
 
         let now = performance.now();
+
+        if (me.blockRecording && me.blockRecording.frames.length < 2400) {
+            me.blockRecording.frames.push({steps: stepBatch, t: me.nowEpoch()})
+        }
 
         if (!me.fpsStamp) {
             me.fpsStamp = now
@@ -846,6 +948,21 @@ class BenchRenderer extends Base {
      */
     resume() {
         this.startLoop()
+    }
+
+    /**
+     * @summary Records App-Worker clock arrivals directly over the worker channel for inside-stall cadence verification.
+     * @param {Object} data
+     * @param {String} data.text
+     */
+    setClock({text}) {
+        let me = this;
+
+        me.clock.text = text;
+
+        if (me.blockRecording && me.blockRecording.clocks.length < 2400) {
+            me.blockRecording.clocks.push(me.nowEpoch())
+        }
     }
 
     /**

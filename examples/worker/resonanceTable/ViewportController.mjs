@@ -30,6 +30,10 @@ class ViewportController extends Component {
     audioEnabled = false
     /** @member {Boolean} benchBuilt=false */
     benchBuilt = false
+    /** @member {Number} blockDuration=3000 */
+    blockDuration = 3000
+    /** @member {Number|null} clockTimer=null */
+    clockTimer = null
     /** @member {Number} damping=0.0022 */
     damping = 0.0022
     /** @member {Boolean} deskMode=false */
@@ -40,6 +44,8 @@ class ViewportController extends Component {
      * @member {Object[]} elements=[]
      */
     elements = []
+    /** @member {Boolean} isFreezing=false */
+    isFreezing = false
     /** @member {Boolean} isPlaying=true */
     isPlaying = true
     /** @member {Object|null} lastTelemetry=null */
@@ -127,6 +133,8 @@ class ViewportController extends Component {
     destroy(...args) {
         let me = this;
 
+        me.stopPageClock();
+
         if (me.telemetryTimer !== null) {
             clearInterval(me.telemetryTimer);
             me.telemetryTimer = null
@@ -169,6 +177,8 @@ class ViewportController extends Component {
             me.applyPreset(me.activePresetId || 'double-slit')
         }
 
+        me.startPageClock();
+
         if (me.telemetryTimer === null) {
             me.telemetryTimer = setInterval(() => {
                 me.pollTelemetry()
@@ -194,6 +204,7 @@ class ViewportController extends Component {
         }
 
         me.deskMode = true;
+        me.stopPageClock();
 
         if (me.telemetryTimer !== null) {
             clearInterval(me.telemetryTimer);
@@ -253,6 +264,7 @@ class ViewportController extends Component {
         }
 
         me.deskMode = true;
+        me.stopPageClock();
 
         if (me.telemetryTimer !== null) {
             clearInterval(me.telemetryTimer);
@@ -288,6 +300,15 @@ class ViewportController extends Component {
             isPrimary: false,
             reference: 'desk-window'
         })
+    }
+
+    /**
+     * @summary Returns a shared-epoch high-resolution timestamp in ms aligned across App and Canvas workers.
+     * @returns {Number}
+     * @protected
+     */
+    nowEpoch() {
+        return (performance.timeOrigin || 0) + performance.now()
     }
 
     /**
@@ -419,11 +440,111 @@ class ViewportController extends Component {
         if (work)   work.hidden   = false;
 
         bench?.setPlaying?.(me.isPlaying);
+        me.syncFreezeButton();
+        me.startPageClock();
 
         if (me.telemetryTimer === null) {
             me.telemetryTimer = setInterval(() => {
                 me.pollTelemetry()
             }, 125)
+        }
+    }
+
+    /**
+     * @summary Blocks only the page main thread for 3 seconds while `Neo.worker.Canvas` keeps solving PDE steps and painting live waves.
+     *
+     * Declines cleanly while the simulation is paused so Freeze never overrides the user's Pause state.
+     * Bounds counted worker frames, PDE steps, and clock arrivals strictly to the mathematically guaranteed
+     * inside-stall intersection `[tResolve - blocked, tDispatch + blocked]`, rejecting progress that occurred
+     * only before a delayed block delivery or after the stall ended.
+     *
+     * @param {Object} [data={}]
+     * @returns {Promise<void>}
+     */
+    async onFreezeClick({component}={}) {
+        let me        = this,
+            canvas    = me.getReference('bench-canvas'),
+            caption   = me.getReference('preset-caption'),
+            badge     = me.getReference('worker-badge'),
+            windowId  = me.component?.windowId,
+            duration  = me.blockDuration,
+            updates   = Neo.manager.VDomUpdate,
+            threshold = updates?.watchdogThreshold ?? 5000;
+
+        if (me.isFreezing || !canvas || !windowId) {
+            return
+        }
+
+        if (!me.isPlaying) {
+            if (caption && !caption.isDestroyed) {
+                caption.text = 'Simulation is paused — press Play before running the 3 s main-thread freeze proof.'
+            }
+            me.syncFreezeButton();
+            return
+        }
+
+        me.isFreezing = true;
+        me.syncFreezeButton();
+
+        if (updates) {
+            updates.watchdogThreshold = Math.max(threshold, duration * 2)
+        }
+
+        try {
+            if (component && !component.isDestroyed) {
+                component.disabled = true
+            }
+
+            if (caption && !caption.isDestroyed) {
+                caption.text = `Freezing main thread for ${(duration / 1000).toFixed(1)} s — watch the WebGL2 wave tank keep propagating while the main-thread clock stalls…`
+            }
+
+            await me.timeout(80);
+            await canvas.announceBlock();
+
+            let tDispatch           = me.nowEpoch(),
+                {duration: blocked} = await Neo.main.addon.MainThreadBlocker.block({duration, windowId}),
+                tResolve            = me.nowEpoch(),
+                stats               = await canvas.finishBlock({end: tDispatch + blocked, start: tResolve - blocked});
+
+            if (!stats || me.component?.isDestroyed) {
+                return
+            }
+
+            if (caption && !caption.isDestroyed) {
+                caption.vdom['data-freeze-result'] = JSON.stringify({
+                    blockedMs  : Math.round(blocked),
+                    blockFrames: stats.blockFrames,
+                    blockSteps : stats.blockSteps,
+                    clockGap   : stats.clockGap,
+                    clockWrites: stats.clockWrites,
+                    fps        : stats.fps,
+                    overlapMs  : stats.overlapMs,
+                    stepCount  : stats.stepCount
+                });
+                caption.text = stats.overlapMs > 0
+                    ? `Main thread frozen for ${(blocked / 1000).toFixed(1)} s (${(stats.overlapMs / 1000).toFixed(2)} s verified overlap) — Canvas Worker painted ${stats.blockFrames} frames & ${stats.blockSteps} PDE steps (${stats.fps} fps, clock max gap ${stats.clockGap} ms).`
+                    : `Main thread blocked for ${(blocked / 1000).toFixed(1)} s, but delivery delay left 0 ms proven overlap with the worker recording window.`
+            }
+
+            if (badge && !badge.isDestroyed) {
+                let backend = stats.gpuFbo ? 'GPU FBO' : 'Worker PDE',
+                    dims    = stats.gridW && stats.gridH ? ` · ${stats.gridW}×${stats.gridH} ${backend}` : '';
+
+                badge.text = `Canvas Worker · ${stats.fps || 60} fps · ${stats.stepCount} steps${dims}`
+            }
+        } finally {
+            me.isFreezing = false;
+
+            if (updates) {
+                updates.watchdogThreshold = threshold
+            }
+
+            if (component && !component.isDestroyed) {
+                component.disabled = !me.isPlaying
+            }
+
+            me.syncFreezeButton()
         }
     }
 
@@ -524,6 +645,7 @@ class ViewportController extends Component {
         }
 
         if (caption) {
+            caption.vdom['data-share-hash'] = hash;
             caption.text = copied
                 ? 'Share link copied to clipboard — reload or share this URL to restore the exact scene.'
                 : 'Scene encoded in URL hash — copy the browser address bar to share this exact layout.'
@@ -570,7 +692,7 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Toggles live PDE time-stepping in `Neo.worker.Canvas`.
+     * @summary Toggles live PDE time-stepping in `Neo.worker.Canvas` and keeps the Freeze button disabled while paused.
      */
     onTogglePlay() {
         let me  = this,
@@ -583,7 +705,9 @@ class ViewportController extends Component {
             iconCls: me.isPlaying ? 'fa fa-pause' : 'fa fa-play',
             pressed: !me.isPlaying,
             text   : me.isPlaying ? 'Pause' : 'Play'
-        })
+        });
+
+        me.syncFreezeButton()
     }
 
     /**
@@ -623,12 +747,14 @@ class ViewportController extends Component {
 
         me.statsTick++;
 
-        if (me.statsTick === 1 || me.statsTick % 8 === 0) {
+        if (me.statsTick === 1 || me.statsTick % 4 === 0) {
             let badge = me.getReference('worker-badge');
 
             if (badge && !badge.isDestroyed) {
-                let backend = telemetry.gpuFbo ? 'GPU FBO' : 'Worker PDE';
-                badge.text = `${telemetry.fps || 60} fps · ${telemetry.gridW}×${telemetry.gridH} ${backend}`
+                let backend = telemetry.gpuFbo ? 'GPU FBO' : 'Worker PDE',
+                    dims    = telemetry.gridW && telemetry.gridH ? ` · ${telemetry.gridW}×${telemetry.gridH} ${backend}` : '';
+
+                badge.text = `Canvas Worker · ${telemetry.fps || 60} fps · ${telemetry.stepCount || 0} steps${dims}`
             }
         }
     }
@@ -703,6 +829,36 @@ class ViewportController extends Component {
     }
 
     /**
+     * @summary Starts the 10 Hz main-thread clock readout and worker-channel ping cadence for the freeze proof.
+     * @protected
+     */
+    startPageClock() {
+        let me = this;
+
+        if (me.clockTimer !== null) {
+            return
+        }
+
+        me.tickPageClock();
+        me.clockTimer = setInterval(() => {
+            me.tickPageClock()
+        }, 100)
+    }
+
+    /**
+     * @summary Stops the 10 Hz main-thread clock timer cleanly when entering Desk mode or destroying.
+     * @protected
+     */
+    stopPageClock() {
+        let me = this;
+
+        if (me.clockTimer !== null) {
+            clearInterval(me.clockTimer);
+            me.clockTimer = null
+        }
+    }
+
+    /**
      * @summary Pushes current mute flag and live hydrophone RMS levels to `<wave-audio>`.
      * @protected
      */
@@ -725,6 +881,19 @@ class ViewportController extends Component {
             rmsA    : probeA?.rms || 0,
             rmsB    : probeB?.rms || 0
         })
+    }
+
+    /**
+     * @summary Keeps the Freeze button disabled whenever the simulation is paused or a freeze proof is active.
+     * @protected
+     */
+    syncFreezeButton() {
+        let me  = this,
+            btn = me.getReference('freeze-btn');
+
+        if (btn && !btn.isDestroyed) {
+            btn.disabled = Boolean(me.isFreezing || !me.isPlaying)
+        }
     }
 
     /**
@@ -859,6 +1028,23 @@ class ViewportController extends Component {
                 btn.pressed = mode === me.vizMode
             }
         }
+    }
+
+    /**
+     * @summary Emits one 10 Hz DOM clock update and forwards the timestamp to `BenchCanvas` to measure worker-channel continuity.
+     * @protected
+     */
+    tickPageClock() {
+        let me    = this,
+            clock = me.getReference('page-clock'),
+            now   = new Date(),
+            time  = `${now.toTimeString().slice(0, 8)}.${Math.floor(now.getMilliseconds() / 100)}`;
+
+        if (clock && !clock.isDestroyed) {
+            clock.text = `Main Thread ${time}`
+        }
+
+        me.getReference('bench-canvas')?.setClock?.(time)
     }
 
     /**

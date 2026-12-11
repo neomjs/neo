@@ -998,5 +998,303 @@ test.describe('Resonance Table #23861 — Hydrophone probes, oscilloscope, audio
         expect(clamped.vizMode).toBe('wave');
         expect(clamped.elements[0].x).toBe(960);
         expect(clamped.elements[0].y).toBe(40)
+    });
+
+    test('AC-1 (#23863): BenchRenderer finishBlock counts frames, PDE steps, and clock cadence strictly inside the proven stall interval and rejects delayed-start pre-block progress', () => {
+        const {gl} = createTrackingGl({floatExt: false});
+
+        BenchRenderer.clearGraph();
+        BenchRenderer.context = gl;
+        BenchRenderer.canvas  = {height: 240, width: 380};
+
+        try {
+            BenchRenderer.onGraphMounted();
+            BenchRenderer.stopLoop();
+            const preset = Presets.buildPreset('double-slit');
+            BenchRenderer.setScene({clearWave: true, elements: preset.elements, selectedId: preset.selectedId});
+            BenchRenderer.setPlaying({playing: true});
+
+            const origNow = performance.now;
+            const origin  = performance.timeOrigin || 0;
+            let   nowMs   = 1000;
+            performance.now = () => nowMs;
+
+            try {
+                // 1. Normal freeze: tDispatch=1000, blocked=3000, tResolve=4010 => proven [1010, 4000]
+                BenchRenderer.announceBlock();
+
+                // Pre-stall frame at 1005 must be excluded from [1010, 4000]
+                nowMs = 1005;
+                BenchRenderer.render();
+
+                for (let i = 1; i <= 15; i++) {
+                    nowMs = 1000 + i * 180;
+                    BenchRenderer.setClock({text: `00:00:0${Math.floor(i / 5)}.${i % 10}`});
+                    BenchRenderer.render()
+                }
+
+                // Post-stall frame at 4050 must be excluded from [1010, 4000]
+                nowMs = 4050;
+                BenchRenderer.render();
+
+                const normalStats = BenchRenderer.finishBlock({end: origin + 4000, start: origin + 1010});
+                expect(BenchRenderer.blockRecording).toBeNull();
+                expect(normalStats.overlapMs).toBe(2990);
+                expect(normalStats.blockFrames).toBe(15);
+                expect(normalStats.blockSteps).toBe(30);
+                expect(normalStats.clockWrites).toBe(15);
+                expect(normalStats.clockGap).toBe(300);
+
+                // 2. Extreme delayed-start negative control: worker paints 15 frames BEFORE a 3500ms-delayed block
+                // tDispatch=5000, block runs [8500, 11500] with 0 worker frames => tResolve=11505, blocked=3000 => start=8505 > end=8000
+                nowMs = 5000;
+                BenchRenderer.announceBlock();
+
+                for (let i = 1; i <= 15; i++) {
+                    nowMs = 5000 + i * 180;
+                    BenchRenderer.setClock({text: `00:00:1${i % 10}.0`});
+                    BenchRenderer.render()
+                }
+
+                const delayedExtreme = BenchRenderer.finishBlock({end: origin + 8000, start: origin + 8505});
+                expect(delayedExtreme.overlapMs).toBe(0);
+                expect(delayedExtreme.blockFrames).toBe(0);
+                expect(delayedExtreme.blockSteps).toBe(0);
+                expect(delayedExtreme.clockWrites).toBe(0);
+
+                // 3. Partial delayed-start negative control: 1500ms delivery delay, worker paints ONLY before stall ([12000..13400])
+                // tDispatch=12000, block runs [13500, 16500] with 0 worker frames => tResolve=16505, blocked=3000 => [13505, 15000]
+                nowMs = 12000;
+                BenchRenderer.announceBlock();
+
+                for (let i = 1; i <= 10; i++) {
+                    nowMs = 12000 + i * 130;
+                    BenchRenderer.setClock({text: `00:00:2${i % 10}.0`});
+                    BenchRenderer.render()
+                }
+
+                const delayedPartial = BenchRenderer.finishBlock({end: origin + 15000, start: origin + 13505});
+                expect(delayedPartial.overlapMs).toBe(1495);
+                expect(delayedPartial.blockFrames).toBe(0);
+                expect(delayedPartial.blockSteps).toBe(0);
+                expect(delayedPartial.clockWrites).toBe(0);
+                expect(delayedPartial.clockGap).toBe(1495)
+            } finally {
+                performance.now = origNow
+            }
+        } finally {
+            BenchRenderer.setPlaying({playing: true});
+            BenchRenderer.clearGraph();
+            expect(BenchRenderer.blockRecording).toBeNull();
+            expect(BenchRenderer.lastBlockStats).toEqual({clockGap: 0, clockWrites: 0, frames: 0, overlapMs: 0, steps: 0});
+            OscilloscopeRenderer.telemetry = null
+        }
+    });
+
+    test('AC-1 (#23863): Pause preserves unchanged stepCount through announceBlock/Freeze and resumes cleanly on Play', async () => {
+        const {gl} = createTrackingGl({floatExt: false});
+
+        BenchRenderer.clearGraph();
+        BenchRenderer.context = gl;
+        BenchRenderer.canvas  = {height: 240, width: 380};
+
+        const origBlocker  = Neo.main?.addon?.MainThreadBlocker;
+        const blockerCalls = [];
+        const playingCalls = [];
+        const playBtn      = {iconCls: 'fa fa-pause', isDestroyed: false, pressed: false, text: 'Pause', set(cfg) { Object.assign(this, cfg) }};
+        const freezeBtn    = {disabled: false, isDestroyed: false};
+        const caption      = {isDestroyed: false, text: '', vdom: {}};
+        const fakeCanvas   = {
+            announceBlock: async () => { BenchRenderer.announceBlock() },
+            finishBlock  : async bounds => BenchRenderer.finishBlock(bounds),
+            setPlaying   : playing => { playingCalls.push(playing); BenchRenderer.setPlaying({playing}) }
+        };
+
+        Neo.ns('Neo.main.addon', true);
+        Neo.main.addon.MainThreadBlocker = {
+            block: async opts => { blockerCalls.push(opts); return {duration: 3000} }
+        };
+
+        const ctrl = Neo.create(ViewportController, {
+            blockDuration: 3000,
+            component    : {isDestroyed: false, on: () => {}, parent: null, un: () => {}, windowId: 'win-pause-freeze'}
+        });
+
+        ctrl.getReference = ref => ({
+            'bench-canvas'  : fakeCanvas,
+            'freeze-btn'    : freezeBtn,
+            'play-toggle'   : playBtn,
+            'preset-caption': caption
+        }[ref] || null);
+
+        try {
+            BenchRenderer.onGraphMounted();
+            BenchRenderer.stopLoop();
+            const preset = Presets.buildPreset('double-slit');
+            BenchRenderer.setScene({clearWave: true, elements: preset.elements, selectedId: preset.selectedId});
+
+            // Pause via controller: Freeze button disables and solver stepCount stays strictly frozen
+            ctrl.onTogglePlay();
+            expect(ctrl.isPlaying).toBe(false);
+            expect(playBtn.text).toBe('Play');
+            expect(freezeBtn.disabled).toBe(true);
+            expect(playingCalls).toEqual([false]);
+
+            const pausedSteps = BenchRenderer.solver.stepCount;
+
+            // Even if Freeze is invoked programmatically while paused, controller declines without calling MainThreadBlocker
+            await ctrl.onFreezeClick({component: freezeBtn});
+            expect(blockerCalls).toEqual([]);
+            expect(ctrl.isPlaying).toBe(false);
+            expect(freezeBtn.disabled).toBe(true);
+            expect(caption.text).toContain('paused');
+
+            // And even if BenchRenderer.announceBlock + render() run while paused, solver NEVER advances
+            BenchRenderer.announceBlock();
+            for (let i = 0; i < 6; i++) {
+                BenchRenderer.render()
+            }
+            const pausedStats = BenchRenderer.finishBlock({end: BenchRenderer.nowEpoch() + 500, start: BenchRenderer.nowEpoch() - 500});
+            expect(BenchRenderer.solver.stepCount).toBe(pausedSteps);
+            expect(pausedStats.blockSteps).toBe(0);
+
+            // Resume via Play: Freeze button re-enables and solver advances cleanly
+            ctrl.onTogglePlay();
+            expect(ctrl.isPlaying).toBe(true);
+            expect(playBtn.text).toBe('Pause');
+            expect(freezeBtn.disabled).toBe(false);
+            BenchRenderer.render();
+            expect(BenchRenderer.solver.stepCount).toBeGreaterThan(pausedSteps)
+        } finally {
+            ctrl.destroy();
+            BenchRenderer.setPlaying({playing: true});
+            BenchRenderer.clearGraph();
+            OscilloscopeRenderer.telemetry   = null;
+            Neo.main.addon.MainThreadBlocker = origBlocker
+        }
+    });
+
+    test('AC-1 (#23863): ViewportController onFreezeClick computes proven stall bounds [tResolve-blocked, tDispatch+blocked], rejects delayed delivery, restores watchdog, and clears clockTimer', async () => {
+        const origBlocker  = Neo.main?.addon?.MainThreadBlocker;
+        const origUpdates  = Neo.manager?.VDomUpdate;
+        const origNow      = performance.now;
+        const origin       = performance.timeOrigin || 0;
+        const announced    = [];
+        const finished     = [];
+        const clockTexts   = [];
+        const blockerCalls = [];
+        const fakeButton   = {disabled: false, isDestroyed: false};
+        const fakeCaption  = {isDestroyed: false, text: '', vdom: {}};
+        const fakeClock    = {isDestroyed: false, text: ''};
+        const fakeBadge    = {isDestroyed: false, text: ''};
+        let   nowMs        = 10000;
+        const fakeCanvas   = {
+            announceBlock: async () => { announced.push(nowMs) },
+            finishBlock  : async bounds => {
+                finished.push(bounds);
+                const overlapMs = bounds.end > bounds.start ? Math.round(bounds.end - bounds.start) : 0;
+                return {
+                    blockFrames: overlapMs > 0 ? 162 : 0,
+                    blockSteps : overlapMs > 0 ? 486 : 0,
+                    clockGap   : overlapMs > 0 ? 108 : 0,
+                    clockWrites: overlapMs > 0 ? 29  : 0,
+                    fps        : 58,
+                    gpuFbo     : true,
+                    gridH      : 224,
+                    gridW      : 360,
+                    overlapMs,
+                    stepCount  : 1486
+                }
+            },
+            setClock     : text => { clockTexts.push(text) }
+        };
+        const fakeUpdates     = {watchdogThreshold: 5000};
+        let   thresholdDuring = 0;
+        let   deliveryDelayMs = 6;
+
+        performance.now = () => nowMs;
+        Neo.ns('Neo.main.addon', true);
+        Neo.main.addon.MainThreadBlocker = {
+            block: async opts => {
+                blockerCalls.push(opts);
+                thresholdDuring = fakeUpdates.watchdogThreshold;
+                nowMs          += deliveryDelayMs + 3004;
+                return {duration: 3004}
+            }
+        };
+        Neo.ns('Neo.manager', true);
+        Neo.manager.VDomUpdate = fakeUpdates;
+
+        const ctrl = Neo.create(ViewportController, {
+            blockDuration: 3000,
+            component    : {isDestroyed: false, on: () => {}, parent: null, un: () => {}, windowId: 'win-freeze-unit'}
+        });
+
+        const origTimeout = ctrl.timeout;
+        ctrl.timeout      = async () => {};
+        ctrl.getReference = ref => ({
+            'bench-canvas'  : fakeCanvas,
+            'freeze-btn'    : fakeButton,
+            'page-clock'    : fakeClock,
+            'preset-caption': fakeCaption,
+            'worker-badge'  : fakeBadge
+        }[ref] || null);
+
+        try {
+            ctrl.startPageClock();
+            expect(ctrl.clockTimer).not.toBeNull();
+            expect(fakeClock.text).toMatch(/^Main Thread \d{2}:\d{2}:\d{2}\.\d$/);
+            expect(clockTexts.length).toBe(1);
+
+            await ctrl.onFreezeClick({component: fakeButton});
+
+            expect(announced).toEqual([10000]);
+            expect(blockerCalls).toEqual([{duration: 3000, windowId: 'win-freeze-unit'}]);
+            expect(finished).toEqual([{end: origin + 13004, start: origin + 10006}]);
+            expect(thresholdDuring).toBe(6000);
+            expect(fakeUpdates.watchdogThreshold).toBe(5000);
+            expect(fakeButton.disabled).toBe(false);
+            expect(ctrl.isFreezing).toBe(false);
+
+            const parsed = JSON.parse(fakeCaption.vdom['data-freeze-result']);
+            expect(parsed).toEqual({
+                blockedMs  : 3004,
+                blockFrames: 162,
+                blockSteps : 486,
+                clockGap   : 108,
+                clockWrites: 29,
+                fps        : 58,
+                overlapMs  : 2998,
+                stepCount  : 1486
+            });
+            expect(fakeCaption.text).toContain('162 frames & 486 PDE steps');
+            expect(fakeBadge.text).toBe('Canvas Worker · 58 fps · 1486 steps · 360×224 GPU FBO');
+
+            // Delayed-delivery negative control: 3500 ms delivery delay makes start > end => 0 ms overlap, 0 frames/steps
+            deliveryDelayMs = 3500;
+            await ctrl.onFreezeClick({component: fakeButton});
+            const delayedParsed = JSON.parse(fakeCaption.vdom['data-freeze-result']);
+            expect(delayedParsed.overlapMs).toBe(0);
+            expect(delayedParsed.blockFrames).toBe(0);
+            expect(delayedParsed.blockSteps).toBe(0);
+            expect(fakeCaption.text).toContain('0 ms proven overlap');
+
+            ctrl.stopPageClock();
+            expect(ctrl.clockTimer).toBeNull();
+
+            ctrl.startPageClock();
+            expect(ctrl.clockTimer).not.toBeNull();
+            ctrl.destroy();
+            expect(ctrl.isDestroyed).toBe(true);
+            expect(ctrl.clockTimer).toBeUndefined()
+        } finally {
+            performance.now = origNow;
+            if (!ctrl.isDestroyed) {
+                ctrl.timeout = origTimeout;
+                ctrl.stopPageClock()
+            }
+            Neo.main.addon.MainThreadBlocker = origBlocker;
+            Neo.manager.VDomUpdate           = origUpdates
+        }
     })
 });

@@ -115,14 +115,10 @@ class Viewport extends BaseViewport {
                     text     : 'Across the Desk',
                     ui       : 'secondary'
                 }, {
-                    module   : Label,
-                    cls      : ['resonance-worker-badge'],
-                    flex     : 'none',
-                    reference: 'worker-badge',
-                    text     : 'Starting GPU PDE…'
-                }, {
                     module: ThemeSwitcher,
-                    flex  : 'none'
+                    cls   : ['resonance-theme-btn'],
+                    flex  : 'none',
+                    ui    : 'secondary'
                 }, {
                     module   : AudioSynth,
                     flex     : 'none',
@@ -228,12 +224,46 @@ class Viewport extends BaseViewport {
             layout   : 'base',
             reference: 'bench-workspace',
             items    : [{
-                module   : BenchCanvas,
-                listeners: {
-                    elementSelect   : 'onCanvasElementSelect',
-                    elementTransform: 'onCanvasElementTransform'
-                },
-                reference: 'bench-canvas'
+                module: Container,
+                cls   : ['resonance-stage-pane'],
+                flex  : 1,
+                layout: {ntype: 'vbox', align: 'stretch'},
+                items : [{
+                    module   : BenchCanvas,
+                    flex     : 1,
+                    listeners: {
+                        elementSelect   : 'onCanvasElementSelect',
+                        elementTransform: 'onCanvasElementTransform'
+                    },
+                    reference: 'bench-canvas'
+                }, {
+                    module: Toolbar,
+                    cls   : ['resonance-runtime-bar'],
+                    flex  : 'none',
+                    layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                    items : [{
+                        module   : Label,
+                        cls      : ['resonance-page-clock'],
+                        flex     : 'none',
+                        reference: 'page-clock',
+                        text     : 'Main Thread --:--:--.-'
+                    }, {
+                        module   : Label,
+                        cls      : ['resonance-worker-badge'],
+                        flex     : 1,
+                        reference: 'worker-badge',
+                        text     : 'Canvas Worker · Starting GPU PDE…'
+                    }, {
+                        module   : Button,
+                        cls      : ['resonance-freeze-btn'],
+                        flex     : 'none',
+                        handler  : 'onFreezeClick',
+                        iconCls  : 'fa fa-snowflake',
+                        reference: 'freeze-btn',
+                        text     : 'Freeze Main Thread (3s)',
+                        ui       : 'secondary'
+                    }]
+                }]
             }, {
                 module: Container,
                 cls   : ['resonance-inspector'],
