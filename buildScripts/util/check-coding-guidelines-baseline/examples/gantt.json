@@ -3,7 +3,7 @@
     "method-jsdoc": ["ProjectViewport.loadProject","ProjectViewport.onConstructed","ProjectViewport.onDay","ProjectViewport.onStripes","ProjectViewport.onTaskChange","ProjectViewport.onWeek","ProjectViewport.onWorking","ProjectViewport.saveProject"],
     "method-order": ["ProjectViewport.loadProject","ProjectViewport.onDay","ProjectViewport.onStripes"],
     "missing-config-jsdoc": ["ProjectViewport.className","ProjectViewport.items","ProjectViewport.layout"],
-    "prefer-me-alias": ["ProjectViewport.loadProject","ProjectViewport.onDay","ProjectViewport.onWeek","ProjectViewport.saveProject"],
+    "prefer-me-alias": ["ProjectViewport.onDay","ProjectViewport.onWeek","ProjectViewport.saveProject"],
     "static-config-order": ["ProjectViewport.items"]
   },
   "examples/gantt/bigData/Viewport.mjs": {
