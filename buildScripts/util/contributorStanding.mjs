@@ -73,6 +73,7 @@ const
     ENGINE_REPO     = 'https://github.com/neomjs/neo',
     GENERIC_LABELS  = new Set([...CURATED_LABELS, 'ai', 'bug', 'documentation', 'enhancement']),
     HEADS_UP_PREFIX = '<!-- contributor-heads-up:',
+    ISO_TIMESTAMP   = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/,
     MARKER_PREFIX   = '<!-- merge-comment:',
     RETURNING_AT    = RUNGS.find(entry => entry.slug === 'returning').merges;
 
@@ -361,26 +362,91 @@ export function mergePageUrl(login, id, repository, number) {
 }
 
 /**
- * @summary Reports whether a merge timestamp qualifies for a merge page under `since`. Returns `false` while `since`
- * is `null` or `mergedAt` is absent/unparseable; throws on a non-null `since` that cannot be parsed so a cutover typo
- * cannot silently switch merge pages off.
- * @param {String|Number|null|undefined} mergedAt ISO timestamp or epoch milliseconds
- * @param {String|Number|null} [since=MERGE_PAGES_SINCE] Cutover ISO timestamp, epoch milliseconds, or `null` when off
+ * @summary Parses an explicit ISO-8601 timestamp with timezone (`Z` or `±HH:MM`, optional 1-3 fractional digits) or a
+ * finite epoch millisecond number, rejecting ambiguous locale dates and impossible calendar rollovers (such as
+ * `2026-02-30`).
+ * @param {String|Number|null|undefined} value
+ * @returns {Number} Epoch milliseconds, or `NaN` when invalid
+ * @private
+ */
+function parseTimestampMs(value) {
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : NaN
+    }
+
+    if (typeof value !== 'string') {
+        return NaN
+    }
+
+    const match = ISO_TIMESTAMP.exec(value);
+
+    if (!match) {
+        return NaN
+    }
+
+    const
+        year   = Number(match[1]),
+        month  = Number(match[2]),
+        day    = Number(match[3]),
+        hour   = Number(match[4]),
+        minute = Number(match[5]),
+        second = Number(match[6]),
+        ms     = match[7] ? Number(match[7].padEnd(3, '0')) : 0;
+
+    if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+        return NaN
+    }
+
+    let offsetMs = 0;
+
+    if (match[8] !== 'Z') {
+        const
+            offsetHours   = Number(match[10]),
+            offsetMinutes = Number(match[11]);
+
+        if (offsetHours > 23 || offsetMinutes > 59) {
+            return NaN
+        }
+
+        offsetMs = (match[9] === '+' ? -1 : 1) * (offsetHours * 60 + offsetMinutes) * 60000
+    }
+
+    const utcDate = new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms));
+
+    if (
+        utcDate.getUTCFullYear() !== year ||
+        utcDate.getUTCMonth() !== month - 1 ||
+        utcDate.getUTCDate() !== day
+    ) {
+        return NaN
+    }
+
+    return utcDate.getTime() + offsetMs
+}
+
+/**
+ * @summary Reports whether a merge timestamp qualifies for a merge page under `since`. Accepts only explicit ISO-8601
+ * timestamps with timezone (`Z` or `±HH:MM`) or finite epoch milliseconds (rejecting calendar rollovers and ambiguous
+ * non-ISO dates). Returns `false` while `since` is `null` or `mergedAt` is absent/invalid; throws on an invalid
+ * non-null `since` so a cutover typo cannot silently switch merge pages off.
+ * @param {String|Number|null|undefined} mergedAt Explicit ISO-8601 timestamp with timezone or finite epoch milliseconds
+ * @param {String|Number|null} [since=MERGE_PAGES_SINCE] Cutover timestamp (explicit ISO-8601 with timezone or finite
+ * epoch milliseconds), or `null` when off
  * @returns {Boolean}
- * @throws {TypeError} When `since` is non-null and not a parseable ISO timestamp or finite epoch millisecond value
+ * @throws {TypeError} When `since` is non-null and not a valid ISO-8601 timestamp with timezone or finite epoch ms
  */
 export function hasMergePage(mergedAt, since = MERGE_PAGES_SINCE) {
     if (since === null) {
         return false
     }
 
-    const sinceMs = typeof since === 'number' ? since : typeof since === 'string' ? Date.parse(since) : NaN;
+    const sinceMs = parseTimestampMs(since);
 
     if (!Number.isFinite(sinceMs)) {
-        throw new TypeError(`since must be null or a valid timestamp, got ${since}`)
+        throw new TypeError(`since must be null, a valid ISO-8601 timestamp with timezone, or finite epoch ms, got ${since}`)
     }
 
-    const mergedMs = typeof mergedAt === 'number' ? mergedAt : typeof mergedAt === 'string' ? Date.parse(mergedAt) : NaN;
+    const mergedMs = parseTimestampMs(mergedAt);
 
     return Number.isFinite(mergedMs) && mergedMs >= sinceMs
 }

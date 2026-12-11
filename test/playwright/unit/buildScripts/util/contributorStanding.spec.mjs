@@ -162,7 +162,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
         expect(() => mergePageUrl('outside-dev', 'x42', 'neo', 20999)).toThrow(TypeError)
     });
 
-    test('MERGE_PAGES_SINCE starts off as null, and hasMergePage is false while null or before cutover, true at or after, and throws on invalid non-null since', () => {
+    test('MERGE_PAGES_SINCE starts off as null, and hasMergePage enforces strict ISO-8601 or finite epoch ms across cutover and merge inputs', () => {
         const cutover = '2026-12-12T00:00:00Z';
 
         expect(MERGE_PAGES_SINCE).toBeNull();
@@ -170,15 +170,44 @@ test.describe('buildScripts/util/contributorStanding', () => {
         expect(hasMergePage('2026-12-12T00:00:00Z', null)).toBe(false);
         expect(hasMergePage('2026-12-11T23:59:59Z', cutover)).toBe(false);
         expect(hasMergePage('2026-12-12T00:00:00Z', cutover)).toBe(true);
+        expect(hasMergePage('2026-12-12T00:00:00.5Z', cutover)).toBe(true);
         expect(hasMergePage('2026-12-12T00:00:01Z', cutover)).toBe(true);
+        expect(hasMergePage('2026-12-12T01:00:00+01:00', cutover)).toBe(true);
+        expect(hasMergePage('2026-12-12T00:59:59+01:00', cutover)).toBe(false);
+        expect(hasMergePage('2026-12-11T19:00:00-05:00', cutover)).toBe(true);
+        expect(hasMergePage('2024-02-29T00:00:00Z', '2024-02-29T00:00:00Z')).toBe(true);
         expect(hasMergePage(Date.parse(cutover), Date.parse(cutover))).toBe(true);
+        expect(hasMergePage(Date.parse(cutover) - 1, Date.parse(cutover))).toBe(false);
 
-        for (const badMergedAt of [null, undefined, '', 'not-a-date', NaN, Infinity]) {
-            expect(hasMergePage(badMergedAt, cutover)).toBe(false)
+        const invalidTimestamps = [
+            '',
+            'not-a-date',
+            '2026-02-30T00:00:00Z',
+            '2025-02-29T00:00:00Z',
+            '2026-04-31T00:00:00Z',
+            '2026-13-01T00:00:00Z',
+            '2026-12-12T24:00:00Z',
+            '2026-12-12T00:60:00Z',
+            '2026-12-12T00:00:60Z',
+            '2026-12-12T00:00:00+24:00',
+            '2026-12-12T00:00:00+00:60',
+            '01/02/2026',
+            '2026-12-12',
+            '2026-12-12T00:00:00',
+            '2026-12-12 00:00:00Z',
+            '0050-01-01T00:00:00Z',
+            NaN,
+            Infinity,
+            -Infinity,
+            {}
+        ];
+
+        for (const badMergedAt of [null, undefined, ...invalidTimestamps]) {
+            expect(hasMergePage(badMergedAt, '2026-01-01T00:00:00Z')).toBe(false)
         }
 
-        for (const badSince of ['', 'not-a-date', '2026-13-45T00:00:00Z', NaN, Infinity, {}]) {
-            expect(() => hasMergePage(cutover, badSince)).toThrow(TypeError);
+        for (const badSince of invalidTimestamps) {
+            expect(() => hasMergePage('2026-03-02T00:00:00Z', badSince)).toThrow(TypeError);
             expect(() => hasMergePage(null, badSince)).toThrow(TypeError)
         }
     });
