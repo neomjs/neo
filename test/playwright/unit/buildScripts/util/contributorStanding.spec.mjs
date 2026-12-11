@@ -6,6 +6,7 @@ import {test, expect} from '@playwright/test';
 import {
     BADGES_SINCE,
     INVITATIONS,
+    MERGE_PAGES_SINCE,
     PORTFOLIO_INVITATION,
     RUNGS,
     badgeFolder,
@@ -13,10 +14,13 @@ import {
     claimLimit,
     countMergedPrItems,
     decideMergeComment,
+    hasMergePage,
     headsUpMarker,
     invitation,
     isUnsearchableUserError,
     mergeMarker,
+    mergePageFolder,
+    mergePageUrl,
     nextIssues,
     parseOptOut,
     resolveOrgMergedPrCount,
@@ -128,6 +132,51 @@ test.describe('buildScripts/util/contributorStanding', () => {
         expect(() => badgeFolder('outside-dev', 'x42')).toThrow(TypeError);
         expect(() => badgeFolder('outside-dev', undefined)).toThrow(TypeError);
         expect(badgeFolder('outside-dev', '4242')).toBe('outside-dev-4242')
+    });
+
+    test('mergePageFolder and mergePageUrl name a merge page under the account folder for ordinary and renamed accounts', () => {
+        expect(mergePageFolder('Outside-Dev', 4242, 'neo', 20999)).toBe('outside-dev-4242/neo-20999');
+        expect(mergePageFolder('Outside-Dev', '4242', 'Neo-Agent-Skills', '42')).toBe('outside-dev-4242/neo-agent-skills-42');
+        expect(mergePageFolder('Outside-Dev', 4242, 'neo.mjs', 7)).toBe('outside-dev-4242/neo.mjs-7');
+        expect(mergePageUrl('Outside-Dev', 4242, 'neo', 20999)).toBe('https://neomjs.com/badges/outside-dev-4242/neo-20999/');
+
+        // A renamed account keeps its numeric id across its previous and current login folders
+        expect(mergePageFolder('Old-Handle', 4242, 'neo', 20999)).toBe('old-handle-4242/neo-20999');
+        expect(mergePageFolder('New-Handle', 4242, 'neo', 20999)).toBe('new-handle-4242/neo-20999');
+        expect(mergePageUrl('Old-Handle', 4242, 'neo', 20999)).toBe('https://neomjs.com/badges/old-handle-4242/neo-20999/');
+        expect(mergePageUrl('New-Handle', 4242, 'neo', 20999)).toBe('https://neomjs.com/badges/new-handle-4242/neo-20999/')
+    });
+
+    test('mergePageFolder and mergePageUrl refuse a repository name or number that is not a plain path segment', () => {
+        for (const badRepo of ['', '.', '..', '.git', 'neo.', 'foo..bar', '-neo', 'neo-', 'neomjs/neo', 'neo\\sub', 'neo?a=1', 'neo#1', 'neo repo', null, undefined, 42]) {
+            expect(() => mergePageFolder('outside-dev', 4242, badRepo, 20999)).toThrow(TypeError);
+            expect(() => mergePageUrl('outside-dev', 4242, badRepo, 20999)).toThrow(TypeError)
+        }
+
+        for (const badNumber of [0, -1, 1.5, NaN, Infinity, '', '0', '01', '20999/../../x', 'abc', null, undefined, true]) {
+            expect(() => mergePageFolder('outside-dev', 4242, 'neo', badNumber)).toThrow(TypeError);
+            expect(() => mergePageUrl('outside-dev', 4242, 'neo', badNumber)).toThrow(TypeError)
+        }
+
+        expect(() => mergePageFolder('-outside', 4242, 'neo', 20999)).toThrow(TypeError);
+        expect(() => mergePageUrl('outside-dev', 'x42', 'neo', 20999)).toThrow(TypeError)
+    });
+
+    test('MERGE_PAGES_SINCE starts off as null, and hasMergePage is false while null or before cutover and true at or after', () => {
+        const cutover = '2026-12-12T00:00:00Z';
+
+        expect(MERGE_PAGES_SINCE).toBeNull();
+        expect(hasMergePage('2026-12-12T00:00:00Z')).toBe(false);
+        expect(hasMergePage('2026-12-12T00:00:00Z', null)).toBe(false);
+        expect(hasMergePage('2026-12-11T23:59:59Z', cutover)).toBe(false);
+        expect(hasMergePage('2026-12-12T00:00:00Z', cutover)).toBe(true);
+        expect(hasMergePage('2026-12-12T00:00:01Z', cutover)).toBe(true);
+        expect(hasMergePage(Date.parse(cutover), Date.parse(cutover))).toBe(true);
+
+        for (const badTime of [null, undefined, '', 'not-a-date', NaN, Infinity]) {
+            expect(hasMergePage(badTime, cutover)).toBe(false);
+            expect(hasMergePage(cutover, badTime)).toBe(false)
+        }
     });
 
     test('the opt-out list reads as numeric account ids, and anything else as unknown', () => {

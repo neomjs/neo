@@ -10,7 +10,8 @@
  * the merge. "Outside" is `isOutsideHuman` of `claimResponse.mjs`; this module writes no second definition.
  *
  * The badge generator of `neomjs/pages` reads {@link RUNGS}, {@link standing}, {@link BADGES_SINCE},
- * {@link badgeFolder}, {@link badgeLine} and the outside test from here, so they are a contract across repositories:
+ * {@link MERGE_PAGES_SINCE}, {@link badgeFolder}, {@link badgeLine}, {@link mergePageFolder}, {@link mergePageUrl},
+ * {@link hasMergePage} and the outside test from here, so they are a contract across repositories:
  * a rung's slug is never renamed, removed or repurposed, and its badge art has a colour for each slug. A renamed rung
  * changes its `name`; a new rung adds an entry and its art. Each reader checks out exactly this file and
  * `claimResponse.mjs`, so this module imports nothing else.
@@ -41,6 +42,13 @@ export const RUNGS = Object.freeze([
  * @member {String|null} BADGES_SINCE
  */
 export const BADGES_SINCE = '2019-11-01T00:00:00Z';
+
+/**
+ * The time from which a merged pull request gets its own merge page under the account's badge folder, as an ISO
+ * timestamp. null switches merge pages off: the generator writes no merge page and no merge comment hands one over.
+ * @member {String|null} MERGE_PAGES_SINCE
+ */
+export const MERGE_PAGES_SINCE = null;
 
 /**
  * The invitation a comment at a rung closes with, chosen by {@link invitation}.
@@ -311,6 +319,63 @@ export function badgeLine(login, id, form = 'card') {
     const url = `${BADGE_ROOT}/${badgeFolder(login, id)}/`;
 
     return `<a href="${url}"><img src="${url}${form}.svg" alt="Neo.mjs contributor"></a>`
+}
+
+/**
+ * @summary The folder under `badges/` for a merged pull request's page: the account's {@link badgeFolder}, then the
+ * repository name in lowercase and pull request number (`<login>-<id>/<repository>-<number>`).
+ * @param {String} login
+ * @param {Number|String} id
+ * @param {String} repository Plain repository name within the organisation (e.g. `neo`, `neo-agent-skills`)
+ * @param {Number|String} number Positive pull request number
+ * @returns {String}
+ * @throws {TypeError} When the account fails {@link badgeFolder}, `repository` is not a plain path segment, or
+ * `number` is not a positive integer
+ */
+export function mergePageFolder(login, id, repository, number) {
+    const
+        account   = badgeFolder(login, id),
+        validRepo = typeof repository === 'string' && /^[a-z\d](?:[a-z\d._-]*[a-z\d])?$/i.test(repository) && !repository.includes('..'),
+        validNum  = (typeof number === 'number' && Number.isSafeInteger(number) && number > 0) ||
+            (typeof number === 'string' && /^[1-9]\d*$/.test(number));
+
+    if (!validRepo || !validNum) {
+        throw new TypeError(`no merge page folder for repository ${repository} and number ${number}`)
+    }
+
+    return `${account}/${repository.toLowerCase()}-${number}`
+}
+
+/**
+ * @summary The public URL of a merged pull request's page under {@link BADGE_ROOT}, with the trailing slash.
+ * @param {String} login
+ * @param {Number|String} id
+ * @param {String} repository Plain repository name within the organisation (e.g. `neo`, `neo-agent-skills`)
+ * @param {Number|String} number Positive pull request number
+ * @returns {String}
+ * @throws {TypeError} When any argument fails {@link mergePageFolder} validation
+ */
+export function mergePageUrl(login, id, repository, number) {
+    return `${BADGE_ROOT}/${mergePageFolder(login, id, repository, number)}/`
+}
+
+/**
+ * @summary Reports whether a merge timestamp qualifies for a merge page under `since`. Returns `false` while `since`
+ * is `null` or either timestamp cannot be parsed.
+ * @param {String|Number|null|undefined} mergedAt ISO timestamp or epoch milliseconds
+ * @param {String|Number|null} [since=MERGE_PAGES_SINCE] Cutover ISO timestamp, epoch milliseconds, or `null` when off
+ * @returns {Boolean}
+ */
+export function hasMergePage(mergedAt, since = MERGE_PAGES_SINCE) {
+    if (since === null || since === undefined || since === '') {
+        return false
+    }
+
+    const
+        mergedMs = typeof mergedAt === 'number' ? mergedAt : typeof mergedAt === 'string' ? Date.parse(mergedAt) : NaN,
+        sinceMs  = typeof since    === 'number' ? since    : typeof since    === 'string' ? Date.parse(since)    : NaN;
+
+    return Number.isFinite(mergedMs) && Number.isFinite(sinceMs) && mergedMs >= sinceMs
 }
 
 /**
