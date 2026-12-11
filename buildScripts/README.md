@@ -488,12 +488,26 @@ keep their original HTML when served alongside development apps. Use `--no-auto-
 development watcher off explicitly.
 
 ## `npm run test`
-**Script:** `playwright test`
+**Script:** `playwright test -c test/playwright/playwright.config.mjs`
 
-Runs the automated test suite using Playwright.
-*   `npm run test`: Runs all tests.
+Runs the aggregate Playwright suite. The default config collects every `*.spec.mjs` under
+`test/playwright/`, with two intentional exclusions:
+
+*   `clipboard/`: opt-in, because the specs mutate the host OS clipboard across Chromium, WebKit,
+    and Firefox (hosted CI installs Chromium only). Run them deliberately with
+    `npm run test-clipboard` (`playwright.config.clipboard.mjs`).
+*   `update-chain/`: opt-in via its own config,
+    `npx playwright test -c test/playwright/playwright.config.update-chain.mjs`. The update-chain
+    goal bar is deliberately red until its Epic legs land, and its `retries: 0` invariant would be
+    defeated by the aggregate runner's retries, so it stays out of the default gate.
+
+Related commands:
+
 *   `npm run test-components`: Runs component-level tests.
+*   `npm run test-e2e`: Runs end-to-end tests.
 *   `npm run test-unit`: Runs unit tests.
+*   `npm run test-unit-tz`: Runs the timezone-discriminating unit tier
+    (`TZ=Pacific/Kiritimati` by default).
 
 ## `npm run watch-themes`
 **Script:** `buildScripts/helpers/watchThemes.mjs`
