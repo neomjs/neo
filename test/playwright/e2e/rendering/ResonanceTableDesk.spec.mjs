@@ -106,14 +106,28 @@ test.describe('examples/worker/resonanceTable — Across the Desk multi-window w
                 return raw ? parseFloat(raw) : 0
             }, {timeout: 20000}).toBeGreaterThan(0.02);
 
-            const initialRect = await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rect');
-            const initialRms  = parseFloat(await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rms'));
-            const getDeskStep = () => worker.evaluate(async () => {
-                const carrier = Neo.examples.worker.resonanceTable.DeskCoordinator.getCarrierWindow();
-                const tel     = await carrier?.canvas?.renderer?.getDeskTelemetry({windowId: carrier.windowId});
-                return tel?.stepCount || 0
-            });
-            const initialStep = await getDeskStep();
+            const
+                initialRect   = await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rect'),
+                initialRms    = parseFloat(await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rms')),
+                getDeskSample = (probeWindowId = ids.hydrophone) => worker.evaluate(async winId => {
+                    const
+                        coord   = Neo.examples.worker.resonanceTable.DeskCoordinator,
+                        carrier = coord.getCarrierWindow(),
+                        entry   = coord.windows.get(winId),
+                        tel     = await carrier?.canvas?.renderer?.getDeskTelemetry({windowId: carrier.windowId}),
+                        probe   = tel?.probes?.find(p => p.id === `desk-${winId}`) || null;
+
+                    return {
+                        expectedX : entry?.viewRect && coord.worldRect ? Math.round(entry.viewRect.x + entry.localX - coord.worldRect.x) : null,
+                        expectedY : entry?.viewRect && coord.worldRect ? Math.round(entry.viewRect.y + entry.localY - coord.worldRect.y) : null,
+                        frameCount: tel?.frameCount || 0,
+                        probe,
+                        stepCount : tel?.stepCount || 0,
+                        worldRect : coord.worldRect ? {...coord.worldRect} : null
+                    }
+                }, probeWindowId),
+                getDeskStep   = () => getDeskSample().then(sample => sample.stepCount),
+                initialStep   = await getDeskStep();
 
             // AC-3: Drag Hydrophone window inside padded margin and verify live coordinate update, continuous solver clock, and energized RMS shift.
             await moveDeskWindow(worker, ids.hydrophone, {innerHeight: 360, innerWidth: 360, screenLeft: 900, screenTop: 220});
@@ -136,12 +150,19 @@ test.describe('examples/worker/resonanceTable — Across the Desk multi-window w
             });
 
             await moveDeskWindow(worker, ids.hydrophone, {innerHeight: 360, innerWidth: 360, screenLeft: edgeInfo.edgeX, screenTop: 120});
-            await expect.poll(async () => {
-                const raw = await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rms');
-                return raw ? parseFloat(raw) : 0
-            }, {timeout: 15000}).toBeGreaterThan(0.015);
 
-            const stepBeforeCross = await getDeskStep();
+            let beforeCross = null;
+
+            await expect.poll(async () => {
+                const sample = await getDeskSample();
+
+                if (sample.probe && sample.probe.x === sample.expectedX && sample.probe.y === sample.expectedY && sample.probe.rms > 0.015) {
+                    beforeCross = sample;
+                    return true
+                }
+
+                return false
+            }, {timeout: 15000}).toBe(true);
 
             await moveDeskWindow(worker, ids.hydrophone, {innerHeight: 360, innerWidth: 360, screenLeft: edgeInfo.edgeX + 1, screenTop: 120});
 
@@ -149,9 +170,35 @@ test.describe('examples/worker/resonanceTable — Across the Desk multi-window w
                 return Neo.examples.worker.resonanceTable.DeskCoordinator.worldRect.width
             }), {timeout: 10000}).toBeGreaterThan(edgeInfo.width);
 
-            await expect.poll(async () => await getDeskStep(), {timeout: 10000}).toBeGreaterThan(stepBeforeCross + 3);
-            const rmsAfterCross = parseFloat(await hydPage.locator('.resonance-desk-window').getAttribute('data-desk-rms'));
-            expect(rmsAfterCross, 'in-flight GPU wave field must remain energized across 1-px bounds expansion').toBeGreaterThan(0.012);
+            const expectedAfter = await getDeskSample();
+            expect(expectedAfter.expectedX, '1-px bounds cross must shift world-relative probe coordinate').not.toBe(beforeCross.expectedX);
+
+            let landedFrame = null,
+                afterCross  = null;
+
+            await expect.poll(async () => {
+                const sample = await getDeskSample();
+
+                if (!sample.probe || sample.probe.x !== sample.expectedX || sample.probe.y !== sample.expectedY) {
+                    return false
+                }
+
+                if (landedFrame === null) {
+                    landedFrame = sample.frameCount;
+                    return false
+                }
+
+                if (sample.frameCount >= landedFrame + 1) {
+                    afterCross = sample;
+                    return true
+                }
+
+                return false
+            }, {intervals: [25, 50, 100], timeout: 10000}).toBe(true);
+
+            expect(afterCross.stepCount, 'GPU solver clock must advance monotonically across 1-px bounds expansion').toBeGreaterThan(beforeCross.stepCount + 3);
+            expect(afterCross.stepCount - beforeCross.stepCount, 'post-cross check must sample before a reset wave could re-traverse the desk').toBeLessThan(120);
+            expect(afterCross.probe.rms, 'in-flight GPU wave field must remain energized across 1-px bounds expansion').toBeGreaterThan(0.012);
 
             // Surface-aware pause & resume: pausing just the Slit host keeps visible peers and shared solver stepping, and resume stays live.
             const stepBeforeSlitPause = await getDeskStep();
