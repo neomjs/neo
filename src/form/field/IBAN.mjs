@@ -60,17 +60,17 @@ class IBAN extends Text {
             return false
         }
 
-        const compact = value.replace(/\s+/g, '');
+        let compact = value.replace(/\s+/g, '');
 
         if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(compact)) {
             return false
         }
 
-        const rearranged = compact.slice(4) + compact.slice(0, 4);
-        let   remainder  = 0;
+        let rearranged = compact.slice(4) + compact.slice(0, 4);
+        let remainder  = 0;
 
         for (let i = 0, len = rearranged.length; i < len; i++) {
-            const code = rearranged.charCodeAt(i);
+            let code = rearranged.charCodeAt(i);
 
             if (code >= 48 && code <= 57) {
                 remainder = (remainder * 10 + (code - 48)) % 97

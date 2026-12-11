@@ -157,7 +157,7 @@ class Picker extends Text {
      * @protected
      */
     afterSetTheme(value, oldValue) {
-        const inherited = this.#applyingInheritedTheme;
+        let inherited = this.#applyingInheritedTheme;
 
         this.#applyingInheritedTheme = false;
         super.afterSetTheme(value, oldValue);
@@ -165,7 +165,7 @@ class Picker extends Text {
         if (inherited && this.pickerConfig?.theme) return;
 
         if (oldValue !== undefined && this.pickerConfig?.theme) {
-            const {theme, ...rest} = this.pickerConfig;
+            let {theme, ...rest} = this.pickerConfig;
             this.pickerConfig = rest
         }
 
@@ -181,7 +181,7 @@ class Picker extends Text {
      * @protected
      */
     applyParentTheme(theme, config) {
-        const previous = this.#applyingInheritedTheme;
+        let previous = this.#applyingInheritedTheme;
         this.#applyingInheritedTheme = true;
 
         try {
@@ -201,7 +201,7 @@ class Picker extends Text {
      * @returns {Neo.container.Base}
      */
     createPicker() {
-        const
+        let
             me              = this,
             {pickerWidth}   = me,
             pickerComponent = me.createPickerComponent();
@@ -283,7 +283,7 @@ class Picker extends Text {
      * @protected
      */
     isInteractionPath(path=[]) {
-        const ids = new Set(path.map(item => item.id).filter(Boolean));
+        let ids = new Set(path.map(item => item.id).filter(Boolean));
 
         return ids.has(this.id) || ids.has(this.picker?.id)
     }
@@ -386,7 +386,7 @@ class Picker extends Text {
      * @protected
      */
     onPickerHiddenChange(data) {
-        const visible = !data.value;
+        let visible = !data.value;
 
         this.pickerIsMounted = visible;
         this.syncOutsidePointerListener(visible)
@@ -450,7 +450,7 @@ class Picker extends Text {
         let {picker} = this;
 
         if (picker && !picker.ownsTheme) {
-            const theme = this.resolvePickerTheme();
+            let theme = this.resolvePickerTheme();
 
             if (picker.theme !== theme) {
                 picker.applyParentTheme(theme)

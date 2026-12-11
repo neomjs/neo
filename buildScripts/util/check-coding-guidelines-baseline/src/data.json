@@ -9,7 +9,6 @@
     "max-positional-params": ["Pipeline.execute","Pipeline.executeRemoteOrLocal","Pipeline.intercept","Pipeline.interceptResponse","Pipeline.measureStage","Pipeline.readCached","Pipeline.runLocal","Pipeline.runPrepared","Pipeline.runStages"],
     "method-jsdoc": ["Pipeline.measureStage"],
     "method-order": ["Pipeline.beforeSetConnection","Pipeline.beforeSetNormalizer","Pipeline.clearCache","Pipeline.cloneReadCacheValue","Pipeline.create","Pipeline.createRemoteExecution","Pipeline.destroy","Pipeline.execute","Pipeline.executeRemoteOrLocal","Pipeline.getReadCacheKey","Pipeline.getTelemetrySize","Pipeline.intercept","Pipeline.measureStage","Pipeline.profile"],
-    "no-method-const": ["Pipeline.clearCache","Pipeline.cloneReadCacheValue","Pipeline.construct","Pipeline.createRemoteExecution","Pipeline.executeRemoteOrLocal","Pipeline.getReadCacheKey","Pipeline.getTelemetrySize","Pipeline.initRemoteExecution","Pipeline.intercept","Pipeline.interceptResponse","Pipeline.invalidateReadCache","Pipeline.measureStage","Pipeline.onConnectionPush","Pipeline.preloadInterceptors","Pipeline.profile","Pipeline.publishTelemetry","Pipeline.readCached","Pipeline.runLocal","Pipeline.runPrepared","Pipeline.runStages","Pipeline.setGlobalInterceptors","Pipeline.setInterceptors"],
     "prefer-batch-set": ["Pipeline.createRemoteExecution","Pipeline.setInterceptors"],
     "prefer-me-alias": ["Pipeline.beforeSetNormalizer","Pipeline.clearCache","Pipeline.construct","Pipeline.intercept","Pipeline.interceptResponse","Pipeline.onParserData","Pipeline.profile","Pipeline.publishPipelineEvent","Pipeline.publishTelemetry"],
     "static-config-order": ["Pipeline.logTelemetry"]
@@ -19,7 +18,6 @@
     "compact-jsdoc-loss": ["RecordFactory.recordClasses","RecordFactory.recordWriteEpochs"],
     "max-positional-params": ["RecordFactory.applyPreparedFields","RecordFactory.deriveFieldValue"],
     "method-order": ["RecordFactory.#bumpWriteEpoch","RecordFactory.applyPreparedFields","RecordFactory.isCanonicalFieldValue","RecordFactory.observeRecord","RecordFactory.releaseRecordClass"],
-    "no-method-const": ["RecordFactory.#bumpWriteEpoch","RecordFactory.applyPreparedFields","RecordFactory.assignDefaultValues","RecordFactory.deriveRecordData","RecordFactory.getWriteEpoch","RecordFactory.isCanonicalFieldValue","RecordFactory.observeRecord","RecordFactory.onRecordChange","RecordFactory.restoreOwnValues","RecordFactory.setRecordFields"],
     "no-private-methods": ["RecordFactory.#bumpWriteEpoch"],
     "prefer-me-alias": ["RecordFactory.applyPreparedFields","RecordFactory.observeRecord"]
   },
@@ -28,7 +26,6 @@
     "compact-jsdoc-loss": ["Store.keyChanges","Store.resolvedModel","Store.streamingReads"],
     "max-positional-params": ["Store.#isWritableRowField","Store.#reads","Store.find","Store.findBy","Store.getCanonicalKey","Store.insert"],
     "method-order": ["Store.#isWritableRowField","Store.#reads","Store.assignInternalId","Store.beforeSetData","Store.createAllItems","Store.destroy","Store.getCanonicalKey","Store.getFilterValues","Store.getInternalId","Store.holdsRecords","Store.isPipelinePushProjectionUncertain","Store.onAllItemsRecordChange","Store.onConstructed","Store.onRecordBaselineChange","Store.readResponse","Store.remoteCreate"],
-    "no-method-const": ["Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.add","Store.afterSetSourceId","Store.createAllItems","Store.doSort","Store.filter","Store.findBy","Store.getFilterValues","Store.getRow","Store.getSearchRefusal","Store.hydrateRecord","Store.load","Store.onCollectionMutate","Store.onRecordChange","Store.onSourceLoad","Store.shouldReapplySorters","Store.updateKey","Store.updateRecords","Store.updateRows"],
     "no-private-methods": ["Store.#isWritableRowField","Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.#reapply"],
     "prefer-batch-set": ["Store.#loadRecords"],
     "prefer-me-alias": ["Store.#reapply","Store.construct","Store.createAllItems","Store.findBy","Store.getCanonicalKey","Store.getRow","Store.onAllItemsRecordChange","Store.onRecordBaselineChange","Store.onRecordChange","Store.shouldReapplyFilters","Store.updateKey"]
@@ -36,34 +33,29 @@
   "src/data/TreeStore.mjs": {
     "max-positional-params": ["TreeStore.#addChild","TreeStore.splice"],
     "method-order": ["TreeStore.getFilterValues","TreeStore.getInsertIndexForNode","TreeStore.getRow","TreeStore.hydrateRecord"],
-    "no-method-const": ["TreeStore.doSort","TreeStore.filter","TreeStore.getRow","TreeStore.hydrateRecord","TreeStore.splice"],
     "no-private-methods": ["TreeStore.#addChild","TreeStore.#rebuildKeysAndCount"],
     "prefer-me-alias": ["TreeStore.get"]
   },
   "src/data/connection/Base.mjs": {
     "class-summary-first": ["Base"],
-    "method-order": ["Base.appendParams"],
-    "no-method-const": ["Base.resolveUrl"]
+    "method-order": ["Base.appendParams"]
   },
   "src/data/connection/Fetch.mjs": {
     "class-summary-first": ["Fetch"],
     "max-positional-params": ["Fetch.patch","Fetch.post","Fetch.put","Fetch.request"],
     "method-order": ["Fetch.delete"],
-    "no-method-const": ["Fetch.request"],
     "prefer-me-alias": ["Fetch.read"]
   },
   "src/data/connection/Rpc.mjs": {
     "class-summary-first": ["Rpc"]
   },
   "src/data/connection/Stream.mjs": {
-    "class-summary-first": ["Stream"],
-    "no-method-const": ["Stream.read"]
+    "class-summary-first": ["Stream"]
   },
   "src/data/connection/WebSocket.mjs": {
     "class-summary-first": ["Socket"],
     "method-jsdoc": ["Socket.destroy","Socket.onError"],
     "method-order": ["Socket.sendMessage"],
-    "no-method-const": ["Socket.attemptReconnect","Socket.onClose"],
     "prefer-me-alias": ["Socket.onClose","Socket.onOpen"]
   },
   "src/data/connection/Xhr.mjs": {
@@ -79,14 +71,12 @@
     "max-positional-params": ["Chain.#copyData"],
     "method-jsdoc": ["Chain.#copyData","Chain.#dispose","Chain.#isPlainObject","Chain.#registeredClass","Chain.get handlers","Chain.retire"],
     "method-order": ["Chain.#dispose"],
-    "no-method-const": ["Chain.#copyData","Chain.#dispose","Chain.acquire","Chain.construct","Chain.validateDescriptors"],
     "no-private-methods": ["Chain.#copyData","Chain.#dispose","Chain.#isPlainObject","Chain.#registeredClass"],
     "prefer-me-alias": ["Chain.#dispose","Chain.acquire","Chain.construct","Chain.retire"]
   },
   "src/data/normalizer/Path.mjs": {
     "max-positional-params": ["Path.materialize","Path.validateGrammarChar"],
-    "method-order": ["Path.materialize","Path.normalize"],
-    "no-method-const": ["Path.validateGrammarChar"]
+    "method-order": ["Path.materialize","Path.normalize"]
   },
   "src/data/normalizer/Tree.mjs": {
     "max-positional-params": ["Tree.flattenNodes"],
@@ -97,7 +87,6 @@
   },
   "src/data/parser/Stream.mjs": {
     "class-summary-first": ["Stream"],
-    "method-order": ["Stream.getProgressiveChunkSize"],
-    "no-method-const": ["Stream.read"]
+    "method-order": ["Stream.getProgressiveChunkSize"]
   }
 }
