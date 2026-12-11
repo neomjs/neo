@@ -37,7 +37,7 @@ class IntervalPacker extends Base {
      * @returns {Object[]} Packed entries; the array's `byItem` Map indexes them by input item.
      */
     static pack(items, options={}) {
-        const
+        let
             results    = [],
             byItem     = new Map(),
             startField = options.startField || 'startDate',
@@ -52,8 +52,8 @@ class IntervalPacker extends Base {
             return results
         }
 
-        const entries = items.map((item, inputIndex) => {
-            const
+        let entries = items.map((item, inputIndex) => {
+            let
                 rawStart = item?.[startField],
                 rawEnd   = item?.[endField],
                 startMs  = rawStart instanceof Date ? rawStart.getTime() : new Date(rawStart).getTime(),
@@ -70,7 +70,7 @@ class IntervalPacker extends Base {
         });
 
         // Sort working copy by startMs ASC, then longer/later endMs DESC, then original inputIndex ASC
-        const sorted = [...entries].sort((a, b) =>
+        let sorted = [...entries].sort((a, b) =>
             (a.startMs - b.startMs) ||
             (b.endMs - a.endMs)     ||
             (a.inputIndex - b.inputIndex)
@@ -80,11 +80,11 @@ class IntervalPacker extends Base {
             laneEndTimes  = [],
             clusterMaxEnd = -Infinity;
 
-        const flushCluster = () => {
+        let flushCluster = () => {
             if (cluster.length === 0) {
                 return
             }
-            const laneCount = Math.max(1, laneEndTimes.length);
+            let laneCount = Math.max(1, laneEndTimes.length);
             for (const entry of cluster) {
                 entry.laneCount = laneCount
             }
@@ -104,7 +104,7 @@ class IntervalPacker extends Base {
 
             for (let lane = 0; lane < laneEndTimes.length; lane++) {
                 // Zero-duration milestones occupy their instant, so two milestones at the same timestamp take distinct lanes
-                const canReuse = entry.startMs === entry.endMs
+                let canReuse = entry.startMs === entry.endMs
                     ? laneEndTimes[lane] < entry.startMs
                     : laneEndTimes[lane] <= entry.startMs;
 
@@ -132,7 +132,7 @@ class IntervalPacker extends Base {
         flushCluster();
 
         for (const entry of entries) {
-            const packed = {
+            let packed = {
                 item     : entry.item,
                 lane     : entry.lane,
                 laneCount: entry.laneCount
