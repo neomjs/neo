@@ -1,4 +1,5 @@
 import Button        from '../button/Base.mjs';
+import Catalog       from '../localization/Catalog.mjs';
 import ChipField     from '../form/field/Chip.mjs';
 import Container     from '../container/Base.mjs';
 import DateField     from '../form/field/Date.mjs';
@@ -22,6 +23,31 @@ import Events        from './store/Events.mjs';
  * @extends Neo.dialog.Base
  */
 class EventEditor extends Dialog {
+    /**
+     * English labels and translator context for the editor chrome.
+     * @member {Object} i18n
+     * @static
+     */
+    static i18n = {
+        'neo.timeline.eventEditor.action.cancel'       : {context: 'Discard the event edit and close the editor', default: 'Cancel'},
+        'neo.timeline.eventEditor.action.save'         : {context: 'Save the event edit and close the editor', default: 'Save'},
+        'neo.timeline.eventEditor.bound.end'           : {context: 'Name of the end bound inside a validation message', default: 'end'},
+        'neo.timeline.eventEditor.bound.start'         : {context: 'Name of the start bound inside a validation message', default: 'start'},
+        'neo.timeline.eventEditor.error.endBeforeStart': {context: 'Validation error when the end precedes the start', default: 'End date must not precede start date'},
+        'neo.timeline.eventEditor.error.invalidDate'   : {context: 'Validation error for an unreadable bound date', default: 'Invalid {label} date', params: ['label']},
+        'neo.timeline.eventEditor.error.invalidTime'   : {context: 'Validation error for an unreadable bound time', default: 'Invalid {label} time', params: ['label']},
+        'neo.timeline.eventEditor.error.saveRefused'   : {context: 'Fallback error when the owner refuses an edit without a message', default: 'The edit could not be saved.'},
+        'neo.timeline.eventEditor.field.end'           : {context: 'Label of the end date field', default: 'End'},
+        'neo.timeline.eventEditor.field.endTime'       : {context: 'Label of the end time field', default: 'End time'},
+        'neo.timeline.eventEditor.field.progress'      : {context: 'Label of the percent done field', default: 'Progress (%)'},
+        'neo.timeline.eventEditor.field.resource'      : {context: 'Label of the single resource field', default: 'Resource'},
+        'neo.timeline.eventEditor.field.resources'     : {context: 'Label of the multi resource assignment field', default: 'Resources'},
+        'neo.timeline.eventEditor.field.start'         : {context: 'Label of the start date field', default: 'Start'},
+        'neo.timeline.eventEditor.field.startTime'     : {context: 'Label of the start time field', default: 'Start time'},
+        'neo.timeline.eventEditor.field.title'         : {context: 'Label of the event title field', default: 'Title'},
+        'neo.timeline.eventEditor.title'               : {context: 'Default dialog title of the event editor', default: 'Edit event'}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.timeline.EventEditor'
@@ -74,6 +100,11 @@ class EventEditor extends Dialog {
          * @member {Boolean} hidden=true
          */
         hidden: true,
+        /**
+         * @member {Boolean} localized=true
+         * @reactive
+         */
+        localized: true,
         /**
          * @member {Boolean} modal=true
          */
@@ -128,6 +159,19 @@ class EventEditor extends Dialog {
     form = null
 
     /**
+     * True when the owner supplied its own dialog title, which locale changes must not overwrite.
+     * @member {Boolean} hasCustomTitle=false
+     */
+    hasCustomTitle = false
+
+    /**
+     * True while {@link #refreshLocalizedStrings} writes the translated default title.
+     * @member {Boolean} applyingLocalizedTitle=false
+     * @protected
+     */
+    applyingLocalizedTitle = false
+
+    /**
      * Snapshot of normalized initial field values when {@link #record} is bound, so untouched fields never report a
      * synthetic diff.
      * @member {Object} initialValues={}
@@ -180,10 +224,13 @@ class EventEditor extends Dialog {
      * @param {Object} config
      */
     construct(config) {
+        this.hasCustomTitle = Boolean(config && Object.hasOwn(config, 'title') && config.title != null);
+
         super.construct(config);
 
         let me = this;
 
+        me.refreshLocalizedTitle();
         me.createForm();
         me.record && me.syncFormFields(me.record)
     }
@@ -231,6 +278,20 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Remembers an owner supplied title so locale changes keep it.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTitle(value, oldValue) {
+        super.afterSetTitle(value, oldValue);
+
+        if (!this.applyingLocalizedTitle && oldValue !== undefined) {
+            this.hasCustomTitle = value != null
+        }
+    }
+
+    /**
      * @summary Discards any unsaved edits, clears validation errors, and hides the dialog without writing to the record.
      */
     cancel() {
@@ -258,11 +319,14 @@ class EventEditor extends Dialog {
      * opens across the whole row, below it (`errorPositionAbsolute`, placed by `EventEditor.css`), so the row
      * keeps its height.
      * @param {String} name Record field the pair writes
-     * @param {String} label `'Start'` or `'End'`
+     * @param {String} label `'start'`, `'end'`, or a custom label text
      * @returns {Object} Container config
      */
     createDateTimeItem(name, label) {
-        let me = this;
+        let me       = this,
+            bound    = label === 'start' || label === 'end' ? label : null,
+            dateText = bound ? me.t(`neo.timeline.eventEditor.field.${bound}`) : label,
+            timeText = bound ? me.t(`neo.timeline.eventEditor.field.${bound}Time`) : `${label} time`;
 
         return {
             module: Container,
@@ -275,7 +339,7 @@ class EventEditor extends Dialog {
                 errorPositionAbsolute: true,
                 flex                 : 1,
                 id                   : `${me.id}__field__${name}`,
-                labelText            : label,
+                labelText            : dateText,
                 name,
                 required             : true
             }, {
@@ -284,7 +348,7 @@ class EventEditor extends Dialog {
                 errorPositionAbsolute: true,
                 hideLabel            : true,
                 id                   : `${me.id}__field__${name}__time`,
-                labelText            : `${label} time`,
+                labelText            : timeText,
                 maxValue             : '23:59',
                 minValue             : '00:00',
                 name                 : `${name}__time`,
@@ -312,18 +376,18 @@ class EventEditor extends Dialog {
                     module   : TextField,
                     clearable: false,
                     id       : `${me.id}__field__${titleField}`,
-                    labelText: 'Title',
+                    labelText: me.t('neo.timeline.eventEditor.field.title'),
                     name     : titleField,
                     required : true
                 },
-                me.createDateTimeItem(startDateField, 'Start'),
-                me.createDateTimeItem(endDateField,   'End'),
+                me.createDateTimeItem(startDateField, 'start'),
+                me.createDateTimeItem(endDateField,   'end'),
                 {
                     module        : NumberField,
                     clearable     : false,
                     disabledChars : null,
                     id            : `${me.id}__field__${percentDoneField}`,
-                    labelText     : 'Progress (%)',
+                    labelText     : me.t('neo.timeline.eventEditor.field.progress'),
                     maxValue      : 100,
                     minValue      : 0,
                     name          : percentDoneField,
@@ -335,7 +399,7 @@ class EventEditor extends Dialog {
                     hidden       : !me.shouldShowResourceField() || me.shouldShowAssignmentField(),
                     id           : `${me.id}__field__resourceId`,
                     labelPosition: 'left',
-                    labelText    : 'Resource',
+                    labelText    : me.t('neo.timeline.eventEditor.field.resource'),
                     name         : 'resourceId',
                     options      : me.getResourceOptions(me.record),
                     valueField   : 'id'
@@ -347,7 +411,7 @@ class EventEditor extends Dialog {
                     hidden       : !me.shouldShowAssignmentField(),
                     id           : `${me.id}__field__assignments`,
                     labelPosition: 'left',
-                    labelText    : 'Resources',
+                    labelText    : me.t('neo.timeline.eventEditor.field.resources'),
                     name         : 'assignments',
                     store        : {data: me.shouldShowAssignmentField() ? me.getResourceOptions(me.record) : []},
                     valueField   : 'id'
@@ -393,14 +457,14 @@ class EventEditor extends Dialog {
                 handler     : 'onCancelButtonClick',
                 handlerScope: me,
                 id          : `${me.id}__cancel`,
-                text        : 'Cancel'
+                text        : me.t('neo.timeline.eventEditor.action.cancel')
             }, {
                 module      : Button,
                 cls         : ['neo-timeline-event-editor-save'],
                 handler     : 'onSaveButtonClick',
                 handlerScope: me,
                 id          : `${me.id}__save`,
-                text        : 'Save'
+                text        : me.t('neo.timeline.eventEditor.action.save')
             }]
         });
 
@@ -683,6 +747,16 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Falls back to the owning timeline container locale provider, since the editor dialog
+     * renders detached from the container subtree.
+     * @param {String} [ntype]
+     * @returns {Neo.localization.Provider|null}
+     */
+    getLocaleProvider(ntype) {
+        return super.getLocaleProvider(ntype) || this.owner?.getLocaleProvider?.(ntype) || null
+    }
+
+    /**
      * @summary Resolves the `percentDoneField` name from {@link #owner}.
      * @returns {String}
      */
@@ -788,6 +862,15 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Refreshes every translated label in place, keeping unsaved draft values intact.
+     * @param {Object} payload Locale provider notification
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+        this.refreshLocalizedStrings()
+    }
+
+    /**
      * @summary Save button handler.
      * @param {Object} data
      */
@@ -857,6 +940,55 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Reprojects the dialog title, field labels and footer buttons for the active locale.
+     * Field values and errors are left untouched, so an open draft survives a locale switch.
+     */
+    refreshLocalizedStrings() {
+        let me = this;
+
+        me.refreshLocalizedTitle();
+
+        if (!me.form) {
+            return
+        }
+
+        let labels = {
+            [me.getTitleField()]               : 'neo.timeline.eventEditor.field.title',
+            [me.getStartDateField()]           : 'neo.timeline.eventEditor.field.start',
+            [`${me.getStartDateField()}__time`]: 'neo.timeline.eventEditor.field.startTime',
+            [me.getEndDateField()]             : 'neo.timeline.eventEditor.field.end',
+            [`${me.getEndDateField()}__time`]  : 'neo.timeline.eventEditor.field.endTime',
+            [me.getPercentDoneField()]         : 'neo.timeline.eventEditor.field.progress',
+            resourceId                         : 'neo.timeline.eventEditor.field.resource',
+            assignments                        : 'neo.timeline.eventEditor.field.resources'
+        };
+
+        Object.entries(labels).forEach(([name, key]) => {
+            let field = me.fieldMap.get(name);
+            field && (field.labelText = me.t(key))
+        });
+
+        let [cancelButton, saveButton] = me.footerToolbar?.items || [];
+
+        cancelButton && (cancelButton.text = me.t('neo.timeline.eventEditor.action.cancel'));
+        saveButton   && (saveButton.text   = me.t('neo.timeline.eventEditor.action.save'))
+    }
+
+    /**
+     * @summary Writes the translated default title unless the owner supplied its own.
+     * @protected
+     */
+    refreshLocalizedTitle() {
+        let me = this;
+
+        if (!me.hasCustomTitle) {
+            me.applyingLocalizedTitle = true;
+            me.title                  = me.t('neo.timeline.eventEditor.title');
+            me.applyingLocalizedTitle = false
+        }
+    }
+
+    /**
      * @summary Returns the record field a date name addresses, accepting the canonical `startDate` and `endDate`.
      * @param {String} name
      * @returns {String|null} `null` when `name` is not a bound of the bar
@@ -914,7 +1046,7 @@ class EventEditor extends Dialog {
             let endInput = me.getBoundErrorField(endDateField);
 
             if (endInput) {
-                endInput.error = 'End date must not precede start date'
+                endInput.error = me.t('neo.timeline.eventEditor.error.endBeforeStart')
             }
             return false
         }
@@ -933,7 +1065,7 @@ class EventEditor extends Dialog {
             result = owner.commitTimelineEdit(record, changes, {source: 'editor'});
             if (result === false || result?.status === 'refused') {
                 let field = me.resolveDateField(keys[0]) ? me.getBoundErrorField(keys[0]) : me.getField(keys[0]);
-                if (field) field.error = result?.message || 'The edit could not be saved.';
+                if (field) field.error = result?.message || me.t('neo.timeline.eventEditor.error.saveRefused');
                 return false
             }
         } else {
@@ -1108,14 +1240,20 @@ class EventEditor extends Dialog {
             dateInput = me.getField(field),
             timeInput = me.getField(`${field}__time`);
 
+        let boundLabel = label === 'start' || label === 'end'
+            ? me.t(`neo.timeline.eventEditor.bound.${label}`)
+            : label;
+
         if (dateInput?.value && timeInput) {
-            timeInput.error = `Invalid ${label} time`
+            timeInput.error = me.t('neo.timeline.eventEditor.error.invalidTime', {label: boundLabel})
         } else if (dateInput) {
-            dateInput.error = `Invalid ${label} date`
+            dateInput.error = me.t('neo.timeline.eventEditor.error.invalidDate', {label: boundLabel})
         }
 
         return false
     }
 }
+
+Catalog.registerDefaults(EventEditor.i18n, 'Neo.timeline.EventEditor');
 
 export default Neo.setupClass(EventEditor);

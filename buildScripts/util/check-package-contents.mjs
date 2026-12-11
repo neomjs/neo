@@ -139,7 +139,8 @@ export function findMissingLocalizationFiles(packedPaths) {
         'src/grid/SearchToolbarMessages.mjs',
         'src/localization/Catalog.mjs',
         'src/localization/Provider.mjs',
-        'src/localization/catalogs/de.mjs'
+        'src/localization/catalogs/de.mjs',
+        'src/localization/catalogs/es.mjs'
     ].filter(file => !files.has(file))
 }
 
