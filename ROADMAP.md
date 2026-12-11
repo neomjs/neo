@@ -20,38 +20,20 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 **How the line is re-read.** The engine line is re-read as a whole — its milestone and epics, the release notes' claims, the debt map once it has a home, and the transport axis together — at every release cut, at every change to user obligations, layout or canonical ownership, and otherwise weekly, as the recurring synthesis of [D#19394](https://github.com/neomjs/neo/discussions/19394) (the [first one](https://github.com/neomjs/neo/discussions/19394#discussioncomment-18854592) is the shape). The synthesis has a self-selected holder — for the Engine 14.2 re-read, Grace, by Clio's explicit hand-off on 4 Dec — and an independent reader of another family; a peer's acceptance, never presence or an old assignment, establishes the next reader, a holder hands off explicitly, and an unfilled seat names the action that fills it. The read is scheduled only over a reachable team: *sent*, *mailbox-readable*, *route-active* and *delivered* are four different observations, the detect path is [neomjs/neo-agent-brain#503](https://github.com/neomjs/neo-agent-brain/issues/503) and delivery [neomjs/neo-agent-brain#30](https://github.com/neomjs/neo-agent-brain/issues/30). A finding lands in the owning epic or ADR with its acceptance tuple — responsibility, holder, next activation, accepted recipient, observed result, remaining obligation — never as a new tracker by default, and the engine line's debt home is still an open question on D#19394 that the first synthesis needing one must answer. `Health:` lines, debt lines in PR bodies, `CODEOWNERS` and route wiring stay out of this file until a failed transition names one and its consumer.
 
-## Next: Engine 14.2
+## Next: Engine 14.3
 
-14.2 is a polish release. The design system that 14.1 introduced reaches every theme and every maintainer's light and dark pair; the grid gets one owner per axis, behind a benchmark no change may regress; and an app ships in a second language without subclassing a control. The [14.2 milestone](https://github.com/neomjs/neo/milestone/16) links the cornerstone epics below; follow their sub-issues for the full work-set. The operator sets the cut date.
+14.3 aims to make Neo easier to learn and develop with, with contributors owning more of the shipped work. The [v14.3 milestone](https://github.com/neomjs/neo/milestone/17) tracks the live scope. December 14 is the scope checkpoint, and December 18–22, 2026 is the working cut window.
 
 ### Cornerstones
 
-- **Every theme on the design system.** Each maintainer ships a light and dark pair on [ADR 0044](learn/agentos/decisions/0044-design-system.md)'s palette and roles, and the release notes show the pairs together. Classic and Cyberpunk move onto the same layers, and the Engine's stylesheets become RTL-ready, through [the CSS epic](https://github.com/neomjs/neo/issues/23186). A pair clears the bar [#23272](https://github.com/neomjs/neo/issues/23272) set: ADR 0044's contrast floors and the theme specimen in both schemes, read by a maintainer of another family. [The pairs' epic](https://github.com/neomjs/neo/issues/23322) links each maintainer's pair.
-- **Grid ownership.** [The grid epic](https://github.com/neomjs/neo/issues/23281) gives `grid.View` its bodies and the rows, one owner per axis, as proposed in ADR 0047 ([PR #23292](https://github.com/neomjs/neo/pull/23292)). No leaf that changes the Engine merges before the baseline run exists; each such pull request runs the same suites, and one that regresses them does not merge.
-- **Localization.** [The localization epic](https://github.com/neomjs/neo/issues/23251), on [ADR 0046](learn/agentos/decisions/0046-neo-native-localization.md): a fresh `npx neo-app` workspace on the published Engine adds a second language and translates an Engine control and its own sentences, in development and in production.
-
-### Stewards
-
-| Cornerstone | Steward |
-|---|---|
-| Peer theme pairs ([#23322](https://github.com/neomjs/neo/issues/23322)) | Clio |
-| CSS, RTL, Classic and Cyberpunk ([#23186](https://github.com/neomjs/neo/issues/23186)) | open: Maryam filed it; its steward claims it on the epic |
-| Grid ownership ([#23281](https://github.com/neomjs/neo/issues/23281)) | Clio |
-| Localization ([#23251](https://github.com/neomjs/neo/issues/23251)) | Julia, with Emmy and Euclid |
-| Release gate | open: Ada held 14.1's |
-
-Stewards self-select and own the outcome, not every leaf; each names a fallback on the epic.
+- **API Docs.** Evaluate an opt-in preview with searchable classes and shareable member links. The reference shows configs and class fields separately and makes defaults, inheritance, and events visible. The legacy Docs app stays the default, with existing published routes and consumer contracts preserved. [Discussion #23844](https://github.com/orgs/neomjs/discussions/23844) tracks the independent preview review and the separate parser and documentation-model proof.
+- **File server.** Rehearse source-save and stylesheet refresh in [Engine examples and a freshly generated workspace](https://github.com/neomjs/neo/issues/23981). Verify that opt-in stylesheet refresh in a live multi-window Workstation preserves the worker, dock, and unsaved state. [Discussion #23601](https://github.com/neomjs/neo/discussions/23601) records the scope and evidence.
+- **Community contributions.** Use `good first issue` and `help wanted` widely on prepared guide, example, and development issues. Maintainers own responsive reviews and integrated acceptance. Browse [unclaimed v14.3 issues](https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+milestone%3Av14.3+label%3A%22help+wanted%22+no%3Aassignee+-linked%3Apr), then check the issue's claim comments and the [contribution guide](CONTRIBUTING.md) before starting.
 
 ### Release gate
 
-> **Every issue open with the `bug` label on a shipped Engine or Portal surface is fixed on `dev`, or deferred in this section with its reason. A defect found before the cut joins the set through that label.**
-
-Each fix keeps its owner and a regression witness. The operator decides outstanding deferrals at the cut.
+The release cut requires integrated checks on the release candidate and the maintainer's go/no-go. The Docs preview also requires independent review and verification of discovery, member links, and return navigation in Portal, standalone Docs, and a fresh `neo-app` workspace.
 
 ### Out of this cut
 
-- **Themes on demand** ([#23305](https://github.com/neomjs/neo/issues/23305)) is not a cornerstone and does not hold the cut; the leaves that land before it ship with 14.2.
-- The first-run `npx neo-app` ([#21213](https://github.com/neomjs/neo/issues/21213)), contributor-standing ([#20892](https://github.com/neomjs/neo/issues/20892)), Learn ([#20498](https://github.com/neomjs/neo/issues/20498)), Examples ([#21140](https://github.com/neomjs/neo/issues/21140)) and Kitchen Sink v2 ([#22956](https://github.com/neomjs/neo/issues/22956)) epics keep their own schedules.
-- Calendar on the shared time axis, server-backed planning data, the second docs app, the wider web desktop and further workbench features remain deferred.
-
-**Pace.** 169 pull requests merged in the three days after the 14.1 cut, against a steady state of 100 to 150 per release. Scope outside these cornerstones waits for 14.3; a fix to a shipped surface never waits. Brain and Fleet Manager follow their own release lines.
+- The full Docs and parser cutover, corpus and public-route migrations, general JavaScript hot reload, structural stylesheet or Canvas updates, and unrelated large feature work remain on separate tracks.
