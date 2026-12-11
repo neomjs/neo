@@ -20,9 +20,9 @@
     transition   : --neo-textfield-focus-extent var(--neo-textfield-focus-indicator-duration, 0s) var(--neo-ease-out, ease-out);
     white-space  : nowrap;
 
-    /* Grid rows and column stacks need room for both the top/bottom label and the input. */
+    /* Size to label + input without letting parent grid/flex row stretch inflate the input box. */
     &:where(.label-top, .label-bottom) {
-        height: auto;
+        height: max-content;
     }
 
     &:not(.neo-chipfield) > :is(.neo-input-wrapper, .neo-textfield-input) {
