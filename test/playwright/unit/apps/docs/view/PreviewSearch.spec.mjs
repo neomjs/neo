@@ -64,9 +64,9 @@ test('finds a class without declared members and keeps inherited member search i
 });
 
 test('resolves docs/output/reference-preview/ across all Engine, Pages, and neo-app deployment cells', () => {
-    const prevLocation = globalThis.location;
-    const resolveFor   = href => {
-        Object.defineProperty(globalThis, 'location', {configurable: true, value: {href}});
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location');
+    const resolveFor     = href => {
+        Object.defineProperty(globalThis, 'location', {configurable: true, writable: true, value: {href}});
         return Object.getOwnPropertyDescriptor(MainContainer.prototype, 'referenceOutputBase').get.call({}).href
     };
 
@@ -79,7 +79,11 @@ test('resolves docs/output/reference-preview/ across all Engine, Pages, and neo-
         expect(resolveFor('http://127.0.0.1:8080/node_modules/neo.mjs/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/docs/output/reference-preview/');
         expect(resolveFor('http://127.0.0.1:8080/dist/esm/node_modules/neo.mjs/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/dist/esm/docs/output/reference-preview/')
     } finally {
-        Object.defineProperty(globalThis, 'location', {configurable: true, value: prevLocation})
+        if (prevDescriptor) {
+            Object.defineProperty(globalThis, 'location', prevDescriptor)
+        } else {
+            delete globalThis.location
+        }
     }
 });
 
