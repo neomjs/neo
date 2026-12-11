@@ -311,7 +311,7 @@ cardItems: [
 ]
 ```
 
-To add a type of your own, register a renderer with `registerCardItem(type, renderer)` from
+To add a type of your own, register a renderer with `CardItems.registerCardItem(type, renderer)` from
 `src/board/CardItems.mjs`. The renderer receives `(record, item, card)` and returns one vdom node, or `null`.
 
 The [card designs example](../../../examples/board/cardDesigns/Viewport.mjs) changes `cardItems` on the same board.

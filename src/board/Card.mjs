@@ -1,7 +1,7 @@
-import Component                       from '../component/Base.mjs';
-import NeoArray                        from '../util/Array.mjs';
-import TextField                       from '../form/field/Text.mjs';
-import {getTitleField, renderCardItem} from './CardItems.mjs';
+import CardItems from './CardItems.mjs';
+import Component from '../component/Base.mjs';
+import NeoArray  from '../util/Array.mjs';
+import TextField from '../form/field/Text.mjs';
 
 /**
  * @summary One card of a board: the component of one record, rendered from the board's card items, with inline title
@@ -191,7 +191,7 @@ class Card extends Component {
      * @returns {String}
      */
     getTitleField() {
-        return getTitleField(this.getCardItems())
+        return CardItems.getTitleField(this.getCardItems())
     }
 
     /**
@@ -347,7 +347,7 @@ class Card extends Component {
                 return me.inlineEditor.createVdomReference()
             }
 
-            const node = renderCardItem(record, item, me);
+            const node = CardItems.renderCardItem({card: me, item, record});
 
             if (node) {
                 node.id = `${me.id}__${item.type}${item.field ? `__${String(item.field).replace(/[^A-Za-z0-9_-]/g, '-')}` : ''}`
