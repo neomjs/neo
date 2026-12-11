@@ -116,6 +116,7 @@
             {"name": "Grids",                                          "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Grids"},
             {"name": "Dynamic Grids & Virtualization",                 "parentId": "guides/datahandling",                                 "id": "guides/datahandling/DynamicGrids"},
             {"name": "Pooled Grid Animation Contract",                  "parentId": "guides/datahandling",                                 "id": "guides/datahandling/PooledGridAnimation"},
+            {"name": "Grid Accessibility",                              "parentId": "guides/datahandling",                                 "id": "guides/datahandling/GridAccessibility"},
             {"name": "Streaming Data & Progressive Rendering",         "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Streaming"},
             {"name": "Resource Schedulers",                             "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Scheduler"},
             {"name": "Timeline Columns in Grids",                       "parentId": "guides/datahandling",                                  "id": "guides/datahandling/Timeline"},
