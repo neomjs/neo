@@ -361,7 +361,7 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
         }
     });
 
-    test('Retained Decisions in learn/tree.json shows all 12 substantive Engine ADRs and hides the 5 moved redirect stubs (#20526)', async () => {
+    test('Retained Decisions in learn/tree.json shows all 13 substantive Engine ADRs and hides the 5 moved redirect stubs (#20526)', async () => {
         const treeData            = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'learn/tree.json'), 'utf8')).data,
               usingTheseTopics    = fs.readFileSync(path.resolve(process.cwd(), 'learn/UsingTheseTopics.md'), 'utf8'),
               visibleEngineLeaves = treeData.filter(node => node.isLeaf !== false && !node.hidden),
@@ -386,7 +386,8 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
             'agentos/decisions/0044-design-system',
             'agentos/decisions/0045-touch-gesture-events',
             'agentos/decisions/0046-neo-native-localization',
-            'agentos/decisions/0047-grid-ownership'
+            'agentos/decisions/0047-grid-ownership',
+            'agentos/decisions/0048-grid-scroll-landing-frame'
         ]);
 
         expect(hidden).toEqual([
