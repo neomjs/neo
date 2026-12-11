@@ -473,10 +473,13 @@ custom logic:
 
 *   **`change`**: Fired whenever a field's `value` config changes, whether your
     code set it or the user typed it.
-*   **`userChange`**: Fired only when the value changes through direct user
-    interaction (e.g., typing in a text field). Listen to this one when you sync
-    the value into other state: setting `value` from code fires `change` again,
-    but not `userChange`, so there is no echo loop.
+*   **`userChange`**: Fired on direct user input only (e.g., each edit in a
+    text field), never when your code sets `value`. It fires after the field
+    normalizes the input (a text field trims it), so `value` can equal
+    `oldValue`: typing a trailing space fires `userChange` and no `change`.
+    Listen to this one when you sync the value into other state: setting
+    `value` from code fires `change` again, but not `userChange`, so there is
+    no echo loop.
 *   **`fieldChange`**: Fired on every parent `Form.Container` when any of its
     child fields fires `change`.
 *   **`fieldUserChange`**: Fired on every parent `Form.Container` when any of its
@@ -524,6 +527,11 @@ onSearchChange({component, value}) {
     console.log(component.labelText, 'is now', value);
 }
 ```
+
+If you only need the value in shared state rather than a handler, bind it
+instead: `bind: {value: {twoWay: true, value: data => data.search}}` keeps a
+state provider property in sync with the field. See the two-way binding example
+in [Shared Bindable Data](../../gettingstarted/ComponentModels.md).
 
 ## 8. When another surface needs the value
 

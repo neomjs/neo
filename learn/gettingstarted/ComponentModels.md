@@ -47,6 +47,8 @@ In the example above, the main view has a state provider that defines a property
 available within the view and its children. The child items &mdash; a label and a text field &mdash; can bind properties
 to _foo_. As _foo_ changes, the properties are automatically updated. The example also shows that a binding can be
 `twoWay`, which means a change to the property in the view is _pushed_ to the state provider.
+To react to the user's edits in a handler instead, listen to the field's `userChange` event; its payload is described in
+[Form and Field Events](../guides/userinteraction/Forms.md#7-form-and-field-events).
 
 <img width="75%" src="https://s3.amazonaws.com/mjs.neo.learning.images/gettingStarted/vm/VisualHierarchy.png"></img>
 
