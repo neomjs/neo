@@ -3,9 +3,8 @@ import {expect, test} from '../../fixtures.mjs';
 const THEMES = ['neo-theme-neo-light', 'neo-theme-neo-dark'];
 
 /**
- * @summary Verifies that Gantt task deadlines project from the axis into visible task tracks in both Neo themes,
- * distinguish on-time markers from the now line, mirror asymmetrically in RTL, and cull past the projected window
- * until scrolled into view.
+ * @summary Verifies deadline marker alignment, the late marker's danger colour and contrast with the now line
+ * in both Neo themes, plus RTL mirroring and projected-window culling.
  */
 for (const theme of THEMES) {
     test(`Gantt deadline markers align with their axis date and differ from the now line (${theme})`, async ({page}) => {
@@ -21,31 +20,47 @@ for (const theme of THEMES) {
             const deadlineDate = new Date('2026-11-15T12:00:00Z');
 
             gantt.store.get('survey').set({deadlineDate});
+            gantt.store.get('design').set({deadlineDate: new Date('2026-11-10T12:00:00Z')});
             gantt.parent.theme = theme;
 
             return axis.dateToOffset(deadlineDate)
         }, theme);
 
-        await expect(page.locator('.neo-timeline-track .neo-gantt-deadline-marker').first()).toBeVisible();
-        await expect(page.locator('.neo-timeline-track .neo-timeline-now').first()).toBeVisible();
+        const gantt        = page.locator(`.neo-viewport.${theme} .neo-gantt`),
+              onTimeMarker = gantt.locator('.neo-gantt-deadline-marker:not(.neo-gantt-deadline-marker-late)'),
+              lateMarker   = gantt.locator('.neo-gantt-deadline-marker-late');
 
-        const result = await page.evaluate(() => {
-            const marker    = document.querySelector('.neo-timeline-track .neo-gantt-deadline-marker'),
-                  nowLine   = document.querySelector('.neo-timeline-track .neo-timeline-now'),
+        await expect(onTimeMarker).toBeVisible();
+        await expect(lateMarker).toBeVisible();
+        await expect(gantt.locator('.neo-timeline-track .neo-timeline-now').first()).toBeVisible();
+
+        const result = await onTimeMarker.evaluate(marker => {
+            const gantt     = marker.closest('.neo-gantt'),
+                  nowLine   = gantt.querySelector('.neo-timeline-track .neo-timeline-now'),
+                  late      = gantt.querySelector('.neo-gantt-deadline-marker-late'),
                   track     = marker.closest('.neo-timeline-track'),
                   markerBox = marker.getBoundingClientRect(),
-                  trackBox  = track.getBoundingClientRect();
+                  trackBox  = track.getBoundingClientRect(),
+                  probe     = document.createElement('span');
+
+            probe.style.background = 'var(--neo-color-text-danger)';
+            gantt.appendChild(probe);
+            const dangerColor = getComputedStyle(probe).backgroundColor;
+            probe.remove();
 
             return {
                 alignment  : markerBox.left + markerBox.width / 2 - trackBox.left,
-                isLate     : marker.classList.contains('neo-gantt-deadline-marker-late'),
+                dangerColor,
+                lateColor  : getComputedStyle(late).backgroundColor,
                 markerColor: getComputedStyle(marker).backgroundColor,
                 nowColor   : getComputedStyle(nowLine).backgroundColor
             }
         });
 
-        expect(result.isLate, 'on-time task carries no late marker class').toBe(false);
         expect(Math.abs(result.alignment - offset), 'deadline marker centre shares the axis date offset').toBeLessThanOrEqual(0.5);
+        expect(result.dangerColor, 'the theme resolves the danger colour').not.toBe('rgba(0, 0, 0, 0)');
+        expect(result.lateColor, 'late deadline marker uses the danger colour').toBe(result.dangerColor);
+        expect(result.markerColor, 'on-time deadline marker does not use the danger colour').not.toBe(result.dangerColor);
         expect(result.markerColor, 'on-time deadline marker colour is distinct from the now line').not.toBe(result.nowColor)
     })
 }

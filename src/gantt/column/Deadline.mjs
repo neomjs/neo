@@ -130,7 +130,7 @@ class Deadline extends Column {
             gantt    = gridContainer || me.parent,
             timeline = gantt?.timelineColumn,
             axis     = timeline?.timeAxis || TimeAxis,
-            locale   = me.locale || gantt?.locale || timeline?.locale || Neo.config.locale,
+            locale   = me.locale || timeline?.locale || Neo.config.locale,
             resolved = Deadline.resolveDeadline(value, axis),
             formatted, late, text;
 

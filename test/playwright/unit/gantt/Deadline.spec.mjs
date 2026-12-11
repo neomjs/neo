@@ -143,6 +143,52 @@ test('a midnight deadline covers that whole day in parity with the End column', 
     }
 });
 
+for (const {transition, startDate, deadlineDate, midnight, lateEnd, label} of [{
+    transition  : 'fall back',
+    startDate   : '2026-10-31T07:00Z',
+    deadlineDate: '2026-11-01T07:00Z',
+    midnight    : '2026-11-02T08:00Z',
+    lateEnd     : '2026-11-02T08:30Z',
+    label       : 'Nov 1'
+}, {
+    transition  : 'spring forward',
+    startDate   : '2026-03-07T08:00Z',
+    deadlineDate: '2026-03-08T08:00Z',
+    midnight    : '2026-03-09T07:00Z',
+    lateEnd     : '2026-03-09T07:30Z',
+    label       : 'Mar 8'
+}]) {
+    test(`a midnight deadline ends at the next Los Angeles midnight across ${transition}`, () => {
+        const gantt = createGantt([{id: 'task', isLeaf: true, startDate, endDate: midnight, deadlineDate}], {
+            taskColumns: [
+                {type: 'enddate',  text: 'End',      width: 100},
+                {type: 'deadline', text: 'Deadline', width: 140}
+            ],
+            timeAxis: {start: startDate, end: lateEnd, pxPerMinute: 0.1, timeZone: 'America/Los_Angeles'}
+        });
+
+        try {
+            gantt.timelineColumn.locale = 'en-US';
+
+            const task           = gantt.store.get('task'),
+                  endColumn      = gantt.columns.get('endDate'),
+                  deadlineColumn = gantt.columns.get('deadlineDate'),
+                  rendererData   = {gridContainer: gantt, record: task, value: task.deadlineDate},
+                  onTimeMarker   = track(gantt, task).cn.find(node => node.cls?.includes('neo-gantt-deadline-marker'));
+
+            expect(endColumn.cellRenderer(rendererData)).toBe(label);
+            expect(deadlineColumn.cellRenderer(rendererData).text).toBe(label);
+
+            task.set({endDate: new Date(lateEnd)});
+
+            expect(deadlineColumn.cellRenderer(rendererData).text).toBe(`Overdue · ${label}`);
+            expect(onTimeMarker?.style.insetInlineStart).toBe(`${gantt.timeAxis.dateToOffset(new Date(midnight))}px`)
+        } finally {
+            gantt.destroy()
+        }
+    })
+}
+
 test('deadline column formats on the axis wall clock (day vs timed) and returns null without a valid date', () => {
     const gantt = createGantt([
         {id: 'tokyoDay',   isLeaf: true, deadlineDate: '2026-11-09T15:00:00.000Z', startDate: '2026-11-09T02:00Z', endDate: '2026-11-09T04:00Z'},
