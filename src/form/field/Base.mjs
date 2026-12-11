@@ -563,7 +563,7 @@ class Field extends Component {
      * @private
      */
     #releasePendingParent(parent) {
-        const cleanups = this.#pendingReferenceParents.get(parent);
+        let cleanups = this.#pendingReferenceParents.get(parent);
 
         if (cleanups) {
             this.#pendingReferenceParents.delete(parent);
@@ -607,7 +607,7 @@ class Field extends Component {
             }
         }
 
-        const needed = new Set(parents.slice(0, maxDepth));
+        let needed = new Set(parents.slice(0, maxDepth));
 
         for (const parent of [...me.#pendingReferenceParents.keys()]) {
             !needed.has(parent) && me.#releasePendingParent(parent)
@@ -615,7 +615,7 @@ class Field extends Component {
 
         for (const parent of needed) {
             if (!me.#pendingReferenceParents.has(parent) && !parent.isDestroyed) {
-                const cleanups = [];
+                let cleanups = [];
 
                 if (!parent.isConstructed && Neo.isFunction(parent.on)) {
                     parent.on('itemsCreated', me.#flushPendingFieldReferences, me);
@@ -647,14 +647,14 @@ class Field extends Component {
             return
         }
 
-        const parents = ComponentManager.getParents(me);
+        let parents = ComponentManager.getParents(me);
         me.#syncPendingReferenceObservers(parents);
 
         for (const [configName, entry] of [...me.#pendingFieldReferences.entries()]) {
-            const limit = Math.min(parents.length, entry.maxDepth);
+            let limit = Math.min(parents.length, entry.maxDepth);
 
             for (let i = 0; i < limit; i++) {
-                const target = parents[i].getReference(entry.reference);
+                let target = parents[i].getReference(entry.reference);
 
                 if (target && target !== me) {
                     if (!parents.slice(0, i).some(p => Field.#isCreatingItems(p))) {
@@ -684,10 +684,10 @@ class Field extends Component {
             return value
         }
 
-        const parents = ComponentManager.getParents(me);
+        let parents = ComponentManager.getParents(me);
 
         for (let i = 0; i < parents.length; i++) {
-            const target = parents[i].getReference(value);
+            let target = parents[i].getReference(value);
 
             if (target && target !== me) {
                 if (parents.slice(0, i).some(p => Field.#isCreatingItems(p))) {
