@@ -8,7 +8,7 @@ import {pipeline}                                                            fro
 import {Command}                                                             from 'commander';
 import {getEngineReleaseNotesRoot}                                           from './contentRoot.mjs';
 import {createDevelopmentThemeFreshness}                                     from './developmentThemeFreshness.mjs';
-import {createDevWatcher}                                                    from './devWatcher.mjs';
+import {createDevWatcher, isCompiledDistributionPath}                        from './devWatcher.mjs';
 import isEntryModule                                                         from './isEntryModule.mjs';
 import {isManagedRoutePath, normalizeRoutePathname, STATIC_ASSET_EXTENSIONS} from '../../src/util/Route.mjs';
 import {recordGestures}                                                      from '../../test/playwright/gestureRecorder.mjs';
@@ -25,8 +25,8 @@ import {recordGestures}                                                      fro
  * Pathname apps opt into shell fallback through their on-disk neo-config.json. An optional
  * package.json neo.spaRoot mounts an app at '/' in either router mode (deep paths stay pathname-only),
  * with --spa-root and --no-spa-root overriding it and a startup warning when its index.html lacks <base href>.
- * Static files and missing asset requests keep their normal file-server behavior; HTML is never rewritten
- * unless gestures are recorded.
+ * Static files and missing asset requests keep their normal file-server behavior. The opt-in reload
+ * client is injected only into development HTML. Gesture recording uses its own opt-in injection.
  *
  * It listens on every interface, so a phone on the LAN reaches it by an IP the startup log lists, and
  * answers only a `Host` that is an IP literal, `localhost` or a `*.localhost` name, as the webpack dev
@@ -433,10 +433,28 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
           traceFile        = gestureTraces && resolveTraceFile(gestureTraces, releaseNotesPath ? [root, releaseNotesRoot] : [root]),
           recorder         = traceFile && `<script>(${recordGestures})(${JSON.stringify({sink: GESTURE_TRACE_PATH})})</script>`,
           reloader         = autoRefresh && `<script src="${DEV_RELOAD_CLIENT_PATH}"></script>`,
-          scripts          = [recorder, reloader].filter(Boolean).join(''),
-          reloadClients    = new Set(),
-          sendPage         = (request, response, file, stat) => scripts && path.extname(file).toLowerCase() === '.html'
-              ? sendWithScript(request, response, file, scripts) : sendFile(request, response, file, stat);
+          reloadClients    = new Set();
+
+    /** @summary Decorates eligible HTML, using the resolved shell path through SPA mounts. */
+    async function sendPage(request, response, file, stat) {
+        if ((recorder || reloader) && path.extname(file).toLowerCase() === '.html') {
+            let reloadScript = false;
+
+            if (reloader && !isCompiledDistributionPath(file)) {
+                const config = await readConfig(path.dirname(file)).catch(() => null);
+
+                if (!['production', 'dist/production', 'dist/esm'].includes(config?.environment)) {
+                    reloadScript = reloader
+                }
+            }
+
+            const scripts = [recorder, reloadScript].filter(Boolean).join('');
+
+            if (scripts) return sendWithScript(request, response, file, scripts)
+        }
+
+        return sendFile(request, response, file, stat)
+    }
 
     /**
      * @summary Maps a decoded URL path to a file path, or `null` when the path is not servable: it

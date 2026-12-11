@@ -466,6 +466,21 @@ Starts the development server: it serves the working directory as files, the way
 - Serves the engine's release notes at `/.github/RELEASE_NOTES/` and no other dot-path.
 - Warns at startup, and while theme CSS is requested, when the development themes trail their sources.
 
+### Live reload in development
+
+Run `npm run server-start -- --auto-refresh`. The browser reloads its current route when you save
+source in `apps/`, `examples/`, `src/`, or the configured development app mount. Rapid saves share
+one update once the edits settle.
+
+The server rebuilds watched theme sources in `resources/css/` after a successful initial development
+theme build. Completed updates under `dist/development/css/` also refresh the styles in place, so
+the app keeps its current state. If styles are missing or stale, run the development theme build
+shown by the server, then save or rebuild again.
+
+The plain `server-start` command keeps its usual static behavior. Compiled production and ESM pages
+keep their original HTML when served alongside development apps. Use `--no-auto-refresh` to turn the
+development watcher off explicitly.
+
 ## `npm run test`
 **Script:** `playwright test`
 

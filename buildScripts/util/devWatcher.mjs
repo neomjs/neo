@@ -11,6 +11,16 @@ const SOURCE_EXTENSIONS = new Set(['.css', '.html', '.js', '.json', '.mjs', '.sc
 const CSS_EXTENSIONS    = new Set(['.css']);
 
 /**
+ * @summary Identifies a compiled distribution path, including a shell served through a root mount.
+ * @param {String} file
+ * @returns {Boolean}
+ */
+export function isCompiledDistributionPath(file) {
+    return file.split(path.sep).some((part, index, parts) =>
+        part === 'dist' && (parts[index + 1] === 'production' || parts[index + 1] === 'esm'))
+}
+
+/**
  * @summary Returns whether a relative path from `fs.watch` should be ignored (hidden/dot segments,
  * `node_modules`, editor swap/temp files, or non-source extensions).
  * @param {String|Buffer|null} filename
@@ -41,10 +51,11 @@ export function shouldIgnoreWatchPath(filename) {
  * @returns {String[]} Absolute directory paths.
  */
 export function resolveAppWatchDirs(root, spaRoot = null) {
-    const candidates = [path.join(root, 'apps'), path.join(root, 'src')];
+    const candidates = ['apps', 'examples', 'src'].map(directory => path.join(root, directory));
 
     if (spaRoot) {
-        candidates.push(path.join(root, spaRoot))
+        const mount = path.resolve(root, spaRoot);
+        if (!isCompiledDistributionPath(mount)) candidates.push(mount)
     }
 
     const existing = [];
@@ -69,10 +80,8 @@ export function resolveAppWatchDirs(root, spaRoot = null) {
 }
 
 /**
- * @summary Watches project theme CSS (`resources/css`) and app/source files (`apps/`, `src/`, and
- * `spaRoot` if outside them). Theme CSS edits are rebuilt incrementally via `watchThemes` before
- * emitting a `'css'` notification; direct `.css` edits under app directories emit `'css'` after a
- * short debounce, and source/HTML/JSON edits emit `'reload'`.
+ * @summary Watches app and example sources, project theme inputs, and generated development CSS.
+ * Theme builds coalesce their output writes into a single CSS notification after completion.
  * @param {Object} [options]
  * @param {String} [options.root] Repository / served root.
  * @param {String|null} [options.spaRoot] Optional relative `spaRoot` directory.
@@ -102,6 +111,7 @@ export function createDevWatcher({
     let closed       = false,
         pendingFiles = new Set(),
         pendingType  = null,
+        themeBuilds  = 0,
         timer        = null;
 
     function flush() {
@@ -118,14 +128,22 @@ export function createDevWatcher({
         onNotify?.({type, files})
     }
 
-    function scheduleNotify(type, file) {
+    function scheduleNotify(type, files) {
         if (closed) return;
 
         // A full reload supersedes a CSS-only refresh in the same debounce window.
         pendingType = pendingType === 'reload' || type === 'reload' ? 'reload' : 'css';
-        pendingFiles.add(file);
+        files.forEach(file => pendingFiles.add(file));
+        armNotification()
+    }
 
+    /** @summary Waits for queued theme builds and a quiet file-event window before flushing. */
+    function armNotification() {
         if (timer) clearTimeout(timer);
+        timer = null;
+
+        if (closed || themeBuilds || !pendingType) return;
+
         timer = setTimeout(flush, debounceMs);
         timer.unref?.()
     }
@@ -164,30 +182,52 @@ export function createDevWatcher({
             registerWatcher(cssRoot, (eventType, filename) => {
                 if (closed || !filename) return;
 
-                Promise.resolve(listener(eventType, filename)).then(result => {
-                    if (closed) return;
+                themeBuilds++;
+                armNotification();
 
-                    if (result && (result.action === 'built' || result.action === 'removed')) {
-                        onNotify?.({
-                            type : 'css',
-                            files: result.built?.length ? result.built : [String(filename)]
-                        })
-                    }
-                }).catch(error => {
-                    logger.warn?.(`[file-server] theme watch failed: ${error.message}`)
-                })
+                Promise.resolve()
+                    .then(() => listener(eventType, filename))
+                    .then(result => {
+                        if (result?.action === 'built' || result?.action === 'removed') {
+                            const files = result.built?.length ? result.built : [String(filename)];
+                            scheduleNotify('css', files.map(file => path.join('dist/development/css', file)))
+                        }
+                    })
+                    .catch(error => logger.warn?.(`[file-server] theme watch failed: ${error.message}`))
+                    .finally(() => {
+                        themeBuilds--;
+                        armNotification()
+                    })
             })
         }
     }
 
+    const outputRoot = path.join(root, 'dist/development/css');
+
+    let outputReady = false;
+    try {
+        outputReady = fs.statSync(outputRoot).isDirectory() &&
+            fs.realpathSync(outputRoot) === path.join(fs.realpathSync(root), 'dist/development/css')
+    } catch {} // No generated styles exist yet.
+
+    if (outputReady) {
+        registerWatcher(outputRoot, (_eventType, filename) => {
+            if (closed || themeBuilds || shouldIgnoreWatchPath(filename)) return;
+
+            if (CSS_EXTENSIONS.has(path.extname(String(filename)).toLowerCase())) {
+                scheduleNotify('css', [path.relative(root, path.join(outputRoot, String(filename)))])
+            }
+        })
+    }
+
     for (const dir of resolveAppWatchDirs(root, spaRoot)) {
         registerWatcher(dir, (_eventType, filename) => {
-            if (closed || shouldIgnoreWatchPath(filename)) return;
+            if (closed || shouldIgnoreWatchPath(filename) || isCompiledDistributionPath(String(filename))) return;
 
             const ext  = path.extname(String(filename)).toLowerCase(),
                   type = CSS_EXTENSIONS.has(ext) ? 'css' : 'reload';
 
-            scheduleNotify(type, path.relative(root, path.join(dir, String(filename))))
+            scheduleNotify(type, [path.relative(root, path.join(dir, String(filename)))])
         })
     }
 
