@@ -35,10 +35,9 @@ class MainView extends Grid {
             data           : generateOrders(20)
         },
         columns: [
-            {dataField: 'orderId',     text: 'Order',    width: 130},
-            {dataField: 'customer',    text: 'Customer', flex: 1},
-            {dataField: 'quantity',    text: 'Quantity', width: 100},
-            {dataField: 'maxOrderQty', text: 'Limit',    width: 80}
+            {dataField: 'orderId',     text: 'Order',    flex: 1, minWidth: 114},
+            {dataField: 'quantity',    text: 'Quantity', flex: 1, minWidth: 100},
+            {dataField: 'maxOrderQty', text: 'Limit',    flex: 1, minWidth: 80}
         ]
     }
 }
@@ -114,19 +113,19 @@ class MainView extends Grid {
         columns: [
             {dataField: 'orderId', text: 'Order', locked: 'start', width: 114},
             {text: 'Customer', columns: [
-                {dataField: 'customer', text: 'Customer', width: 200},
+                {dataField: 'customer', text: 'Customer', width: 224},
                 {dataField: 'region',   text: 'Region',   width: 100}
             ]},
             {text: 'Line Item', columns: [
-                {dataField: 'item',        text: 'Item',     width: 200},
+                {dataField: 'item',        text: 'Item',     width: 232},
                 {dataField: 'quantity',    text: 'Quantity', width: 100, editable: true,
                     editor: {module: NumberField, clearable: false, required: true, minValue: 1, maxValue: 50}},
                 {dataField: 'maxOrderQty', text: 'Limit',    width: 80},
                 {dataField: 'unitPrice',   text: 'Price',    width: 90}
             ]},
             {text: 'Settlement', locked: 'end', columns: [
-                {dataField: 'lineTotal',       text: 'Total',  width: 82, type: 'currency'},
-                {dataField: 'exceptionReason', text: 'Status', width: 150}
+                {dataField: 'lineTotal',       text: 'Total',  width: 96, type: 'currency'},
+                {dataField: 'exceptionReason', text: 'Status', width: 144}
             ]}
         ]
     }
