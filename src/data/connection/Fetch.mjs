@@ -124,7 +124,7 @@ class Fetch extends Base {
             config.url = url
         }
 
-        const headers = new Headers(this.defaultHeaders ?? undefined);
+        let headers = new Headers(this.defaultHeaders ?? undefined);
         new Headers(config.headers ?? undefined).forEach((value, name) => headers.set(name, value));
 
         return fetch(this.resolveUrl(url), {

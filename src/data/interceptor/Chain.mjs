@@ -47,7 +47,7 @@ class Chain extends CoreBase {
 
         for (const key of Reflect.ownKeys(descriptors)) {
             if (key === 'length') continue;
-            const property = Object.getOwnPropertyDescriptor(descriptors, key);
+            let property = Object.getOwnPropertyDescriptor(descriptors, key);
             if (typeof key !== 'string' || !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= descriptors.length ||
                 !property.enumerable || !Object.hasOwn(property, 'value')) {
                 throw new TypeError('Interceptor descriptors must be a plain dense array')
@@ -55,15 +55,15 @@ class Chain extends CoreBase {
         }
 
         return Array.from({length: descriptors.length}, (_, index) => {
-            const input      = Object.getOwnPropertyDescriptor(descriptors, index)?.value;
-            const descriptor = Neo.typeOf(input) === 'NeoClass' ? {module: input} : input,
+            let input      = Object.getOwnPropertyDescriptor(descriptors, index)?.value;
+            let descriptor = Neo.typeOf(input) === 'NeoClass' ? {module: input} : input,
                   location   = `interceptors[${index}]`,
                   copy       = {};
 
             if (!Chain.#isPlainObject(descriptor)) throw new TypeError(`${location} must be a class or config descriptor`);
 
             for (const key of Reflect.ownKeys(descriptor)) {
-                const property = Object.getOwnPropertyDescriptor(descriptor, key);
+                let property = Object.getOwnPropertyDescriptor(descriptor, key);
                 if (typeof key !== 'string' || !property.enumerable || !Object.hasOwn(property, 'value') || reserved.has(key)) {
                     throw new TypeError(`${location} contains an unsupported option: ${String(key)}`)
                 }
@@ -78,7 +78,7 @@ class Chain extends CoreBase {
                 throw new TypeError(`${location}.className must name a registered Neo class`)
             }
             if (copy.module) {
-                const name = copy.module.prototype.className;
+                let name = copy.module.prototype.className;
                 if (copy.className !== undefined && copy.className !== name) {
                     throw new TypeError(`${location} module and className disagree`)
                 }
@@ -127,16 +127,16 @@ class Chain extends CoreBase {
         if (value == null || typeof value === 'string' || typeof value === 'boolean' ||
             typeof value === 'number' && Number.isFinite(value)) return value;
 
-        const array = Array.isArray(value);
+        let array = Array.isArray(value);
         if (!array && !Chain.#isPlainObject(value) || ancestors.has(value)) {
             throw new TypeError(`${location} must contain only acyclic plain data`)
         }
 
         ancestors.add(value);
-        const copy = array ? [] : {};
+        let copy = array ? [] : {};
         for (const key of Reflect.ownKeys(value)) {
             if (array && key === 'length') continue;
-            const property = Object.getOwnPropertyDescriptor(value, key);
+            let property = Object.getOwnPropertyDescriptor(value, key);
             if (typeof key !== 'string' || !property.enumerable || !Object.hasOwn(property, 'value') ||
                 ['__proto__', 'prototype', 'constructor'].includes(key) ||
                 array && (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= value.length)) {
@@ -154,17 +154,17 @@ class Chain extends CoreBase {
      * @param {Object} [config={}]
      */
     construct(config = {}) {
-        const descriptors = Chain.validateDescriptors(config.descriptors === undefined ? [] : config.descriptors);
+        let descriptors = Chain.validateDescriptors(config.descriptors === undefined ? [] : config.descriptors);
         super.construct({...config, descriptors});
-        const handlers = [];
+        let handlers = [];
 
         try {
             for (const descriptor of descriptors) {
-                const cls = Chain.#registeredClass(descriptor.module ?? Neo.ns(descriptor.className));
+                let cls = Chain.#registeredClass(descriptor.module ?? Neo.ns(descriptor.className));
                 if (hooks.some(name => typeof cls.prototype[name] !== 'function')) {
                     throw new TypeError(`${descriptor.className} must implement the interceptor hooks`)
                 }
-                const {modulePath, ...options} = descriptor,
+                let   {modulePath, ...options} = descriptor,
                       id                       = IdGenerator.getId('data-interceptor');
                 try {
                     handlers.push(ClassSystemUtil.beforeSetInstance({...options, id}))
@@ -195,9 +195,9 @@ class Chain extends CoreBase {
     async acquire() {
         if (this.#retired || this.isDestroyed) throw new Error('Interceptor chain is retired');
         this.#leases++;
-        const handlers = this.#handlers;
-        let   released = false;
-        const release  = () => {
+        let handlers = this.#handlers;
+        let released = false;
+        let release  = () => {
             if (released) return;
             released = true;
             this.#leases--;
@@ -225,7 +225,7 @@ class Chain extends CoreBase {
     #dispose() {
         if (this.#disposed) return;
         this.#disposed = true;
-        const handlers = this.#handlers;
+        let handlers = this.#handlers;
         this.#handlers = Object.freeze([]);
         for (const handler of handlers) {
             try { handler.destroy() } catch (error) { console.error('Interceptor teardown failed:', error) }
