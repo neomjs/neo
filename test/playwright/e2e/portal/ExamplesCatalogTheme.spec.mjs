@@ -74,7 +74,8 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
         ['Copper Signal Desk', 'copper-signal-desk', 'copperSignalDesk', LIGHT,                       1440, 900],
         ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-dark',  390,  844],
         ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-light', 1440, 900],
-        ['Middle Watch',       'middle-watch',       'middleWatch',      LIGHT,                       1440, 900],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      DARK,                        390,  844, 'neo-theme-mnemosyne-dark'],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      LIGHT,                       1440, 900, 'neo-theme-mnemosyne-light'],
         ['Seed Library',       'seed-library',       'seedLibrary',      DARK,                        390,  844, 'neo-theme-vega-dark'],
         ['Seed Library',       'seed-library',       'seedLibrary',      LIGHT,                       1440, 900, 'neo-theme-vega-light'],
         ['Note G',             'note-g',             'noteG',            DARK,                        390,  844, 'neo-theme-ada-dark'],
@@ -82,7 +83,7 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
         ['Daybook',            'daybook',            'daybook',          DARK,                        390,  844, 'neo-theme-clio-dark'],
         ['Daybook',            'daybook',            'daybook',          LIGHT,                       1440, 900, 'neo-theme-clio-light']
     ]) {
-        test(`${name} opens in ${opens} at ${width}px`, async ({page, neuralLink, context}) => {
+        test(`${name} from ${theme} opens in ${opens} at ${width}px`, async ({page, neuralLink, context}) => {
             await page.setViewportSize({width, height});
             await bootCatalog(page, neuralLink, theme);
             await page.goto(`${PORTAL}#/examples/apps`);
