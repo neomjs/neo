@@ -4,6 +4,7 @@ import BenchCanvas        from './BenchCanvas.mjs';
 import Button             from '../../../src/button/Base.mjs';
 import Component          from '../../../src/component/Base.mjs';
 import Container          from '../../../src/container/Base.mjs';
+import DeskCoordinator    from './DeskCoordinator.mjs';
 import Label              from '../../../src/component/Label.mjs';
 import OscilloscopeCanvas from './OscilloscopeCanvas.mjs';
 import Presets            from './Presets.mjs';
@@ -39,14 +40,38 @@ class Viewport extends BaseViewport {
          */
         controller: ViewportController,
         /**
-         * @member {Object[]} items
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         * @reactive
          */
-        items: [{
-            module: Container,
-            cls   : ['resonance-header'],
-            flex  : 'none',
-            layout: {ntype: 'vbox', align: 'stretch'},
-            items : [{
+        layout: {ntype: 'vbox', align: 'stretch'}
+    }
+
+    /**
+     * @summary Propagates viewport theme changes into the shared Across-the-Desk wave renderer.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+
+        if (value) {
+            DeskCoordinator.setTheme(value)
+        }
+    }
+
+    /**
+     * @summary Returns the studio bench header and workspace config tree (mounted only for non-popup windows).
+     * @returns {Object[]}
+     */
+    buildBenchItems() {
+        return [{
+            module   : Container,
+            cls      : ['resonance-header'],
+            flex     : 'none',
+            layout   : {ntype: 'vbox', align: 'stretch'},
+            reference: 'bench-header',
+            items    : [{
                 module: Toolbar,
                 cls   : ['resonance-topbar'],
                 flex  : 'none',
@@ -79,6 +104,15 @@ class Viewport extends BaseViewport {
                     iconCls  : 'fa fa-link',
                     reference: 'share-link',
                     text     : 'Copy Share Link',
+                    ui       : 'secondary'
+                }, {
+                    module   : Button,
+                    cls      : ['resonance-desk-launch-btn'],
+                    flex     : 'none',
+                    handler  : 'onAcrossDeskClick',
+                    iconCls  : 'fa fa-up-right-from-square',
+                    reference: 'across-desk-btn',
+                    text     : 'Across the Desk',
                     ui       : 'secondary'
                 }, {
                     module   : Label,
@@ -188,11 +222,12 @@ class Viewport extends BaseViewport {
                 ]
             }]
         }, {
-            module: Container,
-            cls   : ['resonance-workspace'],
-            flex  : 1,
-            layout: 'base',
-            items : [{
+            module   : Container,
+            cls      : ['resonance-workspace'],
+            flex     : 1,
+            layout   : 'base',
+            reference: 'bench-workspace',
+            items    : [{
                 module   : BenchCanvas,
                 listeners: {
                     elementSelect   : 'onCanvasElementSelect',
@@ -322,12 +357,7 @@ class Viewport extends BaseViewport {
                     text  : 'Drag Probe A / B across bright and dark fringes to measure & hear interference. Click water to stir; drag the gold handle to rotate.'
                 }]
             }]
-        }],
-        /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         * @reactive
-         */
-        layout: {ntype: 'vbox', align: 'stretch'}
+        }]
     }
 }
 

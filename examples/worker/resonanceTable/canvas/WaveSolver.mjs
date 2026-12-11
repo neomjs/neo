@@ -23,6 +23,7 @@ in vec2 vUv;
 uniform sampler2D uState;
 uniform sampler2D uMedium;
 uniform vec2      uTexel;
+uniform float     uAspect;
 uniform float     uDamping;
 uniform float     uTime;
 uniform int       uEmitterCount;
@@ -58,7 +59,7 @@ void main() {
         if (i >= uEmitterCount) break;
         vec2  ePos = uEmitterPos[i].xy;
         float eRad = max(uEmitterPos[i].z, 0.004);
-        vec2  diff = (vUv - ePos) * vec2(1.0, ${(Presets.TANK_HEIGHT / Presets.TANK_WIDTH).toFixed(4)});
+        vec2  diff = (vUv - ePos) * vec2(1.0, uAspect);
         float d2   = dot(diff, diff);
         float r2   = eRad * eRad;
         if (d2 < r2 * 4.5) {
@@ -69,7 +70,7 @@ void main() {
     }
 
     if (uImpulse.w > 0.001) {
-        vec2  diff = (vUv - uImpulse.xy) * vec2(1.0, ${(Presets.TANK_HEIGHT / Presets.TANK_WIDTH).toFixed(4)});
+        vec2  diff = (vUv - uImpulse.xy) * vec2(1.0, uAspect);
         float r2   = uImpulse.z * uImpulse.z;
         float d2   = dot(diff, diff);
         if (d2 < r2 * 5.0) {
@@ -108,7 +109,17 @@ class WaveSolver extends Base {
          * WebGL2 rendering context owned by the parent renderer.
          * @member {WebGL2RenderingContext|null} gl=null
          */
-        gl: null
+        gl: null,
+        /**
+         * Physical world height corresponding to grid `v` (`0..1`).
+         * @member {Number} worldHeight=620
+         */
+        worldHeight: Presets.TANK_HEIGHT,
+        /**
+         * Physical world width corresponding to grid `u` (`0..1`).
+         * @member {Number} worldWidth=1000
+         */
+        worldWidth: Presets.TANK_WIDTH
     }
 
     /** @member {Float32Array|null} cpuCurr=null */
@@ -172,11 +183,13 @@ class WaveSolver extends Base {
      * @param {Number} data.y
      */
     addImpulse({radius=18, strength=1.4, x, y}) {
-        this.pendingImpulse = {
-            radius: radius / Presets.TANK_WIDTH,
+        let me = this;
+
+        me.pendingImpulse = {
+            radius: radius / me.worldWidth,
             strength,
-            u     : x / Presets.TANK_WIDTH,
-            v     : 1.0 - y / Presets.TANK_HEIGHT
+            u     : x / me.worldWidth,
+            v     : 1.0 - y / me.worldHeight
         }
     }
 
@@ -336,8 +349,8 @@ class WaveSolver extends Base {
         }
 
         for (let probe of probes) {
-            let gx     = Math.max(0, Math.min(w - 1, Math.round((probe.x / Presets.TANK_WIDTH) * (w - 1)))),
-                gy     = Math.max(0, Math.min(h - 1, Math.round((1 - probe.y / Presets.TANK_HEIGHT) * (h - 1)))),
+            let gx     = Math.max(0, Math.min(w - 1, Math.round((probe.x / me.worldWidth) * (w - 1)))),
+                gy     = Math.max(0, Math.min(h - 1, Math.round((1 - probe.y / me.worldHeight) * (h - 1)))),
                 u      = 0,
                 uPrev  = 0,
                 energy = 0,
@@ -451,6 +464,7 @@ class WaveSolver extends Base {
                 stateTexs: [],
                 stepProg : {
                     prog,
+                    uAspect       : gl.getUniformLocation(prog, 'uAspect'),
                     uDamping      : gl.getUniformLocation(prog, 'uDamping'),
                     uEmitterCount : gl.getUniformLocation(prog, 'uEmitterCount'),
                     uEmitterParams: gl.getUniformLocation(prog, 'uEmitterParams'),
@@ -563,15 +577,17 @@ class WaveSolver extends Base {
             energy   = me.cpuEnergy,
             med      = me.mediumData,
             baseDamp = me.damping,
-            aspect   = Presets.TANK_HEIGHT / Presets.TANK_WIDTH,
+            worldH   = me.worldHeight,
+            worldW   = me.worldWidth,
+            aspect   = worldH / worldW,
             emCount  = Math.min(me.emitters.length, MAX_EMITTERS),
             emitters = [];
 
         for (let i = 0; i < emCount; i++) {
             let em     = me.emitters[i],
-                ePosX  = em.x / Presets.TANK_WIDTH,
-                ePosY  = 1.0 - em.y / Presets.TANK_HEIGHT,
-                eRad   = Math.max(((em.radius || 16) / Presets.TANK_WIDTH) * 0.55, 0.004),
+                ePosX  = em.x / worldW,
+                ePosY  = 1.0 - em.y / worldH,
+                eRad   = Math.max(((em.radius || 16) / worldW) * 0.55, 0.004),
                 r2     = eRad * eRad,
                 cutoff = r2 * 4.5,
                 spanX  = Math.sqrt(cutoff),
@@ -721,6 +737,8 @@ class WaveSolver extends Base {
         let me       = this,
             gl       = me.gl,
             p        = me.stepProg,
+            worldH   = me.worldHeight,
+            worldW   = me.worldWidth,
             emPos    = new Float32Array(MAX_EMITTERS * 4),
             emParams = new Float32Array(MAX_EMITTERS * 4),
             emCount  = Math.min(me.emitters.length, MAX_EMITTERS);
@@ -728,9 +746,9 @@ class WaveSolver extends Base {
         for (let i = 0; i < emCount; i++) {
             let em = me.emitters[i];
 
-            emPos[i * 4]         = em.x / Presets.TANK_WIDTH;
-            emPos[i * 4 + 1]     = 1.0 - em.y / Presets.TANK_HEIGHT;
-            emPos[i * 4 + 2]     = (em.radius || 16) / Presets.TANK_WIDTH * 0.55;
+            emPos[i * 4]         = em.x / worldW;
+            emPos[i * 4 + 1]     = 1.0 - em.y / worldH;
+            emPos[i * 4 + 2]     = (em.radius || 16) / worldW * 0.55;
             emParams[i * 4]      = em.frequency || 0.36;
             emParams[i * 4 + 1]  = em.phase || 0;
             emParams[i * 4 + 2]  = em.amplitude || 1.0
@@ -740,6 +758,7 @@ class WaveSolver extends Base {
         gl.useProgram(p.prog);
         gl.bindVertexArray(me.vao);
         gl.viewport(0, 0, me.gridW, me.gridH);
+        gl.uniform1f(p.uAspect, worldH / worldW);
         gl.uniform2f(p.uTexel, 1 / me.gridW, 1 / me.gridH);
         gl.uniform1f(p.uDamping, me.damping);
         gl.uniform1i(p.uEmitterCount, emCount);
@@ -796,14 +815,16 @@ class WaveSolver extends Base {
             return
         }
 
-        let structures = elements.filter(el => el.kind !== 'emitter' && el.kind !== 'probe');
+        let structures = elements.filter(el => el.kind !== 'emitter' && el.kind !== 'probe'),
+            worldH     = me.worldHeight,
+            worldW     = me.worldWidth;
 
         for (let gy = 0; gy < h; gy++) {
-            let ty    = (1 - (gy + 0.5) / h) * Presets.TANK_HEIGHT,
+            let ty    = (1 - (gy + 0.5) / h) * worldH,
                 edgeY = Math.min(gy, h - 1 - gy);
 
             for (let gx = 0; gx < w; gx++) {
-                let tx       = ((gx + 0.5) / w) * Presets.TANK_WIDTH,
+                let tx       = ((gx + 0.5) / w) * worldW,
                     edgeDist = Math.min(Math.min(gx, w - 1 - gx), edgeY),
                     sponge   = edgeDist < SPONGE_CELLS ? Math.pow(1 - edgeDist / SPONGE_CELLS, 2) : 0,
                     obstacle = 0,

@@ -1,4 +1,6 @@
 import Component                          from '../../../src/controller/Component.mjs';
+import DeskCoordinator                    from './DeskCoordinator.mjs';
+import DeskWindow                         from './DeskWindow.mjs';
 import Presets                            from './Presets.mjs';
 import {decodeSceneHash, encodeSceneHash} from './urlCodec.mjs';
 
@@ -26,8 +28,14 @@ class ViewportController extends Component {
     activePresetId = 'double-slit'
     /** @member {Boolean} audioEnabled=false */
     audioEnabled = false
+    /** @member {Boolean} benchBuilt=false */
+    benchBuilt = false
     /** @member {Number} damping=0.0022 */
     damping = 0.0022
+    /** @member {Boolean} deskMode=false */
+    deskMode = false
+    /** @member {Neo.examples.worker.resonanceTable.DeskWindow|null} deskWindow=null */
+    deskWindow = null
     /**
      * @member {Object[]} elements=[]
      */
@@ -36,6 +44,8 @@ class ViewportController extends Component {
     isPlaying = true
     /** @member {Object|null} lastTelemetry=null */
     lastTelemetry = null
+    /** @member {Function|null} ownerThemeCleanup=null */
+    ownerThemeCleanup = null
     /** @member {String} pointerMode='move' */
     pointerMode = 'move'
     /** @member {String|null} selectedId=null */
@@ -127,7 +137,92 @@ class ViewportController extends Component {
             me.shareResetTimer = null
         }
 
+        if (me.ownerThemeCleanup) {
+            me.ownerThemeCleanup();
+            me.ownerThemeCleanup = null
+        }
+
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Mounts the single-window studio bench UI once if not yet built and activates its telemetry loop.
+     * @param {Object|null} [decodedScene=null]
+     * @protected
+     */
+    ensureBenchUi(decodedScene=null) {
+        let me       = this,
+            viewport = me.component;
+
+        if (!viewport || viewport.isDestroyed) {
+            return
+        }
+
+        if (!me.benchBuilt && typeof viewport.buildBenchItems === 'function') {
+            viewport.add(viewport.buildBenchItems());
+            me.benchBuilt = true
+        }
+
+        if (decodedScene) {
+            me.applySceneSnapshot({clearWave: true, ...decodedScene})
+        } else {
+            me.applyPreset(me.activePresetId || 'double-slit')
+        }
+
+        if (me.telemetryTimer === null) {
+            me.telemetryTimer = setInterval(() => {
+                me.pollTelemetry()
+            }, 125)
+        }
+    }
+
+    /**
+     * @summary Switches this primary viewport into Across-the-Desk multi-window wave mode.
+     * @param {Object} [data={}]
+     * @param {String} [data.role='source']
+     * @param {Boolean} [data.spawnPopups=true]
+     */
+    enterDeskMode({role='source', spawnPopups=true}={}) {
+        let me       = this,
+            viewport = me.component,
+            header   = me.getReference('bench-header'),
+            work     = me.getReference('bench-workspace'),
+            bench    = me.getReference('bench-canvas');
+
+        if (!viewport || viewport.isDestroyed || me.deskMode) {
+            return
+        }
+
+        me.deskMode = true;
+
+        if (me.telemetryTimer !== null) {
+            clearInterval(me.telemetryTimer);
+            me.telemetryTimer = null
+        }
+
+        bench?.setPlaying?.(false);
+        if (header) header.hidden = true;
+        if (work)   work.hidden   = true;
+
+        viewport.addCls('resonance-desk-mode');
+        DeskCoordinator.setOwnerViewport(viewport);
+        DeskCoordinator.setTheme(viewport.theme);
+
+        me.deskWindow = viewport.add({
+            module   : DeskWindow,
+            deskRole : role,
+            flex     : 1,
+            isPrimary: true,
+            listeners: {exitDesk: 'onExitDeskMode'},
+            reference: 'desk-window'
+        });
+
+        if (spawnPopups) {
+            let theme = viewport.theme || 'neo-theme-neo-dark';
+
+            DeskCoordinator.openDeskWindow({openerWindowId: viewport.windowId, role: 'slit',       theme});
+            DeskCoordinator.openDeskWindow({openerWindowId: viewport.windowId, role: 'hydrophone', theme})
+        }
     }
 
     /**
@@ -137,6 +232,69 @@ class ViewportController extends Component {
      */
     getSelectedElement() {
         return this.elements.find(el => el.id === this.selectedId) || null
+    }
+
+    /**
+     * @summary Mounts a spawned OS popup window directly into Across-the-Desk mode and mirrors owner theme.
+     * @param {Object} data
+     * @param {String|null} [data.ownerWindowId]
+     * @param {String} [data.role='slit']
+     * @protected
+     */
+    mountPopupDeskWindow({ownerWindowId=null, role='slit'}) {
+        let me       = this,
+            viewport = me.component,
+            header   = me.getReference('bench-header'),
+            work     = me.getReference('bench-workspace'),
+            bench    = me.getReference('bench-canvas');
+
+        if (!viewport || viewport.isDestroyed || me.deskMode) {
+            return
+        }
+
+        me.deskMode = true;
+
+        if (me.telemetryTimer !== null) {
+            clearInterval(me.telemetryTimer);
+            me.telemetryTimer = null
+        }
+
+        bench?.setPlaying?.(false);
+        if (header) header.hidden = true;
+        if (work)   work.hidden   = true;
+
+        viewport.addCls('resonance-desk-mode');
+
+        let ownerView = DeskCoordinator.getOwnerViewport(ownerWindowId);
+
+        if (ownerView && !ownerView.isDestroyed) {
+            if (ownerView.theme) {
+                viewport.theme = ownerView.theme
+            }
+
+            me.ownerThemeCleanup = viewport.observeConfig(ownerView, 'theme', nextTheme => {
+                if (nextTheme && !viewport.isDestroyed) {
+                    viewport.theme = nextTheme
+                }
+            })
+        }
+
+        DeskCoordinator.setTheme(viewport.theme);
+
+        me.deskWindow = viewport.add({
+            module   : DeskWindow,
+            deskRole : role,
+            flex     : 1,
+            isPrimary: false,
+            reference: 'desk-window'
+        })
+    }
+
+    /**
+     * @summary Launches Across-the-Desk multi-window mode with `Slit Barrier` and `Hydrophone` OS windows.
+     */
+    onAcrossDeskClick() {
+        this.enterDeskMode({role: 'source', spawnPopups: true})
     }
 
     /**
@@ -196,19 +354,17 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Boots the opening scene (or `#scene=` URL hash) and starts the Canvas Worker telemetry loop.
+     * @summary Inspects URL parameters (`?desk=`, `?mode=desk`, `#scene=`) and boots Bench or Desk mode cleanly.
      */
-    onComponentConstructed() {
+    async onComponentConstructed() {
         super.onComponentConstructed();
 
-        let me = this;
+        let me     = this,
+            routed = await me.restoreSceneFromUrl();
 
-        me.applyPreset('double-slit');
-        me.restoreSceneFromUrl();
-
-        me.telemetryTimer = setInterval(() => {
-            me.pollTelemetry()
-        }, 125)
+        if (!routed && !me.deskMode && !me.component?.isDestroyed) {
+            me.ensureBenchUi()
+        }
     }
 
     /**
@@ -228,6 +384,46 @@ class ViewportController extends Component {
         }
 
         me.getReference('bench-canvas')?.setSimOptions({damping: me.damping})
+    }
+
+    /**
+     * @summary Returns from Across-the-Desk mode back to the single-window Resonance Table studio bench.
+     */
+    onExitDeskMode() {
+        let me       = this,
+            viewport = me.component,
+            header   = me.getReference('bench-header'),
+            work     = me.getReference('bench-workspace'),
+            bench    = me.getReference('bench-canvas');
+
+        if (!viewport || viewport.isDestroyed || !me.deskMode) {
+            return
+        }
+
+        me.deskMode = false;
+
+        if (me.deskWindow && !me.deskWindow.isDestroyed) {
+            viewport.remove(me.deskWindow, true)
+        }
+
+        me.deskWindow = null;
+        viewport.removeCls('resonance-desk-mode');
+
+        if (!me.benchBuilt) {
+            me.ensureBenchUi();
+            return
+        }
+
+        if (header) header.hidden = false;
+        if (work)   work.hidden   = false;
+
+        bench?.setPlaying?.(me.isPlaying);
+
+        if (me.telemetryTimer === null) {
+            me.telemetryTimer = setInterval(() => {
+                me.pollTelemetry()
+            }, 125)
+        }
     }
 
     /**
@@ -456,14 +652,28 @@ class ViewportController extends Component {
                 return false
             }
 
-            let parsed  = new URL(rawUrl),
-                decoded = decodeSceneHash(parsed.hash);
+            let parsed   = new URL(rawUrl),
+                deskRole = parsed.searchParams.get('desk'),
+                deskMode = parsed.searchParams.get('mode'),
+                ownerId  = parsed.searchParams.get('owner');
+
+            if (deskRole) {
+                me.mountPopupDeskWindow({ownerWindowId: ownerId, role: deskRole});
+                return true
+            }
+
+            if (deskMode === 'desk') {
+                me.enterDeskMode({role: 'source', spawnPopups: false});
+                return true
+            }
+
+            let decoded = decodeSceneHash(parsed.hash);
 
             if (!decoded) {
                 return false
             }
 
-            me.applySceneSnapshot({clearWave: true, ...decoded});
+            me.ensureBenchUi(decoded);
             return true
         } catch {
             return false
