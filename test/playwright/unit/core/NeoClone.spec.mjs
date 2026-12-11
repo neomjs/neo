@@ -167,6 +167,79 @@ test.describe('Neo.clone — NeoInstance combinations, cycle preservation, and b
         expect(twoCycles.second.self).toBe(twoCycles.second)
     });
 
+    test('preserves own __proto__ key without replacing the clone prototype', () => {
+        const
+            source = JSON.parse('{"__proto__":{"polluted":true},"safe":3}'),
+            sym    = Symbol('working-control');
+
+        source[sym] = 'symbol-value';
+
+        const
+            shallow = Neo.clone(source, false),
+            deep    = Neo.clone(source, true);
+
+        expect(Object.hasOwn(source, '__proto__')).toBe(true);
+        expect(Object.getPrototypeOf(source)).toBe(Object.prototype);
+
+        for (const copy of [shallow, deep]) {
+            expect(Object.hasOwn(copy, '__proto__')).toBe(true);
+            expect(Object.hasOwn(copy, 'safe')).toBe(true);
+            expect(Object.hasOwn(copy, sym)).toBe(true);
+            expect(copy.safe).toBe(3);
+            expect(copy[sym]).toBe('symbol-value');
+            expect(Object.keys(copy)).toContain('__proto__');
+
+            expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
+            expect(copy.polluted).toBeUndefined();
+            expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
+            expect(Object.getOwnPropertyDescriptor(copy, '__proto__')).toEqual({
+                value       : copy['__proto__'],
+                enumerable  : true,
+                configurable: true,
+                writable    : true
+            })
+        }
+
+        expect(shallow['__proto__']).toBe(source['__proto__']);
+        expect(deep['__proto__']).not.toBe(source['__proto__']);
+        expect(deep['__proto__']).toEqual(source['__proto__']);
+        expect(Object.keys(source)).toContain('__proto__')
+    });
+
+    test('preserves own constructor and prototype keys on cloned plain objects', () => {
+        const
+            source  = JSON.parse('{"constructor":"own-constructor","prototype":"own-prototype","safe":3}'),
+            shallow = Neo.clone(source, false),
+            deep    = Neo.clone(source, true);
+
+        for (const copy of [shallow, deep]) {
+            expect(copy).not.toBe(source);
+            expect(Object.hasOwn(copy, 'constructor')).toBe(true);
+            expect(Object.hasOwn(copy, 'prototype')).toBe(true);
+            expect(Object.hasOwn(copy, 'safe')).toBe(true);
+            expect(copy.constructor).toBe('own-constructor');
+            expect(copy.prototype).toBe('own-prototype');
+            expect(copy.safe).toBe(3);
+            expect(Object.getPrototypeOf(copy)).toBe(Object.prototype)
+        }
+    });
+
+    test('does not copy inherited keys into cloned plain objects', () => {
+        const
+            inheritedPrototype = {inheritedKey: 'inherited-value'},
+            source             = Object.create(inheritedPrototype);
+
+        source.ownKey = 'own-value';
+
+        for (const copy of [Neo.clone(source, false), Neo.clone(source, true)]) {
+            expect(Object.hasOwn(copy, 'ownKey')).toBe(true);
+            expect(copy.ownKey).toBe('own-value');
+            expect(Object.hasOwn(copy, 'inheritedKey')).toBe(false);
+            expect(copy.inheritedKey).toBeUndefined();
+            expect(Object.keys(copy)).toEqual(['ownKey'])
+        }
+    });
+
     test('copies Date, shallow-copies Map and Set, preserves Symbol keys, and returns primitives unchanged', () => {
         const
             sym    = Symbol('probe'),

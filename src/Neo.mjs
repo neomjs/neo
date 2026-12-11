@@ -69,7 +69,11 @@ const
 
                 // Use Reflect.ownKeys() to include symbol properties (e.g., for config descriptors)
                 for (const key of Reflect.ownKeys(obj)) {
-                    out[key] = obj[key]
+                    if (key === '__proto__') {
+                        Object.defineProperty(out, key, {value: obj[key], enumerable: true, configurable: true, writable: true})
+                    } else {
+                        out[key] = obj[key]
+                    }
                 }
 
                 return out
@@ -90,7 +94,13 @@ const
             try {
                 // Use Reflect.ownKeys() to include symbol properties (e.g., for config descriptors)
                 for (const key of Reflect.ownKeys(obj)) {
-                    out[key] = Neo.clone(obj[key], true, ignoreNeoInstances, seen)
+                    const value = Neo.clone(obj[key], true, ignoreNeoInstances, seen);
+
+                    if (key === '__proto__') {
+                        Object.defineProperty(out, key, {value, enumerable: true, configurable: true, writable: true})
+                    } else {
+                        out[key] = value
+                    }
                 }
             } finally {
                 seen.delete(obj)
@@ -1150,7 +1160,7 @@ If you intended to create custom logic, use the 'beforeGet${Neo.capitalize(key)}
         // Return null for null or undefined
         if (item == null) return null;
 
-        return typeDetector[typeof item]?.(item) || item.constructor?.name
+        return typeDetector[typeof item]?.(item) || Object.getPrototypeOf(item)?.constructor?.name || item.constructor?.name
     }
 }, Neo);
 
