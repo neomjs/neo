@@ -44,7 +44,6 @@
   },
   "src/form/field/FileUpload.mjs": {
     "class-summary-first": ["FileUpload"],
-    "local-reactive-tag": ["FileUpload.headers_","FileUpload.maxSize_","FileUpload.types_"],
     "max-positional-params": ["FileUpload.formatSize"],
     "method-jsdoc": ["FileUpload.abortUpload","FileUpload.afterSetDocument","FileUpload.afterSetError","FileUpload.beforeGetDocumentDeleteUrl","FileUpload.beforeGetDocumentStatusUrl","FileUpload.beforeGetDownloadUrl","FileUpload.beforeGetHeaders","FileUpload.beforeGetMaxSize","FileUpload.checkDocumentStatus","FileUpload.clear","FileUpload.deleteDocument","FileUpload.formatSize","FileUpload.isValid","FileUpload.onActionButtonClick","FileUpload.onConstructed","FileUpload.onUploadAbort","FileUpload.onUploadError","FileUpload.onUploadProgress","FileUpload.upload"],
     "method-order": ["FileUpload.abortUpload","FileUpload.afterSetDocument","FileUpload.afterSetError","FileUpload.beforeGetDocumentDeleteUrl","FileUpload.beforeGetDocumentStatusUrl","FileUpload.beforeGetHeaders","FileUpload.checkDocumentStatus","FileUpload.clear","FileUpload.destroy","FileUpload.getInputEl","FileUpload.isValid","FileUpload.onActionButtonClick","FileUpload.onUploadAbort","FileUpload.onUploadDone"],
@@ -61,7 +60,6 @@
   },
   "src/form/field/Number.mjs": {
     "compact-jsdoc-loss": ["Number.triggerPositions"],
-    "local-reactive-tag": ["Number.triggerPosition_"],
     "method-order": ["Number.toJSON"]
   },
   "src/form/field/Password.mjs": {
@@ -82,7 +80,6 @@
   },
   "src/form/field/Text.mjs": {
     "compact-jsdoc-loss": ["Text.labelIdSeparator_","Text.labelOptionalText_"],
-    "local-reactive-tag": ["Text.autoCapitalize_"],
     "max-positional-params": ["Text.removeTrigger"],
     "method-order": ["Text.afterSetClearToOriginalValue","Text.afterSetInputPattern","Text.getCenterBorderEl","Text.toJSON"],
     "no-method-const": ["Text.afterSetShowCharacterCount","Text.getInputElValue","Text.onInputValueChange","Text.syncCharacterCount"],

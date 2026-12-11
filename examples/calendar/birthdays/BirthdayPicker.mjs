@@ -10,7 +10,11 @@ class BirthdayPicker extends DateSelector {
     static config = {
         className: 'Neo.examples.calendar.birthdays.BirthdayPicker',
         cls      : ['birthday-picker'],
-        /** @member {Neo.data.Store|null} occasionStore_ The provider-owned occasion records. */
+        /**
+         * The provider-owned occasion records.
+         * @member {Neo.data.Store|null} occasionStore_=null
+         * @reactive
+         */
         occasionStore_: null
     }
 

@@ -42,7 +42,8 @@ class Carousel extends Component {
          * 0 means it is turned off. Other values are the timer in ms,
          * which will hide the arrows.
          *
-         * @member {int} autoRun=0
+         * @member {int} autoRun_=0
+         * @reactive
          */
         autoRun_: 0,
         /**
@@ -60,7 +61,8 @@ class Carousel extends Component {
          * Template for each item
          * The format is the same as for literals,
          * but it is a string instead of surrounding "`"
-         * @member {String|null} tpl=null
+         * @member {String|null} itemTpl_=null
+         * @reactive
          * @example
          *      record = {foo: ... , bar: ...}
          *      data => [{
@@ -75,7 +77,8 @@ class Carousel extends Component {
         /**
          * Store to be used.
          *
-         * @member {Neo.data.Store|null} store=null
+         * @member {Neo.data.Store|null} store_=null
+         * @reactive
          */
         store_: null,
         /**

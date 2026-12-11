@@ -40,9 +40,8 @@
   },
   "apps/route/view/center/CardAdministration.mjs": {
     "class-summary-first": ["CardAdministration"],
-    "local-reactive-tag": ["CardAdministration.username_"],
     "method-jsdoc": ["CardAdministration.afterSetUsername"],
-    "missing-config-jsdoc": ["CardAdministration.baseCls","CardAdministration.username_","CardAdministration.vdom"]
+    "missing-config-jsdoc": ["CardAdministration.baseCls","CardAdministration.vdom"]
   },
   "apps/route/view/center/CardAdministrationDenied.mjs": {
     "class-summary-first": ["CardAdministrationDenied"],

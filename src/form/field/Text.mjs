@@ -42,7 +42,8 @@ class Text extends Field {
          * An enumerated attribute that controls whether and how text input is automatically capitalized as it is
          * entered/edited by the user.
          * Valid values: 'characters', 'none', 'on', 'off', 'sentences', 'words'
-         * @member {String} autoCapitalize=off'
+         * @member {String} autoCapitalize_='off'
+         * @reactive
          */
         autoCapitalize_: 'off',
         /**

@@ -35,6 +35,7 @@ class MetricsPane extends Component {
         /**
          * The desk's agents, owned by its provider
          * @member {Neo.data.Store|null} store_=null
+         * @reactive
          */
         store_: null
     }

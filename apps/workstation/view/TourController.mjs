@@ -42,9 +42,15 @@ class TourController extends Controller {
         className: 'Workstation.view.TourController',
         /** @member {Workstation.view.Workspace|null} workspace=null */
         workspace: null,
-        /** @member {Neo.ai.client.TourRunner|null} tourRunner_=null @reactive */
+        /**
+         * @member {Neo.ai.client.TourRunner|null} tourRunner_=null
+         * @reactive
+         */
         tourRunner_: null,
-        /** @member {Workstation.tour.NativeGestureDriver|null} gestureDriver_=null @reactive */
+        /**
+         * @member {Workstation.tour.NativeGestureDriver|null} gestureDriver_=null
+         * @reactive
+         */
         gestureDriver_: null
     }
 

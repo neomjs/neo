@@ -5,7 +5,6 @@
     "static-config-order": ["MainContainer.items"]
   },
   "examples/dashboard/choreography/ClockPane.mjs": {
-    "local-reactive-tag": ["ClockPane.frozenTime_"],
     "method-jsdoc": ["ClockPane.destroy"],
     "method-order": ["ClockPane.#stopClock","ClockPane.afterSetFrozenTime","ClockPane.destroy"],
     "no-private-methods": ["ClockPane.#stopClock","ClockPane.#syncClock"]
@@ -59,9 +58,6 @@
   "examples/dashboard/crossWindow/Viewport.mjs": {
     "prefer-me-alias": ["Viewport.afterSetTheme"]
   },
-  "examples/dashboard/desk/AgentGrid.mjs": {
-    "local-reactive-tag": ["AgentGrid.agentId_"]
-  },
   "examples/dashboard/desk/DeskStateProvider.mjs": {
     "compact-jsdoc-loss": ["DeskStateProvider.data"]
   },
@@ -70,14 +66,12 @@
   },
   "examples/dashboard/desk/InspectorPane.mjs": {
     "compact-jsdoc-loss": ["InspectorPane.layout"],
-    "local-reactive-tag": ["InspectorPane.agentId_","InspectorPane.store_"],
     "static-config-order": ["InspectorPane.baseCls"]
   },
   "examples/dashboard/desk/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.stateProvider"]
   },
   "examples/dashboard/desk/MetricsPane.mjs": {
-    "local-reactive-tag": ["MetricsPane.store_"],
     "max-positional-params": ["MetricsPane.createTile"],
     "method-order": ["MetricsPane.createTile"],
     "static-config-order": ["MetricsPane.baseCls"]

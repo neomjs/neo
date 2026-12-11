@@ -135,7 +135,8 @@ class FileUpload extends Field {
 
         /**
          * An Object containing a default set of headers to be passed to the server on every HTTP request.
-         * @member {Object} headers
+         * @member {Object} headers_
+         * @reactive
          */
         headers_: {},
 
@@ -320,12 +321,14 @@ class FileUpload extends Field {
         state_: 'ready',
 
         /**
-         * @member {Object} types=null
+         * @member {Object} types_=null
+         * @reactive
          */
         types_: null,
 
         /**
-         * @member {String|Number|null} maxSize=null
+         * @member {String|Number|null} maxSize_=null
+         * @reactive
          */
         maxSize_: null,
 

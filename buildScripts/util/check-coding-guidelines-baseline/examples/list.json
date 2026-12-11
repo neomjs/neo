@@ -95,8 +95,7 @@
     "prefer-me-alias": ["MainContainerController.applyFilters"]
   },
   "examples/list/onAir/Monitor.mjs": {
-    "local-reactive-tag": ["Monitor.feed_"],
-    "missing-config-jsdoc": ["Monitor.className","Monitor.cls","Monitor.feed_","Monitor.vdom"]
+    "missing-config-jsdoc": ["Monitor.className","Monitor.cls","Monitor.vdom"]
   },
   "examples/list/onAir/Presenter.mjs": {
     "compact-jsdoc-loss": ["Presenter.className","Presenter.construct","Presenter.destroy","Presenter.disconnectedCue","Presenter.onDirectorDisconnect"],

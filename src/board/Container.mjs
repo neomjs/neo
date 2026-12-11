@@ -49,6 +49,7 @@ class Board extends Container {
         /**
          * Accessible label applied to the board root (`role="group"`)
          * @member {String} ariaLabel_='Kanban board'
+         * @reactive
          */
         ariaLabel_: 'Kanban board',
         /**
@@ -64,6 +65,7 @@ class Board extends Container {
         /**
          * The items every card renders, in order: `{type, field}` per item ({@link Neo.board.CardItems})
          * @member {Object[]} cardItems_
+         * @reactive
          */
         cardItems_: [{type: 'title'}, {type: 'tags'}, {type: 'progress'}, {type: 'dueDate'}, {type: 'avatars'}],
         /**
@@ -91,17 +93,20 @@ class Board extends Container {
          * the filtered column and lane, including offscreen cards. Only finite numbers contribute.
          * An optional `formatter(total)` returns display text, for example a currency amount.
          * @member {Object|null} columnSummary_=null
+         * @reactive
          */
         columnSummary_: null,
         /**
          * Column configs `{status, title, wipLimit, collapsed, color, locked}` in display order.
          * Null derives one column per distinct status value of the store, in first-seen order.
          * @member {Object[]|null} columns_=null
+         * @reactive
          */
         columns_: null,
         /**
          * Unlocked columns reorder horizontally by dragging their header through {@link #columnSortZone}
          * @member {Boolean} columnsResortable_=true
+         * @reactive
          */
         columnsResortable_: true,
         /**
@@ -117,11 +122,13 @@ class Board extends Container {
         /**
          * The header title of the `value: null` lane row when records lack a `laneField` value
          * @member {String} emptyLaneTitle_='Unassigned'
+         * @reactive
          */
         emptyLaneTitle_: 'Unassigned',
         /**
          * The record field that names a card's swimlane; `null` = single-row board, non-null = one {@link Neo.board.LaneRow} per lane value
          * @member {String|null} laneField_=null
+         * @reactive
          */
         laneField_: null,
         /**
@@ -135,6 +142,7 @@ class Board extends Container {
          * When explicit `lanes` are provided, any store records whose `laneField` value is not listed still render in
          * derived rows after the explicit ones (and `null`/missing in the {@link #emptyLaneTitle} row).
          * @member {Object[]|null} lanes_=null
+         * @reactive
          */
         lanes_: null,
         /**
@@ -153,6 +161,7 @@ class Board extends Container {
         /**
          * Record-key-backed selection and keyboard navigation model ({@link Neo.board.SelectionModel})
          * @member {Neo.board.SelectionModel|Object|null} selectionModel_={ntype:'selection-board'}
+         * @reactive
          */
         selectionModel_: {ntype: 'selection-board'},
         /**
@@ -168,6 +177,7 @@ class Board extends Container {
         /**
          * The one store of cards
          * @member {Neo.data.Store|Object|null} store_=null
+         * @reactive
          */
         store_: null
     }

@@ -43,10 +43,11 @@ class Card extends Base {
          * @protected
          */
         ntype: 'layout-card',
-        /*
+        /**
          * The item index of the card, which is currently active.
          * Change this value to activate a different card.
          * @member {Number} activeIndex_=0
+         * @reactive
          */
         activeIndex_: 0,
         /**
@@ -61,9 +62,10 @@ class Card extends Base {
          * @member {Boolean} removeInactiveCards=true
          */
         removeInactiveCards: true,
-        /*
+        /**
          * Valid values: 'horizontal', 'vertical', null
          * @member {String|null} slideDirection_=null
+         * @reactive
          */
         slideDirection_: null
     }

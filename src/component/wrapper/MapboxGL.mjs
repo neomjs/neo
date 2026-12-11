@@ -54,7 +54,8 @@ class MapboxGL extends Component {
         layers_: null,
         /**
          * https://docs.mapbox.com/mapbox-gl-js/style-spec/
-         * @member {Object|String} mapboxStyle=null
+         * @member {Object|String} mapboxStyle_=null
+         * @reactive
          */
         mapboxStyle_: null,
         /**

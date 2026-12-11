@@ -1,7 +1,6 @@
 {
   "apps/workstation/store/Feed.mjs": {
-    "compact-jsdoc-loss": ["Feed.batchCount_","Feed.destroy","Feed.intervalId","Feed.running","Feed.sequence_","Feed.started"],
-    "local-reactive-tag": ["Feed.batchCount_","Feed.sequence_"],
+    "compact-jsdoc-loss": ["Feed.destroy","Feed.intervalId","Feed.running","Feed.started"],
     "method-jsdoc": ["Feed.destroy"],
     "method-order": ["Feed.destroy"],
     "prefer-me-alias": ["Feed.stop"],
@@ -43,8 +42,7 @@
     "static-config-order": ["StatusComponent.bind"]
   },
   "apps/workstation/view/TourController.mjs": {
-    "compact-jsdoc-loss": ["TourController.activeScript","TourController.cancelTour","TourController.gestureDriver_","TourController.getGestureDriver","TourController.setTourCaption","TourController.settledPromise","TourController.tourRunner_"],
-    "local-reactive-tag": ["TourController.gestureDriver_","TourController.tourRunner_"],
+    "compact-jsdoc-loss": ["TourController.activeScript","TourController.cancelTour","TourController.getGestureDriver","TourController.setTourCaption","TourController.settledPromise"],
     "max-positional-params": ["TourController.queueDockRefresh"],
     "method-jsdoc": ["TourController.cancelTour","TourController.destroy","TourController.get settledPromise","TourController.getGestureDriver","TourController.onComponentConstructed","TourController.setTourCaption"],
     "method-order": ["TourController.beforeSetGestureDriver","TourController.beforeSetTourRunner","TourController.cancelTour","TourController.capturePerspectiveCue","TourController.continueTour","TourController.getCueLog","TourController.getGestureDriver","TourController.getTourReceipt","TourController.historyCue","TourController.onTourComplete","TourController.onTourStepSettled","TourController.runSpecTour","TourController.runVisibleTour","TourController.setPipProgress","TourController.startFilmTour"],

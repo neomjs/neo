@@ -49,17 +49,20 @@ class AccordionTree extends TreeList {
         },
         /**
          * Set to false to hide the initial root item
-         * @member {Boolean} firstParentIsVisible=true
+         * @member {Boolean} firstParentIsVisible_=true
+         * @reactive
          */
         firstParentIsVisible_: true,
         /**
          * Set to false will auto expand root parent items and disallow collapsing
-         * @member {Boolean} rootParentIsCollapsible=false
+         * @member {Boolean} rootParentsAreCollapsible_=false
+         * @reactive
          */
         rootParentsAreCollapsible_: false,
         /**
          * Currently selected item, which is bindable
-         * @member {Record[]|null} selection=null
+         * @member {Record[]|null} selection_=null
+         * @reactive
          *
          * @example
          *     module: AccordionTree,
@@ -71,7 +74,8 @@ class AccordionTree extends TreeList {
         selection_: null,
         /**
          * Set to false will hide the icons for all leaf items
-         * @member {Boolean} showIcon=true
+         * @member {Boolean} showIcon_=true
+         * @reactive
          */
         showIcon_: true,
         /**
