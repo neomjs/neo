@@ -200,6 +200,24 @@ test.describe('Neo.data.History with a participant (#23994)', () => {
         expect(flags(history)).toEqual([true, false])
     });
 
+    test('a seal kept from an earlier undo cannot move a later redo', () => {
+        let kept;
+
+        const {history} = create((row, direction, seal) => {
+            direction === 'undo' && (kept = seal);
+            kept();
+
+            return {status: 'committed'}
+        });
+
+        history.append({n: 1});
+        history.append({n: 2});
+
+        expect(history.undo()).toEqual({status: 'committed'});
+        expect(() => history.redo(), 'the earlier seal is refused').toThrow(/its own row/);
+        expect(flags(history), 'the cursor did not move').toEqual([true, true])
+    });
+
     test('seal is one-shot and valid only while a row is applied', () => {
         const errors = [];
         let stored;
@@ -395,6 +413,57 @@ test.describe('Neo.data.Store history (#23994)', () => {
         expect([record.score, rawRow(store, 2).score]).toEqual([10, 20]);
         expect(events).toEqual([['record', 1, true], ['rows', 1, 2]]);
         expect(flags(store.history)).toEqual([true, false])
+    });
+
+    test('the observers of canUndo hear of a batch once its raw rows hold their values, and never of a rolled-back one', async () => {
+        const store  = await create({autoInitRecords: false}),
+              record = store.get(1),
+              heard  = [];
+
+        store.observeConfig(store.history, 'canUndo', value => heard.push([value, record.score, rawRow(store, 2).score]));
+        store.updateRows([{key: 1, values: {score: 10}}, {key: 2, values: {score: 20}}]);
+
+        expect(heard, 'one delivery, after the raw row was written').toEqual([[true, 10, 20]]);
+
+        Object.freeze(rawRow(store, 3));
+
+        expect(() => store.updateRows([{key: 1, values: {score: 100}}, {key: 3, values: {score: 300}}]), 'a frozen raw row refuses its write').toThrow();
+        expect([record.score, rawRow(store, 3).score], 'the batch rolled back').toEqual([10, 3]);
+        expect(store.history.undo(), 'its step went with it: the batch before is the one undone').toEqual({status: 'committed'});
+        expect([record.score, rawRow(store, 2).score]).toEqual([1, 2])
+    });
+
+    test('an observer that throws is logged, and the committed batch and its step stand', async () => {
+        const store      = await create({autoInitRecords: false}),
+              record     = store.get(1),
+              logged     = [],
+              {logError} = Neo;
+
+        store.observeConfig(store.history, 'canUndo', () => {throw new Error('observer')});
+        Neo.logError = error => logged.push(error.message);
+
+        try {
+            store.updateRows([{key: 1, values: {score: 10}}, {key: 2, values: {score: 20}}]);
+
+            expect([record.score, rawRow(store, 2).score]).toEqual([10, 20]);
+            expect(flags(store.history)).toEqual([true, false]);
+            expect(store.history.undo()).toEqual({status: 'committed'});
+            expect(logged, 'both deliveries logged the throw').toEqual(['observer', 'observer'])
+        } finally {
+            Neo.logError = logError
+        }
+    });
+
+    test('an undo from a listener of the edit it would undo is refused busy; once published, the edit undoes', async () => {
+        const store   = await create(),
+              answers = [];
+
+        store.on('recordChange', () => answers.length === 0 && answers.push(store.history.undo()));
+        store.get(1).score = 10;
+
+        expect(answers, 'refused inside the publication').toEqual([{reason: 'busy', status: 'refused'}]);
+        expect(store.history.undo()).toEqual({status: 'committed'});
+        expect(store.get(1).score).toBe(1)
     });
 
     test('a nested field round-trips for a record and for a Turbo row', async () => {

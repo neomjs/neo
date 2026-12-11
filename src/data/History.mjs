@@ -5,13 +5,14 @@ import TransactionHistory from '../manager/transaction/History.mjs';
  * @summary The undo and redo owner of one data owner: its accepted actions as plain-data rows, applied through a participant.
  *
  * The rows and the cursor live in one owned `Neo.manager.transaction.History`, never shared with a topology Group.
- * The participant records a row per accepted action with {@link #append}, and applies one through
- * `participant.apply({direction, row, seal})`: synchronously, validating before it writes. It returns
+ * A participant records an accepted action with {@link #append} inside its own pre-publication seal, and applies a row
+ * through `participant.apply({direction, row, seal})`: synchronously, validating before it writes. It returns
  * `{status: 'refused', reason}` without a write, such as `stale`, or `{status: 'committed'}` once it called `seal`.
- * The one-shot `seal` moves the cursor, so the participant calls it before its first notification and that
- * notification already reads the final `canUndo` and `canRedo`. A refusal never moves the cursor, and a participant
- * that throws or refuses after it sealed, or commits without sealing, leaves the history as it was.
- * While a row is applied nothing is appended, and a second undo or redo is refused as `busy`.
+ *
+ * Admission and delivery are separate. `append` and `seal` move the rows and the cursor and set `canUndo` and `canRedo`
+ * silently, so every listener of the participant's publication reads the final flags. Their observers hear of the change
+ * from {@link #deliver}, once the publication is complete, and never when {@link #revert} rolls the admission back.
+ * While an admission is open, or a row is applied, an undo or a redo is refused as `busy`.
  * @class Neo.data.History
  * @extends Neo.core.Base
  */
@@ -45,12 +46,14 @@ class History extends Base {
         participant: null
     }
 
+    // The open admission: the rollback checkpoint and the flags the observers last heard of
+    #admission = null
     // True while the participant applies a row
     #applying = false
-    // The rollback token of the cursor move the seal made
-    #checkpoint = null
     // The owned history: the frozen rows and the cursor
     #history = null
+    // The seal token of the row being applied: a seal from an earlier undo or redo is refused
+    #sealToken = null
 
     /**
      * @summary Whether the owned history accepts a bound: a positive integer.
@@ -59,6 +62,14 @@ class History extends Base {
      */
     static isValidDepth(value) {
         return Number.isInteger(value) && value >= 1
+    }
+
+    /**
+     * @summary True while an admission waits for {@link #deliver} or {@link #revert}.
+     * @member {Boolean} admitting
+     */
+    get admitting() {
+        return this.#admission !== null
     }
 
     /**
@@ -79,6 +90,17 @@ class History extends Base {
     }
 
     /**
+     * @summary Opens an admission, once: the checkpoint and the flags the observers last heard of. A participant opens
+     * one before its pre-publication seal, so the rows it appends there reach the observers only through its
+     * {@link #deliver} after the publication, or never, through {@link #revert}.
+     */
+    admit() {
+        let me = this;
+
+        me.#admission ??= {canRedo: me.canRedo, canUndo: me.canUndo, checkpoint: me.#history.captureState()}
+    }
+
+    /**
      * @summary Forwards a changed bound to the owned history.
      * @param {Number} value
      * @param {Number} oldValue
@@ -89,21 +111,31 @@ class History extends Base {
     }
 
     /**
-     * @summary Records one accepted action as the next undo step, dropping the redo tail.
-     * A participant calls it inside its own pre-publication seal, so a throw leaves the action unapplied and the
-     * first notification reads the final state. While a row is applied it records nothing.
+     * @summary Records one accepted action as the next undo step, dropping the redo tail. Inside an open admission it
+     * joins it, and the participant that opened it delivers; otherwise the observers hear of it at once. While a row
+     * is applied it records nothing.
      * @param {Object} row Plain data, kept as a frozen copy
      * @returns {Boolean} False while a row is applied
      */
     append(row) {
-        let me = this;
+        let me  = this,
+            own = !me.#admission;
 
         if (me.#applying) {
             return false
         }
 
-        me.#history.append(row);
-        me.publishState();
+        me.admit();
+
+        try {
+            me.#history.append(row)
+        } catch (error) {
+            own && me.revert();
+            throw error
+        }
+
+        me.setFlags();
+        own && me.deliver();
 
         return true
     }
@@ -126,6 +158,29 @@ class History extends Base {
     }
 
     /**
+     * @summary Closes the admission: the observers of `canUndo` and `canRedo` hear what changed since they last heard.
+     * The action is committed by now, so an observer that throws is logged and the other flag is still delivered.
+     */
+    deliver() {
+        let me        = this,
+            admission = me.#admission;
+
+        if (admission) {
+            me.#admission = null;
+
+            for (const name of ['canRedo', 'canUndo']) {
+                if (admission[name] !== me[name]) {
+                    try {
+                        me.getConfig(name).notify(me[name], admission[name])
+                    } catch (error) {
+                        Neo.logError(error)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * @summary Destroys the owned history with its rows.
      */
     destroy() {
@@ -139,18 +194,19 @@ class History extends Base {
 
     /**
      * @summary Applies the next row in `direction` through the participant; the cursor moves only inside its seal.
-     * Refuses `busy` while a row is applied and `empty` without one. A participant that refuses or throws after it
-     * sealed, or commits without sealing, leaves the history as it was.
+     * Refuses `busy` while an admission is open or a row is applied, and `empty` without a row. A participant that
+     * refuses or throws after it sealed, or commits without sealing, leaves the history as it was.
      * @param {String} direction `undo` or `redo`
      * @returns {Object} `{status: 'committed'}`, or `{status: 'refused', reason}`
      * @protected
      */
     drive(direction) {
         let me        = this,
+            token     = Symbol(direction),
             committed = false,
             result, row;
 
-        if (me.#applying) {
+        if (me.#applying || me.#admission) {
             return {reason: 'busy', status: 'refused'}
         }
 
@@ -160,11 +216,12 @@ class History extends Base {
             return {reason: 'empty', status: 'refused'}
         }
 
-        me.#applying = true;
+        me.#applying  = true;
+        me.#sealToken = token;
 
         try {
-            result    = me.participant.apply({direction, row, seal: () => me.seal(direction)});
-            committed = result?.status === 'committed' && !!me.#checkpoint;
+            result    = me.participant.apply({direction, row, seal: () => me.seal(direction, token)});
+            committed = result?.status === 'committed' && me.#admission !== null;
 
             if (committed) {
                 return {status: 'committed'}
@@ -176,24 +233,11 @@ class History extends Base {
 
             throw new Error(`${me.className}: apply() must refuse, or call seal() before it commits`)
         } finally {
-            if (!committed && me.#checkpoint) {
-                me.#history.restoreState(me.#checkpoint);
-                me.publishState()
-            }
+            me.#applying  = false;
+            me.#sealToken = null;
 
-            me.#checkpoint = null;
-            me.#applying   = false
+            committed ? me.deliver() : me.revert()
         }
-    }
-
-    /**
-     * @summary Publishes the cursor state as `canUndo` and `canRedo`, in one batch.
-     * @protected
-     */
-    publishState() {
-        let history = this.#history;
-
-        this.set({canRedo: history.canRedo, canUndo: history.canUndo})
     }
 
     /**
@@ -205,20 +249,49 @@ class History extends Base {
     }
 
     /**
-     * @summary The seal a participant receives: moves the cursor onto the row being applied, once.
+     * @summary Closes the admission by rolling it back: rows, cursor and flags return to what the observers last heard
+     * of, and they hear nothing.
+     */
+    revert() {
+        let me        = this,
+            admission = me.#admission;
+
+        if (admission) {
+            me.#admission = null;
+            me.#history.restoreState(admission.checkpoint);
+            me.setFlags()
+        }
+    }
+
+    /**
+     * @summary The seal a participant receives: moves the cursor onto the row being applied, once, and only for the
+     * undo or redo that handed it over.
      * @param {String} direction `undo` or `redo`
+     * @param {Symbol} token     The token of the undo or redo that created this seal
      * @protected
      */
-    seal(direction) {
+    seal(direction, token) {
         let me = this;
 
-        if (!me.#applying || me.#checkpoint) {
-            throw new Error(`${me.className}: seal() runs once, while a row is applied`)
+        if (!me.#applying || me.#admission || token !== me.#sealToken) {
+            throw new Error(`${me.className}: seal() runs once, while its own row is applied`)
         }
 
-        me.#checkpoint = me.#history.captureState();
+        me.admit();
         me.#history[direction]();
-        me.publishState()
+        me.setFlags()
+    }
+
+    /**
+     * @summary Sets `canUndo` and `canRedo` to the cursor without notifying their observers.
+     * @protected
+     */
+    setFlags() {
+        let me      = this,
+            history = me.#history;
+
+        me._canRedo = history.canRedo;
+        me._canUndo = history.canUndo
     }
 
     /**

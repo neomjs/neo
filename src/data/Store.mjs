@@ -1820,18 +1820,26 @@ class Store extends Collection {
         }
         const isBatch  = data.prepared === true && !!this.#batchRecords?.has(data.record),
               refilter = !isBatch && !this.#sortingRecordChange && this.shouldReapplyFilters(data.record),
-              resort   = !isBatch && this.shouldReapplySorters(data);
+              resort   = !isBatch && this.shouldReapplySorters(data),
+              history  = data.prepared === true ? null : this.history,
+              opens    = history && !history.admitting;
 
-        // An ordinary write records its row before any observer, the filter and sort pass below included. A prepared
-        // change belongs to the owner that adopted it: this store's batch records in writeRows(), any other in its own seal.
-        data.prepared !== true && this.history?.recordEdits([{changes: data.fields, key: this.getKey(data.record)}]);
+        // An ordinary write records its row before any observer, the filter and sort pass below included, and the
+        // history's observers hear of it once this publication is over. A prepared change belongs to the owner that
+        // adopted it: this store's batch records in writeRows(), any other in its own seal.
+        opens && history.admit();
+        history?.recordEdits([{changes: data.fields, key: this.getKey(data.record)}]);
 
-        this.#reapply(refilter, resort);
+        try {
+            this.#reapply(refilter, resort);
 
-        const event = isBatch ? {...data, isBatch} : {...data};
+            const event = isBatch ? {...data, isBatch} : {...data};
 
-        Object.defineProperty(event, 'index', {enumerable: true, get: () => this.indexOf(data.record)});
-        this.fire('recordChange', event)
+            Object.defineProperty(event, 'index', {enumerable: true, get: () => this.indexOf(data.record)});
+            this.fire('recordChange', event)
+        } finally {
+            opens && history.deliver()
+        }
     }
 
     /**
@@ -2150,10 +2158,11 @@ class Store extends Collection {
             {model}  = me,
             history  = me.history,
             owner    = me.#historySeal,
+            opens    = history && !owner && !history.admitting,
             previous = me.#batchRecords,
             records  = [],
             raw      = [],
-            before;
+            before, errors;
 
         me.#historySeal = null;
 
@@ -2166,8 +2175,10 @@ class Store extends Collection {
 
         me.#batchRecords = new Set(records.map(({item}) => item));
 
+        opens && history.admit();
+
         try {
-            return RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
+            errors = RecordFactory.applyPreparedFields(model, records.map(({item, values}) => ({fields: values, record: item})), () => {
                 // The history call comes first: if it throws, no raw row was written. It is the replay's seal, or the
                 // batch's one row, so the cursor is final before the first record notification.
                 owner ? owner() : before && history.recordBatch(rows, before);
@@ -2190,7 +2201,15 @@ class Store extends Collection {
                         }
                     }
                 })
-            })
+            });
+
+            // the batch's records published and its raw rows hold their values: the history's observers may hear of it
+            opens && history.deliver();
+
+            return errors
+        } catch (error) {
+            opens && history.revert();
+            throw error
         } finally {
             me.#batchRecords = previous
         }
