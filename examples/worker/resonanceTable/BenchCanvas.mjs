@@ -112,10 +112,30 @@ class BenchCanvas extends SharedCanvas {
                 })
             }
 
-            await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId})
+            await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
+
+            if (!me.isDestroyed) {
+                me.vdom['data-drawn'] = 'true';
+                me.update()
+            }
         } else if (me.pendingScene) {
             me.sceneDirty = true
         }
+    }
+
+    /**
+     * @summary Arms the Canvas Worker freeze-measurement window before blocking the page main thread.
+     * @param {Number} [duration=3000]
+     * @returns {Promise<void>}
+     */
+    announceBlock(duration=3000) {
+        let me = this;
+
+        if (!me.isCanvasReady) {
+            return Promise.resolve()
+        }
+
+        return me.renderer.announceBlock({canvasId: me.getCanvasId(), duration, windowId: me.windowId})
     }
 
     /**
@@ -376,6 +396,18 @@ class BenchCanvas extends SharedCanvas {
                 x,
                 y
             })
+        }
+    }
+
+    /**
+     * @summary Sends the latest App-Worker clock tick directly over the worker channel to measure freeze-window cadence.
+     * @param {String} text
+     */
+    setClock(text) {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            me.renderer.setClock({canvasId: me.getCanvasId(), text, windowId: me.windowId})
         }
     }
 

@@ -998,5 +998,161 @@ test.describe('Resonance Table #23861 — Hydrophone probes, oscilloscope, audio
         expect(clamped.vizMode).toBe('wave');
         expect(clamped.elements[0].x).toBe(960);
         expect(clamped.elements[0].y).toBe(40)
+    });
+
+    test('AC-1 (#23863): BenchRenderer announceBlock and setClock count frames, PDE steps, and clock gap strictly inside the freeze window', () => {
+        const {gl} = createTrackingGl({floatExt: false});
+
+        BenchRenderer.clearGraph();
+        BenchRenderer.context = gl;
+        BenchRenderer.canvas  = {height: 240, width: 380};
+
+        try {
+            BenchRenderer.onGraphMounted();
+            BenchRenderer.stopLoop();
+            const preset = Presets.buildPreset('double-slit');
+            BenchRenderer.setScene({clearWave: true, elements: preset.elements, selectedId: preset.selectedId});
+            BenchRenderer.setPlaying({playing: false});
+
+            const origNow = performance.now;
+            let   nowMs   = 1000;
+            performance.now = () => nowMs;
+
+            try {
+                BenchRenderer.announceBlock({duration: 3000});
+
+                // Even while paused, active blockWindow advances PDE steps & counts frames inside [1000, 4000)
+                for (let i = 1; i <= 15; i++) {
+                    nowMs = 1000 + i * 180;
+                    BenchRenderer.setClock({text: `00:00:0${Math.floor(i / 5)}.${i % 10}`});
+                    BenchRenderer.render()
+                }
+
+                const midStats = BenchRenderer.getStats();
+                expect(midStats.blockFrames).toBe(15);
+                expect(midStats.blockSteps).toBe(30);
+                expect(midStats.clockGap).toBe(180);
+
+                // Past duration expiry, window latches final counts and stops incrementing further frames
+                nowMs = 4200;
+                BenchRenderer.render();
+                nowMs = 4400;
+                BenchRenderer.render();
+
+                const finalStats = BenchRenderer.getStats();
+                expect(BenchRenderer.blockWindow).toBeNull();
+                expect(finalStats.blockFrames).toBe(15);
+                expect(finalStats.blockSteps).toBe(30);
+                expect(finalStats.clockGap).toBe(300)
+            } finally {
+                performance.now = origNow
+            }
+        } finally {
+            BenchRenderer.setPlaying({playing: true});
+            BenchRenderer.clearGraph();
+            expect(BenchRenderer.blockWindow).toBeNull();
+            expect(BenchRenderer.lastBlockFrames).toBe(0);
+            expect(BenchRenderer.lastBlockSteps).toBe(0);
+            OscilloscopeRenderer.telemetry = null
+        }
+    });
+
+    test('AC-1 (#23863): ViewportController onFreezeClick arms BenchCanvas, blocks via MainThreadBlocker, restores VDomUpdate watchdog, and clears clockTimer', async () => {
+        const origBlocker  = Neo.main?.addon?.MainThreadBlocker;
+        const origUpdates  = Neo.manager?.VDomUpdate;
+        const announced    = [];
+        const clockTexts   = [];
+        const blockerCalls = [];
+        const fakeButton   = {disabled: false, isDestroyed: false};
+        const fakeCaption  = {isDestroyed: false, text: '', vdom: {}};
+        const fakeClock    = {isDestroyed: false, text: ''};
+        const fakeBadge    = {isDestroyed: false, text: ''};
+        const fakeCanvas   = {
+            announceBlock: async duration => { announced.push(duration) },
+            getStats     : async () => ({
+                blockFrames: 162,
+                blockSteps : 486,
+                clockGap   : 108,
+                fps        : 58,
+                gpuFbo     : true,
+                gridH      : 224,
+                gridW      : 360,
+                stepCount  : 1486
+            }),
+            setClock     : text => { clockTexts.push(text) }
+        };
+        const fakeUpdates     = {watchdogThreshold: 5000};
+        let   thresholdDuring = 0;
+
+        Neo.ns('Neo.main.addon', true);
+        Neo.main.addon.MainThreadBlocker = {
+            block: async opts => {
+                blockerCalls.push(opts);
+                thresholdDuring = fakeUpdates.watchdogThreshold;
+                ctrl.clockWrites += 29;
+                return {duration: 3004}
+            }
+        };
+        Neo.ns('Neo.manager', true);
+        Neo.manager.VDomUpdate = fakeUpdates;
+
+        const ctrl = Neo.create(ViewportController, {
+            blockDuration: 3000,
+            component    : {isDestroyed: false, on: () => {}, parent: null, un: () => {}, windowId: 'win-freeze-unit'}
+        });
+
+        const origTimeout = ctrl.timeout;
+        ctrl.timeout      = async () => {};
+        ctrl.getReference = ref => ({
+            'bench-canvas'  : fakeCanvas,
+            'page-clock'    : fakeClock,
+            'preset-caption': fakeCaption,
+            'worker-badge'  : fakeBadge
+        }[ref] || null);
+
+        try {
+            ctrl.startPageClock();
+            expect(ctrl.clockTimer).not.toBeNull();
+            expect(fakeClock.text).toMatch(/^Main Thread \d{2}:\d{2}:\d{2}\.\d$/);
+            expect(clockTexts.length).toBe(1);
+
+            await ctrl.onFreezeClick({component: fakeButton});
+
+            expect(announced).toEqual([3000]);
+            expect(blockerCalls).toEqual([{duration: 3000, windowId: 'win-freeze-unit'}]);
+            expect(thresholdDuring).toBe(6000);
+            expect(fakeUpdates.watchdogThreshold).toBe(5000);
+            expect(fakeButton.disabled).toBe(false);
+            expect(ctrl.isFreezing).toBe(false);
+
+            const parsed = JSON.parse(fakeCaption.vdom['data-freeze-result']);
+            expect(parsed).toEqual({
+                blockedMs  : 3004,
+                blockFrames: 162,
+                blockSteps : 486,
+                clockGap   : 108,
+                clockWrites: 29,
+                fps        : 58,
+                stepCount  : 1486
+            });
+            expect(fakeCaption.text).toContain('162 frames & 486 PDE steps');
+            expect(fakeBadge.text).toBe('Canvas Worker · 58 fps · 1486 steps · 360×224 GPU FBO');
+
+            ctrl.stopPageClock();
+            expect(ctrl.clockTimer).toBeNull();
+
+            ctrl.startPageClock();
+            expect(ctrl.clockTimer).not.toBeNull();
+            ctrl.destroy();
+            expect(ctrl.isDestroyed).toBe(true);
+            expect(ctrl.clockTimer).toBeUndefined()
+        } finally {
+            if (!ctrl.isDestroyed) {
+                ctrl.timeout = origTimeout;
+                ctrl.stopPageClock()
+            }
+            Neo.main.addon.MainThreadBlocker = origBlocker;
+            Neo.manager.VDomUpdate           = origUpdates
+        }
     })
 });

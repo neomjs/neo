@@ -187,6 +187,7 @@ class BenchRenderer extends Base {
         remote: {
             app: [
                 'addImpulse',
+                'announceBlock',
                 'clearGraph',
                 'clearWave',
                 'getStats',
@@ -194,6 +195,7 @@ class BenchRenderer extends Base {
                 'initGraph',
                 'pause',
                 'resume',
+                'setClock',
                 'setPlaying',
                 'setScene',
                 'setSimOptions',
@@ -211,6 +213,18 @@ class BenchRenderer extends Base {
     }
 
     /**
+     * Active main-thread freeze measurement window (`{duration, frames, start, steps}`), or `null` when idle.
+     * @member {Object|null} blockWindow=null
+     * @protected
+     */
+    blockWindow = null
+    /**
+     * App-Worker clock arrival tracker for measuring worker-channel cadence during a main-thread block.
+     * @member {Object} clock
+     * @protected
+     */
+    clock = {end: 0, gap: 0, last: 0, text: ''}
+    /**
      * @member {Object[]} elements=[]
      */
     elements = []
@@ -226,6 +240,10 @@ class BenchRenderer extends Base {
     glProgs = null
     /** @member {Boolean} isPlaying=true */
     isPlaying = true
+    /** @member {Number} lastBlockFrames=0 */
+    lastBlockFrames = 0
+    /** @member {Number} lastBlockSteps=0 */
+    lastBlockSteps = 0
     /** @member {Number} lastSampledStep=-1 */
     lastSampledStep = -1
     /** @member {Object|null} lastTelemetry=null */
@@ -257,6 +275,24 @@ class BenchRenderer extends Base {
     }
 
     /**
+     * @summary Arms a timed freeze-measurement window so frames & PDE steps painted strictly during a main-thread block are counted.
+     * @param {Object} [data={}]
+     * @param {Number} [data.duration=3000]
+     */
+    announceBlock({duration=3000}={}) {
+        let me  = this,
+            now = performance.now();
+
+        Object.assign(me, {
+            blockWindow    : {duration, frames: 0, start: now, steps: 0},
+            clock          : {end: now + duration, gap: 0, last: now, text: me.clock.text},
+            lastBlockFrames: 0,
+            lastBlockSteps : 0
+        });
+        me.startLoop()
+    }
+
+    /**
      * @summary Releases WebGL2 programs, solver buffers, and the render loop cleanly.
      * @param {Object} data
      */
@@ -278,7 +314,11 @@ class BenchRenderer extends Base {
         }
 
         me.set({
+            blockWindow    : null,
+            clock          : {end: 0, gap: 0, last: 0, text: ''},
             glProgs        : null,
+            lastBlockFrames: 0,
+            lastBlockSteps : 0,
             lastSampledStep: -1,
             lastTelemetry  : null,
             mountedDrawn   : false
@@ -449,19 +489,32 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Returns live Canvas Worker performance & solver telemetry.
+     * @summary Computes the maximum inter-arrival gap (ms) of App-Worker clock pings observed during the armed freeze window.
+     * @returns {Number}
+     * @protected
+     */
+    getClockGap() {
+        let {end, gap, last} = this.clock;
+        return Math.round(last && last < end ? Math.max(gap, Math.min(performance.now(), end) - last) : gap)
+    }
+
+    /**
+     * @summary Returns live Canvas Worker performance, freeze-window frame/step counts, clock gap, and solver telemetry.
      * @returns {Object}
      */
     getStats() {
         let me = this;
 
         return {
-            fps       : me.fps,
-            frameCount: me.frameCount,
-            gpuFbo    : Boolean(me.solver?.useGpuFbo),
-            gridH     : me.solver?.gridH || 0,
-            gridW     : me.solver?.gridW || 0,
-            stepCount : me.solver?.stepCount || 0
+            blockFrames: me.blockWindow ? me.blockWindow.frames : me.lastBlockFrames,
+            blockSteps : me.blockWindow ? me.blockWindow.steps  : me.lastBlockSteps,
+            clockGap   : me.getClockGap(),
+            fps        : me.fps,
+            frameCount : me.frameCount,
+            gpuFbo     : Boolean(me.solver?.useGpuFbo),
+            gridH      : me.solver?.gridH || 0,
+            gridW      : me.solver?.gridW || 0,
+            stepCount  : me.solver?.stepCount || 0
         }
     }
 
@@ -604,8 +657,11 @@ class BenchRenderer extends Base {
             return
         }
 
-        if (me.isPlaying) {
-            me.solver.step(me.solver.useGpuFbo ? 3 : 2)
+        let stepBatch = 0;
+
+        if (me.isPlaying || me.blockWindow) {
+            stepBatch = me.solver.useGpuFbo ? 3 : 2;
+            me.solver.step(stepBatch)
         }
 
         me.collectTelemetry();
@@ -644,6 +700,19 @@ class BenchRenderer extends Base {
         me.fpsFrames++;
 
         let now = performance.now();
+
+        if (me.blockWindow) {
+            if (now - me.blockWindow.start >= me.blockWindow.duration) {
+                Object.assign(me, {
+                    blockWindow    : null,
+                    lastBlockFrames: me.blockWindow.frames,
+                    lastBlockSteps : me.blockWindow.steps
+                })
+            } else {
+                me.blockWindow.frames++;
+                me.blockWindow.steps += stepBatch
+            }
+        }
 
         if (!me.fpsStamp) {
             me.fpsStamp = now
@@ -846,6 +915,22 @@ class BenchRenderer extends Base {
      */
     resume() {
         this.startLoop()
+    }
+
+    /**
+     * @summary Records App-Worker clock arrivals directly over the worker channel to measure arrival gaps during a main-thread block.
+     * @param {Object} data
+     * @param {String} data.text
+     */
+    setClock({text}) {
+        let {clock} = this,
+            now     = performance.now();
+
+        if (clock.last && clock.last < clock.end) {
+            clock.gap = Math.max(clock.gap, Math.min(now, clock.end) - clock.last)
+        }
+
+        Object.assign(clock, {last: now, text})
     }
 
     /**
