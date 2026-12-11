@@ -195,7 +195,7 @@ class EventDragZone extends DragZone {
      * @returns {{startDate: Date, endDate: Date, resourceId: *}}
      */
     datesFor(offset, target=null) {
-        const
+        let
             me     = this,
             {axis} = me,
             snap   = me.initialSnapshot;
@@ -204,7 +204,7 @@ class EventDragZone extends DragZone {
             return null
         }
 
-        const
+        let
             minMs       = Math.max(1, me.minimumDuration || axis.snapMinutes || 15) * MS_PER_MINUTE,
             axisStartMs = axis.start.getTime(),
             axisEndMs   = axis.end.getTime(),
@@ -253,7 +253,7 @@ class EventDragZone extends DragZone {
      * @param {Object} [data={}]
      */
     dragEnd(data={}) {
-        const
+        let
             me        = this,
             edge      = me.resizeEdge,
             owner     = me.owner,
@@ -266,7 +266,7 @@ class EventDragZone extends DragZone {
         }
 
         if (!data?.cancelled && record && pending) {
-            const updates = {
+            let updates = {
                 startDate: pending.startDate,
                 endDate  : pending.endDate
             };
@@ -294,7 +294,7 @@ class EventDragZone extends DragZone {
 
             if (committed !== false && committed?.status !== 'refused') {
                 if (prevBarId && typeof owner?.focus === 'function' && typeof owner.findBarId === 'function') {
-                    const nextBarId = owner.findBarId(record.id);
+                    let nextBarId = owner.findBarId(record.id);
 
                     if (nextBarId && nextBarId !== prevBarId) {
                         owner.focus({id: nextBarId, modality: 'pointer', preventScroll: true, restoreFrom: prevBarId})
@@ -316,7 +316,7 @@ class EventDragZone extends DragZone {
      * @param {Object} data
      */
     dragMove(data={}) {
-        const
+        let
             me     = this,
             {axis} = me;
 
@@ -324,7 +324,7 @@ class EventDragZone extends DragZone {
             return
         }
 
-        const
+        let
             target = me.resizeEdge ? null : me.resolveTarget(data),
             offset = me.pointerOffset(data),
             next   = me.datesFor(offset, target);
@@ -339,7 +339,7 @@ class EventDragZone extends DragZone {
         };
 
         if (me.dragProxy) {
-            const
+            let
                 proxy = me.dragProxy,
                 style = me.getDragProxyStyle(next, data);
 
@@ -377,7 +377,7 @@ class EventDragZone extends DragZone {
      * @returns {Object} Style delta for the drag proxy.
      */
     getDragProxyStyle(next, data) {
-        const start = this.axis.dateToOffset(next.startDate),
+        let   start = this.axis.dateToOffset(next.startDate),
               end   = this.axis.dateToOffset(next.endDate),
               span  = Math.max(1, end - start);
         return this.orientation === 'horizontal'
@@ -393,7 +393,7 @@ class EventDragZone extends DragZone {
      * @param {AbortSignal} [signal] Discards the snapshot when the press ended during setup.
      */
     async dragStart(data={}, signal) {
-        const
+        let
             me     = this,
             record = me.eventRecord,
             {axis} = me;
@@ -402,7 +402,7 @@ class EventDragZone extends DragZone {
             return
         }
 
-        const
+        let
             rtlReady   = me._pendingRtl,
             startToken = me.#activeStart = {};
         let   pendingMove = null;
@@ -422,7 +422,7 @@ class EventDragZone extends DragZone {
             }
 
             if (rtlReady) {
-                const resolved = await rtlReady;
+                let resolved = await rtlReady;
                 if (signal?.aborted || me.#activeStart !== startToken) return;
                 if (resolved) {
                     me.rtl         = resolved.rtl;
@@ -438,20 +438,20 @@ class EventDragZone extends DragZone {
             }
         }
 
-        const barId = me.getDraggedBarId();
+        let barId = me.getDraggedBarId();
 
         if (barId && typeof me.owner?.focus === 'function') {
             me.owner.focus({id: barId, modality: 'pointer', preventScroll: true})
         }
 
-        const seed = me._emptyTrackSeed;
+        let seed = me._emptyTrackSeed;
         me.initialSnapshot = {
             startDate : DateUtil.clone(record.startDate ?? seed?.startDate),
             endDate   : DateUtil.clone(record.endDate ?? seed?.endDate),
             resourceId: record.resourceId
         };
 
-        const
+        let
             barStartOffset = axis.dateToOffset(record.startDate ?? seed?.startDate),
             rawPointer     = me.rawPointerPosition(data);
 
@@ -469,7 +469,7 @@ class EventDragZone extends DragZone {
      * @protected
      */
     getDraggedBarId() {
-        const
+        let
             {dragElement, owner} = this,
             id                   = dragElement?.id;
 
@@ -486,10 +486,10 @@ class EventDragZone extends DragZone {
      * @returns {Object}
      */
     getDragElementRect(data={}) {
-        const root = this.getDragElementRoot();
+        let root = this.getDragElementRoot();
 
         if (root?.id) {
-            const rect = super.getDragElementRect({
+            let rect = super.getDragElementRect({
                 path      : data?.path       || [],
                 targetPath: data?.targetPath || []
             });
@@ -517,7 +517,7 @@ class EventDragZone extends DragZone {
      * @protected
      */
     getMainThreadConfigs() {
-        const me = this;
+        let me = this;
 
         return {
             ...super.getMainThreadConfigs(),
@@ -590,7 +590,7 @@ class EventDragZone extends DragZone {
             return data.axisOffset
         }
 
-        const
+        let
             me          = this,
             clientCoord = me.orientation === 'horizontal'
                 ? (data.clientX ?? data.x ?? 0)
@@ -624,12 +624,12 @@ class EventDragZone extends DragZone {
      * @returns {{id: String, resourceId: *}|null}
      */
     resolveTarget(data={}) {
-        const
+        let
             path      = data.targetPath || data.path || [],
             targetCls = this.targetCls;
 
         for (const node of path) {
-            const cls = node?.cls;
+            let cls = node?.cls;
             if (Array.isArray(cls) ? cls.includes(targetCls) : (typeof cls === 'string' && cls.split(/\s+/).includes(targetCls))) {
                 return {
                     id        : node.id,
