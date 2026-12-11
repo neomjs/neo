@@ -41,6 +41,29 @@ test.describe('Neo.manager.Transaction — Groups and token-matched window bindi
     test.beforeEach(reset);
     test.afterEach(reset);
 
+    test('distinguishes a pending native window from a released binding', async () => {
+        const root = Transaction.bind({windowId: 'root', workspaceKey: 'main'}),
+              key  = 'popup:metrics';
+
+        expect(Transaction.hasPendingWindowReservation()).toBe(false);
+
+        const reservation = Transaction.reserve({groupId: root.groupId, workspaceKey: key});
+
+        expect(Transaction.hasPendingWindowReservation()).toBe(true);
+        expect((await connect('popup', reservation)).outcome).toBe('bound');
+        expect(Transaction.hasPendingWindowReservation()).toBe(false);
+
+        expect(Transaction.release('popup')).toBe(true);
+        expect(Transaction.getBinding(root.groupId, key)).toMatchObject({generation: 1, windowId: null});
+        expect(Transaction.hasPendingWindowReservation()).toBe(false);
+
+        const replacement = Transaction.reserve({groupId: root.groupId, workspaceKey: key});
+
+        expect(Transaction.hasPendingWindowReservation()).toBe(true);
+        expect(Transaction.revoke(replacement)).toBe(true);
+        expect(Transaction.hasPendingWindowReservation()).toBe(false)
+    });
+
     test('a root without identity mints a Group; a second root of the same app mints another', () => {
         const a = Transaction.bind({windowId: 'a1', workspaceKey: 'main'}),
               b = Transaction.bind({windowId: 'b1', workspaceKey: 'main'});

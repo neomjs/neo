@@ -1,0 +1,31 @@
+# Engine owns only the event trigger, its concurrency policy, its permissions, the language list
+# and the Skills release it calls. The called workflow owns every job (Analyze + extraction guard),
+# so their implementation cannot drift in this consumer.
+
+name: CodeQL
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+  schedule:
+    - cron: '24 9 * * 3'
+
+# Only a new PR head cancels (`synchronize`): a `reopened` run can share its head, and a cancelled sibling
+# would stay red beside its green there. `dev` pushes, scheduled runs and re-runs never cancel.
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  codeql:
+    name: CodeQL
+    uses: neomjs/neo-agent-skills/.github/workflows/reusable-codeql.yml@v2.23.3
+    with:
+      languages: '["javascript-typescript", "actions"]'

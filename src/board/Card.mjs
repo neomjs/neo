@@ -44,11 +44,13 @@ class Card extends Component {
         /**
          * The items rendered into the card body; null renders the board's `cardItems`
          * @member {Object[]|null} cardItems_=null
+         * @reactive
          */
         cardItems_: null,
         /**
          * The record this card renders
          * @member {Object|null} record_=null
+         * @reactive
          */
         record_: null,
         /**

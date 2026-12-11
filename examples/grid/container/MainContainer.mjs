@@ -89,7 +89,7 @@ class MainContainer extends ConfigurationViewport {
         let me               = this,
             {selectionModel} = me.exampleComponent.view;
 
-        const radioDefaults = {
+        let radioDefaults = {
             module        : Radio,
             hideValueLabel: false,
             labelText     : '',

@@ -32,10 +32,10 @@ class NativeGestureDriver extends GestureDriver {
     async waitForCrossWindowTransfer(expected, {attempts=240, delay=16, previousTransactionId=null, workspace=this.workspace, settle=false}={}) {
         let me = workspace, driver = this,
             receipt;
-        const wait = promise => settle ? promise : driver.trap(promise);
+        let wait = promise => settle ? promise : driver.trap(promise);
 
         for (let attempt = 0; attempt <= attempts && !me.isDestroyed; attempt++) {
-            const row = me.workspaceSet.manager.get(me.topologyGroupId)?.history?.current;
+            let row = me.workspaceSet.manager.get(me.topologyGroupId)?.history?.current;
 
             if (
                 row?.transactionId && row.transactionId !== previousTransactionId &&
@@ -48,7 +48,7 @@ class NativeGestureDriver extends GestureDriver {
                     me.getPopupState(row.targetWorkspaceId)?.host?.refreshPromise]));
                 receipt = me.lastCrossWindowTransfer;
                 if (receipt?.transactionId === row.transactionId) return receipt;
-                const {operation, itemId, nodeId, sourceWorkspaceId, targetWorkspaceId, target} = row;
+                let {operation, itemId, nodeId, sourceWorkspaceId, targetWorkspaceId, target} = row;
                 receipt = {applied: true, reconciled: true, transactionId: row.transactionId,
                     sourceWorkspaceId, targetWorkspaceId,
                     descriptor: {operation, itemId, nodeId, sourceWorkspaceId, targetWorkspaceId, target}};
@@ -103,7 +103,7 @@ class NativeGestureDriver extends GestureDriver {
      */
     async executeNativeReturnStep({ownerItemId, previewNodeId='heavy-tabs'}={}, {attempts=240, moveDelay=33, moveSteps=8}={}) {
         return this.runGesture(async run => {
-            const me                = run.workspace, driver = this,
+            let me                  = run.workspace, driver = this,
                   WindowManager     = (await driver.trap(import('../../../src/manager/Window.mjs'))).default,
                   coordinator       = (await driver.trap(import('../../../src/manager/DragCoordinator.mjs'))).default,
                   workspaceId       = me.constructor.vesselWorkspaceId(ownerItemId),
@@ -122,16 +122,16 @@ class NativeGestureDriver extends GestureDriver {
 
             let route, originalGeometry, sourceItemIds, sourceIdentities, previousTransactionId, returnNodeId,
                 movementStarted = false;
-            const liveRoute       = () => route && WindowManager.get(sourceWindowId)?.nativeRoute === route;
-            const transferStarted = () => {
-                const row = me.workspaceSet.manager.get(me.topologyGroupId)?.history?.current;
+            let liveRoute       = () => route && WindowManager.get(sourceWindowId)?.nativeRoute === route;
+            let transferStarted = () => {
+                let row = me.workspaceSet.manager.get(me.topologyGroupId)?.history?.current;
                 return Boolean(liveRoute() && coordinator.nativeWindowDropCandidates.get(sourceWindowId)?.phase) ||
                     (row?.transactionId !== previousTransactionId && row?.cause === 'dock-transfer' &&
                         row.sourceWorkspaceId === workspaceId);
             };
-            const finish = async settle => {
-                const isSourceWindowGone = () => !WindowManager.get(sourceWindowId),
-                      committed          = await driver.waitForCrossWindowTransfer({sourceWorkspaceId: workspaceId, targetWorkspaceId},
+            let finish = async settle => {
+                let isSourceWindowGone = () => !WindowManager.get(sourceWindowId),
+                      committed        = await driver.waitForCrossWindowTransfer({sourceWorkspaceId: workspaceId, targetWorkspaceId},
                           {attempts, previousTransactionId, workspace: me, settle}),
                       transfer = await driver.waitForNativeReturnClose(committed, {attempts, isSourceWindowGone, workspace: me, settle}),
                       phaseOrder = (transfer?.phases || []).filter(phase =>
@@ -158,7 +158,7 @@ class NativeGestureDriver extends GestureDriver {
             try {
                 await driver.trap(Promise.resolve(me.refreshPromise));
                 await driver.trap(Promise.resolve(me.participationPromise));
-                const source = coordinator.getNativeWindowDragSource(sourceWindowId),
+                let source   = coordinator.getNativeWindowDragSource(sourceWindowId),
                       nodeId = WorkspaceDocument.resolveStackRoot(state.document);
                 // the native window's drag source must carry the whole committed stack — a stack drag
                 // keyed to the vessel's root. A vessel whose record is a tab drag (an item torn out
@@ -178,7 +178,7 @@ class NativeGestureDriver extends GestureDriver {
                 sourceIdentities = Object.fromEntries(sourceItemIds.map(itemId => [itemId, me.getPaneIdentity(itemId)]));
                 previousTransactionId = me.workspaceSet.manager.get(me.topologyGroupId)?.history?.current?.transactionId;
 
-                const host                    = me.dragAffordances?.host,
+                let host                      = me.dragAffordances?.host,
                       homeId                  = me.tearOutHandlers?.peekPlacement?.(ownerItemId)?.tabsNodeId,
                       home                    = homeId && host?.down({dockNodeId: homeId}),
                       previewTarget           = host?.down({dockNodeId: previewNodeId}),
@@ -189,28 +189,28 @@ class NativeGestureDriver extends GestureDriver {
                 }
                 returnNodeId = homeId;
 
-                const points = [
+                let points = [
                     {x: previewRect.x + 10, y: previewRect.y + previewRect.height * 0.6},
                     {x: previewRect.x + previewRect.width / 2, y: previewRect.y + previewRect.height / 2},
                     {x: homeRect.x + homeRect.width / 2, y: homeRect.y + homeRect.height / 2}
                 ];
                 let from = {x: originalGeometry.x, y: originalGeometry.y};
                 for (const point of points) {
-                    const main = WindowManager.get(me.windowId)?.innerRect;
+                    let main = WindowManager.get(me.windowId)?.innerRect;
                     if (!main) throw new Error('native return lost its main window');
-                    const to = {x: Math.round(main.x + point.x - coordinator.nativeWindowDropAnchorInset),
+                    let to = {x: Math.round(main.x + point.x - coordinator.nativeWindowDropAnchorInset),
                         y: Math.round(main.y + point.y - coordinator.nativeWindowDropAnchorInset)};
                     for (let i = 1; i <= moveSteps; i++) {
                         if (!liveRoute() || driver.isDestroyed) throw Neo.isDestroyed;
                         if (transferStarted()) throw new Error('native return settled before its final target');
-                        const position = {x: Math.round(from.x + (to.x - from.x) * i / moveSteps),
+                        let position = {x: Math.round(from.x + (to.x - from.x) * i / moveSteps),
                             y: Math.round(from.y + (to.y - from.y) * i / moveSteps)};
                         movementStarted = true;
                         run.pending = Neo.Main.windowNativeMoveTo({...route, ...position, windowId: route.ownerWindowId});
                         if (await driver.trap(run.pending) !== true) throw new Error('native frame movement was refused');
                         positions.push(position);
                         await driver.trap(driver.timeout(moveDelay));
-                        const snapshot = me.readCrossWindowGestureSnapshot({nativeWindowId: sourceWindowId, targetWorkspaceId});
+                        let snapshot = me.readCrossWindowGestureSnapshot({nativeWindowId: sourceWindowId, targetWorkspaceId});
                         if (snapshot.ready && !previews.some(preview => preview.previewId === snapshot.preview.previewId)) {
                             previews.push(WorkspaceDocument.clone(snapshot.preview))
                         }
@@ -218,7 +218,7 @@ class NativeGestureDriver extends GestureDriver {
                     from = to;
                 }
 
-                const result = await finish(false);
+                let result = await finish(false);
                 if (result.applied || transferStarted()) return result;
                 throw new Error(result.errors[0])
             } catch (error) {
@@ -231,8 +231,8 @@ class NativeGestureDriver extends GestureDriver {
 
                 coordinator.clearNativeWindowDropCandidate(sourceWindowId);
                 coordinator.endNativeGesture(sourceWindowId);
-                let   restored       = false, recoveryError = null;
-                const sourceDocument = me.getPopupState(workspaceId)?.document;
+                let restored       = false, recoveryError = null;
+                let sourceDocument = me.getPopupState(workspaceId)?.document;
                 if (originalGeometry && liveRoute() && sourceItemIds?.every(itemId => sourceDocument?.items?.[itemId])) {
                     run.pending = Neo.Main.windowNativeMoveTo({...route, x: originalGeometry.x, y: originalGeometry.y,
                         windowId    : route.ownerWindowId,
@@ -269,7 +269,7 @@ class NativeGestureDriver extends GestureDriver {
      */
     async executeVesselResizeStep({itemId, frame}={}, {moveDelay=33, moveSteps=16}={}) {
         return this.runGesture(async run => {
-            const me            = run.workspace, driver = this,
+            let me              = run.workspace, driver = this,
                   WindowManager = (await driver.trap(import('../../../src/manager/Window.mjs'))).default,
                   {anchor='right-of-main', gap=24, height=null, width=null} = frame || {},
                   workspaceId   = itemId && me.constructor.vesselWorkspaceId(itemId),
@@ -288,14 +288,14 @@ class NativeGestureDriver extends GestureDriver {
             try {
                 await driver.trap(Promise.resolve(me.refreshPromise));
 
-                const resolve = capability => WindowManager.resolveNativeRoute({capability, ownerWindowId: me.windowId, windowId}).route,
-                      routes  = {position: resolve('position'), resize: resolve('resize')};
+                let resolve  = capability => WindowManager.resolveNativeRoute({capability, ownerWindowId: me.windowId, windowId}).route,
+                      routes = {position: resolve('position'), resize: resolve('resize')};
 
                 if (!routes.position || !routes.resize) {
                     return fail([`vessel resize has no owner-granted ${routes.position ? 'resize' : 'position'} route for '${itemId}'`])
                 }
 
-                const call      = (capability, data) => ({...routes[capability], windowId: routes[capability].ownerWindowId, ...data}),
+                let call        = (capability, data) => ({...routes[capability], windowId: routes[capability].ownerWindowId, ...data}),
                       readFrame = () => driver.trap(Neo.Main.windowNativeGetGeometry(call('position', {}))),
                       before    = await readFrame(),
                       record    = WindowManager.get(me.windowId),
@@ -305,7 +305,7 @@ class NativeGestureDriver extends GestureDriver {
                     return fail([`vessel resize could not read the ${before ? 'main' : 'vessel'} frame`])
                 }
 
-                const screen        = (await driver.trap(Neo.Main.getWindowData({windowId: me.windowId})))?.screen,
+                let screen          = (await driver.trap(Neo.Main.getWindowData({windowId: me.windowId})))?.screen,
                       target        = driver.deriveVesselFrame({gap, height, main, screen, width}),
                       transactionId = `vessel-resize:${itemId}:${Date.now()}`,
                       samples       = [],
@@ -327,7 +327,7 @@ class NativeGestureDriver extends GestureDriver {
                       };
 
                 for (let index = 1; index <= moveSteps; index++) {
-                    const t      = index / moveSteps,
+                    let t        = index / moveSteps,
                           sample = {height: lerp(before.height, target.height, t), width: lerp(before.width, target.width, t), x: lerp(before.x, target.x, t), y: lerp(before.y, target.y, t)};
 
                     // the resize first: the move that follows carries the effect identity, so the
@@ -348,7 +348,7 @@ class NativeGestureDriver extends GestureDriver {
                     index < moveSteps && await driver.trap(driver.timeout(moveDelay))
                 }
 
-                const after = await readFrame(),
+                let after   = await readFrame(),
                       off   = ['x', 'y', 'width', 'height'].filter(side => !after || Math.abs(after[side] - target[side]) > 2),
                       proof = {after, before, route: {windowId}, samples: samples.length, target};
 
@@ -382,11 +382,11 @@ class NativeGestureDriver extends GestureDriver {
      * @protected
      */
     deriveVesselFrame({gap, height, main, screen, width}) {
-        const asked  = {height: Math.round(height ?? main.height), width: Math.round(width), x: Math.round(main.x + main.width + gap), y: Math.round(main.y)},
+        let asked    = {height: Math.round(height ?? main.height), width: Math.round(width), x: Math.round(main.x + main.width + gap), y: Math.round(main.y)},
               target = {...asked};
 
         if (screen && [screen.availLeft, screen.availTop, screen.availWidth, screen.availHeight].every(Number.isFinite)) {
-            const left = screen.availLeft, top = screen.availTop, right = left + screen.availWidth, bottom = top + screen.availHeight;
+            let left = screen.availLeft, top = screen.availTop, right = left + screen.availWidth, bottom = top + screen.availHeight;
 
             target.x      = Math.max(left, Math.min(target.x, right - target.width));
             target.width  = Math.min(target.width, right - target.x);
@@ -596,7 +596,7 @@ class NativeGestureDriver extends GestureDriver {
 
                 dwellDelay > 0 && await driver.trap(driver.timeout(dwellDelay));
 
-                const previousTransactionId = me.workspaceSet.manager.get(me.topologyGroupId)?.history?.current?.transactionId;
+                let previousTransactionId = me.workspaceSet.manager.get(me.topologyGroupId)?.history?.current?.transactionId;
 
                 await driver.trap(driver.simulateEvent(run, {events: [{
                     targetId: button.id, type: 'mouseup', windowId: button.windowId,
@@ -843,7 +843,7 @@ class NativeGestureDriver extends GestureDriver {
                         ...(state.document.nodes?.[nodeId]?.items || Object.keys(state.document.items || {}))
                     ];
 
-                const previousTransactionId = me.workspaceSet.manager.get(me.topologyGroupId)?.history?.current?.transactionId;
+                let previousTransactionId = me.workspaceSet.manager.get(me.topologyGroupId)?.history?.current?.transactionId;
 
                 await driver.trap(driver.simulateEvent(run, {events: [{
                     targetId: handleId, type: 'mouseup', windowId: button.windowId,
@@ -1101,8 +1101,8 @@ class NativeGestureDriver extends GestureDriver {
                 if (survivedProbe && birthDwellMs > 0) {
                     await driver.trap(driver.timeout(birthDwellMs));
 
-                    const coordinator = sortZone.dragCoordinator,
-                          target      = coordinator?.activeTargetZone;
+                    let coordinator = sortZone.dragCoordinator,
+                          target    = coordinator?.activeTargetZone;
 
                     birthHold = {
                         durationMs: birthDwellMs,
@@ -1113,7 +1113,7 @@ class NativeGestureDriver extends GestureDriver {
                     };
 
                     if (!birthHold.survived || birthHold.claimCount || birthHold.hasTarget || birthHold.hasPreview) {
-                        const cancellation = await driver.cancelTearOutGesture(run, button, release);
+                        let cancellation = await driver.cancelTearOutGesture(run, button, release);
 
                         return {
                             applied: false,
@@ -1166,10 +1166,10 @@ class NativeGestureDriver extends GestureDriver {
                         windowGone    = !vesselWindowId || !WindowManager.get(vesselWindowId);
 
                     return {
-                        applied  : false,
-                        errors   : reentered ? [] : [`vessel did not retire on observed re-entry — ${reentryDiag}`],
+                        applied: false,
+                        errors : reentered ? [] : [`vessel did not retire on observed re-entry — ${reentryDiag}`],
                         reentered,
-                        proof    : {
+                        proof  : {
                             born              : true,
                             survivedProbe,
                             birthHold,
@@ -1218,10 +1218,10 @@ class NativeGestureDriver extends GestureDriver {
 
                 committed && await driver.trap(Promise.resolve(me.refreshPromise));
 
-                const {sourceDocument, targetDocument, ...ownership} = driver.getTearOutCommitState(itemId),
-                      documentAfter                                  = WorkspaceDocument.clone(sourceDocument),
-                      targetDocumentAfter                            = targetDocument && WorkspaceDocument.clone(targetDocument),
-                      catalogPreserved                               = catalogBefore.every(id => Boolean(
+                let {sourceDocument, targetDocument, ...ownership} = driver.getTearOutCommitState(itemId),
+                      documentAfter                                = WorkspaceDocument.clone(sourceDocument),
+                      targetDocumentAfter                          = targetDocument && WorkspaceDocument.clone(targetDocument),
+                      catalogPreserved                             = catalogBefore.every(id => Boolean(
                           (id === itemId ? targetDocumentAfter : documentAfter)?.items[id]
                       )),
                       applied = committed && ownership.transferCommitted && catalogPreserved;
@@ -1791,7 +1791,7 @@ class NativeGestureDriver extends GestureDriver {
      * @protected
      */
     getTearOutCommitState(itemId) {
-        const workspace         = this.workspace,
+        let workspace           = this.workspace,
               sourceWorkspaceId = workspace.constructor.MAIN_WORKSPACE_ID,
               targetWorkspaceId = workspace.constructor.vesselWorkspaceId(itemId),
               sourceDocument    = workspace.dockModel,

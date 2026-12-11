@@ -150,18 +150,6 @@ class MainContainer extends Viewport {
         }]
     }
 
-    /**
-     * @summary Releases the page's observations of the grid's Store, which outlives the page.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        let me = this;
-
-        me.getReference('grid')?.store?.un({filter: me.updateCount, load: me.updateCount, scope: me});
-
-        super.destroy(...args)
-    }
-
     /** @summary Counts the orders after every filter change and reflects the boot theme. */
     onConstructed() {
         super.onConstructed();
@@ -201,7 +189,7 @@ class MainContainer extends Viewport {
 
     /** @summary Labels the button with the theme its next click will select. */
     syncThemeButton() {
-        const dark = this.getTheme() === 'neo-theme-neo-dark';
+        let dark = this.getTheme() === 'neo-theme-neo-dark';
         this.getReference('themeButton').set({
             iconCls: dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon',
             text   : dark ? 'Light theme' : 'Dark theme'

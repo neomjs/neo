@@ -97,11 +97,11 @@ class VesselEmbodiment extends Base {
      * @returns {Boolean}
      */
     detach({itemId, windowId}) {
-        const record = this.records.get(itemId);
+        let record = this.records.get(itemId);
 
         if (!record || record.windowId !== windowId || record.pane.isDestroyed) return false;
 
-        const {pane} = record;
+        let {pane} = record;
         pane.parent?.remove(pane, false, true);
         pane.windowId = null;
         return true
@@ -116,7 +116,7 @@ class VesselEmbodiment extends Base {
      * @returns {Promise<Boolean>}
      */
     async reattach({itemId, previousWindowId, windowId}) {
-        const record = this.records.get(itemId), target = this.resolveTarget(windowId);
+        let record = this.records.get(itemId), target = this.resolveTarget(windowId);
 
         if (!record || record.windowId !== previousWindowId || record.pane.parent || record.pane.isDestroyed || !target) return false;
 
@@ -140,7 +140,7 @@ class VesselEmbodiment extends Base {
      * @returns {Boolean}
      */
     promote({itemId, windowId} = {}) {
-        const record = this.records.get(itemId);
+        let record = this.records.get(itemId);
 
         if (!record || record.windowId !== windowId) return false;
 
@@ -159,7 +159,7 @@ class VesselEmbodiment extends Base {
      * @returns {Boolean}
      */
     restore({itemId, windowId} = {}) {
-        const
+        let
             record      = this.records.get(itemId),
             placeholder = record?.placeholder,
             parent      = placeholder?.parent,
@@ -191,12 +191,12 @@ class VesselEmbodiment extends Base {
      * @returns {Boolean|Promise<Boolean>}
      */
     stage({itemId, windowId} = {}) {
-        const me       = this,
+        let   me       = this,
               existing = me.records.get(itemId);
 
         if (existing) return existing.windowId === windowId ? existing.settlement : false;
 
-        const
+        let
             pane         = me.resolvePane(itemId),
             sourceParent = pane?.parent,
             sourceIndex  = sourceParent?.items?.indexOf(pane) ?? -1,
@@ -208,7 +208,7 @@ class VesselEmbodiment extends Base {
 
         // The stand-in holds a real pane's slot, so a projection must be able to name it rather than
         // infer it from position. Live-pane lookups exclude this class by category.
-        const placeholder = Neo.create(VesselPlaceholder, {dockItemId: itemId}),
+        let   placeholder = Neo.create(VesselPlaceholder, {dockItemId: itemId}),
               record      = {itemId, pane, placeholder, settlement: null, sourceParent, windowId};
 
         me.records.set(itemId, record);
@@ -235,7 +235,7 @@ class VesselEmbodiment extends Base {
      * @protected
      */
     async settleStage(record, sourceIndex, target) {
-        const me                                                  = this,
+        let   me                                                  = this,
               {itemId, pane, placeholder, sourceParent, windowId} = record;
 
         try {
@@ -256,7 +256,7 @@ class VesselEmbodiment extends Base {
 
             me.records.delete(itemId);
 
-            const liveParent = placeholder.parent,
+            let   liveParent = placeholder.parent,
                   liveIndex  = liveParent?.items?.indexOf(placeholder) ?? -1;
 
             if (liveParent && liveIndex >= 0) {

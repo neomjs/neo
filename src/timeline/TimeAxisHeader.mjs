@@ -263,13 +263,13 @@ class TimeAxisHeader extends Component {
      * @returns {Number}
      */
     get effectiveViewportWidth() {
-        const
+        let
             toolbar       = this.parent,
             gridContainer = toolbar?.gridContainer,
             body          = gridContainer?.body;
 
         if (body?.containerWidth > 0) {
-            const clipWidth = body.containerWidth
+            let clipWidth = body.containerWidth
                 - (gridContainer.bodyStart?.availableWidth || 0)
                 - (gridContainer.bodyEnd?.availableWidth   || 0);
 
@@ -291,7 +291,7 @@ class TimeAxisHeader extends Component {
         if (!value) {
             return null
         }
-        const axis = ClassSystemUtil.beforeSetInstance(value, TimeAxis);
+        let axis = ClassSystemUtil.beforeSetInstance(value, TimeAxis);
         if (axis !== value) this.#ownedAxes.add(axis);
         return axis
     }
@@ -442,7 +442,7 @@ class TimeAxisHeader extends Component {
      * @protected
      */
     afterSetTimeAxis(value, oldValue) {
-        const me = this;
+        let me = this;
 
         me.#axisCleanups.forEach(cleanup => cleanup());
         me.#axisCleanups = [];
@@ -466,7 +466,7 @@ class TimeAxisHeader extends Component {
 
     /** @summary Releases subscriptions and an axis created by this header. */
     destroy(...args) {
-        const axis = this.timeAxis;
+        let axis = this.timeAxis;
         this.#axisCleanups.forEach(cleanup => cleanup());
         this.#axisCleanups = [];
         this.#gridCleanups.forEach(cleanup => cleanup());
@@ -492,7 +492,7 @@ class TimeAxisHeader extends Component {
      * @protected
      */
     bindGridContext() {
-        const
+        let
             me            = this,
             toolbar       = me.parent,
             gridContainer = toolbar?.gridContainer;
@@ -518,7 +518,7 @@ class TimeAxisHeader extends Component {
         }
 
         if (gridContainer?.body) {
-            const
+            let
                 {body}      = gridContainer,
                 // `passSizeToBody()` clears the positions, then adds them: only the second event carries the geometry
                 onPositions = ({addedItems}) => {
@@ -553,7 +553,7 @@ class TimeAxisHeader extends Component {
             )
         }
 
-        const column = gridContainer?.centerColumns?.find(col => col.dataField === me.dataField)
+        let column = gridContainer?.centerColumns?.find(col => col.dataField === me.dataField)
             || gridContainer?.columns?.get?.(me.dataField);
 
         if (column) {
@@ -572,13 +572,13 @@ class TimeAxisHeader extends Component {
      * @returns {String}
      */
     formatMajorTick(tick) {
-        const me = this;
+        let me = this;
 
         if (typeof me.majorFormatter === 'function') {
             return String(me.majorFormatter(tick, me.timeAxis))
         }
 
-        const
+        let
             {formatWall, lastWallMoment} = me.constructor,
             axis                         = me.timeAxis || TimeAxis,
             {locale}                     = me,
@@ -591,7 +591,7 @@ class TimeAxisHeader extends Component {
             case 'week':
                 return formatWall(locale, {month: 'short', day: 'numeric'}, wall, lastWallMoment(axis, tick));
             case 'month': {
-                const
+                let
                     end    = lastWallMoment(axis, tick),
                     months = (end.getUTCFullYear() - wall.getUTCFullYear()) * 12 + end.getUTCMonth() - wall.getUTCMonth();
 
@@ -615,13 +615,13 @@ class TimeAxisHeader extends Component {
      * @returns {String}
      */
     formatMinorTick(tick) {
-        const me = this;
+        let me = this;
 
         if (typeof me.minorFormatter === 'function') {
             return String(me.minorFormatter(tick, me.timeAxis))
         }
 
-        const d = (me.timeAxis || TimeAxis).wallTime(tick.date);
+        let d = (me.timeAxis || TimeAxis).wallTime(tick.date);
 
         switch (tick.unit) {
             case 'minute':
@@ -643,7 +643,7 @@ class TimeAxisHeader extends Component {
      * @returns {{visibleStart: Date, visibleEnd: Date, minPx: Number, maxPx: Number}}
      */
     getVisibleDateRange(scrollLeft=this.scrollLeft, viewportWidth=this.effectiveViewportWidth) {
-        const
+        let
             axis      = this.timeAxis,
             totalSize = axis?.totalSize || 0,
             buffer    = Math.max(0, this.bufferPx || 0),
@@ -703,7 +703,7 @@ class TimeAxisHeader extends Component {
      * @protected
      */
     onTimeAxisChange() {
-        const
+        let
             me           = this,
             totalSize    = me.timeAxis?.totalSize || 0,
             widthChanged = me.width !== totalSize;
@@ -727,7 +727,7 @@ class TimeAxisHeader extends Component {
      * @returns {{majorTicks: Object[], minorTicks: Object[], visibleStart: Date|null, visibleEnd: Date|null}}
      */
     project(scrollLeft=this.scrollLeft, viewportWidth=this.effectiveViewportWidth) {
-        const
+        let
             me                   = this,
             {timeAxis, vdom}     = me,
             [majorRow, minorRow] = vdom.cn;
@@ -743,7 +743,7 @@ class TimeAxisHeader extends Component {
             return {majorTicks: [], minorTicks: [], visibleStart: null, visibleEnd: null}
         }
 
-        const
+        let
             totalSize                                = timeAxis.totalSize,
             {visibleStart, visibleEnd, minPx, maxPx} = me.getVisibleDateRange(scrollLeft, viewportWidth),
             {unit: majorUnit, step: majorStep}       = me.resolveMajorScale(),
@@ -780,7 +780,7 @@ class TimeAxisHeader extends Component {
             width: `${totalSize}px`
         };
 
-        const
+        let
             nowOffset = timeAxis.getNowOffset(),
             showNow   = nowOffset !== null && nowOffset >= minPx && nowOffset <= maxPx,
             tickCls   = (tick, row) => showNow && nowOffset >= tick.offset && nowOffset < tick.offset + tick.size
@@ -872,7 +872,7 @@ class TimeAxisHeader extends Component {
      * @returns {Object}
      */
     toJSON() {
-        const me = this;
+        let me = this;
 
         return {
             ...super.toJSON(),

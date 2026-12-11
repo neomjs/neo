@@ -178,7 +178,6 @@ class DepotViewport extends Viewport {
                     module: Component,
                     cls   : ['depot-legend'],
                     vdom  : {
-                        tag: 'div',
                         cn : [
                             {tag: 'span', cls: ['depot-legend-item', 'depot-legend-parcel'],  text: 'Parcel'},
                             {tag: 'span', cls: ['depot-legend-item', 'depot-legend-cold'],    text: 'Cold chain'},
@@ -187,6 +186,16 @@ class DepotViewport extends Viewport {
                     }
                 },
                 {module: Component, cls: ['depot-spacer'], flex: 1},
+                {
+                    module   : Button,
+                    cls      : ['depot-restore-btn'],
+                    disabled : true,
+                    handler  : 'up.onRestoreSample',
+                    iconCls  : 'fa fa-rotate-left',
+                    reference: 'restore-sample',
+                    text     : 'Restore sample',
+                    ui       : 'secondary'
+                },
                 {
                     module: Container,
                     cls   : ['depot-snap-group'],
@@ -236,6 +245,12 @@ class DepotViewport extends Viewport {
                 cls      : ['depot-status-meta'],
                 reference: 'status-meta',
                 text     : `${DEFAULT_SNAP}-min grid · ${MIN_DURATION}-min min`
+            }, {
+                module   : Component,
+                cls      : ['depot-sr-only'],
+                reference: 'status-live-region',
+                role     : 'status',
+                vdom     : {'aria-live': 'polite'}
             }]
         }, {
             module                          : Scheduler,
@@ -299,12 +314,24 @@ class DepotViewport extends Viewport {
     }
 
     /**
+     * @summary Writes a committed outcome to the dedicated polite live region without firing during drag previews.
+     * @param {String} message
+     */
+    announce(message) {
+        let region = this.getReference('status-live-region');
+
+        if (region) {
+            region.text = message
+        }
+    }
+
+    /**
      * @summary Wires live drag-preview, end, and cancel listeners onto the Scheduler's `eventDragZone` once constructed.
      */
     onConstructed() {
         super.onConstructed();
 
-        const zone = this.getReference('scheduler')?.ensureEventDragZone();
+        let zone = this.getReference('scheduler')?.ensureEventDragZone();
 
         zone?.on({
             dragCancel: this.onGestureCancel,
@@ -323,7 +350,7 @@ class DepotViewport extends Viewport {
      * @returns {{durationMinutes: Number, summary: String}}
      */
     formatGestureSummary(record, startDate, endDate, resourceId) {
-        const
+        let
             start           = startDate instanceof Date ? startDate : new Date(startDate),
             end             = endDate   instanceof Date ? endDate   : new Date(endDate),
             vanName         = this.getReference('scheduler')?.store.get(resourceId)?.name || resourceId,
@@ -344,7 +371,7 @@ class DepotViewport extends Viewport {
      * @summary Clears resize preview state and restores the last committed status unless `eventChange` supersedes it.
      */
     onGestureEnd() {
-        const {meta, pill, pillCls, text} = this.#lastCommittedStatus;
+        let {meta, pill, pillCls, text} = this.#lastCommittedStatus;
         this.toggleCls('depot-is-resizing', false);
         this.updateStatusDisplay({meta, pill, pillCls, text})
     }
@@ -354,7 +381,7 @@ class DepotViewport extends Viewport {
      * @param {Object} data
      */
     onGestureMove(data) {
-        const
+        let
             zone   = this.getReference('scheduler')?.eventDragZone,
             record = zone?.eventRecord;
 
@@ -362,7 +389,7 @@ class DepotViewport extends Viewport {
             return
         }
 
-        const
+        let
             isResize                   = Boolean(zone.resizeEdge),
             snapMinutes                = this.getReference('scheduler').timeAxis.snapMinutes,
             {durationMinutes, summary} = this.formatGestureSummary(record, data.startDate, data.endDate, data.resourceId);
@@ -377,11 +404,41 @@ class DepotViewport extends Viewport {
     }
 
     /**
+     * @summary Restores all 36 initial stops, resets the 15-minute snap grid, announces the restore, and returns focus to `snap-15`.
+     */
+    onRestoreSample() {
+        let me         = this,
+            restoreBtn = me.getReference('restore-sample'),
+            scheduler  = me.getReference('scheduler'),
+            snap15     = me.getReference(`snap-${DEFAULT_SNAP}`),
+            initial    = {
+                meta   : `${DEFAULT_SNAP}-min grid · ${MIN_DURATION}-min min`,
+                pill   : 'Ready',
+                pillCls: 'is-idle',
+                text   : INITIAL_PROMPT
+            };
+
+        scheduler.eventStore.data        = STOPS.map(stop => ({...stop}));
+        scheduler.timeAxis.snapMinutes = DEFAULT_SNAP;
+
+        for (let step of SNAP_STEPS) {
+            me.getReference(`snap-${step}`).pressed = step === DEFAULT_SNAP
+        }
+
+        me.#lastCommittedStatus = initial;
+        me.toggleCls('depot-is-resizing', false);
+        me.updateStatusDisplay(initial);
+        restoreBtn.disabled = true;
+        me.announce('Sample schedule restored.');
+        snap15?.focus({restoreFrom: restoreBtn?.id})
+    }
+
+    /**
      * @summary Switches `timeAxis.snapMinutes` across `5`, `15`, `30`, and `60` minutes and updates toolbar pressed states.
      * @param {Object} data
      */
     onSelectSnap({component}) {
-        const
+        let
             minutes   = component.snapStep,
             scheduler = this.getReference('scheduler');
 
@@ -391,13 +448,17 @@ class DepotViewport extends Viewport {
             this.getReference(`snap-${step}`).pressed = step === minutes
         }
 
-        const nextMeta = `${minutes}-min grid · ${MIN_DURATION}-min min`;
+        let nextMeta = `${minutes}-min grid · ${MIN_DURATION}-min min`;
         this.#lastCommittedStatus = {
             ...this.#lastCommittedStatus,
             meta: nextMeta
         };
 
-        this.getReference('status-meta').text = nextMeta
+        this.getReference('status-meta').text = nextMeta;
+
+        if (minutes !== DEFAULT_SNAP) {
+            this.getReference('restore-sample').disabled = false
+        }
     }
 
     /**
@@ -405,20 +466,23 @@ class DepotViewport extends Viewport {
      * @param {Object} payload
      */
     onStopChange({action, endDate, record, resourceId, startDate}) {
-        const
+        let
             snapMinutes                = this.getReference('scheduler').timeAxis.snapMinutes,
             {durationMinutes, summary} = this.formatGestureSummary(record, startDate, endDate, resourceId),
             isResize                   = action === 'resize',
+            label                      = isResize ? 'Resized' : 'Moved',
             committed                  = {
                 meta   : `${durationMinutes} min · ${snapMinutes}-min grid · ${MIN_DURATION}-min min`,
-                pill   : isResize ? 'Resized' : 'Moved',
+                pill   : label,
                 pillCls: isResize ? 'is-resized' : 'is-moved',
                 text   : summary
             };
 
         this.#lastCommittedStatus = committed;
         this.toggleCls('depot-is-resizing', false);
-        this.updateStatusDisplay(committed)
+        this.updateStatusDisplay(committed);
+        this.getReference('restore-sample').disabled = false;
+        this.announce(`${label}: ${summary}`)
     }
 
     /**
@@ -426,7 +490,7 @@ class DepotViewport extends Viewport {
      * @param {{meta: String, pill: String, pillCls: String, text: String}} state
      */
     updateStatusDisplay({meta, pill, pillCls, text}) {
-        const pillCmp = this.getReference('status-pill');
+        let pillCmp = this.getReference('status-pill');
 
         pillCmp.set({
             cls : ['depot-status-pill', pillCls],

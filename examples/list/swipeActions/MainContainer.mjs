@@ -66,7 +66,7 @@ class MainContainer extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const feed   = this.getReference('feed'),
+        let feed     = this.getReference('feed'),
               plugin = feed.getPlugin('plugin-list-swipe-actions');
 
         plugin.action = context => this.archive(context);
@@ -80,7 +80,7 @@ class MainContainer extends Viewport {
      * @returns {Object}
      */
     archive({key, record, store}) {
-        const data   = {id: key, title: record.title},
+        let data     = {id: key, title: record.title},
               index  = store.indexOf(record),
               before = index > 0 ? store.getAt(index - 1)?.id : null,
               after  = store.getAt(index + 1)?.id;
@@ -93,7 +93,7 @@ class MainContainer extends Viewport {
             undo   : () => {
                 if (store.isDestroyed || store.get(key)) return;
 
-                const next      = after == null ? null : store.get(after),
+                let next        = after == null ? null : store.get(after),
                       previous  = before == null ? null : store.get(before),
                       insertion = next ? store.indexOf(next) :
                           previous ? store.indexOf(previous) + 1 : Math.min(index, store.getCount());
@@ -107,14 +107,14 @@ class MainContainer extends Viewport {
     /** @summary Reports the current Store count after archive or Undo. */
     refreshCount() {
         if (!this.isDestroyed) {
-            const count = this.getReference('feed').store.getCount();
+            let count = this.getReference('feed').store.getCount();
             this.getReference('count').text = `${count} ${count === 1 ? 'item' : 'items'}`
         }
     }
 
     /** @summary Shifts only the pooled component validated for the current action. */
     showPreview() {
-        const feed               = this.getReference('feed'),
+        let feed                 = this.getReference('feed'),
               {slotId, distance} = feed.getPlugin('plugin-list-swipe-actions'),
               row                = slotId && feed.items?.find((_item, index) => feed.getSlotId(index) === slotId);
 

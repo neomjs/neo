@@ -8,7 +8,7 @@ import {pipeline}                                                            fro
 import {Command}                                                             from 'commander';
 import {getEngineReleaseNotesRoot}                                           from './contentRoot.mjs';
 import {createDevelopmentThemeFreshness}                                     from './developmentThemeFreshness.mjs';
-import {createDevWatcher}                                                    from './devWatcher.mjs';
+import {createDevWatcher, isCompiledDistributionPath}                        from './devWatcher.mjs';
 import isEntryModule                                                         from './isEntryModule.mjs';
 import {isManagedRoutePath, normalizeRoutePathname, STATIC_ASSET_EXTENSIONS} from '../../src/util/Route.mjs';
 import {recordGestures}                                                      from '../../test/playwright/gestureRecorder.mjs';
@@ -25,8 +25,8 @@ import {recordGestures}                                                      fro
  * Pathname apps opt into shell fallback through their on-disk neo-config.json. An optional
  * package.json neo.spaRoot mounts an app at '/' in either router mode (deep paths stay pathname-only),
  * with --spa-root and --no-spa-root overriding it and a startup warning when its index.html lacks <base href>.
- * Static files and missing asset requests keep their normal file-server behavior; HTML is never rewritten
- * unless gestures are recorded.
+ * Static files and missing asset requests keep their normal file-server behavior. The opt-in reload
+ * client is injected only into development HTML. Gesture recording uses its own opt-in injection.
  *
  * It listens on every interface, so a phone on the LAN reaches it by an IP the startup log lists, and
  * answers only a `Host` that is an IP literal, `localhost` or a `*.localhost` name, as the webpack dev
@@ -51,20 +51,72 @@ const GESTURE_TRACE_PATH  = '/__gesture-traces',
 export const DEV_RELOAD_PATH        = '/__neo-dev-reload',
              DEV_RELOAD_CLIENT_PATH = '/__neo-dev-reload/client.js';
 
+const DEV_RELOAD_NOTICE_PATH = '/__neo-dev-reload/notice.css',
+      DEV_RELOAD_NOTICE_CSS  = `#neo-dev-reload-notice {
+    position: fixed;
+    inset-inline: 1rem;
+    inset-block-end: 1rem;
+    z-index: 2147483647;
+    max-width: 40rem;
+    margin-inline: auto;
+    padding: .75rem 1rem;
+    color: CanvasText;
+    background: Canvas;
+    border: 1px solid CanvasText;
+    border-radius: .375rem;
+    font: 14px/1.4 system-ui, sans-serif;
+    pointer-events: none;
+}`;
+
 /**
  * @summary In-browser live-reload client injected into served HTML pages when `autoRefresh` is enabled.
- * Connects to the dev server's SSE stream: CSS-only updates refresh same-origin `<link rel="stylesheet">`
- * tags in place (preserving SharedWorker/app state), while source updates reload the page.
+ * CSS commits refresh same-origin links in place. A Neo entry waits for its App Worker to authorize source reload.
  * @param {Object} config
  * @param {String} config.endpoint SSE endpoint path.
+ * @param {String} [config.noticeStyles] Same-origin stylesheet for the held-source notice.
  */
-export function devReloadClient({endpoint}) {
+export function devReloadClient({endpoint, noticeStyles}) {
     if (typeof EventSource !== 'function') return;
 
     const source             = new EventSource(endpoint),
           pendingByCanonical = new Map();
 
-    let revision = 0;
+    let revision  = 0,
+        reloading = false;
+
+    function reload() {
+        if (reloading) return;
+
+        reloading = true;
+        source.close();
+        window.location.reload()
+    }
+
+    function showNotice() {
+        if (!document.body) {
+            document.addEventListener('DOMContentLoaded', showNotice, {once: true});
+            return
+        }
+
+        const id = 'neo-dev-reload-notice';
+
+        if (document.getElementById(id)) return;
+
+        const sheet  = document.createElement('link'),
+              notice = document.createElement('div');
+
+        sheet.rel = 'stylesheet';
+        sheet.href = noticeStyles;
+        document.head.append(sheet);
+        notice.id = id;
+        notice.setAttribute('role', 'status');
+        document.body.append(notice);
+        notice.textContent = 'Source changed. CSS updates continue. Save your work, close every window on this development worker, then reopen the app.'
+    }
+
+    const bridge = document.currentScript?.hasAttribute('data-neo-dev-app')
+        ? (globalThis.neoDevRefresh = {reload, requestSourceReload: null})
+        : null;
 
     const refreshStylesheets = () => {
         const baseUri = document.baseURI || window.location.href,
@@ -127,9 +179,14 @@ export function devReloadClient({endpoint}) {
     };
 
     source.addEventListener('css', refreshStylesheets);
-    source.addEventListener('reload', () => {
-        source.close();
-        window.location.reload()
+    source.addEventListener('reload', async () => {
+        if (!bridge) return reload();
+
+        try {
+            if (await bridge.requestSourceReload?.() === true) return
+        } catch { /* The Neo runtime may still be starting or a window may have disconnected. */ }
+
+        showNotice()
     });
     window.addEventListener('pagehide', () => source.close(), {once: true})
 }
@@ -432,11 +489,29 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
           releaseNotesPath = fs.existsSync(releaseNotesRoot) ? '/' + path.relative(root, releaseNotesRoot).split(path.sep).join('/') : null,
           traceFile        = gestureTraces && resolveTraceFile(gestureTraces, releaseNotesPath ? [root, releaseNotesRoot] : [root]),
           recorder         = traceFile && `<script>(${recordGestures})(${JSON.stringify({sink: GESTURE_TRACE_PATH})})</script>`,
-          reloader         = autoRefresh && `<script src="${DEV_RELOAD_CLIENT_PATH}"></script>`,
-          scripts          = [recorder, reloader].filter(Boolean).join(''),
-          reloadClients    = new Set(),
-          sendPage         = (request, response, file, stat) => scripts && path.extname(file).toLowerCase() === '.html'
-              ? sendWithScript(request, response, file, scripts) : sendFile(request, response, file, stat);
+          reloadClients    = new Set();
+
+    /** @summary Decorates eligible HTML, using the resolved shell path through SPA mounts. */
+    async function sendPage(request, response, file, stat) {
+        if ((recorder || autoRefresh) && path.extname(file).toLowerCase() === '.html') {
+            let reloadScript = false;
+
+            if (autoRefresh && !isCompiledDistributionPath(file)) {
+                const config = await readConfig(path.dirname(file)).catch(() => undefined);
+
+                if (!['production', 'dist/production', 'dist/esm'].includes(config?.environment)) {
+                    const mark = config !== null ? ' data-neo-dev-app' : '';
+                    reloadScript = `<script src="${DEV_RELOAD_CLIENT_PATH}"${mark}></script>`
+                }
+            }
+
+            const scripts = [recorder, reloadScript].filter(Boolean).join('');
+
+            if (scripts) return sendWithScript(request, response, file, scripts)
+        }
+
+        return sendFile(request, response, file, stat)
+    }
 
     /**
      * @summary Maps a decoded URL path to a file path, or `null` when the path is not servable: it
@@ -550,12 +625,18 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
         const url = new URL(request.url, 'http://localhost');
 
         if (autoRefresh && url.pathname === DEV_RELOAD_CLIENT_PATH) {
-            const body = `(${devReloadClient})(${JSON.stringify({endpoint: DEV_RELOAD_PATH})});\n`;
+            const body = `(${devReloadClient})(${JSON.stringify({endpoint: DEV_RELOAD_PATH, noticeStyles: DEV_RELOAD_NOTICE_PATH})});\n`;
             response.statusCode = 200;
             response.setHeader('Cache-Control', 'no-store');
             response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
             response.setHeader('Content-Length', Buffer.byteLength(body));
             response.end(request.method === 'HEAD' ? undefined : body);
+            return
+        }
+
+        if (autoRefresh && url.pathname === DEV_RELOAD_NOTICE_PATH) {
+            response.writeHead(200, {'Cache-Control': 'no-store', 'Content-Type': 'text/css; charset=utf-8'});
+            response.end(request.method === 'HEAD' ? undefined : DEV_RELOAD_NOTICE_CSS);
             return
         }
 
@@ -760,8 +841,8 @@ export function parseOptions(argv = process.argv, env = process.env) {
               .option('-p, --port <port>', 'the port to listen on; a taken port fails')
               .option('-o, --open [path]', 'open the browser on a path under the served root')
               .option('--no-open', 'do not open the browser')
-              .option('--auto-refresh', 'watch project CSS and app files and reload the browser')
-              .option('--no-auto-refresh', 'disable watching project CSS and app files for live reload')
+              .option('--auto-refresh', 'dev refresh: update CSS in place, reload a ready single-window app on source saves')
+              .option('--no-auto-refresh', 'turn dev refresh off: no CSS updates or source reloads')
               .option('--spa-root <dir>', 'mount an app directory at / instead of listing the root')
               .option('--no-spa-root', 'disable the package.json root app mount')
               .option('--record-gestures <file>', 'record each served page\'s touch gestures into <file>, outside the served root')

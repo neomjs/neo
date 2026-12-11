@@ -235,6 +235,18 @@
             }
         }
     }
+
+    .depot-sr-only {
+        border     : 0;
+        clip-path  : inset(50%);
+        height     : 1px;
+        margin     : 0;
+        overflow   : hidden;
+        padding    : 0;
+        position   : absolute;
+        white-space: nowrap;
+        width      : 1px;
+    }
 }
 
 .neo-scheduler-drag-preview {
@@ -348,4 +360,5 @@ body:has(.depot-viewport.depot-is-resizing) .neo-scheduler-drag-preview {
             }
         }
     }
+
 }

@@ -167,6 +167,7 @@ const PRIORITIES = new Map([
     ['guides/uibuildingblocks/WebDesktops'            , 0.8],
     ['guides/uibuildingblocks/ThemesOnDemand'         , 0.8],
     ['guides/uibuildingblocks/BuiltInThemes'          , 0.8],
+    ['guides/uibuildingblocks/DesignTokensAndVariables', 0.8],
     ['guides/testing/DockLayoutsTesting'              , 0.8],
     ['tutorials/Portfolio'                            , 0.9],
     ['tutorials/DockLayoutsFirstLayout'               , 0.8],
@@ -496,7 +497,7 @@ async function getCorpusFrontmatterLastmodBatch(filePaths) {
  * @returns {Promise<Object[]>}
  */
 async function collectNumberedCorpusRoutes(corpusRoot, patterns, filePrefix, routePrefix, category, numKey) {
-    const files   = (await fg(patterns, {cwd: corpusRoot, ignore: ['**/node_modules/**']}))
+    const files = (await fg(patterns, {cwd: corpusRoot, ignore: ['**/node_modules/**']}))
         .sort((a, b) => a.localeCompare(b));
     const byRoute = new Map();
 
@@ -678,7 +679,7 @@ export async function getContentUrls(options={}) {
  * @returns {Promise<{routes: String[]}>}
  */
 export async function getSsgArchiveRoutes(options={}) {
-    const corpusRoot = requireContentRoot(options.corpusRoot, '--corpus-root', 'generate-seo-files');
+    const corpusRoot                = requireContentRoot(options.corpusRoot, '--corpus-root', 'generate-seo-files');
     const [issueRoutes, pullRoutes] = await Promise.all([
         collectIssueRoutes(corpusRoot),
         collectPullRoutes(corpusRoot)
@@ -959,8 +960,58 @@ ${entriesXml}
 `;
 }
 
+const LLMS_QUICKSTART_LINKS = [
+    ['learn/gettingstarted/Setup.md',                   'Setup'],
+    ['learn/gettingstarted/CreatingYourFirstApp.md',    'Creating Your First App'],
+    ['learn/tutorials/Portfolio.md',                    'Build and Publish a Portfolio'],
+    ['learn/tutorials/EnterpriseGrid.md',               'Build an Order-Review Desk'],
+    ['learn/agentos/NeuralLink.md',                     'Neural Link'],
+    ['learn/agentos/tooling/AgentAgnosticMcpConfig.md', 'Agent-Agnostic MCP Configuration'],
+    ['examples',                                        'Examples Explorer'],
+    ['apps/finance/index.html',                         'Market Desk · Neo Finance'],
+    ['apps/workstation/index.html',                     'Neo.mjs Workstation — Living Docking Showcase'],
+    ['examples/grid/bigData/index.html',                'Big Data Grid (100k × 200)'],
+    ['examples/gantt/basic/index.html',                 'Neo Gantt']
+];
+
 /**
- * @summary Formats curated content URLs for `llms.txt` consumption, excluding raw ticket/PR/discussion
+ * @summary Builds the top-of-file `## Quickstart & Selection` block for primary `llms.txt`,
+ * resolving curated start links strictly from `allRoutes` so absent routes never emit dead URLs.
+ * @param {Object[]} allRoutes
+ * @param {String}   baseUrl
+ * @param {String}   root
+ * @returns {String}
+ */
+function buildLlmsQuickstartSection(allRoutes, baseUrl, root) {
+    const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+    const routeUrls      = new Map();
+
+    for (const route of allRoutes) {
+        if (route.filePath?.endsWith('.md')) {
+            const rel = path.relative(root, route.filePath).split(path.sep).join('/');
+            routeUrls.set(rel, new URL(`raw/${rel}`, normalizedBase).toString());
+        } else if (route.id) {
+            const urlPath = route.category === 'top-level' ? buildRouteFromId(route.id, null, false) : route.id;
+            routeUrls.set(route.id.replace(/^\/+/, ''), new URL(urlPath, normalizedBase).toString());
+        }
+    }
+
+    const startLinks = LLMS_QUICKSTART_LINKS
+        .filter(([key]) => routeUrls.has(key))
+        .map(([key, label]) => `- [${label}](${routeUrls.get(key)})`);
+
+    return `## Quickstart & Selection
+
+- **When to choose Neo.mjs:** Off-main-thread web apps with high-density grids (100k × 200), Gantt, Scheduler, Task Board, multi-window dock layouts, zero-build ES modules, or live agent possession via Neural Link.
+- **Boundary:** Standalone Neo.mjs application workspaces (not drop-in widgets inside an existing React, Angular, or Vue tree).
+- **Create a workspace (Node >= 24):** \`npx neo-app@latest\` (or \`npx neo-app@latest --template portfolio\`; build dist outputs with \`npm run build-all\`).
+- **Coding-agent skills & Neural Link MCP:** \`npm i -D neo-agent-skills\` (portable skills/guards on npm); run Neural Link via \`npm run ai:mcp-server-neural-link\` from \`github.com/neomjs/neo-agent-brain\`.
+${startLinks.length ? `\n### Start Here\n\n${startLinks.join('\n')}\n` : ''}\n`;
+}
+
+/**
+ * @summary Formats curated content URLs for `llms.txt` consumption, emitting a top-of-file
+ * `## Quickstart & Selection` block for primary `llms.txt` and excluding raw ticket/PR/discussion
  * archives unless `includeArchives` is set (`llms-all.txt`).
  * @param {Object} [options={}]
  * @returns {Promise<String>}
@@ -1002,6 +1053,10 @@ The URLs listed below use the **development mode** paths (Zero Build), which emb
 To access bundled versions, prefix paths with \`/dist/production/\`, \`/dist/development/\`, or \`/dist/esm/\`.
 
 `;
+
+    if (!includeArchives && baseUrl) {
+        content += buildLlmsQuickstartSection(allRoutes, baseUrl, root);
+    }
 
     if (await fs.pathExists(releasesPath)) {
         try {

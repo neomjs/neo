@@ -28,7 +28,7 @@ class MainStore extends Store {
     construct(config) {
         super.construct(config);
 
-        const
+        let
             data        = [],
             departments = [
                 {name: 'Engineering', roles: ['Backend engineer', 'Frontend engineer', 'QA engineer']},
@@ -44,7 +44,7 @@ class MainStore extends Store {
 
         for (const [country, count] of countries) {
             for (let i = 0; i < count; i++) {
-                const index    = data.length,
+                let index      = data.length,
                     department = departments[Math.min(2, Math.floor(i * 3 / count))];
 
                 data.push({

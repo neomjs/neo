@@ -466,13 +466,48 @@ Starts the development server: it serves the working directory as files, the way
 - Serves the engine's release notes at `/.github/RELEASE_NOTES/` and no other dot-path.
 - Warns at startup, and while theme CSS is requested, when the development themes trail their sources.
 
-## `npm run test`
-**Script:** `playwright test`
+### Live reload in development
 
-Runs the automated test suite using Playwright.
-*   `npm run test`: Runs all tests.
+Run `npm run server-start -- --auto-refresh`. Saving source in `apps/`, `examples/`, `src/`, or the
+configured development app mount reloads a ready single-window app on its current route. Rapid
+source saves share one update once the edits settle.
+
+When multiple windows use the same App SharedWorker, a source save shows a notice and keeps the
+windows open. The guard also holds navigation while a popup is opening or while Neo is starting.
+Styles still refresh during a mixed save. To load the edited source, save your work, close every
+window using that development worker, and reopen the app. A SharedWorker keeps the old modules as
+long as another window holds it.
+
+The server rebuilds watched theme sources in `resources/css/` after a successful initial development
+theme build. Completed updates under `dist/development/css/` also refresh the styles in place, so
+the app keeps its current state. A failed theme build leaves the last good styles applied. If the
+server reports that theme watching is unavailable, build the development themes and restart it.
+
+The plain `server-start` command keeps its usual static behavior. Compiled production and ESM pages
+keep their original HTML when served alongside development apps. Use `--no-auto-refresh` to turn the
+development watcher off explicitly.
+
+## `npm run test`
+**Script:** `playwright test -c test/playwright/playwright.config.mjs`
+
+Runs the aggregate Playwright suite. The default config collects every `*.spec.mjs` under
+`test/playwright/`, with two intentional exclusions:
+
+*   `clipboard/`: opt-in, because the specs mutate the host OS clipboard across Chromium, WebKit,
+    and Firefox (hosted CI installs Chromium only). Run them deliberately with
+    `npm run test-clipboard` (`playwright.config.clipboard.mjs`).
+*   `update-chain/`: opt-in via its own config,
+    `npx playwright test -c test/playwright/playwright.config.update-chain.mjs`. The update-chain
+    goal bar is deliberately red until its Epic legs land, and its `retries: 0` invariant would be
+    defeated by the aggregate runner's retries, so it stays out of the default gate.
+
+Related commands:
+
 *   `npm run test-components`: Runs component-level tests.
+*   `npm run test-e2e`: Runs end-to-end tests.
 *   `npm run test-unit`: Runs unit tests.
+*   `npm run test-unit-tz`: Runs the timezone-discriminating unit tier
+    (`TZ=Pacific/Kiritimati` by default).
 
 ## `npm run watch-themes`
 **Script:** `buildScripts/helpers/watchThemes.mjs`

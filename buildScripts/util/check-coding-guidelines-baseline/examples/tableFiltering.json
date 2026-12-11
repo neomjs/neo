@@ -2,7 +2,6 @@
   "examples/tableFiltering/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.onThemeButtonClick","MainContainer.syncThemeButton"],
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.items","MainContainer.layout","MainContainer.style"],
-    "no-method-const": ["MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"],
     "static-config-order": ["MainContainer.items"]
   },

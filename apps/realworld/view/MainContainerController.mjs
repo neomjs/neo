@@ -355,7 +355,7 @@ class MainContainerController extends ComponentController {
                     slug = hashString.split('/').pop();
                     if (slug !== 'editor') {
                         me.getArticle(slug).then(data => {
-                            const article = data.json.article;
+                            let article = data.json.article;
 
                             me.createComponent.set({
                                 body       : article.body,

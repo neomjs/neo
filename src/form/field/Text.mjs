@@ -42,7 +42,8 @@ class Text extends Field {
          * An enumerated attribute that controls whether and how text input is automatically capitalized as it is
          * entered/edited by the user.
          * Valid values: 'characters', 'none', 'on', 'off', 'sentences', 'words'
-         * @member {String} autoCapitalize=off'
+         * @member {String} autoCapitalize_='off'
+         * @reactive
          */
         autoCapitalize_: 'off',
         /**
@@ -826,7 +827,7 @@ class Text extends Field {
     afterSetShowCharacterCount(value, oldValue) {
         if (!value && oldValue === undefined) return;
 
-        const me  = this,
+        let   me  = this,
               cls = me.cls;
 
         NeoArray.toggle(cls, 'neo-has-character-count', value);
@@ -1273,7 +1274,7 @@ class Text extends Field {
             return reportedInputValue
         }
 
-        const renderedValue = me.containsFocus ? value : me.inputValueRenderer(value);
+        let renderedValue = me.containsFocus ? value : me.inputValueRenderer(value);
 
         return value === null && renderedValue === null && reportedInputValue === '' ? '' : renderedValue
     }
@@ -1520,7 +1521,7 @@ class Text extends Field {
             inputValue = data.value;
 
         // Find the VNode for the real input element within the component's vnode tree.
-        const {vnode: inputVNode} = VNodeUtil.find(me.vnode, me.getInputElId()) || {};
+        let {vnode: inputVNode} = VNodeUtil.find(me.vnode, me.getInputElId()) || {};
 
         if (inputVNode) {
             // This is the critical synchronization step. The user's input has changed the
@@ -1669,7 +1670,7 @@ class Text extends Field {
      * @protected
      */
     syncCharacterCount() {
-        const me           = this,
+        let   me           = this,
               counter      = VDomUtil.find(me.vdom, {cls: 'neo-textfield-character-count'}).vdom,
               input        = me.getInputEl(),
               id           = `${me.id}__character-count`,
@@ -1679,7 +1680,7 @@ class Text extends Field {
         counter.removeDom = !me.showCharacterCount;
 
         if (me.showCharacterCount) {
-            const length = String(input.value ?? '').length;
+            let length = String(input.value ?? '').length;
             counter.text = me.characterCountText({length, maxLength: me.maxLength});
             descriptions.push(id)
         }

@@ -73,10 +73,10 @@ class TopologyDiff extends Base {
      * @static
      */
     static indexItemLocations(document) {
-        const locations = new Map();
+        let locations = new Map();
 
-        const walk = nodeId => {
-            const node = document.nodes?.[nodeId];
+        let walk = nodeId => {
+            let node = document.nodes?.[nodeId];
 
             if (!node) return;
 
@@ -114,13 +114,13 @@ class TopologyDiff extends Base {
      * @static
      */
     static diffDockDocuments(before, after, {sizeEpsilon = TopologyDiff.SIZE_EPSILON} = {}) {
-        const
+        let
             empty  = () => ({moves: [], adds: [], removes: [], resizes: [], edgeResizes: [], tabReorders: [], autoHideFlips: [], activeItemChanges: [], unchanged: [], errors: []}),
             result = empty(),
             errors = [];
 
         [['before', before], ['after', after]].forEach(([side, document]) => {
-            const gate = WorkspaceDocument.computeShapeFingerprint(document || {});
+            let gate = WorkspaceDocument.computeShapeFingerprint(document || {});
 
             gate.errors.forEach(error => {
                 errors.push(`${side} document failed the shape gate: ${error}`)
@@ -131,13 +131,13 @@ class TopologyDiff extends Base {
             return {...empty(), errors}
         }
 
-        const
+        let
             beforeLocations = this.indexItemLocations(before),
             afterLocations  = this.indexItemLocations(after),
             allItemIds      = [...new Set([...beforeLocations.keys(), ...afterLocations.keys()])].sort();
 
         allItemIds.forEach(itemId => {
-            const
+            let
                 from = beforeLocations.get(itemId),
                 to   = afterLocations.get(itemId);
 
@@ -151,7 +151,7 @@ class TopologyDiff extends Base {
                 return
             }
 
-            const flipped = this.hasAutoHideFlip(before, after, itemId);
+            let flipped = this.hasAutoHideFlip(before, after, itemId);
 
             if (flipped) {
                 result.autoHideFlips.push({
@@ -171,12 +171,12 @@ class TopologyDiff extends Base {
         });
 
         Object.keys(before.nodes || {}).sort().forEach(nodeId => {
-            const
+            let
                 beforeNode = before.nodes[nodeId],
                 afterNode  = after.nodes?.[nodeId];
 
             if (beforeNode?.type === 'tabs' && afterNode?.type === 'tabs') {
-                const
+                let
                     fromActive = beforeNode.activeItemId ?? null,
                     toActive   = afterNode.activeItemId  ?? null;
 
@@ -200,12 +200,12 @@ class TopologyDiff extends Base {
             // but a hand-authored document can carry the field, and this differ reports document
             // truth — the planner is what filters to executable steps.
             if (beforeNode?.type === 'edge-zone' && afterNode?.type === 'edge-zone') {
-                const
+                let
                     beforeZones = WorkspaceDocument.isJsonRecord(beforeNode.zones) ? beforeNode.zones : {},
                     afterZones  = WorkspaceDocument.isJsonRecord(afterNode.zones)  ? afterNode.zones  : {};
 
                 [...WorkspaceDocument.dockZoneEdgeKeys].forEach(edge => {
-                    const
+                    let
                         from = beforeZones[edge]?.extent,
                         to   = afterZones[edge]?.extent;
 
@@ -227,7 +227,7 @@ class TopologyDiff extends Base {
 
             if (beforeNode?.type !== 'split' || afterNode?.type !== 'split') return;
 
-            const
+            let
                 fromSizes = beforeNode.sizes || [],
                 toSizes   = afterNode.sizes  || [],
                 changed   = fromSizes.length !== toSizes.length ||

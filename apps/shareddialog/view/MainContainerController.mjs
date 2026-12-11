@@ -181,7 +181,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @return {Neo.button.Base}
+     * @returns {Neo.button.Base}
      */
     getOpenDockedWindowButton() {
         return this.component.down({iconCls: 'far fa-window-restore'})
@@ -196,7 +196,7 @@ class MainContainerController extends ComponentController {
 
     /**
      * @param {String} side
-     * @return {String}
+     * @returns {String}
      */
     getOppositeSide(side) {
         return {
@@ -211,7 +211,7 @@ class MainContainerController extends ComponentController {
      * @param {Object} proxyRect
      * @param {String} side
      * @param {Boolean} [fullyIncludeIntoWindow=false]
-     * @return {{left: String, top: String}}
+     * @returns {{left: String, top: String}}
      */
     getProxyPosition(proxyRect, side, fullyIncludeIntoWindow=false) {
         let me                                      = this,
@@ -241,7 +241,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @return {Boolean}
+     * @returns {Boolean}
      */
     hasDockedWindow() {
         return this.connectedApps.includes(this.dockedWindowAppName)
@@ -393,10 +393,10 @@ class MainContainerController extends ComponentController {
      */
     onDragEnd(data) {
         if (this.hasDockedWindow()) {
-            let me        = this,
+            let me                            = this,
                 {dialog, dragStartWindowRect} = me,
-                proxyRect = Rectangle.moveTo(me.dialogRect, data.clientX - data.offsetX, data.clientY - data.offsetY),
-                side      = me.dockedWindowSide;
+                proxyRect                     = Rectangle.moveTo(me.dialogRect, data.clientX - data.offsetX, data.clientY - data.offsetY),
+                side                          = me.dockedWindowSide;
 
             if (dialog.appName === me.dockedWindowAppName) {
                 side = me.getOppositeSide(me.dockedWindowSide)
@@ -417,10 +417,10 @@ class MainContainerController extends ComponentController {
      */
     onDragMove(data) {
         if (this.hasDockedWindow()) {
-            let me        = this,
+            let me                                                                     = this,
                 {dialogRect, dragStartWindowRect, dockedWindowAppName, dockedWindowId} = me,
-                proxyRect = Rectangle.moveTo(dialogRect, data.clientX - data.offsetX, data.clientY - data.offsetY),
-                side      = me.dockedWindowSide,
+                proxyRect                                                              = Rectangle.moveTo(dialogRect, data.clientX - data.offsetX, data.clientY - data.offsetY),
+                side                                                                   = me.dockedWindowSide,
                 proxyPosition, vdom;
 
             // in case we trigger the drag:start inside the docked window,
@@ -527,9 +527,9 @@ class MainContainerController extends ComponentController {
         let {windowId} = this;
 
         Neo.Main.getWindowData({windowId}).then(data => {
-            let me     = this,
-                dock   = me.dockedWindowSide,
-                size   = me.dockedWindowSize,
+            let me   = this,
+                dock = me.dockedWindowSide,
+                size = me.dockedWindowSize,
                 height, left, top, width;
 
             switch (dock) {
@@ -629,8 +629,8 @@ class MainContainerController extends ComponentController {
         let {currentTheme, previousTheme} = this;
 
         Neo.main.DomAccess.setBodyCls({
-            add    : [currentTheme],
-            remove : previousTheme ? [previousTheme]: [],
+            add   : [currentTheme],
+            remove: previousTheme ? [previousTheme]: [],
             windowId
         })
     }

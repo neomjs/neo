@@ -99,7 +99,7 @@ class MembersList extends Base {
      * @summary Adds the generated CSS reference when the current build supplies it.
      */
     async loadThemeHooks() {
-        const manifest = await loadThemeHookManifest(Neo.config);
+        let manifest = await loadThemeHookManifest(Neo.config);
 
         if (this.isDestroyed || !manifest) return;
 
@@ -112,11 +112,11 @@ class MembersList extends Base {
      * @returns {String[]} Its documented class identifiers.
      */
     getAdditionalThemeFiles(className) {
-        const {store}        = this.up('main-container'),
+        let {store}          = this.up('main-container'),
               {defaultvalue} = store.find({neoClassName: className, name: 'additionalThemeFiles'})[0] || {};
 
         try {
-            const files = typeof defaultvalue === 'string' ?
+            let files = typeof defaultvalue === 'string' ?
                 JSON.parse(defaultvalue.replaceAll("'", '"').replace(/,\s*\]$/, ']')) : defaultvalue;
 
             return Array.isArray(files) ? files.filter(file => typeof file === 'string' && /^\w+(?:\.\w+)+$/.test(file)) : []
@@ -139,16 +139,16 @@ class MembersList extends Base {
      * @returns {Object[]} Manifest entries with their owning class and reader path.
      */
     getThemeHooks() {
-        const me        = this,
+        let me          = this,
               hierarchy = me.up('classdetails-maincontainer').down('classhierarchy-treelist'),
               hooks     = new Map(),
               classes   = hierarchy.store.items.filter(source => source.checked && !source.isMixin)
                   .map(source => source.sourceClassName);
 
-        const sheetClasses = new Set(classes.reverse().flatMap(className => [className, ...me.getAdditionalThemeFiles(className)]));
+        let sheetClasses = new Set(classes.reverse().flatMap(className => [className, ...me.getAdditionalThemeFiles(className)]));
 
         for (const className of sheetClasses) {
-            const file = getThemeSheetPath(getThemeNamespace(className));
+            let file = getThemeSheetPath(getThemeNamespace(className));
 
             for (const {name, roles = [], declaredIn = [], readers = []} of me.themeHookManifest.components?.[file] || []) {
                 if (!hooks.has(name)) hooks.set(name, {className, declaredIn, file, name, readers, roles});
@@ -164,12 +164,12 @@ class MembersList extends Base {
      * @param {RegExp|null} filter Members name filter.
      */
     appendThemeHooks(vdom, filter) {
-        const me = this;
+        let me = this;
 
         if (!me.themeHookManifest) return;
 
-        const hooks = me.getThemeHooks(),
-              rows  = filter ? hooks.filter(hook => hook.name.search(filter) !== -1) : hooks;
+        let hooks  = me.getThemeHooks(),
+              rows = filter ? hooks.filter(hook => hook.name.search(filter) !== -1) : hooks;
 
         me.fire('themeHooksChange', {count: rows.length, total: hooks.length});
 
@@ -191,7 +191,7 @@ class MembersList extends Base {
      * @returns {Object} Row virtual DOM.
      */
     createThemeHook(hook, filter) {
-        const name   = MembersList.escapeHtml(hook.name),
+        let name     = MembersList.escapeHtml(hook.name),
               groups = [
             ['Roles', hook.roles],
             ['Declarations', hook.declaredIn.map(file => `resources/css/${file}`)],
@@ -270,8 +270,8 @@ class MembersList extends Base {
             vdom.cn.push({
                 // scrolling placeholder
             }, {
-                cls : ['neo-docs-memberlist-group-header'],
-                html: 'Configs',
+                cls               : ['neo-docs-memberlist-group-header'],
+                html              : 'Configs',
                 'data-list-header': 'Configs'
             })
         }
@@ -295,9 +295,9 @@ class MembersList extends Base {
             vdom.cn.push({
                 // scrolling placeholder
             }, {
-                cls  : ['neo-docs-memberlist-group-header'],
-                html : 'Events',
-                style: {zIndex: 3},
+                cls               : ['neo-docs-memberlist-group-header'],
+                html              : 'Events',
+                style             : {zIndex: 3},
                 'data-list-header': 'Events'
             })
         }
@@ -325,9 +325,9 @@ class MembersList extends Base {
             vdom.cn.push({
                 // scrolling placeholder
             }, {
-                cls  : ['neo-docs-memberlist-group-header'],
-                html : 'Methods',
-                style: {zIndex: 2},
+                cls               : ['neo-docs-memberlist-group-header'],
+                html              : 'Methods',
+                style             : {zIndex: 2},
                 'data-list-header': 'Methods'
             })
         }
@@ -601,7 +601,7 @@ class MembersList extends Base {
      * @summary Filters checked sources and resolves member collisions using class configuration and mixin application order.
      */
     filterAndSortItems() {
-        const me                  = this,
+        let me                    = this,
               hierarchyView       = me.up('classdetails-maincontainer').down('classhierarchy-treelist'),
               hierarchyItems      = hierarchyView.store.items,
               hierarchyMap        = new Map(),
@@ -613,7 +613,7 @@ class MembersList extends Base {
               reactive   = item => item.kind === 'member' &&
                   (item.name.endsWith('_') || item.tags?.some(tag => tag.title === 'reactive')),
               precedence = (first, second) => {
-                  const firstSource  = hierarchyMap.get(first.neoClassName),
+                  let firstSource    = hierarchyMap.get(first.neoClassName),
                         secondSource = hierarchyMap.get(second.neoClassName);
 
                   if (firstSource.isMixin !== secondSource.isMixin) {
@@ -636,7 +636,7 @@ class MembersList extends Base {
 
         me.targetClassName = hierarchyView.structureData.className;
 
-        const filters = [{
+        let filters = [{
             includeEmptyValues: false,
             operator          : 'included',
             property          : 'neoClassName',
@@ -692,8 +692,8 @@ class MembersList extends Base {
 
         filters.push({
             filterBy: ({item}) => {
-                const source = hierarchyMap.get(item.neoClassName),
-                      name   = memberName(item);
+                let source = hierarchyMap.get(item.neoClassName),
+                      name = memberName(item);
 
                 // Neo.setupClass copies prototype members, excluding its class metadata and toJSON.
                 if (source.isMixin && (item.scope === 'static' || ignoredMixinMembers.has(name))) return true;
@@ -709,7 +709,7 @@ class MembersList extends Base {
 
         me.store.sorters = [{
             // Configs => Methods => Events
-            sortBy: function(a, b) {
+            sortBy(a, b) {
                 a = a.kind === 'member' ? 0 : a.kind === 'function' ? 1 : 2;
                 b = b.kind === 'member' ? 0 : b.kind === 'function' ? 1 : 2;
 

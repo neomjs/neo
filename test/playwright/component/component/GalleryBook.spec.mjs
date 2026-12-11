@@ -427,3 +427,115 @@ test('handles mid-flight redirection without committing superseded chapters, mid
     await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 50');
     await expect(book.getByRole('button', {name: 'Contents'})).toBeFocused()
 });
+
+test('groups rapid Next and Previous button presses into one bundled turn, clamps at ends, and lets chapter/host jumps supersede a burst', async ({page}) => {
+    const twentyPages = Array.from({length: 20}, (_, index) => ({
+              alt  : 'Neo logo',
+              href : '/examples/component/gallery/?plate=' + index,
+              id   : 'plate-' + index,
+              image: '/resources/images/logo/neo_logo_primary.svg',
+              title: 'Plate ' + (index + 1)
+          })),
+          chapters    = [
+              {id: 'ch-1', pageId: 'plate-0', title: 'Chapter 1'},
+              {id: 'ch-3', pageId: 'plate-14', title: 'Chapter 3'}
+          ],
+          book        = await openBook(page, {chapters, pageId: 'plate-4', pages: twentyPages, width: 920}),
+          worker      = page.workers().find(worker => worker.url().includes('/worker/App.mjs')),
+          nextBtn     = book.getByRole('button', {name: 'Next', exact: true}),
+          prevBtn     = book.getByRole('button', {name: 'Previous', exact: true});
+
+    await worker.evaluate(() => {
+        globalThis.__burstLog = [];
+        Neo.get('book').on('changePage', ({pageId}) => globalThis.__burstLog.push(pageId))
+    });
+
+    const burstLog = () => worker.evaluate(() => [...globalThis.__burstLog]);
+
+    // Single press still turns one spread (plate-4 -> plate-6).
+    await nextBtn.click();
+    await expect.poll(() => selected(page)).toBe('plate-6');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    expect(await burstLog()).toEqual(['plate-6']);
+
+    // Three rapid mouse Next presses from plate-6 advance three desktop spreads (6 -> 8 -> 10 -> 12) in one bundled turn.
+    await nextBtn.click();
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(1);
+    await nextBtn.click();
+    await nextBtn.click();
+    await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(3);
+    await expect.poll(() => selected(page)).toBe('plate-12');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    expect(await burstLog()).toEqual(['plate-6', 'plate-12']);
+
+    // Three rapid keyboard Previous presses from plate-12 return three desktop spreads (12 -> 10 -> 8 -> 6).
+    await prevBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(1);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(3);
+    await expect.poll(() => selected(page)).toBe('plate-6');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    expect(await burstLog()).toEqual(['plate-6', 'plate-12', 'plate-6']);
+
+    // Chapter jump during an active burst supersedes the burst and never commits an obsolete spread.
+    await nextBtn.click();
+    await nextBtn.click();
+    await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(2);
+    await worker.evaluate(() => Neo.get('book').openChapter('ch-3'));
+    await expect.poll(() => selected(page)).toBe('plate-14');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    expect(await burstLog()).toEqual(['plate-6', 'plate-12', 'plate-6', 'plate-14']);
+
+    // Host jump during an active burst supersedes the burst without stale commits.
+    await prevBtn.click();
+    await prevBtn.click();
+    await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(2);
+    await worker.evaluate(() => Neo.get('book').goToPage('plate-16'));
+    await expect.poll(() => selected(page)).toBe('plate-16');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    expect(await burstLog()).toEqual(['plate-6', 'plate-12', 'plate-6', 'plate-14', 'plate-16']);
+
+    // Extra activations at the final spread clamp cleanly (plate-16 -> plate-18, extra presses stay at plate-18).
+    await nextBtn.click();
+    await nextBtn.click();
+    await nextBtn.click();
+    await expect.poll(() => selected(page)).toBe('plate-18');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    expect(await burstLog()).toEqual(['plate-6', 'plate-12', 'plate-6', 'plate-14', 'plate-16', 'plate-18']);
+
+    // Reduced motion advances three spreads directly without mounting animated leaves.
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await worker.evaluate(() => {
+        Neo.config.prefersReducedMotion = true
+    });
+    await prevBtn.click();
+    await prevBtn.click();
+    await prevBtn.click();
+    await expect.poll(() => selected(page)).toBe('plate-12');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0)
+});
+
+test.describe('phone rapid button bursts', () => {
+    test.use({hasTouch: true, isMobile: true, viewport: {width: 390, height: 720}});
+
+    test('three rapid Next taps advance three compact pages in one bundled turn', async ({page}) => {
+        const book    = await openBook(page, {pageId: 'plate-0', width: 370}),
+              worker  = page.workers().find(worker => worker.url().includes('/worker/App.mjs')),
+              nextBtn = book.getByRole('button', {name: 'Next', exact: true});
+
+        await worker.evaluate(() => {
+            globalThis.__touchBurstLog = [];
+            Neo.get('book').on('changePage', ({pageId}) => globalThis.__touchBurstLog.push(pageId))
+        });
+
+        await nextBtn.tap();
+        await nextBtn.tap();
+        await nextBtn.tap();
+        await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(3);
+        await expect.poll(() => selected(page)).toBe('plate-3');
+        await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+        expect(await worker.evaluate(() => [...globalThis.__touchBurstLog])).toEqual(['plate-3'])
+    })
+});

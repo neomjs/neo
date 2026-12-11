@@ -40,7 +40,7 @@ class ContentBox extends Base {
         _vdom:
         {tag: 'a', cn: [
             {tag: 'h4', cls: ['portal-content-box-headline']},
-            {tag: 'div', cls: ['portal-content-box-content'], cn: [
+            {cls: ['portal-content-box-content'], cn: [
                 {tag: 'ul', cn: []}
             ]}
         ]}
@@ -106,7 +106,7 @@ class ContentBox extends Base {
         super.afterSetWindowId(value, oldValue);
 
         if (value != null && this.route && !this.route.startsWith('http')) {
-            const nextHref = StringUtil.toRouteHref(this.route, value);
+            let nextHref = StringUtil.toRouteHref(this.route, value);
 
             if (this.vdom.href !== nextHref) {
                 this.vdom.href = nextHref;

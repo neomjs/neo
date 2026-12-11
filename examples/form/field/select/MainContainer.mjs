@@ -35,7 +35,7 @@ class MainContainer extends StatesViewport {
      * @returns {Object[]}
      */
     createConfigurationComponents() {
-        const me = this;
+        let me = this;
         return [{
             module   : CheckBox, checked: true, labelText: 'customizable',
             listeners: {change: me.onConfigChange.bind(me, 'customizable')}

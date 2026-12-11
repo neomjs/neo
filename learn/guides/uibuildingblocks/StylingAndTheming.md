@@ -2,6 +2,8 @@
 
 This guide provides a comprehensive overview of how to style your Neo.mjs applications, from basic component styling to creating entirely new themes.
 
+For the token reference behind every theme, read [Design Tokens and CSS Variables](./DesignTokensAndVariables.md). It lists all 126 semantic role variables grouped by category. For the hooks of one component, open its class page in the [API docs](https://neomjs.com/docs/), where every CSS theme hook is listed with the roles it binds to.
+
 ## Find a theme hook
 
 Start with the part and state you want to change. In `resources/css/src/button/Base.css`, the hover rule reads a button variable. The `.neo-button-primary` variant gives that variable its primary value. The shared bindings in `resources/css/theme-base/button/Base.css` show the roles behind the component defaults.

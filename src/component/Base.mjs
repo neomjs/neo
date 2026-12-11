@@ -181,7 +181,8 @@ class Component extends Abstract {
         /**
          * Set to `true` to show a spinner centered in the component.
          * Set to a string to show a message next to a spinner centered in the component.
-         * @member {Boolean|String} isLoading=false
+         * @member {Boolean|String} isLoading_=false
+         * @reactive
          */
         isLoading_: false,
         /**
@@ -252,8 +253,9 @@ class Component extends Abstract {
         /**
          * Make the view Responsive by adding alternative configs.
          * The definition happens via responsiveCfg
-         * @member {Object} responsive=null
+         * @member {Object} responsive_=null
          * @protected
+         * @reactive
          */
         responsive_: null,
         /**
@@ -281,7 +283,8 @@ class Component extends Abstract {
          * Using `delete` or setting `undefined` will revert to the "previous state", which unfortunately
          * includes the very value you are trying to remove if it has leaked into `wrapperStyle`.
          *
-         * @member {Object} style={[isDescriptor]: true, merge: 'shallow', value: null}
+         * @member {Object} style_={[isDescriptor]: true, merge: 'shallow', value: null}
+         * @reactive
          */
         style_: {
             [isDescriptor]: true,
@@ -1972,7 +1975,7 @@ class Component extends Abstract {
         let me = this;
 
         if (me.hideMode !== 'visibility') {
-            let removeFn = function () {
+            let removeFn = () => {
                 if (me.parentId !== 'document.body') {
                     me.vdom.removeDom = true;
                     me.parent.updateDepth = 2;

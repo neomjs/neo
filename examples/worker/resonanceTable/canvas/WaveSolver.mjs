@@ -5,7 +5,8 @@ const
     DEG_TO_RAD   = Math.PI / 180,
     MAX_EMITTERS = 8,
     MAX_C_SQ     = 0.44,
-    SPONGE_CELLS = 18;
+    SPONGE_CELLS = 18,
+    TIME_STEP    = 0.65;
 
 const STEP_VS = `#version 300 es
 layout(location = 0) in vec2 aPos;
@@ -22,6 +23,7 @@ in vec2 vUv;
 uniform sampler2D uState;
 uniform sampler2D uMedium;
 uniform vec2      uTexel;
+uniform float     uAspect;
 uniform float     uDamping;
 uniform float     uTime;
 uniform int       uEmitterCount;
@@ -57,7 +59,7 @@ void main() {
         if (i >= uEmitterCount) break;
         vec2  ePos = uEmitterPos[i].xy;
         float eRad = max(uEmitterPos[i].z, 0.004);
-        vec2  diff = (vUv - ePos) * vec2(1.0, ${(Presets.TANK_HEIGHT / Presets.TANK_WIDTH).toFixed(4)});
+        vec2  diff = (vUv - ePos) * vec2(1.0, uAspect);
         float d2   = dot(diff, diff);
         float r2   = eRad * eRad;
         if (d2 < r2 * 4.5) {
@@ -68,7 +70,7 @@ void main() {
     }
 
     if (uImpulse.w > 0.001) {
-        vec2  diff = (vUv - uImpulse.xy) * vec2(1.0, ${(Presets.TANK_HEIGHT / Presets.TANK_WIDTH).toFixed(4)});
+        vec2  diff = (vUv - uImpulse.xy) * vec2(1.0, uAspect);
         float r2   = uImpulse.z * uImpulse.z;
         float d2   = dot(diff, diff);
         if (d2 < r2 * 5.0) {
@@ -79,6 +81,34 @@ void main() {
     uNext = clamp(uNext, -2.5, 2.5);
     float nextEnergy = en * 0.968 + (uNext * uNext) * 0.032;
     outState = vec4(uNext, u, nextEnergy, uNext - u);
+}`;
+
+const REMAP_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+
+uniform sampler2D uPrevState;
+uniform vec4      uPrevRect;
+uniform vec4      uNextRect;
+
+out vec4 outState;
+
+void main() {
+    vec2 worldPos = vec2(
+        uNextRect.x + vUv.x * uNextRect.z,
+        uNextRect.y + (1.0 - vUv.y) * uNextRect.w
+    );
+    vec2 prevUv = vec2(
+        (worldPos.x - uPrevRect.x) / uPrevRect.z,
+        1.0 - (worldPos.y - uPrevRect.y) / uPrevRect.w
+    );
+
+    if (prevUv.x < 0.0 || prevUv.x > 1.0 || prevUv.y < 0.0 || prevUv.y > 1.0) {
+        outState = vec4(0.0);
+        return;
+    }
+
+    outState = texture(uPrevState, prevUv);
 }`;
 
 /**
@@ -107,9 +137,21 @@ class WaveSolver extends Base {
          * WebGL2 rendering context owned by the parent renderer.
          * @member {WebGL2RenderingContext|null} gl=null
          */
-        gl: null
+        gl: null,
+        /**
+         * Physical world height corresponding to grid `v` (`0..1`).
+         * @member {Number} worldHeight=620
+         */
+        worldHeight: Presets.TANK_HEIGHT,
+        /**
+         * Physical world width corresponding to grid `u` (`0..1`).
+         * @member {Number} worldWidth=1000
+         */
+        worldWidth: Presets.TANK_WIDTH
     }
 
+    /** @member {Function|null} compileProgram=null */
+    compileProgram = null
     /** @member {Float32Array|null} cpuCurr=null */
     cpuCurr = null
     /** @member {Float32Array|null} cpuEnergy=null */
@@ -140,8 +182,15 @@ class WaveSolver extends Base {
     pendingImpulse = null
     /** @member {Number} pingIdx=0 */
     pingIdx = 0
+    /**
+     * Reusable 4-float GPU readback scratch buffer for 1x1 hydrophone probe reads.
+     * @member {Float32Array} probeReadBuf
+     */
+    probeReadBuf = new Float32Array(4)
     /** @member {WebGLBuffer|null} quadBuf=null */
     quadBuf = null
+    /** @member {Object|null} remapProg=null */
+    remapProg = null
     /** @member {Number} simTime=0 */
     simTime = 0
     /** @member {Number} stepCount=0 */
@@ -166,11 +215,13 @@ class WaveSolver extends Base {
      * @param {Number} data.y
      */
     addImpulse({radius=18, strength=1.4, x, y}) {
-        this.pendingImpulse = {
-            radius: radius / Presets.TANK_WIDTH,
+        let me = this;
+
+        me.pendingImpulse = {
+            radius: radius / me.worldWidth,
             strength,
-            u     : x / Presets.TANK_WIDTH,
-            v     : 1.0 - y / Presets.TANK_HEIGHT
+            u     : x / me.worldWidth,
+            v     : 1.0 - y / me.worldHeight
         }
     }
 
@@ -210,6 +261,141 @@ class WaveSolver extends Base {
     }
 
     /**
+     * @summary Remaps in-flight wave state, solver clock, and pending impulse from `prevSolver` onto a new world rectangle.
+     * @param {Object} data
+     * @param {{height: Number, width: Number, x: Number, y: Number}} data.nextWorldRect
+     * @param {Neo.examples.worker.resonanceTable.canvas.WaveSolver} data.prevSolver
+     * @param {{height: Number, width: Number, x: Number, y: Number}} data.prevWorldRect
+     */
+    copyStateFrom({nextWorldRect, prevSolver, prevWorldRect}) {
+        let me = this,
+            gl = me.gl;
+
+        if (!prevSolver || !prevWorldRect || !nextWorldRect) {
+            return
+        }
+
+        me.simTime   = prevSolver.simTime   || 0;
+        me.stepCount = prevSolver.stepCount || 0;
+
+        if (prevSolver.pendingImpulse && prevWorldRect.width > 0 && prevWorldRect.height > 0 && nextWorldRect.width > 0 && nextWorldRect.height > 0) {
+            let imp    = prevSolver.pendingImpulse,
+                wx     = prevWorldRect.x + imp.u * prevWorldRect.width,
+                wy     = prevWorldRect.y + (1 - imp.v) * prevWorldRect.height,
+                nextU  = (wx - nextWorldRect.x) / nextWorldRect.width,
+                nextV  = 1 - (wy - nextWorldRect.y) / nextWorldRect.height,
+                worldR = imp.radius * prevWorldRect.width;
+
+            if (nextU >= 0 && nextU <= 1 && nextV >= 0 && nextV <= 1) {
+                me.pendingImpulse = {
+                    radius  : worldR / nextWorldRect.width,
+                    strength: imp.strength,
+                    u       : nextU,
+                    v       : nextV
+                }
+            }
+        }
+
+        if (me.useGpuFbo && prevSolver.useGpuFbo && gl && me.fbos[0] && prevSolver.getStateTexture()) {
+            if (!me.remapProg && typeof me.compileProgram === 'function') {
+                let prog = me.compileProgram({fsSrc: REMAP_FS, gl, vsSrc: STEP_VS});
+
+                if (prog) {
+                    me.remapProg = {
+                        prog,
+                        uNextRect : gl.getUniformLocation(prog, 'uNextRect'),
+                        uPrevRect : gl.getUniformLocation(prog, 'uPrevRect'),
+                        uPrevState: gl.getUniformLocation(prog, 'uPrevState')
+                    }
+                }
+            }
+
+            let rp = me.remapProg;
+
+            if (rp) {
+                gl.disable(gl.BLEND);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[0]);
+                gl.viewport(0, 0, me.gridW, me.gridH);
+                gl.useProgram(rp.prog);
+                gl.bindVertexArray(me.vao);
+
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, prevSolver.getStateTexture());
+                gl.uniform1i(rp.uPrevState, 0);
+                gl.uniform4f(rp.uPrevRect, prevWorldRect.x, prevWorldRect.y, prevWorldRect.width, prevWorldRect.height);
+                gl.uniform4f(rp.uNextRect, nextWorldRect.x, nextWorldRect.y, nextWorldRect.width, nextWorldRect.height);
+
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                gl.bindTexture(gl.TEXTURE_2D, null);
+                gl.bindVertexArray(null);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                me.pingIdx = 0
+            }
+
+            return
+        }
+
+        if (!me.useGpuFbo && !prevSolver.useGpuFbo && me.cpuCurr && prevSolver.cpuCurr) {
+            let nw      = me.gridW,
+                nh      = me.gridH,
+                ow      = prevSolver.gridW,
+                oh      = prevSolver.gridH,
+                oCurr   = prevSolver.cpuCurr,
+                oPrev   = prevSolver.cpuPrev,
+                oEnergy = prevSolver.cpuEnergy,
+                nCurr   = me.cpuCurr,
+                nPrev   = me.cpuPrev,
+                nEnergy = me.cpuEnergy;
+
+            for (let ny = 0; ny < nh; ny++) {
+                let wy   = nextWorldRect.y + (1 - (ny + 0.5) / nh) * nextWorldRect.height,
+                    oldV = 1 - (wy - prevWorldRect.y) / prevWorldRect.height;
+
+                if (oldV < 0 || oldV > 1) {
+                    continue
+                }
+
+                let fy = oldV * oh - 0.5,
+                    y0 = Math.max(0, Math.min(oh - 1, Math.floor(fy))),
+                    y1 = Math.min(oh - 1, y0 + 1),
+                    ty = Math.max(0, Math.min(1, fy - y0)),
+                    r0 = y0 * ow,
+                    r1 = y1 * ow,
+                    nr = ny * nw;
+
+                for (let nx = 0; nx < nw; nx++) {
+                    let wx   = nextWorldRect.x + ((nx + 0.5) / nw) * nextWorldRect.width,
+                        oldU = (wx - prevWorldRect.x) / prevWorldRect.width;
+
+                    if (oldU < 0 || oldU > 1) {
+                        continue
+                    }
+
+                    let fx  = oldU * ow - 0.5,
+                        x0  = Math.max(0, Math.min(ow - 1, Math.floor(fx))),
+                        x1  = Math.min(ow - 1, x0 + 1),
+                        tx  = Math.max(0, Math.min(1, fx - x0)),
+                        i00 = r0 + x0,
+                        i10 = r0 + x1,
+                        i01 = r1 + x0,
+                        i11 = r1 + x1,
+                        w00 = (1 - tx) * (1 - ty),
+                        w10 = tx * (1 - ty),
+                        w01 = (1 - tx) * ty,
+                        w11 = tx * ty,
+                        idx = nr + nx;
+
+                    nCurr[idx]   = oCurr[i00] * w00 + oCurr[i10] * w10 + oCurr[i01] * w01 + oCurr[i11] * w11;
+                    nPrev[idx]   = oPrev[i00] * w00 + oPrev[i10] * w10 + oPrev[i01] * w01 + oPrev[i11] * w11;
+                    nEnergy[idx] = oEnergy[i00] * w00 + oEnergy[i10] * w10 + oEnergy[i01] * w01 + oEnergy[i11] * w11
+                }
+            }
+
+            me.uploadCpuState()
+        }
+    }
+
+    /**
      * @summary Creates a clamped 2D WebGL2 texture.
      * @param {Object} data
      * @returns {WebGLTexture}
@@ -226,6 +412,41 @@ class WaveSolver extends Base {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, null);
         return tex
+    }
+
+    /**
+     * @summary Releases allocated WebGL2 buffers/textures and unregisters this solver instance cleanly.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.release();
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Returns the active amplitude-weighted drive frequency (rad per unit simTime) for phase extraction.
+     * @returns {Number}
+     * @protected
+     */
+    getDriveFrequency() {
+        let emitters = this.emitters;
+
+        if (!emitters.length) {
+            return 0.36
+        }
+
+        let freqSum   = 0,
+            weightSum = 0;
+
+        for (let em of emitters) {
+            let freq   = typeof em.frequency === 'number' && em.frequency > 0 ? em.frequency : 0.36,
+                weight = typeof em.amplitude === 'number' && em.amplitude > 0 ? em.amplitude : 1;
+
+            freqSum   += freq * weight;
+            weightSum += weight
+        }
+
+        return weightSum > 0 ? freqSum / weightSum : 0.36
     }
 
     /**
@@ -254,8 +475,10 @@ class WaveSolver extends Base {
         if (me.quadBuf) gl.deleteBuffer(me.quadBuf);
         if (me.vao) gl.deleteVertexArray(me.vao);
         if (me.stepProg?.prog) gl.deleteProgram(me.stepProg.prog);
+        if (me.remapProg?.prog) gl.deleteProgram(me.remapProg.prog);
 
         Object.assign(me, {
+            compileProgram: null,
             cpuCurr       : null,
             cpuEnergy     : null,
             cpuNext       : null,
@@ -268,10 +491,102 @@ class WaveSolver extends Base {
             pendingImpulse: null,
             pingIdx       : 0,
             quadBuf       : null,
+            remapProg     : null,
             stateTexs     : [],
             stepProg      : null,
             vao           : null
         })
+    }
+
+    /**
+     * @summary Samples instantaneous displacement, RMS amplitude, energy, and phase at each hydrophone probe.
+     *
+     * Reads directly from `cpuCurr`/`cpuPrev`/`cpuEnergy` in CPU fallback mode, or executes a 1×1
+     * single-pixel `gl.readPixels` per probe from the active floating-point ping-pong FBO in GPU mode.
+     *
+     * @param {Object[]} [probes=[]] Hydrophone probe descriptors (`{channel, id, label, x, y}`)
+     * @returns {Object[]}
+     */
+    sampleProbes(probes=[]) {
+        let me      = this,
+            gl      = me.gl,
+            w       = me.gridW,
+            h       = me.gridH,
+            results = [];
+
+        if (!probes.length || !w || !h) {
+            return results
+        }
+
+        let gpuReadable = Boolean(me.useGpuFbo && gl && me.fbos[me.pingIdx] && typeof gl.readPixels === 'function'),
+            omega       = Math.max(0.05, Math.min(Math.PI - 0.05, me.getDriveFrequency() * TIME_STEP)),
+            cosOmega    = Math.cos(omega),
+            sinOmega    = Math.sin(omega);
+
+        if (gpuReadable) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[me.pingIdx])
+        }
+
+        for (let probe of probes) {
+            let gx     = Math.max(0, Math.min(w - 1, Math.round((probe.x / me.worldWidth) * (w - 1)))),
+                gy     = Math.max(0, Math.min(h - 1, Math.round((1 - probe.y / me.worldHeight) * (h - 1)))),
+                u      = 0,
+                uPrev  = 0,
+                energy = 0,
+                vel    = 0;
+
+            if (gpuReadable) {
+                let buf = me.probeReadBuf;
+                buf[0] = 0;
+                buf[1] = 0;
+                buf[2] = 0;
+                buf[3] = 0;
+
+                try {
+                    gl.readPixels(gx, gy, 1, 1, gl.RGBA, gl.FLOAT, buf);
+                    u      = Number.isFinite(buf[0]) ? buf[0] : 0;
+                    vel    = Number.isFinite(buf[3]) ? buf[3] : 0;
+                    uPrev  = Number.isFinite(buf[1]) ? buf[1] : u - vel;
+                    energy = Number.isFinite(buf[2]) ? Math.max(0, buf[2]) : 0
+                } catch {
+                    gpuReadable = false
+                }
+            } else if (me.cpuCurr && me.cpuPrev && me.cpuEnergy) {
+                let idx = gy * w + gx;
+                u      = me.cpuCurr[idx]   || 0;
+                uPrev  = me.cpuPrev[idx]   || 0;
+                vel    = u - uPrev;
+                energy = Math.max(0, me.cpuEnergy[idx] || 0)
+            }
+
+            let quad     = (u * cosOmega - uPrev) / sinOmega,
+                rms      = Math.sqrt(energy),
+                rmsDb    = rms > 0.001 ? Math.max(-60, 20 * Math.log10(rms)) : -60,
+                phase    = (u === 0 && uPrev === 0) ? 0 : Math.atan2(u, quad),
+                rawDeg   = Math.round(phase * (180 / Math.PI)),
+                phaseDeg = rawDeg === -180 ? 180 : (rawDeg === 0 ? 0 : rawDeg);
+
+            results.push({
+                channel : probe.channel || 'A',
+                energy,
+                id      : probe.id,
+                label   : probe.label || probe.id,
+                phase,
+                phaseDeg,
+                rms,
+                rmsDb,
+                u,
+                velocity: vel,
+                x       : Math.round(probe.x || 0),
+                y       : Math.round(probe.y || 0)
+            })
+        }
+
+        if (gpuReadable) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        }
+
+        return results
     }
 
     /**
@@ -294,6 +609,7 @@ class WaveSolver extends Base {
         gl.getExtension('OES_texture_half_float_linear');
 
         Object.assign(me, {
+            compileProgram,
             gl,
             gridH     : resolvedH,
             gridW     : resolvedW,
@@ -328,6 +644,7 @@ class WaveSolver extends Base {
                 stateTexs: [],
                 stepProg : {
                     prog,
+                    uAspect       : gl.getUniformLocation(prog, 'uAspect'),
                     uDamping      : gl.getUniformLocation(prog, 'uDamping'),
                     uEmitterCount : gl.getUniformLocation(prog, 'uEmitterCount'),
                     uEmitterParams: gl.getUniformLocation(prog, 'uEmitterParams'),
@@ -440,15 +757,17 @@ class WaveSolver extends Base {
             energy   = me.cpuEnergy,
             med      = me.mediumData,
             baseDamp = me.damping,
-            aspect   = Presets.TANK_HEIGHT / Presets.TANK_WIDTH,
+            worldH   = me.worldHeight,
+            worldW   = me.worldWidth,
+            aspect   = worldH / worldW,
             emCount  = Math.min(me.emitters.length, MAX_EMITTERS),
             emitters = [];
 
         for (let i = 0; i < emCount; i++) {
             let em     = me.emitters[i],
-                ePosX  = em.x / Presets.TANK_WIDTH,
-                ePosY  = 1.0 - em.y / Presets.TANK_HEIGHT,
-                eRad   = Math.max(((em.radius || 16) / Presets.TANK_WIDTH) * 0.55, 0.004),
+                ePosX  = em.x / worldW,
+                ePosY  = 1.0 - em.y / worldH,
+                eRad   = Math.max(((em.radius || 16) / worldW) * 0.55, 0.004),
                 r2     = eRad * eRad,
                 cutoff = r2 * 4.5,
                 spanX  = Math.sqrt(cutoff),
@@ -470,7 +789,7 @@ class WaveSolver extends Base {
         }
 
         for (let s = 0; s < substeps; s++) {
-            me.simTime += 0.65;
+            me.simTime += TIME_STEP;
             me.stepCount++;
 
             for (let y = 0; y < h; y++) {
@@ -598,6 +917,8 @@ class WaveSolver extends Base {
         let me       = this,
             gl       = me.gl,
             p        = me.stepProg,
+            worldH   = me.worldHeight,
+            worldW   = me.worldWidth,
             emPos    = new Float32Array(MAX_EMITTERS * 4),
             emParams = new Float32Array(MAX_EMITTERS * 4),
             emCount  = Math.min(me.emitters.length, MAX_EMITTERS);
@@ -605,9 +926,9 @@ class WaveSolver extends Base {
         for (let i = 0; i < emCount; i++) {
             let em = me.emitters[i];
 
-            emPos[i * 4]         = em.x / Presets.TANK_WIDTH;
-            emPos[i * 4 + 1]     = 1.0 - em.y / Presets.TANK_HEIGHT;
-            emPos[i * 4 + 2]     = (em.radius || 16) / Presets.TANK_WIDTH * 0.55;
+            emPos[i * 4]         = em.x / worldW;
+            emPos[i * 4 + 1]     = 1.0 - em.y / worldH;
+            emPos[i * 4 + 2]     = (em.radius || 16) / worldW * 0.55;
             emParams[i * 4]      = em.frequency || 0.36;
             emParams[i * 4 + 1]  = em.phase || 0;
             emParams[i * 4 + 2]  = em.amplitude || 1.0
@@ -617,6 +938,7 @@ class WaveSolver extends Base {
         gl.useProgram(p.prog);
         gl.bindVertexArray(me.vao);
         gl.viewport(0, 0, me.gridW, me.gridH);
+        gl.uniform1f(p.uAspect, worldH / worldW);
         gl.uniform2f(p.uTexel, 1 / me.gridW, 1 / me.gridH);
         gl.uniform1f(p.uDamping, me.damping);
         gl.uniform1i(p.uEmitterCount, emCount);
@@ -632,7 +954,7 @@ class WaveSolver extends Base {
                 dstIdx = 1 - srcIdx,
                 imp    = s === 0 ? me.pendingImpulse : null;
 
-            me.simTime += 0.65;
+            me.simTime += TIME_STEP;
             me.stepCount++;
 
             gl.bindFramebuffer(gl.FRAMEBUFFER, me.fbos[dstIdx]);
@@ -673,14 +995,19 @@ class WaveSolver extends Base {
             return
         }
 
-        let structures = elements.filter(el => el.kind !== 'emitter');
+        let structures = elements.filter(el => el.kind !== 'emitter' && el.kind !== 'probe'),
+            worldH     = me.worldHeight,
+            worldW     = me.worldWidth,
+            cellX      = worldW / w,
+            cellY      = worldH / h,
+            maxCell    = Math.max(cellX, cellY);
 
         for (let gy = 0; gy < h; gy++) {
-            let ty    = (1 - (gy + 0.5) / h) * Presets.TANK_HEIGHT,
+            let ty    = (1 - (gy + 0.5) / h) * worldH,
                 edgeY = Math.min(gy, h - 1 - gy);
 
             for (let gx = 0; gx < w; gx++) {
-                let tx       = ((gx + 0.5) / w) * Presets.TANK_WIDTH,
+                let tx       = ((gx + 0.5) / w) * worldW,
                     edgeDist = Math.min(Math.min(gx, w - 1 - gx), edgeY),
                     sponge   = edgeDist < SPONGE_CELLS ? Math.pow(1 - edgeDist / SPONGE_CELLS, 2) : 0,
                     obstacle = 0,
@@ -697,8 +1024,9 @@ class WaveSolver extends Base {
                         ly  = dx * sin + dy * cos;
 
                     if (el.kind === 'baffle') {
-                        let halfT = (el.thickness || 16) * 0.5,
-                            halfL = (el.length || 470) * 0.5;
+                        let normalSpan = Math.abs(cos) * cellX + Math.abs(sin) * cellY,
+                            halfT      = Math.max((el.thickness || 16) * 0.5, normalSpan * 0.55),
+                            halfL      = (el.length || 470) * 0.5;
 
                         if (Math.abs(lx) <= halfT && Math.abs(ly) <= halfL) {
                             let count  = el.slitCount || 2,
@@ -732,9 +1060,10 @@ class WaveSolver extends Base {
                         let halfH  = (el.aperture || 340) * 0.5,
                             depth  = el.depth || 92,
                             normY  = ly / Math.max(halfH, 1),
-                            curveX = depth * (normY * normY) - depth * 0.5;
+                            curveX = depth * (normY * normY) - depth * 0.5,
+                            halfT  = Math.max((el.thickness || 14) * 0.5, maxCell * 0.55);
 
-                        if (Math.abs(ly) <= halfH && Math.abs(lx - curveX) <= (el.thickness || 14) * 0.5) {
+                        if (Math.abs(ly) <= halfH && Math.abs(lx - curveX) <= halfT) {
                             obstacle = 255;
                             kind     = 220
                         }
@@ -742,7 +1071,7 @@ class WaveSolver extends Base {
                         let rx   = el.rx || 335,
                             ry   = el.ry || 245,
                             norm = Math.hypot(lx / rx, ly / ry),
-                            band = (el.thickness || 14) / Math.min(rx, ry);
+                            band = Math.max(el.thickness || 14, maxCell * 1.1) / Math.min(rx, ry);
 
                         if (Math.abs(norm - 1.0) <= band * 0.55) {
                             obstacle = 255;

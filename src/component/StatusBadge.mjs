@@ -41,31 +41,45 @@ class StatusBadge extends Base {
          */
         currentSideIcon: null,
         /**
-         * @member {Boolean} deactivateStateIcons_=false Hides the leading state icon.
+         * Hides the leading state icon.
+         * @member {Boolean} deactivateStateIcons_=false
+         * @reactive
          */
         deactivateStateIcons_: false,
         /**
-         * @member {Boolean} deactivateSideIcons_=false Hides the configured trailing icon.
+         * Hides the configured trailing icon.
+         * @member {Boolean} deactivateSideIcons_=false
+         * @reactive
          */
         deactivateSideIcons_: false,
         /**
-         * @member {String} iconAlert='fa-triangle-exclamation'
+         * @member {String} iconAlert_
+         * @default 'fa fa-triangle-exclamation'
+         * @reactive
          */
         iconAlert_: 'fa fa-triangle-exclamation',
         /**
-         * @member {String} iconError='fa-xmark'
+         * @member {String} iconError_
+         * @default 'fa fa-xmark'
+         * @reactive
          */
         iconError_: 'fa fa-xmark',
         /**
-         * @member {String} iconInfo='fa-info'
+         * @member {String} iconInfo_
+         * @default 'fa fa-info'
+         * @reactive
          */
         iconInfo_: 'fa fa-info',
         /**
-         * @member {String} iconNeutral='fa-circle'
+         * @member {String} iconNeutral_
+         * @default 'fa fa-circle'
+         * @reactive
          */
         iconNeutral_: 'fa fa-circle',
         /**
-         * @member {String} iconSuccess='fa-check'
+         * @member {String} iconSuccess_
+         * @default 'fa fa-check'
+         * @reactive
          */
         iconSuccess_: 'fa fa-check',
         /**
@@ -94,23 +108,33 @@ class StatusBadge extends Base {
          */
         labelSuccess_: 'Success',
         /**
-         * @member {String|String[]|null} sideIconAlert_=null Trailing icon classes for the alert state.
+         * Trailing icon classes for the alert state.
+         * @member {String|String[]|null} sideIconAlert_=null
+         * @reactive
          */
         sideIconAlert_: null,
         /**
-         * @member {String|String[]|null} sideIconError_=null Trailing icon classes for the error state.
+         * Trailing icon classes for the error state.
+         * @member {String|String[]|null} sideIconError_=null
+         * @reactive
          */
         sideIconError_: null,
         /**
-         * @member {String|String[]|null} sideIconInfo_=null Trailing icon classes for the info state.
+         * Trailing icon classes for the info state.
+         * @member {String|String[]|null} sideIconInfo_=null
+         * @reactive
          */
         sideIconInfo_: null,
         /**
-         * @member {String|String[]|null} sideIconNeutral_=null Trailing icon classes for the neutral state.
+         * Trailing icon classes for the neutral state.
+         * @member {String|String[]|null} sideIconNeutral_=null
+         * @reactive
          */
         sideIconNeutral_: null,
         /**
-         * @member {String|String[]|null} sideIconSuccess_=null Trailing icon classes for the success state.
+         * Trailing icon classes for the success state.
+         * @member {String|String[]|null} sideIconSuccess_=null
+         * @reactive
          */
         sideIconSuccess_: null,
         /**

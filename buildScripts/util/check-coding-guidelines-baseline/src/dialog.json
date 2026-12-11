@@ -10,8 +10,5 @@
   },
   "src/dialog/CommandPalette.mjs": {
     "method-jsdoc": ["CommandPalette.onConstructed"]
-  },
-  "src/dialog/header/Toolbar.mjs": {
-    "local-reactive-tag": ["Toolbar.title_"]
   }
 }

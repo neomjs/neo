@@ -504,7 +504,7 @@ class CheckBox extends Field {
      * @returns {Neo.form.field.CheckBox[]}
      */
     getGroupItems(useDomGrouping=false) {
-        const me      = this,
+        let   me      = this,
               getName = field => useDomGrouping && !field.renderPath ? field.name : field.getPath(),
               getForm = field => useDomGrouping ?
                   ComponentManager.getParents(field).find(parent => parent.getVdomRoot().tag === 'form') : field.getClosestForm(),
@@ -513,20 +513,20 @@ class CheckBox extends Field {
 
         if (!name) return [me];
 
-        const fields = ComponentManager.find({inputType: me.inputType, windowId: me.windowId}).filter(field =>
+        let   fields = ComponentManager.find({inputType: me.inputType, windowId: me.windowId}).filter(field =>
             field instanceof CheckBox && getForm(field) === form && getName(field) === name),
               paths = new Map(fields.map(field => [field, [...ComponentManager.getParents(field).reverse(), field]])),
               roots = [...new Set([...paths.values()].map(path => path[0]))];
 
         return fields.sort((first, second) => {
-            const firstPath  = paths.get(first),
+            let   firstPath  = paths.get(first),
                   secondPath = paths.get(second);
 
             for (let index = 0; index < Math.min(firstPath.length, secondPath.length); index++) {
                 if (firstPath[index] !== secondPath[index]) {
                     if (!index) return roots.indexOf(firstPath[0]) - roots.indexOf(secondPath[0]);
 
-                    const parent = firstPath[index - 1],
+                    let   parent = firstPath[index - 1],
                           items  = parent.items || ComponentManager.getDirectChildren(parent.id);
 
                     return items.indexOf(firstPath[index]) - items.indexOf(secondPath[index])
@@ -543,7 +543,7 @@ class CheckBox extends Field {
      * @returns {Array}
      */
     getGroupValue() {
-        const value = [];
+        let value = [];
 
         if (this.name) {
             this.getGroupItems().forEach(field => {
@@ -710,12 +710,12 @@ class CheckBox extends Field {
             returnValue = checkBoxes.some(field => field.checked);
             checkBoxes  = checkBoxes.filter(field => field.groupRequired);
 
-            const clean = checkBoxes.every(field => field.clean),
+            let   clean = checkBoxes.every(field => field.clean),
                   owner = checkBoxes.findLast(field => field.showErrorTexts && !field.hidden &&
                       !ComponentManager.getParents(field).some(parent => parent.hidden));
 
             for (const field of checkBoxes) {
-                const error = returnValue ? null : field.errorTextGroupRequired({name: field.name});
+                let error = returnValue ? null : field.errorTextGroupRequired({name: field.name});
 
                 if (!clean) field.clean = false;
                 field[clean ? '_error' : 'error'] = error;

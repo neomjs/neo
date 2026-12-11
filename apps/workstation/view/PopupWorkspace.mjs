@@ -68,7 +68,7 @@ class PopupWorkspace extends DockWorkspace {
      */
     construct(config) {
         super.construct(config);
-        const me = this;
+        let me = this;
         me.workspaceSet.register(me.workspaceKey, {
             ...me.getDockParticipantSeams(me.workspaceKey),
             dispose: () => { if (!me.isDestroyed) me.destroy() }
@@ -82,7 +82,7 @@ class PopupWorkspace extends DockWorkspace {
      * @returns {Object}
      */
     getDockParticipationConfig() {
-        const me = this;
+        let me = this;
 
         return {
             dragEmbodiment: me.rootWorkspace.vesselProxyEmbodiment,
@@ -97,7 +97,7 @@ class PopupWorkspace extends DockWorkspace {
      * @returns {Object}
      */
     getDockProjectionOptions() {
-        const me = this;
+        let me = this;
 
         return {
             ...super.getDockProjectionOptions(),
@@ -157,7 +157,7 @@ class PopupWorkspace extends DockWorkspace {
      * @protected
      */
     projectDockZoneDocument(document, descriptor=null, source=null, projectionOptions={}) {
-        const me       = this,
+        let me         = this,
               previous = projectionOptions.previousDocument ?? me.dockModel;
 
         if (['transferItem', 'transferNode'].includes(descriptor?.operation) && descriptor.targetWorkspaceId === projectionOptions.workspaceKey) {
@@ -180,11 +180,11 @@ class PopupWorkspace extends DockWorkspace {
      * @protected
      */
     async refreshDockWorkspace(...args) {
-        const me     = this,
+        let me       = this,
               result = await super.refreshDockWorkspace(...args);
 
         me.landingItemIds.forEach(itemId => {
-            const pane   = me.rootWorkspace.paneCache[itemId],
+            let pane     = me.rootWorkspace.paneCache[itemId],
                   seated = pane?.windowId === me.windowId;
 
             if (seated || !Object.hasOwn(me.dockModel?.items ?? {}, itemId)) {
@@ -210,7 +210,7 @@ class PopupWorkspace extends DockWorkspace {
      * @protected
      */
     async repaintLandedPane(pane) {
-        const cls = 'workstation-pane-repaint';
+        let cls = 'workstation-pane-repaint';
 
         if (!pane || pane.isDestroyed) return;
 
@@ -259,7 +259,7 @@ class PopupWorkspace extends DockWorkspace {
     onNativeWindowDetached(data) {
         this.parent?.remove(this, false, true);
         this.windowId = null;
-        const state = this.runtimeState;
+        let state = this.runtimeState;
         if (state) {
             // a close request belongs to the window it was issued against; a later window starts without one
             state.closeRequested = false;

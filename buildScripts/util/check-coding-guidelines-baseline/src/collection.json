@@ -3,7 +3,6 @@
     "class-summary-first": ["Collection"],
     "max-positional-params": ["Collection.find","Collection.findBy","Collection.splice"],
     "method-order": ["Collection.afterSetSourceId","Collection.evaluateFilters","Collection.forEach","Collection.getKeyType","Collection.mirrorMutation"],
-    "no-function-keyword": ["Collection.clone"],
     "no-method-const": ["Collection.afterSetSourceId","Collection.beforeSetFilters","Collection.endUpdate","Collection.evaluateFilters","Collection.filter","Collection.move","Collection.splice"],
     "prefer-me-alias": ["Collection.evaluateFilters","Collection.findBy","Collection.get"],
     "static-config-order": ["Collection.sorters_"]

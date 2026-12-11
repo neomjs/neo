@@ -69,7 +69,7 @@ class DockService extends Service {
      * @static
      */
     static resolveTopologyEntry(collection, name) {
-        const topologies = collection?.topologies;
+        let topologies = collection?.topologies;
 
         if (!topologies || typeof topologies !== 'object' || Array.isArray(topologies)) {
             return null
@@ -120,14 +120,14 @@ class DockService extends Service {
             return {saved: false, collision: null, errors: []}
         }
 
-        const current       = holder.topologyCollection ?? Persistence.createTopologyCollection().collection,
+        let   current       = holder.topologyCollection ?? Persistence.createTopologyCollection().collection,
               currentErrors = Persistence.validateTopologyCollection(current);
 
         if (currentErrors.length) {
             return {saved: false, collision: null, errors: currentErrors}
         }
 
-        const name       = topology.perspectiveName ?? topology.layoutId,
+        let   name       = topology.perspectiveName ?? topology.layoutId,
               byName     = DockService.resolveTopologyEntry(current, name),
               byId       = DockService.resolveTopologyEntry(current, topology.layoutId),
               collisions = [byName, byId]
@@ -137,7 +137,7 @@ class DockService extends Service {
                       entries.findIndex(other => other.layoutId === entry.layoutId) === index);
 
         if (collisions.length && !replace) {
-            const holderEntry = collisions[0];
+            let holderEntry = collisions[0];
 
             return {
                 saved    : false,
@@ -150,12 +150,12 @@ class DockService extends Service {
             }
         }
 
-        const topologies = {...current.topologies};
+        let topologies = {...current.topologies};
 
         collisions.forEach(entry => delete topologies[entry.layoutId]);
         topologies[topology.layoutId] = topology;
 
-        const created = Persistence.createTopologyCollection(topologies, {
+        let created = Persistence.createTopologyCollection(topologies, {
             activeLayoutId: topology.layoutId,
             metadata      : current.metadata,
             ...(Object.hasOwn(current, 'revision') && {revision: current.revision})
@@ -179,7 +179,7 @@ class DockService extends Service {
      * @returns {Neo.component.Base} The holder
      */
     resolveHolder(componentId) {
-        const component = Neo.getComponent(componentId);
+        let component = Neo.getComponent(componentId);
 
         if (!component) {
             throw new Error(`Component not found: ${componentId}`)
@@ -231,7 +231,7 @@ class DockService extends Service {
      * @returns {Object} `{document, operations}` — the topology plus the executable vocabulary
      */
     async getDockTopology({componentId}) {
-        const holder = this.resolveHolder(componentId);
+        let holder = this.resolveHolder(componentId);
 
         return {
             document  : this.readDocument(holder),
@@ -251,7 +251,7 @@ class DockService extends Service {
      * @returns {Object} The {@link Neo.dashboard.dock.model.TopologyDiff#diffDockDocuments} result
      */
     async diffDockTopology({componentId, beforeDocument, sizeEpsilon}) {
-        const holder = this.resolveHolder(componentId);
+        let holder = this.resolveHolder(componentId);
 
         return DockTopologyDiff.diffDockDocuments(beforeDocument, this.readDocument(holder), {sizeEpsilon})
     }
@@ -293,7 +293,7 @@ class DockService extends Service {
             }
         }
 
-        const holder   = this.resolveHolder(componentId),
+        let   holder   = this.resolveHolder(componentId),
               metadata = {
                   layoutId,
                   // the declared origin rides the accepted-write identity, so a capture taken
@@ -334,7 +334,7 @@ class DockService extends Service {
         }
 
         if (captureScope === 'topology') {
-            const {topology} = produced,
+            let   {topology} = produced,
                   saved      = DockService.storeTopology(holder, topology, {replace});
 
             return {
@@ -347,7 +347,7 @@ class DockService extends Service {
             }
         }
 
-        const {layout} = produced,
+        let   {layout} = produced,
               store    = holder.perspectiveStore;
 
         if (typeof store?.savePerspective !== 'function') {
@@ -356,7 +356,7 @@ class DockService extends Service {
             return {captured: true, collision: null, errors: [], layout, stored: false, topology: null}
         }
 
-        const saved = store.savePerspective(layout, {replace});
+        let saved = store.savePerspective(layout, {replace});
 
         return {
             captured : true,
@@ -380,7 +380,7 @@ class DockService extends Service {
      * — `perspective` is `{active, modified, pending}` for a declaring holder, else `null`
      */
     async listPerspectives({componentId}) {
-        const holder        = this.resolveHolder(componentId),
+        let   holder        = this.resolveHolder(componentId),
               store         = holder.perspectiveStore,
               collection    = holder.topologyCollection,
               declared      = DockService.declaredPerspectives(holder),
@@ -400,7 +400,7 @@ class DockService extends Service {
             }
         }
 
-        const topologyErrors = hasTopologies ? Persistence.validateTopologyCollection(collection) : [];
+        let topologyErrors = hasTopologies ? Persistence.validateTopologyCollection(collection) : [];
 
         if (topologyErrors.length) {
             return {
@@ -439,7 +439,7 @@ class DockService extends Service {
      * adds `source: 'declared'`. Topology adds `{workspaces, restored, unrestored, displaced}`.
      */
     async restorePerspective({componentId, name}, context) {
-        const holder            = this.resolveHolder(componentId),
+        let   holder            = this.resolveHolder(componentId),
               store             = holder.perspectiveStore,
               collection        = holder.topologyCollection,
               declared          = DockService.declaredPerspectives(holder).includes(name),
@@ -459,7 +459,7 @@ class DockService extends Service {
             }
         }
 
-        const layoutEntry   = hasLayoutReader ? store.getPerspective(name) : null,
+        let   layoutEntry   = hasLayoutReader ? store.getPerspective(name) : null,
               topologyEntry = hasTopologyReader ? DockService.resolveTopologyEntry(collection, name) : null,
               sources       = [declared && 'the declared list', layoutEntry && 'the layout collection', topologyEntry && 'the topology collection'].filter(Boolean);
 
@@ -502,16 +502,16 @@ class DockService extends Service {
         }
 
         if (holder.topologyGroupId && holder.workspaceSet) {
-            const restored = Persistence.restoreSavedLayout(layoutEntry.layout);
-            const selected = PerspectiveLibrary.selectSavedLayout(store.collection, layoutEntry.layoutId);
-            const errors = [...restored.errors, ...selected.errors];
+            let restored = Persistence.restoreSavedLayout(layoutEntry.layout);
+            let selected = PerspectiveLibrary.selectSavedLayout(store.collection, layoutEntry.layoutId);
+            let errors   = [...restored.errors, ...selected.errors];
             if (!errors.length && Neo.manager.Transaction.findBatch(this.transactionOwner(context))) {
                 errors.push('perspective restore requires a completed batch')
             }
             if (errors.length) return {captureScope: 'window', document: this.readDocument(holder),
                 errors, schema: Persistence.LAYOUT_SCHEMA, switched: false};
 
-            const result = await this.executeDockOperation({componentId,
+            let result = await this.executeDockOperation({componentId,
                 descriptor: {operation: 'applyDocument', document: restored.document}}, context);
             if (result.applied) store.collection = selected.collection;
             return {captureScope: 'window', document: this.readDocument(holder),
@@ -520,7 +520,7 @@ class DockService extends Service {
 
         // window scope: the holder's own switch seam rides its full commit loop
         if (typeof holder.activatePerspective === 'function') {
-            const verdict = await holder.activatePerspective(name);
+            let verdict = await holder.activatePerspective(name);
 
             return {
                 captureScope: 'window',
@@ -541,7 +541,7 @@ class DockService extends Service {
             }
         }
 
-        const {document, errors} = store.loadPerspective(name);
+        let {document, errors} = store.loadPerspective(name);
 
         if (errors.length) {
             return {captureScope: 'window', document: this.readDocument(holder), errors, schema: Persistence.LAYOUT_SCHEMA, switched: false}
@@ -572,7 +572,7 @@ class DockService extends Service {
      * @protected
      */
     async restoreDeclaredPerspective({holder, name}, context) {
-        const verdict = errors => ({
+        let verdict = errors => ({
             captureScope: 'window',
             document    : this.readDocument(holder),
             errors,
@@ -581,7 +581,7 @@ class DockService extends Service {
             switched    : !errors.length
         });
 
-        const select = () => {
+        let select = () => {
             if (holder.activePerspective === name) return holder.resetPerspective();
             holder.activePerspective = name;
             return holder.perspectiveSelection.pending
@@ -614,10 +614,10 @@ class DockService extends Service {
      * @protected
      */
     async restoreTopologyPerspective({collection, holder, name, record}, context) {
-        const missing = ['getDockTopologyWorkspaces', 'commitDockTopologyWorkspaces']
+        let missing = ['getDockTopologyWorkspaces', 'commitDockTopologyWorkspaces']
             .filter(seam => typeof holder[seam] !== 'function');
 
-        const refusal = (errors, reconcileResult = null) => ({
+        let refusal = (errors, reconcileResult = null) => ({
             displaced    : reconcileResult?.displaced    ?? [],
             document     : this.readDocument(holder),
             errors,
@@ -636,14 +636,14 @@ class DockService extends Service {
             ])
         }
 
-        const result           = DockTopologyReconciler.reconcile(record, holder.getDockTopologyWorkspaces()),
+        let   result           = DockTopologyReconciler.reconcile(record, holder.getDockTopologyWorkspaces()),
               collectionErrors = Persistence.validateTopologyCollection(collection);
 
         if (collectionErrors.length || result.errors.length) {
             return refusal([...new Set([...collectionErrors, ...result.errors])], result)
         }
 
-        const activated = Persistence.createTopologyCollection(collection.topologies, {
+        let activated = Persistence.createTopologyCollection(collection.topologies, {
             activeLayoutId: record.layoutId,
             metadata      : collection.metadata,
             ...(Object.hasOwn(collection, 'revision') && {revision: collection.revision})
@@ -653,7 +653,7 @@ class DockService extends Service {
             return refusal(activated.errors, result)
         }
 
-        const run = () => holder.commitDockTopologyWorkspaces(result.workspaces, {
+        let run = () => holder.commitDockTopologyWorkspaces(result.workspaces, {
             name,
             operation: 'restorePerspective',
             provenance: context ? {agentId: context.agentId, sessionId: context.sessionId} : {origin: 'human'}
@@ -700,7 +700,7 @@ class DockService extends Service {
      * @returns {Object} `{applied, errors, document}` — `applied: false` carries the executor's errors
      */
     async executeDockOperation({componentId, descriptor}, context) {
-        const operation = descriptor?.operation;
+        let operation = descriptor?.operation;
 
         if (!operation || !DockService.operations.includes(operation)) {
             throw new Error(
@@ -709,29 +709,29 @@ class DockService extends Service {
             )
         }
 
-        const holder = this.resolveHolder(componentId);
+        let holder = this.resolveHolder(componentId);
         let result;
 
         if (holder.topologyGroupId && holder.workspaceSet) {
-            const manager = Neo.manager.Transaction, groupId = holder.topologyGroupId;
-            const workspaceKey = manager.participantKeys(groupId)
+            let manager      = Neo.manager.Transaction, groupId = holder.topologyGroupId;
+            let workspaceKey = manager.participantKeys(groupId)
                 .find(key => manager.getParticipant(groupId, key)?.componentId === componentId);
             if (!workspaceKey) return {applied: false, errors: ['dock participant not registered']};
             try {
                 if (context && this.client?.transactionService?.openTxId({id: context})) {
                     throw new Error('mixed-dock-non-dock-batch')
                 }
-                const owner = this.transactionOwner(context), batch = manager.findBatch(owner);
+                let owner = this.transactionOwner(context), batch = manager.findBatch(owner);
                 if (batch) {
                     if (batch.groupId !== groupId) throw new Error('cross-group-batch');
                     manager.stageBatch({groupId, owner, changes: [{workspaceKey, input: {operations: [descriptor]}}],
                         descriptor: {workspaceKey, operations: [descriptor]}});
                     return {applied: false, staged: true, groupId, transactionId: batch.id, errors: []}
                 }
-                const run = () => holder.workspaceSet.commit(workspaceKey, [descriptor], {
+                let run = () => holder.workspaceSet.commit(workspaceKey, [descriptor], {
                     provenance: context ? {agentId: context.agentId, sessionId: context.sessionId} : {origin: 'human'}
                 });
-                const transaction = context
+                let transaction = context
                     ? await this.client.services.instance.withGroupWrite(groupId, context, run)
                     : await run();
                 return {applied: true, document: this.readDocument(holder), errors: [], groupId,

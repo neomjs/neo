@@ -51,17 +51,153 @@
         white-space  : nowrap;
     }
 
+    .resonance-audio-synth {
+        display: none;
+    }
+
+    .resonance-audio-btn,
+    .resonance-desk-launch-btn,
+    .resonance-freeze-btn,
+    .resonance-share-btn,
+    .resonance-theme-btn {
+        font-size     : 12px;
+        padding-block : 4px;
+        padding-inline: 10px;
+        white-space   : nowrap;
+    }
+
+    .resonance-theme-btn .neo-button-glyph {
+        color: var(--rt-fg);
+    }
+
+    .resonance-stage-pane {
+        min-height: 0;
+        min-width : 0;
+    }
+
+    .resonance-runtime-bar {
+        background        : var(--rt-panel);
+        border-block-start: 1px solid var(--rt-border);
+        border-inline     : none;
+        border-block-end  : none;
+        gap               : 6px 12px;
+        padding-block     : 6px;
+        padding-inline    : 14px;
+    }
+
+    .resonance-page-clock {
+        color               : var(--rt-fg);
+        font-family         : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size           : 12px;
+        font-variant-numeric: tabular-nums;
+        font-weight         : 600;
+        white-space         : nowrap;
+    }
+
+    .resonance-desk-window {
+        background: var(--rt-bg);
+        min-height: 0;
+        min-width : 0;
+        position  : relative;
+    }
+
+    .resonance-desk-bar {
+        background      : var(--rt-panel);
+        border-block-end: 1px solid var(--rt-border);
+        gap             : 5px;
+        padding-block   : 6px;
+        padding-inline  : 8px;
+    }
+
+    .resonance-desk-row {
+        background    : transparent;
+        border        : none;
+        gap           : 5px;
+        min-width     : 0;
+        padding-block : 0;
+        padding-inline: 0;
+    }
+
+    .resonance-desk-badge {
+        background    : var(--rt-elevated);
+        border        : 1px solid var(--rt-border);
+        border-radius : 4px;
+        color         : var(--rt-accent);
+        font-family   : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size     : 10.5px;
+        font-weight   : 700;
+        letter-spacing: 0.04em;
+        padding-block : 2px;
+        padding-inline: 7px;
+        text-transform: uppercase;
+        white-space   : nowrap;
+    }
+
+    .resonance-desk-status {
+        color               : var(--rt-muted);
+        font-family         : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size           : 11px;
+        font-variant-numeric: tabular-nums;
+        min-width           : 54px;
+        overflow            : hidden;
+        text-overflow       : ellipsis;
+        white-space         : nowrap;
+    }
+
+    .resonance-desk-meter {
+        background   : var(--rt-elevated);
+        border       : 1px solid var(--rt-border);
+        border-radius: 4px;
+        height       : 10px;
+        overflow     : hidden;
+        width        : 64px;
+    }
+
+    .resonance-desk-meter-fill {
+        background: linear-gradient(90deg, var(--rt-accent), var(--rt-gold));
+        height    : 100%;
+        transition: width 110ms ease-out;
+        width     : 0%;
+    }
+
+    .resonance-desk-btn {
+        font-size     : 11px;
+        min-height    : 22px;
+        padding-block : 2px;
+        padding-inline: 7px;
+        white-space   : nowrap;
+    }
+
+    .resonance-desk-rotate-start {
+        margin-inline-start: auto;
+    }
+
+    .resonance-desk-canvas {
+        cursor    : crosshair;
+        display   : block;
+        flex      : 1 1 0;
+        height    : 100%;
+        min-height: 0;
+        min-width : 0;
+        outline   : none;
+        width     : 100%;
+
+        &:focus-visible {
+            outline       : 2px solid var(--rt-accent);
+            outline-offset: -2px;
+        }
+    }
+
     .resonance-worker-badge {
-        background          : var(--rt-elevated);
-        border              : 1px solid var(--rt-border);
-        border-radius       : 6px;
+        border-inline-start : 1px solid var(--rt-border);
         color               : var(--rt-accent);
         font-family         : ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size           : 12px;
         font-variant-numeric: tabular-nums;
         font-weight         : 600;
-        padding-block       : 4px;
-        padding-inline      : 10px;
+        overflow            : hidden;
+        padding-inline-start: 12px;
+        text-overflow       : ellipsis;
         white-space         : nowrap;
     }
 
@@ -105,12 +241,107 @@
     .resonance-inspector {
         background         : var(--rt-panel);
         border-inline-start: 1px solid var(--rt-border);
-        flex               : 0 0 280px;
-        gap                : 12px;
-        inline-size        : 280px;
+        flex               : 0 0 364px;
+        gap                : 10px;
+        inline-size        : 364px;
         overflow-y         : auto;
-        padding-block      : 14px;
-        padding-inline     : 14px;
+        padding-block      : 12px 16px;
+        padding-inline     : 10px;
+    }
+
+    .resonance-oscilloscope-canvas {
+        background   : var(--rt-bg);
+        border       : 1px solid var(--rt-border);
+        border-radius: 8px;
+        display      : block;
+        height       : 148px;
+        min-height   : 148px;
+        width        : 100%;
+    }
+
+    .resonance-telemetry-grid {
+        --neo-grid-header-button-padding: 4px 6px;
+        border                          : 1px solid var(--rt-border);
+        border-radius                   : 8px;
+        font-size                       : 12px;
+        height                          : 168px;
+        min-height                      : 148px;
+        overflow                        : hidden;
+
+        .neo-grid-header-button {
+            font-size: 11px;
+        }
+
+        .neo-grid-cell {
+            font-size           : 11.5px;
+            font-variant-numeric: tabular-nums;
+            padding             : 2px 6px;
+            white-space         : nowrap;
+        }
+    }
+
+    .resonance-grid-label {
+        align-items: center;
+        display    : flex;
+        gap        : 6px;
+        min-width  : 0;
+    }
+
+    .resonance-grid-dot {
+        border-radius: 999px;
+        flex         : 0 0 8px;
+        height       : 8px;
+        width        : 8px;
+
+        &.is-probe-a {
+            background: var(--neo-color-text-info, #34dcff);
+        }
+
+        &.is-probe-b {
+            background: var(--rt-gold);
+        }
+
+        &.is-emitter {
+            background: var(--rt-fg);
+            box-shadow: 0 0 0 1.5px var(--rt-accent);
+        }
+
+        &.is-optic {
+            background: var(--rt-muted);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+        }
+    }
+
+    .resonance-grid-name {
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .resonance-grid-signal {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+        &.is-antinode {
+            color      : var(--rt-accent);
+            font-weight: 700;
+        }
+
+        &.is-node {
+            color: var(--rt-muted);
+        }
+    }
+
+    .resonance-grid-phase {
+        color      : var(--rt-muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+        &.is-probe-a {
+            color: var(--neo-color-text-info, #34dcff);
+        }
+
+        &.is-probe-b {
+            color: var(--rt-gold);
+        }
     }
 
     .resonance-preset-caption {
@@ -133,28 +364,10 @@
         text-transform    : uppercase;
     }
 
-    .resonance-chip-list {
-        background: transparent;
-        gap       : 6px;
-    }
-
-    .resonance-chip-btn {
-        font-size     : 12px;
-        padding-block : 4px;
-        padding-inline: 10px;
-
-        &.is-selected {
-            background  : var(--rt-elevated);
-            border-color: var(--rt-gold);
-            box-shadow  : 0 0 0 1px var(--rt-gold) inset;
-            color       : var(--rt-gold);
-        }
-    }
-
     .resonance-selected-title {
         font-size         : 14px;
         font-weight       : 700;
-        margin-block-start: 4px;
+        margin-block-start: 2px;
     }
 
     .resonance-selected-coords {
@@ -188,16 +401,35 @@
             display: none;
         }
 
+        .resonance-page-clock,
         .resonance-worker-badge {
-            font-size     : 11px;
-            padding-block : 3px;
-            padding-inline: 7px;
+            font-size: 11px;
         }
 
+        .resonance-audio-btn,
+        .resonance-desk-launch-btn,
+        .resonance-freeze-btn,
+        .resonance-share-btn,
+        .resonance-theme-btn,
         .resonance-preset-btn {
             font-size     : 11px;
             padding-block : 3px;
             padding-inline: 8px;
+        }
+
+        .resonance-stage-pane {
+            flex: 0 0 auto;
+        }
+
+        .resonance-runtime-bar {
+            gap           : 4px 8px;
+            padding-block : 5px;
+            padding-inline: 10px;
+        }
+
+        .resonance-worker-badge {
+            border-inline-start : none;
+            padding-inline-start: 0;
         }
 
         .resonance-workspace {

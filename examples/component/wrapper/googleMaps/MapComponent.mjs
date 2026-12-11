@@ -85,7 +85,7 @@ class MapComponent extends GoogleMapsComponent {
     createMarkersAndAddToMarkerStore(data) {
         let date, icon;
 
-        const markers = data.results.map(record => {
+        let markers = data.results.map(record => {
             date = new Date(record.timestamp).toLocaleDateString('default', {
                 day   : 'numeric',
                 hour  : 'numeric',
@@ -153,9 +153,9 @@ class MapComponent extends GoogleMapsComponent {
         me.disabled = true;
 
         me.dialog = Neo.create(MarkerDialog, {
-            appName             : me.appName,
-            boundaryContainerId : me.id,
-            domEvent            : data.domEvent,
+            appName            : me.appName,
+            boundaryContainerId: me.id,
+            domEvent           : data.domEvent,
             record,
 
             listeners: {

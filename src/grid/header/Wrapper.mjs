@@ -2,6 +2,7 @@ import BaseContainer   from '../../container/Base.mjs';
 import ClassSystemUtil from '../../util/ClassSystem.mjs';
 import GroupRow        from './GroupRow.mjs';
 import Toolbar         from './Toolbar.mjs';
+import VDomUpdate      from '../../manager/VDomUpdate.mjs';
 import VNodeUtil       from '../../util/VNode.mjs';
 
 /**
@@ -82,6 +83,11 @@ class Wrapper extends BaseContainer {
         layout: {ntype: 'hbox', align: 'stretch'}
     }
 
+    /**
+     * Emptied locked-region toolbars finishing an in-flight VDOM batch before final destruction.
+     * @member {Set<Neo.grid.header.Toolbar>} #retiringToolbars
+     */
+    #retiringToolbars = new Set()
     /**
      * @member {Boolean} syncingColumnMenuState=false
      * @protected
@@ -196,6 +202,21 @@ class Wrapper extends BaseContainer {
             theme   : gridContainer.theme,
             windowId: gridContainer.windowId
         }, Toolbar)
+    }
+
+    /**
+     * @summary Destroys any retired locked-region toolbars still finishing their final VDOM flight before teardown.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        for (let toolbar of me.#retiringToolbars) {
+            !toolbar.isDestroyed && toolbar.destroy()
+        }
+
+        me.#retiringToolbars.clear();
+        super.destroy(...args)
     }
 
     /**
@@ -352,6 +373,58 @@ class Wrapper extends BaseContainer {
         }
 
         return null
+    }
+
+    /**
+     * @summary Retires an emptied locked-region toolbar immediately when idle, or defers teardown until its active
+     * VDOM batch settles so moved live header buttons never inherit a canceled-batch rejection.
+     * @param {Neo.grid.header.Toolbar} toolbar
+     * @param {Object}                  retired
+     * @protected
+     */
+    retireToolbar(toolbar, retired) {
+        let me = this;
+
+        if (!toolbar.isVdomUpdating) {
+            retired[toolbar.id] = toolbar.vnode;
+            toolbar.destroy();
+            return
+        }
+
+        let finish = () => {
+            me.#retiringToolbars.delete(toolbar);
+
+            if (toolbar.isDestroyed) {
+                return
+            }
+
+            let retiredRef = {[toolbar.id]: toolbar.vnode};
+
+            toolbar.destroy();
+            !me.isDestroyed && me.vnode && VNodeUtil.unlinkRetiredReferences(me.vnode, retiredRef)
+        };
+
+        me.#retiringToolbars.add(toolbar);
+
+        toolbar.retireAfterFlight(() => {
+            if (toolbar.isDestroyed) {
+                me.#retiringToolbars.delete(toolbar);
+                return
+            }
+
+            if (VDomUpdate.mergedCallbackMap.get(toolbar.id)?.children?.size > 0 && !me.isDestroyed) {
+                me.promiseUpdate().then(finish, err => {
+                    finish();
+
+                    if (!toolbar.isUpdateCancellation(err)) {
+                        throw err
+                    }
+                });
+                return
+            }
+
+            finish()
+        })
     }
 
     /**
@@ -537,18 +610,16 @@ class Wrapper extends BaseContainer {
             let retired = {};
 
             if (startEmptied) {
-                retired[me.headerStart.id] = me.headerStart.vnode;
-                me.headerStart.destroy();
+                me.retireToolbar(me.headerStart, retired);
                 me.headerStart = null
             }
 
             if (endEmptied) {
-                retired[me.headerEnd.id] = me.headerEnd.vnode;
-                me.headerEnd.destroy();
+                me.retireToolbar(me.headerEnd, retired);
                 me.headerEnd = null
             }
 
-            me.vnode && VNodeUtil.unlinkRetiredReferences(me.vnode, retired)
+            Object.keys(retired).length > 0 && me.vnode && VNodeUtil.unlinkRetiredReferences(me.vnode, retired)
         }
 
         me.syncGroupRow();

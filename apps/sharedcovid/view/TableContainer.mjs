@@ -150,7 +150,7 @@ class TableContainer extends Container {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.historicalDataTable = Neo.create({
             module   : HistoricalDataTable,

@@ -233,25 +233,25 @@ class GraphScene extends Base {
      * @returns {{center: Number[], radius: Number}}
      */
     static boundingSphere(positions) {
-        const count = positions.length / 3;
+        let count = positions.length / 3;
 
         if (count === 0) {
             return {center: [0, 0, 0], radius: 1}
         }
 
-        const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+        let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
 
         for (let i = 0; i < count; i++) {
             for (let axis = 0; axis < 3; axis++) {
-                const value = positions[i * 3 + axis];
+                let value = positions[i * 3 + axis];
 
                 min[axis] = Math.min(min[axis], value);
                 max[axis] = Math.max(max[axis], value)
             }
         }
 
-        const center = [0, 1, 2].map(axis => (min[axis] + max[axis]) / 2);
-        let   radius = 0;
+        let center = [0, 1, 2].map(axis => (min[axis] + max[axis]) / 2);
+        let radius = 0;
 
         for (let i = 0; i < count; i++) {
             radius = Math.max(radius, Math.hypot(positions[i * 3] - center[0], positions[i * 3 + 1] - center[1], positions[i * 3 + 2] - center[2]))
@@ -278,7 +278,7 @@ class GraphScene extends Base {
      * number of edges each bundle stands for
      */
     static clusterScene({clusters, colors, edges, positions, sizes}) {
-        const
+        let
             nodes     = clusters.length,
             dense     = new Map(),
             clusterOf = new Uint32Array(nodes);
@@ -294,7 +294,7 @@ class GraphScene extends Base {
             clusterOf[i] = index
         }
 
-        const
+        let
             count     = dense.size,
             members   = new Uint32Array(count),
             centroids = new Float32Array(count * 3),
@@ -306,7 +306,7 @@ class GraphScene extends Base {
             pairs     = edges.length / 2;
 
         for (let i = 0; i < nodes; i++) {
-            const cluster = clusterOf[i];
+            let cluster = clusterOf[i];
 
             members[cluster]++;
             sizeSums[cluster] += sizes[i];
@@ -327,18 +327,18 @@ class GraphScene extends Base {
         }
 
         for (let pair = 0; pair < pairs; pair++) {
-            const a = clusterOf[edges[pair * 2]], b = clusterOf[edges[pair * 2 + 1]];
+            let a = clusterOf[edges[pair * 2]], b = clusterOf[edges[pair * 2 + 1]];
 
             if (a === b) {
                 own[a]++
             } else {
-                const key = a < b ? a * count + b : b * count + a;
+                let key = a < b ? a * count + b : b * count + a;
 
                 bundleOf.set(key, (bundleOf.get(key) || 0) + 1)
             }
         }
 
-        const
+        let
             ranges  = new Uint32Array(count * 2),
             cursors = new Uint32Array(count),
             ordered = new Uint32Array(edges.length),
@@ -353,7 +353,7 @@ class GraphScene extends Base {
         }
 
         for (let pair = 0; pair < pairs; pair++) {
-            const u = edges[pair * 2], v = edges[pair * 2 + 1], a = clusterOf[u], b = clusterOf[v];
+            let u = edges[pair * 2], v = edges[pair * 2 + 1], a = clusterOf[u], b = clusterOf[v];
 
             if (a === b) {
                 ordered[cursors[a]++] = u;
@@ -381,7 +381,7 @@ class GraphScene extends Base {
      * @returns {Number[]} Dense cluster indices
      */
     static nearestClusters(centroids, [x, y, z], limit) {
-        const count = centroids.length / 3, distances = new Float32Array(count);
+        let count = centroids.length / 3, distances = new Float32Array(count);
 
         for (let cluster = 0; cluster < count; cluster++) {
             distances[cluster] = (centroids[cluster * 3] - x) ** 2 + (centroids[cluster * 3 + 1] - y) ** 2 + (centroids[cluster * 3 + 2] - z) ** 2
@@ -401,21 +401,21 @@ class GraphScene extends Base {
      * @returns {Number[]} Node indices
      */
     static nearestNodes({accept = null, limit, positions, target: [x, y, z]}) {
-        const nodes = [], distances = [];
+        let nodes = [], distances = [];
 
         if (limit < 1) {
             return nodes
         }
 
         for (let node = 0; node < positions.length / 3; node++) {
-            const distance = (positions[node * 3] - x) ** 2 + (positions[node * 3 + 1] - y) ** 2 + (positions[node * 3 + 2] - z) ** 2;
+            let distance = (positions[node * 3] - x) ** 2 + (positions[node * 3 + 1] - y) ** 2 + (positions[node * 3 + 2] - z) ** 2;
 
             if ((nodes.length < limit || distance < distances[limit - 1]) && (!accept || accept(node))) {
                 let low = 0, high = nodes.length;
 
                 // after every node as near, so of two at one distance the first seen stays first
                 while (low < high) {
-                    const middle = (low + high) >> 1;
+                    let middle = (low + high) >> 1;
 
                     if (distances[middle] <= distance) {
                         low = middle + 1
@@ -464,7 +464,7 @@ class GraphScene extends Base {
      * @returns {Number}
      */
     static fitDistance({aspect, fill, fov, radius}) {
-        const tan = Math.tan(fov / 2);
+        let tan = Math.tan(fov / 2);
 
         // the horizontal half-angle's tangent is the vertical one's times the aspect
         return radius / (Math.min(tan, tan * aspect) * fill)
@@ -479,7 +479,7 @@ class GraphScene extends Base {
      * @returns {{dist: Number, target: Number[]}}
      */
     static flightStep({from, to}, t) {
-        const share = Math.min(1, Math.max(0, t)), eased = share * share * (3 - 2 * share);
+        let share = Math.min(1, Math.max(0, t)), eased = share * share * (3 - 2 * share);
 
         return {
             dist  : from.dist * (to.dist / from.dist) ** eased,
@@ -504,7 +504,7 @@ class GraphScene extends Base {
      * @returns {Number[]} `[x, y, z]`
      */
     static zoomTarget({aspect, camera, dist, fov, height, width, x, y}) {
-        const
+        let
             {pitch, target, yaw} = camera,
             // on the target's depth plane, half the surface's height spans `distance * tan(fov / 2)`; the target
             // moves by the change of that span times the position's offset from the centre
@@ -537,7 +537,7 @@ class GraphScene extends Base {
      * @returns {Float32Array}
      */
     static orbitMatrix({dist, pitch, target, yaw}, aspect, fov) {
-        const
+        let
             f            = 1 / Math.tan(fov / 2),
             near         = dist / 100,
             far          = dist * 100,
@@ -583,10 +583,10 @@ class GraphScene extends Base {
         let best = -1, bestDistance = radius;
 
         for (let i = 0; i < positions.length / 3; i++) {
-            const point = this.project(M, positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], width, height);
+            let point = this.project(M, positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], width, height);
 
             if (point) {
-                const distance = Math.hypot(point[0] - x, point[1] - y);
+                let distance = Math.hypot(point[0] - x, point[1] - y);
 
                 if (distance <= bestDistance) {
                     bestDistance = distance;
@@ -638,10 +638,10 @@ class GraphScene extends Base {
      * @returns {Float32Array} `x, y, z` per label
      */
     static labelAnchors({lod = null, nodes, positions}) {
-        const anchors = new Float32Array(nodes.length * 3);
+        let anchors = new Float32Array(nodes.length * 3);
 
         nodes.forEach((node, label) => {
-            const at = lod ? lod.clusterOf[node] : node, from = lod ? lod.centroids : positions;
+            let at = lod ? lod.clusterOf[node] : node, from = lod ? lod.centroids : positions;
 
             anchors.set(from.subarray(at * 3, at * 3 + 3), label * 3)
         });
@@ -661,11 +661,11 @@ class GraphScene extends Base {
      * corner in the atlas, `null` for one it does not hold
      */
     static packLabels({boxes, limit}) {
-        const origins = [];
-        let   x       = 0, y = 0, row = 0, width = 1;
+        let origins = [];
+        let x       = 0, y = 0, row = 0, width = 1;
 
         boxes.forEach(([w, h]) => {
-            const wraps = x + w > limit, top = wraps ? y + row : y;
+            let wraps = x + w > limit, top = wraps ? y + row : y;
 
             if (w > limit || top + h > limit) {
                 origins.push(null);
@@ -706,7 +706,7 @@ class GraphScene extends Base {
      * @returns {{cells: Array<Number|null>, fresh: Number[]}} each node's cell, and the cells whose name is to be drawn
      */
     static claimCells(table, nodes) {
-        const {cellOf, nodeAt, seen} = table, clock = ++table.clock, cells = [], fresh = [];
+        let {cellOf, nodeAt, seen} = table, clock = ++table.clock, cells = [], fresh = [];
 
         nodes.forEach(node => {
             let cell = cellOf.get(node);
@@ -758,19 +758,19 @@ class GraphScene extends Base {
      * @returns {Number[]} The placed labels' indices, in the given order
      */
     static placeLabels({anchors, boxes, gap, height, max, width}) {
-        const placed = [];
+        let placed = [];
 
         for (let label = 0; label < anchors.length && placed.length < max; label++) {
-            const anchor = anchors[label];
+            let anchor = anchors[label];
 
             if (anchor) {
-                const
+                let
                     [x, y]    = anchor,
                     [w, h]    = boxes[label],
                     onSurface = x + w / 2 > 0 && x - w / 2 < width && y + h / 2 > 0 && y - h / 2 < height;
 
                 onSurface && placed.every(other => {
-                    const [ox, oy] = anchors[other], [ow, oh] = boxes[other];
+                    let [ox, oy] = anchors[other], [ow, oh] = boxes[other];
 
                     return Math.abs(x - ox) >= (w + ow) / 2 + gap || Math.abs(y - oy) >= (h + oh) / 2 + gap
                 }) && placed.push(label)
@@ -791,7 +791,7 @@ class GraphScene extends Base {
      * @returns {Number[]|null} `[x, y]` from the surface's top left
      */
     static project(M, x, y, z, width, height) {
-        const
+        let
             cx = M[0] * x + M[4] * y + M[8]  * z + M[12],
             cy = M[1] * x + M[5] * y + M[9]  * z + M[13],
             cw = M[3] * x + M[7] * y + M[11] * z + M[15];
@@ -925,7 +925,7 @@ class GraphScene extends Base {
      * @summary Forgets the scene, every GL object and the context listeners with the canvas.
      */
     clearGraph() {
-        const me = this, canvas = me.gl?.canvas;
+        let me = this, canvas = me.gl?.canvas;
 
         canvas?.removeEventListener('webglcontextlost',     me.onContextLostHandler);
         canvas?.removeEventListener('webglcontextrestored', me.onContextRestoredHandler);
@@ -958,13 +958,13 @@ class GraphScene extends Base {
      * @param {String} [data.windowId] Routing only
      */
     flyTo({index, distance = this.flight.distance, duration = this.flight.duration}) {
-        const me = this, {camera, fittedDistance, scene, zoom} = me;
+        let me = this, {camera, fittedDistance, scene, zoom} = me;
 
         if (!scene || !Number.isInteger(index) || index < 0 || index >= scene.count) {
             return
         }
 
-        const {positions} = scene;
+        let {positions} = scene;
 
         me.flightPlan = {
             duration,
@@ -988,7 +988,7 @@ class GraphScene extends Base {
      * @returns {Object}
      */
     getStats() {
-        const me = this, {camera, gl, scene, surfaces} = me, lod = scene?.lod, table = surfaces?.names?.table;
+        let me = this, {camera, gl, scene, surfaces} = me, lod = scene?.lod, table = surfaces?.names?.table;
 
         return {
             camera     : {...camera, target: [...camera.target]},
@@ -1021,7 +1021,7 @@ class GraphScene extends Base {
      * @returns {String} `'full'`, `'far'`, `'mid'` or `'near'`
      */
     getLodLevel() {
-        const {camera, fittedDistance, lod, lodLevel, scene} = this;
+        let {camera, fittedDistance, lod, lodLevel, scene} = this;
 
         if (!scene?.lod) {
             return 'full'
@@ -1031,7 +1031,7 @@ class GraphScene extends Base {
             return lodLevel
         }
 
-        const ratio = camera.dist / fittedDistance;
+        let ratio = camera.dist / fittedDistance;
 
         return ratio >= lod.far ? 'far' : ratio < lod.near ? 'near' : 'mid'
     }
@@ -1043,7 +1043,7 @@ class GraphScene extends Base {
      * @returns {{edgesDrawn: Number, level: String, near: Number[]}} `near` holds dense cluster indices
      */
     getLodPlan(level = this.getLodLevel()) {
-        const me = this, {camera, lod, scene} = me;
+        let me = this, {camera, lod, scene} = me;
 
         if (!scene) {
             return {edgesDrawn: 0, level, near: []}
@@ -1053,7 +1053,7 @@ class GraphScene extends Base {
             return {edgesDrawn: scene.edges.length / 2, level, near: []}
         }
 
-        const
+        let
             {bundles, centroids, ranges} = scene.lod,
             // the fovea is the orbit target, so an orbit around it keeps the same clusters in detail
             near = level === 'near' ? me.constructor.nearestClusters(centroids, camera.target, lod.nearClusters) : [];
@@ -1068,7 +1068,7 @@ class GraphScene extends Base {
      * @returns {Number} `0..1`
      */
     getNearShare() {
-        const {camera, fittedDistance, lod, lodLevel, nearStyle, scene} = this;
+        let {camera, fittedDistance, lod, lodLevel, nearStyle, scene} = this;
 
         if (scene?.lod && lodLevel) {
             return lodLevel === 'near' ? 1 : 0
@@ -1083,7 +1083,7 @@ class GraphScene extends Base {
      * @protected
      */
     initGl() {
-        const me = this, {gl} = me, debug = gl.getExtension('WEBGL_debug_renderer_info');
+        let me = this, {gl} = me, debug = gl.getExtension('WEBGL_debug_renderer_info');
 
         me.program      = me.compile();
         me.labelProgram = me.compile(LABEL_SHADERS, ['uAlpha', 'uAtlas']);
@@ -1100,7 +1100,7 @@ class GraphScene extends Base {
      * @returns {Number}
      */
     nearFloor() {
-        const me = this;
+        let me = this;
 
         return me.nearStyle.floor * (me.canvasSize?.devicePixelRatio || 1) * me.getNearShare()
     }
@@ -1134,7 +1134,7 @@ class GraphScene extends Base {
             throw new Error(`${this.className}: a scene needs positions, got ${Object.keys(scene).join(', ') || 'no keys'}`)
         }
 
-        const
+        let
             positions = Float32Array.from(scene.positions),
             count     = positions.length / 3,
             colors    = scene.colors   ? Float32Array.from(scene.colors)   : new Float32Array(count * 3).fill(1),
@@ -1160,7 +1160,7 @@ class GraphScene extends Base {
             throw new Error(`${this.className}: edges are index pairs, and every edge and path index names a node`)
         }
 
-        const
+        let
             labels = scene.labels ? this.normalizeLabels(scene.labels, count) : null,
             names  = scene.names  ? this.normalizeNames(scene.names, count)   : null,
             lod    = clusters && count ? this.constructor.clusterScene({clusters, colors, edges, positions, sizes}) : null;
@@ -1184,7 +1184,7 @@ class GraphScene extends Base {
      * @protected
      */
     normalizeLabels({color = '#ffffff', nodes, outline = '#000000', sizes, texts}, count) {
-        const
+        let
             me      = this,
             indices = Uint32Array.from(nodes ?? []),
             size    = sizes ? Float32Array.from(sizes) : new Float32Array(indices.length).fill(me.labelStyle.size);
@@ -1227,7 +1227,7 @@ class GraphScene extends Base {
      * @protected
      */
     onContextLost(event) {
-        const me = this;
+        let me = this;
 
         event.preventDefault();
 
@@ -1242,7 +1242,7 @@ class GraphScene extends Base {
      * @protected
      */
     onContextRestored() {
-        const me = this;
+        let me = this;
 
         me.contextLost = false;
         me.restores++;
@@ -1258,7 +1258,7 @@ class GraphScene extends Base {
      * upload whatever scene arrived first, and owe a frame.
      */
     onGraphMounted() {
-        const me = this, {canvas} = me.gl;
+        let me = this, {canvas} = me.gl;
 
         canvas.addEventListener('webglcontextlost',     me.onContextLostHandler);
         canvas.addEventListener('webglcontextrestored', me.onContextRestoredHandler);
@@ -1277,10 +1277,10 @@ class GraphScene extends Base {
      * @param {Object} data
      */
     onWheel(data) {
-        const me = this, {camera, canvasSize, fittedDistance, gl, mouse, zoom} = me, delta = data.wheel?.deltaY || 0;
+        let me = this, {camera, canvasSize, fittedDistance, gl, mouse, zoom} = me, delta = data.wheel?.deltaY || 0;
 
         // the step's distance, held within the zoom range
-        const dist = Math.min(fittedDistance * zoom.max, Math.max(fittedDistance * zoom.min, camera.dist * Math.exp(delta * zoom.speed)));
+        let dist = Math.min(fittedDistance * zoom.max, Math.max(fittedDistance * zoom.min, camera.dist * Math.exp(delta * zoom.speed)));
 
         // `mouse` holds this report's position, or the last one when the report carries none
         if (me.zoomToPointer && canvasSize && mouse.x !== -1000 && mouse.y !== -1000) {
@@ -1312,7 +1312,7 @@ class GraphScene extends Base {
      * @returns {Number} The node's index, or `-1`
      */
     pick({x, y}) {
-        const me = this, {canvasSize, scene} = me;
+        let me = this, {canvasSize, scene} = me;
 
         if (!scene || !canvasSize || me.getLodLevel() === 'far') {
             return -1
@@ -1336,7 +1336,7 @@ class GraphScene extends Base {
      * changes. Only a flight schedules a frame from here; otherwise the next one is owed by the next change.
      */
     render() {
-        const me = this, {camera, gl, program, scene, sceneStyle, surfaces} = me;
+        let me = this, {camera, gl, program, scene, sceneStyle, surfaces} = me;
 
         me.animationId = null;
 
@@ -1350,7 +1350,7 @@ class GraphScene extends Base {
         gl.clear(gl.COLOR_BUFFER_BIT);
 
         if (program && surfaces) {
-            const {level, near} = me.getLodPlan();
+            let {level, near} = me.getLodPlan();
 
             gl.useProgram(program.id);
             gl.uniformMatrix4fv(program.uMvp, false, me.matrix());
@@ -1373,7 +1373,7 @@ class GraphScene extends Base {
                 gl.drawElements(gl.LINES, surfaces.edges.count, gl.UNSIGNED_INT, 0)
             } else {
                 near.forEach(cluster => {
-                    const {ranges} = scene.lod, count = ranges[cluster * 2 + 1];
+                    let {ranges} = scene.lod, count = ranges[cluster * 2 + 1];
 
                     // the byte offset of the cluster's first index; four bytes per UNSIGNED_INT
                     count && gl.drawElements(gl.LINES, count, gl.UNSIGNED_INT, ranges[cluster * 2] * 4)
@@ -1394,7 +1394,7 @@ class GraphScene extends Base {
                 gl.drawArrays(gl.POINTS, 0, surfaces.beads.count)
             }
 
-            const points = level === 'far' ? surfaces.clusters : surfaces.nodes;
+            let points = level === 'far' ? surfaces.clusters : surfaces.nodes;
 
             gl.bindVertexArray(points.vao);
             gl.uniform1f(program.uAlpha, sceneStyle.nodeAlpha);
@@ -1413,7 +1413,7 @@ class GraphScene extends Base {
      * @summary Owes one frame to the next animation slot; a frame already owed is not doubled.
      */
     requestFrame() {
-        const me = this;
+        let me = this;
 
         if (me.canRender && !me.animationId) {
             me.animationId = hasRaf ? requestAnimationFrame(me.renderLoop) : setTimeout(me.renderLoop, 16)
@@ -1429,7 +1429,7 @@ class GraphScene extends Base {
      * @throws {Error} when `normalizeScene` refuses the scene: the call rejects and the drawn scene stays
      */
     setScene(scene) {
-        const me = this, {windowId, ...content} = scene ?? {};
+        let me = this, {windowId, ...content} = scene ?? {};
 
         me.scene  = Object.keys(content).length ? me.normalizeScene(content) : null;
         me.sphere = me.constructor.boundingSphere(me.scene?.positions ?? new Float32Array(0));
@@ -1444,7 +1444,7 @@ class GraphScene extends Base {
      * @param {Object} data
      */
     updateMouseState(data) {
-        const me = this, {camera, mouse, orbitSpeed} = me;
+        let me = this, {camera, mouse, orbitSpeed} = me;
 
         super.updateMouseState(data);
 
@@ -1478,12 +1478,12 @@ class GraphScene extends Base {
      * @param {String} [size.windowId] Routing only
      */
     updateSize(size) {
-        const me = this, {gl} = me;
+        let me = this, {gl} = me;
 
         me.canvasSize = size;
 
         if (gl && !me.contextLost) {
-            const
+            let
                 ratio  = size.devicePixelRatio || 1,
                 width  = Math.max(1, Math.floor(size.width  * ratio)),
                 height = Math.max(1, Math.floor(size.height * ratio));
@@ -1506,7 +1506,7 @@ class GraphScene extends Base {
      * @returns {Promise<Boolean>}
      */
     whenDrawn() {
-        const me = this;
+        let me = this;
 
         return me.frames > 0 && !me.animationId && !me.flightPlan ? Promise.resolve(true) : new Promise(resolve => me.drawnWaiters.push(resolve))
     }
@@ -1519,7 +1519,7 @@ class GraphScene extends Base {
      * @protected
      */
     atlasObjects() {
-        const {gl} = this, texture = gl.createTexture(), quads = gl.createBuffer(), vao = gl.createVertexArray();
+        let {gl} = this, texture = gl.createTexture(), quads = gl.createBuffer(), vao = gl.createVertexArray();
 
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1546,11 +1546,11 @@ class GraphScene extends Base {
      * @protected
      */
     compile(shaders = SHADERS, uniforms = ['uAlpha', 'uDist', 'uFloor', 'uMvp', 'uRound', 'uScale']) {
-        const
+        let
             me     = this,
             {gl}   = me,
             shader = (type, source) => {
-                const id = gl.createShader(type);
+                let id = gl.createShader(type);
 
                 gl.shaderSource(id, source);
                 gl.compileShader(id);
@@ -1579,7 +1579,7 @@ class GraphScene extends Base {
      * @protected
      */
     dispose() {
-        const {contextLost, gl, surfaces} = this;
+        let {contextLost, gl, surfaces} = this;
 
         this.disposeAtlas('labels');
         this.disposeAtlas('names');
@@ -1602,7 +1602,7 @@ class GraphScene extends Base {
      * @protected
      */
     disposeAtlas(key) {
-        const {contextLost, gl, surfaces} = this, atlas = surfaces?.[key];
+        let {contextLost, gl, surfaces} = this, atlas = surfaces?.[key];
 
         if (atlas) {
             if (gl && !contextLost) {
@@ -1624,10 +1624,10 @@ class GraphScene extends Base {
      * @protected
      */
     drawAtlas(atlas, items, alpha) {
-        const me = this, {gl, labelProgram} = me, {height, width} = gl.canvas, quads = new Float32Array(items.length * 24);
+        let me = this, {gl, labelProgram} = me, {height, width} = gl.canvas, quads = new Float32Array(items.length * 24);
 
         items.forEach(({box: [w, h], centre: [x, y], origin: [u, v]}, quad) => {
-            const
+            let
                 left     = Math.round(x - w / 2) / width * 2 - 1,
                 right    = left + w / width * 2,
                 top      = 1 - Math.round(y - h / 2) / height * 2,
@@ -1657,7 +1657,7 @@ class GraphScene extends Base {
      * @protected
      */
     drawLabels() {
-        const me = this, {gl, labelProgram, scene, surfaces} = me;
+        let me = this, {gl, labelProgram, scene, surfaces} = me;
 
         me.drawnLabels = [];
 
@@ -1665,24 +1665,24 @@ class GraphScene extends Base {
             return
         }
 
-        const {names, own, share} = me.frameLabels(), ratio = me.canvasSize?.devicePixelRatio || 1;
-        let   named               = [];
+        let {names, own, share} = me.frameLabels(), ratio = me.canvasSize?.devicePixelRatio || 1;
+        let named               = [];
 
         if (!own.length && !names.length) {
             return
         }
 
-        const blend = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map(name => gl.getParameter(name));
+        let blend = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map(name => gl.getParameter(name));
 
         gl.useProgram(labelProgram.id);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
         own.length && me.drawAtlas(surfaces.labels, own.map(label => ({...label, origin: surfaces.labels.origins[label.label]})), 1);
 
-        const atlas = names.length && (surfaces.names ?? me.uploadNames());
+        let atlas = names.length && (surfaces.names ?? me.uploadNames());
 
         if (atlas) {
-            const {cells, fresh} = me.constructor.claimCells(atlas.table, names.map(name => name.node));
+            let {cells, fresh} = me.constructor.claimCells(atlas.table, names.map(name => name.node));
 
             named = names.map((name, index) => ({...name, cell: cells[index]})).filter(name => name.cell !== null);
 
@@ -1704,7 +1704,7 @@ class GraphScene extends Base {
      * @protected
      */
     drawNames(atlas, names) {
-        const {gl} = this, {canvas, cell, columns, context} = atlas, room = cell.width - 2 * cell.pad;
+        let {gl} = this, {canvas, cell, columns, context} = atlas, room = cell.width - 2 * cell.pad;
 
         if (!names.length) {
             return
@@ -1719,11 +1719,11 @@ class GraphScene extends Base {
 
             if (context.measureText(text).width > room) {
                 // by code points, so a character outside the basic plane is never cut in half
-                const chars = [...text];
-                let   low   = 0, high = chars.length;
+                let chars = [...text];
+                let low   = 0, high = chars.length;
 
                 while (low < high) {
-                    const middle = (low + high + 1) >> 1;
+                    let middle = (low + high + 1) >> 1;
 
                     if (context.measureText(chars.slice(0, middle).join('') + '…').width <= room) {
                         low = middle
@@ -1750,7 +1750,7 @@ class GraphScene extends Base {
      * @protected
      */
     fit() {
-        const me = this, {camera, gl, sphere} = me;
+        let me = this, {camera, gl, sphere} = me;
 
         if (gl && gl.canvas.height) {
             me.fittedDistance = me.constructor.fitDistance({aspect: gl.canvas.width / gl.canvas.height, fill: me.fill, fov: me.fov, radius: sphere.radius});
@@ -1774,7 +1774,7 @@ class GraphScene extends Base {
      * @protected
      */
     frameLabels() {
-        const
+        let
             me               = this,
             {camera, scene}  = me,
             {height, width}  = me.gl.canvas,
@@ -1792,7 +1792,7 @@ class GraphScene extends Base {
             names            = [];
 
         if (atlas) {
-            const
+            let
                 {nodes, texts} = scene.labels,
                 points         = me.constructor.labelAnchors({lod: level === 'far' ? scene.lod : null, nodes, positions: scene.positions}),
                 anchors        = Array.from(nodes, (node, label) => atlas.origins[label] ? at(points.subarray(label * 3, label * 3 + 3)) : null),
@@ -1803,7 +1803,7 @@ class GraphScene extends Base {
         }
 
         if (share > 0 && scene.names) {
-            const
+            let
                 {positions, sizes} = scene,
                 {texts}            = scene.names,
                 labelled           = new Set(scene.labels?.nodes),
@@ -1819,7 +1819,7 @@ class GraphScene extends Base {
             nodes.forEach((node, index) => names.push({box: boxes[index], centre: centres[index], node, point: anchors[index], radius: radii[index], text: texts[node]}))
         }
 
-        const
+        let
             candidates = [...own, ...names],
             placed     = me.constructor.placeLabels({anchors: candidates.map(label => label.centre), boxes: candidates.map(label => label.box), gap: gap * ratio, height, max, width});
 
@@ -1837,7 +1837,7 @@ class GraphScene extends Base {
      * @protected
      */
     indexBuffer(indices) {
-        const {gl} = this, buffer = gl.createBuffer();
+        let {gl} = this, buffer = gl.createBuffer();
 
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
@@ -1851,7 +1851,7 @@ class GraphScene extends Base {
      * @protected
      */
     matrix() {
-        const {camera, fov, gl} = this;
+        let {camera, fov, gl} = this;
 
         return this.constructor.orbitMatrix(camera, gl ? gl.canvas.width / gl.canvas.height : 1, fov)
     }
@@ -1863,7 +1863,7 @@ class GraphScene extends Base {
      * @protected
      */
     measureNames(texts) {
-        const me = this, {family, size, weight} = me.labelStyle;
+        let me = this, {family, size, weight} = me.labelStyle;
 
         me.nameContext ??= new OffscreenCanvas(1, 1).getContext('2d');
         me.nameContext.font = `${weight} ${size * (me.canvasSize?.devicePixelRatio || 1)}px ${family}`;
@@ -1878,7 +1878,7 @@ class GraphScene extends Base {
      * @protected
      */
     nameCell() {
-        const me = this, {outline, size} = me.labelStyle, ratio = me.canvasSize?.devicePixelRatio || 1, pad = Math.ceil(outline * ratio) + 1;
+        let me = this, {outline, size} = me.labelStyle, ratio = me.canvasSize?.devicePixelRatio || 1, pad = Math.ceil(outline * ratio) + 1;
 
         return {height: Math.ceil(size * ratio * 1.3) + 2 * pad, pad, width: Math.ceil(me.nearStyle.width * ratio) + 2 * pad}
     }
@@ -1889,7 +1889,7 @@ class GraphScene extends Base {
      * @protected
      */
     pointScale() {
-        const {canvas} = this.gl;
+        let {canvas} = this.gl;
 
         return Math.min(canvas.width, canvas.height) / 400
     }
@@ -1900,7 +1900,7 @@ class GraphScene extends Base {
      * @protected
      */
     stepFlight() {
-        const me = this, plan = me.flightPlan, now = performance.now();
+        let me = this, plan = me.flightPlan, now = performance.now();
 
         plan.start ??= now;
 
@@ -1918,7 +1918,7 @@ class GraphScene extends Base {
      * @protected
      */
     upload() {
-        const me = this, {gl, scene, sceneStyle} = me;
+        let me = this, {gl, scene, sceneStyle} = me;
 
         me.dispose();
 
@@ -1926,7 +1926,7 @@ class GraphScene extends Base {
             return
         }
 
-        const
+        let
             {beadsPerLeg, beadSize}    = sceneStyle,
             {colors, paths, positions} = scene,
             legs                       = paths.reduce((sum, path) => sum + Math.max(0, path.length - 1), 0),
@@ -1938,10 +1938,10 @@ class GraphScene extends Base {
 
         paths.forEach(path => {
             for (let leg = 0; leg < path.length - 1; leg++) {
-                const a = path[leg] * 3, b = path[leg + 1] * 3;
+                let a = path[leg] * 3, b = path[leg + 1] * 3;
 
                 for (let k = 0; k < beadsPerLeg; k++, bead++) {
-                    const t = (k + 0.5) / beadsPerLeg;
+                    let t = (k + 0.5) / beadsPerLeg;
 
                     for (let axis = 0; axis < 3; axis++) {
                         beadPositions[bead * 3 + axis] = positions[a + axis] + (positions[b + axis] - positions[a + axis]) * t;
@@ -1974,7 +1974,7 @@ class GraphScene extends Base {
      * @protected
      */
     uploadLabels() {
-        const me = this, {gl, scene, surfaces} = me, labels = scene?.labels;
+        let me = this, {gl, scene, surfaces} = me, labels = scene?.labels;
 
         me.disposeAtlas('labels');
 
@@ -1982,7 +1982,7 @@ class GraphScene extends Base {
             return
         }
 
-        const
+        let
             ratio                     = me.canvasSize?.devicePixelRatio || 1,
             {family, outline, weight} = me.labelStyle,
             pad                       = Math.ceil(outline * ratio) + 1,
@@ -2011,7 +2011,7 @@ class GraphScene extends Base {
 
         labels.texts.forEach((text, label) => {
             if (origins[label]) {
-                const [left, top] = origins[label], middle = top + boxes[label][1] / 2;
+                let [left, top] = origins[label], middle = top + boxes[label][1] / 2;
 
                 context.font = fonts[label];
                 context.strokeText(text, left + pad, middle);
@@ -2019,7 +2019,7 @@ class GraphScene extends Base {
             }
         });
 
-        const objects = me.atlasObjects();
+        let objects = me.atlasObjects();
 
         // the program composites premultiplied colour
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -2037,7 +2037,7 @@ class GraphScene extends Base {
      * @protected
      */
     uploadNames() {
-        const
+        let
             me      = this,
             {gl}    = me,
             cell    = me.nameCell(),
@@ -2049,7 +2049,7 @@ class GraphScene extends Base {
             return null
         }
 
-        const
+        let
             {color, outline}       = me.scene.names,
             {family, size, weight} = me.labelStyle,
             ratio                  = me.canvasSize?.devicePixelRatio || 1,
@@ -2082,12 +2082,12 @@ class GraphScene extends Base {
      * @protected
      */
     vertexArray(positions, colors, sizes) {
-        const {gl} = this, vao = gl.createVertexArray(), buffers = [];
+        let {gl} = this, vao = gl.createVertexArray(), buffers = [];
 
         gl.bindVertexArray(vao);
 
         [[0, positions, 3], [1, colors, 3], [2, sizes, 1]].forEach(([location, data, size]) => {
-            const buffer = gl.createBuffer();
+            let buffer = gl.createBuffer();
 
             gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
             gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);

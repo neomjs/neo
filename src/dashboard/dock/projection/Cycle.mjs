@@ -110,7 +110,7 @@ class Cycle extends Base {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.timing   = {queuedAt: Date.now(), waitedForTail: me.waitedForTail};
         me.adoption = new Promise(resolve => me.resolveAdoption = resolve)
@@ -141,7 +141,7 @@ class Cycle extends Base {
      * @returns {Promise}
      */
     run(tail, workspace, refresh) {
-        const me = this;
+        let me = this;
 
         return me.promise = tail
             .then(() => {
@@ -167,13 +167,13 @@ class Cycle extends Base {
      * @returns {Function} Ends this wait
      */
     beginWait(name) {
-        const me = this;
+        let me = this;
 
         if (!me.timing) {
             return () => {}
         }
 
-        const wait = {name};
+        let wait = {name};
 
         me.currentWait     = wait;
         me.timing.awaiting = name;

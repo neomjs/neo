@@ -113,7 +113,8 @@ class Number extends Text {
         stepSize_: 1,
         /**
          * Valid values: 'right', 'sides'
-         * @member {String} triggerPosition='right'
+         * @member {String} triggerPosition_='right'
+         * @reactive
          */
         triggerPosition_: 'right',
         /**

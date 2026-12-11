@@ -7,9 +7,29 @@ import {assertSelectionFloor}                                        from './e2e
 import {SPEC_DIR}                                                    from './e2eSpecReach.mjs';
 import isEntryModule                                                 from './isEntryModule.mjs';
 
-const policyPath = 'test/playwright/e2eSelectionPolicy.json',
-      isSpec     = path => path.startsWith(SPEC_DIR) && path.endsWith('.spec.mjs'),
-      relevant   = path => isSpec(path) || path === policyPath;
+const EMPTY_TREE_SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904',
+      policyPath     = 'test/playwright/e2eSelectionPolicy.json',
+      isSpec         = path => path.startsWith(SPEC_DIR) && path.endsWith('.spec.mjs'),
+      relevant       = path => isSpec(path) || path === policyPath;
+
+/**
+ * @summary Resolves the comparison base for a pushed ref, falling back to Git's empty tree for orphan branches.
+ * @param {String} base Base ref or commit SHA.
+ * @param {String} head Pushed commit SHA.
+ * @param {Function} git Git command runner.
+ * @returns {String}
+ * @private
+ */
+function resolveBefore(base, head, git) {
+    if (base !== 'origin/dev') return base;
+
+    try {
+        return git(['merge-base', base, head]).trim()
+    } catch (error) {
+        if (error?.status === 1) return EMPTY_TREE_SHA;
+        throw error
+    }
+}
 
 /**
  * @summary Returns branch candidates whose compared trees have an E2E inventory or policy change.
@@ -26,7 +46,7 @@ function candidatesForPush(payload, git) {
 
     for (const range of pendingRanges(branchUpdates.join('\n'))) {
         const [base, head] = range.split('..'),
-              before       = base === 'origin/dev' ? git(['merge-base', base, head]).trim() : base,
+              before       = resolveBefore(base, head, git),
               changed      = git(['diff', '--name-only', '--no-renames', '-z', before, head, '--', SPEC_DIR, policyPath]).split('\0');
 
         // Branches that predate the manifest still have their original hosted check.

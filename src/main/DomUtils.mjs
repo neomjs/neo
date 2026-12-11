@@ -203,27 +203,54 @@ class DomUtils extends Base {
         }
     }
 
+    /**
+     * @summary Returns true when `e` is connected, visible, enabled, non-inert, and focusable.
+     * @param {HTMLElement} e
+     * @returns {Boolean}
+     */
     static isFocusable(e) {
         // May be used as a scopeless callback, so use "DomUtils", not "this"
-        return DomUtils.isTabbable(e) || Number(e.getAttribute('tabIndex')) < 0
-    }
+        if (!e?.isConnected || e.disabled || DomUtils.isInert(e) || e.matches?.(':disabled')) {
+            return false
+        }
 
-    static isTabbable(e) {
-        const
-            { nodeName } = e,
-            style        = getComputedStyle(e),
-            tabIndex     = e.getAttribute('tabIndex');
+        let {nodeName} = e,
+            style      = getComputedStyle(e),
+            tabIndex   = e.getAttribute('tabIndex');
 
-        // Hidden elements are not tabbable.
-        // Negative tabIndex also means not tabbable (Though still focusable)
-        if (!e.isConnected || !e.offsetParent || style.getPropertyValue('visibility') === 'hidden' || Number(tabIndex) < 0) {
+        if (style.display === 'none' || style.getPropertyValue('visibility') === 'hidden' || (!e.offsetParent && (style.position !== 'fixed' || e.getClientRects?.().length === 0))) {
             return false
         }
 
         return focusableTags[nodeName] ||
             ((nodeName === 'A' || nodeName === 'LINK') && !!e.href) ||
-            (tabIndex != null && Number(tabIndex) >= 0) ||
+            (tabIndex != null && tabIndex.trim() !== '' && !Number.isNaN(Number(tabIndex))) ||
             e.contentEditable === 'true'
+    }
+
+    /**
+     * @summary Returns true when `e` is inert itself or sits inside an `[inert]` ancestor subtree.
+     * @param {HTMLElement} e
+     * @returns {Boolean}
+     */
+    static isInert(e) {
+        return Boolean(e?.inert || e?.closest?.('[inert]'))
+    }
+
+    /**
+     * @summary Returns true when `e` can receive keyboard focus via the sequential Tab order.
+     * @param {HTMLElement} e
+     * @returns {Boolean}
+     */
+    static isTabbable(e) {
+        let tabIndex = e?.getAttribute?.('tabIndex');
+
+        // Negative tabIndex is focusable programmatically, but excluded from sequential Tab order.
+        if (tabIndex != null && Number(tabIndex) < 0) {
+            return false
+        }
+
+        return DomUtils.isFocusable(e)
     }
 
     /**

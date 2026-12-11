@@ -220,7 +220,7 @@ class BigDataViewport extends Viewport {
      * @param {Object} data.changesById Changed fields by task key, the cascade included
      */
     onTaskChange({changesById}) {
-        const
+        let
             store   = this.getReference('gantt').store,
             spans   = new Map(),
             changed = Object.keys(changesById).map(id => store.get(id)).filter(Boolean);
@@ -231,10 +231,10 @@ class BigDataViewport extends Viewport {
         ]);
 
         while (parents.size) {
-            const next = new Set();
+            let next = new Set();
 
             for (const id of parents) {
-                const
+                let
                     parent   = store.get(id),
                     children = store.getChildren(id).map(child => spans.get(child.id) || {start: +child.startDate, end: +child.endDate}),
                     start    = Math.min(...children.map(child => child.start)),

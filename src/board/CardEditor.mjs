@@ -76,6 +76,7 @@ class CardEditor extends Dialog {
         /**
          * The card this editor was last opened from
          * @member {Neo.board.Card|null} card_=null
+         * @reactive
          */
         card_: null,
         /**
@@ -135,6 +136,7 @@ class CardEditor extends Dialog {
         /**
          * The record currently bound to the editor form
          * @member {Object|null} record_=null
+         * @reactive
          */
         record_: null,
         /**
