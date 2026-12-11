@@ -154,8 +154,9 @@ class VerticalScrollbar extends Component {
         value   ?.on({...listeners});
         oldValue?.un({...listeners});
 
-        // a swapped-in store fires no load for the records it already holds (or for having none)
-        oldValue && !me.isDestroying && !me.parent?.isDestroying && me.updateScrollHeight()
+        // a swapped-in store fires no load for the records it already holds (or for having none),
+        // including a populated store bound after a null detach
+        (oldValue || value?.count > 0) && !me.isDestroying && !me.parent?.isDestroying && me.updateScrollHeight()
     }
 
     /**

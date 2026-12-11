@@ -589,6 +589,14 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
             expect(body.vdom.height).toBeUndefined();
             expect(body.vnode.style?.height).toBeFalsy();
             expect(verticalScrollbar.vdom.cn[0].height).toBeUndefined();
+
+            // re-attaching the populated store after null restores both, without a load
+            grid.store = store;
+            await view.promiseUpdate();
+            expect(view.getScrollExtent()).toBe(extent);
+            expect(view.paged).toBe(true);
+            expect(body.vdom.height).toBe(`${maxHeight}px`);
+            expect(verticalScrollbar.vdom.cn[0].height).toBe(`${maxHeight}px`);
             empty.destroy()
         });
 
