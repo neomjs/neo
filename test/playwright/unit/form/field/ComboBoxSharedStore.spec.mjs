@@ -27,7 +27,6 @@ import Component          from '../../../../../src/component/Base.mjs';
 import Chip               from '../../../../../src/form/field/Chip.mjs';
 import ComboBox           from '../../../../../src/form/field/ComboBox.mjs';
 import CountryField       from '../../../../../src/form/field/Country.mjs';
-import List               from '../../../../../src/list/Base.mjs';
 import Store              from '../../../../../src/data/Store.mjs';
 import Model              from '../../../../../src/data/Model.mjs';
 import StateProvider      from '../../../../../src/state/Provider.mjs';
@@ -391,22 +390,5 @@ test.describe('Neo.form.field.Chip, which inherits what a ComboBox owns', () => 
         chip.destroy();
 
         expect(store.isDestroyed, 'the store the field built goes with it').toBe(true)
-    });
-});
-
-test.describe('Neo.list.Base store swap', () => {
-    test('autoDestroyStore governs a swap the way it governs destroy()', () => {
-        for (const autoDestroyStore of [true, false]) {
-            const first  = sharedStore(),
-                  second = sharedStore(),
-                  list   = Neo.create(List, {appName, autoDestroyStore, displayField: 'name', store: first});
-
-            list.store = second;
-            expect(first.isDestroyed === true, `autoDestroyStore: ${autoDestroyStore}`).toBe(autoDestroyStore);
-
-            list.destroy();
-            first.isDestroyed || first.destroy();
-            second.isDestroyed || second.destroy()
-        }
     });
 });

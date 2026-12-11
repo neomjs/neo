@@ -25,8 +25,6 @@ class ValuePicker extends Buffered {
          * @protected
          */
         ntype: 'value-picker',
-        /** @member {Boolean} autoDestroyStore=false */
-        autoDestroyStore: false,
         /** @member {String[]} baseCls=['neo-list','neo-buffered-list','neo-value-picker'] */
         baseCls: ['neo-list', 'neo-buffered-list', 'neo-value-picker'],
         /** @member {String} displayField='label' */

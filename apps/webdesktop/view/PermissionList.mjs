@@ -16,11 +16,6 @@ class PermissionList extends List {
          */
         className: 'WebDesktop.view.PermissionList',
         /**
-         * The root state provider owns the store
-         * @member {Boolean} autoDestroyStore=false
-         */
-        autoDestroyStore: false,
-        /**
          * @member {String[]} baseCls=['webdesktop-permission-list','neo-list']
          * @protected
          */

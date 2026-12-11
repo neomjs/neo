@@ -29,11 +29,6 @@ class List extends Component {
          */
         animate_: false,
         /**
-         * True will destroy the used collection / store when the component gets destroyed
-         * @member {Boolean} autoDestroyStore=true
-         */
-        autoDestroyStore: true,
-        /**
          * @member {String[]} baseCls=['neo-list']
          */
         baseCls: ['neo-list'],
@@ -182,6 +177,7 @@ class List extends Component {
          */
         silentSelect: false,
         /**
+         * Stores built by this list are destroyed on replacement or teardown. Supplied instances stay alive.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
          */
@@ -213,6 +209,17 @@ class List extends Component {
          */
         _vdom:
         {tag: 'ul', cn: []}
+    }
+
+    #buildsStore = false
+    #ownedStore = null
+
+    #storeListeners = {
+        filter      : 'onStoreFilter',
+        load        : 'onStoreLoad',
+        recordChange: 'onStoreRecordChange',
+        sort        : 'onStoreSort',
+        scope       : this
     }
 
     /**
@@ -425,13 +432,10 @@ class List extends Component {
     afterSetStore(value, oldValue) {
         let me = this;
 
-        value?.on({
-            filter      : 'onStoreFilter',
-            load        : 'onStoreLoad',
-            recordChange: 'onStoreRecordChange',
-            sort        : 'onStoreSort',
-            scope       : me
-        });
+        oldValue?.un({...me.#storeListeners});
+        oldValue && oldValue === me.#ownedStore && oldValue.destroy();
+        me.#ownedStore = me.#buildsStore ? value : null;
+        value?.on({...me.#storeListeners});
 
         value?.getCount() > 0 && me.onStoreLoad()
     }
@@ -518,9 +522,7 @@ class List extends Component {
      * @protected
      */
     beforeSetStore(value, oldValue) {
-        // The same ownership destroy() honours: a list told it does not own its store never destroys it
-        this.autoDestroyStore && oldValue?.destroy();
-        return ClassSystemUtil.beforeSetInstance(value, Store)
+        return this.normalizeStore(value)
     }
 
     /**
@@ -737,7 +739,9 @@ class List extends Component {
 
         me.selectionModel?.destroy();
 
-        me.autoDestroyStore && me.store?.destroy();
+        me.store?.un({...me.#storeListeners});
+        me.#ownedStore?.destroy();
+        me.#ownedStore = null;
 
         super.destroy(...args)
     }
@@ -902,6 +906,18 @@ class List extends Component {
         }
 
         return Boolean(this.store?.model?.getField?.(checkedField)) || checkedField in record
+    }
+
+    /**
+     * Normalizes a store and records whether the list built it.
+     * @param {Object|Neo.data.Store} value
+     * @param {Boolean} [built] True when a subclass already built the incoming store.
+     * @returns {Neo.data.Store}
+     * @protected
+     */
+    normalizeStore(value, built=Neo.typeOf(value) !== 'NeoInstance') {
+        this.#buildsStore = built;
+        return ClassSystemUtil.beforeSetInstance(value, Store)
     }
 
     /**

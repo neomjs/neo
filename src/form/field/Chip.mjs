@@ -46,7 +46,6 @@ class Chip extends ComboBox {
          * @member {Object} listConfig
          */
         listConfig: {
-            autoDestroyStore: false,
             useCheckBoxes   : true,
             selectionModel  : {
                 singleSelect : false,
@@ -268,7 +267,6 @@ class Chip extends ComboBox {
         value = super.beforeSetListConfig(value || {}, oldValue) || {};
 
         return {
-            autoDestroyStore: false,
             useCheckBoxes   : true,
             ...value,
             selectionModel: {

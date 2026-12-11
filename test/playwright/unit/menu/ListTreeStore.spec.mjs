@@ -198,8 +198,7 @@ test.describe('Neo.menu.List driven by a TreeStore', () => {
 
         expect(level1.store.getCount()).toBe(1);
 
-        // list.Base sets autoDestroyStore: true and destroys me.store on teardown. Because a level's
-        // store is its own derived one, the shared source can never be reached by that path.
+        // Each level owns its derived store, while the shared source stays with its owner.
         level1.destroy();
         root.destroy();
 

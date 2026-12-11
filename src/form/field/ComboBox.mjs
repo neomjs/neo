@@ -537,7 +537,6 @@ class ComboBox extends Picker {
             windowId,
             ...listConfig,
             // The field destroys what it owns; the list must not destroy what it only shows
-            autoDestroyStore: false,
             cls             : listConfig?.cls ? NeoArray.union(['neo-combobox-list'], listConfig.cls) : ['neo-combobox-list']
         });
 

@@ -94,7 +94,6 @@ class Container extends BaseContainer {
             merge         : 'deep',
             value         : {
                 module          : Launcher,
-                autoDestroyStore: false,
                 flex            : 1,
                 listeners       : {openApp: 'up.onLauncherOpenApp'},
                 store           : '@config:appStore'
