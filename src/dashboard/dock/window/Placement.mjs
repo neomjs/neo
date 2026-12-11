@@ -25,9 +25,9 @@ class Placement extends Base {
      * @static
      */
     static forGroup(config) {
-        const entry = Transaction.getParticipant(config.groupId, config.participantKey ?? 'placementHints');
+        let entry = Transaction.getParticipant(config.groupId, config.participantKey ?? 'placementHints');
         if (!entry) return Neo.create(Placement, config);
-        const owner = InstanceManager.get(entry.componentId);
+        let owner = InstanceManager.get(entry.componentId);
         if (!(owner instanceof Placement)) throw new Error('the placement participant key belongs to another owner');
         return owner
     }
@@ -70,7 +70,7 @@ class Placement extends Base {
      */
     construct(config) {
         super.construct(config);
-        const me = this, group = Transaction.get(me.groupId);
+        let me = this, group = Transaction.get(me.groupId);
         if (!group || !me.mainWorkspaceKey || group.participants.has(me.participantKey)) {
             throw new Error('Placement requires a live Group, a main workspace and an unused participant key')
         }
@@ -125,13 +125,13 @@ class Placement extends Base {
      */
     static resolveFallbacks(hints, documents) {
         // Runs before validation: a malformed hint passes through to its errors unchanged.
-        const resolve = hint => {
-            const target = hint?.fallbackTarget, nodeId = target?.nodeId, document = documents[target?.workspaceKey];
+        let resolve = hint => {
+            let target = hint?.fallbackTarget, nodeId = target?.nodeId, document = documents[target?.workspaceKey];
             return document && typeof nodeId === 'string' && nodeId.trim() && !Object.hasOwn(document.nodes, nodeId)
                 ? Object.freeze({...hint, fallbackTarget: Object.freeze({...target, nodeId: document.root})})
                 : hint
         };
-        const entries = Object.entries(hints ?? {}).map(([key, hint]) => [key, resolve(hint)]);
+        let entries = Object.entries(hints ?? {}).map(([key, hint]) => [key, resolve(hint)]);
         return entries.every(([key, hint]) => hint === hints[key]) ? hints : Object.freeze(Object.fromEntries(entries))
     }
 
@@ -155,7 +155,7 @@ class Placement extends Base {
      * @returns {String} Runtime-only stamp; never a field in a placement hint.
      */
     generation() {
-        const group = Transaction.get(this.groupId);
+        let group = Transaction.get(this.groupId);
         return JSON.stringify(group ? [...group.bindings].map(([key, binding]) => [key, binding.windowId, binding.generation]) : null)
     }
 
@@ -165,8 +165,8 @@ class Placement extends Base {
      * @returns {Object}
      */
     prepare(hints) {
-        const documents          = this.documents();
-        const {topology, errors} = Persistence.captureTopologyPerspective(documents, {
+        let documents          = this.documents();
+        let {topology, errors} = Persistence.captureTopologyPerspective(documents, {
             layoutId: 'placement-validation', title: 'Placement', placementHints: Placement.resolveFallbacks(hints, documents)
         });
         if (errors.length) throw new Error(errors.join('; '));
@@ -183,12 +183,12 @@ class Placement extends Base {
      * @returns {Object}
      */
     observedHints() {
-        const me   = this, group = Transaction.get(me.groupId), documents = me.documents();
-        const main = WindowManager.get(group.bindings.get(me.mainBindingKey)?.windowId)?.outerRect;
+        let me   = this, group = Transaction.get(me.groupId), documents = me.documents();
+        let main = WindowManager.get(group.bindings.get(me.mainBindingKey)?.windowId)?.outerRect;
         if (!main) return {};
-        const hints = Object.fromEntries(Object.entries(me.#hints).filter(([key]) => documents[key]));
+        let hints = Object.fromEntries(Object.entries(me.#hints).filter(([key]) => documents[key]));
         for (const [key, binding] of group.bindings) {
-            const rect = WindowManager.get(binding.windowId)?.outerRect;
+            let rect = WindowManager.get(binding.windowId)?.outerRect;
             if (key === me.mainBindingKey || !rect || !documents[key]) continue;
             hints[key] = me.relativeHint(rect, main, me.#hints[key]?.fallbackTarget)
         }
@@ -220,7 +220,7 @@ class Placement extends Base {
      * @param {Object} event.after
      */
     onGeometry({windowId, before, after, nativeEffect}) {
-        const me = this, binding = Transaction.findByWindow(windowId);
+        let me = this, binding = Transaction.findByWindow(windowId);
         if (nativeEffect) {
             me.#pending.get(windowId)?.flush.cancel();
             me.#pending.delete(windowId);
@@ -246,7 +246,7 @@ class Placement extends Base {
      * @returns {Promise<Object|null>}
      */
     ingest(movement) {
-        const run = () => this.#ingest(movement);
+        let run = () => this.#ingest(movement);
         return this.lastWrite = (this.lastWrite ?? Promise.resolve()).then(run, run)
     }
 
@@ -257,7 +257,7 @@ class Placement extends Base {
      * @private
      */
     async #ingest(movement) {
-        const me = this, group = Transaction.get(me.groupId);
+        let me = this, group = Transaction.get(me.groupId);
         if (!group || me.isDestroyed) return null;
         let queue;
         do {
@@ -265,20 +265,20 @@ class Placement extends Base {
             await queue
         } while (queue !== group.queue);
 
-        const {windowId, before, after, generation} = movement,
+        let   {windowId, before, after, generation} = movement,
               binding                               = Transaction.findByWindow(windowId);
         if (!binding || binding.groupId !== me.groupId || me.generation() !== generation || me.isDestroyed) return null;
-        const isMain = binding.workspaceKey === me.mainBindingKey;
+        let isMain = binding.workspaceKey === me.mainBindingKey;
         if (!isMain && DragCoordinator.nativeWindowDropCandidates.has(windowId)) return null;
-        const main = WindowManager.get(group.bindings.get(me.mainBindingKey)?.windowId)?.outerRect;
+        let main = WindowManager.get(group.bindings.get(me.mainBindingKey)?.windowId)?.outerRect;
         if (!main) return null;
-        const key = binding.workspaceKey;
+        let key = binding.workspaceKey;
         if (!isMain && !me.documents()[key]) return null;
         if (!isMain && !Object.hasOwn(me.#hints, key)) {
             await me.write({...me.#hints, [key]: me.relativeHint(before, main)}, 'placement-baseline', 'preserve');
             return me.#ingest(movement)
         }
-        const next = isMain ? me.observedHints() : {
+        let next = isMain ? me.observedHints() : {
             ...me.#hints, [key]: me.relativeHint(after, main, me.#hints[key].fallbackTarget)
         };
         if (!isMain && Neo.isEqual(next[key], me.#hints[key])) return null;
@@ -306,9 +306,9 @@ class Placement extends Base {
      */
     async project(context) {
         if (context.cursorAction === 'preserve' || context.cause === 'native-popup-move') return;
-        const hints = context.snapshot.participants[this.participantKey];
+        let hints = context.snapshot.participants[this.participantKey];
         for (const [key, hint] of Object.entries(hints)) {
-            const before = context.captured.value[key];
+            let before = context.captured.value[key];
             if (!before || before.dx !== hint.dx || before.dy !== hint.dy) {
                 await this.applyHint(key, hint, context)
             }
@@ -321,7 +321,7 @@ class Placement extends Base {
      * @returns {Promise<Object|null>} The native outcome, or null for an unbound or unhinted slot.
      */
     async restoreBinding(workspaceKey) {
-        const group = Transaction.get(this.groupId), hint = this.#hints[workspaceKey];
+        let group = Transaction.get(this.groupId), hint = this.#hints[workspaceKey];
         if (!hint || !group?.bindings.get(workspaceKey)?.windowId) return null;
         return this.applyHint(workspaceKey, hint, {
             transactionId: group.history?.current?.transactionId ?? `${this.groupId}:snapshot:${group.snapshot?.version ?? 0}`
@@ -345,7 +345,7 @@ class Placement extends Base {
      * @static
      */
     static resolveVesselSize({fallback={height: 360, width: 480}, floor={height: 240, width: 320}, pinned=null, screen=null, sourceRect=null}={}) {
-        const
+        let
             positive = (candidate, key) => Number.isFinite(candidate?.[key]) && candidate[key] > 0 ? candidate[key] : null,
             wanted   = {
                 height: positive(pinned, 'height') ?? positive(sourceRect, 'height') ?? fallback.height,
@@ -372,7 +372,7 @@ class Placement extends Base {
      * @static
      */
     static resolvePosition(hint, main, popup, screen) {
-        const {availLeft, availTop, availWidth, availHeight} = screen ?? {};
+        let {availLeft, availTop, availWidth, availHeight} = screen ?? {};
         if (![availLeft, availTop, availWidth, availHeight].every(Number.isFinite) || availWidth <= 0 || availHeight <= 0) return null;
         return {
             x: Math.min(Math.max(main.x + hint.dx, availLeft), availLeft + Math.max(0, availWidth - popup.width)),
@@ -388,28 +388,28 @@ class Placement extends Base {
      * @returns {Promise<Object>}
      */
     async applyHint(workspaceKey, hint, context) {
-        const me         = this, group = Transaction.get(me.groupId);
-        const binding    = group?.bindings.get(workspaceKey), windowId = binding?.windowId;
-        const generation = binding?.generation, popup = WindowManager.get(windowId);
-        const route      = popup?.nativeRoute, mainBinding = group?.bindings.get(me.mainBindingKey);
-        const effectId   = generateUUID();
-        const live       = () => !me.isDestroyed && Transaction.get(me.groupId) === group &&
+        let me         = this, group = Transaction.get(me.groupId);
+        let binding    = group?.bindings.get(workspaceKey), windowId = binding?.windowId;
+        let generation = binding?.generation, popup = WindowManager.get(windowId);
+        let route      = popup?.nativeRoute, mainBinding = group?.bindings.get(me.mainBindingKey);
+        let effectId   = generateUUID();
+        let live       = () => !me.isDestroyed && Transaction.get(me.groupId) === group &&
             group.bindings.get(workspaceKey)?.windowId === windowId &&
             group.bindings.get(workspaceKey)?.generation === generation &&
             WindowManager.get(windowId)?.nativeRoute === route;
         let status = 'fallback', observed = null, error = null;
         try {
             if (windowId && route && popup.capabilities?.position && mainBinding?.windowId) {
-                const screen   = await me.readScreen(windowId);
-                const main     = WindowManager.get(mainBinding.windowId)?.outerRect;
-                const position = main && Placement.resolvePosition(hint, main, popup.outerRect, screen);
+                let screen   = await me.readScreen(windowId);
+                let main     = WindowManager.get(mainBinding.windowId)?.outerRect;
+                let position = main && Placement.resolvePosition(hint, main, popup.outerRect, screen);
                 if (!live()) status = 'stale';
                 else if (position) {
-                    const admitted = await me.moveWindow(route, position, {transactionId: context.transactionId, effectId});
-                    const rect     = live() ? await me.readGeometry(route) : null;
+                    let admitted = await me.moveWindow(route, position, {transactionId: context.transactionId, effectId});
+                    let rect     = live() ? await me.readGeometry(route) : null;
                     if (!live()) status = 'stale';
                     else {
-                        const currentMain = WindowManager.get(mainBinding.windowId)?.outerRect;
+                        let currentMain = WindowManager.get(mainBinding.windowId)?.outerRect;
                         observed = rect && currentMain ? {dx: rect.x - currentMain.x, dy: rect.y - currentMain.y} : null;
                         status = admitted === true && observed ? 'applied' : 'refused'
                     }
@@ -419,7 +419,7 @@ class Placement extends Base {
             status = live() ? 'refused' : 'stale';
             error = String(failure?.message ?? failure)
         }
-        const receipt = Object.freeze({
+        let receipt = Object.freeze({
             transactionId : context.transactionId, effectId, workspaceKey, status,
             observed      : observed && Object.freeze(observed),
             fallbackTarget: hint.fallbackTarget,

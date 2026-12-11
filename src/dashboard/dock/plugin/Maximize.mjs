@@ -381,7 +381,7 @@ class Maximize extends Plugin {
      * @protected
      */
     rectStyle(rect) {
-        const gap = 'var(--neo-dock-maximize-gap, 0px)';
+        let gap = 'var(--neo-dock-maximize-gap, 0px)';
 
         return {
             height: `calc(${rect.height}px - 2 * ${gap})`,
@@ -795,7 +795,7 @@ class Maximize extends Plugin {
 
         for (const operation of descriptor.operations) {
             if (!this.isNeutralOperation(operation, document)) return false;
-            const result = Operations.applyOperation(document, operation);
+            let result = Operations.applyOperation(document, operation);
             if (result.errors.length) return false;
             document = result.document
         }

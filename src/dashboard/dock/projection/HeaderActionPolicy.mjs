@@ -244,7 +244,7 @@ class HeaderActionPolicy extends Base {
      * @returns {Object} `{close, lock, maximize, pin, 'pop-out', reload}` → `{configKey: formatter}`
      */
     createActionBindings(nodeId) {
-        const active = provider => provider.getData(`dock.nodes.${nodeId}.activeItemId`) || null,
+        let   active = provider => provider.getData(`dock.nodes.${nodeId}.activeItemId`) || null,
               field  = (provider, itemId, key) => provider.getData(`dock.items.${itemId}.${key}`),
               // Strict `=== false`: absent, null and every other value leave the engine's own policy
               // deciding, so a consumer publishing nothing sees byte-identical headers.
@@ -346,7 +346,7 @@ class HeaderActionPolicy extends Base {
             !provider.getDataConfig(`dock.flights.${itemId}`) && (flights[itemId] = null)
         });
 
-        const priorItems = provider.getDataConfig('dock.items')?.get() || {};
+        let priorItems = provider.getDataConfig('dock.items')?.get() || {};
 
         Object.keys(priorItems).forEach(itemId => {
             !Object.hasOwn(items, itemId) && (items[itemId] = {edge: null})
