@@ -28,7 +28,12 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 - **API Docs.** Evaluate an opt-in preview with searchable classes and shareable member links. The reference shows configs and class fields separately and makes defaults, inheritance, and events visible. The legacy Docs app stays the default, with existing published routes and consumer contracts preserved. [Discussion #23844](https://github.com/orgs/neomjs/discussions/23844) tracks the independent preview review and the separate parser and documentation-model proof.
 - **File server.** Rehearse source-save and stylesheet refresh in [Engine examples and a freshly generated workspace](https://github.com/neomjs/neo/issues/23981). Verify that opt-in stylesheet refresh in a live multi-window Workstation preserves the worker, dock, and unsaved state. [Discussion #23601](https://github.com/neomjs/neo/discussions/23601) records the scope and evidence.
-- **Community contributions.** Use `good first issue` and `help wanted` widely on prepared guide, example, and development issues. Maintainers own responsive reviews and integrated acceptance. Browse [unclaimed v14.3 issues](https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+milestone%3Av14.3+label%3A%22help+wanted%22+no%3Aassignee+-linked%3Apr), then check the issue's claim comments and the [contribution guide](CONTRIBUTING.md) before starting.
+- **Community contributions.** Maintainers check for existing owners and use `good first issue` and `help wanted` widely on
+  guide, example, and development issues with a bounded outcome, public verification steps, and a reviewer available.
+  Maintainers review contributions promptly and verify them on the integrated branch. Start with the
+  [v14.3 claim queue](https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+milestone%3Av14.3+label%3A%22help+wanted%22+no%3Aassignee+-linked%3Apr),
+  then check the issue's claim comments and the [contribution guide](CONTRIBUTING.md) before starting. If nothing fits,
+  ask in [Q&A](https://github.com/neomjs/neo/discussions/categories/q-a) about unassigned milestone work.
 
 ### Release gate
 
