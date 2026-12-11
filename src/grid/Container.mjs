@@ -1295,15 +1295,23 @@ class GridContainer extends BaseContainer {
     /**
      * @summary Downloads `toCsv()` as a file. A worker cannot start a download, so the main thread's
      * `Neo.main.addon.FileDownload` does it, loaded on demand: an app that never exports never loads it.
+     * With `records` omitted, an incomplete population resolves to `{refused: true, reason: 'incomplete-population'}`.
+     * Pass `records: grid.store.items` to download the rows the store currently holds.
      * @param {Object} [options={}] The `toCsv()` options, plus `fileName`
-     * @param {String} [options.fileName='export.csv']
-     * @returns {Promise<Boolean>} true once the browser has the download
+     * @param {String} [options.fileName='export.csv'] Name of the downloaded file
+     * @returns {Promise<Boolean|Object>} True once the browser has the download, or the refusal without a download
      */
     async exportCsv({fileName='export.csv', ...options}={}) {
-        let me    = this,
-            addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
+        let me      = this,
+            content = me.toCsv(options);
 
-        return addon.saveText({content: me.toCsv(options), fileName, mimeType: 'text/csv', windowId: me.windowId})
+        if (typeof content !== 'string') {
+            return content
+        }
+
+        let addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
+
+        return addon.saveText({content, fileName, mimeType: 'text/csv', windowId: me.windowId})
     }
 
     /**
@@ -1364,8 +1372,9 @@ class GridContainer extends BaseContainer {
      * @param {String[]}                   [options.dataFields=this.dataFields] The columns to read, in the order given.
      *     A dataField no column carries yields `undefined` in `raw` mode and `null` in `export` mode
      * @param {String}                     [options.mode='export'] 'export' or 'raw'
-     * @param {Neo.data.Record[]|Object[]} [options.records=this.store.items] The rows to read, in the order given
-     * @returns {Array[]} `values[rowIndex][columnIndex]`
+     * @param {Neo.data.Record[]|Object[]} [options.records=this.store.items] Rows in order. Pass `grid.store.items` to read resident rows.
+     * @returns {Array[]|Object} `values[rowIndex][columnIndex]` or `{refused: true, reason: 'incomplete-population'}`
+     *     when `records` is omitted and the population is incomplete
      */
     getCellValues({dataFields, mode='export', records}={}) {
         if (mode !== 'export' && mode !== 'raw') {
@@ -1379,6 +1388,10 @@ class GridContainer extends BaseContainer {
         }
 
         if (records === undefined) {
+            if (me.store.isPopulationIncomplete()) {
+                return {refused: true, reason: 'incomplete-population'}
+            }
+
             records = me.store.items
         }
 
@@ -2128,13 +2141,15 @@ class GridContainer extends BaseContainer {
      *     grid.toCsv();                   // 'Name,Revenue\r\nAda,10\r\n…'
      *     grid.toCsv({delimiter: ';'});
      *
-     * @param {Object}  [options={}]
-     * @param {String}  [options.delimiter=',']
-     * @param {Boolean} [options.escapeFormulas=true] False writes formula-like strings unchanged
-     * @param {Boolean} [options.header=true]         False omits the header line
-     * @returns {String}
+     * @param {Object}                     [options={}]
+     * @param {String}                     [options.delimiter=',']            Field separator
+     * @param {Boolean}                    [options.escapeFormulas=true]      False writes formula-like strings unchanged
+     * @param {Boolean}                    [options.header=true]              False omits the header line
+     * @param {Neo.data.Record[]|Object[]} [options.records=this.store.items] Rows in order. Pass `grid.store.items` to serialize resident rows.
+     * @returns {String|Object} CSV text or `{refused: true, reason: 'incomplete-population'}`
+     *     when `records` is omitted and the population is incomplete
      */
-    toCsv({delimiter=',', escapeFormulas=true, header=true}={}) {
+    toCsv({delimiter=',', escapeFormulas=true, header=true, records}={}) {
         let me           = this,
             {dataFields} = me,
             lines        = [],
@@ -2158,7 +2173,13 @@ class GridContainer extends BaseContainer {
             lines.push(dataFields.map(dataField => field(me.getButton(dataField)?.text ?? me.columns.get(dataField)?.text ?? dataField)).join(delimiter))
         }
 
-        me.getCellValues({dataFields}).forEach(row => {
+        let rows = me.getCellValues({dataFields, records});
+
+        if (!Array.isArray(rows)) {
+            return rows
+        }
+
+        rows.forEach(row => {
             lines.push(row.map(field).join(delimiter))
         });
 

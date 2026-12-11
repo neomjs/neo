@@ -65,13 +65,96 @@ const createGrid = async (store, columns) => {
     return grid
 };
 
-test.describe('Neo.grid.Container#toCsv', () => {
+test.describe('Neo.grid.Container CSV export', () => {
     let grid, store;
 
     test.afterEach(() => {
         grid?.destroy();
         store?.destroy();
         grid = store = null
+    });
+
+    for (const [state, setState] of Object.entries({
+        'nonresident rows' : store => store.count = 10,
+        'loading'          : store => store.isLoading = true,
+        'streaming'        : store => store.isStreaming = true,
+        'unloaded pipeline': store => store.set({isLoaded: false, pipeline: {}})
+    })) {
+        test(`refuses ${state} before requesting FileDownload`, async () => {
+            store = createStore([{id: 1, name: 'Ada'}], [{name: 'name', type: 'String'}]);
+            grid  = await createGrid(store, [{dataField: 'name', text: 'Name'}]);
+            setState(store);
+
+            const worker   = Neo.currentWorker,
+                  getAddon = worker.getAddon,
+                  requests = [],
+                  saves    = [],
+                  refusal  = {refused: true, reason: 'incomplete-population'};
+
+            worker.getAddon = (...args) => {
+                requests.push(args);
+                return {saveText: options => saves.push(options)}
+            };
+
+            try {
+                expect.soft(grid.getCellValues()).toEqual(refusal);
+                expect.soft(grid.toCsv()).toEqual(refusal);
+                expect.soft(await grid.exportCsv()).toEqual(refusal);
+                expect.soft(requests).toEqual([]);
+                expect(saves).toEqual([])
+            } finally {
+                worker.getAddon = getAddon
+            }
+        })
+    }
+
+    test('exports the explicit records in order while the store is incomplete', async () => {
+        store = createStore([{id: 1, name: 'Ada'}, {id: 2, name: 'Bo'}], [{name: 'name', type: 'String'}]);
+        grid  = await createGrid(store, [{dataField: 'name', text: 'Name'}]);
+        store.isLoading = true;
+
+        const records  = [store.items[1], store.items[0]],
+              worker   = Neo.currentWorker,
+              getAddon = worker.getAddon,
+              saves    = [];
+
+        worker.getAddon = () => ({
+            saveText(options) {
+                saves.push(options);
+                return true
+            }
+        });
+
+        try {
+            expect(grid.getCellValues({records})).toEqual([['Bo'], ['Ada']]);
+            expect.soft(grid.toCsv({records})).toBe('Name\r\nBo\r\nAda');
+            expect.soft(grid.toCsv({records: []})).toBe('Name');
+            expect(await grid.exportCsv({fileName: 'selected.csv', records})).toBe(true);
+            expect(saves).toEqual([{
+                content : 'Name\r\nBo\r\nAda',
+                fileName: 'selected.csv',
+                mimeType: 'text/csv',
+                windowId: grid.windowId
+            }])
+        } finally {
+            worker.getAddon = getAddon
+        }
+    });
+
+    test('exports a complete remotely filtered projection and the resident page of a paged store', async () => {
+        store = createStore([{id: 1, name: 'Ada'}], [{name: 'name', type: 'String'}]);
+        grid  = await createGrid(store, [{dataField: 'name', text: 'Name'}]);
+        store.set({pipeline: {}, remoteFilter: true});
+
+        expect(store.isLoaded).toBe(true);
+        expect(grid.getCellValues()).toEqual([['Ada']]);
+        expect(grid.toCsv()).toBe('Name\r\nAda');
+
+        store.set({pageSize: 1, totalCount: 10});
+        expect(store.count).toBe(1);
+        expect(store.totalCount).toBe(10);
+        expect(grid.getCellValues()).toEqual([['Ada']]);
+        expect(grid.toCsv()).toBe('Name\r\nAda')
     });
 
     test('columns run start, center, end, under their header text', async () => {
