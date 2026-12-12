@@ -89,7 +89,7 @@ class LaneRow extends Container {
      * @member {Neo.container.Base|null} columnContainer
      */
     get columnContainer() {
-        const item = this.items?.[1];
+        let item = this.items?.[1];
         return item instanceof Container ? item : null
     }
 
@@ -106,7 +106,7 @@ class LaneRow extends Container {
      * @member {Neo.component.Base|null} header
      */
     get header() {
-        const item = this.items?.[0];
+        let item = this.items?.[0];
         return item instanceof Component ? item : null
     }
 
@@ -178,7 +178,7 @@ class LaneRow extends Container {
      * at every scroll position, in open and folded lanes alike.
      */
     createHeaderNodes() {
-        const {header, id} = this;
+        let {header, id} = this;
 
         if (header && !header.vdom.cn?.length) {
             header.vdom.cn = [{

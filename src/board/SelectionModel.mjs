@@ -182,7 +182,7 @@ class SelectionModel extends BaseModel {
 
         // Filtering changes visibility, not selection; only source removal makes a selected key stale.
         if (me.items.length) {
-            const validItems = me.items.filter(key => Boolean(view.getSourceRecord(key)));
+            let validItems = me.items.filter(key => Boolean(view.getSourceRecord(key)));
             if (validItems.length !== me.items.length) {
                 me.items = validItems
             }
@@ -201,7 +201,7 @@ class SelectionModel extends BaseModel {
         }
 
         for (const openCol of view.getOpenColumns()) {
-            const records = recordsFor(openCol.status, openCol.laneValue);
+            let records = recordsFor(openCol.status, openCol.laneValue);
             if (records.length) {
                 firstRecord   = records[0];
                 me.focusedKey = view.getKey(firstRecord);
@@ -299,7 +299,7 @@ class SelectionModel extends BaseModel {
         }
 
         for (const column of view.getOpenColumns()) {
-            const firstCard = column.body?.items?.[0];
+            let firstCard = column.body?.items?.[0];
             if (firstCard?.record) {
                 return view.getKey(firstCard.record)
             }
@@ -315,7 +315,7 @@ class SelectionModel extends BaseModel {
      * @protected
      */
     isEditableTarget(data) {
-        const
+        let
             me     = this,
             {view} = me,
             path   = data?.path;
@@ -836,7 +836,7 @@ class SelectionModel extends BaseModel {
      * @returns {String|Number|null}
      */
     resolveKey(item) {
-        const {view} = this;
+        let {view} = this;
 
         if (item == null || !view?.store) {
             return null
@@ -958,8 +958,8 @@ class SelectionModel extends BaseModel {
         visualOffset = Math.max(0, pos.index - (currentColumn?.windowStart || 0));
 
         for (let i = colIndex + step; i >= 0 && i < openColumns.length; i += step) {
-            const candidate = openColumns[i],
-                  records   = view.getColumnRecords(candidate.status, candidate.laneValue);
+            let candidate = openColumns[i],
+                  records = view.getColumnRecords(candidate.status, candidate.laneValue);
 
             if (records.length) {
                 targetColumn  = candidate;

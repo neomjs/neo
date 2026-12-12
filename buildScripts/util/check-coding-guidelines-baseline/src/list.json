@@ -3,14 +3,12 @@
     "class-summary-first": ["List"],
     "max-positional-params": ["List.createItem","List.createItemContent"],
     "method-order": ["List.getHeaderlessIndex","List.getInteractiveItemIndex","List.getItemRecordId"],
-    "no-method-const": ["List.getInteractiveItemIndex"],
     "prefer-me-alias": ["List.afterSetDisableSelection","List.afterSetSelectionModel","List.getItemRecordId","List.getRecordId","List.hasCheckedField"],
     "static-config-order": ["List.itemsFocusable","List.useHeaders_"]
   },
   "src/list/Buffered.mjs": {
     "max-positional-params": ["Buffered.assignPoolSlots","Buffered.createItemContent","Buffered.getPooledComponent"],
     "method-order": ["Buffered.assignPoolSlots","Buffered.calculateMountedRange","Buffered.captureItemFocusState","Buffered.createItemContent","Buffered.getItemId","Buffered.getMaxScrollTop","Buffered.onResize","Buffered.syncAvailableRows"],
-    "no-method-const": ["Buffered.assignPoolSlots","Buffered.captureItemFocusState","Buffered.captureScrollAnchor","Buffered.createItemContent","Buffered.createItems","Buffered.getItemId","Buffered.getItemRecordId","Buffered.getPooledComponent","Buffered.getVdomChild","Buffered.onScrollCapture","Buffered.onStoreFilter","Buffered.onStoreLoad","Buffered.restoreItemFocus","Buffered.restoreScrollAnchor","Buffered.retirePooledComponents","Buffered.scrollToIndex","Buffered.updateItemFocus"],
     "prefer-batch-set": ["Buffered.afterSetStore"],
     "prefer-me-alias": ["Buffered.afterSetItemHeight","Buffered.getItemRecordId","Buffered.getMaxScrollTop","Buffered.getVdomChild","Buffered.onStoreFilter","Buffered.onStoreLoad","Buffered.syncAvailableRows"]
   },
@@ -19,7 +17,6 @@
     "max-positional-params": ["ValuePicker.createItemContent"],
     "method-jsdoc": ["ValuePicker.onStoreFilter"],
     "method-order": ["ValuePicker.afterSetSelectedIndex","ValuePicker.destroy","ValuePicker.onScrollCapture","ValuePicker.onStoreFilter","ValuePicker.refreshOptions"],
-    "no-method-const": ["ValuePicker.createItemContent","ValuePicker.createItems","ValuePicker.createPooledItem","ValuePicker.onItemClick","ValuePicker.onOptionKeyDown","ValuePicker.onOptionNavigate","ValuePicker.queueOptionsRefresh","ValuePicker.refreshOptions","ValuePicker.restoreItemFocus","ValuePicker.toggleOption","ValuePicker.updateItemFocus"],
     "prefer-me-alias": ["ValuePicker.afterSetFocusIndex","ValuePicker.afterSetSelection","ValuePicker.afterSetStore","ValuePicker.construct","ValuePicker.createItems","ValuePicker.createPooledItem","ValuePicker.destroy","ValuePicker.getMaxScrollTop","ValuePicker.onItemClick","ValuePicker.onOptionKeyDown","ValuePicker.onOptionNavigate","ValuePicker.onStoreFilter","ValuePicker.onStoreLoad","ValuePicker.queueOptionsRefresh","ValuePicker.releaseOptionsFilter","ValuePicker.restoreItemFocus","ValuePicker.toggleOption","ValuePicker.updateItemFocus"],
     "static-config-order": ["ValuePicker.role"]
   },
@@ -28,14 +25,12 @@
     "method-jsdoc": ["Animate.endIndexedMotion","Animate.syncMotionOwner"],
     "method-order": ["Animate.adjustCreateItem","Animate.afterSetMeasureItemHeight","Animate.afterSetMinItemWidth","Animate.beginIndexedMotion","Animate.connectMotion","Animate.disconnectMotion","Animate.getItemIndex","Animate.getMotionMeta","Animate.getOwnerRules"],
     "no-instance-method-patch": ["Animate.beginIndexedMotion","Animate.construct"],
-    "no-method-const": ["Animate.beginIndexedMotion","Animate.connectMotion","Animate.construct","Animate.disconnectMotion","Animate.endIndexedMotion","Animate.get ownerSelector","Animate.getMotionMeta","Animate.onStoreFilter","Animate.onStoreLoad","Animate.sortComponentList","Animate.syncMotionOwner"],
     "prefer-batch-set": ["Animate.construct"],
     "prefer-me-alias": ["Animate.beginIndexedMotion","Animate.endIndexedMotion","Animate.syncMotionOwner"],
     "static-config-order": ["Animate.measuredRowHeight"]
   },
   "src/list/plugin/ItemEditing.mjs": {
     "method-order": ["ItemEditing.#endEdit"],
-    "no-method-const": ["ItemEditing.getTextNode"],
     "no-private-methods": ["ItemEditing.#endEdit","ItemEditing.#getItemNode"]
   }
 }

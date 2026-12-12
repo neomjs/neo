@@ -169,7 +169,7 @@ class BoardSortZone extends SortZone {
      * @param {Boolean} [draggable=true]
      */
     armCard(card, draggable=true) {
-        const wrapperCls = card.wrapperCls || [];
+        let wrapperCls = card.wrapperCls || [];
 
         NeoArray.toggle(wrapperCls, 'neo-draggable', draggable);
         card.wrapperCls = wrapperCls
@@ -246,7 +246,7 @@ class BoardSortZone extends SortZone {
         });
 
         items.forEach((item, i) => {
-            const rect = rects[i];
+            let rect = rects[i];
 
             item.wrapperStyle = {
                 ...item.wrapperStyle,
@@ -332,7 +332,7 @@ class BoardSortZone extends SortZone {
      * @returns {Neo.board.Card|null}
      */
     getCardFromPath(path) {
-        const {owner} = this;
+        let {owner} = this;
 
         for (const node of path) {
             if (node.cls?.includes('neo-board-card-inline-editor') ||
@@ -340,7 +340,7 @@ class BoardSortZone extends SortZone {
                 return null
             }
 
-            const component = Neo.getComponent(node.id);
+            let component = Neo.getComponent(node.id);
 
             if (component?.board === owner && owner.getCard(component.record) === component) {
                 return component.isEditingTitle ? null : component
@@ -406,7 +406,7 @@ class BoardSortZone extends SortZone {
             // A step toward a range's end stops there and never turns around; less than a pixel short of it is there,
             // since a scroller moves by whole pixels
             clamp                                = (step, value, min, max) => {
-                const result = step < 0 ? Math.min(0, Math.max(step, min - value)) : Math.max(0, Math.min(step, max - value));
+                let result = step < 0 ? Math.min(0, Math.max(step, min - value)) : Math.max(0, Math.min(step, max - value));
                 return Math.abs(result) < 1 ? 0 : result
             },
             rewindow                             = false,
@@ -441,13 +441,13 @@ class BoardSortZone extends SortZone {
      * @protected
      */
     async getReleaseTarget({clientX, clientY}) {
-        const {owner}           = this, columns = owner.getColumns();
-        const [board, ...rects] = await owner.getDomRect([owner.id, ...columns.map(column => column.id)]);
+        let {owner}           = this, columns = owner.getColumns();
+        let [board, ...rects] = await owner.getDomRect([owner.id, ...columns.map(column => column.id)]);
         if (!board.width || !board.height || !board.containsPoint(clientX, clientY)) return null;
 
         let lastSlot = null;
         for (const [i, column] of columns.entries()) {
-            const rect = rects[i];
+            let rect = rects[i];
             if (column.isDestroyed || column.hidden || (owner.laneField && owner.getLane(column.laneValue)?.collapsed) ||
                 !rect.width || !rect.height) continue;
             if (rect.containsPoint(clientX, clientY)) return {column, keepSlot: false};
@@ -485,7 +485,7 @@ class BoardSortZone extends SortZone {
      * @protected
      */
     cloneCardVdom(record) {
-        const
+        let
             {owner} = this,
             card    = owner.getCard(record),
             clone   = card?.vdom
@@ -539,14 +539,14 @@ class BoardSortZone extends SortZone {
             return base
         }
 
-        const
+        let
             angles       = [3, -4, 5, -6],
             leadRecord   = records[0],
             leadClone    = me.cloneCardVdom(leadRecord),
             leadRect     = me.dragCardRects?.get(owner.getKey(leadRecord)) || me.dragElementRect || null,
             stackRecords = records.slice(1, 5),
             stackClones  = stackRecords.map((record, i) => {
-                const
+                let
                     clone   = me.cloneCardVdom(record),
                     rect    = me.dragCardRects?.get(owner.getKey(record)) || null,
                     angle   = angles[i % angles.length],
@@ -637,7 +637,7 @@ class BoardSortZone extends SortZone {
      * @protected
      */
     getBoardRecords(filterFn) {
-        const {owner} = this;
+        let {owner} = this;
 
         return owner.getColumns().flatMap(column => column?.status ? owner.getColumnRecords(column.status, column.laneValue).filter(filterFn) : [])
     }
@@ -652,7 +652,7 @@ class BoardSortZone extends SortZone {
      * @returns {Promise<Number>}
      */
     async getIndexAt(column, clientY) {
-        const
+        let
             cards = this.getColumnCards(column).filter(item => item !== this.dragComponent),
             rects = cards.length ? await this.owner.getDomRect(cards.map(card => card.id)) : [],
             top   = clientY - (this.offsetY || 0),
@@ -898,29 +898,29 @@ class BoardSortZone extends SortZone {
      * @param {Object} data
      */
     async processDragEnd(data) {
-        const me = this;
+        let me = this;
 
         me.isOverDragging = false;
         await me.columnEntry;
         await me.edgeScrollStep;
         if (me.isDestroying || me.isDestroyed) return;
 
-        const terminal = Number.isFinite(data.clientX) && Number.isFinite(data.clientY) ? data : me.pendingColumnMove;
+        let terminal = Number.isFinite(data.clientX) && Number.isFinite(data.clientY) ? data : me.pendingColumnMove;
         me.pendingColumnMove = null;
 
         let releaseColumn = data.cancelled ? null : me.activeColumn;
         if (releaseColumn && terminal) {
-            const liveSource = me.columnRects && me.dragComponent && !me.dragComponent.isDestroyed &&
+            let liveSource = me.columnRects && me.dragComponent && !me.dragComponent.isDestroyed &&
                 !me.owner.isDestroying && !me.owner.isDestroyed && me.dragRecord &&
                 me.owner.store?.get(me.owner.getKey(me.dragRecord)) === me.dragRecord;
 
-            const target = liveSource ? await me.getReleaseTarget(terminal) : null;
+            let target = liveSource ? await me.getReleaseTarget(terminal) : null;
             releaseColumn = target?.column;
             if (releaseColumn && releaseColumn !== me.activeColumn) {
                 await me.enterColumn(releaseColumn, terminal)
             } else if (target && !target.keepSlot && me.itemRects) {
                 // Apply the release once; it must not start the Engine's continuing overdrag poll.
-                const moving = super.onDragMove(terminal);
+                let moving = super.onDragMove(terminal);
                 me.isOverDragging = false;
                 await moving
             }
@@ -989,7 +989,7 @@ class BoardSortZone extends SortZone {
 
         if (commit) {
             if (records.length > 1) {
-                const
+                let
                     dragged        = new Set(records),
                     // Read before the first write moves anything: the board's own records, so a replaced one drops out
                     liveRecords    = me.getBoardRecords(record => dragged.has(record)),
@@ -999,7 +999,7 @@ class BoardSortZone extends SortZone {
                     wasNormalizing = owner.isNormalizing;
 
                 liveRecords.forEach(record => {
-                    const
+                    let
                         pos = owner.getCardPosition(record),
                         col = owner.getColumn(pos.status, pos.lane);
 
@@ -1009,17 +1009,17 @@ class BoardSortZone extends SortZone {
                 owner.isNormalizing = true;
 
                 try {
-                    const lead = owner.moveCard(commit);
+                    let lead = owner.moveCard(commit);
 
                     if (lead) {
-                        const
+                        let
                             leadIndex = liveRecords.indexOf(lead),
                             // Moves each record next to the one placed before it, starting at the held card
                             place     = (list, side) => {
                                 let anchor = owner.getKey(lead);
 
                                 return list.map(record => {
-                                    const moved = owner.moveCard({[side]: anchor, lane: commit.lane, record, status: commit.status});
+                                    let moved = owner.moveCard({[side]: anchor, lane: commit.lane, record, status: commit.status});
                                     moved && (anchor = owner.getKey(moved));
                                     return moved
                                 }).filter(Boolean)
@@ -1073,10 +1073,10 @@ class BoardSortZone extends SortZone {
      * @protected
      */
     setGhostCards(records, isGhost) {
-        const {owner} = this;
+        let {owner} = this;
 
         records?.forEach(record => {
-            const card = owner?.getCard(record);
+            let card = owner?.getCard(record);
             card && !card.isDestroyed && card.toggleCls('neo-board-card-ghost', isGhost)
         })
     }
@@ -1121,7 +1121,7 @@ class BoardSortZone extends SortZone {
         });
 
         if (bodyStyle && activeColumn && !activeColumn.isDestroyed) {
-            const {body} = activeColumn;
+            let {body} = activeColumn;
 
             delete body.getVdomItemsRoot().style?.minHeight;
             body.style = {...body.style, height: bodyStyle.height || null, position: bodyStyle.position || null}
@@ -1318,7 +1318,7 @@ class BoardSortZone extends SortZone {
      * @param {Object} rect
      */
     updateItem(index, rect) {
-        const item = this.columnItems?.[this.indexMap[index]];
+        let item = this.columnItems?.[this.indexMap[index]];
 
         if (item) {
             item.wrapperStyle = {...item.wrapperStyle, left: `${rect.x}px`, top: `${rect.y}px`}

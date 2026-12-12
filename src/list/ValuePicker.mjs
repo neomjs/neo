@@ -297,8 +297,8 @@ class ValuePicker extends Buffered {
      * @returns {Object[]}
      */
     createItemContent(record, logicalIndex, poolIndex) {
-        const label = this.getOptionLabel(record), search = this.searchValue.toLowerCase(), cn = [];
-        let   start = 0, index;
+        let label = this.getOptionLabel(record), search = this.searchValue.toLowerCase(), cn = [];
+        let start = 0, index;
 
         while (search && (index = label.toLowerCase().indexOf(search, start)) !== -1) {
             if (index > start) cn.push({vtype: 'text', text: label.slice(start, index)});
@@ -319,10 +319,10 @@ class ValuePicker extends Buffered {
      */
     createItems(silent=false) {
         if (this.isDestroyed) return Promise.resolve();
-        const focus  = this.captureItemFocusState(), serial = this.#focusSerial;
-        const result = super.createItems(true);
+        let focus  = this.captureItemFocusState(), serial = this.#focusSerial;
+        let result = super.createItems(true);
         if (!this.store) return result;
-        const root       = this.getVdomRoot(), footerId = this.id + '__refine',
+        let root         = this.getVdomRoot(), footerId = this.id + '__refine',
             descriptions = String(root['aria-describedby'] || '').split(/\s+/).filter(id => id && id !== footerId);
         if (this.#overflowing) {
             descriptions.push(footerId);
@@ -351,7 +351,7 @@ class ValuePicker extends Buffered {
      * @protected
      */
     createPooledItem(item) {
-        const node  = super.createPooledItem(item), selected = this.#selectedKeys.has(this.store.getKey(item.record)),
+        let node    = super.createPooledItem(item), selected = this.#selectedKeys.has(this.store.getKey(item.record)),
               count = item.record.count ?? 0;
 
         selected && node.cls.push('neo-selected');
@@ -417,7 +417,7 @@ class ValuePicker extends Buffered {
      * @param {Object} data
      */
     onItemClick(node, data) {
-        const key = this.store.getCanonicalKey(node.data?.recordId ?? this.getItemRecordId(node.id));
+        let key = this.store.getCanonicalKey(node.data?.recordId ?? this.getItemRecordId(node.id));
         this.#focusedKey = key;
         this.#focusPending = false;
         ++this.#focusSerial;
@@ -429,9 +429,9 @@ class ValuePicker extends Buffered {
      * @param {Object} data
      */
     onOptionKeyDown(data) {
-        const store = this.store, count = store?.getCount() || 0;
+        let store = this.store, count = store?.getCount() || 0;
         if (!count) return;
-        const record = store.get(this.#focusedKey), current = record ? store.indexOf(record) : -1;
+        let record = store.get(this.#focusedKey), current = record ? store.indexOf(record) : -1;
         let next;
         switch (data.key) {
             case 'ArrowDown': case 'Down': next = current < 0 ? 0 : Math.min(count - 1, current + 1); break;
@@ -449,7 +449,7 @@ class ValuePicker extends Buffered {
      * @param {Object} data
      */
     onOptionNavigate(data) {
-        const key  = this.store.getCanonicalKey(data.activeRecordId ?? this.getItemRecordId(data.activeItem || '')),
+        let key    = this.store.getCanonicalKey(data.activeRecordId ?? this.getItemRecordId(data.activeItem || '')),
             record = this.store.get(key);
         if (data.activeItem && this.getItemRecordId(data.activeItem) !== key) return;
         if (this.#focusPending && key !== this.#focusedKey) return;
@@ -494,7 +494,7 @@ class ValuePicker extends Buffered {
     queueOptionsRefresh() {
         if (this.#refreshQueued) return;
         this.#refreshQueued = true;
-        const generation = this.#refreshGeneration;
+        let generation = this.#refreshGeneration;
         queueMicrotask(() => {
             if (generation !== this.#refreshGeneration || this.isDestroyed) return;
             this.#refreshQueued = false;
@@ -524,7 +524,7 @@ class ValuePicker extends Buffered {
      * @protected
      */
     refreshOptions() {
-        const me = this, store = me.store;
+        let me = this, store = me.store;
         if (!store || me.#refreshing) return;
         if (me.#refreshQueued) {
             ++me.#refreshGeneration;
@@ -534,10 +534,10 @@ class ValuePicker extends Buffered {
         ++me.#focusSerial;
         me.#focusPending = false;
         try {
-            const admitted   = new Set(), search = me.searchValue.toLowerCase();
-            let   unselected = 0, matches = 0;
+            let admitted   = new Set(), search = me.searchValue.toLowerCase();
+            let unselected = 0, matches = 0;
             (store.allItems || store).items.forEach(record => {
-                const key = store.getKey(record), selected = me.#selectedKeys.has(key),
+                let key   = store.getKey(record), selected = me.#selectedKeys.has(key),
                     match = me.getOptionLabel(record).toLowerCase().includes(search);
                 if (match) ++matches;
                 if (selected || match && unselected++ < me.maxMatchingOptions) admitted.add(key)
@@ -546,14 +546,14 @@ class ValuePicker extends Buffered {
             me.#matchingCount = matches;
             me.#overflowing = unselected > me.maxMatchingOptions;
             if (!store.filters.includes(me.#optionsFilter)) {
-                const role = 'value-picker:' + me.id;
+                let role = 'value-picker:' + me.id;
                 store.filters = [...store.filters, {
                     property: 'label', ownerRole: role,
                     filterBy: ({item}) => !me.#admittedKeys.has(store.getKey(item))
                 }];
                 me.#optionsFilter = store.filters.find(filter => filter.ownerRole === role)
             } else store.filter();
-            const focused = store.get(me.#focusedKey);
+            let focused = store.get(me.#focusedKey);
             me._focusIndex = focused ? store.indexOf(focused) : null;
             if (!focused) me.#focusedKey = null;
             me.createItems()
@@ -582,7 +582,7 @@ class ValuePicker extends Buffered {
     restoreItemFocus(state) {
         if (!this.#focusPending && state && state.recordId === this.#focusedKey) {
             super.restoreItemFocus(state);
-            const record = Neo.isNumber(this.focusIndex) ? this.store.getAt(this.focusIndex) : this.focusIndex;
+            let record = Neo.isNumber(this.focusIndex) ? this.store.getAt(this.focusIndex) : this.focusIndex;
             this.#focusedKey = record ? this.store.getKey(record) : null
         }
     }
@@ -592,9 +592,9 @@ class ValuePicker extends Buffered {
      * @param {*} key
      */
     toggleOption(key) {
-        const record = this.store?.get(key);
+        let record = this.store?.get(key);
         if (!record || record[this.disabledField]) return;
-        const selected = this.#selectedKeys.has(key), selection = this.selection.slice();
+        let selected = this.#selectedKeys.has(key), selection = this.selection.slice();
         if (selected) selection.splice(selection.indexOf(key), 1);
         else selection.push(key);
         /**
@@ -612,8 +612,8 @@ class ValuePicker extends Buffered {
      * @returns {Promise<void>}
      */
     async updateItemFocus(value) {
-        const store = this.store, index = Neo.isNumber(value) ? value : store?.indexOf(value), record = store?.getAt(index),
-            serial  = ++this.#focusSerial;
+        let store  = this.store, index = Neo.isNumber(value) ? value : store?.indexOf(value), record = store?.getAt(index),
+            serial = ++this.#focusSerial;
         this.#focusPending = false;
         if (!record) {
             this.#focusedKey = null;
@@ -631,7 +631,7 @@ class ValuePicker extends Buffered {
                 direction: 'top', id: this.id, value: this.scrollTop, windowId: this.windowId
             });
             if (this.isDestroyed || serial !== this.#focusSerial || this.store !== store) return;
-            const slot = this.recordSlotMap.get(this.toRecordMapKey(this.#focusedKey));
+            let slot = this.recordSlotMap.get(this.toRecordMapKey(this.#focusedKey));
             if (slot !== undefined && this.mounted) await Neo.main.addon.Navigator.navigateTo({
                 data  : this.navigator, fromTarget: this.id,
                 target: this.getSlotId(slot), windowId: this.windowId

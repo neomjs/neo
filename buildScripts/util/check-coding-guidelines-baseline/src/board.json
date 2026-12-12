@@ -1,11 +1,7 @@
 {
-  "src/board/Card.mjs": {
-    "no-method-const": ["Card.commitTitleEdit","Card.onInlineKeyDown","Card.renderItems","Card.startTitleEdit"]
-  },
   "src/board/CardEditor.mjs": {
     "compact-jsdoc-loss": ["CardEditor.fieldMap","CardEditor.headerConfig","CardEditor.title"],
     "max-positional-params": ["CardEditor.parseFieldValue"],
-    "no-method-const": ["CardEditor.ensureModelFields","CardEditor.formatFieldValue","CardEditor.getChanges","CardEditor.getFieldValue","CardEditor.getLaneOptions","CardEditor.labelOnTop","CardEditor.parseFieldValue","CardEditor.setFieldValue","CardEditor.syncFormFields"],
     "prefer-batch-set": ["CardEditor.openForCard"],
     "prefer-me-alias": ["CardEditor.afterSetCard"]
   },
@@ -13,42 +9,35 @@
     "compact-jsdoc-loss": ["Column.windowRecords"],
     "method-jsdoc": ["Column.updateSpacers"],
     "method-order": ["Column.afterSetCollapsed","Column.applyBodyScroll","Column.applyColor","Column.createHeaderNodes","Column.measureWindow","Column.onBodyScroll","Column.scheduleWindowMeasurement"],
-    "no-method-const": ["Column.applyBodyScroll","Column.createHeaderNodes","Column.get body","Column.get header","Column.get isWipExceeded","Column.getSpacerCounts","Column.measureWindow","Column.onBodyScroll","Column.scheduleWindowMeasurement","Column.scrollToRecord","Column.syncSummary","Column.updateHeader","Column.updateSpacers"],
     "prefer-me-alias": ["Column.afterSetMaxRenderedCards","Column.construct","Column.get retentionLimit","Column.get windowCapacity","Column.onBodyScroll","Column.setWindowStart","Column.syncSummary"],
     "static-config-order": ["Column.layout"]
   },
   "src/board/ColumnBody.mjs": {
     "method-order": ["ColumnBody.afterSetMounted"],
-    "no-method-const": ["ColumnBody.onScrollCapture"],
     "prefer-me-alias": ["ColumnBody.onScrollCapture"]
   },
   "src/board/ColumnSortZone.mjs": {
-    "no-method-const": ["ColumnSortZone.getSwitchExtent","ColumnSortZone.onItemInsert"],
     "prefer-me-alias": ["ColumnSortZone.onDragEnd","ColumnSortZone.onDragMove"]
   },
   "src/board/Container.mjs": {
     "compact-jsdoc-loss": ["Board.ariaLabel_","Board.cardMap","Board.columnSortZoneConfig","Board.retainedCards","Board.sortZoneConfig"],
     "max-positional-params": ["Board.#recordsForColumn"],
     "method-order": ["Board.#adopt","Board.activateCard","Board.afterSetColumnSummary","Board.afterSetColumnsResortable","Board.afterSetSelectionModel","Board.afterSetStore","Board.getCard","Board.getCardEditor","Board.getColumnConfigs","Board.rebalanceColumn"],
-    "no-method-const": ["Board.#adopt","Board.#projectionRecords","Board.#recordsForColumn","Board.afterSetEmptyLaneTitle","Board.afterSetLanes","Board.beforeSetStore","Board.getCard","Board.getColumn","Board.getColumnConfigs","Board.getColumnId","Board.getColumns","Board.getLaneConfigs","Board.getSourceRecord","Board.moveCard","Board.moveColumn","Board.normalizeOrder","Board.onStoreRecordChange","Board.project","Board.projectLaneColumns","Board.reconcileColumn","Board.retireCards","Board.slug","Board.trimRetainedCards"],
     "no-private-methods": ["Board.#adopt","Board.#projectionRecords","Board.#recordsForColumn"],
     "prefer-me-alias": ["Board.#projectionRecords","Board.getCard","Board.getColumn","Board.getOpenColumns"],
     "static-config-order": ["Board.ariaLabel_","Board.columns_","Board.emptyLaneTitle_"]
   },
   "src/board/LaneRow.mjs": {
-    "no-method-const": ["LaneRow.createHeaderNodes","LaneRow.get columnContainer","LaneRow.get header"],
     "prefer-me-alias": ["LaneRow.construct"]
   },
   "src/board/SelectionModel.mjs": {
     "max-positional-params": ["SelectionModel.annotateCard","SelectionModel.selectColumnRange"],
     "method-order": ["SelectionModel.deselect"],
-    "no-method-const": ["SelectionModel.ensureFocusedCard","SelectionModel.getRovingTabKey","SelectionModel.isEditableTarget","SelectionModel.resolveKey","SelectionModel.stepHorizontal"],
     "prefer-me-alias": ["SelectionModel.onKeyDownDown","SelectionModel.onKeyDownEscape","SelectionModel.onKeyDownLeft","SelectionModel.onKeyDownRight","SelectionModel.onKeyDownUp"]
   },
   "src/board/SortZone.mjs": {
     "max-positional-params": ["BoardSortZone.beginColumnSort","BoardSortZone.enterColumn","BoardSortZone.getEdgeScrollDelta","BoardSortZone.runColumnEntry"],
     "method-order": ["BoardSortZone.clearGhostCards","BoardSortZone.getBoardRecords","BoardSortZone.getColumnCards","BoardSortZone.getDropAnchor","BoardSortZone.openCardsUpdate","BoardSortZone.processDragEnd"],
-    "no-method-const": ["BoardSortZone.armCard","BoardSortZone.beginColumnSort","BoardSortZone.cloneCardVdom","BoardSortZone.getBoardRecords","BoardSortZone.getCardFromPath","BoardSortZone.getDragProxyConfig","BoardSortZone.getEdgeScrollStep","BoardSortZone.getIndexAt","BoardSortZone.getReleaseTarget","BoardSortZone.processDragEnd","BoardSortZone.restoreColumn","BoardSortZone.setGhostCards","BoardSortZone.updateItem"],
     "prefer-me-alias": ["BoardSortZone.adjustItemCls","BoardSortZone.getIndexAt"]
   }
 }
