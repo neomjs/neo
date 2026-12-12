@@ -1,7 +1,6 @@
 import fs                                                                    from 'fs-extra';
 import path                                                                  from 'path';
-import {spawnSync}                                                           from 'child_process';
-import {copyDistAppAssets, copyDistExampleFavicon, excludedResourcesFor}     from '../../util/distAppAssets.mjs';
+import {copyDistAppAssets, copyDistExampleFavicon, copyDistResources}        from '../../util/distAppAssets.mjs';
 import {minifyHtml}                                                          from '../../util/minifyHtml.mjs';
 import * as Terser                                                           from 'terser';
 import workerContextRebasePlugin                                             from '../workerContextRebasePlugin.mjs';
@@ -9,7 +8,6 @@ import {preserveDocsExampleMode, rewritePathnameConfig, rewritePathnameHtml} fro
 
 const
     cwd            = process.cwd(),
-    cpOpts         = {env: process.env, cwd: cwd, stdio: 'inherit', shell: true},
     requireJson    = path => JSON.parse(fs.readFileSync((path))),
     packageJson    = requireJson(path.resolve(cwd, 'package.json')),
     neoPath        = packageJson.name.includes('neo.mjs') ? './' : './node_modules/neo.mjs/',
@@ -43,23 +41,15 @@ export default async function(env) {
     fs.writeFileSync(outputPath, content.code);
 
     const copyResources = resourcesPath => {
-        let inputPath  = path.resolve(cwd, resourcesPath),
-            outputPath = path.resolve(cwd, buildTarget.folder, resourcesPath),
-            excluded   = excludedResourcesFor(resourcesPath),
-            excludeArg = excluded.length ? ` -x ${excluded.join(',')}` : '',
-            childProcess, content, filePath;
+        const outputPath = copyDistResources(cwd, buildTarget.folder, resourcesPath);
 
-        if (fs.existsSync(inputPath)) {
-            childProcess = spawnSync('node', [`${neoPath}/buildScripts/util/copyFolder.mjs -s ${inputPath} -t ${outputPath}${excludeArg}`], cpOpts);
-            childProcess.status && process.exit(childProcess.status);
-
+        if (outputPath) {
             // Minify all json files inside the copied resources folder
             fs.readdirSync(outputPath, {recursive: true}).forEach(fileOrFolder => {
                 if (fileOrFolder.endsWith('.json')) {
-                    filePath = path.join(outputPath, fileOrFolder);
-                    content  = requireJson(filePath);
+                    const filePath = path.join(outputPath, fileOrFolder);
 
-                    fs.writeFileSync(filePath, JSON.stringify(content));
+                    fs.writeFileSync(filePath, JSON.stringify(requireJson(filePath)));
                 }
             });
         }
