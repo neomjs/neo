@@ -153,7 +153,6 @@ test.describe('Neo.component.Gallery InternalId Support', () => {
 
             list = Neo.create(List, {
                 appName,
-                autoDestroyStore: false,
                 displayField    : 'text',
                 id              : 'test-list-collection-' + testRun,
                 selectionModel  : {},

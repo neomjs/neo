@@ -21,11 +21,6 @@ class ValueList extends ChipList {
          */
         className: 'Neo.form.field.chip.ValueList',
         /**
-         * The field owns the shared Store; this projection never destroys it.
-         * @member {Boolean} autoDestroyStore=false
-         */
-        autoDestroyStore: false,
-        /**
          * @member {String[]} cls=['neo-chip-field-values']
          * @reactive
          */

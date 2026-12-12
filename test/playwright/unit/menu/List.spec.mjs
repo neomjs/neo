@@ -42,6 +42,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Instance       from '../../../../src/manager/Instance.mjs';
 import MenuList       from '../../../../src/menu/List.mjs';
+import MenuStore      from '../../../../src/menu/Store.mjs';
 
 /**
  * @summary Creates a root or descendant Menu with DOM-dependent mount work neutralized.
@@ -482,8 +483,8 @@ test.describe('Neo.menu.List pointer rest', () => {
 
     test('a rest pending when its menu is destroyed shows nothing, even from a store that outlives the menu', async () => {
         const
-            {root, parentId} = createMountedRoot({autoDestroyStore: false}),
-            {store}          = root,
+            store            = Neo.create(MenuStore),
+            {root, parentId} = createMountedRoot({store}),
             {showSubMenu}    = MenuList.prototype;
 
         let shown = 0;

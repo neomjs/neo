@@ -490,8 +490,6 @@ class Button extends Component {
                     retired = me.menuList;
 
                 if (retired) {
-                    // A store the replacement shares stays alive: only the retired list goes
-                    retired.store === list.store && (retired.autoDestroyStore = false);
                     retired.destroy(true, false)
                 }
 

@@ -169,9 +169,7 @@ class Tree extends Base {
      */
     beforeSetStore(value, oldValue) {
         if (!value) {
-            value = Neo.create(Collection, {
-                keyProperty: 'id'
-            })
+            value = {module: Collection, keyProperty: 'id'}
         }
 
         return super.beforeSetStore(value, oldValue)

@@ -313,6 +313,17 @@ class Time extends Picker {
     }
 
     /**
+     * Releases the collection created for the time picker.
+     * @param {Array} args
+     */
+    destroy(...args) {
+        let {collection} = this;
+
+        super.destroy(...args);
+        collection?.destroy()
+    }
+
+    /**
      * @param {Function} [callback]
      */
     focusInputEl(callback) {

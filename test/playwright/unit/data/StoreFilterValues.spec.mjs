@@ -239,7 +239,7 @@ test.describe('Store column filter contract', () => {
         const store = await makeStore({data: [{id: 1, category: 'blue'}]});
         store.filters = [{property: 'category', operator: 'typedIncluded', value: ['blue'], ownerRole: 'header-picker'},
             {property: 'category', operator: 'like', value: 'bl'}];
-        const list    = create(List, {store, autoDestroyStore: false, displayField: 'category', highlightFilterValue: true});
+        const list    = create(List, {store, displayField: 'category', highlightFilterValue: true});
         const content = list.createItemContent(store.get(1), 0);
         expect(content).toBe('<span class="neo-highlight-search">bl</span>ue');
         expect(store.getFilter('category', 'header-picker').value).toEqual(['blue'])
