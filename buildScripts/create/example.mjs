@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
-import {Command}       from 'commander';
-import fs              from 'fs-extra';
-import os              from 'os';
-import path            from 'path';
-import {fileURLToPath} from 'url';
-import isEntryModule   from '../util/isEntryModule.mjs';
-import {sanitizeInput} from '../util/sanitizer.mjs';
+import {Command}               from 'commander';
+import fs                      from 'fs-extra';
+import os                      from 'os';
+import path                    from 'path';
+import {fileURLToPath}         from 'url';
+import isEntryModule           from '../util/isEntryModule.mjs';
+import {assertNoExistingFiles} from '../util/assertNoExistingFiles.mjs';
+import {sanitizeInput}         from '../util/sanitizer.mjs';
 
 const
     __dirname   = fileURLToPath(new URL('../', import.meta.url)),
@@ -43,21 +44,7 @@ export function generateExample(className, targetCwd=cwd) {
         'MainContainer.mjs'
     ];
 
-    const collisions = [];
-
-    for (const file of files) {
-        const filePath = path.join(classFolder, file);
-
-        if (fs.existsSync(filePath)) {
-            collisions.push(filePath);
-        }
-    }
-
-    if (collisions.length > 0) {
-        throw new Error(
-            `Cannot generate example. Existing files:\n${collisions.join('\n')}`
-        );
-    }
+    assertNoExistingFiles('example', files.map(file => path.join(classFolder, file)));
 
     if (!fs.existsSync(classFolder)) {
         fs.mkdirpSync(classFolder, {recursive: true});

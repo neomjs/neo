@@ -9,6 +9,7 @@ import os                        from 'os';
 import path                      from 'path';
 import {fileURLToPath}           from 'url';
 import {assertInteractivePrompt} from '../util/assertInteractivePrompt.mjs';
+import {assertNoExistingFiles}   from '../util/assertNoExistingFiles.mjs';
 import isEntryModule             from '../util/isEntryModule.mjs';
 import {sanitizeInput}           from '../util/sanitizer.mjs';
 
@@ -695,6 +696,13 @@ if (programOpts.info) {
             root,
             scssClass = undefined,
         } = opts, baseFileName;
+
+        try {
+            assertNoExistingFiles('class', [path.join(classFolder, file + '.mjs')]);
+        } catch (err) {
+            console.error(err.message);
+            process.exit(1);
+        }
 
         fs.mkdirpSync(classFolder, {recursive: true});
 

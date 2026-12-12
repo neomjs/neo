@@ -7,6 +7,7 @@ import inquirer                  from 'inquirer';
 import os                        from 'os';
 import path                      from 'path';
 import {assertInteractivePrompt} from '../util/assertInteractivePrompt.mjs';
+import {assertNoExistingFiles}   from '../util/assertNoExistingFiles.mjs';
 import {sanitizeInput}           from '../util/sanitizer.mjs';
 import {resolveThemeClassMap}    from '../util/themeCss.mjs';
 import {themeCssRoots}           from '../util/themeCssRoots.mjs';
@@ -130,6 +131,21 @@ if (programOpts.info) {
         if (themes.length > 0 && !themes.includes('none') && !mainThreadAddons.includes('Stylesheet')) {
             console.error('ERROR! The Stylesheet mainThreadAddon is mandatory in case you are using themes');
             console.log('Exiting with error.');
+            process.exit(1);
+        }
+
+        try {
+            assertNoExistingFiles('app', [
+                path.join(folder, 'app.mjs'),
+                path.join(folder, 'index.html'),
+                path.join(folder, 'neo-config.json'),
+                path.join(folder, 'view', 'Viewport.mjs'),
+                path.join(folder, 'view', 'MainView.mjs'),
+                path.join(folder, 'view', 'MainViewController.mjs'),
+                path.join(folder, 'view', 'MainStateProvider.mjs')
+            ]);
+        } catch (err) {
+            console.error(err.message);
             process.exit(1);
         }
 

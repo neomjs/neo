@@ -46,6 +46,40 @@ test.describe('buildScripts/create scripts run from a consumer workspace (#21825
         expect(exists('resources/css/src/apps/myapp/Foo.css')).toBe(true);
     });
 
+    test('create-component refuses a second run and preserves both class and CSS files (#24093)', () => {
+        test.setTimeout(60_000);
+
+        const args  = ['-c', 'MyApp.view.Card', '-b', 'container.Base', '-n', 'no', '-C', 'no', '-p', 'no'],
+              first = run('component.mjs', args);
+
+        expect(first.status, first.stderr).toBe(0);
+
+        const clsFile = path.join(root, 'apps/myapp/view/Card.mjs'),
+              cssFile = path.join(root, 'resources/css/src/apps/myapp/Card.css'),
+              clsEdit = '// keep class\n' + fs.readFileSync(clsFile, 'utf8'),
+              cssEdit = '/* keep css */\n' + fs.readFileSync(cssFile, 'utf8');
+
+        fs.writeFileSync(clsFile, clsEdit);
+        fs.writeFileSync(cssFile, cssEdit);
+
+        const second = run('component.mjs', args);
+
+        expect(second.status).toBe(1);
+        expect(second.stderr).toContain('Existing files:');
+        expect(second.stderr).toContain(clsFile);
+        expect(fs.readFileSync(clsFile, 'utf8')).toBe(clsEdit);
+        expect(fs.readFileSync(cssFile, 'utf8')).toBe(cssEdit);
+
+        // Removing only the class file still stops on the existing CSS stub before overwriting it
+        fs.unlinkSync(clsFile);
+        const cssOnly = run('css.mjs', ['-c', 'MyApp.view.Card', '-b', 'container.Base']);
+
+        expect(cssOnly.status).toBe(1);
+        expect(cssOnly.stderr).toContain('Existing files:');
+        expect(cssOnly.stderr).toContain(cssFile);
+        expect(fs.readFileSync(cssFile, 'utf8')).toBe(cssEdit);
+    });
+
     test('create-class, create-app and create-app-minimal each run with arguments', () => {
         test.setTimeout(60_000);
 

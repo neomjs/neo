@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
-import {Command}           from 'commander';
-import fs                  from 'fs-extra';
-import os                  from 'os';
-import path                from 'path';
-import {fileURLToPath}     from 'url';
-import {sanitizeInput}     from '../util/sanitizer.mjs';
-import {getThemeNamespace} from '../../src/util/Theme.mjs';
+import {Command}               from 'commander';
+import fs                      from 'fs-extra';
+import os                      from 'os';
+import path                    from 'path';
+import {fileURLToPath}         from 'url';
+import {assertNoExistingFiles} from '../util/assertNoExistingFiles.mjs';
+import {sanitizeInput}         from '../util/sanitizer.mjs';
+import {getThemeNamespace}     from '../../src/util/Theme.mjs';
 
 const
     __dirname   = fileURLToPath(new URL('../', import.meta.url)),
@@ -33,6 +34,21 @@ if (namespace[0] === 'Neo') namespace.shift();
 const relative    = path.join(...namespace);
 let   classFolder = path.join(cwd, 'resources/css/src', relative);
 
+// iterate over themes
+let themeFoldersPath = path.join(cwd, 'resources/css/');
+
+const themeFolders = fs.existsSync(themeFoldersPath) ? listDirectories(themeFoldersPath) : [];
+
+try {
+    assertNoExistingFiles('CSS', [
+        path.join(classFolder, `${file}.css`),
+        ...themeFolders.map(theme => path.join(cwd, 'resources/css', theme, relative, `${file}.css`))
+    ]);
+} catch (err) {
+    console.error(err.message);
+    process.exit(1);
+}
+
 if (!fs.existsSync(classFolder)) {
     fs.mkdirpSync(classFolder, {recursive: true});
 }
@@ -43,11 +59,6 @@ const template     = `.${cssClassName} {
     background-color: var(--${cssClassName.toLowerCase()}-background-color); /* this is an example */
 }`;
 createCssStub(classFolder, file, template);
-
-// iterate over themes
-let themeFoldersPath = path.join(cwd, 'resources/css/');
-
-const themeFolders = listDirectories(themeFoldersPath);
 
 themeFolders.forEach(theme => {
     classFolder = path.join(cwd, 'resources/css', theme, relative);
