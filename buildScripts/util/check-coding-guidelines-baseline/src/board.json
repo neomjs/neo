@@ -1,142 +1,43 @@
 {
   "src/board/CardEditor.mjs": {
-    "compact-jsdoc-loss": [
-      "CardEditor.fieldMap",
-      "CardEditor.headerConfig",
-      "CardEditor.title"
-    ],
-    "max-positional-params": [
-      "CardEditor.parseFieldValue"
-    ],
-    "prefer-batch-set": [
-      "CardEditor.openForCard"
-    ],
-    "prefer-me-alias": [
-      "CardEditor.afterSetCard"
-    ]
+    "compact-jsdoc-loss": ["CardEditor.fieldMap","CardEditor.headerConfig","CardEditor.title"],
+    "max-positional-params": ["CardEditor.parseFieldValue"],
+    "prefer-batch-set": ["CardEditor.openForCard"],
+    "prefer-me-alias": ["CardEditor.afterSetCard"]
   },
   "src/board/Column.mjs": {
-    "compact-jsdoc-loss": [
-      "Column.windowRecords"
-    ],
-    "method-jsdoc": [
-      "Column.updateSpacers"
-    ],
-    "method-order": [
-      "Column.afterSetCollapsed",
-      "Column.applyBodyScroll",
-      "Column.applyColor",
-      "Column.createHeaderNodes",
-      "Column.measureWindow",
-      "Column.onBodyScroll",
-      "Column.scheduleWindowMeasurement"
-    ],
-    "prefer-me-alias": [
-      "Column.afterSetMaxRenderedCards",
-      "Column.construct",
-      "Column.get retentionLimit",
-      "Column.get windowCapacity",
-      "Column.onBodyScroll",
-      "Column.setWindowStart",
-      "Column.syncSummary"
-    ],
-    "static-config-order": [
-      "Column.layout"
-    ]
+    "compact-jsdoc-loss": ["Column.windowRecords"],
+    "method-jsdoc": ["Column.updateSpacers"],
+    "method-order": ["Column.afterSetCollapsed","Column.applyBodyScroll","Column.applyColor","Column.createHeaderNodes","Column.measureWindow","Column.onBodyScroll","Column.scheduleWindowMeasurement"],
+    "prefer-me-alias": ["Column.afterSetMaxRenderedCards","Column.construct","Column.get retentionLimit","Column.get windowCapacity","Column.onBodyScroll","Column.setWindowStart","Column.syncSummary"],
+    "static-config-order": ["Column.layout"]
   },
   "src/board/ColumnBody.mjs": {
-    "method-order": [
-      "ColumnBody.afterSetMounted"
-    ],
-    "prefer-me-alias": [
-      "ColumnBody.onScrollCapture"
-    ]
+    "method-order": ["ColumnBody.afterSetMounted"],
+    "prefer-me-alias": ["ColumnBody.onScrollCapture"]
   },
   "src/board/ColumnSortZone.mjs": {
-    "prefer-me-alias": [
-      "ColumnSortZone.onDragEnd",
-      "ColumnSortZone.onDragMove"
-    ]
+    "prefer-me-alias": ["ColumnSortZone.onDragEnd","ColumnSortZone.onDragMove"]
   },
   "src/board/Container.mjs": {
-    "compact-jsdoc-loss": [
-      "Board.ariaLabel_",
-      "Board.cardMap",
-      "Board.columnSortZoneConfig",
-      "Board.retainedCards",
-      "Board.sortZoneConfig"
-    ],
-    "max-positional-params": [
-      "Board.#recordsForColumn"
-    ],
-    "method-order": [
-      "Board.#adopt",
-      "Board.activateCard",
-      "Board.afterSetColumnSummary",
-      "Board.afterSetColumnsResortable",
-      "Board.afterSetSelectionModel",
-      "Board.afterSetStore",
-      "Board.getCard",
-      "Board.getCardEditor",
-      "Board.getColumnConfigs",
-      "Board.rebalanceColumn"
-    ],
-    "no-private-methods": [
-      "Board.#adopt",
-      "Board.#projectionRecords",
-      "Board.#recordsForColumn"
-    ],
-    "prefer-me-alias": [
-      "Board.#projectionRecords",
-      "Board.getCard",
-      "Board.getColumn",
-      "Board.getOpenColumns"
-    ],
-    "static-config-order": [
-      "Board.ariaLabel_",
-      "Board.columns_",
-      "Board.emptyLaneTitle_"
-    ]
+    "compact-jsdoc-loss": ["Board.ariaLabel_","Board.cardMap","Board.columnSortZoneConfig","Board.retainedCards","Board.sortZoneConfig"],
+    "max-positional-params": ["Board.#recordsForColumn"],
+    "method-order": ["Board.#adopt","Board.activateCard","Board.afterSetColumnSummary","Board.afterSetColumnsResortable","Board.afterSetSelectionModel","Board.afterSetStore","Board.getCard","Board.getCardEditor","Board.getColumnConfigs","Board.rebalanceColumn"],
+    "no-private-methods": ["Board.#adopt","Board.#projectionRecords","Board.#recordsForColumn"],
+    "prefer-me-alias": ["Board.#projectionRecords","Board.getCard","Board.getColumn","Board.getOpenColumns"],
+    "static-config-order": ["Board.ariaLabel_","Board.columns_","Board.emptyLaneTitle_"]
   },
   "src/board/LaneRow.mjs": {
-    "prefer-me-alias": [
-      "LaneRow.construct"
-    ]
+    "prefer-me-alias": ["LaneRow.construct"]
   },
   "src/board/SelectionModel.mjs": {
-    "max-positional-params": [
-      "SelectionModel.annotateCard",
-      "SelectionModel.selectColumnRange"
-    ],
-    "method-order": [
-      "SelectionModel.deselect"
-    ],
-    "prefer-me-alias": [
-      "SelectionModel.onKeyDownDown",
-      "SelectionModel.onKeyDownEscape",
-      "SelectionModel.onKeyDownLeft",
-      "SelectionModel.onKeyDownRight",
-      "SelectionModel.onKeyDownUp"
-    ]
+    "max-positional-params": ["SelectionModel.annotateCard","SelectionModel.selectColumnRange"],
+    "method-order": ["SelectionModel.deselect"],
+    "prefer-me-alias": ["SelectionModel.onKeyDownDown","SelectionModel.onKeyDownEscape","SelectionModel.onKeyDownLeft","SelectionModel.onKeyDownRight","SelectionModel.onKeyDownUp"]
   },
   "src/board/SortZone.mjs": {
-    "max-positional-params": [
-      "BoardSortZone.beginColumnSort",
-      "BoardSortZone.enterColumn",
-      "BoardSortZone.getEdgeScrollDelta",
-      "BoardSortZone.runColumnEntry"
-    ],
-    "method-order": [
-      "BoardSortZone.clearGhostCards",
-      "BoardSortZone.getBoardRecords",
-      "BoardSortZone.getColumnCards",
-      "BoardSortZone.getDropAnchor",
-      "BoardSortZone.openCardsUpdate",
-      "BoardSortZone.processDragEnd"
-    ],
-    "prefer-me-alias": [
-      "BoardSortZone.adjustItemCls",
-      "BoardSortZone.getIndexAt"
-    ]
+    "max-positional-params": ["BoardSortZone.beginColumnSort","BoardSortZone.enterColumn","BoardSortZone.getEdgeScrollDelta","BoardSortZone.runColumnEntry"],
+    "method-order": ["BoardSortZone.clearGhostCards","BoardSortZone.getBoardRecords","BoardSortZone.getColumnCards","BoardSortZone.getDropAnchor","BoardSortZone.openCardsUpdate","BoardSortZone.processDragEnd"],
+    "prefer-me-alias": ["BoardSortZone.adjustItemCls","BoardSortZone.getIndexAt"]
   }
 }
