@@ -1450,6 +1450,39 @@ test.describe('Neo.main.addon.DragDrop — the Pointer sensor surface', () => {
         }
     });
 
+    test('a pinch-zoomed page offsets the fixed proxy by its fixed origin, while drop coordinates stay in client space (#22932)', () => {
+        const
+            originalOrigin = DomAccess.getFixedOrigin,
+            proxyEl        = {getBoundingClientRect: () => ({height: 40, width: 120}), style: {}},
+            addon          = createAddonContext({
+                dragCancelled         : false,
+                dragProxyElement      : null,
+                dragResize            : null,
+                isWindowDragging      : false,
+                lastClientX           : 300,
+                lastClientY           : 500,
+                moveHorizontal        : true,
+                moveVertical          : true,
+                offsetX               : 20,
+                offsetY               : 10,
+                scrollContainerElement: null
+            });
+
+        // iOS Safari zoomed in: the fixed proxy's `left: 0; top: 0` lies at client 180, 260
+        DomAccess.getFixedOrigin = element => element === proxyEl ? {x: 180, y: 260} : {x: 0, y: 0};
+        documentRef.getElementById = id => id === 'proxy-1' ? proxyEl : null;
+
+        try {
+            addon.setDragProxyElement({id: 'proxy-1'});
+
+            expect([proxyEl.style.left, proxyEl.style.top]).toEqual(['100px', '230px']);
+            expect(addon.applyProxyPosition(400, 600), 'drop targeting stays in client space').toEqual({left: 380, top: 590})
+        } finally {
+            delete documentRef.getElementById;
+            DomAccess.getFixedOrigin = originalOrigin
+        }
+    });
+
     test('only the live boundary proxy publishes the last stationary move with its measured bounds once', () => {
         const sent  = [], saved = DomEvents.sendMessageToApp, previousLookup = documentRef.getElementById,
               proxy = {style: {}, getBoundingClientRect: () => ({left: 1400, top: 100, width: 140, height: 32})},

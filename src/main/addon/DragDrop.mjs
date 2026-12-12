@@ -144,6 +144,13 @@ class DragDrop extends Base {
          */
         popupName: null,
         /**
+         * @summary Where the fixed drag proxy's `left: 0; top: 0` lies in client coordinates, read once per proxy.
+         * Not 0,0 while iOS Safari has the page pinch-zoomed: client coordinates then follow the zoomed view.
+         * @member {{x: Number, y: Number}|null} proxyFixedOrigin=null
+         * @protected
+         */
+        proxyFixedOrigin: null,
+        /**
          * Remote method access for other workers
          * @member {Object} remote
          * @protected
@@ -526,6 +533,7 @@ class DragDrop extends Base {
             popupHeight           : null,
             popupName             : null,
             popupWidth            : null,
+            proxyFixedOrigin      : null,
             scrollContainerElement: null,
             scrollContainerRect   : null,
             scrollFactorLeft      : 1,
@@ -579,11 +587,11 @@ class DragDrop extends Base {
         }
 
         if (me.moveHorizontal) {
-            me.dragProxyElement.style.left = `${left}px`
+            me.dragProxyElement.style.left = `${left - (me.proxyFixedOrigin?.x || 0)}px`
         }
 
         if (me.moveVertical) {
-            me.dragProxyElement.style.top = `${top}px`
+            me.dragProxyElement.style.top = `${top - (me.proxyFixedOrigin?.y || 0)}px`
         }
 
         return {left, top}
@@ -1071,6 +1079,7 @@ class DragDrop extends Base {
         if (gestureId != null && (gestureId !== me.gestureId || me.dragCancelled || me.isWindowDragging)) return;
 
         me.dragProxyElement = document.getElementById(id) || null;
+        me.proxyFixedOrigin = me.dragProxyElement && DomAccess.getFixedOrigin(me.dragProxyElement);
 
         if (me.dragProxyElement && !me.dragCancelled && !me.isWindowDragging && Number.isFinite(me.lastClientX) && Number.isFinite(me.lastClientY)) {
             me.applyProxyPosition(me.lastClientX, me.lastClientY);
