@@ -140,6 +140,42 @@ test.describe('Neo.draggable.DragZone', () => {
         }
     });
 
+    test('a proxy on a pinch-zoomed page mounts shifted by its fixed origin, and the next drag starts without one', async () => {
+        const
+            addon              = Neo.main.addon.DragDrop,
+            originalSetConfigs = addon.setConfigs,
+            origins            = [{x: -141, y: -239}, {x: 0, y: 0}],
+            owner              = Neo.create(Component, {appName: 'DraggableDragZoneTest', id: 'dragzone-zoom-owner'}),
+            zone               = Neo.create(DragZone, {
+                appName    : 'DraggableDragZoneTest',
+                dragElement: {id: owner.id},
+                owner,
+                windowId   : 'test-window-1'
+            }),
+            event              = {
+                clientX   : 25,
+                clientY   : 30,
+                path      : [{id: owner.id, rect: {height: 40, left: 10, top: 12, width: 80, x: 10, y: 12}}],
+                targetPath: []
+            };
+
+        addon.setConfigs = async () => ({boundaryContainerRect: null, fixedOrigin: origins.shift()});
+
+        try {
+            await zone.dragStart(event);
+            expect(zone.dragProxy.style, 'left and top stay client coordinates').toMatchObject({left: '10px', top: '12px', translate: '141px 239px'});
+
+            zone.dragEnd({});
+            await zone.dragStart(event);
+            expect(zone.dragProxy.style).not.toHaveProperty('translate')
+        } finally {
+            addon.setConfigs = originalSetConfigs;
+            zone.dragProxy && zone.dragEnd({});
+            !zone.isDestroyed && zone.destroy();
+            !owner.isDestroyed && owner.destroy()
+        }
+    });
+
     test('the proxy removal delta survives a zone destroyed inside the deferral window', async () => {
         const {proxyId, recorded} = await recordProxyRemoval(zone => {
             zone.destroyDragProxy();
