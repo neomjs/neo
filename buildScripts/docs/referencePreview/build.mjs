@@ -77,25 +77,127 @@ function loadLocalThemeHooks(cwd, engineRoot) {
     return null
 }
 
+const SKIPPABLE_FS_CODES = new Set(['EACCES', 'ELOOP', 'ENOENT', 'ENOTDIR', 'EPERM']);
+
 /**
- * @summary Derives a class's example link(s) from `docs/examples.json` or matching `examples/<pkg>/<name>/index.html`.
- * @param {Object} cls
+ * @summary Returns `true` when `realDir` equals or encloses any active ancestor directory on the current walk stack.
+ * @param {Set<String>} ancestors
+ * @param {String}      realDir
+ * @returns {Boolean}
+ */
+function isAncestorPath(ancestors, realDir) {
+    const prefix = realDir.endsWith(path.sep) ? realDir : `${realDir}${path.sep}`;
+
+    for (const ancestor of ancestors) {
+        if (ancestor === realDir || ancestor.startsWith(prefix)) {
+            return true
+        }
+    }
+
+    return false
+}
+
+/**
+ * @summary Walks `<engineRoot>/examples` once via `fsSync.readdirSync` and maps lowercased POSIX
+ * relative paths (`examples/<pkg>/<name>/index.html`) to their canonical on-disk casing.
+ * Skips inaccessible/disappearing optional subtrees (`EACCES`/`EPERM`/`ENOENT`/`ENOTDIR`/`ELOOP`)
+ * and blocks descent back into any ancestor path while preserving non-cyclic symlink aliases.
  * @param {String} engineRoot
+ * @returns {Map<String, String>}
+ */
+export function collectCanonicalExampleIndex(engineRoot) {
+    const index        = new Map(),
+          examplesRoot = path.join(engineRoot, 'examples');
+
+    let rootReal;
+    try {
+        if (!fsSync.statSync(examplesRoot).isDirectory()) {
+            return index
+        }
+        rootReal = fsSync.realpathSync(examplesRoot)
+    } catch (error) {
+        if (SKIPPABLE_FS_CODES.has(error?.code)) {
+            return index
+        }
+        throw error
+    }
+
+    const walk = (absDir, relPrefix, parentReal, ancestors) => {
+        let entries;
+        try {
+            entries = fsSync.readdirSync(absDir, {withFileTypes: true})
+                .sort((a, b) => a.name < b.name ? -1 : (a.name > b.name ? 1 : 0))
+        } catch (error) {
+            if (SKIPPABLE_FS_CODES.has(error?.code)) {
+                return
+            }
+            throw error
+        }
+
+        for (const entry of entries) {
+            if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+
+            const full = path.join(absDir, entry.name),
+                  rel  = `${relPrefix}/${entry.name}`;
+
+            let isDir   = entry.isDirectory(),
+                isFile  = entry.isFile(),
+                realDir = null;
+
+            if (entry.isSymbolicLink()) {
+                try {
+                    const stat = fsSync.statSync(full);
+                    isDir  = stat.isDirectory();
+                    isFile = stat.isFile();
+                    if (isDir) {
+                        realDir = fsSync.realpathSync(full)
+                    }
+                } catch (error) {
+                    if (SKIPPABLE_FS_CODES.has(error?.code)) {
+                        continue
+                    }
+                    throw error
+                }
+            } else if (isDir) {
+                realDir = path.join(parentReal, entry.name)
+            }
+
+            if (isDir) {
+                if (isAncestorPath(ancestors, realDir)) continue;
+                ancestors.add(realDir);
+                try {
+                    walk(full, rel, realDir, ancestors)
+                } finally {
+                    ancestors.delete(realDir)
+                }
+            } else if (isFile && entry.name === 'index.html') {
+                const key = rel.toLowerCase();
+                if (!index.has(key)) {
+                    index.set(key, rel)
+                }
+            }
+        }
+    };
+
+    walk(examplesRoot, 'examples', rootReal, new Set([rootReal]));
+    return index
+}
+
+/**
+ * @summary Resolves a class's example link(s) from the canonical on-disk `examples/<pkg>/<name>/index.html` index.
+ * @param {Object}              cls
+ * @param {Map<String, String>} exampleIndex
  * @returns {Array<{title: String, path: String}>}
  */
-function resolveClassExamples(cls, engineRoot) {
-    if (!cls.isEngineSource || !cls.id.startsWith('Neo.')) {
+export function resolveClassExamples(cls, exampleIndex) {
+    if (!cls.isEngineSource || !cls.id.startsWith('Neo.') || !exampleIndex?.size) {
         return []
     }
 
-    const parts = cls.id.slice(4).split('.').map(p => p.toLowerCase()),
-          rel   = `examples/${parts.join('/')}/index.html`;
+    const parts     = cls.id.slice(4).split('.').map(p => p.toLowerCase()),
+          canonical = exampleIndex.get(`examples/${parts.join('/')}/index.html`);
 
-    if (fsSync.existsSync(path.join(engineRoot, rel))) {
-        return [{path: rel, title: cls.name}]
-    }
-
-    return []
+    return canonical ? [{path: canonical, title: cls.name}] : []
 }
 
 /**
@@ -275,6 +377,7 @@ export async function buildReferencePreview({
           revision       = sourceRevision || resolveSourceRevision({cwd, engineRoot: resolvedRoot, env, insideNeo: isEngine}),
           coveredFiles   = revision.source === 'git-checkout' ? null : new Set(collectEngineSourceFiles(resolvedRoot)),
           themeHooks     = themeHooksManifest ?? loadLocalThemeHooks(cwd, resolvedRoot),
+          exampleIndex   = collectCanonicalExampleIndex(resolvedRoot),
           sortedIds      = [...catalog.keys()].sort((a, b) => a.localeCompare(b)),
           stagingDir     = path.join(path.dirname(targetDir), `.reference-preview-tmp-${process.pid}-${Date.now()}`),
           stagingClasses = path.join(stagingDir, 'classes');
@@ -308,7 +411,7 @@ export async function buildReferencePreview({
         for (const id of sortedIds) {
             const cls        = catalog.get(id),
                   clsHooks   = resolveThemeHooksForClass(cls, themeHooks),
-                  examples   = resolveClassExamples(cls, resolvedRoot),
+                  examples   = resolveClassExamples(cls, exampleIndex),
                   ownConfigs = cls.configs.filter(m => m.provenance.via === 'own'),
                   ownFields  = cls.fields.filter(m => m.provenance.via === 'own'),
                   ownAccs    = cls.accessors.filter(m => m.provenance.via === 'own'),

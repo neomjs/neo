@@ -5,12 +5,31 @@ import path            from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test, expect}  from '@playwright/test';
 import {buildReferencePreview,
+        collectCanonicalExampleIndex,
+        resolveClassExamples,
         SCHEMA_VERSION}          from '../../../../buildScripts/docs/referencePreview/build.mjs';
 import {computeEnginePackageDigest,
         resolveSourceRevision}   from '../../../../buildScripts/docs/referencePreview/sourceRevision.mjs';
 import {findForbiddenEntries}    from '../../../../buildScripts/util/check-package-contents.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+
+/**
+ * @summary Verifies that every path segment of a POSIX relative path matches on-disk casing via `readdirSync`.
+ * @param {String} rootDir
+ * @param {String} relPath
+ * @returns {Boolean}
+ */
+function hasExactDiskCase(rootDir, relPath) {
+    let cur = rootDir;
+    for (const segment of relPath.split('/')) {
+        if (!fs.existsSync(cur) || !fs.readdirSync(cur).includes(segment)) {
+            return false
+        }
+        cur = path.join(cur, segment)
+    }
+    return true
+}
 
 /**
  * @summary Unit & contract tests for the Option E API Reference preview generator, verified
@@ -389,5 +408,165 @@ test.describe('buildScripts/docs/referencePreview', () => {
 
         walk(docsAppRoot, 0);
         expect(tooDeep).toEqual([])
+    });
+
+    test('resolves mixed-case example directories with canonical disk case and handles missing examples/', async () => {
+        const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-preview-case-'));
+        try {
+            const write = (rel, content) => {
+                fs.mkdirSync(path.dirname(path.join(tmpWs, rel)), {recursive: true});
+                fs.writeFileSync(path.join(tmpWs, rel), content)
+            };
+
+            write('package.json', JSON.stringify({name: 'neo.mjs', version: '14.2.0'}));
+            write('src/board/CardEditor.mjs', "class CardEditor { static config = { className: 'Neo.board.CardEditor' } }\nexport default CardEditor;\n");
+            write('src/component/wrapper/CesiumJS.mjs', "class CesiumJS { static config = { className: 'Neo.component.wrapper.CesiumJS' } }\nexport default CesiumJS;\n");
+            write('src/button/Base.mjs', "class Base { static config = { className: 'Neo.button.Base' } }\nexport default Base;\n");
+            write('examples/board/cardEditor/index.html', '<!doctype html>\n');
+            write('examples/component/wrapper/cesiumJS/index.html', '<!doctype html>\n');
+            write('examples/button/base/index.html', '<!doctype html>\n');
+
+            const withExamplesDir = path.join(tmpWs, 'out-with-examples');
+            await buildReferencePreview({
+                cwd      : tmpWs,
+                files    : ['src/board/CardEditor.mjs', 'src/component/wrapper/CesiumJS.mjs', 'src/button/Base.mjs'],
+                insideNeo: true,
+                outputDir: withExamplesDir
+            });
+
+            const readCls = (dir, id) => JSON.parse(fs.readFileSync(path.join(dir, 'classes', `${id}.json`), 'utf8'));
+
+            const expected = [
+                ['Neo.board.CardEditor', 'CardEditor', 'examples/board/cardEditor/index.html'],
+                ['Neo.component.wrapper.CesiumJS', 'CesiumJS', 'examples/component/wrapper/cesiumJS/index.html'],
+                ['Neo.button.Base', 'Base', 'examples/button/base/index.html']
+            ];
+
+            for (const [id, title, canonicalPath] of expected) {
+                const record = readCls(withExamplesDir, id);
+                expect(record.examples).toEqual([{path: canonicalPath, title}]);
+                expect(hasExactDiskCase(tmpWs, record.examples[0].path)).toBe(true)
+            }
+
+            // Consumer workspace lacking examples/ must generate cleanly with examples: []
+            const consumerWs = path.join(tmpWs, 'consumer');
+            fs.mkdirSync(path.join(consumerWs, 'node_modules/neo.mjs/src/button'), {recursive: true});
+            fs.writeFileSync(path.join(consumerWs, 'package.json'), JSON.stringify({name: 'consumer-app', version: '1.0.0'}));
+            fs.writeFileSync(path.join(consumerWs, 'node_modules/neo.mjs/package.json'), JSON.stringify({name: 'neo.mjs', version: '14.2.0'}));
+            fs.writeFileSync(
+                path.join(consumerWs, 'node_modules/neo.mjs/src/button/Base.mjs'),
+                "class Base { static config = { className: 'Neo.button.Base' } }\nexport default Base;\n"
+            );
+
+            const noExamplesDir = path.join(tmpWs, 'out-no-examples');
+            expect(collectCanonicalExampleIndex(path.join(consumerWs, 'node_modules/neo.mjs')).size).toBe(0);
+            await buildReferencePreview({
+                cwd      : consumerWs,
+                files    : ['node_modules/neo.mjs/src/button/Base.mjs'],
+                insideNeo: false,
+                outputDir: noExamplesDir
+            });
+            expect(readCls(noExamplesDir, 'Neo.button.Base').examples).toEqual([])
+        } finally {
+            fs.rmSync(tmpWs, {force: true, recursive: true})
+        }
+    });
+
+    test('resolves all 13 live Engine mixed-case example classes and matches exact disk case across examples/', async () => {
+        const index = collectCanonicalExampleIndex(repoRoot);
+        expect(index.size).toBeGreaterThan(0);
+
+        const nonCanonicalIndexEntries = [...index.values()].filter(rel => !hasExactDiskCase(repoRoot, rel));
+        expect(nonCanonicalIndexEntries).toEqual([]);
+
+        const mixedCaseCases = [
+            ['Neo.board.CardEditor', 'src/board/CardEditor.mjs', 'examples/board/cardEditor/index.html'],
+            ['Neo.button.FloatingAction', 'src/button/FloatingAction.mjs', 'examples/button/floatingAction/index.html'],
+            ['Neo.code.LivePreview', 'src/code/LivePreview.mjs', 'examples/code/livePreview/index.html'],
+            ['Neo.component.DateSelector', 'src/component/DateSelector.mjs', 'examples/component/dateSelector/index.html'],
+            ['Neo.component.GalleryBook', 'src/component/GalleryBook.mjs', 'examples/component/galleryBook/index.html'],
+            ['Neo.component.mwc.TextField', 'src/component/mwc/TextField.mjs', 'examples/component/mwc/textField/index.html'],
+            ['Neo.component.wrapper.CesiumJS', 'src/component/wrapper/CesiumJS.mjs', 'examples/component/wrapper/cesiumJS/index.html'],
+            ['Neo.component.wrapper.GoogleMaps', 'src/component/wrapper/GoogleMaps.mjs', 'examples/component/wrapper/googleMaps/index.html'],
+            ['Neo.component.wrapper.MonacoEditor', 'src/component/wrapper/MonacoEditor.mjs', 'examples/component/wrapper/monacoEditor/index.html'],
+            ['Neo.component.wrapper.OpenStreetMaps', 'src/component/wrapper/OpenStreetMaps.mjs', 'examples/component/wrapper/openStreetMaps/index.html'],
+            ['Neo.date.RangeSelector', 'src/date/RangeSelector.mjs', 'examples/date/rangeSelector/index.html'],
+            ['Neo.date.SelectorContainer', 'src/date/SelectorContainer.mjs', 'examples/date/selectorContainer/index.html'],
+            ['Neo.form.field.trigger.CopyToClipboard', 'src/form/field/trigger/CopyToClipboard.mjs', 'examples/form/field/trigger/copyToClipboard/index.html']
+        ];
+
+        const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-preview-live-case-'));
+        try {
+            await buildReferencePreview({
+                cwd      : repoRoot,
+                files    : mixedCaseCases.map(([, srcFile]) => srcFile),
+                insideNeo: true,
+                outputDir: tmpOut
+            });
+
+            for (const [id, , expectedPath] of mixedCaseCases) {
+                const name   = id.split('.').at(-1),
+                      direct = resolveClassExamples({id, isEngineSource: true, name}, index),
+                      record = JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes', `${id}.json`), 'utf8'));
+
+                expect(direct).toEqual([{path: expectedPath, title: name}]);
+                expect(record.examples).toEqual([{path: expectedPath, title: name}]);
+                expect(hasExactDiskCase(repoRoot, record.examples[0].path)).toBe(true)
+            }
+        } finally {
+            fs.rmSync(tmpOut, {force: true, recursive: true})
+        }
+    });
+
+    test('bounds example walk against unreadable subtrees, ancestor symlink cycles, and dangling links while keeping valid aliases', async () => {
+        const tmpWs         = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-preview-bounded-')),
+              unreadableDir = path.join(tmpWs, 'examples/local-drafts');
+
+        try {
+            const write = (rel, content) => {
+                fs.mkdirSync(path.dirname(path.join(tmpWs, rel)), {recursive: true});
+                fs.writeFileSync(path.join(tmpWs, rel), content)
+            };
+
+            write('package.json', JSON.stringify({name: 'neo.mjs', version: '14.2.0'}));
+            write('src/button/Split.mjs', "class Split { static config = { className: 'Neo.button.Split' } }\nexport default Split;\n");
+            write('examples/button/split/index.html', '<!doctype html>\n');
+
+            // Backlink to parent dir (cycle), upward link enclosing examplesRoot, dangling link, and non-cyclic sibling alias
+            fs.symlinkSync('.', path.join(tmpWs, 'examples/button/back'));
+            fs.symlinkSync('../..', path.join(tmpWs, 'examples/button/up'));
+            fs.symlinkSync('./missing-target', path.join(tmpWs, 'examples/button/dangling'));
+            fs.mkdirSync(path.join(tmpWs, 'examples/alias'), {recursive: true});
+            fs.symlinkSync('../button/split', path.join(tmpWs, 'examples/alias/splitAlias'));
+
+            // Unreadable optional sibling subtree (POSIX non-root enforces mode 000 -> EACCES)
+            fs.mkdirSync(unreadableDir, {recursive: true});
+            if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+                fs.chmodSync(unreadableDir, 0o000);
+                expect(() => fs.readdirSync(unreadableDir)).toThrow(/EACCES|EPERM/)
+            }
+
+            const index = collectCanonicalExampleIndex(tmpWs);
+            expect([...index.values()]).toEqual([
+                'examples/alias/splitAlias/index.html',
+                'examples/button/split/index.html'
+            ]);
+
+            const outDir = path.join(tmpWs, 'out');
+            await buildReferencePreview({
+                cwd      : tmpWs,
+                files    : ['src/button/Split.mjs'],
+                insideNeo: true,
+                outputDir: outDir
+            });
+
+            const splitRecord = JSON.parse(fs.readFileSync(path.join(outDir, 'classes/Neo.button.Split.json'), 'utf8'));
+            expect(splitRecord.examples).toEqual([{path: 'examples/button/split/index.html', title: 'Split'}])
+        } finally {
+            if (fs.existsSync(unreadableDir)) {
+                fs.chmodSync(unreadableDir, 0o700)
+            }
+            fs.rmSync(tmpWs, {force: true, recursive: true})
+        }
     })
 });
