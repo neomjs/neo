@@ -334,7 +334,10 @@ test.describe('Portal examples overview and group pages', () => {
         expect(ExampleGroup.countLabel({count: 0, crossCount: 2})).toBe('2 live examples');
         expect(ExampleGroup.countLabel({count: 1, crossCount: 0})).toBe('1 live example');
         expect(ExampleGroup.countLabel({count: 4, crossCount: 4})).toBe('8 live examples');
-        expect(ExampleGroup.countText({count: 0, crossCount: 2})).toBe('2')
+        expect(ExampleGroup.countText({count: 0, crossCount: 2})).toBe('2');
+        expect(ExampleGroup.hiddenTilesLabel({hiddenTileCount: 2, tileCount: 25}, 'phone')).toBe('2 more run only on desktop');
+        expect(ExampleGroup.hiddenTilesLabel({hiddenTileCount: 1, tileCount: 0}, 'phone')).toBe('1 runs only on desktop');
+        expect(ExampleGroup.hiddenTilesLabel({hiddenTileCount: 1, tileCount: 3}, 'desktop')).toBe('1 more is phone-ready')
     });
 
     test('the hoisted crumb button opens and closes the sheet and syncs with routes', async () => {
@@ -989,12 +992,14 @@ test.describe('Portal examples overview and group pages', () => {
         };
 
         try {
-            const view          = createView(),
+            // One Forms tile runs only on desktop, so the page has a hidden tile to name whatever the catalog's flags say
+            const records       = catalog.map(r => r.id === 'text-field' ? {...r, environments: ['Desktop']} : r),
+                  view          = createView(records),
                   controller    = view.getController(),
                   overview      = view.getOverview(),
                   index         = view.getGroupIndex(),
                   searchResults = view.getSearchResults(),
-                  published     = catalog.filter(r => Example.publishes(r, 'dist_prod')),
+                  published     = records.filter(r => Example.publishes(r, 'dist_prod')),
                   phone         = published.filter(r => Example.matchesEnvironment(r, 'phone')),
                   desktop       = published.filter(r => Example.matchesEnvironment(r, 'desktop')),
                   phoneGroups   = Object.keys(groupCounts).filter(f =>
@@ -1043,6 +1048,23 @@ test.describe('Portal examples overview and group pages', () => {
             // Live announcement recorded in hoisted status region
             expect(view.down({reference: 'environment-status'}).vdom.text)
                 .toBe(`Showing ${phone.length} phone-ready examples`);
+
+            // A page names the tiles the filter hides, and its sentence, which describes them all, rests until Show all
+            const forms       = view.getGroupPage('forms'),
+                  part        = reference => forms.down({reference}),
+                  group       = () => view.getGroupStore().get('forms'),
+                  headingLine = () => part('group-heading').vdom.cn[1].text,
+                  hiddenTiles = published.filter(r => Example.belongsTo(r, 'forms') && r.kind === 'component' && !Example.matchesEnvironment(r, 'phone'));
+
+            expect(hiddenTiles.length).toBeGreaterThan(0);
+            expect(group().hiddenTileCount).toBe(hiddenTiles.length);
+            expect([part('cards-heading').hidden, part('tiles-heading').hidden, part('hidden-tiles').hidden]).toEqual([false, false, false]);
+            expect(part('hidden-tiles-text').text).toBe(ExampleGroup.hiddenTilesLabel(group(), 'phone'));
+            expect(headingLine()).not.toContain(group().sentence);
+
+            controller.onShowAllEnvironments();
+            expect([view.environmentFilter, group().hiddenTileCount, part('hidden-tiles').hidden]).toEqual(['all', 0, true]);
+            expect(headingLine()).toContain(group().sentence);
 
             // Switching to desktop-only via phone menu handler updates all surfaces + zero-match group
             controller.onSelectEnvironmentMenu({id: 'desktop'});
@@ -1169,7 +1191,7 @@ test.describe('Portal examples overview and group pages', () => {
             view.destroy();
             exampleView = null;
 
-            const phoneView = createView();
+            const phoneView = createView(records);
             phoneView.getStateProvider().setData({size: 'x-small'});
             expect(phoneView.environmentFilter).toBe('phone');
             expect(phoneView.getMobileFindField().placeholderText).toBe(`Search ${phone.length} phone-ready…`);
@@ -1180,7 +1202,7 @@ test.describe('Portal examples overview and group pages', () => {
             phoneView.destroy();
             exampleView = null;
 
-            const storedView = createView();
+            const storedView = createView(records);
             await storedView.getController().restoreEnvironmentFilter();
             storedView.getStateProvider().setData({size: 'x-small'});
             expect(storedView.environmentFilter).toBe('desktop');

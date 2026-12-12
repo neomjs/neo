@@ -162,7 +162,6 @@
         "url"                          : "^0.11.4",
         "webpack"                      : "^5.111.1",
         "webpack-cli"                  : "^7.2.3",
-        "webpack-hook-plugin"          : "^1.0.7",
         "ws"                           : "^8.22.0"
     },
     "overrides": {

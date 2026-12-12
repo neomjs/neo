@@ -399,13 +399,13 @@ class CardEditor extends Dialog {
         }
 
         modelFields.forEach(fieldDef => {
-            const name = fieldDef?.name;
+            let name = fieldDef?.name;
 
             if (!name || name === keyProperty || name === orderField || fieldDef.calculate || me.fieldMap.has(name)) {
                 return
             }
 
-            const field = me.form.add(me.createModelFieldConfig(name, fieldDef));
+            let field = me.form.add(me.createModelFieldConfig(name, fieldDef));
             me.fieldMap.set(name, field)
         })
     }
@@ -418,7 +418,7 @@ class CardEditor extends Dialog {
      * @returns {*}
      */
     formatFieldValue(name, value) {
-        const field = this.fieldMap.get(name);
+        let field = this.fieldMap.get(name);
 
         if (name === 'assignees') {
             if (Array.isArray(value)) {
@@ -472,7 +472,7 @@ class CardEditor extends Dialog {
                 return
             }
 
-            const
+            let
                 currentRaw = me.getFieldValue(name),
                 initialRaw = me.initialValues[name];
 
@@ -480,7 +480,7 @@ class CardEditor extends Dialog {
                 return
             }
 
-            const parsed = me.parseFieldValue(name, currentRaw, record[name]);
+            let parsed = me.parseFieldValue(name, currentRaw, record[name]);
 
             if (!me.isSameRecordValue(parsed, record[name])) {
                 changes[name] = parsed
@@ -562,7 +562,7 @@ class CardEditor extends Dialog {
      * @returns {*}
      */
     getFieldValue(name) {
-        const field = this.getField(name);
+        let field = this.getField(name);
 
         return field instanceof CheckBox ? field.checked : field?.value
     }
@@ -583,14 +583,14 @@ class CardEditor extends Dialog {
         }
 
         board.getColumnConfigs().forEach(config => {
-            const lane = config.laneValue;
+            let lane = config.laneValue;
             if (lane != null && !seen.has(lane)) {
                 seen.set(lane, {id: lane, name: String(lane)})
             }
         });
 
         board.store?.items.forEach(item => {
-            const lane = item[laneField];
+            let lane = item[laneField];
             if (lane != null && !seen.has(lane)) {
                 seen.set(lane, {id: lane, name: String(lane)})
             }
@@ -772,7 +772,7 @@ class CardEditor extends Dialog {
      * @protected
      */
     labelOnTop(config) {
-        const proto = config.module?.prototype;
+        let proto = config.module?.prototype;
 
         return proto && (proto === TextField.prototype || TextField.prototype.isPrototypeOf(proto)) ? {labelPosition: 'top', ...config} : config
     }
@@ -836,7 +836,7 @@ class CardEditor extends Dialog {
             return String(rawValue).split(',').map(part => part.trim()).filter(Boolean)
         }
 
-        const field = this.fieldMap.get(name);
+        let field = this.fieldMap.get(name);
 
         if (name === 'progress' || field instanceof NumberField) {
             return rawValue === '' || rawValue == null ? null : Number(rawValue)
@@ -926,7 +926,7 @@ class CardEditor extends Dialog {
      * @param {*} value
      */
     setFieldValue(name, value) {
-        const field = this.getField(name);
+        let field = this.getField(name);
 
         if (field instanceof CheckBox) {
             field.checked = Boolean(value)
@@ -966,7 +966,7 @@ class CardEditor extends Dialog {
         });
 
         me.fieldMap.forEach((field, name) => {
-            const formatted = record ? me.formatFieldValue(name, record[name]) : '';
+            let formatted = record ? me.formatFieldValue(name, record[name]) : '';
 
             me.initialValues[name] = formatted;
             me.setFieldValue(name, formatted)

@@ -10,7 +10,8 @@ import Model from '../../../src/data/Model.mjs';
  * `crossCount` holds the ones other groups lend it through `alsoIn`: they show on its page and in its number
  * (`countText`, `countLabel`: `count + crossCount`), never in the overview's headline. `tileCount` holds the
  * tiles its page shows, its own and lent ones (`kind: 'component'`): the page heads its cards and its tiles only when it
- * shows both.
+ * shows both. `hiddenTileCount` holds the tiles the device filter keeps off the page, which the page names instead
+ * (`hiddenTilesLabel`).
  * @class Portal.model.ExampleGroup
  * @extends Neo.data.Model
  */
@@ -39,6 +40,10 @@ class ExampleGroup extends Model {
         }, {
             name: 'family',
             type: 'String'
+        }, {
+            name        : 'hiddenTileCount',
+            type        : 'Integer',
+            defaultValue: 0
         }, {
             name: 'iconCls',
             type: 'String'
@@ -86,6 +91,22 @@ class ExampleGroup extends Model {
      */
     static countText({count, crossCount}) {
         return String(count + crossCount)
+    }
+
+    /**
+     * @summary Names the tiles the device filter keeps off a group's page, and where they run. The page shows it beside
+     * its Show all action, so a filtered page never drops tiles without a word.
+     * @param {Object} record A group record or its raw row
+     * @param {String} environmentFilter The active filter, `'phone'` or `'desktop'`
+     * @returns {String} e.g. '2 more run only on desktop' or '1 runs only on desktop'
+     */
+    static hiddenTilesLabel({hiddenTileCount, tileCount}, environmentFilter) {
+        let one  = hiddenTileCount === 1,
+            more = tileCount > 0 ? ' more' : '';
+
+        return environmentFilter === 'phone'
+            ? `${hiddenTileCount}${more} ${one ? 'runs' : 'run'} only on desktop`
+            : `${hiddenTileCount}${more} ${one ? 'is' : 'are'} phone-ready`
     }
 }
 

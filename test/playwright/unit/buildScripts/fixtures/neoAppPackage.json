@@ -80,7 +80,6 @@
         "url": "^0.11.4",
         "webpack": "^5.105.4",
         "webpack-cli": "^6.0.1",
-        "webpack-hook-plugin": "^1.0.7",
         "webpack-node-externals": "^3.0.0",
         "ws": "^8.19.0",
         "yargs": "^18.0.0",

@@ -142,7 +142,7 @@ class Card extends Component {
             return false
         }
 
-        const
+        let
             field     = me.getTitleField(),
             nextValue = String(me.inlineEditor.value ?? ''),
             prevValue = String(me.record?.[field] ?? ''),
@@ -288,7 +288,7 @@ class Card extends Component {
      * @param {Object} data
      */
     onInlineKeyDown(data) {
-        const {key} = data || {};
+        let {key} = data || {};
 
         if (key === 'Enter') {
             this.commitTitleEdit()
@@ -347,7 +347,7 @@ class Card extends Component {
                 return me.inlineEditor.createVdomReference()
             }
 
-            const node = CardItems.renderCardItem({card: me, item, record});
+            let node = CardItems.renderCardItem({card: me, item, record});
 
             if (node) {
                 node.id = `${me.id}__${item.type}${item.field ? `__${String(item.field).replace(/[^A-Za-z0-9_-]/g, '-')}` : ''}`
@@ -373,7 +373,7 @@ class Card extends Component {
             delete style['--neo-board-card-accent-color']
         }
 
-        const
+        let
             isOverdue = vdom.cn.some(node => node?.cls?.includes?.('neo-board-card-due-date-overdue')),
             cls       = [...me.cls];
 
@@ -399,7 +399,7 @@ class Card extends Component {
             return me.inlineEditor
         }
 
-        const
+        let
             field        = me.getTitleField(),
             initialValue = String(me.record[field] ?? '');
 

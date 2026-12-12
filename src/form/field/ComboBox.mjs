@@ -665,12 +665,14 @@ class ComboBox extends Picker {
     }
 
     /**
-     * @returns {Number|String}
+     * @summary Submits the selected record's `valueField` unchanged, including `0`, `false` and `''`.
+     * Uses `emptyValue` when there is no selection or the record's submitted value is null or undefined.
+     * @returns {Boolean|Number|String|null}
      */
     getSubmitValue() {
         let me = this;
 
-        return me.value?.[me.valueField] || me.emptyValue
+        return me.value?.[me.valueField] ?? me.emptyValue
     }
 
     /**

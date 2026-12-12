@@ -15,7 +15,7 @@ test.describe('build programs resolve dependencies from their own module', () =>
         root            = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'neo dependencies ')));
         workspace       = path.join(root, 'consumer app');
         installedEngine = path.join(workspace, 'node_modules/neo.mjs');
-        // Unmodified output of createPackageJson.init('WorkspaceProbe', ...).
+        // Based on createPackageJson.init('WorkspaceProbe', ...), trimmed as build dependencies retire.
         // https://github.com/neomjs/create-app/blob/d8ae9ffa41acd7efe0727e11789ca769d2c4f33a/tasks/createPackageJson.mjs
         fs.copySync(path.join(import.meta.dirname, 'fixtures/neoAppPackage.json'), path.join(workspace, 'package.json'));
         fs.outputJsonSync(path.join(installedEngine, 'package.json'), {name: 'neo.mjs', type: 'module'});
@@ -133,6 +133,71 @@ test.describe('build programs resolve dependencies from their own module', () =>
         expect(result.calls).toHaveLength(1);
         expect(result.calls[0].slice(-2)).toEqual(['--env', 'insideNeo=true'])
     });
+
+    // The launcher tests above stop at a fake webpack bin. Exercise both real configs too: they
+    // used to turn the same paths back into space-delimited commands after emitting main.js.
+    for (const mode of ['development', 'production']) {
+        test(`Main finishes its ${mode} assets in a spaced consumer before reporting success`, () => {
+            const fonts  = path.join(root, 'node_modules/@fortawesome/fontawesome-free'),
+                  config = path.join(installedEngine, 'src/DefaultConfig.mjs'),
+                  source = '/* external config */\nexport default { enabled: true };\n';
+
+            for (const name of ['webpack', 'terser']) {
+                fs.symlinkSync(path.join(engineRoot, 'node_modules', name), path.join(root, 'node_modules', name), 'junction')
+            }
+            for (const file of ['webpack', 'util/declaredPackageRoots.mjs']) {
+                fs.copySync(path.join(engineRoot, 'buildScripts', file), path.join(installedEngine, 'buildScripts', file))
+            }
+            fs.ensureDirSync(path.join(workspace, 'resources'));
+            fs.outputFileSync(path.join(installedEngine, 'src/Main.mjs'), "export {default} from './DefaultConfig.mjs';");
+            fs.outputFileSync(config, source);
+            fs.outputJsonSync(path.join(fonts, 'package.json'), {name: '@fortawesome/fontawesome-free'});
+            for (const file of ['css/all.min.css', 'LICENSE.txt', 'webfonts/test.woff2', 'css/unused.css']) {
+                fs.outputFileSync(path.join(fonts, file), file)
+            }
+
+            const compile = () => spawnSync(process.execPath, ['--input-type=module', '-e', `
+                import fs from 'node:fs';
+                import path from 'node:path';
+                import webpack from 'webpack';
+                import config from './node_modules/neo.mjs/buildScripts/webpack/${mode}/webpack.config.main.mjs';
+
+                config.output.path = path.resolve('custom output/[fullhash]');
+                webpack(config, (error, stats) => {
+                    if (error) throw error;
+                    if (stats.hasErrors()) throw new Error(stats.toString('errors-only'));
+                    const dir = path.join('custom output', stats.hash);
+                    for (const file of ['main.js', 'DefaultConfig.mjs', 'resources/fontawesome-free/webfonts/test.woff2']) {
+                        fs.accessSync(path.join(dir, file))
+                    }
+                    console.log(dir)
+                })
+            `], {cwd: workspace, encoding: 'utf8'});
+
+            const result = compile();
+            expect(result.status, result.stderr).toBe(0);
+
+            const dir    = path.join(workspace, result.stdout.trim()),
+                  output = path.join(dir, 'resources/fontawesome-free'),
+                  text   = fs.readFileSync(path.join(dir, 'DefaultConfig.mjs'), 'utf8');
+
+            expect(fs.readFileSync(path.join(output, 'webfonts/test.woff2'), 'utf8')).toBe('webfonts/test.woff2');
+            expect(text).toBe(mode === 'production' ? 'export default{enabled:!0};' : source);
+            expect(fs.readFileSync(path.join(output, 'css/all.min.css'), 'utf8')).toBe('css/all.min.css');
+            expect(fs.readFileSync(path.join(output, 'LICENSE.txt'), 'utf8')).toBe('LICENSE.txt');
+            expect(fs.existsSync(path.join(output, 'css/unused.css'))).toBe(false);
+
+            // A previous successful output must never hide a missing input or a minifier failure.
+            if (mode === 'production') {
+                fs.writeFileSync(config, 'export default {')
+            } else {
+                fs.unlinkSync(path.join(fonts, 'LICENSE.txt'))
+            }
+            const failed = compile();
+            expect(failed.status).toBe(1);
+            expect(failed.stderr).toContain(mode === 'production' ? 'SyntaxError' : 'LICENSE.txt')
+        })
+    }
 
     test('every browser bundle is generated from an unrelated cwd and executes without node_modules', async () => {
         for (const name of BROWSER_BUNDLES) {

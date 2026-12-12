@@ -835,7 +835,7 @@ class List extends Component {
      * @returns {Number|undefined}
      */
     getInteractiveItemIndex(path) {
-        const selector = DomEventManager.parseDelegateSelector(this.getNavigableItemSelector()).tokens[0];
+        let selector = DomEventManager.parseDelegateSelector(this.getNavigableItemSelector()).tokens[0];
 
         for (let i = 0, {length} = path; i < length; i++) {
             if (DomEventManager.matchesCompoundSelector(path[i], selector)) {

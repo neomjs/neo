@@ -125,6 +125,10 @@
         "image": "devmode/tiles/button-base-14.jpg",
         "hasLightCover": true,
         "name": "Button",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/button/base",
         "urls": {
             "devmode": "examples/button/base/index.html",
@@ -145,6 +149,10 @@
         "image": "devmode/tiles/button-split-14.jpg",
         "hasLightCover": true,
         "name": "Split button",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/button/split",
         "urls": {
             "devmode": "examples/button/split/index.html",
@@ -165,6 +173,10 @@
         "image": "devmode/tiles/menu-list-14.jpg",
         "hasLightCover": true,
         "name": "Menu list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/menu/list",
         "urls": {
             "devmode": "examples/menu/list/index.html",
@@ -185,6 +197,10 @@
         "image": "devmode/tiles/menu-tree-14.jpg",
         "hasLightCover": true,
         "name": "Menu tree",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/menu/tree",
         "urls": {
             "devmode": "examples/menu/tree/index.html",

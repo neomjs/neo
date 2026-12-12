@@ -187,7 +187,7 @@ class Animate extends Base {
      * @returns {String}
      */
     get ownerSelector() {
-        const id = this.owner.id;
+        let id = this.owner.id;
         return Neo.config.useDomIds === false ? `[data-neo-id="${id}"]` : `#${id}`
     }
 
@@ -764,10 +764,10 @@ class Animate extends Base {
      * @param {Boolean} [data.isMutation] The coarse notification emitted by Store.onCollectionMutate.
      */
     onStoreLoad(data) {
-        const me = this, {owner} = me;
+        let me = this, {owner} = me;
         if (me.isDestroyed || data?.isSort === true) return;
 
-        const nodes = owner.getVdomRoot().cn || [], items = data?.items;
+        let nodes = owner.getVdomRoot().cn || [], items = data?.items;
         if (data?.isMutation && !me.pendingFilter && !me.indexedMotion &&
             nodes.length === items?.length && items.every((record, index) => me.renderedRecords.get(nodes[index]) === record)) {
             return
@@ -788,7 +788,7 @@ class Animate extends Base {
      * @returns {Object}
      */
     getMotionMeta() {
-        const me = this, {owner} = me;
+        let me = this, {owner} = me;
         return {
             token   : me.motionToken,
             duration: me.transitionDuration,
@@ -816,14 +816,14 @@ class Animate extends Base {
      * @protected
      */
     async connectMotion() {
-        const me = this;
+        let me = this;
         if (Neo.config.unitTestMode) return;
         me.disconnectMotion();
-        const {owner} = me, windowId = owner.windowId,
-            token     = me.motionToken = `${me.id}:${++me.motionGeneration}`,
-            current   = () => !me.isDestroyed && !owner.isDestroyed && owner.mounted && owner.windowId === windowId && me.motionToken === token;
+        let {owner} = me, windowId = owner.windowId,
+            token   = me.motionToken = `${me.id}:${++me.motionGeneration}`,
+            current = () => !me.isDestroyed && !owner.isDestroyed && owner.mounted && owner.windowId === windowId && me.motionToken === token;
         try {
-            const addon = await Neo.currentWorker.getAddon('ListMotion', windowId);
+            let addon = await Neo.currentWorker.getAddon('ListMotion', windowId);
             if (!current()) return;
             await addon.register({id: owner.id, token, windowId});
             if (!current()) {
@@ -842,7 +842,7 @@ class Animate extends Base {
 
     /** @summary Follows the owner's live render realm, including plugins installed after initial mount. */
     syncMotionOwner() {
-        const {owner} = this;
+        let {owner} = this;
         if (owner.mounted && !owner.isDestroying && !owner.isDestroyed) this.connectMotion();
         else this.disconnectMotion()
     }
@@ -853,7 +853,7 @@ class Animate extends Base {
      * @returns {Promise<void>}
      */
     async disconnectMotion() {
-        const me = this, {motionAddon, motionToken, motionWindowId} = me, worker = Neo.currentWorker;
+        let me = this, {motionAddon, motionToken, motionWindowId} = me, worker = Neo.currentWorker;
         me.motionToken = me.motionAddon = null;
         try {
             await motionAddon?.unregister({id: me.owner.id, token: motionToken, windowId: motionWindowId})
@@ -891,7 +891,7 @@ class Animate extends Base {
 
     /** @summary Restores index addressing and releases ids before the owner's normal rebuild. */
     endIndexedMotion() {
-        const state = this.indexedMotion, owner = this.owner;
+        let state = this.indexedMotion, owner = this.owner;
         if (state) {
             owner.getComponentId = state.getComponentId;
             owner.getItemId = state.getItemId;
@@ -941,7 +941,7 @@ class Animate extends Base {
             vdom                = owner.vdom,
             index, item, map, position;
 
-        const serial = ++me.motionSerial;
+        let serial = ++me.motionSerial;
         me.pendingFilter = true;
 
         if (transitionTimeoutId) {
@@ -974,7 +974,7 @@ class Animate extends Base {
 
         if (intercept) {
             vdom.cn.forEach((node, index) => {
-                const record = me.renderedRecords.get(node);
+                let record = me.renderedRecords.get(node);
 
                 if (record && !data.items.includes(record) && !removedItems.some(obj => obj.record === record)) {
                     removedItems.push({index, record})
@@ -1126,9 +1126,9 @@ class Animate extends Base {
             me.ownerOnStoreLoad(data);
             nodes = new Map(vdom.cn.map(node => [me.renderedRecords.get(node)?.[key], node]))
         } else {
-            const ids = owner.items.map(item => [item, item.id]);
+            let ids = owner.items.map(item => [item, item.id]);
             owner.sortItems(data);
-            const released = ids.filter(([item, id]) => id && !item.id);
+            let released = ids.filter(([item, id]) => id && !item.id);
             if (released.length) me.beginIndexedMotion(nodes, released)
         }
 
