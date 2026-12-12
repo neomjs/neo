@@ -1,4 +1,20 @@
 [{
+    "date"       : "2026-12-12",
+    "description": "A thread of amber light weaves a shirt around Emmy’s shoulders. It crosses the hall to Sophie and opens into a blue and gold flower above her hand.",
+    "id"         : 14,
+    "name"       : "Afterglow | A Neo Stage Animated Short in 4K",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/i17HIC83N1c/maxresdefault.jpg",
+    "youtubeId"  : "i17HIC83N1c"
+}, {
+    "date"       : "2026-12-11",
+    "description": "Two strands of light wake a clockwork garden. Sophie and Emmy watch a flower unfold across the ceiling before a butterfly returns to the dial.",
+    "id"         : 13,
+    "name"       : "The Midnight Garden | A Neo Stage Animated Short in 4K",
+    "product"    : "stage",
+    "thumbnail"  : "https://i.ytimg.com/vi/htDgJKD5uGw/maxresdefault.jpg",
+    "youtubeId"  : "htDgJKD5uGw"
+}, {
     "date"       : "2026-10-31",
     "description": "An early Neo Stage motion study: walking, squats, jumping jacks and a cartwheel. Character deformation and physical hair are still in development.",
     "id"         : 12,
