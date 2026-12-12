@@ -29,6 +29,7 @@
         {"name": "Shared Bindable Data",                               "parentId": "GettingStarted",                                      "id": "gettingstarted/ComponentModels"},
         {"name": "Creating Your First App",                            "parentId": "GettingStarted",                                      "id": "gettingstarted/CreatingYourFirstApp"},
     {"name": "Brain Interface, Fleet & Agent Tooling",                 "parentId": null,                                 "isLeaf": false, "id": "AgentInterfaces", "collapsed": true},
+        {"name": "Agent Operator Entry Guide",                         "parentId": "AgentInterfaces",                                    "id": "agentos/AgentOperatorEntry"},
         {"name": "Fleet Manager Architecture",                        "parentId": "AgentInterfaces",                                    "id": "agentos/FleetManagerArchitecture"},
         {"name": "Running the Fleet Cockpit",                          "parentId": "AgentInterfaces",                                    "id": "agentos/RunningTheFleetCockpit"},
         {"name": "Neural Link",                                        "parentId": "AgentInterfaces",                                    "id": "agentos/NeuralLink"},
