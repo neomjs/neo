@@ -348,7 +348,8 @@
         "order": 610,
         "feature": "Explore semantic theme roles and component CSS hooks across Neo.mjs themes.",
         "lookFor": "Search theme variables, inspect component hooks, compare theme values and copy CSS custom properties.",
-        "image": "devmode/theme-variables-explorer.png",
+        "image": "devmode/theme-variables-explorer-14.jpg",
+        "hasLightCover": true,
         "name": "Theme Variables Explorer",
         "sourceUrl": "examples/theme/variables",
         "urls": {
