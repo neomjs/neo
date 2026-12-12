@@ -235,7 +235,6 @@ class Viewport extends BaseViewport {
                     reference    : 'offset',
                     maxValue     : 18,
                     minValue     : 0,
-                    step         : 1,
                     useInputEvent: true
                 }, {
                     module    : Switch,

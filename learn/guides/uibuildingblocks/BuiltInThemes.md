@@ -1,10 +1,10 @@
 ---
 seoTitle: "Built-in Themes: Every Neo.mjs Theme, Its Classes and Fonts"
-seoDescription: "The 31 theme classes Neo.mjs ships in 16 folders: display names, light and dark classes, font families, showcase apps, and how to offer them with ThemeSwitcher."
+seoDescription: "Explore 33 theme classes in 17 folders, their light and dark schemes, fonts and showcase apps, and how to offer them with ThemeSwitcher."
 ---
 # Built-in Themes
 
-You are about to pick a look for an app, and the Engine ships 31 theme classes. The class names alone tell you little:
+You are about to pick a look for an app, and the Engine ships 33 theme classes. The class names alone tell you little:
 `neo-theme-maryam-dark` does not say that it is a green-black chalkboard with a blue accent, and nothing in the name
 says which app shows it at its best. This guide is the catalog: every built-in theme, its classes, its faces, where to
 see it running, and the few lines of config that put it in front of your users.

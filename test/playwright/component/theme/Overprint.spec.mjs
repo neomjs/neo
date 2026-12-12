@@ -100,6 +100,8 @@ test('the sleeve and vinyl export their displayed SVGs, including typed XML punc
     await page.getByRole('combobox').click();
     await page.getByText('Pine + Marigold', {exact: true}).last().click();
     await expect(jacket).toHaveAttribute('alt', /peaks in Pine \+ Marigold/);
+    await page.getByRole('slider').press('ArrowRight');
+    await expect(page.getByText('Registration · 5 pt')).toBeVisible();
     await page.getByRole('slider').press('End');
     await expect(page.getByText('Registration · 18 pt')).toBeVisible();
     await page.getByRole('checkbox').uncheck();
