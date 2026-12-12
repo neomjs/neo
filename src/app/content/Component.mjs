@@ -2,6 +2,11 @@ import Markdown   from '../../component/Markdown.mjs';
 import StringUtil from '../../util/String.mjs';
 import {marked}   from '../../../dist/marked.mjs';
 
+const headingTextRenderer = Object.assign(new marked.TextRenderer(), {
+    html : () => '',
+    image: () => ''
+});
+
 /**
  * @summary Displays interactive content (Markdown) within the Portal application.
  * @class Neo.app.content.Component
@@ -359,13 +364,8 @@ class Component extends Markdown {
             section      = {id: index, name: sideNavTitle, sourceId: me.id, tag};
 
         if (me.routeSections) {
-            let parser         = new marked.Parser(marked.getDefaults()),
-                {textRenderer} = parser;
-
-            textRenderer.html  = () => '';
-            textRenderer.image = () => '';
-
-            let headingText = parser.parseInline(marked.Lexer.lexInline(text), textRenderer),
+            let parser      = new marked.Parser(marked.getDefaults()),
+                headingText = parser.parseInline(marked.Lexer.lexInline(text), headingTextRenderer),
                 slugParts   = headingText.match(/&(?:#\w+|[a-z][\da-z]*);|[\p{L}\p{M}\p{N}_ -]+/giu) ?? [],
                 slug        = slugParts.filter(part => !part.startsWith('&')).join('').trim().toLowerCase().replaceAll(' ', '-'),
                 anchor      = slug,

@@ -127,29 +127,30 @@ class Xhr extends Base {
         let me = this;
 
         return new Promise((resolve, reject) => {
-            opts.callback = (data, success) => {
-                if (success) {
-                    let json;
-                    try {
-                        json = JSON.parse(data.response);
+            me.request({
+                ...opts,
+                callback: (data, success) => {
+                    if (success) {
+                        let json;
+                        try {
+                            json = JSON.parse(data.response);
 
-                        resolve(Object.assign(data, { json }))
-                    } catch(err) {
-                        reject({
-                            reject: true,
-                            error : err.message
-                        })
+                            resolve(Object.assign(data, { json }))
+                        } catch(err) {
+                            reject({
+                                reject: true,
+                                error : err.message
+                            })
+                        }
+                    } else {
+                        try {
+                            data.json = JSON.parse(data.response)
+                        } catch {}
+
+                        reject(data)
                     }
-                } else {
-                    try {
-                        data.json = JSON.parse(data.response)
-                    } catch {}
-
-                    reject(data)
                 }
-            };
-
-            me.request(opts)
+            })
         })
     }
 
@@ -162,15 +163,16 @@ class Xhr extends Base {
         let me = this;
 
         return new Promise((resolve, reject) => {
-            opts.callback = (data, success) => {
-                if (success) {
-                    resolve(data)
-                } else {
-                    reject(data)
+            me.request({
+                ...opts,
+                callback: (data, success) => {
+                    if (success) {
+                        resolve(data)
+                    } else {
+                        reject(data)
+                    }
                 }
-            };
-
-            me.request(opts)
+            })
         })
     }
 

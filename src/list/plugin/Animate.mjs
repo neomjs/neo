@@ -221,11 +221,8 @@ class Animate extends Base {
         owner.onStoreRecordChange = me.onStoreRecordChange.bind(me);
         owner.onStoreSort         = me.onStoreSort        .bind(me);
 
-        const originalMeta = me.ownerGetVdomUpdateMeta = owner.getVdomUpdateMeta;
-        owner.getVdomUpdateMeta = me.motionMetaHandler = () => {
-            const meta = originalMeta?.call(owner);
-            return me.isDestroying || me.isDestroyed ? meta : {...meta, listMotion: me.getMotionMeta()}
-        };
+        me.ownerGetVdomUpdateMeta = owner.getVdomUpdateMeta;
+        owner.getVdomUpdateMeta   = me.motionMetaHandler = me.getOwnerVdomUpdateMeta.bind(me, owner, owner.getVdomUpdateMeta);
         me.observeConfig(owner, 'mounted', () => me.syncMotionOwner());
         me.observeConfig(owner, 'windowId', () => me.syncMotionOwner());
         owner.mounted && me.syncMotionOwner();
@@ -595,6 +592,50 @@ class Animate extends Base {
     }
 
     /**
+     * @summary Resolves component IDs while index-pooled motion owns the items pool.
+     * @param {Number} index
+     * @returns {String|undefined}
+     * @protected
+     */
+    getIndexedComponentId(index) {
+        let me      = this,
+            {owner} = me;
+
+        return owner.items[index]?.id || me.indexedMotion.getComponentId.call(owner, index)
+    }
+
+    /**
+     * @summary Resolves item DOM IDs from the displayed descriptor map during index-pooled motion.
+     * @param {Neo.data.Model|String|Number} recordOrId
+     * @returns {String|undefined}
+     * @protected
+     */
+    getIndexedItemId(recordOrId) {
+        let me      = this,
+            {owner} = me,
+            state   = me.indexedMotion,
+            key     = recordOrId?.isRecord ? owner.getRecordId(recordOrId) : recordOrId;
+
+        return state.nodes.get(key)?.id || state.getItemId.call(owner, recordOrId)
+    }
+
+    /**
+     * @summary Resolves record IDs from displayed descriptors during index-pooled motion.
+     * @param {String} id
+     * @returns {String|Number|undefined}
+     * @protected
+     */
+    getIndexedItemRecordId(id) {
+        let me      = this,
+            {owner} = me,
+            state   = me.indexedMotion,
+            node    = [...state.nodes.values()].find(item => item.id === id),
+            record  = me.renderedRecords.get(node);
+
+        return record ? owner.store.getKey(record) : state.getItemRecordId.call(owner, id)
+    }
+
+    /**
      * @param {Object} record
      * @param {Number} index
      * @returns {{x: Number, y: Number}}
@@ -757,6 +798,20 @@ class Animate extends Base {
     }
 
     /**
+     * @summary Appends live motion metadata to owner VDOM updates while the plugin is active.
+     * @param {Neo.component.Base} owner
+     * @param {Function} [originalMeta]
+     * @returns {Object}
+     * @protected
+     */
+    getOwnerVdomUpdateMeta(owner, originalMeta) {
+        let me   = this,
+            meta = originalMeta?.call(owner);
+
+        return me.isDestroying || me.isDestroyed ? meta : {...meta, listMotion: me.getMotionMeta()}
+    }
+
+    /**
      * @summary Lazily installs the native motion owner for this mounted window.
      * @protected
      */
@@ -815,22 +870,22 @@ class Animate extends Base {
      * @param {Array} released Component/id pairs released by sortItems.
      */
     beginIndexedMotion(nodes, released) {
-        const owner = this.owner;
-        if (!this.indexedMotion) {
-            const state = this.indexedMotion = {
+        let me      = this,
+            {owner} = me;
+
+        if (!me.indexedMotion) {
+            me.indexedMotion = {
                 getComponentId : owner.getComponentId,
                 getItemId      : owner.getItemId,
                 getItemRecordId: owner.getItemRecordId,
                 nodes
             };
-            owner.getComponentId = index => owner.items[index]?.id || state.getComponentId.call(owner, index);
-            owner.getItemId = recordOrId => state.nodes.get(recordOrId?.isRecord ? owner.getRecordId(recordOrId) : recordOrId)?.id || state.getItemId.call(owner, recordOrId);
-            owner.getItemRecordId = id => {
-                const node = [...state.nodes.values()].find(node => node.id === id), record = this.renderedRecords.get(node);
-                return record ? owner.store.getKey(record) : state.getItemRecordId.call(owner, id)
-            }
+            owner.getComponentId  = me.getIndexedComponentId.bind(me);
+            owner.getItemId       = me.getIndexedItemId.bind(me);
+            owner.getItemRecordId = me.getIndexedItemRecordId.bind(me)
         }
-        this.indexedMotion.nodes = nodes;
+
+        me.indexedMotion.nodes = nodes;
         released.forEach(([item, id]) => item.setSilent({id}))
     }
 

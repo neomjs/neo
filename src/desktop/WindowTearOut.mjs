@@ -201,7 +201,7 @@ class WindowTearOut extends Base {
             sync();
             let stopOwner  = view.observeConfig(owner, 'theme', sync),
                 stopParent = parent && view.observeConfig(parent, 'theme', sync);
-            entry.stopThemeSync = () => { stopOwner(); stopParent?.() };
+            entry.themeSyncStops = [stopOwner, stopParent].filter(Boolean);
             target.parentComponent = owner;
             entry.keyListener = {
                 keydown: data => {
@@ -340,8 +340,8 @@ class WindowTearOut extends Base {
     /** @summary Removes only bindings owned by this child renderer. @param {Object} entry */
     #unhookTarget(entry) {
         let {target, view, keyListener} = entry;
-        entry.stopThemeSync?.();
-        entry.stopThemeSync = null;
+        entry.themeSyncStops?.forEach(stop => stop());
+        entry.themeSyncStops = null;
         if (target && !target.isDestroyed && keyListener) target.removeDomListeners(keyListener);
         if (view && !view.isDestroyed) {
             view.setAppRecord?.(null);
