@@ -5,7 +5,7 @@ import gridCellEditing from '../utils/gridCellEditing.mjs';
  * @summary Non-text editors commit through a nested field and into a tree grid, each in its field's own type.
  *
  * The plugin's session and projection never read the editor type, so what these arms can find is the value's own
- * round trip: a `NumberField` into an `Int`, a `DateField` into a `Date`, and a `ComboBox` whose committed value (`id`)
+ * round trip: a `NumberField` into an `Int`, a `DateField` into a `Date`, and a `ComboBox` whose committed value (`code`)
  * is not what the cell shows (`name`). Each arm commits, reads the cell, then opens the editor again: the editor reads
  * the record back, so the second open proves the record holds the value, not just that the cell was repainted.
  *
@@ -55,7 +55,7 @@ const edit = async (page, grid, field, recordId) => {
 test.describe('Grid cell editing: non-text editors over nested and tree records', () => {
     test.use({viewport: {width: 1400, height: 900}});
 
-    test.beforeEach(async ({page}) => {
+    test.beforeEach(async ({page, neuralLink}) => {
         pageErrors = [];
         page.on('pageerror', error => pageErrors.push(error.message));
 
@@ -106,8 +106,11 @@ test.describe('Grid cell editing: non-text editors over nested and tree records'
         await expect(page.locator(nested.INPUT), 'the record holds the date').toHaveValue('2024-12-15')
     });
 
-    test('a picked combo value commits into a nested field, and the cell shows its name', async ({page}) => {
-        const recordId = await recordIdOf(page, NESTED, 'user.firstname', 'First 1'),
+    test('a picked combo code reopens on its own record even when it is another team’s id', async ({page, neuralLink}) => {
+        const app      = await neuralLink.connectToApp('Test.Playwright.GridCellEditingRecordShapes'),
+              [grid]   = await app.queryComponent({id: NESTED.slice(1)}, ['store.id']),
+              code     = async () => (await app.inspectStore(grid.properties['store.id'], 1)).items[0].user.team,
+              recordId = await recordIdOf(page, NESTED, 'user.firstname', 'First 1'),
               team     = nested.cell(page, 'user.team', recordId);
 
         await expect(team).toHaveText('Core');
@@ -124,7 +127,20 @@ test.describe('Grid cell editing: non-text editors over nested and tree records'
         await expect(team).toHaveClass(/neo-is-modified/);
 
         await edit(page, nested, 'user.team', recordId);
-        await expect(page.locator(comboInput(nested)), 'the record holds the picked id').toHaveValue('Grid')
+        await expect(page.locator(comboInput(nested)), 'the editor resolves the submitted code').toHaveValue('Grid');
+        const [editor] = await app.queryComponent({className: 'Neo.form.field.ComboBox'}, ['value.id', 'isDirty']);
+
+        expect(editor.properties).toMatchObject({'value.id': 'ui', isDirty: false});
+        await page.keyboard.press('Enter');
+        await expect(page.locator(nested.EDITOR)).toHaveCount(0);
+        expect(await code()).toBe('grid');
+
+        await edit(page, nested, 'user.team', recordId);
+        await retype(page, 'Doc');
+        await expect(page.locator(OPTIONS)).toHaveText(['Docs']);
+        await page.keyboard.press('Enter');
+        await expect(team).toHaveText('Docs');
+        expect(await code()).toBe('docs')
     });
 
     test('a number commits into a tree node\'s Int field', async ({page}) => {
