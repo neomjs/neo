@@ -93,7 +93,7 @@ class Clear extends Base {
             {value} = field;
 
         if (field.clearToOriginalValue) {
-            return value === field.originalConfig.value;
+            return value === field.getOriginalValue();
         } else {
             if (value === 0) {
                 value = '0'
