@@ -90,7 +90,7 @@ class Flexbox extends Base {
      * @protected
      */
     afterSetAlign(value, oldValue) {
-        oldValue && this.updateInputValue(value, oldValue, 'align')
+        oldValue !== undefined && this.updateInputValue(value, oldValue, 'align')
     }
 
     /**
@@ -100,7 +100,7 @@ class Flexbox extends Base {
      * @protected
      */
     afterSetDirection(value, oldValue) {
-        oldValue && this.updateInputValue(value, oldValue, 'direction')
+        oldValue !== undefined && this.updateInputValue(value, oldValue, 'direction')
     }
 
     /**
@@ -112,12 +112,15 @@ class Flexbox extends Base {
     afterSetGap(value, oldValue) {
         if (!value && !oldValue) return;
 
-        let {container}    = this,
-            {wrapperStyle} = container;
+        let {container} = this;
 
-        wrapperStyle.gap = value;
+        if (container) {
+            let {wrapperStyle} = container;
 
-        container.wrapperStyle = wrapperStyle
+            wrapperStyle.gap = value;
+
+            container.wrapperStyle = wrapperStyle
+        }
     }
 
     /**
@@ -127,7 +130,7 @@ class Flexbox extends Base {
      * @protected
      */
     afterSetPack(value, oldValue) {
-        oldValue && this.updateInputValue(value, oldValue, 'pack')
+        oldValue !== undefined && this.updateInputValue(value, oldValue, 'pack')
     }
 
     /**
@@ -137,7 +140,7 @@ class Flexbox extends Base {
      * @protected
      */
     afterSetWrap(value, oldValue) {
-        oldValue && this.updateInputValue(value, oldValue, 'wrap')
+        oldValue !== undefined && this.updateInputValue(value, oldValue, 'wrap')
     }
 
     /**
@@ -164,12 +167,14 @@ class Flexbox extends Base {
      */
     applyRenderAttributes() {
         let me                  = this,
-            {container, prefix} = me,
-            {wrapperCls}        = container;
+            {container, prefix} = me;
 
         if (!container) {
-            Neo.logError('layout.Flexbox: applyRenderAttributes -> container not yet created', me.containerId)
+            Neo.logError('layout.Flexbox: applyRenderAttributes -> container not yet created', me.containerId);
+            return
         }
+
+        let {wrapperCls} = container;
 
         NeoArray.add(wrapperCls, prefix + 'container');
 
@@ -178,7 +183,15 @@ class Flexbox extends Base {
         me.pack      && NeoArray.add(wrapperCls, prefix + 'pack-'      + me.pack);
         me.wrap      && NeoArray.add(wrapperCls, prefix + 'wrap-'      + me.wrap);
 
-        container.wrapperCls = wrapperCls
+        container.wrapperCls = wrapperCls;
+
+        if (me.gap) {
+            let {wrapperStyle} = container;
+
+            wrapperStyle.gap = me.gap;
+
+            container.wrapperStyle = wrapperStyle
+        }
     }
 
     /**
@@ -246,12 +259,14 @@ class Flexbox extends Base {
      */
     removeRenderAttributes() {
         let me                  = this,
-            {container, prefix} = me,
-            {wrapperCls}        = container;
+            {container, prefix} = me;
 
         if (!container) {
-            Neo.logError('layout.Flexbox: removeRenderAttributes -> container not yet created', me.containerId)
+            Neo.logError('layout.Flexbox: removeRenderAttributes -> container not yet created', me.containerId);
+            return
         }
+
+        let {wrapperCls} = container;
 
         NeoArray.remove(wrapperCls, prefix + 'container');
 
@@ -260,7 +275,15 @@ class Flexbox extends Base {
         me.pack      && NeoArray.remove(wrapperCls, prefix + 'pack-'      + me.pack);
         me.wrap      && NeoArray.remove(wrapperCls, prefix + 'wrap-'      + me.wrap);
 
-        container.wrapperCls = wrapperCls
+        container.wrapperCls = wrapperCls;
+
+        if (me.gap) {
+            let {wrapperStyle} = container;
+
+            wrapperStyle.gap = null;
+
+            container.wrapperStyle = wrapperStyle
+        }
     }
 
     /**
@@ -310,11 +333,14 @@ class Flexbox extends Base {
      */
     updateInputValue(value, oldValue, propertyName) {
         let me                  = this,
-            {container, prefix} = me,
-            {wrapperCls}        = container;
+            {container, prefix} = me;
 
-        if (container?.vnodeInitialized) {
-            NeoArray.remove(wrapperCls, prefix + propertyName + '-' + oldValue);
+        if (container) {
+            let {wrapperCls} = container;
+
+            if (oldValue !== null) {
+                NeoArray.remove(wrapperCls, prefix + propertyName + '-' + oldValue)
+            }
 
             if (value !== null) {
                 NeoArray.add(wrapperCls, prefix + propertyName + '-' + value)
