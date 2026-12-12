@@ -23,7 +23,7 @@
         --aether-border   : rgba(20, 70, 90, 0.20);
         --aether-fg       : #14263a;
         --aether-muted    : #52677c;
-        --aether-accent   : #087a96;
+        --aether-accent   : #065f75;
         --aether-stage    : #101820;
         --aether-on-accent: #ffffff;
         --aether-stall    : #b42318;
@@ -190,13 +190,16 @@
 
     .aether-choice,
     .aether-action {
-        background   : var(--aether-elevated);
-        border       : 1px solid var(--aether-border);
-        border-radius: 6px;
-        color        : var(--aether-fg);
-        cursor       : pointer;
-        font-size    : 11.5px;
-        padding      : 4px 8px;
+        --neo-button-color       : var(--aether-fg);
+        --neo-button-color-active: var(--aether-fg);
+        --neo-button-color-hover : var(--aether-fg);
+        background               : var(--aether-elevated);
+        border                   : 1px solid var(--aether-border);
+        border-radius            : 6px;
+        color                    : var(--aether-fg);
+        cursor                   : pointer;
+        font-size                : 11.5px;
+        padding                  : 4px 8px;
     }
 
     .aether-share-fallback {
@@ -229,10 +232,14 @@
 
     .aether-action-primary,
     .aether-choice-active {
-        background  : var(--aether-accent);
-        border-color: var(--aether-accent);
-        color       : var(--aether-on-accent);
-        font-weight : 700;
+        --neo-button-color           : var(--aether-on-accent);
+        --neo-button-color-active    : var(--aether-on-accent);
+        --neo-button-color-hover     : var(--aether-on-accent);
+        --neo-button-text-font-weight: 700;
+        background                   : var(--aether-accent);
+        border-color                 : var(--aether-accent);
+        color                        : var(--aether-on-accent);
+        font-weight                  : 700;
     }
 
     .aether-slider {
