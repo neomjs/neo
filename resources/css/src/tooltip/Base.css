@@ -8,6 +8,7 @@
     font-size       : var(--neo-tooltip-font-size);
     height          : var(--neo-tooltip-height);
     padding         : var(--neo-tooltip-padding);
+    position        : fixed;
 
     /* Out of sight until Main aligned it, which writes the zone class: a tooltip hidden while its insert was on its
        way is never aligned, so that insert paints nothing before its landing removes it */
