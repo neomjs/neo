@@ -214,6 +214,76 @@ class FluidSolver extends Base {
     }
 
     /**
+     * @summary Builds a combined solid obstacle mask from one or more positioned bodies in unified world coordinates.
+     * @param {Object}   data
+     * @param {Number}   [data.aspect]  Physical desktop aspect ratio (`worldW / worldH`), defaults to `width / height`
+     * @param {Number}   data.height    Grid height in cells
+     * @param {Object[]} data.obstacles Obstacle descriptors `{angle, chord, cx, cy, profile, radius, shape}`
+     * @param {Number}   data.width     Grid width in cells
+     * @returns {Uint8Array} Row major mask with the top row first
+     */
+    static buildMultiMask({aspect, height, obstacles=[], width}) {
+        let mask      = new Uint8Array(width * height),
+            domAspect = aspect > 0 ? aspect : width / height;
+
+        if (!obstacles.length) {
+            return mask
+        }
+
+        for (let row=0; row < height; row++) {
+            let y = 1 - (row + 0.5) / height;
+
+            for (let col=0; col < width; col++) {
+                let x     = (col + 0.5) / width,
+                    solid = false;
+
+                for (let obs of obstacles) {
+                    let shape = obs.shape || 'airfoil',
+                        cx    = obs.cx ?? 0.38,
+                        cy    = obs.cy ?? 0.5;
+
+                    if (shape === 'cylinder') {
+                        let r  = obs.radius ?? 0.065,
+                            dx = (x - cx) * domAspect,
+                            dy = y - cy;
+
+                        if (dx * dx + dy * dy < r * r) {
+                            solid = true;
+                            break
+                        }
+                    } else if (shape === 'venturi') {
+                        let span   = obs.spanX ?? 0.14,
+                            halfY  = obs.halfY ?? 0.45,
+                            throat = Math.exp(-Math.pow((x - cx) / span, 2)),
+                            gap    = halfY * (1 - 0.54 * throat);
+
+                        if (Math.abs(x - cx) < span * 2.2 && (y > cy + gap || y < cy - gap) && Math.abs(y - cy) < halfY * 1.15) {
+                            solid = true;
+                            break
+                        }
+                    } else if (FluidSolver.isInsideAirfoilAt({
+                        angle  : obs.angle ?? 4,
+                        aspect : domAspect,
+                        chord  : obs.chord ?? 0.24,
+                        cx,
+                        cy,
+                        profile: obs.profile || '2412',
+                        x,
+                        y
+                    })) {
+                        solid = true;
+                        break
+                    }
+                }
+
+                mask[row * width + col] = solid ? 255 : 0
+            }
+        }
+
+        return mask
+    }
+
+    /**
      * @summary Returns the NACA four digit camber line height at a chord position.
      * @param {String} profile NACA profile code
      * @param {Number} x Chord position from zero to one
@@ -242,14 +312,29 @@ class FluidSolver extends Base {
      * @returns {Boolean}
      */
     static isInsideAirfoil({angle, profile, x, y}) {
-        let chord  = 0.36,
-            cx     = 0.38,
-            cy     = 0.5,
-            rad    = -angle * Math.PI / 180,
-            dx     = (x - cx) * 2,
+        return FluidSolver.isInsideAirfoilAt({angle, aspect: 2, chord: 0.36, cx: 0.38, cy: 0.5, profile, x, y})
+    }
+
+    /**
+     * @summary Tests whether a world point lies inside a rotated NACA airfoil at arbitrary position and scale.
+     * @param {Object} data
+     * @param {Number} data.angle   Angle of attack in degrees
+     * @param {Number} [data.aspect=2] Domain width/height aspect ratio
+     * @param {Number} [data.chord=0.36] Airfoil chord normalized to domain width
+     * @param {Number} [data.cx=0.38] Airfoil center x in `[0..1]`
+     * @param {Number} [data.cy=0.5]  Airfoil center y in `[0..1]`
+     * @param {String} [data.profile='2412'] NACA four-digit profile code
+     * @param {Number} data.x       World x coordinate in `[0..1]`
+     * @param {Number} data.y       World y coordinate in `[0..1]`
+     * @returns {Boolean}
+     */
+    static isInsideAirfoilAt({angle, aspect=2, chord=0.36, cx=0.38, cy=0.5, profile='2412', x, y}) {
+        let rad    = -angle * Math.PI / 180,
+            dx     = (x - cx) * aspect,
             dy     = y - cy,
-            localX = (dx * Math.cos(rad) + dy * Math.sin(rad)) / (chord * 2) + 0.5,
-            localY = (-dx * Math.sin(rad) + dy * Math.cos(rad)) / (chord * 2);
+            len    = chord * aspect,
+            localX = (dx * Math.cos(rad) + dy * Math.sin(rad)) / len + 0.5,
+            localY = (-dx * Math.sin(rad) + dy * Math.cos(rad)) / len;
 
         if (localX < 0 || localX > 1) {
             return false
@@ -397,6 +482,21 @@ class FluidSolver extends Base {
             mask : FluidSolver.buildMask({height: me.height, width: me.width, ...data}),
             shape: data.shape || 'airfoil',
             steps: 0
+        });
+        me.applyMask()
+    }
+
+    /**
+     * @summary Sets multiple world-positioned obstacles and clears flow inside solid cells without wiping downstream wakes.
+     * @param {Object[]} obstacles Normalized world obstacle descriptors
+     * @param {Number}   [aspect]  Physical desktop aspect ratio (`worldW / worldH`)
+     */
+    setObstacles(obstacles=[], aspect) {
+        let me = this;
+
+        me.set({
+            mask : FluidSolver.buildMultiMask({aspect, height: me.height, obstacles, width: me.width}),
+            shape: obstacles[0]?.shape || 'airfoil'
         });
         me.applyMask()
     }

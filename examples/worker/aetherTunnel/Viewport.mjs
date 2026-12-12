@@ -1,6 +1,8 @@
 import Button                                from '../../../src/button/Base.mjs';
 import Component                             from '../../../src/component/Base.mjs';
 import Container                             from '../../../src/container/Base.mjs';
+import DeskCoordinator                       from './DeskCoordinator.mjs';
+import DeskWindow                            from './DeskWindow.mjs';
 import HashHistory                           from '../../../src/util/HashHistory.mjs';
 import PolarCanvas                           from './PolarCanvas.mjs';
 import SliderField                           from '../../../src/form/field/Slider.mjs';
@@ -72,6 +74,13 @@ class TunnelViewport extends Viewport {
                 handler  : 'up.onRecordRunClick',
                 reference: 'record-button',
                 text     : 'Record Run'
+            }, {
+                module   : Button,
+                cls      : ['aether-action'],
+                flex     : 'none',
+                handler  : 'up.onAcrossDeskClick',
+                reference: 'across-desk-button',
+                text     : 'Across the Desk'
             }, {
                 module   : Button,
                 cls      : ['aether-action'],
@@ -336,10 +345,30 @@ class TunnelViewport extends Viewport {
     }
 
     /**
+     * @member {Boolean} deskMode=false
+     * @protected
+     */
+    deskMode = false
+    /**
+     * @member {Neo.examples.worker.aetherTunnel.DeskWindow|null} deskWindow=null
+     * @protected
+     */
+    deskWindow = null
+    /**
+     * @member {Boolean} isPopupDesk=false
+     * @protected
+     */
+    isPopupDesk = false
+    /**
      * @member {Object|null} latestTelemetry=null
      * @protected
      */
     latestTelemetry = null
+    /**
+     * @member {Function|null} ownerThemeCleanup=null
+     * @protected
+     */
+    ownerThemeCleanup = null
     /**
      * @member {Promise|null} pendingSync=null
      * @protected
@@ -365,6 +394,20 @@ class TunnelViewport extends Viewport {
      * @protected
      */
     syncingControls = false
+
+    /**
+     * @summary Propagates viewport theme changes into the shared Across-the-Desk CFD renderer.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+
+        if (value) {
+            DeskCoordinator.setTheme(value)
+        }
+    }
 
     /**
      * @summary Applies a full configuration snapshot, syncing every control and pushing to the solver.
@@ -474,12 +517,121 @@ class TunnelViewport extends Viewport {
     }
 
     /**
-     * @summary Unsubscribes the hash-route listener before tearing down the viewport.
+     * @summary Checks the window URL for `?desk=` or `?mode=desk` parameters and routes into Across-the-Desk mode when requested.
+     * @returns {Promise<Boolean>}
+     * @protected
+     */
+    async checkDeskBoot() {
+        let me     = this,
+            params = me.getSyncUrlSearchParams();
+
+        if (!params && typeof Neo.Main?.getByPath === 'function' && me.windowId) {
+            try {
+                let rawUrl = await Neo.Main.getByPath({path: 'document.URL', windowId: me.windowId});
+
+                if (typeof rawUrl === 'string' && rawUrl && !me.isDestroyed) {
+                    params = new URL(rawUrl).searchParams
+                }
+            } catch { /* test / non-Main environment */ }
+        }
+
+        if (!params || me.isDestroyed) {
+            return false
+        }
+
+        let deskRole = params.get('desk'),
+            deskMode = params.get('mode'),
+            ownerId  = params.get('owner');
+
+        if (deskRole) {
+            me.mountPopupDeskWindow({ownerWindowId: ownerId, role: deskRole});
+            return true
+        }
+
+        if (deskMode === 'desk') {
+            me.enterDeskMode({spawnPopups: false});
+            return true
+        }
+
+        return false
+    }
+
+    /**
+     * @summary Unsubscribes the hash-route and owner-theme listeners before tearing down the viewport.
      * @param {...*} args
      */
     destroy(...args) {
-        HashHistory.un('change', this.onHashHistoryChange, this);
+        let me = this;
+
+        if (me.ownerThemeCleanup) {
+            me.ownerThemeCleanup();
+            me.ownerThemeCleanup = null
+        }
+
+        HashHistory.un('change', me.onHashHistoryChange, me);
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Switches this primary studio viewport into Across-the-Desk multi-window wake mode.
+     * @param {Object}  [data={}]
+     * @param {Boolean} [data.spawnPopups=true]
+     */
+    enterDeskMode({spawnPopups=true}={}) {
+        let me     = this,
+            header = me.getReference('header'),
+            main   = me.getReference('main'),
+            tunnel = me.getReference('tunnel'),
+            grid   = me.getReference('telemetry-grid');
+
+        if (me.isDestroyed || me.deskMode) {
+            return
+        }
+
+        me.deskMode = true;
+        tunnel?.pause?.();
+
+        if (header) header.hidden = true;
+        if (main)   main.hidden   = true;
+
+        me.addCls('aether-desk-mode');
+        DeskCoordinator.setOwnerViewport(me);
+        DeskCoordinator.setTheme(me.theme);
+
+        let existingRuns = (grid?.store?.items || []).map(rec => ({
+            angle    : rec.angle,
+            cd       : rec.cd,
+            cl       : rec.cl,
+            label    : rec.label,
+            ldRatio  : rec.ldRatio,
+            mode     : rec.mode,
+            obstacle : rec.obstacle,
+            profile  : rec.profile,
+            reynolds : rec.reynolds,
+            stall    : rec.stall,
+            strouhal : rec.strouhal,
+            viscosity: rec.viscosity,
+            vorticity: rec.vorticity,
+            wind     : rec.wind
+        }));
+
+        DeskCoordinator.syncFromBench(me.settings, existingRuns);
+
+        me.deskWindow = me.add({
+            module   : DeskWindow,
+            deskRole : 'intake',
+            flex     : 1,
+            isPrimary: true,
+            listeners: {exitDesk: 'up.onExitDeskMode'},
+            reference: 'desk-window'
+        });
+
+        if (spawnPopups) {
+            let theme = me.theme || 'neo-theme-neo-dark';
+
+            DeskCoordinator.openDeskWindow({openerWindowId: me.windowId, role: 'wake',      theme});
+            DeskCoordinator.openDeskWindow({openerWindowId: me.windowId, role: 'telemetry', theme})
+        }
     }
 
     /**
@@ -509,6 +661,34 @@ class TunnelViewport extends Viewport {
     }
 
     /**
+     * @summary Reads URL query parameters synchronously from `Neo.windowConfigs` or `Neo.config` when available.
+     * @returns {URLSearchParams|null}
+     * @protected
+     */
+    getSyncUrlSearchParams() {
+        let winCfg = this.windowId !== undefined ? Neo.windowConfigs?.[this.windowId] : null,
+            rawUrl = winCfg?.url || Neo.config?.url;
+
+        if (!rawUrl) {
+            return null
+        }
+
+        if (typeof rawUrl === 'string') {
+            try {
+                return new URL(rawUrl).searchParams
+            } catch {
+                return null
+            }
+        }
+
+        if (typeof rawUrl.search === 'string') {
+            return new URLSearchParams(rawUrl.search)
+        }
+
+        return null
+    }
+
+    /**
      * @summary Marks one choice button active inside its row.
      * @param {String} rowReference Row container reference
      * @param {Object|null} activeButton Button to activate
@@ -518,6 +698,67 @@ class TunnelViewport extends Viewport {
         let row = this.getReference(rowReference);
 
         (row?.items || []).forEach(item => item.toggleCls('aether-choice-active', item === activeButton))
+    }
+
+    /**
+     * @summary Mounts a spawned OS popup window directly into Across-the-Desk mode and mirrors owner theme changes.
+     * @param {Object} data
+     * @param {String|null} [data.ownerWindowId=null]
+     * @param {String}      [data.role='wake']
+     * @protected
+     */
+    mountPopupDeskWindow({ownerWindowId=null, role='wake'}) {
+        let me     = this,
+            header = me.getReference('header'),
+            main   = me.getReference('main');
+
+        if (me.isDestroyed || me.deskMode) {
+            return
+        }
+
+        me.deskMode    = true;
+        me.isPopupDesk = true;
+
+        if (header) {
+            me.remove(header, true)
+        }
+
+        if (main) {
+            me.remove(main, true)
+        }
+
+        me.addCls('aether-desk-mode');
+
+        let ownerView = DeskCoordinator.getOwnerViewport(ownerWindowId);
+
+        if (ownerView && !ownerView.isDestroyed) {
+            if (ownerView.theme) {
+                me.theme = ownerView.theme
+            }
+
+            me.ownerThemeCleanup = me.observeConfig(ownerView, 'theme', nextTheme => {
+                if (nextTheme && !me.isDestroyed) {
+                    me.theme = nextTheme
+                }
+            })
+        }
+
+        DeskCoordinator.setTheme(me.theme);
+
+        me.deskWindow = me.add({
+            module   : DeskWindow,
+            deskRole : role,
+            flex     : 1,
+            isPrimary: false,
+            reference: 'desk-window'
+        })
+    }
+
+    /**
+     * @summary Launches Across-the-Desk multi-window mode with `Wake Chamber` and detached `Telemetry` OS popups.
+     */
+    onAcrossDeskClick() {
+        this.enterDeskMode({spawnPopups: true})
     }
 
     /**
@@ -535,14 +776,28 @@ class TunnelViewport extends Viewport {
     }
 
     /**
-     * @summary Restores any `#aether=...` share link once child controls exist and starts telemetry polling.
+     * @summary Restores any `#aether=...` share link or `?desk=` popup route once child controls exist and starts telemetry polling.
      * @protected
      */
     onConstructed() {
         super.onConstructed();
 
-        let me      = this,
-            initial = decodeTunnelHash(me.getInitialUrlHash());
+        let me         = this,
+            syncParams = me.getSyncUrlSearchParams(),
+            deskRole   = syncParams?.get('desk'),
+            deskMode   = syncParams?.get('mode');
+
+        if (deskRole) {
+            me.mountPopupDeskWindow({ownerWindowId: syncParams.get('owner'), role: deskRole});
+            return
+        }
+
+        if (deskMode === 'desk') {
+            me.enterDeskMode({spawnPopups: false});
+            return
+        }
+
+        let initial = decodeTunnelHash(me.getInitialUrlHash());
 
         if (initial) {
             Object.assign(me.settings, initial);
@@ -552,7 +807,41 @@ class TunnelViewport extends Viewport {
         HashHistory.on('change', me.onHashHistoryChange, me);
         me.settingsRevision++;
         me.getReference('tunnel')?.pushSettings({...me.settings, settingsRevision: me.settingsRevision});
+        me.checkDeskBoot();
         me.pollTelemetry()
+    }
+
+    /**
+     * @summary Returns from Across-the-Desk mode back to the single-window Aether Tunnel studio bench.
+     */
+    onExitDeskMode() {
+        let me     = this,
+            header = me.getReference('header'),
+            main   = me.getReference('main'),
+            tunnel = me.getReference('tunnel');
+
+        if (me.isDestroyed || !me.deskMode) {
+            return
+        }
+
+        me.deskMode = false;
+        DeskCoordinator.closeAllPopups(me.windowId);
+
+        if (me.deskWindow && !me.deskWindow.isDestroyed) {
+            me.remove(me.deskWindow, true)
+        }
+
+        me.deskWindow = null;
+        me.removeCls('aether-desk-mode');
+
+        if (header) header.hidden = false;
+        if (main)   main.hidden   = false;
+
+        Object.assign(me.settings, DeskCoordinator.settings);
+        me.syncControls();
+        me.settingsRevision++;
+        tunnel?.resume?.();
+        tunnel?.pushSettings({...me.settings, settingsRevision: me.settingsRevision})
     }
 
     /**
@@ -825,7 +1114,12 @@ class TunnelViewport extends Viewport {
         let me   = this,
             tick = 0;
 
-        while (!me.isDestroyed) {
+        while (!me.isDestroyed && !me.isPopupDesk) {
+            if (me.deskMode) {
+                await me.timeout(250);
+                continue
+            }
+
             await me.refreshTelemetry();
 
             if (tick % 6 === 0 && !me.isDestroyed) {
