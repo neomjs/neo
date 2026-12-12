@@ -10,12 +10,12 @@ import {withComposedNpmIgnore}   from '../../../../buildScripts/util/npmIgnoreCo
 const engineRoot = path.resolve(import.meta.dirname, '../../../..'),
       fixture    = path.join(import.meta.dirname, 'fixtures/pipeline-interceptors'),
       linked     = ['acorn', 'astring', 'autoprefixer', 'chalk', 'commander', 'cssnano', 'envinfo', 'esbuild', 'fs-extra',
-          'html-minifier-terser', 'inquirer', 'postcss', 'terser', 'webpack', 'webpack-hook-plugin', ...BROWSER_BUNDLES],
+          'html-minifier-terser', 'inquirer', 'postcss', 'terser', 'webpack', ...BROWSER_BUNDLES],
       mime       = {'.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.mjs': 'text/javascript'};
 
 /** @summary Packs the current engine and builds a consumer using only installed production build entrypoints. */
 function prepareWorkspace(root) {
-    const workspace = path.join(root, 'workspace'), engine = path.join(workspace, 'node_modules/neo.mjs');
+    const workspace = path.join(root, 'workspace with spaces'), engine = path.join(workspace, 'node_modules/neo.mjs');
     const packed    = withComposedNpmIgnore(engineRoot, () => execFileSync('npm', [
         'pack', '--json', '--ignore-scripts', '--loglevel=error', '--pack-destination', root
     ], {cwd: engineRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024}));
@@ -39,6 +39,7 @@ function prepareWorkspace(root) {
     write('resources/css/theme-workspace/Global.css', ':where(.neo-theme-workspace) {--neo-color-scheme: dark}\n');
     // create-app owns its workspace MicroLoader; preserve its production import resolution.
     write('src/MicroLoader.mjs', fs.readFileSync(path.join(engine, 'src/MicroLoader.mjs'), 'utf8'));
+    write('apps/probe/resources/sample.json', '{ "app": "probe" }');
 
     for (const name of linked) {
         const target = path.join(workspace, 'node_modules', name);
@@ -68,6 +69,8 @@ function prepareWorkspace(root) {
             if (worker !== 'main' && worker !== 'app') args.push('--env', `worker=${worker}`);
             run(args)
         }
+        const sample = path.join(workspace, 'dist', environment, 'apps/probe/resources/sample.json');
+        expect(fs.readFileSync(sample, 'utf8')).toBe(environment === 'production' ? '{"app":"probe"}' : '{ "app": "probe" }')
     }
     return workspace
 }

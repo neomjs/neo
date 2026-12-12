@@ -139,6 +139,10 @@ development workflow, which loads native ES modules directly from the file serve
 | `production/` | Configs for the production build (minification, tree-shaking). |
 | `loader/` | Custom loaders for Neo.mjs templates. |
 
+Main writes `DefaultConfig.mjs` and the Font Awesome stylesheet, fonts and license beside the bundle
+before reporting success. Production minifies the config. App Worker copies each app’s resources
+with the same exclusions in both modes. Workspace paths can contain spaces.
+
 ---
 
 ## 7. Utilities (`buildScripts/util/`)
