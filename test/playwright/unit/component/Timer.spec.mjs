@@ -99,7 +99,7 @@ test.describe('Neo.component.Timer', () => {
 
         expect(timer.timer.intervalId).toBeTruthy();
 
-        let ticks = 0;
+        let   ticks               = 0;
         const originalUpdateTimer = timer.updateTimer.bind(timer);
         timer.updateTimer = (...args) => { ticks++; return originalUpdateTimer(...args) };
 
