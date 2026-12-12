@@ -93,4 +93,40 @@ test.describe('functional/Parse5Processor', () => {
             text: 'Global Click'
         });
     });
+
+    test('should flatten arrays of nested HtmlTemplates and skip falsy entries in child position', async () => {
+        const items    = [{id: 1, name: 'First'}, {id: 2, name: 'Second'}],
+              template = html`
+                  <ul>
+                      ${items.map(item => html`<li id="item-${item.id}">${item.name}</li>`)}
+                      ${[false, null, undefined, [html`<li id="item-3">Third</li>`]]}
+                  </ul>
+              `;
+
+        await processor.process(template, mockComponent);
+
+        expect(parsedVdomResult).toEqual({
+            tag: 'ul',
+            cn : [
+                {tag: 'li', id: 'item-1', text: 'First'},
+                {tag: 'li', id: 'item-2', text: 'Second'},
+                {tag: 'li', id: 'item-3', text: 'Third'}
+            ]
+        });
+    });
+
+    test('should splice arrays of plain VDOM nodes in child position while preserving attribute arrays', async () => {
+        const rows     = [{tag: 'li', id: 'r-1', text: 'One'}, {tag: 'li', id: 'r-2', text: 'Two'}],
+              template = html`<div><ul>${rows}</ul><ul cn="${rows}"></ul></div>`;
+
+        await processor.process(template, mockComponent);
+
+        expect(parsedVdomResult).toEqual({
+            tag: 'div',
+            cn : [
+                {tag: 'ul', cn: rows},
+                {tag: 'ul', cn: rows}
+            ]
+        });
+    });
 });

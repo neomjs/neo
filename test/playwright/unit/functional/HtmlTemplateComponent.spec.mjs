@@ -400,4 +400,117 @@ test.describe('functional/HtmlTemplateComponent', () => {
             Neo.functional.util.HtmlTemplateProcessor = savedProcessor
         }
     });
+
+    test('should maintain runtime and compile-time VDOM parity for mapped lists, conditionals, and sole primitives', async () => {
+        const {processFileContent} = await import('../../../../buildScripts/util/astTemplateProcessor.mjs');
+
+        const items = [{id: 1, name: 'First'}, {id: 2, name: 'Second'}];
+
+        class RuntimeParityComponent extends FunctionalBase {
+            static config = {
+                className          : 'Test.Unit.Functional.RuntimeParityComponent',
+                count_             : 0,
+                enableHtmlTemplates: true,
+                items_             : items,
+                show_              : true
+            }
+
+            render(config) {
+                return html`
+                    <div>
+                        <section>
+                            <h1>Title</h1>
+                            ${config.items.map(item => html`<p id="row-${item.id}">${item.name}</p>`)}
+                        </section>
+                        <ul>${config.items.map(item => html`<li id="item-${item.id}">${item.name}</li>`)}</ul>
+                        <aside>${config.show && html`<em>Visible</em>`}</aside>
+                        <span>${config.count}</span>
+                    </div>
+                `
+            }
+        }
+
+        const compiledSource = processFileContent(`
+            export default {
+                render(config) {
+                    return html\`
+                        <div>
+                            <section>
+                                <h1>Title</h1>
+                                \${config.items.map(item => html\`<p id="row-\${item.id}">\${item.name}</p>\`)}
+                            </section>
+                            <ul>\${config.items.map(item => html\`<li id="item-\${item.id}">\${item.name}</li>\`)}</ul>
+                            <aside>\${config.show && html\`<em>Visible</em>\`}</aside>
+                            <span>\${config.count}</span>
+                        </div>
+                    \`;
+                }
+            };
+        `, 'parity-test.mjs');
+
+        const compiledObj = new Function(`${compiledSource.content.replace('export default ', 'return ')}`)();
+
+        class CompiledParityComponent extends FunctionalBase {
+            static config = {
+                className: 'Test.Unit.Functional.CompiledParityComponent',
+                count_   : 0,
+                items_   : items,
+                show_    : true
+            }
+
+            createVdom(config) {
+                return compiledObj.createVdom(config)
+            }
+        }
+
+        class ExplicitEmptyCnComponent extends FunctionalBase {
+            static config = {
+                className: 'Test.Unit.Functional.ExplicitEmptyCnComponent'
+            }
+
+            createVdom() {
+                return {tag: 'ul', cn: []}
+            }
+        }
+
+        RuntimeParityComponent   = Neo.setupClass(RuntimeParityComponent);
+        CompiledParityComponent  = Neo.setupClass(CompiledParityComponent);
+        ExplicitEmptyCnComponent = Neo.setupClass(ExplicitEmptyCnComponent);
+
+        const runtimeComp  = Neo.create(RuntimeParityComponent,   {appName, id: 'parity-comp'}),
+              compiledComp = Neo.create(CompiledParityComponent,  {appName, id: 'parity-comp-compiled'}),
+              emptyCnComp  = Neo.create(ExplicitEmptyCnComponent, {appName, id: 'explicit-empty-cn'});
+
+        try {
+            await Promise.all([runtimeComp.ready(), compiledComp.ready(), emptyCnComp.ready()]);
+
+            const stripIds = node => {
+                if (!node || typeof node !== 'object') return node;
+                const copy = {...node};
+                if (typeof copy.id === 'string' && copy.id.startsWith('parity-comp')) {
+                    delete copy.id
+                }
+                if (Array.isArray(copy.cn)) {
+                    copy.cn = copy.cn.map(stripIds)
+                }
+                return copy
+            };
+
+            expect(stripIds(compiledComp.vdom)).toEqual(stripIds(runtimeComp.vdom));
+            expect(compiledComp.vdom.cn[1].cn.map(n => n.text)).toEqual(['First', 'Second']);
+            expect(compiledComp.vdom.cn[2].cn[0].text).toBe('Visible');
+            expect(compiledComp.vdom.cn[3].text).toBe('0');
+            expect(emptyCnComp.vdom.cn).toEqual([]);
+
+            runtimeComp.show  = false;
+            compiledComp.show = false;
+
+            expect(stripIds(compiledComp.vdom)).toEqual(stripIds(runtimeComp.vdom));
+            expect(compiledComp.vdom.cn[2].cn).toBeUndefined();
+        } finally {
+            runtimeComp.destroy();
+            compiledComp.destroy();
+            emptyCnComp.destroy()
+        }
+    });
 });

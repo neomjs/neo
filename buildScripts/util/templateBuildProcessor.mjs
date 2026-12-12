@@ -213,14 +213,14 @@ function convertNodeToVdom(node, values, originalString, attributeNameMap, optio
         if (node.childNodes?.length > 0) {
             const children = node.childNodes.map(child => convertNodeToVdom(child, values, originalString, attributeNameMap, options, parseState)).filter(Boolean);
             if (children.length > 0) {
-                // Optimization: If a node has only one child, check if it's a text node (either static or dynamic)
-                // and simplify the VDOM by moving the content directly into the parent's `text` property.
+                // Optimization: If a node has only one child and it is a known text node
+                // (static text or mixed concatenation chain), hoist it directly onto `text`.
+                // A bare dynamic expression stays in `cn` because runtime evaluation may yield
+                // a VDOM node, an array of VDOM nodes, a falsy value, or text.
                 if (children.length === 1) {
                     const child = children[0];
                     if (child.vtype === 'text') {
                         vdom.text = child.text;
-                    } else if (typeof child === 'string' && child.startsWith('##__NEO_EXPR__')) {
-                        vdom.text = child; // Assign the dynamic expression placeholder directly.
                     } else {
                         vdom.cn = children;
                     }

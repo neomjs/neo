@@ -47,26 +47,103 @@ class HtmlTemplateProcessor extends Base {
     }
 
     /**
+     * @summary Flattens an interpolated child array into the template stream.
+     * @param {Array<*>} items
+     * @param {Object}   state
+     * @protected
+     */
+    appendArrayValue(items, state) {
+        items.forEach(item => {
+            if (item === false || item == null) {
+                return
+            }
+
+            if (item instanceof HtmlTemplate) {
+                this.appendNestedTemplate(item, state)
+            } else if (Array.isArray(item)) {
+                this.appendArrayValue(item, state)
+            } else {
+                state.flatString += `__DYNAMIC_VALUE_${state.flatValues.length}__`;
+                state.flatValues.push(item)
+            }
+        })
+    }
+
+    /**
+     * @summary Merges a nested HtmlTemplate into the flattening state with re-indexed placeholders.
+     * @param {Neo.functional.util.HtmlTemplate} nestedTemplate
+     * @param {Object}                           state
+     * @protected
+     */
+    appendNestedTemplate(nestedTemplate, state) {
+        let nested       = this.flattenTemplate(nestedTemplate),
+            offset       = state.flatValues.length,
+            nestedString = nested.flatString.replace(regexNested, (match, p1, p2) => {
+                let oldIndex = parseInt(p2, 10),
+                    newIndex = oldIndex + offset;
+
+                if (nested.attributeNameMap[oldIndex]) {
+                    state.attributeNameMap[newIndex] = nested.attributeNameMap[oldIndex]
+                }
+
+                return `${p1}${newIndex}`
+            });
+
+        state.flatString += nestedString;
+        state.flatValues.push(...nested.flatValues)
+    }
+
+    /**
      * Recursively converts a single parse5 AST node into a Neo.mjs VDOM node.
      * This is the heart of the transformation process.
      * @param {Object}   node             The parse5 AST node
      * @param {Array<*>} values           The array of interpolated values from the flattened template
      * @param {String}   originalString   The flattened template string
      * @param {Object}   attributeNameMap A map of dynamic value indices to original, case-sensitive attribute names
-     * @returns {Object|String|null} A VDOM node, a text string, or null if the node is empty
+     * @returns {Object|Array<Object>|null} A VDOM node, an array of VDOM nodes, or null if the node is empty
      */
     convertNodeToVdom(node, values, originalString, attributeNameMap) {
-        // 1. Handle text nodes: Convert text content, re-inserting any dynamic values.
+        // 1. Handle text nodes: Convert text content, re-inserting any dynamic values or VDOM nodes.
         if (node.nodeName === '#text') {
             let text = node.value.trim();
             if (!text) return null;
 
-            let replacedText = text.replace(regexDynamicValueG, (m, i) => {
-                let value = values[parseInt(i, 10)];
-                return Neo.isObject(value) ? JSON.stringify(value) : value
+            let parts       = text.split(/(__DYNAMIC_VALUE_\d+__)/g).filter(Boolean),
+                children    = [],
+                hasText     = false,
+                pendingText = '',
+                flushText   = () => {
+                    if (hasText) {
+                        children.push({vtype: 'text', text: pendingText});
+                        hasText     = false;
+                        pendingText = ''
+                    }
+                };
+
+            parts.forEach(part => {
+                let match = part.match(regexDynamicValue);
+
+                if (match) {
+                    let value = values[parseInt(match[1], 10)];
+
+                    if (this.isVdomNode(value)) {
+                        flushText();
+                        children.push(value);
+                        return
+                    }
+
+                    hasText      = true;
+                    pendingText += Neo.isObject(value) ? JSON.stringify(value) : value
+                } else {
+                    hasText      = true;
+                    pendingText += part
+                }
             });
 
-            return {vtype: 'text', text: replacedText}
+            flushText();
+
+            if (children.length === 0) return null;
+            return children.length === 1 ? children[0] : children
         }
 
         // 2. Handle element nodes: This is where most of the logic resides.
@@ -119,12 +196,14 @@ class HtmlTemplateProcessor extends Base {
 
             // Recursively process child nodes.
             if (node.childNodes?.length > 0) {
-                vdom.cn = node.childNodes.map(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap)).filter(Boolean);
+                vdom.cn = node.childNodes.flatMap(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap) ?? []).filter(Boolean);
 
                 // Optimization: If a node has only one child and it's a text node, we can simplify the VDOM
                 // by moving the text content directly into the parent's `text` property.
                 if (vdom.cn.length === 1 && vdom.cn[0].vtype === 'text') {
                     vdom.text = vdom.cn[0].text;
+                    delete vdom.cn
+                } else if (vdom.cn.length === 0) {
                     delete vdom.cn
                 }
             }
@@ -148,7 +227,7 @@ class HtmlTemplateProcessor extends Base {
             return {}
         }
 
-        let children = ast.childNodes.map(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap)).filter(Boolean);
+        let children = ast.childNodes.flatMap(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap) ?? []).filter(Boolean);
 
         // If the template has only one root node, we return it directly.
         // Otherwise, we return a fragment-like object with children in a `cn` array.
@@ -166,58 +245,67 @@ class HtmlTemplateProcessor extends Base {
      * @returns {{flatString: string, flatValues: Array<*>, attributeNameMap: Object}}
      */
     flattenTemplate(template) {
-        let flatString       = '',
-            flatValues       = [],
-            attributeNameMap = {};
+        let state = {
+            attributeNameMap: {},
+            flatString      : '',
+            flatValues      : []
+        };
 
         for (let i = 0; i < template.strings.length; i++) {
             let str = template.strings[i];
-            flatString += str;
+            state.flatString += str;
 
             if (i < template.values.length) {
-                let
-                    value     = template.values[i],
+                let value     = template.values[i],
                     attrMatch = str.match(regexAttribute);
 
                 // If a value is another HtmlTemplate, we recursively flatten it and merge the results.
                 if (value instanceof HtmlTemplate) {
-                    let nested = this.flattenTemplate(value);
-                    // The indices of the nested template's values need to be shifted to avoid collisions.
-                    let nestedString = nested.flatString.replace(regexNested, (match, p1, p2) => {
-                        let
-                            oldIndex = parseInt(p2, 10),
-                            newIndex = oldIndex + flatValues.length;
-                        // Adjust keys in nested.attributeNameMap before merging
-                        if (nested.attributeNameMap[oldIndex]) {
-                            attributeNameMap[newIndex] = nested.attributeNameMap[oldIndex]
-                        }
-                        return `${p1}${newIndex}`
-                    });
-
-                    flatString += nestedString;
-                    flatValues.push(...nested.flatValues)
-                    // No need to push nested.attributeNames, as we merged the map above
+                    this.appendNestedTemplate(value, state)
+                }
+                // Arrays interpolated in child position flatten nested templates, arrays, and VDOM nodes.
+                else if (Array.isArray(value) && !attrMatch) {
+                    this.appendArrayValue(value, state)
                 }
                 // Falsy values like false, null, and undefined should not be rendered.
                 // This is crucial for enabling conditional rendering with `&&`.
                 else if (value !== false && value != null) {
                     // If a dynamic value is a component constructor, we replace it with a special `neotag` placeholder.
-                    if (template.strings[i].trim().endsWith('<') || template.strings[i].trim().endsWith('</')) {
-                        flatString += `neotag${flatValues.length}`
+                    if (str.trim().endsWith('<') || str.trim().endsWith('</')) {
+                        state.flatString += `neotag${state.flatValues.length}`
                     } else {
-                        flatString += `__DYNAMIC_VALUE_${flatValues.length}__`
+                        state.flatString += `__DYNAMIC_VALUE_${state.flatValues.length}__`
                     }
 
-                    flatValues.push(value);
+                    state.flatValues.push(value);
                     if (attrMatch) {
                         // Store attribute name by its dynamic value index
-                        attributeNameMap[flatValues.length - 1] = attrMatch[1]
+                        state.attributeNameMap[state.flatValues.length - 1] = attrMatch[1]
                     }
                 }
             }
         }
 
-        return {flatString, flatValues, attributeNameMap};
+        return state
+    }
+
+    /**
+     * @summary Returns whether an interpolated child value is a VDOM or component node descriptor.
+     * @param {*} value
+     * @returns {Boolean}
+     * @protected
+     */
+    isVdomNode(value) {
+        return Neo.isObject(value) && (
+            'className'   in value ||
+            'cn'          in value ||
+            'componentId' in value ||
+            'html'        in value ||
+            'module'      in value ||
+            'ntype'       in value ||
+            'tag'         in value ||
+            'vtype'       in value
+        )
     }
 
     /**
