@@ -375,13 +375,18 @@ class List extends BaseList {
     }
 
     /**
-     * @summary Preserves an example's external or build-specific source destination.
+     * @summary Preserves an example's external or build-specific source destination, omitting the anchor when none is set.
      * @param {Object} record
      * @returns {Object}
      */
     createSourceLink(record) {
-        let sourceUrl = record.sourceUrls?.[this.catalogMode] || record.sourceUrl,
-            vdom      = {
+        let sourceUrl = (record.sourceUrls?.[this.catalogMode] || record.sourceUrl)?.trim();
+
+        if (!sourceUrl) {
+            return {removeDom: true}
+        }
+
+        let vdom = {
             tag         : 'a',
             'aria-label': 'View source on GitHub',
             cls         : ['fab', 'fa-github', 'neo-github-image'],
