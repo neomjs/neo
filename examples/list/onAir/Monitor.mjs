@@ -17,8 +17,13 @@ class Monitor extends Component {
     static config = {
         className: 'Neo.examples.list.onAir.Monitor',
         cls      : ['air-monitor'],
-        feed_    : 'titles',
-        vdom     : {cn: [
+        /**
+         * Active program source key rendered on the monitor screen.
+         * @member {String} feed_='titles'
+         * @reactive
+         */
+        feed_: 'titles',
+        vdom : {cn: [
             {cls: ['air-monitor-head'], cn: [
                 {tag: 'span', cls: ['air-tally'], text: 'On air'},
                 {tag: 'span', cls: ['air-channel'], text: 'Program  /  01'}
@@ -32,11 +37,11 @@ class Monitor extends Component {
      * @param {String} value
      */
     afterSetFeed(value) {
-        const screen              = this.getVdomRoot().cn[1],
+        let screen                = this.getVdomRoot().cn[1],
               [label, title, sub] = feeds[value];
 
         screen.cls   = ['air-screen', 'air-' + value];
-        const image = {titles: 'onAir/night-edition.jpg', film: 'onAir/night-service.jpg'}[value];
+        let image = {titles: 'onAir/night-edition.jpg', film: 'onAir/night-service.jpg'}[value];
         screen.style = image ? {backgroundImage: `url("${Neo.config.resourcesPath}examples/${image}")`} : {};
         screen.cn = [
             {cls: ['air-screen-art'], 'aria-hidden': 'true'},

@@ -32,8 +32,8 @@ import {
     getSsgArchiveRoutes,
     hasReliableGitHistory
 } from '../../../../../../buildScripts/docs/seo/generate.mjs';
-import createReleaseIndex from '../../../../../../buildScripts/docs/index/release.mjs';
-import verifySeoArtifacts from '../../../../../../buildScripts/docs/seo/verify.mjs';
+import createReleaseIndex                           from '../../../../../../buildScripts/docs/index/release.mjs';
+import verifySeoArtifacts, {validateLlmsTxtContent} from '../../../../../../buildScripts/docs/seo/verify.mjs';
 
 import {EXAMPLE_FAMILY_SEO, getExampleFamilySeo} from '../../../../../../buildScripts/docs/seo/seoJson.mjs';
 import {EXAMPLES_DIR}                            from '../../../../../../buildScripts/util/exampleCatalog.mjs';
@@ -354,8 +354,8 @@ test.describe('docs SEO generator example family routes (#20727)', () => {
         expect(() => extractExampleFamilyDefinitions('const config = {familyDefinitions: SOME_IDENTIFIER};')).toThrow(/ArrayExpression/);
         expect(() => extractExampleFamilyDefinitions('const config = {familyDefinitions: [{family: "grid-table", route: "/examples/grid"}]};')).toThrow(/Incomplete familyDefinitions entry/);
 
-        const examplesDir  = path.join(tempDir, 'examples');
-        const seoJsonPath  = path.join(tempDir, 'seo.json');
+        const examplesDir = path.join(tempDir, 'examples');
+        const seoJsonPath = path.join(tempDir, 'seo.json');
 
         await outputCatalog(examplesDir, [
             {
@@ -828,10 +828,10 @@ test.describe('docs SEO generator archive exclusion (#20089)', () => {
         await expect(getContentRoutes({
             blogIndexPath,
             corpusRoot,
-            examplesDir : path.join(tempDir, 'no-examples'),
+            examplesDir: path.join(tempDir, 'no-examples'),
             learnDir,
             releaseNotesRoot,
-            root        : tempDir,
+            root       : tempDir,
             treeFilePath
         })).rejects.toThrow(/guides\/Missing/);
         await expect(getSitemapXml({
@@ -1232,13 +1232,13 @@ test.describe('docs SEO generator #20915: git lastmod fallback and sitemap-core 
 
         // Simulate packaged seo.json shipped inside node_modules/neo.mjs (including legacy /home fallback)
         await fs.outputJson(seoJsonPath, {
-            '/about-us': {title: 'About Us - Neo.mjs', description: 'About the team.', lastmod: '2026-09-14'},
-            '/docs'    : {title: 'Neo.mjs Docs', description: 'API documentation.', lastmod: '2026-10-02'},
-            '/examples': {title: 'Neo.mjs Examples', description: 'Live examples.', lastmod: '2026-11-01'},
-            '/home'    : {title: 'Neo.mjs', description: 'Multi-threaded UI platform.', lastmod: '2026-10-21'},
-            '/learn'   : {title: 'Learn Neo.mjs', description: 'Learn Neo.mjs.', lastmod: '2026-11-05'},
-            '/news'    : {title: 'Neo.mjs News', description: 'Latest updates.', lastmod: '2026-11-12'},
-            '/services': {title: 'Connect with Neo.mjs', description: 'Connect with us.', lastmod: '2026-08-30'},
+            '/about-us'     : {title: 'About Us - Neo.mjs', description: 'About the team.', lastmod: '2026-09-14'},
+            '/docs'         : {title: 'Neo.mjs Docs', description: 'API documentation.', lastmod: '2026-10-02'},
+            '/examples'     : {title: 'Neo.mjs Examples', description: 'Live examples.', lastmod: '2026-11-01'},
+            '/home'         : {title: 'Neo.mjs', description: 'Multi-threaded UI platform.', lastmod: '2026-10-21'},
+            '/learn'        : {title: 'Learn Neo.mjs', description: 'Learn Neo.mjs.', lastmod: '2026-11-05'},
+            '/news'         : {title: 'Neo.mjs News', description: 'Latest updates.', lastmod: '2026-11-12'},
+            '/services'     : {title: 'Connect with Neo.mjs', description: 'Connect with us.', lastmod: '2026-08-30'},
             '/examples/grid': {
                 title      : 'Neo.mjs Grid & Table Examples',
                 description: 'Grid examples.',
@@ -1340,7 +1340,7 @@ test.describe('docs SEO generator #20915: git lastmod fallback and sitemap-core 
         const exampleRoutes = await collectExampleRoutes(isolatedRoot);
         expect(exampleRoutes.map(item => item.id)).toEqual(['/examples/grid/bigData/index.html']);
 
-        const seoJson = await getSeoJson({releaseNotesRoot, releasesPath, root: isolatedRoot, seoJsonPath});
+        const seoJson            = await getSeoJson({releaseNotesRoot, releasesPath, root: isolatedRoot, seoJsonPath});
         const [coreXml, llmsTxt] = await Promise.all([
             getSitemapXml({baseUrl: 'https://neomjs.com', corpusRoot, includeArchives: false, releaseNotesRoot, root: isolatedRoot, seoJson}),
             getLlmsTxt({baseUrl: 'https://neomjs.com', corpusRoot, includeArchives: false, releaseNotesRoot, releasesPath, root: isolatedRoot})
@@ -2002,5 +2002,79 @@ test.describe('docs SEO generator #20919: News hub routes and SharedWorker WebSo
         expect(formatLearnSeoTitle('Cockpit Tour', '/learn/institution/CockpitTour')).toBe(
             'Cockpit Tour — AI Agent Institution & Fleet Cockpit | Neo.mjs'
         );
+    });
+
+    test('primary llms.txt emits Quickstart & Selection ahead of Latest Updates with only present routes (#23976)', async () => {
+        const rootDir               = process.cwd();
+        const [llmsTxt, llmsAllTxt] = await Promise.all([
+            getLlmsTxt({
+                baseUrl        : 'https://neomjs.com',
+                corpusRoot,
+                includeArchives: false,
+                releaseNotesRoot,
+                root           : rootDir
+            }),
+            getLlmsTxt({
+                baseUrl        : 'https://neomjs.com',
+                corpusRoot,
+                includeArchives: true,
+                releaseNotesRoot,
+                root           : rootDir
+            })
+        ]);
+
+        const quickstartIdx = llmsTxt.indexOf('## Quickstart & Selection');
+        const updatesIdx    = llmsTxt.indexOf('## Latest Updates');
+        const mainPagesIdx  = llmsTxt.indexOf('## Main Pages');
+
+        expect(quickstartIdx).toBeGreaterThan(0);
+        expect(updatesIdx).toBeGreaterThan(quickstartIdx);
+        expect(mainPagesIdx).toBeGreaterThan(quickstartIdx);
+
+        expect(llmsTxt).toContain('`npx neo-app@latest`');
+        expect(llmsTxt).toContain('`npx neo-app@latest --template portfolio`');
+        expect(llmsTxt).toContain('`npm run build-all`');
+        expect(llmsTxt).toContain('`npm i -D neo-agent-skills`');
+        expect(llmsTxt).toContain('`npm run ai:mcp-server-neural-link`');
+        expect(llmsTxt).toContain('- [Setup](https://neomjs.com/raw/learn/gettingstarted/Setup.md)');
+        expect(llmsTxt).toContain('- [Creating Your First App](https://neomjs.com/raw/learn/gettingstarted/CreatingYourFirstApp.md)');
+        expect(llmsTxt).toContain('- [Build and Publish a Portfolio](https://neomjs.com/raw/learn/tutorials/Portfolio.md)');
+        expect(llmsTxt).toContain('- [Build an Order-Review Desk](https://neomjs.com/raw/learn/tutorials/EnterpriseGrid.md)');
+        expect(llmsTxt).toContain('- [Neural Link](https://neomjs.com/raw/learn/agentos/NeuralLink.md)');
+        expect(llmsTxt).toContain('- [Examples Explorer](https://neomjs.com/examples)');
+        expect(llmsTxt).toContain('- [Market Desk · Neo Finance](https://neomjs.com/apps/finance/index.html)');
+        expect(llmsTxt).toContain('- [Neo.mjs Workstation — Living Docking Showcase](https://neomjs.com/apps/workstation/index.html)');
+        expect(llmsTxt).toContain('- [Big Data Grid (100k × 200)](https://neomjs.com/examples/grid/bigData/index.html)');
+        expect(llmsTxt).toContain('- [Neo Gantt](https://neomjs.com/examples/gantt/basic/index.html)');
+        // Absent from standalone Engine checkout (only present when Brain docs are synced in Pages); must not emit dead link
+        expect(llmsTxt).not.toContain('AgentAgnosticMcpConfig.md');
+
+        expect(validateLlmsTxtContent(llmsTxt, {requireAtlasLinks: true})).toEqual([]);
+        expect(llmsAllTxt).not.toContain('## Quickstart & Selection');
+
+        // Synthetic synced root carrying Brain's AgentAgnosticMcpConfig.md emits only routes present in allRoutes
+        const syncedRoot = path.join(tempDir, 'llms-quickstart-synced');
+        await fs.outputFile(path.join(syncedRoot, 'learn/gettingstarted/Setup.md'), '# Setup\n');
+        await fs.outputFile(path.join(syncedRoot, 'learn/agentos/tooling/AgentAgnosticMcpConfig.md'), '# MCP Config\n');
+        await fs.outputJson(path.join(syncedRoot, 'apps/portal/resources/data/blog.json'), []);
+        await fs.outputJson(path.join(syncedRoot, 'learn/tree.json'), {
+            data: [
+                {id: 'gettingstarted/Setup', name: 'Setup', isLeaf: true},
+                {id: 'agentos/tooling/AgentAgnosticMcpConfig', name: 'Agent-Agnostic MCP Configuration', isLeaf: true}
+            ]
+        });
+
+        const syncedLlms = await getLlmsTxt({
+            baseUrl        : 'https://example.test/',
+            corpusRoot,
+            includeArchives: false,
+            releaseNotesRoot,
+            root           : syncedRoot
+        });
+
+        expect(syncedLlms).toContain('- [Setup](https://example.test/raw/learn/gettingstarted/Setup.md)');
+        expect(syncedLlms).toContain('- [Agent-Agnostic MCP Configuration](https://example.test/raw/learn/agentos/tooling/AgentAgnosticMcpConfig.md)');
+        expect(syncedLlms).not.toContain('Portfolio.md');
+        expect(syncedLlms).not.toContain('apps/finance/index.html');
     });
 });

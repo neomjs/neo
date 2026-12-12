@@ -28,7 +28,7 @@ class Report extends Interceptor {
      * @returns {Object[]} One row per country, the highest revenue first
      */
     postParse(orders) {
-        const countries = new Map();
+        let countries = new Map();
 
         for (const order of orders) {
             let entry = countries.get(order.country);

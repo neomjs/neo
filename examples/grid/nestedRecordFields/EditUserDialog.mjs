@@ -37,8 +37,13 @@ class EditUserDialog extends Dialog {
             Enter : 'onKeyDownEnter',
             Escape: 'onKeyDownEscape'
         },
-        modal    : true,
-        record_  : null,
+        modal: true,
+        /**
+         * Partner contact record currently being edited.
+         * @member {Object|null} record_=null
+         * @reactive
+         */
+        record_: null,
         /**
          * @summary Applies the new presentation to the existing editor when the owning viewport crosses the breakpoint.
          * @member {Object} responsive

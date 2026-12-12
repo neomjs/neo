@@ -41,16 +41,19 @@ class Column extends Container {
         /**
          * True hides the body and narrows the column to its header
          * @member {Boolean} collapsed_=false
+         * @reactive
          */
         collapsed_: false,
         /**
          * A CSS color the column paints as its accent
          * @member {String|null} color_=null
+         * @reactive
          */
         color_: null,
         /**
          * The number of cards in the body, set by the board after each projection
          * @member {Number} count_=0
+         * @reactive
          */
         count_: 0,
         /**
@@ -79,13 +82,26 @@ class Column extends Container {
          * True locks the column in place: its header shows a lock glyph, carries `aria-disabled="true"`,
          * is excluded from `ColumnSortZone#getSortableItems`, and keeps its index when other columns reorder around it
          * @member {Boolean} locked_=false
+         * @reactive
          */
         locked_: false,
-        /** @member {Number|null} maxRenderedCards_=100 Null preserves the render-all identity contract. */
+        /**
+         * Null preserves the render-all identity contract.
+         * @member {Number|null} maxRenderedCards_=100
+         * @reactive
+         */
         maxRenderedCards_: 100,
-        /** @member {Number} overscan_=10 Additional cards in the rendered window, in total. */
+        /**
+         * Additional cards in the rendered window, in total.
+         * @member {Number} overscan_=10
+         * @reactive
+         */
         overscan_: 10,
-        /** @member {Number|null} retainOffscreen_=null Retained offscreen card count; null permits one rendered window. */
+        /**
+         * Retained offscreen card count; null permits one rendered window.
+         * @member {Number|null} retainOffscreen_=null
+         * @reactive
+         */
         retainOffscreen_: null,
         /**
          * @member {Object} layout={ntype:'vbox',align:'stretch'}
@@ -99,11 +115,13 @@ class Column extends Container {
         /**
          * The header text; defaults to the status
          * @member {String|null} title_=null
+         * @reactive
          */
         title_: null,
         /**
          * The work-in-progress limit; a count above it marks the column
          * @member {Number|null} wipLimit_=null
+         * @reactive
          */
         wipLimit_: null
     }

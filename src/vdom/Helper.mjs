@@ -840,7 +840,7 @@ class Helper extends Base {
      * Handler for global Neo.config changes.
      * If the `Neo.config.useDomApiRenderer` value changes, this method dynamically loads the renderer utilities.
      * @param {Object} config
-     * @return {Promise<void>}
+     * @returns {Promise<void>}
      */
     async onNeoConfigChange(config) {
         if (Object.hasOwn(config, 'useDomApiRenderer')) {

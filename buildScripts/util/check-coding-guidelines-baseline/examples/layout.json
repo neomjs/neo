@@ -1,8 +1,7 @@
 {
   "examples/layout/card/MainContainer.mjs": {
     "compact-jsdoc-loss": ["MainContainer.componentName"],
-    "max-positional-params": ["MainContainer.onRadioLayoutChange"],
-    "no-method-const": ["MainContainer.createExampleComponent"]
+    "max-positional-params": ["MainContainer.onRadioLayoutChange"]
   },
   "examples/layout/cube/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
@@ -10,9 +9,7 @@
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.cls","MainContainer.configItemLabelWidth","MainContainer.configItemWidth","MainContainer.layout"]
   },
   "examples/layout/form/MainContainer.mjs": {
-    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.layout"],
-    "no-function-keyword": ["MainContainer.createConfigurationComponents"],
-    "no-method-const": ["MainContainer.updateLabelFromTextField"]
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.componentName","MainContainer.configItemLabelWidth","MainContainer.layout"]
   },
   "examples/layout/sideBySide/MainContainer.mjs": {
     "static-config-order": ["MainContainer.items"]

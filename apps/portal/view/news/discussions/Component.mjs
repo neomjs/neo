@@ -201,8 +201,8 @@ class Component extends ContentComponent {
         me.timelineData.unshift({
             id   : bodyId,
             ...me.getAvatarRecordProps(data.author),
-            name : 'Description',
-            tag  : 'body'
+            name: 'Description',
+            tag : 'body'
         });
 
         let bodyItemHtml = [
@@ -222,8 +222,8 @@ class Component extends ContentComponent {
             '</div>'
         ].join('');
 
-        let timelineId    = `discussion-timeline-${me.id}`,
-            timelineHtml  = `<div id="${timelineId}" class="neo-ticket-timeline neo-discussion-timeline">` +
+        let timelineId   = `discussion-timeline-${me.id}`,
+            timelineHtml = `<div id="${timelineId}" class="neo-ticket-timeline neo-discussion-timeline">` +
                 bodyItemHtml + commentsHtml + '</div>';
 
         me.getStateProvider().getStore('sections').data = me.timelineData;
@@ -252,7 +252,7 @@ class Component extends ContentComponent {
             len          = lines.length,
             line, match;
 
-        const trimTrailingDelimiter = (rows) => {
+        let trimTrailingDelimiter = (rows) => {
             while (rows.length && rows[rows.length - 1].trim() === '') {
                 rows.pop()
             }
@@ -266,7 +266,7 @@ class Component extends ContentComponent {
             }
         };
 
-        const flushReply = () => {
+        let flushReply = () => {
             if (!currentReply) return;
 
             trimTrailingDelimiter(currentReply.bodyLines);
@@ -285,7 +285,7 @@ class Component extends ContentComponent {
             currentReply = null
         };
 
-        const flushComment = () => {
+        let flushComment = () => {
             if (!current) return;
 
             flushReply();
@@ -346,8 +346,8 @@ class Component extends ContentComponent {
             me.timelineData.push({
                 id,
                 ...me.getAvatarRecordProps(comment.user),
-                name : `Comment (${comment.user})`,
-                tag  : 'comment'
+                name: `Comment (${comment.user})`,
+                tag : 'comment'
             });
 
             html += [

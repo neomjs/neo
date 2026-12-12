@@ -6,16 +6,18 @@ A _state provider_ &mdash; `Neo.state.Provider` &mdash; instance holds propertie
 can be bound to component properties.
 
 ```javascript live-preview
-import Container from  '../container/Base.mjs';
-import Label     from  '../component/Label.mjs';
-import TextField from  '../form/field/Text.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import StateProvider from '../state/Provider.mjs';
+import TextField     from '../form/field/Text.mjs';
 
 class MainView extends Container {
     static config = {
         className: 'GS.data1.MainView',
 
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 foo: 'Hi there!'
             }
         },
@@ -47,20 +49,20 @@ In the example above, the main view has a state provider that defines a property
 available within the view and its children. The child items &mdash; a label and a text field &mdash; can bind properties
 to _foo_. As _foo_ changes, the properties are automatically updated. The example also shows that a binding can be
 `twoWay`, which means a change to the property in the view is _pushed_ to the state provider.
+To react to the user's edits in a handler instead, listen to the field's `userChange` event; its payload is described in
+[Form and Field Events](../guides/userinteraction/Forms.md#7-form-and-field-events).
 
 <img width="75%" src="https://s3.amazonaws.com/mjs.neo.learning.images/gettingStarted/vm/VisualHierarchy.png"></img>
 
-(Note that in the example above, the main view's state provider is defined in-line. Normally your state provider
-would be coded in its own class that extends `Neo.state.Provider`, and you'd use that in your component.
-Just like with items component configs, trivial configs may be done in-line, and non-trivial configs are
-usually coded as separate classes.)
+(Note that in the example above, the main view's state provider is defined inline. Because `Neo.state.Provider` is loaded on demand, an inline `stateProvider` config in a standalone workspace must import `StateProvider` — for example `import StateProvider from '../../../node_modules/neo.mjs/src/state/Provider.mjs';` from a view file — and pass `module: StateProvider`. Normally your state provider would be coded in its own class that extends `Neo.state.Provider`, and you'd pass that class to your component. Just like with component configs, trivial configs may be done inline, and non-trivial configs are usually coded as separate classes.)
 
 Below is another example.
 
 ```javascript live-preview
-import Container from  '../container/Base.mjs';
-import Label     from  '../component/Label.mjs';
-import Panel     from  '../container/Panel.mjs';
+import Container     from '../container/Base.mjs';
+import Label         from '../component/Label.mjs';
+import Panel         from '../container/Panel.mjs';
+import StateProvider from '../state/Provider.mjs';
 
 class MyPanel extends Panel {
     static config = {
@@ -86,7 +88,8 @@ class MainView extends Container {
         className: 'GS.data2.MainView',
 
         stateProvider: {
-            data: {
+            module: StateProvider,
+            data  : {
                 foo: 'parent'
             }
         },
@@ -100,7 +103,8 @@ class MainView extends Container {
             // You wouldn't normally configure a state provider.
             // We're doing it here to illustrate state provider scope.
             stateProvider: {
-                data: {
+                module: StateProvider,
+                data  : {
                     foo: 'child'
                 }
             }

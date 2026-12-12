@@ -99,7 +99,6 @@ class OfficeMoveCascadeViewport extends Viewport {
                 module: Component,
                 cls   : ['cascade-legend'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['cascade-legend-dot', 'is-trigger'], text: 'Cabling'},
                         {tag: 'span', cls: ['cascade-legend-dot', 'is-chain'],   text: 'Dependent chain'},
@@ -233,7 +232,7 @@ class OfficeMoveCascadeViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const gantt = this.getReference('gantt');
+        let gantt = this.getReference('gantt');
 
         if (gantt?.body) {
             this.observeConfig(gantt.body, 'containerWidth', width => this.syncViewportDensity(width));
@@ -251,7 +250,7 @@ class OfficeMoveCascadeViewport extends Viewport {
      * letting the engine cascade and animate every dependent task down to `"First day in the new office"`.
      */
     onDelayCabling() {
-        const
+        let
             gantt    = this.getReference('gantt'),
             store    = this.getStateProvider()?.getStore('tasks'),
             cabling  = store?.get('cabling'),
@@ -262,13 +261,13 @@ class OfficeMoveCascadeViewport extends Viewport {
             return
         }
 
-        const
+        let
             nextStartMs = new Date(cabling.startDate).getTime() + WEEK_MS,
             nextEndMs   = new Date(cabling.endDate).getTime() + WEEK_MS,
             goalEndMs   = (firstDay ? new Date(firstDay.endDate).getTime() : nextEndMs) + WEEK_MS;
 
         if (goalEndMs > axis.end.getTime()) {
-            const extraDays = Math.ceil((goalEndMs - AXIS_START_MS) / MS_PER_DAY) + 1;
+            let extraDays = Math.ceil((goalEndMs - AXIS_START_MS) / MS_PER_DAY) + 1;
             this.syncAxisSize(this.#lastBodyWidth, new Date(AXIS_START_MS + extraDays * MS_PER_DAY))
         }
 
@@ -285,7 +284,7 @@ class OfficeMoveCascadeViewport extends Viewport {
         clearTimeout(this.#motionPollTimer);
         this.removeCls('is-cascading');
 
-        const
+        let
             gantt    = this.getReference('gantt'),
             provider = this.getStateProvider(),
             links    = provider?.getStore('dependencies'),
@@ -327,7 +326,7 @@ class OfficeMoveCascadeViewport extends Viewport {
      * @param {Date|String|null} [nextEnd=null]
      */
     syncAxisSize(width, nextEnd = null) {
-        const
+        let
             gantt = this.getReference('gantt'),
             axis  = gantt?.timeAxis;
 
@@ -335,14 +334,14 @@ class OfficeMoveCascadeViewport extends Viewport {
             return
         }
 
-        const updates = {};
+        let updates = {};
 
         if (nextEnd !== null) {
             updates.end = nextEnd
         }
 
         if (width && width > 0) {
-            const
+            let
                 endMs     = nextEnd instanceof Date
                     ? nextEnd.getTime()
                     : typeof nextEnd === 'string'
@@ -366,7 +365,7 @@ class OfficeMoveCascadeViewport extends Viewport {
      * @param {Object|null} [lastChange=null]
      */
     syncReadout(lastChange = null) {
-        const
+        let
             store       = this.getStateProvider()?.getStore('tasks'),
             movePill    = this.getReference('move-pill'),
             readoutText = this.getReference('readout-text'),
@@ -376,19 +375,19 @@ class OfficeMoveCascadeViewport extends Viewport {
             return
         }
 
-        const
+        let
             baseGoalMs    = SEED_BY_ID.get('first-day').startMs,
             currentGoalMs = new Date(firstDay.startDate).getTime(),
             oldDayText    = this.formatMoveDay(baseGoalMs),
             newDayText    = this.formatMoveDay(currentGoalMs),
             slipDays      = Math.round((currentGoalMs - baseGoalMs) / MS_PER_DAY);
 
-        const movedIds   = new Set();
-        let   besideKept = 0,
+        let movedIds   = new Set();
+        let besideKept = 0,
               besideTotal = 0;
 
         store.forEach(task => {
-            const
+            let
                 seed    = SEED_BY_ID.get(task.id),
                 changed = Boolean(seed && (
                     new Date(task.startDate).getTime() !== seed.startMs ||
@@ -406,7 +405,7 @@ class OfficeMoveCascadeViewport extends Viewport {
             }
         });
 
-        const
+        let
             movedFromSeed   = movedIds.size,
             eventIds        = lastChange?.changesById ? Object.keys(lastChange.changesById) : [],
             eventMovedCount = eventIds.length,
@@ -430,7 +429,7 @@ class OfficeMoveCascadeViewport extends Viewport {
                     ? ` (latest move: ${eventMovedCount}${cascadedCount > 0 ? `, 1 moved + ${cascadedCount} dependent` : ''})`
                     : '';
 
-        const resetBtn = this.getReference('reset-btn');
+        let resetBtn = this.getReference('reset-btn');
 
         if (resetBtn) {
             resetBtn.disabled = movedFromSeed === 0
@@ -449,7 +448,7 @@ class OfficeMoveCascadeViewport extends Viewport {
         this.addCls('is-slipped');
 
         if (slipDays !== 0) {
-            const
+            let
                 sign      = slipDays > 0 ? `+${slipDays}` : `${slipDays}`,
                 dayWord   = Math.abs(slipDays) === 1 ? 'day' : 'days',
                 direction = slipDays > 0 ? 'slipped' : 'moved earlier',
@@ -461,7 +460,7 @@ class OfficeMoveCascadeViewport extends Viewport {
             });
             readoutText.text = `First day in the new office ${direction} from ${oldDayText} to ${newDayText} (${sign} ${dayWord}) · ${movedCount} ${taskWord} moved${detail}${besideClause}`
         } else {
-            const taskWord = movedCount === 1 ? 'task' : 'tasks';
+            let taskWord = movedCount === 1 ? 'task' : 'tasks';
             movePill.set({
                 cls : ['cascade-move-pill', 'is-on-plan'],
                 text: `Move day: ${newDayText} (unchanged)`
@@ -481,7 +480,7 @@ class OfficeMoveCascadeViewport extends Viewport {
 
         this.#lastBodyWidth = width;
 
-        const
+        let
             compact = width < 560,
             gantt   = this.getReference('gantt');
 
@@ -504,7 +503,7 @@ class OfficeMoveCascadeViewport extends Viewport {
     trackMotionSettlement() {
         clearTimeout(this.#motionPollTimer);
 
-        const gantt = this.getReference('gantt');
+        let gantt = this.getReference('gantt');
 
         if (!gantt || this.isDestroyed) {
             return

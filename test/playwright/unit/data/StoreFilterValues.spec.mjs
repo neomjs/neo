@@ -430,6 +430,13 @@ test.describe('Store column filter contract', () => {
         expect(tree.getFilterValues('name')).toEqual({refused: true, reason: 'tree-population'})
     });
 
+    test('faceting refuses a population with nonresident rows', async () => {
+        const store = await makeStore();
+        store.count = 10;
+
+        expect(store.getFilterValues('category')).toEqual({refused: true, reason: 'incomplete-population'})
+    });
+
     test('a raw null in a Date field counts as its own value, a raw date string still refuses (#20660)', async () => {
         const date  = new Date('2026-01-01T00:00:00Z'),
               store = await makeStore({autoInitRecords: false,

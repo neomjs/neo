@@ -25,7 +25,6 @@
     "method-jsdoc": ["MainContainerController.#addButtonSelection","MainContainerController.#removeFromButtonSelection","MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername","MainContainerController.doPrehandling","MainContainerController.handleContactRoute","MainContainerController.handleHomeRoute","MainContainerController.handleSection1Route","MainContainerController.handleSection2Route","MainContainerController.handleUserRoute","MainContainerController.onConstructed"],
     "method-order": ["MainContainerController.#addButtonSelection","MainContainerController.doPrehandling","MainContainerController.handleContactRoute","MainContainerController.handleHomeRoute","MainContainerController.onSwitchButtonAdministration","MainContainerController.onSwitchButtonCardHome","MainContainerController.onSwitchButtonMetaReset"],
     "missing-config-jsdoc": ["MainContainerController.data","MainContainerController.routes"],
-    "no-method-const": ["MainContainerController.#removeFromButtonSelection","MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername","MainContainerController.doPrehandling","MainContainerController.handleContactRoute","MainContainerController.handleHomeRoute","MainContainerController.handleSection1Route","MainContainerController.handleSection2Route","MainContainerController.handleUserRoute","MainContainerController.onSwitchButtonMetaUser1","MainContainerController.onSwitchButtonMetaUser2"],
     "no-private-methods": ["MainContainerController.#addButtonSelection","MainContainerController.#removeFromButtonSelection","MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername"],
     "prefer-me-alias": ["MainContainerController.#removeMetaButtonSelection","MainContainerController.#setUsername","MainContainerController.onSwitchButtonAdministration","MainContainerController.onSwitchButtonMetaReset","MainContainerController.onSwitchButtonMetaUser1","MainContainerController.onSwitchButtonMetaUser2"],
     "static-config-order": ["MainContainerController.data"]
@@ -41,9 +40,8 @@
   },
   "apps/route/view/center/CardAdministration.mjs": {
     "class-summary-first": ["CardAdministration"],
-    "local-reactive-tag": ["CardAdministration.username_"],
     "method-jsdoc": ["CardAdministration.afterSetUsername"],
-    "missing-config-jsdoc": ["CardAdministration.baseCls","CardAdministration.username_","CardAdministration.vdom"]
+    "missing-config-jsdoc": ["CardAdministration.baseCls","CardAdministration.vdom"]
   },
   "apps/route/view/center/CardAdministrationDenied.mjs": {
     "class-summary-first": ["CardAdministrationDenied"],

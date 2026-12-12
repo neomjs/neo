@@ -49,8 +49,8 @@ class GestureDriver extends Base {
      */
     async runGesture(execute) {
         if (this.isDestroyed || this.workspace.isDestroyed) throw Neo.isDestroyed;
-        const runs = this.activeRuns,
-              run  = {workspace: this.workspace, service: this.interactionService, pending: null, pointer: null};
+        let runs  = this.activeRuns,
+              run = {workspace: this.workspace, service: this.interactionService, pending: null, pointer: null};
         run.settled = new Promise(resolve => {run.resolveSettlement = resolve});
         runs.add(run);
         try {
@@ -59,7 +59,7 @@ class GestureDriver extends Base {
             try {
                 await run.pending?.catch(() => {});
                 if (run.pointer) {
-                    const {windowId, options} = run.pointer;
+                    let {windowId, options} = run.pointer;
                     try {
                         await run.service.dispatch({id: 'document.body', windowId, type: 'keydown',
                             options: {bubbles: true, cancelable: true, code: 'Escape', key: 'Escape'}})
@@ -94,7 +94,7 @@ class GestureDriver extends Base {
                 run.pointer = {windowId: event.windowId, options: event.options}
             }
             run.pending = run.service.simulateEvent({events: [{...event, delay: 0}]});
-            const dispatched = await this.trap(run.pending);
+            let dispatched = await this.trap(run.pending);
             success = dispatched && success;
             if (event.type === 'mouseup' && dispatched) run.pointer = null
         }
@@ -104,7 +104,7 @@ class GestureDriver extends Base {
     /** @summary Cancels local waits while dispatched input retains its cleanup lease. */
     destroy() {
         if (this.isDestroyed) return;
-        const runs = this.activeRuns, service = this.interactionService;
+        let runs = this.activeRuns, service = this.interactionService;
         this.#settledPromise = this.settledPromise;
         super.destroy();
         !runs.size && service.destroy()
@@ -175,7 +175,7 @@ class GestureDriver extends Base {
             }
         }
 
-        const removalReceipt = Neo.applyDeltas(cursorDot.windowId, {
+        let removalReceipt = Neo.applyDeltas(cursorDot.windowId, {
             action: 'removeNode',
             id    : cursorDot.vdom.id
         });

@@ -1,17 +1,14 @@
 {
   "examples/stateProvider/advanced/CompanionSurface.mjs": {
-    "no-method-const": ["CompanionSurface.focusWindow","CompanionSurface.isWindowOpen","CompanionSurface.onOwnerDisconnect","CompanionSurface.openWindow"],
     "prefer-me-alias": ["CompanionSurface.construct","CompanionSurface.destroy","CompanionSurface.onOwnerDisconnect"],
     "static-config-order": ["CompanionSurface.items"]
   },
   "examples/stateProvider/advanced/MainContainer.mjs": {
     "method-order": ["MainContainer.afterSetTheme"],
-    "no-method-const": ["MainContainer.createItems"],
     "prefer-me-alias": ["MainContainer.afterSetTheme"]
   },
   "examples/stateProvider/advanced/MainContainerController.mjs": {
     "method-order": ["MainContainerController.hasLiveCompanion"],
-    "no-method-const": ["MainContainerController.hasLiveCompanion","MainContainerController.onComponentConstructed","MainContainerController.onFlipNestedDensityClick","MainContainerController.onMemberSelect","MainContainerController.onOpenDialogClick","MainContainerController.onOpenSecondWindowClick","MainContainerController.onResetMemberClick","MainContainerController.onToggleRootDensityClick","MainContainerController.onViewportResize","MainContainerController.syncPopupAvailability","MainContainerController.updatePopupCapability"],
     "prefer-me-alias": ["MainContainerController.destroy","MainContainerController.onFlipNestedDensityClick","MainContainerController.onWorkerWindowChange","MainContainerController.syncPopupAvailability"]
   },
   "examples/stateProvider/advanced/MemberList.mjs": {
@@ -20,9 +17,6 @@
   "examples/stateProvider/advanced/ProfileDialog.mjs": {
     "compact-jsdoc-loss": ["ProfileDialog.title"],
     "static-config-order": ["ProfileDialog.items"]
-  },
-  "examples/stateProvider/advanced/ProfileFields.mjs": {
-    "no-method-const": ["ProfileFields.createItems","ProfileFields.onFieldInput"]
   },
   "examples/stateProvider/dialog/EditUserDialog.mjs": {
     "class-summary-first": ["EditUserDialog"],

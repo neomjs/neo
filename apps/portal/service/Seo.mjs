@@ -34,6 +34,7 @@ class Seo extends Base {
             '/'                          : 'Neo.mjs - An Agent Institution',
             '/about-us'                  : 'About Us - Neo.mjs',
             '/docs'                      : 'API Documentation — Multi-Threaded JavaScript Application Engine | Neo.mjs',
+            '/docs-preview'              : 'API Reference Preview — Multi-Threaded JavaScript Application Engine | Neo.mjs',
             '/examples'                  : 'Live JavaScript Examples — Web Worker Grids & Multi-Window UI | Neo.mjs',
             '/examples/apps'             : 'JavaScript Web App Examples — Full Apps on Worker Threads | Neo.mjs',
             '/examples/board'            : 'JavaScript Task & Kanban Board — Swimlanes & Cards | Neo.mjs',

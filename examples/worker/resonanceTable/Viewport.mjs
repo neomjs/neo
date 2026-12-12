@@ -1,11 +1,15 @@
+import AudioSynth         from './AudioSynth.mjs';
 import BaseViewport       from '../../../src/container/Viewport.mjs';
 import BenchCanvas        from './BenchCanvas.mjs';
 import Button             from '../../../src/button/Base.mjs';
 import Component          from '../../../src/component/Base.mjs';
 import Container          from '../../../src/container/Base.mjs';
+import DeskCoordinator    from './DeskCoordinator.mjs';
 import Label              from '../../../src/component/Label.mjs';
+import OscilloscopeCanvas from './OscilloscopeCanvas.mjs';
 import Presets            from './Presets.mjs';
 import RangeField         from '../../../src/form/field/Range.mjs';
+import TelemetryGrid      from './TelemetryGrid.mjs';
 import ThemeSwitcher      from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar            from '../../../src/toolbar/Base.mjs';
 import ViewportController from './ViewportController.mjs';
@@ -36,14 +40,38 @@ class Viewport extends BaseViewport {
          */
         controller: ViewportController,
         /**
-         * @member {Object[]} items
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         * @reactive
          */
-        items: [{
-            module: Container,
-            cls   : ['resonance-header'],
-            flex  : 'none',
-            layout: {ntype: 'vbox', align: 'stretch'},
-            items : [{
+        layout: {ntype: 'vbox', align: 'stretch'}
+    }
+
+    /**
+     * @summary Propagates viewport theme changes into the shared Across-the-Desk wave renderer.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+
+        if (value) {
+            DeskCoordinator.setTheme(value)
+        }
+    }
+
+    /**
+     * @summary Returns the studio bench header and workspace config tree (mounted only for non-popup windows).
+     * @returns {Object[]}
+     */
+    buildBenchItems() {
+        return [{
+            module   : Container,
+            cls      : ['resonance-header'],
+            flex     : 'none',
+            layout   : {ntype: 'vbox', align: 'stretch'},
+            reference: 'bench-header',
+            items    : [{
                 module: Toolbar,
                 cls   : ['resonance-topbar'],
                 flex  : 'none',
@@ -59,14 +87,45 @@ class Viewport extends BaseViewport {
                         ]
                     }
                 }, {
-                    module   : Label,
-                    cls      : ['resonance-worker-badge'],
+                    module   : Button,
+                    cls      : ['resonance-audio-btn'],
                     flex     : 'none',
-                    reference: 'worker-badge',
-                    text     : 'Starting GPU PDE…'
+                    handler  : 'onToggleAudio',
+                    iconCls  : 'fa fa-volume-xmark',
+                    pressed  : false,
+                    reference: 'audio-toggle',
+                    text     : 'Listen',
+                    ui       : 'secondary'
+                }, {
+                    module   : Button,
+                    cls      : ['resonance-share-btn'],
+                    flex     : 'none',
+                    handler  : 'onShareLinkClick',
+                    iconCls  : 'fa fa-link',
+                    reference: 'share-link',
+                    text     : 'Copy Share Link',
+                    ui       : 'secondary'
+                }, {
+                    module   : Button,
+                    cls      : ['resonance-desk-launch-btn'],
+                    flex     : 'none',
+                    handler  : 'onAcrossDeskClick',
+                    iconCls  : 'fa fa-up-right-from-square',
+                    reference: 'across-desk-btn',
+                    text     : 'Across the Desk',
+                    ui       : 'secondary'
                 }, {
                     module: ThemeSwitcher,
-                    flex  : 'none'
+                    cls   : ['resonance-theme-btn'],
+                    flex  : 'none',
+                    ui    : 'secondary'
+                }, {
+                    module   : AudioSynth,
+                    flex     : 'none',
+                    listeners: {
+                        audioStateChange: 'onAudioStateChange'
+                    },
+                    reference: 'audio-synth'
                 }]
             }, {
                 module: Toolbar,
@@ -159,17 +218,52 @@ class Viewport extends BaseViewport {
                 ]
             }]
         }, {
-            module: Container,
-            cls   : ['resonance-workspace'],
-            flex  : 1,
-            layout: 'base',
-            items : [{
-                module   : BenchCanvas,
-                listeners: {
-                    elementSelect   : 'onCanvasElementSelect',
-                    elementTransform: 'onCanvasElementTransform'
-                },
-                reference: 'bench-canvas'
+            module   : Container,
+            cls      : ['resonance-workspace'],
+            flex     : 1,
+            layout   : 'base',
+            reference: 'bench-workspace',
+            items    : [{
+                module: Container,
+                cls   : ['resonance-stage-pane'],
+                flex  : 1,
+                layout: {ntype: 'vbox', align: 'stretch'},
+                items : [{
+                    module   : BenchCanvas,
+                    flex     : 1,
+                    listeners: {
+                        elementSelect   : 'onCanvasElementSelect',
+                        elementTransform: 'onCanvasElementTransform'
+                    },
+                    reference: 'bench-canvas'
+                }, {
+                    module: Toolbar,
+                    cls   : ['resonance-runtime-bar'],
+                    flex  : 'none',
+                    layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                    items : [{
+                        module   : Label,
+                        cls      : ['resonance-page-clock'],
+                        flex     : 'none',
+                        reference: 'page-clock',
+                        text     : 'Main Thread --:--:--.-'
+                    }, {
+                        module   : Label,
+                        cls      : ['resonance-worker-badge'],
+                        flex     : 1,
+                        reference: 'worker-badge',
+                        text     : 'Canvas Worker · Starting GPU PDE…'
+                    }, {
+                        module   : Button,
+                        cls      : ['resonance-freeze-btn'],
+                        flex     : 'none',
+                        handler  : 'onFreezeClick',
+                        iconCls  : 'fa fa-snowflake',
+                        reference: 'freeze-btn',
+                        text     : 'Freeze Main Thread (3s)',
+                        ui       : 'secondary'
+                    }]
+                }]
             }, {
                 module: Container,
                 cls   : ['resonance-inspector'],
@@ -185,13 +279,23 @@ class Viewport extends BaseViewport {
                     module: Label,
                     cls   : ['resonance-section-label'],
                     flex  : 'none',
-                    text  : 'Apparatus'
+                    text  : 'Hydrophone Oscilloscope'
                 }, {
-                    module   : Container,
-                    cls      : ['resonance-chip-list'],
+                    module   : OscilloscopeCanvas,
                     flex     : 'none',
-                    layout   : {ntype: 'hbox', wrap: 'wrap'},
-                    reference: 'element-chips'
+                    reference: 'oscilloscope-canvas'
+                }, {
+                    module: Label,
+                    cls   : ['resonance-section-label'],
+                    flex  : 'none',
+                    text  : 'Apparatus & Telemetry'
+                }, {
+                    module   : TelemetryGrid,
+                    flex     : 'none',
+                    listeners: {
+                        elementSelect: 'onCanvasElementSelect'
+                    },
+                    reference: 'telemetry-grid'
                 }, {
                     module   : Label,
                     cls      : ['resonance-selected-title'],
@@ -280,15 +384,10 @@ class Viewport extends BaseViewport {
                     module: Component,
                     cls   : ['resonance-hint'],
                     flex  : 'none',
-                    text  : 'Click open water to stir ripples. Drag apparatus to move, drag the gold handle or scroll wheel to rotate.'
+                    text  : 'Drag Probe A / B across bright and dark fringes to measure & hear interference. Click water to stir; drag the gold handle to rotate.'
                 }]
             }]
-        }],
-        /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         * @reactive
-         */
-        layout: {ntype: 'vbox', align: 'stretch'}
+        }]
     }
 }
 

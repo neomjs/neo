@@ -101,7 +101,7 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Object}
      */
     createExampleComponent() {
-        const step = (no, title, items) => ({
+        let step = (no, title, items) => ({
             module: Container,
             cls   : ['card-wizard-step'],
             layout: {ntype: 'vbox', align: 'stretch'},

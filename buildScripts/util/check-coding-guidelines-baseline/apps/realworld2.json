@@ -5,7 +5,6 @@
   "apps/realworld2/api/Base.mjs": {
     "class-summary-first": ["Base"],
     "method-order": ["Base.createUrl"],
-    "no-method-const": ["Base.onConstructed","Base.post","Base.put"],
     "prefer-me-alias": ["Base.delete","Base.get","Base.post","Base.put"]
   },
   "apps/realworld2/api/Favorite.mjs": {
@@ -53,8 +52,7 @@
   "apps/realworld2/view/MainContainerController.mjs": {
     "class-summary-first": ["MainContainerController"],
     "method-jsdoc": ["MainContainerController.onConstructed","MainContainerController.onProfileButtonClick"],
-    "method-order": ["MainContainerController.afterSetArticlesOffset"],
-    "no-method-const": ["MainContainerController.getTags","MainContainerController.onConstructed"]
+    "method-order": ["MainContainerController.afterSetArticlesOffset"]
   },
   "apps/realworld2/view/article/DetailsContainer.mjs": {
     "class-summary-first": ["DetailsContainer"]

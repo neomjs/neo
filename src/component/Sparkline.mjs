@@ -47,15 +47,18 @@ class Sparkline extends Canvas {
          * Controls the "Living Pulse" animation.
          * Set to `false` to disable the background animation.
          * @member {Boolean} usePulse_=true
+         * @reactive
          */
         usePulse_: true,
         /**
          * Set to `false` to disable the data change animation.
          * @member {Boolean} useTransition_=true
+         * @reactive
          */
         useTransition_: true,
         /**
          * @member {Number[]|null} values_=null
+         * @reactive
          */
         values_: null,
         /**

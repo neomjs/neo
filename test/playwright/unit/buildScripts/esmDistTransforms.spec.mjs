@@ -64,6 +64,21 @@ test.describe('pathname dist mounts', () => {
         expect(Object.hasOwn(esmOmitted, 'routerBasePath')).toBe(false)
     });
 
+    test('retains the generated Docs example mode when the emitted path is normalized', () => {
+        const workspace = {basePath: '../', appPath: '../../docs/app.mjs'},
+              local     = {...workspace, docsUseLiveExamples: false},
+              engine    = {basePath: '../', appPath: 'docs/app.mjs'};
+
+        transforms.rewriteNeoConfig(workspace, {insideNeo: false});
+        transforms.rewriteNeoConfig(local, {insideNeo: false});
+        transforms.rewriteNeoConfig(engine, {insideNeo: true});
+
+        expect(workspace.appPath).toBe('docs/app.mjs');
+        expect(workspace.docsUseLiveExamples).toBe(true);
+        expect(local.docsUseLiveExamples).toBe(false);
+        expect(engine.docsUseLiveExamples).toBeUndefined()
+    });
+
     test('hash HTML and routing config remain byte-identical', () => {
         const html   = '<HTML>\n<HEAD><base href=\'/old/\'></HEAD><BODY>hash</BODY></HTML>',
               config = {routerMode: 'hash', routerBasePath: '/old', custom: true}, original = JSON.stringify(config);

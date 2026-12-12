@@ -40,7 +40,7 @@ class DemoBNativeWindowHost extends Base {
      * @protected
      */
     bindNativeWindowSources(manager=TransactionManager) {
-        const me = this;
+        let me = this;
 
         if (!manager || !me.topologyGroupId || me.nativeWindows) return;
 
@@ -56,7 +56,7 @@ class DemoBNativeWindowHost extends Base {
             // the same pair the host window armed at construction, for the same reason. The live
             // pane enters the child here, while model truth stays untouched until the terminal.
             prepare: async context => {
-                const {itemId, windowId} = context,
+                let {itemId, windowId} = context,
                       // Retirement authority is the Group's, and it is established BEFORE the close
                       // it awaits. A vessel that binds while its retirement is in flight is
                       // cleanup-only: never stage or publish content into a closing realm.
@@ -81,7 +81,7 @@ class DemoBNativeWindowHost extends Base {
                     return false
                 }
 
-                const gesture = me.crossWindowGestureContext;
+                let gesture = me.crossWindowGestureContext;
                 if (context.staged && gesture?.itemId === itemId && gesture.pane === me.paneCache[itemId]) {
                     gesture.vesselMountCount = gesture.pane.mountCount
                 }
@@ -93,7 +93,7 @@ class DemoBNativeWindowHost extends Base {
             // out of its stage (or reparented, when nothing staged it). Arriving unowned means this
             // connect was first; the Group holds the connection until the terminal reads it.
             bound: context => {
-                const {connection, itemId, owned, staged} = context;
+                let {connection, itemId, owned, staged} = context;
 
                 if (!owned) return;
 
@@ -112,7 +112,7 @@ class DemoBNativeWindowHost extends Base {
             // reattach would consult do not know this window: the stage is restored and the gesture
             // is told its vessel retired. A committed item comes HOME instead.
             released: ({committed, entry, itemId, workspaceKey}) => {
-                const windowId = entry?.windowId ?? entry?.connectingWindowId,
+                let windowId = entry?.windowId ?? entry?.connectingWindowId,
                       // A published connection carries the accepted generation; an admission carries
                       // only the window it was binding. Which one the release matched is what says
                       // whether this vessel ever got as far as presenting content.
@@ -126,7 +126,7 @@ class DemoBNativeWindowHost extends Base {
                     // A published vessel whose item has already left the source tree has no
                     // placeholder to restore into — restoring would put the pane back into nothing —
                     // so its stage promotes. Everything else comes home the way it left.
-                    const orphaned = published && !WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
+                    let orphaned = published && !WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
 
                     me.tearOutEmbodiment[orphaned ? 'promote' : 'restore']({itemId, windowId})
                 }
@@ -256,7 +256,7 @@ class DemoBNativeWindowHost extends Base {
 
         if (me.isDestroyed || me.vesselReservations.get(workspaceKey) !== reservation) return;
 
-        const {flow, itemId} = reservation;
+        let {flow, itemId} = reservation;
 
         if (flow === 'workspace-target') {
             await me.mountCrossWindowTarget(app, windowId, itemId);
@@ -497,7 +497,7 @@ class DemoBNativeWindowHost extends Base {
             return {detached: false, errors: [`"${itemId}" is not a docked, cached, attached pane`]}
         }
 
-        const
+        let
             workspaceKey = `popup:${itemId}`,
             windowName   = `demo-b-${itemId}`,
             reservation  = me.reserveVessel(workspaceKey, 'click-popout', windowName);
@@ -535,7 +535,7 @@ class DemoBNativeWindowHost extends Base {
             delete me.detachedPanes[itemId];
             me.revokeVessel(workspaceKey);
             if (committed) {
-                const before = committed.participants.find(participant =>
+                let before = committed.participants.find(participant =>
                     participant.workspaceKey === mainWorkspaceId).before;
                 await me.workspaceSet.transfer({
                     operation        : 'transferItem', itemId,
@@ -576,7 +576,7 @@ class DemoBNativeWindowHost extends Base {
      * @protected
      */
     vesselWindowName(itemId, workspaceKey) {
-        const preferred = `popup:${itemId}`;
+        let preferred = `popup:${itemId}`;
 
         return `tearout-${itemId}${workspaceKey?.startsWith(preferred) ? workspaceKey.slice(preferred.length) : ''}`
     }
@@ -652,7 +652,7 @@ class DemoBNativeWindowHost extends Base {
      * @protected
      */
     closeTearOutVessel(vessel) {
-        const me = this;
+        let me = this;
 
         return NativeVesselTransaction.closeVessel({
             beforeRestore: ({itemId}) => !me.vesselProxyEmbodiment.isStaged(itemId) || me.vesselProxyEmbodiment.restore({itemId}),
@@ -694,7 +694,7 @@ class DemoBNativeWindowHost extends Base {
         // owns an as-yet-unbound window, so the record names the generation and leaves `windowId`
         // for the binding to fill. Passing the connection is what makes the write single-owner:
         // committed disconnects match ownership from here on, never the pre-terminal connect branch.
-        const key = workspaceKey ?? `popup:${itemId}`;
+        let key = workspaceKey ?? `popup:${itemId}`;
 
         me.nativeWindows.recordOwner(me.vesselSourceId, key, connection ? {...connection, itemId, workspaceKey: key} : {
             generationToken: entry.generationToken ?? null,

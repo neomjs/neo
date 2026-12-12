@@ -32,13 +32,15 @@ class Accordion extends Panel {
         disableSelection_: false,
         /**
          * Keep track of currently open items
-         * @member {String[]} expandedItems=[]
+         * @member {String[]} expandedItems_=[]
          * @private
+         * @reactive
          */
         expandedItems_: [],
         /**
          * Add zero based numbers, which accordion items you want initially expanded
-         * @member {Number[]} initialOpen=[]
+         * @member {Number[]} initialOpen_=[]
+         * @reactive
          */
         initialOpen_: [],
         /**
@@ -71,7 +73,8 @@ class Accordion extends Panel {
         selectionModel_: null,
         /**
          * Creates a top header
-         * @member {String|null} title=null
+         * @member {String|null} title_=null
+         * @reactive
          */
         title_: null
     }

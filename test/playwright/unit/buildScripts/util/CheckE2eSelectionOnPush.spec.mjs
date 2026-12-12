@@ -1,8 +1,9 @@
-import {test, expect} from '@playwright/test';
-import {spawnSync}    from 'node:child_process';
-import fs             from 'node:fs';
-import os             from 'node:os';
-import path           from 'node:path';
+import {test, expect}         from '@playwright/test';
+import {spawnSync}            from 'node:child_process';
+import fs                     from 'node:fs';
+import os                     from 'node:os';
+import path                   from 'node:path';
+import {checkPushedSelection} from '../../../../../buildScripts/util/check-e2e-selection-on-push.mjs';
 
 const engineRoot  = path.resolve(import.meta.dirname, '../../../../..');
 const registry    = 'test/playwright/e2eSelectionPolicy.json';
@@ -124,7 +125,42 @@ test('pre-push validates changed E2E registrations in the pushed commit', () => 
         const missingPolicy = push('selection-witness');
 
         expect(missingPolicy.status).not.toBe(0);
-        expect(missingPolicy.stderr).toContain(registry)
+        expect(missingPolicy.stderr).toContain(registry);
+
+        // AC-1: orphan branch without E2E files or policy passes pre-push.
+        git(['checkout', '--orphan', 'evidence/23843-frames']);
+        git(['rm', '-rf', '.']);
+        fs.mkdirSync(path.join(repo, 'evidence'), {recursive: true});
+        write('evidence/frame.png', 'fake-png-bytes');
+        git(['add', 'evidence/frame.png']);
+        commit('test(ci): add orphan evidence frame (#23843)');
+
+        // AC-2: orphan branch carrying policy + unregistered E2E spec still fails closed.
+        git(['switch', 'dev']);
+        git(['checkout', '--orphan', 'orphan-invalid-e2e']);
+        write(renamedSpec, '// Unregistered E2E spec on orphan branch\n');
+        git(['add', renamedSpec]);
+        commit('test(ci): add orphan branch with unregistered E2E spec (#23843)');
+
+        // Return to dev so .husky/pre-push has buildScripts/util in the working tree.
+        git(['switch', 'dev']);
+        const orphanAssetsPush = push('evidence/23843-frames');
+
+        expect(orphanAssetsPush.status, orphanAssetsPush.stderr).toBe(0);
+
+        const orphanInvalidPush = push('orphan-invalid-e2e');
+
+        expect(orphanInvalidPush.status).not.toBe(0);
+        expect(orphanInvalidPush.stderr).toContain(`Missing from RUN_PATHS: ${renamedSpec}.`);
+
+        // AC-3: missing origin/dev (git exit 128) still throws and fails closed.
+        const assetsHead = git(['rev-parse', 'evidence/23843-frames']);
+
+        git(['update-ref', '-d', 'refs/remotes/origin/dev']);
+        expect(() => checkPushedSelection(
+            `refs/heads/evidence/23843-frames ${assetsHead} refs/heads/evidence/23843-frames ${'0'.repeat(40)}\n`,
+            repo
+        )).toThrow(/origin\/dev/)
     } finally {
         fs.rmSync(root, {recursive: true, force: true})
     }

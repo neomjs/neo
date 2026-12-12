@@ -19,8 +19,5 @@
     "max-positional-params": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom"],
     "method-order": ["HtmlTemplateProcessor.convertAstToVdom"],
     "no-method-const": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom","HtmlTemplateProcessor.flattenTemplate","HtmlTemplateProcessor.process"]
-  },
-  "src/functional/util/html.mjs": {
-    "neo-class-setup": ["HtmlTemplate"]
   }
 }

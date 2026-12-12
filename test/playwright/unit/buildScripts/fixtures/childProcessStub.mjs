@@ -24,9 +24,10 @@ export async function resolve(specifier, context, nextResolve) {
 }
 
 /**
- * @summary Runs no build step. It appends each command line to `NEO_STUB_LOG` and answers status 7 for the step whose
- * command line contains `NEO_STUB_FAIL`, so a spec can fail one step of a build script. `buildThreads.mjs` is the one
- * step that runs, under this stub too: its stamp is what a spec of `all.mjs` has to observe.
+ * @summary Runs no build step. It appends each command line to `NEO_STUB_LOG`, optionally records structured
+ * `{command, args, shell}` JSON lines to `NEO_STUB_CALLS_LOG`, and answers status 7 for the step whose command line
+ * contains `NEO_STUB_FAIL`, so a spec can fail one step of a build script or verify argv/shell options directly.
+ * `buildThreads.mjs` is the one step that runs, under this stub too: its stamp is what a spec of `all.mjs` observes.
  * @param {String}   command
  * @param {String[]} [args=[]]
  * @param {Object}   [options={}]
@@ -37,6 +38,10 @@ export function spawnSync(command, args=[], options={}) {
           fail = process.env.NEO_STUB_FAIL;
 
     process.env.NEO_STUB_LOG && fs.appendFileSync(process.env.NEO_STUB_LOG, `${line}\n`);
+    process.env.NEO_STUB_CALLS_LOG && fs.appendFileSync(
+        process.env.NEO_STUB_CALLS_LOG,
+        `${JSON.stringify({args, command, shell: Boolean(options?.shell)})}\n`
+    );
 
     if (fail && line.includes(fail)) {
         return {status: 7}

@@ -48,8 +48,8 @@ class StageList extends List {
      * @returns {Object[]}
      */
     createItemContent(record) {
-        const run = (mode, label) => {
-            const duration = record[mode];
+        let run = (mode, label) => {
+            let duration = record[mode];
 
             return {cls: ['neo-examples-data-pipeline-stage-run'], cn: [
                 {tag: 'span', cls: ['neo-examples-data-pipeline-worker', `neo-ran-on-${mode}`], text: label},

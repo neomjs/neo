@@ -1,11 +1,9 @@
 {
   "src/container/Accordion.mjs": {
-    "local-reactive-tag": ["Accordion.expandedItems_","Accordion.initialOpen_","Accordion.title_"],
     "prefer-me-alias": ["Accordion.afterSetDisableSelection"]
   },
   "src/container/AccordionItem.mjs": {
     "class-summary-first": ["AccordionContainer"],
-    "local-reactive-tag": ["AccordionContainer.expanded_","AccordionContainer.iconCls_","AccordionContainer.title_"],
     "method-order": ["AccordionContainer.afterSetExpanded"],
     "static-config-order": ["AccordionContainer.arrowCls"]
   },

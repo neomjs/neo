@@ -12,10 +12,18 @@ const
         '&lt;'  : '<',
         '&gt;'  : '>'
     },
+    htmlEscapeMap          = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    },
     regexEditionSlug       = /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
     regexFrontMatter       = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/,
     regexGalleryBookMarker = /<!--\s*neo-gallery-book:([^><\n]*)-->\s*(<p>\s*)?(<div class="neo-markdown-image-wrapper"><a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<\/a><\/div>)/gi,
     regexHtmlEntity        = /&(?:amp|quot|#39|lt|gt);/g,
+    regexHtmlEscape        = /[&<>"']/g,
     regexLabClose          = /<!--\s*\/lab\s*-->/g,
     regexLabOpen           = /<!--\s*lab\s*-->/g,
     regexLivePreview       = /(?<!\\)```(javascript|html|css|json|mermaid)\s+live-preview\s*\n([\s\S]*?)\n\s*```/g,
@@ -123,11 +131,11 @@ class Markdown extends Component {
     activeComponents = []
 
     /**
-     * Maps mounted gallery-book child instances to their preserved fallback cover element IDs.
-     * @member {Map} #galleryBookFallbacks
+     * Maps mounted embedded child instances to their preserved static fallback element IDs.
+     * @member {Map} #componentFallbacks
      * @private
      */
-    #galleryBookFallbacks = new Map()
+    #componentFallbacks = new Map()
 
     /**
      * Mount requests since the running mount pass started, 0 while no pass runs
@@ -269,7 +277,7 @@ class Markdown extends Component {
             me.activeComponents.push(component);
 
             if (fallbackId) {
-                me.#galleryBookFallbacks.set(component, {fallbackId, renderId})
+                me.#componentFallbacks.set(component, {fallbackId, renderId})
             }
 
             me.mounted && me.mountComponents()
@@ -306,7 +314,7 @@ class Markdown extends Component {
             {activeComponents} = me;
 
         me.activeComponents = [];
-        me.#galleryBookFallbacks.clear();
+        me.#componentFallbacks.clear();
         activeComponents.forEach(component => component.destroy())
     }
 
@@ -375,6 +383,17 @@ class Markdown extends Component {
                 })
             }
         }))
+    }
+
+    /**
+     * @summary Escapes the five standard HTML entities (`&`, `<`, `>`, `"`, `'`) so static code fallbacks
+     * render safely in SSR HTML and browsers while keeping JS `$` and `\` tokens verbatim.
+     * @param {String} value
+     * @returns {String}
+     * @protected
+     */
+    escapeHtml(value) {
+        return String(value ?? '').replace(regexHtmlEscape, char => htmlEscapeMap[char])
     }
 
     /**
@@ -459,6 +478,30 @@ class Markdown extends Component {
         if (me.useFrontmatterDetails) {
             return `<details><summary>Frontmatter</summary>${html}</details>`
         }
+
+        return html
+    }
+
+    /**
+     * @summary Injects HTML-escaped `<pre><code>` fallback markup into each `live-preview` host placeholder
+     * after `marked.parse()` so SSR snapshots and JS-off readers receive the example source verbatim.
+     * @param {String} html
+     * @param {Object} map
+     * @returns {String}
+     * @protected
+     */
+    injectLivePreviewFallbacks(html, map) {
+        let me = this;
+
+        Object.entries(map).forEach(([key, {code, language}]) => {
+            let escapedCode = me.escapeHtml(code.replace(regexNewLines, '')),
+                fallbackId  = `${key}-fallback`,
+                lang        = me.escapeHtml(language || 'javascript'),
+                placeholder = `<div class="neo-markdown-live-preview" id="${key}"></div>`,
+                markup      = `<div class="neo-markdown-live-preview" id="${key}"><pre class="neo-live-preview-fallback" id="${fallbackId}"><code class="language-${lang}">${escapedCode}</code></pre></div>`;
+
+            html = html.replace(placeholder, () => markup)
+        });
 
         return html
     }
@@ -713,7 +756,7 @@ class Markdown extends Component {
 
         me.activeComponents.forEach(component => {
             if (!component.mounted && !component.isVnodeInitializing) {
-                let fallback = me.#galleryBookFallbacks.get(component),
+                let fallback = me.#componentFallbacks.get(component),
                     promise  = component.initVnode(true);
 
                 if (fallback && promise?.then) {
@@ -825,8 +868,9 @@ class Markdown extends Component {
     }
 
     /**
-     * @summary Extracts editable fences before ordinary Markdown/Mermaid rendering. Mermaid fences carry
-     * their explicit language to LivePreview; the existing code fences retain Neo execution.
+     * @summary Extracts editable fences before ordinary Markdown/Mermaid rendering, emitting a block host
+     * placeholder that receives an HTML-escaped `<pre><code>` fallback after `marked.parse()`. Mermaid fences
+     * carry their explicit language to LivePreview; the existing code fences retain Neo execution.
      * @param {String} contentString
      * @param {Object} map
      * @returns {String}
@@ -835,7 +879,7 @@ class Markdown extends Component {
         return contentString.replace(regexLivePreview, (match, language, code) => {
             let key = IdGenerator.getId('pre-live-preview');
             map[key] = {code, language};
-            return `<div id="${key}"></div>`
+            return `<div class="neo-markdown-live-preview" id="${key}"></div>`
         })
     }
 
@@ -988,6 +1032,8 @@ class Markdown extends Component {
 
         html = me.processGalleryBookBlocks(html, galleryBooks);
 
+        html = me.injectLivePreviewFallbacks(html, neoDivs);
+
         if (!me.isCurrentRender(renderId)) return {};
 
         await me.set({html});
@@ -1013,25 +1059,33 @@ class Markdown extends Component {
         }
 
         if (me.isCurrentRender(renderId) && Object.keys(neoDivs).length > 0) {
-            let {default: LivePreviewClass} = await import('../code/LivePreview.mjs');
+            let moduleResult = await import('../code/LivePreview.mjs').catch(() => null);
 
             if (!me.isCurrentRender(renderId)) return {};
 
-            Object.keys(neoDivs).forEach(key => {
-                let config = {
-                    ...baseConfigs,
-                    language: neoDivs[key].language === 'mermaid' ? 'mermaid' : 'neomjs',
-                    module  : LivePreviewClass,
-                    parentId: key,
-                    value   : neoDivs[key].code
-                };
+            if (moduleResult?.default) {
+                let LivePreviewClass = moduleResult.default;
 
-                if (me.windowUrl) {
-                    config.windowUrl = me.windowUrl
-                }
+                Object.keys(neoDivs).forEach(key => {
+                    let config = {
+                        ...baseConfigs,
+                        language: neoDivs[key].language === 'mermaid' ? 'mermaid' : 'neomjs',
+                        module  : LivePreviewClass,
+                        parentId: key,
+                        value   : neoDivs[key].code
+                    };
 
-                me.createRenderComponent({config, renderId})
-            })
+                    if (me.windowUrl) {
+                        config.windowUrl = me.windowUrl
+                    }
+
+                    me.createRenderComponent({
+                        config,
+                        fallbackId: `${key}-fallback`,
+                        renderId
+                    })
+                })
+            }
         }
 
         if (me.isCurrentRender(renderId) && Object.keys(mermaidDivs).length > 0) {

@@ -57,15 +57,15 @@ class Signal extends Component {
      * @param {Object} reading
      */
     afterSetReading(reading) {
-        const {mode, start, fps, resource, runId, samples} = reading,
-              {start: ingress, end: egress, exposure}      = occultation,
-              allocated                                    = Number.isFinite(start) && (fps === 2 || fps === 5),
-              observed                                     = allocated && mode === 'observed',
-              from                                         = allocated ? Math.min(10, 2 * Math.floor(start / 2)) : 10,
-              to                                           = allocated ? Math.max(20, 2 * Math.ceil((start + exposure) / 2)) : 20,
-              x                                            = minute => left + (minute - from) * (right - left) / (to - from),
-              y                                            = flux => bottom - (bottom - top) * flux / 1.15,
-              curve                                        = [from, ingress, ingress + 0.05, egress - 0.05, egress, to]
+        let {mode, start, fps, resource, runId, samples} = reading,
+              {start: ingress, end: egress, exposure}    = occultation,
+              allocated                                  = Number.isFinite(start) && (fps === 2 || fps === 5),
+              observed                                   = allocated && mode === 'observed',
+              from                                       = allocated ? Math.min(10, 2 * Math.floor(start / 2)) : 10,
+              to                                         = allocated ? Math.max(20, 2 * Math.ceil((start + exposure) / 2)) : 20,
+              x                                          = minute => left + (minute - from) * (right - left) / (to - from),
+              y                                          = flux => bottom - (bottom - top) * flux / 1.15,
+              curve                                      = [from, ingress, ingress + 0.05, egress - 0.05, egress, to]
                   .map(minute => `${x(minute).toFixed(2)},${y(modelFlux(minute)).toFixed(2)}`).join(' '),
               tickStep  = to - from > 14 ? 4 : 2,
               axis      = [];
@@ -78,7 +78,7 @@ class Signal extends Component {
             axis.push({tag: 'line', cls: ['meridian-tick'], x1: x(minute), x2: x(minute), y1: bottom + 2, y2: bottom + 6},
                 {tag: 'text', cls: ['meridian-axis-x'], x: x(minute), y: bottom + 19, text: clock(minute)})
         }
-        const plot = [
+        let plot = [
             {tag: 'rect', cls: ['meridian-event-band'], x: x(ingress), y: top, width: x(egress) - x(ingress), height: bottom - top},
             ...axis,
             {tag: 'text', cls: ['meridian-plot-units'], x: 10, y: 64, transform: 'rotate(-90 10 64)', text: 'Normalized flux'},
@@ -96,8 +96,8 @@ class Signal extends Component {
             plot.push({tag: 'path', id: `${this.id}__exposure-${runId}`, cls: ['meridian-samples'], d: samplePath(start, fps, x, y)})
         }
 
-        const modeLabel = observed ? 'Simulated observation' : 'Simulated forecast',
-              summary   = allocated
+        let modeLabel = observed ? 'Simulated observation' : 'Simulated forecast',
+              summary = allocated
                   ? `${resource} · ${clock(start)}–${clock(start + exposure)} UTC · ${fps} fps · ${samples} in-event frames`
                   : 'Choose a telescope and time to see the exposure.';
         this.getVdomRoot().cn = [

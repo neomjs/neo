@@ -1,7 +1,7 @@
-import NeoArray        from '../util/Array.mjs';
-import SortZone        from '../draggable/container/SortZone.mjs';
-import VDomUtil        from '../util/VDom.mjs';
-import {getTitleField} from './CardItems.mjs';
+import CardItems from './CardItems.mjs';
+import NeoArray  from '../util/Array.mjs';
+import SortZone  from '../draggable/container/SortZone.mjs';
+import VDomUtil  from '../util/VDom.mjs';
 
 /**
  * @summary The board's one drag zone: a card or multi-selection moves within or across columns, the drop commits
@@ -497,7 +497,7 @@ class BoardSortZone extends SortZone {
                     cn   : [{
                         tag : 'div',
                         cls : ['neo-board-card-title'],
-                        text: String(record?.[getTitleField(owner.cardItems)] ?? owner.getKey(record))
+                        text: String(record?.[CardItems.getTitleField(owner.cardItems)] ?? owner.getKey(record))
                     }]
                 },
             cls     = Array.isArray(clone.cls) ? [...clone.cls] : clone.cls ? [clone.cls] : ['neo-board-card'],
@@ -579,7 +579,6 @@ class BoardSortZone extends SortZone {
             ...base,
             cls : [...base.cls, 'neo-board-stack-proxy'],
             vdom: {
-                tag: 'div',
                 cls: ['neo-board-stack'],
                 cn
             }

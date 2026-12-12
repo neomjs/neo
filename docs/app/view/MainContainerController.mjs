@@ -38,8 +38,10 @@ class MainContainerController extends Component {
             isPortal              = me.component.appName === 'Portal',
             isDark                = Boolean(me.component.getTheme()?.includes('dark')),
             libPath               = Neo.config.basePath + 'resources/lib/',
+            previewLink           = me.getReference('reference-preview-link'),
             sourceViewThemeButton = me.getReference('source-view-theme-button'),
             themeButton           = me.getReference('theme-button'),
+            windowConfig          = Neo.windowConfigs?.[me.windowId] ?? Neo.config,
             opts                  = {
                 themePath: libPath + (isDark ? 'highlightjs-custom-dark-theme.css' : 'highlightjs-custom-github-theme.css'),
                 windowId : me.windowId
@@ -55,6 +57,13 @@ class MainContainerController extends Component {
 
         if (sourceViewThemeButton) {
             sourceViewThemeButton.text = isDark ? 'Source View Theme Light' : 'Source View Theme Dark'
+        }
+
+        if (previewLink && windowConfig.enableDocsPreviewCta === true && windowConfig.disableDocsPreview !== true) {
+            previewLink.set({
+                hidden: false,
+                route : isPortal ? '/docs-preview' : '/reference'
+            })
         }
 
         Neo.main.addon.HighlightJS.loadFiles(opts)
@@ -165,7 +174,7 @@ class MainContainerController extends Component {
                 pathArray.push(import(/* webpackIgnore: true */ path))
             });
 
-            Promise.all(pathArray).then(function(modules) {
+            Promise.all(pathArray).then((modules) => {
                 let items = [];
 
                 modules.forEach(module => {

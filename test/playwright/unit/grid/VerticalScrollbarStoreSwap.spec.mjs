@@ -50,22 +50,24 @@ test.describe('Neo.grid.VerticalScrollbar store replacement', () => {
         storeA.fire('load', {items: storeA.items});
         expect(scrollbar.vdom.cn[0].height).toBe('64px');
 
+        // the swap sizes for the NEW store's records: (100 + 1) * 32
         scrollbar.store = storeB;
-
-        // the OLD store firing must be inert now — pre-fix this flipped 64px to 3232px
-        storeA.fire('load', {total: 100});
-        expect(scrollbar.vdom.cn[0].height).toBe('64px');
-
-        // the NEW store drives it: (100 + 1) * 32
-        storeB.fire('load', {items: storeB.items});
         expect(scrollbar.vdom.cn[0].height).toBe('3232px');
+
+        // the OLD store firing must be inert now
+        storeA.fire('load', {total: 1});
+        expect(scrollbar.vdom.cn[0].height).toBe('3232px');
+
+        // the NEW store drives it: (2 + 1) * 32
+        storeB.fire('load', {total: 2});
+        expect(scrollbar.vdom.cn[0].height).toBe('96px');
 
         scrollbar.destroy();
         storeA.destroy();
         storeB.destroy();
     });
 
-    test('detaching the store entirely (null) leaves the last height untouched and stays inert', () => {
+    test('detaching the store entirely (null) drops the last height and stays inert', () => {
         const
             storeA    = makeStore(2),
             scrollbar = Neo.create(VerticalScrollbar, {rowHeight: 32, store: storeA});
@@ -74,11 +76,58 @@ test.describe('Neo.grid.VerticalScrollbar store replacement', () => {
         expect(scrollbar.vdom.cn[0].height).toBe('96px');
 
         scrollbar.store = null;
+        expect(scrollbar.vdom.cn[0].height).toBeUndefined();
 
         storeA.fire('load', {total: 50});
-        expect(scrollbar.vdom.cn[0].height).toBe('96px');
+        expect(scrollbar.vdom.cn[0].height).toBeUndefined();
 
         scrollbar.destroy();
         storeA.destroy();
+    });
+
+    test('a store emptied by clear() or swapped for an empty one drops the height; rows bring it back', () => {
+        const
+            storeA    = makeStore(2),
+            storeB    = makeStore(0),
+            scrollbar = Neo.create(VerticalScrollbar, {rowHeight: 32, store: storeA});
+
+        storeA.fire('load', {items: storeA.items});
+        expect(scrollbar.vdom.cn[0].height).toBe('96px');
+
+        storeA.clear();
+        expect(storeA.count).toBe(0);
+        expect(scrollbar.vdom.cn[0].height).toBeUndefined();
+
+        storeA.add([{id: 1}, {id: 2}, {id: 3}]);
+        expect(scrollbar.vdom.cn[0].height).toBe('128px');
+
+        scrollbar.store = storeB;
+        expect(scrollbar.vdom.cn[0].height).toBeUndefined();
+
+        scrollbar.destroy();
+        storeA.destroy();
+        storeB.destroy();
+    });
+
+    test('an already empty store triggers no update', () => {
+        const
+            storeA    = makeStore(0),
+            storeB    = makeStore(0),
+            scrollbar = Neo.create(VerticalScrollbar, {rowHeight: 32, store: storeA});
+
+        let updates = 0;
+
+        scrollbar.update = () => updates++;
+
+        storeA.fire('load', {items: storeA.items});
+        scrollbar.store = storeB;
+        storeB.fire('load', {items: storeB.items});
+
+        expect(scrollbar.vdom.cn[0].height).toBeUndefined();
+        expect(updates).toBe(0);
+
+        scrollbar.destroy();
+        storeA.destroy();
+        storeB.destroy();
     });
 });

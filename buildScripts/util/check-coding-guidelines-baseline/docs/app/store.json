@@ -3,7 +3,6 @@
     "class-summary-first": ["Api"],
     "method-jsdoc": ["Api.onConstructed"],
     "method-order": ["Api.filterByRoot"],
-    "no-method-const": ["Api.filterByRoot"],
     "prefer-me-alias": ["Api.onConstructed"]
   },
   "docs/app/store/Examples.mjs": {

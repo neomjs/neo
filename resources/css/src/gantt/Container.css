@@ -242,6 +242,11 @@
     }
 
     .neo-timeline-bar {
+        &.neo-gantt-bar-late {
+            border-color: var(--neo-gantt-deadline-late-color);
+            box-shadow  : inset 0 -3px var(--neo-gantt-deadline-late-color);
+        }
+
         &.neo-gantt-bar-summary {
             background   : transparent;
             border       : 0;
@@ -346,6 +351,26 @@
             width        : max-content;
             z-index      : 3;
         }
+    }
+
+    .neo-gantt-deadline-marker {
+        background         : var(--neo-gantt-deadline-marker-color);
+        bottom             : 0;
+        margin-inline-start: -1px;
+        pointer-events     : none;
+        position           : absolute;
+        top                : 0;
+        width              : 2px;
+        z-index            : 2;
+
+        &.neo-gantt-deadline-marker-late {
+            background: var(--neo-gantt-deadline-late-color);
+        }
+    }
+
+    .neo-gantt-deadline-late {
+        color      : var(--neo-gantt-deadline-late-color);
+        font-weight: 600;
     }
 }
 

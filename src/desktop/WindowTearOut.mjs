@@ -49,7 +49,7 @@ class WindowTearOut extends Base {
         this.#embodiment = Neo.create(VesselEmbodiment, {
             resolvePane  : () => this.owner.getItem('bodyContainer'),
             resolveTarget: windowId => {
-                const view = Neo.apps[windowId]?.mainView;
+                let view = Neo.apps[windowId]?.mainView;
                 return view?.getReference('desktopPopupBody') || view
             }
         });
@@ -64,25 +64,25 @@ class WindowTearOut extends Base {
      * @returns {Promise<{popupName:String,popupWidth:Number,popupHeight:Number}|null>}
      */
     async open({gestureId, rect}) {
-        const me = this, {owner} = me;
+        let me = this, {owner} = me;
 
         if (me.#entry?.retiring) await me.returnToDesktop();
         if (me.isDestroyed || me.isDestroying || me.#entry || !Neo.currentWorker.isSharedWorker) return null;
 
-        const sourceId = owner.windowId, sourceUrl = Neo.windowConfigs?.[sourceId]?.url?.href,
-              body     = owner.getItem('bodyContainer');
+        let sourceId = owner.windowId, sourceUrl = Neo.windowConfigs?.[sourceId]?.url?.href,
+            body     = owner.getItem('bodyContainer');
 
         if (!sourceUrl || !body?.parent || owner.hidden) return null;
 
-        const address    = new URL(me.popupUrl, sourceUrl), source = new URL(sourceUrl),
-              left       = Math.round(rect.left ?? rect.x), top = Math.round(rect.top ?? rect.y),
-              popupWidth = Math.round(rect.width), popupHeight = Math.round(rect.height);
+        let address    = new URL(me.popupUrl, sourceUrl), source = new URL(sourceUrl),
+            left       = Math.round(rect.left ?? rect.x), top = Math.round(rect.top ?? rect.y),
+            popupWidth = Math.round(rect.width), popupHeight = Math.round(rect.height);
 
         if (address.origin !== source.origin || ![left, top, popupWidth, popupHeight].every(Number.isFinite) ||
             popupWidth < 1 || popupHeight < 1) return null;
 
-        const popupName = generateUUID(),
-              entry     = {body, gestureId, popupName, sourceId};
+        let popupName = generateUUID(),
+            entry     = {body, gestureId, popupName, sourceId};
 
         me.#entry = entry;
         source.searchParams.forEach((value, key) => {
@@ -139,21 +139,21 @@ class WindowTearOut extends Base {
      * @protected
      */
     onWindowConnect({windowId, windowData}) {
-        const entry = this.#entry, config = Neo.windowConfigs[windowId], route = windowData?.nativeRoute;
+        let entry = this.#entry, config = Neo.windowConfigs[windowId], route = windowData?.nativeRoute;
 
         if (!entry || route?.ownerWindowId !== entry.sourceId ||
             route.targetWindowId !== windowId || route.windowName !== entry.popupName ||
             !route.nativeHandleKey || new URLSearchParams(config?.url?.search).get('desktopPopup') !== entry.popupName ||
             entry.route && (entry.route.nativeHandleKey !== route.nativeHandleKey || entry.route.targetWindowId === windowId)) return;
 
-        const view   = Neo.apps[windowId]?.mainView,
-              target = view?.getReference('desktopPopupBody') || view;
+        let view   = Neo.apps[windowId]?.mainView,
+            target = view?.getReference('desktopPopupBody') || view;
 
         if (!target) return;
 
         if (entry.target) this.#detachTarget(entry);
 
-        const {outerWidth: width, outerHeight: height} = windowData;
+        let {outerWidth: width, outerHeight: height} = windowData;
         if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
             entry.size = {width, height}
         }
@@ -178,29 +178,29 @@ class WindowTearOut extends Base {
      * @param {Object} entry Current native admission.
      */
     async #attach(entry) {
-        const me               = this, {body, target, view} = entry, {owner} = me,
-              itemId           = owner.id, windowId = entry.route.targetWindowId,
-              previousWindowId = me.#embodiment.getWindowId(itemId);
+        let me               = this, {body, target, view} = entry, {owner} = me,
+            itemId           = owner.id, windowId = entry.route.targetWindowId,
+            previousWindowId = me.#embodiment.getWindowId(itemId);
 
         if (entry.attachingTo === target) return;
         entry.attachingTo = target;
 
         try {
-            const root = Neo.apps[entry.sourceId]?.mainView;
+            let root = Neo.apps[entry.sourceId]?.mainView;
             if (root) Neo.currentWorker.insertThemeFiles(windowId, Object.getPrototypeOf(root));
             Neo.currentWorker.insertThemeFiles(windowId, Object.getPrototypeOf(owner));
 
             // Floating dialogs have a logical desktop parent but are outside its items, so a desktop
             // theme change can reach that parent without publishing a change on the dialog itself.
-            const parent = owner.parent || root,
-                  sync   = () => {
+            let parent = owner.parent || root,
+                sync   = () => {
                       if (me.#entry !== entry || entry.view !== view || view.isDestroyed) return;
-                      const ownScope = owner.parent || owner.theme || owner.cls?.some(isThemeClass);
+                      let ownScope = owner.parent || owner.theme || owner.cls?.some(isThemeClass);
                       view.theme = (ownScope ? owner : root || owner).getTheme()
-                  };
+                };
             sync();
-            const stopOwner  = view.observeConfig(owner, 'theme', sync),
-                  stopParent = parent && view.observeConfig(parent, 'theme', sync);
+            let stopOwner  = view.observeConfig(owner, 'theme', sync),
+                stopParent = parent && view.observeConfig(parent, 'theme', sync);
             entry.stopThemeSync = () => { stopOwner(); stopParent?.() };
             target.parentComponent = owner;
             entry.keyListener = {
@@ -216,7 +216,7 @@ class WindowTearOut extends Base {
             };
             target.addDomListeners(entry.keyListener);
 
-            const staged = previousWindowId
+            let staged = previousWindowId
                 ? await me.#embodiment.reattach({itemId, previousWindowId, windowId})
                 : await me.#embodiment.stage({itemId, windowId});
 
@@ -228,9 +228,9 @@ class WindowTearOut extends Base {
 
             view.setAppRecord?.(owner.record);
             view.setReturnHandler?.(() => me.returnToDesktop({focus: true}));
-            const workspace = Neo.getComponent(owner.boundaryContainerId);
+            let workspace = Neo.getComponent(owner.boundaryContainerId);
             if (workspace) {
-                const route = entry.route;
+                let route = entry.route;
                 entry.nativeReturn = Neo.create(NativeReturnTarget, {
                     canReturn: () => me.#entry === entry && entry.route === route && entry.target === target &&
                         entry.committed && !entry.retiring && !owner.isDestroyed && !workspace.isDestroyed && !owner.dragZone?.gesture,
@@ -252,7 +252,7 @@ class WindowTearOut extends Base {
 
     /** @summary Retains an admitted popup after the source pointer releases. */
     commit() {
-        const entry = this.#entry;
+        let entry = this.#entry;
         if (!entry?.admitted || entry.retiring) return false;
         entry.committed = true;
         return true
@@ -263,11 +263,11 @@ class WindowTearOut extends Base {
      * @returns {Promise<Boolean>}
      */
     async focus() {
-        const entry = this.#entry;
+        let entry = this.#entry;
         if (!entry?.route || !entry.target || entry.retiring) return false;
 
-        const {route} = entry,
-              focused = await NativeVesselTransaction.focusVessel({ownerWindowId: entry.sourceId, route});
+        let {route} = entry,
+            focused = await NativeVesselTransaction.focusVessel({ownerWindowId: entry.sourceId, route});
         return this.#entry === entry && entry.route === route && focused
     }
 
@@ -277,7 +277,7 @@ class WindowTearOut extends Base {
      * @protected
      */
     onWindowDisconnect({windowId}) {
-        const entry = this.#entry;
+        let entry = this.#entry;
 
         if (entry?.route?.targetWindowId !== windowId) return;
 
@@ -307,11 +307,11 @@ class WindowTearOut extends Base {
      * @param {Number} deadline Bounded reconnect lease.
      */
     async #observeClosure(entry, windowId, deadline) {
-        const closed = await this.#isClosed(entry);
+        let closed = await this.#isClosed(entry);
 
         if (this.#entry !== entry || entry.target || entry.route.targetWindowId !== windowId || entry.retirement) return;
         if (closed) {
-            const committed = entry.committed;
+            let committed = entry.committed;
             if (!this.#restorePane(entry)) return;
             this.#entry = null;
             NativeVesselTransaction.releaseClosedVessel(entry.route).catch(() => {});
@@ -339,7 +339,7 @@ class WindowTearOut extends Base {
 
     /** @summary Removes only bindings owned by this child renderer. @param {Object} entry */
     #unhookTarget(entry) {
-        const {target, view, keyListener} = entry;
+        let {target, view, keyListener} = entry;
         entry.stopThemeSync?.();
         entry.stopThemeSync = null;
         if (target && !target.isDestroyed && keyListener) target.removeDomListeners(keyListener);
@@ -351,7 +351,7 @@ class WindowTearOut extends Base {
 
     /** @summary Restores through the shared placeholder only while the original pane is still staged. @param {Object} entry */
     #restorePane(entry) {
-        const {owner} = this, itemId = owner.id, windowId = this.#embodiment.getWindowId(itemId);
+        let {owner} = this, itemId = owner.id, windowId = this.#embodiment.getWindowId(itemId);
 
         if (windowId && !this.#embodiment.restore({itemId, windowId})) return false;
 
@@ -372,7 +372,7 @@ class WindowTearOut extends Base {
      * @returns {Promise<Boolean>}
      */
     returnToDesktop({focus=false}={}) {
-        const entry = this.#entry;
+        let entry = this.#entry;
         if (!entry) return Promise.resolve(false);
 
         entry.retiring = true;
@@ -382,7 +382,7 @@ class WindowTearOut extends Base {
 
     /** @summary Dispatches shared native retirement with the captured route and the source's exact body slot. */
     async #retire(entry, focus) {
-        const {owner} = this, itemId = owner.id, {popupName, sourceId} = entry;
+        let {owner} = this, itemId = owner.id, {popupName, sourceId} = entry;
 
         await entry.opening;
         if (!entry.admitted) return true;
@@ -401,15 +401,15 @@ class WindowTearOut extends Base {
 
         entry.committed = false;
 
-        const {route} = entry,
-              result  = await NativeVesselTransaction.closeVessel({
+        let {route} = entry,
+            result  = await NativeVesselTransaction.closeVessel({
                   ownerWindowId: sourceId,
                   resolveVessel: (id, key) => id === itemId && key === popupName
                       ? {itemId, nativeRoute: route, windowId: route?.targetWindowId, windowName: popupName, generationToken: popupName}
                       : null,
                   windowNameFor: (id, key) => id === itemId && key === popupName ? popupName : null
-              }, {itemId, generationToken: popupName, nativeRoute: route, windowName: popupName, workspaceKey: popupName}),
-              closed = result || await this.#isClosed(entry);
+            }, {itemId, generationToken: popupName, nativeRoute: route, windowName: popupName, workspaceKey: popupName}),
+            closed = result || await this.#isClosed(entry);
 
         entry.retirement = null;
         if (closed && this.#entry === entry) {
@@ -435,7 +435,7 @@ class WindowTearOut extends Base {
     /** @summary Releases borrowed contents and removes the worker listeners. @param {...*} args */
     destroy(...args) {
         Neo.currentWorker.un({connect: this.onWindowConnect, disconnect: this.onWindowDisconnect, scope: this});
-        const entry = this.#entry;
+        let entry = this.#entry;
         if (entry) {
             this.#unhookTarget(entry);
             this.#restorePane(entry);

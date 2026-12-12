@@ -187,7 +187,7 @@ class MainStore extends Store {
 
         try {
             while (parentId) {
-                const parent   = this.get(parentId),
+                let parent     = this.get(parentId),
                       children = this.getChildren(parentId);
 
                 if (!parent || !children.length) {

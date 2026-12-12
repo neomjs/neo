@@ -122,7 +122,7 @@ class HeaderActions extends Plugin {
 
             // Which refresh this close must wait for is decided by an observable test, not by
             // which branch ran: did the call publish a new refresh? (Timing: see `refreshPromise`.)
-            const published = me.refreshPromise,
+            let   published = me.refreshPromise,
                   pending   = me.onDockZoneDocumentChange({descriptor, document: result.document, source: tabContainer}),
                   focus     = () => {
                       if (!me.isDestroyed && !this.isDestroyed && this.owner === me) {
@@ -280,7 +280,7 @@ class HeaderActions extends Plugin {
             return {document: me.dockModel, errors: ['Dock pop-out action requires a tear-out handler bundle']}
         }
 
-        const paneRect = await this.measureDockPaneRect(pane);
+        let paneRect = await this.measureDockPaneRect(pane);
 
         // A click is asynchronous across two awaits and `destroy()` nulls `tearOutHandlers`, so the
         // pipeline is re-checked after EVERY await rather than captured once. Nothing here may
@@ -291,7 +291,7 @@ class HeaderActions extends Plugin {
 
         // Admission-first. A refused vessel leaves the pane untouched and uncommitted. The measured box both
         // places the vessel (`proxyRect`) and sizes it (`sourceRect`): the pane lifts at its own footprint.
-        const admitted = await me.admitDockPopOut({itemId, proxyRect: paneRect, sourceRect: paneRect, sortZone: null});
+        let admitted = await me.admitDockPopOut({itemId, proxyRect: paneRect, sourceRect: paneRect, sortZone: null});
 
         if (admitted === false) {
             return {document: me.dockModel, errors: ['Dock pop-out was refused by the host vessel seam']}
@@ -312,7 +312,7 @@ class HeaderActions extends Plugin {
         // Reading only the "after" state would let an absent or empty document read as a detach —
         // `findContainingTabsId` returns null for "not in the tree" AND for "no tree at all", so a
         // success would be reported from the absence of any evidence.
-        const wasInTree = !!WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
+        let wasInTree = !!WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
 
         await me.tearOutHandlers.onDockTearOutTerminal({itemId});
 
@@ -325,7 +325,7 @@ class HeaderActions extends Plugin {
         // The committed document is the honest witness: a detached item is no longer in any tabs
         // node. Read AFTER the terminal, so a success reports the advanced document rather than the
         // one this method started with.
-        const detached = wasInTree && !WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
+        let detached = wasInTree && !WorkspaceDocument.findContainingTabsId(me.dockModel, itemId);
 
         detached || restore?.();
 
@@ -558,7 +558,7 @@ class HeaderActions extends Plugin {
             // Through the OWNER's seam, never this plugin's transaction directly: a consumer that
             // decorates `recreateDockPane` on the façade (the Workstation adopts the committed pane
             // into its cache there) must see the reload's recreate as well as a direct call.
-            const recreated = me.recreateDockPane(itemId, pane, {dockNodeId, settle: false});
+            let recreated = me.recreateDockPane(itemId, pane, {dockNodeId, settle: false});
 
             recreated?.errors?.length && errors.push(...recreated.errors)
         } else {
@@ -625,7 +625,7 @@ class HeaderActions extends Plugin {
      * @returns {{ok: Boolean, candidate: ?Object, reason: ?String, error: ?Error}}
      */
     prepareRecreateCandidate(itemId, livePane) {
-        const
+        let
             {owner} = this,
             // The same read the rest of the façade uses for a catalog record; an item the committed
             // document does not carry resolves to null and the factory decides what that means.
@@ -699,13 +699,13 @@ class HeaderActions extends Plugin {
             return {ok: false, index: -1, pane: null, reason: 'torn-down'}
         }
 
-        const container = livePane.parent;
+        let container = livePane.parent;
 
         if (!container || container.isDestroyed) {
             return {ok: false, index: -1, pane: null, reason: 'no-container'}
         }
 
-        const index = container.indexOf(livePane.id);
+        let index = container.indexOf(livePane.id);
 
         if (index < 0) {
             return {ok: false, index, pane: null, reason: 'not-in-container'}
@@ -736,7 +736,7 @@ class HeaderActions extends Plugin {
         // live pane in the container rather than a destroyed one.
         container.removeAt(index + 1, false);
 
-        const {id, vnode} = livePane;
+        let {id, vnode} = livePane;
 
         // The candidate is in the slot; the predecessor is now safe to release. The ordering is the
         // contract, not an implementation detail.
@@ -780,7 +780,7 @@ class HeaderActions extends Plugin {
      *     component; `null` when the transaction refused or an in-flight invocation absorbed it.
      */
     recreateDockPane(itemId, livePane, {dockNodeId=null, settle=true}={}) {
-        const me     = this.owner,
+        let   me     = this.owner,
               errors = [];
         let pane = null;
 
@@ -793,7 +793,7 @@ class HeaderActions extends Plugin {
         me.stateProvider?.setData(`dock.flights.${itemId}`, 'recreate');
 
         try {
-            const prepared = this.prepareRecreateCandidate(itemId, livePane);
+            let prepared = this.prepareRecreateCandidate(itemId, livePane);
 
             if (!prepared.ok) {
                 // The refusal reason IS the error. A caller that only learns "it failed" cannot tell
@@ -803,7 +803,7 @@ class HeaderActions extends Plugin {
 
                 prepared.error && errors.push(prepared.error.message)
             } else {
-                const committed = this.commitRecreateCandidate(livePane, prepared.candidate);
+                let committed = this.commitRecreateCandidate(livePane, prepared.candidate);
 
                 if (!committed.ok) {
                     errors.push(`Dock recreate could not commit item "${itemId}": ${committed.reason}`);
@@ -811,7 +811,7 @@ class HeaderActions extends Plugin {
                     committed.error && errors.push(committed.error.message)
                 } else {
                     pane = committed.pane;
-                    const declaration = me.paneDeclarations && me.getPaneDeclaration(itemId);
+                    let declaration = me.paneDeclarations && me.getPaneDeclaration(itemId);
                     if (declaration) declaration.id = pane.id
                 }
             }

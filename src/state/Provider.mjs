@@ -1,14 +1,14 @@
-import Base                          from '../core/Base.mjs';
-import ClassSystemUtil               from '../util/ClassSystem.mjs';
-import Config                        from '../core/Config.mjs';
-import Effect                        from '../core/Effect.mjs';
-import EffectManager                 from '../core/EffectManager.mjs';
-import Observable                    from '../core/Observable.mjs';
-import RecordFactory                 from '../data/RecordFactory.mjs';
-import Store                         from '../data/Store.mjs';
-import StoreManager                  from '../manager/Store.mjs';
-import {createHierarchicalDataProxy} from './createHierarchicalDataProxy.mjs';
-import {isDescriptor}                from '../core/ConfigSymbols.mjs';
+import Base                  from '../core/Base.mjs';
+import ClassSystemUtil       from '../util/ClassSystem.mjs';
+import Config                from '../core/Config.mjs';
+import Effect                from '../core/Effect.mjs';
+import EffectManager         from '../core/EffectManager.mjs';
+import HierarchicalDataProxy from './HierarchicalDataProxy.mjs';
+import Observable            from '../core/Observable.mjs';
+import RecordFactory         from '../data/RecordFactory.mjs';
+import Store                 from '../data/Store.mjs';
+import StoreManager          from '../manager/Store.mjs';
+import {isDescriptor}        from '../core/ConfigSymbols.mjs';
 
 const twoWayBindingSymbol = Symbol.for('twoWayBinding');
 
@@ -603,7 +603,7 @@ class Provider extends Base {
      * @returns {Proxy}
      */
     getHierarchyData() {
-        return createHierarchicalDataProxy(this)
+        return HierarchicalDataProxy.create(this)
     }
 
     /**

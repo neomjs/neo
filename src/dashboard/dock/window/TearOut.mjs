@@ -236,7 +236,7 @@ class TearOut extends Base {
      * @protected
      */
     createVesselIdentity(itemId, vessel, fallbackToken) {
-        const identity = {itemId, windowName: vessel.windowName},
+        let   identity = {itemId, windowName: vessel.windowName},
               token    = Number.isFinite(vessel.gestureToken) ? vessel.gestureToken : fallbackToken;
 
         // The slot and its lineage token, when the host's admission carries them: a retirement that
@@ -278,7 +278,7 @@ class TearOut extends Base {
      * @returns {{dockAwayPlacements:Object, onDockTearOutCancel:Function, onDockTearOutEntry:Function, onDockTearOutExit:Function, onDockTearOutTerminal:Function}}
      */
     getProjectionCallbacks() {
-        const me = this;
+        let me = this;
 
         return {
             // The live record, not a copy: every projection reads the homes as they stand.
@@ -326,7 +326,7 @@ class TearOut extends Base {
      * @protected
      */
     invalidateAdmission(itemId) {
-        const admission = this.pendingAdmission;
+        let admission = this.pendingAdmission;
 
         if (!admission || admission.itemId !== itemId || admission.invalidated) return false;
 
@@ -348,7 +348,7 @@ class TearOut extends Base {
      * @protected
      */
     livePane(itemId) {
-        const held = this.paneHandles[itemId];
+        let held = this.paneHandles[itemId];
 
         if (held && !held.isDestroyed) return held;
 
@@ -394,7 +394,7 @@ class TearOut extends Base {
      * @returns {Neo.component.Base|null}
      */
     releasePane(itemId) {
-        const pane = this.paneHandles[itemId] || null;
+        let pane = this.paneHandles[itemId] || null;
 
         delete this.paneHandles[itemId];
 
@@ -408,7 +408,7 @@ class TearOut extends Base {
      * @protected
      */
     retireVessel(vessel) {
-        const me = this;
+        let me = this;
 
         if (me.retirement) return me.retirement.promise;
 
@@ -426,7 +426,7 @@ class TearOut extends Base {
             return result !== false
         }
 
-        const state = {promise: null, vessel};
+        let state = {promise: null, vessel};
 
         me.retirement = state;
         state.promise = Promise.resolve(result).then(closed => {
@@ -463,7 +463,7 @@ class TearOut extends Base {
      * @returns {Neo.component.Base|null}
      */
     takeReturningPane(itemId) {
-        const pane = this.returning[itemId] || null;
+        let pane = this.returning[itemId] || null;
 
         pane && delete this.returning[itemId];
 
@@ -484,7 +484,7 @@ class TearOut extends Base {
      * @returns {void}
      */
     adoptPane(itemId, vessel={}, connection=null) {
-        const me    = this,
+        let   me    = this,
               entry = {
                   generation     : vessel.generation      ?? connection?.generation      ?? null,
                   generationToken: vessel.generationToken ?? connection?.generationToken ?? null,
@@ -532,7 +532,7 @@ class TearOut extends Base {
      * @returns {Boolean} Whether the pane arrived.
      */
     reparentAdopted(itemId, connection) {
-        const me = this;
+        let me = this;
 
         if (!me.reparentPane(me.livePane(itemId), connection, itemId)) return false;
 
@@ -552,7 +552,7 @@ class TearOut extends Base {
      * @returns {Promise<void>}
      */
     compensateFailedAdoption(itemId, entry={}) {
-        const me     = this,
+        let   me     = this,
               pane   = me.releasePane(itemId),
               vessel = {...entry, itemId};
 
@@ -576,7 +576,7 @@ class TearOut extends Base {
      * @returns {Promise<Boolean>}
      */
     async reintegrateItem(itemId, pane) {
-        const me        = this,
+        let   me        = this,
               document  = me.getDocument(),
               placement = me.placements[itemId] || null,
               live      = Boolean(pane && !pane.isDestroyed);
@@ -587,7 +587,7 @@ class TearOut extends Base {
 
         // WHERE the item lands is the host's policy. Asking before the guard below means a host that
         // can find no home says so once, here, rather than by returning a descriptor the reducer refuses.
-        const descriptor = document ? me.resolveReturnDescriptor(document, itemId, placement) : null;
+        let descriptor = document ? me.resolveReturnDescriptor(document, itemId, placement) : null;
 
         if (!document?.items?.[itemId] || !descriptor) {
             me.settlePane(pane);
@@ -619,7 +619,7 @@ class TearOut extends Base {
             // The host's first answer resolved to nothing — its zone AND the sibling it collapsed into
             // are both gone. Losing the position is bad; losing the pane is worse, so ask again with no
             // remembered home and take whatever the host offers.
-            const fallback = me.resolveReturnDescriptor(document, itemId, null);
+            let fallback = me.resolveReturnDescriptor(document, itemId, null);
 
             fallback && (result = me.applyOperation(fallback))
         }
@@ -650,7 +650,7 @@ class TearOut extends Base {
      * @protected
      */
     async settleReturn(itemId, pane, document) {
-        const me = this;
+        let me = this;
 
         try {
             // Only an explicit `false` refuses: a host that publishes without opinion returns undefined.
@@ -679,7 +679,7 @@ class TearOut extends Base {
      * @returns {Neo.component.Base[]} The panes that were still held.
      */
     retirePaneState() {
-        const held = this.heldPanes();
+        let held = this.heldPanes();
 
         this.paneHandles = {};
         this.placements  = {};
@@ -694,7 +694,7 @@ class TearOut extends Base {
      * @returns {Promise<Neo.component.Base|null>} The pane handed back to projection.
      */
     async onBindingReleased({itemId, entry, admission, committed}) {
-        const me   = this,
+        let   me   = this,
               pane = committed ? me.releasePane(itemId) : null;
 
         me.onVesselRetired({...entry, ...admission, itemId});
@@ -722,7 +722,7 @@ class TearOut extends Base {
      * @returns {Boolean|Promise<Boolean>}
      */
     retireActiveVessel({generationToken, itemId, windowName} = {}) {
-        const vessel = this.activeVessel;
+        let vessel = this.activeVessel;
 
         // A successor admission for the same item shares the name, never the token: a request bound to
         // a superseded lineage names a vessel this machine no longer holds.
@@ -744,7 +744,7 @@ class TearOut extends Base {
      * @returns {Boolean}
      */
     onVesselRetired({generationToken, gestureToken, itemId, windowName} = {}) {
-        const me        = this,
+        let   me        = this,
               admission = me.pendingAdmission;
 
         if (admission?.itemId === itemId && admission.token === gestureToken) {
@@ -754,13 +754,13 @@ class TearOut extends Base {
 
         // A superseded lineage token names a vessel this machine no longer holds — a successor admission
         // for the same item shares the name, never the token — so it clears nothing.
-        const matches = vessel => Boolean(
+        let matches = vessel => Boolean(
             vessel && vessel.itemId === itemId && vessel.windowName === windowName &&
             (!Number.isFinite(gestureToken) || vessel.gestureToken === gestureToken) &&
             (!generationToken || !vessel.generationToken || vessel.generationToken === generationToken)
         );
 
-        const vessel = matches(me.activeVessel) ? me.activeVessel : me.lateVessel;
+        let vessel = matches(me.activeVessel) ? me.activeVessel : me.lateVessel;
 
         if (!matches(vessel)) return false;
 
@@ -777,7 +777,7 @@ class TearOut extends Base {
      * @returns {Boolean|Promise<Boolean>}
      */
     onDockTearOutCancel(data) {
-        const me = this;
+        let me = this;
 
         me.invalidateAdmission(data?.itemId);
 
@@ -792,11 +792,11 @@ class TearOut extends Base {
      * @returns {Boolean|Promise<Boolean>}
      */
     onDockTearOutEntry(data) {
-        const me = this;
+        let me = this;
 
         me.invalidateAdmission(data?.itemId);
 
-        const vessel = me.activeVessel;
+        let vessel = me.activeVessel;
 
         data.sortZone?.endWindowDrag();
 
@@ -817,7 +817,7 @@ class TearOut extends Base {
      * @returns {Promise<Boolean>}
      */
     async onDockTearOutExit(data) {
-        const me = this;
+        let me = this;
 
         for (let wait = 0; (me.pendingAdmission || me.retirement) && wait < 3; wait++) {
             await Promise.allSettled([me.pendingAdmission?.opening, me.retirement?.promise])
@@ -828,7 +828,7 @@ class TearOut extends Base {
         if (me.activeVessel || me.retirement || me.pendingAdmission) return false;
 
         if (me.lateVessel) {
-            const retired = await me.retireVessel(me.lateVessel);
+            let retired = await me.retireVessel(me.lateVessel);
 
             if (me.isDestroyed) return false;
 
@@ -838,7 +838,7 @@ class TearOut extends Base {
             }
         }
 
-        const state = {
+        let state = {
             externallyRetired: false,
             invalidated      : false,
             itemId           : data.itemId,
@@ -908,11 +908,11 @@ class TearOut extends Base {
      * @returns {Boolean|Promise<Boolean>}
      */
     onDockTearOutTerminal(data) {
-        const me = this;
+        let me = this;
 
         me.invalidateAdmission(data?.itemId);
 
-        const vessel = me.activeVessel;
+        let vessel = me.activeVessel;
 
         if (!vessel || vessel.itemId !== data.itemId || me.materializing === vessel) return false;
 
@@ -928,7 +928,7 @@ class TearOut extends Base {
 
         me.materializing = vessel;
 
-        const settle = outcome => {
+        let settle = outcome => {
             me.materializing === vessel && (me.materializing = null);
 
             return me.isDestroyed || me.activeVessel !== vessel || me.retirement?.vessel === vessel ? false : outcome()
@@ -944,7 +944,7 @@ class TearOut extends Base {
      * @protected
      */
     commitDetach(vessel) {
-        const me = this;
+        let me = this;
 
         let operation = {operation: 'detachItem', itemId: vessel.itemId},
             result;
@@ -964,7 +964,7 @@ class TearOut extends Base {
         // A refused publication goes back onto the retirement path. The slot is restored FIRST:
         // `retireVessel` clears by identity, so a vessel that was already nulled would retire without
         // ever releasing the slot.
-        const refuse = () => {
+        let refuse = () => {
             me.activeVessel = vessel;
             return me.retireVessel(vessel)
         };

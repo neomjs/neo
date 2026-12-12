@@ -13,7 +13,9 @@ To specify an event handler, use `listeners: {}`, specifying in as many event/ha
 pairs as you need.
 
 The code below shows two text fields, with `listeners` for `change` and `focusEnter`.
-(The events for any component are documented in the API docs.)
+(The events for any component are documented in the API docs. For what a form field
+passes to its listeners, and when `change` fires versus `userChange`, see
+[Form and Field Events](../guides/userinteraction/Forms.md#7-form-and-field-events).)
 
 ```javascript live-preview
 import Container from '../container/Base.mjs';

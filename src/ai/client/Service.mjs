@@ -45,7 +45,7 @@ class Service extends Base {
      * @param {Object|null} context
      */
     assertTransactionDomain(method, params, context) {
-        const batch = Neo.manager?.Transaction?.findBatch(this.transactionOwner(context));
+        let batch = Neo.manager?.Transaction?.findBatch(this.transactionOwner(context));
         if (!batch || /^(get|find|inspect|list|query|check|diff)_/.test(method)) return;
         if (method === 'execute_dock_operation') return;
         if (['commit_transaction', 'abort_transaction'].includes(method) && params?.groupId === batch.groupId) return;
@@ -61,7 +61,7 @@ class Service extends Base {
      * @protected
      */
     assertWritable(context, id) {
-        const {admitted, reason, conflict, acquisition} = admitWrite({
+        let {admitted, reason, conflict, acquisition} = admitWrite({
             context,
             componentId: id,
             parentOf   : cid => Neo.getComponent(cid)?.parentId,
@@ -69,12 +69,12 @@ class Service extends Base {
         });
 
         if (!admitted) {
-            const heldBy = conflict ? ` (held by ${conflict.agentId} / ${conflict.sessionId})` : '';
+            let heldBy = conflict ? ` (held by ${conflict.agentId} / ${conflict.sessionId})` : '';
             throw new Error(`Write denied for ${id}: ${reason}${heldBy}`)
         }
 
         if (acquisition) {
-            const writeGuard = this.client?.writeGuard,
+            let   writeGuard = this.client?.writeGuard,
                   {began}    = writeGuard?.beginWrite(acquisition) || {began: false};
 
             if (!began) {
@@ -130,13 +130,13 @@ class Service extends Base {
      * @protected
      */
     recordUndo(context, op) {
-        const transactionService = this.client?.transactionService;
+        let transactionService = this.client?.transactionService;
 
         if (!op || !transactionService) {
             return
         }
 
-        const
+        let
             stackId  = {agentId: context.agentId, sessionId: context.sessionId},
             openTxId = transactionService.openTxId({id: stackId});
 
@@ -148,7 +148,7 @@ class Service extends Base {
         }
 
         // No open batch → auto-wrap this single mutation as its own committed transaction.
-        const txId = `tx:${op.sequenceId}`;
+        let txId = `tx:${op.sequenceId}`;
 
         transactionService.begin({id: stackId, txId});
 
@@ -172,14 +172,14 @@ class Service extends Base {
      * @returns {*}
      */
     safeSerialize(value) {
-        const type = Neo.typeOf(value);
+        let type = Neo.typeOf(value);
 
         if (type === 'NeoInstance') {
             return {...value.toJSON(), __truncated: 'neo-instance-snapshot'}
         }
 
         if (type === 'Object') {
-            const result = {};
+            let result = {};
             Object.entries(value).forEach(([k, v]) => {
                 result[k] = this.safeSerialize(v)
             });

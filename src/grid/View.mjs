@@ -405,9 +405,7 @@ class View extends Base {
     get selectedRecords() {
         let {rowSelectionModel} = this;
 
-        if (!rowSelectionModel) {
-            return []
-        }
+        if (!rowSelectionModel || !this.store) return [];
 
         return rowSelectionModel.selectedRows.map(id => rowSelectionModel.getRowRecord(id)).filter(Boolean)
     }
@@ -759,11 +757,16 @@ class View extends Base {
 
         me.fire('storeChange', {oldValue, value});
 
-        // a store that already holds its records fires no load for them
-        if (value?.count) {
-            me.adoptSelectedRecords();
-            me.updateScrollHeight(!me.mounted)
+        if (me.isDestroying || me.gridContainer?.isDestroying || (!oldValue && !value?.count)) return;
+
+        // Neither detaching nor attaching an already populated store fires a load to refresh the row pool.
+        value?.count && me.adoptSelectedRecords();
+
+        if (me.mounted && me.rowPoolSize && (!oldValue || !value) && !value?.isLoading) {
+            return me.onStoreLoad({adoptSelection: false})
         }
+
+        me.updateScrollHeight(!me.mounted)
     }
 
     /**
@@ -856,7 +859,7 @@ class View extends Base {
     createViewData(silent=false, force=false) {
         let me = this;
 
-        if (!me.store || me.store.isLoading || me.availableRows < 1) {
+        if (me.store ? me.store.isLoading || me.availableRows < 1 : !me.rowPoolSize) {
             return
         }
 
@@ -1202,13 +1205,15 @@ class View extends Base {
     }
 
     /**
-     * @summary Returns the logical scroll extent in px: {@link #getContentHeight} plus one row of scroll room.
+     * @summary Returns the logical scroll extent in px: {@link #getContentHeight} plus one row of scroll room, or 0
+     * without rows.
      * @returns {Number}
      */
     getScrollExtent() {
-        let {rowGeometry, rowHeight} = this;
+        let {rowGeometry, rowHeight} = this,
+            contentHeight            = this.getContentHeight();
 
-        return this.getContentHeight() + (rowGeometry ? rowGeometry.estimate : rowHeight)
+        return contentHeight > 0 ? contentHeight + (rowGeometry ? rowGeometry.estimate : rowHeight) : 0
     }
 
     /**
@@ -1402,7 +1407,7 @@ class View extends Base {
             }
         }
 
-        if (me.availableRows < 1) {
+        if (me.store && me.availableRows < 1) {
             let heightDirty;
 
             if (me.mounted && !postChunkLoad) {
@@ -1646,13 +1651,13 @@ class View extends Base {
     renderBodies({force=false, updatePages=true}={}) {
         let me          = this,
             {store}     = me,
-            readyBodies = me.bodies.filter(body =>
+            readyBodies = !store ? me.bodies : me.bodies.filter(body =>
                 body._containerWidth > 0 &&
                 body.columnPositions.getCount() > 0 &&
                 body.mountedColumns[1] >= 0
             );
 
-        if (!store || store.isLoading || me.availableRows < 1 || readyBodies.length < 1) {
+        if (readyBodies.length < 1 || (store ? store.isLoading || me.availableRows < 1 : !me.rowPoolSize)) {
             return false
         }
 
@@ -1660,10 +1665,10 @@ class View extends Base {
         me.rowScroll.recordRendered(me.scrollTop);
 
         let [mountedStart, mountedEnd] = me.mountedRows,
-            countRecords               = store.count,
+            countRecords               = store?.count ?? 0,
             windowSize                 = Math.max(me.availableRows + 2 * me.bufferRowRange, mountedEnd - mountedStart),
             currentPool                = Math.max(0, ...readyBodies.map(body => body.items.length)),
-            poolSize                   = Math.min(windowSize, Math.max(currentPool, countRecords)),
+            poolSize                   = store ? Math.min(windowSize, Math.max(currentPool, countRecords)) : currentPool,
             dirty                      = false;
 
         me.rowPoolSize = poolSize;
@@ -2275,7 +2280,7 @@ class View extends Base {
     updateMountedAndVisibleRows() {
         let me                                                              = this,
             {availableRows, bufferRowRange, rowGeometry, startIndex, store} = me,
-            countRecords                                                    = store.count,
+            countRecords                                                    = store?.count ?? 0,
             windowSize                                                      = availableRows + 2 * bufferRowRange,
             endIndex                                                        = rowGeometry ?
                 Math.min(countRecords, rowGeometry.indexAt(me.scrollTop + me.availableHeight)) :
@@ -2324,11 +2329,11 @@ class View extends Base {
     updateScrollHeight(silent=false, updatePages=true) {
         let me           = this,
             countRecords = me.#initialTotalSize || me.store?.count || 0,
-            dirty        = false,
-            height;
+            dirty        = false;
 
-        if (countRecords > 0 && me.rowHeight > 0) {
-            height = `${Math.min(me.getScrollExtent(), me.maxScrollHeight)}px`;
+        if (me.rowHeight > 0) {
+            // no rows: drop the inline height so the body falls back to CSS `height: 100%`
+            let height = countRecords > 0 ? `${Math.min(me.getScrollExtent(), me.maxScrollHeight)}px` : null;
 
             me.bodies.forEach(body => {
                 if (body.setScrollHeight(height)) {

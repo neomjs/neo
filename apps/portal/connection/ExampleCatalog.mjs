@@ -40,7 +40,7 @@ class ExampleCatalog extends Xhr {
      * @returns {Promise<{json: Object[]}>} The catalog's records as `json`, the body `Neo.data.Store#readResponse()` reads
      */
     async read({headers, url}={}) {
-        const index             = url || this.url,
+        let index               = url || this.url,
               folder            = index.slice(0, index.lastIndexOf('/') + 1),
               {json}            = await super.read({headers, url: index}),
               [groups, edition] = await Promise.all([

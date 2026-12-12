@@ -148,5 +148,26 @@ test.describe('Phone Settings keyboard', () => {
         await expect(app.revert).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(app.low).toHaveAttribute('aria-pressed', 'true')
+    });
+
+    test('segmented choice keeps its roving tab stop after the button ripple clears', async ({page}) => {
+        const app = await openSettings(page, 'neo-theme-material-dark');
+
+        await tabTo(page, app.auto);
+        await page.keyboard.press('ArrowRight');
+        await expect(app.low).toBeFocused();
+        await page.keyboard.press('Space');
+        await expect(app.low).toHaveAttribute('aria-pressed', 'true');
+        await expect(app.low.locator('.neo-button-ripple-wrapper')).toHaveCount(1);
+
+        // Leave the segmented group so Navigator records 720p as its roving tab stop, then let the
+        // 400ms button ripple DOM wrapper clear (subtree childList mutation inside the toolbar).
+        await tabTo(page, app.save);
+        await expect(app.low.locator('.neo-button-ripple-wrapper')).toHaveCount(0);
+
+        await expect(app.low).toHaveAttribute('tabindex', '0');
+        await expect(app.auto).toHaveAttribute('tabindex', '-1');
+        await tabTo(page, app.low);
+        await expect(app.low).toBeFocused()
     })
 });

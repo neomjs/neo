@@ -70,7 +70,7 @@ class Stream extends Base {
         me.abortController = new AbortController();
 
         try {
-            const response = await fetch(me.resolveUrl(url), {
+            let response = await fetch(me.resolveUrl(url), {
                 headers: params?.headers,
                 signal : me.abortController.signal
             });

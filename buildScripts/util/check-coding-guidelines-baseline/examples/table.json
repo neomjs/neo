@@ -2,13 +2,11 @@
   "examples/table/cellEditing/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "max-positional-params": ["MainContainer.onRadioViewChange"],
-    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configPanelFlex","MainContainer.exampleComponentFlex","MainContainer.layout","MainContainer.stateProvider"],
-    "no-method-const": ["MainContainer.countryRenderer","MainContainer.createConfigurationComponents"]
+    "missing-config-jsdoc": ["MainContainer.autoMount","MainContainer.className","MainContainer.configItemLabelWidth","MainContainer.configPanelFlex","MainContainer.exampleComponentFlex","MainContainer.layout","MainContainer.stateProvider"]
   },
   "examples/table/cellEditing/MainContainerStateProvider.mjs": {
     "class-summary-first": ["MainContainerStateProvider"],
-    "method-jsdoc": ["MainContainerStateProvider.onCountryStoreLoad"],
-    "no-method-const": ["MainContainerStateProvider.onCountryStoreLoad"]
+    "method-jsdoc": ["MainContainerStateProvider.onCountryStoreLoad"]
   },
   "examples/table/cellEditing/MainModel.mjs": {
     "class-summary-first": ["MainModel"],
@@ -42,8 +40,7 @@
     "class-summary-first": ["TableContainerController"]
   },
   "examples/table/covid/Util.mjs": {
-    "class-summary-first": ["Util"],
-    "no-method-const": ["Util.getCountryFlagUrl"]
+    "class-summary-first": ["Util"]
   },
   "examples/table/nestedRecordFields/EditUserDialog.mjs": {
     "class-summary-first": ["EditUserDialog"],

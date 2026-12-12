@@ -62,13 +62,13 @@ class MainStore extends Store {
      * @returns {Object[]}
      */
     generateData() {
-        const
+        let
             slots   = Object.entries(MainStore.statusCounts).flatMap(([status, count]) => Array(count).fill(status)),
             total   = slots.length,
             records = new Array(total);
 
         for (let index = 0; index < total; index++) {
-            const
+            let
                 status = slots[index * 3 % total],
                 done   = status === 'done',
                 active = status === 'in-progress' || status === 'review';

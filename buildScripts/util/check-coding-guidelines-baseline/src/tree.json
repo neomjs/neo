@@ -1,7 +1,6 @@
 {
   "src/tree/Accordion.mjs": {
     "class-summary-first": ["AccordionTree"],
-    "local-reactive-tag": ["AccordionTree.firstParentIsVisible_","AccordionTree.rootParentsAreCollapsible_","AccordionTree.selection_","AccordionTree.showIcon_"],
     "max-positional-params": ["AccordionTree.createItems"],
     "method-order": ["AccordionTree.afterSetFirstParentIsVisible","AccordionTree.getListItemsRoot"],
     "no-method-const": ["AccordionTree.afterSetShowIcon"],

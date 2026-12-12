@@ -152,7 +152,11 @@ class VerticalScrollbar extends Component {
         // on() and un() both consume (delete) keys like `scope` from the passed object,
         // so each call needs its own copy — a shared object breaks the second call silently.
         value   ?.on({...listeners});
-        oldValue?.un({...listeners})
+        oldValue?.un({...listeners});
+
+        // a swapped-in store fires no load for the records it already holds (or for having none),
+        // including a populated store bound after a null detach
+        (oldValue || value?.count > 0) && !me.isDestroying && !me.parent?.isDestroying && me.updateScrollHeight()
     }
 
     /**
@@ -176,14 +180,24 @@ class VerticalScrollbar extends Component {
             countRecords             = data?.total ? data.total : (me.store?.count ?? 0),
             {rowGeometry, rowHeight} = me;
 
-        if (countRecords > 0 && rowHeight > 0) {
-            // Content-sized rows: the known geometry, plus the estimate for rows a chunked load has not delivered
-            let extent = rowGeometry ?
-                rowGeometry.totalHeight + (countRecords - rowGeometry.count + 1) * rowGeometry.estimate :
-                (countRecords + 1) * rowHeight;
+        if (rowHeight > 0) {
+            let content = me.vdom.cn[0],
+                extent, height;
 
-            me.vdom.cn[0].height = `${Math.min(extent, me.maxScrollHeight)}px`;
-            me.update()
+            if (countRecords > 0) {
+                // Content-sized rows: the known geometry, plus the estimate for rows a chunked load has not delivered
+                extent = rowGeometry ?
+                    rowGeometry.totalHeight + (countRecords - rowGeometry.count + 1) * rowGeometry.estimate :
+                    (countRecords + 1) * rowHeight;
+
+                height = `${Math.min(extent, me.maxScrollHeight)}px`
+            }
+
+            if (content.height !== height) {
+                // no rows: drop the inline height, as before the first load
+                height === undefined ? delete content.height : content.height = height;
+                me.update()
+            }
         }
     }
 }

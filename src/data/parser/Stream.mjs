@@ -92,13 +92,13 @@ class Stream extends Base {
 
         try {
             reader = stream.getReader();
-            const decoder = new TextDecoder();
+            let decoder = new TextDecoder();
 
             let buffer = '',
                 loaded = 0;
 
             while (true) {
-                const {value, done} = await reader.read();
+                let {value, done} = await reader.read();
 
                 if (done) {
                     // Process any remaining buffer
@@ -118,7 +118,7 @@ class Stream extends Base {
                 me.fire('progress', {loaded, total});
 
                 buffer += decoder.decode(value, {stream: true});
-                const lines = buffer.split('\n');
+                let lines = buffer.split('\n');
                 // Keep the last partial line in the buffer
                 buffer = lines.pop();
 

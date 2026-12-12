@@ -14,9 +14,9 @@ import Manager from './Base.mjs';
  *         fireOnStart: false          // run before the first interval
  *         id: 'clockcounter',         // id for the task or autocreated
  *         interval: 1000,             // in ms
- *         onError: function(){},      // runs in case an error occurred
+ *         onError: () => {},      // runs in case an error occurred
  *         repeat: 10,                 // stopAfterTenTimes
- *         run: function(clock) {      // function to run
+ *         run(clock) {      // function to run
  *             clock.setHtml(new Date());
  *         },
  *         scope: this                 // scope of the function
@@ -99,7 +99,7 @@ class Task extends Manager {
         }
 
         try {
-            let fn = function(task) {
+            let fn = (task) => {
                 task.runCount++;
 
                 if (task.addCountToArgs) {

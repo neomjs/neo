@@ -125,7 +125,6 @@ class FieldServiceViewport extends Viewport {
                 module: Component,
                 cls   : ['fs-legend'],
                 vdom  : {
-                    tag: 'div',
                     cn : Object.keys(SKILLS).map(skill => ({
                         tag : 'span',
                         cls : ['fs-legend-item', `fs-legend-${skill.toLowerCase().replace(/\s+/g, '-')}`],
@@ -136,7 +135,6 @@ class FieldServiceViewport extends Viewport {
                 module: Component,
                 cls   : ['fs-hint'],
                 vdom  : {
-                    tag: 'div',
                     cn : [
                         {tag: 'span', cls: ['fs-hint-wide'],   text: 'Sort by Booked to see who has room'},
                         {tag: 'span', cls: ['fs-hint-narrow'], text: 'Swipe right for skill, region and booked hours'}
@@ -214,10 +212,10 @@ class FieldServiceViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const scheduler = this.getReference('scheduler');
+        let scheduler = this.getReference('scheduler');
 
         if (scheduler) {
-            const {body} = scheduler;
+            let {body} = scheduler;
 
             // Once the body is measured, then on every new column layout: availableWidth follows the new positions
             this.observeConfig(body, 'containerWidth', width => {
@@ -236,7 +234,7 @@ class FieldServiceViewport extends Viewport {
      * @returns {Promise<void>}
      */
     async openAtWorkday() {
-        const
+        let
             scheduler = this.getReference('scheduler'),
             position  = scheduler?.body.columnPositions.get(scheduler.timelineColumn?.dataField);
 

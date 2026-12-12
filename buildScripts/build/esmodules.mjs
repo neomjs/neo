@@ -25,9 +25,12 @@ const
     requireJson    = path => JSON.parse(fs.readFileSync(path, 'utf-8')),
     packageJson    = requireJson(path.join(root, 'package.json')),
     insideNeo      = packageJson.name.includes('neo.mjs'),
+    verbose        = process.argv.includes('-v') || process.argv.includes('--verbose'),
     startDate      = new Date();
 
 const
+    /** Emitted file counts for the default summary line. */
+    counts         = {assets: 0, html: 0, js: 0, json: 0},
     /** `{outputPath, specifiers}` per emitted module, checked once the whole tree exists. */
     emittedModules = [],
     /** Files that threw. Collected rather than logged, so the build can refuse to exit 0. */
@@ -59,7 +62,8 @@ async function emitFiles() {
         if (type === 'reference') continue;
         if (type === 'asset') {
             fs.mkdirSync(path.dirname(outputPath), {recursive: true});
-            fs.copyFileSync(sourcePath, outputPath)
+            fs.copyFileSync(sourcePath, outputPath);
+            counts.assets++
         } else {
             await minifyFile(fs.readFileSync(sourcePath, 'utf8'), outputPath, sourcePath, type)
         }
@@ -85,7 +89,8 @@ async function minifyFile(content, outputPath, sourcePath, type) {
                     appSubPath: path.relative(path.join(root, esmOutputRoot), path.dirname(outputPath)).split(path.sep).join('/')})
             }
             fs.writeFileSync(outputPath, JSON.stringify(jsonContent));
-            console.log(`Minified JSON: ${outputPath}`)
+            counts.json++;
+            verbose && console.log(`Minified JSON: ${outputPath}`)
         } else if (outputPath.endsWith('.html')) {
             const configPath = path.join(path.dirname(sourcePath), 'neo-config.json');
             if (path.basename(sourcePath) === 'index.html' && fs.existsSync(configPath)) {
@@ -93,7 +98,8 @@ async function minifyFile(content, outputPath, sourcePath, type) {
             }
             const minifiedContent = await minifyHtml(content);
             fs.writeFileSync(outputPath, minifiedContent);
-            console.log(`Minified HTML: ${outputPath}`)
+            counts.html++;
+            verbose && console.log(`Minified HTML: ${outputPath}`)
         } else if (type === 'module') {
             let adjustedContent = rewriteEsmImports(content, {
                 sourcePath, outputPath, workspaceRoot: root,
@@ -115,7 +121,8 @@ async function minifyFile(content, outputPath, sourcePath, type) {
             // the only text that reflects what the browser will actually request.
             emittedModules.push({outputPath, specifiers: relativeSpecifiers(minifiedResult.code)});
 
-            console.log(`Minified JS: ${outputPath}`)
+            counts.js++;
+            verbose && console.log(`Minified JS: ${outputPath}`)
         }
     } catch (e) {
         // Recorded, not merely logged. This catch used to swallow: a file that threw was simply
@@ -211,7 +218,7 @@ emitFiles().then(() => {
     BuildId.stampDeferred() || BuildId.stampBuildId({buildId: BuildId.getBuildId(), distPath: path.resolve(root, esmOutputRoot)});
 
     const processTime = (Math.round((new Date - startDate) * 100) / 100000).toFixed(2);
-    console.log(`\nTotal time for dist/esm: ${processTime}s`);
+    console.log(`\ndist/esm: ${counts.js} JS, ${counts.json} JSON, ${counts.html} HTML, ${counts.assets} assets emitted (${processTime}s)`);
     process.exit()
 }).catch(error => {
     console.error('dist/esm emission failed:', error);

@@ -59,6 +59,14 @@ class HeaderContainer extends Container {
             style       : {marginLeft: '10px', marginTop: '5px'},
             text        : 'Source View Theme Dark'
         }, {
+            module   : Button,
+            flex     : 'none',
+            height   : 27,
+            hidden   : true,
+            reference: 'reference-preview-link',
+            style    : {marginLeft: '10px', marginTop: '5px'},
+            text     : 'Try Docs preview'
+        }, {
             ntype: 'component',
             flex : 1
         }, {

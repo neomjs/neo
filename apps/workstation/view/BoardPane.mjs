@@ -1,7 +1,7 @@
-import BoardContainer                from '../../../src/board/Container.mjs';
-import {cardItems, registerCardItem} from '../../../src/board/CardItems.mjs';
-import {daysLabel}                   from './planningCalendar.mjs';
-import SelectField                   from '../../../src/form/field/Select.mjs';
+import BoardContainer from '../../../src/board/Container.mjs';
+import CardItems      from '../../../src/board/CardItems.mjs';
+import {daysLabel}    from './planningCalendar.mjs';
+import SelectField    from '../../../src/form/field/Select.mjs';
 
 /**
  * @summary The planning arrangement's board: the team's work items as cards, one column per status.
@@ -90,7 +90,7 @@ class BoardPane extends BoardContainer {
      * @param {...*} args
      */
     destroy(...args) {
-        const {people} = this;
+        let {people} = this;
 
         if (people && !people.isDestroyed) people.un(this.#peopleListeners());
         super.destroy(...args)
@@ -142,7 +142,7 @@ class BoardPane extends BoardContainer {
      * @param {String} event.source
      */
     onPeopleRecordChange({fields, isBatch, record, source}) {
-        const {people} = this;
+        let {people} = this;
 
         if (source === people?.id && !isBatch && fields.some(field => field.name === 'name')) {
             this.#renderPeopleCards(new Set([people.getKey(record)]))
@@ -178,10 +178,10 @@ class BoardPane extends BoardContainer {
  * A card's footer: the work item's days on the left and its person's avatar on the right. The avatar is the
  * family's own item, fed the person's name.
  */
-registerCardItem('workstation-plan', (record, item, card) => {
+CardItems.registerCardItem('workstation-plan', (record, item, card) => {
     const {endDate, resourceId, startDate} = record,
           name                             = card?.board?.people?.get(resourceId)?.name,
-          avatars                          = name && cardItems.avatars({assignees: [name]}, {});
+          avatars                          = name && CardItems.items.avatars({assignees: [name]}, {});
 
     return startDate && endDate ? {
         cls: ['workstation-card-plan'],

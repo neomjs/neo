@@ -54,7 +54,7 @@ class Authoring extends Base {
      * @static
      */
     static fromDocument(document) {
-        const errors = [];
+        let errors = [];
 
         this.validateDocument(document, errors);
 
@@ -86,34 +86,34 @@ class Authoring extends Base {
      * @static
      */
     static fromZones(panes, zones) {
-        const errors = [];
+        let errors = [];
         try {
-            const catalogKnown = WorkspaceDocument.isJsonRecord(panes);
+            let catalogKnown = WorkspaceDocument.isJsonRecord(panes);
             if (!catalogKnown) errors.push('panes: must be a record of pane configurations');
             this.validateJson(zones, 'zones', errors);
-            const items    = Object.fromEntries(Object.entries(catalogKnown ? panes : {}).map(([key, pane]) => [key, this.toItem(key, pane, errors)])),
+            let   items    = Object.fromEntries(Object.entries(catalogKnown ? panes : {}).map(([key, pane]) => [key, this.toItem(key, pane, errors)])),
                   occupied = {},
                   explicit = new Set(),
                   placed   = new Set(),
                   rootId   = WorkspaceDocument.isJsonRecord(zones) && Object.hasOwn(zones, 'id') ? zones.id : 'root';
 
-            const tree     = this.readNode(zones, 'zones', {explicit, placed, rootId, items, catalogKnown, errors, seen: new WeakSet()}, true),
+            let   tree     = this.readNode(zones, 'zones', {explicit, placed, rootId, items, catalogKnown, errors, seen: new WeakSet()}, true),
                   document = {schema: WorkspaceDocument.SCHEMA, root: rootId, items, nodes: {}};
 
             if (errors.length) return {document: null, errors};
             occupied[rootId] = true;
             explicit.forEach(id => { occupied[id] = true });
 
-            const lower = (node, isRoot=false) => {
+            let lower = (node, isRoot=false) => {
                 let id = node.id;
                 if (id === undefined) {
-                    const prefix = node.prefix;
+                    let prefix = node.prefix;
                     id = isRoot ? rootId : Object.hasOwn(occupied, prefix)
                         ? WorkspaceDocument.genId({nodes: occupied}, prefix) : prefix;
                 }
                 occupied[id] = true;
 
-                const wire = node.type === 'tabs'
+                let wire = node.type === 'tabs'
                     ? {type: 'tabs', items: node.items, activeItemId: node.activeItemId}
                     : node.type === 'split'
                         ? {type: 'split', orientation: node.orientation, children: node.children.map(child => lower(child)), sizes: node.sizes}
@@ -125,7 +125,7 @@ class Authoring extends Base {
             };
 
             document.root = lower(tree, true);
-            const normalized = WorkspaceDocument.normalizeTree(document);
+            let normalized = WorkspaceDocument.normalizeTree(document);
             if (!Object.hasOwn(normalized.nodes, normalized.root)) errors.push('normalizes to an empty root; use an empty edge-zone instead');
             else errors.push(...WorkspaceDocument.validate(normalized));
             return errors.length ? {document: null, errors: errors.map(error => `zones: ${error}`)} : {document: normalized, errors: []}
@@ -150,20 +150,20 @@ class Authoring extends Base {
      * @static
      */
     static toConfig(document, options={}) {
-        const errors = [];
+        let errors = [];
         try {
-            const optionsValid = WorkspaceDocument.isJsonRecord(options),
+            let   optionsValid = WorkspaceDocument.isJsonRecord(options),
                   {keepIds=true} = optionsValid ? options : {};
             if (!optionsValid) errors.push('options: must be a record');
             else if (typeof keepIds !== 'boolean') errors.push('options.keepIds: must be a boolean');
             this.validateDocument(document, errors);
             if (errors.length) return {config: null, errors};
 
-            const normalized = WorkspaceDocument.normalizeTree(document);
+            let normalized = WorkspaceDocument.normalizeTree(document);
             if (!Object.hasOwn(normalized.nodes, normalized.root)) return {config: null, errors: ['document.root: normalizes to an empty root']};
 
-            const inline = id => {
-                const node = normalized.nodes[id], out = keepIds ? {id} : {};
+            let inline = id => {
+                let node = normalized.nodes[id], out = keepIds ? {id} : {};
                 if (node.type === 'tabs') {
                     out.items = [...node.items];
                     out.activeItemId = node.activeItemId;
@@ -175,15 +175,15 @@ class Authoring extends Base {
                     if (!Object.keys(node.zones).length) out.type = 'edge-zone';
                     for (const edge of WorkspaceDocument.dockZoneEdgeKeys) {
                         if (!Object.hasOwn(node.zones, edge)) continue;
-                        const {nodeId, ...descriptor} = node.zones[edge];
+                        let {nodeId, ...descriptor} = node.zones[edge];
                         out[edge] = {...inline(nodeId), ...descriptor};
                     }
                 }
                 return out
             };
 
-            const panes = Object.fromEntries(Object.entries(normalized.items).map(([key, item]) => {
-                const {title, ...pane} = item;
+            let panes = Object.fromEntries(Object.entries(normalized.items).map(([key, item]) => {
+                let {title, ...pane} = item;
                 if (title !== undefined) pane.header = {text: title};
                 return [key, pane]
             }));
@@ -204,14 +204,14 @@ class Authoring extends Base {
      * @static
      */
     static toItem(key, pane, errors) {
-        const path = this.path('panes', key);
+        let path = this.path('panes', key);
         if (key === '__proto__') errors.push(`${path}: is not supported by the document clone boundary`);
         if (!WorkspaceDocument.isJsonRecord(pane)) {
             errors.push(`${path}: must be a pane configuration record`);
             return null
         }
-        const start = errors.length;
-        const item  = Object.fromEntries([...WorkspaceDocument.dockZoneItemKeys]
+        let start = errors.length;
+        let item  = Object.fromEntries([...WorkspaceDocument.dockZoneItemKeys]
             .filter(field => field !== 'title' && pane[field] !== undefined).map(field => [field, pane[field]]));
         item.title = pane.header?.text ?? key;
         this.validateJson(item.title, `${path}.header.text`, errors);
@@ -232,7 +232,7 @@ class Authoring extends Base {
      * @static
      */
     static readNode(value, path, context, isRoot=false, isEdgeChild=false) {
-        const shorthand = typeof value === 'string' || Array.isArray(value),
+        let   shorthand = typeof value === 'string' || Array.isArray(value),
               record    = shorthand ? {} : value,
               {errors}  = context;
         if (!WorkspaceDocument.isJsonRecord(record)) {
@@ -246,23 +246,23 @@ class Authoring extends Base {
             }
             context.seen.add(value)
         }
-        const edges = [...WorkspaceDocument.dockZoneEdgeKeys],
+        let   edges = [...WorkspaceDocument.dockZoneEdgeKeys],
               type  = shorthand ? 'tabs' : Object.hasOwn(record, 'type') ? record.type : (Object.hasOwn(record, 'items') ? 'tabs'
                   : Object.hasOwn(record, 'children') ? 'split' : edges.some(edge => Object.hasOwn(record, edge)) ? 'edge-zone' : null);
         if (typeof type !== 'string' || !Object.hasOwn(WorkspaceDocument.dockZoneNodeKeys, type)) {
             errors.push(`${path}: needs items, children, an edge key or a supported type`);
             return null
         }
-        const allowed = new Set(type === 'edge-zone' ? ['type', ...edges] : WorkspaceDocument.dockZoneNodeKeys[type]);
+        let allowed = new Set(type === 'edge-zone' ? ['type', ...edges] : WorkspaceDocument.dockZoneNodeKeys[type]);
         allowed.add('id');
         if (isEdgeChild) { allowed.add('extent'); allowed.add('resizable') }
         for (const key of Reflect.ownKeys(record)) {
             if (!allowed.has(key)) errors.push(`${this.path(path, String(key))}: is not part of this node type`)
         }
 
-        const node = {type};
+        let node = {type};
         if (Object.hasOwn(record, 'id')) {
-            const id = record.id;
+            let id = record.id;
             if (typeof id !== 'string' || !id.trim()) errors.push(`${path}.id: must be a non-empty string`);
             else if (id === '__proto__') errors.push(`${path}.id: "__proto__" is not supported by the document clone boundary`);
             else if (context.explicit.has(id) || (!isRoot && id === context.rootId)) errors.push(`${path}.id: duplicate or reserved node ID "${id}"`);
@@ -273,13 +273,13 @@ class Authoring extends Base {
         }
 
         if (type === 'tabs') {
-            const items = typeof value === 'string' ? [value] : Array.isArray(value) ? value : record.items;
+            let items = typeof value === 'string' ? [value] : Array.isArray(value) ? value : record.items;
             if (!Array.isArray(items)) {
                 errors.push(`${path}.items: must be an array of pane names`);
                 return null
             }
             items.forEach((key, index) => {
-                const itemPath = typeof value === 'string' ? path : `${path}${Array.isArray(value) ? '' : '.items'}[${index}]`;
+                let itemPath = typeof value === 'string' ? path : `${path}${Array.isArray(value) ? '' : '.items'}[${index}]`;
                 if (typeof key !== 'string') errors.push(`${itemPath}: must be a pane name`);
                 else if (context.catalogKnown && !Object.hasOwn(context.items, key)) errors.push(`${itemPath}: unknown pane "${key}"`);
                 else if (context.placed.has(key)) errors.push(`${itemPath}: pane "${key}" is already placed`);
@@ -305,7 +305,7 @@ class Authoring extends Base {
             node.prefix = `split-${node.children.map(child => child.firstPane ?? 'empty').join('-')}`;
         } else {
             node.children = edges.filter(edge => Object.hasOwn(record, edge)).map(edge => {
-                const value = record[edge], descriptor = {};
+                let value = record[edge], descriptor = {};
                 if (WorkspaceDocument.isJsonRecord(value)) {
                     if (Object.hasOwn(value, 'extent')) {
                         if (typeof value.extent !== 'number' || !(value.extent > 0 && value.extent < 1)) errors.push(`${path}.${edge}.extent: must be a fraction between 0 and 1`);
@@ -318,7 +318,7 @@ class Authoring extends Base {
                 }
                 return {edge, descriptor, child: this.readNode(value, `${path}.${edge}`, context, false, true)}
             }).filter(({child}) => child);
-            const panes = node.children.map(({child}) => child.firstPane).filter(key => key !== undefined);
+            let panes = node.children.map(({child}) => child.firstPane).filter(key => key !== undefined);
             node.firstPane = panes[0];
             node.prefix = panes.length ? `edge-${panes.join('-')}` : 'edge';
         }
@@ -350,9 +350,9 @@ class Authoring extends Base {
      * @static
      */
     static validateDocument(document, errors) {
-        const jsonStart = errors.length;
+        let jsonStart = errors.length;
         this.validateJson(document, 'document', errors);
-        const jsonSafe = errors.length === jsonStart;
+        let jsonSafe = errors.length === jsonStart;
         if (!WorkspaceDocument.isJsonRecord(document)) {
             errors.push('document: must be a record');
             return
@@ -360,7 +360,7 @@ class Authoring extends Base {
         for (const key of Object.keys(document)) {
             if (!WorkspaceDocument.dockZoneDocumentKeys.has(key)) errors.push(`${this.path('document', key)}: is outside the document schema`)
         }
-        const catalogKnown = WorkspaceDocument.isJsonRecord(document.items),
+        let   catalogKnown = WorkspaceDocument.isJsonRecord(document.items),
               nodesKnown   = WorkspaceDocument.isJsonRecord(document.nodes), catalog = [];
         let traversable = catalogKnown && nodesKnown, safeReferences = true;
         if (typeof document.root !== 'string') {
@@ -369,7 +369,7 @@ class Authoring extends Base {
         }
         if (!catalogKnown) errors.push('document.items: must be a record');
         else for (const [key, item] of Object.entries(document.items)) {
-            const path = this.path('document.items', key);
+            let path = this.path('document.items', key);
             if (!WorkspaceDocument.isJsonRecord(item)) {
                 errors.push(`${path}: must be an item record`);
                 traversable = false;
@@ -382,7 +382,7 @@ class Authoring extends Base {
         }
         if (!nodesKnown) errors.push('document.nodes: must be a record');
         else for (const [id, node] of Object.entries(document.nodes)) {
-            const path = this.path('document.nodes', id);
+            let path = this.path('document.nodes', id);
             if (!WorkspaceDocument.isJsonRecord(node)) {
                 errors.push(`${path}: must be a node record`);
                 traversable = false;
@@ -397,7 +397,7 @@ class Authoring extends Base {
                 if (!WorkspaceDocument.dockZoneNodeKeys[node.type].has(field)) errors.push(`${this.path(path, field)}: is outside this node type`)
             }
             if (node.type === 'split') {
-                const readable = Array.isArray(node.children);
+                let readable = Array.isArray(node.children);
                 this.validateSplit(node, path, readable ? node.children.length : null, errors);
                 if (!readable) {
                     errors.push(`${path}.children: must be an array`);
@@ -445,7 +445,7 @@ class Authoring extends Base {
      * @static
      */
     static validateSplit(node, path, count, errors) {
-        const {orientation, sizes} = node;
+        let {orientation, sizes} = node;
 
         if (!this.orientations.includes(orientation)) {
             errors.push(`${path}.orientation: must be ${this.orientations.join(' or ')}`)
@@ -470,7 +470,7 @@ class Authoring extends Base {
      */
     static validateJson(value, path, errors, seen=new WeakSet()) {
         if (!Array.isArray(value) && !WorkspaceDocument.isJsonRecord(value)) {
-            const failure = WorkspaceDocument.findNonJsonValue(value, path);
+            let failure = WorkspaceDocument.findNonJsonValue(value, path);
             if (failure) errors.push(`${failure.path}: ${failure.reason}`);
             return
         }
@@ -479,14 +479,14 @@ class Authoring extends Base {
             return
         }
         seen.add(value);
-        const array = Array.isArray(value),
+        let   array = Array.isArray(value),
               keys  = array ? [
                   ...Array.from({length: value.length}, (_, i) => String(i)),
                   ...Reflect.ownKeys(value).filter(key => key !== 'length' &&
                       (typeof key !== 'string' || !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= value.length))
               ] : Reflect.ownKeys(value);
         for (const key of keys) {
-            const childPath = array ? `${path}[${String(key)}]` : this.path(path, String(key));
+            let childPath = array ? `${path}[${String(key)}]` : this.path(path, String(key));
             if (typeof key === 'symbol') errors.push(`${childPath}: symbol keys are not JSON-serializable`);
             else {
                 if (key === '__proto__') errors.push(`${childPath}: is not supported by the document clone boundary`);
