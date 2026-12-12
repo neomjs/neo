@@ -281,7 +281,7 @@ class Buffered extends ComponentList {
         bindings.length  = assignments.length;
 
         assignments.forEach(item => {
-            const recordId    = me.getRecordId(item.record),
+            let recordId      = me.getRecordId(item.record),
                   {poolIndex} = item;
 
             if (!bindings[poolIndex] || previous[poolIndex] !== recordId) {
@@ -309,7 +309,7 @@ class Buffered extends ComponentList {
             return
         }
 
-        const index  = Math.min(count - 1, Math.floor(me.scrollTop / me.itemHeight)),
+        let index    = Math.min(count - 1, Math.floor(me.scrollTop / me.itemHeight)),
               record = me.store.getAt(index);
 
         me.anchorRecordId = record ? me.getRecordId(record) : null;
@@ -363,14 +363,14 @@ class Buffered extends ComponentList {
             return Promise.resolve()
         }
 
-        const
+        let
             count    = store.getCount(),
             poolSize = Math.min(count, me.availableRows + 2 * me.bufferRowRange),
             maxTop   = me.getMaxScrollTop(count);
 
         me.scrollTop = Math.min(Math.max(0, me.scrollTop), maxTop);
 
-        const
+        let
             range        = me.calculateMountedRange(count, poolSize),
             records      = [],
             topHeight    = range[0] * me.itemHeight,
@@ -380,12 +380,12 @@ class Buffered extends ComponentList {
             records.push(store.getAt(index))
         }
 
-        const focusState = me.captureItemFocusState();
+        let focusState = me.captureItemFocusState();
 
         me.trimComponentPool(poolSize);
 
-        const assignments = me.assignPoolSlots(records, range[0], poolSize),
-              vdom        = me.getVdomRoot();
+        let assignments = me.assignPoolSlots(records, range[0], poolSize),
+              vdom      = me.getVdomRoot();
 
         me.mountedRange = range;
         vdom.scrollTop  = me.scrollTop;
@@ -425,7 +425,7 @@ class Buffered extends ComponentList {
             return super.createItemContent(record, logicalIndex, poolIndex)
         }
 
-        const component = me.getPooledComponent(record, logicalIndex, poolIndex);
+        let component = me.getPooledComponent(record, logicalIndex, poolIndex);
 
         return component ? [component.createVdomReference()] : super.createItemContent(record, logicalIndex, poolIndex)
     }
@@ -487,8 +487,8 @@ class Buffered extends ComponentList {
         let lookupId = id;
 
         if (typeof id === 'string' && id.startsWith(this.getLogicalIdPrefix())) {
-            const recordId = this.getItemRecordId(id),
-                  slot     = this.recordSlotMap.get(this.toRecordMapKey(recordId));
+            let recordId = this.getItemRecordId(id),
+                  slot   = this.recordSlotMap.get(this.toRecordMapKey(recordId));
 
             lookupId = slot === undefined ? id : this.getSlotId(slot)
         }
@@ -511,7 +511,7 @@ class Buffered extends ComponentList {
      * @returns {String}
      */
     getItemId(recordOrId) {
-        const recordId = recordOrId?.isRecord ? this.getRecordId(recordOrId) : recordOrId;
+        let recordId = recordOrId?.isRecord ? this.getRecordId(recordOrId) : recordOrId;
 
         return `${this.getLogicalIdPrefix()}${encodeURIComponent(String(recordId))}`
     }
@@ -531,8 +531,8 @@ class Buffered extends ComponentList {
             return null
         }
 
-        const logicalPrefix = this.getLogicalIdPrefix(),
-              slotPrefix    = `${this.id}__slot-`;
+        let logicalPrefix = this.getLogicalIdPrefix(),
+              slotPrefix  = `${this.id}__slot-`;
 
         let value;
 
@@ -596,7 +596,7 @@ class Buffered extends ComponentList {
         }
 
         if (component) {
-            const update = {...config};
+            let update = {...config};
 
             delete update.appName;
             delete update.className;
@@ -655,8 +655,8 @@ class Buffered extends ComponentList {
             return false
         }
 
-        const firstVisible = Math.floor(me.scrollTop / me.itemHeight),
-              lastVisible  = firstVisible + me.availableRows - 1;
+        let firstVisible  = Math.floor(me.scrollTop / me.itemHeight),
+              lastVisible = firstVisible + me.availableRows - 1;
 
         let nextTop = me.scrollTop;
 
@@ -717,7 +717,7 @@ class Buffered extends ComponentList {
             targetId = data?.target?.id;
 
         if (targetId === me.id || targetId === me.getVdomRoot().id) {
-            const nextTop = Math.min(Math.max(0, Number(data.scrollTop) || 0), me.getMaxScrollTop());
+            let nextTop = Math.min(Math.max(0, Number(data.scrollTop) || 0), me.getMaxScrollTop());
 
             me.scrollTop = nextTop;
             me.createItems();
@@ -728,7 +728,7 @@ class Buffered extends ComponentList {
      * Restores the pre-mutation first-visible record when possible, then rebuilds the bounded range.
      */
     onStoreFilter() {
-        const restored = this.restoreScrollAnchor();
+        let restored = this.restoreScrollAnchor();
 
         return this.createItems().then(() => {
             restored && this.syncDomScrollTop()
@@ -740,7 +740,7 @@ class Buffered extends ComponentList {
      * fine-grained sort event. One bounded refresh here is therefore the sort refresh too.
      */
     onStoreLoad() {
-        const restored = this.restoreScrollAnchor();
+        let restored = this.restoreScrollAnchor();
 
         return this.createItems().then(() => {
             restored && this.syncDomScrollTop()
@@ -795,8 +795,8 @@ class Buffered extends ComponentList {
             return oldTop !== me.scrollTop
         }
 
-        const record = me.anchorRecordId === null ? null : me.store?.get(me.anchorRecordId),
-              index  = record ? me.store.indexOf(record) : -1;
+        let record  = me.anchorRecordId === null ? null : me.store?.get(me.anchorRecordId),
+              index = record ? me.store.indexOf(record) : -1;
 
         me.scrollTop = index > -1
             ? index * me.itemHeight + me.anchorOffset
@@ -816,7 +816,7 @@ class Buffered extends ComponentList {
     retirePooledComponents(components) {
         if (!components.length) return;
 
-        const retired = {};
+        let retired = {};
 
         for (const component of components) {
             retired[component.id] = component.vnode;
@@ -888,7 +888,7 @@ class Buffered extends ComponentList {
             return null
         }
 
-        const
+        let
             logicalIndex = Neo.isNumber(focusIndex) ? focusIndex : store.indexOf(focusIndex),
             record       = logicalIndex < 0 ? focusIndex : store.getAt(logicalIndex),
             recordId     = record && me.getRecordId(record),
@@ -926,17 +926,17 @@ class Buffered extends ComponentList {
         if (slot !== undefined) {
             logicalIndex = mountedStart + slot
         } else {
-            const record = store.get(state.recordId);
+            let record = store.get(state.recordId);
 
             logicalIndex = record ? store.indexOf(record) : state.logicalIndex;
             logicalIndex = Math.min(Math.max(logicalIndex < 0 ? mountedStart : logicalIndex, mountedStart), mountedEnd - 1);
 
-            const targetRecord = store.getAt(logicalIndex);
+            let targetRecord = store.getAt(logicalIndex);
 
             slot = targetRecord && me.recordSlotMap.get(me.toRecordMapKey(me.getRecordId(targetRecord)))
         }
 
-        const retargeted = slot !== undefined && me.toRecordMapKey(me.slotRecordIds[slot]) !== me.toRecordMapKey(state.recordId);
+        let retargeted = slot !== undefined && me.toRecordMapKey(me.slotRecordIds[slot]) !== me.toRecordMapKey(state.recordId);
 
         if (retargeted || Neo.isNumber(state.focusIndex) && state.focusIndex !== logicalIndex) {
             me._focusIndex = logicalIndex
@@ -966,8 +966,8 @@ class Buffered extends ComponentList {
             return
         }
 
-        const navigate = () => {
-            const slot = me.recordSlotMap.get(me.toRecordMapKey(me.getRecordId(record)));
+        let navigate = () => {
+            let slot = me.recordSlotMap.get(me.toRecordMapKey(me.getRecordId(record)));
 
             slot !== undefined && Neo.main.addon.Navigator.navigateTo({
                 data    : me.navigator,

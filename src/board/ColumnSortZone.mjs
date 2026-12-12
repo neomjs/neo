@@ -184,7 +184,7 @@ class ColumnSortZone extends SortZone {
             return super.getSwitchExtent(index, neighbour)
         }
 
-        const
+        let
             leftRect  = me.itemRects[Math.min(index, neighbour)],
             rightRect = me.itemRects[Math.max(index, neighbour)],
             gap       = rightRect.x - (leftRect.x + leftRect.width);
@@ -250,7 +250,7 @@ class ColumnSortZone extends SortZone {
     onItemInsert(data) {
         super.onItemInsert(data);
 
-        const items = Array.isArray(data.item) ? data.item : [data.item];
+        let items = Array.isArray(data.item) ? data.item : [data.item];
         items.forEach(item => this.armColumn(item, this.isResortable()))
     }
 }
