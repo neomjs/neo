@@ -207,10 +207,9 @@
             width     : calc(100% - 20px) !important;
             z-index   : 10 !important;
 
-            /* A component keeps its configured height and never outgrows the stage's width */
+            /* A component never outgrows the stage's width */
             > .neo-example-container > * {
-                flex-shrink: 0;
-                max-width  : 100% !important;
+                max-width: 100% !important;
             }
 
             /* The stage's padding is the gutter: a wide component's own side margins would push it past the edge */
