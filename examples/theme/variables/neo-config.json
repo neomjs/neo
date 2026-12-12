@@ -1,16 +1,16 @@
 
 {
-    "appPath": "examples/theme/variables/app.mjs",
-    "basePath": "../../../",
-    "environment": "development",
-    "mainPath": "./Main.mjs",
+    "appPath"         : "examples/theme/variables/app.mjs",
+    "basePath"        : "../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
     "mainThreadAddons": [
         "Navigator",
         "ResizeObserver",
         "Stylesheet"
     ],
     "themeCatalog": true,
-    "themes": [
+    "themes"      : [
         "neo-theme-neo-dark",
         "neo-theme-neo-light"
     ]

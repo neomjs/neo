@@ -1,11 +1,11 @@
-import ComponentController                          from '../../../src/controller/Component.mjs';
-import Component                                    from '../../../src/component/Base.mjs';
-import Container                                    from '../../../src/container/Base.mjs';
-import {ROLE_CATEGORIES, loadThemeHookManifest}     from '../../../src/util/Theme.mjs';
-import Button                                       from '../../../src/button/Base.mjs';
-import GridContainer                                from '../../../src/grid/Container.mjs';
-import HookStore                                    from './HookStore.mjs';
-import SearchFilter                                 from '../../../src/collection/SearchFilter.mjs';
+import ComponentController                      from '../../../src/controller/Component.mjs';
+import Component                                from '../../../src/component/Base.mjs';
+import Container                                from '../../../src/container/Base.mjs';
+import {ROLE_CATEGORIES, loadThemeHookManifest} from '../../../src/util/Theme.mjs';
+import Button                                   from '../../../src/button/Base.mjs';
+import GridContainer                            from '../../../src/grid/Container.mjs';
+import HookStore                                from './HookStore.mjs';
+import SearchFilter                             from '../../../src/collection/SearchFilter.mjs';
 
 /**
  * @summary Controls the Theme Variables Explorer views and their data.
@@ -37,63 +37,63 @@ class VariablesViewportController extends ComponentController {
         let me = this;
 
         return {
-            module: GridContainer,
+            module   : GridContainer,
             reference: 'hooks-grid',
-            store: me.hookStore,
-            columns: [
+            store    : me.hookStore,
+            columns  : [
                 {
                     dataField: 'component',
-                    text: 'Component',
-                    width: 200
+                    text     : 'Component',
+                    width    : 200
                 },
                 {
                     dataField: 'name',
-                    text: 'CSS Variable',
-                    width: 320,
+                    text     : 'CSS Variable',
+                    width    : 320,
                     component: ({record}) => {
-                        let name = record.get('name'),
-                            roles = record.get('roles') || [],
+                        let name         = record.get('name'),
+                            roles        = record.get('roles') || [],
                             previewStyle = me.getHookPreviewStyle({name, roles});
 
                         return {
                             module: Component,
-                            vdom: {
-                                tag: 'span',
-                                cls: ['theme-hook-variable'],
+                            vdom  : {
+                                tag  : 'span',
+                                cls  : ['theme-hook-variable'],
                                 style: {
-                                    display: 'flex',
+                                    display   : 'flex',
                                     alignItems: 'center',
-                                    gap: '10px',
-                                    width: '100%',
-                                    minWidth: '0',
-                                    height: '100%',
-                                    boxSizing: 'border-box',
-                                    padding: '4px 8px'
+                                    gap       : '10px',
+                                    width     : '100%',
+                                    minWidth  : '0',
+                                    height    : '100%',
+                                    boxSizing : 'border-box',
+                                    padding   : '4px 8px'
                                 },
                                 cn: [
                                     ...(previewStyle ? [{
-                                        tag: 'span',
-                                        cls: ['theme-hook-preview'],
+                                        tag  : 'span',
+                                        cls  : ['theme-hook-preview'],
                                         style: {
-                                            display: 'block',
-                                            width: '28px',
-                                            height: '22px',
-                                            flex: '0 0 28px',
+                                            display  : 'block',
+                                            width    : '28px',
+                                            height   : '22px',
+                                            flex     : '0 0 28px',
                                             boxSizing: 'border-box',
-                                            border: '1px solid var(--neo-color-border-default)',
+                                            border   : '1px solid var(--neo-color-border-default)',
                                             ...previewStyle
                                         }
                                     }] : []),
                                     {
-                                        tag: 'span',
-                                        cls: ['theme-hook-name'],
-                                        text: name,
+                                        tag  : 'span',
+                                        cls  : ['theme-hook-name'],
+                                        text : name,
                                         style: {
-                                            display: 'block',
-                                            minWidth: '0',
-                                            overflow: 'hidden',
+                                            display     : 'block',
+                                            minWidth    : '0',
+                                            overflow    : 'hidden',
                                             textOverflow: 'ellipsis',
-                                            whiteSpace: 'nowrap'
+                                            whiteSpace  : 'nowrap'
                                         }
                                     }
                                 ]
@@ -103,17 +103,17 @@ class VariablesViewportController extends ComponentController {
                 },
                 {
                     dataField: 'roles',
-                    text: 'Semantic Roles',
-                    width: 300,
-                    renderer: ({value}) => ({
+                    text     : 'Semantic Roles',
+                    width    : 300,
+                    renderer : ({value}) => ({
                         text: (value || []).join(', ')
                     })
                 },
                 {
                     dataField: 'declaredIn',
-                    text: 'Declared In',
-                    flex: 1,
-                    renderer: ({value}) => ({
+                    text     : 'Declared In',
+                    flex     : 1,
+                    renderer : ({value}) => ({
                         text: (value || []).join(', ')
                     })
                 }
@@ -127,25 +127,25 @@ class VariablesViewportController extends ComponentController {
      * @returns {Object} Card configuration.
      */
     createRoleCard(role) {
-        let me = this,
+        let me          = this,
             cssVariable = role.startsWith('--') ? role : `--${role}`;
 
         return {
             module: Container,
-            cls: ['theme-variable-card'],
-            items: [{
+            cls   : ['theme-variable-card'],
+            items : [{
                 module: Component,
-                cls: ['theme-variable-swatch'],
-                style: {
+                cls   : ['theme-variable-swatch'],
+                style : {
                     backgroundColor: `var(${cssVariable})`
                 }
             }, {
                 module: Component,
-                cls: ['theme-variable-name'],
-                text: role
+                cls   : ['theme-variable-name'],
+                text  : role
             }, {
                 module: Button,
-                text: 'Copy variable',
+                text  : 'Copy variable',
                 handler() {
                     let button = this;
 
@@ -178,23 +178,23 @@ class VariablesViewportController extends ComponentController {
      * @returns {Object[]} Category container configurations.
      */
     createSemanticRoles() {
-        let me = this,
-            roles = me.getFilteredRoles(),
+        let me         = this,
+            roles      = me.getFilteredRoles(),
             categories = [...new Set(
                 roles.map(role => me.getRoleCategory(role))
             )];
 
         return categories.map(category => ({
             module: Container,
-            cls: ['theme-variable-category'],
-            items: [{
+            cls   : ['theme-variable-category'],
+            items : [{
                 module: Component,
-                tag: 'h2',
-                text: category
+                tag   : 'h2',
+                text  : category
             }, {
                 module: Container,
-                cls: ['theme-variable-grid'],
-                items: roles
+                cls   : ['theme-variable-grid'],
+                items : roles
                     .filter(role => me.getRoleCategory(role) === category)
                     .map(role => me.createRoleCard(role))
             }]
@@ -206,14 +206,14 @@ class VariablesViewportController extends ComponentController {
      * @returns {String[]} Matching semantic role names.
      */
     getFilteredRoles() {
-        let me = this,
-            roles = me.manifest?.roles || [],
+        let me          = this,
+            roles       = me.manifest?.roles || [],
             searchTerms = me.searchQuery.split(/\s+/).filter(Boolean);
 
         return roles.filter(role => {
-            let normalizedRole = role.toLowerCase(),
-                matchesSearch = searchTerms.every(term => normalizedRole.includes(term)),
-                category = me.getRoleCategory(role),
+            let normalizedRole  = role.toLowerCase(),
+                matchesSearch   = searchTerms.every(term => normalizedRole.includes(term)),
+                category        = me.getRoleCategory(role),
                 matchesCategory = me.activeCategory === 'all' || category === me.activeCategory;
 
             return matchesSearch && matchesCategory;
@@ -227,9 +227,9 @@ class VariablesViewportController extends ComponentController {
      * @returns {Object|null} Inline preview style, or null when unsupported.
      */
     getHookPreviewStyle(hook) {
-        let roles = hook.roles || [],
-            colorRole = roles.find(role => role.startsWith('--neo-color-')),
-            radiusRole = roles.find(role => role.startsWith('--neo-radius-')),
+        let roles         = hook.roles || [],
+            colorRole     = roles.find(role => role.startsWith('--neo-color-')),
+            radiusRole    = roles.find(role => role.startsWith('--neo-radius-')),
             elevationRole = roles.find(role => role.startsWith('--neo-elevation-'));
 
         // Semantic roles identify the token consumed by the component CSS.
@@ -237,23 +237,23 @@ class VariablesViewportController extends ComponentController {
         if (colorRole) {
             return {
                 backgroundColor: `var(${colorRole})`,
-                border: '1px solid var(--neo-color-border-default)'
+                border         : '1px solid var(--neo-color-border-default)'
             };
         }
 
         if (radiusRole) {
             return {
                 backgroundColor: 'var(--neo-color-background-surface)',
-                border: '1px solid var(--neo-color-border-default)',
-                borderRadius: `var(${radiusRole})`
+                border         : '1px solid var(--neo-color-border-default)',
+                borderRadius   : `var(${radiusRole})`
             };
         }
 
         if (elevationRole) {
             return {
                 backgroundColor: 'var(--neo-color-background-surface)',
-                border: '1px solid var(--neo-color-border-subtle)',
-                boxShadow: `var(${elevationRole})`
+                border         : '1px solid var(--neo-color-border-subtle)',
+                boxShadow      : `var(${elevationRole})`
             };
         }
 
@@ -302,12 +302,12 @@ class VariablesViewportController extends ComponentController {
 
         me.hookRecords = Object.entries(me.manifest.components).flatMap(
             ([component, hooks]) => hooks.map(hook => ({
-                id: ++id,
+                id        : ++id,
                 component,
-                name: hook.name,
-                roles: hook.roles || [],
+                name      : hook.name,
+                roles     : hook.roles || [],
                 declaredIn: hook.declaredIn || [],
-                readers: hook.readers || []
+                readers   : hook.readers || []
             }))
         );
 
@@ -321,7 +321,7 @@ class VariablesViewportController extends ComponentController {
      * @returns {void}
      */
     initializeViews() {
-        let me = this,
+        let me      = this,
             content = me.getReference('content');
 
         if (!content || !content.mounted || !me.manifest || me.viewsInitialized) {
@@ -335,9 +335,9 @@ class VariablesViewportController extends ComponentController {
         }
 
         content.add({
-            module: Container,
+            module   : Container,
             reference: 'roles-view',
-            items: me.createSemanticRoles()
+            items    : me.createSemanticRoles()
         });
 
         content.add(me.createHooksGrid());
@@ -354,7 +354,7 @@ class VariablesViewportController extends ComponentController {
      * @returns {void}
      */
     onDensityChange({value}) {
-        let me = this,
+        let me             = this,
             densityClasses = [
                 'neo-density-compact',
                 'neo-density-comfortable'
@@ -404,9 +404,9 @@ class VariablesViewportController extends ComponentController {
      * @returns {void}
      */
     updateHookSearchFilter() {
-        let me = this,
+        let me        = this,
             ownerRole = 'theme-variables-search',
-            fields = [
+            fields    = [
                 'component',
                 'name',
                 'roles',
@@ -414,9 +414,9 @@ class VariablesViewportController extends ComponentController {
                 'readers'
             ],
             fieldText = {
-                roles: value => Array.isArray(value) ? value.join(' ') : '',
+                roles     : value => Array.isArray(value) ? value.join(' ') : '',
                 declaredIn: value => Array.isArray(value) ? value.join(' ') : '',
-                readers: value => Array.isArray(value)
+                readers   : value => Array.isArray(value)
                     ? value.flatMap(reader => [
                         reader?.property,
                         reader?.selector
@@ -435,10 +435,10 @@ class VariablesViewportController extends ComponentController {
             me.hookStore.filters = [
                 ...me.hookStore.filters,
                 {
-                    module: SearchFilter,
+                    module  : SearchFilter,
                     ownerRole,
                     property: null,
-                    value: me.searchQuery,
+                    value   : me.searchQuery,
                     fields,
                     fieldText
                 }
@@ -451,7 +451,7 @@ class VariablesViewportController extends ComponentController {
      * @returns {void}
      */
     updateSearchResults() {
-        let me = this,
+        let me        = this,
             rolesView = me.getReference('roles-view');
 
         if (rolesView) {
@@ -472,7 +472,7 @@ class VariablesViewportController extends ComponentController {
      * @returns {void}
      */
     updateViewVisibility() {
-        let me = this,
+        let me        = this,
             rolesView = me.getReference('roles-view'),
             hooksGrid = me.getReference('hooks-grid');
 

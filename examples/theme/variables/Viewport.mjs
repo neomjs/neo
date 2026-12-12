@@ -1,11 +1,11 @@
-import Component           from '../../../src/component/Base.mjs';
-import Container           from '../../../src/container/Base.mjs';
-import Viewport            from '../../../src/container/Viewport.mjs';
-import Toolbar             from '../../../src/toolbar/Base.mjs';
-import Segmented           from '../../../src/button/Segmented.mjs';
-import SearchField         from '../../../src/form/field/Search.mjs';
-import Controller          from './ViewportController.mjs';
-import ThemeSwitcher       from '../../../src/button/ThemeSwitcher.mjs';
+import Component     from '../../../src/component/Base.mjs';
+import Container     from '../../../src/container/Base.mjs';
+import Viewport      from '../../../src/container/Viewport.mjs';
+import Toolbar       from '../../../src/toolbar/Base.mjs';
+import Segmented     from '../../../src/button/Segmented.mjs';
+import SearchField   from '../../../src/form/field/Search.mjs';
+import Controller    from './ViewportController.mjs';
+import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
 
 /**
  * @summary Explores semantic theme roles and component CSS hooks.
@@ -35,25 +35,25 @@ class VariablesViewport extends Viewport {
          */
         items: [{
             module: Toolbar,
-            cls: ['theme-variables-header'],
-            flex: 'none',
-            items: [{
+            cls   : ['theme-variables-header'],
+            flex  : 'none',
+            items : [{
                 module: Component,
-                tag: 'h1',
-                text: 'Theme Variables Explorer'
+                tag   : 'h1',
+                text  : 'Theme Variables Explorer'
             }, '->', {
-                module: SearchField,
-                flex: 'none',
+                module         : SearchField,
+                flex           : 'none',
                 placeholderText: 'Search theme variables...',
-                reference: 'search-field',
-                listeners: {
+                reference      : 'search-field',
+                listeners      : {
                     change: 'onSearchChange'
                 },
                 width: 280
             }, {
-                module: Segmented,
+                module   : Segmented,
                 ariaLabel: 'Density',
-                choices: [
+                choices  : [
                     {text: 'Default', value: 'default'},
                     {text: 'Compact', value: 'compact'},
                     {text: 'Comfortable', value: 'comfortable'}
@@ -62,19 +62,19 @@ class VariablesViewport extends Viewport {
                     change: 'onDensityChange'
                 },
                 reference: 'density-selector',
-                value: 'default'
+                value    : 'default'
             }, {
                 module: ThemeSwitcher
             }]
         }, {
             module: Container,
-            cls: ['theme-variables-navigation'],
-            flex: 'none',
+            cls   : ['theme-variables-navigation'],
+            flex  : 'none',
             layout: 'base',
-            items: [{
-                module: Segmented,
+            items : [{
+                module   : Segmented,
                 ariaLabel: 'Explorer section',
-                choices: [
+                choices  : [
                     {text: 'Semantic Roles', value: 'roles'},
                     {text: 'Component Hooks', value: 'hooks'}
                 ],
@@ -82,19 +82,19 @@ class VariablesViewport extends Viewport {
                     change: 'onTabChange'
                 },
                 reference: 'section-selector',
-                value: 'roles'
+                value    : 'roles'
             }]
         }, {
-            module: Container,
-            cls: ['theme-variables-content'],
-            flex: 1,
-            layout: 'base',
+            module   : Container,
+            cls      : ['theme-variables-content'],
+            flex     : 1,
+            layout   : 'base',
             reference: 'content',
-            items: [{
-                module: Component,
-                cls: ['theme-variables-placeholder'],
+            items    : [{
+                module   : Component,
+                cls      : ['theme-variables-placeholder'],
                 reference: 'content-placeholder',
-                text: 'Loading theme variables...'
+                text     : 'Loading theme variables...'
             }]
         }],
         /**
