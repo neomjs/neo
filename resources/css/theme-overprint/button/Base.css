@@ -1,0 +1,25 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-button-border-radius              : var(--neo-radius-medium) var(--neo-radius-extra-large) var(--neo-radius-medium) var(--neo-radius-medium);
+    --neo-button-text-font-weight           : var(--neo-font-weight-bold);
+    --neo-button-border                     : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-button-border-hover               : var(--neo-border-width-thin) solid var(--neo-color-border-accent);
+    --neo-button-border-active              : var(--neo-border-width-thin) solid var(--neo-color-border-strong);
+    --neo-button-border-pressed             : var(--neo-border-width-thin) solid var(--neo-color-border-accent);
+    --neo-button-background-color           : var(--neo-color-background-surface-raised);
+    --neo-button-background-color-hover     : var(--neo-color-background-accent-subtle);
+    --neo-button-background-color-pressed   : var(--neo-color-background-accent);
+    --neo-button-color-pressed              : var(--neo-color-text-on-accent);
+    --neo-button-glyph-color-pressed        : var(--neo-color-text-on-accent);
+    --neo-button-background-image-pressed   : linear-gradient(90deg, var(--neo-color-background-brand) var(--neo-space-1), transparent var(--neo-space-1));
+    --neo-button-primary-background-image   : linear-gradient(to top, color-mix(in srgb, var(--neo-color-text-strong) 28%, transparent) var(--neo-space-0-5), transparent var(--neo-space-0-5)), linear-gradient(135deg, transparent calc(100% - var(--neo-space-2)), var(--neo-color-text-on-accent) 0);
+    --neo-button-primary-border             : var(--neo-border-width-thin) solid var(--neo-color-border-accent);
+    --neo-button-primary-border-hover       : var(--neo-border-width-thin) solid var(--neo-color-border-accent-hover);
+    --neo-button-primary-border-active      : var(--neo-border-width-thin) solid var(--neo-color-border-strong);
+    --neo-button-secondary-border           : var(--neo-border-width-thin) solid var(--neo-color-border-strong);
+    --neo-button-secondary-border-hover     : var(--neo-border-width-thin) solid var(--neo-color-border-accent);
+    --neo-button-secondary-border-active    : var(--neo-border-width-thin) solid var(--neo-color-border-strong);
+    --neo-button-secondary-background-image : linear-gradient(to top, color-mix(in srgb, var(--neo-color-text-strong) 28%, transparent) var(--neo-space-0-5), transparent var(--neo-space-0-5));
+    --neo-button-ghost-text-font-weight     : var(--neo-font-weight-semibold);
+    --neo-button-ghost-border-radius        : var(--neo-radius-small);
+    --neo-button-badge-border-radius        : var(--neo-radius-small);
+}

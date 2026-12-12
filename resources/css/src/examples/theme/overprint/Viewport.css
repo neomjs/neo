@@ -1,0 +1,417 @@
+.overprint {
+    background : var(--op-canvas);
+    color      : var(--op-ink);
+    font-family: var(--op-type);
+    overflow   : auto;
+    padding    : 0 clamp(16px, 4vw, 72px) 36px;
+
+    > * {
+        margin-inline: auto;
+        max-width    : 1472px;
+        width        : 100%;
+    }
+
+    .op-mast, .op-identity, .op-panel-head, .op-caption, .op-proof-footer, .op-actions, .op-swatches {
+        align-items: center;
+        display    : flex;
+        gap        : 12px;
+        overflow   : visible;
+    }
+
+    .op-mast, .op-workspace, .op-bed, .op-assembly, .op-proof-footer {
+        background: transparent;
+    }
+
+    .op-mast {
+        border-bottom: 2px solid var(--op-ink);
+        min-height   : 86px;
+    }
+
+    .op-identity {
+        flex: 1;
+    }
+
+    .op-mark {
+        border       : 4px solid var(--op-blue);
+        border-radius: 50%;
+        display      : block;
+        height       : 34px;
+        margin-inline: 5px 16px;
+        position     : relative;
+        transform    : skewX(-17deg);
+        width        : 25px;
+
+        &:before, &:after {
+            border       : inherit;
+            border-radius: inherit;
+            content      : '';
+            inset        : -4px;
+            position     : absolute;
+            transform    : translateX(9px);
+        }
+
+        &:after {
+            border-color: var(--op-red);
+            transform   : translateX(18px);
+        }
+    }
+
+    h1, h2 {
+        color         : var(--op-ink);
+        font-family   : var(--op-display);
+        font-weight   : 850;
+        letter-spacing: -.055em;
+        line-height   : 1.15;
+        margin        : 0;
+    }
+
+    h1 {
+        font-size: clamp(29px, 2.8vw, 38px);
+    }
+
+    .op-subtitle, .op-caption {
+        font-family   : var(--op-mono);
+        font-size     : 12px;
+        font-weight   : 600;
+        letter-spacing: .075em;
+        text-transform: uppercase;
+    }
+
+    .op-subtitle {
+        border-inline-start : 1px solid var(--op-rule);
+        margin-inline-start : 6px;
+        padding-inline-start: 18px;
+    }
+
+    .op-mast > .neo-button {
+        height: 42px;
+        margin: 0;
+    }
+
+    .op-export {
+        padding-inline: 22px;
+    }
+
+    .op-workspace {
+        display              : grid;
+        gap                  : clamp(20px, 3vw, 48px);
+        grid-template-columns: minmax(0, 1fr) clamp(338px, 29vw, 398px);
+        margin-block-start   : clamp(24px, 4vh, 52px);
+        overflow             : visible;
+    }
+
+    .op-panel, .op-proof {
+        border       : 1px solid var(--op-edge);
+        border-radius: var(--op-radius);
+        min-width    : 0;
+    }
+
+    .op-panel {
+        background : var(--op-paper);
+        box-shadow : var(--op-lift);
+        color      : var(--op-text);
+        display    : flex;
+        flex-flow  : column;
+        font-family: var(--op-type);
+        gap        : clamp(17px, 2.5vh, 28px);
+        overflow   : visible;
+        padding    : clamp(20px, 2vw, 30px);
+    }
+
+    .op-panel-head, .op-caption, .op-proof-footer {
+        justify-content: space-between;
+    }
+
+    .op-panel-head {
+        border-bottom : 1px solid var(--op-rule);
+        padding-bottom: 16px;
+    }
+
+    h2 {
+        font-size: 27px;
+    }
+
+    .op-panel-switch.neo-button {
+        border: 1px solid var(--op-rule);
+        margin: 0;
+    }
+
+    .op-edition {
+        display  : grid;
+        gap      : 14px;
+        min-width: 0;
+        overflow : visible;
+    }
+
+    .op-panel .neo-textfield {
+        margin   : 0;
+        min-width: 0;
+        width    : 100%;
+    }
+
+    .op-panel .neo-textfield.label-top:not(.op-offset) {
+        --neo-textfield-label-top-margin: 0 0 7px;
+        --neo-textfield-input-padding: 5px 10px;
+    }
+
+    .op-offset {
+        --neo-textfield-label-top-margin: 0 0 10px;
+    }
+
+    .op-panel .neo-textfield input {
+        min-width: 0;
+    }
+
+    .op-section, .op-panel label {
+        font-size  : 14px;
+        font-weight: 650;
+    }
+
+    .op-section {
+        margin-bottom: -12px;
+    }
+
+    .op-art.neo-toolbar {
+        border               : 0;
+        display              : grid;
+        gap                  : 6px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        padding              : 0;
+    }
+
+    .op-art .neo-button, .op-actions .neo-button {
+        flex     : 1;
+        margin   : 0;
+        min-width: 0;
+    }
+
+    .op-actions {
+        border-top : 1px solid var(--op-rule);
+        margin-top : auto;
+        padding-top: 20px;
+    }
+
+    .op-actions .neo-button {
+        height: 42px;
+    }
+
+    .op-screen {
+        margin: 0;
+    }
+
+    .op-proof {
+        background         : radial-gradient(circle, color-mix(in srgb, var(--op-ink) 13%, transparent) .8px, transparent 1px) 50% 50% / 19px 19px var(--op-paper);
+        display            : grid;
+        grid-template-rows : auto minmax(390px, 1fr) auto;
+        min-height         : clamp(560px, 75vh, 756px);
+        padding            : 14px 22px 16px;
+    }
+
+    .op-caption {
+        color: var(--op-muted);
+        background: transparent;
+        .op-live {
+            align-items: center;
+            display    : flex;
+            flex       : 1;
+            gap        : 9px;
+            &:before {
+                background: var(--op-red);
+                content   : '';
+                height    : 9px;
+                width     : 9px;
+            }
+        }
+    }
+
+    .op-zoom.neo-button {
+        margin: 0;
+    }
+
+    .op-bed {
+        align-items    : center;
+        container-type : size;
+        display        : grid;
+        justify-items  : center;
+        margin-block   : 14px;
+        overflow       : visible;
+        position       : relative;
+    }
+
+    .op-bed:before, .op-bed:after {
+        background: linear-gradient(var(--op-edge) 0 0) top left,
+                    linear-gradient(var(--op-edge) 0 0) top left,
+                    linear-gradient(var(--op-edge) 0 0) top right,
+                    linear-gradient(var(--op-edge) 0 0) top right;
+        background-repeat: no-repeat;
+        background-size  : 15px 1px, 1px 15px, 15px 1px, 1px 15px;
+        content          : '';
+        inset            : 0;
+        pointer-events   : none;
+        position         : absolute;
+    }
+
+    .op-bed:after {
+        transform: rotate(180deg);
+    }
+
+    .op-assembly {
+        aspect-ratio: 1.428;
+        overflow    : visible;
+        position    : relative;
+        width       : min(90cqw, 130cqh);
+    }
+
+    .op-disc, .op-jacket {
+        aspect-ratio: 1;
+        height      : auto;
+        position    : absolute;
+        transition  : transform var(--op-duration) var(--op-ease);
+    }
+
+    .op-jacket {
+        box-shadow: 0 0 0 1px rgb(22 16 6 / 18%), 1px 3px 1px #beae92, 0 9px 16px -6px rgb(23 14 2 / 38%), 0 30px 52px -25px rgb(23 14 2 / 35%);
+        inset     : 0 auto auto 0;
+        transform : rotate(-4deg);
+        width     : 70%;
+    }
+
+    .op-disc {
+        align-items    : center;
+        background     : radial-gradient(circle, transparent 65%, #07070b 68%, #323037 69%, #050409 70%),
+                         repeating-radial-gradient(circle, transparent 0 1.3px, rgb(255 255 255 / 10%) 1.45px, transparent 2px),
+                         repeating-conic-gradient(from 25deg, #0b0b0d, #2e2c35 14deg, #121016 36deg, #09080a 74deg, #3e3a40 101deg, #0a090c 133deg, #0b0b0d 180deg);
+        border-radius  : 50%;
+        box-shadow     : 0 0 0 1px #15141c, inset 0 0 0 2px #373339, 2px 9px 16px -6px rgb(0 0 0 / 36%);
+        display        : grid;
+        inset          : 2% 0 auto auto;
+        justify-items  : center;
+        width          : 67%;
+    }
+
+    .op-label {
+        aspect-ratio : 1;
+        border-radius: 50%;
+        box-shadow   : 0 0 0 5px #090909, 0 0 0 6px #444;
+        width        : 34%;
+    }
+
+    .op-view-vinyl .op-jacket {
+        transform: translateX(42%) rotate(5deg) scale(.86);
+    }
+
+    .op-view-vinyl .op-disc {
+        transform: translateX(-46%);
+        z-index  : 1;
+    }
+
+    .op-inspect {
+        .op-assembly {
+            aspect-ratio: 1;
+            width       : min(96cqw, 96cqh);
+        }
+        .op-view-sleeve .op-disc, .op-view-vinyl .op-jacket {
+            display: none;
+        }
+        .op-jacket, .op-disc, .op-label {
+            box-shadow: none;
+            inset     : 0;
+            transform : none;
+            width     : 100%;
+        }
+        .op-disc {
+            background: transparent;
+        }
+    }
+
+    .op-proof-footer .neo-toolbar {
+        background: var(--op-paper);
+        border    : 0;
+    }
+
+    .op-proof-footer .neo-button {
+        margin: 0;
+    }
+
+    .op-swatches {
+        gap: 0;
+        span {
+            border: 1px solid var(--op-edge);
+            height: 22px;
+            width : 30px;
+
+            &:nth-child(1) {background: var(--op-paper)}
+            &:nth-child(2) {background: var(--op-ink-a)}
+            &:nth-child(3) {background: var(--op-ink-b)}
+            &:nth-child(4) {background: var(--op-key)}
+        }
+    }
+
+    @media (min-width: 821px) and (max-height: 790px) {
+        padding-bottom: 20px;
+        .op-workspace {margin-top: 20px}
+        .op-mast {min-height: 68px}
+        .op-panel {gap: 16px; padding: 20px}
+        .op-panel-head {padding-bottom: 10px}
+        .op-actions {padding-top: 14px}
+    }
+
+    @media (max-width: 820px) {
+        .op-workspace {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .op-proof {
+            grid-template-rows: auto auto auto;
+            min-height        : 0;
+            padding           : 16px;
+        }
+        .op-bed {
+            aspect-ratio: 1.39;
+            width       : 100%;
+        }
+        .op-inspect .op-bed {aspect-ratio: 1}
+        .op-mast {
+            gap       : 8px;
+            min-height: 70px;
+        }
+        .op-subtitle {
+            display: none;
+        }
+        .op-export {
+            padding-inline: 12px;
+        }
+    }
+
+    @media (max-width: 550px) {
+        .op-workspace {margin-top: 16px}
+        .op-mast .op-workspace-switch .neo-button-text {display: none}
+        .op-mast .op-workspace-switch {padding: 0}
+        .op-mast .op-workspace-switch .neo-button-glyph {margin: 0}
+        .op-mark {height: 26px; width: 18px; border-width: 3px}
+        .op-mark:before, .op-mark:after {inset: -3px}
+        .op-mark:before {transform: translateX(6px)}
+        .op-mark:after {transform: translateX(12px)}
+        .op-identity {gap: 4px}
+        h1 {font-size: 25px}
+        .op-caption {font-size: 10px; gap: 5px}
+        .op-caption .op-live {gap: 5px}
+        .op-assembly {width: 94cqw}
+        .op-bed {margin-block: 10px}
+        .op-swatches span {width: 21px; height: 19px}
+        .op-proof-footer .neo-button {padding-inline: 9px}
+        .op-panel {gap: 16px}
+        .op-proof {padding-block: 8px 12px}
+    }
+
+    @media (max-width: 370px) {
+        .op-mark {display: none}
+        .op-mast > .op-export {padding-inline: 8px}
+        .op-panel {padding: 14px}
+        .op-proof {padding: 11px}
+        .op-panel .op-art .neo-button {padding-inline: 4px}
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .op-jacket, .op-disc {transition: none}
+    }
+}

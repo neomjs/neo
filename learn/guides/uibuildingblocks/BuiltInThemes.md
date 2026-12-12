@@ -15,9 +15,8 @@ see it running, and the few lines of config that put it in front of your users.
 ## Try one on
 
 The card below starts in Neo Light. Open the theme menu in its toolbar and pick another theme: the card repaints, and
-the rest of the page keeps the Portal's theme. The menu lists the 24 themes this Portal window offers. Material,
-Cyberpunk, Blue Slate and Teal Alloy are not among them; the
-[Theme Kitchen Sink](https://neomjs.com/examples/theme/kitchenSink/) shows those.
+the rest of the page keeps the Portal's theme. The menu lists the 24 themes this Portal window offers. For Material,
+Cyberpunk, Blue Slate, Teal Alloy and Overprint, open the [Theme Kitchen Sink](https://neomjs.com/examples/theme/kitchenSink/).
 
 ```javascript live-preview
 import Button        from '../button/Base.mjs';
@@ -92,8 +91,8 @@ same folder, so switching between the two paints at once.
 
 ## The catalog
 
-Every theme class is a light or dark scheme, and most come in pairs that share a folder. The lists below cover the 16
-folders under `resources/css` that hold a theme, and the 31 classes the build registers in `resources/theme-map.json`.
+Every theme class is a light or dark scheme, and most come in pairs that share a folder. The lists below cover the 17
+folders under `resources/css` that hold a theme, and the 33 classes the build registers in `resources/theme-map.json`.
 `theme-base` is not among them: it holds the rules every theme shares and is not a theme you can apply.
 
 Each entry starts with the name `Neo.button.ThemeSwitcher` shows, with `Light` or `Dark` appended per class, then the
@@ -163,6 +162,10 @@ Each of these is a light and dark pair with a showcase app built around it.
 - **Two Pans**, `theme-ada`: `neo-theme-ada-light`, `neo-theme-ada-dark`.
   Atkinson Hyperlegible Next, Atkinson Hyperlegible Mono. Teal as cloth and ink, and amber only on the primary action.
   Both outcomes of a check carry the same weight. See it in [Note G](https://neomjs.com/examples/theme/noteG/).
+- **Overprint**, `theme-overprint`: `neo-theme-overprint-light`, `neo-theme-overprint-dark`.
+  DM Sans and IBM Plex Mono. The buttons have an inked edge and one rounded corner. A vermilion registration mark
+  follows keyboard focus. Try the [sleeve press](https://neomjs.com/examples/theme/overprint/) and change the
+  controls' theme independently of the work surface.
 
 Two things the catalog implies:
 

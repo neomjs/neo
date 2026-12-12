@@ -1,0 +1,7 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-rangefield-thumb-background       : var(--neo-color-background-accent);
+    --neo-rangefield-thumb-border-radius    : var(--neo-radius-small);
+    --neo-rangefield-thumb-box-shadow-focus : 0 0 0 var(--neo-border-width-thick) var(--neo-color-background-surface), 0 0 0 var(--neo-space-1) var(--neo-color-focus-ring);
+    --neo-rangefield-track-border-radius    : var(--neo-radius-none);
+    --neo-rangefield-track-background       : repeating-linear-gradient(90deg, var(--neo-color-background-track) 0 5px, transparent 5px 7px);
+}

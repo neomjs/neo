@@ -99,7 +99,9 @@ class ThemeSwitcher extends Button {
                 'neo-theme-vega-light'      : 'Seam and Sprig Light',
                 'neo-theme-vega-dark'       : 'Seam and Sprig Dark',
                 'neo-theme-ada-light'       : 'Two Pans Light',
-                'neo-theme-ada-dark'        : 'Two Pans Dark'
+                'neo-theme-ada-dark'        : 'Two Pans Dark',
+                'neo-theme-overprint-light' : 'Overprint Light',
+                'neo-theme-overprint-dark'  : 'Overprint Dark'
             }
         },
         /**

@@ -485,7 +485,15 @@ If you are creating a one-off, custom theme that will never be nested, this rule
 
 ### Value Typography vs. Interface Chrome
 
-Data-heavy skins often pair a proportional sans face (`--neo-font-family-sans`) on labels, column headers, buttons, and navigation menus with a fixed-advance monospace face (`--neo-font-family-mono`) on stored record values and picker options. Because `theme-base` binds these hooks to `inherit` (or `--neo-grid-cell-font-family` where a surface sits inside a grid cell, preserving surrounding app/container font inheritance by default) while exposing each surface through its own component variable, a theme or scoped `cellCls` can opt into monospace values (such as `var(--neo-font-family-mono)`) or keep chrome in sans without unintended leakage:
+A table of codes is easier to scan when each character takes the same space. You can give the values a monospace
+face and keep the labels, headers and menus in the surrounding type. Set the hook for the part that should change.
+
+In a nested theme, `inherit` on a custom property would copy the **outer hook**. For grid headers and ComboBox
+options, `theme-base` clears the hook with `initial`. The header then inherits the font of its grid. A floating
+option falls back to the global face of the picker's own theme. To see the difference, open the
+[Overprint sleeve press](https://neomjs.com/examples/theme/overprint/), choose **Neo Light** in the palette menu
+beside **Press settings**, then open **Ink pair**. The options now use Source Sans 3 even when the workspace
+around the panel uses DM Sans.
 
 | Hook | Value sheet | What it styles | What stays on its own font |
 |---|---|---|---|

@@ -1,0 +1,12 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-tab-button-border-radius                   : var(--neo-radius-none);
+    --neo-tab-button-color-pressed                   : var(--neo-color-text-accent);
+    --neo-tab-button-glyph-color-pressed             : var(--neo-color-text-accent);
+    --neo-tab-button-background-image-pressed        : linear-gradient(to top, var(--neo-color-border-accent) var(--neo-space-1), transparent 0);
+    --neo-tab-button-bottom-background-image-pressed : linear-gradient(to bottom, var(--neo-color-border-accent) var(--neo-space-1), transparent 0);
+    --neo-tab-button-left-background-image-pressed   : linear-gradient(to left, var(--neo-color-border-accent) var(--neo-space-1), transparent 0);
+    --neo-tab-button-right-background-image-pressed  : linear-gradient(to right, var(--neo-color-border-accent) var(--neo-space-1), transparent 0);
+    --neo-tab-button-text-font-family                : var(--neo-font-family-mono);
+    --neo-tab-button-text-font-size                  : var(--neo-font-size-small);
+    --neo-tab-button-text-font-weight-pressed        : var(--neo-font-weight-bold);
+}

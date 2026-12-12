@@ -1,0 +1,8 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-grid-header-button-font-family        : var(--neo-font-family-mono);
+    --neo-grid-header-button-font-size          : var(--neo-font-size-caption);
+    --neo-grid-header-button-font-weight        : var(--neo-font-weight-bold);
+    --neo-grid-header-button-color              : var(--neo-color-text-strong);
+    --neo-grid-header-button-background-image   : linear-gradient(to top, var(--neo-color-border-strong) var(--neo-border-width-thick), transparent 0);
+    --neo-grid-header-button-padding            : 0 var(--neo-space-2);
+}
