@@ -340,6 +340,8 @@ class ComboBox extends Picker {
                 me._value            = undefined;
                 me.value             = rawValue
             }
+
+            me.resolveOriginalSelection()
         } else {
             me.listStore = null
         }
@@ -370,13 +372,10 @@ class ComboBox extends Picker {
      * @protected
      */
     afterSetValue(value, oldValue) {
-        let me       = this,
-            original = me.#originalSelection,
-            resolved = oldValue === undefined && original?.pending && Neo.isRecord(value) &&
-                (me.store?.getKey(value) === original.key || value[me.displayField] === original.key);
+        let me = this;
 
         // Text paints the dirty class and notifies listeners before Base.reset() finishes.
-        if (me.#acceptingValue || !me.isConstructed || resolved) {
+        if (me.#acceptingValue || !me.isConstructed) {
             me.#acceptingValue = false;
             me.rememberSelection()
         }
@@ -880,6 +879,8 @@ class ComboBox extends Picker {
             me._value = undefined; // silent update
             me.value  = value
         }
+
+        me.resolveOriginalSelection()
     }
 
     /**
@@ -912,6 +913,26 @@ class ComboBox extends Picker {
             if (me.#acceptingValue && !Array.isArray(me.value)) me.rememberSelection()
         } finally {
             me.#acceptingValue = false
+        }
+    }
+
+    /**
+     * @summary Resolves the accepted key once, even if a newer selection or a clear superseded its pending display.
+     * @protected
+     */
+    resolveOriginalSelection() {
+        let me       = this,
+            original = me.#originalSelection,
+            {store}  = me;
+
+        if (original?.pending && store?.isLoaded) {
+            let record = me.getOriginalValue() ?? store.find(me.displayField, original.key)[0];
+
+            if (record) {
+                me.#originalSelection   = {key: store.getKey(record), pending: false};
+                me.originalConfig.value = record[me.valueField] ?? me.emptyValue;
+                me.toggleCls('neo-is-dirty', me.isDirty)
+            }
         }
     }
 

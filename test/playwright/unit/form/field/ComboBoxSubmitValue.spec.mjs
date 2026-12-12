@@ -107,6 +107,36 @@ test.describe('Neo.form.field.ComboBox submission', () => {
         }
     });
 
+    for (const valueField of ['id', 'code']) {
+        test(`a late Store resolves the accepted key independently of a newer choice (${valueField})`, () => {
+            const field = Neo.create(ComboBox, {
+                appName,
+                clearToOriginalValue: true,
+                store               : {autoLoad: false, model: {fields: [{name: 'id'}, {name: 'name'}, {name: 'code'}]}},
+                value               : 7,
+                valueField
+            });
+
+            try {
+                field.value = 8;
+                field.store.data = [{id: 7, name: 'Free', code: 0}, {id: 8, name: 'Paid', code: 7}];
+
+                expect(field.value).toBe(field.store.get(8));
+                expect(field.isDirty).toBe(true);
+                expect(field.cls.includes('neo-is-dirty')).toBe(true);
+
+                field.clear();
+                expect(field.value).toBe(field.store.get(7));
+                expect(field.inputValue).toBe('Free');
+                expect(field.getSubmitValue()).toBe(valueField === 'id' ? 7 : 0);
+                expect(field.isDirty).toBe(false);
+                expect(field.cls.includes('neo-is-dirty')).toBe(false)
+            } finally {
+                field.destroy()
+            }
+        })
+    }
+
     for (const emptyValue of [null, '(none)']) {
         test(`keeps selected codes distinct from emptyValue ${emptyValue}`, async () => {
             // The Store key identifies a record. Its code is the value the form should send.
