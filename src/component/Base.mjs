@@ -617,7 +617,7 @@ class Component extends Abstract {
                 } else {
                     // `align()` wrote a transform and position into the element and registered it for
                     // resyncs. A subject that stays in the document is released by nothing else.
-                    const {left, top, transform} = me.vdom.style || {};
+                    let {left, top, transform} = me.vdom.style || {};
 
                     Neo.main.DomAccess.unalign({
                         id      : me.id,
@@ -843,7 +843,7 @@ class Component extends Abstract {
             gen  = ++me.nativeDragZoneGeneration,
             send = () => {
                 if (gen === me.nativeDragZoneGeneration && me.nativeDragZone) {
-                    const records = me.buildNativeDragZoneRecords();
+                    let records = me.buildNativeDragZoneRecords();
 
                     me.nativeDragZoneWindowId = me.windowId;
                     Neo.main?.addon?.NativeDragSource?.register({...me.nativeDragZone, ownerId: me.id, windowId: me.windowId, ...(records !== undefined && {records})})
@@ -1068,7 +1068,7 @@ class Component extends Abstract {
         if (this.isConfiguring) {
             this.ownsTheme &&= Boolean(value)
         } else {
-            const release = this.ownsTheme && !value && !this.#applyingParentTheme;
+            let release = this.ownsTheme && !value && !this.#applyingParentTheme;
             this.ownsTheme = Boolean(value) && !this.#applyingParentTheme;
             this.#applyingParentTheme = false;
             if (release) {
@@ -1255,7 +1255,7 @@ class Component extends Abstract {
             if (Neo.ns('Neo.tooltip.Base')) {
                 me.createTooltip(value)
             } else {
-                const token = me.#tooltipSetupToken = {};
+                let token = me.#tooltipSetupToken = {};
 
                 import('../tooltip/Base.mjs').then(() => {
                     if (!me.isDestroyed && me.#tooltipSetupToken === token && me._tooltip === value) {
@@ -1398,7 +1398,7 @@ class Component extends Abstract {
      * @returns {Promise<void>}
      */
     async alignTo(spec={}) {
-        const
+        let
             me    = this,
             align = {
                 ...me.align,
@@ -1765,7 +1765,7 @@ class Component extends Abstract {
      * @returns {String[]}
      */
     getBaseClass() {
-        const result = [];
+        let result = [];
 
         if (this.floating) {
             result.push('neo-floating')
@@ -2321,11 +2321,11 @@ class Component extends Abstract {
             return
         }
 
-        const needsScope = needsThemeScope(node),
-              managed    = this.#inlineThemeScopes?.has(node);
+        let needsScope = needsThemeScope(node),
+            managed    = this.#inlineThemeScopes?.has(node);
 
         if (needsScope || managed) {
-            const cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
+            let cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
 
             if (needsScope && !cls.includes(THEME_SCOPE_CLASS)) {
                 (this.#inlineThemeScopes ??= new WeakSet()).add(node);

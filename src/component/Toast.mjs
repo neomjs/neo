@@ -169,8 +169,8 @@ class Toast extends Component {
      * @protected
      */
     afterSetAction(value, oldValue) {
-        const button = this.getVdomInner().cn[3],
-              text   = typeof value?.text === 'string' ? value.text.trim() : '';
+        let button = this.getVdomInner().cn[3],
+            text   = typeof value?.text === 'string' ? value.text.trim() : '';
 
         button.text = text;
         button.removeDom = !text || typeof value.handler !== 'function';
@@ -183,7 +183,7 @@ class Toast extends Component {
      * @protected
      */
     onToastAction(data) {
-        const {action} = this;
+        let {action} = this;
 
         if (typeof action?.handler !== 'function') return;
 
@@ -337,7 +337,7 @@ class Toast extends Component {
             return
         }
 
-        const superDestroy = super.destroy.bind(me);
+        let superDestroy = super.destroy.bind(me);
 
         me.addDomListeners({
             animationend() {
