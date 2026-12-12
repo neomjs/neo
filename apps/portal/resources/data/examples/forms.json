@@ -7,7 +7,8 @@
         "hasLightCover": true,
         "name": "Date selector",
         "environments": [
-            "Desktop"
+            "Desktop",
+            "Mobile"
         ],
         "sourceUrl": "examples/component/dateSelector",
         "urls": {
@@ -321,7 +322,8 @@
         "hasLightCover": true,
         "name": "Text area",
         "environments": [
-            "Desktop"
+            "Desktop",
+            "Mobile"
         ],
         "sourceUrl": "examples/form/field/textarea",
         "urls": {

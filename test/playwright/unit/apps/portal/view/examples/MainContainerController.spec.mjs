@@ -992,12 +992,14 @@ test.describe('Portal examples overview and group pages', () => {
         };
 
         try {
-            const view          = createView(),
+            // One Forms tile runs only on desktop, so the page has a hidden tile to name whatever the catalog's flags say
+            const records       = catalog.map(r => r.id === 'text-field' ? {...r, environments: ['Desktop']} : r),
+                  view          = createView(records),
                   controller    = view.getController(),
                   overview      = view.getOverview(),
                   index         = view.getGroupIndex(),
                   searchResults = view.getSearchResults(),
-                  published     = catalog.filter(r => Example.publishes(r, 'dist_prod')),
+                  published     = records.filter(r => Example.publishes(r, 'dist_prod')),
                   phone         = published.filter(r => Example.matchesEnvironment(r, 'phone')),
                   desktop       = published.filter(r => Example.matchesEnvironment(r, 'desktop')),
                   phoneGroups   = Object.keys(groupCounts).filter(f =>
@@ -1189,7 +1191,7 @@ test.describe('Portal examples overview and group pages', () => {
             view.destroy();
             exampleView = null;
 
-            const phoneView = createView();
+            const phoneView = createView(records);
             phoneView.getStateProvider().setData({size: 'x-small'});
             expect(phoneView.environmentFilter).toBe('phone');
             expect(phoneView.getMobileFindField().placeholderText).toBe(`Search ${phone.length} phone-ready…`);
@@ -1200,7 +1202,7 @@ test.describe('Portal examples overview and group pages', () => {
             phoneView.destroy();
             exampleView = null;
 
-            const storedView = createView();
+            const storedView = createView(records);
             await storedView.getController().restoreEnvironmentFilter();
             storedView.getStateProvider().setData({size: 'x-small'});
             expect(storedView.environmentFilter).toBe('desktop');

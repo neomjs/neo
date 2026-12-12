@@ -196,22 +196,33 @@
             }
         }
 
+        /* The stage grows with its component up to 55vh and scrolls beyond. It gives way before the Inspector does */
         .neo-workbench-stage {
-            flex      : 0 0 auto !important;
-            height    : 280px !important;
+            flex      : 0 1 auto !important;
             margin    : 10px !important;
-            max-height: 38vh !important;
-            min-height: 220px !important;
+            max-height: 55vh !important;
+            min-height: clamp(220px, 38vh, 280px) !important;
             position  : sticky !important;
             top       : 0 !important;
             width     : calc(100% - 20px) !important;
             z-index   : 10 !important;
+
+            /* A component never outgrows the stage's width */
+            > .neo-example-container > * {
+                max-width: 100% !important;
+            }
+
+            /* The stage's padding is the gutter: a wide component's own side margins would push it past the edge */
+            &:not(.neo-stage-compact) > .neo-example-container > * {
+                margin-inline: 0 !important;
+            }
         }
 
+        /* Its header, two rows of controls and the code stay in view, also on a short phone */
         .neo-workbench-inspector,
         .neo-configuration-panel {
             display       : flex !important;
-            flex          : 1 1 auto !important;
+            flex          : 1 0 auto !important;
             flex-direction: column !important;
             height        : auto !important;
             margin        : 0 10px 10px 10px !important;
@@ -227,7 +238,7 @@
         }
 
         .neo-configuration-panel-body {
-            flex      : 1 1 auto !important;
+            flex      : 1 1 110px !important;
             min-height: 110px !important;
             overflow-y: auto !important;
         }

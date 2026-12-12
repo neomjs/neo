@@ -181,6 +181,7 @@
         "core/SplitterLiveResizeNL.spec.mjs",
         "core/StateProviderSurfacesNL.spec.mjs",
         "core/WorkbenchCodeViewNL.spec.mjs",
+        "core/WorkbenchPhoneStageNL.spec.mjs",
         "dashboard/DemoADragMenuNL.spec.mjs",
         "dashboard/DemoATourNL.spec.mjs",
         "dashboard/DemoBCrossWindowDragNL.spec.mjs",

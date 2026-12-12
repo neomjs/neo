@@ -17,7 +17,8 @@
         "hasLightCover": true,
         "name": "Tab container",
         "environments": [
-            "Desktop"
+            "Desktop",
+            "Mobile"
         ],
         "sourceUrl": "examples/tab/container",
         "urls": {
