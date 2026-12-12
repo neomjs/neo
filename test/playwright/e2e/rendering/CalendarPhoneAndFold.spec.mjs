@@ -3,7 +3,8 @@ import {test, expect} from '../../fixtures.mjs';
 /**
  * @summary The calendar on a phone and with its side panel folded, on the fixed-data fixture (active on Sun 21 July
  * 2024): a folded start mounts cleanly, the week header stays in step with narrow columns, and the week and day views
- * stay on the active week and day when the side panel folds or expands, or when a resize's measurement arrives late.
+ * stay on the active week and day when the side panel folds or expands, when the width changes before the first resize
+ * report arrives, or when a resize's measurement arrives late.
  */
 const FIXTURE = '/test/playwright/component/apps/calendar-basic/index.html',
       // The day view extends the week view and keeps its class
@@ -95,6 +96,28 @@ const settle = page => page.evaluate(async () => {
         await Neo.worker.App.getConfigs({id, keys: 'activeView'});
         await frame();
         await frame()
+    }
+});
+
+/**
+ * @summary Delays `ResizeObserver.prototype.observe` for calendar week/day roots until `attachDelayedObservers()` runs,
+ * letting a test change the viewport after the mount scroll and before the first resize report arrives.
+ */
+const delayCalendarResizeObserver = page => page.addInitScript(() => {
+    const observe = ResizeObserver.prototype.observe,
+          pending = window.delayedCalendarObservers = [];
+
+    ResizeObserver.prototype.observe = function(target, ...rest) {
+        if (target?.classList?.contains('neo-calendar-weekcomponent')) {
+            pending.push(() => observe.call(this, target, ...rest));
+            return
+        }
+
+        return observe.call(this, target, ...rest)
+    };
+
+    window.attachDelayedCalendarObservers = () => {
+        pending.splice(0).forEach(attach => attach())
     }
 });
 
@@ -195,5 +218,36 @@ test.describe('Neo.calendar on a phone and with a folded side panel', () => {
         await settle(page);
 
         await expect.poll(() => readVisibleHeader(page, DAY_VIEW)).toEqual(['Sun 21'])
+    });
+
+    test('a width change before the first resize report keeps the active week and day centered', async ({page}) => {
+        await delayCalendarResizeObserver(page);
+        await page.setViewportSize({width: 1680, height: 720});
+        await page.goto(FIXTURE);
+
+        await expect(page.locator(`${WEEK_VIEW} .neo-event`).first()).toBeVisible();
+        await expect.poll(() => readVisibleHeader(page, WEEK_VIEW)).toEqual(WEEK);
+        await page.waitForFunction(() => window.delayedCalendarObservers.length > 0);
+
+        await page.setViewportSize({width: 1000, height: 720});
+        await page.evaluate(() => window.attachDelayedCalendarObservers());
+        await settle(page);
+
+        await expect.poll(() => readVisibleHeader(page, WEEK_VIEW), {message: 'the week after first resize report'}).toEqual(WEEK);
+
+        await page.setViewportSize({width: 1680, height: 720});
+        await page.evaluate(() => Neo.worker.App.setConfigs({
+            id        : document.querySelector('.neo-calendar-maincontainer').id,
+            activeView: 'day'
+        }));
+
+        await expect.poll(() => readVisibleHeader(page, DAY_VIEW)).toEqual(['Sun 21']);
+        await page.waitForFunction(() => window.delayedCalendarObservers.length > 0);
+
+        await page.setViewportSize({width: 1000, height: 720});
+        await page.evaluate(() => window.attachDelayedCalendarObservers());
+        await settle(page);
+
+        await expect.poll(() => readVisibleHeader(page, DAY_VIEW), {message: 'the day after first resize report'}).toEqual(['Sun 21'])
     })
 });

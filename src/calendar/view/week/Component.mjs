@@ -520,8 +520,10 @@ class Component extends BaseComponent {
                 me.addDomListeners([{resize: me.onDomResize, scope: me}])
             }
 
+            let request = me.#centerRequest;
+
             await me.timeout(100);
-            await me.centerColumns()
+            me.mounted && request === me.#centerRequest && await me.centerColumns()
         }
     }
 
@@ -897,7 +899,7 @@ class Component extends BaseComponent {
 
     /**
      * @summary The columns follow this view's width, its scroll position does not: a folded side panel or a rotated phone
-     * would leave the view between two weeks or days. A width change re-centers the middle third.
+     * would leave the view between two weeks or days. Every width report of a mounted view re-centers the middle third.
      * @param {Object} data The resize event of this view's root
      */
     onDomResize(data) {
@@ -905,8 +907,7 @@ class Component extends BaseComponent {
             width = Math.round(data.borderBoxSize.inlineSize);
 
         if (data.id === me.id && width !== me.lastWidth) {
-            // The first report arrives as the observer attaches; the mount scroll centers that one
-            me.lastWidth !== null && me.mounted && me.centerColumns();
+            me.mounted && me.centerColumns();
             me.lastWidth = width
         }
     }
