@@ -203,7 +203,7 @@ in the browser and screen reader pair, which automated checks cannot settle.
 |---|---|---|
 | One ARIA grid across locked regions, grid wide column numbering, row ownership | `src/grid/Container.mjs`, `src/grid/View.mjs`, `src/grid/Row.mjs` | `test/playwright/unit/grid/AriaRegions.spec.mjs` |
 | `aria-multiselectable` follows the selection model, including on a treegrid root | `src/selection/grid/BaseModel.mjs` | `test/playwright/unit/grid/AriaMultiselectable.spec.mjs` |
-| Tree rows expose level and sibling position, parents alone expose `aria-expanded` | `src/grid/Row.mjs` | `test/playwright/unit/grid/TreeRowAria.spec.mjs` |
+| Tree rows expose level and sibling position, parents alone expose `aria-expanded` | `src/grid/Row.mjs` | `test/playwright/unit/grid/TreeRowAria.spec.mjs` pins `aria-expanded`. `test/playwright/e2e/grid/TreeBigData.spec.mjs` pins `aria-level`. No spec pins sibling position yet |
 | Header menu composition keeps native focus identity | `src/grid/header/Button.mjs`, `src/grid/header/Menu.mjs` | `test/playwright/unit/grid/HeaderMenu.spec.mjs` |
 | Search toolbar scope, labels and inactive query explanation | `src/grid/SearchToolbar.mjs` | `test/playwright/unit/grid/SearchToolbar.spec.mjs` |
 | View owned focus across bodies, pointer modality ring behaviour | `src/grid/View.mjs`, `src/grid/Body.mjs` | `test/playwright/e2e/grid/GridViewFocus.spec.mjs` |
