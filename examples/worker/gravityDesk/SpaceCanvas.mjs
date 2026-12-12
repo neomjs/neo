@@ -119,6 +119,11 @@ class SpaceCanvas extends SharedCanvas {
 
         try {
             while (me.rendererGraph === graph) {
+                if (me.hostPaused || me.windowHidden) {
+                    await me.timeout(100);
+                    continue
+                }
+
                 let status = await graph.renderer.getStatus({canvasId, windowId});
 
                 if (me.rendererGraph !== graph) {

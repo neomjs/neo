@@ -59,10 +59,15 @@ class PhysicsEngine extends Base {
                     r2     = Math.max(1, dx * dx + dy * dy + softening2),
                     factor = GRAVITY * dt / (r2 * Math.sqrt(r2));
 
-                a.vx += dx * factor * b.mass;
-                a.vy += dy * factor * b.mass;
-                b.vx -= dx * factor * a.mass;
-                b.vy -= dy * factor * a.mass
+                if (!a.pinned) {
+                    a.vx += dx * factor * b.mass;
+                    a.vy += dy * factor * b.mass
+                }
+
+                if (!b.pinned) {
+                    b.vx -= dx * factor * a.mass;
+                    b.vy -= dy * factor * a.mass
+                }
             }
         }
     }
@@ -256,41 +261,52 @@ class PhysicsEngine extends Base {
         }
 
         if (scene.disks) {
-            me.seedDisks()
+            me.seedDisks([me.bodies[0], me.bodies[1] || me.bodies[0]])
         }
     }
 
     /**
-     * @summary Seeds two reproducible 5,000-point spiral disks with tangential speeds
-     * for a circular orbit in the host's softened potential.
+     * @summary Seeds circular orbits around the supplied hosts. A disk already in motion
+     * keeps its positions and velocities when a sibling window opens or closes.
+     * @param {Object[]} hosts
+     * @param {Object[]} [previous]
      */
-    seedDisks() {
+    seedDisks(hosts, previous=[]) {
         let me    = this,
-            count = PhysicsEngine.particleCount,
-            half  = count / 2,
+            half  = PhysicsEngine.particleCount / 2,
+            count = half * hosts.length,
             p     = new Float32Array(count * 4),
             seed  = 23869;
 
-        for (let i = 0; i < count; i++) {
-            // Deterministic jitter keeps adjacent samples from forming concentric dotted lines.
-            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        for (let [disk, host] of hosts.entries()) {
+            let offset = disk * half,
+                prior  = previous.indexOf(host);
 
-            let host   = me.bodies[i < half ? 0 : 1] || me.bodies[0],
-                t      = (i % half) / half,
-                spread = seed / 4294967296 - .5,
-                angle  = (i % 2) * Math.PI + t * 5.6 + spread * (i % 5 ? 1.2 : 5.6),
-                r      = 42 + t * 154 + (seed % 997 / 997 - .5) * 22,
-                speed  = r * Math.sqrt(GRAVITY * host.mass / (r * r + me.softening2) ** 1.5),
-                cos    = Math.cos(angle),
-                sin    = Math.sin(angle);
+            if (prior >= 0) {
+                p.set(me.particles.subarray(prior * half * 4, (prior + 1) * half * 4), offset * 4);
+                continue
+            }
 
-            p[4 * i]     = host.x + r * cos;
-            p[4 * i + 1] = host.y + r * sin;
-            p[4 * i + 2] = host.vx - speed * sin;
-            p[4 * i + 3] = host.vy + speed * cos
+            for (let i = offset; i < offset + half; i++) {
+                // Deterministic jitter keeps adjacent samples from forming concentric dotted lines.
+                seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+
+                let t      = (i % half) / half,
+                    spread = seed / 4294967296 - .5,
+                    angle  = (i % 2) * Math.PI + t * 5.6 + spread * (i % 5 ? 1.2 : 5.6),
+                    r      = 42 + t * 154 + (seed % 997 / 997 - .5) * 22,
+                    speed  = r * Math.sqrt(GRAVITY * host.mass / (r * r + me.softening2) ** 1.5),
+                    cos    = Math.cos(angle),
+                    sin    = Math.sin(angle);
+
+                p[4 * i]     = host.x + r * cos;
+                p[4 * i + 1] = host.y + r * sin;
+                p[4 * i + 2] = host.vx - speed * sin;
+                p[4 * i + 3] = host.vy + speed * cos
+            }
         }
 
-        me.particles = p
+        me.particles = count ? p : null
     }
 
     /**
@@ -350,7 +366,7 @@ class PhysicsEngine extends Base {
                 }
             }
 
-            if (primary) {
+            if (primary && !a.pinned) {
                 let dx = x - primary.x,
                     dy = y - primary.y,
                     r  = Math.hypot(dx, dy),

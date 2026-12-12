@@ -4,26 +4,31 @@ import PhysicsEngine from './PhysicsEngine.mjs';
 const vertex = `#version 300 es
 layout(location=0) in vec4 point;
 uniform vec2 size;
+uniform vec3 camera; // world-space center and units per device pixel
 uniform bool ribbon, stream;
+uniform int warmStart;
+uniform vec3 shadow;
 out float fade, heat, disk;
 
 void main() {
     fade = point.z;
     heat = stream ? smoothstep(55., 520., length(point.zw)) : 0.;
-    disk = step(${PhysicsEngine.particleCount / 2}., float(gl_VertexID));
+    disk = step(float(warmStart), float(gl_VertexID));
     gl_PointSize = mix(2.4, 4.2, heat) * clamp(min(size.x, size.y) / 620., .63, 1.2);
     // One oversized triangle covers the sky. Ribbons use the same centered world as the lens.
     vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-    vec2 pos = ribbon || stream ? point.xy * vec2(1., -1.) * min(size.x, size.y) / (500. * size) : corner * 2. - 1.;
-    gl_Position = vec4(pos, 0., 1.);
+    vec2 pos = ribbon || stream ? (point.xy - camera.xy) * vec2(2., -2.) / (camera.z * size) : corner * 2. - 1.;
+    bool hidden = stream && distance(point.xy, shadow.xy) < shadow.z;
+    gl_Position = vec4(pos, hidden ? 2. : 0., 1.);
 }`;
 
 const fragment = `#version 300 es
 precision highp float;
 uniform vec2 size;
+uniform vec3 camera; // world-space center and units per device pixel
 uniform vec4 bodies[${PhysicsEngine.capacity}]; // position, mass, kind
 uniform int count, selected;
-uniform vec4 aim;
+uniform vec4 aim, telescope;
 uniform vec2 lightSource;
 uniform float lens;
 uniform bool grid, light, ribbon, aiming, stream;
@@ -105,8 +110,8 @@ void main() {
         color = vec4(ink, fade);
         return;
     }
-    float pixel = 1000. / min(size.x, size.y);
-    vec2 p = (gl_FragCoord.xy - size * .5) * vec2(pixel, -pixel);
+    float pixel = camera.z;
+    vec2 p = camera.xy + (gl_FragCoord.xy - size * .5) * vec2(pixel, -pixel);
     vec2 source = p, sheet = p;
     float potential = 0.;
     vec3 cyan = light ? vec3(.10,.25,.51) : vec3(.35,.81,1.);
@@ -180,6 +185,12 @@ void main() {
 
     sky = mix(sky, light ? vec3(.07,.11,.28) : vec3(1.), focus * .9);
 
+    if (telescope.z > 0.) {
+        vec2 edge = abs(p - telescope.xy - telescope.zw * .5) - telescope.zw * .5;
+        float line = abs(max(edge.x, edge.y)) / pixel;
+        sky = mix(sky, cyan, .85 * (1. - smoothstep(.2, 1.3, line)));
+    }
+
     if (aiming) {
         vec2 delta = p - aim.xy, v = aim.zw;
         vec2 dir = v / max(length(v), .001);
@@ -249,7 +260,7 @@ class Spacetime extends Base {
             throw new Error(gl.getProgramInfoLog(program) + gl.getAttachedShaders(program).map(shader => gl.getShaderInfoLog(shader)).join())
         }
 
-        for (let key of ['aim', 'aiming', 'bodies', 'count', 'grid', 'ink', 'lens', 'light', 'lightSource', 'ribbon', 'selected', 'size', 'stream']) {
+        for (let key of ['aim', 'aiming', 'bodies', 'camera', 'count', 'grid', 'ink', 'lens', 'light', 'lightSource', 'ribbon', 'selected', 'shadow', 'size', 'stream', 'telescope', 'warmStart']) {
             me.uniforms[key] = gl.getUniformLocation(program, key)
         }
 
@@ -280,11 +291,15 @@ class Spacetime extends Base {
     /**
      * @summary Sends the current masses and lens parameters to the sky pass, then blends the trails.
      * @param {Object} scene
+     * @param {OffscreenCanvasRenderingContext2D} [scene.target] Destination of a shared desk crop
      */
-    draw({aim, bodies, grid, lens, light, particles, selectedId}) {
+    draw({aim, bodies, camera, grid, lens, light, particles, selectedId, target, warmStart}) {
         let me                       = this,
             {field, gl, uniforms: u} = me,
-            {width, height}          = gl.canvas,
+            {width, height}          = target?.canvas ?? gl.canvas,
+            pixel                    = camera?.pixel ?? 1000 / Math.min(width, height),
+            scope                    = camera?.telescope,
+            hole                     = camera && bodies.find(body => body.type === 'blackHole'),
             source;
 
         for (let i = 0; i < bodies.length; i++) {
@@ -300,9 +315,20 @@ class Spacetime extends Base {
             field[i * 4 + 3] = type === 'planet' ? 0 : type === 'star' ? 1 : 2
         }
 
+        // Only grow the shared drawing buffer. Every camera renders at its own resolution.
+        if (gl.canvas.width < width) {
+            gl.canvas.width = width
+        }
+
+        if (gl.canvas.height < height) {
+            gl.canvas.height = height
+        }
+
         gl.viewport(0, 0, width, height);
         gl.disable(gl.BLEND);
         gl.uniform2f(u.size, width, height);
+        gl.uniform3f(u.camera, camera?.x ?? 0, camera?.y ?? 0, pixel);
+        gl.uniform4f(u.telescope, scope?.x ?? 0, scope?.y ?? 0, scope?.width ?? 0, scope?.height ?? 0);
         gl.uniform1i(u.count, bodies.length);
         gl.uniform1i(u.selected, selectedId == null ? -1 : bodies.findIndex(body => body.id === selectedId));
         gl.uniform4fv(u.bodies, field);
@@ -320,6 +346,8 @@ class Spacetime extends Base {
             gl.bindBuffer(gl.ARRAY_BUFFER, me.points);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, particles);
             gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+            gl.uniform3f(u.shadow, hole?.x ?? 0, hole?.y ?? 0, hole?.horizon ?? 0);
+            gl.uniform1i(u.warmStart, warmStart);
             gl.uniform1i(u.stream, true);
             gl.blendFunc(gl.SRC_ALPHA, light ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
             gl.drawArrays(gl.POINTS, 0, particles.length / 4);
@@ -333,21 +361,25 @@ class Spacetime extends Base {
 
         for (let body of bodies) {
             if (body.samples > 1 && body.type !== 'blackHole') {
-                me.drawTrail(body, light)
+                me.drawTrail(body, {light, pixel})
             }
+        }
+
+        if (target) {
+            target.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height)
         }
     }
 
     /**
      * @summary Walks a wrapped trail oldest first, expanding each point along the path normal.
      * @param {Object} body
-     * @param {Boolean} light
+     * @param {Object} view
      */
-    drawTrail({cursor, samples, trail, type, x, y}, light) {
+    drawTrail({cursor, samples, trail, type, x, y}, {light, pixel}) {
         let {gl, uniforms, vertices} = this,
             index                    = (cursor + trail.length - samples * 2) % trail.length,
             planet                   = type === 'planet',
-            width                    = 1250 / Math.min(gl.canvas.width, gl.canvas.height);
+            width                    = 1.25 * pixel;
 
         for (let i = 0; i < samples; i++) {
             let px    = trail[index],

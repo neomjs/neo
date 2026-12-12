@@ -2,6 +2,7 @@ import BaseViewport              from '../../../src/container/Viewport.mjs';
 import Button                    from '../../../src/button/Base.mjs';
 import Component                 from '../../../src/component/Base.mjs';
 import Container                 from '../../../src/container/Base.mjs';
+import DeskWindow                from './DeskWindow.mjs';
 import {encodeSceneHash}         from './urlCodec.mjs';
 import EphemerisGrid             from './EphemerisGrid.mjs';
 import {MAX_MASS, presetOptions} from './presets.mjs';
@@ -88,6 +89,12 @@ class Viewport extends BaseViewport {
                 module   : SpaceCanvas,
                 listeners: {occupancy: 'up.onOccupancy'},
                 reference: 'space'
+            }, {
+                module : Button,
+                cls    : ['gravity-desk-launch'],
+                handler: 'up.onAcrossDesk',
+                iconCls: 'fa-solid fa-window-restore',
+                text   : 'Across the Desk'
             }, {
                 module   : Component,
                 cls      : ['gravity-readout'],
@@ -265,6 +272,23 @@ class Viewport extends BaseViewport {
     }
 
     /**
+     * @summary Preserves the single-window simulation while the desk has its own world.
+     */
+    onAcrossDesk() {
+        let me = this;
+
+        if (!me.getReference('deskWindow')) {
+            me.getReference('space').pause();
+            me.addCls('gravity-show-desk');
+            me.add({
+                module   : DeskWindow,
+                listeners: {deskExit: 'up.onDeskExit'},
+                reference: 'deskWindow'
+            })
+        }
+    }
+
+    /**
      * @summary Selects the launch class and applies its scale to the mass slider.
      * @param {Object} data
      */
@@ -334,6 +358,17 @@ class Viewport extends BaseViewport {
 
         space.editBody({id: space.settings.selectedId, remove: true});
         this.onBodySelect({})
+    }
+
+    /**
+     * @summary Closes the role windows and returns to the preserved simulation.
+     */
+    onDeskExit() {
+        let me = this;
+
+        me.remove(me.getReference('deskWindow'), true);
+        me.removeCls('gravity-show-desk');
+        me.getReference('space').resume()
     }
 
     /**

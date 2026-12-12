@@ -253,6 +253,8 @@ test.describe('Gravity Desk orbital dynamics', () => {
             expect(grid.view.selectionModel.selectedRows).toHaveLength(0);
             expect(grid.store.getAt(0).eccentricity).toBeNull();
             // Grid rows deliver missing field values to renderers as an empty string.
+            expect(grid.renderEnergy({value: ''})).toBe('—');
+            expect(grid.renderEnergy({value: 0})).toBe('0.0000e+0');
             expect(grid.renderNumber({value: ''})).toBe('—');
             expect(grid.renderNumber({value: 0})).toBe('0')
         } finally {
