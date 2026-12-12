@@ -206,6 +206,33 @@ test.describe('Neo.draggable.DragZone', () => {
         expect(recorded[0].deltas).toEqual([{action: 'removeNode', id: proxyId}])
     });
 
+    test('a proxy still on its way to the DOM leaves once it has arrived, not before', async () => {
+        let early;
+
+        const {proxyId, recorded} = await recordProxyRemoval(async zone => {
+            const
+                {dragProxy} = zone,
+                spy         = Neo.applyDeltas,
+                sent        = [];
+
+            Neo.applyDeltas = (...args) => {sent.push(args); return spy(...args)};
+
+            dragProxy.isVnodeInitializing = true;
+            zone.destroyDragProxy();
+            await new Promise(resolve => setTimeout(resolve, 60));
+
+            early = {destroyed: Boolean(dragProxy.isDestroyed), sent: sent.length};
+
+            Object.assign(dragProxy, {isVnodeInitializing: false, mounted: true});
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(dragProxy.isDestroyed).toBe(true)
+        });
+
+        expect(early, 'a removal sent now would find no node').toEqual({destroyed: false, sent: 0});
+        expect(recorded.map(({deltas}) => deltas)).toEqual([[{action: 'removeNode', id: proxyId}]])
+    });
+
     test('a vanished destination settles silently — the closed-port rejection is owned, not unhandled', async () => {
         // worker.Base's closed-port branch rejects the request promise with a typed reason,
         // `code: 'NEO_DEAD_PORT'`. The detached teardown chain must observe that
