@@ -1479,14 +1479,14 @@ class DemoBWorkspace extends Container {
         me.tearOutHandlers?.destroy();
         me.tearOutHandlers = null;
         me.set({
-            crossWindowGestureContext : null,
-            crossWindowGestureResolve : null,
-            crossWindowStage2Promise  : null,
-            crossWindowStage2Reject   : null,
-            crossWindowStage2Resolve  : null,
-            crossWindowStagePromise   : null,
-            crossWindowStageReject    : null,
-            crossWindowStageResolve   : null
+            crossWindowGestureContext: null,
+            crossWindowGestureResolve: null,
+            crossWindowStage2Promise : null,
+            crossWindowStage2Reject  : null,
+            crossWindowStage2Resolve : null,
+            crossWindowStagePromise  : null,
+            crossWindowStageReject   : null,
+            crossWindowStageResolve  : null
         });
 
         me.keyboardCommands?.destroy();
