@@ -516,5 +516,57 @@ test.describe('buildScripts/docs/referencePreview', () => {
         } finally {
             fs.rmSync(tmpOut, {force: true, recursive: true})
         }
+    });
+
+    test('bounds example walk against unreadable subtrees, ancestor symlink cycles, and dangling links while keeping valid aliases', async () => {
+        const tmpWs         = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-preview-bounded-')),
+              unreadableDir = path.join(tmpWs, 'examples/local-drafts');
+
+        try {
+            const write = (rel, content) => {
+                fs.mkdirSync(path.dirname(path.join(tmpWs, rel)), {recursive: true});
+                fs.writeFileSync(path.join(tmpWs, rel), content)
+            };
+
+            write('package.json', JSON.stringify({name: 'neo.mjs', version: '14.2.0'}));
+            write('src/button/Split.mjs', "class Split { static config = { className: 'Neo.button.Split' } }\nexport default Split;\n");
+            write('examples/button/split/index.html', '<!doctype html>\n');
+
+            // Backlink to parent dir (cycle), upward link enclosing examplesRoot, dangling link, and non-cyclic sibling alias
+            fs.symlinkSync('.', path.join(tmpWs, 'examples/button/back'));
+            fs.symlinkSync('../..', path.join(tmpWs, 'examples/button/up'));
+            fs.symlinkSync('./missing-target', path.join(tmpWs, 'examples/button/dangling'));
+            fs.mkdirSync(path.join(tmpWs, 'examples/alias'), {recursive: true});
+            fs.symlinkSync('../button/split', path.join(tmpWs, 'examples/alias/splitAlias'));
+
+            // Unreadable optional sibling subtree (POSIX non-root enforces mode 000 -> EACCES)
+            fs.mkdirSync(unreadableDir, {recursive: true});
+            if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+                fs.chmodSync(unreadableDir, 0o000);
+                expect(() => fs.readdirSync(unreadableDir)).toThrow(/EACCES|EPERM/)
+            }
+
+            const index = collectCanonicalExampleIndex(tmpWs);
+            expect([...index.values()]).toEqual([
+                'examples/alias/splitAlias/index.html',
+                'examples/button/split/index.html'
+            ]);
+
+            const outDir = path.join(tmpWs, 'out');
+            await buildReferencePreview({
+                cwd      : tmpWs,
+                files    : ['src/button/Split.mjs'],
+                insideNeo: true,
+                outputDir: outDir
+            });
+
+            const splitRecord = JSON.parse(fs.readFileSync(path.join(outDir, 'classes/Neo.button.Split.json'), 'utf8'));
+            expect(splitRecord.examples).toEqual([{path: 'examples/button/split/index.html', title: 'Split'}])
+        } finally {
+            if (fs.existsSync(unreadableDir)) {
+                fs.chmodSync(unreadableDir, 0o700)
+            }
+            fs.rmSync(tmpWs, {force: true, recursive: true})
+        }
     })
 });
