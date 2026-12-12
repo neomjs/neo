@@ -405,9 +405,7 @@ class View extends Base {
     get selectedRecords() {
         let {rowSelectionModel} = this;
 
-        if (!rowSelectionModel) {
-            return []
-        }
+        if (!rowSelectionModel || !this.store) return [];
 
         return rowSelectionModel.selectedRows.map(id => rowSelectionModel.getRowRecord(id)).filter(Boolean)
     }
@@ -759,12 +757,16 @@ class View extends Base {
 
         me.fire('storeChange', {oldValue, value});
 
-        // a store that already holds its records fires no load for them; an empty or null one drops the old extent
+        if (me.isDestroying || me.gridContainer?.isDestroying || (!oldValue && !value?.count)) return;
+
+        // Neither detaching nor attaching an already populated store fires a load to refresh the row pool.
         value?.count && me.adoptSelectedRecords();
 
-        if (value?.count || (oldValue && !me.isDestroying && !me.gridContainer?.isDestroying)) {
-            me.updateScrollHeight(!me.mounted)
+        if (me.mounted && me.rowPoolSize && (!oldValue || !value) && !value?.isLoading) {
+            return me.onStoreLoad({adoptSelection: false})
         }
+
+        me.updateScrollHeight(!me.mounted)
     }
 
     /**
@@ -857,7 +859,7 @@ class View extends Base {
     createViewData(silent=false, force=false) {
         let me = this;
 
-        if (!me.store || me.store.isLoading || me.availableRows < 1) {
+        if (me.store ? me.store.isLoading || me.availableRows < 1 : !me.rowPoolSize) {
             return
         }
 
@@ -1405,7 +1407,7 @@ class View extends Base {
             }
         }
 
-        if (me.availableRows < 1) {
+        if (me.store && me.availableRows < 1) {
             let heightDirty;
 
             if (me.mounted && !postChunkLoad) {
@@ -1649,13 +1651,13 @@ class View extends Base {
     renderBodies({force=false, updatePages=true}={}) {
         let me          = this,
             {store}     = me,
-            readyBodies = me.bodies.filter(body =>
+            readyBodies = !store ? me.bodies : me.bodies.filter(body =>
                 body._containerWidth > 0 &&
                 body.columnPositions.getCount() > 0 &&
                 body.mountedColumns[1] >= 0
             );
 
-        if (!store || store.isLoading || me.availableRows < 1 || readyBodies.length < 1) {
+        if (readyBodies.length < 1 || (store ? store.isLoading || me.availableRows < 1 : !me.rowPoolSize)) {
             return false
         }
 
@@ -1663,10 +1665,10 @@ class View extends Base {
         me.rowScroll.recordRendered(me.scrollTop);
 
         let [mountedStart, mountedEnd] = me.mountedRows,
-            countRecords               = store.count,
+            countRecords               = store?.count ?? 0,
             windowSize                 = Math.max(me.availableRows + 2 * me.bufferRowRange, mountedEnd - mountedStart),
             currentPool                = Math.max(0, ...readyBodies.map(body => body.items.length)),
-            poolSize                   = Math.min(windowSize, Math.max(currentPool, countRecords)),
+            poolSize                   = store ? Math.min(windowSize, Math.max(currentPool, countRecords)) : currentPool,
             dirty                      = false;
 
         me.rowPoolSize = poolSize;
@@ -2278,7 +2280,7 @@ class View extends Base {
     updateMountedAndVisibleRows() {
         let me                                                              = this,
             {availableRows, bufferRowRange, rowGeometry, startIndex, store} = me,
-            countRecords                                                    = store.count,
+            countRecords                                                    = store?.count ?? 0,
             windowSize                                                      = availableRows + 2 * bufferRowRange,
             endIndex                                                        = rowGeometry ?
                 Math.min(countRecords, rowGeometry.indexAt(me.scrollTop + me.availableHeight)) :
