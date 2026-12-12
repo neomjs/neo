@@ -5,8 +5,8 @@ import {selectBuild}  from '../utils/portalExamplesCatalog.mjs';
 const
     PORTAL = '/apps/portal/index.html',
     RECORD = 'theme-variables-explorer',
-    IMAGE  = 'theme-variables-explorer.png';
-
+    IMAGE  = 'theme-variables-explorer-14.jpg';
+    
 test.describe('Theme Variables Explorer catalog integration', () => {
     test('the Explorer is listed in Components with its cover and correct launch destination', async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
