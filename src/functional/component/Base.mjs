@@ -225,6 +225,9 @@ class FunctionalBase extends Abstract {
             root.id = me.id
         }
 
+        // 2b. Normalize nested arrays, falsy entries, and primitive children in `cn`
+        me.normalizeVdomChildren(root);
+
         // 3. Generate IDs (now using correct root ID as prefix)
         me.generateIds(root);
 
@@ -433,6 +436,96 @@ class FunctionalBase extends Abstract {
         }
 
         vdom.cn?.forEach(child => this.generateIds(child, prefix, scopeMap))
+    }
+
+    /**
+     * @summary Returns whether a VDOM child is an anonymous plain text node safe to hoist onto `text`.
+     * @param {*} node
+     * @returns {Boolean}
+     * @protected
+     */
+    isAnonymousTextNode(node) {
+        if (!node || typeof node !== 'object' || node.vtype !== 'text') {
+            return false
+        }
+
+        return Object.keys(node).every(key => key === 'vtype' || key === 'text')
+    }
+
+    /**
+     * @summary Flattens nested arrays, drops falsy entries, coalesces adjacent primitive text, and preserves keyed text nodes in `cn`.
+     * @param {Object} vdom
+     * @protected
+     */
+    normalizeVdomChildren(vdom) {
+        if (!vdom || typeof vdom !== 'object' || vdom.componentId) {
+            return
+        }
+
+        if (Array.isArray(vdom.cn) && vdom.cn.length > 0) {
+            let entries = [],
+                collect = item => {
+                    if (item === false || item == null) {
+                        return
+                    }
+
+                    if (Array.isArray(item)) {
+                        item.forEach(collect)
+                    } else if (typeof item === 'object') {
+                        this.normalizeVdomChildren(item);
+                        entries.push({kind: 'node', value: item})
+                    } else {
+                        let text = String(item);
+                        entries.push({kind: text.trim() === '' ? 'space' : 'text', value: text})
+                    }
+                };
+
+            vdom.cn.forEach(collect);
+
+            let flattened   = [],
+                hasText     = false,
+                pendingText = '',
+                flushText   = () => {
+                    if (hasText) {
+                        flattened.push({vtype: 'text', text: pendingText});
+                        hasText     = false;
+                        pendingText = ''
+                    }
+                };
+
+            for (let i = 0; i < entries.length; i++) {
+                let entry = entries[i];
+
+                if (entry.kind === 'node') {
+                    flushText();
+                    flattened.push(entry.value)
+                } else if (entry.kind === 'text') {
+                    hasText      = true;
+                    pendingText += entry.value
+                } else if (hasText) {
+                    let j = i + 1;
+
+                    while (entries[j]?.kind === 'space') {
+                        j++
+                    }
+
+                    if (entries[j]?.kind === 'text') {
+                        pendingText += entry.value
+                    }
+                }
+            }
+
+            flushText();
+
+            if (flattened.length === 0) {
+                delete vdom.cn
+            } else if (flattened.length === 1 && this.isAnonymousTextNode(flattened[0]) && vdom.text === undefined) {
+                vdom.text = flattened[0].text;
+                delete vdom.cn
+            } else {
+                vdom.cn = flattened
+            }
+        }
     }
 
     /**
