@@ -72,8 +72,9 @@ class FunctionalBase extends Abstract {
 
         super.construct(config);
 
-        // The build process will replace `render()` with `createVdom()`.
-        if (Neo.config.environment !== 'development') {
+        // The build process replaces `render()` with `createVdom()`. Disable runtime
+        // templates in non-development builds unless an uncompiled `render()` remains.
+        if (me.enableHtmlTemplates && !me.usesRuntimeHtmlTemplates()) {
             me.enableHtmlTemplates = false
         }
 
@@ -378,16 +379,20 @@ class FunctionalBase extends Abstract {
     }
 
     /**
+     * @summary Loads and binds the runtime HTML template processor when required.
      * @returns {Promise<void>}
      */
     async initAsync() {
         await super.initAsync();
 
-        if (this.enableHtmlTemplates && Neo.config.environment === 'development') {
-            if (!Neo.ns('Neo.functional.util.HtmlTemplateProcessor')) {
-                let module = await import('../util/HtmlTemplateProcessor.mjs');
-                this.htmlTemplateProcessor = module.default
+        if (this.usesRuntimeHtmlTemplates()) {
+            let processor = Neo.ns('Neo.functional.util.HtmlTemplateProcessor');
+
+            if (!processor) {
+                processor = (await import('../util/HtmlTemplateProcessor.mjs')).default
             }
+
+            this.htmlTemplateProcessor = processor
         }
     }
 
@@ -572,6 +577,25 @@ class FunctionalBase extends Abstract {
         }
 
         return vdomTree
+    }
+
+    /**
+     * @summary Returns whether this component requires runtime HTML template parsing.
+     * @returns {Boolean}
+     * @protected
+     */
+    usesRuntimeHtmlTemplates() {
+        let me = this;
+
+        if (!me.enableHtmlTemplates) {
+            return false
+        }
+
+        if (Neo.config.environment === 'development') {
+            return true
+        }
+
+        return typeof me.render === 'function' && me.createVdom === FunctionalBase.prototype.createVdom
     }
 }
 

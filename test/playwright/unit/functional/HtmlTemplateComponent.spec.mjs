@@ -295,4 +295,109 @@ test.describe('functional/HtmlTemplateComponent', () => {
 
         conditionalComponent.destroy();
     });
+
+    test('should parse uncompiled render() templates in built environments while keeping compiled components zero-parse5', async () => {
+        const previousEnv = Neo.config.environment;
+
+        class RuntimeBuiltEnvTemplate extends FunctionalBase {
+            static config = {
+                className          : 'Test.Unit.Functional.RuntimeBuiltEnvTemplate',
+                enableHtmlTemplates: true,
+                label_             : 'Live Preview'
+            }
+
+            render(config) {
+                return html`<section><p>${config.label}</p></section>`
+            }
+        }
+
+        class CompiledBuiltEnvTemplate extends FunctionalBase {
+            static config = {
+                className          : 'Test.Unit.Functional.CompiledBuiltEnvTemplate',
+                enableHtmlTemplates: true
+            }
+
+            createVdom() {
+                return {tag: 'div', text: 'Pre-compiled'}
+            }
+        }
+
+        RuntimeBuiltEnvTemplate  = Neo.setupClass(RuntimeBuiltEnvTemplate);
+        CompiledBuiltEnvTemplate = Neo.setupClass(CompiledBuiltEnvTemplate);
+
+        try {
+            for (const env of ['dist/production', 'dist/esm', 'dist/development']) {
+                Neo.config.environment = env;
+
+                const runtimeComp = Neo.create(RuntimeBuiltEnvTemplate,  {appName, id: `runtime-${env.replace(/\//g, '-')}`}),
+                      compiledComp = Neo.create(CompiledBuiltEnvTemplate, {appName, id: `compiled-${env.replace(/\//g, '-')}`});
+
+                try {
+                    await Promise.all([runtimeComp.ready(), compiledComp.ready()]);
+
+                    expect(runtimeComp.enableHtmlTemplates, `${env}: runtime render() keeps enableHtmlTemplates`).toBe(true);
+                    expect(runtimeComp.vdom.tag, `${env}: runtime render() parses template`).toBe('section');
+                    expect(runtimeComp.vdom.cn[0].text, `${env}: runtime render() interpolates config`).toBe('Live Preview');
+
+                    expect(compiledComp.enableHtmlTemplates, `${env}: compiled createVdom() disables enableHtmlTemplates`).toBe(false);
+                    expect(compiledComp.vdom.tag, `${env}: compiled createVdom() renders directly`).toBe('div');
+                    expect(compiledComp.vdom.text).toBe('Pre-compiled')
+                } finally {
+                    runtimeComp.destroy();
+                    compiledComp.destroy()
+                }
+            }
+        } finally {
+            Neo.config.environment = previousEnv
+        }
+    });
+
+    test('should bind htmlTemplateProcessor for staggered initAsync() instances constructed before registration', async () => {
+        const savedProcessor = Neo.ns('Neo.functional.util.HtmlTemplateProcessor');
+        let   releaseSlow;
+        const slowGate       = new Promise(resolve => {releaseSlow = resolve});
+
+        class StaggeredSlowTemplate extends FunctionalBase {
+            static config = {
+                className          : 'Test.Unit.Functional.StaggeredSlowTemplate',
+                enableHtmlTemplates: true
+            }
+
+            async initAsync() {
+                await slowGate;
+                await super.initAsync()
+            }
+
+            render() {
+                return html`<article><span>Staggered</span></article>`
+            }
+        }
+
+        StaggeredSlowTemplate = Neo.setupClass(StaggeredSlowTemplate);
+
+        try {
+            delete Neo.functional.util.HtmlTemplateProcessor;
+
+            // Constructed before HtmlTemplateProcessor is registered on Neo.functional.util
+            const slowComp = Neo.create(StaggeredSlowTemplate, {appName, id: 'staggered-slow-template'});
+
+            try {
+                expect(slowComp.htmlTemplateProcessor).toBeUndefined();
+
+                // Simulate another component finishing registration before slowComp enters super.initAsync()
+                Neo.functional.util.HtmlTemplateProcessor = savedProcessor;
+                releaseSlow();
+
+                await slowComp.ready();
+
+                expect(slowComp.htmlTemplateProcessor).toBe(savedProcessor);
+                expect(slowComp.vdom.tag).toBe('article');
+                expect(slowComp.vdom.cn[0].text).toBe('Staggered')
+            } finally {
+                slowComp.destroy()
+            }
+        } finally {
+            Neo.functional.util.HtmlTemplateProcessor = savedProcessor
+        }
+    });
 });
