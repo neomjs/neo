@@ -245,7 +245,9 @@ test.describe('dialog move and resize', () => {
 
             await page.mouse.move(x, y);
             await page.mouse.down();
-            await page.mouse.move(x - 120, y + 60, {steps: 4});
+            // Past the arming delay, one move starts the drag and is also the last before its end
+            await page.waitForTimeout(150);
+            await page.mouse.move(x - 120, y + 60);
             await expect.poll(() => held.length, 'the drag has started, and its proxy waits').toBeGreaterThan(0);
 
             ending === 'Escape' && await page.keyboard.press('Escape');
