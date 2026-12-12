@@ -1,4 +1,5 @@
-import Base from '../../../../src/core/Base.mjs';
+import Base                                     from '../../../../src/core/Base.mjs';
+import {BODY_LIMIT, GRAVITY, MAX_MASS, presets} from '../presets.mjs';
 
 /**
  * @summary Integrates the bodies in Gravity Desk in fixed simulation time steps.
@@ -7,7 +8,9 @@ import Base from '../../../../src/core/Base.mjs';
  */
 class PhysicsEngine extends Base {
     /** @member {Number} capacity=32 Maximum number of masses in the shader's uniform array. */
-    static capacity = 32
+    static capacity = BODY_LIMIT
+    /** @member {Number} particleCount=10000 */
+    static particleCount = 10000
     /** @member {Number} trailLength=180 */
     static trailLength = 180
 
@@ -23,8 +26,18 @@ class PhysicsEngine extends Base {
      * @member {Object[]} bodies
      */
     bodies = []
+    /** @member {Number|null} energy0=null Reference since the last change to the system. */
+    energy0 = null
+    /** @member {Number} nextId=1 Monotonic across resets to reject stale inspector edits. */
+    nextId = 1
+    /** @member {Float32Array|null} particles=null Interleaved x, y, vx, vy. */
+    particles = null
+    /** @member {String} preset='original' */
+    preset = 'original'
     /** @member {Number} remainder=0 Fractional steps carried between frames. */
     remainder = 0
+    /** @member {Number} softening2=144 Squared Plummer length. */
+    softening2 = 144
     /** @member {Number} ticks=0 */
     ticks = 0
 
@@ -34,7 +47,7 @@ class PhysicsEngine extends Base {
      * @protected
      */
     accelerate(dt) {
-        let {bodies} = this;
+        let {bodies, softening2} = this;
 
         for (let i = 0; i < bodies.length; i++) {
             let a = bodies[i];
@@ -43,8 +56,8 @@ class PhysicsEngine extends Base {
                 let b      = bodies[j],
                     dx     = b.x - a.x,
                     dy     = b.y - a.y,
-                    r2     = dx * dx + dy * dy + 12 * 12,
-                    factor = 1000 * dt / (r2 * Math.sqrt(r2));
+                    r2     = Math.max(1, dx * dx + dy * dy + softening2),
+                    factor = GRAVITY * dt / (r2 * Math.sqrt(r2));
 
                 a.vx += dx * factor * b.mass;
                 a.vy += dy * factor * b.mass;
@@ -59,14 +72,26 @@ class PhysicsEngine extends Base {
      * @param {Object} data Position, velocity, type and mass in simulation units
      * @returns {Object|null} The new body, or null at capacity
      */
-    addBody({type, mass, x, y, vx, vy}) {
-        if (this.bodies.length >= PhysicsEngine.capacity) {
+    addBody({type, mass, name, x, y, vx, vy}) {
+        let me = this;
+
+        if (me.bodies.length >= PhysicsEngine.capacity) {
             return null
         }
 
-        let body = {type, mass, x, y, vx, vy, cursor: 0, samples: 0, trail: new Float32Array(PhysicsEngine.trailLength * 2)};
+        let id = me.nextId++;
 
-        this.bodies.push(body);
+        while (!name && me.bodies.some(body => body.name === 'Body ' + id)) {
+            id = me.nextId++
+        }
+
+        let body = {
+            id, name: name || 'Body ' + id, type, mass, x, y, vx, vy,
+            cursor: 0, samples: 0, trail: new Float32Array(PhysicsEngine.trailLength * 2)
+        };
+
+        me.bodies.push(body);
+        me.energy0 = null;
         return body
     }
 
@@ -86,6 +111,10 @@ class PhysicsEngine extends Base {
         me.remainder = Math.max(0, ticks - wholeTicks);
 
         for (let i = 0; i < wholeTicks; i++) {
+            if (me.energy0 === null) {
+                me.snapshot()
+            }
+
             me.accelerate(step / 2);
 
             for (let body of bodies) {
@@ -95,6 +124,11 @@ class PhysicsEngine extends Base {
 
             me.mergeCollisions();
             me.accelerate(step / 2);
+
+            // Sample the moving sources halfway through each two-tick tracer step.
+            if (me.particles && me.ticks % 2 === 0) {
+                me.advanceParticles(2 * step)
+            }
 
             if (++me.ticks % 8 === 0) {
                 for (let body of bodies) {
@@ -107,6 +141,63 @@ class PhysicsEngine extends Base {
                 }
             }
         }
+    }
+
+    /**
+     * @summary Drift-kick-drift for massless particles. Only the massive bodies source gravity.
+     * The interleaved buffer goes straight to WebGL without per-frame packing.
+     * @param {Number} dt Simulation seconds
+     */
+    advanceParticles(dt) {
+        let {bodies, particles: p, softening2} = this,
+            half                               = dt / 2;
+
+        for (let i = 0; i < p.length; i += 4) {
+            let vx = p[i + 2],
+                vy = p[i + 3],
+                x  = p[i] + half * vx,
+                y  = p[i + 1] + half * vy;
+
+            for (let j = 0; j < bodies.length; j++) {
+                let b    = bodies[j],
+                    dx   = b.x - x,
+                    dy   = b.y - y,
+                    r2   = dx * dx + dy * dy + softening2,
+                    kick = dt * GRAVITY * b.mass / (r2 * Math.sqrt(r2));
+
+                vx += dx * kick;
+                vy += dy * kick
+            }
+
+            p[i]     = x + half * vx;
+            p[i + 1] = y + half * vy;
+            p[i + 2] = vx;
+            p[i + 3] = vy
+        }
+    }
+
+    /**
+     * @summary Edits by stable identity. A lost selection can never target the next row.
+     * @param {Object} data
+     */
+    editBody({id, mass, remove}) {
+        let me       = this,
+            {bodies} = me,
+            index    = bodies.findIndex(body => body.id === id);
+
+        if (index < 0) {
+            return
+        }
+
+        if (remove && bodies.length > 1) {
+            bodies.splice(index, 1)
+        } else if (!remove && Number.isFinite(mass) && mass >= 1 && mass <= Math.max(MAX_MASS, bodies[index].mass) && mass !== bodies[index].mass) {
+            bodies[index].mass = mass
+        } else {
+            return
+        }
+
+        me.energy0 = null
     }
 
     /**
@@ -138,21 +229,77 @@ class PhysicsEngine extends Base {
                 }
 
                 a.mass = mass;
-                bodies.splice(j, 1)
+                bodies.splice(j, 1);
+                this.energy0 = null
             }
         }
+    }
+
+    /**
+     * @summary Loads a preset or a shared snapshot. The published figure eight requires
+     * Newtonian forces. The other scenes use the original softened field.
+     * @param {String} [preset='original']
+     * @param {Object[]} [restored]
+     */
+    reset(preset='original', restored) {
+        let me    = this,
+            scene = presets[preset];
+
+        me.set({bodies: [], energy0: null, particles: null, preset, remainder: 0, softening2: preset === 'eight' ? 0 : 144, ticks: 0});
+
+        if (restored || scene.bodies) {
+            for (let body of restored || scene.bodies) {
+                me.addBody(body)
+            }
+        } else {
+            me.seedOrbits()
+        }
+
+        if (scene.disks) {
+            me.seedDisks()
+        }
+    }
+
+    /**
+     * @summary Seeds two reproducible 5,000-point spiral disks with tangential speeds
+     * for a circular orbit in the host's softened potential.
+     */
+    seedDisks() {
+        let me    = this,
+            count = PhysicsEngine.particleCount,
+            half  = count / 2,
+            p     = new Float32Array(count * 4),
+            seed  = 23869;
+
+        for (let i = 0; i < count; i++) {
+            // Deterministic jitter keeps adjacent samples from forming concentric dotted lines.
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+
+            let host   = me.bodies[i < half ? 0 : 1] || me.bodies[0],
+                t      = (i % half) / half,
+                spread = seed / 4294967296 - .5,
+                angle  = (i % 2) * Math.PI + t * 5.6 + spread * (i % 5 ? 1.2 : 5.6),
+                r      = 42 + t * 154 + (seed % 997 / 997 - .5) * 22,
+                speed  = r * Math.sqrt(GRAVITY * host.mass / (r * r + me.softening2) ** 1.5),
+                cos    = Math.cos(angle),
+                sin    = Math.sin(angle);
+
+            p[4 * i]     = host.x + r * cos;
+            p[4 * i + 1] = host.y + r * sin;
+            p[4 * i + 2] = host.vx - speed * sin;
+            p[4 * i + 3] = host.vy + speed * cos
+        }
+
+        me.particles = p
     }
 
     /**
      * @summary Seeds near-circular orbits, balances their momentum and runs the opening arc
      * through the same integrator as a visitor's launch so trails are visible on first paint.
      */
-    reset() {
-        let me = this,
-            core;
-
-        me.set({bodies: [], remainder: 0, ticks: 0});
-        core = me.addBody({type: 'blackHole', mass: 8000, x: 0, y: 0, vx: 0, vy: 0});
+    seedOrbits() {
+        let me   = this,
+            core = me.addBody({name: 'Core', type: 'blackHole', mass: 8000, x: 0, y: 0, vx: 0, vy: 0});
 
         for (let [radius, angle, type, mass] of [
             [145, 0, 'star',   6],
@@ -160,7 +307,7 @@ class PhysicsEngine extends Base {
             [305, 4, 'star',   9],
             [410, 1, 'planet', 2]
         ]) {
-            let speed = Math.sqrt(1000 * core.mass / radius),
+            let speed = Math.sqrt(GRAVITY * core.mass / radius),
                 x     = Math.cos(angle),
                 y     = Math.sin(angle),
                 body  = me.addBody({type, mass, x: x * radius, y: y * radius, vx: -y * speed, vy: x * speed});
@@ -170,6 +317,62 @@ class PhysicsEngine extends Base {
         }
 
         me.advance(6)
+    }
+
+    /**
+     * @summary Measures the same potential used by the solver. Each row owns half of each
+     * pair's energy. Distance is from the center of the field. Eccentricity is the instantaneous
+     * two-body estimate relative to the most massive other body.
+     * @returns {Object} Numeric ephemeris and system energy totals in simulation units
+     */
+    snapshot() {
+        let me                   = this,
+            {bodies, softening2} = me,
+            rows                 = [],
+            kinetic              = 0,
+            potential            = 0;
+
+        for (let a of bodies) {
+            let {id, mass, name, type, x, y, vx, vy} = a,
+                speed                                = Math.hypot(vx, vy),
+                k                                    = mass * speed * speed / 2,
+                u                                    = 0,
+                eccentricity                         = null,
+                primary;
+
+            for (let b of bodies) {
+                if (a !== b) {
+                    u -= GRAVITY * mass * b.mass / (2 * Math.sqrt(Math.max(1, (x - b.x) ** 2 + (y - b.y) ** 2 + softening2)));
+
+                    if (!primary || b.mass > primary.mass) {
+                        primary = b
+                    }
+                }
+            }
+
+            if (primary) {
+                let dx = x - primary.x,
+                    dy = y - primary.y,
+                    r  = Math.hypot(dx, dy),
+                    ux = vx - primary.vx,
+                    uy = vy - primary.vy,
+                    h  = (dx * uy - dy * ux) / (GRAVITY * (mass + primary.mass));
+
+                if (r) {
+                    eccentricity = Math.hypot(uy * h - dx / r, ux * h + dy / r)
+                }
+            }
+
+            kinetic   += k;
+            potential += u;
+            rows.push({id, name, type, mass, speed, distance: Math.hypot(x, y), eccentricity, kinetic: k, potential: u})
+        }
+
+        let total = kinetic + potential;
+
+        me.energy0 ??= total;
+
+        return {rows, kinetic, potential, total, drift: me.energy0 ? 100 * (total - me.energy0) / Math.abs(me.energy0) : 0}
     }
 }
 
