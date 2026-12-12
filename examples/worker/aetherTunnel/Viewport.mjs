@@ -389,7 +389,7 @@ class TunnelViewport extends Viewport {
                 label   = me.getReference('stats');
 
             if (stats && label) {
-                label.text = `${stats.fps} fps · ${stats.frames} frames · ${stats.fallback ? 'CPU fallback' : 'WebGL2 solver'}`
+                label.text = `${stats.fps} fps · ${stats.frames} frames · ${stats.steps} steps · ${stats.fallback ? 'CPU fallback' : 'WebGL2 solver'}`
             }
 
             await me.timeout(1000)

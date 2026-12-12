@@ -33,7 +33,7 @@ uniform float uIsVelocity;
 uniform float uPerturb;
 void main() {
     vec2 vel = texture(uVelocity, vUv).xy;
-    vec2 back = vUv - vel * uDt * vec2(0.42 / uAspect * 2.0, 0.42);
+    vec2 back = vUv - vel * uDt * vec2(0.42 / uAspect, 0.42);
     vec4 value = texture(uSource, back) * uDissipation;
     if (uIsVelocity > 0.5) {
         if (vUv.x < uTexel.x * 2.0) value = vec4(uWind, uPerturb, 0.0, 1.0);
@@ -94,7 +94,7 @@ void main() {
         col = mix(col + smokeDark, smokeLight, uLight);
     } else if (uMode < 1.5) {
         float curl = texture(uCurl, vUv).r;
-        float strength = clamp(abs(curl) * 2.4, 0.0, 1.0);
+        float strength = clamp(abs(curl) * 4.5, 0.0, 1.0);
         vec3 pos = mix(vec3(0.05, 0.85, 1.0), vec3(0.0, 0.42, 0.55), uLight);
         vec3 neg = mix(vec3(1.0, 0.25, 0.85), vec3(0.78, 0.20, 0.28), uLight);
         col = mix(col, curl > 0.0 ? pos : neg, strength);
@@ -563,7 +563,8 @@ class TunnelRenderer extends Base {
             frames  : me.frames,
             mode    : me.settings.mode,
             obstacle: me.settings.obstacle,
-            playing : me.settings.playing
+            playing : me.settings.playing,
+            steps   : me.fallback && me.cpu ? me.cpu.steps : me.steps
         }
     }
 
@@ -798,6 +799,8 @@ class TunnelRenderer extends Base {
     resetFlow() {
         let me = this;
 
+        me.steps = 0;
+
         if (me.cpu) {
             me.cpu.setObstacle(me.settings);
             me.cpu.reset(me.settings.wind);
@@ -879,6 +882,7 @@ class TunnelRenderer extends Base {
         Object.assign(me.settings, data);
 
         if (geometry && me.glState) {
+            me.steps = 0;
             me.uploadMask();
 
             if (me.cpu) {
@@ -961,8 +965,9 @@ class TunnelRenderer extends Base {
 
         // A perfectly symmetric laminar start suppresses the Karman instability in a
         // dissipative solver, so the cylinder inflow carries a small alternating
-        // transverse seed, like the trip disturbance in a real tunnel.
-        let perturb = settings.obstacle === 'cylinder'
+        // transverse seed for its first 300 steps only, like the trip disturbance in
+        // a real tunnel. After that the shedding has to sustain itself.
+        let perturb = settings.obstacle === 'cylinder' && me.steps <= 300
             ? Math.sin(me.steps * 0.035) * settings.wind * 0.1
             : 0;
 
@@ -970,7 +975,7 @@ class TunnelRenderer extends Base {
             me.bindTex({set, target: state.velocity.read, uniform: 'uSource', unit: 0});
             me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
             set('uAspect', aspect);
-            set('uDissipation', 0.9995 - settings.viscosity * 0.003);
+            set('uDissipation', 0.9999 - settings.viscosity * 0.0006);
             set('uDt', dt);
             set('uIsVelocity', 1.0);
             set('uPerturb', perturb);
@@ -984,7 +989,7 @@ class TunnelRenderer extends Base {
             me.bindTex({set, target: state.curl, uniform: 'uCurl', unit: 0});
             me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
             set('uDt', dt);
-            set('uStrength', settings.vorticity * 0.13)
+            set('uStrength', settings.vorticity * 0.39)
         }, target: state.velocity.write});
         state.velocity.swap();
 

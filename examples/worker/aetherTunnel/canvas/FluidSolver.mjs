@@ -154,7 +154,7 @@ class FluidSolver extends Base {
             for (let col=1; col < w - 1; col++) {
                 let idx = row * w + col;
 
-                curl[idx] = (me.v[idx + 1] - me.v[idx - 1] - me.u[idx + w] + me.u[idx - w]) * 0.5
+                curl[idx] = (me.v[idx + 1] - me.v[idx - 1] + me.u[idx + w] - me.u[idx - w]) * 0.5
             }
         }
 
@@ -165,7 +165,7 @@ class FluidSolver extends Base {
                     gy  = (Math.abs(curl[idx + w]) - Math.abs(curl[idx - w])) * 0.5,
                     len = Math.hypot(gx, gy) + 0.0001;
 
-                me.u[idx] += strength * (gy / len) * curl[idx];
+                me.u[idx] -= strength * (gy / len) * curl[idx];
                 me.v[idx] -= strength * (gx / len) * curl[idx]
             }
         }
@@ -193,10 +193,10 @@ class FluidSolver extends Base {
                     solid = false;
 
                 if (shape === 'cylinder') {
-                    let dx = (x - 0.34) * aspect,
+                    let dx = (x - 0.28) * aspect,
                         dy = y - 0.5;
 
-                    solid = dx * dx + dy * dy < 0.115 * 0.115
+                    solid = dx * dx + dy * dy < 0.07 * 0.07
                 } else if (shape === 'venturi') {
                     let throat = Math.exp(-Math.pow((x - 0.46) / 0.17, 2)),
                         gap    = 0.5 - 0.27 * throat;
@@ -245,7 +245,7 @@ class FluidSolver extends Base {
         let chord  = 0.36,
             cx     = 0.38,
             cy     = 0.5,
-            rad    = angle * Math.PI / 180,
+            rad    = -angle * Math.PI / 180,
             dx     = (x - cx) * 2,
             dy     = y - cy,
             localX = (dx * Math.cos(rad) + dy * Math.sin(rad)) / (chord * 2) + 0.5,
@@ -322,7 +322,7 @@ class FluidSolver extends Base {
             let dye   = Math.max(0, Math.min(1, me.dye[idx])),
                 speed = Math.min(1, Math.hypot(me.u[idx], me.v[idx]) / 2.2),
                 curl  = idx > w && idx < w * (me.height - 1)
-                    ? (me.v[idx + 1] - me.v[idx - 1] - me.u[idx + w] + me.u[idx - w]) * 2
+                    ? (me.v[idx + 1] - me.v[idx - 1] + me.u[idx + w] - me.u[idx - w]) * 2
                     : 0,
                 value = mode === 'velocity' ? speed
                     : mode === 'pressure' ? Math.max(0, Math.min(1, me.pressure[idx] * 4 + 0.5))
@@ -353,6 +353,8 @@ class FluidSolver extends Base {
      */
     reset(wind=1) {
         let me = this;
+
+        me.steps = 0;
 
         me.dye.fill(0);
         me.pressure.fill(0);
@@ -391,8 +393,11 @@ class FluidSolver extends Base {
     setObstacle(data) {
         let me = this;
 
-        me.shape = data.shape || 'airfoil';
-        me.mask  = FluidSolver.buildMask({height: me.height, width: me.width, ...data});
+        me.set({
+            mask : FluidSolver.buildMask({height: me.height, width: me.width, ...data}),
+            shape: data.shape || 'airfoil',
+            steps: 0
+        });
         me.applyMask()
     }
 
@@ -412,7 +417,7 @@ class FluidSolver extends Base {
             vNext   = new Float32Array(me.v),
             dyeNext = new Float32Array(me.dye),
             aspect  = w / h,
-            keep    = 1 - viscosity * 0.0045;
+            keep    = 1 - viscosity * 0.001;
 
         for (let i=0; i < 9; i++) {
             me.addSplat({amount: 0.15, radius: 0.012, x: 0.015, y: 0.12 + i * 0.095})
@@ -424,8 +429,8 @@ class FluidSolver extends Base {
             for (let col=1; col < w - 1; col++) {
                 let idx   = row * w + col,
                     x     = (col + 0.5) / w,
-                    backX = x - me.u[idx] * dt * 0.22 / aspect,
-                    backY = y - me.v[idx] * dt * 0.22;
+                    backX = x - me.u[idx] * dt * 0.42 / aspect,
+                    backY = y - me.v[idx] * dt * 0.42;
 
                 uNext[idx]   = me.sample({field: me.u, x: backX, y: backY}) * keep;
                 vNext[idx]   = me.sample({field: me.v, x: backX, y: backY}) * keep;
@@ -437,9 +442,11 @@ class FluidSolver extends Base {
 
         me.steps++;
 
-        // Same alternating inflow seed as the GPU path, so the cylinder wake can
-        // break symmetry and shed instead of staying a steady symmetric bubble.
-        let perturb = me.shape === 'cylinder' ? Math.sin(me.steps * 0.035) * wind * 0.1 : 0;
+        // Same alternating inflow seed as the GPU path for the first 300 steps only,
+        // so the cylinder wake can break symmetry and then shed on its own.
+        let perturb = me.shape === 'cylinder' && me.steps <= 300
+            ? Math.sin(me.steps * 0.035) * wind * 0.1
+            : 0;
 
         for (let row=0; row < h; row++) {
             me.u[row * w]     = wind;
@@ -448,7 +455,7 @@ class FluidSolver extends Base {
             me.v[row * w + 1] = perturb
         }
 
-        me.applyVorticity(vorticity * dt * 0.005);
+        me.applyVorticity(vorticity * dt * 0.015);
         me.project();
         me.applyMask()
     }
