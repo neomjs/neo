@@ -74,6 +74,7 @@
     --neo-button-ghost-background-color-pressed     : transparent;
     --neo-button-ghost-badge-background-color       : var(--neo-color-background-danger-subtle);
     --neo-button-ghost-badge-color                  : var(--neo-color-text-danger);
+    --neo-button-ghost-border                       : 1px solid transparent;
     --neo-button-ghost-border-active                : 1px solid var(--neo-color-border-accent);
     --neo-button-ghost-border-disabled              : inherit;
     --neo-button-ghost-border-hover                 : 1px solid var(--neo-color-border-accent);
