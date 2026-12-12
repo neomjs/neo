@@ -312,7 +312,7 @@ test.describe('ThemeSwitcher with themes loaded on demand', () => {
     });
 });
 
-test('resolves all 31 built-in theme classes to their canonical display names', () => {
+test('resolves all 33 built-in theme classes to their canonical display names', () => {
     const expected = {
         'neo-theme-neo-light'       : 'Neo Light',
         'neo-theme-neo-dark'        : 'Neo Dark',
@@ -344,14 +344,16 @@ test('resolves all 31 built-in theme classes to their canonical display names', 
         'neo-theme-vega-light'      : 'Seam and Sprig Light',
         'neo-theme-vega-dark'       : 'Seam and Sprig Dark',
         'neo-theme-ada-light'       : 'Two Pans Light',
-        'neo-theme-ada-dark'        : 'Two Pans Dark'
+        'neo-theme-ada-dark'        : 'Two Pans Dark',
+        'neo-theme-overprint-light' : 'Overprint Light',
+        'neo-theme-overprint-dark'  : 'Overprint Dark'
     };
 
     const host     = Neo.create(Container, {appName, theme: light}),
           switcher = Neo.create(ThemeSwitcher, {appName, target: host});
 
     try {
-        expect(Object.keys(expected)).toHaveLength(31);
+        expect(Object.keys(expected)).toHaveLength(33);
 
         for (const [themeId, label] of Object.entries(expected)) {
             expect(switcher.getThemeLabel(themeId)).toBe(label);

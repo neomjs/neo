@@ -1,0 +1,3 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-segmented-button-border-radius : var(--neo-radius-medium);
+}
