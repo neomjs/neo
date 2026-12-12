@@ -135,5 +135,25 @@ test.describe('buildScripts/create/app.mjs & appMinimal.mjs theme discovery (#53
             expect(fs.readFileSync(unrelated, 'utf8')).toBe('# Notes\n');
             expect(fs.existsSync(path.join(root, 'apps/notesapp/app.mjs'))).toBe(true);
         });
+
+        test(`${name} refuses when only an optional HighlightJS copy target exists and writes nothing (#24093)`, () => {
+            const hlFile     = path.join(root, 'apps/hlapp/resources/lib/highlightjs-custom-dark-theme.css'),
+                  myAppsPath = path.join(root, 'buildScripts/myApps.json'),
+                  myAppsPre  = fs.readFileSync(myAppsPath, 'utf8');
+
+            fs.mkdirSync(path.dirname(hlFile), {recursive: true});
+            fs.writeFileSync(hlFile, '/* custom highlight */\n');
+
+            const res = spawnSync('node', [
+                script, '-a', 'HlApp', '-m', 'HighlightJS,Stylesheet', '-t', 'none', '-u', 'no', '-s', 'no'
+            ], {cwd: root, encoding: 'utf8'});
+
+            expect(res.status).toBe(1);
+            expect(res.stderr).toContain('Existing files:');
+            expect(res.stderr).toContain(hlFile);
+            expect(fs.readFileSync(hlFile, 'utf8')).toBe('/* custom highlight */\n');
+            expect(fs.existsSync(path.join(root, 'apps/hlapp/app.mjs'))).toBe(false);
+            expect(fs.readFileSync(myAppsPath, 'utf8')).toBe(myAppsPre);
+        });
     }
 });

@@ -17,6 +17,27 @@ const
     program     = new Command();
 
 /**
+ * @summary Computes the four scaffold file paths that `generateExample` will write for `className`.
+ * @param {String} className Fully qualified Neo class name (e.g. `'Neo.form.field.Text'`)
+ * @param {String} [targetCwd=cwd] Root directory under which `examples/<folderPath>` lives
+ * @returns {String[]} Absolute file paths
+ */
+export function getExampleOutputPaths(className, targetCwd=cwd) {
+    let ns = className.split('.');
+    ns.splice(0, 1);
+
+    let folderPath  = ns.join('/').toLowerCase(),
+        classFolder = path.join(targetCwd, 'examples', `/${folderPath}`);
+
+    return [
+        'app.mjs',
+        'index.html',
+        'neo-config.json',
+        'MainContainer.mjs'
+    ].map(file => path.join(classFolder, file));
+}
+
+/**
  * @summary Generates a scaffolded example app (`app.mjs`, `index.html`, `neo-config.json`, `MainContainer.mjs`) for a Neo class.
  * @param {String} className Fully qualified Neo class name (e.g. `'Neo.form.field.Text'`)
  * @param {String} [targetCwd=cwd] Root directory under which `examples/<folderPath>` is created
@@ -37,14 +58,7 @@ export function generateExample(className, targetCwd=cwd) {
 
     let classFolder = path.join(targetCwd, 'examples', `/${folderPath}`);
 
-    const files = [
-        'app.mjs',
-        'index.html',
-        'neo-config.json',
-        'MainContainer.mjs'
-    ];
-
-    assertNoExistingFiles('example', files.map(file => path.join(classFolder, file)));
+    assertNoExistingFiles('example', getExampleOutputPaths(className, targetCwd));
 
     if (!fs.existsSync(classFolder)) {
         fs.mkdirpSync(classFolder, {recursive: true});

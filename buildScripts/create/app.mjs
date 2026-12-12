@@ -1,16 +1,16 @@
-import chalk                     from 'chalk';
-import {spawnSync}               from 'child_process';
-import {Command}                 from 'commander';
-import envinfo                   from 'envinfo';
-import fs                        from 'fs-extra';
-import inquirer                  from 'inquirer';
-import os                        from 'os';
-import path                      from 'path';
-import {assertInteractivePrompt} from '../util/assertInteractivePrompt.mjs';
-import {assertNoExistingFiles}   from '../util/assertNoExistingFiles.mjs';
-import {sanitizeInput}           from '../util/sanitizer.mjs';
-import {resolveThemeClassMap}    from '../util/themeCss.mjs';
-import {themeCssRoots}           from '../util/themeCssRoots.mjs';
+import chalk                                    from 'chalk';
+import {spawnSync}                              from 'child_process';
+import {Command}                                from 'commander';
+import envinfo                                  from 'envinfo';
+import fs                                       from 'fs-extra';
+import inquirer                                 from 'inquirer';
+import os                                       from 'os';
+import path                                     from 'path';
+import {assertInteractivePrompt}                from '../util/assertInteractivePrompt.mjs';
+import {assertNoExistingFiles, listTargetFiles} from '../util/assertNoExistingFiles.mjs';
+import {sanitizeInput}                          from '../util/sanitizer.mjs';
+import {resolveThemeClassMap}                   from '../util/themeCss.mjs';
+import {themeCssRoots}                          from '../util/themeCssRoots.mjs';
 
 const
     __dirname    = path.resolve(),
@@ -125,13 +125,22 @@ if (programOpts.info) {
         }
 
         try {
-            assertNoExistingFiles('app', [
+            let appTargets = [
                 path.join(folder, 'app.mjs'),
                 path.join(folder, 'index.html'),
                 path.join(folder, 'neo-config.json'),
                 path.join(folder, 'view', 'Viewport.mjs'),
                 path.join(folder, 'view', 'ViewportController.mjs')
-            ]);
+            ];
+
+            if (mainThreadAddons.includes('HighlightJS')) {
+                appTargets.push(...listTargetFiles(
+                    path.resolve(neoPath, 'resources/lib'),
+                    path.resolve(folder, 'resources/lib')
+                ));
+            }
+
+            assertNoExistingFiles('app', appTargets);
         } catch (err) {
             console.error(err.message);
             process.exit(1);

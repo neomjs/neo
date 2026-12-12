@@ -311,6 +311,14 @@ if (programOpts.info) {
             }
 
             if (createModel === 'yes') {
+                // Preflight both the store and model files before writing either.
+                try {
+                    assertNoExistingFiles('class', [path.join(classFolder, `${file}.mjs`), targetModelFile]);
+                } catch (err) {
+                    console.error(err.message);
+                    process.exit(1);
+                }
+
                 let storeFolder = classFolder;
 
                 classFolder = modelClassFolder;
@@ -353,21 +361,10 @@ if (programOpts.info) {
         });
     }
 
-    createClass({
-        baseClass,
-        className,
-        isSingleton,
-        file,
-        folderDelta,
-        modelFile: storeModelFile,
-        modelName: storeModelName,
-        ns,
-        root,
-        scssClass
-    });
+    let createStore, storeClassName, storeFile, storeFolder, storeFolderDelta, storeNs;
 
     if (baseClass === 'data.Model') {
-        let createStore = programOpts.createStore;
+        createStore = programOpts.createStore;
 
         if (!createStore && needsStorePrompt) {
             answer = await inquirer.prompt({
@@ -382,36 +379,67 @@ if (programOpts.info) {
         }
 
         if (createStore === 'yes') {
-            let modelFile = path.join(classFolder, `${file}.mjs`),
-                modelName = file,
-                storeFile = /[^aeiou]y$/i.test(file) ? `${file.slice(0, -1)}ies` : `${file}s`,
-                storeNs   = ns.includes('model') ? ns.map(part => part === 'model' ? 'store' : part) : [...ns, 'store'],
-                storeClassName;
+            storeFile = /[^aeiou]y$/i.test(file) ? `${file.slice(0, -1)}ies` : `${file}s`;
+            storeNs   = ns.includes('model') ? ns.map(part => part === 'model' ? 'store' : part) : [...ns, 'store'];
 
             if (root === 'Neo') {
-                storeClassName = ['Neo', ...storeNs, storeFile].join('.');
-                classFolder    = path.join(cwd, storeClassName.startsWith('Neo.examples') ? '/' : '/src/', storeNs.join('/'));
-                folderDelta    = storeNs.length;
+                storeClassName   = ['Neo', ...storeNs, storeFile].join('.');
+                storeFolder      = path.join(cwd, storeClassName.startsWith('Neo.examples') ? '/' : '/src/', storeNs.join('/'));
+                storeFolderDelta = storeNs.length;
             } else if (isDrop) {
-                storeClassName = [...ns, storeFile].join('.');
+                storeClassName   = [...ns, storeFile].join('.');
+                storeFolder      = classFolder;
+                storeFolderDelta = folderDelta;
             } else {
-                storeClassName = [root, ...storeNs, storeFile].join('.');
-                classFolder    = path.resolve(cwd, 'apps', rootLowerCase, storeNs.join('/'));
-                folderDelta    = storeNs.length + 2;
+                storeClassName   = [root, ...storeNs, storeFile].join('.');
+                storeFolder      = path.resolve(cwd, 'apps', rootLowerCase, storeNs.join('/'));
+                storeFolderDelta = storeNs.length + 2;
             }
 
-            createClass({
-                baseClass  : 'data.Store',
-                className  : storeClassName,
-                file       : storeFile,
-                folderDelta,
-                isSingleton: false,
-                modelFile,
-                modelName,
-                ns         : storeNs,
-                root
-            });
+            // Preflight both the model and store files before writing either.
+            try {
+                assertNoExistingFiles('class', [
+                    path.join(classFolder, `${file}.mjs`),
+                    path.join(storeFolder, `${storeFile}.mjs`)
+                ]);
+            } catch (err) {
+                console.error(err.message);
+                process.exit(1);
+            }
         }
+    }
+
+    createClass({
+        baseClass,
+        className,
+        isSingleton,
+        file,
+        folderDelta,
+        modelFile: storeModelFile,
+        modelName: storeModelName,
+        ns,
+        root,
+        scssClass
+    });
+
+    if (baseClass === 'data.Model' && createStore === 'yes') {
+        let modelFile = path.join(classFolder, `${file}.mjs`),
+            modelName = file;
+
+        classFolder = storeFolder;
+        folderDelta = storeFolderDelta;
+
+        createClass({
+            baseClass  : 'data.Store',
+            className  : storeClassName,
+            file       : storeFile,
+            folderDelta,
+            isSingleton: false,
+            modelFile,
+            modelName,
+            ns         : storeNs,
+            root
+        });
     }
 
     if (isViewBaseClass(baseClass)) {

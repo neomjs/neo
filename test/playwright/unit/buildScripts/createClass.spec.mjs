@@ -64,4 +64,34 @@ test.describe('buildScripts/create/class.mjs existing-file guard (#24093)', () =
         expect(second.stderr).toContain(target);
         expect(fs.readFileSync(target, 'utf8')).toBe(edited);
     });
+
+    test('preflights model/store pairs before writing either file in both directions (#24093)', () => {
+        const storeFile = path.join(root, 'apps/myapp/store/Books.mjs'),
+              modelFile = path.join(root, 'apps/myapp/model/Book.mjs');
+
+        fs.mkdirSync(path.dirname(storeFile), {recursive: true});
+        fs.writeFileSync(storeFile, '// existing store\n');
+
+        // Store -> Model direction: existing store blocks creating model
+        const fromStore = spawnSync(process.execPath, [
+            './node_modules/neo.mjs/buildScripts/create/class.mjs',
+            '-c', 'MyApp.store.Books', '-b', 'data.Store', '-n', 'no', '-M', 'yes'
+        ], {cwd: root, encoding: 'utf8', input: ''});
+
+        expect(fromStore.status).toBe(1);
+        expect(fromStore.stderr).toContain(storeFile);
+        expect(fs.existsSync(modelFile)).toBe(false);
+        expect(fs.readFileSync(storeFile, 'utf8')).toBe('// existing store\n');
+
+        // Model -> Store direction: existing store blocks creating model
+        const fromModel = spawnSync(process.execPath, [
+            './node_modules/neo.mjs/buildScripts/create/class.mjs',
+            '-c', 'MyApp.model.Book', '-b', 'data.Model', '-n', 'no', '-m', 'yes'
+        ], {cwd: root, encoding: 'utf8', input: ''});
+
+        expect(fromModel.status).toBe(1);
+        expect(fromModel.stderr).toContain(storeFile);
+        expect(fs.existsSync(modelFile)).toBe(false);
+        expect(fs.readFileSync(storeFile, 'utf8')).toBe('// existing store\n');
+    });
 });
