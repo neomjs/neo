@@ -14,6 +14,18 @@ Using this feature comes with a clear trade-off. To enable live parsing of HTML 
 
 For production builds, this penalty is removed, as the templates are pre-compiled into the standard JSON VDOM format.
 
+```mermaid
+flowchart TD
+    A["html tagged template in render"] --> B{"Build environment"}
+    B -->|Development| C["parse5 parses the template at runtime"]
+    B -->|Production| D["Build step pre-compiles the template"]
+    C --> E["JSON VDOM"]
+    D --> E
+    E --> F["App Worker VDOM diff"]
+```
+
+The companion guide [Under the Hood](./HtmlTemplatesUnderTheHood.md) explains both paths in detail.
+
 ## Best Practices
 
 -   **Use for simpler components:** Templates are excellent for components with relatively static structures, such as informational dialogs, buttons, or basic forms.
@@ -31,16 +43,30 @@ This approach means you are not learning a special template language; you are us
 
 ## Basic Usage
 
-To use this feature, import the `html` tag from `neo.mjs/src/functional/util/html.mjs` and use it to wrap your template string.
+To use this feature, import the `html` tag and return a template from the `render` method of a functional
+component. The component also needs `enableHtmlTemplates` set to `true` in its config. Plain HTML tags and
+interpolated components can sit side by side in one template, as this runnable example shows.
 
-```javascript
-import { html } from '../../../src/functional/util/html.mjs';
+```javascript live-preview
+import {defineComponent, html} from '../functional/_export.mjs';
+import Button                  from '../button/Base.mjs';
 
-const vdom = html`
-    <div class="container">
-        <h1>Hello, World!</h1>
-    </div>
-`;
+export default defineComponent({
+    config: {
+        className           : 'Examples.htmlTemplates.Basic',
+        enableHtmlTemplates: true
+    },
+
+    render() {
+        return html`
+            <div>
+                <h2>Hello, World!</h2>
+                <p>This heading and paragraph are plain HTML tags.</p>
+                <${Button} text="Click Me" />
+            </div>
+        `;
+    }
+});
 ```
 
 ## Component vs. HTML Tags
@@ -51,7 +77,7 @@ The template processor distinguishes between standard HTML elements and neo.mjs 
 
 Standard HTML tags are written as lowercase literal strings, as you would in normal HTML.
 
-```javascript
+```javascript readonly
 const vdom = html`
     <section>
         <p>This is a standard HTML paragraph.</p>
@@ -69,7 +95,7 @@ Import the component you need and pass the constructor directly into the templat
 
 **Note:** Components can and should be self-closing if they do not have children.
 
-```javascript
+```javascript readonly
 import { html } from '../../../src/functional/util/html.mjs';
 import Button   from '../../../src/button/Base.mjs';
 
@@ -80,7 +106,7 @@ const vdom = html`<${Button} text="Click Me" />`;
 
 If a tag name is written as a literal string in `PascalCase` or with dots (e.g., `Neo.button.Base` or `MyApp.view.MyButton`), the processor will attempt to resolve it from the global namespace using the `Neo.ns()` utility. This should be used sparingly, as the interpolation method is more explicit and less prone to issues with name collisions or refactoring.
 
-```javascript
+```javascript readonly
 const vdom = html`<Neo.button.Base text="Global Button" />`;
 ```
 
@@ -92,7 +118,7 @@ Attributes are used to pass configuration values to both HTML tags and component
 
 Static strings can be passed directly. For dynamic values (including numbers, booleans, or variables), use interpolation.
 
-```javascript
+```javascript readonly
 const myId    = 'main-container';
 const disabled = true;
 
@@ -102,11 +128,39 @@ const vdom = html`
 `;
 ```
 
+### Reactive State with useConfig
+
+Template content stays reactive. State from `useConfig` can drive text and attributes, and a component
+handler passed by interpolation updates that state, so the template re-renders on every click.
+
+```javascript live-preview
+import {defineComponent, html, useConfig} from '../functional/_export.mjs';
+import Button                             from '../button/Base.mjs';
+
+export default defineComponent({
+    config: {
+        className           : 'Examples.htmlTemplates.Counter',
+        enableHtmlTemplates: true
+    },
+
+    render() {
+        const [count, setCount] = useConfig(0);
+
+        return html`
+            <div>
+                <p>You clicked ${count} times.</p>
+                <${Button} handler="${() => setCount(prev => prev + 1)}" text="Count up" />
+            </div>
+        `;
+    }
+});
+```
+
 ### Objects, Arrays, and Functions
 
 To pass non-string data like objects (for styles), arrays (for child items), or functions (for renderers or handlers), you **must** use interpolation.
 
-```javascript
+```javascript readonly
 import { html } from '../../../src/functional/util/html.mjs';
 import Grid from '../../../src/grid/Container.mjs';
 
@@ -139,7 +193,7 @@ Unlike other architectures, neo.mjs templates do not have special directives for
 
 Use standard JavaScript constructs like `if/else` statements, ternary operators, or `&&` for conditional rendering.
 
-```javascript
+```javascript readonly
 // Using a ternary operator
 const content = isVisible
     ? html`<p>Now you see me.</p>`
@@ -165,24 +219,56 @@ const vdom2 = html`
 
 Use the standard `Array.prototype.map()` method to transform an array of data into an array of VDOM nodes.
 
-```javascript
+```javascript readonly
 const items = [
     { id: 1, name: 'First Item' },
     { id: 2, name: 'Second Item' }
 ];
 
-const listItems = items.map(item => html`
-    <li id="${item.id}">${item.name}</li>
-`);
+const listItems = items.map(item => ({
+    tag : 'li',
+    id  : `item-${item.id}`,
+    text: item.name
+}));
 
-const vdom = html`
-    <ul>
-        ${listItems}
-    </ul>
-`;
+const vdom = html`<ul cn="${listItems}"></ul>`;
 ```
 
 **IMPORTANT:** When rendering lists, always provide a unique `id` attribute to each element in the list. This is crucial for the VDOM diffing algorithm to efficiently update, reorder, or remove items.
+
+Conditional rendering and list mapping together look like this in a runnable component. The button toggles
+the list, and each row comes from `map()` over plain data passed to the `cn` attribute.
+
+```javascript live-preview
+import {defineComponent, html, useConfig} from '../functional/_export.mjs';
+import Button                             from '../button/Base.mjs';
+
+const items = [
+    {id: 1, name: 'First Item'},
+    {id: 2, name: 'Second Item'},
+    {id: 3, name: 'Third Item'}
+];
+
+export default defineComponent({
+    config: {
+        className           : 'Examples.htmlTemplates.ConditionalList',
+        enableHtmlTemplates: true
+    },
+
+    render() {
+        const [showList, setShowList] = useConfig(true);
+
+        return html`
+            <div>
+                <${Button} handler="${() => setShowList(prev => !prev)}" text="${showList ? 'Hide list' : 'Show list'}" />
+                ${showList && html`
+                    <ul cn="${items.map(item => ({tag: 'li', id: `item-${item.id}`, text: item.name}))}"></ul>
+                `}
+            </div>
+        `;
+    }
+});
+```
 
 ## DOM Events (Out of Scope)
 
