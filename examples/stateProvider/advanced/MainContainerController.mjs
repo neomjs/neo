@@ -56,7 +56,7 @@ class MainContainerController extends Controller {
     onComponentConstructed() {
         super.onComponentConstructed();
 
-        const me            = this,
+        let me              = this,
               stateProvider = me.getStateProvider(),
               store         = stateProvider.getStore('members'),
               firstMember   = store.getAt(0);
@@ -92,7 +92,7 @@ class MainContainerController extends Controller {
      * @summary Toggles the local `density` override on the nested preview panel's StateProvider only.
      */
     onFlipNestedDensityClick() {
-        const nestedPanel   = this.getReference('nested-preview-panel'),
+        let nestedPanel     = this.getReference('nested-preview-panel'),
               nestedCurrent = nestedPanel.getStateProvider().getData('density'),
               next          = nestedCurrent === 'Compact' ? 'Comfortable' : 'Compact';
 
@@ -120,7 +120,7 @@ class MainContainerController extends Controller {
      * @param {Neo.data.Record[]} [data.records]
      */
     onMemberSelect({records}) {
-        const record = records?.[0];
+        let record = records?.[0];
 
         if (record?.isRecord && this.getStateProvider().getData('member') !== record) {
             this.getStateProvider().setData('member', record)
@@ -132,7 +132,7 @@ class MainContainerController extends Controller {
      * @param {Object} data
      */
     onOpenDialogClick(data) {
-        const me = this;
+        let me = this;
 
         if (me.dialog && !me.dialog.isDestroyed) {
             me.dialog.close();
@@ -159,7 +159,7 @@ class MainContainerController extends Controller {
      * @returns {Boolean}
      */
     hasLiveCompanion() {
-        const ownerId = this.component?.windowId;
+        let ownerId = this.component?.windowId;
         if (!ownerId || !Neo.currentWorker?.isSharedWorker) return false;
 
         return Object.values(Neo.apps || {}).some(app =>
@@ -174,16 +174,16 @@ class MainContainerController extends Controller {
      * @returns {Promise<void>}
      */
     async onOpenSecondWindowClick() {
-        const me = this;
+        let me = this;
         if (me.isDestroyed || me.#openingCompanion) return;
 
         me.#openingCompanion = true;
 
         try {
-            const {windowId} = me.component;
+            let {windowId} = me.component;
 
             if (me.hasLiveCompanion() || await CompanionSurface.isWindowOpen(windowId)) {
-                const focused = await CompanionSurface.focusWindow(me.component);
+                let focused = await CompanionSurface.focusWindow(me.component);
                 if (me.isDestroyed) return;
 
                 me.getStateProvider().setData({
@@ -195,7 +195,7 @@ class MainContainerController extends Controller {
                 return
             }
 
-            const opened = await CompanionSurface.openWindow(me.component);
+            let opened = await CompanionSurface.openWindow(me.component);
             if (me.isDestroyed) return;
 
             if (!opened) {
@@ -220,8 +220,8 @@ class MainContainerController extends Controller {
      * @summary Restores the currently selected member record to its seed values across all surfaces.
      */
     onResetMemberClick() {
-        const stateProvider = this.getStateProvider(),
-              member        = stateProvider.getData('member');
+        let stateProvider = this.getStateProvider(),
+              member      = stateProvider.getData('member');
 
         if (resetMemberRecord(member)) {
             stateProvider.setData('surfaceNotice', `Restored ${member.name}'s profile defaults.`)
@@ -232,9 +232,9 @@ class MainContainerController extends Controller {
      * @summary Toggles the root workspace `density` without altering the nested preview panel's local override.
      */
     onToggleRootDensityClick() {
-        const stateProvider = this.getStateProvider(),
-              current       = stateProvider.getData('density'),
-              next          = current === 'Comfortable' ? 'Compact' : 'Comfortable';
+        let stateProvider = this.getStateProvider(),
+              current     = stateProvider.getData('density'),
+              next        = current === 'Comfortable' ? 'Compact' : 'Comfortable';
 
         stateProvider.setData({
             density      : next,
@@ -247,7 +247,7 @@ class MainContainerController extends Controller {
      * @param {Object} data
      */
     onViewportResize(data) {
-        const width = data?.rect?.width ?? data?.width;
+        let width = data?.rect?.width ?? data?.width;
 
         if (Number.isFinite(width)) {
             this.updatePopupCapability(width)
@@ -269,10 +269,10 @@ class MainContainerController extends Controller {
      * @returns {Promise<void>}
      */
     async syncPopupAvailability() {
-        const {windowId} = this.component;
+        let {windowId} = this.component;
         if (!windowId) return;
 
-        const winData = await Neo.Main.getWindowData({windowId}).catch(() => null);
+        let winData = await Neo.Main.getWindowData({windowId}).catch(() => null);
         if (!this.isDestroyed && winData) {
             this.updatePopupCapability(winData.innerWidth)
         }
@@ -283,7 +283,7 @@ class MainContainerController extends Controller {
      * @param {Number} innerWidth
      */
     updatePopupCapability(innerWidth) {
-        const canOpenPopup = Boolean(Neo.currentWorker?.isSharedWorker) && innerWidth >= POPUP_MIN_WIDTH;
+        let canOpenPopup = Boolean(Neo.currentWorker?.isSharedWorker) && innerWidth >= POPUP_MIN_WIDTH;
         this.getStateProvider()?.setData('canOpenPopup', canOpenPopup)
     }
 }

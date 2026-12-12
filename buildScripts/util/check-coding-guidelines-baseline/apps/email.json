@@ -10,7 +10,6 @@
   },
   "apps/email/view/Viewport.mjs": {
     "compact-jsdoc-loss": ["Viewport.layout"],
-    "no-method-const": ["Viewport.onConstructed"],
     "prefer-me-alias": ["Viewport.onConstructed"]
   },
   "apps/email/view/ViewportStateProvider.mjs": {
@@ -23,7 +22,6 @@
   },
   "apps/email/view/WorkspaceController.mjs": {
     "method-order": ["WorkspaceController.onCompose"],
-    "no-instance-method-patch": ["WorkspaceController.onComponentConstructed"],
-    "no-method-const": ["WorkspaceController.onComponentConstructed","WorkspaceController.onCompose","WorkspaceController.openInWindow","WorkspaceController.selectInitialEmail","WorkspaceController.syncWindowControls"]
+    "no-instance-method-patch": ["WorkspaceController.onComponentConstructed"]
   }
 }

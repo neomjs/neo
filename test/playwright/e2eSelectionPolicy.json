@@ -43,6 +43,8 @@
         "test/playwright/e2e/rendering/NestedComponentsNL.spec.mjs",
         "test/playwright/e2e/rendering/PaperMusicBox.spec.mjs",
         "test/playwright/e2e/rendering/RangeSelectorBooking.spec.mjs",
+        "test/playwright/e2e/rendering/ResonanceTable.spec.mjs",
+        "test/playwright/e2e/rendering/ResonanceTableDesk.spec.mjs",
         "test/playwright/e2e/rendering/ResonanceTableParity.spec.mjs",
         "test/playwright/e2e/rendering/ResponsiveBodyOrientationNL.spec.mjs",
         "test/playwright/e2e/rendering/ShallowUpdateFlags.spec.mjs",

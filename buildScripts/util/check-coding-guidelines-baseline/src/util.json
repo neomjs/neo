@@ -4,7 +4,6 @@
     "max-positional-params": ["NeoArray.insert","NeoArray.move","NeoArray.removeAdd","NeoArray.toggle"]
   },
   "src/util/ClassSystem.mjs": {
-    "class-summary-first": ["ClassSystem"],
     "max-positional-params": ["ClassSystem.beforeSetInstance"]
   },
   "src/util/CountryFlags.mjs": {
@@ -30,8 +29,7 @@
     "prefer-me-alias": ["HighlightJs.load"]
   },
   "src/util/HighlightJsLineNumbers.mjs": {
-    "method-order": ["HighlightJsLineNumbers.addLineNumbers"],
-    "no-function-keyword": ["HighlightJsLineNumbers.format"]
+    "method-order": ["HighlightJsLineNumbers.addLineNumbers"]
   },
   "src/util/Json.mjs": {
     "class-summary-first": ["Json"],
@@ -49,9 +47,6 @@
   "src/util/Performance.mjs": {
     "class-summary-first": ["Performance"],
     "compact-jsdoc-loss": ["Performance.data","Performance.remote"]
-  },
-  "src/util/Rectangle.mjs": {
-    "neo-class-setup": ["Rectangle"]
   },
   "src/util/String.mjs": {
     "class-summary-first": ["StringUtil"],

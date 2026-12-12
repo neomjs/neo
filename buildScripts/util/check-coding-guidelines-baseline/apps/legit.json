@@ -9,7 +9,6 @@
     "class-summary-first": ["File"]
   },
   "apps/legit/service/Legit.mjs": {
-    "no-method-const": ["Legit.#seedFileSystem","Legit.initAsync","Legit.loadHistory","Legit.loadTreeDelta"],
     "no-private-methods": ["Legit.#seedFileSystem"]
   },
   "apps/legit/store/Commits.mjs": {
@@ -34,8 +33,7 @@
   },
   "apps/legit/view/ViewportController.mjs": {
     "class-summary-first": ["ViewportController"],
-    "method-order": ["ViewportController.onEditorChange"],
-    "no-method-const": ["ViewportController.initAsync","ViewportController.onAddFileDialogSave","ViewportController.onSaveButtonClick","ViewportController.onTreeListSelect","ViewportController.poll"]
+    "method-order": ["ViewportController.onEditorChange"]
   },
   "apps/legit/view/ViewportStateProvider.mjs": {
     "class-summary-first": ["ViewportStateProvider"]

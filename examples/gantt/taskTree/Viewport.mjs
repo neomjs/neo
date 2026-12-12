@@ -75,7 +75,7 @@ class TaskTreeViewport extends Viewport {
     /** @summary Fits the four-week axis beside the locked columns as the chart changes width. */
     onConstructed() {
         super.onConstructed();
-        const gantt = this.getReference('gantt');
+        let gantt = this.getReference('gantt');
         this.observeConfig(gantt.body, 'containerWidth', width => this.syncDensity(width));
         this.syncDensity(gantt.body.containerWidth)
     }
@@ -84,14 +84,14 @@ class TaskTreeViewport extends Viewport {
     syncDensity(width) {
         if (!(width > 0)) return;
 
-        const gantt = this.getReference('gantt'), compact = width < 600;
+        let gantt = this.getReference('gantt'), compact = width < 600;
         if (compact !== this.#compact) {
             this.#compact = compact;
             gantt.taskColumns = this.constructor.taskColumns(compact);
             gantt.majorTickUnit = compact ? 'month' : 'week'
         }
 
-        const locked = compact ? 236 : 310,
+        let locked   = compact ? 236 : 310,
             dayWidth = Math.max(5, Math.floor((width - locked - 4) / 28));
         gantt.timeAxis.set({size: dayWidth * 28, tickStep: compact ? 7 : dayWidth < 30 ? 2 : 1})
     }
@@ -100,8 +100,8 @@ class TaskTreeViewport extends Viewport {
     onResize(data) {
         if (data.id !== this.id || this.#shortOpening !== null) return;
 
-        const {inlineSize, blockSize} = data.borderBoxSize,
-            store                     = this.getStateProvider().getStore('tasks');
+        let {inlineSize, blockSize} = data.borderBoxSize,
+            store                   = this.getStateProvider().getStore('tasks');
 
         this.#shortOpening = inlineSize >= 600 && blockSize <= 600;
         if (this.#shortOpening) store.collapse('curate')
@@ -109,7 +109,7 @@ class TaskTreeViewport extends Viewport {
 
     /** @summary Moves the lighting to November 16–18 through the Gantt task writer. */
     onDelayLighting() {
-        const gantt = this.getReference('gantt'), task = this.getStateProvider().getStore('tasks').get('lighting');
+        let gantt = this.getReference('gantt'), task = this.getStateProvider().getStore('tasks').get('lighting');
 
         if (task) {
             gantt.moveTask(task, {
@@ -121,7 +121,7 @@ class TaskTreeViewport extends Viewport {
 
     /** @summary Restores the original plan through the public store. */
     onReset() {
-        const store = this.getStateProvider().getStore('tasks');
+        let store = this.getStateProvider().getStore('tasks');
         store.clear();
         store.add(TaskStore.buildSeedTasks());
         if (this.#shortOpening) store.collapse('curate')

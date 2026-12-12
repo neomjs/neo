@@ -36,6 +36,7 @@ class SharedCanvas extends Canvas {
         className: 'Neo.app.SharedCanvas',
         /**
          * @member {Boolean} isCanvasReady_=false
+         * @reactive
          */
         isCanvasReady_: false,
         /**

@@ -36,5 +36,22 @@ export default {
     'neo.grid.searchToolbar.scope.unnamedColumn'     : 'Unbenannte Spalte',
     'neo.grid.searchToolbar.status.disabled'         : 'Suche wurde von der Anwendung deaktiviert',
     'neo.grid.searchToolbar.status.enterTerm'        : 'Suchbegriff eingeben',
-    'neo.grid.searchToolbar.status.noSearchableField': 'Kein Feld ist durchsuchbar'
+    'neo.grid.searchToolbar.status.noSearchableField': 'Kein Feld ist durchsuchbar',
+    'neo.timeline.eventEditor.action.cancel'         : 'Abbrechen',
+    'neo.timeline.eventEditor.action.save'           : 'Speichern',
+    'neo.timeline.eventEditor.bound.end'             : 'End',
+    'neo.timeline.eventEditor.bound.start'           : 'Start',
+    'neo.timeline.eventEditor.error.endBeforeStart'  : 'Enddatum darf nicht vor dem Startdatum liegen',
+    'neo.timeline.eventEditor.error.invalidDate'     : 'Ungültiges {label}datum',
+    'neo.timeline.eventEditor.error.invalidTime'     : 'Ungültige {label}zeit',
+    'neo.timeline.eventEditor.error.saveRefused'     : 'Die Änderung konnte nicht gespeichert werden.',
+    'neo.timeline.eventEditor.field.end'             : 'Ende',
+    'neo.timeline.eventEditor.field.endTime'         : 'Endzeit',
+    'neo.timeline.eventEditor.field.progress'        : 'Fortschritt (%)',
+    'neo.timeline.eventEditor.field.resource'        : 'Ressource',
+    'neo.timeline.eventEditor.field.resources'       : 'Ressourcen',
+    'neo.timeline.eventEditor.field.start'           : 'Start',
+    'neo.timeline.eventEditor.field.startTime'       : 'Startzeit',
+    'neo.timeline.eventEditor.field.title'           : 'Titel',
+    'neo.timeline.eventEditor.title'                 : 'Termin bearbeiten'
 };

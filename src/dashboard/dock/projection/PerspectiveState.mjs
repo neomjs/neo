@@ -27,7 +27,7 @@ class PerspectiveState extends Base {
      */
     static isModified(document, baseline, sizeEpsilon=TopologyDiff.SIZE_EPSILON) {
         if (!baseline) return false;
-        const before = Document.clone(baseline), after = Document.clone(document);
+        let before = Document.clone(baseline), after = Document.clone(document);
         for (const source of [before, after]) {
             for (const node of Object.values(source?.nodes ?? {})) {
                 if (node.type === 'edge-zone') {
@@ -36,11 +36,11 @@ class PerspectiveState extends Base {
             }
         }
         for (const [id, node] of Object.entries(before.nodes)) {
-            const other = after?.nodes?.[id];
+            let other = after?.nodes?.[id];
             if (node.type !== other?.type) continue;
             if (node.type === 'edge-zone') {
                 for (const [edge, zone] of Object.entries(node.zones)) {
-                    const target = other.zones[edge];
+                    let target = other.zones[edge];
                     if (Number.isFinite(zone.extent) && Number.isFinite(target?.extent) &&
                         Math.abs(zone.extent - target.extent) <= sizeEpsilon) target.extent = zone.extent
                 }
@@ -70,9 +70,9 @@ class PerspectiveState extends Base {
      * @returns {{active:(String|null), modified:Boolean, pending:(String|null)}}
      */
     static read(workspace, document=workspace.dockModel) {
-        const selection = workspace.perspectiveSelection,
+        let   selection = workspace.perspectiveSelection,
               names     = this.declaredNames(workspace),
-              active = selection?.publishedName ?? (names.includes(workspace.activePerspective)
+              active    = selection?.publishedName ?? (names.includes(workspace.activePerspective)
                   ? workspace.activePerspective : names[0] ?? null);
         return {active, modified: this.isModified(document, selection?.document(active)), pending: selection?.pendingName ?? null}
     }
@@ -88,14 +88,14 @@ class PerspectiveState extends Base {
      */
     static seedProvider(workspace, value) {
         if (!value) return value;
-        const state = this.read(workspace), declaredPerspectives = this.declaredNames(workspace), type = Neo.typeOf(value);
+        let state = this.read(workspace), declaredPerspectives = this.declaredNames(workspace), type = Neo.typeOf(value);
         if (type === 'NeoInstance') {
             value.setDataAtSameLevel('dock.perspective', state);
             value.setDataAtSameLevel('dock.declaredPerspectives', declaredPerspectives);
             return value
         }
         if (type === 'NeoClass') value = {module: value};
-        const data = value.data ?? {}, dock = data.dock ?? {};
+        let data = value.data ?? {}, dock = data.dock ?? {};
         return {...value, data: {...data, dock: {...dock, declaredPerspectives, perspective: {...dock.perspective, ...state}}}}
     }
 
@@ -105,7 +105,7 @@ class PerspectiveState extends Base {
      * @param {Object|null} document
      */
     static publishDocument(workspace, document) {
-        const {active, modified} = this.read(workspace, document);
+        let {active, modified} = this.read(workspace, document);
         workspace.stateProvider?.setDataAtSameLevel('dock.perspective', {active, modified})
     }
 

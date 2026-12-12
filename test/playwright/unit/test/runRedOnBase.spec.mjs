@@ -76,6 +76,55 @@ test('runner restores modified, deleted and added source while keeping head spec
     }
 });
 
+test('runner restores modified and added non-spec test harness modules but keeps unit fixtures at head', () => {
+    const {root, git, write} = fixture();
+    try {
+        write('test/playwright/unit/fixtures/stub.mjs', 'export const stub = 1;\n');
+        git('add', '.');
+        git('commit', '-qm', 'base fixture');
+        write('test/playwright/helper.mjs', 'export const helper = 1;\n');
+        git('add', '.');
+        git('commit', '-qm', 'base helper');
+        write('test/playwright/playwright.config.unit.mjs', `export default {
+            testDir: './unit', projects: [{name: 'unit-engine'}], timeout: 20000
+        };`);
+        write('test/playwright/helper.mjs', 'export const helper = 2;\n');
+        write('test/playwright/added.mjs', 'export const added = true;\n');
+        write('test/playwright/unit/fixtures/stub.mjs', 'export const stub = 2;\n');
+        write('test/playwright/unit/harness.spec.mjs', `import {test, expect} from '@playwright/test';
+            import {readFileSync} from 'node:fs';
+            import {helper} from '../helper.mjs';
+            import {stub} from './fixtures/stub.mjs';
+            test('modified helper', () => expect(helper).toBe(2));
+            test('modified config', () => expect(readFileSync(new URL('../playwright.config.unit.mjs', import.meta.url), 'utf8')).toContain('20000'));
+            test('unit fixture at head', () => expect(stub).toBe(2));
+        `);
+        write('test/playwright/unit/load.spec.mjs', `import {test, expect} from '@playwright/test';
+            import {added} from '../added.mjs';
+            test('new helper', () => expect(added).toBe(true));
+        `);
+        git('add', '.');
+        git('commit', '-qm', 'head');
+        const result = spawnSync(process.execPath, ['test/playwright/runRedOnBase.mjs'], {
+            cwd: root, encoding: 'utf8', env: {...process.env, GITHUB_STEP_SUMMARY: path.join(root, 'summary.md')}
+        });
+        expect(result.status, result.stderr).toBe(0);
+        const rows = JSON.parse(readFileSync(path.join(root, 'test/playwright/test-results/red-on-base/comparison.json'), 'utf8')),
+              row  = title => rows.find(row => row.titlePath.at(-1) === title);
+        expect(row('modified helper')).toMatchObject({classification: 'fails-without-change', isNew: true});
+        expect(row('modified config')).toMatchObject({classification: 'fails-without-change', isNew: true});
+        expect(row('new helper')).toMatchObject({classification: 'cannot-load', isNew: true});
+        expect(row('unit fixture at head')).toMatchObject({classification: 'passes-both', isNew: true});
+        expect(result.stdout).not.toContain('::warning file=test/playwright/unit/load.spec.mjs');
+        expect(result.stdout).toContain('::warning file=test/playwright/unit/harness.spec.mjs,line=');
+        expect(readFileSync(path.join(root, 'test/playwright/helper.mjs'), 'utf8')).toContain('helper = 1');
+        expect(existsSync(path.join(root, 'test/playwright/added.mjs'))).toBe(false);
+        expect(readFileSync(path.join(root, 'test/playwright/unit/fixtures/stub.mjs'), 'utf8')).toContain('stub = 2')
+    } finally {
+        rmSync(root, {recursive: true, force: true})
+    }
+});
+
 test('runner keeps the base pass alive when a change edits the lockfile alongside a unit spec', () => {
     // CI installs node_modules at the merge commit, so the install record matches the head lock. The base pass then
     // restores the parent's lockfile next to that head install, and a config guarded by assertInstallMatchesLock
@@ -164,7 +213,7 @@ test('runner skips a test-only change with an explicit reason and no report runs
                   cwd: root, encoding: 'utf8', env: {...process.env, GITHUB_STEP_SUMMARY: summary}
               });
         expect(result.status, result.stderr).toBe(0);
-        expect(readFileSync(summary, 'utf8')).toContain('no paths outside test/ changed');
+        expect(readFileSync(summary, 'utf8')).toContain('no source or test harness paths changed');
         expect(existsSync(path.join(root, 'test/playwright/test-results/red-on-base/head.json'))).toBe(false)
     } finally {
         rmSync(root, {recursive: true, force: true})

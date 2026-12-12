@@ -1041,6 +1041,7 @@ class App extends Base {
 
     /**
      * @param {Object} msg
+     * @param {Boolean} [msg.devRefresh] This Main document received the opt-in development client.
      * @param {Object} [sourcePort]
      */
     onRegisterNeoConfig(msg, sourcePort) {
@@ -1057,7 +1058,23 @@ class App extends Base {
 
         Neo.windowConfigs = Neo.windowConfigs || {};
 
-        Neo.windowConfigs[data.windowId] = Neo.clone(data, true);
+        const windowConfig = Neo.clone(data, true);
+
+        windowConfig.devRefresh = msg.devRefresh === true &&
+            (data.environment === 'development' || data.environment === 'dist/development');
+        Neo.windowConfigs[data.windowId] = windowConfig;
+
+        // A running SharedWorker can admit windows with different server settings. Register only
+        // on the opted-in port, outside the remotes the worker replays to every future document.
+        if (windowConfig.devRefresh) {
+            me.sendMessage('main', {
+                action   : 'registerRemote',
+                className: me.className,
+                methods  : ['requestDevReload'],
+                port     : sourcePort?.id,
+                windowId : data.windowId
+            })
+        }
 
         if (!me.themeMapRequest) {
             if (config.environment === 'development' || config.environment === 'dist/esm') {
@@ -1428,6 +1445,34 @@ class App extends Base {
         }
 
         return removed
+    }
+
+    /**
+     * @summary Dispatches an opted-in source reload only to a settled, single-document app worker.
+     * The remote call is sent in the same worker turn as the admission check so a later native-open request cannot
+     * overtake it on that Main port. Main also checks its live handles before navigating.
+     * @param {Object} options
+     * @param {String} options.windowId The Main document that received the source-change event.
+     * @returns {Boolean|Promise<Boolean>} False to hold the document and show the source-change notice.
+     */
+    requestDevReload({windowId}) {
+        let me = this;
+
+        if (!Neo.apps?.[windowId] || Neo.windowConfigs?.[windowId]?.devRefresh !== true) {
+            return false
+        }
+
+        if (me.isSharedWorker) {
+            let [onlyPort] = me.ports;
+
+            if (me.ports.length !== 1 || onlyPort?.windowId !== windowId ||
+                [...me.departedWindowIds].some(id => Neo.windowConfigs?.[id]) ||
+                Neo.manager.Transaction?.hasPendingWindowReservation()) {
+                return false
+            }
+        }
+
+        return Neo.Main.reloadWindow({devRefresh: true, windowId})
     }
 
     /**

@@ -73,7 +73,7 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Object}
      */
     createExampleComponent() {
-        const field = (labelText, name, value) => ({module: TextField, labelPosition: 'top', labelText, name, value});
+        let field = (labelText, name, value) => ({module: TextField, labelPosition: 'top', labelText, name, value});
 
         return {
             module: FormContainer,

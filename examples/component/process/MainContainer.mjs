@@ -24,15 +24,15 @@ class MainContainer extends ConfigurationViewport {
             listeners: {change: me.onConfigChange.bind(me, 'horizontal')}
         }, {
             module   : ColorField,
-            clearable : false,
+            clearable: false,
             labelText: 'arrowColor',
-            value: '#aaa',
+            value    : '#aaa',
             listeners: {change: me.onConfigChange.bind(me, 'arrowColor')}
         }, {
             module   : ColorField,
-            clearable : false,
+            clearable: false,
             labelText: 'iconColor',
-            value: '#953499',
+            value    : '#953499',
             listeners: {change: me.onConfigChange.bind(me, 'iconColor')}
         }]
     }
@@ -77,7 +77,7 @@ class MainContainer extends ConfigurationViewport {
      * @param {Object} opts
      */
     onConfigChange(config, opts) {
-        const process = this.down({flag: 'color-change'});
+        let process = this.down({flag: 'color-change'});
 
         process[config] = opts.value
     }

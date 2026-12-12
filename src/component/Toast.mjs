@@ -9,9 +9,9 @@ import ToastManager from '../manager/Toast.mjs';
  * @example
         Neo.toast({
             // mandatory
-            appName         : this.component.appName,
-            msg             : 'Alarm was set to 11:30 for journey into Neo development',
-            windowId        : this.component.windowId
+            appName : this.component.appName,
+            msg     : 'Alarm was set to 11:30 for journey into Neo development',
+            windowId: this.component.windowId
             // optional                        defaults
             closable      : true,         // false
             iconCls       : 'fa fa-bell', // null
@@ -340,7 +340,7 @@ class Toast extends Component {
         const superDestroy = super.destroy.bind(me);
 
         me.addDomListeners({
-            animationend: function () {
+            animationend() {
                 ToastManager.removeToast(me.id);
                 ToastManager.unregister(me);
                 superDestroy(updateParentVdom, silent);

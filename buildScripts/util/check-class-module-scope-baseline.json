@@ -75,46 +75,6 @@
         "count": 1
     },
     {
-        "file": "src/board/CardItems.mjs",
-        "name": "asList",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "getTitleField",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "initials",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "isCardOverdue",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "isDoneRecord",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "parseDueDate",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "registerCardItem",
-        "count": 1
-    },
-    {
-        "file": "src/board/CardItems.mjs",
-        "name": "renderCardItem",
-        "count": 1
-    },
-    {
         "file": "src/component/Base.mjs",
         "name": "addUnits",
         "count": 1
@@ -135,11 +95,6 @@
         "count": 1
     },
     {
-        "file": "src/dashboard/dock/interaction/KeyboardCommands.mjs",
-        "name": "createDockKeyboardCommands",
-        "count": 1
-    },
-    {
         "file": "src/dashboard/dock/projection/HeaderActionPolicy.mjs",
         "name": "effectiveActiveItemId",
         "count": 1
@@ -147,16 +102,6 @@
     {
         "file": "src/dashboard/dock/projection/HeaderActionPolicy.mjs",
         "name": "tabFlowItems",
-        "count": 1
-    },
-    {
-        "file": "src/dashboard/dock/window/ParticipationLifecycle.mjs",
-        "name": "retireParticipation",
-        "count": 1
-    },
-    {
-        "file": "src/dashboard/dock/window/ParticipationLifecycle.mjs",
-        "name": "syncParticipation",
         "count": 1
     },
     {
@@ -232,16 +177,6 @@
     {
         "file": "src/manager/transaction/History.mjs",
         "name": "isValidDepth",
-        "count": 1
-    },
-    {
-        "file": "src/state/createHierarchicalDataProxy.mjs",
-        "name": "createHierarchicalDataProxy",
-        "count": 1
-    },
-    {
-        "file": "src/state/createHierarchicalDataProxy.mjs",
-        "name": "createNestedProxy",
         "count": 1
     },
     {

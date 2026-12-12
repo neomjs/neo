@@ -45,7 +45,7 @@ class MainContainer extends ConfigurationViewport {
                 maxHeight: '100%'
             },
             items : [{
-                html: '<h1>Configurable</h1>',
+                html : '<h1>Configurable</h1>',
                 style: {textAlign: 'center'}
             }, {
                 module    : Timer,
@@ -61,7 +61,7 @@ class MainContainer extends ConfigurationViewport {
      * @param {Object} opts
      */
     onConfigChange(config, opts) {
-        const timer = this.down({flag: 'timer-component'});
+        let timer = this.down({flag: 'timer-component'});
 
         timer[config] = opts.value
     }

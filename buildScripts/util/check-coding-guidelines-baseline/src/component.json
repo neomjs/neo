@@ -9,11 +9,9 @@
   "src/component/Base.mjs": {
     "class-summary-first": ["Component"],
     "compact-jsdoc-loss": ["Component.align_","Component.style_","Component.tooltipSetupToken","Component.wrapperStyle_"],
-    "local-reactive-tag": ["Component.isLoading_","Component.responsive_","Component.style_"],
     "max-positional-params": ["Component.getNaturalRect"],
     "method-jsdoc": ["Component.set vdom"],
     "method-order": ["Component.afterSetMounted","Component.afterSetText","Component.onFocusEnter","Component.toJSON"],
-    "no-function-keyword": ["Component.hide"],
     "no-method-const": ["Component.afterSetFloating","Component.afterSetTooltip","Component.alignTo","Component.beforeSetTheme","Component.getBaseClass","Component.registerNativeDragZone","Component.syncInlineThemeScope"],
     "prefer-me-alias": ["Component.applyParentTheme","Component.beforeSetTheme","Component.get isVisible","Component.getDomRect","Component.getLayoutRect","Component.getNaturalRect","Component.mergeConfig","Component.syncInlineThemeScope","Component.waitForDomRect"],
     "static-config-order": ["Component.tag_"]
@@ -27,10 +25,8 @@
   },
   "src/component/Carousel.mjs": {
     "class-summary-first": ["Carousel"],
-    "local-reactive-tag": ["Carousel.autoRun_","Carousel.itemTpl_","Carousel.store_"],
     "method-jsdoc": ["Carousel.#arrayRotate"],
     "method-order": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
-    "no-function-keyword": ["Carousel.onCarouselBtnClick"],
     "no-method-const": ["Carousel.onCarouselBtnClick"],
     "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
     "prefer-batch-set": ["Carousel.createBaseItems"]
@@ -58,7 +54,6 @@
     "max-positional-params": ["EmptyState.syncGlyphNode"],
     "method-order": ["EmptyState.afterSetActionAriaLabel"],
     "prefer-me-alias": ["EmptyState.afterSetActionIconCls","EmptyState.afterSetActionText","EmptyState.afterSetIconCls"],
-    "redundant-vdom-div": ["EmptyState.config._vdom"],
     "static-config-order": ["EmptyState.actionAriaLabel_"]
   },
   "src/component/Gallery.mjs": {
@@ -83,8 +78,7 @@
   },
   "src/component/Iframe.mjs": {
     "class-summary-first": ["Iframe"],
-    "local-reactive-tag": ["Iframe.src_"],
-    "missing-config-jsdoc": ["Iframe._vdom","Iframe.baseCls","Iframe.className","Iframe.src_"]
+    "missing-config-jsdoc": ["Iframe._vdom","Iframe.baseCls","Iframe.className"]
   },
   "src/component/Label.mjs": {
     "class-summary-first": ["Label"]
@@ -108,17 +102,14 @@
   "src/component/Process.mjs": {
     "class-summary-first": ["Process"],
     "compact-jsdoc-loss": ["Process.itemLayout"],
-    "local-reactive-tag": ["Process.arrowColor_","Process.horizontal_","Process.iconColor_","Process.items_"],
     "static-config-order": ["Process.arrowColor_"]
   },
   "src/component/Progress.mjs": {
     "class-summary-first": ["Progress"],
-    "method-order": ["Progress.afterSetLabelText"],
-    "redundant-vdom-div": ["Progress.config._vdom"]
+    "method-order": ["Progress.afterSetLabelText"]
   },
   "src/component/Sparkline.mjs": {
     "class-summary-first": ["Sparkline"],
-    "local-reactive-tag": ["Sparkline.usePulse_","Sparkline.useTransition_","Sparkline.values_"],
     "method-order": ["Sparkline.afterSetMounted","Sparkline.afterSetTheme","Sparkline.afterSetValues","Sparkline.afterSetWindowId"],
     "prefer-me-alias": ["Sparkline.initAsync","Sparkline.onMouseLeave","Sparkline.onMouseMove"],
     "static-config-order": ["Sparkline.ntype"]
@@ -130,7 +121,6 @@
     "prefer-me-alias": ["Splitter.afterSetSize","Splitter.hasSiblingMinSize"]
   },
   "src/component/StatusBadge.mjs": {
-    "local-reactive-tag": ["StatusBadge.deactivateSideIcons_","StatusBadge.deactivateStateIcons_","StatusBadge.iconAlert_","StatusBadge.iconError_","StatusBadge.iconInfo_","StatusBadge.iconNeutral_","StatusBadge.iconSuccess_","StatusBadge.sideIconAlert_","StatusBadge.sideIconError_","StatusBadge.sideIconInfo_","StatusBadge.sideIconNeutral_","StatusBadge.sideIconSuccess_"],
     "method-jsdoc": ["StatusBadge.updateLabelNode","StatusBadge.updateStateIconNode"],
     "method-order": ["StatusBadge.afterSetDeactivateSideIcons","StatusBadge.afterSetIconAlert","StatusBadge.afterSetLabelAlert"],
     "static-config-order": ["StatusBadge.currentSideIcon","StatusBadge.deactivateSideIcons_"]
@@ -138,20 +128,17 @@
   "src/component/Timer.mjs": {
     "class-summary-first": ["Timer"],
     "method-order": ["Timer.afterSetColorEnd","Timer.afterSetColorStart","Timer.updateProperties"],
-    "no-function-keyword": ["Timer.onTimerClick"],
     "static-config-order": ["Timer.dimensions_"]
   },
   "src/component/Toast.mjs": {
     "class-summary-first": ["Toast"],
     "method-order": ["Toast.afterSetClosable","Toast.afterSetMounted"],
-    "no-function-keyword": ["Toast.destroy"],
     "no-method-const": ["Toast.afterSetAction","Toast.destroy","Toast.onToastAction"],
     "prefer-me-alias": ["Toast.onToastAction"]
   },
   "src/component/Video.mjs": {
     "class-summary-first": ["Video"],
-    "local-reactive-tag": ["Video.url_"],
-    "missing-config-jsdoc": ["Video.baseCls","Video.className","Video.ntype","Video.url_"],
+    "missing-config-jsdoc": ["Video.baseCls","Video.className","Video.ntype"],
     "prefer-me-alias": ["Video.handleAutoplay"],
     "static-config-order": ["Video.autoPlay"]
   },
@@ -161,9 +148,6 @@
     "no-method-const": ["MarkdownComponent.estimateHeight","MarkdownComponent.onTranscriptScroll","MarkdownComponent.renderWindow","MarkdownComponent.tailRange","MarkdownComponent.windowRange"],
     "prefer-batch-set": ["MarkdownComponent.afterSetValue","MarkdownComponent.onTranscriptScroll"],
     "prefer-me-alias": ["MarkdownComponent.construct"]
-  },
-  "src/component/markdown/Parser.mjs": {
-    "neo-class-setup": ["MarkdownParser"]
   },
   "src/component/mwc/Button.mjs": {
     "class-summary-first": ["Button"]
@@ -186,7 +170,6 @@
   "src/component/wrapper/MapboxGL.mjs": {
     "class-summary-first": ["MapboxGL"],
     "compact-jsdoc-loss": ["MapboxGL.center_"],
-    "local-reactive-tag": ["MapboxGL.mapboxStyle_"],
     "no-method-const": ["MapboxGL.afterSetMounted","MapboxGL.convertToGeoJson"],
     "static-config-order": ["MapboxGL.center_","MapboxGL.zoom_"]
   },

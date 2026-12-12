@@ -1,7 +1,8 @@
 {
-    "appPath"         : "docs/app.mjs",
-    "basePath"        : "../",
-    "environment"     : "development",
-    "mainPath"        : "../src/Main.mjs",
-    "mainThreadAddons": ["DragDrop", "HighlightJS", "Navigator", "ResizeObserver", "Stylesheet"]
+    "appPath"             : "docs/app.mjs",
+    "basePath"            : "../",
+    "enableDocsPreviewCta": false,
+    "environment"         : "development",
+    "mainPath"            : "../src/Main.mjs",
+    "mainThreadAddons"    : ["DragDrop", "HighlightJS", "Navigator", "ResizeObserver", "Stylesheet"]
 }

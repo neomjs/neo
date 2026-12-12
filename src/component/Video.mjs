@@ -49,8 +49,9 @@ class Video extends BaseComponent {
          * @member {String} type='video/mp4'
          */
         type: 'video/mp4',
-        /*
+        /**
          * @member {String|null} url_=null
+         * @reactive
          */
         url_: null,
         /**

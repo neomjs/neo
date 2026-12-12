@@ -113,6 +113,15 @@ test.describe('Neo.grid.Container#getCellValues', () => {
         expect(grid.getCellValues({dataFields: ['name'], records: []})).toEqual([])
     });
 
+    test('raw mode refuses nonresident rows and still reads explicit rows', async () => {
+        store = createStore([{id: 1, name: 'Ada'}], [{name: 'name', type: 'String'}]);
+        grid  = await createGrid(store, [{dataField: 'name', text: 'Name'}]);
+        store.count = 10;
+
+        expect(grid.getCellValues({mode: 'raw'})).toEqual({refused: true, reason: 'incomplete-population'});
+        expect(grid.getCellValues({mode: 'raw', records: store.items})).toEqual([['Ada']])
+    });
+
     test('export mode applies exportRenderer and yields scalars only', async () => {
         const since = new Date(Date.UTC(2026, 10, 5));
 

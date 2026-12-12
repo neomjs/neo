@@ -123,6 +123,12 @@ server whose doc root is the workspace.
 If you drill down into the `apps` directory you'll see your applications.
 A workspace created with `npx neo-app --docs` also has a `docs` directory with the Neo.mjs API docs.
 
+Refresh on save is opt-in. To try it, run `npm run server-start -- --auto-refresh` (verified with Engine 14.3).
+Once the development themes are built, a theme CSS save refreshes the styles in place. If several windows share one
+App SharedWorker, a source save shows a notice instead of reloading; close every window using that worker and reopen
+the app to load it. The
+[build reference](https://github.com/neomjs/neo/blob/dev/buildScripts/README.md#live-reload-in-development) has the details.
+
 For `'pathname'` routing and `spaRoot` / `--no-spa-root` options on `npm run server-start`, see [Local Serving in the Routing tutorial](../tutorials/Routing.md#local-serving-fileservermjs-and-hosting-boundary).
 
 ## The structure of a simple app

@@ -86,9 +86,17 @@ test('unit is one classifier-gated job with stale-head and failure artifacts', a
     expect(step().if).toContain('steps.head.outputs.current');
     expect(step().env).toMatchObject({NEO_TEST_SKIP_CI: 'true'});
     for (const key of ['PROBE_SUITE', 'PROBE_SPECS', 'PROBE_REPEAT', 'IS_PROBE']) expect(step().env).toHaveProperty(key);
-    const artifact = job.steps.find(item => item.uses?.startsWith('actions/upload-artifact@'));
-    expect(artifact.if).toContain('failure()');
-    expect(artifact.with.path).toContain('test/playwright/test-results/unit-family')
+    const artifacts       = job.steps.filter(item => item.uses?.startsWith('actions/upload-artifact@')),
+          failureArtifact = artifacts.find(item => item.if?.includes('failure()')),
+          passArtifact    = artifacts.find(item => item.if?.includes('success()')),
+          manifestStep    = job.steps.find(item => item.name === 'Build unit pass manifest');
+
+    expect(failureArtifact.with.path).toBe('test/playwright/test-results/unit-family/');
+    expect(manifestStep.if).toContain('success()');
+    expect(manifestStep.run).toContain('test/playwright/buildPassManifest.mjs');
+    expect(passArtifact.with.name).toBe('pass-manifest-unit-${{ job.check_run_id }}');
+    expect(passArtifact.with.path).toBe('test/playwright/test-results/unit-family/pass-manifest.json');
+    expect(passArtifact.with['retention-days']).toBe(7)
 });
 
 test('ordinary selection executes all three in order and retains independent outputs', () => {

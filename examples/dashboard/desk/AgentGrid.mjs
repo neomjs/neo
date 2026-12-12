@@ -20,6 +20,7 @@ class AgentGrid extends GridContainer {
         /**
          * The selected agent, kept in step with the desk
          * @member {String|null} agentId_=null
+         * @reactive
          */
         agentId_: null,
         /**

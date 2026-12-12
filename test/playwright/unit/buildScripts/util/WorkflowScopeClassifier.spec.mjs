@@ -963,8 +963,24 @@ test.describe('Tests scope classifier — the red-on-base falsifier', () => {
         expect(outputsOf(runtime).run_red_on_base).toBe('true');
     });
 
-    test('a test-only change leaves no base source to compare', async () => {
-        const runtime = createRuntime({ files: [UNIT_SPEC, 'test/playwright/util/helpers.mjs'] });
+    test('a unit-spec and unit-fixture change leaves no base source to compare', async () => {
+        const runtime = createRuntime({ files: [UNIT_SPEC, 'test/playwright/unit/buildScripts/fixtures/childProcessStub.mjs', 'test/playwright/component/grid/Body.spec.mjs'] });
+
+        await executeScript(scopeScript(), runtime);
+
+        expect(outputsOf(runtime).run_red_on_base).toBe('false');
+    });
+
+    test('a non-spec test harness module beside a unit spec is base source and runs it', async () => {
+        const runtime = createRuntime({ files: [UNIT_SPEC, 'test/playwright/playwright.config.unit.mjs'] });
+
+        await executeScript(scopeScript(), runtime);
+
+        expect(outputsOf(runtime).run_red_on_base).toBe('true');
+    });
+
+    test('a change to the runner itself is not base source', async () => {
+        const runtime = createRuntime({ files: [UNIT_SPEC, 'test/playwright/runRedOnBase.mjs', 'test/playwright/compareRedOnBase.mjs'] });
 
         await executeScript(scopeScript(), runtime);
 

@@ -58,7 +58,7 @@ class VesselPark extends Base {
      * @param {Object} [config={}]
      */
     construct(config={}) {
-        const effective = {...this.constructor.config, ...config};
+        let effective = {...this.constructor.config, ...config};
         if (['disposeVessel', 'parkVessel', 'reshowVessel'].some(key => typeof effective[key] !== 'function')) {
             throw new Error('VesselPark: disposeVessel, parkVessel and reshowVessel are required function seams')
         }
@@ -120,7 +120,7 @@ class VesselPark extends Base {
     restore(vessel) {
         if (this.reshowing) return this.reshowing.promise;
 
-        const result = this.settleEffect(this.callEffect(this.reshowVessel, {
+        let result = this.settleEffect(this.callEffect(this.reshowVessel, {
             itemId    : vessel.itemId,
             rect      : vessel.preConversionRect,
             windowName: vessel.windowName
@@ -133,7 +133,7 @@ class VesselPark extends Base {
             return result
         }
 
-        const state = {generation: vessel.generation, phase: 'reshowing', promise: null, vessel};
+        let state = {generation: vessel.generation, phase: 'reshowing', promise: null, vessel};
 
         this.reshowing = state;
         state.promise = result.then(admitted => {
@@ -157,7 +157,7 @@ class VesselPark extends Base {
      */
     finishTerminal(vessel, data, compensate=false) {
         if (data.outcome === 'committed') {
-            const disposed = this.settleEffect(this.callEffect(this.disposeVessel, {
+            let disposed = this.settleEffect(this.callEffect(this.disposeVessel, {
                 itemId: vessel.itemId, windowName: vessel.windowName, ...(vessel.workspaceKey && {workspaceKey: vessel.workspaceKey})
             }));
 
@@ -210,7 +210,7 @@ class VesselPark extends Base {
             return result
         }
 
-        const state = {generation: vessel.generation, phase: 'parking', promise: null, vessel};
+        let state = {generation: vessel.generation, phase: 'parking', promise: null, vessel};
 
         this.parking = state;
         state.promise = result.then(admitted => {
@@ -259,7 +259,7 @@ class VesselPark extends Base {
         if (!vessel || vessel.itemId !== data.itemId) return false;
 
         if (this.parking || this.reshowing) {
-            const prerequisite = this.parking?.promise ?? this.reshowing.promise,
+            let   prerequisite = this.parking?.promise ?? this.reshowing.promise,
                   state        = {generation: vessel.generation, phase: 'terminal', promise: null, vessel};
 
             this.pendingTerminal = state;
@@ -281,11 +281,11 @@ class VesselPark extends Base {
             return state.promise
         }
 
-        const state = {generation: vessel.generation, phase: 'terminal', promise: null, vessel};
+        let state = {generation: vessel.generation, phase: 'terminal', promise: null, vessel};
 
         this.pendingTerminal = state;
 
-        const result = this.finishTerminal(vessel, data);
+        let result = this.finishTerminal(vessel, data);
 
         if (this.isDestroyed) return false;
 
@@ -326,12 +326,12 @@ class VesselPark extends Base {
                 : false
         }
 
-        const vessel = this.pendingTerminal?.vessel ?? this.reshowing?.vessel ?? this.parking?.vessel ?? this.parked;
+        let vessel = this.pendingTerminal?.vessel ?? this.reshowing?.vessel ?? this.parking?.vessel ?? this.parked;
 
         if (!vessel || vessel.itemId !== itemId) return false;
 
         if (typeof retirement?.then === 'function') {
-            const state = {
+            let state = {
                 generation: vessel.generation,
                 phase     : 'retiring',
                 promise   : null,

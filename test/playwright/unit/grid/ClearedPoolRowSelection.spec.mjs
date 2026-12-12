@@ -143,6 +143,90 @@ test.describe('Neo.grid.Row cleared pool slot selection cleanup', () => {
         }
     });
 
+    test('detaching a borrowed store clears the locked and center slots until a populated store returns', async () => {
+        store = createStore();
+        grid  = await createGrid(store);
+
+        const {view} = grid;
+
+        grid.updateRowCount();
+        view.selectionModel.selectRow(4);
+        await view.promiseUpdate();
+
+        const slots = view.bodies.map(body => body.getRow(store.get(4)));
+
+        expect(view.selectedRecords).toEqual([store.get(4)]);
+        expect(grid.getAriaRoot()['aria-rowcount']).toBe(6);
+        expect(slots).toHaveLength(2);
+        for (const row of slots) expect(row.vdom.cls).toContain('neo-selected');
+
+        grid.store = null;
+        await view.promiseUpdate();
+
+        expect(view.mountedRows).toEqual([0, 0]);
+        expect(view.visibleRows).toEqual([0, 0]);
+        expect(grid.getAriaRoot()['aria-rowcount']).toBe(1);
+        expect(view.selectedRecords).toEqual([]);
+        for (const row of slots) {
+            expect(row.record).toBeNull();
+            expect(row.vnode.style.display).toBe('none');
+            expect(row.vdom.data.recordId).toBeUndefined();
+            expect(row.vdom['aria-selected']).toBeUndefined();
+            expect(row.vdom.cls).not.toContain('neo-selected')
+        }
+
+        store.data = [{id: 42, col1: 'New', col2: 'Locked'}];
+        await view.promiseUpdate();
+        for (const body of view.bodies) expect(body.items.some(row => row.record)).toBe(false);
+
+        grid.store = store;
+        await view.promiseUpdate();
+        expect(grid.getAriaRoot()['aria-rowcount']).toBe(2);
+        for (const body of view.bodies) {
+            const row = body.getRow(store.get(42));
+
+            expect(row.record).toBe(store.get(42));
+            expect(row.vnode.style?.display).not.toBe('none')
+        }
+    });
+
+    test('detaching during a dispatched row update leaves no projected record when it lands', async () => {
+        store = createStore();
+        grid  = await createGrid(store);
+
+        const {view} = grid,
+              update = VdomHelper.updateBatch,
+              flight = Promise.withResolvers();
+        let dispatched = false;
+
+        VdomHelper.updateBatch = async function(data) {
+            dispatched = true;
+            await flight.promise;
+            return update.call(this, data)
+        };
+
+        try {
+            store.updateRows([{key: 1, values: {col1: 'Changed'}}]);
+            await expect.poll(() => dispatched).toBe(true);
+            expect(view.isVdomUpdating).toBe(true);
+            // A resize can take the viewport away while the previous window is still landing.
+            view.availableRows = 0;
+            grid.store         = null
+        } finally {
+            VdomHelper.updateBatch = update;
+            flight.resolve()
+        }
+
+        await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
+        for (const body of view.bodies) {
+            expect(body.items.length).toBeGreaterThan(0);
+            for (const row of body.items) {
+                expect(row.record).toBeNull();
+                expect(row.vnode.style.display).toBe('none')
+            }
+        }
+    });
+
     test('RowModel custom selectedCls: shrinking the store clears custom selectedCls and aria-selected', async () => {
         store = createStore(4);
         grid  = await createGrid(store, {module: RowModel, selectedCls: 'custom-selected'});

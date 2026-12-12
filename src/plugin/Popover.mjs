@@ -51,7 +51,8 @@ class Popover extends Plugin {
         /**
          * Define popover to popover target alignment
          * Defaults to bottom center of popover is aligned to top center of owner
-         * @member {String} align='bc-tc'
+         * @member {String} align_='bc-tc'
+         * @reactive
          */
         align_: 'bc-tc',
         /**

@@ -61,7 +61,7 @@ class Container extends BaseContainer {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             content = this.getItem('content'),
             idOf    = cls => content.items.find(item => item.cls?.includes(cls))?.id;
 

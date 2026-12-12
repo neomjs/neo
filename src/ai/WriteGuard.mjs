@@ -118,7 +118,7 @@ class WriteGuard extends Base {
      * @returns {{granted: Boolean, conflict: Object|null, errors: String[], created: Boolean, reentrant: Boolean, token: Number|null, acquisition: Object|null, reclaimed: Object[]}}
      */
     requestWrite(lock) {
-        const now = this.readNow();
+        let now = this.readNow();
 
         if (now === null || !this.hasValidTtl()) {
             return {
@@ -133,8 +133,8 @@ class WriteGuard extends Base {
             }
         }
 
-        const reclaimed = this.sweepExpired(now);
-        const {lockTable, granted, conflict, errors, created, reentrant, acquiredLock} =
+        let reclaimed = this.sweepExpired(now);
+        let {lockTable, granted, conflict, errors, created, reentrant, acquiredLock} =
             LockRegistry.acquire(this.locks, lock);
 
         if (!granted) {
@@ -150,7 +150,7 @@ class WriteGuard extends Base {
             }
         }
 
-        const lease = created
+        let lease = created
             ? {
                 ...acquiredLock,
                 token      : ++this.tokenSequence,
@@ -183,7 +183,7 @@ class WriteGuard extends Base {
      * @returns {{began: Boolean}}
      */
     beginWrite(acquisition) {
-        const current = this.findCurrent(acquisition),
+        let   current = this.findCurrent(acquisition),
               now     = this.readNow();
 
         if (!current || now === null) {
@@ -215,13 +215,13 @@ class WriteGuard extends Base {
      * @returns {{ended: Boolean, released: Boolean, retained: Boolean}}
      */
     endWrite(acquisition, {failed=false, mutationDisposition='unknown', error} = {}) {
-        const current = this.findCurrent(acquisition);
+        let current = this.findCurrent(acquisition);
 
         if (!current || current.inFlight < 1) {
             return {ended: false, released: false, retained: false}
         }
 
-        const
+        let
             observedAt = this.readNow() ?? current.lastTouchAt,
             updated    = {
                 ...current,
@@ -238,7 +238,7 @@ class WriteGuard extends Base {
             return {ended: true, released: false, retained: true}
         }
 
-        const errorMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : null;
+        let errorMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : null;
 
         if (safeToRelease) {
             this.locks = this.locks.filter(held => held !== updated);
@@ -258,7 +258,7 @@ class WriteGuard extends Base {
      * @returns {{touched: Boolean}}
      */
     touchWrite(acquisition) {
-        const current = this.findCurrent(acquisition),
+        let   current = this.findCurrent(acquisition),
               now     = this.readNow();
 
         if (!current || now === null) {
@@ -279,7 +279,7 @@ class WriteGuard extends Base {
      * @returns {{released: Boolean, reason: String|null}}
      */
     releaseWrite(acquisition) {
-        const current = this.findCurrent(acquisition);
+        let current = this.findCurrent(acquisition);
 
         if (!current) {
             return {released: false, reason: 'stale-token'}
@@ -288,7 +288,7 @@ class WriteGuard extends Base {
             return {released: false, reason: 'in-flight'}
         }
 
-        const observedAt = this.readNow() ?? current.lastTouchAt;
+        let observedAt = this.readNow() ?? current.lastTouchAt;
 
         this.locks = this.locks.filter(held => held !== current);
         this.recordReceipt('explicit-release', current, observedAt);
@@ -304,9 +304,9 @@ class WriteGuard extends Base {
      * @returns {{released: Number}}
      */
     releaseAgent(selector) {
-        const before                = this.locks;
-        const {lockTable, released} = LockRegistry.releaseAll(before, selector);
-        const observedAt            = this.readNow();
+        let before                = this.locks;
+        let {lockTable, released} = LockRegistry.releaseAll(before, selector);
+        let observedAt            = this.readNow();
 
         this.locks = lockTable;
 
@@ -324,7 +324,7 @@ class WriteGuard extends Base {
      * @returns {Object[]}
      */
     heldLocks() {
-        const now = this.readNow();
+        let now = this.readNow();
 
         if (now !== null && this.hasValidTtl()) {
             this.sweepExpired(now)
@@ -338,7 +338,7 @@ class WriteGuard extends Base {
      * @returns {Object[]}
      */
     leaseReceipts() {
-        const now = this.readNow();
+        let now = this.readNow();
 
         if (now !== null && this.hasValidTtl()) {
             this.sweepExpired(now)
@@ -354,7 +354,7 @@ class WriteGuard extends Base {
      */
     readNow() {
         try {
-            const now = this.nowFn();
+            let now = this.nowFn();
             return Number.isFinite(now) ? now : null
         } catch {
             return null
@@ -377,13 +377,13 @@ class WriteGuard extends Base {
      * @protected
      */
     findCurrent(acquisition) {
-        const norm = LockRegistry.normalizeLock(acquisition);
+        let norm = LockRegistry.normalizeLock(acquisition);
 
         if (!norm || !Number.isInteger(acquisition?.token) || acquisition.token < 1) {
             return null
         }
 
-        const key = LockRegistry.lockKey(norm);
+        let key = LockRegistry.lockKey(norm);
 
         return this.locks.find(held => held.token === acquisition.token && LockRegistry.lockKey(held) === key) || null
     }
@@ -405,10 +405,10 @@ class WriteGuard extends Base {
      * @protected
      */
     sweepExpired(now) {
-        const kept = [], reclaimed = [];
+        let kept = [], reclaimed = [];
 
         this.locks.forEach(held => {
-            const expired = held.inFlight === 0 && Number.isFinite(held.lastTouchAt) &&
+            let expired = held.inFlight === 0 && Number.isFinite(held.lastTouchAt) &&
                 now - held.lastTouchAt >= this.leaseTtlMs;
 
             if (expired) {
@@ -433,7 +433,7 @@ class WriteGuard extends Base {
      * @protected
      */
     recordReceipt(reason, lease, observedAt, details = {}) {
-        const receipt = {
+        let receipt = {
             ...copyLease(lease),
             reason,
             observedAt,
@@ -441,7 +441,7 @@ class WriteGuard extends Base {
         };
 
         try {
-            const limit = Number.isInteger(this.receiptLimit) && this.receiptLimit > 0 ? this.receiptLimit : 100;
+            let limit = Number.isInteger(this.receiptLimit) && this.receiptLimit > 0 ? this.receiptLimit : 100;
             this.receiptLog = [...this.receiptLog, receipt].slice(-limit)
         } catch {
             // Observability failure must never alter the lock decision.

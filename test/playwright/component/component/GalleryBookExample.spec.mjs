@@ -89,11 +89,11 @@ test.describe('Standalone GalleryBook example', () => {
                 const heights = await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height));
                 expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
 
-                const overflow = await list.evaluate(node => node.scrollHeight - node.clientHeight);
                 if (height === 540) {
+                    const overflow = await list.evaluate(node => node.scrollHeight - node.clientHeight);
                     expect(overflow).toBeGreaterThan(0)
                 } else {
-                    expect(overflow).toBeLessThanOrEqual(1);
+                    await expect.poll(() => list.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
                     await expect(last).toBeInViewport({ratio: 0.99});
                     await expect(page.getByRole('navigation', {name: 'Book navigation'})).toBeInViewport({ratio: 0.99})
                 }

@@ -104,8 +104,8 @@ class AppWindow extends Dialog {
             this.tearOut = Neo.create(WindowTearOut, {owner: this, popupUrl: this.tearOutUrl});
             this.dragZoneConfig = {...this.dragZoneConfig, module: WindowDragZone, alwaysFireDragMove: true, allowOverdrag: true};
 
-            const toolbar = this.headerToolbar,
-                  factory = toolbar.actionMap?.['pop-out'];
+            let toolbar = this.headerToolbar,
+                factory = toolbar.actionMap?.['pop-out'];
 
             if (factory && !toolbar.getAction('pop-out')) {
                 toolbar.addActionContribution(factory())
@@ -192,7 +192,7 @@ class AppWindow extends Dialog {
      * @param {Object} data Keyboard event forwarded by Main
      */
     onKeyDownEscape(data) {
-        const zone = this.tearOut && this.dragZone;
+        let zone = this.tearOut && this.dragZone;
         if (zone?.gesture) {
             zone.onDragCancel(data)
         } else if (!zone || data?.timeStamp == null || zone.cancelledAt !== data.timeStamp) {
@@ -230,7 +230,7 @@ class AppWindow extends Dialog {
     async popOutWindow() {
         if (this.#popOutPending || !this.#canPopOut) return false;
 
-        const {windowId} = this;
+        let {windowId} = this;
         this.#popOutPending = true;
 
         try {
@@ -239,14 +239,14 @@ class AppWindow extends Dialog {
                 if (!this.#canPopOut || this.windowId !== windowId) return false
             }
 
-            const [rect, windowData] = await Promise.all([
+            let [rect, windowData] = await Promise.all([
                 this.getDomRect(),
                 Neo.Main.getWindowData({windowId})
             ]);
 
             if (!this.#canPopOut || this.windowId !== windowId) return false;
 
-            const {innerRect} = Window.calculateGeometry(windowData);
+            let {innerRect} = Window.calculateGeometry(windowData);
 
             return Boolean(await this.tearOut.open({rect: {
                 left  : innerRect.left + rect.left,
@@ -269,7 +269,7 @@ class AppWindow extends Dialog {
      * @param {Boolean} visible
      */
     setTearOutSourceVisible(visible) {
-        const style = this.wrapperStyle;
+        let style = this.wrapperStyle;
 
         if (!visible && !this.#sourceVisibility) {
             this.#sourceVisibility = {value: style?.visibility};

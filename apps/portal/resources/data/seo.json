@@ -2686,6 +2686,12 @@
         "schemaType": "WebPage",
         "lastmod": "2026-12-06"
     },
+    "/examples/worker/resonanceTable/index.html": {
+        "title": "Resonance Table — Multi-Window WebGL2 Wave Tank & Interferometer | Neo.mjs",
+        "description": "Real-time WebGL2 2D wave-equation PDE in the Canvas Worker with hydrophone oscilloscope telemetry, Across-the-Desk multi-window wave propagation, and a 3s main-thread freeze proof.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-11"
+    },
     "/examples/worker/task/index.html": {
         "title": "Heavy work off the UI · Neo Task Worker — Live Demo | Neo.mjs",
         "description": "The same prime count in two workers shows when the interface can keep responding. Type while the Task Worker runs, then run the App Worker and compare the...",

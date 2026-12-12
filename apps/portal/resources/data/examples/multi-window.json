@@ -128,6 +128,45 @@
         }
     },
     {
+        "id": "resonance-table",
+        "family": "multi-window",
+        "order": 148,
+        "alsoIn": [
+            "platform",
+            "charts"
+        ],
+        "component": "Canvas Worker & Shared State",
+        "keywords": [
+            "webgl2",
+            "offscreencanvas",
+            "canvas-worker",
+            "wave",
+            "pde",
+            "interferometer",
+            "hydrophone",
+            "oscilloscope",
+            "multi-window",
+            "main-thread-blocker"
+        ],
+        "name": "Resonance Table",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Simulate 2D wave interference and hydrophones across windows",
+        "lookFor": "Drag Probe A or B across interference fringes, open Across the Desk to pass waves between OS windows, and press Freeze Main Thread (3s) to watch the Canvas Worker PDE keep running.",
+        "scope": "Allow popups for separate desktop windows. Listen enables Web Audio interferometer synthesis.",
+        "featured": false,
+        "image": "devmode/resonance-table-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/resonanceTable",
+        "urls": {
+            "devmode": "examples/worker/resonanceTable/index.html",
+            "dist_dev": "dist/development/examples/worker/resonanceTable/index.html",
+            "dist_esm": "dist/esm/examples/worker/resonanceTable/index.html",
+            "dist_prod": "dist/production/examples/worker/resonanceTable/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "multi-window-covid-gallery",
         "family": "multi-window",
         "order": 150,

@@ -4,15 +4,13 @@
     "max-positional-params": ["Workspace.afterNativeOwnerChange","Workspace.createProjectionPlaceholder","Workspace.getPaneHeaderText","Workspace.onDockProjectionFailed","Workspace.onTearOutDocumentChange","Workspace.projectDockModel","Workspace.projectDockZoneDocument","Workspace.recreateDockPane","Workspace.refreshDockWorkspace","Workspace.reparentDockPane","Workspace.resolveDockReturnDescriptor"],
     "method-jsdoc": ["Workspace.afterSetActivePerspective","Workspace.beforeSetActivePerspective","Workspace.bindNativeWindowSource","Workspace.getNativeWindowOwnerWindowId","Workspace.getNativeWindowReturnPlacements","Workspace.getNativeWindowRoute","Workspace.resetPerspective"],
     "method-order": ["Workspace.admitDockPopOut","Workspace.admitTearOutConnection","Workspace.afterNativeOwnerChange","Workspace.afterRefreshDockWorkspace","Workspace.afterSetActivePerspective","Workspace.afterSetDockHeaderActionPolicy","Workspace.afterSetHeaderActionsShowOnHover","Workspace.afterSetMounted","Workspace.afterSetTopologyGroupId","Workspace.afterTearOutWindowDisconnect","Workspace.applyTearOutOperation","Workspace.beforeSetActivePerspective","Workspace.beforeSetDockHeaderActionPolicy","Workspace.bindNativeWindowSource","Workspace.chainProjection","Workspace.closeTearOutVessel","Workspace.declaredPerspectives","Workspace.dismissRailReveal","Workspace.forEachDockRail","Workspace.getActiveDockItemId","Workspace.getDockCollaboratorOptions","Workspace.getDockParticipantSeams","Workspace.getDockParticipationConfig","Workspace.getNativeWindowOpenConfig","Workspace.getNativeWindowOwnerWindowId","Workspace.getPaneDeclaration","Workspace.hasDockRecreateFallback","Workspace.loadTransactionManager","Workspace.materializeDockPane","Workspace.observeBoundWindowGeometry","Workspace.observeWindowGeometry","Workspace.onDockPaneReturn","Workspace.onDockProjectionFailed","Workspace.onDockWorkspaceReturn","Workspace.openTearOutVessel","Workspace.perspectiveOriginChange","Workspace.popOutRailItem","Workspace.projectDockModel","Workspace.publishPaneContract","Workspace.reportDockAdoptionFailure","Workspace.resolveFreshPane","Workspace.retireDockParticipation","Workspace.tearOutKeySuffix"],
-    "no-method-const": ["Workspace.afterSetMounted","Workspace.beforeSetActivePerspective","Workspace.bindNativeWindowSource","Workspace.chainProjection","Workspace.closeTearOutVessel","Workspace.construct","Workspace.destroy","Workspace.forEachDockRail","Workspace.get dockPopOutActionActive","Workspace.getDockParticipantSeams","Workspace.getPaneDeclaration","Workspace.getRefreshOptions","Workspace.materializeDockPane","Workspace.onAfterConstructed","Workspace.onDockHeaderAction","Workspace.onDockProjectionFailed","Workspace.onNativeWindowRelease","Workspace.openPane","Workspace.openTearOutVessel","Workspace.projectDockCommit","Workspace.projectDockModel","Workspace.projectDockZoneDocument","Workspace.refreshDockWorkspace","Workspace.releaseStaleRevealPanes","Workspace.reparentDockPane","Workspace.reportDockAdoptionFailure","Workspace.resolveDockReturnDescriptor","Workspace.resolveFreshPane","Workspace.resolveLivePane","Workspace.resolvePane","Workspace.resolveProjectedPane","Workspace.resolveTopologyGroup","Workspace.tearOutKeySuffix"],
     "prefer-me-alias": ["Workspace.afterSetActivePerspective","Workspace.afterSetWindowId","Workspace.construct","Workspace.getDockHost","Workspace.getPerspectiveDocument","Workspace.loadTransactionManager","Workspace.materializeDockPane","Workspace.observeBoundWindowGeometry","Workspace.onDockWorkspaceReturn","Workspace.onNativeWindowDetached","Workspace.onNativeWindowRelease","Workspace.onTopologyGroupBinding","Workspace.projectDockCommit","Workspace.resolveFreshPane","Workspace.resolvePane","Workspace.resolveProjectedPane"],
     "static-config-order": ["Workspace.activePerspective_","Workspace.className","Workspace.dockActionTooltips_","Workspace.dockHeaderActionPolicy_","Workspace.dockLockIconCls","Workspace.dockParticipation","Workspace.dockPopOutIconCls","Workspace.enableDockHeaderActionsPlugin","Workspace.enableDockMaximizeAction","Workspace.enableDockPopOutAction","Workspace.nativeWindowClosePolicy"]
   },
   "src/dashboard/dock/interaction/DragAffordances.mjs": {
     "class-summary-first": ["DragAffordances"],
     "max-positional-params": ["DragAffordances.reportUnlanded"],
-    "method-order": ["DragAffordances.destroy","DragAffordances.guardEmptyWrap","DragAffordances.onDragCancel","DragAffordances.reportTearOut"],
-    "no-method-const": ["DragAffordances.ensureGeometry","DragAffordances.getGeometrySignature","DragAffordances.guardEmptyWrap","DragAffordances.onDragMove","DragAffordances.previewAt","DragAffordances.renderPreview","DragAffordances.resolvePreview"]
+    "method-order": ["DragAffordances.destroy","DragAffordances.guardEmptyWrap","DragAffordances.onDragCancel","DragAffordances.reportTearOut"]
   },
   "src/dashboard/dock/interaction/Preview.mjs": {
     "class-summary-first": ["Preview"],
@@ -28,7 +26,6 @@
   "src/dashboard/dock/interaction/Rail.mjs": {
     "max-positional-params": ["Rail.onRevealStateChange"],
     "method-order": ["Rail.afterSetAutoHideRevealOnHover","Rail.afterSetDockRevealLocked","Rail.applyRevealIntent","Rail.createRevealPlaceholder","Rail.currentRevealRailItem","Rail.destroy","Rail.dismissReveal","Rail.onAppMouseDown","Rail.onConstructed","Rail.onOverlayFocusLeave","Rail.onTabClick"],
-    "no-method-const": ["Rail.applyRevealIntent","Rail.createRevealMachine","Rail.createRevealPlaceholder","Rail.currentRevealRailItem","Rail.destroy","Rail.releaseRevealPane"],
     "prefer-me-alias": ["Rail.construct"],
     "static-config-order": ["Rail.applyDockZoneOperation","Rail.dockRevealLocked_","Rail.revealDismissGraceMs_"]
   },
@@ -39,18 +36,15 @@
     "static-config-order": ["RevealOverlay.pinTooltip","RevealOverlay.revealedItem_"]
   },
   "src/dashboard/dock/interaction/RevealStateMachine.mjs": {
-    "compact-jsdoc-loss": ["RevealStateMachine.DISMISS_GRACE_MS","RevealStateMachine.DWELL_MS","RevealStateMachine.className","RevealStateMachine.dwellMs_","RevealStateMachine.graceMs_","RevealStateMachine.onChange_","RevealStateMachine.pendingItemId","RevealStateMachine.revealOnHover_","RevealStateMachine.transitionController"],
-    "local-reactive-tag": ["RevealStateMachine.dwellMs_","RevealStateMachine.graceMs_","RevealStateMachine.onChange_","RevealStateMachine.revealOnHover_"],
+    "compact-jsdoc-loss": ["RevealStateMachine.DISMISS_GRACE_MS","RevealStateMachine.DWELL_MS","RevealStateMachine.className","RevealStateMachine.pendingItemId","RevealStateMachine.transitionController"],
     "max-positional-params": ["RevealStateMachine.transition","RevealStateMachine.transitionAfter"],
     "method-jsdoc": ["RevealStateMachine.outsideClick","RevealStateMachine.overlayFocusEnter","RevealStateMachine.overlayFocusLeave","RevealStateMachine.overlayPointerEnter","RevealStateMachine.overlayPointerLeave","RevealStateMachine.tabHoverOut"],
     "method-order": ["RevealStateMachine.isCurrentTransition"],
-    "no-method-const": ["RevealStateMachine.beforeSetDwellMs","RevealStateMachine.beforeSetGraceMs","RevealStateMachine.tabHoverIn","RevealStateMachine.tabHoverOut","RevealStateMachine.transition","RevealStateMachine.transitionAfter"],
     "prefer-me-alias": ["RevealStateMachine.hold","RevealStateMachine.isCurrentTransition","RevealStateMachine.itemCleared","RevealStateMachine.overlayFocusEnter","RevealStateMachine.overlayPointerEnter","RevealStateMachine.overlayPointerLeave","RevealStateMachine.release","RevealStateMachine.tabClick"]
   },
   "src/dashboard/dock/interaction/TabSortZone.mjs": {
     "class-summary-first": ["TabSortZone"],
     "method-order": ["TabSortZone.checkWindowBoundary","TabSortZone.endWindowDrag","TabSortZone.getDragProxyConfig","TabSortZone.isReleasedInside","TabSortZone.isStackHandleDrag","TabSortZone.onDockBoundaryEntry","TabSortZone.onDragCancel","TabSortZone.onDragMove","TabSortZone.onRemoteDropOut","TabSortZone.resumeWindowDrag"],
-    "no-method-const": ["TabSortZone.getDragProxyConfig","TabSortZone.isReleasedInside","TabSortZone.onDragMove","TabSortZone.processDragEnd"],
     "prefer-batch-set": ["TabSortZone.onDragStart","TabSortZone.processDragEnd"],
     "static-config-order": ["TabSortZone.className","TabSortZone.dockGroupNodeId","TabSortZone.dockReleaseTolerance","TabSortZone.enableCrossZoneDrag"]
   },
@@ -58,35 +52,29 @@
     "class-summary-first": ["Authoring"],
     "compact-jsdoc-loss": ["Authoring.defaultPerspectiveName"],
     "max-positional-params": ["Authoring.readNode","Authoring.toItem","Authoring.validateItemPolicy","Authoring.validateJson","Authoring.validateSplit"],
-    "no-method-const": ["Authoring.fromDocument","Authoring.fromZones","Authoring.readNode","Authoring.toConfig","Authoring.toItem","Authoring.validateDocument","Authoring.validateJson","Authoring.validateSplit"],
     "prefer-me-alias": ["Authoring.fromZones","Authoring.readNode","Authoring.toItem","Authoring.validateDocument"]
   },
   "src/dashboard/dock/model/Operations.mjs": {
     "class-summary-first": ["Operations"],
-    "max-positional-params": ["Operations.appendingReturnDescriptor","Operations.centerWellReturnDescriptor","Operations.foldPlacements","Operations.transferItem","Operations.transferNode"],
-    "no-method-const": ["Operations.addItem","Operations.appendingReturnDescriptor","Operations.applyOperation","Operations.centerWellReturnDescriptor","Operations.foldPlacements"]
+    "max-positional-params": ["Operations.appendingReturnDescriptor","Operations.centerWellReturnDescriptor","Operations.foldPlacements","Operations.transferItem","Operations.transferNode"]
   },
   "src/dashboard/dock/model/Persistence.mjs": {
     "class-summary-first": ["Persistence"],
-    "compact-jsdoc-loss": ["Persistence.fallbackTargetKeys","Persistence.placementHintKeys","Persistence.topologyCollectionKeys","Persistence.topologyKeys","Persistence.unsafeRecordKeys"],
-    "no-method-const": ["Persistence.capturePerspective","Persistence.captureTopologyPerspective","Persistence.createTopologyCollection","Persistence.reservedNameErrors","Persistence.restoreActiveTopology","Persistence.restoreTopology","Persistence.validateDeclaredOrigin","Persistence.validateTopology","Persistence.validateTopologyCollection"]
+    "compact-jsdoc-loss": ["Persistence.fallbackTargetKeys","Persistence.placementHintKeys","Persistence.topologyCollectionKeys","Persistence.topologyKeys","Persistence.unsafeRecordKeys"]
   },
   "src/dashboard/dock/model/TopologyDiff.mjs": {
     "class-summary-first": ["TopologyDiff"],
     "max-positional-params": ["TopologyDiff.diffDockDocuments","TopologyDiff.hasAutoHideFlip"],
-    "no-method-const": ["TopologyDiff.diffDockDocuments","TopologyDiff.indexItemLocations"],
     "prefer-me-alias": ["TopologyDiff.diffDockDocuments"]
   },
   "src/dashboard/dock/model/TopologyReconciler.mjs": {
     "class-summary-first": ["TopologyReconciler"],
     "compact-jsdoc-loss": ["TopologyReconciler.REASON_APPLY_ERROR","TopologyReconciler.REASON_NO_LIVE_WORKSPACE","TopologyReconciler.REASON_VALIDATION_FAILED"],
-    "max-positional-params": ["TopologyReconciler.validationFailure"],
-    "no-method-const": ["TopologyReconciler.reconcile","TopologyReconciler.validateLiveWorkspaces","TopologyReconciler.validationFailure"]
+    "max-positional-params": ["TopologyReconciler.validationFailure"]
   },
   "src/dashboard/dock/model/WorkspaceDocument.mjs": {
     "class-summary-first": ["WorkspaceDocument"],
-    "max-positional-params": ["WorkspaceDocument.attachNode","WorkspaceDocument.findNonJsonValue","WorkspaceDocument.findUnexpectedKey","WorkspaceDocument.normalizeSplitSizes","WorkspaceDocument.restoreNodeHome","WorkspaceDocument.setZoneNodeId"],
-    "no-method-const": ["WorkspaceDocument.composeTopologyFingerprint","WorkspaceDocument.computeShapeFingerprint","WorkspaceDocument.findParentSlot","WorkspaceDocument.normalizeTree","WorkspaceDocument.restoreNodeHome","WorkspaceDocument.validate","WorkspaceDocument.validateItemPolicy"]
+    "max-positional-params": ["WorkspaceDocument.attachNode","WorkspaceDocument.findNonJsonValue","WorkspaceDocument.findUnexpectedKey","WorkspaceDocument.normalizeSplitSizes","WorkspaceDocument.restoreNodeHome","WorkspaceDocument.setZoneNodeId"]
   },
   "src/dashboard/dock/persistence/PerspectiveLibrary.mjs": {
     "max-positional-params": ["PerspectiveLibrary.commit","PerspectiveLibrary.renamePerspective","PerspectiveLibrary.upsertSavedLayout"],
@@ -97,7 +85,6 @@
   "src/dashboard/dock/persistence/TopologyLibrary.mjs": {
     "compact-jsdoc-loss": ["TopologyLibrary.lastErrors"],
     "method-order": ["TopologyLibrary.#enqueue","TopologyLibrary.adoptCollection","TopologyLibrary.afterSetCollection","TopologyLibrary.beforeSetCollection","TopologyLibrary.destroy"],
-    "no-method-const": ["TopologyLibrary.#enqueue","TopologyLibrary.#refuse","TopologyLibrary.adoptCollection","TopologyLibrary.attachGroup","TopologyLibrary.beforeSetCollection","TopologyLibrary.createIndexedDBAdapter","TopologyLibrary.destroy","TopologyLibrary.hydrate","TopologyLibrary.persist","TopologyLibrary.persistCurrent","TopologyLibrary.prepareSelection","TopologyLibrary.resolve","TopologyLibrary.retireIfHeadless","TopologyLibrary.save"],
     "no-private-methods": ["TopologyLibrary.#clearRetry","TopologyLibrary.#enqueue","TopologyLibrary.#refuse"],
     "prefer-me-alias": ["TopologyLibrary.#clearRetry","TopologyLibrary.#refuse","TopologyLibrary.adoptCollection","TopologyLibrary.attachGroup","TopologyLibrary.destroy","TopologyLibrary.hydrate","TopologyLibrary.persist","TopologyLibrary.persistCurrent","TopologyLibrary.retireIfHeadless","TopologyLibrary.save"],
     "static-config-order": ["TopologyLibrary.declaredPerspectives"]
@@ -105,65 +92,53 @@
   "src/dashboard/dock/plugin/HeaderActions.mjs": {
     "max-positional-params": ["HeaderActions.recreateDockPane"],
     "method-order": ["HeaderActions.commitRecreateCandidate","HeaderActions.focusDockCloseTarget","HeaderActions.handleDockCloseAction","HeaderActions.measureDockPaneRect","HeaderActions.popOutDockItem"],
-    "no-method-const": ["HeaderActions.commitRecreateCandidate","HeaderActions.handleDockCloseAction","HeaderActions.handleDockReloadAction","HeaderActions.popOutDockItem","HeaderActions.prepareRecreateCandidate","HeaderActions.recreateDockPane"],
     "prefer-me-alias": ["HeaderActions.handleDockCloseAction","HeaderActions.recreateDockPane"]
   },
   "src/dashboard/dock/plugin/Maximize.mjs": {
     "compact-jsdoc-loss": ["Maximize.iconCls","Maximize.restoreIconCls"],
     "max-positional-params": ["Maximize.isNeutralChange"],
     "method-order": ["Maximize.afterSetMaximizedNodeId","Maximize.applyPresentation","Maximize.captureFirst","Maximize.destroy","Maximize.dismissRevealOverlays","Maximize.fail","Maximize.focusTarget","Maximize.getDockProjectionOptions","Maximize.isNeutralChange","Maximize.onBeforeDockZoneDocumentChange","Maximize.onEscape","Maximize.onOwnerResize","Maximize.registerResizeObserver"],
-    "no-method-const": ["Maximize.isNeutralChange","Maximize.rectStyle"],
     "prefer-me-alias": ["Maximize.getDockProjectionOptions"]
   },
   "src/dashboard/dock/projection/Cycle.mjs": {
     "max-positional-params": ["Cycle.run"],
-    "method-order": ["Cycle.beginWait"],
-    "no-method-const": ["Cycle.beginWait","Cycle.construct","Cycle.run"]
+    "method-order": ["Cycle.beginWait"]
   },
   "src/dashboard/dock/projection/HeaderActionPolicy.mjs": {
     "compact-jsdoc-loss": ["HeaderActionPolicy.lockDragState","HeaderActionPolicy.lockPaneState"],
     "method-order": ["HeaderActionPolicy.createActionBindings","HeaderActionPolicy.createNodeLockBinding","HeaderActionPolicy.createRailLockBinding","HeaderActionPolicy.destroy"],
-    "no-function-keyword": ["HeaderActionPolicy.createNodeLockBinding","HeaderActionPolicy.createRailLockBinding","HeaderActionPolicy.createRailPopOutBinding"],
-    "no-method-const": ["HeaderActionPolicy.createActionBindings","HeaderActionPolicy.publishDocument"],
     "prefer-me-alias": ["HeaderActionPolicy.inheritRestoreState"]
   },
   "src/dashboard/dock/projection/LayoutAdapter.mjs": {
     "max-positional-params": ["LayoutAdapter.createEdgeRail","LayoutAdapter.createEdgeSplitterAffordance","LayoutAdapter.createRailTab","LayoutAdapter.createSplitterAffordance","LayoutAdapter.createStackHeader","LayoutAdapter.decorateItemConfig","LayoutAdapter.decorateProjectedItem","LayoutAdapter.projectEdgeBand","LayoutAdapter.projectEdgeZoneNode","LayoutAdapter.projectItem","LayoutAdapter.projectRailFrame","LayoutAdapter.projectSplitNode","LayoutAdapter.projectTabsNode"],
-    "no-method-const": ["LayoutAdapter.createEdgeRail","LayoutAdapter.decorateProjectedItem","LayoutAdapter.projectSplitNode","LayoutAdapter.projectTabsNode","LayoutAdapter.resolveRevealExtent"],
     "prefer-me-alias": ["LayoutAdapter.project","LayoutAdapter.projectEdgeZoneNode","LayoutAdapter.projectItem","LayoutAdapter.projectNode","LayoutAdapter.projectSplitNode"]
   },
   "src/dashboard/dock/projection/MotionSignal.mjs": {
     "max-positional-params": ["MotionSignal.enter"],
-    "no-method-const": ["MotionSignal.leave"],
     "prefer-me-alias": ["MotionSignal.enter","MotionSignal.leave"]
   },
   "src/dashboard/dock/projection/PerspectiveState.mjs": {
     "compact-jsdoc-loss": ["PerspectiveState.className"],
-    "max-positional-params": ["PerspectiveState.isModified"],
-    "no-method-const": ["PerspectiveState.isModified","PerspectiveState.publishDocument","PerspectiveState.read","PerspectiveState.seedProvider"]
+    "max-positional-params": ["PerspectiveState.isModified"]
   },
   "src/dashboard/dock/projection/Reconciler.mjs": {
     "max-positional-params": ["Reconciler.prepareTabChromeProjection","Reconciler.reconcileStableTopology","Reconciler.reconcileTabChrome","Reconciler.restoreHeldReveals","Reconciler.settleFlight","Reconciler.settleHeldReveals"],
-    "no-method-const": ["Reconciler.collectProjectedRails","Reconciler.collectProjectedTabs","Reconciler.collectProjectionTopology","Reconciler.configDerivedClasses","Reconciler.liveShell","Reconciler.moveRetainedRails","Reconciler.moveRetainedTabChrome","Reconciler.prepareTabChromeProjection","Reconciler.reconcileProjection","Reconciler.reconcileStableTopology","Reconciler.reconcileTabChrome","Reconciler.restoreHeldReveals","Reconciler.settleFailedInitialProjection","Reconciler.settleFailedProjection","Reconciler.settleFlight","Reconciler.settleHeldReveals"],
     "prefer-me-alias": ["Reconciler.prepareTabChromeProjection","Reconciler.reconcileProjection","Reconciler.reconcileStableTopology"]
   },
   "src/dashboard/dock/window/DragTarget.mjs": {
     "class-summary-first": ["DragTarget"],
     "max-positional-params": ["DragTarget.resumeWindowDrag"],
     "method-order": ["DragTarget.answerWhenPreviewable","DragTarget.awaitRemoteDragEmbodiment","DragTarget.clearRemoteState","DragTarget.onRemoteDragMove","DragTarget.onRemoteDrop"],
-    "no-method-const": ["DragTarget.answerWhenPreviewable","DragTarget.awaitRemoteDragEmbodiment","DragTarget.onRemoteDrop"],
     "prefer-me-alias": ["DragTarget.awaitRemoteDragEmbodiment"],
     "static-config-order": ["DragTarget.awaitDragEmbodiment","DragTarget.awaitPreviewable","DragTarget.previewFor"]
   },
   "src/dashboard/dock/window/NativeVesselTransaction.mjs": {
     "max-positional-params": ["NativeVesselTransaction.closeWorkspaceWindow","NativeVesselTransaction.publishWorkspaceEffect","NativeVesselTransaction.replayWorkspaceReturn","NativeVesselTransaction.resolveAdmissions","NativeVesselTransaction.resolveVessel"],
-    "no-method-const": ["NativeVesselTransaction.closeVessel","NativeVesselTransaction.closeWorkspaceWindow","NativeVesselTransaction.embodyWorkspace","NativeVesselTransaction.focusVessel","NativeVesselTransaction.holdReleasedVessel","NativeVesselTransaction.observeWindowGeometry","NativeVesselTransaction.publishWorkspaceEffect","NativeVesselTransaction.releaseWorkspace","NativeVesselTransaction.replayWorkspaceReturn","NativeVesselTransaction.reshowVessel","NativeVesselTransaction.resolveAdmissions","NativeVesselTransaction.resolveVessel","NativeVesselTransaction.toFrameOrigin","NativeVesselTransaction.watchVesselHandle"],
     "prefer-me-alias": ["NativeVesselTransaction.replayWorkspaceReturn"]
   },
   "src/dashboard/dock/window/Participation.mjs": {
     "class-summary-first": ["Participation"],
     "method-order": ["Participation.commitDrop","Participation.defaultAwaitDragEmbodiment","Participation.defaultClearPreview","Participation.defaultGetDocument","Participation.defaultIsDragEmbodimentLive","Participation.defaultPromoteDragEmbodiment","Participation.defaultResolveOwnershipId","Participation.defaultRestoreDragEmbodiment","Participation.defaultStageDragEmbodiment","Participation.destroy"],
-    "no-method-const": ["Participation.commitDrop","Participation.defaultAwaitDragEmbodiment","Participation.defaultAwaitPreviewable","Participation.defaultIsDragEmbodimentLive","Participation.defaultResolveNativeWindowDrag"],
     "prefer-me-alias": ["Participation.defaultAwaitDragEmbodiment","Participation.defaultCommitTransfer","Participation.defaultStageDragEmbodiment","Participation.get ownershipId","Participation.resolveAffordances","Participation.resolveCommitTransfer"],
     "static-config-order": ["Participation.awaitDragEmbodiment","Participation.awaitPreviewable","Participation.clearPreview","Participation.getDocument","Participation.promoteDragEmbodiment","Participation.workspaceId"]
   },
@@ -172,7 +147,6 @@
     "max-positional-params": ["Placement.applyHint","Placement.moveWindow","Placement.relativeHint","Placement.resolvePosition","Placement.write"],
     "method-jsdoc": ["Placement.get receipts","Placement.moveWindow","Placement.readGeometry","Placement.readScreen"],
     "method-order": ["Placement.applyHint","Placement.destroy","Placement.ingest","Placement.moveWindow","Placement.observedHints","Placement.onGeometry","Placement.project"],
-    "no-method-const": ["Placement.#ingest","Placement.applyHint","Placement.construct","Placement.forGroup","Placement.generation","Placement.ingest","Placement.observedHints","Placement.onGeometry","Placement.prepare","Placement.project","Placement.resolveFallbacks","Placement.resolvePosition","Placement.resolveVesselSize","Placement.restoreBinding"],
     "no-private-methods": ["Placement.#ingest"],
     "prefer-me-alias": ["Placement.destroy","Placement.ingest","Placement.relativeHint","Placement.restoreBinding"],
     "static-config-order": ["Placement.initialHints"]
@@ -180,7 +154,6 @@
   "src/dashboard/dock/window/TearOut.mjs": {
     "max-positional-params": ["TearOut.adoptPane","TearOut.createVesselIdentity","TearOut.settleReturn"],
     "method-order": ["TearOut.adoptPane","TearOut.clearVessel","TearOut.commitDetach","TearOut.compensateFailedAdoption","TearOut.onBindingReleased","TearOut.onDockTearOutCancel","TearOut.onVesselRetired","TearOut.reparentAdopted","TearOut.retirePaneState"],
-    "no-method-const": ["TearOut.adoptPane","TearOut.commitDetach","TearOut.compensateFailedAdoption","TearOut.createVesselIdentity","TearOut.getProjectionCallbacks","TearOut.invalidateAdmission","TearOut.livePane","TearOut.onBindingReleased","TearOut.onDockTearOutCancel","TearOut.onDockTearOutEntry","TearOut.onDockTearOutExit","TearOut.onDockTearOutTerminal","TearOut.onVesselRetired","TearOut.reintegrateItem","TearOut.releasePane","TearOut.reparentAdopted","TearOut.retireActiveVessel","TearOut.retirePaneState","TearOut.retireVessel","TearOut.settleReturn","TearOut.takeReturningPane"],
     "prefer-batch-set": ["TearOut.retirePaneState"],
     "prefer-me-alias": ["TearOut.clearVessel","TearOut.destroy","TearOut.retirePaneState"]
   },
@@ -188,7 +161,6 @@
     "compact-jsdoc-loss": ["VesselEmbodiment.records"],
     "max-positional-params": ["VesselEmbodiment.settleStage"],
     "method-order": ["VesselEmbodiment.detach","VesselEmbodiment.promote","VesselEmbodiment.settleStage"],
-    "no-method-const": ["VesselEmbodiment.detach","VesselEmbodiment.promote","VesselEmbodiment.reattach","VesselEmbodiment.restore","VesselEmbodiment.settleStage","VesselEmbodiment.stage"],
     "prefer-me-alias": ["VesselEmbodiment.construct","VesselEmbodiment.reattach"]
   },
   "src/dashboard/dock/window/VesselPark.mjs": {
@@ -196,7 +168,6 @@
     "compact-jsdoc-loss": ["VesselPark.className","VesselPark.generation","VesselPark.parked","VesselPark.parking","VesselPark.pendingRetirement","VesselPark.pendingTerminal","VesselPark.reshowing"],
     "max-positional-params": ["VesselPark.finishTerminal"],
     "method-order": ["VesselPark.callEffect","VesselPark.clearState","VesselPark.finishTerminal","VesselPark.restore"],
-    "no-method-const": ["VesselPark.construct","VesselPark.finishTerminal","VesselPark.onConversionIn","VesselPark.onGestureTerminal","VesselPark.onVesselRetired","VesselPark.restore"],
     "prefer-me-alias": ["VesselPark.clearState","VesselPark.finishTerminal","VesselPark.get transition","VesselPark.onConversionIn","VesselPark.onGestureTerminal","VesselPark.onVesselRetired","VesselPark.restore"]
   },
   "src/dashboard/dock/window/WorkspaceSet.mjs": {
@@ -204,7 +175,6 @@
     "max-positional-params": ["WorkspaceSet.commit","WorkspaceSet.returnWorkspace"],
     "method-jsdoc": ["WorkspaceSet.get size"],
     "method-order": ["WorkspaceSet.adoptAll","WorkspaceSet.adoptTransfer","WorkspaceSet.commit","WorkspaceSet.getParticipant","WorkspaceSet.returnWorkspace"],
-    "no-method-const": ["WorkspaceSet.adoptAll","WorkspaceSet.adoptTransfer","WorkspaceSet.commit","WorkspaceSet.getParticipant","WorkspaceSet.getParticipantForBinding","WorkspaceSet.register","WorkspaceSet.returnWorkspace","WorkspaceSet.unregister","WorkspaceSet.write"],
     "prefer-me-alias": ["WorkspaceSet.ids","WorkspaceSet.register","WorkspaceSet.returnWorkspace","WorkspaceSet.unregister"]
   }
 }

@@ -79,7 +79,7 @@ class HierarchyTreeList extends TreeList {
      * @summary Builds class ancestry and deduplicated mixin toggles, checking only sources introduced by the selected class.
      */
     createStoreItems() {
-        const me        = this,
+        let me          = this,
               className = me.structureData.className,
               mainStore = me.up('main-container').store,
               classes   = new Map(mainStore.find({$kind: 'class'}).map(item => [item.neoClassName, item])),
@@ -111,11 +111,11 @@ class HierarchyTreeList extends TreeList {
                 sourceClassName: record.neoClassName
             });
 
-            const visitMixin = (name, parentId, path = new Set()) => {
+            let visitMixin = (name, parentId, path = new Set()) => {
                 if (seen.has(name) || path.has(name)) return;
 
-                const previous = mixins.get(name),
-                      source   = {
+                let previous = mixins.get(name),
+                      source = {
                           checked        : record.neoClassName === className,
                           configOrder    : previous?.configOrder ?? sources.length,
                           id             : previous?.id ?? `docs-mixin-${mixins.size}`,

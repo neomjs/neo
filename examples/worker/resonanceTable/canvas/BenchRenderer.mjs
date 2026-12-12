@@ -1,10 +1,12 @@
-import Base       from '../../../../src/canvas/Base.mjs';
-import Presets    from '../Presets.mjs';
-import WaveSolver from './WaveSolver.mjs';
+import Base                 from '../../../../src/canvas/Base.mjs';
+import OscilloscopeRenderer from './OscilloscopeRenderer.mjs';
+import Presets              from '../Presets.mjs';
+import WaveSolver           from './WaveSolver.mjs';
 
 const
-    DEG_TO_RAD = Math.PI / 180,
-    hasRaf     = typeof requestAnimationFrame === 'function';
+    DEG_TO_RAD  = Math.PI / 180,
+    HISTORY_LEN = 48,
+    hasRaf      = typeof requestAnimationFrame === 'function';
 
 const DISPLAY_VS = `#version 300 es
 layout(location = 0) in vec2 aPos;
@@ -185,12 +187,16 @@ class BenchRenderer extends Base {
         remote: {
             app: [
                 'addImpulse',
+                'announceBlock',
                 'clearGraph',
                 'clearWave',
+                'finishBlock',
                 'getStats',
+                'getTelemetry',
                 'initGraph',
                 'pause',
                 'resume',
+                'setClock',
                 'setPlaying',
                 'setScene',
                 'setSimOptions',
@@ -208,6 +214,18 @@ class BenchRenderer extends Base {
     }
 
     /**
+     * Active freeze-recording buffer (`{clocks: Number[], frames: {steps: Number, t: Number}[]}`), or `null` when idle.
+     * @member {Object|null} blockRecording=null
+     * @protected
+     */
+    blockRecording = null
+    /**
+     * Latest App-Worker clock text observed over the worker channel.
+     * @member {Object} clock
+     * @protected
+     */
+    clock = {text: ''}
+    /**
      * @member {Object[]} elements=[]
      */
     elements = []
@@ -223,8 +241,23 @@ class BenchRenderer extends Base {
     glProgs = null
     /** @member {Boolean} isPlaying=true */
     isPlaying = true
+    /**
+     * Summarized stats from the last completed proven inside-stall interval.
+     * @member {Object} lastBlockStats
+     * @protected
+     */
+    lastBlockStats = {clockGap: 0, clockWrites: 0, frames: 0, overlapMs: 0, steps: 0}
+    /** @member {Number} lastSampledStep=-1 */
+    lastSampledStep = -1
+    /** @member {Object|null} lastTelemetry=null */
+    lastTelemetry = null
     /** @member {Boolean} mountedDrawn=false */
     mountedDrawn = false
+    /**
+     * Rolling per-probe displacement history ring buffers (`Map<String, Number[]>`).
+     * @member {Map} probeHistories
+     */
+    probeHistories = new Map()
     /** @member {String|null} selectedId=null */
     selectedId = null
     /** @member {Neo.examples.worker.resonanceTable.canvas.WaveSolver|null} solver=null */
@@ -245,6 +278,19 @@ class BenchRenderer extends Base {
     }
 
     /**
+     * @summary Arms timestamped frame and clock-arrival recording before a main-thread block without altering playback state.
+     */
+    announceBlock() {
+        let me = this;
+
+        Object.assign(me, {
+            blockRecording: {clocks: [], frames: []},
+            lastBlockStats: {clockGap: 0, clockWrites: 0, frames: 0, overlapMs: 0, steps: 0}
+        });
+        me.startLoop()
+    }
+
+    /**
      * @summary Releases WebGL2 programs, solver buffers, and the render loop cleanly.
      * @param {Object} data
      */
@@ -252,7 +298,7 @@ class BenchRenderer extends Base {
         let me = this;
 
         me.stopLoop();
-        me.solver?.release();
+        me.solver?.destroy();
         me.solver = null;
 
         if (me.context && me.glProgs) {
@@ -265,8 +311,16 @@ class BenchRenderer extends Base {
             gl.deleteBuffer(me.glProgs.shape.buf)
         }
 
-        me.glProgs      = null;
-        me.mountedDrawn = false;
+        me.set({
+            blockRecording : null,
+            clock          : {text: ''},
+            glProgs        : null,
+            lastBlockStats : {clockGap: 0, clockWrites: 0, frames: 0, overlapMs: 0, steps: 0},
+            lastSampledStep: -1,
+            lastTelemetry  : null,
+            mountedDrawn   : false
+        });
+        me.probeHistories.clear();
         super.clearGraph(data)
     }
 
@@ -274,7 +328,96 @@ class BenchRenderer extends Base {
      * @summary Calms the wave field back to zero displacement.
      */
     clearWave() {
-        this.solver?.clearWave()
+        let me = this;
+
+        me.probeHistories.clear();
+        me.lastSampledStep = -1;
+        me.lastTelemetry   = null;
+        me.solver?.clearWave()
+    }
+
+    /**
+     * @summary Samples active hydrophone probes, updates rolling waveform buffers when solver time advances, and feeds `OscilloscopeRenderer`.
+     * @returns {Object}
+     * @protected
+     */
+    collectTelemetry() {
+        let me           = this,
+            probes       = me.elements.filter(el => el.kind === 'probe'),
+            stepCount    = me.solver?.stepCount || 0,
+            shouldAppend = Boolean(me.solver && stepCount !== me.lastSampledStep),
+            samples      = me.solver ? me.solver.sampleProbes(probes) : [],
+            emitter      = me.elements.find(el => el.kind === 'emitter'),
+            out          = [];
+
+        for (let sample of samples) {
+            let hist = me.probeHistories.get(sample.id);
+
+            if (!hist) {
+                hist = [];
+                me.probeHistories.set(sample.id, hist)
+            }
+
+            if (shouldAppend || !hist.length) {
+                hist.push(sample.u);
+                if (hist.length > HISTORY_LEN) {
+                    hist.shift()
+                }
+            }
+
+            out.push({
+                ...sample,
+                history: hist.slice()
+            })
+        }
+
+        if (shouldAppend) {
+            me.lastSampledStep = stepCount
+        }
+
+        let coherence    = 0,
+            phaseDiffDeg = 0;
+
+        if (out.length >= 2) {
+            let hA  = out[0].history,
+                hB  = out[1].history,
+                len = Math.min(hA.length, hB.length),
+                dot = 0,
+                nA  = 0,
+                nB  = 0,
+                dp  = out[0].phase - out[1].phase;
+
+            for (let i = 0; i < len; i++) {
+                dot += hA[i] * hB[i];
+                nA  += hA[i] * hA[i];
+                nB  += hB[i] * hB[i]
+            }
+
+            if (nA > 1e-6 && nB > 1e-6) {
+                coherence = Math.max(-1, Math.min(1, dot / Math.sqrt(nA * nB)))
+            }
+
+            dp           = Math.atan2(Math.sin(dp), Math.cos(dp));
+            phaseDiffDeg = Math.round(Math.abs(dp) * (180 / Math.PI))
+        }
+
+        let telemetry = {
+            coherence,
+            emitterHz : Math.round((emitter?.frequency || 0.36) * 100),
+            fps       : me.fps,
+            frameCount: me.frameCount,
+            gpuFbo    : Boolean(me.solver?.useGpuFbo),
+            gridH     : me.solver?.gridH || 0,
+            gridW     : me.solver?.gridW || 0,
+            phaseDiffDeg,
+            probes    : out,
+            stepCount : me.solver?.stepCount || 0
+        };
+
+        me.lastTelemetry = telemetry;
+        OscilloscopeRenderer.ingestTelemetry(telemetry);
+
+        return telemetry
     }
 
     /**
@@ -343,20 +486,86 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Returns live Canvas Worker performance & solver telemetry.
+     * @summary Finalizes freeze measurement strictly over the proven inside-stall interval `[start, end]` and returns updated stats.
+     * @param {Object} [data={}]
+     * @param {Number} [data.end=0] Guaranteed upper bound inside the main-thread stall (`tDispatch + blocked`)
+     * @param {Number} [data.start=0] Guaranteed lower bound inside the main-thread stall (`tResolve - blocked`)
+     * @returns {Object}
+     */
+    finishBlock({end=0, start=0}={}) {
+        let me          = this,
+            rec         = me.blockRecording,
+            overlapMs   = end > start ? Math.round(end - start) : 0,
+            frames      = 0,
+            steps       = 0,
+            clockWrites = 0,
+            clockGap    = 0;
+
+        if (rec && overlapMs > 0) {
+            for (let f of rec.frames) {
+                if (f.t >= start && f.t <= end) {
+                    frames++;
+                    steps += f.steps
+                }
+            }
+
+            let prev = start;
+
+            for (let t of rec.clocks) {
+                if (t >= start && t <= end) {
+                    clockWrites++;
+                    clockGap = Math.max(clockGap, t - prev);
+                    prev     = t
+                }
+            }
+
+            clockGap = Math.round(Math.max(clockGap, end - prev))
+        }
+
+        me.blockRecording = null;
+        me.lastBlockStats = {clockGap, clockWrites, frames, overlapMs, steps};
+
+        return me.getStats()
+    }
+
+    /**
+     * @summary Returns live Canvas Worker performance, proven inside-stall frame/step counts, clock cadence, and solver telemetry.
      * @returns {Object}
      */
     getStats() {
-        let me = this;
+        let me = this,
+            bs = me.lastBlockStats;
 
         return {
-            fps       : me.fps,
-            frameCount: me.frameCount,
-            gpuFbo    : Boolean(me.solver?.useGpuFbo),
-            gridH     : me.solver?.gridH || 0,
-            gridW     : me.solver?.gridW || 0,
-            stepCount : me.solver?.stepCount || 0
+            blockFrames: bs.frames,
+            blockSteps : bs.steps,
+            clockGap   : bs.clockGap,
+            clockWrites: bs.clockWrites,
+            fps        : me.fps,
+            frameCount : me.frameCount,
+            gpuFbo     : Boolean(me.solver?.useGpuFbo),
+            gridH      : me.solver?.gridH || 0,
+            gridW      : me.solver?.gridW || 0,
+            overlapMs  : bs.overlapMs,
+            stepCount  : me.solver?.stepCount || 0
         }
+    }
+
+    /**
+     * @summary Returns the latest combined solver + hydrophone telemetry snapshot to the App Worker.
+     * @returns {Object}
+     */
+    getTelemetry() {
+        return this.lastTelemetry || this.collectTelemetry()
+    }
+
+    /**
+     * @summary Returns a shared-epoch high-resolution timestamp in ms aligned across App and Canvas workers.
+     * @returns {Number}
+     * @protected
+     */
+    nowEpoch() {
+        return (performance.timeOrigin || 0) + performance.now()
     }
 
     /**
@@ -490,9 +699,14 @@ class BenchRenderer extends Base {
             return
         }
 
+        let stepBatch = 0;
+
         if (me.isPlaying) {
-            me.solver.step(me.solver.useGpuFbo ? 3 : 2)
+            stepBatch = me.solver.useGpuFbo ? 3 : 2;
+            me.solver.step(stepBatch)
         }
+
+        me.collectTelemetry();
 
         let width  = me.canvas.width,
             height = me.canvas.height,
@@ -528,6 +742,10 @@ class BenchRenderer extends Base {
         me.fpsFrames++;
 
         let now = performance.now();
+
+        if (me.blockRecording && me.blockRecording.frames.length < 2400) {
+            me.blockRecording.frames.push({steps: stepBatch, t: me.nowEpoch()})
+        }
 
         if (!me.fpsStamp) {
             me.fpsStamp = now
@@ -674,6 +892,28 @@ class BenchRenderer extends Base {
                     if (prev) me.pushRibbon({a: prev, b: pt, out: verts, rgba, width: isSel ? 3.4 : 2.4});
                     prev = pt
                 }
+            } else if (el.kind === 'probe') {
+                let rad    = el.radius || 14,
+                    sample = me.lastTelemetry?.probes?.find(p => p.id === el.id),
+                    rms    = Math.min(1.5, sample?.rms || 0),
+                    isB    = el.channel === 'B',
+                    col    = isB ? [1.0, 0.62, 0.24, 0.98] : [0.22, 0.90, 1.0, 0.98],
+                    halo   = isB
+                        ? [1.0, 0.62, 0.24, 0.20 + Math.min(0.45, rms * 0.55)]
+                        : [0.22, 0.90, 1.0, 0.20 + Math.min(0.45, rms * 0.55)],
+                    ring   = isSel ? [1.0, 0.82, 0.28, 1.0] : col,
+                    tickIn = rad + 3,
+                    tickEx = rad + 10;
+
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: rad + 5 + rms * 16, rgba: halo, ring: true, width: 2.4});
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: rad, rgba: [0.06, 0.11, 0.20, 0.88]});
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: rad, rgba: ring, ring: true, width: isSel ? 3.4 : 2.6});
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 3.8, rgba: col});
+
+                me.pushRibbon({a: {x: el.x - tickEx, y: el.y}, b: {x: el.x - tickIn, y: el.y}, out: verts, rgba: ring, width: 2.0});
+                me.pushRibbon({a: {x: el.x + tickIn, y: el.y}, b: {x: el.x + tickEx, y: el.y}, out: verts, rgba: ring, width: 2.0});
+                me.pushRibbon({a: {x: el.x, y: el.y - tickEx}, b: {x: el.x, y: el.y - tickIn}, out: verts, rgba: ring, width: 2.0});
+                me.pushRibbon({a: {x: el.x, y: el.y + tickIn}, b: {x: el.x, y: el.y + tickEx}, out: verts, rgba: ring, width: 2.0})
             }
 
             if (isSel) {
@@ -711,6 +951,21 @@ class BenchRenderer extends Base {
     }
 
     /**
+     * @summary Records App-Worker clock arrivals directly over the worker channel for inside-stall cadence verification.
+     * @param {Object} data
+     * @param {String} data.text
+     */
+    setClock({text}) {
+        let me = this;
+
+        me.clock.text = text;
+
+        if (me.blockRecording && me.blockRecording.clocks.length < 2400) {
+            me.blockRecording.clocks.push(me.nowEpoch())
+        }
+    }
+
+    /**
      * @summary Toggles PDE time advancement without halting overlays/redraws.
      * @param {Object} data
      * @param {Boolean} data.playing
@@ -735,9 +990,46 @@ class BenchRenderer extends Base {
         if (me.solver) {
             me.solver.syncScene(elements);
             if (clearWave) {
+                let totalSteps = me.solver.useGpuFbo ? 340 : 240,
+                    stepBatch  = me.solver.useGpuFbo ? 3 : 2,
+                    seedFrames = 24,
+                    seedSteps  = seedFrames * stepBatch;
+
+                me.probeHistories.clear();
+                me.set({
+                    lastSampledStep: -1,
+                    lastTelemetry  : null
+                });
                 me.solver.clearWave();
-                me.solver.step(me.solver.useGpuFbo ? 240 : 120)
+                me.solver.step(Math.max(0, totalSteps - seedSteps));
+
+                let probes = elements.filter(el => el.kind === 'probe');
+
+                for (let i = 0; i < seedFrames; i++) {
+                    me.solver.step(stepBatch);
+
+                    if (probes.length) {
+                        for (let sample of me.solver.sampleProbes(probes)) {
+                            let hist = me.probeHistories.get(sample.id);
+                            if (!hist) {
+                                hist = [];
+                                me.probeHistories.set(sample.id, hist)
+                            }
+                            hist.push(sample.u);
+                            if (hist.length > HISTORY_LEN) {
+                                hist.shift()
+                            }
+                        }
+                    }
+                }
+
+                me.set({
+                    fpsFrames      : 0,
+                    fpsStamp       : 0,
+                    lastSampledStep: me.solver.stepCount
+                })
             }
+            me.collectTelemetry()
         }
     }
 

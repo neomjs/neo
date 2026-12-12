@@ -53,7 +53,7 @@ class TimelineCanvas extends SharedCanvas {
          * @member {Object} _vdom
          */
         _vdom:
-        {tag: 'div', cls: ['neo-timeline-wrapper'], style: {width: '100%', height: '100%'}, cn: [
+        {cls: ['neo-timeline-wrapper'], style: {width: '100%', height: '100%'}, cn: [
             {tag: 'canvas', style: {width: '100%', height: '100%'}}
         ]}
     }
@@ -194,9 +194,9 @@ class TimelineCanvas extends SharedCanvas {
             // Reject zero-size rects — an unmeasured element would translate to a bogus far-left node.
             if (rect && rect.width > 0 && rect.height > 0) {
                 // PRECISE CENTERING: `rect` is the actual avatar/badge.
-                let offset  = rect.height / 2,
-                    nodeY   = rect.y - canvasRect.y + offset,
-                    nodeX   = rect.x - canvasRect.x + (rect.width / 2),
+                let offset = rect.height / 2,
+                    nodeY  = rect.y - canvasRect.y + offset,
+                    nodeX  = rect.x - canvasRect.x + (rect.width / 2),
                     // Distinct padding for the Orbit effect: avatars (~40px) get more room than badges (~28px)
                     padding = rect.height > 32 ? 6 : 3;
 

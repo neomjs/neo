@@ -23,7 +23,7 @@ import WorkspaceDocument                  from '../../../src/dashboard/dock/mode
 import Operations                         from '../../../src/dashboard/dock/model/Operations.mjs';
 import Persistence                        from '../../../src/dashboard/dock/model/Persistence.mjs';
 import InteractionService                 from '../../../src/ai/client/InteractionService.mjs';
-import {createDockKeyboardCommands}       from '../../../src/dashboard/dock/interaction/KeyboardCommands.mjs';
+import KeyboardCommands                   from '../../../src/dashboard/dock/interaction/KeyboardCommands.mjs';
 import TearOut                            from '../../../src/dashboard/dock/window/TearOut.mjs';
 import VesselEmbodiment                   from '../../../src/dashboard/dock/window/VesselEmbodiment.mjs';
 import VesselProxyEmbodiment              from '../../../src/dashboard/dock/window/VesselProxyEmbodiment.mjs';
@@ -594,7 +594,7 @@ class DemoBWorkspace extends Container {
         // (transferItem → adoptTransfer → target-first reconcile) rather than the pointer path's
         // gesture-witness wrapper: that wrapper's context/generation predicates and proof
         // machinery belong to the continuous gesture, not to a discrete command.
-        me.keyboardCommands = createDockKeyboardCommands({
+        me.keyboardCommands = Neo.create(KeyboardCommands, {
             announce        : announcement => me.announceKeyboardOutcome(announcement),
             applyOperation  : descriptor => me.applyWorkspaceOperation(DemoBWorkspace.MAIN_WORKSPACE_ID, descriptor),
             closeVessel     : vessel => me.nativeWindows?.retire(me.vesselSourceId, me.exactTearOutVessel(vessel)) ?? false,
@@ -863,12 +863,12 @@ class DemoBWorkspace extends Container {
      * @protected
      */
     onWorkspaceDocumentChange(workspaceId, document, {preserveItemIds = [], descriptor=null} = {}) {
-        const me = this;
+        let me = this;
         if (!me.workspaceSet.has(workspaceId)) return Promise.reject(new Error(`unknown Demo-B workspace "${workspaceId}"`));
         if (document === me.workspaceSet.getDocument(workspaceId)) {
             return me.projectWorkspaceDocument(workspaceId, document, {preserveItemIds})
         }
-        const options = {cause: 'dock', provenance: {origin: 'human'}, descriptor: {...descriptor, preserveItemIds: [...preserveItemIds]}};
+        let options = {cause: 'dock', provenance: {origin: 'human'}, descriptor: {...descriptor, preserveItemIds: [...preserveItemIds]}};
         return descriptor?.operation
             ? me.workspaceSet.commit(workspaceId, [descriptor], options)
             : me.workspaceSet.write({[workspaceId]: document}, options)
@@ -885,14 +885,14 @@ class DemoBWorkspace extends Container {
      * @protected
      */
     projectWorkspaceDocument(workspaceId, document, {preserveItemIds = [], descriptor=null} = {}) {
-        const me = this;
+        let me = this;
         preserveItemIds = [...new Set([...preserveItemIds, ...descriptor?.preserveItemIds ?? []])];
         me.workspaceProjectionRequests.set(workspaceId, {document, preserveItemIds: [...preserveItemIds]});
         me.refreshPromise = me.refreshPromise.catch(() => {})
             .then(() => me.timeout(0))
             .then(() => {
                 if (!me.isDestroyed) {
-                    const latest = me.workspaceProjectionRequests.get(workspaceId);
+                    let latest = me.workspaceProjectionRequests.get(workspaceId);
 
                     return me.refreshWorkspace(workspaceId, latest.document, {
                         preserveItemIds: latest.preserveItemIds
@@ -1282,13 +1282,13 @@ class DemoBWorkspace extends Container {
         document=this.getWorkspaceDocument(workspaceId),
         {preserveItemIds=[]}={}
     ) {
-        const
+        let
             me           = this,
             host         = me.crossWindowHosts.get(workspaceId),
             placeholders = new Map();
 
         if (host) {
-            const flip = workspaceId === DemoBWorkspace.MAIN_WORKSPACE_ID
+            let flip = workspaceId === DemoBWorkspace.MAIN_WORKSPACE_ID
                 ? Neo.main?.addon?.DockFlip
                 : null;
 
@@ -1299,8 +1299,8 @@ class DemoBWorkspace extends Container {
                 await flip?.captureFirst({hostId: host.id, markerPrefix: 'agentos-dockdemo-pane-'})
             } catch (e) {/* instant landing */}
 
-            const nextConfig = me.projectDockModel((reference, item, itemId) => {
-                const placeholder = Neo.create({
+            let nextConfig = me.projectDockModel((reference, item, itemId) => {
+                let placeholder = Neo.create({
                     module: Component,
                     header: {text: item?.title ?? itemId},
                     hidden: true
@@ -1490,6 +1490,7 @@ class DemoBWorkspace extends Container {
         me.crossWindowGestureResolve = null;
         me.crossWindowGestureContext = null;
 
+        me.keyboardCommands?.destroy();
         me.tourRunner?.destroy();
         me.dockService?.destroy();
         me.dockPreviewProducer?.destroy();

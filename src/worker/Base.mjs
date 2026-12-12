@@ -732,7 +732,7 @@ class Worker extends Base {
     promiseMessage(dest, opts, transfer) {
         let me = this;
 
-        return new Promise(function(resolve, reject) {
+        return new Promise((resolve, reject) => {
             let message = me.sendMessage(dest, opts, transfer),
                 msgId   = message?.id;
 
@@ -741,7 +741,7 @@ class Worker extends Base {
                 // Typed, so consumers can discriminate expected teardown from real failures
                 // (see draggable.DragZone#destroyDragProxy); the message carries the routing
                 // context because envelope forwarding may preserve only the string.
-                const remote = opts.remoteClassName ? ` ${opts.remoteClassName}.${opts.remoteMethod}` : '';
+                let remote = opts.remoteClassName ? ` ${opts.remoteClassName}.${opts.remoteMethod}` : '';
 
                 reject(Object.assign(
                     new Error(`worker.Base#promiseMessage: no live port for destination "${dest}" (${opts.action}${remote}) — a window closed?`),

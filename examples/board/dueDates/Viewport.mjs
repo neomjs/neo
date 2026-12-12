@@ -1,6 +1,6 @@
 import BoardContainer   from '../../../src/board/Container.mjs';
 import Button           from '../../../src/button/Base.mjs';
-import {isCardOverdue}  from '../../../src/board/CardItems.mjs';
+import CardItems        from '../../../src/board/CardItems.mjs';
 import Component        from '../../../src/component/Base.mjs';
 import Container        from '../../../src/container/Base.mjs';
 import DateUtil         from '../../../src/util/Date.mjs';
@@ -129,7 +129,6 @@ class DueDatesViewport extends Viewport {
                 module: Component,
                 cls   : ['due-legend'],
                 vdom  : {
-                    tag         : 'div',
                     'aria-label': 'Deadline states',
                     cn          : [
                         {tag: 'span', cls: ['due-legend-chip', 'is-overdue'], text: '! Overdue'},
@@ -189,7 +188,7 @@ class DueDatesViewport extends Viewport {
             return
         }
 
-        const
+        let
             me     = this,
             store  = me.#getDeliverablesStore(),
             board  = me.getReference('board'),
@@ -206,7 +205,7 @@ class DueDatesViewport extends Viewport {
         if (store) {
             store.filters = value ? [{
                 fields               : ['dueDate', 'status'],
-                filterBy             : ({item}) => !isCardOverdue(item, DUE_DATE_ITEM),
+                filterBy             : ({item}) => !CardItems.isCardOverdue({item: DUE_DATE_ITEM, record: item}),
                 reapplyOnRecordChange: true
             }] : []
         }
@@ -220,7 +219,7 @@ class DueDatesViewport extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        const
+        let
             me    = this,
             store = me.#getDeliverablesStore();
 
@@ -241,7 +240,7 @@ class DueDatesViewport extends Viewport {
      * @summary Restores the 20-card relative-to-today dataset and clears the `Late only` filter.
      */
     onResetBoard() {
-        const
+        let
             me               = this,
             board            = me.getReference('board'),
             store            = me.#getDeliverablesStore(),
@@ -276,7 +275,7 @@ class DueDatesViewport extends Viewport {
      * @summary Recomputes live overdue and due-today counts across all canonical store records and updates the toolbar.
      */
     syncSummary() {
-        const
+        let
             me         = this,
             store      = me.#getDeliverablesStore(),
             population = store ? (store.allItems || store).items : [],
@@ -290,7 +289,7 @@ class DueDatesViewport extends Viewport {
             todayCount   = 0;
 
         for (const record of population) {
-            if (isCardOverdue(record, DUE_DATE_ITEM)) {
+            if (CardItems.isCardOverdue({item: DUE_DATE_ITEM, record})) {
                 overdueCount++
             } else if (record.status !== 'shipped' && String(record.dueDate || '').slice(0, 10) === todayIso) {
                 todayCount++
@@ -334,7 +333,7 @@ class DueDatesViewport extends Viewport {
      * @private
      */
     #captureBaseline(store) {
-        const
+        let
             population = (store.allItems || store).items,
             map        = new Map();
 
@@ -352,7 +351,7 @@ class DueDatesViewport extends Viewport {
      * @private
      */
     #isStoreDirty(population) {
-        const baseline = this.#baselineSnapshot;
+        let baseline = this.#baselineSnapshot;
 
         if (!baseline || baseline.size !== population.length) {
             return false

@@ -1,6 +1,5 @@
 {
   "examples/code/livePreview/MainContainer.mjs": {
-    "no-method-const": ["MainContainer.syncThemeButton"],
     "prefer-me-alias": ["MainContainer.onThemeButtonClick"]
   }
 }

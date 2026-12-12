@@ -234,9 +234,9 @@ class ComboBox extends Picker {
      * @private
      */
     #destroyOwnedStore(store) {
-        const owned = this.#owned;
+        let owned = this.#owned;
         if (owned.has(store)) {
-            const {model} = store;
+            let {model} = store;
             store.destroy();
             owned.has(model) && model.destroy()
         }
@@ -284,8 +284,8 @@ class ComboBox extends Picker {
             if (owned.has(value)) {
                 listStore = value
             } else {
-                const sourceModel = value.model,
-                    model         = Neo.create(sourceModel.constructor, {
+                let sourceModel = value.model,
+                    model       = Neo.create(sourceModel.constructor, {
                         fields             : Neo.clone(sourceModel.fields, true),
                         keyProperty        : sourceModel.keyProperty,
                         trackModifiedFields: sourceModel.trackModifiedFields
@@ -665,19 +665,21 @@ class ComboBox extends Picker {
     }
 
     /**
-     * @returns {Number|String}
+     * @summary Submits the selected record's `valueField` unchanged, including `0`, `false` and `''`.
+     * Uses `emptyValue` when there is no selection or the record's submitted value is null or undefined.
+     * @returns {Boolean|Number|String|null}
      */
     getSubmitValue() {
         let me = this;
 
-        return me.value?.[me.valueField] || me.emptyValue
+        return me.value?.[me.valueField] ?? me.emptyValue
     }
 
     /**
      *
      */
     onConstructed() {
-        const inputEl = this.getInputEl();
+        let inputEl = this.getInputEl();
 
         inputEl['aria-activedescendant'] = '';
         inputEl['aria-expanded']         = false;
@@ -812,7 +814,7 @@ class ComboBox extends Picker {
      * @param {Object} data
      */
     onPickerHiddenChange({ value }) {
-        const inputEl = this.getInputEl();
+        let inputEl = this.getInputEl();
 
         super.onPickerHiddenChange(...arguments);
 
@@ -831,7 +833,7 @@ class ComboBox extends Picker {
      * @protected
      */
     onSourceRecordChange(data) {
-        const {listStore} = this;
+        let {listStore} = this;
 
         listStore?.indexOfItem(data.record) > -1 && listStore.onRecordChange(data)
     }
@@ -959,10 +961,10 @@ class ComboBox extends Picker {
 
         if (me.typeAhead) {
             if (!me.value && value?.length > 0) {
-                const search = value.toLocaleLowerCase();
+                let search = value.toLocaleLowerCase();
 
                 for (let i = 0; i < store.count; i++) {
-                    const r = store.getAt(i);
+                    let r = store.getAt(i);
                     if (r[displayField]?.toLowerCase?.()?.startsWith(search)) {
                         match = r;
                         break;

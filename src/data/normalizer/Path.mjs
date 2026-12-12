@@ -137,7 +137,7 @@ class Path extends Base {
      * @throws {Error} If the value is not a single code unit, or collides with its counterpart.
      */
     validateGrammarChar(name, value, other) {
-        const me = this;
+        let me = this;
 
         if (!Neo.isString(value) || value.length !== 1) {
             throw new Error(

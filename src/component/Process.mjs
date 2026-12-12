@@ -41,7 +41,8 @@ class Process extends Base {
          * Set the color of the process arrow.
          * Out of the box this is #ffdb4a
          *
-         * @member {String|null} arrowColor=null
+         * @member {String|null} arrowColor_=null
+         * @reactive
          */
         arrowColor_: null,
         /**
@@ -49,21 +50,24 @@ class Process extends Base {
          * 'false' shows the items from top to bottom
          * There is a minimum width of 700px to show items 'true'
          *
-         * @member {Boolean} horizontal=true
+         * @member {Boolean} horizontal_=true
+         * @reactive
          */
         horizontal_: true,
         /**
          * Set the color of the icons.
          * Out of the box this is #ffdb4a
          *
-         * @member {String|null} iconColor=null
+         * @member {String|null} iconColor_=null
+         * @reactive
          */
         iconColor_: null,
 
         /**
          * Each item will be transferred into the itemLayout
          *
-         * @member {Object[]|Object} items=null
+         * @member {Object[]|Object} items_=null
+         * @reactive
          *
          * @example
          *     items: [{

@@ -60,19 +60,19 @@ class WorkspaceController extends Controller {
      * @returns {Promise<Boolean>} Whether this call adopted the window.
      */
     async onWindowConnect({windowId}) {
-        const me = this, root = me.component;
+        let me = this, root = me.component;
 
         if (!root || root.isDestroyed || windowId === root.windowId) return false;
 
-        const binding = TransactionManager.findByWindow(windowId);
+        let binding = TransactionManager.findByWindow(windowId);
 
         if (!binding || binding.groupId !== root.topologyGroupId) return false;
 
-        const target = Neo.apps[windowId]?.mainView;
+        let target = Neo.apps[windowId]?.mainView;
 
         if (!target || target.isDestroyed) return false;
 
-        const intent = resolveBootIntent(windowId);
+        let intent = resolveBootIntent(windowId);
 
         if (binding.workspaceKey === 'main') {
             if (intent.mode !== 'default') return false;
@@ -84,13 +84,13 @@ class WorkspaceController extends Controller {
             return true
         }
 
-        const declared = intent.mode === 'workspace' ? binding.workspaceKey === intent.key
+        let declared = intent.mode === 'workspace' ? binding.workspaceKey === intent.key
             : intent.mode === 'popout' && (binding.workspaceKey === root.tearOutWorkspaceKey(intent.key) ||
                 root.nativeWindows?.getOwner(root.id, binding.workspaceKey)?.itemId === intent.key);
 
         if (!declared) return false;
 
-        const state = root.getPopupState(binding.workspaceKey);
+        let state = root.getPopupState(binding.workspaceKey);
 
         if (!state || (state.windowId === windowId && state.host?.parent === target && !state.disconnected)) {
             return false
@@ -110,12 +110,12 @@ class WorkspaceController extends Controller {
      * @returns {Promise<Workstation.view.TourController>}
      */
     async getTourController() {
-        const me = this, bar = me.getReference('tour-bar');
+        let me = this, bar = me.getReference('tour-bar');
         if (me.isDestroyed || !bar || bar.isDestroyed) throw Neo.isDestroyed;
         if (bar.controller && !bar.controller.isDestroyed) return bar.controller;
         return me.tourControllerPromise ??= (async () => {
             await me.trap(Promise.resolve(bar.controller?.settledPromise));
-            const {default: TourController} = await me.trap(import('./TourController.mjs'));
+            let {default: TourController} = await me.trap(import('./TourController.mjs'));
             if (bar.isDestroyed) throw Neo.isDestroyed;
             bar.controller = {module: TourController, workspace: me.component};
             return bar.controller
@@ -135,7 +135,7 @@ class WorkspaceController extends Controller {
      * @returns {Boolean} False when no playback is waiting at a gate.
      */
     onContinueTour() {
-        const controller = this.getReference('tour-bar')?.controller;
+        let controller = this.getReference('tour-bar')?.controller;
         return controller && !controller.isDestroyed ? controller.continueTour() : false
     }
 
@@ -194,7 +194,7 @@ class WorkspaceController extends Controller {
      * @returns {Promise<Object>|null} The reset receipt, or null when `name` is already active
      */
     selectArrangement(name) {
-        const workspace = this.component;
+        let workspace = this.component;
 
         return workspace.activePerspective === name ? null : workspace.resetTopology(name)
     }
@@ -207,7 +207,7 @@ class WorkspaceController extends Controller {
      * @returns {Promise<Boolean>}
      */
     async mountTopologyWorkspace(workspaceKey, target) {
-        const state = this.component.getPopupState(workspaceKey);
+        let state = this.component.getPopupState(workspaceKey);
         if (!state || !target || target.isDestroyed) return false;
 
         state.renderTarget = target;
@@ -224,7 +224,7 @@ class WorkspaceController extends Controller {
             state.disconnected = false;
             return true
         }
-        const mounted = await this.component.mountVesselWorkspace(workspaceKey);
+        let mounted = await this.component.mountVesselWorkspace(workspaceKey);
         if (mounted) state.disconnected = false;
         return mounted
     }
@@ -243,13 +243,13 @@ class WorkspaceController extends Controller {
      * @returns {Promise<Object>} Persistence or carrier refusal leaves the Workspace open.
      */
     async closeTopology() {
-        const saved = await this.component.saveTopology();
+        let saved = await this.component.saveTopology();
         if (!saved.persisted || !saved.current) return {closed: false, errors: saved.errors};
-        const group    = TransactionManager.get(this.component.topologyGroupId),
+        let group      = TransactionManager.get(this.component.topologyGroupId),
               queue    = group.queue,
               bindings = [...group.bindings.values()].filter(binding => binding.windowId).map(binding => ({...binding})),
               windows  = bindings.map(binding => binding.windowId);
-        const cleared = await Promise.all(windows.map(windowId =>
+        let cleared = await Promise.all(windows.map(windowId =>
             Neo.Main.clearTopologyIdentity({groupId: group.id, windowId}).then(value => value === true, () => false)
         ));
         if (cleared.some(value => value !== true) || group.queue !== queue) {
@@ -270,7 +270,7 @@ class WorkspaceController extends Controller {
      * @returns {Object}
      */
     getTopologyState() {
-        const group = TransactionManager.get(this.component.topologyGroupId);
+        let group = TransactionManager.get(this.component.topologyGroupId);
         return {
             groupId       : group.id,
             historyCount  : group.history?.count ?? 0,

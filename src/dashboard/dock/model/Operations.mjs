@@ -167,7 +167,7 @@ class Operations extends Base {
      * @static
      */
     static addItem(document, {itemId, item, target} = {}) {
-        const fail = errors => ({document, errors});
+        let fail = errors => ({document, errors});
 
         if (typeof itemId !== 'string' || !itemId) return fail(['addItem requires a non-empty itemId']);
         if (Object.hasOwn(document.items || {}, itemId) || Object.hasOwn(Object.prototype, itemId)) {
@@ -175,18 +175,18 @@ class Operations extends Base {
         }
         if (!WorkspaceDocument.isJsonRecord(item)) return fail(['addItem item must be a JSON record']);
 
-        const invalid = WorkspaceDocument.findNonJsonValue(item, 'item') ||
+        let invalid = WorkspaceDocument.findNonJsonValue(item, 'item') ||
             WorkspaceDocument.findUnexpectedKey(item, WorkspaceDocument.dockZoneItemKeys, 'item');
         if (invalid) return fail([`${invalid.path}: ${invalid.reason}`]);
         if (target !== undefined && (!WorkspaceDocument.isJsonRecord(target) || !['addTab', 'splitNode'].includes(target.operation))) {
             return fail(['addItem target must be an addTab or splitNode descriptor'])
         }
 
-        const working = WorkspaceDocument.clone(document);
+        let working = WorkspaceDocument.clone(document);
         working.items ||= {};
         working.items[itemId] = WorkspaceDocument.clone(item);
 
-        const result = target === undefined
+        let result = target === undefined
             ? WorkspaceDocument.commit(document, working)
             : Operations.applyOperation(working, {...target, itemId});
 
@@ -284,7 +284,7 @@ class Operations extends Base {
      * @returns {Object|null} An `addTab` descriptor, or null when the document has no tabs node.
      */
     static appendingReturnDescriptor(document, itemId, placement) {
-        const storedHome = placement && document?.nodes?.[placement.tabsNodeId]?.type === 'tabs'
+        let   storedHome = placement && document?.nodes?.[placement.tabsNodeId]?.type === 'tabs'
                   ? placement.tabsNodeId
                   : null,
               tabsNodeId = storedHome
@@ -309,7 +309,7 @@ class Operations extends Base {
      * @static
      */
     static centerWellReturnDescriptor(document, itemId, placement) {
-        const home   = placement?.home,
+        let   home   = placement?.home,
               parent = home && document?.nodes?.[home.parentId];
 
         // A surviving home tabs node keeps the append policy's exact index.
@@ -339,8 +339,8 @@ class Operations extends Base {
      */
     static foldPlacements(document, placements, resolveDescriptor) {
         return Object.entries(placements || {}).reduce((folded, [itemId, placement]) => {
-            const fold = home => {
-                const descriptor = resolveDescriptor(folded, itemId, home),
+            let fold = home => {
+                let   descriptor = resolveDescriptor(folded, itemId, home),
                       result     = descriptor && Operations.applyOperation(folded, descriptor);
 
                 return result?.errors.length === 0 ? result.document : null
@@ -703,7 +703,7 @@ class Operations extends Base {
     static applyOperation(document, descriptor = {}) {
         // Own-key lookup only: inherited names ('constructor', '__proto__', …) must reject
         // exactly like any unknown operation, never resolve to a prototype member.
-        const handler = Object.hasOwn(Operations.operationHandlers, descriptor.operation)
+        let handler = Object.hasOwn(Operations.operationHandlers, descriptor.operation)
             ? Operations.operationHandlers[descriptor.operation]
             : null;
 

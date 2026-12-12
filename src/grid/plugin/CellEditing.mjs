@@ -313,12 +313,13 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Resolves the session's record while the Grid has a store.
      * @param {Object} session
      * @returns {Neo.data.Model|null}
      * @protected
      */
     getRecord({recordId}) {
-        return this.owner.store.get(recordId)
+        return this.owner.store?.get(recordId) ?? null
     }
 
     /**

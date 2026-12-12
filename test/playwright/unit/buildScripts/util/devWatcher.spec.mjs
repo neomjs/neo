@@ -62,24 +62,30 @@ test.describe('buildScripts/util/devWatcher (#23576)', () => {
         expect(shouldIgnoreWatchPath('myApp/resources/app.scss')).toBe(false)
     });
 
-    test('resolveAppWatchDirs finds existing apps, src and non-overlapping spaRoot', () => {
+    test('resolves source roots, examples and a separate development mount', () => {
         fs.mkdirSync(path.join(root, 'apps/portal'), {recursive: true});
+        fs.mkdirSync(path.join(root, 'examples/button'), {recursive: true});
         fs.mkdirSync(path.join(root, 'src'));
         fs.mkdirSync(path.join(root, 'custom-app'));
+        fs.mkdirSync(path.join(root, 'dist/production/apps/portal'), {recursive: true});
 
         expect(resolveAppWatchDirs(root, 'apps/portal')).toEqual([
             path.join(root, 'apps'),
+            path.join(root, 'examples'),
             path.join(root, 'src')
         ]);
 
         expect(resolveAppWatchDirs(root, 'custom-app')).toEqual([
             path.join(root, 'apps'),
+            path.join(root, 'examples'),
             path.join(root, 'src'),
             path.join(root, 'custom-app')
-        ])
+        ]);
+
+        expect(resolveAppWatchDirs(root, 'dist/production/apps/portal')).toEqual(resolveAppWatchDirs(root))
     });
 
-    test('debounces app source and CSS edits, with reload superseding css in the same window', async () => {
+    test('debounces app source and CSS edits into separate css and reload notifications', async () => {
         const appsDir = path.join(root, 'apps');
         fs.mkdirSync(appsDir, {recursive: true});
 
@@ -103,34 +109,43 @@ test.describe('buildScripts/util/devWatcher (#23576)', () => {
 
             expect(events).toEqual([{type: 'css', files: [path.join('apps', 'portal', 'app.css')]}]);
 
-            // Mixed CSS + JS burst -> reload supersedes css
+            // A mixed burst keeps CSS paint and source reload in their own channels.
             events.length = 0;
             stub.emit(appsDir, 'change', path.join('portal', 'app.css'));
             stub.emit(appsDir, 'change', path.join('portal', 'Main.mjs'));
             stub.emit(appsDir, 'change', path.join('portal', '.swp'));
             await new Promise(resolve => setTimeout(resolve, 60));
 
-            expect(events).toEqual([{
-                type : 'reload',
-                files: [path.join('apps', 'portal', 'app.css'), path.join('apps', 'portal', 'Main.mjs')]
-            }])
+            expect(events).toEqual([
+                {type: 'css', files: [path.join('apps', 'portal', 'app.css')]},
+                {type: 'reload', files: [path.join('apps', 'portal', 'Main.mjs')]}
+            ])
         } finally {
             watcher.close()
         }
     });
 
     test('waits for themeWatchListener completion before notifying css, and skips unready theme assets', async () => {
-        const cssRoot = path.join(root, 'resources/css');
+        const cssRoot    = path.join(root, 'resources/css'),
+              outputRoot = path.join(root, 'dist/development/css'),
+              themeFile  = path.join('src', 'Button.css'),
+              outputFile = path.join('dist/development/css', themeFile);
         fs.mkdirSync(cssRoot, {recursive: true});
 
-        const stubUnready = createStubWatch();
+        const warnings    = [],
+              stubUnready = createStubWatch();
         const unready     = createDevWatcher({
             root,
             watch        : stubUnready.watch,
-            inspectThemes: () => ({ready: false})
+            inspectThemes: () => ({ready: false}),
+            logger       : {warn: message => warnings.push(message)}
         });
         expect(unready.watchedDirs).toEqual([]);
+        expect(warnings).toEqual([
+            '[file-server] Theme watching is unavailable. Build development themes, then restart the server.'
+        ]);
         unready.close();
+        fs.mkdirSync(outputRoot, {recursive: true});
 
         const events = [],
               stub   = createStubWatch();
@@ -142,22 +157,31 @@ test.describe('buildScripts/util/devWatcher (#23576)', () => {
 
         const watcher = createDevWatcher({
             root,
-            watch             : stub.watch,
+            debounceMs: 10,
+            watch     : stub.watch,
             themeWatchListener,
-            onNotify          : event => events.push(event)
+            onNotify  : event => events.push(event)
         });
 
         try {
             expect(stub.has(cssRoot)).toBe(true);
-            stub.emit(cssRoot, 'change', path.join('src', 'Button.css'));
+            expect(stub.has(outputRoot)).toBe(true);
+            stub.emit(cssRoot, 'change', themeFile);
+            stub.emit(outputRoot, 'rename', themeFile);
 
             // Notified only after the theme build promise resolves.
             await new Promise(resolve => setTimeout(resolve, 20));
             expect(events).toEqual([]);
 
             resolveBuild();
-            await new Promise(resolve => setTimeout(resolve, 20));
-            expect(events).toEqual([{type: 'css', files: [path.join('src', 'Button.css')]}])
+            stub.emit(outputRoot, 'change', themeFile);
+            await expect.poll(() => events).toEqual([{type: 'css', files: [outputFile]}]);
+
+            stub.emit(outputRoot, 'change', themeFile);
+            await expect.poll(() => events).toEqual([
+                {type: 'css', files: [outputFile]},
+                {type: 'css', files: [outputFile]}
+            ])
         } finally {
             watcher.close()
         }

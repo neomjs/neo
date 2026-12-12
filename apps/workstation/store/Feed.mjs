@@ -19,7 +19,11 @@ class Feed extends Store {
         className: 'Workstation.store.Feed',
         /** @member {Number} batchSize=5 Records produced on each interval. */
         batchSize: 5,
-        /** @member {Number} batchCount_=0 Completed producer batches. @reactive */
+        /**
+         * Completed producer batches.
+         * @member {Number} batchCount_=0
+         * @reactive
+         */
         batchCount_: 0,
         /** @member {Number} intervalMs=500 Producer cadence in milliseconds. */
         intervalMs: 500,
@@ -35,7 +39,11 @@ class Feed extends Store {
          * @member {Neo.data.Model} model=Record
          */
         model: Record,
-        /** @member {Number} sequence_=0 Last generated record sequence. @reactive */
+        /**
+         * Last generated record sequence.
+         * @member {Number} sequence_=0
+         * @reactive
+         */
         sequence_: 0,
         /**
          * @member {Object[]} sorters
@@ -66,7 +74,7 @@ class Feed extends Store {
 
         for (let index = 0; index < amount; index++) {
             sequence++;
-            const base = (sequence * 13) % 101;
+            let base = (sequence * 13) % 101;
 
             records.push({
                 id       : `feed-${String(sequence).padStart(8, '0')}`,
@@ -100,7 +108,7 @@ class Feed extends Store {
 
         if (me.isDestroyed || me.isDestroying || me.#running) return me;
 
-        const seed = !me.#started && !me.count && me.sequence === 0 && me.batchCount === 0;
+        let seed = !me.#started && !me.count && me.sequence === 0 && me.batchCount === 0;
         me.#running = true;
         me.#started = true;
         if (seed) me.appendBatch(25);

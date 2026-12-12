@@ -75,7 +75,7 @@ class Base extends CoreBase {
      *
      */
     onAppRendered() {
-        const me = this;
+        let me = this;
 
         // Every API singleton waits for the same stored-token read: the first rendered one starts it
         Base.tokenPromise ??= Neo.main.addon.LocalStorage.readLocalStorageItem({key: LOCAL_STORAGE_KEY})
@@ -117,10 +117,10 @@ class Base extends CoreBase {
         // console.log('delete', opts);
 
         return Neo.Xhr.promiseJson({
-            data   : opts.data,
-            method : 'DELETE',
-            params : opts.params,
-            url    : this.createUrl(opts),
+            data  : opts.data,
+            method: 'DELETE',
+            params: opts.params,
+            url   : this.createUrl(opts),
 
             headers: {
                 ...this.defaultHeaders,
@@ -142,10 +142,10 @@ class Base extends CoreBase {
         // console.log('get', opts);
 
         return Neo.Xhr.promiseJson({
-            data   : opts.data,
-            method : 'GET',
-            params : opts.params,
-            url    : this.createUrl(opts),
+            data  : opts.data,
+            method: 'GET',
+            params: opts.params,
+            url   : this.createUrl(opts),
 
             headers: {
                 ...this.defaultHeaders,
@@ -197,14 +197,14 @@ class Base extends CoreBase {
      * @returns {Promise<any>}
      */
     post(opts={}) {
-        const params = opts.params;
+        let params = opts.params;
         delete opts.params;
 
         return Neo.Xhr.promiseJson({
-            data   : opts.data,
-            method : 'POST',
+            data  : opts.data,
+            method: 'POST',
             params,
-            url    : this.createUrl(opts),
+            url   : this.createUrl(opts),
 
             headers: {
                 ...this.defaultHeaders,
@@ -225,14 +225,14 @@ class Base extends CoreBase {
     put(opts={}) {
         // console.log('put', opts);
 
-        const params = opts.params;
+        let params = opts.params;
         delete opts.params;
 
         return Neo.Xhr.promiseJson({
-            data   : opts.data,
-            method : 'PUT',
+            data  : opts.data,
+            method: 'PUT',
             params,
-            url    : this.createUrl(opts),
+            url   : this.createUrl(opts),
 
             headers: {
                 ...this.defaultHeaders,

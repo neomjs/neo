@@ -39,6 +39,8 @@ npm run server-start
 
 For `'pathname'` routing and `spaRoot` / `--no-spa-root` options on `npm run server-start`, see [Local Serving in the Routing tutorial](../tutorials/Routing.md#local-serving-fileservermjs-and-hosting-boundary).
 
+To preview the production build of your app, run `npm run build-all` once, then open `http://localhost:8080/dist/production/apps/dashboard/` (use the port the server printed). See [Building and Previewing Distribution Builds](./Setup.md#building-and-previewing-distribution-builds) for the details.
+
 **Note:** you can create additional apps inside the same workspace later by running, again from the `ecommerce/` folder,
 
 ```bash readonly

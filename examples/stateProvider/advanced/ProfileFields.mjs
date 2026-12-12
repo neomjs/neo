@@ -32,7 +32,7 @@ class ProfileFields extends Container {
      * @summary Builds the four bound text fields targeting the shared `member` record.
      */
     createItems() {
-        const me     = this,
+        let me       = this,
               prefix = me.surfacePrefix,
               field  = (key, labelText, placeholder) => ({
                   module       : TextField,
@@ -68,8 +68,8 @@ class ProfileFields extends Container {
     onFieldInput(fieldName, {oldValue, value}) {
         if (oldValue === undefined) return;
 
-        const member = this.getStateProvider()?.getData('member'),
-              next   = value ?? '';
+        let member = this.getStateProvider()?.getData('member'),
+              next = value ?? '';
 
         if (member?.isRecord && member[fieldName] !== next) {
             member.set({[fieldName]: next})

@@ -28,11 +28,14 @@ test.describe('Portal examples section', () => {
     test('a phone opens the release Gallery Book, visits Working Light and restores Preview 01 cards on reload', async ({page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto(`${PORTAL}#/examples`);
-        await expect(page.locator(`${FEATURED} .neo-list-item`).first()).toBeVisible();
+        // Wait for the phone viewport's async environment filter to settle and drop Desktop-only Workstation before pressing Enter.
+        await expect(page.getByRole('button', {name: 'Show: Phone-ready', exact: true})).toBeVisible();
 
-        const releaseBook = page.locator(FEATURED).getByRole('link', {name: 'Gallery Book', exact: true}),
+        const releaseBook = page.locator(`${FEATURED} .neo-list-item`).first().getByRole('link', {name: 'Gallery Book', exact: true}),
               action      = page.locator('.portal-examples-edition-link'),
               count       = groupSize('new-in-preview-01', 'dist_prod');
+
+        await expect(releaseBook).toBeVisible();
 
         await expect(page.locator('header.portal-examples-overview-intro > :first-child, .portal-examples-overview-intro header > :first-child')).toHaveRole('heading');
 

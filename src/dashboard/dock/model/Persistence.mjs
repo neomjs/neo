@@ -108,7 +108,7 @@ class Persistence extends Base {
      * @static
      */
     static reservedNameErrors(keys, declared=null) {
-        const names = new Set(typeof declared === 'function' ? declared() ?? [] : declared ?? []);
+        let names = new Set(typeof declared === 'function' ? declared() ?? [] : declared ?? []);
 
         return keys.filter(key => typeof key === 'string').flatMap(key => {
             if (key.startsWith(Persistence.RESERVED_NAME_PREFIX)) {
@@ -128,7 +128,7 @@ class Persistence extends Base {
      * @static
      */
     static validateDeclaredOrigin(metadata, path) {
-        const origin = metadata?.declaredPerspective;
+        let origin = metadata?.declaredPerspective;
 
         return origin === undefined || (typeof origin === 'string' && origin.trim())
             ? []
@@ -201,14 +201,14 @@ class Persistence extends Base {
                 continue
             }
 
-            const probe = WorkspaceDocument.computeShapeFingerprint(document);
+            let probe = WorkspaceDocument.computeShapeFingerprint(document);
 
             if (probe.errors.length) {
                 errors.push(...probe.errors.map(error => `workspace "${workspaceKey}": ${error}`));
                 continue
             }
 
-            const documentErrors = WorkspaceDocument.validate(document),
+            let   documentErrors = WorkspaceDocument.validate(document),
                   unexpected     = WorkspaceDocument.findUnexpectedDockZoneKey(document, `workspaces.${workspaceKey}`);
 
             errors.push(...documentErrors.map(error => `workspace "${workspaceKey}": ${error}`));
@@ -227,7 +227,7 @@ class Persistence extends Base {
         }
 
         for (const [workspaceKey, document] of Object.entries(normalized)) {
-            const computed = WorkspaceDocument.computeShapeFingerprint(document);
+            let computed = WorkspaceDocument.computeShapeFingerprint(document);
 
             if (computed.errors.length) {
                 errors.push(...computed.errors.map(error => `persisted workspace "${workspaceKey}": ${error}`))
@@ -236,7 +236,7 @@ class Persistence extends Base {
             }
         }
 
-        const composed = WorkspaceDocument.composeTopologyFingerprint(fingerprints);
+        let composed = WorkspaceDocument.composeTopologyFingerprint(fingerprints);
 
         errors.push(...composed.errors);
 
@@ -244,7 +244,7 @@ class Persistence extends Base {
             return {topology: null, errors}
         }
 
-        const layoutId = Object.hasOwn(options, 'layoutId') ? options.layoutId : 'default',
+        let   layoutId = Object.hasOwn(options, 'layoutId') ? options.layoutId : 'default',
               title    = Object.hasOwn(options, 'title') ? options.title : layoutId,
               topology = {
                   schema             : Persistence.TOPOLOGY_SCHEMA,
@@ -292,13 +292,13 @@ class Persistence extends Base {
         // pre-probe the RAW input purely as the cycle/shape gate: the writer's normalize pass
         // recurses and must never see a cyclic graph; the probe's fingerprint is DISCARDED so
         // coherence with the persisted tree is never at risk
-        const probe = WorkspaceDocument.computeShapeFingerprint(document);
+        let probe = WorkspaceDocument.computeShapeFingerprint(document);
 
         if (probe.errors.length) {
             return {layout: null, errors: probe.errors}
         }
 
-        const written = Persistence.createSavedLayout(document, {
+        let written = Persistence.createSavedLayout(document, {
             ...metadata,
             captureScope     : 'window',
             windowFingerprint: null
@@ -308,7 +308,7 @@ class Persistence extends Base {
             return written
         }
 
-        const {fingerprint, errors} = WorkspaceDocument.computeShapeFingerprint(written.layout.dockZone);
+        let {fingerprint, errors} = WorkspaceDocument.computeShapeFingerprint(written.layout.dockZone);
 
         if (errors.length) {
             return {layout: null, errors}
@@ -567,7 +567,7 @@ class Persistence extends Base {
             errors.push(`topology contains unexpected field "${unexpected.key}" at ${unexpected.path}: ${unexpected.reason}`)
         }
 
-        const metadataSecret = Object.hasOwn(topology, 'metadata')
+        let metadataSecret = Object.hasOwn(topology, 'metadata')
             ? WorkspaceDocument.findSecretMetadataKey(topology.metadata, 'topology.metadata')
             : null;
 
@@ -575,7 +575,7 @@ class Persistence extends Base {
             errors.push(`topology metadata contains secret-like field "${metadataSecret.key}" at ${metadataSecret.path}: ${metadataSecret.reason}`)
         }
 
-        const itemOwners   = new Map(),
+        let   itemOwners   = new Map(),
               fingerprints = {};
 
         if (WorkspaceDocument.isJsonRecord(topology.workspaces)) {
@@ -585,7 +585,7 @@ class Persistence extends Base {
                     continue
                 }
 
-                const documentErrors     = WorkspaceDocument.validate(document),
+                let   documentErrors     = WorkspaceDocument.validate(document),
                       documentUnexpected = WorkspaceDocument.findUnexpectedDockZoneKey(
                           document,
                           `topology.workspaces.${workspaceKey}`
@@ -610,7 +610,7 @@ class Persistence extends Base {
                     }
                 });
 
-                const computed = WorkspaceDocument.computeShapeFingerprint(
+                let computed = WorkspaceDocument.computeShapeFingerprint(
                     WorkspaceDocument.normalizeTree(document)
                 );
 
@@ -652,7 +652,7 @@ class Persistence extends Base {
                     errors.push(`placement hint "${workspaceKey}" requires finite relative dx and dy values`)
                 }
 
-                const target = hint.fallbackTarget;
+                let target = hint.fallbackTarget;
 
                 if (!WorkspaceDocument.isJsonRecord(target)) {
                     errors.push(`placement hint "${workspaceKey}" requires a semantic fallbackTarget`)
@@ -684,7 +684,7 @@ class Persistence extends Base {
             }
         }
 
-        const composed = WorkspaceDocument.composeTopologyFingerprint(fingerprints);
+        let composed = WorkspaceDocument.composeTopologyFingerprint(fingerprints);
 
         if (!composed.errors.length && WorkspaceDocument.isJsonRecord(topology.topologyFingerprint) &&
             !Neo.isEqual(topology.topologyFingerprint, composed.fingerprint)
@@ -692,7 +692,7 @@ class Persistence extends Base {
             errors.push('topologyFingerprint does not match the keyed workspace documents')
         }
 
-        const nonJson = WorkspaceDocument.findNonJsonValue(topology, 'topology');
+        let nonJson = WorkspaceDocument.findNonJsonValue(topology, 'topology');
 
         if (nonJson) {
             errors.push(`topology ${nonJson.path} is not JSON-only: ${nonJson.reason}`)
@@ -714,7 +714,7 @@ class Persistence extends Base {
             return {topology: null, errors}
         }
 
-        const restored = WorkspaceDocument.clone(topology);
+        let restored = WorkspaceDocument.clone(topology);
 
         Object.entries(restored.workspaces).forEach(([workspaceKey, document]) => {
             restored.workspaces[workspaceKey] = WorkspaceDocument.normalizeTree(document)
@@ -772,7 +772,7 @@ class Persistence extends Base {
             errors.push(`topology collection contains unexpected field "${unexpected.key}" at ${unexpected.path}: ${unexpected.reason}`)
         }
 
-        const secret = Object.hasOwn(collection, 'metadata')
+        let secret = Object.hasOwn(collection, 'metadata')
             ? WorkspaceDocument.findSecretMetadataKey(collection.metadata, 'topologyCollection.metadata')
             : null;
 
@@ -780,7 +780,7 @@ class Persistence extends Base {
             errors.push(`topology collection metadata contains secret-like field "${secret.key}" at ${secret.path}: ${secret.reason}`)
         }
 
-        const namespaceOwners = new Map();
+        let namespaceOwners = new Map();
 
         if (WorkspaceDocument.isJsonRecord(collection.topologies)) {
             for (const [layoutId, topology] of Object.entries(collection.topologies)) {
@@ -809,7 +809,7 @@ class Persistence extends Base {
             }
         }
 
-        const count = WorkspaceDocument.isJsonRecord(collection.topologies)
+        let count = WorkspaceDocument.isJsonRecord(collection.topologies)
             ? Object.keys(collection.topologies).length
             : 0;
 
@@ -822,7 +822,7 @@ class Persistence extends Base {
             errors.push(`activeLayoutId "${collection.activeLayoutId}" does not exist`)
         }
 
-        const nonJson = WorkspaceDocument.findNonJsonValue(collection, 'topologyCollection');
+        let nonJson = WorkspaceDocument.findNonJsonValue(collection, 'topologyCollection');
 
         if (nonJson) {
             errors.push(`topology collection ${nonJson.path} is not JSON-only: ${nonJson.reason}`)
@@ -847,7 +847,7 @@ class Persistence extends Base {
             return {collection: null, errors: ['options must be a JSON object']}
         }
 
-        const collection = {
+        let collection = {
                 schema        : Persistence.TOPOLOGY_COLLECTION_SCHEMA,
                 activeLayoutId: Object.hasOwn(options, 'activeLayoutId') ? options.activeLayoutId : null,
                 topologies    : {},
@@ -889,7 +889,7 @@ class Persistence extends Base {
      * @static
      */
     static restoreActiveTopology(collection) {
-        const errors = Persistence.validateTopologyCollection(collection);
+        let errors = Persistence.validateTopologyCollection(collection);
 
         if (errors.length) {
             return {topology: null, errors}
