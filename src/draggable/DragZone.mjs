@@ -130,6 +130,13 @@ class DragZone extends Base {
          */
         dropZoneIdentifier: null,
         /**
+         * Where the 0,0 of a fixed proxy lies in client coordinates, as Main read it for the running drag. Not 0,0 while
+         * iOS Safari has the page pinch-zoomed.
+         * @member {{x: Number, y: Number}|null} fixedOrigin=null
+         * @protected
+         */
+        fixedOrigin: null,
+        /**
          * @member {Boolean} moveHorizontal=true
          */
         moveHorizontal: true,
@@ -406,6 +413,11 @@ class DragZone extends Base {
             width : `${data.width}px`
         });
 
+        // While iOS Safari has the page zoomed, client coordinates follow the view, but a fixed box the page
+        if (me.fixedOrigin?.x || me.fixedOrigin?.y) {
+            config.style.translate = `${-me.fixedOrigin.x}px ${-me.fixedOrigin.y}px`
+        }
+
         if (createComponent) {
             if (isContainer) {
                 config.autoInitVnode = true;
@@ -514,6 +526,7 @@ class DragZone extends Base {
             dragElementRect      : null,
             dragElementSnapshot  : null,
             dragStartIndex       : null,
+            fixedOrigin          : null,
             offsetX              : 0,
             offsetY              : 0,
             scrollContainerId    : null
@@ -574,7 +587,8 @@ class DragZone extends Base {
         });
 
         if (signal?.aborted) return;
-        me.boundaryContainerRect = mainData.boundaryContainerRect
+        me.boundaryContainerRect = mainData.boundaryContainerRect;
+        me.fixedOrigin           = mainData.fixedOrigin;
 
         NeoArray.add(cls, 'neo-is-dragging');
         owner.cls = cls;

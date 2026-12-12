@@ -988,7 +988,7 @@ class DragDrop extends Base {
      * @param {Number}               [data.gestureId] Apply only to the named source gesture
      * @param {Number}               data.scrollFactorLeft
      * @param {Number}               data.scrollFactorTop
-     * @returns {Object} return the boundaryContainerRect
+     * @returns {Object} `boundaryContainerRect`, and where a fixed proxy's 0,0 lies in client coordinates as `fixedOrigin`
      */
     setConfigs(data) {
         let me                    = this,
@@ -1055,7 +1055,8 @@ class DragDrop extends Base {
         }
 
         return {
-            boundaryContainerRect: me.boundaryContainerRect || null
+            boundaryContainerRect: me.boundaryContainerRect || null,
+            fixedOrigin          : DomAccess.getFixedOrigin()
         }
     }
 
