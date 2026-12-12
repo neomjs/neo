@@ -92,10 +92,11 @@ const MainView = defineComponent({
 
     createVdom(config) {
         return {
-            cn: [{
-                ntype: 'container',
+            style: {height: '100%', overflowY: 'auto'},
+            cn   : [{
+                ntype : 'container',
                 layout: {ntype: 'vbox', align: 'start'},
-                items: [{
+                items : [{
                     text: 'My Functional View',
                     tag : 'h1'
                 }, {
