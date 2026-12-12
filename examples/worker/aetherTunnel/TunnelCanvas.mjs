@@ -99,6 +99,18 @@ class TunnelCanvas extends SharedCanvas {
     }
 
     /**
+     * @summary Reads the latest throttled aerodynamic telemetry and polar curve snapshot.
+     * @returns {Promise<Object|null>|undefined}
+     */
+    getTelemetry() {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            return me.renderer.getTelemetry({canvasId: me.getCanvasId(), windowId: me.windowId})
+        }
+    }
+
+    /**
      * @summary Starts a pointer brush stroke.
      * @param {Object} data Pointer event payload
      * @protected

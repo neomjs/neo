@@ -1,35 +1,39 @@
 .aether-tunnel-viewport {
-    --aether-bg      : #050912;
-    --aether-panel   : #0b1220;
-    --aether-elevated: #121c2e;
-    --aether-border  : rgba(92, 200, 240, 0.22);
-    --aether-fg      : #edf6fc;
-    --aether-muted   : #93a9c0;
-    --aether-accent  : #2fd8ff;
-    --aether-stage   : #050912;
+    --aether-bg       : #050912;
+    --aether-panel    : #0b1220;
+    --aether-elevated : #121c2e;
+    --aether-border   : rgba(92, 200, 240, 0.22);
+    --aether-fg       : #edf6fc;
+    --aether-muted    : #93a9c0;
+    --aether-accent   : #2fd8ff;
+    --aether-stage    : #050912;
     --aether-on-accent: #04222e;
-    background       : var(--aether-bg);
-    color            : var(--aether-fg);
-    height           : 100dvh;
-    overflow         : auto;
-    width            : 100vw;
+    --aether-stall    : #fb7185;
+    --aether-stall-bg : rgba(251, 113, 133, 0.16);
+    background        : var(--aether-bg);
+    color             : var(--aether-fg);
+    height            : 100dvh;
+    overflow          : hidden;
+    width             : 100vw;
 
     &.neo-theme-neo-light {
-        --aether-bg      : #f3efe4;
-        --aether-panel   : #fffdf6;
-        --aether-elevated: #e9eef2;
-        --aether-border  : rgba(20, 70, 90, 0.20);
-        --aether-fg      : #14263a;
-        --aether-muted   : #52677c;
-        --aether-accent  : #087a96;
-        --aether-stage   : #101820;
+        --aether-bg       : #f3efe4;
+        --aether-panel    : #fffdf6;
+        --aether-elevated : #e9eef2;
+        --aether-border   : rgba(20, 70, 90, 0.20);
+        --aether-fg       : #14263a;
+        --aether-muted    : #52677c;
+        --aether-accent   : #087a96;
+        --aether-stage    : #101820;
         --aether-on-accent: #ffffff;
+        --aether-stall    : #b42318;
+        --aether-stall-bg : rgba(180, 35, 24, 0.12);
     }
 
     .aether-header {
         background   : var(--aether-panel);
         border-bottom: 1px solid var(--aether-border);
-        gap          : 8px 12px;
+        gap          : 8px 10px;
         padding      : 10px 16px;
     }
 
@@ -37,7 +41,7 @@
         display    : flex;
         align-items: baseline;
         gap        : 12px;
-        min-width  : 240px;
+        min-width  : 200px;
 
         h1 {
             font-size     : 20px;
@@ -57,6 +61,7 @@
         white-space  : nowrap;
     }
 
+    .aether-aero-pill,
     .aether-stats {
         background   : var(--aether-elevated);
         border       : 1px solid var(--aether-border);
@@ -68,15 +73,28 @@
         white-space  : nowrap;
     }
 
+    .aether-aero-stall {
+        background  : var(--aether-stall-bg);
+        border-color: var(--aether-stall);
+        color       : var(--aether-stall);
+        font-weight : 700;
+    }
+
     .aether-main {
-        gap        : 0;
-        min-height : 0;
+        gap       : 0;
+        min-height: 0;
+        overflow  : hidden;
+    }
+
+    .aether-stage-column {
+        min-height: 0;
+        min-width : 0;
     }
 
     .aether-stage {
         background  : var(--aether-stage);
         flex        : 1 1 0 !important;
-        min-height  : 320px;
+        min-height  : 280px;
         min-width   : 0;
         touch-action: none;
 
@@ -87,13 +105,55 @@
         }
     }
 
+    .aether-workbench {
+        background: var(--aether-panel);
+        border-top: 1px solid var(--aether-border);
+        flex      : 0 0 236px !important;
+        gap       : 0;
+        height    : 236px;
+        min-height: 236px;
+        overflow  : hidden;
+    }
+
+    .aether-polar-pane {
+        border-right: 1px solid var(--aether-border);
+        display     : block;
+        height      : 236px;
+        max-height  : 236px;
+        min-height  : 0;
+        min-width   : 260px;
+    }
+
+    .aether-grid-pane {
+        height    : 236px;
+        max-height: 236px;
+        min-height: 0;
+        min-width : 320px;
+    }
+
+    .aether-telemetry-grid {
+        font-size: 12px;
+
+        .aether-regime-ok {
+            color      : var(--aether-accent);
+            font-weight: 600;
+        }
+
+        .aether-regime-stall {
+            background : var(--aether-stall-bg);
+            color      : var(--aether-stall);
+            font-weight: 700;
+        }
+    }
+
     .aether-panel {
         background : var(--aether-panel);
         border-left: 1px solid var(--aether-border);
-        gap        : 10px;
+        gap        : 8px;
+        min-height : 0;
         overflow   : auto;
         flex       : 0 0 304px !important;
-        padding    : 16px;
+        padding    : 10px 14px;
         width      : 304px;
     }
 
@@ -120,6 +180,7 @@
         padding      : 5px 10px;
     }
 
+    .aether-action-primary,
     .aether-choice-active {
         background  : var(--aether-accent);
         border-color: var(--aether-accent);
@@ -186,13 +247,39 @@
         padding      : 10px 12px;
     }
 
-    @media (max-width: 760px) {
+    @media (max-width: 900px) {
+        overflow: auto;
+
+        .aether-main {
+            overflow: visible;
+        }
+
         .aether-stage {
-            flex      : 0 0 100% !important;
+            flex      : 0 0 300px !important;
             height    : 300px;
             min-height: 300px;
             min-width : 0;
             width     : 100%;
+        }
+
+        .aether-workbench {
+            flex      : 0 0 auto !important;
+            height    : auto;
+            min-height: 0;
+        }
+
+        .aether-polar-pane {
+            border-bottom: 1px solid var(--aether-border);
+            border-right : none;
+            flex         : 0 0 100% !important;
+            height       : 200px;
+            min-width    : 0;
+        }
+
+        .aether-grid-pane {
+            flex     : 0 0 100% !important;
+            height   : 210px;
+            min-width: 0;
         }
 
         .aether-panel {

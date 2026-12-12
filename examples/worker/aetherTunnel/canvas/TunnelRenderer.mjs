@@ -1,3 +1,4 @@
+import AeroTelemetry      from './AeroTelemetry.mjs';
 import Base               from '../../../../src/canvas/Base.mjs';
 import FluidSolver        from './FluidSolver.mjs';
 import {DEFAULT_SETTINGS} from '../settings.mjs';
@@ -145,6 +146,16 @@ void main() {
     float div = texture(uDivergence, vUv).r;
     outColor = vec4((l + r + b + t - div) * 0.25, 0.0, 0.0, 1.0);
 }`,
+    probe: COMMON + `
+uniform sampler2D uPressure;
+uniform sampler2D uVelocity;
+uniform vec4 uRoi;
+void main() {
+    vec2 uv = mix(uRoi.xy, uRoi.zw, vUv);
+    float p = texture(uPressure, uv).r;
+    vec2 vel = texture(uVelocity, uv).xy;
+    outColor = vec4(p, vel.x, vel.y, solidAt(uv));
+}`,
     splat: COMMON + `
 uniform sampler2D uSource;
 uniform vec2 uPoint;
@@ -218,6 +229,7 @@ class TunnelRenderer extends Base {
                 'addSplat',
                 'clearGraph',
                 'getStats',
+                'getTelemetry',
                 'initGraph',
                 'pause',
                 'resetFlow',
@@ -300,6 +312,11 @@ class TunnelRenderer extends Base {
      * @protected
      */
     steps = 0
+    /**
+     * @member {Neo.examples.worker.aetherTunnel.canvas.AeroTelemetry|null} telemetry=null
+     * @protected
+     */
+    telemetry = null
     /**
      * @member {Function[]} waiters=[]
      * @protected
@@ -390,7 +407,7 @@ class TunnelRenderer extends Base {
         let me = this;
 
         me.stopLoop();
-        me.set({cpu: null, drawn: false, glState: null, splats: []});
+        me.set({cpu: null, drawn: false, glState: null, splats: [], telemetry: null});
         me.resolveWaiters(false);
         super.clearGraph(data)
     }
@@ -535,7 +552,7 @@ class TunnelRenderer extends Base {
             return
         }
 
-        [state.curl, state.divergence, state.fallbackTex, state.mask,
+        [state.curl, state.divergence, state.fallbackTex, state.mask, state.probe,
          state.dye?.read, state.dye?.write, state.pressure?.read, state.pressure?.write,
          state.velocity?.read, state.velocity?.write].forEach(target => {
             if (target) {
@@ -566,6 +583,33 @@ class TunnelRenderer extends Base {
             playing : me.settings.playing,
             steps   : me.fallback && me.cpu ? me.cpu.steps : me.steps
         }
+    }
+
+    /**
+     * @summary Returns the latest throttled aerodynamic telemetry and polar curve snapshot.
+     * @returns {Object|null}
+     */
+    getTelemetry() {
+        let me = this;
+
+        if (!me.telemetry) {
+            return null
+        }
+
+        if (!me.telemetry.latest && (me.glState || me.cpu)) {
+            return me.telemetry.sample({
+                cpu     : me.cpu,
+                fallback: me.fallback,
+                force   : true,
+                gl      : me.context,
+                glState : me.glState,
+                now     : performance.now(),
+                runProbe: roi => me.runProbePass(roi),
+                settings: me.settings
+            })
+        }
+
+        return me.telemetry.latest
     }
 
     /**
@@ -627,6 +671,7 @@ class TunnelRenderer extends Base {
             fallbackTex: me.createTarget({filter: gl.LINEAR, format: gl.RGBA, gl, height: 72, internalFormat: gl.RGBA8, type: gl.UNSIGNED_BYTE, width: 144}),
             mask       : me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: simH, internalFormat: gl.RGBA8, type: gl.UNSIGNED_BYTE, width: simW}),
             pressure   : null,
+            probe      : null,
             programs   : {},
             simH,
             simW,
@@ -643,9 +688,14 @@ class TunnelRenderer extends Base {
             me.glState.divergence = me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: simH, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: simW});
             me.glState.dye        = me.createPair({filter: linear, gl, height: simH, width: simW});
             me.glState.pressure   = me.createPair({filter: gl.NEAREST, gl, height: simH, width: simW});
+            me.glState.probe      = me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: 8, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: 16});
             me.glState.velocity   = me.createPair({filter: linear, gl, height: simH, width: simW})
         } else {
             me.cpu = Neo.create(FluidSolver, {height: 72, width: 144})
+        }
+
+        if (!me.telemetry) {
+            me.telemetry = Neo.create(AeroTelemetry)
         }
 
         me.uploadMask();
@@ -787,6 +837,18 @@ class TunnelRenderer extends Base {
         me.display(now);
         me.frames++;
 
+        if (me.telemetry) {
+            me.telemetry.sample({
+                cpu     : me.cpu,
+                fallback: me.fallback,
+                gl,
+                glState : me.glState,
+                now,
+                runProbe: roi => me.runProbePass(roi),
+                settings: me.settings
+            })
+        }
+
         if (!me.drawn) {
             me.drawn = true;
             me.resolveWaiters(true)
@@ -800,6 +862,7 @@ class TunnelRenderer extends Base {
         let me = this;
 
         me.steps = 0;
+        me.telemetry?.reset(false);
 
         if (me.cpu) {
             me.cpu.setObstacle(me.settings);
@@ -872,6 +935,26 @@ class TunnelRenderer extends Base {
     }
 
     /**
+     * @summary Downsamples solver pressure and velocity within the obstacle ROI into a compact 16x8 float target.
+     * @param {Number[]} roi Normalized `[x0, y0, x1, y1]` bounds
+     * @protected
+     */
+    runProbePass(roi) {
+        let me    = this,
+            state = me.glState;
+
+        if (!state?.probe || !state.pressure?.read || !state.velocity?.read) {
+            return
+        }
+
+        me.pass({name: 'probe', setup: set => {
+            me.bindTex({set, target: state.pressure.read, uniform: 'uPressure', unit: 0});
+            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
+            set('uRoi', roi)
+        }, target: state.probe})
+    }
+
+    /**
      * @summary Merges studio settings and rebuilds the obstacle mask when geometry changes.
      * @param {Object} data Settings patch
      */
@@ -883,11 +966,23 @@ class TunnelRenderer extends Base {
 
         if (geometry && me.glState) {
             me.steps = 0;
+            me.telemetry?.reset(false);
             me.uploadMask();
 
             if (me.cpu) {
                 me.cpu.setObstacle(me.settings)
             }
+
+            me.telemetry?.sample({
+                cpu     : me.cpu,
+                fallback: me.fallback,
+                force   : true,
+                gl      : me.context,
+                glState : me.glState,
+                now     : performance.now(),
+                runProbe: roi => me.runProbePass(roi),
+                settings: me.settings
+            })
         }
 
         if (me.settings.playing) {
