@@ -351,7 +351,7 @@ class Container extends GridContainer {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.addDomListeners([
             {dblclick    : me.onBarDoubleClick, delegate: '.neo-timeline-bar', scope: me},
@@ -439,7 +439,7 @@ class Container extends GridContainer {
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
 
-        const editor = this.eventEditor;
+        let editor = this.eventEditor;
         if (this.#editorInheritsTheme && editor && !editor.isDestroyed) {
             editor.theme = this.getTheme()
         }
@@ -538,7 +538,7 @@ class Container extends GridContainer {
      * @protected
      */
     relayTimelineConfig(configName, value, oldValue) {
-        const
+        let
             descriptor = this.constructor.timelineRelays?.[configName],
             column     = this.timelineColumn;
 
@@ -547,13 +547,13 @@ class Container extends GridContainer {
         }
 
         if (descriptor.column && column) {
-            const colProp  = typeof descriptor.column === 'string' ? descriptor.column : configName;
-            const colValue = configName === 'eventStore' ? this.getTimelineColumnStore() : value;
+            let colProp  = typeof descriptor.column === 'string' ? descriptor.column : configName,
+                colValue = configName === 'eventStore' ? this.getTimelineColumnStore() : value;
             if (!descriptor.always || column[colProp] !== colValue) {
                 column[colProp] = colValue
             }
             if (descriptor.header && column.headerComponent) {
-                const headerProp = typeof descriptor.header === 'string' ? descriptor.header : configName;
+                let headerProp = typeof descriptor.header === 'string' ? descriptor.header : configName;
                 column.headerComponent[headerProp] = value
             }
             if (descriptor.refreshRows) {
@@ -576,7 +576,7 @@ class Container extends GridContainer {
         if (!value) {
             return null
         }
-        const store = ClassSystemUtil.beforeSetInstance(value, EventStore);
+        let store = ClassSystemUtil.beforeSetInstance(value, EventStore);
         if (store !== value) this.#ownedStores.add(store);
         return store
     }
@@ -591,7 +591,7 @@ class Container extends GridContainer {
         if (!value) {
             return null
         }
-        const axis = ClassSystemUtil.beforeSetInstance(value, TimeAxis);
+        let axis = ClassSystemUtil.beforeSetInstance(value, TimeAxis);
         if (axis !== value) this.#ownedAxes.add(axis);
         return axis
     }
@@ -645,7 +645,7 @@ class Container extends GridContainer {
      * @protected
      */
     buildSchedulerColumns(extraColumns=null) {
-        const
+        let
             me              = this,
             lockedColumns   = me.getTimelineLockedColumns(),
             resourceColumns = Array.isArray(lockedColumns) ? lockedColumns : [],
@@ -714,7 +714,7 @@ class Container extends GridContainer {
      * @returns {Neo.collection.Base}
      */
     createColumns(columns, oldColumns=this._columns) {
-        const
+        let
             me         = this,
             built      = me.buildSchedulerColumns(columns),
             collection = super.createColumns(built, oldColumns);
@@ -730,7 +730,7 @@ class Container extends GridContainer {
      * @param {...any} args
      */
     destroy(...args) {
-        const axis = this.timeAxis, store = this.eventStore;
+        let axis = this.timeAxis, store = this.eventStore;
         this.eventEditor?.destroy();
         this.eventEditor    = null;
         this.eventDragZone?.destroy();
@@ -757,10 +757,10 @@ class Container extends GridContainer {
     commitTimelineEdit(record, changes, meta={}) {
         if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return false;
 
-        const me = this;
+        let me = this;
 
         if (meta.source === 'editor') {
-            const
+            let
                 start   = changes[me.startDateField] ?? changes.startDate ?? record[me.startDateField],
                 end     = changes[me.endDateField]   ?? changes.endDate   ?? record[me.endDateField],
                 minutes = me.getMinimumDurationMs() / MS_PER_MINUTE;
@@ -778,10 +778,10 @@ class Container extends GridContainer {
      * @returns {Neo.timeline.EventEditor}
      */
     ensureEventEditor() {
-        const me = this;
+        let me = this;
 
         if (!me.eventEditor || me.eventEditor.isDestroyed) {
-            const config = {...me.getDefaultEditorConfig(), ...me.editorConfig};
+            let config = {...me.getDefaultEditorConfig(), ...me.editorConfig};
             me.eventEditor = Neo.create({
                 module  : EventEditor,
                 appName : me.appName,
@@ -802,7 +802,7 @@ class Container extends GridContainer {
      * @returns {Neo.scheduler.EventDragZone}
      */
     ensureEventDragZone() {
-        const me = this;
+        let me = this;
 
         if (!me.eventDragZone || me.eventDragZone.isDestroyed) {
             me.eventDragZone = Neo.create({
@@ -845,7 +845,7 @@ class Container extends GridContainer {
             trackNode  = null;
 
         for (const node of path) {
-            const cls = Array.isArray(node?.cls)
+            let cls = Array.isArray(node?.cls)
                 ? node.cls
                 : typeof node?.cls === 'string'
                     ? node.cls.split(/\s+/)
@@ -882,12 +882,12 @@ class Container extends GridContainer {
             return null
         }
 
-        const
+        let
             column = this.timelineColumn,
             rows   = this.body?.items || [];
 
         for (const row of rows) {
-            const barId = column?.getBarNodeId?.(row?.vdom, eventId);
+            let barId = column?.getBarNodeId?.(row?.vdom, eventId);
             if (barId) {
                 return barId
             }
@@ -971,13 +971,13 @@ class Container extends GridContainer {
      * @returns {Neo.data.Model[]}
      */
     getResourceEvents(resourceId, start=null, end=null) {
-        const {eventStore: store, timeAxis: axis} = this;
+        let {eventStore: store, timeAxis: axis} = this;
         if (!store) return [];
         if (typeof store.getResourceEvents === 'function') {
             return store.getResourceEvents(resourceId, start, end)
         }
 
-        const from = start ?? axis?.start, to = end ?? axis?.end;
+        let from = start ?? axis?.start, to = end ?? axis?.end;
         if (from == null || to == null) return [];
 
         if (resourceId != null && typeof store.getRangeRecords === 'function' &&
@@ -991,13 +991,13 @@ class Container extends GridContainer {
                 : EventStore.getRangeRecords(store, from, to, resourceId)
         }
 
-        const
+        let
             fromMs = new Date(from).getTime(),
             toMs   = new Date(to).getTime(),
             result = [];
 
         for (let i = 0; i < store.getCount(); i++) {
-            const record = store.getAt(i);
+            let record = store.getAt(i);
             if (record && EventStore.sameResourceId(record.resourceId, resourceId) &&
                 EventStore.intersectsRange(new Date(record[this.startDateField]).getTime(),
                     new Date(record[this.endDateField]).getTime(), fromMs, toMs)) {
@@ -1029,7 +1029,7 @@ class Container extends GridContainer {
                 eventIdOrRecord[idField] !== undefined
             )
         ) {
-            const {record: optRecord, key, [idField]: id, meta: optMeta, ...rest} = eventIdOrRecord;
+            let {record: optRecord, key, [idField]: id, meta: optMeta, ...rest} = eventIdOrRecord;
             eventIdOrRecord = optRecord ?? key ?? id;
             changes         = rest;
             meta            = optMeta || {}
@@ -1063,7 +1063,7 @@ class Container extends GridContainer {
     moveEvent(eventIdOrRecord, changes={}, meta={}) {
         ({eventIdOrRecord, changes, meta} = this.normalizeMoveEventArgs(eventIdOrRecord, changes, meta, arguments.length));
 
-        const
+        let
             me     = this,
             record = me.resolveEventRecord(eventIdOrRecord);
 
@@ -1071,7 +1071,7 @@ class Container extends GridContainer {
             return null
         }
 
-        const
+        let
             axis       = me.timeAxis,
             startField = me.startDateField   || 'startDate',
             endField   = me.endDateField     || 'endDate',
@@ -1107,11 +1107,11 @@ class Container extends GridContainer {
             return null
         }
 
-        const minMs = me.getMinimumDurationMs();
+        let minMs = me.getMinimumDurationMs();
 
         if (hasStartInput || hasEndInput) {
             if (axis && meta.clamp !== false) {
-                const
+                let
                     axisStartMs = axis.start.getTime(),
                     axisEndMs   = axis.end.getTime(),
                     durationMs  = Math.max(minMs, endMs - startMs);
@@ -1131,7 +1131,7 @@ class Container extends GridContainer {
             }
         }
 
-        const
+        let
             nextStart     = new Date(startMs),
             nextEnd       = new Date(endMs),
             nextResource  = changes.resourceId !== undefined ? changes.resourceId : prevResource,
@@ -1153,12 +1153,12 @@ class Container extends GridContainer {
             updates.resourceId = nextResource
         }
 
-        const
+        let
             rawPctInput   = changes.percentDone !== undefined ? changes.percentDone : changes[pctField] !== undefined ? changes[pctField] : rawFields.percentDone !== undefined ? rawFields.percentDone : rawFields[pctField],
             rawTitleInput = changes.title       !== undefined ? changes.title       : changes[titleField] !== undefined ? changes[titleField] : rawFields.title !== undefined ? rawFields.title : rawFields[titleField];
 
         if (rawPctInput !== undefined) {
-            const
+            let
                 prevPct    = record[pctField] ?? 0,
                 clampedPct = rawPctInput === null ? 0 : Math.min(100, Math.max(0, Number(rawPctInput) || 0));
 
@@ -1168,7 +1168,7 @@ class Container extends GridContainer {
         }
 
         if (rawTitleInput !== undefined) {
-            const prevTitle = record[titleField];
+            let prevTitle = record[titleField];
             if (rawTitleInput !== prevTitle) {
                 updates[titleField] = rawTitleInput
             }
@@ -1195,9 +1195,9 @@ class Container extends GridContainer {
             return null
         }
 
-        const previous = {};
+        let previous = {};
         for (const key of Object.keys(updates)) {
-            const val = record[key];
+            let val = record[key];
             previous[key] = val instanceof Date ? new Date(val.getTime()) : val
         }
 
@@ -1207,7 +1207,7 @@ class Container extends GridContainer {
             me.eventStore.doSort()
         }
 
-        const action = meta.action || (meta.resizeEdge ? 'resize' : 'move');
+        let action = meta.action || (meta.resizeEdge ? 'resize' : 'move');
 
         me.fire('eventChange', {
             action,
@@ -1232,13 +1232,13 @@ class Container extends GridContainer {
      * @protected
      */
     onBarDoubleClick(data={}) {
-        const me = this;
+        let me = this;
 
         if (!me.editable) {
             return null
         }
 
-        const
+        let
             {barNode, resizeEdge} = me.extractBarTarget(data.path || data.targetPath || []),
             eventId               = barNode?.data?.eventId ?? data.target?.data?.eventId;
 
@@ -1266,7 +1266,7 @@ class Container extends GridContainer {
      * @protected
      */
     configureEventDragPreview(zone, barNode, record) {
-        const barClasses = Array.isArray(barNode.cls) ? barNode.cls : String(barNode.cls || '').split(/\s+/);
+        let barClasses = Array.isArray(barNode.cls) ? barNode.cls : String(barNode.cls || '').split(/\s+/);
         zone.dragProxyConfig = {
             ...zone.dragProxyConfig,
             vdom: {
@@ -1406,7 +1406,7 @@ class Container extends GridContainer {
      * @protected
      */
     onBarKeyDown(data={}) {
-        const
+        let
             me   = this,
             key  = data.key,
             axis = me.timeAxis;
@@ -1421,7 +1421,7 @@ class Container extends GridContainer {
                 return null
             }
 
-            const
+            let
                 {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
                 eventId   = barNode?.data?.eventId ?? data.target?.data?.eventId;
 
@@ -1490,18 +1490,18 @@ class Container extends GridContainer {
      * @returns {Neo.timeline.EventEditor|null}
      */
     openEventEditor(eventIdOrRecord, barId=null) {
-        const me = this;
+        let me = this;
 
         if (!me.editable) {
             return null
         }
 
-        const record = me.resolveEventRecord(eventIdOrRecord);
+        let record = me.resolveEventRecord(eventIdOrRecord);
         if (!record) {
             return null
         }
 
-        const resolvedBarId = barId || me.findBarId(record.id);
+        let resolvedBarId = barId || me.findBarId(record.id);
 
         return me.ensureEventEditor().openForRecord(record, resolvedBarId)
     }
@@ -1512,13 +1512,13 @@ class Container extends GridContainer {
      * @returns {Neo.data.Model|null}
      */
     resolveEventRecord(eventIdOrRecord) {
-        const store = this.getTimelineRecordStore();
+        let store = this.getTimelineRecordStore();
         if (!store || eventIdOrRecord === null || eventIdOrRecord === undefined) {
             return null
         }
 
         if (typeof eventIdOrRecord === 'object') {
-            const key = eventIdOrRecord[store.keyProperty || 'id'];
+            let key = eventIdOrRecord[store.keyProperty || 'id'];
             if (key === null || key === undefined) {
                 return null
             }
@@ -1610,7 +1610,7 @@ class Container extends GridContainer {
      * @returns {Neo.timeline.TimeAxis|null}
      */
     zoomTo(presetOrConfig) {
-        const
+        let
             me     = this,
             axis   = me.timeAxis,
             config = typeof presetOrConfig === 'string'
@@ -1621,9 +1621,9 @@ class Container extends GridContainer {
             return axis
         }
 
-        const {majorTickStep, majorTickUnit, ...axisConfig} = config;
+        let {majorTickStep, majorTickUnit, ...axisConfig} = config;
 
-        const
+        let
             {timelineColumn} = me,
             position         = me.mounted && timelineColumn && me.body.columnPositions?.get(timelineColumn.dataField),
             // The visible timeline's start edge on the axis, 0 while the timeline's start is in view
