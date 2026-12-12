@@ -60,8 +60,7 @@
   },
   "src/data/connection/Xhr.mjs": {
     "class-summary-first": ["Xhr"],
-    "method-order": ["Xhr.getResponse"],
-    "no-instance-method-patch": ["Xhr.promiseJson","Xhr.promiseRequest"]
+    "method-order": ["Xhr.getResponse"]
   },
   "src/data/interceptor/Base.mjs": {
     "method-order": ["Base.postParse"]

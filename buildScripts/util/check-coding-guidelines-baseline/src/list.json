@@ -24,9 +24,8 @@
     "max-positional-params": ["Animate.createItem","Animate.getItemIndex"],
     "method-jsdoc": ["Animate.endIndexedMotion","Animate.syncMotionOwner"],
     "method-order": ["Animate.adjustCreateItem","Animate.afterSetMeasureItemHeight","Animate.afterSetMinItemWidth","Animate.beginIndexedMotion","Animate.connectMotion","Animate.disconnectMotion","Animate.getItemIndex","Animate.getMotionMeta","Animate.getOwnerRules"],
-    "no-instance-method-patch": ["Animate.beginIndexedMotion","Animate.construct"],
     "prefer-batch-set": ["Animate.construct"],
-    "prefer-me-alias": ["Animate.beginIndexedMotion","Animate.endIndexedMotion","Animate.syncMotionOwner"],
+    "prefer-me-alias": ["Animate.endIndexedMotion","Animate.syncMotionOwner"],
     "static-config-order": ["Animate.measuredRowHeight"]
   },
   "src/list/plugin/ItemEditing.mjs": {

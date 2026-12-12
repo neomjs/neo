@@ -300,6 +300,14 @@ class Cube extends Card {
     }
 
     /**
+     * @returns {Object}
+     * @protected
+     */
+    getContainerVdomItemsRoot() {
+        return this.container.vdom.cn[0].cn[0]
+    }
+
+    /**
      * @returns {String}
      */
     getPlaneId() {
@@ -325,9 +333,7 @@ class Cube extends Card {
         me.#cachedVdomItemsRoot = container.getVdomItemsRoot;
 
         // Override
-        container.getVdomItemsRoot = () => {
-            return container.vdom.cn[0].cn[0]
-        }
+        container.getVdomItemsRoot = me.getContainerVdomItemsRoot.bind(me);
 
         me.timeout(50).then(() => {
             // Important when switching from a card layout to this one

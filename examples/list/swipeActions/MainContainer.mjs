@@ -69,7 +69,7 @@ class MainContainer extends Viewport {
         let feed     = this.getReference('feed'),
               plugin = feed.getPlugin('plugin-list-swipe-actions');
 
-        plugin.action = context => this.archive(context);
+        plugin.action = this.archive.bind(this);
         this.observeConfig(plugin, 'slotId', () => this.showPreview());
         this.observeConfig(plugin, 'distance', () => this.showPreview())
     }

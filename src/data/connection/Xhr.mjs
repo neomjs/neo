@@ -127,7 +127,7 @@ class Xhr extends Base {
         let me = this;
 
         return new Promise((resolve, reject) => {
-            opts.callback = (data, success) => {
+            me.request(opts, (data, success) => {
                 if (success) {
                     let json;
                     try {
@@ -147,9 +147,7 @@ class Xhr extends Base {
 
                     reject(data)
                 }
-            };
-
-            me.request(opts)
+            })
         })
     }
 
@@ -162,15 +160,13 @@ class Xhr extends Base {
         let me = this;
 
         return new Promise((resolve, reject) => {
-            opts.callback = (data, success) => {
+            me.request(opts, (data, success) => {
                 if (success) {
                     resolve(data)
                 } else {
                     reject(data)
                 }
-            };
-
-            me.request(opts)
+            })
         })
     }
 
@@ -187,31 +183,33 @@ class Xhr extends Base {
      * @param {String} opts.responseType
      * @param {Object} opts.scope
      * @param {String} opts.url
+     * @param {Function} [callback=opts.callback] Completion handler supplied by the promise helpers
      * @returns {XMLHttpRequest}
      * @protected
      */
-    request(opts) {
+    request(opts, callback=opts.callback) {
         let me      = this,
             headers = new Headers(me.defaultHeaders ?? undefined),
             id      = Neo.getId('xhr-request'),
             method  = opts.method || 'GET',
-            xhr     = new XMLHttpRequest();
+            xhr     = new XMLHttpRequest(),
+            url     = opts.url;
 
         new Headers(opts.headers ?? undefined).forEach((value, name) => headers.set(name, value));
 
-        if (!opts.url) {
+        if (!url) {
             console.error('Neo.Xhr.request without a given url' + JSON.stringify(opts))
         } else {
-            opts.url = me.resolveUrl(opts.url, opts.insideNeo);
+            url = me.resolveUrl(url, opts.insideNeo);
 
             if (opts.params) {
-                opts.url = me.appendParams(opts.url, opts.params)
+                url = me.appendParams(url, opts.params)
             }
 
             xhr.neoId = id;
 
             me.requests[id] = {
-                callback: typeof opts.callback === 'function' && opts.callback,
+                callback: typeof callback === 'function' && callback,
                 scope   : opts.scope,
                 xhr
             };
@@ -224,7 +222,7 @@ class Xhr extends Base {
             xhr.addEventListener('load',     me.onLoad.bind(me));
             xhr.addEventListener('progress', me.onProgress.bind(me));
 
-            xhr.open(method, opts.url, true);
+            xhr.open(method, url, true);
 
             headers.forEach((value, name) => {
                 xhr.setRequestHeader(name, value)

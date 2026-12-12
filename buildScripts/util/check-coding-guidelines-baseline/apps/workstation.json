@@ -64,7 +64,6 @@
   },
   "apps/workstation/view/Workspace.mjs": {
     "max-positional-params": ["Workspace.recreateDockPane"],
-    "no-instance-method-patch": ["Workspace.construct"],
     "prefer-batch-set": ["Workspace.construct"]
   },
   "apps/workstation/view/WorkspaceController.mjs": {
