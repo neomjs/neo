@@ -81,13 +81,21 @@ test.describe('Standalone GalleryBook example', () => {
                 await page.emulateMedia({reducedMotion: 'reduce'});
                 await page.goto(route + '?edition=working-light&page=contents');
 
-                const list  = page.locator('.neo-book-contents-page .neo-book-chapter-list'),
-                      links = list.getByRole('link'),
-                      last  = links.last();
+                // GalleryBook.onBookResize switches to single-page mode below 650 px. Scope the
+                // list to that layout, so links of the layout it replaces are never measured.
+                const layout   = width < 650 ? 'single' : 'spread',
+                      chapters = 10,
+                      list     = page.locator(`.neo-book-${layout} .neo-book-contents-page .neo-book-chapter-list`),
+                      links    = list.getByRole('link'),
+                      last     = links.last();
 
                 await expect(last).toContainText('Hand over the watch');
-                const heights = await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height));
-                expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+                // Count, connection and height come from one fresh sample of the whole set.
+                await expect.poll(() => links.evaluateAll(nodes => ({
+                    count    : nodes.length,
+                    connected: nodes.filter(node => node.isConnected).length,
+                    short    : nodes.filter(node => !(node.getBoundingClientRect().height >= 44)).length
+                }))).toEqual({count: chapters, connected: chapters, short: 0});
 
                 if (height === 540) {
                     const overflow = await list.evaluate(node => node.scrollHeight - node.clientHeight);
@@ -102,7 +110,7 @@ test.describe('Standalone GalleryBook example', () => {
                     await last.tap()
                 } else {
                     await links.first().focus();
-                    for (let i = 1; i < heights.length; i++) {
+                    for (let i = 1; i < chapters; i++) {
                         await page.keyboard.press('Tab')
                     }
                     await expect(last).toBeFocused();
