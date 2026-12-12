@@ -438,11 +438,9 @@ Agents are not monolithic — they have **configurable profiles** that determine
 
 Local inference via MLX Server / ML Studio is a first-class deployment target — agents are not limited to cloud API providers.
 
-#### Daemon Lifecycle Scripts (`buildScripts/ai/`)
+#### Daemon Lifecycle Scripts
 
-Offline cognitive maintenance runs as **Node.js scripts**, not MCP protocol operations:
-- `node buildScripts/ai/runSandman.mjs` — Triggers the DreamService REM pipeline: extracts Semantic Graph nodes, detects topological conflicts (obsolete/superseded tickets), and runs Capability Gap Inference (TEST_GAP, GUIDE_GAP). *(Note: the orchestrator's `golden-path` cadence task synthesizes the strategic roadmap into `sandman_handoff.md` directly via `GoldenPathSynthesizer.synthesizeGoldenPath()`; that path has no separate standalone runner.)*
-- Additional utilities: `syncKnowledgeBase.mjs`, `defragChromaDB.mjs`, `defragSQLiteDB.mjs`, `recreateGraphDb.mjs` — the maintenance toolkit for the vector and graph databases.
+Offline cognitive maintenance ships with the Agent OS. The Dream Pipeline run and the knowledge base sync and the vector store compaction all live in [the Agent OS repository](https://github.com/neomjs/neo-agent-brain/tree/dev/ai/scripts). That repository also holds the runbooks that use them. This repository holds no copy of those scripts. Readers should start from the linked scripts tree instead of looking for a local folder here.
 
 ---
 
