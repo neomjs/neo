@@ -142,4 +142,23 @@ test.describe('templateBuildProcessor — static text is escaped so the emitted 
         expect(condCompiled.content).toContain('cn:');
         expect(condCompiled.content).not.toMatch(/tag:\s*["']div["'],\s*text:/);
     });
+
+    test('adjacent structural expressions in one text node emit separate cn entries instead of + concatenation', async () => {
+        const {processFileContent} = await import('../../../../buildScripts/util/astTemplateProcessor.mjs');
+
+        const adjacentCompiled = processFileContent([
+            'export default {',
+            '    render(items, show) {',
+            '        return html`<ul>',
+            '            ${items.map(i => html`<li id="item-${i.id}">${i.name}</li>`)}',
+            '            ${show && html`<li id="extra">Extra</li>`}',
+            '        </ul>`;',
+            '    }',
+            '};'
+        ].join('\n'), 'adjacent-test.mjs');
+
+        expect(adjacentCompiled.hasChanges).toBe(true);
+        expect(adjacentCompiled.content).toContain('cn:');
+        expect(adjacentCompiled.content).not.toMatch(/tag:\s*["']ul["'],\s*text:/);
+    });
 });

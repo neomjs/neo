@@ -513,4 +513,151 @@ test.describe('functional/HtmlTemplateComponent', () => {
             emptyCnComp.destroy()
         }
     });
+
+    test('should preserve attribute arrays, adjacent structural expressions, plain VDOM objects, primitive arrays, and keyed text VNodes across runtime and compiled modes', async () => {
+        const {processFileContent} = await import('../../../../buildScripts/util/astTemplateProcessor.mjs');
+
+        const initialItems  = [{id: 1, name: 'First'}, {id: 2, name: 'Second'}],
+              rows          = [{tag: 'li', id: 'sq-1', text: 'One'}, {tag: 'li', id: 'sq-2', text: 'Two'}],
+              plainObjects  = [{id: 'plain-1', text: 'Alpha'}],
+              keyedTextNode = [{vtype: 'text', id: 'label-keyed', text: 'hi'}],
+              childKeyed    = {vtype: 'text', id: 'child-keyed', text: 'hello'};
+
+        class RuntimeBoundaryComponent extends FunctionalBase {
+            static config = {
+                className    : 'Test.Unit.Functional.RuntimeBoundaryComponent',
+                enableHtmlTemplates: true,
+                first_       : 'Jane',
+                items_       : initialItems,
+                keyedText_   : keyedTextNode,
+                childKeyed_  : childKeyed,
+                last_        : 'Doe',
+                plainObjects_: plainObjects,
+                rows_        : rows,
+                show_        : true
+            }
+
+            render(config) {
+                return html`
+                    <div title="IDs ${[1, 2]}">
+                        <ul cn='${config.rows}'></ul>
+                        <ul cn="${[]}">  </ul>
+                        <ul>
+                            ${config.items.map(item => html`<li id="adj-${item.id}">${item.name}</li>`)}
+                            ${[false, null, undefined, [html`<li id="adj-3">Third</li>`]]}
+                        </ul>
+                        <ul>
+                            ${config.items.map(item => html`<li id="clr-${item.id}">${item.name}</li>`)}
+                            ${config.show && html`<li id="clr-extra">Extra</li>`}
+                        </ul>
+                        <ul>${config.plainObjects}</ul>
+                        <div>${[0, false, null, [1, 2]]}</div>
+                        <div cn="${config.keyedText}"></div>
+                        <div>${config.childKeyed}</div>
+                        <span>${config.first} ${config.last}</span>
+                    </div>
+                `
+            }
+        }
+
+        const compiledSource = processFileContent(`
+            export default {
+                render(config) {
+                    return html\`
+                        <div title="IDs \${[1, 2]}">
+                            <ul cn='\${config.rows}'></ul>
+                            <ul cn="\${[]}">  </ul>
+                            <ul>
+                                \${config.items.map(item => html\`<li id="adj-\${item.id}">\${item.name}</li>\`)}
+                                \${[false, null, undefined, [html\`<li id="adj-3">Third</li>\`]]}
+                            </ul>
+                            <ul>
+                                \${config.items.map(item => html\`<li id="clr-\${item.id}">\${item.name}</li>\`)}
+                                \${config.show && html\`<li id="clr-extra">Extra</li>\`}
+                            </ul>
+                            <ul>\${config.plainObjects}</ul>
+                            <div>\${[0, false, null, [1, 2]]}</div>
+                            <div cn="\${config.keyedText}"></div>
+                            <div>\${config.childKeyed}</div>
+                            <span>\${config.first} \${config.last}</span>
+                        </div>
+                    \`;
+                }
+            };
+        `, 'boundary-parity-test.mjs');
+
+        const compiledObj = new Function(`${compiledSource.content.replace('export default ', 'return ')}`)();
+
+        class CompiledBoundaryComponent extends FunctionalBase {
+            static config = {
+                className    : 'Test.Unit.Functional.CompiledBoundaryComponent',
+                first_       : 'Jane',
+                items_       : initialItems,
+                keyedText_   : keyedTextNode,
+                childKeyed_  : childKeyed,
+                last_        : 'Doe',
+                plainObjects_: plainObjects,
+                rows_        : rows,
+                show_        : true
+            }
+
+            createVdom(config) {
+                return compiledObj.createVdom(config)
+            }
+        }
+
+        RuntimeBoundaryComponent  = Neo.setupClass(RuntimeBoundaryComponent);
+        CompiledBoundaryComponent = Neo.setupClass(CompiledBoundaryComponent);
+
+        const runtimeComp  = Neo.create(RuntimeBoundaryComponent,  {appName, id: 'boundary-comp'}),
+              compiledComp = Neo.create(CompiledBoundaryComponent, {appName, id: 'boundary-comp-compiled'});
+
+        try {
+            await Promise.all([runtimeComp.ready(), compiledComp.ready()]);
+
+            const stripIds = node => {
+                if (!node || typeof node !== 'object') return node;
+                const copy = {...node};
+                if (typeof copy.id === 'string' && copy.id.startsWith('boundary-comp')) {
+                    delete copy.id
+                }
+                if (Array.isArray(copy.cn)) {
+                    copy.cn = copy.cn.map(stripIds)
+                }
+                return copy
+            };
+
+            expect(stripIds(compiledComp.vdom)).toEqual(stripIds(runtimeComp.vdom));
+
+            // Mixed attribute array, single-quoted cn attribute, and whitespace-only body preserving cn=[]
+            expect(compiledComp.vdom.title).toBe('IDs 1,2');
+            expect(compiledComp.vdom.cn[0].cn.map(n => n.id)).toEqual(['sq-1', 'sq-2']);
+            expect(compiledComp.vdom.cn[1].cn).toEqual([]);
+
+            // Adjacent structural expressions produce 3 li nodes (not stringified text)
+            expect(compiledComp.vdom.cn[2].cn.map(n => n.id)).toEqual(['adj-1', 'adj-2', 'adj-3']);
+            expect(compiledComp.vdom.cn[3].cn.map(n => n.id)).toEqual(['clr-1', 'clr-2', 'clr-extra']);
+
+            // Plain {id, text} object stays a VDOM node, primitive array coalesces to '012', keyed text VNodes retain id in cn
+            expect(compiledComp.vdom.cn[4].cn).toEqual([{id: 'plain-1', text: 'Alpha'}]);
+            expect(compiledComp.vdom.cn[5].text).toBe('012');
+            expect(compiledComp.vdom.cn[5].cn).toBeUndefined();
+            expect(compiledComp.vdom.cn[6].cn).toEqual([{vtype: 'text', id: 'label-keyed', text: 'hi'}]);
+            expect(compiledComp.vdom.cn[6].text).toBeUndefined();
+            expect(compiledComp.vdom.cn[7].cn).toEqual([{vtype: 'text', id: 'child-keyed', text: 'hello'}]);
+            expect(compiledComp.vdom.cn[7].text).toBeUndefined();
+            expect(compiledComp.vdom.cn[8].text).toBe('Jane Doe');
+
+            // Clearing both adjacent list and conditional leaves empty ul (no literal 'false')
+            runtimeComp.set({items: [], show: false});
+            compiledComp.set({items: [], show: false});
+
+            expect(stripIds(compiledComp.vdom)).toEqual(stripIds(runtimeComp.vdom));
+            expect(compiledComp.vdom.cn[3].cn).toBeUndefined();
+            expect(compiledComp.vdom.cn[3].text).toBeUndefined();
+        } finally {
+            runtimeComp.destroy();
+            compiledComp.destroy()
+        }
+    });
 });

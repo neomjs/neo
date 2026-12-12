@@ -115,17 +115,37 @@ test.describe('functional/Parse5Processor', () => {
         });
     });
 
-    test('should splice arrays of plain VDOM nodes in child position while preserving attribute arrays', async () => {
+    test('should splice arrays of plain VDOM nodes in child position while preserving double/single-quoted and mixed attribute arrays', async () => {
         const rows     = [{tag: 'li', id: 'r-1', text: 'One'}, {tag: 'li', id: 'r-2', text: 'Two'}],
-              template = html`<div><ul>${rows}</ul><ul cn="${rows}"></ul></div>`;
+              template = html`<div title="IDs ${[1, 2]}"><ul>${rows}</ul><ul cn="${rows}"></ul><ul cn='${rows}'></ul><ul cn="${[]}">  </ul></div>`;
+
+        await processor.process(template, mockComponent);
+
+        expect(parsedVdomResult).toEqual({
+            tag  : 'div',
+            title: 'IDs 1,2',
+            cn   : [
+                {tag: 'ul', cn: rows},
+                {tag: 'ul', cn: rows},
+                {tag: 'ul', cn: rows},
+                {tag: 'ul', cn: []}
+            ]
+        });
+    });
+
+    test('should preserve plain VDOM objects, coalesce primitive arrays, and retain keyed text VNodes in cn', async () => {
+        const plainObj  = [{id: 'p-1', text: 'Alpha'}],
+              keyedText = [{vtype: 'text', id: 'label', text: 'hi'}],
+              template  = html`<div><ul>${plainObj}</ul><div>${[0, false, null, [1, 2]]}</div><div cn="${keyedText}"></div></div>`;
 
         await processor.process(template, mockComponent);
 
         expect(parsedVdomResult).toEqual({
             tag: 'div',
             cn : [
-                {tag: 'ul', cn: rows},
-                {tag: 'ul', cn: rows}
+                {tag: 'ul', cn: plainObj},
+                {tag: 'div', text: '012'},
+                {tag: 'div', cn: keyedText}
             ]
         });
     });
