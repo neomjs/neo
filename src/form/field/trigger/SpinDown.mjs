@@ -8,7 +8,7 @@ import Base from './Base.mjs';
 class SpinDown extends Base {
     static config = {
         /**
-         * @member {String} className='Neo.form.field.trigger.SpinUp'
+         * @member {String} className='Neo.form.field.trigger.SpinDown'
          * @protected
          */
         className: 'Neo.form.field.trigger.SpinDown',
@@ -18,7 +18,7 @@ class SpinDown extends Base {
          */
         ntype: 'trigger-spindown',
         /**
-         * @member {String} align_='start'
+         * @member {String} align='start'
          * @reactive
          */
         align: 'start',
