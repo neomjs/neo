@@ -99,7 +99,8 @@ class SpaceSurface extends Base {
             gold            = light ? '#a24b11' : '#ffb869';
 
         context.setTransform(scale, 0, 0, scale, width / 2, height / 2);
-        context.fillStyle = light ? '#faf4e6' : '#060912';
+        context.globalAlpha = 1;
+        context.fillStyle   = light ? '#faf4e6' : '#060912';
         context.fillRect(-width / scale / 2, -height / scale / 2, width / scale, height / scale);
         context.fillStyle = cyan;
 
@@ -210,15 +211,6 @@ class SpaceSurface extends Base {
                 context.arc(x, y, radius + 8 / scale, 0, 2 * Math.PI);
                 context.stroke()
             }
-        }
-
-        if (me.camera?.telescope) {
-            let {x, y, width, height} = me.camera.telescope;
-
-            context.globalAlpha = .85;
-            context.strokeStyle = cyan;
-            context.lineWidth   = 1.5 / scale;
-            context.strokeRect(x, y, width, height)
         }
 
         if (aim) {

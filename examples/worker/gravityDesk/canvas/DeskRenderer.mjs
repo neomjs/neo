@@ -56,33 +56,11 @@ class DeskRenderer extends Base {
     views = []
 
     /**
-     * @summary A popup sees one world unit per CSS pixel. The overview fits the outermost
-     * popup edges, including the unpainted space between displays.
+     * @summary The same desktop point lands at the same scale in every window.
      * @param {Object} view
-     * @param {Object[]} views
      * @returns {Object}
      */
-    cameraFor({role, rect}, views) {
-        let {height, width, x, y} = rect;
-
-        if (role === 'overview') {
-            let windows = views.filter(view => view.role !== 'overview');
-
-            if (windows.length) {
-                let left   = Math.min(...windows.map(v => v.rect.x)),
-                    right  = Math.max(...windows.map(v => v.rect.x + v.rect.width)),
-                    top    = Math.min(...windows.map(v => v.rect.y)),
-                    bottom = Math.max(...windows.map(v => v.rect.y + v.rect.height));
-
-                return {
-                    pixel    : Math.max((right - left) / width, (bottom - top) / height) * 1.32,
-                    telescope: windows.find(view => view.role === 'telescope')?.rect,
-                    x        : (left + right) / 2,
-                    y        : (top + bottom) / 2
-                }
-            }
-        }
-
+    cameraFor({rect: {height, width, x, y}}) {
         return {pixel: 1, x: x + width / 2, y: y + height / 2}
     }
 
@@ -95,19 +73,55 @@ class DeskRenderer extends Base {
     }
 
     /**
+     * @summary Renders the desktop once. Popups inside it can copy this frame directly,
+     * while a camera outside the main window or on a different display draws its own crop.
+     */
+    drawViews() {
+        let {surfaces, views} = this,
+            main              = views.find(view => view.role === 'overview'),
+            source            = main && surfaces.get(main.canvasId);
+
+        if (source?.canRender) {
+            source.draw()
+        }
+
+        for (let view of views) {
+            let surface = surfaces.get(view.canvasId);
+
+            if (view === main || !surface?.canRender) {
+                continue
+            }
+
+            if (source?.canRender && source.theme === surface.theme) {
+                let {width, height} = surface.canvas,
+                    x               = view.rect.x - main.rect.x,
+                    y               = view.rect.y - main.rect.y;
+
+                if (x >= 0 && y >= 0 && x + width <= source.canvas.width && y + height <= source.canvas.height) {
+                    surface.context.setTransform(1, 0, 0, 1, 0, 0);
+                    surface.context.globalAlpha = 1;
+                    surface.context.drawImage(source.canvas, x, y, width, height, 0, 0, width, height);
+                    continue
+                }
+            }
+
+            surface.draw()
+        }
+    }
+
+    /**
      * @summary Supplies a single telemetry sample to the App Worker for all registered views.
      * @returns {Object|null}
      */
     getDeskStatus() {
-        let {engine, frames, surfaces, views} = this;
+        let {engine, frames, surfaces} = this;
 
         return engine && {
             ...engine.measure(),
-            count    : surfaces.size,
+            count: surfaces.size,
             frames,
-            rows     : engine.snapshot().rows,
-            telescope: views.some(view => view.role === 'telescope'),
-            ticks    : engine.ticks
+            rows : engine.snapshot().rows,
+            ticks: engine.ticks
         }
     }
 
@@ -193,14 +207,7 @@ class DeskRenderer extends Base {
 
         me.lastFrame = now;
         me.frames++;
-
-        for (let {canvasId} of me.views) {
-            let surface = me.surfaces.get(canvasId);
-
-            if (surface?.canRender) {
-                surface.draw()
-            }
-        }
+        me.drawViews();
 
         if (me.engine.bodies.length) {
             me.requestDraw()
@@ -266,7 +273,7 @@ class DeskRenderer extends Base {
         me.views = views;
 
         for (let view of views) {
-            me.surfaces.get(view.canvasId).camera = me.cameraFor(view, views)
+            me.surfaces.get(view.canvasId).camera = me.cameraFor(view)
         }
 
         me.engine.sync(views);

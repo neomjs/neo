@@ -96,13 +96,7 @@ class DeskWorld extends PhysicsEngine {
             } else {
                 body = me.addBody({name: spec.label, type: role, mass: spec.mass, x, y, vx: 0, vy: 0});
                 body.host = windowId;
-                body.pinned = true;
-
-                if (role === 'star') {
-                    let probe = me.addBody({name: 'Probe', type: 'planet', mass: 1, x: x + 130, y, vx: 0, vy: Math.sqrt(GRAVITY * spec.mass / 130)});
-
-                    probe.host = windowId
-                }
+                body.pinned = true
             }
 
             if (role === 'blackHole') {
@@ -112,6 +106,14 @@ class DeskWorld extends PhysicsEngine {
         }
 
         let next = ['star', 'blackHole'].map(type => retained.find(body => body.type === type)).filter(Boolean);
+
+        // Start one free orbit with the first disk. Opening another host preserves its trajectory.
+        if (next.length && !disks.length) {
+            let {host, mass, x, y} = next[0],
+                probe              = me.addBody({name: 'Probe', type: 'planet', mass: 1, x: x + 130, y, vx: 0, vy: Math.sqrt(GRAVITY * mass / 130)});
+
+            probe.host = host
+        }
 
         if (next.length !== disks.length || next.some((body, i) => body !== disks[i])) {
             me.seedDisks(next, disks);

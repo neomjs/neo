@@ -74,7 +74,7 @@ class DeskCoordinator extends Base {
     onPositionChange({windowId}) {
         let panel = this.windows.get(windowId);
 
-        if (panel && panel.deskRole !== 'overview' && panel.deskRole !== 'ephemeris') {
+        if (panel?.surface) {
             this.sync(panel.ownerId)
         }
     }
@@ -83,26 +83,35 @@ class DeskCoordinator extends Base {
      * @summary Opens one named popup per role from a user click. Repeated clicks focus it.
      * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
      * @param {String} role
-     * @returns {Promise<Boolean>}
+     * @returns {Promise<String>} Empty on success, otherwise a recovery hint.
      */
     async open(owner, role) {
         let me         = this,
             {windowId} = owner,
             windowName = owner.id + '-' + role;
 
-        if (owner.names.has(windowName) && await Neo.Main.windowFocus({windowId, windowName})) {
-            return true
+        if (me.raise(owner, role)) {
+            let focused = await Neo.Main.windowFocus({windowId, windowName});
+
+            return focused ? '' : 'Select ' + deskRoles[role].label + ' from your browser’s Window menu.'
         }
 
         let {screen} = await Neo.Main.getWindowData({windowId}),
-            width    = role === 'ephemeris' ? 940 : 410,
-            height   = role === 'ephemeris' ? 390 : 410,
-            slot     = Object.keys(deskRoles).indexOf(role),
-            left     = screen.availLeft + Math.max(0, Math.min(screen.availWidth - width, role === 'telescope' ? 295 : 40 + (slot % 3) * 510)),
-            top      = screen.availTop + (role === 'ephemeris' ? Math.max(0, screen.availHeight - height - 40) : role === 'telescope' ? 215 : 90);
+            desk     = WindowManager.get(windowId)?.innerRect,
+            table    = role === 'ephemeris',
+            width    = table ? 940 : 410,
+            height   = table ? 390 : 410,
+            slot     = {star: -1, blackHole: 0, planet: 1, telescope: -.5, ephemeris: 0}[role],
+            center   = desk ? desk.x + desk.width / 2 : screen.availLeft + screen.availWidth / 2,
+            spacing  = Math.max(width, Math.min(470, ((desk?.width ?? screen.availWidth) - width) / 2 - 8)),
+            start    = (desk?.y ?? screen.availTop) + 128,
+            x        = center + slot * spacing - width / 2,
+            y        = table ? screen.availTop + screen.availHeight - height - 24 : start + (role === 'telescope' ? 240 : 0),
+            left     = Math.round(Math.max(screen.availLeft, Math.min(x, screen.availLeft + screen.availWidth - width))),
+            top      = Math.round(Math.max(screen.availTop, Math.min(y, screen.availTop + screen.availHeight - height)));
 
         if (me.windows.get(windowId) !== owner) {
-            return false
+            return ''
         }
 
         let params = new URLSearchParams({desk: role, owner: windowId, theme: owner.getTheme()}),
@@ -121,7 +130,7 @@ class DeskCoordinator extends Base {
             }
         }
 
-        return Boolean(opened)
+        return opened ? '' : 'Allow popups for this site and try again.'
     }
 
     /**
@@ -138,6 +147,37 @@ class DeskCoordinator extends Base {
     }
 
     /**
+     * @summary Clicking the launcher raises its browser window above the popups. Ask the
+     * opener to raise its live companions together, leaving the selected role for last.
+     * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
+     * @param {String} [role]
+     * @returns {Boolean} Whether the selected role is already open
+     */
+    raise(owner, role) {
+        let {windowId} = owner,
+            existing   = false;
+
+        for (let panel of this.windows.values()) {
+            if (panel.ownerId !== windowId || panel === owner) {
+                continue
+            }
+
+            if (panel.deskRole === role) {
+                existing = true
+            } else {
+                // Do not wait for each focus check. The next window can already have taken focus.
+                Neo.Main.windowFocus({windowId, windowName: owner.id + '-' + panel.deskRole}).catch(error => {
+                    if (!Neo.currentWorker.isDeparture(error, windowId)) {
+                        throw error
+                    }
+                })
+            }
+        }
+
+        return existing
+    }
+
+    /**
      * @summary Observes native movement only in windows that supply a desktop camera.
      * @param {Neo.examples.worker.gravityDesk.DeskWindow} panel
      */
@@ -146,7 +186,7 @@ class DeskCoordinator extends Base {
 
         this.windows.set(windowId, panel);
 
-        if (deskRole !== 'ephemeris' && deskRole !== 'overview') {
+        if (deskRole !== 'ephemeris') {
             this.observe(windowId, true)
         }
     }
@@ -202,6 +242,10 @@ class DeskCoordinator extends Base {
         me.windows.delete(windowId);
 
         if (windowId === ownerId) {
+            if (!departed) {
+                me.observe(windowId, false)
+            }
+
             for (let child of me.windows.values()) {
                 if (child.ownerId === ownerId) {
                     me.windows.delete(child.windowId);

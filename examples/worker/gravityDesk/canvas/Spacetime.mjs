@@ -14,7 +14,7 @@ void main() {
     fade = point.z;
     heat = stream ? smoothstep(55., 520., length(point.zw)) : 0.;
     disk = step(float(warmStart), float(gl_VertexID));
-    gl_PointSize = mix(2.4, 4.2, heat) * clamp(min(size.x, size.y) / 620., .63, 1.2);
+    gl_PointSize = mix(2.4, 4.2, heat) * clamp(1000. / (camera.z * 620.), .63, 1.2);
     // One oversized triangle covers the sky. Ribbons use the same centered world as the lens.
     vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
     vec2 pos = ribbon || stream ? (point.xy - camera.xy) * vec2(2., -2.) / (camera.z * size) : corner * 2. - 1.;
@@ -28,7 +28,7 @@ uniform vec2 size;
 uniform vec3 camera; // world-space center and units per device pixel
 uniform vec4 bodies[${PhysicsEngine.capacity}]; // position, mass, kind
 uniform int count, selected;
-uniform vec4 aim, telescope;
+uniform vec4 aim;
 uniform vec2 lightSource;
 uniform float lens;
 uniform bool grid, light, ribbon, aiming, stream;
@@ -185,12 +185,6 @@ void main() {
 
     sky = mix(sky, light ? vec3(.07,.11,.28) : vec3(1.), focus * .9);
 
-    if (telescope.z > 0.) {
-        vec2 edge = abs(p - telescope.xy - telescope.zw * .5) - telescope.zw * .5;
-        float line = abs(max(edge.x, edge.y)) / pixel;
-        sky = mix(sky, cyan, .85 * (1. - smoothstep(.2, 1.3, line)));
-    }
-
     if (aiming) {
         vec2 delta = p - aim.xy, v = aim.zw;
         vec2 dir = v / max(length(v), .001);
@@ -260,7 +254,7 @@ class Spacetime extends Base {
             throw new Error(gl.getProgramInfoLog(program) + gl.getAttachedShaders(program).map(shader => gl.getShaderInfoLog(shader)).join())
         }
 
-        for (let key of ['aim', 'aiming', 'bodies', 'camera', 'count', 'grid', 'ink', 'lens', 'light', 'lightSource', 'ribbon', 'selected', 'shadow', 'size', 'stream', 'telescope', 'warmStart']) {
+        for (let key of ['aim', 'aiming', 'bodies', 'camera', 'count', 'grid', 'ink', 'lens', 'light', 'lightSource', 'ribbon', 'selected', 'shadow', 'size', 'stream', 'warmStart']) {
             me.uniforms[key] = gl.getUniformLocation(program, key)
         }
 
@@ -298,7 +292,6 @@ class Spacetime extends Base {
             {field, gl, uniforms: u} = me,
             {width, height}          = target?.canvas ?? gl.canvas,
             pixel                    = camera?.pixel ?? 1000 / Math.min(width, height),
-            scope                    = camera?.telescope,
             hole                     = camera && bodies.find(body => body.type === 'blackHole'),
             source;
 
@@ -328,7 +321,6 @@ class Spacetime extends Base {
         gl.disable(gl.BLEND);
         gl.uniform2f(u.size, width, height);
         gl.uniform3f(u.camera, camera?.x ?? 0, camera?.y ?? 0, pixel);
-        gl.uniform4f(u.telescope, scope?.x ?? 0, scope?.y ?? 0, scope?.width ?? 0, scope?.height ?? 0);
         gl.uniform1i(u.count, bodies.length);
         gl.uniform1i(u.selected, selectedId == null ? -1 : bodies.findIndex(body => body.id === selectedId));
         gl.uniform4fv(u.bodies, field);

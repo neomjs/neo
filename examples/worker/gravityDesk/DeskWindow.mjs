@@ -35,8 +35,8 @@ class DeskWindow extends Container {
         ownerId: null
     }
 
-    /** @member {Boolean} blocked=false */
-    blocked = false
+    /** @member {String} launchHint='' */
+    launchHint = ''
     /** @member {Set} names Browser handles issued by this overview. */
     names = new Set()
     /** @member {Boolean} polling=false */
@@ -133,6 +133,11 @@ class DeskWindow extends Container {
                     text     : spec.label
                 })), {
                     module : Button,
+                    handler: 'up.onShowWindows',
+                    iconCls: 'fa-solid fa-window-restore',
+                    text   : 'Show windows'
+                }, {
+                    module : Button,
                     handler: 'up.onReseed',
                     iconCls: 'fa-solid fa-rotate-left',
                     text   : 'Reseed'
@@ -174,11 +179,11 @@ class DeskWindow extends Container {
      * @param {Object} data
      */
     async onOpen({component}) {
-        let me     = this,
-            opened = await DeskCoordinator.open(me, component.popupRole);
+        let me   = this,
+            hint = await DeskCoordinator.open(me, component.popupRole);
 
         if (!me.isDestroyed) {
-            me.blocked = !opened
+            me.launchHint = hint
         }
     }
 
@@ -188,7 +193,16 @@ class DeskWindow extends Container {
     onReseed() {
         let {surface, windowId} = this;
 
-        surface?.isCanvasReady && surface.renderer.resetDesk({windowId})
+        surface?.isCanvasReady && surface.renderer.resetDesk({windowId});
+        this.onShowWindows()
+    }
+
+    /**
+     * @summary Brings this desk's windows back after the main window covered them.
+     */
+    onShowWindows() {
+        this.launchHint = '';
+        DeskCoordinator.raise(this)
     }
 
     /**
@@ -225,17 +239,19 @@ class DeskWindow extends Container {
      * @summary Reports the live distance and stellar stream inside the black hole's view.
      * @param {Object} status
      */
-    updateStatus({captured, deflection, particles, rows, separation, telescope, transferred}) {
+    updateStatus({captured, deflection, particles, rows, separation, transferred}) {
         let me    = this,
             label = me.getReference('deskStatus');
 
         if (me.deskRole === 'overview') {
             let guide = 'Open Star and Black Hole, then move their windows closer.';
 
-            if (me.blocked) {
-                guide = 'Allow popups for this site and try again.'
+            if (me.launchHint) {
+                guide = me.launchHint
             } else if (separation !== null) {
-                guide = telescope ? 'The blue frame shows the Telescope view.' : 'Drag the Black Hole toward the Star by its title bar.'
+                guide = rows.some(row => row.name === 'Probe')
+                    ? 'Drag the Black Hole toward the Star and watch the blue probe’s orbit change.'
+                    : 'Drag the Black Hole closer to draw out a stream. Reseed to restore the probe.'
             } else if (particles) {
                 guide = rows.some(row => row.type === 'star') ? 'Open Black Hole to pull on the star’s disk.' : 'Open Star to add its orbiting disk.'
             }

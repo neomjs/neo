@@ -30,20 +30,104 @@ test.describe('Gravity Desk across windows', () => {
             .toEqual({x: -228, y: 88, width: 420, height: 350})
     });
 
-    test('a popup covers its desktop rect while the overview fits both windows', () => {
-        let camera = DeskRenderer.cameraFor(star, [star, hole]);
+    test('moving a popup cannot pan or zoom the main window out of desktop coordinates', () => {
+        let renderer = DeskRenderer,
+            main     = {...star, role: 'overview', canvasId: 'desk'},
+            popup    = {...hole, canvasId: 'popup'},
+            surface  = {windowId: main.windowId};
 
-        expect(camera).toEqual({x: -300, y: 200, pixel: 1});
-        let overview = DeskRenderer.cameraFor({...star, role: 'overview'}, [star, hole]);
+        try {
+            renderer.engine = world;
+            renderer.surfaces.set(main.canvasId, surface);
+            renderer.surfaces.set(popup.canvasId, {windowId: popup.windowId});
 
-        expect(overview.x).toBe(100);
-        expect(overview.y).toBe(200);
-        expect(overview.pixel).toBeGreaterThanOrEqual(3);
+            for (let views of [[main, popup], [main, {...popup, rect: near.rect}], [main]]) {
+                renderer.setDeskState({views});
+                expect(surface.camera).toEqual({x: -300, y: 200, pixel: 1})
+            }
+        } finally {
+            renderer.stop();
+            renderer.surfaces.clear();
+            renderer.set({engine: null, views: []})
+        }
+    });
 
-        let scope = {...star, role: 'telescope', windowId: 'c'};
+    test('a covered popup reuses the matching pixels until it leaves the main view', () => {
+        let renderer = DeskRenderer,
+            original = renderer.surfaces,
+            calls    = [],
+            canvas   = {width: 1000, height: 600},
+            main     = {canRender: true, canvas, draw: () => calls.push('main')},
+            popup    = {
+                canRender: true,
+                canvas   : {width: 400, height: 300},
+                context  : {globalAlpha: .4, setTransform() {}, drawImage: (...args) => calls.push(args)},
+                draw     : () => calls.push('popup')
+            };
 
-        expect(DeskRenderer.cameraFor({...star, role: 'overview'}, [scope, hole]).telescope).toEqual(star.rect);
-        expect(DeskRenderer.cameraFor(scope, [scope, hole])).toEqual(camera)
+        try {
+            renderer.surfaces = new Map([['main', main], ['popup', popup]]);
+            renderer.views = [
+                {...star, canvasId: 'popup'},
+                {role: 'overview', canvasId: 'main', rect: {x: -600, y: 25, width: 1000, height: 600}}
+            ];
+            renderer.drawViews();
+            expect(calls).toEqual(['main', [canvas, 100, 25, 400, 300, 0, 0, 400, 300]]);
+            expect(popup.context.globalAlpha).toBe(1);
+
+            calls.length = 0;
+            renderer.views[0] = {...hole, canvasId: 'popup'};
+            renderer.drawViews();
+            expect(calls).toEqual(['main', 'popup']);
+
+            calls.length = 0;
+            main.canRender = false;
+            renderer.views[0] = {...star, canvasId: 'popup'};
+            renderer.drawViews();
+            expect(calls).toEqual(['popup'])
+        } finally {
+            renderer.set({surfaces: original, views: []})
+        }
+    });
+
+    test('a launcher click raises only this desk and never reloads a live window when focus is denied', async () => {
+        let {windows}                                = DeskCoordinator,
+            {getWindowData, windowFocus, windowOpen} = Neo.Main,
+            calls                                    = [],
+            owner                                    = {
+                id      : 'root',
+                deskRole: 'overview',
+                getTheme: () => 'dark',
+                names   : new Set(['root-star', 'root-planet']),
+                ownerId : 'own',
+                windowId: 'own'
+            };
+
+        try {
+            windows.set('own', owner);
+            windows.set('a', {ownerId: 'own', deskRole: 'star'});
+            windows.set('b', {ownerId: 'own', deskRole: 'planet'});
+            windows.set('c', {ownerId: 'another', deskRole: 'telescope'});
+            Neo.Main.getWindowData = async () => ({screen: {availWidth: 1400, availHeight: 900, availLeft: 0, availTop: 0}});
+            Neo.Main.windowFocus = async ({windowName}) => {
+                calls.push('focus ' + windowName);
+                return false
+            };
+            Neo.Main.windowOpen = async ({windowName}) => {
+                calls.push('open ' + windowName);
+                return true
+            };
+
+            await DeskCoordinator.open(owner, 'blackHole');
+            expect(calls).toEqual(['focus root-star', 'focus root-planet', 'open root-blackHole']);
+
+            calls.length = 0;
+            await DeskCoordinator.open(owner, 'star');
+            expect(calls).toEqual(['focus root-planet', 'focus root-star'])
+        } finally {
+            windows.clear();
+            Object.assign(Neo.Main, {getWindowData, windowFocus, windowOpen})
+        }
     });
 
     test('anchor centers stay fixed even for overlapping windows and negative screen coordinates', () => {
@@ -99,10 +183,15 @@ test.describe('Gravity Desk across windows', () => {
 
     test('a black hole opened first keeps its disk when the star joins or leaves', () => {
         world.sync([hole]);
+        let probe = world.bodies.find(body => !body.pinned);
+
+        expect(probe).toBeDefined();
         world.advance(.1);
+        expect(probe.y).toBeGreaterThan(200);
         let original = world.particles.slice();
 
         world.sync([hole, star]);
+        expect(world.bodies.filter(body => !body.pinned)).toEqual([probe]);
         expect(world.particles.slice(original.length)).toEqual(original);
         world.sync([hole]);
         expect(world.particles).toEqual(original);
