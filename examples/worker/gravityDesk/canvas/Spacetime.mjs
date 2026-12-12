@@ -7,8 +7,8 @@ layout(location=0) in vec4 point;
 uniform vec2 size;
 uniform vec3 camera; // world-space center and units per device pixel
 uniform bool ribbon, stream;
-uniform int warmStart;
-uniform vec3 shadow;
+uniform int warmStart, shadowCount;
+uniform vec4 bodies[${PhysicsEngine.capacity}];
 out float fade, heat, disk, side;
 
 void main() {
@@ -20,7 +20,16 @@ void main() {
     // One oversized triangle covers the sky. Ribbons use the same centered world as the lens.
     vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
     vec2 pos = ribbon || stream ? (point.xy - camera.xy) * vec2(2., -2.) / (camera.z * size) : corner * 2. - 1.;
-    bool hidden = stream && distance(point.xy, shadow.xy) < shadow.z;
+    bool hidden = false;
+    if (stream) {
+        for (int i = 0; i < shadowCount; i++) {
+            vec4 body = bodies[i];
+            if (body.w > 1.5 && distance(point.xy, body.xy) < 16. + 42. * sqrt(body.z / 8000.)) {
+                hidden = true;
+                break;
+            }
+        }
+    }
     gl_Position = vec4(pos, hidden ? 2. : 0., 1.);
 }`;
 
@@ -260,7 +269,7 @@ class Spacetime extends Base {
             throw new Error(gl.getProgramInfoLog(program) + gl.getAttachedShaders(program).map(shader => gl.getShaderInfoLog(shader)).join())
         }
 
-        for (let key of ['aim', 'aiming', 'bodies', 'camera', 'count', 'grid', 'ink', 'lens', 'light', 'lightSource', 'ribbon', 'selected', 'shadow', 'size', 'stream', 'warmStart']) {
+        for (let key of ['aim', 'aiming', 'bodies', 'camera', 'count', 'grid', 'ink', 'lens', 'light', 'lightSource', 'ribbon', 'selected', 'shadowCount', 'size', 'stream', 'warmStart']) {
             me.uniforms[key] = gl.getUniformLocation(program, key)
         }
 
@@ -298,7 +307,6 @@ class Spacetime extends Base {
             {field, gl, uniforms: u} = me,
             {width, height}          = target?.canvas ?? gl.canvas,
             pixel                    = camera?.pixel ?? 1000 / Math.min(width, height),
-            hole                     = camera && bodies.find(body => body.type === 'blackHole'),
             source;
 
         for (let i = 0; i < bodies.length; i++) {
@@ -344,7 +352,7 @@ class Spacetime extends Base {
             gl.bindBuffer(gl.ARRAY_BUFFER, me.points);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, particles);
             gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
-            gl.uniform3f(u.shadow, hole?.x ?? 0, hole?.y ?? 0, hole?.horizon ?? 0);
+            gl.uniform1i(u.shadowCount, camera ? bodies.length : 0);
             gl.uniform1i(u.warmStart, warmStart);
             gl.uniform1i(u.stream, true);
             gl.blendFunc(gl.SRC_ALPHA, light ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);

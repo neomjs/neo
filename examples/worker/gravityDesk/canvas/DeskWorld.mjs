@@ -19,43 +19,60 @@ class DeskWorld extends PhysicsEngine {
 
     /** @member {Object[]} disks Hosts in buffer order, star first when present. */
     disks = []
-    /** @member {Object|null} holeRect=null */
-    holeRect = null
+    /** @member {Number} warmStart=0 Index separating stellar tracers from black hole disks. */
+    warmStart = 0
 
     /**
-     * @summary Counts stellar particles currently inside the black hole's window and horizon.
-     * These instantaneous counts fall again when a particle exits.
+     * @summary Each hole counts all stellar tracers in its own view. Each source reports
+     * its nearest opposite, with the closest pair on the main display.
      * @returns {Object}
      */
     measure() {
-        let {disks, holeRect, particles} = this,
-            star                         = disks.find(body => body.type === 'star'),
-            hole                         = disks.find(body => body.type === 'blackHole'),
-            captured                     = 0,
-            deflection                   = null,
-            transferred                  = 0,
-            separation                   = null;
+        let {disks, particles, warmStart} = this,
+            stars                         = disks.filter(body => body.type === 'star'),
+            byWindow                      = {},
+            closest                       = {captured: 0, deflection: null, separation: null, transferred: 0};
 
-        if (star && hole) {
-            separation = Math.hypot(hole.x - star.x, hole.y - star.y);
-            // The same unit-strength thin lens used by Spacetime, sampled at the star.
-            deflection = hole.mass * separation / Math.max(1, separation ** 2);
+        for (let hole of disks) {
+            if (!stars.length || hole.type !== 'blackHole') {
+                continue
+            }
 
-            for (let i = 0; i < particles.length / 2; i += 4) {
-                let x = particles[i],
-                    y = particles[i + 1];
+            let {rect, horizon, x, y} = hole,
+                captured              = 0,
+                transferred           = 0;
 
-                if (x >= holeRect.x && x < holeRect.x + holeRect.width && y >= holeRect.y && y < holeRect.y + holeRect.height) {
+            for (let i = 0; i < warmStart * 4; i += 4) {
+                let px = particles[i],
+                    py = particles[i + 1];
+
+                if (px >= rect.x && px < rect.x + rect.width && py >= rect.y && py < rect.y + rect.height) {
                     transferred++
                 }
 
-                if ((x - hole.x) ** 2 + (y - hole.y) ** 2 < hole.horizon ** 2) {
+                if ((px - x) ** 2 + (py - y) ** 2 < horizon ** 2) {
                     captured++
+                }
+            }
+
+            for (let star of stars) {
+                let separation = Math.hypot(x - star.x, y - star.y),
+                    deflection = hole.mass * separation / Math.max(1, separation ** 2),
+                    pair       = {captured, deflection, separation, transferred, starName: star.name, holeName: hole.name};
+
+                for (let {host} of [star, hole]) {
+                    if (!byWindow[host] || separation < byWindow[host].separation) {
+                        byWindow[host] = pair
+                    }
+                }
+
+                if (closest.separation === null || separation < closest.separation) {
+                    closest = pair
                 }
             }
         }
 
-        return {captured, deflection, separation, transferred, particles: particles ? particles.length / 4 : 0}
+        return {...closest, byWindow, particles: particles ? particles.length / 4 : 0}
     }
 
     /**
@@ -82,9 +99,9 @@ class DeskWorld extends PhysicsEngine {
             anchors  = views.filter(view => deskRoles[view.role]?.mass),
             retained = me.bodies.filter(body => anchors.some(view => view.windowId === body.host));
 
-        me.set({bodies: retained, holeRect: null});
+        me.bodies = retained;
 
-        for (let {role, rect, windowId} of anchors) {
+        for (let {role, rect, windowId, label} of anchors) {
             let spec = deskRoles[role],
                 x    = rect.x + rect.width / 2,
                 y    = rect.y + rect.height / 2,
@@ -94,21 +111,22 @@ class DeskWorld extends PhysicsEngine {
                 body.x = x;
                 body.y = y
             } else {
-                body = me.addBody({name: spec.label, type: role, mass: spec.mass, x, y, vx: 0, vy: 0});
+                body = me.addBody({name: label || spec.label, type: role, mass: spec.mass, x, y, vx: 0, vy: 0});
                 body.host = windowId;
                 body.pinned = true
             }
 
             if (role === 'blackHole') {
                 body.horizon = 16 + 42 * Math.sqrt(body.mass / 8000);
-                me.holeRect = rect
+                body.rect = rect
             }
         }
 
-        let next = ['star', 'blackHole'].map(type => retained.find(body => body.type === type)).filter(Boolean);
+        let stars = retained.filter(body => body.type === 'star'),
+            next  = stars.concat(retained.filter(body => body.type === 'blackHole'));
 
         // Start one free orbit with the first disk. Opening another host preserves its trajectory.
-        if (next.length && !disks.length) {
+        if (next.length && !next.some(body => disks.includes(body))) {
             let {host, mass, x, y} = next[0],
                 probe              = me.addBody({name: 'Probe', type: 'planet', mass: 1, x: x + 130, y, vx: 0, vy: Math.sqrt(GRAVITY * mass / 130)});
 
@@ -117,7 +135,7 @@ class DeskWorld extends PhysicsEngine {
 
         if (next.length !== disks.length || next.some((body, i) => body !== disks[i])) {
             me.seedDisks(next, disks);
-            me.disks = next
+            me.set({disks: next, warmStart: PhysicsEngine.diskOffset(stars.length, next.length)})
         }
 
         me.energy0 = null

@@ -120,11 +120,12 @@ class SpaceRenderer extends SpaceSurface {
 
         return {
             ...engine.snapshot(),
-            capacity : PhysicsEngine.capacity,
-            count    : engine.bodies.length,
-            mode     : sky ? 'WebGL2' : '2D',
-            particles: engine.particles ? PhysicsEngine.particleCount : 0,
-            preset   : engine.preset
+            capacity    : PhysicsEngine.capacity,
+            count       : engine.bodies.length,
+            mode        : sky ? 'WebGL2' : '2D',
+            particles   : engine.particles ? PhysicsEngine.particleCount : 0,
+            preset      : engine.preset,
+            sharedCanvas: Neo.currentWorker.isSharedWorker
         }
     }
 

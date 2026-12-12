@@ -45,7 +45,7 @@ class SpaceSurface extends Base {
     get warmStart() {
         let {engine} = this;
 
-        return engine.disks?.[0]?.type === 'blackHole' ? 0 : engine.constructor.particleCount / 2
+        return engine.warmStart ?? engine.constructor.particleCount / 2
     }
 
     /**
@@ -144,7 +144,7 @@ class SpaceSurface extends Base {
             context.restore()
         }
 
-        // Decimate the two disks on the fallback path. WebGL draws the entire buffer.
+        // Decimate the disks on the fallback path. WebGL draws the entire buffer.
         let {particles} = me.engine;
 
         if (particles) {

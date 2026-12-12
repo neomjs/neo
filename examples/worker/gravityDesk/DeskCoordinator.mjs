@@ -1,4 +1,5 @@
 import Base          from '../../../src/core/Base.mjs';
+import {BODY_LIMIT}  from './presets.mjs';
 import {deskRoles}   from './deskRoles.mjs';
 import WindowManager from '../../../src/manager/Window.mjs';
 
@@ -36,6 +37,7 @@ class DeskCoordinator extends Base {
         let me = this;
 
         WindowManager.on('positionchange', me.onPositionChange, me);
+        Neo.currentWorker.on('connect', me.onConnect, me);
         Neo.currentWorker.on('disconnect', me.onDisconnect, me)
     }
 
@@ -55,6 +57,20 @@ class DeskCoordinator extends Base {
                 throw error
             }
         })
+    }
+
+    /**
+     * @summary Bind the opener's physical handle to the reservation before a disconnect
+     * removes the Window Manager's geometry. A reload renews this same handle.
+     * @param {Object} event
+     */
+    onConnect({windowData}) {
+        let route = windowData?.nativeRoute,
+            popup = route && this.windows.get(route.ownerWindowId)?.popups.get(route.windowName);
+
+        if (popup) {
+            popup.nativeHandleKey = route.nativeHandleKey
+        }
     }
 
     /**
@@ -80,57 +96,73 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Opens one named popup per role from a user click. Repeated clicks focus it.
+     * @summary A body gets its own handle, even when two clicks arrive before either
+     * window connects. A second click on an observer focuses the original window.
      * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
      * @param {String} role
      * @returns {Promise<String>} Empty on success, otherwise a recovery hint.
      */
     async open(owner, role) {
-        let me         = this,
-            {windowId} = owner,
-            windowName = owner.id + '-' + role;
+        let me                 = this,
+            {popups, windowId} = owner,
+            {label, mass}      = deskRoles[role],
+            prefix             = owner.id + '-' + role + '-',
+            number             = 1;
 
-        if (me.raise(owner, role)) {
+        if (mass && [...popups.values()].filter(p => deskRoles[p.role].mass).length >= BODY_LIMIT - 1) {
+            return 'Close a body window to add another. One place is reserved for the probe.'
+        }
+
+        while (mass && popups.has(prefix + number)) {
+            number++
+        }
+
+        let windowName = prefix + number;
+
+        me.raise(owner, windowName);
+
+        if (popups.has(windowName)) {
             let focused = await Neo.Main.windowFocus({windowId, windowName});
 
-            return focused ? '' : 'Select ' + deskRoles[role].label + ' from your browser’s Window menu.'
+            return focused ? '' : 'Select ' + label + ' from your browser’s Window menu.'
         }
 
-        let {screen} = await Neo.Main.getWindowData({windowId}),
-            desk     = WindowManager.get(windowId)?.innerRect,
-            table    = role === 'ephemeris',
-            width    = table ? 940 : 410,
-            height   = table ? 390 : 410,
-            slot     = {star: -1, blackHole: 0, planet: 1, telescope: -.5, ephemeris: 0}[role],
-            center   = desk ? desk.x + desk.width / 2 : screen.availLeft + screen.availWidth / 2,
-            spacing  = Math.max(width, Math.min(470, ((desk?.width ?? screen.availWidth) - width) / 2 - 8)),
-            start    = (desk?.y ?? screen.availTop) + 128,
-            x        = center + slot * spacing - width / 2,
-            y        = table ? screen.availTop + screen.availHeight - height - 24 : start + (role === 'telescope' ? 240 : 0),
-            left     = Math.round(Math.max(screen.availLeft, Math.min(x, screen.availLeft + screen.availWidth - width))),
-            top      = Math.round(Math.max(screen.availTop, Math.min(y, screen.availTop + screen.availHeight - height)));
+        let popup = {role, windowName, label: number === 1 ? label : label + ' ' + number},
+            opened;
 
-        if (me.windows.get(windowId) !== owner) {
-            return ''
-        }
+        popups.set(windowName, popup);
 
-        let params = new URLSearchParams({desk: role, owner: windowId, theme: owner.getTheme()}),
+        try {
+            let {screen} = await Neo.Main.getWindowData({windowId});
+
+            if (me.windows.get(windowId) !== owner) {
+                return ''
+            }
+
+            let params = new URLSearchParams({desk: role, owner: windowId, popup: windowName, theme: owner.getTheme()});
+
             opened = await Neo.Main.windowOpen({
-                url           : './index.html?' + params,
-                windowFeatures: `popup=yes,width=${width},height=${height},left=${left},top=${top}`,
+                renewNativeRouteOnReload: true,
+                url                     : './index.html?' + params,
+                windowFeatures          : me.windowFeatures({number, role, windowId}, screen),
                 windowId,
                 windowName
             });
 
-        if (opened) {
-            if (me.windows.get(windowId) === owner) {
-                owner.names.add(windowName)
-            } else {
+            if (opened && me.windows.get(windowId) !== owner) {
                 await Neo.Main.windowClose({names: [windowName], windowId})
             }
-        }
 
-        return opened ? '' : 'Allow popups for this site and try again.'
+            return opened ? '' : 'Allow popups for this site and try again.'
+        } catch (error) {
+            if (!Neo.currentWorker.isDeparture(error, windowId)) {
+                throw error
+            }
+        } finally {
+            if (!opened) {
+                popups.delete(windowName)
+            }
+        }
     }
 
     /**
@@ -150,31 +182,20 @@ class DeskCoordinator extends Base {
      * @summary Clicking the launcher raises its browser window above the popups. Ask the
      * opener to raise its live companions together, leaving the selected role for last.
      * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
-     * @param {String} [role]
-     * @returns {Boolean} Whether the selected role is already open
+     * @param {String} [exclude] Handle about to receive focus
      */
-    raise(owner, role) {
-        let {windowId} = owner,
-            existing   = false;
+    raise(owner, exclude) {
+        let {windowId} = owner;
 
-        for (let panel of this.windows.values()) {
-            if (panel.ownerId !== windowId || panel === owner) {
-                continue
-            }
-
-            if (panel.deskRole === role) {
-                existing = true
-            } else {
-                // Do not wait for each focus check. The next window can already have taken focus.
-                Neo.Main.windowFocus({windowId, windowName: owner.id + '-' + panel.deskRole}).catch(error => {
+        for (let {ownerId, popup} of this.windows.values()) {
+            if (ownerId === windowId && popup && popup.windowName !== exclude) {
+                Neo.Main.windowFocus({windowId, windowName: popup.windowName}).catch(error => {
                     if (!Neo.currentWorker.isDeparture(error, windowId)) {
                         throw error
                     }
                 })
             }
         }
-
-        return existing
     }
 
     /**
@@ -188,6 +209,35 @@ class DeskCoordinator extends Base {
 
         if (deskRole !== 'ephemeris') {
             this.observe(windowId, true)
+        }
+    }
+
+    /**
+     * @summary A reloaded window briefly disconnects but keeps its name and handle.
+     * Retire the reservation only after the opener has observed the window closing.
+     * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
+     * @param {Object} popup
+     */
+    async releasePopup(owner, popup) {
+        let {popups, windowId}            = owner,
+            {nativeHandleKey, windowName} = popup;
+
+        try {
+            if (nativeHandleKey && await Neo.Main.windowNativeIsClosed({nativeHandleKey, windowId}) === false) {
+                return
+            }
+
+            if (popups.get(windowName) === popup) {
+                popups.delete(windowName);
+
+                if (nativeHandleKey) {
+                    await Neo.Main.windowNativeReleaseClosed({nativeHandleKey, windowId, windowName})
+                }
+            }
+        } catch (error) {
+            if (!Neo.currentWorker.isDeparture(error, windowId)) {
+                throw error
+            }
         }
     }
 
@@ -214,7 +264,7 @@ class DeskCoordinator extends Base {
                 inner                               = WindowManager.get(windowId)?.innerRect;
 
             if (surface?.isCanvasReady && inner && rect?.width > 0 && rect.height > 0) {
-                views.push({canvasId: surface.getCanvasId(), rect: me.viewRect(inner, rect), role, windowId})
+                views.push({canvasId: surface.getCanvasId(), label: panel.popup?.label, rect: me.viewRect(inner, rect), role, windowId})
             }
         }
 
@@ -257,13 +307,20 @@ class DeskCoordinator extends Base {
                 }
             }
 
-            if (!departed && panel.names.size) {
-                Neo.Main.windowClose({names: [...panel.names], windowId})
+            if (!departed) {
+                Neo.Main.windowCloseAll({windowId})
             }
 
-            panel.names.clear()
+            panel.popups.clear()
         } else {
-            me.sync(ownerId)
+            let owner = me.windows.get(ownerId);
+
+            if (owner) {
+                let popup = owner.popups.get(panel.popup.windowName);
+
+                popup && me.releasePopup(owner, popup);
+                me.sync(ownerId)
+            }
         }
     }
 
@@ -275,6 +332,31 @@ class DeskCoordinator extends Base {
      */
     viewRect(inner, rect) {
         return {height: rect.height, width: rect.width, x: inner.x + rect.left, y: inner.y + rect.top}
+    }
+
+    /**
+     * @summary Place a second body below the first and stagger additional pairs.
+     * @param {Object} options
+     * @param {Object} screen
+     * @returns {String}
+     */
+    windowFeatures({number, role, windowId}, screen) {
+        let desk    = WindowManager.get(windowId)?.innerRect,
+            table   = role === 'ephemeris',
+            width   = table ? 940 : 410,
+            height  = table ? 460 : 410,
+            slot    = {star: -1, blackHole: 0, planet: 1, telescope: -.5, ephemeris: 0}[role],
+            center  = desk ? desk.x + desk.width / 2 : screen.availLeft + screen.availWidth / 2,
+            spacing = Math.max(width, Math.min(470, ((desk?.width ?? screen.availWidth) - width) / 2 - 8)),
+            start   = (desk?.y ?? screen.availTop) + 128,
+            offset  = Math.floor((number - 1) / 2) * 48,
+            row     = number % 2 ? start + offset : start + height + 12 - offset,
+            x       = center + slot * spacing - width / 2 + (slot > 0 ? -offset : offset),
+            y       = table ? screen.availTop + screen.availHeight - height - 24 : role === 'telescope' ? start + 240 : row,
+            left    = Math.round(Math.max(screen.availLeft, Math.min(x, screen.availLeft + screen.availWidth - width))),
+            top     = Math.round(Math.max(screen.availTop, Math.min(y, screen.availTop + screen.availHeight - height)));
+
+        return `popup=yes,width=${width},height=${height},left=${left},top=${top}`
     }
 }
 

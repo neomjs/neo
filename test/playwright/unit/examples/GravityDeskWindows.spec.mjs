@@ -90,7 +90,7 @@ test.describe('Gravity Desk across windows', () => {
         }
     });
 
-    test('a launcher click raises only this desk and never reloads a live window when focus is denied', async () => {
+    test('body launches reserve distinct names, while a live observer is focused without a reload', async () => {
         let {windows}                                = DeskCoordinator,
             {getWindowData, windowFocus, windowOpen} = Neo.Main,
             calls                                    = [],
@@ -98,15 +98,13 @@ test.describe('Gravity Desk across windows', () => {
                 id      : 'root',
                 deskRole: 'overview',
                 getTheme: () => 'dark',
-                names   : new Set(['root-star', 'root-planet']),
+                popups  : new Map(),
                 ownerId : 'own',
                 windowId: 'own'
             };
 
         try {
             windows.set('own', owner);
-            windows.set('a', {ownerId: 'own', deskRole: 'star'});
-            windows.set('b', {ownerId: 'own', deskRole: 'planet'});
             windows.set('c', {ownerId: 'another', deskRole: 'telescope'});
             Neo.Main.getWindowData = async () => ({screen: {availWidth: 1400, availHeight: 900, availLeft: 0, availTop: 0}});
             Neo.Main.windowFocus = async ({windowName}) => {
@@ -118,16 +116,148 @@ test.describe('Gravity Desk across windows', () => {
                 return true
             };
 
-            await DeskCoordinator.open(owner, 'blackHole');
-            expect(calls).toEqual(['focus root-star', 'focus root-planet', 'open root-blackHole']);
+            await Promise.all([DeskCoordinator.open(owner, 'star'), DeskCoordinator.open(owner, 'star')]);
+            expect(calls).toEqual(['open root-star-1', 'open root-star-2']);
+            expect(owner.popups.size).toBe(2);
 
+            for (let popup of owner.popups.values()) {
+                windows.set(popup.windowName, {ownerId: 'own', deskRole: popup.role, popup})
+            }
+
+            await DeskCoordinator.open(owner, 'telescope');
             calls.length = 0;
-            await DeskCoordinator.open(owner, 'star');
-            expect(calls).toEqual(['focus root-planet', 'focus root-star'])
+            await DeskCoordinator.open(owner, 'telescope');
+            expect(calls).toEqual(['focus root-star-1', 'focus root-star-2', 'focus root-telescope-1']);
+
+            Neo.Main.windowOpen = async () => false;
+            expect(await DeskCoordinator.open(owner, 'star')).toContain('Allow popups');
+            expect(owner.popups.size).toBe(3)
         } finally {
             windows.clear();
             Object.assign(Neo.Main, {getWindowData, windowFocus, windowOpen})
         }
+    });
+
+    test('leaving the desk closes the opener’s group once, including pending launches', () => {
+        let {windowCloseAll}   = Neo.Main,
+            {observe, windows} = DeskCoordinator,
+            calls              = [],
+            owner              = {windowId: 'own', ownerId: 'own', popups: new Map([['pending', {}]])},
+            peer               = {windowId: 'other', ownerId: 'other'};
+
+        try {
+            Neo.Main.windowCloseAll = ({windowId}) => calls.push('close ' + windowId);
+            DeskCoordinator.observe = () => {};
+            windows.set('own', owner);
+            windows.set('other', peer);
+
+            for (let windowId of ['a', 'b', 'table']) {
+                windows.set(windowId, {windowId, ownerId: 'own', endSession: () => calls.push(windowId)})
+            }
+
+            DeskCoordinator.unregister(owner);
+            DeskCoordinator.unregister(owner, true);
+            expect(calls).toEqual(['a', 'b', 'table', 'close own']);
+            expect([...windows.values()]).toEqual([peer]);
+            expect(owner.popups.size).toBe(0)
+        } finally {
+            windows.clear();
+            DeskCoordinator.observe = observe;
+            Neo.Main.windowCloseAll = windowCloseAll
+        }
+    });
+
+    test('a reload retains the handle, while a real close releases only the matching instance', async () => {
+        let {windowNativeIsClosed, windowNativeReleaseClosed} = Neo.Main,
+            popup                                             = {windowName: 'root-star-1', nativeHandleKey: 'first'},
+            owner                                             = {windowId: 'root', popups: new Map([[popup.windowName, popup]])},
+            calls                                             = [];
+
+        try {
+            Neo.Main.windowNativeIsClosed = async () => false;
+            Neo.Main.windowNativeReleaseClosed = async data => calls.push(data);
+            await DeskCoordinator.releasePopup(owner, popup);
+            expect(owner.popups.size).toBe(1);
+            expect(calls).toEqual([]);
+
+            Neo.Main.windowNativeIsClosed = async () => true;
+            await DeskCoordinator.releasePopup(owner, popup);
+            expect(owner.popups.size).toBe(0);
+            expect(calls).toEqual([{windowId: 'root', windowName: 'root-star-1', nativeHandleKey: 'first'}]);
+
+            owner.popups.set(popup.windowName, {...popup, nativeHandleKey: 'second'});
+            await DeskCoordinator.releasePopup(owner, popup);
+            expect(owner.popups.get(popup.windowName).nativeHandleKey).toBe('second')
+        } finally {
+            Object.assign(Neo.Main, {windowNativeIsClosed, windowNativeReleaseClosed})
+        }
+    });
+
+    test('several stars and holes divide a bounded disk budget and retain the surviving trajectories', () => {
+        let twin  = {...star, label: 'Star 2', windowId: 'c', rect: {...star.rect, x: 1200}},
+            other = {...hole, label: 'Black Hole 2', windowId: 'd', rect: {...hole.rect, x: 1800}},
+            rogue = {...hole, role: 'planet', windowId: 'e'},
+            views = [star, hole, twin, other, rogue, {...rogue, label: 'Rogue Planet 2', windowId: 'f'}];
+
+        world.sync(views);
+        expect(world.bodies.filter(b => b.pinned)).toHaveLength(6);
+        expect(world.disks.map(b => b.host)).toEqual(['a', 'c', 'b', 'd']);
+        expect(world.disks.map(b => b.name)).toEqual(['Star', 'Star 2', 'Black Hole', 'Black Hole 2']);
+        expect(world.particles).toHaveLength(40000);
+        expect(world.warmStart).toBe(5000);
+
+        for (let [i, body] of world.disks.entries()) {
+            let start = 10000 * i;
+
+            expect(Math.hypot(world.particles[start] - body.x, world.particles[start + 1] - body.y)).toBeLessThan(210)
+        }
+
+        world.advance(.125);
+        let buffer   = world.particles,
+            survivor = buffer.slice(10000, 10004);
+
+        world.sync([star, near, ...views.slice(2)]);
+        expect(world.particles).toBe(buffer);
+        world.sync(views.slice(1));
+        expect(world.particles).toHaveLength(40000);
+        expect(world.disks.map(b => b.host)).toEqual(['c', 'b', 'd']);
+        expect(world.particles.slice(0, 4)).toEqual(survivor);
+        expect(world.warmStart).toBe(3333);
+        expect(world.ticks).toBe(30);
+        world.sync([hole, other]);
+        expect(world.warmStart).toBe(0);
+        world.sync([star, twin]);
+        expect(world.warmStart).toBe(10000)
+    });
+
+    test('up to 31 disk hosts leave space for the probe and share exactly 10,000 tracers', () => {
+        let views = [];
+
+        for (let i = 0; i < 31; i++) {
+            views.push({...star, windowId: String(i), rect: {...star.rect, x: i * 800}});
+            world.sync(views);
+            expect(world.warmStart).toBe(i ? 10000 : 5000)
+        }
+
+        expect(world.bodies).toHaveLength(32);
+        expect(world.particles).toHaveLength(40000);
+        expect(world.particles.every(Number.isFinite)).toBe(true)
+    });
+
+    test('each black hole measures its own stellar stream and its nearest star', () => {
+        let twin  = {...star, label: 'Star 2', windowId: 'c', rect: {...star.rect, x: 1200}},
+            other = {...hole, label: 'Black Hole 2', windowId: 'd', rect: {...hole.rect, x: 1800}};
+
+        world.sync([star, hole, twin, other]);
+        world.particles.fill(-5000);
+        world.particles.set([500, 200, 0, 0, 2000, 200, 0, 0, 2100, 200, 0, 0]);
+
+        let {byWindow, separation} = world.measure();
+
+        expect(separation).toBe(600);
+        expect(byWindow.b).toMatchObject({separation: 800, captured: 1, transferred: 1});
+        expect(byWindow.d).toMatchObject({separation: 600, captured: 1, transferred: 2});
+        expect(byWindow.c.separation).toBe(600)
     });
 
     test('anchor centers stay fixed even for overlapping windows and negative screen coordinates', () => {

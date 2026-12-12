@@ -32,15 +32,17 @@ class DeskWindow extends Container {
          */
         layout: null,
         /** @member {String|null} ownerId=null */
-        ownerId: null
+        ownerId: null,
+        /** @member {Object|null} popup=null Opener-assigned handle and display label. */
+        popup: null
     }
 
     /** @member {String} launchHint='' */
     launchHint = ''
-    /** @member {Set} names Browser handles issued by this overview. */
-    names = new Set()
     /** @member {Boolean} polling=false */
     polling = false
+    /** @member {Map} popups Pending and connected companions by native handle name. */
+    popups = new Map()
     /** @member {Number|null} selectedId=null */
     selectedId = null
     /** @member {Neo.examples.worker.gravityDesk.DeskCanvas|null} surface=null */
@@ -112,7 +114,7 @@ class DeskWindow extends Container {
         items.push({
             module: Component,
             cls   : ['gravity-role'],
-            text  : overview ? 'Across the Desk' : deskRoles[deskRole].label
+            text  : overview ? 'Across the Desk' : me.popup.label
         }, {
             module   : Component,
             cls      : ['gravity-desk-status'],
@@ -128,7 +130,7 @@ class DeskWindow extends Container {
                 items : [...Object.entries(deskRoles).map(([role, spec]) => ({
                     module   : Button,
                     handler  : 'up.onOpen',
-                    iconCls  : 'fa-solid fa-arrow-up-right-from-square',
+                    iconCls  : spec.mass ? 'fa-solid fa-plus' : 'fa-solid fa-arrow-up-right-from-square',
                     popupRole: role,
                     text     : spec.label
                 })), {
@@ -239,9 +241,13 @@ class DeskWindow extends Container {
      * @summary Reports the live distance and stellar stream inside the black hole's view.
      * @param {Object} status
      */
-    updateStatus({captured, deflection, particles, rows, separation, transferred}) {
-        let me    = this,
-            label = me.getReference('deskStatus');
+    updateStatus(status) {
+        let me                = this,
+            {particles, rows} = status,
+            label             = me.getReference('deskStatus'),
+            pair              = status.byWindow[me.windowId] || status;
+
+        let {captured, deflection, holeName, separation, starName, transferred} = pair;
 
         if (me.deskRole === 'overview') {
             let guide = 'Open Star and Black Hole, then move their windows closer.';
@@ -263,8 +269,8 @@ class DeskWindow extends Container {
             label.text = particles ? `${particles.toLocaleString('en-US')} tracers` : ''
         } else {
             let gap    = Math.round(separation) + ' px apart',
-                lens   = deflection.toFixed(1) + ' px light deflection at Star',
-                stream = `${transferred} stellar tracers in Black Hole view · ${captured} inside horizon`;
+                lens   = deflection.toFixed(1) + ' px light deflection at ' + starName,
+                stream = `${transferred} stellar tracers in ${holeName} view · ${captured} inside horizon`;
 
             label.text = me.deskRole === 'blackHole' ? stream
                 : me.deskRole === 'overview' ? [gap, lens, stream].join(' · ')

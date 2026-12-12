@@ -266,32 +266,59 @@ class PhysicsEngine extends Base {
     }
 
     /**
-     * @summary Seeds circular orbits around the supplied hosts. A disk already in motion
-     * keeps its positions and velocities when a sibling window opens or closes.
+     * @summary Splits the tracer budget evenly, with at most half the budget per host.
+     * Adjacent disks share an integer boundary even when the count does not divide evenly.
+     * @param {Number} index
+     * @param {Number} disks
+     * @returns {Number}
+     */
+    static diskOffset(index, disks) {
+        return Math.floor(index * PhysicsEngine.particleCount / Math.max(2, disks))
+    }
+
+    /**
+     * @summary Seeds circular orbits around the supplied hosts. Preserve as many live
+     * positions and velocities as fit when a sibling disk opens or closes.
      * @param {Object[]} hosts
      * @param {Object[]} [previous]
      */
     seedDisks(hosts, previous=[]) {
-        let me    = this,
-            half  = PhysicsEngine.particleCount / 2,
-            count = half * hosts.length,
-            p     = new Float32Array(count * 4),
-            seed  = 23869;
+        let me           = this,
+            {diskOffset} = PhysicsEngine,
+            count        = diskOffset(hosts.length, hosts.length),
+            p            = new Float32Array(count * 4),
+            seed         = 23869;
 
         for (let [disk, host] of hosts.entries()) {
-            let offset = disk * half,
-                prior  = previous.indexOf(host);
+            let offset = diskOffset(disk, hosts.length),
+                size   = diskOffset(disk + 1, hosts.length) - offset,
+                prior  = previous.indexOf(host),
+                start  = prior < 0 ? 0 : diskOffset(prior, previous.length),
+                old    = prior < 0 ? 0 : diskOffset(prior + 1, previous.length) - start,
+                last   = -1;
 
-            if (prior >= 0) {
-                p.set(me.particles.subarray(prior * half * 4, (prior + 1) * half * 4), offset * 4);
+            if (old === size) {
+                p.set(me.particles.subarray(start * 4, (start + size) * 4), offset * 4);
                 continue
             }
 
-            for (let i = offset; i < offset + half; i++) {
+            for (let j = 0; j < size; j++) {
+                let i      = offset + j,
+                    sample = old ? Math.floor(j * old / size) : -1;
+
+                // Thin an existing disk uniformly, or interleave fresh orbits as it grows.
+                if (sample !== last) {
+                    let source = (start + sample) * 4;
+
+                    last = sample;
+                    p.set(me.particles.subarray(source, source + 4), i * 4);
+                    continue
+                }
+
                 // Deterministic jitter keeps adjacent samples from forming concentric dotted lines.
                 seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 
-                let t      = (i % half) / half,
+                let t      = j / size,
                     spread = seed / 4294967296 - .5,
                     angle  = (i % 2) * Math.PI + t * 5.6 + spread * (i % 5 ? 1.2 : 5.6),
                     r      = 42 + t * 154 + (seed % 997 / 997 - .5) * 22,

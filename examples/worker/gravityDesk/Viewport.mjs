@@ -90,11 +90,13 @@ class Viewport extends BaseViewport {
                 listeners: {occupancy: 'up.onOccupancy'},
                 reference: 'space'
             }, {
-                module : Button,
-                cls    : ['gravity-desk-launch'],
-                handler: 'up.onAcrossDesk',
-                iconCls: 'fa-solid fa-window-restore',
-                text   : 'Across the Desk'
+                module   : Button,
+                cls      : ['gravity-desk-launch'],
+                handler  : 'up.onAcrossDesk',
+                hidden   : true,
+                iconCls  : 'fa-solid fa-window-restore',
+                reference: 'deskLaunch',
+                text     : 'Across the Desk'
             }, {
                 module   : Component,
                 cls      : ['gravity-readout'],
@@ -261,6 +263,9 @@ class Viewport extends BaseViewport {
         openingScene: null
     }
 
+    /** @member {Boolean} popupSupport=false Desktop input and window APIs have been detected. */
+    popupSupport = false
+
     /**
      * @summary Patches the launcher's reactive settings without resetting the orbits.
      * @param {Object} patch
@@ -277,7 +282,7 @@ class Viewport extends BaseViewport {
     onAcrossDesk() {
         let me = this;
 
-        if (!me.getReference('deskWindow')) {
+        if (!me.getReference('deskLaunch').hidden && !me.getReference('deskWindow')) {
             me.getReference('space').pause();
             me.addCls('gravity-show-desk');
             me.add({
@@ -343,7 +348,18 @@ class Viewport extends BaseViewport {
             me.getReference('space').reset(scene)
         }
 
-        let size = await Neo.Main.getWindowData({windowId: me.windowId});
+        let {windowId} = me,
+            config     = Neo.windowConfigs[windowId],
+            size       = await Neo.Main.getWindowData({windowId});
+
+        if (!me.isDestroyed && Neo.currentWorker.isSharedWorker && config.hasMouseEvents && !navigator.userAgentData?.mobile) {
+            // Inspect the functions without invoking a popup before a user's click.
+            let methods = await Promise.all(['open', 'moveTo'].map(name => Neo.Main.getByPath({path: 'window.' + name + '.length', windowId})));
+
+            if (!me.isDestroyed) {
+                me.popupSupport = methods.every(Number.isInteger)
+            }
+        }
 
         if (!me.isDestroyed && (size.innerWidth < 740 || size.innerHeight < 640)) {
             me.onToggleTable({component: me.getReference('toggle')})
@@ -415,7 +431,7 @@ class Viewport extends BaseViewport {
      * @summary Shows the worker's renderer and live count, with a recovery path at capacity.
      * @param {Object} data
      */
-    onOccupancy({capacity, count, drift, kinetic, mode, particles, potential, rows, total}) {
+    onOccupancy({capacity, count, drift, kinetic, mode, particles, potential, rows, sharedCanvas, total}) {
         let me           = this,
             grid         = me.getReference('ephemeris'),
             {selectedId} = me.getReference('space').settings,
@@ -423,6 +439,7 @@ class Viewport extends BaseViewport {
             previousMass = selectedId && grid.store.get(selectedId)?.mass,
             streams      = particles ? (mode === '2D' ? ' · 1,000 shown' : ' · 10,000 tracers') : '';
 
+        me.getReference('deskLaunch').hidden = !(me.popupSupport && sharedCanvas);
         me.getReference('readout').text = count === capacity
             ? `${count} bodies · Reset to launch more`
             : `${mode} · ${count} ${count === 1 ? 'body' : 'bodies'}${streams}`;
