@@ -213,9 +213,10 @@ const side = (title, theme) => ({
 
 class MainView extends Container {
     static config = {
-        className: 'Guides.builtInThemes2.MainView',
-        layout   : {ntype: 'hbox', align: 'stretch'},
-        style    : {flexWrap: 'wrap', gap: '1em', padding: '1em'},
+        className : 'Guides.builtInThemes2.MainView',
+        layout    : {ntype: 'hbox', align: 'stretch', wrap: 'wrap'},
+        scrollable: 'y',
+        style     : {gap: '1em', padding: '1em'},
 
         items: [
             side('Document · Two Pans Light',  'neo-theme-ada-light'),
