@@ -165,11 +165,11 @@ test.describe('buildScripts/util/contributorStanding', () => {
     test('MERGE_PAGES_SINCE is set to the cutover, and hasMergePage enforces strict ISO-8601 or finite epoch ms across cutover and merge inputs', () => {
         const cutover = '2026-12-12T00:00:00Z';
 
-        expect(MERGE_PAGES_SINCE).toBe('2026-12-12T11:30:00Z');
-        expect(hasMergePage('2026-12-12T11:29:59Z')).toBe(false);
-        expect(hasMergePage('2026-12-12T11:30:00Z')).toBe(true);
-        expect(hasMergePage('2026-12-12T11:30:01Z')).toBe(true);
-        expect(hasMergePage('2026-12-12T11:30:00Z', null)).toBe(false);
+        expect(MERGE_PAGES_SINCE).toBe('2026-12-14T00:00:00Z');
+        expect(hasMergePage('2026-12-13T23:59:59Z')).toBe(false);
+        expect(hasMergePage('2026-12-14T00:00:00Z')).toBe(true);
+        expect(hasMergePage('2026-12-14T00:00:01Z')).toBe(true);
+        expect(hasMergePage('2026-12-14T00:00:00Z', null)).toBe(false);
         expect(hasMergePage('2026-12-11T23:59:59Z', cutover)).toBe(false);
         expect(hasMergePage('2026-12-12T00:00:00Z', cutover)).toBe(true);
         expect(hasMergePage('2026-12-12T00:00:00.5Z', cutover)).toBe(true);
@@ -380,9 +380,9 @@ test.describe('buildScripts/util/contributorStanding', () => {
             const
                 afterUrl  = mergePageUrl('Outside-Dev', 4242, 'neo', 20999),
                 mergeLine = `**This merge's page** is written by the next scheduled badge run; from then on it is at ${afterUrl}.`,
-                beforePr  = pullRequest({mergedAt: '2026-12-12T11:29:59Z'}),
-                atCutover = pullRequest({mergedAt: '2026-12-12T11:30:00Z'}),
-                afterPr   = pullRequest({mergedAt: '2026-12-12T12:00:00Z'});
+                beforePr  = pullRequest({mergedAt: '2026-12-13T23:59:59Z'}),
+                atCutover = pullRequest({mergedAt: '2026-12-14T00:00:00Z'}),
+                afterPr   = pullRequest({mergedAt: '2026-12-14T00:30:00Z'});
 
             // Pre-cutover and switched-off merges carry no merge-page line in either form
             for (const before of [0, 4, 5]) {
@@ -420,8 +420,8 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
         test('a merge in a refused repository such as .github, or from an opted-out/ineligible account, carries no merge-page line and is otherwise unchanged', () => {
             const
-                atCutover = pullRequest({mergedAt: '2026-12-12T11:30:00Z'}),
-                beforePr  = pullRequest({mergedAt: '2026-12-12T11:29:59Z'}),
+                atCutover = pullRequest({mergedAt: '2026-12-14T00:00:00Z'}),
+                beforePr  = pullRequest({mergedAt: '2026-12-13T23:59:59Z'}),
                 dotGitHub = 'https://github.com/neomjs/.github';
 
             for (const before of [0, 4, 5]) {
@@ -1056,7 +1056,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
         });
 
         test('post-cutover merges hand over the merge page URL in neo and sibling repos, and omit it in .github', async () => {
-            const postCutover = {mergedAt: '2026-12-12T11:30:00Z'};
+            const postCutover = {mergedAt: '2026-12-14T00:00:00Z'};
 
             const [neoRun, instRun, dotGitHubRun] = await Promise.all([
                 run({author: postCutover, repo: 'neo'}),

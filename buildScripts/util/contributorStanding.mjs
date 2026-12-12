@@ -45,11 +45,11 @@ export const BADGES_SINCE = '2019-11-01T00:00:00Z';
 
 /**
  * The time from which a merged pull request gets its own merge page under the account's badge folder, as an ISO
- * timestamp. Set to the cutover after the deployed record verification so earlier merges are not backfilled. null
+ * timestamp. Set to a future cutover strictly after this change merges so earlier merges are not backfilled. null
  * switches merge pages off: the generator writes no merge page and no merge comment hands one over.
  * @member {String|null} MERGE_PAGES_SINCE
  */
-export const MERGE_PAGES_SINCE = '2026-12-12T11:30:00Z';
+export const MERGE_PAGES_SINCE = '2026-12-14T00:00:00Z';
 
 /**
  * The invitation a comment at a rung closes with, chosen by {@link invitation}.
