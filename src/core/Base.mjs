@@ -949,46 +949,30 @@ class Base {
 
     /**
      * When using set(), configs without a trailing underscore can already be assigned,
-     * so the Object.hasOwn() check will return true. Passing an explicit `keys` array scopes
-     * processing to that batch so a nested `set()` invoked inside an `afterSet*` hook does not
-     * drain remaining sibling keys belonging to an outer `set()` batch ahead of schedule.
-     * @param {Boolean}       [forceAssign=false] Force assignment even if an own property already exists
-     * @param {String[]|null} [keys=null]         Optional key list scoping processing to one `set()` batch
+     * so the Object.hasOwn() check will return true.
+     * @param {Boolean} [forceAssign=false] Force assignment even if an own property already exists
      * @protected
      */
-    processConfigs(forceAssign=false, keys=null) {
+    processConfigs(forceAssign=false) {
         let me     = this,
-            symbol = me[configSymbol];
+            symbol = me[configSymbol],
+            keys   = Object.keys(symbol);
 
         me[forceAssignConfigs] = forceAssign;
 
-        if (keys) {
-            keys.forEach(key => {
-                if (Object.hasOwn(symbol, key)) {
-                    if (forceAssign || !Object.hasOwn(me, key)) {
-                        me[key] = symbol[key]
-                    }
-
-                    delete symbol[key]
-                }
-            })
-        } else {
-            let allKeys = Object.keys(symbol);
-
-            // We do not want to iterate over the keys, since 1 config can remove more than 1 key (beforeSetX, afterSetX)
-            if (allKeys.length > 0) {
-                // The Object.hasOwn check is intended for configs without a trailing underscore
-                // => they could already have been assigned inside an afterSet-method
-                if (forceAssign || !Object.hasOwn(me, allKeys[0])) {
-                    me[allKeys[0]] = symbol[allKeys[0]]
-                }
-
-                // there is a delete-call inside the config getter as well (Neo.mjs => autoGenerateGetSet())
-                // we need to keep this one for configs, which do not use getters (no trailing underscore)
-                delete symbol[allKeys[0]];
-
-                me.processConfigs(forceAssign)
+        // We do not want to iterate over the keys, since 1 config can remove more than 1 key (beforeSetX, afterSetX)
+        if (keys.length > 0) {
+            // The Object.hasOwn check is intended for configs without a trailing underscore
+            // => they could already have been assigned inside an afterSet-method
+            if (forceAssign || !Object.hasOwn(me, keys[0])) {
+                me[keys[0]] = symbol[keys[0]]
             }
+
+            // there is a delete-call inside the config getter as well (Neo.mjs => autoGenerateGetSet())
+            // we need to keep this one for configs, which do not use getters (no trailing underscore)
+            delete symbol[keys[0]];
+
+            me.processConfigs(forceAssign)
         }
     }
 
@@ -1096,6 +1080,7 @@ class Base {
     }
 
     /**
+     * @summary Applies one batch of fields and configs without draining outer queued keys, cleaning up own unprocessed keys on throw or destroy.
      * set() accepts the following input as keys:
      * 1. Non-reactive configs
      * 2. Reactive configs
@@ -1108,12 +1093,18 @@ class Base {
      * - beforeSet<Config>
      * - afterSet<Config>
      * can access all new values from the batch operation.
+     *
+     * Each call processes only its own keys so a nested `set()` inside an `afterSet*` hook does not drain an outer
+     * batch ahead of schedule. If a hook throws or destroys the instance, remaining keys queued by that call are
+     * dropped from `configSymbol` in `finally` (note: an inner failing batch that shadowed an outer key has already
+     * replaced the outer queued value in `configSymbol`).
      * @param {Object} values={}
      */
     set(values={}) {
         let me                = this,
             classFieldsViaSet = {},
-            keys;
+            keys              = null,
+            symbol            = me[configSymbol];
 
         // Prevent Effects from running for bulk changes
         EffectManager.pause();
@@ -1138,23 +1129,39 @@ class Base {
             // If the initial config processing is still running,
             // finish this one first before dropping new values into the configSymbol.
             // See: https://github.com/neomjs/neo/issues/2201
-            if (me[forceAssignConfigs] !== true && Object.keys(me[configSymbol]).length > 0) {
+            if (me[forceAssignConfigs] !== true && Object.keys(symbol).length > 0) {
                 me.processConfigs()
             }
 
             // Add reactive configs to the configSymbol
             me[forceAssignConfigs] = true;
-            Object.assign(me[configSymbol], values);
+            Object.assign(symbol, values);
 
             // Process class fields which are defined via get() & set() => now they can access the latest values
             // for reactive and non-reactive configs, as well as class fields defined with values.
             Object.entries(classFieldsViaSet).forEach(([key, value]) => {
-                me[key] = value
+                if (!me.isDestroyed) {
+                    me[key] = value
+                }
             });
 
-            // Process only this batch's reactive configs so nested set() calls do not drain an outer batch early
-            keys.length > 0 && me.processConfigs(true, keys)
+            // Process only this batch's configs so nested set() calls do not drain an outer batch early
+            for (let key of keys) {
+                if (me.isDestroyed) {
+                    break
+                }
+
+                if (Object.hasOwn(symbol, key)) {
+                    me[key] = symbol[key];
+                    delete symbol[key]
+                }
+            }
         } finally {
+            // Drop any keys this batch queued but did not process (e.g. a throwing hook or mid-batch destroy)
+            keys?.forEach(key => {
+                delete symbol[key]
+            });
+
             // Trigger the skipped Effect, if needed
             EffectManager.resume()
         }

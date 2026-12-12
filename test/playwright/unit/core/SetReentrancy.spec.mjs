@@ -240,22 +240,30 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
         instance.destroy()
     });
 
-    test('FunctionalBase and Component ref-count silentVdomUpdate and flush once at the outermost set()', async () => {
-        const silentHistory  = [];
-        let   compFlushCount = 0;
+    test('FunctionalBase and Component ref-count silentVdomUpdate, render once, and settle nested set() promises after the outer render', async () => {
+        const silentHistory    = [];
+        let   compPromiseCalls = 0,
+              compRenderCount  = 0,
+              innerPromise     = null,
+              innerResolved    = false,
+              resolvedBeforeRender = null;
 
         class NestedFlushComponent extends Component {
             static config = {
                 className: 'Test.Unit.Core.SetReentrancy.NestedFlushComponent',
                 a_       : 0,
-                b_       : 0
+                b_       : 0,
+                y_       : 0
             }
 
             afterSetA(value, oldValue) {
                 if (oldValue !== undefined) {
                     this.vdom.text = `a:${value}`;
                     this.update();
-                    this.set({x: 1, y: 2});
+                    innerPromise = this.set({y: value * 10});
+                    innerPromise.then(() => {
+                        innerResolved = true
+                    });
                     silentHistory.push(`comp:afterInner:${this.silentVdomUpdate}`)
                 }
             }
@@ -263,13 +271,19 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
             afterSetB(value, oldValue) {
                 if (oldValue !== undefined) {
                     silentHistory.push(`comp:afterSetB:${this.silentVdomUpdate}`);
-                    this.vdom.text += `:b:${value}`;
+                    this.vdom.text += `:b:${value}:y:${this.y}`;
                     this.update()
                 }
             }
 
+            executeVdomUpdate() {
+                compRenderCount++;
+                resolvedBeforeRender = innerResolved;
+                return super.executeVdomUpdate()
+            }
+
             promiseUpdate() {
-                compFlushCount++;
+                compPromiseCalls++;
                 return super.promiseUpdate()
             }
         }
@@ -279,20 +293,29 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
         const comp = Neo.create(NestedFlushComponent, {appName});
         await comp.initVnode();
         comp.mounted = true;
-        compFlushCount = 0;
+        compPromiseCalls = 0;
+        compRenderCount  = 0;
 
         await comp.set({a: 1, b: 2});
+        await innerPromise;
 
         expect(silentHistory).toEqual([
             'comp:afterInner:1',
             'comp:afterSetB:1'
         ]);
-        expect(compFlushCount).toBe(1);
+        expect(compPromiseCalls).toBe(2);
+        expect(compRenderCount).toBe(1);
+        expect(resolvedBeforeRender).toBe(false);
+        expect(innerResolved).toBe(true);
         expect(comp.silentVdomUpdate).toBe(0);
 
         // FunctionalBase (direct Abstract subclass) now ref-counts silentVdomUpdate identically
-        const funcTrace      = [];
-        let   funcFlushCount = 0;
+        const funcTrace        = [];
+        let   funcPromiseCalls = 0,
+              funcRenderCount  = 0,
+              funcInnerPromise = null,
+              funcInnerDone    = false,
+              funcBeforeRender = null;
 
         class NestedFunctional extends FunctionalBase {
             static config = {
@@ -305,7 +328,10 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
                 if (oldValue !== undefined) {
                     funcTrace.push(`func:beforeInner:${this.silentVdomUpdate}`);
                     this.needsVdomUpdate = true;
-                    this.set({x: 1});
+                    funcInnerPromise = this.set({x: 1});
+                    funcInnerPromise.then(() => {
+                        funcInnerDone = true
+                    });
                     funcTrace.push(`func:afterInner:${this.silentVdomUpdate}`)
                 }
             }
@@ -316,33 +342,55 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
                 }
             }
 
+            createVdom() {
+                return {tag: 'div', text: `${this.a}:${this.b}`}
+            }
+
+            executeVdomUpdate() {
+                funcRenderCount++;
+                funcBeforeRender = funcInnerDone;
+                return super.executeVdomUpdate()
+            }
+
             promiseUpdate() {
-                funcFlushCount++;
-                return Promise.resolve()
+                funcPromiseCalls++;
+                return super.promiseUpdate()
             }
         }
 
         NestedFunctional = Neo.setupClass(NestedFunctional);
 
         const funcComp = Neo.create(NestedFunctional, {appName});
+        await funcComp.initVnode();
+        funcComp.mounted = true;
+        funcPromiseCalls = 0;
+        funcRenderCount  = 0;
         expect(funcComp.silentVdomUpdate).toBe(0);
 
         await funcComp.set({a: 1, b: 2});
+        await funcInnerPromise;
 
         expect(funcTrace).toEqual([
             'func:beforeInner:1',
             'func:afterInner:1',
             'func:afterSetB:1'
         ]);
-        expect(funcFlushCount).toBe(1);
+        expect(funcPromiseCalls).toBe(2);
+        expect(funcRenderCount).toBe(1);
+        expect(funcBeforeRender).toBe(false);
+        expect(funcInnerDone).toBe(true);
         expect(funcComp.silentVdomUpdate).toBe(0);
 
         comp.destroy();
         funcComp.destroy()
     });
 
-    test('LayoutBase#set balances container.silentVdomUpdate on nested calls and throws, and flushes once', async () => {
-        let containerFlushes = 0;
+    test('LayoutBase#set balances container.silentVdomUpdate on nested calls and throws, renders once, and settles inner promise after render', async () => {
+        let containerPromiseCalls = 0,
+            containerRenderCount  = 0,
+            innerLayoutPromise    = null,
+            innerLayoutResolved   = false,
+            resolvedBeforeRender  = null;
 
         class ReentrantLayout extends LayoutBase {
             static config = {
@@ -355,7 +403,10 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
             afterSetMode(value, oldValue) {
                 if (oldValue !== undefined && value === 'nested') {
                     this.container.needsVdomUpdate = true;
-                    this.set({extra: 1})
+                    innerLayoutPromise = this.set({extra: 1});
+                    innerLayoutPromise.then(() => {
+                        innerLayoutResolved = true
+                    })
                 }
             }
 
@@ -376,14 +427,27 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
         await container.initVnode();
         container.mounted = true;
 
-        const origPromiseUpdate = container.promiseUpdate.bind(container);
+        const origPromiseUpdate     = container.promiseUpdate.bind(container);
+        const origExecuteVdomUpdate = container.executeVdomUpdate.bind(container);
+
         container.promiseUpdate = () => {
-            containerFlushes++;
+            containerPromiseCalls++;
             return origPromiseUpdate()
         };
 
+        container.executeVdomUpdate = () => {
+            containerRenderCount++;
+            resolvedBeforeRender = innerLayoutResolved;
+            return origExecuteVdomUpdate()
+        };
+
         await container.layout.set({mode: 'nested'});
-        expect(containerFlushes).toBe(1);
+        await innerLayoutPromise;
+
+        expect(containerPromiseCalls).toBe(2);
+        expect(containerRenderCount).toBe(1);
+        expect(resolvedBeforeRender).toBe(false);
+        expect(innerLayoutResolved).toBe(true);
         expect(container.silentVdomUpdate).toBe(0);
 
         expect(() => container.layout.set({fail: true})).toThrow('layout-boom');
@@ -392,15 +456,46 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
         container.destroy()
     });
 
-    test('Throwing hooks restore silentVdomUpdate and destroying inside a hook emits no late-write warning', () => {
+    test('Failing batches drop unprocessed keys, restore silentVdomUpdate, and mid-batch destroy skips remaining keys without warning', () => {
+        const textCalls  = [],
+              lateCalls  = [],
+              otherCalls = [];
+
         class ThrowComponent extends Component {
             static config = {
                 className: 'Test.Unit.Core.SetReentrancy.ThrowComponent',
-                bad_     : 0
+                a_       : 0,
+                b_       : 0,
+                bad_     : 0,
+                late_    : 0,
+                text     : 'initial',
+                title_   : 't0'
+            }
+
+            afterSetA(value, oldValue) {
+                if (oldValue !== undefined) {
+                    try {
+                        this.set({bad: 1, late: 7})
+                    } catch {
+                        // Caught inner failure must not leave `late` queued or block outer `b`
+                    }
+                }
+            }
+
+            afterSetLate(value, oldValue) {
+                if (oldValue !== undefined) {
+                    lateCalls.push(value)
+                }
+            }
+
+            afterSetText(value, oldValue) {
+                if (oldValue !== undefined) {
+                    textCalls.push(value)
+                }
             }
 
             beforeSetBad(value, oldValue) {
-                if (oldValue !== undefined) {
+                if (oldValue !== undefined && value > 0) {
                     throw new Error('beforeSet-boom')
                 }
                 return value
@@ -410,11 +505,30 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
         ThrowComponent = Neo.setupClass(ThrowComponent);
 
         const comp = Neo.create(ThrowComponent, {appName});
-        expect(() => comp.set({bad: 1})).toThrow('beforeSet-boom');
+
+        // 1. Plain failing batch drops its remaining queued keys (`text`)
+        expect(() => comp.set({bad: 1, text: 'new'})).toThrow('beforeSet-boom');
         expect(comp.silentVdomUpdate).toBe(0);
+
+        comp.set({title: 't1'});
+        expect(comp.title).toBe('t1');
+        expect(comp.text).toBe('initial');
+        expect(textCalls).toEqual([]);
+
+        // 2. Caught failing inner batch drops its own keys (`late`) while outer batch completes `b`
+        comp.set({a: 1, b: 2});
+        expect(comp.a).toBe(1);
+        expect(comp.b).toBe(2);
+        expect(comp.late).toBe(0);
+        expect(comp.silentVdomUpdate).toBe(0);
+
+        comp.set({title: 't2'});
+        expect(comp.late).toBe(0);
+        expect(lateCalls).toEqual([]);
 
         comp.destroy();
 
+        // 3. Destroying inside a hook stops remaining sibling keys (`other`) with zero late-write warnings
         const warnings = [];
         const origWarn = console.warn;
         console.warn = (...args) => warnings.push(args.join(' '));
@@ -422,7 +536,14 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
         class SelfDestroyComponent extends Component {
             static config = {
                 className: 'Test.Unit.Core.SetReentrancy.SelfDestroyComponent',
+                other_   : 0,
                 trigger_ : false
+            }
+
+            afterSetOther(value, oldValue) {
+                if (oldValue !== undefined) {
+                    otherCalls.push(value)
+                }
             }
 
             afterSetTrigger(value) {
@@ -436,9 +557,10 @@ test.describe('Nested set() and setSilent() re-entrancy', () => {
 
         try {
             const dying = Neo.create(SelfDestroyComponent, {appName});
-            dying.set({trigger: true});
+            dying.set({trigger: true, other: 5});
             expect(dying.isDestroyed).toBe(true);
-            expect(warnings.filter(msg => msg.includes('silentVdomUpdate'))).toEqual([])
+            expect(otherCalls).toEqual([]);
+            expect(warnings).toEqual([])
         } finally {
             console.warn = origWarn
         }

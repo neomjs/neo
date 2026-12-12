@@ -849,8 +849,10 @@ class Abstract extends Base {
     }
 
     /**
-     * @summary Applies multiple config changes in one silent batch and flushes VDOM once when leaving the outermost scope.
+     * @summary Applies multiple config changes in one ref-counted silent batch and returns a promise settling with the update cycle.
      * Change multiple configs at once, ensuring that all afterSet methods get all new assigned values.
+     * When nested inside an outer silent scope, `promiseUpdate()` parks its callback on the pending cycle without
+     * triggering an extra render so the inner promise still resolves after the outer render completes.
      * @param {Object}  [values={}]     Config and field values to apply
      * @param {Boolean} [silent=false]  True suppresses the trailing VDOM flush
      * @returns {Promise<*>}
@@ -862,7 +864,7 @@ class Abstract extends Base {
 
         me.setSilent(values);
 
-        if (!silent && !me.silentVdomUpdate && me.needsVdomUpdate) {
+        if (!silent && me.needsVdomUpdate) {
             if (wasHidden && !me.hidden) {
                 me.show?.(); // show() is not part of the abstract base class
                 return Promise.resolve()
