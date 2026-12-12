@@ -636,6 +636,21 @@ test.describe('Neo.main.addon.DragDrop — main-thread resize preview', () => {
         expect(DragDrop.prototype.resolveDragZoneId.call(addon, [{id: 'reused-root'}])).toBe('new-zone')
     });
 
+    test('the handshake answers where the fixed proxy\'s origin lies, before that proxy exists', () => {
+        const addon    = createAddonContext({dragElementRootId: null, dragZoneId: null, zoneRegistrations: {}}),
+              original = DomAccess.getFixedOrigin;
+
+        // What iOS Safari reads with the page pinch-zoomed to 2.4x
+        DomAccess.getFixedOrigin = subject => subject ? {x: 0, y: 0} : {x: -141, y: -239};
+
+        try {
+            expect(DragDrop.prototype.setConfigs.call(addon, {dragElementRootId: 'root', dragZoneId: 'zone'}))
+                .toEqual({boundaryContainerRect: null, fixedOrigin: {x: -141, y: -239}})
+        } finally {
+            DomAccess.getFixedOrigin = original
+        }
+    });
+
     test('a same-gesture registration replaces a retired target and replays the latest pointer frame', () => {
         const
             first             = createState(),
