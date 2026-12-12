@@ -198,7 +198,7 @@
 
     .gravity-totals,
     .gravity-drift {
-        font       : 13px/1.5 ui-monospace, monospace;
+        font       : 14px/1.5 ui-monospace, monospace;
         white-space: pre;
     }
 
@@ -211,24 +211,45 @@
     }
 
     .gravity-detail {
-        display              : grid;
-        grid-template-columns: minmax(0, 1fr) 240px;
-        height               : 142px;
+        /* 30px header and rows, plus the grid border and scrollbar gutter. */
+        --gravity-table-height: 110px;
+        display               : grid;
+        grid-template-columns : minmax(0, 1fr) 240px;
+        height                : var(--gravity-table-height);
+
+        &.gravity-more-rows {
+            --gravity-table-height: 140px;
+        }
     }
 
     .gravity-grid-view {
         font-variant-numeric: tabular-nums;
         height              : 100%;
         min-width           : 0;
+
+        .neo-grid-header-button {
+            --neo-grid-header-button-font-size: 13px;
+        }
+
+        .neo-grid-body {
+            --neo-grid-rowmodel-cell-background-color-selected: color-mix(in srgb, var(--gravity-accent) 18%, var(--gravity-panel));
+            --neo-grid-rowmodel-cell-color-selected           : var(--gravity-ink);
+        }
     }
 
     .gravity-inspector {
-        border-inline-start: 1px solid var(--gravity-line);
-        display            : grid;
-        gap                : 2px;
-        padding            : 10px 20px;
+        align-items          : center;
+        border-inline-start  : 1px solid var(--gravity-line);
+        display              : grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding              : 3px 20px;
+
+        .neo-rangefield {
+            grid-column: 1 / -1;
+        }
 
         .gravity-delete {
+            grid-area   : 1 / 2;
             justify-self: end;
             min-height  : 30px;
             padding     : 2px 0;
@@ -396,16 +417,20 @@
 
         .gravity-detail {
             grid-template-columns: minmax(0, 1fr);
-            grid-template-rows   : 124px 64px;
-            height               : 188px;
+            grid-template-rows   : var(--gravity-table-height) 64px;
+            height               : calc(var(--gravity-table-height) + 64px);
         }
 
         .gravity-inspector {
-            align-items          : center;
             border-inline-start  : 0;
             gap                  : 10px;
             grid-template-columns: minmax(60px, 1fr) minmax(120px, 2fr) auto;
             padding              : 2px var(--gravity-space);
+
+            .neo-rangefield,
+            .gravity-delete {
+                grid-area: auto;
+            }
         }
     }
 
@@ -413,7 +438,7 @@
         --gravity-space: 16px;
 
         .gravity-header {
-            gap          : 0;
+            gap          : 6px 0;
             padding-block: 12px 32px;
         }
 

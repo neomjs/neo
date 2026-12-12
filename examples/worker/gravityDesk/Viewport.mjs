@@ -394,6 +394,10 @@ class Viewport extends BaseViewport {
         me.getReference('totals').text = `Kinetic ${kinetic.toExponential(4)}    Potential ${potential.toExponential(4)}    Total ${total.toExponential(5)}`;
         me.getReference('drift').text = `ΔE/E₀  ${Number(drift.toPrecision(3))}%`;
 
+        if ((grid.store.count > 2) !== (count > 2)) {
+            me.getReference('detail').toggleCls('gravity-more-rows', count > 2)
+        }
+
         grid.syncBodies(rows, selectedId);
 
         if (selectedId && (!selected || selected.mass !== previousMass && selected.mass !== me.getReference('bodyMass').value)) {

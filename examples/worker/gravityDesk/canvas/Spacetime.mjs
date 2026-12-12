@@ -98,7 +98,7 @@ void main() {
         vec3 cold = light ? vec3(.07,.22,.42) : vec3(.18,.63,1.);
         vec3 warm = light ? vec3(.61,.20,.04) : vec3(1.,.44,.11);
         vec3 tint = mix(mix(cold, warm, disk), light ? vec3(.13,.08,.23) : vec3(1.,.95,.86), heat);
-        color = vec4(tint, strength * (.34 + .28 * heat));
+        color = vec4(tint, strength * ((light ? .68 : .34) + .28 * heat));
         return;
     }
     if (ribbon) {
