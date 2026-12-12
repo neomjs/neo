@@ -475,7 +475,7 @@ class Base {
      */
     bindCallback(fn, originName, scope=this, originScope=this) {
         if (fn && Neo.isString(fn)) {
-            const handler = resolveCallback(fn, scope);
+            let handler = resolveCallback(fn, scope);
             originScope[originName] = handler.fn.bind(handler.scope)
         }
     }
@@ -765,7 +765,7 @@ class Base {
 
         if (configDescriptors) {
             Object.entries(config).forEach(([key, instanceValue]) => {
-                const descriptor = configDescriptors[key];
+                let descriptor = configDescriptors[key];
 
                 if (descriptor?.merge) {
                     config[key] = Neo.mergeConfig(staticConfig[key], instanceValue, descriptor.merge)
@@ -812,7 +812,7 @@ class Base {
             return Neo.emptyFn
         }
 
-        const configController = publisherInstance.getConfig(configName);
+        let configController = publisherInstance.getConfig(configName);
 
         if (!configController) {
             console.warn(`Config '${configName}' not found on publisher instance ${publisherInstance.id}. Cannot subscribe.`);
@@ -823,7 +823,7 @@ class Base {
             rawCleanup = configController.subscribe({id: me.id, fn}),
             disposed   = false;
 
-        const cleanup = () => {
+        let cleanup = () => {
             if (!disposed) {
                 disposed = true;
                 me.#configSubscriptionCleanups.delete(cleanup);
@@ -1148,7 +1148,7 @@ class Base {
      * @protected
      */
     assertFieldsShadowNoConfig() {
-        const me = this, cls = me.constructor;
+        let me = this, cls = me.constructor;
 
         Object.getOwnPropertyNames(me).forEach(key => {
             if (!Object.hasOwn(cls.config, key) || !('value' in Object.getOwnPropertyDescriptor(me, key))) return;
@@ -1159,11 +1159,11 @@ class Base {
                 proto = Object.getPrototypeOf(proto)
             }
 
-            const owner = proto && (proto.constructor.config?.className ?? proto.constructor.name),
-                  uKey  = key[0].toUpperCase() + key.slice(1),
-                  what  = owner
-                      ? `the reactive config '${key}_' declared by ${owner}: the config's accessor never runs and afterSet${uKey}() never fires`
-                      : `the config '${key}': its value in static config never applies`;
+            let owner = proto && (proto.constructor.config?.className ?? proto.constructor.name),
+                uKey  = key[0].toUpperCase() + key.slice(1),
+                what  = owner
+                    ? `the reactive config '${key}_' declared by ${owner}: the config's accessor never runs and afterSet${uKey}() never fires`
+                    : `the config '${key}': its value in static config never applies`;
 
             throw new Error(
 `Invalid class field '${key}' in ${cls.config.className}: it shadows ${what}.
@@ -1235,7 +1235,7 @@ Give the config its default with a plain '${key}' entry in static config, or ren
                 return
             }
 
-            const cleanup = () => {
+            let cleanup = () => {
                 me.unregisterAsync(id);
                 signal?.removeEventListener('abort', onAbort)
             }, fail = reason => {
@@ -1285,7 +1285,7 @@ Give the config its default with a plain '${key}' entry in static config, or ren
         let me = this;
 
         return new Promise((resolve, reject) => {
-            const id = Symbol();
+            let id = Symbol();
 
             me.registerAsync(id, reject);
 

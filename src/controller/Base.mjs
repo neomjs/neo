@@ -168,21 +168,21 @@ class Controller extends Base {
             bestMatchParams        = null;
 
         for (let i = 0; i < routeKeys.length; i++) {
-            const key = routeKeys[i];
-            const result = value.hashString.match(handleRoutes[key]);
+            let key    = routeKeys[i],
+                result = value.hashString.match(handleRoutes[key]);
 
             if (result) {
-                const
+                let
                     arrayParamIds    = key.match(regexRouteParam),
                     arrayParamValues = result.splice(1, result.length - 1),
                     paramObject      = {};
 
                 if (arrayParamIds) {
                     for (let j = 0; j < arrayParamIds.length; j++) {
-                        const paramMatch = arrayParamIds[j].match(regexParamNameExtraction);
+                        let paramMatch = arrayParamIds[j].match(regexParamNameExtraction);
 
                         if (paramMatch) {
-                            const paramName = paramMatch[2];
+                            let paramName = paramMatch[2];
                             paramObject[paramName] = arrayParamValues[j];
                         }
                     }
@@ -201,8 +201,8 @@ class Controller extends Base {
         }
 
         if (bestMatch) {
-            const route = routes[bestMatchKey];
-            let handler    = null,
+            let route      = routes[bestMatchKey],
+                handler    = null,
                 preHandler = null;
 
             if (Neo.isString(route)) {
@@ -224,7 +224,7 @@ class Controller extends Base {
                 await me[handler]?.call(me, bestMatchParams, value, oldValue)
             }
         } else {
-            const
+            let
                 hasWindowConfig = Boolean(me.windowId != null && Neo.windowConfigs?.[me.windowId]),
                 windowConfig    = hasWindowConfig ? Neo.windowConfigs[me.windowId] : Neo.config;
 

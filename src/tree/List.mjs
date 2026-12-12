@@ -394,7 +394,7 @@ class Tree extends Base {
 
         me.expandParents(itemId);
 
-        const
+        let
             id   = me.getItemId(itemId),
             rect = await me.waitForDomRect({id, attempts: 20, delay: 50});
 
@@ -713,7 +713,7 @@ class Tree extends Base {
                 y               = 0,
                 stuckCandidates = {};
 
-            const traverse = (node) => {
+            let traverse = (node) => {
                 if (!node.cn) return;
 
                 let lastFolderOpen = true;

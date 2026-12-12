@@ -4,13 +4,11 @@
     "compact-jsdoc-loss": ["Base.asyncRejects","Base.remote_"],
     "max-positional-params": ["Base.beforeSetEnumValue","Base.bindCallback","Base.observeConfig"],
     "method-jsdoc": ["Base.<computed>"],
-    "method-order": ["Base.assertFieldsShadowNoConfig","Base.getMixins","Base.registerAsync","Base.trap"],
-    "no-method-const": ["Base.assertFieldsShadowNoConfig","Base.bindCallback","Base.mergeConfig","Base.observeConfig","Base.timeout","Base.trap"]
+    "method-order": ["Base.assertFieldsShadowNoConfig","Base.getMixins","Base.registerAsync","Base.trap"]
   },
   "src/core/Observable.mjs": {
     "class-summary-first": ["Observable"],
     "max-positional-params": ["Observable.addListener","Observable.callback","Observable.delayedCallback","Observable.removeListener"],
-    "method-order": ["Observable.toJSON"],
-    "no-method-const": ["Observable.callback","Observable.fire","Observable.removeListener"]
+    "method-order": ["Observable.toJSON"]
   }
 }

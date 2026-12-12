@@ -126,8 +126,8 @@ class Api extends Base {
             path = (useMjsFiles ? '../../' : './') + path
         }
 
-        const response = await fetch(path),
-              data     = await response.json();
+        let response = await fetch(path),
+            data     = await response.json();
 
         Neo.currentWorker.sendMessage('data', {action: 'registerApi', data});
         this.register(data)

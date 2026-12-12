@@ -41,7 +41,7 @@ class GalleryModel extends Model {
      * @param {Number} step -1 selects left and 1 selects right.
      */
     navigateHorizontal(step) {
-        const {view} = this;
+        let {view} = this;
 
         if (view && (step === -1 || step === 1)) {
             this[view.orderByRow ? 'onNavKeyColumn' : 'onNavKeyRow'](step)
@@ -142,7 +142,7 @@ class GalleryModel extends Model {
 
         if (!countRecords) return;
 
-        const current = selected == null ? -1 : store.indexOf(store.get(selected));
+        let current = selected == null ? -1 : store.indexOf(store.get(selected));
 
         index = current >= 0 && current < countRecords ? current + step : 0;
 
@@ -180,7 +180,7 @@ class GalleryModel extends Model {
 
         step *= amountRows;
 
-        const current = selected == null ? -1 : store.indexOf(store.get(selected));
+        let current = selected == null ? -1 : store.indexOf(store.get(selected));
 
         index = current >= 0 && current < countRecords ? current + step : 0;
 

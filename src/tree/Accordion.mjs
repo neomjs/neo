@@ -153,12 +153,12 @@ class AccordionTree extends TreeList {
      * @param {Boolean} oldValue
      */
     afterSetShowIcon(value, oldValue) {
-        const me      = this,
-              {store} = me,
-              hide    = !value;
+        let me      = this,
+            {store} = me,
+            hide    = !value;
 
         store.forEach(record => {
-            const vdom = me.getVdomChild(me.getItemId(me.store.getKey(record)));
+            let vdom = me.getVdomChild(me.getItemId(me.store.getKey(record)));
 
             // An item not rendered yet takes showIcon when createItems() renders it
             if (vdom && record.isLeaf) {

@@ -220,9 +220,9 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     bindThemeTarget() {
-        const me       = this,
-              {target} = me,
-              host     = Neo.isString(target) ? Neo.getComponent(target) : target || me.up('viewport');
+        let me       = this,
+            {target} = me,
+            host     = Neo.isString(target) ? Neo.getComponent(target) : target || me.up('viewport');
 
         if (host !== me.#host) {
             me.#releaseTheme?.();
@@ -242,7 +242,7 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     getThemeLabel(theme) {
-        const themeLabels = this.themeLabels, defaults = this.constructor.config.themeLabels;
+        let themeLabels = this.themeLabels, defaults = this.constructor.config.themeLabels;
 
         return themeLabels && Object.hasOwn(themeLabels, theme) ? themeLabels[theme]
             : Object.hasOwn(defaults, theme) ? defaults[theme]
@@ -263,7 +263,7 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     onClick(data) {
-        const me = this;
+        let me = this;
 
         if (me.disabled || me.#choices.length < 2) return;
 
@@ -311,15 +311,15 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     async selectTheme(theme, data) {
-        const me       = this,
-              host     = me.#host,
-              previous = me.activeTheme;
+        let me       = this,
+            host     = me.#host,
+            previous = me.activeTheme;
 
         if (!host || !me.#choices.includes(theme)) return;
 
-        const request   = ++me.#request,
-              isCurrent = () => !me.isDestroyed && !host.isDestroyed && request === me.#request,
-              windowId  = host.windowId;
+        let request   = ++me.#request,
+            isCurrent = () => !me.isDestroyed && !host.isDestroyed && request === me.#request,
+            windowId  = host.windowId;
 
         me.loadingTheme = theme === previous ? null : theme;
 
@@ -349,7 +349,7 @@ class ThemeSwitcher extends Button {
                     y = data?.clientY;
 
                     if ((!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) && me.mounted) {
-                        const rect = await me.getDomRect();
+                        let rect = await me.getDomRect();
 
                         x = rect && rect.left + rect.width / 2;
                         y = rect && rect.top + rect.height / 2
@@ -378,8 +378,8 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     syncMenuAria() {
-        const me   = this,
-              vdom = me.vdom;
+        let me   = this,
+            vdom = me.vdom;
 
         vdom['aria-busy']     = me.loadingTheme ? 'true' : null;
         vdom['aria-haspopup'] = me.menu ? 'dialog' : null;
@@ -393,23 +393,23 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     syncPresentation() {
-        const me        = this,
-              windowId  = me.#host?.windowId ?? me.windowId,
-              loaded    = (Neo.windowConfigs?.[windowId] || Neo.config).themes ?? [],
-              choices   = me.#host ? [...new Set(me.themes ?? loaded)].filter(theme => loaded.includes(theme)) : [],
-              active    = me.activeTheme,
-              next      = choices.length === 2 ? choices.find(theme => theme !== active) : null,
-              label     = (next || active) ? me.getThemeLabel(next || active) : me.t('neo.button.themeSwitcher.theme'),
-              action    = next ? me.t('neo.button.themeSwitcher.switchTo', {theme: label}) : null,
-              icon      = next?.endsWith('-dark') ? 'moon' : next?.endsWith('-light') ? 'sun' : 'palette',
-              menuItems = choices.length > 2 ? choices.map(id => ({id, text: me.getThemeLabel(id)})) : null;
+        let me        = this,
+            windowId  = me.#host?.windowId ?? me.windowId,
+            loaded    = (Neo.windowConfigs?.[windowId] || Neo.config).themes ?? [],
+            choices   = me.#host ? [...new Set(me.themes ?? loaded)].filter(theme => loaded.includes(theme)) : [],
+            active    = me.activeTheme,
+            next      = choices.length === 2 ? choices.find(theme => theme !== active) : null,
+            label     = (next || active) ? me.getThemeLabel(next || active) : me.t('neo.button.themeSwitcher.theme'),
+            action    = next ? me.t('neo.button.themeSwitcher.switchTo', {theme: label}) : null,
+            icon      = next?.endsWith('-dark') ? 'moon' : next?.endsWith('-light') ? 'sun' : 'palette',
+            menuItems = choices.length > 2 ? choices.map(id => ({id, text: me.getThemeLabel(id)})) : null;
 
         me.#choices = choices;
 
         // Keep configured subsets in caller order. In the automatic catalog, show adjacent variants light first.
         if (menuItems && !me.themes) {
             for (let i = 1; i < menuItems.length; i++) {
-                const previous = menuItems[i - 1], current = menuItems[i];
+                let previous = menuItems[i - 1], current = menuItems[i];
                 if (previous.id.endsWith('-dark') && previous.id.slice(0, -4) + 'light' === current.id) {
                     [menuItems[i - 1], menuItems[i]] = [current, previous]
                 }

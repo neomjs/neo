@@ -58,11 +58,11 @@ class HtmlTemplateProcessor extends Base {
     convertNodeToVdom(node, values, originalString, attributeNameMap) {
         // 1. Handle text nodes: Convert text content, re-inserting any dynamic values.
         if (node.nodeName === '#text') {
-            const text = node.value.trim();
+            let text = node.value.trim();
             if (!text) return null;
 
-            const replacedText = text.replace(regexDynamicValueG, (m, i) => {
-                const value = values[parseInt(i, 10)];
+            let replacedText = text.replace(regexDynamicValueG, (m, i) => {
+                let value = values[parseInt(i, 10)];
                 return Neo.isObject(value) ? JSON.stringify(value) : value
             });
 
@@ -71,25 +71,25 @@ class HtmlTemplateProcessor extends Base {
 
         // 2. Handle element nodes: This is where most of the logic resides.
         if (node.nodeName && node.sourceCodeLocation?.startTag) {
-            const
+            let
                 vdom    = {},
                 tagName = node.tagName;
 
             // A `neotag` is a placeholder for a dynamically injected component constructor (e.g., `<${Button}>`).
             if (tagName.startsWith('neotag')) {
-                const index = parseInt(tagName.replace('neotag', ''), 10);
+                let index = parseInt(tagName.replace('neotag', ''), 10);
                 vdom.module = values[index]
             } else {
                 // parse5 lowercases all tag names. To support case-sensitive component tags (e.g., `<MyComponent>`),
                 // we must retrieve the original tag name from the source string.
-                const
+                let
                     {startTag}      = node.sourceCodeLocation,
                     startTagStr     = originalString.substring(startTag.startOffset, startTag.endOffset),
                     originalTagName = startTagStr.match(regexOriginalTagName)[1];
 
                 // By convention, a tag starting with an uppercase letter is a Neo.mjs component.
                 if (originalTagName[0] === originalTagName[0].toUpperCase()) {
-                    const resolvedModule = Neo.ns(originalTagName, false);
+                    let resolvedModule = Neo.ns(originalTagName, false);
 
                     if (resolvedModule) {
                         vdom.module = resolvedModule
@@ -103,10 +103,10 @@ class HtmlTemplateProcessor extends Base {
 
             // Re-construct attributes, re-inserting dynamic values and preserving original case.
             node.attrs?.forEach(attr => {
-                const match = attr.value.match(regexDynamicValue);
+                let match = attr.value.match(regexDynamicValue);
                 // If the entire attribute is a dynamic value, we can directly assign the rich data type (object, array, function).
                 if (match) {
-                    const
+                    let
                         dynamicValueIndex = parseInt(match[1], 10),
                         attrName          = attributeNameMap[dynamicValueIndex] || attr.name; // Use the map
 
@@ -148,7 +148,7 @@ class HtmlTemplateProcessor extends Base {
             return {}
         }
 
-        const children = ast.childNodes.map(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap)).filter(Boolean);
+        let children = ast.childNodes.map(child => this.convertNodeToVdom(child, values, originalString, attributeNameMap)).filter(Boolean);
 
         // If the template has only one root node, we return it directly.
         // Otherwise, we return a fragment-like object with children in a `cn` array.
@@ -166,8 +166,7 @@ class HtmlTemplateProcessor extends Base {
      * @returns {{flatString: string, flatValues: Array<*>, attributeNameMap: Object}}
      */
     flattenTemplate(template) {
-        let flatString = '';
-        const
+        let flatString       = '',
             flatValues       = [],
             attributeNameMap = {};
 
@@ -176,16 +175,16 @@ class HtmlTemplateProcessor extends Base {
             flatString += str;
 
             if (i < template.values.length) {
-                const
+                let
                     value     = template.values[i],
                     attrMatch = str.match(regexAttribute);
 
                 // If a value is another HtmlTemplate, we recursively flatten it and merge the results.
                 if (value instanceof HtmlTemplate) {
-                    const nested = this.flattenTemplate(value);
+                    let nested = this.flattenTemplate(value);
                     // The indices of the nested template's values need to be shifted to avoid collisions.
-                    const nestedString = nested.flatString.replace(regexNested, (match, p1, p2) => {
-                        const
+                    let nestedString = nested.flatString.replace(regexNested, (match, p1, p2) => {
+                        let
                             oldIndex = parseInt(p2, 10),
                             newIndex = oldIndex + flatValues.length;
                         // Adjust keys in nested.attributeNameMap before merging
@@ -229,7 +228,7 @@ class HtmlTemplateProcessor extends Base {
      * @param {Neo.functional.component.Base}    component The component instance
      */
     process(template, component) {
-        const
+        let
             me                                         = this,
             {flatString, flatValues, attributeNameMap} = me.flattenTemplate(template), // Change variable name
             stringWithClosingTags                      = flatString.replace(selfClosingComponentRegex, '<$1$2></$1>'),

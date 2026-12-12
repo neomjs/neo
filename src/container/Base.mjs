@@ -218,7 +218,7 @@ class Container extends Component {
         if (oldValue !== undefined) {
             super.afterSetMounted(value, oldValue);
 
-            const vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests;
+            let vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests;
 
             for (let i = 0, {items} = this, {length} = items; i < length; i++) {
                 if (!items[i].vdom.removeDom && (!value || vdomDisabledInTest || Boolean(items[i].vnode))) {
@@ -447,9 +447,9 @@ class Container extends Component {
                 // A prebuilt instance can carry a copy of its owner's theme (e.g. grid.View).
                 // On its first adoption, an equal owner/destination theme keeps the legacy inheritance.
                 // A theme it holds for want of a window is its choice, as a painted one is.
-                const theme         = item.heldTheme || item.theme,
-                      inheritsTheme = item.applyParentTheme && item.ownsTheme != null ? !item.ownsTheme :
-                          !theme || theme === (parent || me).theme;
+                let theme         = item.heldTheme || item.theme,
+                    inheritsTheme = item.applyParentTheme && item.ownsTheme != null ? !item.ownsTheme :
+                        !theme || theme === (parent || me).theme;
 
                 if (parent && parent !== me) {
                     if (removeFromPreviousParent) {
@@ -509,7 +509,7 @@ class Container extends Component {
                     // The item config's own theme first — the precedence every other item config key
                     // has — then itemDefaults, the class default, the parent. A nested theme is how
                     // a light scope lives inside a dark host, and the shared tooltip reads it.
-                    const declaredTheme = item.theme || defaults.theme || module.config.theme;
+                    let declaredTheme = item.theme || defaults.theme || module.config.theme;
                     config.ownsTheme = Boolean(declaredTheme);
                     item.theme       = declaredTheme || me.theme
                 }
@@ -634,7 +634,7 @@ class Container extends Component {
      * @returns {String[]}
      */
     getBaseClass() {
-        const result = super.getBaseClass();
+        let result = super.getBaseClass();
 
         if (this.raised) {
             result.push('neo-raised')
@@ -1116,7 +1116,7 @@ class Container extends Component {
             itemCount     : me.items?.length || 0,
             itemDefaults  : me.itemDefaults,
             items         : me.items?.map(item => {
-                const itemType = Neo.typeOf(item);
+                let itemType = Neo.typeOf(item);
 
                 if (itemType === 'NeoInstance') {
                     return item.id

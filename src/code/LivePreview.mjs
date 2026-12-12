@@ -314,13 +314,13 @@ class LivePreview extends Container {
             return
         }
 
-        const me        = this,
-              container = me.getPreviewContainer(),
-              source    = me.value,
-              language  = me.language,
-              runId     = ++me.runSourceId,
-              current   = () => !me.isDestroyed && me.runSourceId === runId && me.language === language &&
-                  !container.isDestroyed && me.getPreviewContainer() === container;
+        let me        = this,
+            container = me.getPreviewContainer(),
+            source    = me.value,
+            language  = me.language,
+            runId     = ++me.runSourceId,
+            current   = () => !me.isDestroyed && me.runSourceId === runId && me.language === language &&
+                !container.isDestroyed && me.getPreviewContainer() === container;
 
         if (language === 'mermaid' && !me.previewContainer && me.tabContainer.activeIndex !== 1) {
             return
@@ -333,11 +333,11 @@ class LivePreview extends Container {
         }
 
         if (language === 'markdown' || language === 'mermaid') {
-            const componentKey = language === 'markdown' ? 'markdownComponent' : 'mermaidComponent',
-                  classKey     = componentKey + 'Class';
+            let componentKey = language === 'markdown' ? 'markdownComponent' : 'mermaidComponent',
+                classKey     = componentKey + 'Class';
 
             if (!me[classKey]) {
-                const module = language === 'markdown'
+                let module = language === 'markdown'
                     ? await import('../component/Markdown.mjs')
                     : await import('../component/wrapper/Mermaid.mjs');
 
@@ -348,7 +348,7 @@ class LivePreview extends Container {
 
             if (!current()) return;
 
-            const component = me[componentKey];
+            let component = me[componentKey];
 
             if (component && !component.isDestroyed && container.items.includes(component)) {
                 component.value = source
@@ -365,7 +365,7 @@ class LivePreview extends Container {
             }
         } else {
             if (!me.neoExecutor) {
-                const module = await import('./executor/Neo.mjs');
+                let module = await import('./executor/Neo.mjs');
 
                 if (!current()) return;
 

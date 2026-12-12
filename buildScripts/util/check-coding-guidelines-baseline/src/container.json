@@ -11,8 +11,7 @@
     "compact-jsdoc-loss": ["Container._vdom","Container.itemDefaults_","Container.layout_"],
     "max-positional-params": ["Container.add","Container.afterSetNeedsVdomUpdate","Container.createItem","Container.insert","Container.remove","Container.removeAt","Container.replaceAt"],
     "method-jsdoc": ["Container.mergeConfig"],
-    "method-order": ["Container.afterSetDragResortable","Container.afterSetIsVnodeInitializing"],
-    "no-method-const": ["Container.afterSetMounted","Container.createItem","Container.getBaseClass","Container.toJSON"]
+    "method-order": ["Container.afterSetDragResortable","Container.afterSetIsVnodeInitializing"]
   },
   "src/container/Panel.mjs": {
     "class-summary-first": ["Panel"],
