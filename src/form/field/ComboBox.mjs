@@ -169,6 +169,10 @@ class ComboBox extends Picker {
         valueField: 'id'
     }
 
+    /** @member {Boolean} #acceptingValue=false */
+    #acceptingValue = false
+    /** @member {Object|null} #originalSelection=null Accepted Store key and whether it still awaits its record. */
+    #originalSelection = null
     /**
      * What the picker list shows and the typing filter narrows: the store itself when the field created
      * it, otherwise a view the field owns over it (`sourceId`), which follows the store's changes.
@@ -353,6 +357,8 @@ class ComboBox extends Picker {
                 me._value            = undefined;
                 me.value             = rawValue
             }
+
+            me.resolveOriginalSelection()
         } else {
             me.listStore = null
         }
@@ -384,6 +390,12 @@ class ComboBox extends Picker {
      */
     afterSetValue(value, oldValue) {
         let me = this;
+
+        // Text paints the dirty class and notifies listeners before Base.reset() finishes.
+        if (me.#acceptingValue || !me.isConstructed) {
+            me.#acceptingValue = false;
+            me.rememberSelection()
+        }
 
         // input value changes (super call) need a flag to prevent showing the picker
         me.programmaticValueChange = true;
@@ -714,6 +726,22 @@ class ComboBox extends Picker {
     }
 
     /**
+     * @summary Resolves the accepted key in the current Store, including filtered records. The submitted
+     * `valueField` may be a different record's key, so it cannot identify the original selection.
+     * @returns {*}
+     */
+    getOriginalValue() {
+        let me      = this,
+            key     = me.#originalSelection?.key,
+            {store} = me;
+
+        if (key === undefined) return super.getOriginalValue();
+        if (key === null || !store?.isLoaded) return key;
+
+        return (store.isFiltered() ? store.allItems : store).get(key) ?? null
+    }
+
+    /**
      * Returns the first selected record or null
      * @returns {Object}
      */
@@ -912,6 +940,61 @@ class ComboBox extends Picker {
         } else if (value !== null) {
             me._value = undefined; // silent update
             me.value  = value
+        }
+
+        me.resolveOriginalSelection()
+    }
+
+    /**
+     * @summary Keeps the accepted Store key independently of the scalar used for dirty comparison.
+     * A key supplied before data loads takes its baseline when it resolves.
+     * @protected
+     */
+    rememberSelection() {
+        let me      = this,
+            {value} = me,
+            pending = !Neo.isRecord(value),
+            key     = pending ? me.preStoreLoadValue ?? value : me.store?.getKey(value);
+
+        me.#originalSelection   = {key, pending: pending && key != null};
+        me.originalConfig.value = me.getSubmitValue()
+    }
+
+    /**
+     * @summary Accepts the selection for restoration and its submitted value for dirty comparison.
+     * @param {*} [value=null] Record or key to accept, or null to apply the field's reset policy.
+     */
+    reset(value=null) {
+        let me = this;
+
+        me.#acceptingValue = true;
+        try {
+            super.reset(value);
+
+            // Accepting the current selection does not run afterSetValue.
+            if (me.#acceptingValue && !Array.isArray(me.value)) me.rememberSelection()
+        } finally {
+            me.#acceptingValue = false
+        }
+    }
+
+    /**
+     * @summary Resolves the accepted key once, even if a newer selection or a clear superseded its pending display.
+     * @protected
+     */
+    resolveOriginalSelection() {
+        let me       = this,
+            original = me.#originalSelection,
+            {store}  = me;
+
+        if (original?.pending && store?.isLoaded) {
+            let record = me.getOriginalValue() ?? store.find(me.displayField, original.key)[0];
+
+            if (record) {
+                me.#originalSelection   = {key: store.getKey(record), pending: false};
+                me.originalConfig.value = record[me.valueField] ?? me.emptyValue;
+                me.toggleCls('neo-is-dirty', me.isDirty)
+            }
         }
     }
 
