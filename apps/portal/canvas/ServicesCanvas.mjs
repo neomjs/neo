@@ -211,13 +211,15 @@ class ServicesCanvas extends Base {
     clearGraph() {
         let me = this;
         super.clearGraph();
-        me.cellBuffer   = null;
-        me.runnerBuffer = null;
-        me.kernelBuffer = null;
-        me.strataBuffer = null;
-        me.particleBuffer = null;
-        me.superHexes   = [];
-        me.scale        = 1
+        me.set({
+            cellBuffer    : null,
+            kernelBuffer  : null,
+            particleBuffer: null,
+            runnerBuffer  : null,
+            scale         : 1,
+            strataBuffer  : null,
+            superHexes    : []
+        })
     }
 
     /**
@@ -1440,11 +1442,13 @@ class ServicesCanvas extends Base {
         if (me.context) {
             me.context.canvas.width  = size.width;
             me.context.canvas.height = size.height;
-            me.cellBuffer            = null;
-            me.runnerBuffer          = null;
-            me.kernelBuffer          = null;
-            me.strataBuffer          = null;
-            me.debrisBuffer          = null;
+            me.set({
+                cellBuffer  : null,
+                debrisBuffer: null,
+                kernelBuffer: null,
+                runnerBuffer: null,
+                strataBuffer: null
+            });
             me.initNodes(size.width, size.height);
             me.updateResources(size.width, size.height)
         }

@@ -28,8 +28,7 @@
     "method-jsdoc": ["Carousel.#arrayRotate"],
     "method-order": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
     "no-method-const": ["Carousel.onCarouselBtnClick"],
-    "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
-    "prefer-batch-set": ["Carousel.createBaseItems"]
+    "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"]
   },
   "src/component/Chip.mjs": {
     "no-method-const": ["Chip.afterSetDisabled","Chip.afterSetRemoveLabel"]
@@ -146,7 +145,6 @@
     "max-positional-params": ["MarkdownComponent.rangeEstimate"],
     "method-order": ["MarkdownComponent.rangeEstimate"],
     "no-method-const": ["MarkdownComponent.estimateHeight","MarkdownComponent.onTranscriptScroll","MarkdownComponent.renderWindow","MarkdownComponent.tailRange","MarkdownComponent.windowRange"],
-    "prefer-batch-set": ["MarkdownComponent.afterSetValue","MarkdownComponent.onTranscriptScroll"],
     "prefer-me-alias": ["MarkdownComponent.construct"]
   },
   "src/component/mwc/Button.mjs": {

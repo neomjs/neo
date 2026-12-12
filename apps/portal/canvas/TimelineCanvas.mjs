@@ -133,9 +133,11 @@ class TimelineCanvas extends Base {
     clearGraph() {
         let me = this;
         super.clearGraph();
-        me.nodes         = [];
-        me.lastFrameTime = 0;
-        me.pulseBottom   = 0
+        me.set({
+            lastFrameTime: 0,
+            nodes        : [],
+            pulseBottom  : 0
+        })
     }
 
     /**
@@ -483,9 +485,11 @@ class TimelineCanvas extends Base {
         }
 
         if (data.reset) {
-            me.pulseY      = PHYSICS.pulseBounds;
-            me.pulseBottom = PHYSICS.pulseBounds + 100;
-            me.lastFrameTime = 0
+            me.set({
+                lastFrameTime: 0,
+                pulseBottom  : PHYSICS.pulseBounds + 100,
+                pulseY       : PHYSICS.pulseBounds
+            })
         }
 
         // Ensure animation loop is running if we have data

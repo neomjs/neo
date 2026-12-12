@@ -35,7 +35,6 @@
     "class-summary-first": ["DemoBNativeWindowHost"],
     "max-positional-params": ["DemoBNativeWindowHost.publishTearOutDocument","DemoBNativeWindowHost.recordDockPaneOwner","DemoBNativeWindowHost.reparentDockPane","DemoBNativeWindowHost.reserveVessel","DemoBNativeWindowHost.returnPaneFromPopup"],
     "method-order": ["DemoBNativeWindowHost.applyTearOutToWorkspace","DemoBNativeWindowHost.closeTearOutVessel","DemoBNativeWindowHost.exactTearOutVessel","DemoBNativeWindowHost.onTopologyBind","DemoBNativeWindowHost.openTearOutVessel","DemoBNativeWindowHost.publishTearOutDocument"],
-    "prefer-batch-set": ["DemoBNativeWindowHost.routeTopologyRelease"],
     "prefer-me-alias": ["DemoBNativeWindowHost.resolveTearOutVessel"]
   },
   "examples/dashboard/crossWindow/DemoBPerspectiveHost.mjs": {
@@ -52,7 +51,6 @@
     "max-positional-params": ["DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onWorkspaceDocumentChange","DemoBWorkspace.projectDockModel","DemoBWorkspace.projectWorkspaceDocument","DemoBWorkspace.refreshWorkspace","DemoBWorkspace.waitForTearOutCommit"],
     "method-jsdoc": ["DemoBWorkspace.getPlacementHints"],
     "method-order": ["DemoBWorkspace.adoptCommittedTransferPair","DemoBWorkspace.adoptTopologyGroup","DemoBWorkspace.applyDockZoneOperation","DemoBWorkspace.applyTearOutOperation","DemoBWorkspace.applyWorkspaceOperation","DemoBWorkspace.awaitProjectionIdle","DemoBWorkspace.commitCrossWindowTransfer","DemoBWorkspace.commitWholeStackReturn","DemoBWorkspace.destroy","DemoBWorkspace.ensurePopupWorkspaceRegistered","DemoBWorkspace.enumerateKeyboardTargets","DemoBWorkspace.executeCrossWindowStep","DemoBWorkspace.measureWorkspaceGeometry","DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onDockTearOutExit","DemoBWorkspace.onDockZoneDocumentChange","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onTourComplete","DemoBWorkspace.projectDockModel","DemoBWorkspace.refreshDockWorkspace"],
-    "prefer-batch-set": ["DemoBWorkspace.construct","DemoBWorkspace.destroy"],
     "static-config-order": ["DemoBWorkspace.additionalThemeFiles"]
   },
   "examples/dashboard/crossWindow/Viewport.mjs": {

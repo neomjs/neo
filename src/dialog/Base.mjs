@@ -1124,9 +1124,11 @@ class Dialog extends Panel {
 
         if (me.draggable && me.presentation !== 'sheet' && !me.maximized) {
             me.dragStartAbortController?.abort();
-            me.dragStartAbortController = new AbortController();
-            me.dragStartOpacity         = style.opacity;
-            me.isDragging               = true;
+            me.set({
+                dragStartAbortController: new AbortController(),
+                dragStartOpacity        : style.opacity,
+                isDragging              : true
+            });
 
             me.getPlugin('resizable')?.removeAllNodes();
 

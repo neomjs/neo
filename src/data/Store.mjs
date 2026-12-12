@@ -1434,9 +1434,11 @@ class Store extends Collection {
                         me.addLoadedItems(items, append);
                     }
 
-                    me.totalCount = totalCount || me.count;
-                    me.isLoaded   = true;
-                    me.isLoading  = false; // Ensure it's false at the end
+                    me.set({
+                        isLoaded  : true,
+                        isLoading : false, // Ensure it's false at the end
+                        totalCount: totalCount || me.count
+                    });
                     me.fire('load', {
                         isLoading    : false,
                         items        : me.items,

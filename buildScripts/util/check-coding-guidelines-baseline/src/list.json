@@ -9,7 +9,6 @@
   "src/list/Buffered.mjs": {
     "max-positional-params": ["Buffered.assignPoolSlots","Buffered.createItemContent","Buffered.getPooledComponent"],
     "method-order": ["Buffered.assignPoolSlots","Buffered.calculateMountedRange","Buffered.captureItemFocusState","Buffered.createItemContent","Buffered.getItemId","Buffered.getMaxScrollTop","Buffered.onResize","Buffered.syncAvailableRows"],
-    "prefer-batch-set": ["Buffered.afterSetStore"],
     "prefer-me-alias": ["Buffered.afterSetItemHeight","Buffered.getItemRecordId","Buffered.getMaxScrollTop","Buffered.getVdomChild","Buffered.onStoreFilter","Buffered.onStoreLoad","Buffered.syncAvailableRows"]
   },
   "src/list/ValuePicker.mjs": {
@@ -25,7 +24,6 @@
     "method-jsdoc": ["Animate.endIndexedMotion","Animate.syncMotionOwner"],
     "method-order": ["Animate.adjustCreateItem","Animate.afterSetMeasureItemHeight","Animate.afterSetMinItemWidth","Animate.beginIndexedMotion","Animate.connectMotion","Animate.disconnectMotion","Animate.getItemIndex","Animate.getMotionMeta","Animate.getOwnerRules"],
     "no-instance-method-patch": ["Animate.beginIndexedMotion","Animate.construct"],
-    "prefer-batch-set": ["Animate.construct"],
     "prefer-me-alias": ["Animate.beginIndexedMotion","Animate.endIndexedMotion","Animate.syncMotionOwner"],
     "static-config-order": ["Animate.measuredRowHeight"]
   },

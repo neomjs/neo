@@ -178,9 +178,11 @@ class Carousel extends Component {
             len      = Math.min(count, 3),
             i        = 0;
 
-        me.itemData      = {};
-        me.itemIndex     = count === 1 ? 0 : 1;
-        me.positionArray = ['neo-carousel--translate-x-full', 'neo-carousel-translate-x-0', 'neo-carousel-translate-x-full'];
+        me.set({
+            itemData     : {},
+            itemIndex    : count === 1 ? 0 : 1,
+            positionArray: ['neo-carousel--translate-x-full', 'neo-carousel-translate-x-0', 'neo-carousel-translate-x-full']
+        });
 
         if (me.autoRun || count < 2) {
             me.vdom.cn[0].cn[0].removeDom = true

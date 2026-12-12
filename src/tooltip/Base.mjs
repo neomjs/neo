@@ -600,12 +600,14 @@ class Tooltip extends Container {
         // on the alignment's own channel hides the unpainted tooltip first
         me.mounted && !me.painted && Neo.main.DomAccess.setStyle({id: me.id, style: {visibility: 'hidden'}, windowId});
 
-        me._hidden          = true;
-        me.activeTarget     = null;
-        me.activeTargetId   = null;
-        me.activeTargetPath = null;
-        me.painted          = false;
-        me.retirement       = {};
+        me._hidden = true;
+        me.setSilent({
+            activeTarget    : null,
+            activeTargetId  : null,
+            activeTargetPath: null,
+            painted         : false,
+            retirement      : {}
+        });
 
         me.isConstructed && me.syncLocaleAttributes(null, {silent: true});
 

@@ -641,25 +641,26 @@ class DashboardSortZone extends SortZone {
             top   : data.localY
         };
 
-        // Update dragged item to target app context
-        draggedItem.appName = me.appName;
-
-        // Break the parent chain to prevent circular config lookups during handover
-        draggedItem.parentId        = null;
-        draggedItem.parentComponent = null;
-
-        // Since the component was mounted in a different window, we need to reset the state
-        draggedItem.mounted          = false;
-        draggedItem.vnode            = null;
-        draggedItem.vnodeInitialized = false;
+        // Update dragged item to target app context, break the parent chain to prevent circular
+        // config lookups during handover, and reset mounted/vnode state from the prior window.
+        draggedItem.set({
+            appName         : me.appName,
+            mounted         : false,
+            parentComponent : null,
+            parentId        : null,
+            vnode           : null,
+            vnodeInitialized: false
+        });
 
         // 1. Get Owner Rect (needed for proxy positioning)
         let rects = await owner.getDomRect([owner.id]);
-        me.ownerRect = rects[0];
 
-        // Assign the drag offsets to the instance, so that the DragZone onDragMove logic works
-        me.offsetX = data.offsetX;
-        me.offsetY = data.offsetY;
+        // Assign the owner rect and drag offsets to the instance, so that the DragZone onDragMove logic works
+        me.set({
+            offsetX  : data.offsetX,
+            offsetY  : data.offsetY,
+            ownerRect: rects[0]
+        });
 
         // 2. Create a local DragProxy manually (using DragProxyContainer to hold the live widget)
         // We use DragProxyContainer to ensure the widget remains active/connected.

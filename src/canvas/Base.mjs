@@ -258,18 +258,20 @@ class Base extends NeoBase {
         }
 
         me.#waitGeneration++;
-        me.animationId    = null;
-        me.canvas         = null;
-        me.canvasId       = null;
-        me.canvasSize     = null;
-        me.context        = null;
-        me.gradients      = {};
-        me.isPaused       = false;
-        me.mouse          = me.constructor.idleMouseState();
-        me.palette        = null;
-        me.resolvedColors = null;
-        me.time           = 0;
-        me.windowId       = null
+        me.set({
+            animationId   : null,
+            canvas        : null,
+            canvasId      : null,
+            canvasSize    : null,
+            context       : null,
+            gradients     : {},
+            isPaused      : false,
+            mouse         : me.constructor.idleMouseState(),
+            palette       : null,
+            resolvedColors: null,
+            time          : 0,
+            windowId      : null
+        })
     }
 
     /**
@@ -310,9 +312,11 @@ class Base extends NeoBase {
             hasChange = me.canvasId !== canvasId || me.windowId !== (windowId ?? null);
 
         me.#waitGeneration++;
-        me.canvas   = null;
-        me.canvasId = canvasId;
-        me.windowId = windowId ?? null;
+        me.set({
+            canvas  : null,
+            canvasId: canvasId,
+            windowId: windowId ?? null
+        });
 
         me.waitForCanvas(canvasId, windowId, hasChange)
     }

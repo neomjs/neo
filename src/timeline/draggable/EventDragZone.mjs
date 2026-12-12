@@ -611,10 +611,12 @@ class EventDragZone extends DragZone {
         this.#activeStart      = null;
         this.#latestProxyStyle = null;
         this.#pendingMoveData  = null;
-        this.initialSnapshot   = null;
-        this.pendingDrop       = null;
-        this.grabOffset        = 0;
-        this.resizeEdge        = null;
+        this.set({
+            grabOffset     : 0,
+            initialSnapshot: null,
+            pendingDrop    : null,
+            resizeEdge     : null
+        });
         this._emptyTrackSeed   = null
     }
 

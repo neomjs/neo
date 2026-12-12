@@ -215,13 +215,17 @@ class Buffered extends ComponentList {
     afterSetStore(value, oldValue) {
         let me = this;
 
-        me.anchorRecordId = null;
-        me.anchorOffset   = 0;
-        me.mountedRange   = [0, 0];
         me.recordSlotMap.clear();
-        me.scrollTop      = 0;
-        me.slotRecordIds  = [];
-        me.#slotBindings  = [];
+
+        me.set({
+            anchorOffset  : 0,
+            anchorRecordId: null,
+            mountedRange  : [0, 0],
+            scrollTop     : 0,
+            slotRecordIds : []
+        });
+
+        me.#slotBindings = [];
 
         super.afterSetStore(value, oldValue)
     }

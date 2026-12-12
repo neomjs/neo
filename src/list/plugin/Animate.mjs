@@ -212,14 +212,18 @@ class Animate extends Base {
 
         me.adjustCreateItem();
 
-        me.ownerOnStoreLoad         = owner.onStoreLoad        .bind(owner);
-        me.ownerOnStoreRecordChange = owner.onStoreRecordChange.bind(owner);
-        me.ownerLoadHandler         = me.onStoreLoad           .bind(me);
+        me.set({
+            ownerLoadHandler        : me.onStoreLoad           .bind(me),
+            ownerOnStoreLoad        : owner.onStoreLoad        .bind(owner),
+            ownerOnStoreRecordChange: owner.onStoreRecordChange.bind(owner)
+        });
 
-        owner.onStoreFilter       = me.onStoreFilter      .bind(me);
-        owner.onStoreLoad         = me.ownerLoadHandler;
-        owner.onStoreRecordChange = me.onStoreRecordChange.bind(me);
-        owner.onStoreSort         = me.onStoreSort        .bind(me);
+        owner.set({
+            onStoreFilter      : me.onStoreFilter      .bind(me),
+            onStoreLoad        : me.ownerLoadHandler,
+            onStoreRecordChange: me.onStoreRecordChange.bind(me),
+            onStoreSort        : me.onStoreSort        .bind(me)
+        });
 
         let originalMeta = me.ownerGetVdomUpdateMeta = owner.getVdomUpdateMeta;
         owner.getVdomUpdateMeta = me.motionMetaHandler = () => {

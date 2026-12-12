@@ -175,12 +175,14 @@ class MarkdownComponent extends BaseComponent {
             // depths) would mount the HEAD window for the new transcript. The viewport size
             // survives on purpose: the element did not change.
             me.parser.reset();
-            me.followMode    = true;
-            me.lastScrollTop = 0;
-            me.maxScrollSeen = 0;
-            me.scrollTop     = 0;
-            me.mountedBlocks = [0, 0];
-            me.vdom.cn       = [];
+            me.set({
+                followMode   : true,
+                lastScrollTop: 0,
+                maxScrollSeen: 0,
+                mountedBlocks: [0, 0],
+                scrollTop    : 0
+            });
+            me.vdom.cn = [];
             me.update()
         }
     }
@@ -235,9 +237,11 @@ class MarkdownComponent extends BaseComponent {
             viewport = me.clientHeight || me.unitHeights.fallbackViewport,
             upJump   = me.lastScrollTop - scrollTop > viewport / 2;
 
-        me.scrollTop     = scrollTop;
-        me.lastScrollTop = scrollTop;
-        me.maxScrollSeen = Math.max(me.maxScrollSeen, scrollTop);
+        me.set({
+            lastScrollTop: scrollTop,
+            maxScrollSeen: Math.max(me.maxScrollSeen, scrollTop),
+            scrollTop
+        });
 
         if (!me.virtualize || !me.value) {
             return

@@ -809,9 +809,11 @@ class CardEditor extends Dialog {
     openForCard(card, record=card?.record) {
         let me = this;
 
-        me.card            = card || null;
-        me.animateTargetId = card?.id || null;
-        me.record          = record || null;
+        me.set({
+            animateTargetId: card?.id || null,
+            card           : card     || null,
+            record         : record   || null
+        });
         me.syncFormFields(me.record);
         me.show();
 

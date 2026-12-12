@@ -420,9 +420,11 @@ class DemoBWorkspace extends Container {
 
         let me = this;
 
-        me.dockModel        = WorkspaceDocument.clone(initialDocument);
-        me.popupDocument    = DemoBWorkspace.createPopupDocument();
-        me.popup2Document   = DemoBWorkspace.createPopupDocument();
+        me.set({
+            dockModel     : WorkspaceDocument.clone(initialDocument),
+            popup2Document: DemoBWorkspace.createPopupDocument(),
+            popupDocument : DemoBWorkspace.createPopupDocument()
+        });
 
         // Live-rect authority: every Demo-B render target publishes movement AND resize geometry
         // into manager.Window. Resize alone left the row where the window was born: the pointer path
@@ -441,11 +443,13 @@ class DemoBWorkspace extends Container {
         me.workspaceSet = Neo.create(WorkspaceSet, {manager: TransactionManager, getGroupId: () => me.topologyGroupId, documentModel: WorkspaceDocument});
         me.adoptTopologyGroup(TransactionManager.findByWindow(me.windowId)?.groupId ?? null);
 
-        me.dockPreviewProducer = Neo.create(DockPreviewProducer);
-        me.dockService      = Neo.create(DockService, {});
-        me.interactionService = Neo.create(InteractionService, {});
-        me.perspectiveStore = Neo.create(PerspectiveLibrary, {});
-        me.topologyCollection = Persistence.createTopologyCollection().collection;
+        me.set({
+            dockPreviewProducer: Neo.create(DockPreviewProducer),
+            dockService        : Neo.create(DockService, {}),
+            interactionService : Neo.create(InteractionService, {}),
+            perspectiveStore   : Neo.create(PerspectiveLibrary, {}),
+            topologyCollection : Persistence.createTopologyCollection().collection
+        });
 
         me.vesselProxyEmbodiment = Neo.create(VesselProxyEmbodiment, {
             resolvePane       : itemId => me.paneCache[itemId],
@@ -548,75 +552,68 @@ class DemoBWorkspace extends Container {
             workspaceSet          : me.workspaceSet
         });
 
-        me.tearOutEmbodiment = Neo.create(VesselEmbodiment, {
-            resolvePane: itemId => me.paneCache[itemId]
-                ?? (me.dockModel?.items?.[itemId] && me.resolvePane(itemId, me.dockModel.items[itemId])),
-            resolveTarget: windowId => Neo.apps[windowId]?.mainView ?? null
-        });
-
-        // The gesture tear-out choreography (MAIN workspace only): the admission machine holds the
-        // one vessel slot; this host supplies the platform seams. The composition law: a tear-out
-        // vessel NEVER writes `detachedPanes` mid-gesture — that single omission keeps the
-        // click-pop-out reparent (`onWindowConnect`) and the model-mutating reattach
-        // (`onWindowDisconnect` → `reattachPane`) structurally OUT of the gesture path, so a
-        // cancelled tear-out is zero-mutation by GUARD. Post-commit adoption keeps its bookkeeping
-        // in the Group's vessel source, never on this host.
-        me.tearOutHandlers = Neo.create(TearOut, {
-            applyOperation: descriptor => me.applyTearOutOperation(descriptor),
-            awaitRefresh  : () => me.refreshPromise,
-            closeVessel   : vessel => me.nativeWindows?.retire(me.vesselSourceId, me.exactTearOutVessel(vessel)) ?? false,
-            // This host is MULTI-workspace: every document seam names MAIN explicitly, which is the
-            // current product reason its return path stays its own rather than the engine's.
-            commitReturn        : document => me.onWorkspaceDocumentChange(DemoBWorkspace.MAIN_WORKSPACE_ID, document),
-            findContainingTabsId: (document, itemId) => WorkspaceDocument.findContainingTabsId(document, itemId),
-            getDocument         : () => me.dockModel,
-            onAdoptionFailed    : ({itemId, reintegrated}) => console.warn(
-                `Dock tear-out: "${itemId}" could not enter its admitted vessel; the pane ${reintegrated ? 'returned' : 'was NOT returned'}`, me.id
-            ),
-            onDocumentChange: (document, operation, vessel) => me.onTearOutDocumentChange(document, operation, vessel),
-            onPaneAdopted   : (itemId, entry, connection, isMerge, workspaceKey) => me.recordDockPaneOwner(itemId, entry, connection, isMerge, workspaceKey),
-            onPaneReturn    : () => {},
-            openVessel      : request => me.nativeWindows?.acquire(me.vesselSourceId, request) ?? null,
-            reparentPane    : (pane, target, itemId) => me.reparentDockPane(pane, target, itemId),
-            resolvePane     : itemId => me.paneCache[itemId] || null,
-            // NEVER a resurrected node: the engine's default re-mints the remembered parent/slot,
-            // and the user watched that node collapse. Only the center, kept as a well, takes its pane back.
-            resolveReturnDescriptor: (document, itemId, placement) =>
-                Operations.centerWellReturnDescriptor(document, itemId, placement),
-            settlePane      : pane => {
-                pane && !pane.isDestroyed && (pane.parent?.remove(pane, false), pane.destroy())
-            }
-        });
-
-        // The keyboard command surface — the discrete a11y-parity twin of the gesture paths,
-        // composed over the SAME host seams (detach reuses the tear-out seams verbatim) plus the
-        // keyboard-specific ones. The transfer commit composes the OWNED primitives directly
-        // (transferItem → adoptTransfer → target-first reconcile) rather than the pointer path's
-        // gesture-witness wrapper: that wrapper's context/generation predicates and proof
-        // machinery belong to the continuous gesture, not to a discrete command.
-        me.keyboardCommands = Neo.create(KeyboardCommands, {
-            announce        : announcement => me.announceKeyboardOutcome(announcement),
-            applyOperation  : descriptor => me.applyWorkspaceOperation(DemoBWorkspace.MAIN_WORKSPACE_ID, descriptor),
-            closeVessel     : vessel => me.nativeWindows?.retire(me.vesselSourceId, me.exactTearOutVessel(vessel)) ?? false,
-            commitTransfer  : data => me.commitKeyboardTransfer(data),
-            enumerateTargets: request => me.enumerateKeyboardTargets(request),
-            focusVessel     : vessel => me.focusNamedWindow(vessel.windowName),
-            focusWorkspace  : ({workspaceId}) => me.focusDockWorkspaceWindow(workspaceId),
-            highlightTarget : target => me.setKeyboardTargetHighlight(target),
-            onDocumentChange: (document, operation) => me.onTearOutDocumentChange(document, operation),
-            openVessel      : request => me.nativeWindows?.acquire(me.vesselSourceId, request) ?? null
-        });
-
-        me.tourRunner = Neo.create(TourRunner, {
-            componentId        : me.id,
-            crossWindowExecutor: me,
-            dockService        : me.dockService,
-            mode               : 'demo',
-            script             : demoBTourScript,
-            stepSettlement     : async () => {
-                await me.tourCuePromise;
-                await me.awaitProjectionIdle()
-            }
+        me.set({
+            keyboardCommands: Neo.create(KeyboardCommands, {
+                announce        : announcement => me.announceKeyboardOutcome(announcement),
+                applyOperation  : descriptor => me.applyWorkspaceOperation(DemoBWorkspace.MAIN_WORKSPACE_ID, descriptor),
+                closeVessel     : vessel => me.nativeWindows?.retire(me.vesselSourceId, me.exactTearOutVessel(vessel)) ?? false,
+                commitTransfer  : data => me.commitKeyboardTransfer(data),
+                enumerateTargets: request => me.enumerateKeyboardTargets(request),
+                focusVessel     : vessel => me.focusNamedWindow(vessel.windowName),
+                focusWorkspace  : ({workspaceId}) => me.focusDockWorkspaceWindow(workspaceId),
+                highlightTarget : target => me.setKeyboardTargetHighlight(target),
+                onDocumentChange: (document, operation) => me.onTearOutDocumentChange(document, operation),
+                openVessel      : request => me.nativeWindows?.acquire(me.vesselSourceId, request) ?? null
+            }),
+            tearOutEmbodiment: Neo.create(VesselEmbodiment, {
+                resolvePane: itemId => me.paneCache[itemId]
+                    ?? (me.dockModel?.items?.[itemId] && me.resolvePane(itemId, me.dockModel.items[itemId])),
+                resolveTarget: windowId => Neo.apps[windowId]?.mainView ?? null
+            }),
+            // The gesture tear-out choreography (MAIN workspace only): the admission machine holds the
+            // one vessel slot; this host supplies the platform seams. The composition law: a tear-out
+            // vessel NEVER writes `detachedPanes` mid-gesture — that single omission keeps the
+            // click-pop-out reparent (`onWindowConnect`) and the model-mutating reattach
+            // (`onWindowDisconnect` → `reattachPane`) structurally OUT of the gesture path, so a
+            // cancelled tear-out is zero-mutation by GUARD. Post-commit adoption keeps its bookkeeping
+            // in the Group's vessel source, never on this host.
+            tearOutHandlers: Neo.create(TearOut, {
+                applyOperation: descriptor => me.applyTearOutOperation(descriptor),
+                awaitRefresh  : () => me.refreshPromise,
+                closeVessel   : vessel => me.nativeWindows?.retire(me.vesselSourceId, me.exactTearOutVessel(vessel)) ?? false,
+                // This host is MULTI-workspace: every document seam names MAIN explicitly, which is the
+                // current product reason its return path stays its own rather than the engine's.
+                commitReturn        : document => me.onWorkspaceDocumentChange(DemoBWorkspace.MAIN_WORKSPACE_ID, document),
+                findContainingTabsId: (document, itemId) => WorkspaceDocument.findContainingTabsId(document, itemId),
+                getDocument         : () => me.dockModel,
+                onAdoptionFailed    : ({itemId, reintegrated}) => console.warn(
+                    `Dock tear-out: "${itemId}" could not enter its admitted vessel; the pane ${reintegrated ? 'returned' : 'was NOT returned'}`, me.id
+                ),
+                onDocumentChange: (document, operation, vessel) => me.onTearOutDocumentChange(document, operation, vessel),
+                onPaneAdopted   : (itemId, entry, connection, isMerge, workspaceKey) => me.recordDockPaneOwner(itemId, entry, connection, isMerge, workspaceKey),
+                onPaneReturn    : () => {},
+                openVessel      : request => me.nativeWindows?.acquire(me.vesselSourceId, request) ?? null,
+                reparentPane    : (pane, target, itemId) => me.reparentDockPane(pane, target, itemId),
+                resolvePane     : itemId => me.paneCache[itemId] || null,
+                // NEVER a resurrected node: the engine's default re-mints the remembered parent/slot,
+                // and the user watched that node collapse. Only the center, kept as a well, takes its pane back.
+                resolveReturnDescriptor: (document, itemId, placement) =>
+                    Operations.centerWellReturnDescriptor(document, itemId, placement),
+                settlePane      : pane => {
+                    pane && !pane.isDestroyed && (pane.parent?.remove(pane, false), pane.destroy())
+                }
+            }),
+            tourRunner: Neo.create(TourRunner, {
+                componentId        : me.id,
+                crossWindowExecutor: me,
+                dockService        : me.dockService,
+                mode               : 'demo',
+                script             : demoBTourScript,
+                stepSettlement     : async () => {
+                    await me.tourCuePromise;
+                    await me.awaitProjectionIdle()
+                }
+            })
         });
 
         me.tourRunner.on({
@@ -1481,14 +1478,16 @@ class DemoBWorkspace extends Container {
         me.tearOutEmbodiment = null;
         me.tearOutHandlers?.destroy();
         me.tearOutHandlers = null;
-        me.crossWindowStagePromise   = null;
-        me.crossWindowStageResolve   = null;
-        me.crossWindowStageReject    = null;
-        me.crossWindowStage2Promise  = null;
-        me.crossWindowStage2Resolve  = null;
-        me.crossWindowStage2Reject   = null;
-        me.crossWindowGestureResolve = null;
-        me.crossWindowGestureContext = null;
+        me.set({
+            crossWindowGestureContext : null,
+            crossWindowGestureResolve : null,
+            crossWindowStage2Promise  : null,
+            crossWindowStage2Reject   : null,
+            crossWindowStage2Resolve  : null,
+            crossWindowStagePromise   : null,
+            crossWindowStageReject    : null,
+            crossWindowStageResolve   : null
+        });
 
         me.keyboardCommands?.destroy();
         me.tourRunner?.destroy();

@@ -473,24 +473,25 @@ class GridContainer extends BaseContainer {
             windowId
         });
 
-        me.horizontalScrollbar = Neo.create(HorizontalScrollbar, {
-            appName,
-            flex    : 'none',
-            parentId: me.id,
-            theme   : me.theme,
-            windowId
-        });
-
-        me.verticalScrollbar = Neo.create({
-            module         : VerticalScrollbar,
-            appName,
-            maxScrollHeight: me.view.maxScrollHeight,
-            parentId       : me.id,
-            rowGeometry    : me.view.rowGeometry,
-            rowHeight,
-            store,
-            theme          : me.theme,
-            windowId
+        me.set({
+            horizontalScrollbar: Neo.create(HorizontalScrollbar, {
+                appName,
+                flex    : 'none',
+                parentId: me.id,
+                theme   : me.theme,
+                windowId
+            }),
+            verticalScrollbar: Neo.create({
+                module         : VerticalScrollbar,
+                appName,
+                maxScrollHeight: me.view.maxScrollHeight,
+                parentId       : me.id,
+                rowGeometry    : me.view.rowGeometry,
+                rowHeight,
+                store,
+                theme          : me.theme,
+                windowId
+            })
         });
 
         me.items = [me.ariaWrapper, me.horizontalScrollbar];
