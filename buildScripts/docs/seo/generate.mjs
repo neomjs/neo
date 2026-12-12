@@ -175,6 +175,7 @@ const PRIORITIES = new Map([
     ['tutorials/DataPipelineWorkers'                  , 0.8],
     ['tutorials/Earthquakes'                          , 0.8],
     ['guides/datahandling/Grids'                      , 0.8],
+    ['guides/datahandling/GridAccessibility'          , 0.8],
     ['guides/datahandling/Tables'                     , 0.8],
     ['guides/datahandling/UsingStores'                , 0.8],
     ['guides/datahandling/Timeline'                   , 0.8],
