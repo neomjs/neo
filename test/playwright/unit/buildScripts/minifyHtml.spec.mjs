@@ -35,7 +35,7 @@ test.describe('minifyHtml — authored punctuation survives minification', () =>
     test('a quoted JavaScript string keeps its spaces', async () => {
         const
             html   = await minifyHtml('<script>const label = "Plan: Free, paid";</script>'),
-            source = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+            source = /<script>([\s\S]*?)<\/script>/i.exec(html)?.[1] ?? '';
 
         expect(source, 'the script body is findable — otherwise this arm is void').not.toBe('');
         expect(source).toContain('Plan: Free, paid')
@@ -44,7 +44,7 @@ test.describe('minifyHtml — authored punctuation survives minification', () =>
     test('a parsed JSON-LD value keeps its spaces', async () => {
         const
             html    = await minifyHtml('<script type="application/ld+json">{"description":"Plan: Free, paid"}</script>'),
-            payload = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+            payload = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/i.exec(html)?.[1] ?? '';
 
         expect(payload, 'the structured data is findable — otherwise this arm is void').not.toBe('');
         expect(JSON.parse(payload).description).toBe('Plan: Free, paid')
