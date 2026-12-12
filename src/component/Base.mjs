@@ -1582,21 +1582,6 @@ class Component extends Abstract {
     }
 
     /**
-     * Triggered before the silentVdomUpdate config gets changed.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @returns {Number}
-     * @protected
-     */
-    beforeSetSilentVdomUpdate(value, oldValue) {
-        if (value === true) {
-            return Neo.isNumber(oldValue) ? (oldValue + 1) : 1
-        }
-
-        return (Neo.isNumber(oldValue) && oldValue > 0) ? (oldValue - 1) : 0
-    }
-
-    /**
      * Triggered before the updateDepth config gets changed.
      * @param {Number} value
      * @param {Number} oldValue
