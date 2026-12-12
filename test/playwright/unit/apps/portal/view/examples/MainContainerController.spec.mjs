@@ -334,7 +334,10 @@ test.describe('Portal examples overview and group pages', () => {
         expect(ExampleGroup.countLabel({count: 0, crossCount: 2})).toBe('2 live examples');
         expect(ExampleGroup.countLabel({count: 1, crossCount: 0})).toBe('1 live example');
         expect(ExampleGroup.countLabel({count: 4, crossCount: 4})).toBe('8 live examples');
-        expect(ExampleGroup.countText({count: 0, crossCount: 2})).toBe('2')
+        expect(ExampleGroup.countText({count: 0, crossCount: 2})).toBe('2');
+        expect(ExampleGroup.hiddenTilesLabel({hiddenTileCount: 2, tileCount: 25}, 'phone')).toBe('2 more run only on desktop');
+        expect(ExampleGroup.hiddenTilesLabel({hiddenTileCount: 1, tileCount: 0}, 'phone')).toBe('1 runs only on desktop');
+        expect(ExampleGroup.hiddenTilesLabel({hiddenTileCount: 1, tileCount: 3}, 'desktop')).toBe('1 more is phone-ready')
     });
 
     test('the hoisted crumb button opens and closes the sheet and syncs with routes', async () => {
@@ -1043,6 +1046,23 @@ test.describe('Portal examples overview and group pages', () => {
             // Live announcement recorded in hoisted status region
             expect(view.down({reference: 'environment-status'}).vdom.text)
                 .toBe(`Showing ${phone.length} phone-ready examples`);
+
+            // A page names the tiles the filter hides, and its sentence, which describes them all, rests until Show all
+            const forms       = view.getGroupPage('forms'),
+                  part        = reference => forms.down({reference}),
+                  group       = () => view.getGroupStore().get('forms'),
+                  headingLine = () => part('group-heading').vdom.cn[1].text,
+                  hiddenTiles = published.filter(r => Example.belongsTo(r, 'forms') && r.kind === 'component' && !Example.matchesEnvironment(r, 'phone'));
+
+            expect(hiddenTiles.length).toBeGreaterThan(0);
+            expect(group().hiddenTileCount).toBe(hiddenTiles.length);
+            expect([part('cards-heading').hidden, part('tiles-heading').hidden, part('hidden-tiles').hidden]).toEqual([false, false, false]);
+            expect(part('hidden-tiles-text').text).toBe(ExampleGroup.hiddenTilesLabel(group(), 'phone'));
+            expect(headingLine()).not.toContain(group().sentence);
+
+            controller.onShowAllEnvironments();
+            expect([view.environmentFilter, group().hiddenTileCount, part('hidden-tiles').hidden]).toEqual(['all', 0, true]);
+            expect(headingLine()).toContain(group().sentence);
 
             // Switching to desktop-only via phone menu handler updates all surfaces + zero-match group
             controller.onSelectEnvironmentMenu({id: 'desktop'});

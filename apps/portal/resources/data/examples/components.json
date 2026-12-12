@@ -10,6 +10,10 @@
         "image": "devmode/tiles/component-chip-14.jpg",
         "hasLightCover": true,
         "name": "Chip",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/chip",
         "urls": {
             "devmode": "examples/component/chip/index.html",
@@ -49,6 +53,10 @@
         "image": "devmode/tiles/component-circle-14.jpg",
         "hasLightCover": true,
         "name": "Circle",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/circle",
         "urls": {
             "devmode": "examples/component/circle/index.html",
@@ -69,6 +77,9 @@
         "image": "devmode/tiles/component-clock-14.jpg",
         "hasLightCover": true,
         "name": "Clock",
+        "environments": [
+            "Desktop"
+        ],
         "sourceUrl": "examples/component/clock",
         "urls": {
             "devmode": "examples/component/clock/index.html",
@@ -89,6 +100,9 @@
         "image": "devmode/tiles/component-magicmovetext-14.jpg",
         "hasLightCover": true,
         "name": "Magic move text",
+        "environments": [
+            "Desktop"
+        ],
         "sourceUrl": "examples/component/magicmovetext",
         "urls": {
             "devmode": "examples/component/magicmovetext/index.html",
@@ -152,6 +166,10 @@
         "image": "devmode/tiles/component-process-14.jpg",
         "hasLightCover": true,
         "name": "Process",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/process",
         "urls": {
             "devmode": "examples/component/process/index.html",
@@ -172,6 +190,10 @@
         "image": "devmode/tiles/component-progress-14.jpg",
         "hasLightCover": true,
         "name": "Progress bar",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/progress",
         "urls": {
             "devmode": "examples/component/progress/index.html",
@@ -192,6 +214,10 @@
         "image": "devmode/tiles/component-splitter-14.jpg",
         "hasLightCover": true,
         "name": "Splitter",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/splitter",
         "urls": {
             "devmode": "examples/component/splitter/index.html",
@@ -212,6 +238,10 @@
         "image": "devmode/tiles/component-statusbadge-14.jpg",
         "hasLightCover": true,
         "name": "Status badge",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/statusbadge",
         "urls": {
             "devmode": "examples/component/statusbadge/index.html",
@@ -232,6 +262,10 @@
         "image": "devmode/tiles/component-timer-14.jpg",
         "hasLightCover": true,
         "name": "Timer",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/timer",
         "urls": {
             "devmode": "examples/component/timer/index.html",
@@ -253,6 +287,10 @@
         "image": "devmode/tiles/component-video-14.jpg",
         "hasLightCover": true,
         "name": "Video",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/video",
         "urls": {
             "devmode": "examples/component/video/index.html",
@@ -273,6 +311,9 @@
         "image": "devmode/tiles/component-wrapper-monacoEditor-14.jpg",
         "hasLightCover": true,
         "name": "Monaco editor",
+        "environments": [
+            "Desktop"
+        ],
         "sourceUrl": "examples/component/wrapper/monacoEditor",
         "urls": {
             "devmode": "examples/component/wrapper/monacoEditor/index.html",
@@ -293,6 +334,10 @@
         "image": "devmode/tiles/sitemap-14.jpg",
         "hasLightCover": true,
         "name": "Sitemap",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/sitemap",
         "urls": {
             "devmode": "examples/sitemap/index.html",

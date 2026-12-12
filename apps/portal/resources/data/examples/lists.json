@@ -169,6 +169,10 @@
         "image": "devmode/tiles/component-carousel-14.jpg",
         "hasLightCover": true,
         "name": "Carousel",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/component/carousel",
         "urls": {
             "devmode": "examples/component/carousel/index.html",
@@ -209,6 +213,10 @@
         "image": "devmode/tiles/list-base-14.jpg",
         "hasLightCover": true,
         "name": "List",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/base",
         "urls": {
             "devmode": "examples/list/base/index.html",
@@ -229,6 +237,10 @@
         "image": "devmode/tiles/list-chip-14.jpg",
         "hasLightCover": true,
         "name": "Chip list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/chip",
         "urls": {
             "devmode": "examples/list/chip/index.html",
@@ -249,6 +261,10 @@
         "image": "devmode/tiles/list-color-14.jpg",
         "hasLightCover": true,
         "name": "Color list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/color",
         "urls": {
             "devmode": "examples/list/color/index.html",
@@ -269,6 +285,10 @@
         "image": "devmode/tiles/list-buffered-14.jpg",
         "hasLightCover": true,
         "name": "Buffered list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/buffered",
         "urls": {
             "devmode": "examples/list/buffered/index.html",
@@ -379,6 +399,10 @@
         "image": "devmode/tiles/list-circle-14.jpg",
         "hasLightCover": true,
         "name": "Circle list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/list/circle",
         "urls": {
             "devmode": "examples/list/circle/index.html",

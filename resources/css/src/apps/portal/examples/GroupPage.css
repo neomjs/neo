@@ -57,6 +57,18 @@
     .portal-examples-section-intro .portal-examples-kind-heading {margin: 0}
     .portal-examples-jump-tiles {display: none}
 
+    /* Names the tiles the device filter hides, with the action that shows them */
+    .portal-examples-hidden-tiles {
+        column-gap: 8px;
+
+        p {
+            color      : var(--neo-portal-examples-muted-color);
+            font-size  : 15px;
+            line-height: 1.5;
+            margin     : 0;
+        }
+    }
+
     @media (max-width: 640px) {
         padding: 0 16px;
 
@@ -74,6 +86,7 @@
 
         .portal-examples-section-intro {margin-top: 12px}
         .portal-examples-jump-tiles {display: inline-flex; min-height: 44px}
+        .portal-examples-hidden-tiles .neo-button {min-height: 44px}
         .portal-examples-kind-heading[tabindex="-1"] {scroll-margin-block-start: 8px}
 
         .portal-examples-list.neo-list {
