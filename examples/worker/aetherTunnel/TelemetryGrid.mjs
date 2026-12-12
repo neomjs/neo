@@ -43,42 +43,42 @@ class TelemetryGrid extends GridContainer {
         columns: [{
             dataField: 'label',
             flex     : 1,
-            minWidth : 124,
+            minWidth : 102,
             text     : 'Run'
         }, {
             dataField: 'obstacle',
             renderer : 'up.renderObstacle',
             text     : 'Body',
-            width    : 88
+            width    : 76
         }, {
             align    : 'right',
             dataField: 'angle',
             renderer : 'up.renderAngle',
             text     : 'AoA',
-            width    : 64
+            width    : 58
         }, {
             align    : 'right',
             dataField: 'cl',
             renderer : 'up.renderCoeff',
             text     : 'Cl',
-            width    : 68
+            width    : 54
         }, {
             align    : 'right',
             dataField: 'cd',
             renderer : 'up.renderCoeff',
             text     : 'Cd',
-            width    : 68
+            width    : 54
         }, {
             align    : 'right',
             dataField: 'ldRatio',
             renderer : 'up.renderRatio',
             text     : 'L/D',
-            width    : 72
+            width    : 58
         }, {
             dataField: 'stall',
             renderer : 'up.renderState',
             text     : 'Regime',
-            width    : 86
+            width    : 82
         }],
         /**
          * @member {Number} rowHeight=30

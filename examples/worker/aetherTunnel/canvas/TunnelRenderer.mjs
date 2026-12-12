@@ -303,6 +303,11 @@ class TunnelRenderer extends Base {
      */
     settings = {...DEFAULT_SETTINGS}
     /**
+     * @member {Number} settingsRevision=0
+     * @protected
+     */
+    settingsRevision = 0
+    /**
      * @member {Object[]} splats=[]
      * @protected
      */
@@ -567,6 +572,21 @@ class TunnelRenderer extends Base {
     }
 
     /**
+     * @summary Maps tunnel studio settings to the `{angle, profile, shape}` payload expected by `FluidSolver`.
+     * @returns {Object}
+     * @protected
+     */
+    getObstacleConfig() {
+        let {angle, obstacle, profile} = this.settings;
+
+        return {
+            angle,
+            profile,
+            shape: obstacle || 'airfoil'
+        }
+    }
+
+    /**
      * @summary Returns live renderer statistics for the studio readout.
      * @returns {Object}
      */
@@ -598,14 +618,15 @@ class TunnelRenderer extends Base {
 
         if (!me.telemetry.latest && (me.glState || me.cpu)) {
             return me.telemetry.sample({
-                cpu     : me.cpu,
-                fallback: me.fallback,
-                force   : true,
-                gl      : me.context,
-                glState : me.glState,
-                now     : performance.now(),
-                runProbe: roi => me.runProbePass(roi),
-                settings: me.settings
+                cpu             : me.cpu,
+                fallback        : me.fallback,
+                force           : true,
+                gl              : me.context,
+                glState         : me.glState,
+                now             : performance.now(),
+                runProbe        : roi => me.runProbePass(roi),
+                settings        : me.settings,
+                settingsRevision: me.settingsRevision
             })
         }
 
@@ -839,13 +860,14 @@ class TunnelRenderer extends Base {
 
         if (me.telemetry) {
             me.telemetry.sample({
-                cpu     : me.cpu,
-                fallback: me.fallback,
+                cpu             : me.cpu,
+                fallback        : me.fallback,
                 gl,
-                glState : me.glState,
+                glState         : me.glState,
                 now,
-                runProbe: roi => me.runProbePass(roi),
-                settings: me.settings
+                runProbe        : roi => me.runProbePass(roi),
+                settings        : me.settings,
+                settingsRevision: me.settingsRevision
             })
         }
 
@@ -856,17 +878,32 @@ class TunnelRenderer extends Base {
     }
 
     /**
-     * @summary Clears all fields back to clean laminar inflow.
+     * @summary Clears all fields back to clean laminar inflow and warms up the active obstacle field.
+     * @param {Object} [data={}] Optional reset payload with `settingsRevision`
      */
-    resetFlow() {
+    resetFlow(data={}) {
         let me = this;
+
+        if (Number.isFinite(data?.settingsRevision)) {
+            me.settingsRevision = data.settingsRevision
+        }
 
         me.steps = 0;
         me.telemetry?.reset(false);
 
         if (me.cpu) {
-            me.cpu.setObstacle(me.settings);
+            me.cpu.setObstacle(me.getObstacleConfig());
             me.cpu.reset(me.settings.wind);
+
+            for (let i = 0; i < 4; i++) {
+                me.cpu.step({
+                    dt       : 0.016,
+                    viscosity: me.settings.viscosity,
+                    vorticity: me.settings.vorticity,
+                    wind     : me.settings.wind
+                })
+            }
+
             me.uploadFallback()
         }
 
@@ -904,10 +941,14 @@ class TunnelRenderer extends Base {
                     })
                 }
             }
+
+            for (let i = 0; i < 4; i++) {
+                me.stepGpu(0.016)
+            }
         }
 
         if (me.context && me.canvas && me.glState) {
-            me.renderFrame(performance.now(), me.settings.playing)
+            me.renderFrame(performance.now(), false)
         }
     }
 
@@ -959,29 +1000,52 @@ class TunnelRenderer extends Base {
      * @param {Object} data Settings patch
      */
     setSettings(data={}) {
-        let me       = this,
-            geometry = ['angle', 'obstacle', 'profile'].some(key => key in data && data[key] !== me.settings[key]);
+        let me                                               = this,
+            {canvasId, settingsRevision, windowId, ...patch} = data,
+            geometry                                         = ['angle', 'obstacle', 'profile'].some(key => key in patch && patch[key] !== me.settings[key]),
+            flowChanged                                      = ['viscosity', 'vorticity', 'wind'].some(key => key in patch && patch[key] !== me.settings[key]);
 
-        Object.assign(me.settings, data);
+        if (Number.isFinite(settingsRevision)) {
+            me.settingsRevision = settingsRevision
+        }
 
-        if (geometry && me.glState) {
+        Object.assign(me.settings, patch);
+
+        if (geometry && (me.glState || me.cpu)) {
             me.steps = 0;
             me.telemetry?.reset(false);
             me.uploadMask();
 
             if (me.cpu) {
-                me.cpu.setObstacle(me.settings)
-            }
+                me.cpu.setObstacle(me.getObstacleConfig());
+                me.cpu.reset(me.settings.wind);
 
+                for (let i = 0; i < 4; i++) {
+                    me.cpu.step({
+                        dt       : 0.016,
+                        viscosity: me.settings.viscosity,
+                        vorticity: me.settings.vorticity,
+                        wind     : me.settings.wind
+                    })
+                }
+            } else if (me.glState && !me.fallback) {
+                for (let i = 0; i < 4; i++) {
+                    me.stepGpu(0.016)
+                }
+            }
+        }
+
+        if ((geometry || flowChanged || Number.isFinite(settingsRevision)) && (me.glState || me.cpu)) {
             me.telemetry?.sample({
-                cpu     : me.cpu,
-                fallback: me.fallback,
-                force   : true,
-                gl      : me.context,
-                glState : me.glState,
-                now     : performance.now(),
-                runProbe: roi => me.runProbePass(roi),
-                settings: me.settings
+                cpu             : me.cpu,
+                fallback        : me.fallback,
+                force           : true,
+                gl              : me.context,
+                glState         : me.glState,
+                now             : performance.now(),
+                runProbe        : roi => me.runProbePass(roi),
+                settings        : me.settings,
+                settingsRevision: me.settingsRevision
             })
         }
 

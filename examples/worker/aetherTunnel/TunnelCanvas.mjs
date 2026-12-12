@@ -187,13 +187,18 @@ class TunnelCanvas extends SharedCanvas {
 
     /**
      * @summary Clears the flow in the renderer.
+     * @param {Number} [settingsRevision] Optional monotonic revision tying the reset to App settings
      * @returns {Promise<void>|undefined}
      */
-    resetFlow() {
+    resetFlow(settingsRevision) {
         let me = this;
 
         if (me.isCanvasReady) {
-            return me.renderer.resetFlow({canvasId: me.getCanvasId(), windowId: me.windowId})
+            return me.renderer.resetFlow({
+                canvasId: me.getCanvasId(),
+                windowId: me.windowId,
+                ...(settingsRevision !== undefined ? {settingsRevision} : {})
+            })
         }
     }
 

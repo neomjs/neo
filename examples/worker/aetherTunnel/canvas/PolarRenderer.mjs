@@ -153,18 +153,23 @@ class PolarRenderer extends Base {
         ctx.fillRect(0, 0, w, h);
 
         // Header line
+        let compact = w < 460;
+
         ctx.fillStyle = palette.fg;
-        ctx.font      = '700 11px -apple-system, BlinkMacSystemFont, Inter, sans-serif';
-        ctx.fillText('LIFT / DRAG POLAR ANALYZER', pad, pad + 9);
+        ctx.font      = '700 10.5px -apple-system, BlinkMacSystemFont, Inter, sans-serif';
+        ctx.fillText(compact ? 'POLAR ANALYZER' : 'LIFT / DRAG POLAR', pad, pad + 9);
 
         if (snap) {
-            let statusColor = snap.stall ? palette.stall : palette.accent,
-                badge       = snap.stall
-                    ? `STALL · Cl ${snap.cl.toFixed(2)} · Cd ${snap.cd.toFixed(2)} · L/D ${snap.ldRatio.toFixed(1)}`
-                    : `Cl ${snap.cl.toFixed(2)} · Cd ${snap.cd.toFixed(2)} · L/D ${snap.ldRatio.toFixed(1)}`;
+            let available   = snap.available !== false && Number.isFinite(snap.cl) && Number.isFinite(snap.cd),
+                statusColor = !available ? palette.muted : snap.stall ? palette.stall : palette.accent,
+                badge       = !available
+                    ? (snap.unavailableReason || 'Probe unavailable')
+                    : compact
+                        ? `${snap.stall ? 'STALL · ' : ''}Cl ${snap.cl.toFixed(2)} · Cd ${snap.cd.toFixed(2)}`
+                        : `${snap.stall ? 'STALL · ' : ''}Solver Cl ${snap.cl.toFixed(2)} · Cd ${snap.cd.toFixed(2)} · L/D ${snap.ldRatio.toFixed(1)}`;
 
             ctx.fillStyle = statusColor;
-            ctx.font      = '600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.font      = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
             ctx.textAlign = 'right';
             ctx.fillText(badge, w - pad, pad + 9);
             ctx.textAlign = 'left'
@@ -265,7 +270,7 @@ class PolarRenderer extends Base {
             ctx.stroke()
         }
 
-        if (snap) {
+        if (snap && snap.available !== false && Number.isFinite(snap.cd) && Number.isFinite(snap.cl)) {
             let cx = mapX(snap.cd),
                 cy = mapY(snap.cl);
 
@@ -276,7 +281,20 @@ class PolarRenderer extends Base {
             ctx.strokeStyle = palette.bg;
             ctx.lineWidth   = 1.5;
             ctx.stroke()
+        } else if (snap && snap.available === false) {
+            ctx.fillStyle = palette.muted;
+            ctx.font      = '600 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Probe unavailable', x + w * 0.5, y + h * 0.5);
+            ctx.textAlign = 'left'
         }
+
+        // Legend distinguishing solid solver measurement from dashed analytic reference
+        ctx.fillStyle = palette.muted;
+        ctx.font      = '600 8.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText('— Solver  -- Ref', x + w - 4, y + 10);
+        ctx.textAlign = 'left';
 
         ctx.fillStyle = palette.muted;
         ctx.font      = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -372,7 +390,7 @@ class PolarRenderer extends Base {
             ctx.stroke()
         }
 
-        if (snap) {
+        if (snap && snap.available !== false && Number.isFinite(snap.cl)) {
             let cx = mapX(snap.angle),
                 cy = mapY(snap.cl);
 
@@ -383,6 +401,12 @@ class PolarRenderer extends Base {
             ctx.strokeStyle = palette.bg;
             ctx.lineWidth   = 1.5;
             ctx.stroke()
+        } else if (snap && snap.available === false) {
+            ctx.fillStyle = palette.muted;
+            ctx.font      = '600 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Probe unavailable', x + w * 0.5, y + h * 0.5);
+            ctx.textAlign = 'left'
         }
 
         ctx.fillStyle = palette.muted;
