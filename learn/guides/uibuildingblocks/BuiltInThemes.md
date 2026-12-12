@@ -190,7 +190,7 @@ import TextField from '../form/field/Text.mjs';
 
 const side = (title, theme) => ({
     module: Panel,
-    flex  : 1,
+    flex  : '1 1 17rem', // wide screens share the row, narrow ones stack so both names stay readable
     theme,
 
     headers: [{dock: 'top', items: [{ntype: 'label', text: title}]}],
@@ -206,7 +206,7 @@ const side = (title, theme) => ({
     }, {
         module: Container,
         layout: {ntype: 'hbox'},
-        style : {gap: '0.5em'},
+        style : {flexWrap: 'wrap', gap: '0.5em'},
         items : [
             {module: Button, text: 'Publish', ui: 'primary'},
             {module: Button, text: 'Cancel',  ui: 'secondary'}
@@ -216,9 +216,10 @@ const side = (title, theme) => ({
 
 class MainView extends Container {
     static config = {
-        className: 'Guides.builtInThemes2.MainView',
-        layout   : {ntype: 'hbox', align: 'stretch'},
-        style    : {gap: '1em', padding: '1em'},
+        className : 'Guides.builtInThemes2.MainView',
+        layout    : {ntype: 'hbox', align: 'stretch', wrap: 'wrap'},
+        scrollable: 'y',
+        style     : {gap: '1em', padding: '1em'},
 
         items: [
             side('Document · Two Pans Light',  'neo-theme-ada-light'),
