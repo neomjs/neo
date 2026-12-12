@@ -112,8 +112,8 @@
     "prefer-me-alias": ["Splitter.afterSetSize","Splitter.hasSiblingMinSize"]
   },
   "src/component/StatusBadge.mjs": {
-    "method-jsdoc": ["StatusBadge.updateLabelNode","StatusBadge.updateStateIconNode"],
-    "method-order": ["StatusBadge.afterSetDeactivateSideIcons","StatusBadge.afterSetIconAlert","StatusBadge.afterSetLabelAlert"],
+    "method-jsdoc": ["StatusBadge.updateLabelNode"],
+    "method-order": ["StatusBadge.afterSetDeactivateSideIcons","StatusBadge.afterSetLabelAlert"],
     "static-config-order": ["StatusBadge.currentSideIcon","StatusBadge.deactivateSideIcons_"]
   },
   "src/component/Timer.mjs": {
