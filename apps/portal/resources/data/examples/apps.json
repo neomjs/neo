@@ -234,8 +234,8 @@
         "environments": ["Desktop", "Mobile"],
         "image": "devmode/pattern-room-14.jpg",
         "hasLightCover": true,
-        "feature": "A four-by-four loom draft controls a woven cloth sample in Amber Thread.",
-        "lookFor": "Choose a weave, lift one warp thread and reverse the yarn colors. Watch the change repeat across the cloth.",
+        "feature": "Slider, switch and segmented inputs.",
+        "lookFor": "A 4x4 loom draft weaves an Amber Thread cloth sample. Pick a weave, lift a warp thread and reverse yarn colors to repeat.",
         "keywords": ["weave", "weaving", "textile", "theme", "Amber Thread", "range", "switch"],
         "sourceUrl": "examples/theme/patternRoom",
         "urls": {
