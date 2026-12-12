@@ -139,6 +139,11 @@ test.describe('Neo.grid.Container store ownership', () => {
         expect(isAlive(store), 'the provider keeps its store').toBe(true);
         expect(parent.getStateProvider().getStore('people')).toBe(store);
 
+        store.add({id: 4, name: 'Edited'});
+        const replacement = makeGrid({bind: {store: 'stores.people'}, parentId: parent.id});
+        expect(replacement.store).toBe(store);
+        expect(replacement.store.count).toBe(4);
+        replacement.destroy();
         parent.destroy()
     });
 

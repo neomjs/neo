@@ -10,7 +10,7 @@
     "prefer-me-alias": ["BirthdayPicker.afterSetOccasionStore","BirthdayPicker.createDayViewContent","BirthdayPicker.destroy","BirthdayPicker.onOccasionsChange"]
   },
   "examples/calendar/birthdays/BirthdayRoster.mjs": {
-    "missing-config-jsdoc": ["BirthdayRoster.autoDestroyStore","BirthdayRoster.className","BirthdayRoster.cls","BirthdayRoster.disableSelection","BirthdayRoster.itemsFocusable"]
+    "missing-config-jsdoc": ["BirthdayRoster.className","BirthdayRoster.cls","BirthdayRoster.disableSelection","BirthdayRoster.itemsFocusable"]
   },
   "examples/calendar/birthdays/DayDetail.mjs": {
     "method-jsdoc": ["DayDetail.afterSetSelection"],

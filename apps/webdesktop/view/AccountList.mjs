@@ -13,11 +13,6 @@ class AccountList extends List {
          */
         className: 'WebDesktop.view.AccountList',
         /**
-         * The root state provider owns the store
-         * @member {Boolean} autoDestroyStore=false
-         */
-        autoDestroyStore: false,
-        /**
          * @member {String[]} baseCls=['webdesktop-account-list','neo-list']
          * @protected
          */
