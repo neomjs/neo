@@ -23,7 +23,7 @@ let
  * time: the next one enters the DOM once the last one left it. While another one shows or for {@link #warmWindow} ms
  * after one hid, the next target shows its tooltip without {@link #showDelay}, so moving along neighbouring targets
  * stays prompt. The keyboard reaches the same targets: focus on one shows its tooltip, and focus leaving it or Escape
- * hides it.
+ * hides it. So does a drag.
  * @class Neo.tooltip.Base
  * @extends Neo.container.Base
  */
@@ -159,7 +159,7 @@ class Tooltip extends Container {
 
     /**
      * A tooltip lies outside its targets' component paths, and focus events stop at the focused component
-     * (`Neo.manager.DomEvent#fire`): it hears focus and keys at its window's body.
+     * (`Neo.manager.DomEvent#fire`): it hears drags, focus and keys at its window's body.
      * @param {Object} config
      */
     construct(config) {
@@ -168,9 +168,10 @@ class Tooltip extends Container {
         let me = this;
 
         me.addDomListeners([
-            {focusin : me.onTargetFocusIn,   scope: me, vnodeId: 'document.body'},
-            {focusout: me.onTargetFocusOut,  scope: me, vnodeId: 'document.body'},
-            {keydown : me.onDocumentKeyDown, scope: me, vnodeId: 'document.body'}
+            {'drag:start': me.onDocumentDragStart, scope: me, vnodeId: 'document.body'},
+            {focusin     : me.onTargetFocusIn,     scope: me, vnodeId: 'document.body'},
+            {focusout    : me.onTargetFocusOut,    scope: me, vnodeId: 'document.body'},
+            {keydown     : me.onDocumentKeyDown,   scope: me, vnodeId: 'document.body'}
         ])
     }
 
@@ -711,6 +712,17 @@ class Tooltip extends Container {
     }
 
     /**
+     * A drag hides the tooltip that shows or is about to. Under a mouse the target's `mouseleave` does it, which touch
+     * never sends.
+     * @param {Object} data
+     */
+    onDocumentDragStart(data) {
+        let me = this;
+
+        (me.activeTargetId || me.mounted) && me.hide()
+    }
+
+    /**
      * Escape hides the tooltip that shows or is about to, as WCAG 2.1 SC 1.4.13 asks of content that opens on hover or
      * focus
      * @param {Object} data
@@ -722,13 +734,14 @@ class Tooltip extends Container {
     }
 
     /**
-     * Keyboard focus on a target shows its tooltip, as the pointer entering it does
+     * Keyboard focus on a target shows its tooltip, as the pointer entering it does. A focus the App Worker sets for the
+     * pointer (`Neo.main.DomAccess#focus`, `modality: 'pointer'`) shows none: a drag zone focuses what it lifts.
      * @param {Object} data
      */
     onTargetFocusIn(data) {
         let currentTarget = this.getTargetId(data.path);
 
-        currentTarget && this.onDelegateMouseEnter({...data, currentTarget})
+        currentTarget && !data.path[0].cls.includes('neo-focus-pointer') && this.onDelegateMouseEnter({...data, currentTarget})
     }
 
     /**
