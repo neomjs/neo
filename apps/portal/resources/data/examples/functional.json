@@ -5,6 +5,10 @@
         "image": "devmode/tiles/functional-defineComponent-14.jpg",
         "hasLightCover": true,
         "name": "Function component",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/functional/defineComponent",
         "urls": {
             "devmode": "examples/functional/defineComponent/index.html",
@@ -25,6 +29,10 @@
         "image": "devmode/tiles/functional-hostComponent-14.jpg",
         "hasLightCover": true,
         "name": "Hosting a class component",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/functional/hostComponent",
         "urls": {
             "devmode": "examples/functional/hostComponent/index.html",
@@ -45,6 +53,10 @@
         "image": "devmode/tiles/functional-nestedTemplateComponent-14.jpg",
         "hasLightCover": true,
         "name": "Nested templates",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/functional/nestedTemplateComponent",
         "urls": {
             "devmode": "examples/functional/nestedTemplateComponent/index.html",
@@ -65,6 +77,10 @@
         "image": "devmode/tiles/functional-button-base-14.jpg",
         "hasLightCover": true,
         "name": "Click-counting button",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/functional/button/base",
         "urls": {
             "devmode": "examples/functional/button/base/index.html",
@@ -85,6 +101,10 @@
         "image": "devmode/tiles/functional-nestedComponents-14.jpg",
         "hasLightCover": true,
         "name": "Nested functional components",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/functional/nestedComponents",
         "urls": {
             "devmode": "examples/functional/nestedComponents/index.html",

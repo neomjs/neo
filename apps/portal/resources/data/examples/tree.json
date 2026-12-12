@@ -28,6 +28,10 @@
         "image": "devmode/tiles/tree-14.jpg",
         "hasLightCover": true,
         "name": "Tree list",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/tree",
         "urls": {
             "devmode": "examples/tree/index.html",
@@ -48,6 +52,10 @@
         "image": "devmode/tiles/treeAccordion-14.jpg",
         "hasLightCover": true,
         "name": "Tree accordion",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/treeAccordion",
         "urls": {
             "devmode": "examples/treeAccordion/index.html",

@@ -5,6 +5,10 @@
         "image": "devmode/tiles/layout-form-14.jpg",
         "hasLightCover": true,
         "name": "Form layout",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/layout/form",
         "urls": {
             "devmode": "examples/layout/form/index.html",
@@ -28,6 +32,10 @@
         "image": "devmode/tiles/container-accordion-14.jpg",
         "hasLightCover": true,
         "name": "Accordion",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/container/accordion",
         "urls": {
             "devmode": "examples/container/accordion/index.html",
@@ -48,6 +56,10 @@
         "image": "devmode/tiles/layout-card-14.jpg",
         "hasLightCover": true,
         "name": "Card layout",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/layout/card",
         "urls": {
             "devmode": "examples/layout/card/index.html",
@@ -68,6 +80,10 @@
         "image": "devmode/tiles/container-fragment-14.jpg",
         "hasLightCover": true,
         "name": "Fragment",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/container/fragment",
         "urls": {
             "devmode": "examples/container/fragment/index.html",

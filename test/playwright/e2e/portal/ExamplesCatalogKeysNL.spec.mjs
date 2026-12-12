@@ -144,14 +144,16 @@ test.describe('Portal examples search, selection and row navigation', () => {
         await expect(results.locator('.portal-examples-search-cards').getByRole('link', {name: 'Community Garden Plan', exact: true})).toBeVisible();
         await expect(results.locator('.portal-examples-tiles').getByRole('link', {name: 'Date field', exact: true})).toBeVisible();
 
-        // Searching "mobile" returns every published mobile-qualified card and zero desktop-only / tile items
+        // Searching "mobile" returns every published phone-ready card and tile, and nothing desktop-only
         const expectedMobile = mobilePublished(mainState.properties.catalogMode),
+              expectedTiles  = expectedMobile.filter(record => record.kind === 'component').length,
               expectedGroups = new Set(expectedMobile.map(record => record.family)).size;
-        expect(expectedMobile.length).toBeGreaterThan(0);
+        expect(expectedTiles).toBeGreaterThan(0);
+        expect(expectedMobile.length).toBeGreaterThan(expectedTiles);
         await sidebarInput.fill('mobile');
         await expect(results.getByRole('heading', {level: 1})).toHaveText(`${expectedMobile.length} matching examples in ${expectedGroups} groups`);
-        await expect(results.locator('.portal-examples-search-cards .neo-list-item')).toHaveCount(expectedMobile.length);
-        await expect(results.locator('.portal-examples-tiles .neo-list-item')).toHaveCount(0);
+        await expect(results.locator('.portal-examples-search-cards .neo-list-item')).toHaveCount(expectedMobile.length - expectedTiles);
+        await expect(results.locator('.portal-examples-tiles .neo-list-item')).toHaveCount(expectedTiles);
         await expect(results.getByRole('link', {name: 'Workstation', exact: true})).toHaveCount(0);
 
         await sidebarInput.press('Escape');

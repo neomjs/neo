@@ -6,6 +6,9 @@
         "image": "devmode/tiles/component-dateSelector-14.jpg",
         "hasLightCover": true,
         "name": "Date selector",
+        "environments": [
+            "Desktop"
+        ],
         "sourceUrl": "examples/component/dateSelector",
         "urls": {
             "devmode": "examples/component/dateSelector/index.html",
@@ -27,6 +30,10 @@
         "image": "devmode/tiles/form-field-date-14.jpg",
         "hasLightCover": true,
         "name": "Date field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/date",
         "urls": {
             "devmode": "examples/form/field/date/index.html",
@@ -48,6 +55,10 @@
         "image": "devmode/tiles/form-field-combobox-14.jpg",
         "hasLightCover": true,
         "name": "Combo box",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/combobox",
         "urls": {
             "devmode": "examples/form/field/combobox/index.html",
@@ -68,6 +79,10 @@
         "image": "devmode/tiles/form-field-checkbox-14.jpg",
         "hasLightCover": true,
         "name": "Checkbox",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/checkbox",
         "urls": {
             "devmode": "examples/form/field/checkbox/index.html",
@@ -88,6 +103,10 @@
         "image": "devmode/tiles/form-field-chip-14.jpg",
         "hasLightCover": true,
         "name": "Chip field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/chip",
         "urls": {
             "devmode": "examples/form/field/chip/index.html",
@@ -108,6 +127,10 @@
         "image": "devmode/tiles/form-field-color-14.jpg",
         "hasLightCover": true,
         "name": "Color field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/color",
         "urls": {
             "devmode": "examples/form/field/color/index.html",
@@ -128,6 +151,10 @@
         "image": "devmode/tiles/form-field-email-14.jpg",
         "hasLightCover": true,
         "name": "Email field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/email",
         "urls": {
             "devmode": "examples/form/field/email/index.html",
@@ -148,6 +175,10 @@
         "image": "devmode/tiles/form-field-fileupload-14.jpg",
         "hasLightCover": true,
         "name": "File upload",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/fileupload",
         "urls": {
             "devmode": "examples/form/field/fileupload/index.html",
@@ -169,6 +200,10 @@
         "image": "devmode/tiles/form-field-number-14.jpg",
         "hasLightCover": true,
         "name": "Number field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/number",
         "urls": {
             "devmode": "examples/form/field/number/index.html",
@@ -189,6 +224,10 @@
         "image": "devmode/tiles/form-field-radio-14.jpg",
         "hasLightCover": true,
         "name": "Radio button",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/radio",
         "urls": {
             "devmode": "examples/form/field/radio/index.html",
@@ -209,6 +248,10 @@
         "image": "devmode/tiles/form-field-select-14.jpg",
         "hasLightCover": true,
         "name": "Select field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/select",
         "urls": {
             "devmode": "examples/form/field/select/index.html",
@@ -229,6 +272,10 @@
         "image": "devmode/tiles/form-field-switch-14.jpg",
         "hasLightCover": true,
         "name": "Switch",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/switch",
         "urls": {
             "devmode": "examples/form/field/switch/index.html",
@@ -249,6 +296,10 @@
         "image": "devmode/tiles/form-field-text-14.jpg",
         "hasLightCover": true,
         "name": "Text field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/text",
         "urls": {
             "devmode": "examples/form/field/text/index.html",
@@ -269,6 +320,9 @@
         "image": "devmode/tiles/form-field-textarea-14.jpg",
         "hasLightCover": true,
         "name": "Text area",
+        "environments": [
+            "Desktop"
+        ],
         "sourceUrl": "examples/form/field/textarea",
         "urls": {
             "devmode": "examples/form/field/textarea/index.html",
@@ -289,6 +343,10 @@
         "image": "devmode/tiles/form-field-time-14.jpg",
         "hasLightCover": true,
         "name": "Time field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/time",
         "urls": {
             "devmode": "examples/form/field/time/index.html",
@@ -309,6 +367,10 @@
         "image": "devmode/tiles/form-field-url-14.jpg",
         "hasLightCover": true,
         "name": "URL field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/url",
         "urls": {
             "devmode": "examples/form/field/url/index.html",
@@ -329,6 +391,10 @@
         "image": "devmode/tiles/form-field-country-14.jpg",
         "hasLightCover": true,
         "name": "Country field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/country",
         "urls": {
             "devmode": "examples/form/field/country/index.html",
@@ -349,6 +415,10 @@
         "image": "devmode/tiles/form-field-currency-14.jpg",
         "hasLightCover": true,
         "name": "Currency field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/currency",
         "urls": {
             "devmode": "examples/form/field/currency/index.html",
@@ -369,6 +439,10 @@
         "image": "devmode/tiles/form-field-display-14.jpg",
         "hasLightCover": true,
         "name": "Display field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/display",
         "urls": {
             "devmode": "examples/form/field/display/index.html",
@@ -389,6 +463,10 @@
         "image": "devmode/tiles/form-field-iban-14.jpg",
         "hasLightCover": true,
         "name": "IBAN field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/iban",
         "urls": {
             "devmode": "examples/form/field/iban/index.html",
@@ -409,6 +487,10 @@
         "image": "devmode/tiles/form-field-password-14.jpg",
         "hasLightCover": true,
         "name": "Password field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/password",
         "urls": {
             "devmode": "examples/form/field/password/index.html",
@@ -429,6 +511,10 @@
         "image": "devmode/tiles/form-field-phone-14.jpg",
         "hasLightCover": true,
         "name": "Phone field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/phone",
         "urls": {
             "devmode": "examples/form/field/phone/index.html",
@@ -449,6 +535,10 @@
         "image": "devmode/tiles/form-field-range-14.jpg",
         "hasLightCover": true,
         "name": "Range slider",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/range",
         "urls": {
             "devmode": "examples/form/field/range/index.html",
@@ -469,6 +559,10 @@
         "image": "devmode/tiles/form-field-search-14.jpg",
         "hasLightCover": true,
         "name": "Search field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/search",
         "urls": {
             "devmode": "examples/form/field/search/index.html",
@@ -489,6 +583,10 @@
         "image": "devmode/tiles/form-field-zipcode-14.jpg",
         "hasLightCover": true,
         "name": "ZIP code field",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/zipcode",
         "urls": {
             "devmode": "examples/form/field/zipcode/index.html",
@@ -509,6 +607,10 @@
         "image": "devmode/tiles/form-field-trigger-copyToClipboard-14.jpg",
         "hasLightCover": true,
         "name": "Copy-to-clipboard trigger",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/field/trigger/copyToClipboard",
         "urls": {
             "devmode": "examples/form/field/trigger/copyToClipboard/index.html",
@@ -529,6 +631,10 @@
         "image": "devmode/tiles/form-fieldset-14.jpg",
         "hasLightCover": true,
         "name": "Fieldset",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
         "sourceUrl": "examples/form/fieldset",
         "urls": {
             "devmode": "examples/form/fieldset/index.html",

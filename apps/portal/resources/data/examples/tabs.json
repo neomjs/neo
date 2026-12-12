@@ -16,6 +16,9 @@
         "image": "devmode/tiles/tab-container-14.jpg",
         "hasLightCover": true,
         "name": "Tab container",
+        "environments": [
+            "Desktop"
+        ],
         "sourceUrl": "examples/tab/container",
         "urls": {
             "devmode": "examples/tab/container/index.html",
