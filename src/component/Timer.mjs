@@ -47,20 +47,6 @@ class Timer extends Component {
          */
         dimensions_: '8em',
         /**
-         * Helper to keep running smooth at minimum cost
-         * @member {Object}      timer={}
-         * @member {Number|null} timer.currentSecond =null // run only once per second
-         * @member {Number|null} timer.intervalId    =null // setInterval id
-         * @member {Boolean}     timer.running       =false// keeps track if timer/entry is up
-         * @member {Number|null} timer.startTime     =null // calc the current progress
-         */
-        timer: {
-            currentSecond: null,
-            intervalId   : null,
-            running      : false,
-            startTime    : null
-        },
-        /**
          * The vdom markup for this component.
          * @member {Object} vdom={}
          */
@@ -84,6 +70,22 @@ class Timer extends Component {
                 ]}
             ]}
         ]}
+    }
+
+    /**
+     * Helper to keep running smooth at minimum cost. Per-instance state: a mutable
+     * object in static config would be shared across all Timer instances.
+     * @member {Object}      timer={}
+     * @member {Number|null} timer.currentSecond =null // run only once per second
+     * @member {Number|null} timer.intervalId    =null // setInterval id
+     * @member {Boolean}     timer.running       =false// keeps track if timer/entry is up
+     * @member {Number|null} timer.startTime     =null // calc the current progress
+     */
+    timer = {
+        currentSecond: null,
+        intervalId   : null,
+        running      : false,
+        startTime    : null
     }
 
     /**
@@ -163,6 +165,26 @@ class Timer extends Component {
         me.updateProperties({full: value});
 
         return value
+    }
+
+    /**
+     * Clear a running interval before teardown, so no tick fires against a destroyed component
+     * @param {Boolean} updateParentVdom=false
+     * @param {Boolean} silent=false
+     */
+    destroy(updateParentVdom=false, silent=false) {
+        let me = this;
+
+        if (me.timer?.intervalId) {
+            clearInterval(me.timer.intervalId);
+            delete me.timer.intervalId
+        }
+
+        if (me.timer) {
+            me.timer.running = false
+        }
+
+        super.destroy(updateParentVdom, silent)
     }
 
     /**
@@ -254,27 +276,8 @@ class Timer extends Component {
 
         clearInterval(me.timer.intervalId);
         delete me.timer.intervalId;
+        me.toggleTimer(false);
         me.timer.running = false
-    }
-
-    /**
-     * Clear a running interval before teardown, so no tick fires against a destroyed component
-     * @param {Boolean} updateParentVdom=false
-     * @param {Boolean} silent=false
-     */
-    destroy(updateParentVdom=false, silent=false) {
-        let me = this;
-
-        if (me.timer?.intervalId) {
-            clearInterval(me.timer.intervalId);
-            delete me.timer.intervalId
-        }
-
-        if (me.timer) {
-            me.timer.running = false
-        }
-
-        super.destroy(updateParentVdom, silent)
     }
 
     /**
