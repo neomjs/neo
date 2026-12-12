@@ -110,7 +110,7 @@ class FunctionalBase extends Abstract {
     afterSetIsReady(value, oldValue) {
         super.afterSetIsReady(value, oldValue);
 
-        const me = this;
+        let me = this;
 
         if (value && me.missedReadyState) {
             me.vdomEffect.run();
@@ -152,7 +152,7 @@ class FunctionalBase extends Abstract {
      * @private
      */
     applyPendingDomListeners() {
-        const
+        let
             me            = this,
             activeEvents  = me[activeDomListenersSymbol],
             pendingEvents = me[pendingDomEventsSymbol];
@@ -211,14 +211,14 @@ class FunctionalBase extends Abstract {
      * @protected
      */
     continueUpdateWithVdom(parsedVdom) {
-        const me = this;
+        let me = this;
 
         // 1. Apply new VDOM to instance immediately so getVdomRoot() works on the new structure
         for (const key in me.vdom) delete me.vdom[key];
         Object.assign(me.vdom, parsedVdom);
 
         // 2. Identify Root and Apply ID (User's Requirement)
-        const root = me.getVdomRoot();
+        let root = me.getVdomRoot();
 
         if (me.id) {
             root.id = me.id
@@ -228,10 +228,10 @@ class FunctionalBase extends Abstract {
         me.generateIds(root);
 
         // 4. Prepare Optimization Map
-        const vnodeMap = new Map();
+        let vnodeMap = new Map();
 
         if (me.vnode) {
-            const populateMap = (node) => {
+            let populateMap = (node) => {
                 if (node.id) vnodeMap.set(node.id, node);
                 node.childNodes?.forEach(populateMap);
             };
@@ -244,7 +244,7 @@ class FunctionalBase extends Abstract {
 
         // Process the newVdom to instantiate components
         // The parentId for these components will be the functional component's id
-        const processedVdom = me.processVdomForComponents(root, me.id, undefined, vnodeMap);
+        let processedVdom = me.processVdomForComponents(root, me.id, undefined, vnodeMap);
 
         if (processedVdom !== root) {
              for (const key in me.vdom) delete me.vdom[key];
@@ -266,8 +266,8 @@ class FunctionalBase extends Abstract {
         // 7. Update Child References
         // If this component created other classic or functional components,
         // include their full vdom into the next update cycle.
-        const oldKeys = me.childComponents ? new Set(me.childComponents.keys()) : new Set();
-        let hasNewChildren = false;
+        let oldKeys        = me.childComponents ? new Set(me.childComponents.keys()) : new Set(),
+            hasNewChildren = false;
 
         for (const newKey of me.#nextChildComponents.keys()) {
             if (!oldKeys.has(newKey)) {
@@ -314,7 +314,7 @@ class FunctionalBase extends Abstract {
      * @returns {Object} The VDOM structure for the component.
      */
     createVdom(config) {
-        const me = this;
+        let me = this;
 
         if (me.enableHtmlTemplates && typeof me.render === 'function') {
             return me.render(config)
@@ -329,7 +329,7 @@ class FunctionalBase extends Abstract {
      * @param {Boolean} [silent=false] true to update the vdom silently (useful for destroying multiple child items in a row)
      */
     destroy(updateParentVdom=false, silent=false) {
-        const me = this;
+        let me = this;
 
         me.vdomEffect?.destroy();
 
@@ -354,11 +354,11 @@ class FunctionalBase extends Abstract {
      * @private
      */
     diffAndSet(instance, newConfig, lastConfig) {
-        const deltaConfig = {};
+        let deltaConfig = {};
 
         for (const key in newConfig) {
-            const newValue = newConfig[key],
-                  oldValue = lastConfig[key];
+            let newValue = newConfig[key],
+                oldValue = lastConfig[key];
 
             if (!Neo.isEqual(newValue, oldValue)) {
                 // If the config property is an object and it maps to a sub-component instance, recurse.
@@ -385,7 +385,7 @@ class FunctionalBase extends Abstract {
 
         if (this.enableHtmlTemplates && Neo.config.environment === 'development') {
             if (!Neo.ns('Neo.functional.util.HtmlTemplateProcessor')) {
-                const module = await import('../util/HtmlTemplateProcessor.mjs');
+                let module = await import('../util/HtmlTemplateProcessor.mjs');
                 this.htmlTemplateProcessor = module.default
             }
         }
@@ -439,8 +439,8 @@ class FunctionalBase extends Abstract {
     onEffectRunStateChange(value, oldValue) {
         // When the effect has just finished running...
         if (value === false) {
-            const me      = this,
-                  newVdom = me[vdomToApplySymbol];
+            let me      = this,
+                newVdom = me[vdomToApplySymbol];
 
             if (newVdom) {
                 // If the result is an HtmlTemplate, hand it off to the processor
@@ -479,11 +479,11 @@ class FunctionalBase extends Abstract {
             return vdomTree
         }
 
-        const me = this;
+        let me = this;
 
         // If it's already a component reference (e.g. from a memoized subtree), carry its tracking forward
         if (vdomTree.componentId) {
-            const childData = me.childComponents?.get(vdomTree.componentId);
+            let childData = me.childComponents?.get(vdomTree.componentId);
 
             if (childData) {
                 me.#nextChildComponents.set(vdomTree.componentId, childData)
@@ -496,7 +496,7 @@ class FunctionalBase extends Abstract {
         if (vdomTree.className || vdomTree.module || vdomTree.ntype) {
             // Components are reconciled based on their `id` property in the VDOM definition.
             // If no `id` is provided, a new instance will be created on every render.
-            const componentKey = vdomTree.id;
+            let componentKey = vdomTree.id;
 
             if (!componentKey) {
                 console.error([
@@ -540,7 +540,7 @@ class FunctionalBase extends Abstract {
             });
 
             // Replace the definition with a reference using the component's own method
-            const ref = instance.createVdomReference();
+            let ref = instance.createVdomReference();
 
             if (vdomTree[autoIdSymbol]) {
                 ref[autoIdSymbol] = true
@@ -560,7 +560,7 @@ class FunctionalBase extends Abstract {
         // copy over the scroll state. The VNODE is the source of truth for scroll state
         // as it is updated directly by onScrollCapture (Main Thread -> App Worker).
         if (vdomTree.id && vnodeMap) {
-            const vnode = vnodeMap.get(vdomTree.id);
+            let vnode = vnodeMap.get(vdomTree.id);
             if (vnode) {
                 if (Neo.isNumber(vnode.scrollTop)) {
                     vdomTree.scrollTop = vnode.scrollTop

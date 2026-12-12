@@ -143,10 +143,10 @@ class Card extends Base {
             item = items[value];
 
             if (item && Neo.typeOf(item.module) === 'Function') {
-                const requestedIndex = value,
-                      previousCard   = items[oldValue];
+                let requestedIndex = value,
+                    previousCard   = items[oldValue];
                 needsUpdate = true;
-                const loaded = await me.loadModule(item, value);
+                let loaded = await me.loadModule(item, value);
 
                 if (me.isDestroyed || container.isDestroyed) return;
 
@@ -270,7 +270,7 @@ class Card extends Base {
             inFlight = me.loadingModules.get(item) || (id ? me.loadingModulesById.get(id) : null);
 
         if (inFlight && !me.loadingModules.has(item)) {
-            const owner = me.#loadParticipants.get(inFlight)?.admitted;
+            let owner = me.#loadParticipants.get(inFlight)?.admitted;
             if (admitted ? owner !== admitted : !me.container.items.includes(owner)) inFlight = null
         }
 
@@ -288,9 +288,9 @@ class Card extends Base {
             return inFlight
         }
 
-        const load               = me.#loadModuleOnce(item, admitted),
-              loadingModules     = me.loadingModules,
-              loadingModulesById = me.loadingModulesById;
+        let load               = me.#loadModuleOnce(item, admitted),
+            loadingModules     = me.loadingModules,
+            loadingModulesById = me.loadingModulesById;
 
         // Registered under BOTH keys for the whole pending lifetime, and `id` is captured here
         // rather than re-read on the way out — because the parked object's key CHANGES while the
@@ -300,7 +300,7 @@ class Card extends Base {
         // the same, now id-less object, and that caller re-enters the loader against an
         // `item.module` which has already become the resolved class. Two entries, one promise, so
         // a re-resolved config naming the item and the original object join the same load.
-        const participants = [item];
+        let participants = [item];
 
         me.#loadParticipants.set(load, {admitted, participants});
         me.loadingModules.set(item, load);

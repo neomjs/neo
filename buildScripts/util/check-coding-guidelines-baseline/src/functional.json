@@ -1,14 +1,12 @@
 {
   "src/functional/button/Base.mjs": {
     "class-summary-first": ["Button"],
-    "method-order": ["Button.afterSetMenu"],
-    "no-method-const": ["Button.afterSetMenu","Button.changeRoute","Button.createVdom","Button.destroy","Button.onClick","Button.toggleMenu"]
+    "method-order": ["Button.afterSetMenu"]
   },
   "src/functional/component/Base.mjs": {
     "class-summary-first": ["FunctionalBase"],
     "max-positional-params": ["FunctionalBase.diffAndSet","FunctionalBase.generateIds","FunctionalBase.processVdomForComponents"],
     "method-order": ["FunctionalBase.generateIds"],
-    "no-method-const": ["FunctionalBase.afterSetIsReady","FunctionalBase.applyPendingDomListeners","FunctionalBase.continueUpdateWithVdom","FunctionalBase.createVdom","FunctionalBase.destroy","FunctionalBase.diffAndSet","FunctionalBase.initAsync","FunctionalBase.onEffectRunStateChange","FunctionalBase.processVdomForComponents"],
     "static-config-order": ["FunctionalBase.ntype"]
   },
   "src/functional/defineComponent.mjs": {
@@ -17,7 +15,6 @@
   "src/functional/util/HtmlTemplateProcessor.mjs": {
     "class-summary-first": ["HtmlTemplateProcessor"],
     "max-positional-params": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom"],
-    "method-order": ["HtmlTemplateProcessor.convertAstToVdom"],
-    "no-method-const": ["HtmlTemplateProcessor.convertAstToVdom","HtmlTemplateProcessor.convertNodeToVdom","HtmlTemplateProcessor.flattenTemplate","HtmlTemplateProcessor.process"]
+    "method-order": ["HtmlTemplateProcessor.convertAstToVdom"]
   }
 }

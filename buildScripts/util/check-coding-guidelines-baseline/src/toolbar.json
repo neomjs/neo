@@ -13,7 +13,6 @@
     "method-jsdoc": ["Breadcrumb.destroy"]
   },
   "src/toolbar/Navigation.mjs": {
-    "no-method-const": ["Navigation.getNavigatorConfig","Navigation.getRouteKey","Navigation.syncCurrentDestination"],
     "prefer-me-alias": ["Navigation.construct"]
   },
   "src/toolbar/Paging.mjs": {

@@ -170,7 +170,7 @@ class Application extends Base {
         Neo.appsByName?.[name] && NeoArray.remove(Neo.appsByName[name], me);
 
         if (Neo.apps[windowId] === me) {
-            const sibling = Object.values(Neo.appsByName).flat().find(app => app.windowId === windowId);
+            let sibling = Object.values(Neo.appsByName).flat().find(app => app.windowId === windowId);
 
             sibling ? (Neo.apps[windowId] = sibling) : delete Neo.apps[windowId]
         }

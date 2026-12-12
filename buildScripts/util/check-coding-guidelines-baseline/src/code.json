@@ -1,6 +1,5 @@
 {
   "src/code/LivePreview.mjs": {
-    "no-method-const": ["LivePreview.doRunSource"],
     "prefer-me-alias": ["LivePreview.doRunSource"],
     "static-config-order": ["LivePreview.items"]
   },
