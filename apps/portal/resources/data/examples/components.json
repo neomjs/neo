@@ -101,7 +101,8 @@
         "hasLightCover": true,
         "name": "Magic move text",
         "environments": [
-            "Desktop"
+            "Desktop",
+            "Mobile"
         ],
         "sourceUrl": "examples/component/magicmovetext",
         "urls": {
@@ -312,7 +313,8 @@
         "hasLightCover": true,
         "name": "Monaco editor",
         "environments": [
-            "Desktop"
+            "Desktop",
+            "Mobile"
         ],
         "sourceUrl": "examples/component/wrapper/monacoEditor",
         "urls": {
