@@ -1,18 +1,23 @@
-import Button             from '../../../src/button/Base.mjs';
-import Component          from '../../../src/component/Base.mjs';
-import Container          from '../../../src/container/Base.mjs';
-import SliderField        from '../../../src/form/field/Slider.mjs';
-import ThemeSwitcher      from '../../../src/button/ThemeSwitcher.mjs';
-import TunnelCanvas       from './TunnelCanvas.mjs';
-import {DEFAULT_SETTINGS} from './settings.mjs';
-import Viewport           from '../../../src/container/Viewport.mjs';
+import Button                                from '../../../src/button/Base.mjs';
+import Component                             from '../../../src/component/Base.mjs';
+import Container                             from '../../../src/container/Base.mjs';
+import HashHistory                           from '../../../src/util/HashHistory.mjs';
+import PolarCanvas                           from './PolarCanvas.mjs';
+import SliderField                           from '../../../src/form/field/Slider.mjs';
+import TelemetryGrid                         from './TelemetryGrid.mjs';
+import ThemeSwitcher                         from '../../../src/button/ThemeSwitcher.mjs';
+import TunnelCanvas                          from './TunnelCanvas.mjs';
+import Viewport                              from '../../../src/container/Viewport.mjs';
+import {DEFAULT_SETTINGS}                    from './settings.mjs';
+import {PRESETS, PRESET_LIST, matchPresetId} from './presets.mjs';
+import {decodeTunnelHash, encodeTunnelHash}  from './urlCodec.mjs';
 
 /**
  * @summary Wind Tunnel Studio viewport for Aether Tunnel.
  *
- * Keeps every control reactive in the App Worker while the Navier Stokes solver and WebGL2
- * rendering run inside Neo.worker.Canvas. Visitors can swap the obstacle, tilt the airfoil,
- * tune wind and vorticity, switch visualization modes and stir the flow with the pointer.
+ * Keeps every control, live aerodynamic readout, Lift/Drag polar plot, and sortable run
+ * comparison grid reactive in the App Worker while the Navier Stokes solver and both
+ * OffscreenCanvas renderers execute inside `Neo.worker.Canvas`.
  *
  * @class Neo.examples.worker.aetherTunnel.Viewport
  * @extends Neo.container.Viewport
@@ -45,14 +50,35 @@ class TunnelViewport extends Viewport {
                 vdom  :
                 {tag: 'header', cn: [
                     {tag: 'h1', text: 'Aether Tunnel'},
-                    {tag: 'span', cls: ['aether-tagline'], text: 'WebGL2 Navier Stokes wind tunnel in the Canvas Worker'}
+                    {tag: 'span', cls: ['aether-tagline'], text: 'WebGL2 Navier-Stokes'}
                 ]}
+            }, {
+                module   : Component,
+                cls      : ['aether-aero-pill'],
+                flex     : 'none',
+                reference: 'aero-readout',
+                text     : 'Cl — · Cd — · L/D —'
             }, {
                 module   : Component,
                 cls      : ['aether-stats'],
                 flex     : 'none',
                 reference: 'stats',
                 text     : 'Solver starting'
+            }, {
+                module   : Button,
+                cls      : ['aether-action', 'aether-action-primary'],
+                disabled : true,
+                flex     : 'none',
+                handler  : 'up.onRecordRunClick',
+                reference: 'record-button',
+                text     : 'Record Run'
+            }, {
+                module   : Button,
+                cls      : ['aether-action'],
+                flex     : 'none',
+                handler  : 'up.onShareClick',
+                reference: 'share-button',
+                text     : 'Copy Share Link'
             }, {
                 module   : Button,
                 cls      : ['aether-action'],
@@ -79,10 +105,35 @@ class TunnelViewport extends Viewport {
             layout   : {ntype: 'hbox', align: 'stretch', wrap: 'wrap'},
             reference: 'main',
             items    : [{
-                module   : TunnelCanvas,
-                cls      : ['aether-stage'],
+                module   : Container,
+                cls      : ['aether-stage-column'],
                 flex     : 1,
-                reference: 'tunnel'
+                layout   : {ntype: 'vbox', align: 'stretch'},
+                reference: 'stage-column',
+                items    : [{
+                    module   : TunnelCanvas,
+                    cls      : ['aether-stage', 'aether-tunnel-canvas'],
+                    flex     : 1,
+                    reference: 'tunnel'
+                }, {
+                    module   : Container,
+                    cls      : ['aether-workbench'],
+                    flex     : 'none',
+                    layout   : {ntype: 'hbox', align: 'stretch', wrap: 'wrap'},
+                    reference: 'workbench',
+                    items    : [{
+                        module   : PolarCanvas,
+                        cls      : ['aether-polar-pane', 'aether-polar-canvas'],
+                        flex     : 1,
+                        reference: 'polar'
+                    }, {
+                        module   : TelemetryGrid,
+                        cls      : ['aether-grid-pane', 'aether-telemetry-grid'],
+                        flex     : 1.15,
+                        listeners: {runSelect: 'up.onRunSelect'},
+                        reference: 'telemetry-grid'
+                    }]
+                }]
             }, {
                 module   : Container,
                 cls      : ['aether-panel'],
@@ -90,6 +141,25 @@ class TunnelViewport extends Viewport {
                 layout   : {ntype: 'vbox', align: 'stretch'},
                 reference: 'panel',
                 items    : [{
+                    module: Component,
+                    cls   : ['aether-panel-title'],
+                    flex  : 'none',
+                    text  : 'Presets'
+                }, {
+                    module   : Container,
+                    cls      : ['aether-button-row', 'aether-preset-row'],
+                    flex     : 'none',
+                    layout   : {ntype: 'hbox', wrap: 'wrap'},
+                    reference: 'preset-row',
+                    items    : PRESET_LIST.map((preset, idx) => ({
+                        module   : Button,
+                        cls      : idx === 0 ? ['aether-choice', 'aether-choice-active'] : ['aether-choice'],
+                        handler  : 'up.onPresetClick',
+                        presetId : preset.id,
+                        reference: `preset-${preset.id}`,
+                        text     : preset.label
+                    }))
+                }, {
                     module: Component,
                     cls   : ['aether-panel-title'],
                     flex  : 'none',
@@ -236,7 +306,25 @@ class TunnelViewport extends Viewport {
                     cls      : ['aether-hint'],
                     flex     : 'none',
                     reference: 'hint',
-                    text     : 'Drag inside the tunnel to stir eddies. Tilt the airfoil past 18 degrees to watch the wake separate, or pick the cylinder for a vortex street.'
+                    text     : 'Sweep Angle of Attack to trace the Lift/Drag polar curve, click Record Run to log snapshots into the sortable comparison grid, or share any configuration by link.'
+                }, {
+                    module   : Component,
+                    cls      : ['aether-share-fallback'],
+                    flex     : 'none',
+                    hidden   : true,
+                    reference: 'share-fallback',
+                    vdom     : {
+                        cn: [{
+                            cls : ['aether-share-fallback-label'],
+                            text: 'Clipboard blocked — copy share link:'
+                        }, {
+                            tag         : 'input',
+                            'aria-label': 'Shareable tunnel link',
+                            cls         : ['aether-share-fallback-url'],
+                            readOnly    : true,
+                            value       : ''
+                        }]
+                    }
                 }]
             }]
         }],
@@ -248,21 +336,80 @@ class TunnelViewport extends Viewport {
     }
 
     /**
+     * @member {Object|null} latestTelemetry=null
+     * @protected
+     */
+    latestTelemetry = null
+    /**
+     * @member {Promise|null} pendingSync=null
+     * @protected
+     */
+    pendingSync = null
+    /**
      * @member {Object} settings
      * @protected
      */
     settings = {...DEFAULT_SETTINGS}
+    /**
+     * @member {Number} settingsRevision=0
+     * @protected
+     */
+    settingsRevision = 0
+    /**
+     * @member {Number} shareNoticeToken=0
+     * @protected
+     */
+    shareNoticeToken = 0
+    /**
+     * @member {Boolean} syncingControls=false
+     * @protected
+     */
+    syncingControls = false
 
     /**
-     * @param {Object} config Component config
+     * @summary Applies a full configuration snapshot, syncing every control and pushing to the solver.
+     * @param {Object} nextSettings Complete or partial settings snapshot
+     * @param {Boolean} [resetFlow=false] True to reset the fluid field after applying
+     * @protected
      */
-    construct(config) {
-        super.construct(config);
+    async applyFullSettings(nextSettings, resetFlow=false) {
+        let me       = this,
+            tunnel   = me.getReference('tunnel'),
+            revision = ++me.settingsRevision;
 
-        let me = this;
+        Object.assign(me.settings, nextSettings);
+        me.latestTelemetry = null;
+        me.syncControls();
+        me.updateRecordButton();
+        me.updateAeroReadout(null);
 
-        me.getReference('tunnel')?.pushSettings(me.settings);
-        me.pollStats()
+        if (tunnel) {
+            let syncTask = (async () => {
+                await tunnel.pushSettings({...me.settings, settingsRevision: revision});
+
+                if (resetFlow && !me.isDestroyed && me.settingsRevision === revision) {
+                    await tunnel.resetFlow(revision)
+                }
+
+                if (!me.isDestroyed && me.settingsRevision === revision) {
+                    await me.refreshTelemetry(revision)
+                }
+            })();
+
+            me.pendingSync = syncTask;
+
+            try {
+                await syncTask
+            } finally {
+                if (me.pendingSync === syncTask) {
+                    me.pendingSync = null
+                }
+            }
+        }
+
+        if (!me.isDestroyed && me.settingsRevision === revision) {
+            me.syncRouteHash()
+        }
     }
 
     /**
@@ -270,17 +417,101 @@ class TunnelViewport extends Viewport {
      * @param {Object} patch Settings patch
      * @protected
      */
-    applySettings(patch) {
-        let me = this;
+    async applySettings(patch) {
+        let me       = this,
+            tunnel   = me.getReference('tunnel'),
+            revision = ++me.settingsRevision;
 
         Object.assign(me.settings, patch);
-        me.getReference('tunnel')?.pushSettings(patch)
+        me.latestTelemetry = null;
+        me.syncPresetHighlight();
+        me.updateRecordButton();
+        me.updateAeroReadout(null);
+
+        if (tunnel) {
+            let syncTask = (async () => {
+                await tunnel.pushSettings({...patch, settingsRevision: revision});
+
+                if (!me.isDestroyed && me.settingsRevision === revision) {
+                    await me.refreshTelemetry(revision)
+                }
+            })();
+
+            me.pendingSync = syncTask;
+
+            try {
+                await syncTask
+            } finally {
+                if (me.pendingSync === syncTask) {
+                    me.pendingSync = null
+                }
+            }
+        }
+    }
+
+    /**
+     * @summary Formats a descriptive comparison-grid label from an atomic observation's settings.
+     * @param {Object} obsSettings Settings captured with the observation
+     * @returns {String}
+     * @protected
+     */
+    buildRunLabel(obsSettings) {
+        let presetId = matchPresetId(obsSettings);
+
+        if (presetId) {
+            return PRESETS[presetId].label
+        }
+
+        if (obsSettings.obstacle === 'airfoil') {
+            return `NACA ${obsSettings.profile} ${obsSettings.angle}°`
+        }
+
+        if (obsSettings.obstacle === 'cylinder') {
+            return `Cylinder ${Math.round(obsSettings.wind * 100)}%`
+        }
+
+        return `Venturi ${Math.round(obsSettings.wind * 100)}%`
+    }
+
+    /**
+     * @summary Unsubscribes the hash-route listener before tearing down the viewport.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        HashHistory.un('change', this.onHashHistoryChange, this);
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Resolves the active window's initial URL hash string from `HashHistory` or `Neo.config`.
+     * @returns {String}
+     * @protected
+     */
+    getInitialUrlHash() {
+        let {windowId} = this,
+            raw;
+
+        if (windowId !== undefined && Object.hasOwn(HashHistory.stacks, windowId)) {
+            raw = HashHistory.stacks[windowId][0]?.hashString
+        }
+
+        if (raw === undefined && windowId !== undefined) {
+            raw = Neo.windowConfigs?.[windowId]?.hash?.hashString
+        }
+
+        if (raw === undefined) {
+            let configHash = Neo.config.hash;
+
+            raw = typeof configHash === 'string' ? configHash : configHash?.hashString
+        }
+
+        return typeof raw === 'string' ? raw : ''
     }
 
     /**
      * @summary Marks one choice button active inside its row.
      * @param {String} rowReference Row container reference
-     * @param {Object} activeButton Button to activate
+     * @param {Object|null} activeButton Button to activate
      * @protected
      */
     markActive(rowReference, activeButton) {
@@ -294,8 +525,59 @@ class TunnelViewport extends Viewport {
      * @param {Object} data Change payload
      */
     onAngleChange(data) {
-        this.getReference('angle-slider').labelText = `Angle of Attack: ${data.value}°`;
-        this.applySettings({angle: data.value})
+        let me = this;
+
+        me.getReference('angle-slider').labelText = `Angle of Attack: ${data.value}°`;
+
+        if (!me.syncingControls) {
+            me.applySettings({angle: data.value})
+        }
+    }
+
+    /**
+     * @summary Restores any `#aether=...` share link once child controls exist and starts telemetry polling.
+     * @protected
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me      = this,
+            initial = decodeTunnelHash(me.getInitialUrlHash());
+
+        if (initial) {
+            Object.assign(me.settings, initial);
+            me.syncControls()
+        }
+
+        HashHistory.on('change', me.onHashHistoryChange, me);
+        me.settingsRevision++;
+        me.getReference('tunnel')?.pushSettings({...me.settings, settingsRevision: me.settingsRevision});
+        me.pollTelemetry()
+    }
+
+    /**
+     * @summary Applies an external `#aether=...` URL hash change onto the live tunnel studio.
+     * @param {Object} data HashHistory change payload
+     * @protected
+     */
+    onHashHistoryChange(data) {
+        let me = this;
+
+        if (me.isDestroyed || (data?.windowId !== undefined && me.windowId !== undefined && data.windowId !== me.windowId)) {
+            return
+        }
+
+        let decoded = decodeTunnelHash(data?.hashString || '');
+
+        if (!decoded) {
+            return
+        }
+
+        if (encodeTunnelHash(decoded) === encodeTunnelHash(me.settings)) {
+            return
+        }
+
+        me.applyFullSettings(decoded, false)
     }
 
     /**
@@ -332,6 +614,23 @@ class TunnelViewport extends Viewport {
     }
 
     /**
+     * @summary Loads one of the five playable aerodynamic presets.
+     * @param {Object} data Click payload
+     */
+    onPresetClick(data) {
+        let presetId = data.component.presetId,
+            preset   = PRESETS[presetId];
+
+        if (!preset) {
+            return
+        }
+
+        let {label, ...settings} = preset;
+
+        return this.applyFullSettings(settings, true)
+    }
+
+    /**
      * @summary Handles NACA profile selection.
      * @param {Object} data Click payload
      */
@@ -343,10 +642,137 @@ class TunnelViewport extends Viewport {
     }
 
     /**
+     * @summary Appends one matching, available solver telemetry observation into the sortable comparison grid.
+     * @returns {Promise<Neo.data.Record|null>}
+     */
+    async onRecordRunClick() {
+        let me             = this,
+            grid           = me.getReference('telemetry-grid'),
+            targetRevision = me.settingsRevision;
+
+        if (!grid?.store) {
+            return null
+        }
+
+        if (me.pendingSync) {
+            await me.pendingSync.catch(() => null)
+        }
+
+        if (me.isDestroyed || me.settingsRevision !== targetRevision) {
+            return null
+        }
+
+        if (!me.latestTelemetry || me.latestTelemetry.settingsRevision !== targetRevision) {
+            await me.refreshTelemetry(targetRevision)
+        }
+
+        let obs = me.latestTelemetry;
+
+        if (me.isDestroyed || me.settingsRevision !== targetRevision || !obs?.available || obs.settingsRevision !== targetRevision) {
+            return null
+        }
+
+        let obsSettings = obs.settings || me.settings;
+
+        return grid.store.recordSnapshot({
+            angle    : obsSettings.angle,
+            cd       : obs.cd,
+            cl       : obs.cl,
+            label    : me.buildRunLabel(obsSettings),
+            ldRatio  : obs.ldRatio,
+            mode     : obsSettings.mode,
+            obstacle : obsSettings.obstacle,
+            profile  : obsSettings.profile,
+            reynolds : obs.reynolds,
+            stall    : obs.stall,
+            strouhal : obs.strouhal,
+            viscosity: obsSettings.viscosity,
+            vorticity: obsSettings.vorticity,
+            wind     : obsSettings.wind
+        })
+    }
+
+    /**
      * @summary Resets the flow field.
      */
     onResetClick() {
-        this.getReference('tunnel')?.resetFlow()
+        let me       = this,
+            revision = ++me.settingsRevision;
+
+        me.latestTelemetry = null;
+        me.updateRecordButton();
+        me.updateAeroReadout(null);
+        me.getReference('tunnel')?.resetFlow(revision)
+    }
+
+    /**
+     * @summary Restores the tunnel configuration from a selected row in `TelemetryGrid`.
+     * @param {Object} data Grid selection event payload
+     */
+    onRunSelect({record}) {
+        if (!record) {
+            return
+        }
+
+        this.applyFullSettings({
+            angle    : record.angle,
+            mode     : record.mode,
+            obstacle : record.obstacle,
+            profile  : record.profile,
+            viscosity: record.viscosity,
+            vorticity: record.vorticity,
+            wind     : record.wind
+        }, false)
+    }
+
+    /**
+     * @summary Encodes active tunnel settings into the URL hash and copies the shareable link, revealing a selectable fallback when clipboard access fails.
+     * @param {Object} data Click payload
+     * @returns {Promise<Boolean>} True when the clipboard write succeeded
+     */
+    async onShareClick(data) {
+        let me       = this,
+            button   = data?.component || me.getReference('share-button'),
+            fallback = me.getReference('share-fallback'),
+            hash     = encodeTunnelHash(me.settings),
+            href     = await Promise.resolve(Neo.Main.getByPath?.({path: 'document.URL', windowId: me.windowId})).catch(() => null),
+            url      = href ? new URL(href) : null,
+            copied   = false;
+
+        if (url) {
+            url.hash = hash
+        }
+
+        let shareText = url ? url.href : hash;
+
+        await me.syncRouteHash(hash);
+
+        if (url) {
+            copied = (await Promise.resolve(Neo.main.DomAccess.writeClipboardText?.({text: url.href, windowId: me.windowId})).catch(() => false)) === true
+        }
+
+        if (fallback && !me.isDestroyed && !fallback.isDestroyed) {
+            if (copied) {
+                fallback.hidden = true
+            } else {
+                fallback.vdom.cn[1].value = shareText;
+                fallback.hidden           = false;
+                fallback.update()
+            }
+        }
+
+        if (button && !me.isDestroyed && !button.isDestroyed) {
+            let token = ++me.shareNoticeToken;
+
+            button.text = copied ? 'Link Copied' : 'Link in URL';
+            await me.timeout(copied ? 2000 : 3500);
+
+            if (!me.isDestroyed && !button.isDestroyed && me.shareNoticeToken === token) {
+                button.text = 'Copy Share Link'
+            }
+        }
+
+        return copied
     }
 
     /**
@@ -354,8 +780,13 @@ class TunnelViewport extends Viewport {
      * @param {Object} data Change payload
      */
     onViscosityChange(data) {
-        this.getReference('viscosity-slider').labelText = `Viscosity: ${data.value}%`;
-        this.applySettings({viscosity: data.value / 100})
+        let me = this;
+
+        me.getReference('viscosity-slider').labelText = `Viscosity: ${data.value}%`;
+
+        if (!me.syncingControls) {
+            me.applySettings({viscosity: data.value / 100})
+        }
     }
 
     /**
@@ -363,8 +794,13 @@ class TunnelViewport extends Viewport {
      * @param {Object} data Change payload
      */
     onVorticityChange(data) {
-        this.getReference('vorticity-slider').labelText = `Vorticity Confinement: ${data.value}`;
-        this.applySettings({vorticity: data.value})
+        let me = this;
+
+        me.getReference('vorticity-slider').labelText = `Vorticity Confinement: ${data.value}`;
+
+        if (!me.syncingControls) {
+            me.applySettings({vorticity: data.value})
+        }
     }
 
     /**
@@ -372,27 +808,173 @@ class TunnelViewport extends Viewport {
      * @param {Object} data Change payload
      */
     onWindChange(data) {
-        this.getReference('wind-slider').labelText = `Wind Speed: ${data.value}%`;
-        this.applySettings({wind: data.value / 100})
+        let me = this;
+
+        me.getReference('wind-slider').labelText = `Wind Speed: ${data.value}%`;
+
+        if (!me.syncingControls) {
+            me.applySettings({wind: data.value / 100})
+        }
     }
 
     /**
-     * @summary Polls renderer statistics for the header readout.
+     * @summary Polls throttled telemetry (~8 Hz) for the polar plot and header readouts, plus stats (~1 Hz).
      * @protected
      */
-    async pollStats() {
-        let me = this;
+    async pollTelemetry() {
+        let me   = this,
+            tick = 0;
 
         while (!me.isDestroyed) {
-            let pending = me.getReference('tunnel')?.getStats(),
-                stats   = pending ? await pending.catch(() => null) : null,
-                label   = me.getReference('stats');
+            await me.refreshTelemetry();
 
-            if (stats && label) {
-                label.text = `${stats.fps} fps · ${stats.frames} frames · ${stats.steps} steps · ${stats.fallback ? 'CPU fallback' : 'WebGL2 solver'}`
+            if (tick % 6 === 0 && !me.isDestroyed) {
+                let statsPending = me.getReference('tunnel')?.getStats(),
+                    stats        = statsPending ? await statsPending.catch(() => null) : null,
+                    label        = me.getReference('stats');
+
+                if (stats && label && !me.isDestroyed) {
+                    label.text = `${stats.fps} fps · ${stats.steps} steps · ${stats.fallback ? 'CPU' : 'WebGL2'}`
+                }
             }
 
-            await me.timeout(1000)
+            tick++;
+            await me.timeout(125)
+        }
+    }
+
+    /**
+     * @summary Fetches the latest solver telemetry snapshot and applies it only when its revision matches current settings.
+     * @param {Number} [expectedRevision=this.settingsRevision] Expected settings revision
+     * @returns {Promise<Object|null>}
+     * @protected
+     */
+    async refreshTelemetry(expectedRevision=this.settingsRevision) {
+        let me        = this,
+            pending   = me.getReference('tunnel')?.getTelemetry(),
+            telemetry = pending ? await pending.catch(() => null) : null;
+
+        if (!telemetry || me.isDestroyed || me.settingsRevision !== expectedRevision) {
+            return null
+        }
+
+        if (telemetry.settingsRevision !== me.settingsRevision) {
+            return null
+        }
+
+        me.latestTelemetry = telemetry;
+        me.updateAeroReadout(telemetry);
+        me.updateRecordButton();
+        me.getReference('polar')?.pushSnapshot(telemetry);
+
+        return telemetry
+    }
+
+    /**
+     * @summary Synchronizes all panel buttons and sliders to match `me.settings`.
+     * @protected
+     */
+    syncControls() {
+        let me          = this,
+            s           = me.settings,
+            angleSlider = me.getReference('angle-slider'),
+            windSlider  = me.getReference('wind-slider'),
+            viscSlider  = me.getReference('viscosity-slider'),
+            vortSlider  = me.getReference('vorticity-slider'),
+            windPct     = Math.round(s.wind * 100),
+            viscPct     = Math.round(s.viscosity * 100);
+
+        me.syncingControls = true;
+
+        try {
+            me.markActive('obstacle-row', me.getReference(`obstacle-${s.obstacle}`));
+            me.markActive('profile-row', me.getReference(`profile-${s.profile}`));
+            me.markActive('mode-row', me.getReference(`mode-${s.mode}`));
+            me.syncPresetHighlight();
+
+            angleSlider?.set({labelText: `Angle of Attack: ${s.angle}°`, value: s.angle});
+            windSlider?.set({labelText: `Wind Speed: ${windPct}%`, value: windPct});
+            viscSlider?.set({labelText: `Viscosity: ${viscPct}%`, value: viscPct});
+            vortSlider?.set({labelText: `Vorticity Confinement: ${s.vorticity}`, value: s.vorticity})
+        } finally {
+            me.syncingControls = false
+        }
+    }
+
+    /**
+     * @summary Updates the active preset button highlight based on current settings.
+     * @protected
+     */
+    syncPresetHighlight() {
+        let me       = this,
+            presetId = matchPresetId(me.settings);
+
+        me.markActive('preset-row', presetId ? me.getReference(`preset-${presetId}`) : null)
+    }
+
+    /**
+     * @summary Replaces the window location hash with the encoded tunnel state.
+     * @param {String} [hash] Optional pre-encoded hash
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async syncRouteHash(hash) {
+        let me = this;
+
+        if (!me.windowId) {
+            return
+        }
+
+        await Promise.resolve(Neo.Main.setRoute?.({
+            replace : true,
+            value   : hash || encodeTunnelHash(me.settings),
+            windowId: me.windowId
+        })).catch(() => null)
+    }
+
+    /**
+     * @summary Updates the live aerodynamic telemetry pill and stall alert style in the header.
+     * @param {Object|null} telemetry Aerodynamic telemetry snapshot
+     * @protected
+     */
+    updateAeroReadout(telemetry) {
+        let readout = this.getReference('aero-readout');
+
+        if (!readout) {
+            return
+        }
+
+        if (!telemetry) {
+            readout.toggleCls('aether-aero-stall', false);
+            readout.text = 'Sampling solver…';
+            return
+        }
+
+        if (telemetry.available === false || !Number.isFinite(telemetry.cl) || !Number.isFinite(telemetry.cd)) {
+            readout.toggleCls('aether-aero-stall', false);
+            readout.text = telemetry.unavailableReason || 'Telemetry unavailable';
+            return
+        }
+
+        let stallPrefix = telemetry.stall ? 'STALL · ' : '',
+            reK         = `${Math.round((telemetry.reynolds || 0) / 1000)}k`,
+            stPart      = telemetry.strouhal > 0 ? ` · St ${telemetry.strouhal.toFixed(2)}` : '';
+
+        readout.toggleCls('aether-aero-stall', Boolean(telemetry.stall));
+        readout.text = `${stallPrefix}Cl ${telemetry.cl.toFixed(2)} · Cd ${telemetry.cd.toFixed(2)} · L/D ${telemetry.ldRatio.toFixed(1)} · Re ${reK}${stPart}`
+    }
+
+    /**
+     * @summary Enables `Record Run` only when a matching, solver-backed telemetry observation is ready.
+     * @protected
+     */
+    updateRecordButton() {
+        let me     = this,
+            button = me.getReference('record-button'),
+            ready  = Boolean(me.latestTelemetry?.available && me.latestTelemetry.settingsRevision === me.settingsRevision);
+
+        if (button && !button.isDestroyed) {
+            button.disabled = !ready
         }
     }
 }

@@ -99,6 +99,18 @@ class TunnelCanvas extends SharedCanvas {
     }
 
     /**
+     * @summary Reads the latest throttled aerodynamic telemetry and polar curve snapshot.
+     * @returns {Promise<Object|null>|undefined}
+     */
+    getTelemetry() {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            return me.renderer.getTelemetry({canvasId: me.getCanvasId(), windowId: me.windowId})
+        }
+    }
+
+    /**
      * @summary Starts a pointer brush stroke.
      * @param {Object} data Pointer event payload
      * @protected
@@ -175,13 +187,18 @@ class TunnelCanvas extends SharedCanvas {
 
     /**
      * @summary Clears the flow in the renderer.
+     * @param {Number} [settingsRevision] Optional monotonic revision tying the reset to App settings
      * @returns {Promise<void>|undefined}
      */
-    resetFlow() {
+    resetFlow(settingsRevision) {
         let me = this;
 
         if (me.isCanvasReady) {
-            return me.renderer.resetFlow({canvasId: me.getCanvasId(), windowId: me.windowId})
+            return me.renderer.resetFlow({
+                canvasId: me.getCanvasId(),
+                windowId: me.windowId,
+                ...(settingsRevision !== undefined ? {settingsRevision} : {})
+            })
         }
     }
 
