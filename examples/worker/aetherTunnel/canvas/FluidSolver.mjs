@@ -40,6 +40,16 @@ class FluidSolver extends Base {
      */
     pressure = null
     /**
+     * @member {String} shape='airfoil'
+     * @protected
+     */
+    shape = 'airfoil'
+    /**
+     * @member {Number} steps=0
+     * @protected
+     */
+    steps = 0
+    /**
      * @member {Float32Array|null} u=null
      * @protected
      */
@@ -58,8 +68,8 @@ class FluidSolver extends Base {
     /**
      * @summary Creates a CPU solver grid with laminar inflow already established.
      * @param {Object} config Component config Options object
-     * @param {Number} [data.height=72]
-     * @param {Number} [data.width=144]
+     * @param {Number} [config.height=72] Grid height in cells
+     * @param {Number} [config.width=144] Grid width in cells
      */
     construct(config={}) {
         super.construct(config);
@@ -381,7 +391,8 @@ class FluidSolver extends Base {
     setObstacle(data) {
         let me = this;
 
-        me.mask = FluidSolver.buildMask({height: me.height, width: me.width, ...data});
+        me.shape = data.shape || 'airfoil';
+        me.mask  = FluidSolver.buildMask({height: me.height, width: me.width, ...data});
         me.applyMask()
     }
 
@@ -401,10 +412,10 @@ class FluidSolver extends Base {
             vNext   = new Float32Array(me.v),
             dyeNext = new Float32Array(me.dye),
             aspect  = w / h,
-            keep    = 1 - viscosity * 0.012;
+            keep    = 1 - viscosity * 0.0045;
 
         for (let i=0; i < 9; i++) {
-            me.addSplat({amount: 0.55, radius: 0.012, x: 0.015, y: 0.12 + i * 0.095})
+            me.addSplat({amount: 0.15, radius: 0.012, x: 0.015, y: 0.12 + i * 0.095})
         }
 
         for (let row=1; row < h - 1; row++) {
@@ -418,19 +429,26 @@ class FluidSolver extends Base {
 
                 uNext[idx]   = me.sample({field: me.u, x: backX, y: backY}) * keep;
                 vNext[idx]   = me.sample({field: me.v, x: backX, y: backY}) * keep;
-                dyeNext[idx] = me.sample({field: me.dye, x: backX, y: backY}) * 0.996
+                dyeNext[idx] = me.sample({field: me.dye, x: backX, y: backY}) * 0.994
             }
         }
 
         me.set({dye: dyeNext, u: uNext, v: vNext});
 
+        me.steps++;
+
+        // Same alternating inflow seed as the GPU path, so the cylinder wake can
+        // break symmetry and shed instead of staying a steady symmetric bubble.
+        let perturb = me.shape === 'cylinder' ? Math.sin(me.steps * 0.035) * wind * 0.1 : 0;
+
         for (let row=0; row < h; row++) {
             me.u[row * w]     = wind;
-            me.v[row * w]     = 0;
-            me.u[row * w + 1] = wind
+            me.v[row * w]     = perturb;
+            me.u[row * w + 1] = wind;
+            me.v[row * w + 1] = perturb
         }
 
-        me.applyVorticity(vorticity * dt * 0.002);
+        me.applyVorticity(vorticity * dt * 0.005);
         me.project();
         me.applyMask()
     }

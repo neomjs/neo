@@ -30,12 +30,13 @@ uniform float uDissipation;
 uniform float uDt;
 uniform float uWind;
 uniform float uIsVelocity;
+uniform float uPerturb;
 void main() {
     vec2 vel = texture(uVelocity, vUv).xy;
     vec2 back = vUv - vel * uDt * vec2(0.42 / uAspect * 2.0, 0.42);
     vec4 value = texture(uSource, back) * uDissipation;
     if (uIsVelocity > 0.5) {
-        if (vUv.x < uTexel.x * 2.0) value = vec4(uWind, 0.0, 0.0, 1.0);
+        if (vUv.x < uTexel.x * 2.0) value = vec4(uWind, uPerturb, 0.0, 1.0);
         if (vUv.y < uTexel.y || vUv.y > 1.0 - uTexel.y) value.y = 0.0;
     }
     if (solidAt(vUv) > 0.5) value = vec4(0.0);
@@ -294,6 +295,11 @@ class TunnelRenderer extends Base {
      * @protected
      */
     splats = []
+    /**
+     * @member {Number} steps=0
+     * @protected
+     */
+    steps = 0
     /**
      * @member {Function[]} waiters=[]
      * @protected
@@ -658,7 +664,7 @@ class TunnelRenderer extends Base {
         }
 
         for (let i=0; i < 9; i++) {
-            me.splatPass({pair: me.glState.dye, radius: 0.00035, value: colors[i % 3].map(v => v * 0.16), x: 0.012, y: 0.12 + i * 0.095})
+            me.splatPass({pair: me.glState.dye, radius: 0.00035, value: colors[i % 3].map(v => v * 0.02), x: 0.012, y: 0.12 + i * 0.095})
         }
     }
 
@@ -825,8 +831,8 @@ class TunnelRenderer extends Base {
                 for (let x=0.03; x < 0.98; x += 0.018) {
                     me.splatPass({
                         pair  : me.glState.dye,
-                        radius: 0.0011,
-                        value : colors[i % 3].map(v => v * 0.16),
+                        radius: 0.0006,
+                        value : colors[i % 3].map(v => v * 0.025),
                         x,
                         y     : 0.12 + i * 0.095
                     })
@@ -951,14 +957,23 @@ class TunnelRenderer extends Base {
             aspect   = state.simW / state.simH;
 
         me.applySplats();
+        me.steps++;
+
+        // A perfectly symmetric laminar start suppresses the Karman instability in a
+        // dissipative solver, so the cylinder inflow carries a small alternating
+        // transverse seed, like the trip disturbance in a real tunnel.
+        let perturb = settings.obstacle === 'cylinder'
+            ? Math.sin(me.steps * 0.035) * settings.wind * 0.1
+            : 0;
 
         me.pass({name: 'advect', setup: set => {
             me.bindTex({set, target: state.velocity.read, uniform: 'uSource', unit: 0});
             me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
             set('uAspect', aspect);
-            set('uDissipation', 0.999 - settings.viscosity * 0.008);
+            set('uDissipation', 0.9995 - settings.viscosity * 0.003);
             set('uDt', dt);
             set('uIsVelocity', 1.0);
+            set('uPerturb', perturb);
             set('uWind', settings.wind)
         }, target: state.velocity.write});
         state.velocity.swap();
@@ -969,7 +984,7 @@ class TunnelRenderer extends Base {
             me.bindTex({set, target: state.curl, uniform: 'uCurl', unit: 0});
             me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
             set('uDt', dt);
-            set('uStrength', settings.vorticity * 0.055)
+            set('uStrength', settings.vorticity * 0.13)
         }, target: state.velocity.write});
         state.velocity.swap();
 
@@ -999,9 +1014,10 @@ class TunnelRenderer extends Base {
             me.bindTex({set, target: state.dye.read, uniform: 'uSource', unit: 0});
             me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
             set('uAspect', aspect);
-            set('uDissipation', 0.996 - settings.viscosity * 0.004);
+            set('uDissipation', 0.994 - settings.viscosity * 0.004);
             set('uDt', dt);
             set('uIsVelocity', 0.0);
+            set('uPerturb', 0);
             set('uWind', settings.wind)
         }, target: state.dye.write});
         state.dye.swap();
