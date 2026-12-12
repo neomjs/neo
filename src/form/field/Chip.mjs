@@ -46,8 +46,8 @@ class Chip extends ComboBox {
          * @member {Object} listConfig
          */
         listConfig: {
-            useCheckBoxes   : true,
-            selectionModel  : {
+            useCheckBoxes : true,
+            selectionModel: {
                 singleSelect : false,
                 stayInList   : false,
                 toggleOnClick: true
@@ -267,7 +267,7 @@ class Chip extends ComboBox {
         value = super.beforeSetListConfig(value || {}, oldValue) || {};
 
         return {
-            useCheckBoxes   : true,
+            useCheckBoxes : true,
             ...value,
             selectionModel: {
                 stayInList: false,

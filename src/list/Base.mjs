@@ -211,9 +211,23 @@ class List extends Component {
         {tag: 'ul', cn: []}
     }
 
+    /**
+     * Tracks whether the incoming store was built by this list.
+     * @member {Boolean} #buildsStore=false
+     * @private
+     */
     #buildsStore = false
+    /**
+     * The store built by this list and released on replacement or teardown.
+     * @member {Neo.data.Store|null} #ownedStore=null
+     * @private
+     */
     #ownedStore = null
-
+    /**
+     * The listeners attached to the current store.
+     * @member {Object} #storeListeners
+     * @private
+     */
     #storeListeners = {
         filter      : 'onStoreFilter',
         load        : 'onStoreLoad',

@@ -536,8 +536,7 @@ class ComboBox extends Picker {
             store         : me.listStore,
             windowId,
             ...listConfig,
-            // The field destroys what it owns; the list must not destroy what it only shows
-            cls             : listConfig?.cls ? NeoArray.union(['neo-combobox-list'], listConfig.cls) : ['neo-combobox-list']
+            cls           : listConfig?.cls ? NeoArray.union(['neo-combobox-list'], listConfig.cls) : ['neo-combobox-list']
         });
 
         me.getInputEl()['aria-controls'] = me.list.id;

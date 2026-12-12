@@ -93,10 +93,10 @@ class Container extends BaseContainer {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : {
-                module          : Launcher,
-                flex            : 1,
-                listeners       : {openApp: 'up.onLauncherOpenApp'},
-                store           : '@config:appStore'
+                module   : Launcher,
+                flex     : 1,
+                listeners: {openApp: 'up.onLauncherOpenApp'},
+                store    : '@config:appStore'
             }
         },
         /**
