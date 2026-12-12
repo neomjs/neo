@@ -1,5 +1,6 @@
-import Base          from '../../../../src/core/Base.mjs';
-import PhysicsEngine from './PhysicsEngine.mjs';
+import Base                        from '../../../../src/core/Base.mjs';
+import PhysicsEngine               from './PhysicsEngine.mjs';
+import {traceOrbit, trailCapacity} from './trail.mjs';
 
 const vertex = `#version 300 es
 layout(location=0) in vec4 point;
@@ -8,10 +9,11 @@ uniform vec3 camera; // world-space center and units per device pixel
 uniform bool ribbon, stream;
 uniform int warmStart;
 uniform vec3 shadow;
-out float fade, heat, disk;
+out float fade, heat, disk, side;
 
 void main() {
     fade = point.z;
+    side = (gl_VertexID & 1) == 0 ? -1. : 1.;
     heat = stream ? smoothstep(55., 520., length(point.zw)) : 0.;
     disk = step(float(warmStart), float(gl_VertexID));
     gl_PointSize = mix(2.4, 4.2, heat) * clamp(1000. / (camera.z * 620.), .63, 1.2);
@@ -33,7 +35,7 @@ uniform vec2 lightSource;
 uniform float lens;
 uniform bool grid, light, ribbon, aiming, stream;
 uniform vec3 ink;
-in float fade, heat, disk;
+in float fade, heat, disk, side;
 out vec4 color;
 
 float hash(vec2 p) {
@@ -107,7 +109,9 @@ void main() {
         return;
     }
     if (ribbon) {
-        color = vec4(ink, fade);
+        // Interpolated strip coordinates keep the edge soft even without multisampling.
+        float edge = max(.001, length(vec2(dFdx(side), dFdy(side))));
+        color = vec4(ink, fade * smoothstep(0., 1.2 * edge, 1. - abs(side)));
         return;
     }
     float pixel = camera.z;
@@ -217,6 +221,8 @@ class Spacetime extends Base {
     buffer = null
     /** @member {Float32Array} field */
     field = new Float32Array(PhysicsEngine.capacity * 4)
+    /** @member {Float32Array} path */
+    path = new Float32Array(trailCapacity * 3)
     /** @member {WebGLBuffer|null} points=null Persistent interleaved stream buffer. */
     points = null
     /** @member {WebGLProgram|null} program=null */
@@ -226,7 +232,7 @@ class Spacetime extends Base {
      */
     uniforms = {}
     /** @member {Float32Array} vertices */
-    vertices = new Float32Array(PhysicsEngine.trailLength * 6)
+    vertices = new Float32Array(trailCapacity * 6)
 
     /**
      * @summary Links the sky and trail passes and allocates one reusable strip buffer.
@@ -363,34 +369,56 @@ class Spacetime extends Base {
     }
 
     /**
-     * @summary Walks a wrapped trail oldest first, expanding each point along the path normal.
+     * @summary Expands the smooth path along its centered tangent with a soft tapered edge.
      * @param {Object} body
      * @param {Object} view
      */
-    drawTrail({cursor, samples, trail, type, x, y}, {light, pixel}) {
-        let {gl, uniforms, vertices} = this,
-            index                    = (cursor + trail.length - samples * 2) % trail.length,
-            planet                   = type === 'planet',
-            width                    = 1.25 * pixel;
+    drawTrail(body, {light, pixel}) {
+        let {gl, path, uniforms, vertices} = this,
+            {type, x, y}                   = body,
+            count                          = traceOrbit(body, path),
+            planet                         = type === 'planet',
+            lastDx                         = 0,
+            lastDy                         = 0;
 
-        for (let i = 0; i < samples; i++) {
-            let px    = trail[index],
-                py    = trail[index + 1],
-                next  = (index + 2) % trail.length,
-                dx    = (i + 1 === samples ? x : trail[next]) - px,
-                dy    = (i + 1 === samples ? y : trail[next + 1]) - py,
-                fade  = i / samples,
+        if (!count) {
+            return
+        }
+
+        for (let i = 0; i < count; i++) {
+            let index = i * 3,
+                prev  = Math.max(0, index - 3),
+                next  = Math.min(count - 1, i + 1) * 3,
+                px    = path[index],
+                py    = path[index + 1],
+                dx    = path[next] - path[prev],
+                dy    = path[next + 1] - path[prev + 1],
+                fade  = path[index + 2],
                 alpha = fade * Math.min(1, Math.hypot(x - px, y - py) / 18),
-                scale = width * (.25 + fade) / (Math.hypot(dx, dy) || 1),
                 pos   = i * 6;
+
+            // Keep the two sides of the strip in order across a reversal.
+            if (!dx && !dy) {
+                dx = px - path[prev];
+                dy = py - path[prev + 1]
+            }
+
+            if (dx * lastDx + dy * lastDy < 0) {
+                dx = -dx;
+                dy = -dy
+            }
+
+            let scale = pixel * (.9 + 1.25 * fade) / (Math.hypot(dx, dy) || 1);
+
+            lastDx = dx;
+            lastDy = dy;
 
             vertices[pos]     = px - dy * scale;
             vertices[pos + 1] = py + dx * scale;
             vertices[pos + 2] = alpha;
             vertices[pos + 3] = px + dy * scale;
             vertices[pos + 4] = py - dx * scale;
-            vertices[pos + 5] = alpha;
-            index             = next
+            vertices[pos + 5] = alpha
         }
 
         if (light) {
@@ -399,8 +427,8 @@ class Spacetime extends Base {
             gl.uniform3f(uniforms.ink, planet ? .17 : 1, planet ? .86 : .6, planet ? 1 : .24)
         }
 
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices, 0, samples * 6);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, samples * 2)
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices, 0, count * 6);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, count * 2)
     }
 }
 

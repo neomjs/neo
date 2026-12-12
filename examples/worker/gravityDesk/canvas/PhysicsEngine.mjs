@@ -11,8 +11,8 @@ class PhysicsEngine extends Base {
     static capacity = BODY_LIMIT
     /** @member {Number} particleCount=10000 */
     static particleCount = 10000
-    /** @member {Number} trailLength=180 */
-    static trailLength = 180
+    /** @member {Number} trailLength=360 Six seconds at 60 samples per simulated second. */
+    static trailLength = 360
 
     static config = {
         /**
@@ -135,7 +135,7 @@ class PhysicsEngine extends Base {
                 me.advanceParticles(2 * step)
             }
 
-            if (++me.ticks % 8 === 0) {
+            if (++me.ticks % 4 === 0) {
                 for (let body of bodies) {
                     let {cursor, trail} = body;
 

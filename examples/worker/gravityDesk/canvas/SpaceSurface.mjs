@@ -1,5 +1,6 @@
-import Base      from '../../../../src/canvas/Base.mjs';
-import Spacetime from './Spacetime.mjs';
+import Base                        from '../../../../src/canvas/Base.mjs';
+import Spacetime                   from './Spacetime.mjs';
+import {traceOrbit, trailCapacity} from './trail.mjs';
 
 /**
  * @summary One transferred canvas, its camera and its rendering resources. A desk surface
@@ -32,6 +33,8 @@ class SpaceSurface extends Base {
      * @member {Object} options
      */
     options = {grid: true, lens: 1}
+    /** @member {Float32Array|null} path=null Scratch space for the 2D fallback. */
+    path = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.Spacetime|null} sky=null */
     sky = null
 
@@ -155,21 +158,25 @@ class SpaceSurface extends Base {
             }
         }
 
-        for (let {cursor, id, mass, samples, trail, type, x, y} of bodies) {
-            let planet = type === 'planet',
-                color  = planet ? cyan : gold,
-                hole   = type === 'blackHole',
-                radius = hole ? 16 + 42 * Math.sqrt(mass / 8000) : (planet ? 11 : 8) + Math.cbrt(mass);
+        let path = me.path ??= new Float32Array(trailCapacity * 3);
+
+        context.lineJoin = 'round';
+
+        for (let body of bodies) {
+            let {id, mass, type, x, y} = body,
+                count                  = traceOrbit(body, path),
+                planet                 = type === 'planet',
+                color                  = planet ? cyan : gold,
+                hole                   = type === 'blackHole',
+                radius                 = hole ? 16 + 42 * Math.sqrt(mass / 8000) : (planet ? 11 : 8) + Math.cbrt(mass);
 
             context.beginPath();
             context.globalAlpha = .7;
             context.strokeStyle = color;
             context.lineWidth   = 1.5 / scale;
 
-            for (let i = samples; i > 0; i--) {
-                let index = (cursor + trail.length - 2 * i) % trail.length;
-
-                context.lineTo(trail[index], trail[index + 1])
+            for (let i = 0; i < count * 3; i += 3) {
+                context.lineTo(path[i], path[i + 1])
             }
 
             context.stroke();
