@@ -1184,7 +1184,7 @@ class Text extends Field {
     clear() {
         let me = this;
 
-        me.value = me.clearToOriginalValue ? me.originalConfig.value : null;
+        me.value = me.clearToOriginalValue ? me.getOriginalValue() : null;
         me.fire('clear')
     }
 
@@ -1317,6 +1317,14 @@ class Text extends Field {
      */
     getLabelId() {
         return `${this.id}__label`
+    }
+
+    /**
+     * @summary Returns the value to restore on Clear or Reset. A picker can restore a different value than it submits.
+     * @returns {*}
+     */
+    getOriginalValue() {
+        return this.originalConfig.value
     }
 
     /**
@@ -1634,7 +1642,7 @@ class Text extends Field {
             if (value !== null) {
                 me.originalConfig.value = value
             } else {
-                value = me.originalConfig.value
+                value = me.getOriginalValue()
             }
         }
 
