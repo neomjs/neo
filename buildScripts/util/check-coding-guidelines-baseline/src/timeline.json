@@ -11,7 +11,6 @@
     "max-positional-params": ["EventEditor.validateBound"],
     "method-order": ["EventEditor.afterSetBarId","EventEditor.formatFieldValue"],
     "no-private-methods": ["EventEditor.#focusBar"],
-    "prefer-batch-set": ["EventEditor.openForRecord"],
     "prefer-me-alias": ["EventEditor.get animateTarget","EventEditor.getFieldValue"]
   },
   "src/timeline/TimeAxis.mjs": {
@@ -29,7 +28,6 @@
   },
   "src/timeline/draggable/EventDragZone.mjs": {
     "method-order": ["EventDragZone.dragStart","EventDragZone.getDragElementRect"],
-    "prefer-batch-set": ["EventDragZone.resetDragState"],
     "prefer-me-alias": ["EventDragZone.getDragElementRoot","EventDragZone.getDragProxyStyle","EventDragZone.onDragMove","EventDragZone.resetDragState"]
   },
   "src/timeline/store/Events.mjs": {

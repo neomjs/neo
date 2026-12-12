@@ -350,17 +350,21 @@ class DemoBNativeWindowHost extends Base {
             me.crossWindowHosts.delete(workspaceId);
 
             if (isPopup2) {
-                me.crossWindowTarget2WindowId = null;
-                me.crossWindowStage2Promise   = null;
-                me.crossWindowStage2Resolve   = null;
-                me.crossWindowStage2Reject    = null;
-                me.kbdLivePopup2              = null
+                me.set({
+                    crossWindowStage2Promise  : null,
+                    crossWindowStage2Reject   : null,
+                    crossWindowStage2Resolve  : null,
+                    crossWindowTarget2WindowId: null,
+                    kbdLivePopup2             : null
+                })
             } else {
-                me.crossWindowTargetWindowId = null;
-                me.crossWindowStagePromise   = null;
-                me.crossWindowStageResolve   = null;
-                me.crossWindowStageReject    = null;
-                me.kbdLivePopup              = null
+                me.set({
+                    crossWindowStagePromise  : null,
+                    crossWindowStageReject   : null,
+                    crossWindowStageResolve  : null,
+                    crossWindowTargetWindowId: null,
+                    kbdLivePopup             : null
+                })
             }
 
             me.crossWindowGestureResolve = null;

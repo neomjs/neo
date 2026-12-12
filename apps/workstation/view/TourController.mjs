@@ -891,12 +891,14 @@ class TourController extends Controller {
         if (takeHoldMs !== undefined) me.takeHoldMs = takeHoldMs;
         me.holds = [];
         me.setState({'tour.gatePrompt': null, 'tour.running': true, 'tour.totalBeats': TourController.totalBeats(script).length});
-        me.cueErrors       = [];
-        me.cuePromise      = Promise.resolve();
-        me.cueReceipts     = [];
         me.cueSettlements.clear();
-        me.lastTourReceipt = null;
-        me.progressPromise = Promise.resolve();
+        me.set({
+            cueErrors      : [],
+            cuePromise     : Promise.resolve(),
+            cueReceipts    : [],
+            lastTourReceipt: null,
+            progressPromise: Promise.resolve()
+        });
         await me.trap(me.setPipProgress(0));
 
         let reset = await me.trap(workspace.resetTopology('shipped'));

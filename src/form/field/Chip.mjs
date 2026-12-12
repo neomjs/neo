@@ -508,8 +508,10 @@ class Chip extends ComboBox {
             }).filter(Boolean),
             filter = store.getFilter(me.displayField, null);
 
-        me.hintRecordId = null;
-        me.value        = records;
+        me.set({
+            hintRecordId: null,
+            value       : records
+        });
 
         // A committed selection starts the next search from a clean input and full option set.
         me.programmaticValueChange = true;

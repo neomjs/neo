@@ -212,9 +212,11 @@ class Animate extends Base {
 
         me.adjustCreateItem();
 
-        me.ownerOnStoreLoad         = owner.onStoreLoad        .bind(owner);
-        me.ownerOnStoreRecordChange = owner.onStoreRecordChange.bind(owner);
-        me.ownerLoadHandler         = me.onStoreLoad           .bind(me);
+        me.set({
+            ownerLoadHandler        : me.onStoreLoad           .bind(me),
+            ownerOnStoreLoad        : owner.onStoreLoad        .bind(owner),
+            ownerOnStoreRecordChange: owner.onStoreRecordChange.bind(owner)
+        });
 
         owner.onStoreFilter       = me.onStoreFilter      .bind(me);
         owner.onStoreLoad         = me.ownerLoadHandler;

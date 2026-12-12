@@ -457,15 +457,17 @@ class SortZone extends DragZone {
 
             if (!me.isWindowDragging) {
                 if (isMovingOut && intersectionRatio < me.detachThreshold) {
-                    me.isWindowDragging = true; // window-drag phase begins
                     // Re-entry must be earned: the ratio has to sit below reattachThreshold before a
                     // return counts. A slow exit (crossing at ~detachThreshold) starts UNarmed; a
                     // single-move fling that already landed below reattachThreshold is pre-armed.
                     // From the next sample on this branch reads the min-area coverage scale, so the
                     // arming test and the direction baseline both seed in that scale here.
-                    me.reattachArmed         = coverageRatio < me.reattachThreshold;
-                    me.lastIntersectionRatio = coverageRatio;
-                    me.lastProxyDims         = {height: proxyRect.height, width: proxyRect.width};
+                    me.set({
+                        isWindowDragging     : true, // window-drag phase begins
+                        lastIntersectionRatio: coverageRatio,
+                        lastProxyDims        : {height: proxyRect.height, width: proxyRect.width},
+                        reattachArmed        : coverageRatio < me.reattachThreshold
+                    });
 
                     me.fire('dragBoundaryExit', {
                         draggedItem: me.dragComponent,
@@ -576,11 +578,13 @@ class SortZone extends DragZone {
             return
         }
 
-        me.currentIndex     = me.startIndex;
-        me.isOverDragging   = false;
-        me.isWindowDragging = false;
-        me.lastProxyDims    = null;
-        me.reattachArmed    = false;
+        me.set({
+            currentIndex    : me.startIndex,
+            isOverDragging  : false,
+            isWindowDragging: false,
+            lastProxyDims   : null,
+            reattachArmed   : false
+        });
 
         me.fire('dragCancel', data);
 
@@ -628,9 +632,11 @@ class SortZone extends DragZone {
     startDrag(data, prepare) {
         let me = this;
 
-        me.dragEndActive   = false;
-        me.dragEndLatch    = null;
-        me.pendingDragMove = null;
+        me.set({
+            dragEndActive  : false,
+            dragEndLatch   : null,
+            pendingDragMove: null
+        });
 
         return super.startDrag(data, prepare)
     }

@@ -53,7 +53,6 @@
   },
   "src/calendar/view/month/Component.mjs": {
     "class-summary-first": ["Component"],
-    "prefer-batch-set": ["Component.afterSetLocale"],
     "static-config-order": ["Component.weekStartDay_"]
   },
   "src/calendar/view/month/EventDragZone.mjs": {

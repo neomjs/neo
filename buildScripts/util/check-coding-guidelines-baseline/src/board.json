@@ -2,7 +2,6 @@
   "src/board/CardEditor.mjs": {
     "compact-jsdoc-loss": ["CardEditor.fieldMap","CardEditor.headerConfig","CardEditor.title"],
     "max-positional-params": ["CardEditor.parseFieldValue"],
-    "prefer-batch-set": ["CardEditor.openForCard"],
     "prefer-me-alias": ["CardEditor.afterSetCard"]
   },
   "src/board/Column.mjs": {

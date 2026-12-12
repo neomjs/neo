@@ -245,9 +245,11 @@ class Workspace extends VesselWorkspace {
 
         let me = this;
 
-        me.dockModel         = WorkspaceDocument.clone(me.initialTopology?.workspaces[Workspace.MAIN_WORKSPACE_ID] ?? me.perspectives.shipped);
-        me.dockService       = Neo.create(DockService, {});
-        me.perspectiveStore  = Neo.create(PerspectiveLibrary, {declaredPerspectives: () => me.declaredPerspectives()});
+        me.set({
+            dockModel       : WorkspaceDocument.clone(me.initialTopology?.workspaces[Workspace.MAIN_WORKSPACE_ID] ?? me.perspectives.shipped),
+            dockService     : Neo.create(DockService, {}),
+            perspectiveStore: Neo.create(PerspectiveLibrary, {declaredPerspectives: () => me.declaredPerspectives()})
+        });
         me.topologyLibrary ??= Neo.create(TopologyLibrary, {
             collection: Persistence.createTopologyCollection([], {activeLayoutId: null}).collection
         });

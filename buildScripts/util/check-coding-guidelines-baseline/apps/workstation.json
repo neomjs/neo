@@ -46,7 +46,6 @@
     "max-positional-params": ["TourController.queueDockRefresh"],
     "method-jsdoc": ["TourController.cancelTour","TourController.destroy","TourController.get settledPromise","TourController.getGestureDriver","TourController.onComponentConstructed","TourController.setTourCaption"],
     "method-order": ["TourController.beforeSetGestureDriver","TourController.beforeSetTourRunner","TourController.cancelTour","TourController.capturePerspectiveCue","TourController.continueTour","TourController.getCueLog","TourController.getGestureDriver","TourController.getTourReceipt","TourController.historyCue","TourController.onTourComplete","TourController.onTourStepSettled","TourController.runSpecTour","TourController.runVisibleTour","TourController.setPipProgress","TourController.startFilmTour"],
-    "prefer-batch-set": ["TourController.runVisibleTour"],
     "prefer-me-alias": ["TourController.beforeSetTourRunner","TourController.cancelTour","TourController.capturePerspectiveCue","TourController.continueTour","TourController.destroy","TourController.executeCue","TourController.getGestureDriver","TourController.getTourRunner","TourController.historyCue","TourController.navigateOverflowMenu","TourController.onComponentConstructed","TourController.restorePerspectiveCue","TourController.runTourSpec","TourController.setPipProgress","TourController.startTour"],
     "static-config-order": ["TourController.gestureDriver_","TourController.tourRunner_"]
   },
@@ -58,14 +57,12 @@
     "max-positional-params": ["VesselWorkspace.afterNativeOwnerChange","VesselWorkspace.createPopupWorkspace","VesselWorkspace.onTearOutDocumentChange","VesselWorkspace.reparentDockPane","VesselWorkspace.resolveDockReturnDescriptor"],
     "method-jsdoc": ["VesselWorkspace.destroy","VesselWorkspace.getPlacementHints"],
     "method-order": ["VesselWorkspace.admitDockPopOut","VesselWorkspace.afterNativeOwnerChange","VesselWorkspace.afterRefreshDockWorkspace","VesselWorkspace.afterSetTopologyGroupId","VesselWorkspace.afterSetWindowId","VesselWorkspace.afterTearOutWindowConnect","VesselWorkspace.afterTearOutWindowDisconnect","VesselWorkspace.applyTearOutOperation","VesselWorkspace.beforeRefreshDockWorkspace","VesselWorkspace.closeTearOutVessel","VesselWorkspace.commitCrossWindowTransfer","VesselWorkspace.commitLocalWorkspaceOperation","VesselWorkspace.createPopupWorkspace","VesselWorkspace.destroy","VesselWorkspace.getDockParticipationConfig","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.getPlacementHints","VesselWorkspace.getPopupState","VesselWorkspace.getWorkspaceDocument","VesselWorkspace.initializeVesselResources","VesselWorkspace.initializeWorkspaceTopology","VesselWorkspace.isBrowserPopupHost","VesselWorkspace.openTearOutVessel","VesselWorkspace.parkTearOutVessel","VesselWorkspace.reparentDockPane","VesselWorkspace.resolveTearOutVessel","VesselWorkspace.tearOutVesselKey"],
-    "prefer-batch-set": ["VesselWorkspace.initializeVesselResources"],
     "prefer-me-alias": ["VesselWorkspace.commitLocalWorkspaceOperation","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.mountVesselWorkspace","VesselWorkspace.onDockWorkspaceReturn","VesselWorkspace.resolveTearOutVessel","VesselWorkspace.setPopupRefusalGuidance"],
     "static-config-order": ["VesselWorkspace.dockHistoryDepth","VesselWorkspace.enableDockTearOutLifecycle"]
   },
   "apps/workstation/view/Workspace.mjs": {
     "max-positional-params": ["Workspace.recreateDockPane"],
-    "no-instance-method-patch": ["Workspace.construct"],
-    "prefer-batch-set": ["Workspace.construct"]
+    "no-instance-method-patch": ["Workspace.construct"]
   },
   "apps/workstation/view/WorkspaceController.mjs": {
     "compact-jsdoc-loss": ["WorkspaceController.onShowOperations","WorkspaceController.onShowPlanning","WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],

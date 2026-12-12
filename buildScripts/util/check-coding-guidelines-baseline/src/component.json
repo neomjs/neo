@@ -25,8 +25,7 @@
     "class-summary-first": ["Carousel"],
     "method-jsdoc": ["Carousel.#arrayRotate"],
     "method-order": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
-    "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
-    "prefer-batch-set": ["Carousel.createBaseItems"]
+    "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"]
   },
   "src/component/Circle.mjs": {
     "compact-jsdoc-loss": ["Circle.title_"],
@@ -136,7 +135,6 @@
   "src/component/markdown/Component.mjs": {
     "max-positional-params": ["MarkdownComponent.rangeEstimate"],
     "method-order": ["MarkdownComponent.rangeEstimate"],
-    "prefer-batch-set": ["MarkdownComponent.afterSetValue","MarkdownComponent.onTranscriptScroll"],
     "prefer-me-alias": ["MarkdownComponent.construct"]
   },
   "src/component/mwc/Button.mjs": {

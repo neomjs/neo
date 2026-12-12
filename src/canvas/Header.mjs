@@ -147,12 +147,15 @@ class Header extends Base {
         let me = this;
         me.cancelFrame();
         super.clearGraph();
-        me.still       = true;
-        me.activeId    = me.hoverId = null;
-        me.navRects    = [];
-        me.particles   = [];
-        me.shockwaves  = [];
-        me.waveBuffers = {bgA: null, bgB: null, fgA: null, fgB: null, helix: null}
+        me.set({
+            activeId   : null,
+            hoverId    : null,
+            navRects   : [],
+            particles  : [],
+            shockwaves : [],
+            still      : true,
+            waveBuffers: {bgA: null, bgB: null, fgA: null, fgB: null, helix: null}
+        })
     }
 
     /**

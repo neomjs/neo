@@ -936,14 +936,16 @@ class GraphScene extends Base {
         // nothing this graph owed will draw now
         me.drawnWaiters.splice(0).forEach(resolve => resolve(false));
 
-        me.contextLost  = false;
-        me.drawnLabels  = [];
-        me.flightPlan   = null;
-        me.frames       = 0;
-        me.labelProgram = null;
-        me.program      = null;
-        me.restores     = 0;
-        me.scene        = null
+        me.set({
+            contextLost : false,
+            drawnLabels : [],
+            flightPlan  : null,
+            frames      : 0,
+            labelProgram: null,
+            program     : null,
+            restores    : 0,
+            scene       : null
+        })
     }
 
     /**
@@ -1085,9 +1087,11 @@ class GraphScene extends Base {
     initGl() {
         let me = this, {gl} = me, debug = gl.getExtension('WEBGL_debug_renderer_info');
 
-        me.program      = me.compile();
-        me.labelProgram = me.compile(LABEL_SHADERS, ['uAlpha', 'uAtlas']);
-        me.gpu          = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        me.set({
+            gpu         : debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+            labelProgram: me.compile(LABEL_SHADERS, ['uAlpha', 'uAtlas']),
+            program     : me.compile()
+        });
 
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1231,10 +1235,12 @@ class GraphScene extends Base {
 
         event.preventDefault();
 
-        me.contextLost  = true;
-        me.labelProgram = null;
-        me.program      = null;
-        me.surfaces     = null
+        me.set({
+            contextLost : true,
+            labelProgram: null,
+            program     : null,
+            surfaces    : null
+        })
     }
 
     /**

@@ -648,16 +648,18 @@ class RoundTable extends Base {
 
         me.cancelFrame();
         super.clearGraph();
-        me.calm     = [];
-        me.clock    = 0;
-        me.hover    = null;
-        me.indexed  = null;
-        me.lastTime = 0;
-        me.palettes = null;
-        me.place    = null;
-        me.quiet    = null;
-        me.record   = null;
-        me.still    = true;
+        me.set({
+            calm    : [],
+            clock   : 0,
+            hover   : null,
+            indexed : null,
+            lastTime: 0,
+            palettes: null,
+            place   : null,
+            quiet   : null,
+            record  : null,
+            still   : true
+        });
         me.glows.clear()
     }
 
@@ -1253,9 +1255,11 @@ class RoundTable extends Base {
     arrange() {
         let me = this, {canvasSize, context, indexed: data, measures, quiet, record} = me;
 
-        me.place = null;
-        me.hover = null;
-        me.calm  = quiet ? RoundTable.calmOf(quiet) : [];
+        me.set({
+            calm : quiet ? RoundTable.calmOf(quiet) : [],
+            hover: null,
+            place: null
+        });
 
         if (context && canvasSize && data && quiet && canvasSize.width > 0 && canvasSize.height > 0) {
             context.font  = `600 ${measures.label}px ${measures.font}`;
