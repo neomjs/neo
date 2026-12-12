@@ -3,7 +3,6 @@
     "class-summary-first": ["Abstract"],
     "compact-jsdoc-loss": ["Abstract.mixins"],
     "max-positional-params": ["Abstract.afterSetConfig"],
-    "no-method-const": ["Abstract.afterSetMounted","Abstract.afterSetWindowId","Abstract.destroy","Abstract.set"],
     "prefer-me-alias": ["Abstract.destroy"]
   },
   "src/component/Base.mjs": {
@@ -12,7 +11,6 @@
     "max-positional-params": ["Component.getNaturalRect"],
     "method-jsdoc": ["Component.set vdom"],
     "method-order": ["Component.afterSetMounted","Component.afterSetText","Component.onFocusEnter","Component.toJSON"],
-    "no-method-const": ["Component.afterSetFloating","Component.afterSetTooltip","Component.alignTo","Component.beforeSetTheme","Component.getBaseClass","Component.registerNativeDragZone","Component.syncInlineThemeScope"],
     "prefer-me-alias": ["Component.applyParentTheme","Component.beforeSetTheme","Component.get isVisible","Component.getDomRect","Component.getLayoutRect","Component.getNaturalRect","Component.mergeConfig","Component.syncInlineThemeScope","Component.waitForDomRect"],
     "static-config-order": ["Component.tag_"]
   },
@@ -27,11 +25,7 @@
     "class-summary-first": ["Carousel"],
     "method-jsdoc": ["Carousel.#arrayRotate"],
     "method-order": ["Carousel.#arrayRotate","Carousel.#getItemRoot"],
-    "no-method-const": ["Carousel.onCarouselBtnClick"],
     "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"]
-  },
-  "src/component/Chip.mjs": {
-    "no-method-const": ["Chip.afterSetDisabled","Chip.afterSetRemoveLabel"]
   },
   "src/component/Circle.mjs": {
     "compact-jsdoc-loss": ["Circle.title_"],
@@ -60,7 +54,6 @@
     "max-positional-params": ["Gallery.createItem","Gallery.translate3d"],
     "method-jsdoc": ["Gallery.afterSetTranslateX","Gallery.afterSetTranslateY","Gallery.afterSetTranslateZ"],
     "method-order": ["Gallery.#selectInitialItem","Gallery.afterSetMaxItems","Gallery.afterSetOrderByRow","Gallery.beforeGetItemTpl","Gallery.getItemTransform","Gallery.getItemsRoot"],
-    "no-method-const": ["Gallery.#selectInitialItem","Gallery.syncMountedGallery"],
     "no-private-methods": ["Gallery.#selectInitialItem"],
     "prefer-me-alias": ["Gallery.afterSetMounted","Gallery.getRecordId"],
     "static-config-order": ["Gallery.amountRows_"]
@@ -68,7 +61,6 @@
   "src/component/Helix.mjs": {
     "max-positional-params": ["Helix.applyItemTransitions","Helix.createItem","Helix.recordGestureMotion"],
     "method-order": ["Helix.afterSetFlipped","Helix.applyGestureMotion","Helix.getItemId","Helix.getItemVnodeId","Helix.onGesturePan","Helix.refresh"],
-    "no-method-const": ["Helix.applyGestureMotion","Helix.construct","Helix.onGesturePinch","Helix.recordGestureMotion","Helix.scheduleGestureFrame"],
     "prefer-me-alias": ["Helix.applyGestureMotion","Helix.getRecordId","Helix.onGesturePan","Helix.onGesturePinch","Helix.onKeyDownSpace","Helix.recordGestureMotion","Helix.scheduleGestureFrame"],
     "static-config-order": ["Helix.backgroundColor_","Helix.selectedItemCls"]
   },
@@ -132,7 +124,6 @@
   "src/component/Toast.mjs": {
     "class-summary-first": ["Toast"],
     "method-order": ["Toast.afterSetClosable","Toast.afterSetMounted"],
-    "no-method-const": ["Toast.afterSetAction","Toast.destroy","Toast.onToastAction"],
     "prefer-me-alias": ["Toast.onToastAction"]
   },
   "src/component/Video.mjs": {
@@ -144,7 +135,6 @@
   "src/component/markdown/Component.mjs": {
     "max-positional-params": ["MarkdownComponent.rangeEstimate"],
     "method-order": ["MarkdownComponent.rangeEstimate"],
-    "no-method-const": ["MarkdownComponent.estimateHeight","MarkdownComponent.onTranscriptScroll","MarkdownComponent.renderWindow","MarkdownComponent.tailRange","MarkdownComponent.windowRange"],
     "prefer-me-alias": ["MarkdownComponent.construct"]
   },
   "src/component/mwc/Button.mjs": {
@@ -168,11 +158,7 @@
   "src/component/wrapper/MapboxGL.mjs": {
     "class-summary-first": ["MapboxGL"],
     "compact-jsdoc-loss": ["MapboxGL.center_"],
-    "no-method-const": ["MapboxGL.afterSetMounted","MapboxGL.convertToGeoJson"],
     "static-config-order": ["MapboxGL.center_","MapboxGL.zoom_"]
-  },
-  "src/component/wrapper/Mermaid.mjs": {
-    "no-method-const": ["Mermaid.render"]
   },
   "src/component/wrapper/MonacoEditor.mjs": {
     "class-summary-first": ["MonacoEditor"],

@@ -93,6 +93,14 @@ class ComboBox extends Picker {
          */
         forceSelection: true,
         /**
+         * A cell editor opens on the scalar previously written by {@link #getSubmitValue}. Resolve that
+         * initial value by {@link #valueField}, even when it is another record's key. Subsequent assignments
+         * use the ordinary key lookup.
+         * @member {Boolean} initialValueIsSubmitValue=false
+         * @protected
+         */
+        initialValueIsSubmitValue: false,
+        /**
          * Additional used keys for the selection model
          * @member {Object} keys
          */
@@ -175,6 +183,13 @@ class ComboBox extends Picker {
      * @private
      */
     #owned = new WeakSet()
+    /**
+     * A saved cell code waiting for its option. It cannot go into `preStoreLoadValue`, which holds a
+     * Store key and could identify a different record while the field is waiting.
+     * @member {Boolean|Number|String|null} #pendingSubmitValue=null
+     * @private
+     */
+    #pendingSubmitValue = null
     /**
      * Internal flag to store the value, in case it was set before the store was loaded
      * @member {Number|String} preStoreLoadValue=null
@@ -331,7 +346,9 @@ class ComboBox extends Picker {
                 ? owned.has(oldValue) ? me._value[value.keyProperty] : null
                 : (me.isConstructed ? me._value : null) ?? me.preStoreLoadValue;
 
-            if (rawValue != null) {
+            if (me.#pendingSubmitValue != null) {
+                me.applyPendingSubmitValue()
+            } else if (rawValue != null) {
                 me.preStoreLoadValue = null;
                 me._value            = undefined;
                 me.value             = rawValue
@@ -381,6 +398,20 @@ class ComboBox extends Picker {
             } else {
                 selectionModel?.deselectAll()
             }
+        }
+    }
+
+    /**
+     * @summary Accepts a late option as the initial selection, without firing a user change.
+     * @protected
+     */
+    applyPendingSubmitValue() {
+        let me     = this,
+            record = me.findSubmittedRecord(me.#pendingSubmitValue);
+
+        if (record) {
+            me._value = undefined;
+            me.reset(record)
         }
     }
 
@@ -471,6 +502,18 @@ class ComboBox extends Picker {
         let me                    = this,
             {displayField, store} = me,
             record;
+
+        me.#pendingSubmitValue = null;
+
+        if (me.initialValueIsSubmitValue && !me.isConstructed && value != null && !Neo.isRecord(value)) {
+            record = me.findSubmittedRecord(value);
+
+            // Until the option arrives, an untouched Enter must not write an empty value to the cell.
+            me.#pendingSubmitValue  = record ? null : value;
+            me.originalConfig.value = record?.[me.valueField] ?? me.emptyValue;
+
+            return record
+        }
 
         // getting a record, nothing to do
         if (Neo.isRecord(value)) {
@@ -615,6 +658,25 @@ class ComboBox extends Picker {
         } else {
             this.picker?.hide()
         }
+    }
+
+    /**
+     * @summary Looks up a saved choice without treating a different field's key or display text as its code.
+     * Prefer the visible Store so a lazy record is hydrated by its owner. Only a hidden option needs allItems.
+     * @param {Boolean|Number|String} value
+     * @returns {Neo.data.Record|null}
+     * @protected
+     */
+    findSubmittedRecord(value) {
+        let {store, valueField} = this;
+
+        if (!store?.isLoaded) return null;
+
+        if (valueField === store.getKeyProperty()) {
+            return store.get(value) ?? store.allItems?.get(value) ?? null
+        }
+
+        return store.findFirst(valueField, value) ?? store.allItems?.findFirst(valueField, value) ?? null
     }
 
     /**
@@ -847,7 +909,9 @@ class ComboBox extends Picker {
         let me    = this,
             value = me.preStoreLoadValue;
 
-        if (value !== null) {
+        if (me.#pendingSubmitValue != null) {
+            me.applyPendingSubmitValue()
+        } else if (value !== null) {
             me._value = undefined; // silent update
             me.value  = value
         }
@@ -996,6 +1060,7 @@ class ComboBox extends Picker {
 
         if (!me.programmaticValueChange) {
             // changing the input => silent record reset, remembering the record for a refused entry to return to
+            me.#pendingSubmitValue = null;
             me._value && (me.valueBeforeInput = me._value);
             me._value = null;
             me.list?.selectionModel.deselectAll();

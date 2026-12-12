@@ -247,7 +247,7 @@ class Carousel extends Component {
         }
 
         if (countItems === 2) {
-            const forward = action === 'forward';
+            let forward = action === 'forward';
 
             root['data-carousel-entry-side'] = forward ? 'right' : 'left';
             me.itemIndex = (index + 1) % 2;

@@ -396,7 +396,7 @@ class Abstract extends Base {
      */
     afterSetMounted(value, oldValue) {
         if (oldValue !== undefined) {
-            const me = this;
+            let me = this;
 
             if (value) { // mount
                 me.initDomEvents?.();
@@ -467,7 +467,7 @@ class Abstract extends Base {
      * @protected
      */
     afterSetWindowId(value, oldValue) {
-        const me = this;
+        let me = this;
 
         if (value) {
             me.controller && (me.controller.windowId = value);
@@ -566,7 +566,7 @@ class Abstract extends Base {
             if (parentId === 'document.body') {
                 Neo.applyDeltas(this.windowId, {action: 'removeNode', id: this.vdom.id})
             } else {
-                const parentVdom = parent.vdom;
+                let parentVdom = parent.vdom;
 
                 VDomUtil.removeVdomChild(parentVdom, this.vdom.id);
                 parent[silent ? '_vdom' : 'vdom'] = parentVdom
@@ -839,7 +839,7 @@ class Abstract extends Base {
      * @returns {Promise<*>}
      */
     set(values={}, silent=false) {
-        const
+        let
             me        = this,
             wasHidden = me.hidden;
 
