@@ -529,6 +529,22 @@ class Abstract extends Base {
     }
 
     /**
+     * @summary Ref-counts nested `silentVdomUpdate` toggles so inner silent scopes cannot unsilence an outer batch.
+     * Triggered before the silentVdomUpdate config gets changed.
+     * @param {Boolean}        value    True enters a silent scope; any other value leaves one
+     * @param {Boolean|Number} oldValue Prior silence depth
+     * @returns {Number}
+     * @protected
+     */
+    beforeSetSilentVdomUpdate(value, oldValue) {
+        if (value === true) {
+            return Neo.isNumber(oldValue) ? (oldValue + 1) : 1
+        }
+
+        return (Neo.isNumber(oldValue) && oldValue > 0) ? (oldValue - 1) : 0
+    }
+
+    /**
      * Triggered before the stateProvider config gets changed.
      * Creates a state.Provider instance if needed.
      * @param {Object} value
@@ -833,9 +849,10 @@ class Abstract extends Base {
     }
 
     /**
-     * Change multiple configs at once, ensuring that all afterSet methods get all new assigned values
-     * @param {Object} values={}
-     * @param {Boolean} silent=false
+     * @summary Applies multiple config changes in one silent batch and flushes VDOM once when leaving the outermost scope.
+     * Change multiple configs at once, ensuring that all afterSet methods get all new assigned values.
+     * @param {Object}  [values={}]     Config and field values to apply
+     * @param {Boolean} [silent=false]  True suppresses the trailing VDOM flush
      * @returns {Promise<*>}
      */
     set(values={}, silent=false) {
@@ -845,7 +862,7 @@ class Abstract extends Base {
 
         me.setSilent(values);
 
-        if (!silent && me.needsVdomUpdate) {
+        if (!silent && !me.silentVdomUpdate && me.needsVdomUpdate) {
             if (wasHidden && !me.hidden) {
                 me.show?.(); // show() is not part of the abstract base class
                 return Promise.resolve()
@@ -858,14 +875,21 @@ class Abstract extends Base {
     }
 
     /**
+     * @summary Applies multiple config changes inside a ref-counted silent VDOM scope that always balances in `finally`.
      * A silent version of set(), which does not trigger a vdom update at the end.
      * Useful for batching multiple config changes.
-     * @param {Object} values={}
+     * @param {Object} [values={}] Config and field values to apply
      */
     setSilent(values={}) {
-        this.silentVdomUpdate = true;
-        super.set(values);
-        this.silentVdomUpdate = false
+        let me = this;
+
+        me.silentVdomUpdate = true;
+
+        try {
+            super.set(values)
+        } finally {
+            !me.isDestroyed && (me.silentVdomUpdate = false)
+        }
     }
 
     /**

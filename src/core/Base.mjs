@@ -949,29 +949,46 @@ class Base {
 
     /**
      * When using set(), configs without a trailing underscore can already be assigned,
-     * so the Object.hasOwn() check will return true
-     * @param {Boolean} [forceAssign=false]
+     * so the Object.hasOwn() check will return true. Passing an explicit `keys` array scopes
+     * processing to that batch so a nested `set()` invoked inside an `afterSet*` hook does not
+     * drain remaining sibling keys belonging to an outer `set()` batch ahead of schedule.
+     * @param {Boolean}       [forceAssign=false] Force assignment even if an own property already exists
+     * @param {String[]|null} [keys=null]         Optional key list scoping processing to one `set()` batch
      * @protected
      */
-    processConfigs(forceAssign=false) {
-        let me   = this,
-            keys = Object.keys(me[configSymbol]);
+    processConfigs(forceAssign=false, keys=null) {
+        let me     = this,
+            symbol = me[configSymbol];
 
         me[forceAssignConfigs] = forceAssign;
 
-        // We do not want to iterate over the keys, since 1 config can remove more than 1 key (beforeSetX, afterSetX)
-        if (keys.length > 0) {
-            // The Object.hasOwn check is intended for configs without a trailing underscore
-            // => they could already have been assigned inside an afterSet-method
-            if (forceAssign || !Object.hasOwn(me, keys[0])) {
-                me[keys[0]] = me[configSymbol][keys[0]]
+        if (keys) {
+            keys.forEach(key => {
+                if (Object.hasOwn(symbol, key)) {
+                    if (forceAssign || !Object.hasOwn(me, key)) {
+                        me[key] = symbol[key]
+                    }
+
+                    delete symbol[key]
+                }
+            })
+        } else {
+            let allKeys = Object.keys(symbol);
+
+            // We do not want to iterate over the keys, since 1 config can remove more than 1 key (beforeSetX, afterSetX)
+            if (allKeys.length > 0) {
+                // The Object.hasOwn check is intended for configs without a trailing underscore
+                // => they could already have been assigned inside an afterSet-method
+                if (forceAssign || !Object.hasOwn(me, allKeys[0])) {
+                    me[allKeys[0]] = symbol[allKeys[0]]
+                }
+
+                // there is a delete-call inside the config getter as well (Neo.mjs => autoGenerateGetSet())
+                // we need to keep this one for configs, which do not use getters (no trailing underscore)
+                delete symbol[allKeys[0]];
+
+                me.processConfigs(forceAssign)
             }
-
-            // there is a delete-call inside the config getter as well (Neo.mjs => autoGenerateGetSet())
-            // we need to keep this one for configs, which do not use getters (no trailing underscore)
-            delete me[configSymbol][keys[0]];
-
-            me.processConfigs(forceAssign)
         }
     }
 
@@ -1095,13 +1112,28 @@ class Base {
      */
     set(values={}) {
         let me                = this,
-            classFieldsViaSet = {};
+            classFieldsViaSet = {},
+            keys;
 
         // Prevent Effects from running for bulk changes
         EffectManager.pause();
 
         try {
             values = me.setFields(values);
+
+            // Store class fields which are defined via get() & set() and ensure they won't get added to the config symbol.
+            Object.entries(values).forEach(([key, value]) => {
+                if (!me.isConfig(key)) {
+                    classFieldsViaSet[key] = value;
+                    delete values[key]
+                }
+            });
+
+            keys = Object.keys(values);
+
+            if (keys.length === 0 && Object.keys(classFieldsViaSet).length === 0) {
+                return
+            }
 
             // If the initial config processing is still running,
             // finish this one first before dropping new values into the configSymbol.
@@ -1110,25 +1142,18 @@ class Base {
                 me.processConfigs()
             }
 
-            // Store class fields which are defined via get() & set() and ensure they won't get added to the config symbol.
-            Object.entries(values).forEach(([key, value]) => {
-                if (!me.isConfig(key)) {
-                    classFieldsViaSet[key] = value;
-                    delete values[key]
-                }
-            })
-
             // Add reactive configs to the configSymbol
+            me[forceAssignConfigs] = true;
             Object.assign(me[configSymbol], values);
 
             // Process class fields which are defined via get() & set() => now they can access the latest values
             // for reactive and non-reactive configs, as well as class fields defined with values.
             Object.entries(classFieldsViaSet).forEach(([key, value]) => {
                 me[key] = value
-            })
+            });
 
-            // Process reactive configs
-            me.processConfigs(true)
+            // Process only this batch's reactive configs so nested set() calls do not drain an outer batch early
+            keys.length > 0 && me.processConfigs(true, keys)
         } finally {
             // Trigger the skipped Effect, if needed
             EffectManager.resume()

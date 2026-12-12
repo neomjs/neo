@@ -160,9 +160,10 @@ class Layout extends Base {
     }
 
     /**
-     * Change multiple configs at once, ensuring that all afterSet methods get all new assigned values
-     * @param {Object} values={}
-     * @param {Boolean} silent=false
+     * @summary Applies multiple layout configs inside a balanced container silent-VDOM scope and flushes only at the outermost scope.
+     * Change multiple configs at once, ensuring that all afterSet methods get all new assigned values.
+     * @param {Object}  [values={}]    Config and field values to apply
+     * @param {Boolean} [silent=false] True suppresses the trailing container VDOM flush
      * @returns {Promise<*>}
      */
     set(values={}, silent=false) {
@@ -171,11 +172,13 @@ class Layout extends Base {
 
         container.silentVdomUpdate = true;
 
-        super.set(values);
+        try {
+            super.set(values)
+        } finally {
+            !container.isDestroyed && (container.silentVdomUpdate = false)
+        }
 
-        container.silentVdomUpdate = false;
-
-        if (silent || !container.needsVdomUpdate) {
+        if (silent || container.silentVdomUpdate || !container.needsVdomUpdate) {
             return Promise.resolve()
         } else {
             return container.promiseUpdate()
