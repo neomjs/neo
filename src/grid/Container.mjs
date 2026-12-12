@@ -860,7 +860,7 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered after the store config got changed.
+     * @summary Rebinds data consumers and updates the accessible row count, including on store detach.
      * Automatically infers the `isTreeGrid` state based on the store's type, and hands the store to the bodies,
      * scrollbar, view, toolbars and the columns that declare a `store` config.
      * @param {Neo.data.Store|Neo.data.TreeStore|null} value
@@ -888,6 +888,7 @@ class GridContainer extends BaseContainer {
         }
 
         me.view?.bindStore(value, oldValue);
+        me.ariaWrapper && !me.isDestroying && me.updateRowCount();
 
         if (me.footerToolbar && me.footerToolbar.store !== value) {
             me.footerToolbar.store = value
@@ -2263,14 +2264,14 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @param {Number} [count] The total number of rows in the store. Optional, will use store.count if not provided.
+     * @summary Counts header rows even when no store is attached.
+     * @param {Number} [count] The total number of records. Defaults to the bound store's count.
      * @param {Boolean} [silent=false]
      */
     updateRowCount(count, silent=false) {
-        let me         = this,
-            finalCount = count ? count : me.store.count;
+        let me = this;
 
-        me.getAriaRoot()['aria-rowcount'] = finalCount + me.headerRowCount;
+        me.getAriaRoot()['aria-rowcount'] = (count ?? me.store?.count ?? 0) + me.headerRowCount;
         !silent && me.ariaWrapper.update()
     }
 }

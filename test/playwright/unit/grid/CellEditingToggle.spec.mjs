@@ -290,7 +290,7 @@ test.describe('Grid cellEditingReady', () => {
     })
 });
 
-test.describe('CellEditing holdEdit and releaseEdit overlapping barrier', () => {
+test.describe('CellEditing projection loss and overlapping holds', () => {
     let grid, originalDomEvents, store;
 
     test.beforeEach(async () => {
@@ -423,6 +423,32 @@ test.describe('CellEditing holdEdit and releaseEdit overlapping barrier', () => 
         await holdCycle2;
         plugin.releaseEdit();
         expect(plugin.session.holdPromise).toBe(null)
+    });
+
+    test('detaching a store cancels an embodied opt-out edit without writing its draft', async () => {
+        const plugin   = grid.getPlugin('grid-cell-editing'),
+              record   = store.getAt(0),
+              original = record.get('firstname'),
+              events   = [];
+
+        await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
+        for (const body of grid.view.bodies) body.containerWidth = 450;
+        grid.view.availableHeight = 160;
+        await grid.view.promiseUpdate();
+
+        grid.columns.get('firstname').cancelEditOnProjectionLoss = true;
+        grid.on('cellEditCancel', ({reason, record}) => events.push({reason, record}));
+        expect(plugin.startEdit(record, 'firstname')).toBe(true);
+        expect(plugin.session.wasEmbodied).toBe(true);
+        plugin.session.editor.selectText = Neo.emptyFn;
+        plugin.session.editor.value      = 'Draft';
+        await grid.view.promiseUpdate();
+
+        grid.store = null;
+        await grid.view.promiseUpdate();
+        expect(events).toEqual([{reason: 'projectionLoss', record: null}]);
+        expect(plugin.session).toBeNull();
+        expect(record.get('firstname')).toBe(original)
     });
 
     test('holdEdit immediately cancels with projectionLoss for an embodied opt-out column', async () => {
