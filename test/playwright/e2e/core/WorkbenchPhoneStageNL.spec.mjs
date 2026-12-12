@@ -83,26 +83,38 @@ test.describe('Workbench stage on a phone', () => {
         expect(geometry.scrollsX, 'nothing on the stage reaches past its width').toBe(false)
     });
 
-    test('a short phone keeps the Inspector controls and code in view below a tall component', async ({page}) => {
+    test('a short phone keeps the Inspector controls and code in view below a tall component', async ({neuralLink, page}) => {
         await page.setViewportSize({width: 375, height: 667});
         await page.goto('/examples/functional/nestedComponents/index.html');
 
-        // Asked on the page: the app worker knows its components before their nodes are in the DOM
-        await expect(page.locator('.neo-workbench-code-panel'), 'the Inspector renders its code panel').toBeVisible({timeout: 15000});
+        const app = await neuralLink.connectToApp('Neo.examples.functional.nestedComponents');
 
-        const layout = await page.evaluate(() => {
-            const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        await expect.poll(async () => [].concat(await app.queryComponent({reference: 'code-panel'}, ['id']) ?? []).length, {
+            message: 'the Inspector renders its code panel',
+            timeout: 15000
+        }).toBe(1);
 
-            return {
-                bodyHeight : rect('.neo-configuration-panel-body').height,
-                codeBottom : rect('.neo-workbench-code-panel').bottom,
-                stageBottom: rect('.neo-workbench-stage').bottom,
-                viewport   : innerHeight
-            }
-        });
+        await Promise.all([
+            expect(page.locator('.neo-configuration-panel-body')).toBeVisible({timeout: 15000}),
+            expect(page.locator('.neo-workbench-code-panel')).toBeVisible({timeout: 15000}),
+            expect(page.locator('.neo-workbench-stage')).toBeVisible({timeout: 15000})
+        ]);
 
-        expect(layout.bodyHeight, 'two rows of controls').toBeGreaterThanOrEqual(110);
-        expect(layout.codeBottom, 'the code panel ends inside the viewport').toBeLessThanOrEqual(layout.viewport);
-        expect(layout.stageBottom).toBeLessThan(layout.codeBottom)
+        await expect(async () => {
+            const layout = await page.evaluate(() => {
+                const rect = selector => document.querySelector(selector).getBoundingClientRect();
+
+                return {
+                    bodyHeight : rect('.neo-configuration-panel-body').height,
+                    codeBottom : rect('.neo-workbench-code-panel').bottom,
+                    stageBottom: rect('.neo-workbench-stage').bottom,
+                    viewport   : innerHeight
+                }
+            });
+
+            expect(layout.bodyHeight, 'two rows of controls').toBeGreaterThanOrEqual(110);
+            expect(layout.codeBottom, 'the code panel ends inside the viewport').toBeLessThanOrEqual(layout.viewport);
+            expect(layout.stageBottom).toBeLessThan(layout.codeBottom)
+        }).toPass({timeout: 15000})
     })
 });
