@@ -116,7 +116,7 @@ test.describe('An Xhr read accepts a 2xx answer and rejects an HTTP error status
 
     for (const helper of ['promiseJson', 'promiseRequest']) {
         test(`${helper}() sends inherited options and settles`, async () => {
-            const url = 'https://example.test/change',
+            const url  = 'https://example.test/change',
                   opts = Object.assign(Object.create({
                       headers: {'X-Mode': 'inherited'},
                       method : 'POST',
