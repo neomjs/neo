@@ -48,6 +48,7 @@ test.describe('Portal.view.news.videos.List', () => {
               ids     = new Set();
 
         expect(store.getCount()).toBe(videos.length);
+        expect(new Set(videos.map(video => video.youtubeId)).size, 'one card per upload').toBe(videos.length);
 
         store.forEach((record, index) => {
             expect(ids.has(record.id), `id ${record.id} is unique`).toBe(false);
@@ -64,7 +65,7 @@ test.describe('Portal.view.news.videos.List', () => {
     });
 
     test('a facade renders the lazy preview and no player; the active film alone renders the nocookie embed', () => {
-        createList();
+        createList(videos.slice(0, 2).map(video => ({...video, thumbnail: null})));
 
         const [first, second] = [list.store.getAt(0), list.store.getAt(1)],
               facade          = list.createItemContent(first)[0].cn[0],
