@@ -555,7 +555,13 @@ class ValuePicker extends Buffered {
      */
     releaseOptionsFilter(store) {
         if (store.filters.includes(this.#optionsFilter)) {
-            store.filters = store.filters.filter(filter => filter !== this.#optionsFilter)
+            let wasRefreshing = this.#refreshing;
+            this.#refreshing = true;
+            try {
+                store.filters = store.filters.filter(filter => filter !== this.#optionsFilter)
+            } finally {
+                this.#refreshing = wasRefreshing
+            }
         }
         this.#optionsFilter = null
     }
