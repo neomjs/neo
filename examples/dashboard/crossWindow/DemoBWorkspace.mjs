@@ -553,6 +553,12 @@ class DemoBWorkspace extends Container {
         });
 
         me.set({
+            // The keyboard command surface — the discrete a11y-parity twin of the gesture paths,
+            // composed over the SAME host seams (detach reuses the tear-out seams verbatim) plus the
+            // keyboard-specific ones. The transfer commit composes the OWNED primitives directly
+            // (transferItem → adoptTransfer → target-first reconcile) rather than the pointer path's
+            // gesture-witness wrapper: that wrapper's context/generation predicates and proof
+            // machinery belong to the continuous gesture, not to a discrete command.
             keyboardCommands: Neo.create(KeyboardCommands, {
                 announce        : announcement => me.announceKeyboardOutcome(announcement),
                 applyOperation  : descriptor => me.applyWorkspaceOperation(DemoBWorkspace.MAIN_WORKSPACE_ID, descriptor),
@@ -1478,15 +1484,15 @@ class DemoBWorkspace extends Container {
         me.tearOutEmbodiment = null;
         me.tearOutHandlers?.destroy();
         me.tearOutHandlers = null;
-        me.set({
-            crossWindowGestureContext : null,
-            crossWindowGestureResolve : null,
-            crossWindowStage2Promise  : null,
-            crossWindowStage2Reject   : null,
-            crossWindowStage2Resolve  : null,
-            crossWindowStagePromise   : null,
-            crossWindowStageReject    : null,
-            crossWindowStageResolve   : null
+        me.setSilent({
+            crossWindowGestureContext: null,
+            crossWindowGestureResolve: null,
+            crossWindowStage2Promise : null,
+            crossWindowStage2Reject  : null,
+            crossWindowStage2Resolve : null,
+            crossWindowStagePromise  : null,
+            crossWindowStageReject   : null,
+            crossWindowStageResolve  : null
         });
 
         me.keyboardCommands?.destroy();

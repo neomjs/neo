@@ -217,7 +217,7 @@ class Buffered extends ComponentList {
 
         me.recordSlotMap.clear();
 
-        me.set({
+        Object.assign(me, {
             anchorOffset  : 0,
             anchorRecordId: null,
             mountedRange  : [0, 0],

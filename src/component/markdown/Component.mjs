@@ -175,7 +175,7 @@ class MarkdownComponent extends BaseComponent {
             // depths) would mount the HEAD window for the new transcript. The viewport size
             // survives on purpose: the element did not change.
             me.parser.reset();
-            me.set({
+            Object.assign(me, {
                 followMode   : true,
                 lastScrollTop: 0,
                 maxScrollSeen: 0,

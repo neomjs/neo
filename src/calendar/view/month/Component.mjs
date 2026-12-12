@@ -318,7 +318,7 @@ class Component extends BaseComponent {
         if (oldValue) {
             let me = this;
 
-            me.set({
+            Object.assign(me, {
                 intlFormat_day  : new Intl.DateTimeFormat(value, {weekday: me.dayNameFormat}),
                 intlFormat_month: new Intl.DateTimeFormat(value, {month  : me.monthNameFormat}),
                 intlFormat_time : new Intl.DateTimeFormat(value, me.timeFormat)

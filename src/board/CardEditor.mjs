@@ -811,9 +811,9 @@ class CardEditor extends Dialog {
 
         me.set({
             animateTargetId: card?.id || null,
-            card           : card     || null,
-            record         : record   || null
+            card           : card     || null
         });
+        me.record = record || null;
         me.syncFormFields(me.record);
         me.show();
 

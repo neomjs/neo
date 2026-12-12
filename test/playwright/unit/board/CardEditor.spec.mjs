@@ -773,4 +773,23 @@ test.describe('Neo.board.CardEditor follows the model it edits', () => {
         expect(editor.save()).toEqual({title: 'Unsaved title'});
         expect(store.get('w1').title).toBe('Unsaved title')
     });
+
+    test('openForCard preserves an explicit record override and null over card.record', () => {
+        store = createStore();
+        board = createBoard({store});
+
+        const
+            card           = board.getCard('c1'),
+            overrideRecord = store.get('c2'),
+            editor         = board.openCardEditor('c1');
+
+        editor.openForCard(card, overrideRecord);
+        expect(editor.card).toBe(card);
+        expect(editor.record).toBe(overrideRecord);
+        expect(editor.getFieldValue('title')).toBe('Beacon trace');
+
+        editor.openForCard(card, null);
+        expect(editor.card).toBe(card);
+        expect(editor.record).toBeNull()
+    });
 });
