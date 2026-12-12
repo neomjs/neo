@@ -2,10 +2,23 @@ import Markdown   from '../../component/Markdown.mjs';
 import StringUtil from '../../util/String.mjs';
 import {marked}   from '../../../dist/marked.mjs';
 
-const headingTextRenderer = Object.assign(new marked.TextRenderer(), {
-    html : () => '',
-    image: () => ''
-});
+/**
+ * @summary Extracts heading text for anchors while skipping HTML and images.
+ */
+class HeadingTextRenderer extends marked.TextRenderer {
+    /** @returns {String} An empty string for HTML tokens. */
+    html() {
+        return ''
+    }
+
+    /** @returns {String} An empty string for image tokens. */
+    image() {
+        return ''
+    }
+}
+
+const RegisteredHeadingTextRenderer = Neo.gatekeep(HeadingTextRenderer, 'Neo.app.content.HeadingTextRenderer'),
+      headingTextRenderer           = new RegisteredHeadingTextRenderer();
 
 /**
  * @summary Displays interactive content (Markdown) within the Portal application.
