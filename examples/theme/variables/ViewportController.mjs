@@ -1,11 +1,11 @@
-import ComponentController from '../../../src/controller/Component.mjs';
-import Component           from '../../../src/component/Base.mjs';
-import Container           from '../../../src/container/Base.mjs';
-import {ROLE_CATEGORIES, loadThemeHookManifest} from '../../../src/util/Theme.mjs';
-import Button              from '../../../src/button/Base.mjs';
-import GridContainer       from '../../../src/grid/Container.mjs';
-import HookStore           from './HookStore.mjs';
-import SearchFilter        from '../../../src/collection/SearchFilter.mjs';
+import ComponentController                          from '../../../src/controller/Component.mjs';
+import Component                                    from '../../../src/component/Base.mjs';
+import Container                                    from '../../../src/container/Base.mjs';
+import {ROLE_CATEGORIES, loadThemeHookManifest}     from '../../../src/util/Theme.mjs';
+import Button                                       from '../../../src/button/Base.mjs';
+import GridContainer                                from '../../../src/grid/Container.mjs';
+import HookStore                                    from './HookStore.mjs';
+import SearchFilter                                 from '../../../src/collection/SearchFilter.mjs';
 
 /**
  * @summary Controls the Theme Variables Explorer views and their data.
@@ -363,7 +363,7 @@ class VariablesViewportController extends ComponentController {
                 ? 'neo-density-compact'
                 : value === 'comfortable'
                     ? 'neo-density-comfortable'
-                    : null;
+                    : [];
 
         me.component.removeAddCls(densityClasses, addClass);
     }
