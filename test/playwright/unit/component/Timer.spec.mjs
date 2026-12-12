@@ -69,24 +69,45 @@ test.describe('Neo.component.Timer', () => {
             expect(timer.timer.running).toBe(false);
             expect(flipCard.cls).not.toContain('turn');
 
-            timer.timer.running = true;
+            timer.toggleTimer(true);
             timer.resetTimer();
-            expect(timer.timer.running).toBe(false)
+            expect(timer.timer.running).toBe(false);
+            expect(flipCard.cls).not.toContain('turn')
         } finally {
             timer.destroy()
         }
     });
 
-    test('destroying a running timer clears its interval', () => {
+    test('timer state is per-instance, not shared across timers', () => {
+        const
+            t1 = Neo.create(Timer, {appName}),
+            t2 = Neo.create(Timer, {appName});
+
+        try {
+            expect(t1.timer).not.toBe(t2.timer)
+        } finally {
+            t1.destroy();
+            t2.destroy()
+        }
+    });
+
+    test('destroying a running timer clears its interval', async () => {
         const timer = Neo.create(Timer, {appName});
 
-        timer.timer.running    = true;
-        timer.timer.intervalId = setInterval(() => {}, 100);
+        timer.duration = '10m';
+        timer.onTimerClick();
+
+        expect(timer.timer.intervalId).toBeTruthy();
+
+        let ticks = 0;
+        const originalUpdateTimer = timer.updateTimer.bind(timer);
+        timer.updateTimer = (...args) => { ticks++; return originalUpdateTimer(...args) };
 
         timer.destroy();
 
-        expect(timer.timer.intervalId).toBeUndefined();
-        expect(timer.timer.running).toBe(false)
+        await new Promise(resolve => setTimeout(resolve, 350));
+
+        expect(ticks).toBe(0)
     });
 
     test('exposes accessible names for the duration input and play button', () => {
