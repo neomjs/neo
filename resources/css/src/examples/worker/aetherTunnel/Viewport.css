@@ -236,51 +236,24 @@
     }
 
     .aether-slider {
-        min-height: 38px;
-
-        .neo-slider {
-            height  : 24px;
-            position: relative;
-        }
-
-        .neo-slider-rail {
-            inset   : 0;
-            position: absolute;
-        }
+        --neo-slider-fill-background-color        : var(--aether-accent);
+        --neo-slider-fill-background-color-active : var(--aether-accent);
+        --neo-slider-fill-background-color-hover  : var(--aether-accent);
+        --neo-slider-hit-area                     : 22px;
+        --neo-slider-thumb-background-color       : var(--aether-fg);
+        --neo-slider-thumb-border-color           : var(--aether-accent);
+        --neo-slider-thumb-border-color-hover     : var(--aether-accent);
+        --neo-slider-thumb-size                   : 15px;
+        --neo-slider-track-background-color       : var(--aether-elevated);
+        --neo-slider-track-background-color-hover : var(--aether-elevated);
+        --neo-slider-track-size                   : 6px;
+        --neo-sliderfield-label-color             : var(--aether-muted);
+        --neo-sliderfield-label-font-size         : 11.5px;
+        --neo-sliderfield-label-top-margin        : 0 0 2px;
+        margin-block                              : 1px;
 
         .neo-slider-track {
-            background   : var(--aether-elevated);
-            border       : 1px solid var(--aether-border);
-            border-radius: 999px;
-            height       : 6px;
-            left         : 0;
-            overflow     : hidden;
-            position     : absolute;
-            right        : 0;
-            top          : 9px;
-        }
-
-        .neo-slider-fill {
-            background: var(--aether-accent);
-            height    : 100%;
-            position  : absolute;
-        }
-
-        .neo-slider-thumb {
-            background   : var(--aether-fg);
-            border       : 2px solid var(--aether-accent);
-            border-radius: 50%;
-            cursor       : pointer;
-            height       : 15px;
-            margin-left  : -7.5px;
-            position     : absolute;
-            top          : 4.5px;
-            width        : 15px;
-        }
-
-        .neo-sliderfield-label {
-            color    : var(--aether-muted);
-            font-size: 11.5px;
+            box-shadow: inset 0 0 0 1px var(--aether-border);
         }
     }
 
