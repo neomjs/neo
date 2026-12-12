@@ -341,5 +341,22 @@
             "dist_prod": "dist/production/examples/theme/kitchenSink/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "theme-variables-explorer",
+        "family": "components",
+        "order": 610,
+        "feature": "Explore semantic theme roles and component CSS hooks across Neo.mjs themes.",
+        "lookFor": "Search theme variables, inspect component hooks, compare theme values and copy CSS custom properties.",
+        "image": "devmode/theme-variables-explorer.png",
+        "name": "Theme Variables Explorer",
+        "sourceUrl": "examples/theme/variables",
+        "urls": {
+            "devmode": "examples/theme/variables/index.html",
+            "dist_dev": "dist/development/examples/theme/variables/index.html",
+            "dist_esm": "dist/esm/examples/theme/variables/index.html",
+            "dist_prod": "dist/production/examples/theme/variables/index.html"
+        },
+        "hiddenIn": []
     }
 ]

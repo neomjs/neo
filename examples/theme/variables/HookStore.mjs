@@ -1,5 +1,5 @@
-import Store    from '../../../src/data/Store.mjs';
-import HookModel from './HookModel.mjs';
+import Store        from '../../../src/data/Store.mjs';
+import HookModel    from './HookModel.mjs';
 
 /**
  * @summary Stores component theme hook records for the Explorer Grid.
