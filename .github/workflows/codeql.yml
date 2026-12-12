@@ -26,6 +26,6 @@ permissions:
 jobs:
   codeql:
     name: CodeQL
-    uses: neomjs/neo-agent-skills/.github/workflows/reusable-codeql.yml@v2.23.3
+    uses: neomjs/neo-agent-skills/.github/workflows/reusable-codeql.yml@v2.29.0
     with:
       languages: '["javascript-typescript", "actions"]'
