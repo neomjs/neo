@@ -667,7 +667,7 @@
         "order": 1030,
         "component": "Switch, Range and Segmented",
         "feature": "Configure switches, sliders and save.",
-        "lookFor": "Phone settings with switches, sliders, quality and save notice. Tap or key a slider, save, then use More to revert changes."
+        "lookFor": "Tap or key a slider, pick quality and save. Check the notice, then change a switch and use More to undo that edit."
     },
     {
         "id": "form-booking",
@@ -687,6 +687,6 @@
         "order": 1040,
         "component": "Form Container",
         "feature": "Bind form fields two-way with state.",
-        "lookFor": "Date, Time and Chip fields bind to a state formula writing the booking live. Tap Book first, then pick a day, time, two services."
+        "lookFor": "Date, Time and Chip bind to state. A formula sums up your picks. Try Book empty, then with a day, time and two services."
     }
 ]
