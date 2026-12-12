@@ -17,7 +17,7 @@ export const onStart = () => {
         theme                       = resolveStartTheme(config),
         owner                       = DeskCoordinator.windows.get(ownerId),
         groups                      = Neo.currentWorker.canvasGroups.windows,
-        popup                       = owner && groups.has(windowId) && groups.get(windowId) === groups.get(ownerId) && owner.popups.get(url.searchParams.get('popup'));
+        popup                       = owner && groups.has(windowId) && groups.get(windowId) === groups.get(ownerId) && DeskCoordinator.admit(owner, url.searchParams.get('popup'));
 
     return Neo.app({
         mainView: popup ? {

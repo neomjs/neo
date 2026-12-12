@@ -129,9 +129,18 @@ test.describe('Gravity Desk across windows', () => {
             await DeskCoordinator.open(owner, 'telescope');
             expect(calls).toEqual(['focus root-star-1', 'focus root-star-2', 'focus root-telescope-1']);
 
-            Neo.Main.windowOpen = async () => false;
-            expect(await DeskCoordinator.open(owner, 'star')).toContain('Allow popups');
-            expect(owner.popups.size).toBe(3)
+            Neo.Main.windowOpen = async data => {
+                expect(data.launchPage).toBe('./resources/popup.html');
+                return false
+            };
+            owner.launchHint = await DeskCoordinator.open(owner, 'star');
+            expect(owner.launchHint).toContain('Allow popups');
+            expect(owner.popups.size).toBe(3);
+            expect(DeskCoordinator.admit(owner, 'root-star-4')).toBeUndefined();
+            expect(DeskCoordinator.admit(owner, 'root-star-3').label).toBe('Star 3');
+            expect(owner.launchHint).toBe('');
+            expect(owner.popups.size).toBe(4);
+            expect(owner.blockedPopup).toBeNull()
         } finally {
             windows.clear();
             Object.assign(Neo.Main, {getWindowData, windowFocus, windowOpen})

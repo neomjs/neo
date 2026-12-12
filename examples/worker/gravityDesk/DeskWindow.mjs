@@ -37,6 +37,8 @@ class DeskWindow extends Container {
         popup: null
     }
 
+    /** @member {Object|null} blockedPopup=null Last request the browser may still show. */
+    blockedPopup = null
     /** @member {String} launchHint='' */
     launchHint = ''
     /** @member {Boolean} polling=false */

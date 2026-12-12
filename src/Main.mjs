@@ -222,6 +222,8 @@ class Main extends core.Base {
         writeQueue: []
     }
 
+    /** @member {Object|null} #blockedOpen One opt-in launch awaiting browser approval. */
+    #blockedOpen = null
     /**
      * @member {Map} #nativeWindowRoutes
      * @private
@@ -1216,6 +1218,10 @@ class Main extends core.Base {
 
         let closed = names.length > 0;
 
+        if (this.#blockedOpen && names.includes(this.#blockedOpen.windowName)) {
+            this.#blockedOpen = null
+        }
+
         names.forEach(name => {
             const
                 entry = this.openWindows[name],
@@ -1241,6 +1247,7 @@ class Main extends core.Base {
      * @param {Object} data
      */
     windowCloseAll(data) {
+        this.#blockedOpen = null;
         Object.values(this.openWindows).forEach(entry => {
             entry.win.close();
             this.#invalidateNativeWindowEntry(entry)
@@ -1501,19 +1508,43 @@ class Main extends core.Base {
     }
 
     /**
+     * @summary Lets a same-origin staging document finish the last blocked launch when
+     * the user shows it through the browser. Only this opener's exact pending URL can
+     * resume. The app destination and native capabilities come from the original call.
+     * @param {Window} win
+     * @returns {Boolean}
+     */
+    resumeWindowOpen(win) {
+        let pending = this.#blockedOpen;
+
+        try {
+            if (!pending || !win || win.closed || win.opener !== window || win.location.href !== pending.href) {
+                return false
+            }
+        } catch {
+            return false // The window navigated away from the opener's origin.
+        }
+
+        this.#blockedOpen = null;
+        return pending.finish(win)
+    }
+
+    /**
      * @summary Opens a popup and stages any same-origin canvas before its route-bearing navigation.
      * @param {Object}  data
      * @param {Object}  [data.nativeCapabilities] Owner-granted generic physical capabilities.
      * @param {Boolean} [data.renewNativeRouteOnReload=false] Renew the exact same-origin popup's route after reload.
      * @param {'dark'|'light'} [data.stagedColorScheme] Admitted scheme for the temporary same-origin document.
      * Omitted callers inherit the opener's own theme through {@link Neo.Main#resolveThemeColorScheme}.
+     * @param {String}  [data.launchPage] Same-origin page that calls resumeWindowOpen if a browser later
+     * shows a blocked request. Its fragment is reserved for a single launch. Defaults to about:blank.
      * @param {String}  data.url A relative URL resolves against the document's base URL, as `window.open()` resolves it.
      * @param {Boolean} [data.useTotalHeight=true] Using this flag will set outerHeight to innerHeight, ignoring header tools
      * @param {String}  data.windowFeatures
      * @param {String}  data.windowName
      * @returns {Boolean}
      */
-    windowOpen({nativeCapabilities, renewNativeRouteOnReload=false, stagedColorScheme, topologyIdentity=null, url, useTotalHeight=true, windowFeatures, windowName}) {
+    windowOpen({nativeCapabilities, renewNativeRouteOnReload=false, stagedColorScheme, launchPage, topologyIdentity=null, url, useTotalHeight=true, windowFeatures, windowName}) {
         let existingWin = this.openWindows[windowName],
             stagedUrl   = null,
             targetName;
@@ -1539,14 +1570,20 @@ class Main extends core.Base {
             targetName = generateUUID()
         }
 
-        // Same-origin children can connect to the shared worker immediately when the opener is
-        // warm. Open a blank same-origin realm first, mint its one-time route there, THEN navigate;
-        // opening the final URL before writing sessionStorage races the child's getWindowData()
-        // handshake and produces a connected but authority-less popup.
-        let openedWindow = window.open(stagedUrl ? 'about:blank' : url, targetName, windowFeatures),
-            success      = !!openedWindow;
+        // A browser may replay only the first URL, after window.open has already returned null.
+        let initial = stagedUrl ? 'about:blank' : url;
 
-        if (success) {
+        if (stagedUrl && launchPage && URL.canParse(launchPage, document.baseURI)) {
+            let page = new URL(launchPage, document.baseURI);
+
+            if (page.origin === window.location.origin) {
+                page.hash = generateUUID();
+                initial = page.href
+            }
+        }
+
+        // Stage the single-use route before the destination can boot, on both paths.
+        let finish = openedWindow => {
             this.#invalidateNativeWindowEntry(existingWin);
 
             if (stagedUrl && (stagedColorScheme === 'dark' || stagedColorScheme === 'light')) {
@@ -1591,7 +1628,11 @@ class Main extends core.Base {
                 // laid out, and a resize built from that reading lands on the platform's minimum width.
                 const size = Main.parseWindowFeatureSize(windowFeatures);
 
-                size && openedWindow.resizeTo(size.width, size.height)
+                if (size) {
+                    try {
+                        openedWindow.resizeTo(size.width, size.height)
+                    } catch {/* A fixed-size window can still load the requested page. */}
+                }
             }
 
             if (stagedUrl) {
@@ -1601,12 +1642,26 @@ class Main extends core.Base {
                     this.#invalidateNativeWindowEntry(entry);
                     delete this.openWindows[windowName];
                     openedWindow.close();
-                    success = false
+                    return false
                 }
             }
+
+            return true
+        };
+
+        this.#blockedOpen = null;
+
+        let openedWindow = window.open(initial, targetName, windowFeatures);
+
+        if (openedWindow) {
+            return finish(openedWindow)
         }
 
-        return success
+        if (stagedUrl && initial !== 'about:blank') {
+            this.#blockedOpen = {finish, href: initial, windowName}
+        }
+
+        return false
     }
 
     /**

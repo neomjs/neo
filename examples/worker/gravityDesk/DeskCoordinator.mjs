@@ -42,6 +42,25 @@ class DeskCoordinator extends Base {
     }
 
     /**
+     * @summary Restore a blocked reservation only when its delayed popup joins this desk.
+     * A blocked request occupies no body slot while the user considers it.
+     * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
+     * @param {String} windowName
+     * @returns {Object|undefined}
+     */
+    admit(owner, windowName) {
+        let {blockedPopup, popups} = owner;
+
+        if (blockedPopup && blockedPopup.windowName === windowName) {
+            popups.set(windowName, blockedPopup);
+            owner.blockedPopup = null;
+            owner.launchHint   = ''
+        }
+
+        return popups.get(windowName)
+    }
+
+    /**
      * @summary Owns the movement poll only while the camera belongs to a desk.
      * @param {String} windowId
      * @param {Boolean} enabled
@@ -130,6 +149,7 @@ class DeskCoordinator extends Base {
         let popup = {role, windowName, label: number === 1 ? label : label + ' ' + number},
             opened;
 
+        owner.blockedPopup = null;
         popups.set(windowName, popup);
 
         try {
@@ -143,6 +163,7 @@ class DeskCoordinator extends Base {
 
             opened = await Neo.Main.windowOpen({
                 renewNativeRouteOnReload: true,
+                launchPage              : './resources/popup.html',
                 url                     : './index.html?' + params,
                 windowFeatures          : me.windowFeatures({number, role, windowId}, screen),
                 windowId,
@@ -153,7 +174,12 @@ class DeskCoordinator extends Base {
                 await Neo.Main.windowClose({names: [windowName], windowId})
             }
 
-            return opened ? '' : 'Allow popups for this site and try again.'
+            if (!opened && me.windows.get(windowId) === owner) {
+                owner.blockedPopup = popup;
+                return 'Allow popups for this site, then show the blocked window or try again.'
+            }
+
+            return ''
         } catch (error) {
             if (!Neo.currentWorker.isDeparture(error, windowId)) {
                 throw error
