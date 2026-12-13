@@ -771,6 +771,18 @@ class Button extends Component {
     }
 
     /**
+     * @summary True only while a ripple can still land on a visible mounted button.
+     * @returns {Boolean}
+     * @protected
+     */
+    canShowRipple() {
+        let me = this;
+
+        return !me.isDestroyed && !me.isDestroying && me.isVisible && !me.vdom?.removeDom &&
+            !me.getParents().some(parent => parent.hidden || parent.vdom?.removeDom)
+    }
+
+    /**
      * Changes the application's route based on the button's route config.
      * @protected
      */
@@ -783,9 +795,11 @@ class Button extends Component {
      * @param {...*} args Arguments to pass to the superclass destroy method.
      */
     destroy(...args) {
-        clearTimeout(this.#rippleTimeoutId);
-        this.#rippleTimeoutId = null;
-        this.menuList?.destroy(true, false);
+        let me = this;
+
+        clearTimeout(me.#rippleTimeoutId);
+        me.#rippleTimeoutId = null;
+        me.menuList?.destroy(true, false);
         super.destroy(...args)
     }
 
@@ -885,18 +899,6 @@ class Button extends Component {
      */
     onRepeatTap(data) {
         this.#swallowClickUntil = 0
-    }
-
-    /**
-     * @summary True only while a ripple can still land on a visible mounted button.
-     * @returns {Boolean}
-     * @protected
-     */
-    canShowRipple() {
-        let me = this;
-
-        return !me.isDestroyed && !me.isDestroying && me.isVisible && !me.vdom?.removeDom &&
-            !me.getParents().some(parent => parent.hidden || parent.vdom?.removeDom)
     }
 
     /**
