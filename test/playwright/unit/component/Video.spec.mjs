@@ -101,10 +101,12 @@ test.describe('Neo.component.Video', () => {
                 type: 'video/webm'
             }]);
             expect(updateCalls).toBe(1);
+            expect(media.id).toBe(`${video.id}__media_1`);
 
             video.url = null;
             expect(media.cn).toEqual([]);
             expect(updateCalls).toBe(2);
+            expect(media.id).toBe(`${video.id}__media_2`);
 
             video.url = 'https://cdn.example.com/second.webm';
             expect(media.cn).toEqual([{
@@ -139,8 +141,10 @@ test.describe('Neo.component.Video', () => {
             expect(listeners.some(item => item.keydown === video.onGhostKeyDown)).toBe(true);
 
             video.ensureStableIds();
-            const ghost = VDomUtil.getFlags(video.vdom, 'ghost')[0];
+            const ghost = VDomUtil.getFlags(video.vdom, 'ghost')[0],
+                  media = VDomUtil.getFlags(video.vdom, 'media')[0];
             expect(ghost.id).toBe(`${video.id}__ghost`);
+            expect(media.id).toBe(`${video.id}__media_0`);
 
             video.afterSetMounted(true, false);
             expect(registered).toEqual([{id: `${video.id}__ghost`, keys: [' '], windowId: 'video-window'}]);
