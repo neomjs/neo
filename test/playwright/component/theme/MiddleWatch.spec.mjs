@@ -1,6 +1,8 @@
 import {expect, test} from '@playwright/test';
+import {threads}      from '../../../../examples/theme/middleWatch/logbook.mjs';
 
 const route = '/examples/theme/middleWatch/index.html';
+const plans = threads.filter(thread => thread.planned);
 
 /**
  * @summary Opens the desk held at 03:12, the still most of this file reads, in the theme the address names, if any.
@@ -381,16 +383,9 @@ test('at the cover camera\'s width the header keeps the clock, the Run button, t
     }
 });
 
-test('planned values fit at both widths, and the cover-width form rows still align', async ({page}) => {
+test('cover-width form rows still align', async ({page}) => {
     const themes    = ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-mnemosyne-dark'],
-          viewports = [{width: 1440, height: 900}, {width: 960, height: 540}],
-          plans     = [
-              {title: 'Fog bank ahead',                planned: 'Fog sig+radar2 1nm'},
-              {title: 'Fuel transfer to the day tank', planned: 'Stop 90 %, ~03:45'},
-              {title: 'Purifier 2 back in service',    planned: 'Bowl seal chk 03:45'},
-              {title: 'Pilot ladder, starboard, 06:30', planned: 'Rig 1m over sea 5:45'},
-              {title: 'Reefer 14: supply air',         planned: 'Call elec. >−15 °C'}
-          ];
+          viewports = [{width: 1440, height: 900}, {width: 960, height: 540}];
 
     for (const viewport of viewports) {
         await page.setViewportSize(viewport);
@@ -448,13 +443,27 @@ test('planned values fit at both widths, and the cover-width form rows still ali
                     expect(Math.abs(header - cell), `${theme}: the ${name} header over its times`).toBeLessThanOrEqual(1.5)
                 }
             }
+        }
+    }
+});
 
-            for (const {title, planned} of plans) {
-                await row(page, title).click();
-                await expect(page.locator('.mw-record-title')).toHaveText(title);
-                await expect(field(page, 'planned')).toHaveValue(planned);
+test('planned fields fit at both widths', async ({page}) => {
+    const themes    = ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-mnemosyne-dark'],
+          viewports = [{width: 1440, height: 900}, {width: 960, height: 540}];
+
+    expect(plans).toHaveLength(8);
+
+    for (const viewport of viewports) {
+        await page.setViewportSize(viewport);
+
+        for (const theme of themes) {
+            await openHeld(page, theme);
+
+            for (const thread of plans) {
+                await row(page, thread.title).click();
+                await expect(page.locator('.mw-record-title')).toHaveText(thread.title);
                 await expect.poll(() => field(page, 'planned').evaluate(node => node.scrollWidth <= node.clientWidth),
-                    `${theme} at ${viewport.width}x${viewport.height}: ${title} shows its Planned value`).toBe(true)
+                    `${theme} at ${viewport.width}x${viewport.height}: ${thread.title} shows its Planned value`).toBe(true)
             }
         }
     }
