@@ -1,5 +1,5 @@
-import Xhr                                                                  from '../../../src/data/connection/Xhr.mjs';
-import {editionResource, orderCatalog, withEditionMembership}               from './catalogRecords.mjs';
+import Xhr                                                    from '../../../src/data/connection/Xhr.mjs';
+import {editionResource, orderCatalog, withEditionMembership} from './catalogRecords.mjs';
 
 /**
  * @summary Reads the examples catalog from its folder for the catalog Store's pipeline: `url` names `index.json`,
@@ -30,12 +30,12 @@ class ExampleCatalog extends Xhr {
      * @returns {Object[]} A new array
      */
     static order(records) {
-        let ordered  = orderCatalog(records),
+        let ordered    = orderCatalog(records),
               versions = [...new Set(ordered.map(record => record.since).filter(Boolean))];
 
         if (!versions.length) return ordered;
 
-        let parts   = version => version.split('.').map(part => parseInt(part, 10) || 0),
+        let parts     = version => version.split('.').map(part => parseInt(part, 10) || 0),
               compare = (a, b) => {
                   let left = parts(a), right = parts(b);
 
