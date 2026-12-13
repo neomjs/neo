@@ -117,19 +117,31 @@ class Carousel extends Component {
      * @protected
      */
     afterSetAutoRun(value, oldValue) {
-        if (value) {
-            let me = this;
+        let me = this;
 
+        // A changed interval replaces the running task, and 0 / null / false turns it off
+        me.stopAutoRun();
+
+        if (value) {
             TaskManager.start({
                 id      : me.id,
                 interval: value,
 
                 run() {
-                    me.onCarouselBtnClick('forward');
+                    !me.isDestroyed && me.onCarouselBtnClick('forward')
                 }
             });
 
             me.vdom.cn[0].cn[0].removeDom = true;
+            me.update()
+        } else if (oldValue) {
+            // Restore the arrows, unless there are too few items to rotate (see createBaseItems())
+            if ((me.store?.getCount() || 0) < 2) {
+                me.vdom.cn[0].cn[0].removeDom = true
+            } else {
+                delete me.vdom.cn[0].cn[0].removeDom
+            }
+
             me.update()
         }
     }
@@ -226,6 +238,15 @@ class Carousel extends Component {
         me.itemData[recordIndex] = data;
 
         return newItem
+    }
+
+    /**
+     * Stop the autoRun task before teardown, so no tick fires against a destroyed carousel
+     * @param {Array} args
+     */
+    destroy(...args) {
+        this.stopAutoRun();
+        super.destroy(...args)
     }
 
     /**
@@ -340,6 +361,16 @@ class Carousel extends Component {
      */
     onStoreLoad() {
         this.createBaseItems()
+    }
+
+    /**
+     * Stops and removes the autoRun task of this carousel, if there is one
+     * @protected
+     */
+    stopAutoRun() {
+        let id = this.id;
+
+        TaskManager.get(id) && TaskManager.stop(id, true)
     }
 
     /**
