@@ -10,8 +10,9 @@ const url = '/examples/worker/gravityDesk/index.html?theme=neo-theme-neo-dark';
 async function contrast(page) {
     let bytes = await page.locator('.gravity-space').screenshot();
 
+    // Keep the PNG binary so Playwright does not serialize one argument object per byte.
     return page.evaluate(async data => {
-        let image = await createImageBitmap(new Blob([new Uint8Array(data)], {type: 'image/png'})),
+        let image = await createImageBitmap(new Blob([data], {type: 'image/png'})),
             probe = new OffscreenCanvas(96, 54),
             ctx   = probe.getContext('2d');
 
@@ -28,7 +29,7 @@ async function contrast(page) {
         }
 
         return high - low
-    }, [...bytes])
+    }, new Uint8Array(bytes))
 }
 
 test.describe('Gravity Desk', () => {

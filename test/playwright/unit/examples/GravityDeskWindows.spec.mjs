@@ -82,6 +82,49 @@ test.describe('Gravity Desk across windows', () => {
         }
     });
 
+    test('a populated desk schedules its first layout only after its clock exists', async () => {
+        let draws = [];
+
+        class InitialDesk extends DeskRenderer.constructor {
+            static config = {
+                className: 'Test.Unit.GravityDeskWindows.InitialDesk',
+                singleton: false
+            }
+
+            /** @summary Records the layout that reached the granted frame. */
+            render() {
+                draws.push(this.views)
+            }
+        }
+
+        let Desk    = Neo.setupClass(InitialDesk),
+            empty   = Neo.create(Desk),
+            initial = [{...star, canvasId: 'star'}],
+            next    = [{...hole, canvasId: 'hole'}],
+            active;
+
+        try {
+            expect(empty.clock.animationId).toBeNull();
+            empty.views = initial;
+            expect(empty.clock.animationId).not.toBeNull();
+            empty.destroy();
+
+            active = Neo.create(Desk, {views: initial});
+            let pending = active.clock.animationId;
+
+            expect(active.views).toEqual(initial);
+            expect(pending).not.toBeNull();
+            active.views = next;
+            expect(active.clock.animationId).toBe(pending);
+
+            await expect.poll(() => draws).toEqual([next]);
+            expect(active.clock.animationId).toBeNull()
+        } finally {
+            empty.destroy();
+            active?.destroy()
+        }
+    });
+
     test('a new layout reaches every camera and the next frame through the views hook', () => {
         let renderer = DeskRenderer,
             surface  = {windowId: star.windowId};
