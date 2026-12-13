@@ -17,6 +17,7 @@ import {test, expect}     from '@playwright/test';
 import Neo                from '../../../../src/Neo.mjs';
 import * as core          from '../../../../src/core/_export.mjs';
 import Button             from '../../../../src/button/Base.mjs';
+import Container          from '../../../../src/container/Base.mjs';
 import SplitButton        from '../../../../src/button/Split.mjs';
 import Store              from '../../../../src/data/Store.mjs';
 import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
@@ -618,5 +619,74 @@ test.describe('Neo.button.Base VDOM (Node.js)', () => {
         } finally {
             Object.assign(Neo.config, previous)
         }
+    });
+
+    test('a handler that destroys or hides the button starts no ripple', async () => {
+        const clickData = {clientX: 10, clientY: 10, detail: 0, path: [{rect: {height: 20, left: 0, top: 0, width: 40}}]};
+
+        let doomed;
+        doomed = Neo.create(Button, {appName, handler: () => doomed.destroy(), text: 'Delete'});
+        await doomed.initVnode();
+        doomed.mounted = true;
+        doomed.rippleWrapper.removeDom = true;
+        expect(() => doomed.onClick(clickData)).not.toThrow();
+        expect(doomed.rippleWrapper.cn[0].style?.animation).toBeUndefined();
+
+        let shy;
+        shy = Neo.create(Button, {appName, handler: () => shy.hidden = true, text: 'Hide'});
+        await shy.initVnode();
+        shy.mounted = true;
+        shy.rippleWrapper.removeDom = true;
+        shy.onClick(clickData);
+        expect(shy.hidden).toBe(true);
+        expect(shy.rippleWrapper.removeDom).toBe(true);
+        shy.destroy();
+
+        const host   = Neo.create(Container, {appName, items: [{module: Button, text: 'Inside'}]}),
+              inside = host.items[0];
+
+        await host.initVnode();
+        host.mounted   = true;
+        inside.mounted = true;
+        inside.rippleWrapper.removeDom = true;
+        inside.handler = () => host.hidden = true;
+        inside.onClick(clickData);
+        expect(host.hidden).toBe(true);
+        expect(inside.rippleWrapper.removeDom).toBe(true);
+        host.destroy()
+    });
+
+    test('showRipple without a click rect exits cleanly and a normal ripple still runs', async () => {
+        const button = Neo.create(Button, {appName, rippleEffectDuration: 10, text: 'Ripple'});
+
+        await button.initVnode();
+        button.mounted = true;
+        button.rippleWrapper.removeDom = true;
+
+        await expect(button.showRipple({})).resolves.toBeUndefined();
+        await expect(button.showRipple()).resolves.toBeUndefined();
+        expect(button.rippleWrapper.removeDom).toBe(true);
+
+        await button.showRipple({clientX: 10, clientY: 10, path: [{rect: {height: 20, left: 0, top: 0, width: 40}}]});
+        expect(button.rippleWrapper.removeDom).toBeUndefined();
+        expect(button.rippleWrapper.cn[0].style.animation).toContain('ripple 10ms');
+
+        await new Promise(resolve => setTimeout(resolve, 40));
+        expect(button.rippleWrapper.removeDom).toBe(true);
+        button.destroy()
+    });
+
+    test('destroying a button with a pending ripple timer runs no late update', async () => {
+        const button = Neo.create(Button, {appName, rippleEffectDuration: 10, text: 'Ripple'});
+
+        await button.initVnode();
+        button.mounted = true;
+
+        await button.showRipple({clientX: 10, clientY: 10, path: [{rect: {height: 20, left: 0, top: 0, width: 40}}]});
+        expect(button.rippleWrapper.removeDom).toBeUndefined();
+
+        button.destroy();
+        await new Promise(resolve => setTimeout(resolve, 40));
+        expect(button.rippleWrapper.removeDom).toBeUndefined()
     });
 });

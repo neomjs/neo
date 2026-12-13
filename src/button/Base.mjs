@@ -771,6 +771,18 @@ class Button extends Component {
     }
 
     /**
+     * @summary True only while a ripple can still land on a visible mounted button.
+     * @returns {Boolean}
+     * @protected
+     */
+    canShowRipple() {
+        let me = this;
+
+        return !me.isDestroyed && !me.isDestroying && me.isVisible && !me.vdom?.removeDom &&
+            !me.getParents().some(parent => parent.hidden || parent.vdom?.removeDom)
+    }
+
+    /**
      * Changes the application's route based on the button's route config.
      * @protected
      */
@@ -783,7 +795,11 @@ class Button extends Component {
      * @param {...*} args Arguments to pass to the superclass destroy method.
      */
     destroy(...args) {
-        this.menuList?.destroy(true, false);
+        let me = this;
+
+        clearTimeout(me.#rippleTimeoutId);
+        me.#rippleTimeoutId = null;
+        me.menuList?.destroy(true, false);
         super.destroy(...args)
     }
 
@@ -814,6 +830,11 @@ class Button extends Component {
         }
 
         me.callHandler(data);
+
+        // The handler can hide or destroy the button. Nothing after it may touch a gone button.
+        if (me.isDestroyed || me.isDestroying) {
+            return
+        }
 
         me.menu            && me.menuListReady && me.toggleMenu();
         me.route           && me.changeRoute(); // only relevant for editRoute=true
@@ -885,14 +906,23 @@ class Button extends Component {
      * @param {Object} data The click event data object used to calculate the ripple position.
      */
     async showRipple(data) {
-        let me                   = this,
-            buttonRect           = data.path[0].rect,
-            diameter             = Math.max(buttonRect.height, buttonRect.width),
+        let me         = this,
+            buttonRect = data?.path?.[0]?.rect;
+
+        if (!buttonRect || !me.canShowRipple()) {
+            return
+        }
+
+        let diameter             = Math.max(buttonRect.height, buttonRect.width),
             radius               = diameter / 2,
             rippleEffectDuration = me.rippleEffectDuration,
             {rippleWrapper}      = me,
-            rippleEl             = rippleWrapper.cn[0],
+            rippleEl             = rippleWrapper?.cn?.[0],
             rippleTimeoutId;
+
+        if (!rippleEl) {
+            return
+        }
 
         rippleEl.style = Object.assign(rippleEl.style || {}, {
             animation: 'none',
@@ -905,14 +935,26 @@ class Button extends Component {
         delete rippleWrapper.removeDom;
         me.update();
 
-        await me.timeout(1);
+        try {
+            await me.timeout(1)
+        } catch (error) {
+            if (error === Neo.isDestroyed) {
+                return
+            }
+
+            throw error
+        }
+
+        if (!me.canShowRipple()) {
+            return
+        }
 
         rippleEl.style.animation = `ripple ${rippleEffectDuration}ms linear`;
         me.update();
 
         me.#rippleTimeoutId = rippleTimeoutId = setTimeout(() => {
             // we do not want to break animations when clicking multiple times
-            if (me.#rippleTimeoutId === rippleTimeoutId) {
+            if (!me.isDestroyed && !me.isDestroying && me.#rippleTimeoutId === rippleTimeoutId) {
                 me.#rippleTimeoutId = null;
 
                 rippleWrapper.removeDom = true;
