@@ -1206,6 +1206,43 @@ test.describe('Glass House Engine (#23508)', () => {
         expect(projector.getComponent('badge-cls', 'root')).toBe(badge)
     });
 
+    test('#24239: projected classes only remove what the projector added, also for overlapping names', () => {
+        const stateTokens = badge => badge.vdom.cls.filter(token => token.startsWith('neo-state-'));
+        const update      = props => projector.applyEnvelope({
+            kind      : 'updateComponents',
+            surfaceId : 'badge-overlap',
+            components: [{id: 'root', type: 'StatusBadge', props}]
+        });
+
+        update({state: 'success', label: 'Ready', cls: ['extra']});
+
+        const badge = projector.getComponent('badge-overlap', 'root');
+
+        // An authored list that repeats the component's own state token, then clears
+        update({label: 'Repeats', cls: ['neo-state-success']});
+        expect(badge.vdom.cls).not.toContain('extra');
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+        update({label: 'Clears', cls: []});
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+        // An authored list that repeats an independently held class, then clears
+        badge.addCls('held');
+        update({cls: ['held']});
+        update({cls: []});
+        expect(badge.vdom.cls).toContain('held');
+
+        // A class the projector did add is still removed on clear
+        update({cls: ['mine']});
+        expect(badge.vdom.cls).toContain('mine');
+        update({cls: []});
+        expect(badge.vdom.cls).not.toContain('mine');
+        expect(badge.vdom.cls).toContain('held');
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+        expect(projector.getComponent('badge-overlap', 'root')).toBe(badge)
+    });
+
     test('StatusBadge clears text overrides back to state presets on null/missing bindings and round-trips exports', () => {
         projector.applyJsonl([
             {

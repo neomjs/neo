@@ -1016,8 +1016,12 @@ class SurfaceProjector extends Base {
 
         if (cls) {
             let previous = me.#authoredCls.get(instance) || [],
+                current  = instance.cls || [],
                 removed  = NeoArray.difference(previous, cls),
-                added    = NeoArray.difference(cls, previous);
+                // A requested class the instance already carries belongs to someone else (the
+                // component's own state token, or code that called addCls()). The projector does
+                // not claim it, so a later clear cannot remove a class it never added.
+                added    = NeoArray.difference(cls, previous).filter(token => !current.includes(token));
 
             if (removed.length > 0 || added.length > 0) {
                 instance.silentVdomUpdate = true;
@@ -1029,7 +1033,7 @@ class SurfaceProjector extends Base {
                 }
             }
 
-            me.#authoredCls.set(instance, [...cls])
+            me.#authoredCls.set(instance, [...previous.filter(token => cls.includes(token)), ...added])
         }
 
         instance.set(rest)
