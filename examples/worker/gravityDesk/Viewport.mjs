@@ -96,7 +96,8 @@ class Viewport extends BaseViewport {
                 hidden   : true,
                 iconCls  : 'fa-solid fa-window-restore',
                 reference: 'deskLaunch',
-                text     : 'Across the Desk'
+                text     : 'Across the Desk',
+                tooltip  : 'Open stars, black holes and planets in separate windows.'
             }, {
                 module   : Component,
                 cls      : ['gravity-readout'],
