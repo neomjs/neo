@@ -66,7 +66,7 @@
     "class-summary-first": ["DragDrop"],
     "max-positional-params": ["DragDrop.applyProxyPosition"],
     "method-order": ["DragDrop.addGlobalEventListeners","DragDrop.applyProxyPosition","DragDrop.cancelDrag","DragDrop.getMouseSensor","DragDrop.registerZone","DragDrop.resolveDragZoneId","DragDrop.setConfigs"],
-    "no-method-const": ["DragDrop.applyProxyPosition","DragDrop.onDeltaUpdate","DragDrop.onDeltaUpdated","DragDrop.onDragMove","DragDrop.resolvePressedElement","DragDrop.resolveSensorPath","DragDrop.setConfigs"],
+    "no-method-const": ["DragDrop.onDeltaUpdate","DragDrop.onDeltaUpdated","DragDrop.onDragMove","DragDrop.resolvePressedElement","DragDrop.resolveSensorPath","DragDrop.setConfigs"],
     "prefer-me-alias": ["DragDrop.destroy","DragDrop.startWindowDrag"],
     "static-config-order": ["DragDrop.dragCancelled","DragDrop.dragProxyCls","DragDrop.dropZoneIdentifier"]
   },
