@@ -2,6 +2,8 @@ import {execFileSync} from 'node:child_process';
 import crypto         from 'node:crypto';
 import fs             from 'node:fs';
 import path           from 'node:path';
+import process        from 'node:process';
+import isEntryModule  from '../../util/isEntryModule.mjs';
 
 /**
  * @module buildScripts/docs/referencePreview/sourceRevision
@@ -73,7 +75,14 @@ export function computeEnginePackageDigest(engineRoot, relFiles) {
         const absPath = path.join(engineRoot, relPath);
         if (!fs.existsSync(absPath)) continue;
         hash.update(`file:${relPath}\0`);
-        hash.update(fs.readFileSync(absPath));
+        if (relPath === 'src/DefaultConfig.mjs') {
+            // neomjs/pages toggles only `isGitHubPages` during deploy before running build-all;
+            // normalize that single deploy flag so verified tarball provenance holds while any other edit fails closed.
+            const normalized = fs.readFileSync(absPath, 'utf8').replace(/isGitHubPages\s*:\s*(?:true|false)/, 'isGitHubPages: <deploy-flag>');
+            hash.update(normalized, 'utf8')
+        } else {
+            hash.update(fs.readFileSync(absPath))
+        }
         hash.update('\0')
     }
 
@@ -313,4 +322,65 @@ export function resolveSourceRevision({
         source: 'none',
         status: 'unverified'
     }
+}
+
+/**
+ * @summary Writes `<engineRoot>/.neo-source-revision.json` binding the exact Engine commit SHA to its
+ * deterministic `computeEnginePackageDigest` so published npm tarballs and `neomjs/pages` builds verify
+ * Engine Source links fail-closed without relying on a local `.git` directory.
+ * @param {Object}   [options={}]
+ * @param {String}   [options.engineRoot=process.cwd()] Absolute path to the Engine root.
+ * @param {String}   [options.commit]                   Optional explicit 40-char commit SHA (defaults to `git rev-parse HEAD`).
+ * @param {Function} [options.execGit]                  Injectable git runner for deterministic tests.
+ * @param {String}   [options.outputPath]               Optional explicit output path (defaults to `<engineRoot>/.neo-source-revision.json`).
+ * @returns {{commit: String, outputPath: String, packageDigest: String, packageVersion: String|null, repoUrl: String}}
+ */
+export function writeSourceRevisionFile({
+    engineRoot = process.cwd(),
+    commit     = null,
+    execGit    = defaultExecGit,
+    outputPath = null
+} = {}) {
+    const resolvedRoot = path.resolve(engineRoot),
+          resolvedSha  = String(commit || execGit(resolvedRoot, ['rev-parse', 'HEAD']) || '').trim().toLowerCase();
+
+    if (!COMMIT_SHA_RE.test(resolvedSha)) {
+        throw new Error(`Cannot write .neo-source-revision.json: invalid or missing 40-char commit SHA (${resolvedSha || 'empty'})`)
+    }
+
+    const pkgPath        = path.join(resolvedRoot, 'package.json'),
+          enginePkg      = fs.existsSync(pkgPath) ? JSON.parse(fs.readFileSync(pkgPath, 'utf8')) : {},
+          packageVersion = typeof enginePkg.version === 'string' ? enginePkg.version : null,
+          repoUrl        = normalizeRepoUrl(enginePkg.repository),
+          packageDigest  = computeEnginePackageDigest(resolvedRoot),
+          targetPath     = path.resolve(outputPath || path.join(resolvedRoot, '.neo-source-revision.json')),
+          payload        = {
+              commit: resolvedSha,
+              packageDigest,
+              packageVersion,
+              repoUrl
+          };
+
+    fs.writeFileSync(targetPath, JSON.stringify(payload, null, 4) + '\n', 'utf8');
+
+    return {...payload, outputPath: targetPath}
+}
+
+if (isEntryModule(import.meta.url)) {
+    const args      = process.argv.slice(2),
+          writeFlag = args.includes('--write'),
+          readArg   = flag => {
+              const idx = args.indexOf(flag);
+              return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : null
+          },
+          engineRoot = readArg('--engine-root') || process.cwd(),
+          commit     = readArg('--commit');
+
+    if (!writeFlag) {
+        console.error('Usage: node buildScripts/docs/referencePreview/sourceRevision.mjs --write [--commit <sha>] [--engine-root <dir>]');
+        process.exit(1)
+    }
+
+    const written = writeSourceRevisionFile({commit, engineRoot});
+    console.log(`Wrote ${path.relative(process.cwd(), written.outputPath)} (${written.commit.slice(0, 10)}, ${written.packageDigest.slice(0, 19)}...)`)
 }
