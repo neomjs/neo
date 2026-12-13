@@ -107,7 +107,7 @@ class FrameMeter extends Base {
 
         if (me.canRender) {
             let {context}       = me,
-                {width, height} = context.canvas;
+                {width, height} = me.canvasSize;
 
             context.clearRect(0, 0, width, height);
             context.fillStyle    = me.theme === 'light' ? '#1b407d' : '#79d7ff';
@@ -126,19 +126,28 @@ class FrameMeter extends Base {
     }
 
     /**
-     * @summary Repaint on a theme change even while paused.
-     * @param {Object} data
+     * @summary Redraw the last sample on resize or theme changes, even while paused.
      */
-    setTheme(data) {
-        super.setTheme(data);
+    updateResources() {
         this.render()
     }
 
     /**
-     * @summary Restore the sample after a resize clears the backing store.
+     * @summary Give the text a device-resolution buffer while retaining CSS pixel coordinates.
+     * @param {Object} size
      */
-    updateResources() {
-        this.render()
+    updateSize(size) {
+        let me        = this,
+            {context} = me,
+            ratio     = Math.min(2, size.devicePixelRatio || 1);
+
+        me.canvasSize = size;
+        if (context) {
+            context.canvas.width  = Math.max(1, Math.round(size.width * ratio));
+            context.canvas.height = Math.max(1, Math.round(size.height * ratio));
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+            me.render()
+        }
     }
 }
 

@@ -43,6 +43,25 @@ test.describe('Gravity Desk orbital dynamics', () => {
         engine.destroy()
     });
 
+    test('the worker counter uses device resolution and keeps its text in CSS pixels', () => {
+        let {canvasSize, context} = FrameMeter,
+            canvas                = {},
+            draw                  = {canvas, clearRect() {}, fillText() {}, setTransform(...args) {this.transform = args}};
+
+        try {
+            FrameMeter.context = draw;
+            FrameMeter.updateSize({width: 180, height: 26, devicePixelRatio: 2});
+            expect(canvas).toEqual({width: 360, height: 52});
+            expect(draw.transform).toEqual([2, 0, 0, 2, 0, 0]);
+            expect(draw.font).toMatch(/^13px /);
+            FrameMeter.updateSize({width: 160, height: 26, devicePixelRatio: 1});
+            expect(canvas).toEqual({width: 160, height: 26});
+            expect(draw.transform).toEqual([1, 0, 0, 1, 0, 0])
+        } finally {
+            FrameMeter.set({canvasSize, context})
+        }
+    });
+
     test('freeze proof excludes delayed dispatch, late frames and a missing overlap', () => {
         FrameMeter.beginFreeze();
         FrameMeter.recording.push(
