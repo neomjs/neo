@@ -1600,6 +1600,20 @@ test.describe('Portal examples canonical catalog', () => {
             )
         }
 
+        expect(catalogStore.get('gravity-desk')).toMatchObject({
+            alsoIn       : ['platform', 'charts'],
+            environments : ['Desktop', 'Mobile'],
+            family       : 'multi-window',
+            name         : 'Gravity Desk',
+            sharedWorkers: true,
+            sourceUrl    : 'examples/worker/gravityDesk',
+            urls         : {
+                devmode  : 'examples/worker/gravityDesk/index.html',
+                dist_dev : 'dist/development/examples/worker/gravityDesk/index.html',
+                dist_esm : 'dist/esm/examples/worker/gravityDesk/index.html',
+                dist_prod: 'dist/production/examples/worker/gravityDesk/index.html'
+            }
+        });
         expect(catalogStore.get('dock-layouts').sharedWorkers).toBe(false);
         expect(catalogStore.get('dock-tear-out').sharedWorkers).toBe(true);
         expect(catalogStore.get('webdesktop').sharedWorkers).toBe(true);
@@ -1655,10 +1669,10 @@ test.describe('Portal examples canonical catalog', () => {
 
     test('keeps explicit external destinations, source overrides and per-mode visibility', () => {
         // No catalog record lacks a mode's build any more, so a record without an ESM build keeps that rule covered
-        const {store}      = createList(),
-              devIndex     = store.get('devindex'),
-              offscreen    = store.get('offscreen-canvas'),
-              withoutEsm   = {id: 'without-esm', name: 'Without ESM', image: 'devmode/withoutEsm.png', sourceUrl: 'https://example.com/without-esm', hiddenIn: [], urls: {
+        const {store}    = createList(),
+              devIndex   = store.get('devindex'),
+              offscreen  = store.get('offscreen-canvas'),
+              withoutEsm = {id: 'without-esm', name: 'Without ESM', image: 'devmode/withoutEsm.png', sourceUrl: 'https://example.com/without-esm', hiddenIn: [], urls: {
                   devmode  : 'https://example.com/without-esm/',
                   dist_dev : 'https://example.com/without-esm/development/',
                   dist_prod: 'https://example.com/without-esm/production/'

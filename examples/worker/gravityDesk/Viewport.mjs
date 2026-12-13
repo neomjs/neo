@@ -8,6 +8,7 @@ import EphemerisGrid             from './EphemerisGrid.mjs';
 import {MAX_MASS, presetOptions} from './presets.mjs';
 import Range                     from '../../../src/form/field/Range.mjs';
 import Select                    from '../../../src/form/field/Select.mjs';
+import SharedCanvas              from '../../../src/app/SharedCanvas.mjs';
 import SpaceCanvas               from './SpaceCanvas.mjs';
 import ThemeSwitcher             from '../../../src/button/ThemeSwitcher.mjs';
 
@@ -111,6 +112,52 @@ class Viewport extends BaseViewport {
                     {tag: 'span', cls: ['gravity-tap'], text: 'Tap to place'},
                     {tag: 'span', text: 'Drag to launch'}
                 ]}
+            }]
+        }, {
+            module: Container,
+            cls   : ['gravity-instruments'],
+            flex  : 'none',
+            layout: null,
+            items : [{
+                module   : Button,
+                cls      : ['gravity-sound'],
+                iconCls  : 'fa-solid fa-volume-xmark',
+                pressed  : false,
+                reference: 'sound',
+                text     : 'Sound'
+            }, {
+                module      : Component,
+                domListeners: [{change: 'up.onSoundState'}],
+                reference   : 'synth',
+                vdom        : {tag: 'orbital-synth', 'aria-hidden': 'true'}
+            }, {
+                module   : Button,
+                cls      : ['gravity-freeze'],
+                disabled : true,
+                handler  : 'up.onFreeze',
+                iconCls  : 'fa-solid fa-snowflake',
+                reference: 'freeze',
+                text     : 'Freeze Main Thread (3s)'
+            }, {
+                module   : Component,
+                cls      : ['gravity-proof'],
+                reference: 'proof',
+                vdom     : {tag: 'output', 'aria-live': 'polite'}
+            }, {
+                module: Component,
+                cls   : ['gravity-clock'],
+                vdom  : {cn: [{tag: 'span', text: 'Main thread'}, {tag: 'gravity-clock'}]}
+            }, {
+                module: Component,
+                cls   : ['gravity-worker-label'],
+                text  : 'Canvas Worker'
+            }, {
+                module            : SharedCanvas,
+                cls               : ['gravity-meter'],
+                reference         : 'meter',
+                rendererClassName : 'Neo.examples.worker.gravityDesk.canvas.FrameMeter',
+                rendererImportPath: 'examples/worker/gravityDesk/canvas/FrameMeter.mjs',
+                vdom              : {tag: 'canvas', 'aria-label': 'Frame rate and simulated steps'}
             }]
         }, {
             module: Container,
@@ -264,6 +311,10 @@ class Viewport extends BaseViewport {
         openingScene: null
     }
 
+    /** @member {Object|null} freezeResult=null Last completed stall measurement. */
+    freezeResult = null
+    /** @member {Boolean} freezing=false */
+    freezing = false
     /** @member {Boolean} popupSupport=false Desktop input and window APIs have been detected. */
     popupSupport = false
 
@@ -284,6 +335,7 @@ class Viewport extends BaseViewport {
         let me = this;
 
         if (!me.getReference('deskLaunch').hidden && !me.getReference('deskWindow')) {
+            me.getReference('synth').changeVdomRootKey('data-signal', 'off');
             me.getReference('space').pause();
             me.addCls('gravity-show-desk');
             me.add({
@@ -400,6 +452,63 @@ class Viewport extends BaseViewport {
     }
 
     /**
+     * @summary Count worker frames only where the main thread was certain to be blocked.
+     * Subtracting the measured block from the reply time gives the latest possible
+     * start. Adding it to the dispatch time gives the earliest possible end.
+     * @param {Object} event
+     */
+    async onFreeze({component}) {
+        let me         = this,
+            {windowId} = me,
+            meter      = me.getReference('meter'),
+            space      = me.getReference('space'),
+            proof      = me.getReference('proof');
+
+        if (me.freezing || !space.settings.playing || space.hostPaused || !meter.isCanvasReady || !space.isCanvasReady) {
+            return
+        }
+
+        me.set({freezing: true, freezeResult: null});
+        component.disabled = true;
+        proof.text = 'Watch the worker counter';
+
+        try {
+            await Neo.Main.nextAnimationFrame({windowId});
+            if (me.isDestroyed || !space.settings.playing || space.hostPaused) {
+                if (!me.isDestroyed) {
+                    proof.text = ''
+                }
+
+                return
+            }
+
+            await meter.renderer.beginFreeze({windowId});
+
+            let dispatch   = performance.timeOrigin + performance.now(),
+                {duration} = await Neo.main.addon.MainThreadBlocker.block({duration: 3000, windowId}),
+                start      = performance.timeOrigin + performance.now() - duration,
+                end        = dispatch + duration,
+                result     = await meter.renderer.finishFreeze({start, end, windowId});
+
+            if (!me.isDestroyed) {
+                me.freezeResult = {...result, blockedMs: Math.round(duration)};
+                proof.text = result.overlapMs > 0
+                    ? `${result.frames} frames · ${result.steps} steps in ${(result.overlapMs / 1000).toFixed(1)}s`
+                    : 'No verified overlap. Try again.'
+            }
+        } catch (error) {
+            if (!me.isDestroyed && !Neo.currentWorker.isDeparture(error, windowId)) {
+                proof.text = 'Could not measure this freeze.'
+            }
+        } finally {
+            if (!me.isDestroyed) {
+                me.freezing = false;
+                component.disabled = !space.settings.playing
+            }
+        }
+    }
+
+    /**
      * @summary Toggles the potential grid independently of lensing.
      * @param {Object} data
      */
@@ -432,13 +541,20 @@ class Viewport extends BaseViewport {
      * @summary Shows the worker's renderer and live count, with a recovery path at capacity.
      * @param {Object} data
      */
-    onOccupancy({capacity, count, drift, kinetic, mode, particles, potential, rows, sharedCanvas, total}) {
+    onOccupancy({capacity, count, drift, kinetic, mode, particles, potential, rows, sharedCanvas, signal, total}) {
         let me           = this,
             grid         = me.getReference('ephemeris'),
             {selectedId} = me.getReference('space').settings,
             selected     = rows.find(row => row.id === selectedId),
             previousMass = selectedId && grid.store.get(selectedId)?.mass,
             streams      = particles ? (mode === '2D' ? ' · 1,000 shown' : ' · 10,000 tracers') : '';
+
+        let {playing} = me.getReference('space').settings;
+
+        me.getReference('freeze').disabled = me.freezing || !playing || !me.getReference('meter').isCanvasReady;
+        if (me.getReference('sound').pressed) {
+            me.getReference('synth').changeVdomRootKey('data-signal', playing ? JSON.stringify(signal) : 'paused')
+        }
 
         me.getReference('deskLaunch').hidden = !(me.popupSupport && sharedCanvas);
         me.getReference('readout').text = count === capacity
@@ -465,9 +581,11 @@ class Viewport extends BaseViewport {
      * @param {Object} data
      */
     onPlay({component}) {
-        let playing = !this.getReference('space').settings.playing;
+        let me      = this,
+            playing = !me.getReference('space').settings.playing;
 
-        this.configure({playing});
+        me.configure({playing});
+        me.getReference('freeze').disabled = !playing || me.freezing;
         component.set({iconCls: playing ? 'fa-solid fa-pause' : 'fa-solid fa-play', text: playing ? 'Pause' : 'Play'})
     }
 
@@ -491,6 +609,8 @@ class Viewport extends BaseViewport {
             preset = me.getReference('preset').value;
 
         me.onBodySelect({});
+        me.getReference('proof').text = '';
+        me.freezeResult = null;
         me.getReference('space').reset({preset});
         Neo.Main.setRoute({replace: true, value: encodeSceneHash({preset}), windowId: me.windowId})
     }
@@ -520,6 +640,24 @@ class Viewport extends BaseViewport {
             await component.timeout(2200);
             component.text = 'Copy Share Link'
         }
+    }
+
+    /**
+     * @summary Reflect the audio context's actual lifecycle, including tab hiding and refused playback.
+     * @param {Object} data
+     */
+    onSoundState({value}) {
+        let active = value === 'active';
+
+        if (!active) {
+            this.getReference('synth').changeVdomRootKey('data-signal', null)
+        }
+
+        this.getReference('sound').set({
+            iconCls: active ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark',
+            pressed: active,
+            text   : value === 'unavailable' ? 'No audio' : 'Sound'
+        })
     }
 
     /**
