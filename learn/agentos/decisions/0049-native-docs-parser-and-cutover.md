@@ -31,14 +31,14 @@ Measured on `dev` (`a913c21634` / `3a8639692d`):
 
 ### 2.1 Option E: 2-line workspace `docs/app.mjs` entry & permanent import path (zero `src/` edits)
 
-Workspaces no longer copy `docs/app/` or `docs/resources/`. A `--docs` workspace carries only `docs/neo-config.json`, `docs/index.html`, and a 2-line `docs/app.mjs` entry importing the promoted Docs reader directly from `node_modules/neo.mjs/docs/app/...`:
+Workspaces no longer copy `docs/app/` or `docs/resources/`. A `--docs` workspace carries only `docs/neo-config.json`, `docs/index.html`, and a 2-line `docs/app.mjs` entry importing the promoted Docs reader directly from `node_modules/neo.mjs/docs/app/view/Viewport.mjs`:
 
 ```js
-import MainContainer from '../node_modules/neo.mjs/docs/app/<permanent-reader-path>.mjs';
-export const onStart = () => Neo.app({mainView: MainContainer, name: 'Docs'});
+import Viewport from '../node_modules/neo.mjs/docs/app/view/Viewport.mjs';
+export const onStart = () => Neo.app({mainView: Viewport, name: 'Docs'});
 ```
 
-- **Permanent path contract:** The promoted reader's final export path is settled in `#24183` (never `Host.mjs`, which `#24187` deletes), used identically by Engine's own `docs/app.mjs` and `create-app --docs`, and preserved across `#24187`.
+- **Permanent path contract:** The promoted reader's final export path is `docs/app/view/Viewport.mjs` (a viewport that holds only the reader, settled in `#24183` / `#24190`, never `Host.mjs` which `#24187` deletes), used identically by Engine's own `docs/app.mjs` and `create-app --docs`, and preserved across `#24187`.
 - **Zero `src/` changes:** Support lives solely in `4` Engine build files (`~22` lines across `buildScripts/build/all.mjs`, `buildScripts/webpack/{development,production}/webpack.config.appworker.mjs`, and `buildScripts/util/esmBuildGraph.mjs` / build helpers). `npm run build-all` must pass in workspaces with docs (opening in `devmode`, `dist/development`, `dist/production`, and `dist/esm` with both `Neo.*` and workspace classes), without docs (emitting no docs chunk), and with a copied `14.2` docs app.
 - **Theme-pipeline CSS & no `HighlightJS`:** Reader styles move from `docs/resources/reference-preview/reference.css` into `resources/css/{src,theme-base}/apps/docs/` so `Stylesheet` loads light and dark themes automatically; static `<link>` tags in `apps/portal/index.html:187` and `docs/index.html:7`, `HighlightJS` in `docs/neo-config.json`, and the `16` legacy Docs theme CSS files are retired.
 
@@ -84,8 +84,8 @@ export const onStart = () => Neo.app({mainView: MainContainer, name: 'Docs'});
 ## 4. Consequences & Revalidation Triggers
 
 - **Gained:** Single-pass `~3.9s` docs generation (`~8.6×` faster), `-55` npm packages, `17×` smaller docs output (`~16 MB`, `< 25 MB` guarded), verified GitHub & local workspace source links, zero-copy consumer workspaces that stay current across Engine upgrades, `100%` Brain KB `class-hierarchy.json` coverage, and standard TypeScript JSDoc syntax support.
-- **Paid:** Existing `14.2` workspaces with copied `docs/app/` trees must perform a 2-step migration (replace `docs/app.mjs`, delete `docs/app/`) surfaced by `generateDocsJson.mjs`; opening a class fetches its short ancestor/mixin chain (`≤ 7` cached JSON shards) instead of a single pre-expanded file.
+- **Paid:** Existing `14.2` workspaces with copied `docs/app/` trees must perform a 2-step migration (replace `docs/app.mjs`, delete `docs/app/`) surfaced by `generateDocsJson.mjs`; opening a class fetches at most seven ancestors plus their mixins (cached in `me.loaded`) instead of a single pre-expanded file.
 - **Revalidation triggers:**
   - `buildScripts/docs/parser/typeParser.mjs` exceeds `~250` LOC or requires full TypeScript conditional/mapped type grammar → evaluate the 1-file swap seam to an external parser once Node engine floors align.
-  - Published `neomjs/pages` approaches `900 MB` or `docs/output` exceeds `25 MB` → re-evaluate shard compression or `dist` tree duplication in `buildScripts/build/all.mjs`.
+  - Published `neomjs/pages` exceeds `950 MB` (matching `#24030`'s cut line, above today's `895 MB` site) or `docs/output` exceeds `25 MB` → re-evaluate shard compression or `dist` tree duplication in `buildScripts/build/all.mjs`.
   - Portal adopts native `/docs/*` SPA routing → decouple `neomjs/middleware-v2/src/server.mjs:793` in a separate follow-up.
