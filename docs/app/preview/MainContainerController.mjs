@@ -1,7 +1,8 @@
 import Controller from '../../../src/controller/Component.mjs';
 
 /**
- * @summary Opens Option E API reference records through the owning window's hash router.
+ * @summary Opens API reference records through the owning window's hash router, preserving legacy
+ * `#/viewClass/` and `#/viewSource/` route aliases alongside `#/reference/`.
  * @class Docs.preview.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -20,11 +21,14 @@ class MainContainerController extends Controller {
          * @member {Object} routes
          */
         routes: {
-            ''                                      : 'showLanding',
-            '/'                                     : 'showLanding',
-            '/reference'                            : 'showLanding',
-            '/reference/{classId}'                  : 'showMember',
-            '/reference/{classId}/{kind}/{memberId}': 'showMember'
+            ''                                       : 'showLanding',
+            '/'                                      : 'showLanding',
+            '/reference'                             : 'showLanding',
+            '/reference/{classId}'                   : 'showMember',
+            '/reference/{classId}/{kind}/{memberId}' : 'showMember',
+            '/viewClass/{classId}'                   : 'showMember',
+            '/viewSource/{classId}'                  : 'showMember',
+            '/viewSource/{classId}/line/{lineNumber}': 'showMember'
         }
     }
 
@@ -36,7 +40,7 @@ class MainContainerController extends Controller {
     }
 
     /**
-     * @summary Opens the Option E landing view while retaining owning-window startup query state.
+     * @summary Opens the API reference landing view while retaining owning-window startup query state.
      * @param {Object} params
      * @param {Object} route
      * @returns {Promise<void>}
@@ -55,10 +59,9 @@ class MainContainerController extends Controller {
      * @returns {Promise<void>}
      */
     showMember({classId, kind, memberId}, route) {
-        let search   = route?.search ?? Neo.windowConfigs?.[this.windowId]?.url?.search ?? '',
-            producer = new URLSearchParams(search).get('producer') === 'native' ? 'native' : 'legacy';
+        let search = route?.search ?? Neo.windowConfigs?.[this.windowId]?.url?.search ?? '';
 
-        return this.component.openMember({classId, kind, memberId, producer, search})
+        return this.component.openMember({classId, kind: kind || null, memberId: memberId || null, search})
     }
 }
 

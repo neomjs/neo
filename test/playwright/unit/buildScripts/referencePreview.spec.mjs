@@ -324,9 +324,9 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(registryOk).toMatchObject({commit: validSha, packageDigest: realDigest, source: 'npm-registry-githead', status: 'verified'});
 
             // Modifying an installed Engine file under src/ OR docs/app/ while keeping staged/lockfile provenance fixed MUST fail closed
-            const docsCtrlPath = path.join(engineDir, 'docs/app/view/HostController.mjs');
-            fs.mkdirSync(path.dirname(docsCtrlPath), {recursive: true});
-            fs.writeFileSync(docsCtrlPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass HostController extends Base { static config = { className: \'Docs.view.HostController\' } }\nexport default HostController;\n');
+            const docsViewportPath = path.join(engineDir, 'docs/app/view/Viewport.mjs');
+            fs.mkdirSync(path.dirname(docsViewportPath), {recursive: true});
+            fs.writeFileSync(docsViewportPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass Viewport extends Base { static config = { className: \'Docs.view.Viewport\' } }\nexport default Viewport;\n');
             const withDocsDigest = computeEnginePackageDigest(engineDir);
             const docsUnedited   = await buildReferencePreview({
                 cwd      : tmpWs,
@@ -335,12 +335,12 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 outputDir: path.join(tmpWs, 'out-unedited')
             });
             expect(docsUnedited.sourceRevision).toMatchObject({commit: validSha, packageDigest: withDocsDigest, status: 'verified'});
-            const uneditedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-unedited/classes/Docs.view.HostController.json'), 'utf8'));
+            const uneditedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-unedited/classes/Docs.view.Viewport.json'), 'utf8'));
             expect(uneditedCtrl.sourceRevision.status).toBe('verified');
             expect(uneditedCtrl.line).toBe(2);
 
             // Prepending a comment to the installed Docs file shifts line numbers and MUST invalidate the staged binding
-            fs.writeFileSync(docsCtrlPath, '// prepended comment\n' + fs.readFileSync(docsCtrlPath, 'utf8'));
+            fs.writeFileSync(docsViewportPath, '// prepended comment\n' + fs.readFileSync(docsViewportPath, 'utf8'));
             const docsEdited = await buildReferencePreview({
                 cwd      : tmpWs,
                 env      : {NEO_DOCS_PACKAGE_DIGEST: withDocsDigest, NEO_DOCS_SOURCE_COMMIT: validSha},
@@ -349,12 +349,12 @@ test.describe('buildScripts/docs/referencePreview', () => {
             });
             expect(docsEdited.sourceRevision.status).toBe('unverified');
             expect(docsEdited.sourceRevision.commit).toBeNull();
-            const editedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-docs-edited/classes/Docs.view.HostController.json'), 'utf8'));
+            const editedCtrl = JSON.parse(fs.readFileSync(path.join(tmpWs, 'out-docs-edited/classes/Docs.view.Viewport.json'), 'utf8'));
             expect(editedCtrl.sourceRevision.status).toBe('unverified');
             expect(editedCtrl.revision).toBeNull();
 
             // Restoring docs file and editing an installed src/ control MUST also fail closed
-            fs.writeFileSync(docsCtrlPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass HostController extends Base { static config = { className: \'Docs.view.HostController\' } }\nexport default HostController;\n');
+            fs.writeFileSync(docsViewportPath, 'import Base from \'../../../src/core/Base.mjs\';\nclass Viewport extends Base { static config = { className: \'Docs.view.Viewport\' } }\nexport default Viewport;\n');
             fs.writeFileSync(path.join(engineDir, 'src/core/Base.mjs'), 'class Base { /* modified */ }\nexport default Base;\n');
             const registryModified = resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false});
             expect(registryModified.status).toBe('unverified');
@@ -420,14 +420,14 @@ test.describe('buildScripts/docs/referencePreview', () => {
                       fs.writeFileSync(path.join(ws, rel), content)
                   };
                   write('package.json', JSON.stringify({name: 'neo.mjs', version: '0.0.0'}));
-                  write('docs/app/view/Host.mjs', 'export default {};\n');
+                  write('docs/app/view/Viewport.mjs', 'export default {};\n');
                   write('node_modules/webpack/package.json', JSON.stringify({name: 'webpack', version: '0.0.0', bin: {webpack: 'bin/webpack.js'}}));
                   return ws
               };
 
         const args = ['-e', 'all', '-n', '-l', 'no', '-t', 'no', '-p', 'no', '-w', 'yes'];
 
-        // Fresh workspace with parsedocs=no -> zero preview manifest copied into any dist target
+        // Fresh workspace with parsedocs=no -> zero docs manifest copied into any dist target
         const freshWs = makeWs();
         try {
             const res = spawnSync(process.execPath, ['--import', preload, path.join(repoRoot, 'buildScripts/build/all.mjs'), ...args], {
@@ -435,9 +435,9 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 env: {...process.env, NEO_BUILD_ID: 'fresh1', NEO_STUB_LOG: path.join(freshWs, 'steps.log')}
             });
             expect(res.status).toBe(0);
-            expect(fs.existsSync(path.join(freshWs, 'dist/esm/docs/output/reference-preview/index.json'))).toBe(false);
-            expect(fs.existsSync(path.join(freshWs, 'dist/development/docs/output/reference-preview/index.json'))).toBe(false);
-            expect(fs.existsSync(path.join(freshWs, 'dist/production/docs/output/reference-preview/index.json'))).toBe(false)
+            expect(fs.existsSync(path.join(freshWs, 'dist/esm/docs/output/index.json'))).toBe(false);
+            expect(fs.existsSync(path.join(freshWs, 'dist/development/docs/output/index.json'))).toBe(false);
+            expect(fs.existsSync(path.join(freshWs, 'dist/production/docs/output/index.json'))).toBe(false)
         } finally {
             fs.rmSync(freshWs, {force: true, recursive: true})
         }
@@ -445,17 +445,17 @@ test.describe('buildScripts/docs/referencePreview', () => {
         // Reused workspace with pre-existing docs/output + parsedocs=no -> documented dist/esm copy vs dev/prod guard
         const reusedWs = makeWs();
         try {
-            fs.mkdirSync(path.join(reusedWs, 'docs/output/reference-preview'), {recursive: true});
-            fs.writeFileSync(path.join(reusedWs, 'docs/output/reference-preview/index.json'), '{"schemaVersion":1,"seeded":true}');
+            fs.mkdirSync(path.join(reusedWs, 'docs/output'), {recursive: true});
+            fs.writeFileSync(path.join(reusedWs, 'docs/output/index.json'), '{"schemaVersion":2,"seeded":true}');
 
             const res = spawnSync(process.execPath, ['--import', preload, path.join(repoRoot, 'buildScripts/build/all.mjs'), ...args], {
                 cwd: reusedWs,
                 env: {...process.env, NEO_BUILD_ID: 'reused1', NEO_STUB_LOG: path.join(reusedWs, 'steps.log')}
             });
             expect(res.status).toBe(0);
-            expect(fs.readFileSync(path.join(reusedWs, 'dist/esm/docs/output/reference-preview/index.json'), 'utf8')).toContain('"seeded":true');
-            expect(fs.existsSync(path.join(reusedWs, 'dist/development/docs/output/reference-preview/index.json'))).toBe(false);
-            expect(fs.existsSync(path.join(reusedWs, 'dist/production/docs/output/reference-preview/index.json'))).toBe(false)
+            expect(fs.readFileSync(path.join(reusedWs, 'dist/esm/docs/output/index.json'), 'utf8')).toContain('"seeded":true');
+            expect(fs.existsSync(path.join(reusedWs, 'dist/development/docs/output/index.json'))).toBe(false);
+            expect(fs.existsSync(path.join(reusedWs, 'dist/production/docs/output/index.json'))).toBe(false)
         } finally {
             fs.rmSync(reusedWs, {force: true, recursive: true})
         }

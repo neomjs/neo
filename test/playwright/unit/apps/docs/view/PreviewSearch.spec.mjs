@@ -67,7 +67,7 @@ test('finds a class without declared members and keeps inherited member search i
     expect(tupleView.matches.map(match => tupleView.resultHref(match))).toEqual(['#/reference/Neo.button.Split/method/addDomListeners'])
 });
 
-test('resolves docs/output/reference-preview/ across all Engine, Pages, and neo-app deployment cells', () => {
+test('resolves docs/output/ across all Engine, Pages, and neo-app deployment cells', () => {
     const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location');
     const resolveFor     = href => {
         Object.defineProperty(globalThis, 'location', {configurable: true, writable: true, value: {href}});
@@ -75,13 +75,13 @@ test('resolves docs/output/reference-preview/ across all Engine, Pages, and neo-
     };
 
     try {
-        expect(resolveFor('http://127.0.0.1:8080/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/docs/output/reference-preview/');
-        expect(resolveFor('http://127.0.0.1:8080/dist/esm/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/dist/esm/docs/output/reference-preview/');
-        expect(resolveFor('http://127.0.0.1:8080/dist/development/appworker.js')).toBe('http://127.0.0.1:8080/dist/development/docs/output/reference-preview/');
-        expect(resolveFor('http://127.0.0.1:8080/dist/production/appworker.js')).toBe('http://127.0.0.1:8080/dist/production/docs/output/reference-preview/');
-        expect(resolveFor('https://neomjs.com/dist/production/appworker.js')).toBe('https://neomjs.com/dist/production/docs/output/reference-preview/');
-        expect(resolveFor('http://127.0.0.1:8080/node_modules/neo.mjs/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/docs/output/reference-preview/');
-        expect(resolveFor('http://127.0.0.1:8080/dist/esm/node_modules/neo.mjs/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/dist/esm/docs/output/reference-preview/')
+        expect(resolveFor('http://127.0.0.1:8080/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/docs/output/');
+        expect(resolveFor('http://127.0.0.1:8080/dist/esm/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/dist/esm/docs/output/');
+        expect(resolveFor('http://127.0.0.1:8080/dist/development/appworker.js')).toBe('http://127.0.0.1:8080/dist/development/docs/output/');
+        expect(resolveFor('http://127.0.0.1:8080/dist/production/appworker.js')).toBe('http://127.0.0.1:8080/dist/production/docs/output/');
+        expect(resolveFor('https://neomjs.com/dist/production/appworker.js')).toBe('https://neomjs.com/dist/production/docs/output/');
+        expect(resolveFor('http://127.0.0.1:8080/node_modules/neo.mjs/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/docs/output/');
+        expect(resolveFor('http://127.0.0.1:8080/dist/esm/node_modules/neo.mjs/src/worker/App.mjs')).toBe('http://127.0.0.1:8080/dist/esm/docs/output/')
     } finally {
         if (prevDescriptor) {
             Object.defineProperty(globalThis, 'location', prevDescriptor)
@@ -105,7 +105,7 @@ test('names npm run generate-docs-json on 404 missing data and outdated/unsuppor
             set               : values => Object.assign(view404, values),
             renderReference() {}
         });
-        Object.defineProperty(view404, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/reference-preview/')});
+        Object.defineProperty(view404, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/')});
 
         await MainContainer.prototype.openMember.call(view404, {classId: 'Neo.button.Base', kind: 'config', memberId: 'iconPosition'});
         expect(view404.error).toBe('API reference data is missing. Run npm run generate-docs-json to build it.');
@@ -128,7 +128,7 @@ test('names npm run generate-docs-json on 404 missing data and outdated/unsuppor
                 set               : values => Object.assign(viewBad, values),
                 renderReference() {}
             });
-            Object.defineProperty(viewBad, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/reference-preview/')});
+            Object.defineProperty(viewBad, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/')});
 
             await MainContainer.prototype.openMember.call(viewBad, {classId: 'Neo.button.Base'});
             expect(viewBad.error).toBe('API reference data is outdated. Run npm run generate-docs-json to rebuild it.');
@@ -232,14 +232,14 @@ test('passes keyboard modality for the current result and a newly rendered resul
     Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
     Object.defineProperty(view, 'matches', {value: [{classId: record.id, ...member}]});
     Object.defineProperty(view, 'mounted', {value: true});
-    Object.defineProperty(view, 'referenceOutputBase', {value: new URL('https://example.invalid/docs/output/reference-preview/')});
+    Object.defineProperty(view, 'referenceOutputBase', {value: new URL('https://example.invalid/docs/output/')});
 
     MainContainer.prototype.onSearchKey.call(view, {key: 'Enter'});
     await MainContainer.prototype.openMember.call(view, {...selection});
 
     expect(requests).toEqual([
-        '/docs/output/reference-preview/index.json',
-        '/docs/output/reference-preview/classes/Neo.button.Base.json'
+        '/docs/output/index.json',
+        '/docs/output/classes/Neo.button.Base.json'
     ]);
     expect(focusOptions).toEqual([
         {id: 'test-reader__main-heading', modality: 'keyboard'},
@@ -429,7 +429,7 @@ test('assembles own-only ancestor and mixin shards on demand and links workspace
     const fetched   = [];
     try {
         globalThis.fetch = async url => {
-            const rel = new URL(url).pathname.replace(/^.*docs\/output\/reference-preview\//, '');
+            const rel = new URL(url).pathname.replace(/^.*docs\/output\//, '');
             fetched.push(rel);
             const payload = shards[rel];
             return payload
@@ -448,7 +448,7 @@ test('assembles own-only ancestor and mixin shards on demand and links workspace
             renderReference() {}
         });
         Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
-        Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/dist/production/docs/output/reference-preview/')});
+        Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/dist/production/docs/output/')});
 
         await MainContainer.prototype.openMember.call(view, {classId: 'MyApp.view.Submit'});
 
@@ -504,12 +504,13 @@ test('assembles own-only ancestor and mixin shards on demand and links workspace
     }
 });
 
-test('dark-launches with enableDocsPreviewCta: false in Portal and Docs configs', () => {
+test('retires enableDocsPreviewCta and legacy HighlightJS addon from Portal and Docs configs', () => {
     const portalCfg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'apps/portal/neo-config.json'), 'utf8'));
     const docsCfg   = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/neo-config.json'), 'utf8'));
 
-    expect(portalCfg.enableDocsPreviewCta).toBe(false);
-    expect(docsCfg.enableDocsPreviewCta).toBe(false)
+    expect('enableDocsPreviewCta' in portalCfg).toBe(false);
+    expect('enableDocsPreviewCta' in docsCfg).toBe(false);
+    expect(docsCfg.mainThreadAddons).not.toContain('HighlightJS')
 });
 
 test('generator-to-reader replay preserves installation-specific mixin overrides, inherited prose, toggles, and member links', async () => {
@@ -547,7 +548,7 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
         const catalog = resolveClassCatalog(rawClasses);
 
         globalThis.fetch = async url => {
-            const rel      = new URL(url).pathname.replace(/^.*docs\/output\/reference-preview\//, '');
+            const rel      = new URL(url).pathname.replace(/^.*docs\/output\//, '');
             const diskPath = path.join(tmpOut, rel);
             if (!fs.existsSync(diskPath)) {
                 return {ok: false, status: 404, json: async () => ({})}
@@ -569,7 +570,7 @@ test('generator-to-reader replay preserves installation-specific mixin overrides
         Object.defineProperty(view, 'docsRoot', {value: new URL('http://127.0.0.1:8080/docs/')});
         Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
         Object.defineProperty(view, 'id', {value: 'test-reader'});
-        Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/reference-preview/')});
+        Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/')});
         Object.defineProperty(view, 'windowId', {value: 'test-win'});
 
         // 1. Compare every generated class rehydrated via loadJson + loadClassRecord against resolveClassCatalog

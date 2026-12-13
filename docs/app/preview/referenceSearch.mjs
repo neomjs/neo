@@ -1,0 +1,166 @@
+/**
+ * @module Docs.preview.referenceSearch
+ * @summary Pure lookup, label, and search-index traversal helpers for the API reference reader.
+ */
+
+export const kindLabels = {
+    accessor      : 'Accessor',
+    config        : 'Config',
+    event         : 'Event',
+    field         : 'Field',
+    getter        : 'Getter',
+    method        : 'Method',
+    'static-field': 'Static field'
+};
+
+export const codeToKind = {
+    a : 'accessor',
+    c : 'config',
+    e : 'event',
+    f : 'field',
+    g : 'getter',
+    m : 'method',
+    sf: 'static-field'
+};
+
+export const accessCodeMap = {
+    p: 'public',
+    r: 'protected',
+    v: 'private'
+};
+
+/**
+ * @summary Distinguishes reactive configs from static configuration.
+ * @param {Object} member Member descriptor.
+ * @returns {String}
+ */
+export function kindLabel(member) {
+    return member.reactive && member.kind === 'config' ? 'Reactive config' : kindLabels[member.kind] || member.kind
+}
+
+/**
+ * @summary Rehydrates visible slots from an inline declaration index without duplicating them in cold JSON.
+ * @param {Map<String, Object>} catalogClasses Class index map keyed by canonical class ID.
+ * @param {Object|null}         entry          Class index entry.
+ * @returns {Object[]}
+ */
+export function indexMembers(catalogClasses, entry) {
+    let visited = new Set(),
+        slots   = new Map();
+
+    for (let owner = entry; owner && !visited.has(owner.id); owner = catalogClasses.get(owner.parent)) {
+        visited.add(owner.id);
+        for (let member of owner.members || []) {
+            let key = member.kind + '/' + member.name;
+            if (!slots.has(key)) slots.set(key, member)
+        }
+    }
+
+    return [...slots.values()]
+}
+
+/**
+ * @summary Finds classes and members from `index.json` plus lazy `search.json` without fetching class shards.
+ * @param {Object}              params
+ * @param {Object|null}         params.catalog
+ * @param {Map<String, Object>} params.catalogClasses
+ * @param {Function}            params.isVisibleMember
+ * @param {String}              params.query
+ * @param {Array|null}          params.searchEntries
+ * @param {Boolean}             params.showProtected
+ * @returns {Object[]}
+ */
+export function findReferenceMatches({catalog, catalogClasses, isVisibleMember, query, searchEntries, showProtected}) {
+    let normalized = (query || '').trim().toLowerCase();
+
+    if (!normalized || !catalog) return [];
+
+    let classes      = catalog.classes || [],
+        tokens       = normalized.split(/\s+/).filter(Boolean),
+        matchesAll   = haystack => tokens.every(token => haystack.includes(token)),
+        classMatches = classes
+            .filter(entry => matchesAll((entry.id + ' ' + (entry.ntype || '') + ' ' + (entry.summary || '')).toLowerCase()))
+            .map(entry => ({classId: entry.id, kind: null, name: entry.id})),
+        memberMatches = [];
+
+    if (Array.isArray(searchEntries)) {
+        let byClassIdx = new Map(),
+            seen       = new Set(),
+            pushTuple  = (classId, tuple) => {
+                let [, kindCode, name, sourceKey, accCode, flags] = tuple,
+                    access                                        = accessCodeMap[accCode] || 'public';
+
+                if (access === 'private') return;
+                if (access === 'protected' && !showProtected) return;
+
+                let kind     = codeToKind[kindCode] || kindCode,
+                    key      = classId + '#' + kind + '/' + name,
+                    reactive = Boolean(flags & 1),
+                    label    = reactive && kind === 'config' ? 'reactive config' : (kindLabels[kind] || kind).toLowerCase(),
+                    haystack = (classId + ' ' + name + ' ' + (sourceKey || '') + ' ' + label).toLowerCase();
+
+                if (!seen.has(key) && matchesAll(haystack)) {
+                    seen.add(key);
+                    memberMatches.push({access, classId, kind, name, reactive})
+                }
+            };
+
+        for (let tuple of searchEntries) {
+            let classIdx = tuple[0],
+                entry    = classes[classIdx];
+
+            if (!entry) continue;
+
+            let bucket = byClassIdx.get(classIdx);
+            if (!bucket) {
+                bucket = [];
+                byClassIdx.set(classIdx, bucket)
+            }
+            bucket.push(tuple);
+            pushTuple(entry.id, tuple)
+        }
+
+        if (tokens.length > 1) {
+            let classIndexById = new Map(classes.map((entry, idx) => [entry.id, idx]));
+
+            for (let entry of classes) {
+                let idLower = (entry.id + ' ' + (entry.ntype || '')).toLowerCase();
+                if (!tokens.some(token => idLower.includes(token))) continue;
+
+                let visited = new Set([entry.id]),
+                    queue   = [];
+
+                if (entry.parent) queue.push(entry.parent);
+                for (let mixinId of entry.mixins || []) queue.push(mixinId);
+
+                while (queue.length) {
+                    let sourceId = queue.shift();
+                    if (!sourceId || visited.has(sourceId)) continue;
+                    visited.add(sourceId);
+
+                    let srcIdx = classIndexById.get(sourceId);
+                    if (srcIdx !== undefined) {
+                        for (let tuple of byClassIdx.get(srcIdx) || []) {
+                            pushTuple(entry.id, tuple)
+                        }
+                        let srcEntry = classes[srcIdx];
+                        if (srcEntry?.parent) queue.push(srcEntry.parent);
+                        for (let mixinId of srcEntry?.mixins || []) queue.push(mixinId)
+                    }
+                }
+            }
+        }
+    } else {
+        for (let entry of classes) {
+            for (let member of indexMembers(catalogClasses, entry)) {
+                let haystack = (entry.id + ' ' + member.name + ' ' + kindLabel(member)).toLowerCase();
+
+                if (isVisibleMember(member) && matchesAll(haystack)) {
+                    memberMatches.push({classId: entry.id, ...member})
+                }
+            }
+        }
+    }
+
+    return [...classMatches, ...memberMatches]
+}

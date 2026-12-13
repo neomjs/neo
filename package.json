@@ -147,7 +147,6 @@
         "husky"                        : "^9.1.7",
         "inquirer"                     : "^15.0.0",
         "js-yaml"                      : "^5.4.3",
-        "jsdoc-api"                    : "^9.3.6",
         "lint-staged"                  : "^17.6.0",
         "marked"                       : "^18.1.0",
         "mermaid"                      : "^12.1.0",

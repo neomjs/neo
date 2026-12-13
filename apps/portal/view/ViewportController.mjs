@@ -62,9 +62,9 @@ class ViewportController extends Controller {
             '/'                                        : 'onHomeRoute',
             '/about-us'                                : 'onAboutUsRoute',
             '/docs'                                    : 'onDocsRoute',
-            '/docs-preview'                            : 'onDocsPreviewRoute',
-            '/docs-preview/{classId}'                  : 'onDocsPreviewRoute',
-            '/docs-preview/{classId}/{kind}/{memberId}': 'onDocsPreviewRoute',
+            '/docs-preview'                            : 'onDocsRoute',
+            '/docs-preview/{classId}'                  : 'onDocsRoute',
+            '/docs-preview/{classId}/{kind}/{memberId}': 'onDocsRoute',
             '/examples'                                : 'onExamplesRoute',
             '/examples/{itemId}'                       : 'onExamplesRoute',
             '/home'                                    : 'onHomeRoute',
@@ -207,33 +207,27 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary Keeps the preview pathname in Portal and opens the selected class/member (or landing
-     * view) in its lazy reader card, with deterministic withdrawal fallback to `/docs`.
-     * @param {Object} params The class and member path segments.
+     * @summary Opens the API Reference reader card for `/docs` and `/docs-preview/...` routes.
+     * @param {Object} params The optional class and member path segments.
      * @param {Object} route  The active route, including query state.
      * @returns {Promise<void>|undefined}
      */
-    async onDocsPreviewRoute(params, route) {
-        let me           = this,
-            windowConfig = Neo.windowConfigs?.[me.windowId] ?? Neo.config;
-
-        if (windowConfig.disableDocsPreview === true) {
-            await me.setMainContentIndex(6);
-            Neo.Main.setRoute({value: '/docs', windowId: me.windowId});
-            return
-        }
-
-        let {classId, kind, memberId} = params,
-            index                     = 7,
+    async onDocsRoute(params={}, route) {
+        let me                        = this,
+            windowConfig              = Neo.windowConfigs?.[me.windowId] ?? Neo.config,
+            {classId, kind, memberId} = params,
+            index                     = 6,
             content                   = me.getReference('main-content');
 
-        me.docsPreviewRoute = route;
+        me.docsRoute = route;
         await me.setMainContentIndex(index);
 
-        let item   = content.items[index],
-            reader = item instanceof Neo.component.Base ? item : item ? await content.layout.loadModule(item, index) : null;
+        let item   = content?.items?.[index],
+            reader = typeof item?.openMember === 'function'
+                ? item
+                : (item && content?.layout?.loadModule ? await content.layout.loadModule(item, index) : null);
 
-        if (!reader || me.activeIndex !== index || me.docsPreviewRoute !== route) return;
+        if (!reader || me.activeIndex !== index || me.docsRoute !== route) return;
 
         return reader.openMember({
             classId : classId || null,
@@ -241,15 +235,6 @@ class ViewportController extends Controller {
             memberId: classId ? memberId : null,
             search  : route?.search ?? windowConfig?.url?.search ?? ''
         })
-    }
-
-    /**
-     * @param {Object} params
-     * @param {Object} value
-     * @param {Object} oldValue
-     */
-    onDocsRoute(params, value, oldValue) {
-        this.setMainContentIndex(6)
     }
 
     /**
