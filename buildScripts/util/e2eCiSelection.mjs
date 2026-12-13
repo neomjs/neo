@@ -74,11 +74,32 @@ export const QUARANTINES = [];
 export const TARGET_SHARD_SECONDS = 285;
 
 /**
- * Planned upper bound per engine shard in seconds. {@link shardCountFor} grows the shard count
- * whenever greedy bin-packing would otherwise place any multi-spec shard above this ceiling.
+ * Planned upper bound per multi-spec engine shard in seconds. {@link shardCountFor} grows the shard
+ * count whenever greedy bin-packing would otherwise place any multi-spec shard above this ceiling.
  * @member {Number} MAX_SHARD_SECONDS
  */
 export const MAX_SHARD_SECONDS = 300;
+
+/**
+ * Hard ceiling on derived shards matching GitHub Actions' 256-job matrix cap.
+ * @member {Number} MAX_SHARDS
+ */
+export const MAX_SHARDS = 256;
+
+/**
+ * Number of recent green full `dev` runs retained in the stored timing envelope so each spec plans
+ * at its slowest run across the rolling window, preserving variance headroom while letting older
+ * peaks age out automatically.
+ * @member {Number} TIMINGS_HISTORY_LIMIT
+ */
+export const TIMINGS_HISTORY_LIMIT = 5;
+
+/**
+ * Maximum initial gap between Playwright's `stats.startTime` and the first test attempt charged to
+ * the first spec file; larger gaps indicate runner startup skew rather than per-spec fixture cost.
+ * @member {Number} MAX_INITIAL_STARTUP_GAP_MS
+ */
+const MAX_INITIAL_STARTUP_GAP_MS = 30_000;
 
 /**
  * Committed fallback seconds per engine-tier spec file used when no stored `dev`-run timing table
@@ -88,10 +109,35 @@ export const MAX_SHARD_SECONDS = 300;
 export const ENGINE_DURATIONS = JSON.parse(readFileSync(new URL('./e2eEngineDurations.json', import.meta.url), 'utf8'));
 
 /**
- * @summary Loads a stored per-spec timing table from disk, falling back to {@link ENGINE_DURATIONS}
- * without failing when the file is absent, unreadable, empty, or malformed.
+ * @summary Extracts valid finite non-negative spec durations from a raw object, optionally pruned
+ * to an allowed path set, sorted by path and rounded to a tenth of a second.
+ * @param {Object}      raw
+ * @param {Set<String>} [allowed=null]
+ * @returns {Object<String, Number>}
+ */
+function sanitizeDurationMap(raw, allowed = null) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return {}
+    }
+
+    const entries = Object.entries(raw)
+        .filter(([key, value]) =>
+            typeof key === 'string' && key.length > 0 &&
+            (!allowed || allowed.has(key)) &&
+            typeof value === 'number' && Number.isFinite(value) && value >= 0
+        )
+        .toSorted(([a], [b]) => a < b ? -1 : 1)
+        .map(([key, value]) => [key, Math.round(value * 10) / 10]);
+
+    return Object.fromEntries(entries)
+}
+
+/**
+ * @summary Loads a stored per-spec timing envelope (`{durations, runs}`) or flat timing map from
+ * disk, falling back to {@link ENGINE_DURATIONS} without failing when the file is absent,
+ * unreadable, empty, or malformed.
  * @param {String} [file=process.env.E2E_DURATIONS_FILE] Path to a stored durations JSON file.
- * @returns {{durations: Object<String, Number>, source: 'stored'|'committed'}}
+ * @returns {{durations: Object<String, Number>, runs: Array<Object<String, Number>>, source: 'stored'|'committed'}}
  */
 export function loadEngineDurations(file = process.env.E2E_DURATIONS_FILE) {
     if (file && existsSync(file)) {
@@ -99,12 +145,15 @@ export function loadEngineDurations(file = process.env.E2E_DURATIONS_FILE) {
             const parsed = JSON.parse(readFileSync(file, 'utf8'));
 
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                const entries = Object.entries(parsed).filter(([key, value]) =>
-                    typeof key === 'string' && key.length > 0 && typeof value === 'number' && Number.isFinite(value) && value >= 0
-                );
+                const isEnvelope = parsed.durations && typeof parsed.durations === 'object' && !Array.isArray(parsed.durations),
+                      durations  = sanitizeDurationMap(isEnvelope ? parsed.durations : parsed);
 
-                if (entries.length > 0) {
-                    return {durations: Object.fromEntries(entries), source: 'stored'}
+                if (Object.keys(durations).length > 0) {
+                    const runs = isEnvelope && Array.isArray(parsed.runs)
+                        ? parsed.runs.map(run => sanitizeDurationMap(run)).filter(run => Object.keys(run).length > 0)
+                        : [durations];
+
+                    return {durations, runs, source: 'stored'}
                 }
             }
         } catch {
@@ -112,7 +161,7 @@ export function loadEngineDurations(file = process.env.E2E_DURATIONS_FILE) {
         }
     }
 
-    return {durations: ENGINE_DURATIONS, source: 'committed'}
+    return {durations: ENGINE_DURATIONS, runs: [], source: 'committed'}
 }
 
 /**
@@ -248,8 +297,18 @@ function durationOf(durations) {
 }
 
 /**
- * @summary Splits a spec list across `total` shards balanced by measured time (unmeasured files first,
- * then longest-first greedy packing).
+ * @summary Splits a spec list across `total` shards balanced by measured time rather than test count.
+ * @description Playwright's own `--shard` gives each shard the same number of tests, and a test costs
+ * anything from a few milliseconds to over a minute, so one shard can run past the ceiling while
+ * another idles. Here each file joins the shard with the least time so far: equal times fall to the
+ * lower shard and equal files to path order, so every shard of a run computes the same split and
+ * every selected file runs in exactly one of them.
+ *
+ * Files the table does not list yet are dealt first, then the measured files longest-first on top.
+ * The unlisted ones all plan at the same fallback ({@link durationOf}'s 90th percentile), so sorted
+ * among the measured files they would land ahead of every file below it and leave the shard holding
+ * the longest measured spec the least fallback headroom; dealt first, K of them split
+ * `floor(K/M)..ceil(K/M)` per shard, and the measured load stays spread.
  * @param {Object}                 options
  * @param {String[]}               options.paths
  * @param {Number}                 options.total
@@ -288,9 +347,12 @@ export function balancedShard({paths, shard, durations}) {
 
 /**
  * @summary Derives the shard count for a set of engine specs from their planned total seconds.
- *
- * Starts at `ceil(total / TARGET_SHARD_SECONDS)` (bounded by `1..paths.length`) and increments until
- * every multi-spec shard stays at or below `MAX_SHARD_SECONDS` (300 s).
+ * @description Sizes both full and narrowed selections by measured seconds rather than file count:
+ * a file count would hand a selection of heavy files the full run's files per shard and more time
+ * per shard. Starts at `ceil(total / TARGET_SHARD_SECONDS)` (bounded by `1..min(paths.length, MAX_SHARDS)`)
+ * and increments until every multi-spec shard stays at or below `MAX_SHARD_SECONDS` (300 s). A
+ * single spec that alone exceeds `maxSeconds` occupies its own shard and never drives the count to
+ * one shard per file.
  * @param {Object}                 options
  * @param {String[]}               options.paths
  * @param {Object<String, Number>} [options.durations=ENGINE_DURATIONS]
@@ -304,16 +366,24 @@ export function shardCountFor({
     targetSeconds = TARGET_SHARD_SECONDS,
     maxSeconds    = MAX_SHARD_SECONDS
 }) {
-    if (!paths.length) return 0;
+    if (!paths.length) {
+        return 0
+    }
 
-    const seconds = durationOf(durations),
-          total   = paths.reduce((sum, path) => sum + seconds(path), 0);
+    const seconds   = durationOf(durations),
+          total     = paths.reduce((sum, path) => sum + seconds(path), 0),
+          maxShards = Math.min(paths.length, MAX_SHARDS);
 
-    let shards = Math.max(1, Math.min(paths.length, Math.ceil(total / targetSeconds)));
+    let shards = Math.max(1, Math.min(maxShards, Math.ceil(total / targetSeconds)));
 
-    while (shards < paths.length) {
-        const buckets = balancedShards({paths, total: shards, durations});
-        if (Math.max(...buckets.map(bucket => bucket.seconds)) <= maxSeconds) break;
+    while (shards < maxShards) {
+        const buckets      = balancedShards({paths, total: shards, durations}),
+              multiSpecMax = Math.max(0, ...buckets.filter(bucket => bucket.paths.length > 1).map(bucket => bucket.seconds));
+
+        if (multiSpecMax <= maxSeconds) {
+            break
+        }
+
         shards++
     }
 
@@ -333,16 +403,25 @@ export function durationsFromPlaywrightReport(report) {
     const attempts = [];
 
     const walk = (suite, inheritedFile = '') => {
-        if (!suite || typeof suite !== 'object') return;
+        if (!suite || typeof suite !== 'object') {
+            return
+        }
+
         const file = suite.file || inheritedFile;
 
         for (const spec of suite.specs || []) {
             const specFile = spec.file || file;
+
             for (const item of spec.tests || []) {
                 for (const result of item.results || []) {
                     const durationMs = Number(result.duration ?? 0);
-                    if (result.status === 'skipped' && durationMs === 0) continue;
+
+                    if (result.status === 'skipped' && durationMs === 0) {
+                        continue
+                    }
+
                     const startMs = Date.parse(result.startTime);
+
                     attempts.push({
                         durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0,
                         file      : specFile,
@@ -367,14 +446,23 @@ export function durationsFromPlaywrightReport(report) {
 
     const toRepoPath = file => {
         const clean = String(file || '').replace(/\\/g, '/').replace(/^\.\//, '');
-        if (!clean) return '';
+
+        if (!clean) {
+            return ''
+        }
+
         return clean.startsWith('test/playwright/e2e/') ? clean : `test/playwright/e2e/${clean}`
     };
 
     const reportStartMs = Date.parse(report?.stats?.startTime);
     let   prevEndMs     = null;
 
-    if (withTimes.length > 0 && Number.isFinite(reportStartMs) && reportStartMs <= withTimes[0].startMs && (withTimes[0].startMs - reportStartMs) <= 30_000) {
+    if (
+        withTimes.length > 0 &&
+        Number.isFinite(reportStartMs) &&
+        reportStartMs <= withTimes[0].startMs &&
+        (withTimes[0].startMs - reportStartMs) <= MAX_INITIAL_STARTUP_GAP_MS
+    ) {
         prevEndMs = reportStartMs
     }
 
@@ -382,7 +470,9 @@ export function durationsFromPlaywrightReport(report) {
         const repoPath = toRepoPath(attempt.file),
               endMs    = attempt.startMs + attempt.durationMs;
 
-        if (!repoPath) continue;
+        if (!repoPath) {
+            continue
+        }
 
         const wallMs = prevEndMs !== null && endMs >= prevEndMs
             ? Math.max(attempt.durationMs, endMs - prevEndMs)
@@ -394,15 +484,15 @@ export function durationsFromPlaywrightReport(report) {
 
     for (const attempt of noTimes) {
         const repoPath = toRepoPath(attempt.file);
-        if (!repoPath) continue;
+
+        if (!repoPath) {
+            continue
+        }
+
         costs[repoPath] = (costs[repoPath] ?? 0) + attempt.durationMs / 1000
     }
 
-    return Object.fromEntries(
-        Object.entries(costs)
-            .toSorted(([a], [b]) => a < b ? -1 : 1)
-            .map(([file, seconds]) => [file, Math.round(seconds * 10) / 10])
-    )
+    return sanitizeDurationMap(costs)
 }
 
 /**
@@ -415,19 +505,79 @@ export function mergeShardTimings(records) {
 
     for (const record of records || []) {
         const specs = record?.specs && typeof record.specs === 'object' ? record.specs : record;
-        if (!specs || typeof specs !== 'object') continue;
+
+        if (!specs || typeof specs !== 'object') {
+            continue
+        }
 
         for (const [file, seconds] of Object.entries(specs)) {
-            if (typeof file !== 'string' || typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) continue;
+            if (typeof file !== 'string' || typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) {
+                continue
+            }
+
             merged[file] = Math.max(merged[file] ?? 0, seconds)
         }
     }
 
-    return Object.fromEntries(
-        Object.entries(merged)
-            .toSorted(([a], [b]) => a < b ? -1 : 1)
-            .map(([file, seconds]) => [file, Math.round(seconds * 10) / 10])
-    )
+    return sanitizeDurationMap(merged)
+}
+
+/**
+ * @summary Builds the next stored timing envelope from this run's measured shard timings layered onto
+ * the table this run planned from.
+ * @description Every file measured in this run updates the rolling `historyLimit`-run window; files
+ * omitted because a shard artifact was lost carry forward their prior timing rather than dropping to
+ * the P90 fallback, and deleted specs are pruned to `tierPaths`. Each spec's planned duration is its
+ * maximum across the rolling window so runner-to-runner variance headroom survives without locking in
+ * stale peaks forever. Returns `null` when no live tier file was measured so an empty merge never
+ * overwrites a valid cache entry.
+ * @param {Object}                        options
+ * @param {Object<String, Number>}        [options.base=ENGINE_DURATIONS]
+ * @param {Array<Object<String, Number>>} [options.baseRuns=[]]
+ * @param {Object<String, Number>}        options.measured
+ * @param {String[]}                      options.tierPaths
+ * @param {Number}                        [options.historyLimit=TIMINGS_HISTORY_LIMIT]
+ * @returns {{durations: Object<String, Number>, runs: Array<Object<String, Number>>}|null}
+ */
+export function buildNextTimingsTable({
+    base         = ENGINE_DURATIONS,
+    baseRuns     = [],
+    measured,
+    tierPaths,
+    historyLimit = TIMINGS_HISTORY_LIMIT
+}) {
+    const allowed    = new Set(tierPaths || []),
+          currentRun = sanitizeDurationMap(measured, allowed);
+
+    if (!Object.keys(currentRun).length) {
+        return null
+    }
+
+    const sanitizedBase = sanitizeDurationMap(base, allowed),
+          seededPrior   = Array.isArray(baseRuns) && baseRuns.length > 0
+              ? baseRuns.map(run => sanitizeDurationMap(run, allowed)).filter(run => Object.keys(run).length > 0)
+              : (Object.keys(sanitizedBase).length > 0 ? [sanitizedBase] : []),
+          limit         = Math.max(1, Number(historyLimit) || TIMINGS_HISTORY_LIMIT),
+          runs          = [...seededPrior, currentRun].slice(-limit),
+          durations     = {};
+
+    for (const file of [...allowed].toSorted()) {
+        let max = null;
+
+        for (const run of runs) {
+            if (file in run) {
+                max = max === null ? run[file] : Math.max(max, run[file])
+            }
+        }
+
+        if (max !== null) {
+            durations[file] = Math.round(max * 10) / 10
+        } else if (file in sanitizedBase) {
+            durations[file] = sanitizedBase[file]
+        }
+    }
+
+    return {durations, runs}
 }
 
 /**
@@ -439,7 +589,9 @@ export function formatShardTimingsSummary(records) {
     const shardIndex = shard => Number(/^(\d+)\//.exec(String(shard || ''))?.[1] ?? 0),
           sorted     = [...(records || [])].toSorted((a, b) => shardIndex(a.shard) - shardIndex(b.shard));
 
-    if (!sorted.length) return '';
+    if (!sorted.length) {
+        return ''
+    }
 
     const rows = sorted.map(row => {
         const count   = row.specCount ?? Object.keys(row.specs || {}).length,
@@ -462,63 +614,6 @@ export function formatShardTimingsSummary(records) {
         '',
         `Slowest shard: **${slowest.toFixed(1)} s** (step limit 360 s).`
     ].join('\n') + '\n'
-}
-
-/**
- * @summary What each file cost one run's shards: per test, the time since its job's previous test ended, or since its
- * run started, else the duration its line prints.
- * @param {String} text One run's logs, any number of shards.
- * @returns {Object<String, Number>} Unrounded seconds per file, keyed by its repository path.
- */
-function runCosts(text) {
-    const unit  = {ms: 0.001, s: 1, m: 60, h: 3600},
-          ended = new Map(),
-          costs = {};
-
-    for (const line of text.split('\n')) {
-        const [, job, stamp] = /^([^\t]+)\t[^\t]*\t(\d{4}-\d\d-\d\dT[\d:.]+Z) /.exec(line) ?? [],
-              at             = stamp && Date.parse(stamp) / 1000,
-              test           = /› (\S+\.spec\.mjs):\d+:\d+ › .*\((\d+(?:\.\d+)?)(ms|s|m|h)\)[ \t\r]*$/.exec(line);
-
-        if (test) {
-            const [, file, value, scale] = test,
-                  path                   = file.startsWith('test/playwright/e2e/') ? file : `test/playwright/e2e/${file}`;
-
-            costs[path] = (costs[path] ?? 0) + (ended.has(job) ? at - ended.get(job) : Number(value) * unit[scale])
-        }
-
-        if (at && (test || /Running \d+ tests? using/.test(line))) {
-            ended.set(job, at)
-        }
-    }
-
-    return costs
-}
-
-/**
- * @summary {@link ENGINE_DURATIONS} rebuilt from engine-tier logs: what each file cost the shard that ran it, every
- * attempt included, because the shard paid for those too.
- * @description Playwright's list reporter prints a line as each test ends. In GitHub's run log every line carries its
- * job and a timestamp, so a test costs the time since the job's previous test ended, or since its run started: hooks
- * and fixtures included, which a test's own duration leaves out (a 3 ms test can end 15 s into its shard). A log
- * without timestamps falls back to the durations the lines print.
- *
- * Given several runs, a file keeps its costliest one: its time varies from runner to runner, and the shard that holds
- * it pays its slow runs, not its average.
- * @param {...String} runs One run's logs each; skipped tests, whose lines carry no duration, are ignored.
- * @returns {Object<String, Number>} Seconds per file to a tenth, keyed by its repository path, in path order.
- */
-export function engineDurations(...runs) {
-    const table = {};
-
-    for (const costs of runs.map(runCosts)) {
-        for (const [path, seconds] of Object.entries(costs)) {
-            table[path] = Math.max(table[path] ?? 0, seconds)
-        }
-    }
-
-    return Object.fromEntries(Object.entries(table).toSorted(([a], [b]) => a < b ? -1 : 1)
-        .map(([path, seconds]) => [path, Math.round(seconds * 10) / 10]))
 }
 
 /**
@@ -603,8 +698,10 @@ export function selectSpecs({changed, exampleCss = [], root = process.cwd(), map
 }
 
 /**
- * @summary The engine tier's files in a selection, and a shard matrix sized from measured seconds so
- * every shard stays at or below {@link MAX_SHARD_SECONDS}.
+ * @summary The engine tier's files in a selection, and a shard matrix sized to them.
+ * @description Each shard of a selection keeps the test time a full run gives it, by measured seconds:
+ * a file count would hand a selection of heavy files the full run's files per shard and more time per
+ * shard.
  * @param {Object}                           options
  * @param {Map<String, String>|Set<String>}  options.specs The selected spec files.
  * @param {String}                           [options.root=process.cwd()]
@@ -729,11 +826,6 @@ if (isEntryModule(import.meta.url)) {
               paths               = engineSelection({named: (TIER_PATHS || '').split(' ').filter(Boolean)});
 
         process.stdout.write((SHARD ? balancedShard({paths, shard: SHARD, durations}).paths : paths).join(' '))
-    } else if (mode === '--engine-durations') {
-        // One run's log per file argument, or one run's on stdin
-        const logs = process.argv.slice(3);
-
-        process.stdout.write(JSON.stringify(engineDurations(...(logs.length ? logs : [0]).map(log => readFileSync(log, 'utf8'))), null, 4) + '\n')
     } else if (mode === '--plan-full') {
         const {durations, source} = loadEngineDurations();
 
@@ -778,20 +870,29 @@ if (isEntryModule(import.meta.url)) {
     } else if (mode === '--merge-timings') {
         const args   = process.argv.slice(3),
               inputs = [];
-        let   outFile     = null,
-              summaryOut  = null,
-              requireFull = false;
+        let   baseFile   = process.env.E2E_DURATIONS_FILE || null,
+              outFile    = null,
+              summaryOut = null;
 
         for (let i = 0; i < args.length; i++) {
-            if (args[i] === '--out') outFile = args[++i];
-            else if (args[i] === '--summary-out') summaryOut = args[++i];
-            else if (args[i] === '--require-full') requireFull = true;
-            else inputs.push(args[i])
+            if (args[i] === '--out') {
+                outFile = args[++i]
+            } else if (args[i] === '--summary-out') {
+                summaryOut = args[++i]
+            } else if (args[i] === '--base-file') {
+                baseFile = args[++i]
+            } else {
+                inputs.push(args[i])
+            }
         }
 
         const files = [];
+
         for (const target of inputs) {
-            if (!target || !existsSync(target)) continue;
+            if (!target || !existsSync(target)) {
+                continue
+            }
+
             if (statSync(target).isDirectory()) {
                 for (const entry of readdirSync(target).filter(name => name.endsWith('.json')).toSorted()) {
                     files.push(join(target, entry))
@@ -802,6 +903,7 @@ if (isEntryModule(import.meta.url)) {
         }
 
         const records = [];
+
         for (const file of files) {
             try {
                 records.push(JSON.parse(readFileSync(file, 'utf8')))
@@ -810,22 +912,25 @@ if (isEntryModule(import.meta.url)) {
             }
         }
 
-        const merged  = mergeShardTimings(records),
-              md      = formatShardTimingsSummary(records),
-              tierLen = enginePaths().length,
-              covered = Object.keys(merged).length;
+        const measured = mergeShardTimings(records),
+              md       = formatShardTimingsSummary(records);
 
         if (summaryOut && md) {
             mkdirSync(dirname(summaryOut), {recursive: true});
             writeFileSync(summaryOut, md)
         }
 
-        if (outFile && covered > 0 && (!requireFull || covered >= Math.floor(tierLen * 0.9))) {
-            mkdirSync(dirname(outFile), {recursive: true});
-            writeFileSync(outFile, JSON.stringify(merged, null, 4) + '\n')
+        if (outFile) {
+            const {durations: base, runs: baseRuns} = loadEngineDurations(baseFile),
+                  next                              = buildNextTimingsTable({base, baseRuns, measured, tierPaths: enginePaths()});
+
+            if (next) {
+                mkdirSync(dirname(outFile), {recursive: true});
+                writeFileSync(outFile, JSON.stringify(next, null, 2) + '\n')
+            }
         }
     } else {
-        console.error('usage: e2eCiSelection.mjs --coverage-line | --paths | --summary | --engine-paths | --engine-durations [run.log ...] | --plan-full | --select | --write-shard-timings <report> <out> | --merge-timings <dir> --out <out>');
+        console.error('usage: e2eCiSelection.mjs --coverage-line | --paths | --summary | --engine-paths | --plan-full | --select | --write-shard-timings <report> <out> | --merge-timings <dir> [--base-file <base.json>] --out <out>');
         process.exit(2)
     }
 }

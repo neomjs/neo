@@ -632,13 +632,15 @@ jobs:
 
       # Restore the exact immutable timings snapshot the classifier planned from so every shard
       # computes the identical split even if a concurrent `dev` run saves a newer table mid-run.
+      # Fails closed on a miss: falling back on one shard while siblings use the stored table could
+      # leave a spec unrun under a green gate.
       - name: Restore planned e2e timings
         if: ${{ steps.head.outputs.current == 'true' && needs.changes.outputs.e2e_durations_cache_key != '' }}
         uses: actions/cache/restore@v6
-        continue-on-error: true
         with:
           path: ${{ runner.temp }}/e2e-engine-durations.json
           key: ${{ needs.changes.outputs.e2e_durations_cache_key }}
+          fail-on-cache-miss: true
 
       # The Docs specs read `docs/output`, which is not tracked. Generated in their `beforeAll`, that parse of every class
       # landed in the run step's ceiling and in the planner's per-file costs (#21501). A shard whose specs call
@@ -873,20 +875,33 @@ jobs:
               ;;
           esac
 
+      # Timing bookkeeping below stays `continue-on-error: true` so a checkout, artifact or cache
+      # hiccup never turns the required `e2e-engine` verdict red after every shard already passed.
       - name: Checkout repository for timing merge
+        id: timings-checkout
         if: ${{ success() && needs.changes.outputs.run_e2e == 'true' && needs.e2e-engine.result == 'success' }}
         uses: actions/checkout@v7
+        continue-on-error: true
         with:
           persist-credentials: false
 
       - name: Setup Node.js for timing merge
-        if: ${{ success() && needs.changes.outputs.run_e2e == 'true' && needs.e2e-engine.result == 'success' }}
+        if: ${{ success() && needs.changes.outputs.run_e2e == 'true' && needs.e2e-engine.result == 'success' && steps.timings-checkout.outcome == 'success' }}
         uses: actions/setup-node@v7
+        continue-on-error: true
         with:
           node-version: '24'
 
+      - name: Restore base e2e timings
+        if: ${{ success() && needs.changes.outputs.run_e2e == 'true' && needs.e2e-engine.result == 'success' && steps.timings-checkout.outcome == 'success' && needs.changes.outputs.e2e_durations_cache_key != '' }}
+        uses: actions/cache/restore@v6
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/e2e-engine-durations-base.json
+          key: ${{ needs.changes.outputs.e2e_durations_cache_key }}
+
       - name: Download shard timings
-        if: ${{ success() && needs.changes.outputs.run_e2e == 'true' && needs.e2e-engine.result == 'success' }}
+        if: ${{ success() && needs.changes.outputs.run_e2e == 'true' && needs.e2e-engine.result == 'success' && steps.timings-checkout.outcome == 'success' }}
         uses: actions/download-artifact@v8
         continue-on-error: true
         with:
@@ -896,15 +911,13 @@ jobs:
 
       - name: Merge and report shard timings
         id: merge-timings
-        if: ${{ success() && needs.changes.outputs.run_e2e == 'true' && needs.e2e-engine.result == 'success' }}
-        env:
-          E2E_SELECTION: ${{ needs.changes.outputs.e2e_selection }}
+        if: ${{ success() && needs.changes.outputs.run_e2e == 'true' && needs.e2e-engine.result == 'success' && steps.timings-checkout.outcome == 'success' }}
+        continue-on-error: true
         run: |
-          extra=()
-          if [ "${E2E_SELECTION}" = full ]; then extra+=(--require-full); fi
           node buildScripts/util/e2eCiSelection.mjs --merge-timings "${RUNNER_TEMP}/shard-timings" \
+            --base-file "${RUNNER_TEMP}/e2e-engine-durations-base.json" \
             --out "${RUNNER_TEMP}/e2e-engine-durations.json" \
-            --summary-out "${RUNNER_TEMP}/e2e-timings-summary.md" "${extra[@]}"
+            --summary-out "${RUNNER_TEMP}/e2e-timings-summary.md"
           if [ -s "${RUNNER_TEMP}/e2e-timings-summary.md" ]; then
             cat "${RUNNER_TEMP}/e2e-timings-summary.md" | tee -a "$GITHUB_STEP_SUMMARY"
           fi

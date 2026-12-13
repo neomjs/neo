@@ -12,9 +12,9 @@ import {
     assertSelectionFloor,
     balancedShard,
     balancedShards,
+    buildNextTimingsTable,
     durationsFromPlaywrightReport,
     ENGINE_DURATIONS,
-    engineDurations,
     enginePaths,
     engineSelection,
     EXCLUSIONS,
@@ -24,6 +24,7 @@ import {
     LOCAL_ONLY,
     localOnlyAccount,
     MAX_SHARD_SECONDS,
+    MAX_SHARDS,
     mergeShardTimings,
     populations,
     RUN_PATHS,
@@ -32,7 +33,8 @@ import {
     shardCountFor,
     summary,
     TARGET_SHARD_SECONDS,
-    tierSelection
+    tierSelection,
+    TIMINGS_HISTORY_LIMIT
 } from '../../../../../buildScripts/util/e2eCiSelection.mjs';
 import {FOUNDATION, RUNTIME_LOADING, specReach} from '../../../../../buildScripts/util/e2eSpecReach.mjs';
 
@@ -625,6 +627,23 @@ test.describe('e2e CI selection — the selection on this tree', () => {
         expect(skewedCount, 'bumped to 3 so no shard exceeds 300 s').toBe(3);
         expect(Math.max(...balancedShards({paths: skewedPaths, total: skewedCount, durations: skewed}).map(b => b.seconds))).toBeLessThanOrEqual(MAX_SHARD_SECONDS);
 
+        // A single spec above 300 s sits alone on one shard and leaves the count where the other specs put it
+        const outlierSpec  = 'test/playwright/e2e/portal/ExamplesCatalogTheme.spec.mjs',
+              overCap      = {...ENGINE_DURATIONS, [outlierSpec]: MAX_SHARD_SECONDS + 1},
+              overCapCount = shardCountFor({paths: engine, durations: overCap}),
+              overBuckets  = balancedShards({paths: engine, total: overCapCount, durations: overCap}),
+              multiBuckets = overBuckets.filter(bucket => bucket.paths.length > 1);
+
+        expect(overCapCount, 'one spec above 300 s never explodes the matrix to paths.length').toBeLessThanOrEqual(fullCount + 2);
+        expect(overCapCount, 'always stays within GitHub Actions matrix ceiling').toBeLessThanOrEqual(MAX_SHARDS);
+        expect(Math.max(...multiBuckets.map(bucket => bucket.seconds)), 'every multi-spec shard stays <= 300 s').toBeLessThanOrEqual(MAX_SHARD_SECONDS);
+
+        // Even an overloaded 300-spec fixture never exceeds MAX_SHARDS (256)
+        const hugePaths     = Array.from({length: 300}, (_, index) => `huge-${index}.spec.mjs`),
+              hugeDurations = Object.fromEntries(hugePaths.map(file => [file, 290]));
+
+        expect(shardCountFor({paths: hugePaths, durations: hugeDurations})).toBe(MAX_SHARDS);
+
         // A selection gets proportionally fewer shards than the full tier, scaled by measured seconds
         const small = engine.slice(0, 12),
               heavy = Object.fromEntries(engine.map(file => [file, small.includes(file) ? 200 : 1]));
@@ -658,48 +677,6 @@ test.describe('e2e CI selection — the selection on this tree', () => {
         expect(paths(RUN_PATHS, ''), 'directories expand to the tier\'s files').toEqual(enginePaths(root));
         expect(sharded.every(files => files.length), 'no shard is empty').toBe(true);
         expect(sharded.flat().toSorted()).toEqual(selected)
-    });
-
-    test('an engine log rebuilds the table: each test costs the time since its job\'s previous test ended', () => {
-        const at  = (job, time, text) => `e2e-engine (${job})\tRun e2e (engine tier)\t2026-11-07T01:${time}Z ${text}`,
-              ok  = (n, file, duration) => `  ✓  ${n} [chromium] › test/playwright/e2e/${file}:12:5 › a title › with (parens) (${duration})`,
-              log = [
-                  at('1/2', '13:17.0000000', 'Running 3 tests using 1 worker, shard 1 of 2'),
-                  // 3 ms of test, 15 s since the run started: the file's hooks and fixtures ran first
-                  at('1/2', '13:32.0000000', ok(1, 'core/Boot.spec.mjs', '3ms')),
-                  at('2/2', '13:20.0000000', 'Running 1 test using 1 worker, shard 2 of 2'),
-                  at('1/2', '13:34.5000000', ok(2, 'core/Boot.spec.mjs', '1.2s')),
-                  at('2/2', '15:20.0000000', ok(1, 'grid/Heavy.spec.mjs', '1.9m')),
-                  at('1/2', '13:35.0000000', '  -  3 [chromium] › test/playwright/e2e/grid/Skipped.spec.mjs:3:5 › skipped')
-              ].join('\n');
-
-        expect(engineDurations(log)).toEqual({'test/playwright/e2e/core/Boot.spec.mjs': 17.5, 'test/playwright/e2e/grid/Heavy.spec.mjs': 120});
-        // A log without timestamps, such as a local run's, falls back to the printed durations
-        expect(engineDurations([ok(1, 'core/Boot.spec.mjs', '3ms'), ok(2, 'core/Boot.spec.mjs', '1.2s'), ok(3, 'grid/Heavy.spec.mjs', '1.9m')].join('\n')))
-            .toEqual({'test/playwright/e2e/core/Boot.spec.mjs': 1.2, 'test/playwright/e2e/grid/Heavy.spec.mjs': 114})
-    });
-
-    test('several runs keep each file at its costliest run, never their sum', () => {
-        const ok   = (file, duration) => `  ✓  1 [chromium] › test/playwright/e2e/${file}:12:5 › a title (${duration})`,
-              fast = [ok('portal/Catalog.spec.mjs', '28s'), ok('core/Boot.spec.mjs', '5s')].join('\n'),
-              slow = [ok('portal/Catalog.spec.mjs', '1.4m'), ok('core/Boot.spec.mjs', '4s')].join('\n'),
-              most = {'test/playwright/e2e/core/Boot.spec.mjs': 5, 'test/playwright/e2e/portal/Catalog.spec.mjs': 84},
-              dir  = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-e2e-durations-')),
-              logs = [fast, slow].map((text, index) => {
-                  const file = path.join(dir, `run-${index}.log`);
-
-                  fs.writeFileSync(file, text);
-                  return file
-              });
-
-        expect(engineDurations(fast, slow)).toEqual(most);
-        // Control: one text is one run, so two runs pasted together add up
-        expect(engineDurations(`${fast}\n${slow}`)['test/playwright/e2e/portal/Catalog.spec.mjs']).toBe(112);
-        // The CLI takes one log file per run
-        expect(JSON.parse(execFileSync(process.execPath, ['buildScripts/util/e2eCiSelection.mjs', '--engine-durations', ...logs], {cwd: root}).toString()))
-            .toEqual(most);
-
-        fs.rmSync(dir, {recursive: true, force: true})
     });
 
     test('the classifier reads a full selection as its reasons and derived matrix, and a selected one as the engine tier\'s files and matrix', () => {
@@ -755,16 +732,56 @@ test.describe('e2e CI selection — the selection on this tree', () => {
                 'test/playwright/e2e/grid/NewSpec.spec.mjs': 14.5
             });
 
-            // Stored table drives next plan without touching committed e2eEngineDurations.json
+            // Stored envelope and flat map both drive the next plan without touching committed e2eEngineDurations.json
             const storedFile = path.join(dir, 'stored.json');
             fs.writeFileSync(storedFile, JSON.stringify(merged));
-            expect(loadEngineDurations(storedFile)).toEqual({durations: merged, source: 'stored'});
+            expect(loadEngineDurations(storedFile)).toEqual({durations: merged, runs: [merged], source: 'stored'});
+
+            // buildNextTimingsTable carries forward unmeasured heavy specs, prunes deleted specs, and keeps rolling max headroom
+            const heavySpec   = 'test/playwright/e2e/portal/ExamplesCatalogTheme.spec.mjs',
+                  newSpec     = 'test/playwright/e2e/grid/NewSpec.spec.mjs',
+                  removedSpec = 'test/playwright/e2e/old/Removed.spec.mjs',
+                  tierPaths   = [heavySpec, newSpec, 'test/playwright/e2e/core/Boot.spec.mjs'],
+                  base        = {[heavySpec]: 250, [removedSpec]: 80, 'test/playwright/e2e/core/Boot.spec.mjs': 15};
+
+            // A lost shard artifact omits heavySpec; it carries forward instead of dropping to P90, while removedSpec is pruned
+            const afterLoss = buildNextTimingsTable({
+                base,
+                measured: {[newSpec]: 14.5, 'test/playwright/e2e/core/Boot.spec.mjs': 10},
+                tierPaths
+            });
+
+            expect(afterLoss.durations).toEqual({
+                'test/playwright/e2e/core/Boot.spec.mjs'                  : 15,
+                'test/playwright/e2e/grid/NewSpec.spec.mjs'               : 14.5,
+                'test/playwright/e2e/portal/ExamplesCatalogTheme.spec.mjs': 250
+            });
+            expect(afterLoss.durations[removedSpec]).toBeUndefined();
+
+            // Envelope round-trips through loadEngineDurations and ages out old peaks after TIMINGS_HISTORY_LIMIT faster runs
+            const envelopeFile = path.join(dir, 'envelope.json');
+            fs.writeFileSync(envelopeFile, JSON.stringify(afterLoss));
+            expect(loadEngineDurations(envelopeFile)).toEqual({durations: afterLoss.durations, runs: afterLoss.runs, source: 'stored'});
+
+            let rolling = afterLoss;
+            for (let i = 0; i < TIMINGS_HISTORY_LIMIT; i++) {
+                rolling = buildNextTimingsTable({
+                    base    : rolling.durations,
+                    baseRuns: rolling.runs,
+                    measured: {[heavySpec]: 120, [newSpec]: 12, 'test/playwright/e2e/core/Boot.spec.mjs': 9},
+                    tierPaths
+                })
+            }
+
+            expect(rolling.runs).toHaveLength(TIMINGS_HISTORY_LIMIT);
+            expect(rolling.durations[heavySpec], 'old peak ages out after TIMINGS_HISTORY_LIMIT faster runs').toBe(120);
+            expect(buildNextTimingsTable({base, measured: {}, tierPaths}), 'empty merge writes nothing').toBeNull();
 
             // Missing or malformed stored file falls back cleanly to committed table without throwing
-            expect(loadEngineDurations(path.join(dir, 'missing.json'))).toEqual({durations: ENGINE_DURATIONS, source: 'committed'});
+            expect(loadEngineDurations(path.join(dir, 'missing.json'))).toEqual({durations: ENGINE_DURATIONS, runs: [], source: 'committed'});
             const corruptFile = path.join(dir, 'corrupt.json');
             fs.writeFileSync(corruptFile, '{not valid json');
-            expect(loadEngineDurations(corruptFile)).toEqual({durations: ENGINE_DURATIONS, source: 'committed'});
+            expect(loadEngineDurations(corruptFile)).toEqual({durations: ENGINE_DURATIONS, runs: [], source: 'committed'});
 
             // Planned-vs-real summary table lists shards in order with slowest shard callout
             const md = formatShardTimingsSummary([
@@ -805,15 +822,21 @@ test.describe('e2e CI selection — the selection on this tree', () => {
 
         expect(engineJob.strategy.matrix.shard).not.toContain('26');
         expect(engineJob.strategy.matrix.shards).not.toContain('[26]');
-        expect(engineJob.steps.some(step => step.uses === 'actions/cache/restore@v6' && String(step.with?.key).includes('e2e_durations_cache_key'))).toBe(true);
+        const shardRestore = engineJob.steps.find(step => step.uses === 'actions/cache/restore@v6' && String(step.with?.key).includes('e2e_durations_cache_key'));
+        expect(shardRestore?.with?.['fail-on-cache-miss']).toBe(true);
+        expect(shardRestore?.['continue-on-error']).not.toBe(true);
         expect(engineJob.steps.some(step => String(step.run).includes('--write-shard-timings'))).toBe(true);
-        expect(gateJob.steps.some(step => String(step.run).includes('--merge-timings'))).toBe(true);
+        const mergeStep = gateJob.steps.find(step => String(step.run).includes('--merge-timings'));
+        expect(mergeStep?.run).toContain('--base-file');
+        expect(mergeStep?.['continue-on-error']).toBe(true);
+        expect(gateJob.steps.some(step => step.uses === 'actions/cache/restore@v6' && String(step.with?.key).includes('e2e_durations_cache_key'))).toBe(true);
         const saveStep = gateJob.steps.find(step => step.uses === 'actions/cache/save@v6');
         expect(saveStep?.if).toContain("github.event_name == 'push'");
         expect(saveStep?.if).toContain("github.ref == 'refs/heads/dev'");
 
         const guide = fs.readFileSync(path.join(root, 'learn/guides/testing/WhiteboxE2E.md'), 'utf8');
         expect(guide).not.toContain('--engine-durations');
+        expect(guide).not.toContain('twenty-six shards');
         expect(guide).toContain('e2eEngineDurations.json')
     });
 
