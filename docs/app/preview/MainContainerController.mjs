@@ -20,6 +20,8 @@ class MainContainerController extends Controller {
          * @member {Object} routes
          */
         routes: {
+            ''                                      : 'showLanding',
+            '/'                                     : 'showLanding',
             '/reference'                            : 'showLanding',
             '/reference/{classId}'                  : 'showMember',
             '/reference/{classId}/{kind}/{memberId}': 'showMember'

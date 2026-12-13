@@ -41,6 +41,11 @@ for (const tier of ['esm', 'development', 'production']) {
                     ...(name === 'spaRootApp' ? {} : {routerBasePath: '/source'})
                 }))
             }
+            // A Docs entry whose views live in the installed Engine: no `docs/app/` stands beside it
+            write('docs/index.html', '<!DOCTYPE html><html><head><title>docs fixture</title></head><body></body></html>');
+            write('docs/app.mjs', 'export default {};');
+            write('docs/neo-config.json', JSON.stringify({appPath: '../../docs/app.mjs', basePath: '../'}));
+            write('node_modules/neo.mjs/docs/app/view/Viewport.mjs', 'export default {};');
             if (tier === 'esm') {
                 execFileSync(process.execPath, [path.join(repo, 'buildScripts/build/esmodules.mjs')],
                     {cwd: root, stdio: 'pipe', timeout: 50000})
@@ -70,6 +75,8 @@ for (const tier of ['esm', 'development', 'production']) {
                 }
                 expect(href).toBe(name === 'hash' ? '/source/' : `/dist/${tier}/apps/${name}/`)
             }
+            expect(JSON.parse(read('docs/neo-config.json')).appPath).toBe('docs/app.mjs');
+            expect(read('docs/index.html')).toContain('docs fixture');
             server = createFileServer({root, freshness: {onListening() {}, onRequest() {}}});
             const port     = await listen(server, {port: 0, strict: true}),
                   response = await fetch(`http://localhost:${port}/dist/${tier}/apps/portal/learn?view=compact`);

@@ -127,7 +127,7 @@ export default env => {
         createStartingPoint(key.substr(1), 'apps');
     });
 
-    if (fs.existsSync(path.join(cwd, 'docs/app'))) {
+    if (fs.existsSync(path.join(cwd, 'docs/neo-config.json'))) {
         createStartingPoint('Docs', '');
     }
 

@@ -1,0 +1,10 @@
+/* API reference reader, bound to roles (ADR 0044). */
+[class*="neo-theme-"] {
+    --neo-docs-preview-maincontainer-background-color         : var(--neo-color-background-canvas);
+    --neo-docs-preview-maincontainer-background-color-selected: var(--neo-color-background-selected);
+    --neo-docs-preview-maincontainer-background-color-surface : var(--neo-color-background-surface);
+    --neo-docs-preview-maincontainer-border-color             : var(--neo-color-border-default);
+    --neo-docs-preview-maincontainer-color                    : var(--neo-color-text-default);
+    --neo-docs-preview-maincontainer-color-accent             : var(--neo-color-text-accent);
+    --neo-docs-preview-maincontainer-color-muted              : var(--neo-color-text-muted);
+}

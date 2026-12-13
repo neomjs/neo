@@ -52,6 +52,7 @@
  "Docs.app.view.HostController": "Neo.controller.Component",
  "Docs.app.view.MainContainer": "Neo.container.Viewport",
  "Docs.app.view.MainContainerController": "Neo.controller.Component",
+ "Docs.app.view.Viewport": "Neo.container.Viewport",
  "Docs.app.view.classdetails.HeaderComponent": "Neo.component.Base",
  "Docs.app.view.classdetails.HierarchyTreeList": "Neo.tree.List",
  "Docs.app.view.classdetails.MainContainer": "Neo.container.Base",

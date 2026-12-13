@@ -1,11 +1,12 @@
-import Host from './app/view/Host.mjs';
+import Host                from './app/view/Host.mjs';
+import {resolveStartTheme} from '../src/util/Theme.mjs';
 
 export const onStart = () => {
-    let windowId     = Neo.bootingWindowId,
-        initialRoute = Neo.windowConfigs?.[windowId]?.hash ?? Neo.config.hash ?? '';
+    let config       = Neo.windowConfigs?.[Neo.bootingWindowId] || Neo.config,
+        initialRoute = config.hash ?? Neo.config.hash ?? '';
 
     return Neo.app({
-        mainView: {module: Host, initialRoute},
+        mainView: {module: Host, initialRoute, theme: resolveStartTheme(config)},
         name    : 'Docs'
     })
 };
