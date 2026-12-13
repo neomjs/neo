@@ -27,9 +27,17 @@ class MockComponent extends Component {
         myValue  : null
     }
 
-    set(config) {
-        this.setCallCount = (this.setCallCount || 0) + 1;
-        super.set(config);
+    /**
+     * @summary Records whether the grid batches the cell update with its row.
+     * @param {Object}  config   Cell config
+     * @param {Boolean} [silent] Defer the component flush
+     * @returns {Promise<*>}
+     */
+    set(config, silent) {
+        this.setCallCount  = (this.setCallCount || 0) + 1;
+        this.lastSetSilent = silent;
+
+        return super.set(config, silent)
     }
 }
 MockComponent = Neo.setupClass(MockComponent);
@@ -41,6 +49,7 @@ MockComponent = Neo.setupClass(MockComponent);
  * 1. The component instance is reused (recycled).
  * 2. The record instance is identical.
  * 3. The record version has not changed.
+ * 4. The row did not request a forced repaint.
  *
  * This optimization prevents redundant execution of component factory functions
  * and avoidable calls to component.set().
@@ -135,6 +144,25 @@ test.describe('Neo.grid.column.Component', () => {
         // set() SHOULD be called because record reference changed
         expect(cmp1.setCallCount).toBe(2);
         expect(cmp1.lastRecordVersion).toBe(1); // record2 starts at version 1
+    });
+
+    test('force refreshes the same component once and recycling skips the next set', () => {
+        const data      = {gridContainer: {appName}, record, row: {id: 'row-force'}},
+              component = column.cellRenderer(data);
+
+        try {
+            column.component = () => ({module: MockComponent, myValue: 'Updated'});
+
+            expect(column.cellRenderer({...data, component, force: true, silent: true})).toBe(component);
+            expect(component.myValue).toBe('Updated');
+            expect(component.setCallCount).toBe(1);
+            expect(component.lastSetSilent).toBe(true);
+
+            column.cellRenderer({...data, component, force: false});
+            expect(component.setCallCount).toBe(1)
+        } finally {
+            component.destroy()
+        }
     });
 
     test('Neo.grid.Row#applyRendererOutput registers functional components (Neo.component.Abstract) in row.components and emits createVdomReference() (#20364)', () => {
