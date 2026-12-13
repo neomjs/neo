@@ -516,11 +516,15 @@ class ArtifactCodec extends Base {
                         return
                     }
 
+                    if ((def.type === 'Badge' || def.type === 'StatusBadge') && (key === 'label' || key === 'text') && val === null) {
+                        return
+                    }
+
                     let mappedKey = key === 'label' && (def.type === 'TextField' || def.type === 'NumberField' || def.type === 'CheckBox')
                             ? 'labelText'
                             : key === 'placeholder' && def.type === 'TextField'
                                 ? 'placeholderText'
-                                : key === 'label' && def.type === 'Button'
+                                : key === 'label' && (def.type === 'Button' || def.type === 'Badge' || def.type === 'StatusBadge')
                                     ? 'text'
                                     : key,
                         safeVal   = ArtifactCodec.sanitizeJsonValue(val);

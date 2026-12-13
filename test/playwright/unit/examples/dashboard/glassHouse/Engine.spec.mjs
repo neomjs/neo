@@ -1095,5 +1095,164 @@ test.describe('Glass House Engine (#23508)', () => {
         expect(modChildren[1].store.data).toEqual(bpChildren[1].store.data);
         expect(modChildren[1].store.data[0].latencyMs).toBe(45678);
         expect(modChildren[1].columns).toEqual(bpChildren[1].columns)
+    });
+
+    test('StatusBadge clears text overrides back to state presets on null/missing bindings and round-trips exports', () => {
+        projector.applyJsonl([
+            {
+                version      : '1.0',
+                createSurface: {catalogId: 'neo.glasshouse.v1', surfaceId: 'badge-surface'}
+            },
+            {
+                version        : '1.0',
+                updateDataModel: {
+                    path     : '/badgeLabel',
+                    surfaceId: 'badge-surface',
+                    value    : 'Bound Alert'
+                }
+            },
+            {
+                version         : '1.0',
+                updateComponents: {
+                    surfaceId : 'badge-surface',
+                    components: [
+                        {children: ['b1', 'b2'], component: 'Column', id: 'root'},
+                        {component: 'StatusBadge', id: 'b1', label: 'Danger', state: 'alert'},
+                        {component: 'StatusBadge', id: 'b2', label: {'@path': '/badgeLabel'}, state: 'info'}
+                    ]
+                }
+            }
+        ]);
+
+        const b1 = projector.getComponent('badge-surface', 'b1');
+        const b2 = projector.getComponent('badge-surface', 'b2');
+
+        expect(b1.state).toBe('alert');
+        expect(b1.text).toBe('Danger');
+        expect(b1.getLabelNode().text).toBe('Danger');
+        expect(b2.text).toBe('Bound Alert');
+
+        // 1. Clearing label to null on same instance restores state preset ('Info'), not stale 'Danger' or 'null'
+        projector.applyJsonl([
+            {
+                version         : '1.0',
+                updateComponents: {
+                    surfaceId : 'badge-surface',
+                    components: [
+                        {component: 'StatusBadge', id: 'b1', label: null, state: 'info'}
+                    ]
+                }
+            }
+        ]);
+
+        expect(projector.getComponent('badge-surface', 'b1')).toBe(b1);
+        expect(b1.state).toBe('info');
+        expect(b1.text).toBeNull();
+        expect(b1.getLabelNode().text).toBe('Info');
+        expect(b1.getLabelNode().removeDom).toBe(false);
+
+        // 2. Clearing both label and text to null also preserves state preset
+        projector.applyJsonl([
+            {
+                version         : '1.0',
+                updateComponents: {
+                    surfaceId : 'badge-surface',
+                    components: [
+                        {component: 'StatusBadge', id: 'b1', label: null, state: 'success', text: null}
+                    ]
+                }
+            }
+        ]);
+
+        expect(b1.state).toBe('success');
+        expect(b1.text).toBeNull();
+        expect(b1.getLabelNode().text).toBe('Success');
+
+        // 3. Disappearing @path binding clears bound text back to preset
+        projector.applyJsonl([
+            {
+                version        : '1.0',
+                updateDataModel: {
+                    path     : '/badgeLabel',
+                    surfaceId: 'badge-surface',
+                    value    : undefined
+                }
+            }
+        ]);
+
+        expect(b2.text).toBeNull();
+        expect(b2.getLabelNode().text).toBe('Info');
+
+        // 4. Live snapshot + Blueprint + ESM export preserve preset fallback (no stale 'Danger' or literal label/text: null)
+        const liveSnapshot = projector.getSurfaceSnapshot('badge-surface', {includeLiveState: true});
+        const snapB1       = liveSnapshot.components.find(c => c.id === 'b1');
+        const snapB2       = liveSnapshot.components.find(c => c.id === 'b2');
+
+        expect(Object.hasOwn(snapB1.props, 'label')).toBe(false);
+        expect(Object.hasOwn(snapB1.props, 'text')).toBe(false);
+        expect(Object.hasOwn(snapB2.props, 'label')).toBe(false);
+        expect(Object.hasOwn(snapB2.props, 'text')).toBe(false);
+
+        const blueprintJson = ArtifactCodec.exportNeoBlueprint(liveSnapshot);
+        const moduleSrc     = ArtifactCodec.exportNeoModule(liveSnapshot, {
+            className : 'BadgeApp.view.Surface',
+            symbolName: 'BadgeSurface'
+        });
+
+        expect(blueprintJson).not.toContain('Danger');
+        expect(blueprintJson).not.toContain('Bound Alert');
+        expect(moduleSrc).not.toContain('Danger');
+        expect(moduleSrc).not.toContain('"label":');
+        expect(moduleSrc).not.toContain('"text":');
+        execFileSync(process.execPath, ['--input-type=module', '--check'], {
+            input: moduleSrc,
+            stdio: ['pipe', 'pipe', 'pipe']
+        });
+
+        const copyHost = Neo.create(Container, {
+            appName,
+            id: `gh-badge-copy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        });
+
+        try {
+            const prepared = ArtifactCodec.prepareBlueprintForMount(blueprintJson, {appName});
+            copyHost.add(prepared.items);
+
+            const badges = copyHost.items[0].items;
+            expect(badges[0].state).toBe('success');
+            expect(badges[0].text).toBeNull();
+            expect(badges[0].getLabelNode().text).toBe('Success');
+            expect(badges[1].state).toBe('info');
+            expect(badges[1].text).toBeNull();
+            expect(badges[1].getLabelNode().text).toBe('Info');
+
+            // 5. Explicit empty string text still hides label node (icon-only badge) and survives live export
+            projector.applyJsonl([
+                {
+                    version         : '1.0',
+                    updateComponents: {
+                        surfaceId : 'badge-surface',
+                        components: [
+                            {component: 'StatusBadge', id: 'b1', state: 'alert', text: ''}
+                        ]
+                    }
+                }
+            ]);
+
+            expect(b1.text).toBe('');
+            expect(b1.getLabelNode().removeDom).toBe(true);
+
+            const emptySnap = projector.getSurfaceSnapshot('badge-surface', {includeLiveState: true});
+            const emptyMod  = ArtifactCodec.exportNeoModule(emptySnap, {
+                className : 'BadgeApp.view.EmptySurface',
+                symbolName: 'EmptySurface'
+            });
+
+            expect(emptySnap.components.find(c => c.id === 'b1').props.label).toBe('');
+            expect(emptyMod).toContain('"text": ""');
+            expect(emptyMod).not.toContain('"label":')
+        } finally {
+            copyHost.destroy(true)
+        }
     })
 });

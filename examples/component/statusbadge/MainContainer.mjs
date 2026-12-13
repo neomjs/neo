@@ -4,6 +4,7 @@ import NumberField           from '../../../src/form/field/Number.mjs';
 import Radio                 from '../../../src/form/field/Radio.mjs';
 import StatusBadge           from '../../../src/component/StatusBadge.mjs';
 import TextField             from '../../../src/form/field/Text.mjs';
+import {parseConfigParams}   from '../../workbench/formatConfig.mjs';
 
 /**
  * @summary Interactive workbench demonstrating generic `Neo.component.StatusBadge` configs and custom states.
@@ -74,11 +75,13 @@ class MainContainer extends ConfigurationViewport {
         }, {
             module         : TextField,
             clearable      : true,
+            disabled       : me.exampleComponent.iconCls === false,
             labelText      : 'iconCls',
             listeners      : {change: me.onNullableConfigChange.bind(me, 'iconCls')},
             placeholderText: 'Preset fallback',
+            reference      : 'icon-cls-field',
             style          : {marginTop: '10px'},
-            value          : me.exampleComponent.iconCls
+            value          : me.exampleComponent.iconCls === false ? null : me.exampleComponent.iconCls
         }, {
             module         : TextField,
             clearable      : true,
@@ -92,6 +95,7 @@ class MainContainer extends ConfigurationViewport {
             checked  : me.exampleComponent.iconCls === false,
             labelText: 'hide icon',
             listeners: {change: me.onHideIconChange.bind(me)},
+            reference: 'hide-icon-checkbox',
             style    : {marginTop: '10px'}
         }, {
             module        : Radio,
@@ -161,11 +165,19 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @summary Toggles leading icon suppression (`false`) vs active-state preset restoration (`null`).
+     * @summary Toggles leading icon suppression (`false`) vs restoring the text field's override or active preset (`null`).
      * @param {Object} data
      */
     onHideIconChange(data) {
-        this.exampleComponent.iconCls = data.value ? false : null
+        let me     = this,
+            field  = me.down({reference: 'icon-cls-field'}),
+            hidden = Boolean(data.value);
+
+        if (field) {
+            field.disabled = hidden
+        }
+
+        me.exampleComponent.iconCls = hidden ? false : (field?.value || null)
     }
 
     /**
@@ -174,7 +186,70 @@ class MainContainer extends ConfigurationViewport {
      * @param {Object} data
      */
     onNullableConfigChange(config, data) {
-        this.exampleComponent[config] = data.value || null
+        let me = this;
+
+        if (config === 'iconCls' && me.down({reference: 'hide-icon-checkbox'})?.checked) {
+            return
+        }
+
+        me.exampleComponent[config] = data.value || null
+    }
+
+    /**
+     * @summary Re-enables the `iconCls` text field alongside the base reset restoration.
+     * @protected
+     */
+    resetToInitialValues() {
+        let me    = this,
+            field = me.down({reference: 'icon-cls-field'});
+
+        super.resetToInitialValues();
+
+        if (field) {
+            field.disabled = false
+        }
+    }
+
+    /**
+     * @summary Restores strict boolean `#iconCls=false` into the `hide icon` checkbox while keeping literal string user text in the `iconCls` field.
+     * @param {String} [hashString=this.getInitialUrlHash()]
+     * @returns {Boolean}
+     */
+    restoreUrlConfigs(hashString=this.getInitialUrlHash()) {
+        let me       = this,
+            rawHash  = typeof hashString === 'string' ? hashString.replace(/^#/, '') : '',
+            parsed   = parseConfigParams(rawHash, ConfigurationViewport.internalExampleConfigs),
+            restored = super.restoreUrlConfigs(hashString),
+            checkbox = me.down({reference: 'hide-icon-checkbox'}),
+            field    = me.down({reference: 'icon-cls-field'});
+
+        if (!me.initialConfigValues || !me.exampleComponent) {
+            return restored
+        }
+
+        if (parsed.iconCls === false) {
+            if (checkbox) {
+                checkbox.checked = true
+            }
+            if (field) {
+                field.value    = null;
+                field.disabled = true
+            }
+            me.exampleComponent.iconCls = false;
+            me.updateCodeView();
+            return true
+        }
+
+        if (Object.hasOwn(parsed, 'iconCls')) {
+            if (checkbox) {
+                checkbox.checked = false
+            }
+            if (field) {
+                field.disabled = false
+            }
+        }
+
+        return restored
     }
 }
 

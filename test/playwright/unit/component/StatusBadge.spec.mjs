@@ -172,5 +172,41 @@ test.describe('Neo.component.StatusBadge', () => {
         expect(badge.getIconNode().removeDom).toBe(true);
         expect(badge.getLabelNode().removeDom).toBe(true);
         expect(badge.getTrailingIconNode().removeDom).toBe(true)
+    });
+
+    test('preserves structural neo-state-glyph class when overrides include or clear it', () => {
+        badge = Neo.create(StatusBadge, {
+            appName,
+            state : 'info',
+            states: {
+                info: {trailingIconCls: 'fa fa-chevron-right'}
+            }
+        });
+
+        // Caller passes structural class alongside custom icon tokens on both slots
+        badge.set({
+            iconCls        : 'neo-state-glyph fa fa-star',
+            trailingIconCls: ['neo-state-glyph', 'fa', 'fa-arrow-right']
+        });
+
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-star']);
+        expect(badge.getTrailingIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-arrow-right']);
+
+        // Clearing overrides back to null must keep neo-state-glyph intact on both slots
+        badge.set({iconCls: null, trailingIconCls: null});
+
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-info']);
+        expect(badge.getIconNode().removeDom).toBe(false);
+        expect(badge.getTrailingIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-chevron-right']);
+        expect(badge.getTrailingIconNode().removeDom).toBe(false);
+
+        // Passing neo-state-glyph alone without custom glyph tokens hides the icon without stripping the structural class
+        badge.iconCls = 'neo-state-glyph';
+        expect(badge.getIconNode().removeDom).toBe(true);
+        expect(badge.getIconNode().cls).toContain('neo-state-glyph');
+
+        badge.iconCls = null;
+        expect(badge.getIconNode().removeDom).toBe(false);
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-info'])
     })
 });

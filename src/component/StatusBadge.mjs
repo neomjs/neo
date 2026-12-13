@@ -262,7 +262,7 @@ class StatusBadge extends Base {
      * @protected
      */
     syncIconNode({node, oldTokens, value}) {
-        let nextTokens = this.normalizeIconTokens(value);
+        let nextTokens = this.normalizeIconTokens(value).filter(token => token !== 'neo-state-glyph');
 
         oldTokens.length > 0 && NeoArray.remove(node.cls, oldTokens);
 
