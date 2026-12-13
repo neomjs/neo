@@ -168,7 +168,8 @@ test.describe('Portal examples builds, card layout and live launch', () => {
 
                 const issues = overview.locator('.neo-list-item').filter({hasText: 'GitHub Issues Grid'});
                 await expect(issues.locator('.portal-example-feature')).toHaveText('Searchable issue snapshot with wrapped rows');
-                expect(await issues.locator('.preview-image').evaluate(node => getComputedStyle(node).backgroundImage))
+                await issues.scrollIntoViewIfNeeded();
+                await expect.poll(() => issues.locator('.preview-image').evaluate(node => getComputedStyle(node).backgroundImage))
                     .toContain(theme === 'neo-theme-neo-light' ? 'grid-issues-14-light.jpg' : 'grid-issues-14.jpg');
 
                 const geometry = await expectCardLayout(overview, viewport.width);
