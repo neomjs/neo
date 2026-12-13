@@ -59,6 +59,30 @@ test.describe('static ESM package graph boundaries', () => {
         expect(files.get(engineGroup2)).toEqual({outputPath: path.join(workspace, 'dist/esm', group2), type: 'asset'})
     });
 
+    test('a Docs entry without views of its own brings the Engine Docs app into the tree', () => {
+        const engineView = path.join(engine, 'docs/app/view/Viewport.mjs'),
+              engineMain = path.join(engine, 'docs/app/preview/MainContainer.mjs'),
+              docsPlan   = () => createEsmBuildPlan({workspaceRoot: workspace, engineRoot: engine,
+                  sourceRoots: ['apps', 'docs', 'node_modules/neo.mjs/src'], packageRoots: []}).files;
+
+        write('node_modules/neo.mjs/docs/app/view/Viewport.mjs', "export {default} from '../preview/MainContainer.mjs';");
+        write('node_modules/neo.mjs/docs/app/preview/MainContainer.mjs', "export {default} from '../../../src/core/Base.mjs';");
+        expect(docsPlan().has(engineView), 'a workspace without docs').toBe(false);
+
+        write('docs/neo-config.json', '{"appPath":"../../docs/app.mjs"}');
+        write('docs/app.mjs', "import Viewport from '../node_modules/neo.mjs/docs/app/view/Viewport.mjs'; export default Viewport;");
+
+        const files = docsPlan();
+
+        expect(files.get(engineView)).toEqual({outputPath: path.join(workspace, 'dist/esm/docs/app/view/Viewport.mjs'), type: 'module'});
+        expect(files.get(engineMain)).toEqual({outputPath: path.join(workspace, 'dist/esm/docs/app/preview/MainContainer.mjs'), type: 'module'});
+        expect(files.get(path.join(workspace, 'docs/app.mjs')).outputPath).toBe(path.join(workspace, 'dist/esm/docs/app.mjs'));
+
+        // A copied Docs app keeps its own views: the two trees share their destinations
+        write('docs/app/view/Viewport.mjs', 'export default class Copied {}');
+        expect(docsPlan().has(engineView), 'a workspace with a copied Docs app').toBe(false)
+    });
+
     test('a missing reachable helper names its importer and specifier', () => {
         write('node_modules/widget/Widget.mjs', "import Base from '../neo.mjs/src/core/Base.mjs'; import './missing.mjs'; export default class Widget extends Base {}");
         expect(plan).toThrow(/node_modules\/widget\/Widget\.mjs.*\.\/missing\.mjs.*missing/)

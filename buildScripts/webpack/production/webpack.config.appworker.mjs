@@ -148,7 +148,7 @@ export default async function(env) {
         await createStartingPoint(key.substr(1), 'apps');
     }
 
-    if (fs.existsSync(path.join(cwd, 'docs/app'))) {
+    if (fs.existsSync(path.join(cwd, 'docs/neo-config.json'))) {
         await createStartingPoint('Docs', '');
     }
 

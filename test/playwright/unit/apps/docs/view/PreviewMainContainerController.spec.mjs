@@ -27,10 +27,10 @@ test('dispatches landing, class, and member routes while preserving startup wind
         await controller.ready();
         Neo.windowConfigs = {...previousWindowConfigs, [windowId]: {url: {search: '?producer=native&protected=1'}}};
 
-        await controller.onHashChange({
-            hashString: '/reference',
-            windowId
-        }, null);
+        // Standalone, the reader starts on its landing page: without a route, at the root, and at its own route
+        for (const hashString of ['', '/', '/reference']) {
+            await controller.onHashChange({hashString, windowId}, null)
+        }
 
         await controller.onHashChange({
             hashString: '/reference/Neo.button.Split',
@@ -50,6 +50,8 @@ test('dispatches landing, class, and member routes while preserving startup wind
         }, null);
 
         expect(calls).toEqual([
+            {classId: null, kind: null, memberId: null, search: '?producer=native&protected=1'},
+            {classId: null, kind: null, memberId: null, search: '?producer=native&protected=1'},
             {classId: null, kind: null, memberId: null, search: '?producer=native&protected=1'},
             {classId: 'Neo.button.Split', kind: undefined, memberId: undefined, producer: 'native', search: 'producer=native'},
             {classId: 'Neo.button.Split', kind: 'config', memberId: 'iconPosition', producer: 'legacy', search: 'producer=legacy'},

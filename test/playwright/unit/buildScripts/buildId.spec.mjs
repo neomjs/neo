@@ -188,8 +188,45 @@ test.describe('buildScripts: a build publishes its id only once it succeeded', (
         expect(published(), 'a partial build on its own publishes its id').toEqual(['run1', 'run1', 'previous'])
     });
 
+    test('build-all runs the docs steps for a docs config, and copies docs resources only where they exist', () => {
+        const callsLog = path.join(workspace, 'docs-calls.jsonl'),
+              docsRun  = () => {
+                  fs.rmSync(callsLog, {force: true});
+
+                  const res = spawnSync(
+                      process.execPath,
+                      ['--import', preload, path.join(repoRoot, 'buildScripts/build/all.mjs'), '-e', 'all', '-n', '-l', 'no', '-t', 'no', '-p', 'yes', '-w', 'no'],
+                      {
+                          cwd     : workspace,
+                          encoding: 'utf8',
+                          env     : {...process.env, NEO_BUILD_ID: 'run1', NEO_STUB_CALLS_LOG: callsLog, NEO_STUB_LOG: path.join(workspace, 'docs-steps.log')}
+                      }
+                  );
+
+                  expect(res.status, res.stderr).toBe(0);
+
+                  const calls = fs.readFileSync(callsLog, 'utf8').trim().split('\n').map(line => [JSON.parse(line)].map(call => [call.command, ...call.args].join(' '))[0]);
+
+                  return {
+                      copies  : calls.filter(call => call.includes('copyFolder.mjs')).map(call => call.match(/-s \S*(docs\/\w+)/)[1]),
+                      generate: calls.some(call => call.includes('generate-docs-json'))
+                  }
+              };
+
+        expect(docsRun(), 'a workspace without docs').toEqual({copies: [], generate: false});
+
+        // The workspace keeps its config and its entry; the views and their resources stay in the installed package
+        fs.mkdirSync(path.join(workspace, 'docs'));
+        fs.writeFileSync(path.join(workspace, 'docs/neo-config.json'), '{}');
+        expect(docsRun(), 'a docs config alone').toEqual({copies: ['docs/output', 'docs/output'], generate: true});
+
+        fs.mkdirSync(path.join(workspace, 'docs/resources'));
+        expect(docsRun(), 'a docs app with resources of its own').toEqual({copies: ['docs/output', 'docs/resources', 'docs/output', 'docs/resources'], generate: true})
+    });
+
     test('build-all avoids shell+args (DEP0190), forwards -v to themes/esmodules, and splits copyFolder argv', () => {
-        fs.mkdirSync(path.join(workspace, 'docs/app'), {recursive: true});
+        fs.mkdirSync(path.join(workspace, 'docs/resources'), {recursive: true});
+        fs.writeFileSync(path.join(workspace, 'docs/neo-config.json'), '{}');
 
         const log      = path.join(workspace, 'steps-verbose.log'),
               callsLog = path.join(workspace, 'steps-calls.jsonl'),
