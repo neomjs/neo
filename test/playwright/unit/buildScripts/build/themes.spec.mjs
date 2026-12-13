@@ -704,9 +704,10 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
     test('a consumer workspace with a copied docs app keeps engine apps/docs/** and examples/** CSS and seed keys while skipping other engine apps', () => {
         seedConsumerWorkspace('neo-themes-consumer-docs-');
 
-        // Matches `npx neo-app --docs`: copies `docs/app` modules (whose Examples tab mounts `node_modules/neo.mjs/examples/`)
-        // and zero stylesheets into `resources/css/`.
+        // Matches `npx neo-app@14.2 --docs`: copies the config and the `docs/app` modules (whose Examples tab mounts
+        // `node_modules/neo.mjs/examples/`) and zero stylesheets into `resources/css/`.
         fs.mkdirSync(path.join(root, 'docs/app/view'), {recursive: true});
+        fs.writeFileSync(path.join(root, 'docs/neo-config.json'), '{}');
         fs.writeFileSync(path.join(root, 'docs/app/view/MainContainer.mjs'), 'export default {};\n');
 
         runBuild(root, 'all');
@@ -728,6 +729,28 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(map.Neo.examples.grid.Demo).toEqual(expect.arrayContaining(['src', 'theme-neo']));
         expect(map.apps.demo.Widget).toEqual(['src']);
         expect(map.apps.portal).toBeUndefined();
+        expect(inspectThemeWatcherAssets({repoRoot: root}).ready).toBe(true);
+    });
+
+    test('a consumer workspace whose docs entry opens the engine app keeps engine apps/docs/** CSS and no examples', () => {
+        seedConsumerWorkspace('neo-themes-consumer-docs-entry-');
+
+        // The entry imports its view from `node_modules/neo.mjs/docs/app/`, so no `docs/app/` stands beside it
+        fs.mkdirSync(path.join(root, 'docs'));
+        fs.writeFileSync(path.join(root, 'docs/app.mjs'), 'export default {};\n');
+        fs.writeFileSync(path.join(root, 'docs/neo-config.json'), '{}');
+
+        runBuild(root, 'all');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const cssDir = path.join(root, 'dist', mode, 'css');
+
+            expect(fs.existsSync(path.join(cssDir, 'src/apps/docs/MainContainer.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'theme-base/apps/docs/MainContainer.css')), mode).toBe(true);
+            expect(fs.existsSync(path.join(cssDir, 'src/examples/grid/Demo.css')), mode).toBe(false);
+        }
+
+        expect(readMap(root).apps).toEqual({demo: {Widget: ['src']}, docs: {MainContainer: ['src', 'theme-base']}});
         expect(inspectThemeWatcherAssets({repoRoot: root}).ready).toBe(true);
     });
 });
