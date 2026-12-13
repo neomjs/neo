@@ -7,6 +7,7 @@ import Neo                                from '../../../../src/Neo.mjs';
 import * as core                          from '../../../../src/core/_export.mjs';
 import BodyStore                          from '../../../../examples/worker/gravityDesk/Store.mjs';
 import EphemerisGrid                      from '../../../../examples/worker/gravityDesk/EphemerisGrid.mjs';
+import FrameMeter                         from '../../../../examples/worker/gravityDesk/canvas/FrameMeter.mjs';
 import PhysicsEngine                      from '../../../../examples/worker/gravityDesk/canvas/PhysicsEngine.mjs';
 import Spacetime                          from '../../../../examples/worker/gravityDesk/canvas/Spacetime.mjs';
 import SpaceRenderer                      from '../../../../examples/worker/gravityDesk/canvas/SpaceRenderer.mjs';
@@ -40,6 +41,100 @@ test.describe('Gravity Desk orbital dynamics', () => {
 
     test.afterEach(() => {
         engine.destroy()
+    });
+
+    test('the worker counter uses device resolution and keeps its text in CSS pixels', () => {
+        let {canvasSize, context} = FrameMeter,
+            canvas                = {},
+            draw                  = {canvas, clearRect() {}, fillText() {}, setTransform(...args) {this.transform = args}};
+
+        try {
+            FrameMeter.context = draw;
+            FrameMeter.updateSize({width: 180, height: 26, devicePixelRatio: 2});
+            expect(canvas).toEqual({width: 360, height: 52});
+            expect(draw.transform).toEqual([2, 0, 0, 2, 0, 0]);
+            expect(draw.font).toMatch(/^13px /);
+            FrameMeter.updateSize({width: 160, height: 26, devicePixelRatio: 1});
+            expect(canvas).toEqual({width: 160, height: 26});
+            expect(draw.transform).toEqual([1, 0, 0, 1, 0, 0])
+        } finally {
+            FrameMeter.set({canvasSize, context})
+        }
+    });
+
+    test('freeze proof excludes delayed dispatch, late frames and a missing overlap', () => {
+        FrameMeter.beginFreeze();
+        FrameMeter.recording.push(
+            {start: 800, end: 900, steps: 4},
+            {start: 999, end: 1001, steps: 4},
+            {start: 1050, end: 1053, steps: 5},
+            {start: 1090, end: 1093, steps: 3},
+            {start: 3999, end: 4001, steps: 4}
+        );
+
+        expect(FrameMeter.finishFreeze({start: 1000, end: 4000})).toEqual({frames: 2, steps: 8, overlapMs: 3000, maxStepGapMs: 2907});
+        expect(FrameMeter.recording).toBeNull();
+        FrameMeter.beginFreeze();
+        FrameMeter.recording.push({start: 1, end: 2, steps: 6});
+        expect(FrameMeter.finishFreeze({start: 5000, end: 4000})).toEqual({frames: 0, steps: 0, overlapMs: 0, maxStepGapMs: 0})
+    });
+
+    test('freeze proof distinguishes steady low-rate progress from draws with stalled physics', () => {
+        let measure = moving => {
+            FrameMeter.beginFreeze();
+            for (let end = 250; end <= 3000; end += 250) {
+                FrameMeter.recording.push({start: end - 10, end, steps: moving(end) ? 24 : 0})
+            }
+            return FrameMeter.finishFreeze({start: 0, end: 3000})
+        };
+
+        expect(measure(() => true)).toMatchObject({frames: 12, steps: 288, maxStepGapMs: 250});
+        expect(measure(end => end <= 500 || end >= 2500).maxStepGapMs).toBe(2000);
+        expect(measure(end => end >= 2250).maxStepGapMs).toBe(2250);
+        expect(measure(() => false).maxStepGapMs).toBe(3000)
+    });
+
+    test('the sound follows the strongest softened tide and the speed of that pair', () => {
+        let star = engine.addBody({type: 'star', mass: 500, x: 0, y: 0, vx: 1, vy: 2});
+
+        expect(engine.snapshot().signal).toMatchObject({speed: 0, tide: 0});
+        let probe = engine.addBody({type: 'planet', mass: 1, x: 100, y: 0, vx: -2, vy: 6});
+
+        engine.addBody({type: 'planet', mass: 2, x: -1000, y: -2000, vx: 999, vy: 999});
+        let far = engine.snapshot().signal;
+
+        expect(far.speed).toBe(5);
+        expect(far.tide).toBeCloseTo(2 * 1000 * star.mass / (100 ** 2 + 144) ** 1.5);
+        probe.x = 35;
+        expect(engine.snapshot().signal.tide).toBeGreaterThan(far.tide);
+        probe.x = 0;
+        expect(Number.isFinite(engine.snapshot().signal.tide)).toBe(true)
+    });
+
+    test('the slingshot produces one audible closest approach with stable body identities', () => {
+        engine.reset('assist');
+        let pass   = [],
+            before = engine.snapshot().signal;
+
+        expect(before.preset).toBe('assist');
+        expect(before.bodies[1]).toMatchObject({type: 'planet', x: -410, y: 75, closing: true, near: before.bodies[0].id});
+
+        for (let i = 0; i < 50; i++) {
+            engine.advance(.1);
+            let after = engine.snapshot().signal,
+                probe = after.bodies[1];
+
+            expect(probe.id).toBe(before.bodies[1].id);
+            if (before.bodies[1].closing && !probe.closing) {
+                pass.push(probe)
+            }
+
+            before = after
+        }
+
+        expect(pass).toHaveLength(1);
+        expect(pass[0].tide).toBeGreaterThan(1);
+        expect(before.bodies[1].x).toBeGreaterThan(0)
     });
 
     test('an eccentric binary retains energy and momentum over hundreds of orbits', () => {

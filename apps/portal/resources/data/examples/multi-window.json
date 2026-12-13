@@ -128,6 +128,44 @@
         }
     },
     {
+        "id": "gravity-desk",
+        "family": "multi-window",
+        "order": 147,
+        "alsoIn": [
+            "platform",
+            "charts"
+        ],
+        "component": "Canvas Worker & Shared State",
+        "keywords": [
+            "gravity",
+            "orbits",
+            "n-body",
+            "webgl2",
+            "offscreencanvas",
+            "canvas-worker",
+            "multi-window",
+            "web-audio",
+            "main-thread-blocker"
+        ],
+        "name": "Gravity Desk",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Launch planets and drag a black hole across browser windows",
+        "lookFor": "Turn on Sound to hear close approaches. Freeze the main thread for three seconds and watch the worker keep drawing orbits while the page clock stops.",
+        "scope": "Explore presets, sound and the freeze on a phone. Across the Desk needs a desktop browser with shared workers and popups allowed.",
+        "featured": false,
+        "image": "devmode/gravity-desk-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/gravityDesk",
+        "urls": {
+            "devmode": "examples/worker/gravityDesk/index.html",
+            "dist_dev": "dist/development/examples/worker/gravityDesk/index.html",
+            "dist_esm": "dist/esm/examples/worker/gravityDesk/index.html",
+            "dist_prod": "dist/production/examples/worker/gravityDesk/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "resonance-table",
         "family": "multi-window",
         "order": 148,

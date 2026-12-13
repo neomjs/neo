@@ -381,6 +381,7 @@ class PhysicsEngine extends Base {
         let me                   = this,
             {bodies, softening2} = me,
             rows                 = [],
+            signal               = {preset: me.preset, speed: 0, tide: 0, bodies: []},
             kinetic              = 0,
             potential            = 0;
 
@@ -390,11 +391,29 @@ class PhysicsEngine extends Base {
                 k                                    = mass * speed * speed / 2,
                 u                                    = 0,
                 eccentricity                         = null,
+                voice                                = {id, type, mass, x: Math.round(x), y: Math.round(y), tide: 0, near: null, closing: false},
                 primary;
 
             for (let b of bodies) {
                 if (a !== b) {
-                    u -= GRAVITY * mass * b.mass / (2 * Math.sqrt(Math.max(1, (x - b.x) ** 2 + (y - b.y) ** 2 + softening2)));
+                    let r2   = Math.max(1, (x - b.x) ** 2 + (y - b.y) ** 2 + softening2),
+                        r    = Math.sqrt(r2),
+                        tide = 2 * GRAVITY * b.mass / (r2 * r);
+
+                    u -= GRAVITY * mass * b.mass / (2 * r);
+
+                    // A negative dot product means the separation is shrinking.
+                    if (tide > voice.tide) {
+                        voice.tide    = tide;
+                        voice.near    = b.id;
+                        voice.closing = (x - b.x) * (vx - b.vx) + (y - b.y) * (vy - b.vy) < 0
+                    }
+
+                    // Pair the strongest tidal gradient with that encounter's relative speed.
+                    if (tide > signal.tide) {
+                        signal.tide  = tide;
+                        signal.speed = Math.hypot(vx - b.vx, vy - b.vy)
+                    }
 
                     if (!primary || b.mass > primary.mass) {
                         primary = b
@@ -417,6 +436,7 @@ class PhysicsEngine extends Base {
 
             kinetic   += k;
             potential += u;
+            signal.bodies.push(voice);
             rows.push({id, name, type, mass, speed, distance: Math.hypot(x, y), eccentricity, kinetic: k, potential: u})
         }
 
@@ -424,7 +444,7 @@ class PhysicsEngine extends Base {
 
         me.energy0 ??= total;
 
-        return {rows, kinetic, potential, total, drift: me.energy0 ? 100 * (total - me.energy0) / Math.abs(me.energy0) : 0}
+        return {rows, signal, kinetic, potential, total, drift: me.energy0 ? 100 * (total - me.energy0) / Math.abs(me.energy0) : 0}
     }
 }
 

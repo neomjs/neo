@@ -1,4 +1,5 @@
 import {encodeSceneHash} from '../urlCodec.mjs';
+import FrameMeter        from './FrameMeter.mjs';
 import PhysicsEngine     from './PhysicsEngine.mjs';
 import SpaceSurface      from './SpaceSurface.mjs';
 
@@ -84,6 +85,7 @@ class SpaceRenderer extends SpaceSurface {
 
         me.cancelFrame();
         me.aim = null;
+        FrameMeter.reset();
         super.clearGraph(data)
     }
 
@@ -149,8 +151,12 @@ class SpaceRenderer extends SpaceSurface {
             return
         }
 
-        me.advanceFrame(performance.now());
+        let start  = performance.now(),
+            before = me.engine.ticks;
+
+        me.advanceFrame(start);
         me.draw();
+        FrameMeter.onFrame({start, ticks: me.engine.ticks, steps: me.engine.ticks - before, playing: me.options.playing});
 
         if (me.options.playing) {
             me.requestDraw()
@@ -184,6 +190,7 @@ class SpaceRenderer extends SpaceSurface {
         let me = this;
 
         me.set({aim: null, lastFrame: null});
+        FrameMeter.reset();
         me.engine.reset(preset, bodies);
         me.requestDraw()
     }
