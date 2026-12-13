@@ -72,6 +72,99 @@ function disambiguateCollisions(rawClasses) {
 }
 
 /**
+ * @summary Normalizes a POSIX source path so `node_modules/neo.mjs/` and workspace-relative paths
+ * resolve to the same lookup key.
+ * @param {String|null|undefined} filePath
+ * @returns {String}
+ */
+function normalizeSourceKey(filePath) {
+    return String(filePath || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/^node_modules\/neo\.mjs\//, '')
+}
+
+/**
+ * @summary Canonicalizes `parent` and `mixinEntries` IDs against the actual class records extracted
+ * from each imported file (`parentBinding.source` / `mixin.source`), independent of configured
+ * `appNames` casing (e.g. `WebDesktop.view.apps.GlassGrid` vs path-derived `Webdesktop...`).
+ * @param {Object[]} classes
+ * @returns {Object[]}
+ */
+function canonicalizeBindingTargets(classes) {
+    const bySource = new Map();
+
+    const registerSource = (rawPath, cls) => {
+        const key = normalizeSourceKey(rawPath);
+        if (!key) {
+            return
+        }
+        if (!bySource.has(key)) {
+            bySource.set(key, [])
+        }
+        const bucket = bySource.get(key);
+        if (!bucket.includes(cls)) {
+            bucket.push(cls)
+        }
+    };
+
+    for (const cls of classes) {
+        registerSource(cls.srcPath, cls);
+        registerSource(cls.repoPath, cls);
+        registerSource(cls.source, cls)
+    }
+
+    const resolveTargetId = (sourcePath, symbol, fallbackId) => {
+        const key        = normalizeSourceKey(sourcePath),
+              candidates = key ? bySource.get(key) : null;
+
+        if (!candidates?.length) {
+            return null
+        }
+        if (candidates.length === 1) {
+            return candidates[0].id
+        }
+
+        const matched = candidates.find(item => item.id === fallbackId || item.name === symbol);
+        return matched ? matched.id : null
+    };
+
+    return classes.map(cls => {
+        let parent = cls.parent;
+
+        if (cls.parentBinding?.source) {
+            const resolvedParent = resolveTargetId(cls.parentBinding.source, cls.parentBinding.symbol, cls.parent);
+            if (resolvedParent) {
+                parent = resolvedParent
+            }
+        }
+
+        let   mixinsChanged = false;
+        const mixinEntries  = (cls.mixinEntries || []).map(entry => {
+            if (!entry?.source) {
+                return entry
+            }
+
+            const resolvedMixin = resolveTargetId(entry.source, entry.symbol, entry.classId);
+            if (resolvedMixin && resolvedMixin !== entry.classId) {
+                mixinsChanged = true;
+                return {...entry, classId: resolvedMixin}
+            }
+
+            return entry
+        });
+
+        if (parent === cls.parent && !mixinsChanged) {
+            return cls
+        }
+
+        return {
+            ...cls,
+            mixinEntries,
+            mixins: mixinEntries.map(entry => entry.classId),
+            parent
+        }
+    })
+}
+
+/**
  * @summary Resolves inheritance chains (`parentState`, `ancestors`), `Neo.setupClass`-exact mixin
  * precedence, inherited reactivity, `overrides`, inherited `@event` blocks, lifecycle hooks,
  * duplicate childapp `className` disambiguation, and catalog-linked `typeReferences`.
@@ -79,7 +172,7 @@ function disambiguateCollisions(rawClasses) {
  * @returns {Map<String, Object>} Resolved per-class normalized manifests keyed by canonical `id`.
  */
 export function resolveClassCatalog(rawClasses) {
-    const classes = disambiguateCollisions(rawClasses),
+    const classes = canonicalizeBindingTargets(disambiguateCollisions(rawClasses)),
           byId    = new Map();
 
     for (const cls of classes) {
@@ -210,7 +303,9 @@ export function resolveClassCatalog(rawClasses) {
  * @returns {Object<String, String|null>}
  */
 export function buildClassHierarchy(catalogOrClasses) {
-    const entries         = catalogOrClasses instanceof Map ? [...catalogOrClasses.values()] : catalogOrClasses,
+    const entries = catalogOrClasses instanceof Map
+              ? [...catalogOrClasses.values()]
+              : canonicalizeBindingTargets(disambiguateCollisions(catalogOrClasses)),
           rawHierarchy    = {},
           declaredParents = new Map();
 

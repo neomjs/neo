@@ -933,7 +933,7 @@
  "WebDesktop.view.apps.Music": "Neo.container.Base",
  "WebDesktop.view.apps.Photos": "Neo.list.Base",
  "WebDesktop.view.apps.RecycleBin": "Neo.container.Base",
- "WebDesktop.view.apps.Reports": "Webdesktop.view.apps.GlassGrid",
+ "WebDesktop.view.apps.Reports": "WebDesktop.view.apps.GlassGrid",
  "WebDesktop.view.apps.Settings": "Neo.container.Base",
  "Workstation.model.Record": "Neo.data.Model",
  "Workstation.model.WorkItem": "Neo.data.Model",

@@ -6,10 +6,12 @@ import {fileURLToPath} from 'node:url';
 import {test, expect}  from '@playwright/test';
 import {buildReferencePreview,
         collectCanonicalExampleIndex,
+        extractWorkspaceClasses,
         generateClassHierarchy,
         MAX_OUTPUT_BYTES,
         resolveClassExamples,
         SCHEMA_VERSION}          from '../../../../buildScripts/docs/referencePreview/build.mjs';
+import {resolveClassCatalog}     from '../../../../buildScripts/docs/referencePreview/catalogResolver.mjs';
 import {parseJsdocComment,
         parseMemberDeclaration}  from '../../../../buildScripts/docs/referencePreview/jsdocParser.mjs';
 import {computeEnginePackageDigest,
@@ -826,6 +828,39 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(hierarchy['Portal.childapps.preview.MainContainer']).toBe('Neo.container.Viewport')
         } finally {
             fs.rmSync(tmpOut, {force: true, recursive: true})
+        }
+    });
+
+    test('resolveClassCatalog and generateClassHierarchy canonicalize imported parents independent of configured appNames', async () => {
+        const files = [
+            'apps/webdesktop/view/apps/Reports.mjs',
+            'apps/webdesktop/view/apps/GlassGrid.mjs',
+            'src/grid/Container.mjs'
+        ];
+
+        for (const appNames of [['Docs', 'Portal'], ['WebDesktop']]) {
+            const {rawClasses} = await extractWorkspaceClasses({
+                appNames,
+                cwd     : repoRoot,
+                files,
+                isEngine: true
+            });
+            const catalog   = resolveClassCatalog(rawClasses),
+                  reports   = catalog.get('WebDesktop.view.apps.Reports'),
+                  hierarchy = await generateClassHierarchy({
+                      appNames,
+                      cwd      : repoRoot,
+                      files,
+                      insideNeo: true
+                  });
+
+            expect(reports?.parent, `parent with appNames=${JSON.stringify(appNames)}`).toBe('WebDesktop.view.apps.GlassGrid');
+            expect(reports?.parentState, `parentState with appNames=${JSON.stringify(appNames)}`).toBe('resolved');
+            expect(reports?.ancestors, `ancestors with appNames=${JSON.stringify(appNames)}`).toEqual([
+                'WebDesktop.view.apps.GlassGrid',
+                'Neo.grid.Container'
+            ]);
+            expect(hierarchy['WebDesktop.view.apps.Reports'], `hierarchy with appNames=${JSON.stringify(appNames)}`).toBe('WebDesktop.view.apps.GlassGrid')
         }
     })
 });
