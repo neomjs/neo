@@ -11,8 +11,8 @@ class PhysicsEngine extends Base {
     static capacity = BODY_LIMIT
     /** @member {Number} particleCount=10000 */
     static particleCount = 10000
-    /** @member {Number} trailLength=180 */
-    static trailLength = 180
+    /** @member {Number} trailLength=360 Six seconds at 60 samples per simulated second. */
+    static trailLength = 360
 
     static config = {
         /**
@@ -59,10 +59,15 @@ class PhysicsEngine extends Base {
                     r2     = Math.max(1, dx * dx + dy * dy + softening2),
                     factor = GRAVITY * dt / (r2 * Math.sqrt(r2));
 
-                a.vx += dx * factor * b.mass;
-                a.vy += dy * factor * b.mass;
-                b.vx -= dx * factor * a.mass;
-                b.vy -= dy * factor * a.mass
+                if (!a.pinned) {
+                    a.vx += dx * factor * b.mass;
+                    a.vy += dy * factor * b.mass
+                }
+
+                if (!b.pinned) {
+                    b.vx -= dx * factor * a.mass;
+                    b.vy -= dy * factor * a.mass
+                }
             }
         }
     }
@@ -130,7 +135,7 @@ class PhysicsEngine extends Base {
                 me.advanceParticles(2 * step)
             }
 
-            if (++me.ticks % 8 === 0) {
+            if (++me.ticks % 4 === 0) {
                 for (let body of bodies) {
                     let {cursor, trail} = body;
 
@@ -256,41 +261,88 @@ class PhysicsEngine extends Base {
         }
 
         if (scene.disks) {
-            me.seedDisks()
+            me.seedDisks([me.bodies[0], me.bodies[1] || me.bodies[0]])
         }
     }
 
     /**
-     * @summary Seeds two reproducible 5,000-point spiral disks with tangential speeds
-     * for a circular orbit in the host's softened potential.
+     * @summary Splits the tracer budget evenly, with at most half the budget per host.
+     * Adjacent disks share an integer boundary even when the count does not divide evenly.
+     * @param {Number} index
+     * @param {Number} disks
+     * @returns {Number}
      */
-    seedDisks() {
-        let me    = this,
-            count = PhysicsEngine.particleCount,
-            half  = count / 2,
-            p     = new Float32Array(count * 4),
-            seed  = 23869;
+    static diskOffset(index, disks) {
+        return Math.floor(index * PhysicsEngine.particleCount / Math.max(2, disks))
+    }
 
-        for (let i = 0; i < count; i++) {
-            // Deterministic jitter keeps adjacent samples from forming concentric dotted lines.
-            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    /**
+     * @summary Black hole radius in world units for rendering and tracer counts.
+     * @param {Number} mass
+     * @returns {Number}
+     */
+    static horizonRadius(mass) {
+        return 16 + 42 * Math.sqrt(mass / 8000)
+    }
 
-            let host   = me.bodies[i < half ? 0 : 1] || me.bodies[0],
-                t      = (i % half) / half,
-                spread = seed / 4294967296 - .5,
-                angle  = (i % 2) * Math.PI + t * 5.6 + spread * (i % 5 ? 1.2 : 5.6),
-                r      = 42 + t * 154 + (seed % 997 / 997 - .5) * 22,
-                speed  = r * Math.sqrt(GRAVITY * host.mass / (r * r + me.softening2) ** 1.5),
-                cos    = Math.cos(angle),
-                sin    = Math.sin(angle);
+    /**
+     * @summary Seeds circular orbits around the supplied hosts. Preserve as many live
+     * positions and velocities as fit when a sibling disk opens or closes.
+     * @param {Object[]} hosts
+     * @param {Object[]} [previous]
+     */
+    seedDisks(hosts, previous=[]) {
+        let me           = this,
+            {diskOffset} = PhysicsEngine,
+            count        = diskOffset(hosts.length, hosts.length),
+            p            = new Float32Array(count * 4),
+            seed         = 23869;
 
-            p[4 * i]     = host.x + r * cos;
-            p[4 * i + 1] = host.y + r * sin;
-            p[4 * i + 2] = host.vx - speed * sin;
-            p[4 * i + 3] = host.vy + speed * cos
+        for (let [disk, host] of hosts.entries()) {
+            let offset = diskOffset(disk, hosts.length),
+                size   = diskOffset(disk + 1, hosts.length) - offset,
+                prior  = previous.indexOf(host),
+                start  = prior < 0 ? 0 : diskOffset(prior, previous.length),
+                old    = prior < 0 ? 0 : diskOffset(prior + 1, previous.length) - start,
+                last   = -1;
+
+            if (old === size) {
+                p.set(me.particles.subarray(start * 4, (start + size) * 4), offset * 4);
+                continue
+            }
+
+            for (let j = 0; j < size; j++) {
+                let i      = offset + j,
+                    sample = old ? Math.floor(j * old / size) : -1;
+
+                // Thin an existing disk uniformly, or interleave fresh orbits as it grows.
+                if (sample !== last) {
+                    let source = (start + sample) * 4;
+
+                    last = sample;
+                    p.set(me.particles.subarray(source, source + 4), i * 4);
+                    continue
+                }
+
+                // Deterministic jitter keeps adjacent samples from forming concentric dotted lines.
+                seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+
+                let t      = j / size,
+                    spread = seed / 4294967296 - .5,
+                    angle  = (i % 2) * Math.PI + t * 5.6 + spread * (i % 5 ? 1.2 : 5.6),
+                    r      = 42 + t * 154 + (seed % 997 / 997 - .5) * 22,
+                    speed  = r * Math.sqrt(GRAVITY * host.mass / (r * r + me.softening2) ** 1.5),
+                    cos    = Math.cos(angle),
+                    sin    = Math.sin(angle);
+
+                p[4 * i]     = host.x + r * cos;
+                p[4 * i + 1] = host.y + r * sin;
+                p[4 * i + 2] = host.vx - speed * sin;
+                p[4 * i + 3] = host.vy + speed * cos
+            }
         }
 
-        me.particles = p
+        me.particles = count ? p : null
     }
 
     /**
@@ -350,7 +402,7 @@ class PhysicsEngine extends Base {
                 }
             }
 
-            if (primary) {
+            if (primary && !a.pinned) {
                 let dx = x - primary.x,
                     dy = y - primary.y,
                     r  = Math.hypot(dx, dy),

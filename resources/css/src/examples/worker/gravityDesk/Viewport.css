@@ -132,6 +132,31 @@
         width       : 100%;
     }
 
+    .gravity-desk-launch {
+        background: var(--gravity-panel);
+        border    : 1px solid var(--gravity-line);
+        bottom    : 12px;
+        left      : 45%;
+        position  : absolute;
+        transform : translateX(-50%);
+        z-index   : 1;
+    }
+
+    &.gravity-show-desk {
+        overflow: hidden;
+
+        > :not(.gravity-desk-window) {
+            visibility: hidden;
+        }
+    }
+
+    @media (max-width: 1060px) {
+        .gravity-desk-launch {
+            bottom: 56px;
+            left  : 50%;
+        }
+    }
+
     .gravity-readout,
     .gravity-hint {
         bottom        : 22px;
