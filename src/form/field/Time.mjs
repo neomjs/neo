@@ -207,9 +207,12 @@ class Time extends Picker {
     afterSetValue(value, oldValue) {
         super.afterSetValue(value, oldValue);
 
-        let me = this;
+        let me      = this,
+            trigger = me.getTrigger('time');
 
-        me.getTrigger('time').value = value;
+        if (trigger) {
+            trigger.value = value
+        }
 
         if (me.pickerIsMounted && !me.preventListSelect) {
             me.selectCurrentListItem(true)
@@ -276,30 +279,38 @@ class Time extends Picker {
     }
 
     /**
-     * @returns {String[]}
+     * A cleared or unparseable `minValue` / `maxValue` falls back to `'00:00'` / `'23:59'`,
+     * and a `stepSize` below one second yields no items.
+     * @returns {Object[]}
      */
     createCollectionItems() {
         let me          = this,
+            {stepSize}  = me,
             currentDate = new Date(),
-            end         = me.maxValue.split(':').map(Number),
+            end         = (me.maxValue || '23:59').split(':').map(Number),
             endDate     = new Date(),
-            start       = me.minValue.split(':').map(Number),
+            start       = (me.minValue || '00:00').split(':').map(Number),
             listItems   = [],
             dt          = new Intl.DateTimeFormat(Neo.config.locale, {
                 hour  : '2-digit',
                 minute: '2-digit',
-                second: me.stepSize < 60 ? '2-digit' : undefined
+                second: stepSize < 60 ? '2-digit' : undefined
             });
+
+        // The bounds may omit the seconds, so the current clock must not leak into them
+        currentDate.setSeconds(0, 0);
+        endDate    .setSeconds(0, 0);
 
         currentDate.setHours(...start);
         endDate    .setHours(...end);
 
-        while (currentDate <= endDate) {
+        // setSeconds() works in whole seconds, so a smaller step would never advance the clock
+        while (stepSize >= 1 && currentDate <= endDate) {
             listItems.push({
                 value: dt.format(currentDate)
             });
 
-            currentDate.setSeconds(currentDate.getSeconds() + me.stepSize)
+            currentDate.setSeconds(currentDate.getSeconds() + stepSize)
         }
 
         return listItems
@@ -313,13 +324,20 @@ class Time extends Picker {
     }
 
     /**
-     * Releases the collection created for the time picker.
+     * Releases the list and the collection created for the time picker.
+     * The list is created eagerly, so it needs its own cleanup in case the picker was never opened.
+     * It gets destroyed before the collection, which it still uses as its store.
      * @param {Array} args
      */
     destroy(...args) {
-        let {collection} = this;
+        let {collection, list} = this;
 
         super.destroy(...args);
+
+        if (list && !list.isDestroyed) {
+            list.destroy()
+        }
+
         collection?.destroy()
     }
 
