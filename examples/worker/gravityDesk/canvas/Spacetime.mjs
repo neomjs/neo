@@ -44,6 +44,10 @@ uniform vec2 lightSource;
 uniform float lens;
 uniform bool grid, light, ribbon, aiming, stream;
 uniform vec3 ink;
+// The palette and geometry the 2D chart shares: SpaceSurface.colors and SpaceSurface.geometry.
+uniform vec3 aimColor, cyanColor, focusColor, goldColor, horizonColor, planetLit, planetShade, skyColor, starCore, starsColor;
+uniform vec4 shape;    // planet base, star base, marker base, radius exponent
+uniform vec3 gridSpec; // spacing, squash, tilt
 in float fade, heat, disk, side;
 out vec4 color;
 
@@ -127,8 +131,8 @@ void main() {
     vec2 p = camera.xy + (gl_FragCoord.xy - size * .5) * vec2(pixel, -pixel);
     vec2 source = p, sheet = p;
     float potential = 0.;
-    vec3 cyan = light ? vec3(.10,.25,.51) : vec3(.35,.81,1.);
-    vec3 gold = light ? vec3(.65,.28,.04) : vec3(1.,.51,.16);
+    vec3 cyan = cyanColor;
+    vec3 gold = goldColor;
     vec3 glow = vec3(0.), sphere = vec3(0.);
     float cover = 0., horizon = 0., focus = 0.;
 
@@ -138,7 +142,7 @@ void main() {
         float r2 = dot(d, d), r = sqrt(r2);
         float weight = sqrt(body.z / 8000.);
         if (i == selected) {
-            float marker = body.w > 1. ? body.w : 12. + pow(body.z, .33);
+            float marker = body.w > 1. ? body.w : shape.z + pow(body.z, shape.w);
             focus = 1. - smoothstep(.4, 1.5, abs((r - marker) / pixel - 8.));
         }
         // Thin-lens equation: aligned sources image onto a circle at r² = lens * mass.
@@ -152,19 +156,19 @@ void main() {
             horizon = max(horizon, 1. - smoothstep(.96, 1., q));
             if (q < 9.) glow += accretion(d / radius, q, gold);
         } else if (body.w > .5) {
-            float radius = 8. + pow(body.z, .33);
+            float radius = shape.y + pow(body.z, shape.w);
             float q = r / radius;
             glow += gold * (exp(-q * .37) + 1.5 * exp(-q * 1.35));
-            glow += vec3(1.,.86,.66) * (.95 * rays(d / radius) + 1. - smoothstep(.85, 1., q));
+            glow += starCore * (.95 * rays(d / radius) + 1. - smoothstep(.85, 1., q));
         } else {
-            float radius = 11. + pow(body.z, .33);
+            float radius = shape.x + pow(body.z, shape.w);
             float q = r / radius;
             glow += cyan * .36 * exp(-abs(q - 1.) * 1.6);
             if (q < 1.1) {
                 vec3 normal = vec3(d / radius, sqrt(max(0., 1. - q * q)));
                 vec3 sun = normalize(vec3(lightSource - body.xy, 95.));
                 float lit = smoothstep(-.18, .98, dot(normal, sun));
-                sphere = mix(vec3(.026,.064,.14), vec3(.47,.85,1.), lit);
+                sphere = mix(planetShade, planetLit, lit);
                 sphere += vec3(.24,.36,.44) * pow(q, 5.);
                 cover = 1. - smoothstep(1. - pixel / radius, 1.05, q);
             }
@@ -173,14 +177,14 @@ void main() {
 
     float mist = dustLane(source);
     float grain = hash(floor(source)) - .5;
-    vec3 sky = light ? vec3(.978,.957,.898) : vec3(.015,.022,.048);
+    vec3 sky = skyColor;
     vec3 clouds = mix(vec3(.10,.22,.37), vec3(.48,.29,.18), smoothstep(-.55, .65, sin(source.x * .006)));
     sky += (light ? vec3(-.082,-.074,-.043) : clouds) * mist * (.8 + grain * .34);
     sky += grain * (light ? .026 : .013);
 
     if (grid) {
-        sheet.y = sheet.y * 1.58 - 17000. * potential;
-        vec2 uv = mat2(.94, .342, -.342, .94) * sheet / 81.;
+        sheet.y = sheet.y * gridSpec.y - 17000. * potential;
+        vec2 uv = mat2(cos(gridSpec.z), sin(gridSpec.z), -sin(gridSpec.z), cos(gridSpec.z)) * sheet / gridSpec.x;
         vec2 edge = abs(fract(uv + .5) - .5) / max(fwidth(uv), vec2(.001));
         float line = 1. - smoothstep(.04, 1., min(edge.x, edge.y));
         float strength = clamp(.055 + 25. * potential, .055, .46);
@@ -191,12 +195,12 @@ void main() {
     starlight += 1.65 * stars(source, 137., 2.1);
     // An aligned background star forms the opening ring. The deflection changes with every orbit.
     starlight += 1.2 * exp(-length(source) * .23);
-    sky = mix(sky, light ? cyan : vec3(.91,.94,1.), min(starlight, 1.));
+    sky = mix(sky, starsColor, min(starlight, 1.));
     sky = light ? mix(sky, gold, clamp(glow.r, 0., 1.)) : sky + glow;
     sky = mix(sky, sphere, cover);
-    sky = mix(sky, light ? vec3(.095,.12,.24) : vec3(.004,.005,.012), horizon);
+    sky = mix(sky, horizonColor, horizon);
 
-    sky = mix(sky, light ? vec3(.07,.11,.28) : vec3(1.), focus * .9);
+    sky = mix(sky, focusColor, focus * .9);
 
     if (aiming) {
         vec2 delta = p - aim.xy, v = aim.zw;
@@ -205,7 +209,7 @@ void main() {
         vec2 wing = vec2(dir.y, -dir.x) * 7. * pixel;
         float arrow = min(segment(tip, -dir * 14. * pixel + wing), segment(tip, -dir * 14. * pixel - wing));
         float line = min(arrow, min(segment(delta, v), abs(length(delta) - 8. * pixel)));
-        sky = mix(sky, light ? cyan : vec3(1.), 1. - smoothstep(.9, 2., line / pixel));
+        sky = mix(sky, aimColor, 1. - smoothstep(.9, 2., line / pixel));
     }
     color = vec4(sky, 1.);
 }`;
@@ -216,6 +220,24 @@ void main() {
  * @extends Neo.core.Base
  */
 class Spacetime extends Base {
+    /**
+     * The sky-pass colour uniforms and the scene palette role each one takes.
+     * @member {Object} paletteUniforms
+     * @static
+     */
+    static paletteUniforms = {
+        aimColor    : 'aim',
+        cyanColor   : 'cyan',
+        focusColor  : 'focus',
+        goldColor   : 'gold',
+        horizonColor: 'horizon',
+        planetLit   : 'planetLit',
+        planetShade : 'planetShade',
+        skyColor    : 'sky',
+        starCore    : 'starCore',
+        starsColor  : 'stars'
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.examples.worker.gravityDesk.canvas.Spacetime'
@@ -230,6 +252,10 @@ class Spacetime extends Base {
     buffer = null
     /** @member {Float32Array} field */
     field = new Float32Array(PhysicsEngine.capacity * 4)
+    /** @member {Object|null} inks=null The trail colours of the uploaded palette, as `vec3` floats. */
+    inks = null
+    /** @member {Object|null} palette=null The scene palette last uploaded to the sky pass. */
+    palette = null
     /** @member {Float32Array} path */
     path = new Float32Array(trailCapacity * 3)
     /** @member {WebGLBuffer|null} points=null Persistent interleaved stream buffer. */
@@ -269,7 +295,9 @@ class Spacetime extends Base {
             throw new Error(gl.getProgramInfoLog(program) + gl.getAttachedShaders(program).map(shader => gl.getShaderInfoLog(shader)).join())
         }
 
-        for (let key of ['aim', 'aiming', 'bodies', 'camera', 'count', 'grid', 'ink', 'lens', 'light', 'lightSource', 'ribbon', 'selected', 'shadowCount', 'size', 'stream', 'warmStart']) {
+        for (let key of ['aim', 'aimColor', 'aiming', 'bodies', 'camera', 'count', 'cyanColor', 'focusColor', 'goldColor', 'grid',
+            'gridSpec', 'horizonColor', 'ink', 'lens', 'light', 'lightSource', 'planetLit', 'planetShade', 'ribbon', 'selected',
+            'shadowCount', 'shape', 'size', 'skyColor', 'starCore', 'starsColor', 'stream', 'warmStart']) {
             me.uniforms[key] = gl.getUniformLocation(program, key)
         }
 
@@ -298,15 +326,44 @@ class Spacetime extends Base {
     }
 
     /**
-     * @summary Sends the current masses and lens parameters to the sky pass, then blends the trails.
-     * @param {Object} scene
+     * @summary Draws one scene: the lensed sky, the tracer stream, then the orbit ribbons.
+     * @param {Object} scene The scene description `SpaceSurface#draw` builds for either renderer
      * @param {OffscreenCanvasRenderingContext2D} [scene.target] Destination of a shared desk crop
      */
-    draw({aim, bodies, camera, grid, lens, light, particles, selectedId, target, warmStart}) {
-        let me                       = this,
-            {field, gl, uniforms: u} = me,
-            {width, height}          = target?.canvas ?? gl.canvas,
-            pixel                    = camera?.pixel ?? 1000 / Math.min(width, height),
+    draw(scene) {
+        let me              = this,
+            {gl}            = me,
+            {target}        = scene,
+            {height, width} = target?.canvas ?? gl.canvas;
+
+        // Only grow the shared drawing buffer. Every camera renders at its own resolution.
+        if (gl.canvas.width < width) {
+            gl.canvas.width = width
+        }
+
+        if (gl.canvas.height < height) {
+            gl.canvas.height = height
+        }
+
+        gl.viewport(0, 0, width, height);
+        me.usePalette(scene.colors);
+        me.drawSky(scene);
+        scene.particles && me.drawStream(scene);
+        me.drawTrails(scene);
+
+        if (target) {
+            target.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height)
+        }
+    }
+
+    /**
+     * @summary The full-screen sky pass: masses, lensing, the warped grid, horizons and the selection.
+     * @param {Object} scene
+     * @protected
+     */
+    drawSky({aim, bodies, camera, geometry, grid, lens, light, pixel, selectedId, target}) {
+        let {field, gl, uniforms: u} = this,
+            {height, width}          = target?.canvas ?? gl.canvas,
             source;
 
         for (let i = 0; i < bodies.length; i++) {
@@ -322,16 +379,6 @@ class Spacetime extends Base {
             field[i * 4 + 3] = type === 'planet' ? 0 : type === 'star' ? 1 : PhysicsEngine.horizonRadius(mass)
         }
 
-        // Only grow the shared drawing buffer. Every camera renders at its own resolution.
-        if (gl.canvas.width < width) {
-            gl.canvas.width = width
-        }
-
-        if (gl.canvas.height < height) {
-            gl.canvas.height = height
-        }
-
-        gl.viewport(0, 0, width, height);
         gl.disable(gl.BLEND);
         gl.uniform2f(u.size, width, height);
         gl.uniform3f(u.camera, camera?.x ?? 0, camera?.y ?? 0, pixel);
@@ -342,52 +389,50 @@ class Spacetime extends Base {
         gl.uniform2f(u.lightSource, source?.x ?? -400, source?.y ?? -600);
         gl.uniform1i(u.grid, grid);
         gl.uniform1f(u.lens, lens);
+        gl.uniform4f(u.shape, geometry.planetBase, geometry.starBase, geometry.markerBase, geometry.radiusExponent);
+        gl.uniform3f(u.gridSpec, geometry.gridSpacing, geometry.gridSquash, geometry.gridTilt);
         gl.uniform1i(u.aiming, !!aim);
         aim && gl.uniform4f(u.aim, aim.x, aim.y, aim.vx, aim.vy);
         gl.uniform1i(u.ribbon, false);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.enable(gl.BLEND);
+        gl.enable(gl.BLEND)
+    }
 
-        if (particles) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, me.points);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, particles);
-            gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
-            gl.uniform1i(u.shadowCount, camera ? bodies.length : 0);
-            gl.uniform1i(u.warmStart, warmStart);
-            gl.uniform1i(u.stream, true);
-            gl.blendFunc(gl.SRC_ALPHA, light ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
-            gl.drawArrays(gl.POINTS, 0, particles.length / 4);
-            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-            gl.uniform1i(u.stream, false);
-            gl.bindBuffer(gl.ARRAY_BUFFER, me.buffer);
-            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0)
-        }
+    /**
+     * @summary The tracer disks as blended points, hidden behind black-hole horizons.
+     * @param {Object} scene
+     * @protected
+     */
+    drawStream({bodies, camera, light, particles, warmStart}) {
+        let me                = this,
+            {gl, uniforms: u} = me;
 
-        gl.uniform1i(u.ribbon, true);
-
-        for (let body of bodies) {
-            if (body.samples > 1 && body.type !== 'blackHole') {
-                me.drawTrail(body, {light, pixel})
-            }
-        }
-
-        if (target) {
-            target.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height)
-        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, me.points);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, particles);
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+        gl.uniform1i(u.shadowCount, camera ? bodies.length : 0);
+        gl.uniform1i(u.warmStart, warmStart);
+        gl.uniform1i(u.stream, true);
+        gl.blendFunc(gl.SRC_ALPHA, light ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+        gl.drawArrays(gl.POINTS, 0, particles.length / 4);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1i(u.stream, false);
+        gl.bindBuffer(gl.ARRAY_BUFFER, me.buffer);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0)
     }
 
     /**
      * @summary Expands the smooth path along its centered tangent with a soft tapered edge.
      * @param {Object} body
-     * @param {Object} view
+     * @param {Object} scene
      */
-    drawTrail(body, {light, pixel}) {
-        let {gl, path, uniforms, vertices} = this,
-            {type, x, y}                   = body,
-            count                          = traceOrbit(body, path),
-            planet                         = type === 'planet',
-            lastDx                         = 0,
-            lastDy                         = 0;
+    drawTrail(body, {pixel}) {
+        let {gl, inks, path, uniforms, vertices} = this,
+            {type, x, y}                         = body,
+            count                                = traceOrbit(body, path),
+            planet                               = type === 'planet',
+            lastDx                               = 0,
+            lastDy                               = 0;
 
         if (!count) {
             return
@@ -429,14 +474,55 @@ class Spacetime extends Base {
             vertices[pos + 5] = alpha
         }
 
-        if (light) {
-            gl.uniform3f(uniforms.ink, planet ? .12 : .67, .26, planet ? .55 : .04)
-        } else {
-            gl.uniform3f(uniforms.ink, planet ? .17 : 1, planet ? .86 : .6, planet ? 1 : .24)
-        }
-
+        gl.uniform3fv(uniforms.ink, planet ? inks.planet : inks.star);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices, 0, count * 6);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, count * 2)
+    }
+
+    /**
+     * @summary The tapered orbit ribbons of every body with history, except black holes.
+     * @param {Object} scene
+     * @protected
+     */
+    drawTrails(scene) {
+        let me = this;
+
+        me.gl.uniform1i(me.uniforms.ribbon, true);
+
+        for (let body of scene.bodies) {
+            if (body.samples > 1 && body.type !== 'blackHole') {
+                me.drawTrail(body, scene)
+            }
+        }
+    }
+
+    /**
+     * @summary The three floats of a `#rrggbb` colour, as a `vec3` uniform takes them.
+     * @param {String} hex
+     * @returns {Number[]}
+     * @protected
+     */
+    rgb(hex) {
+        return [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255)
+    }
+
+    /**
+     * @summary Uploads the scene palette when it differs from the last one, including the trail inks.
+     * @param {Object} colors The resolved palette of the drawing surface (`getColors()`)
+     * @protected
+     */
+    usePalette(colors) {
+        let me                = this,
+            {gl, uniforms: u} = me;
+
+        if (colors !== me.palette) {
+            me.palette = colors;
+            me.inks    = {planet: me.rgb(colors.planetTrail), star: me.rgb(colors.starTrail)};
+
+            for (let [uniform, role] of Object.entries(me.constructor.paletteUniforms)) {
+                gl.uniform3fv(u[uniform], me.rgb(colors[role]))
+            }
+        }
     }
 }
 

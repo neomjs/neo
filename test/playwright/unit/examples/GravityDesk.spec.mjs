@@ -11,8 +11,10 @@ import FrameClock     from '../../../../examples/worker/gravityDesk/canvas/Frame
 import FrameMeter     from '../../../../examples/worker/gravityDesk/canvas/FrameMeter.mjs';
 import PhysicsEngine  from '../../../../examples/worker/gravityDesk/canvas/PhysicsEngine.mjs';
 import SceneCodec     from '../../../../examples/worker/gravityDesk/SceneCodec.mjs';
+import SpaceChart     from '../../../../examples/worker/gravityDesk/canvas/SpaceChart.mjs';
 import Spacetime      from '../../../../examples/worker/gravityDesk/canvas/Spacetime.mjs';
 import SpaceRenderer  from '../../../../examples/worker/gravityDesk/canvas/SpaceRenderer.mjs';
+import SpaceSurface   from '../../../../examples/worker/gravityDesk/canvas/SpaceSurface.mjs';
 
 /**
  * @summary Independent kinetic + Plummer potential energy in the example's units.
@@ -32,6 +34,87 @@ function energy(bodies) {
 
     return total
 }
+
+/**
+ * @summary A 2D context that records every call and property write.
+ * @param {Array[]} calls Receives `[method, ...args]` and `['set', property, value]`
+ * @returns {Object}
+ */
+function recordingContext(calls) {
+    return new Proxy({canvas: {height: 500, width: 1000}}, {
+        get: (target, key) => key in target ? target[key] : key === 'createRadialGradient' ? () => ({addColorStop() {}}) : (...args) => calls.push([key, ...args]),
+        set: (target, key, value) => calls.push(['set', key, value]) > 0
+    })
+}
+
+/**
+ * @summary A WebGL2 stand-in that links every program and records each uniform upload by name.
+ * @param {Array[]} calls Receives `[method, location, ...values]`
+ * @returns {Object}
+ */
+function recordingGl(calls) {
+    return new Proxy({canvas: {height: 500, width: 1000}}, {
+        get: (target, key) => key in target ? target[key]
+            : key === 'getProgramParameter' ? () => true
+            : key === 'getUniformLocation' ? (program, name) => name
+            : String(key).startsWith('uniform') ? (...args) => calls.push([key, ...args])
+            : () => ({})
+    })
+}
+
+test.describe('Gravity Desk scene description', () => {
+    let calls2d, chart, engine, glCalls, scene, sky;
+
+    test.beforeEach(() => {
+        calls2d = [];
+        glCalls = [];
+        engine  = Neo.create(PhysicsEngine);
+        chart   = Neo.create(SpaceChart, {context: recordingContext(calls2d)});
+        sky     = Neo.create(Spacetime, {gl: recordingGl(glCalls)});
+        engine.reset('bridge');
+
+        scene = {
+            bodies   : engine.bodies, camera: null, colors: SpaceSurface.colors.dark, geometry: SpaceSurface.geometry,
+            grid     : false, lens: 0, light: false, particles: null, pixel: 1, selectedId: null, target: null,
+            warmStart: 0
+        }
+    });
+
+    test.afterEach(() => {
+        chart.destroy();
+        sky.destroy();
+        engine.destroy()
+    });
+
+    test('the 2D chart and the WebGL sky size a body from one geometry', () => {
+        let geometry = {...SpaceSurface.geometry, planetBase: 30, radiusExponent: .5, starBase: 20};
+
+        sky.draw({...scene, geometry});
+        chart.draw({...scene, geometry});
+
+        expect(glCalls.find(([name, location]) => name === 'uniform4f' && location === 'shape').slice(2)).toEqual([30, 20, 12, .5]);
+
+        for (let {mass, x, y} of engine.bodies) {
+            expect(calls2d).toContainEqual(['arc', x, y, 20 + mass ** .5, 0, 2 * Math.PI])
+        }
+    });
+
+    test('both renderers take each theme palette from SpaceSurface.colors, uploading it once per change', () => {
+        for (let theme of ['light', 'dark']) {
+            let colors = SpaceSurface.colors[theme],
+                skyRgb = () => glCalls.filter(([name, location]) => name === 'uniform3fv' && location === 'skyColor');
+
+            sky.draw({...scene, colors});
+            sky.draw({...scene, colors});
+            chart.draw({...scene, colors});
+
+            expect(skyRgb()).toHaveLength(1);
+            expect(skyRgb()[0][2]).toEqual(sky.rgb(colors.sky));
+            expect(calls2d).toContainEqual(['set', 'fillStyle', colors.sky]);
+            glCalls.length = 0
+        }
+    })
+});
 
 test.describe('Gravity Desk orbital dynamics', () => {
     let engine;
@@ -206,8 +289,9 @@ test.describe('Gravity Desk orbital dynamics', () => {
                     strip = data.slice(from, from + length)
                 },
                 drawArrays() {},
-                uniform3f() {}
+                uniform3fv() {}
             },
+            inks    : {planet: [0, 0, 0], star: [0, 0, 0]},
             path    : new Float32Array(512),
             uniforms: {},
             vertices: new Float32Array(1024)

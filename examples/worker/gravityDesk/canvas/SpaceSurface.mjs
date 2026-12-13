@@ -1,15 +1,71 @@
-import Base                        from '../../../../src/canvas/Base.mjs';
-import PhysicsEngine               from './PhysicsEngine.mjs';
-import Spacetime                   from './Spacetime.mjs';
-import {traceOrbit, trailCapacity} from './trail.mjs';
+import Base       from '../../../../src/canvas/Base.mjs';
+import SpaceChart from './SpaceChart.mjs';
+import Spacetime  from './Spacetime.mjs';
 
 /**
  * @summary One transferred canvas, its camera and its rendering resources. A desk surface
  * borrows the shared simulation. The single-window renderer owns its own clock and engine.
+ * Both renderers draw one scene description, built here from `static colors` and `static geometry`.
  * @class Neo.examples.worker.gravityDesk.canvas.SpaceSurface
  * @extends Neo.canvas.Base
  */
 class SpaceSurface extends Base {
+    /**
+     * The palette per theme. The WebGL sky is the reference, and the 2D fallback draws the same roles.
+     * @member {Object} colors
+     * @static
+     */
+    static colors = {
+        dark : {
+            aim        : '#ffffff',
+            cyan       : '#59cfff',
+            focus      : '#ffffff',
+            gold       : '#ff8229',
+            horizon    : '#010103',
+            lens       : '#fff7e7',
+            planetLit  : '#78d9ff',
+            planetShade: '#071024',
+            planetTrail: '#2bdbff',
+            sky        : '#04060c',
+            starCore   : '#ffdba8',
+            starEdge   : '#e97128',
+            starTrail  : '#ff993d',
+            stars      : '#e8f0ff'
+        },
+        light: {
+            aim        : '#1a4082',
+            cyan       : '#1a4082',
+            focus      : '#121c47',
+            gold       : '#a6470a',
+            horizon    : '#181f3d',
+            lens       : '#1a4082',
+            planetLit  : '#78d9ff',
+            planetShade: '#071024',
+            planetTrail: '#1f428c',
+            sky        : '#f9f4e5',
+            starCore   : '#ffdba8',
+            starEdge   : '#e97128',
+            starTrail  : '#ab420a',
+            stars      : '#1a4082'
+        }
+    }
+    /**
+     * The geometry both renderers share: body radius as a base plus `mass ** radiusExponent`, the
+     * selection marker, the tilted grid, and the world units across the shorter canvas side.
+     * @member {Object} geometry
+     * @static
+     */
+    static geometry = {
+        gridSpacing   : 81,
+        gridSquash    : 1.58,
+        gridTilt      : .349,
+        markerBase    : 12,
+        planetBase    : 11,
+        radiusExponent: .33,
+        starBase      : 8,
+        worldSpan     : 1000
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.examples.worker.gravityDesk.canvas.SpaceSurface'
@@ -47,12 +103,12 @@ class SpaceSurface extends Base {
         selectedId_: null
     }
 
+    /** @member {Neo.examples.worker.gravityDesk.canvas.SpaceChart|null} chart=null The 2D fallback renderer. */
+    chart = null
     /** @member {Object|null} desk=null Owner of a shared simulation. */
     desk = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.PhysicsEngine|null} engine=null */
     engine = null
-    /** @member {Float32Array|null} path=null Scratch space for the 2D fallback. */
-    path = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.Spacetime|null} sky=null */
     sky = null
 
@@ -118,199 +174,57 @@ class SpaceSurface extends Base {
         super.clearGraph(data);
 
         if (canvasId && !me.canvasId) {
+            me.chart?.destroy();
             me.sky?.destroy();
-            me.sky = null;
+            me.set({chart: null, sky: null});
             me.desk?.releaseSurface(canvasId, me)
         }
     }
 
     /**
-     * @summary Draws the same scene in either context, including when simulation time is stopped.
+     * @summary Draws one scene description with WebGL, or with the 2D chart on hosts without WebGL2,
+     * including when simulation time is stopped.
      */
     draw() {
-        let me     = this,
-            sky    = me.desk?.sky ?? me.sky,
-            light  = me.theme === 'light',
-            bodies = me.engine.bodies;
+        let me               = this,
+            {camera, engine} = me,
+            {geometry}       = me.constructor,
+            {height, width}  = me.context.canvas;
 
-        if (sky) {
-            sky.draw({
-                aim       : me.aim,
-                bodies,
-                camera    : me.camera,
-                grid      : me.grid,
-                lens      : me.lens,
-                light,
-                particles : me.engine.particles,
-                selectedId: me.selectedId,
-                target    : me.desk ? me.context : null,
-                warmStart : me.warmStart
-            })
-        } else {
-            me.drawChart(bodies, light)
-        }
+        (me.desk?.sky ?? me.sky ?? me.chart).draw({
+            aim       : me.aim,
+            bodies    : engine.bodies,
+            camera,
+            colors    : me.getColors(),
+            geometry,
+            grid      : me.grid,
+            lens      : me.lens,
+            light     : me.theme === 'light',
+            particles : engine.particles,
+            pixel     : camera?.pixel ?? geometry.worldSpan / Math.min(width, height),
+            selectedId: me.selectedId,
+            target    : me.desk ? me.context : null,
+            warmStart : me.warmStart
+        })
     }
 
     /**
-     * @summary Draws a simplified chart on hosts without WebGL2, keeping the orbits and launcher live.
-     * @param {Object[]} bodies
-     * @param {Boolean} light
-     */
-    drawChart(bodies, light) {
-        let me              = this,
-            {aim, context}  = me,
-            {height, width} = context.canvas,
-            {x: cx, y: cy}  = me.camera || {x: 0, y: 0},
-            scale           = me.camera ? 1 / me.camera.pixel : Math.min(width, height) / 1000,
-            cyan            = light ? '#1b407d' : '#79d7ff',
-            gold            = light ? '#a24b11' : '#ffb869';
-
-        context.setTransform(scale, 0, 0, scale, width / 2, height / 2);
-        context.globalAlpha = 1;
-        context.fillStyle   = light ? '#faf4e6' : '#060912';
-        context.fillRect(-width / scale / 2, -height / scale / 2, width / scale, height / scale);
-        context.fillStyle = cyan;
-
-        context.translate(-cx, -cy);
-
-        // Anchor the backdrop to the same desktop grid as the bodies, including negative origins.
-        let left = cx - width / scale / 2,
-            top  = cy - height / scale / 2;
-
-        for (let x = Math.floor(left / 32) * 32; x < cx * 2 - left; x += 32) {
-            for (let y = Math.floor(top / 32) * 32; y < cy * 2 - top; y += 32) {
-                let seed = Math.imul(x, 73856093) ^ Math.imul(y, 19349663);
-
-                context.globalAlpha = .2 + (seed >>> 25) / 200;
-                context.fillRect(x + (seed >>> 8 & 31), y + (seed >>> 15 & 31), 1.5, 1.5)
-            }
-        }
-
-        if (me.grid) {
-            let span = Math.hypot(width, height) / scale + Math.hypot(cx, cy) * 2;
-
-            context.save();
-            context.scale(1, .64);
-            context.rotate(-.35);
-            context.beginPath();
-            context.globalAlpha = .14;
-            context.strokeStyle = cyan;
-            context.lineWidth   = 1 / scale;
-
-            for (let i = -Math.floor(span / 81) * 81; i <= span; i += 81) {
-                context.moveTo(-span, i);
-                context.lineTo(span, i);
-                context.moveTo(i, -span);
-                context.lineTo(i, span)
-            }
-
-            context.stroke();
-            context.restore()
-        }
-
-        // Decimate the disks on the fallback path. WebGL draws the entire buffer.
-        let {particles} = me.engine;
-
-        if (particles) {
-            let warmStart = me.warmStart * 4;
-
-            context.globalAlpha = .55;
-
-            for (let i = 0; i < particles.length; i += 40) {
-                context.fillStyle = i < warmStart ? cyan : gold;
-                context.fillRect(particles[i], particles[i + 1], 1.6 / scale, 1.6 / scale)
-            }
-        }
-
-        let path = me.path ??= new Float32Array(trailCapacity * 3);
-
-        context.lineJoin = 'round';
-
-        for (let body of bodies) {
-            let {id, mass, type, x, y} = body,
-                count                  = traceOrbit(body, path),
-                planet                 = type === 'planet',
-                color                  = planet ? cyan : gold,
-                hole                   = type === 'blackHole',
-                radius                 = hole ? PhysicsEngine.horizonRadius(mass) : (planet ? 11 : 8) + Math.cbrt(mass);
-
-            context.beginPath();
-            context.globalAlpha = .7;
-            context.strokeStyle = color;
-            context.lineWidth   = 1.5 / scale;
-
-            for (let i = 0; i < count * 3; i += 3) {
-                context.lineTo(path[i], path[i + 1])
-            }
-
-            context.stroke();
-            context.globalAlpha = 1;
-            context.shadowColor = color;
-            context.shadowBlur  = planet ? 7 : 16;
-
-            if (hole) {
-                context.fillStyle = light ? '#192340' : '#05060b';
-                context.beginPath();
-                context.ellipse(x, y, radius * 2.5, radius * .45, -.24, 0, 2 * Math.PI);
-                context.stroke()
-            } else {
-                let surface = context.createRadialGradient(x - radius * .38, y - radius * .38, 0, x, y, radius);
-
-                surface.addColorStop(0, planet ? '#ddfbff' : '#fff6d2');
-                surface.addColorStop(.45, color);
-                surface.addColorStop(1, planet ? '#112a50' : '#e97128');
-                context.fillStyle = surface
-            }
-
-            context.beginPath();
-            context.arc(x, y, radius, 0, 2 * Math.PI);
-            context.fill();
-            context.stroke();
-
-            if (hole && me.lens) {
-                context.strokeStyle = light ? cyan : '#fff7e7';
-                context.beginPath();
-                context.arc(x, y, Math.sqrt(me.lens * mass), 0, 2 * Math.PI);
-                context.stroke()
-            }
-
-            context.shadowBlur = 0;
-
-            if (id === me.selectedId) {
-                context.strokeStyle = light ? '#192340' : '#fff7e7';
-                context.beginPath();
-                context.arc(x, y, radius + 8 / scale, 0, 2 * Math.PI);
-                context.stroke()
-            }
-        }
-
-        if (aim) {
-            let {x, y, vx, vy} = aim,
-                angle          = Math.atan2(vy, vx);
-
-            context.strokeStyle = cyan;
-            context.beginPath();
-            context.arc(x, y, 8 / scale, 0, 2 * Math.PI);
-            context.moveTo(x, y);
-            context.lineTo(x + vx, y + vy);
-
-            for (let offset of [-.45, .45]) {
-                context.moveTo(x + vx, y + vy);
-                context.lineTo(x + vx - 14 * Math.cos(angle + offset) / scale, y + vy - 14 * Math.sin(angle + offset) / scale)
-            }
-
-            context.stroke()
-        }
-    }
-
-    /**
-     * @summary Binds renderer resources. The host supplies the scene, including links restored at startup.
+     * @summary Binds renderer resources: WebGL draws through `Spacetime`, a 2D context through `SpaceChart`.
+     * The host supplies the scene, including links restored at startup.
      */
     onGraphMounted() {
-        let me = this;
+        let me        = this,
+            {context} = me,
+            webgl     = me.contextType === 'webgl2';
 
+        me.chart?.destroy();
         me.sky?.destroy();
-        me.sky = me.contextType === 'webgl2' ? Neo.create(Spacetime, {gl: me.context}) : null;
+
+        me.set({
+            chart: webgl ? null : Neo.create(SpaceChart, {context}),
+            sky  : webgl ? Neo.create(Spacetime, {gl: context}) : null
+        });
+
         me.requestDraw()
     }
 
