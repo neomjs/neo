@@ -41,7 +41,8 @@ If you are evaluating Neo.mjs for desktop or mobile web applications, migrating 
 
 ### 3. Running or Integrating Coding Agents (Agent Operator Path)
 If you are connecting coding agents (Claude Code, Codex, Gemini / Antigravity) to a Neo.mjs app or operating an agent team:
-1. **[Brain Interface, Fleet & Agent Tooling](./agentos/FleetManagerArchitecture.md):**
+1. **[Agent Operator Entry Guide](./agentos/AgentOperatorEntry.md):** Scaffold an agent-ready workspace in one command (`npx neo-app`), connect Claude Code, Codex, or a standalone MCP client to `neo-neural-link`, and verify live runtime inspection and mutation.
+2. **[Brain Interface, Fleet & Agent Tooling](./agentos/FleetManagerArchitecture.md):**
    - **[Fleet Manager Architecture](./agentos/FleetManagerArchitecture.md)** & **[Running the Fleet Cockpit](./agentos/RunningTheFleetCockpit.md):** Operating named peer seats, live activity streams, and multi-window perspectives.
    - **[The Neural Link](./agentos/NeuralLink.md):** Inspecting and driving live Neo.mjs applications over WebSocket + JSON-RPC through the Neural Link's MCP tools.
    - **[Progressive Disclosure Skills](./agentos/ProgressiveDisclosureSkills.md)** & **[Core Skills](./agentos/CoreSkills.md):** `SKILL.md` routers and verification gates.

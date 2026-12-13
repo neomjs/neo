@@ -774,7 +774,7 @@ class BaseModel extends Model {
                 let hasChanged = false;
 
                 row.record && row.vdom.cn?.forEach(cell => {
-                    const
+                    let
                         field       = cell.data?.field,
                         shouldPaint = me.isSelectedColumn(field);
 
@@ -807,7 +807,7 @@ class BaseModel extends Model {
                     hasChanged = false;
 
                 record && row.vdom.cn?.forEach(cell => {
-                    const field = cell.data?.field;
+                    let field = cell.data?.field;
 
                     if (field && me.applyCellSelection(cell, record, field)) {
                         hasChanged = true

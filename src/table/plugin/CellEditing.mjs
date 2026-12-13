@@ -39,7 +39,7 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Storing editor instances per column
+     * Storing the latest editor instance per column
      * @member {Object} editors={}
      */
     editors = {}
@@ -126,6 +126,7 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Opens a fresh editor on a cell. The record holds what {@link #submitEditor} writes: the field's submit value.
      * @param {Object} record
      * @param {String} dataField
      * @returns {Promise<void>}
@@ -141,9 +142,8 @@ class CellEditing extends Plugin {
             cellId              = body.getCellId(record, dataField),
             cellNode            = VdomUtil.find(body.vdom, cellId).vdom,
             column              = me.owner.headerToolbar.getColumn(dataField),
-            editor              = me.editors[dataField],
             value               = record[dataField],
-            keys;
+            editor, keys;
 
         if (me.mountedEditor) {
             await me.unmountEditor();
@@ -154,36 +154,35 @@ class CellEditing extends Plugin {
             return
         }
 
-        if (!editor) {
-            me.editors[dataField] = editor = Neo.create({
-                module   : TextField,
-                appName,
-                cls      : me.editorCls,
-                dataField,
-                hideLabel: true,
-                parentId : body.id,
-                record,
-                value,
-                windowId,
+        // A field reads a submit value only while it is constructed, so a reused editor would reopen on a store key
+        me.editors[dataField]?.destroy(true, true);
 
-                ...column.editor
-            });
+        me.editors[dataField] = editor = Neo.create({
+            module                   : TextField,
+            appName,
+            cls                      : me.editorCls,
+            dataField,
+            hideLabel                : true,
+            initialValueIsSubmitValue: true,
+            parentId                 : body.id,
+            record,
+            value,
+            windowId,
 
-            keys = {
-                Enter : 'onEditorKeyEnter',
-                Escape: 'onEditorKeyEscape',
-                Tab   : 'onEditorKeyTab',
-                scope : me
-            };
+            ...column.editor
+        });
 
-            if (editor.keys) {
-                editor.keys.add(keys)
-            } else {
-                editor.keys = keys
-            }
+        keys = {
+            Enter : 'onEditorKeyEnter',
+            Escape: 'onEditorKeyEscape',
+            Tab   : 'onEditorKeyTab',
+            scope : me
+        };
+
+        if (editor.keys) {
+            editor.keys.add(keys)
         } else {
-            editor.originalConfig.value = value;
-            editor.setSilent({record, value})
+            editor.keys = keys
         }
 
         me.mountedEditor = editor;
@@ -245,6 +244,11 @@ class CellEditing extends Plugin {
      * @returns {Promise<void>}
      */
     async onEditorKeyTab(event, field) {
+        // A held Tab still reaches an editor that the previous Tab has closed
+        if (field !== this.mountedEditor) {
+            return
+        }
+
         let me           = this,
             {store}      = me.owner,
             oldIndex     = store.indexOf(field.record),

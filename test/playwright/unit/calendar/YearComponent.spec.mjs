@@ -179,3 +179,104 @@ test.describe('Neo.calendar.view.YearComponent keyboard', () => {
         expect(component.getDayFromPath([{cls: ['neo-cell', 'neo-weeknumber-cell']}])).toBeNull()
     })
 });
+
+/**
+ * @summary Unit tests for the showDisabledDays config of Neo.calendar.view.YearComponent: the neighbouring months'
+ * days of the rendered grids follow it at runtime.
+ */
+test.describe('Neo.calendar.view.YearComponent showDisabledDays', () => {
+    let component;
+
+    test.afterEach(() => {
+        component.destroy()
+    });
+
+    const create = config => Neo.create(YearComponent, {
+        appName,
+        calendarStore: Neo.create(CalendarsStore),
+        currentDate  : new Date(2026, 10, 15),
+        eventStore   : Neo.create(EventsStore),
+        ...config
+    });
+
+    /**
+     * The stores are empty, so construct() leaves the months to a mounted createMonths() call
+     */
+    const render = () => {
+        component.mounted = true;
+        component.createMonths(true)
+    };
+
+    /**
+     * Each month holds its name, the day names row and six week rows. A week row starts with its week number cell.
+     * @returns {Object[]} the day cells of every rendered month, in grid order
+     */
+    const getDayCells = () => component.vdom.cn[0].cn[1].cn.flatMap(month =>
+        month.cn.slice(2).flatMap(row => row.cn.slice(1))
+    );
+
+    /**
+     * @param {Boolean} disabled true for the neighbouring months' days, false for the days of the month
+     * @returns {Array} the text of those cells
+     */
+    const getTexts = disabled => getDayCells()
+        .filter(cell => cell.cls.includes('neo-disabled') === disabled)
+        .map(cell => cell.cn[0].text);
+
+    test('toggling it after the months are rendered clears and restores the neighbouring months\' days', () => {
+        component = create();
+        render();
+
+        let disabledTexts = getTexts(true),
+            monthTexts    = getTexts(false),
+            {tabStopId}   = component;
+
+        expect(disabledTexts.length).toBeGreaterThan(0);
+        expect(disabledTexts.every(text => text !== '')).toBe(true);
+        // January 2026 starts on a Thursday: with weekStartDay 0 its grid opens on Sunday, December 28, 2025
+        expect(disabledTexts.slice(0, 4)).toEqual([28, 29, 30, 31]);
+
+        component.showDisabledDays = false;
+
+        expect(getTexts(true).every(text => text === '')).toBe(true);
+        expect(getTexts(false)).toEqual(monthTexts);
+        expect(component.tabStopId).toBe(tabStopId);
+
+        component.showDisabledDays = true;
+
+        expect(getTexts(true)).toEqual(disabledTexts);
+        expect(getTexts(false)).toEqual(monthTexts);
+        expect(component.tabStopId).toBe(tabStopId)
+    });
+
+    test('a grid built with it off shows the same days as a grid built with it on once it is switched on', () => {
+        [0, 1].forEach(weekStartDay => {
+            component = create({weekStartDay});
+            render();
+
+            let expected = getTexts(true);
+
+            component.destroy();
+
+            component = create({showDisabledDays: false, weekStartDay});
+            render();
+
+            expect(getTexts(true).every(text => text === '')).toBe(true);
+
+            component.showDisabledDays = true;
+
+            expect(getTexts(true)).toEqual(expected);
+
+            weekStartDay === 0 && component.destroy()
+        })
+    });
+
+    test('changing it before the months are rendered does not throw', () => {
+        component = create();
+
+        expect(() => {
+            component.showDisabledDays = false;
+            component.showDisabledDays = true
+        }).not.toThrow()
+    })
+});

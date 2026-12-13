@@ -47,20 +47,6 @@ class Timer extends Component {
          */
         dimensions_: '8em',
         /**
-         * Helper to keep running smooth at minimum cost
-         * @member {Object}      timer={}
-         * @member {Number|null} timer.currentSecond =null // run only once per second
-         * @member {Number|null} timer.intervalId    =null // setInterval id
-         * @member {Boolean}     timer.running       =false// keeps track if timer/entry is up
-         * @member {Number|null} timer.startTime     =null // calc the current progress
-         */
-        timer: {
-            currentSecond: null,
-            intervalId   : null,
-            running      : false,
-            startTime    : null
-        },
-        /**
          * The vdom markup for this component.
          * @member {Object} vdom={}
          */
@@ -74,8 +60,8 @@ class Timer extends Component {
                 {cls: ['flip-card'], cn : [
                     {cls: 'flip-card-inner enter-mask', cn : [
                         {cls: 'flip-card-front', cn : [
-                            {tag: 'input', cls: 'enter-time'},
-                            {tag: 'button',cls: 'fa fa-play'}
+                            {tag: 'input', 'aria-label': 'Timer duration', cls: 'enter-time'},
+                            {tag: 'button', 'aria-label': 'Start timer', cls: 'fa fa-play', type: 'button'}
                         ]},
                         {cls: 'flip-card-back', cn : [
                             {cls: 'runner', text: '00:00'}
@@ -84,6 +70,22 @@ class Timer extends Component {
                 ]}
             ]}
         ]}
+    }
+
+    /**
+     * Helper to keep running smooth at minimum cost. Per-instance state: a mutable
+     * object in static config would be shared across all Timer instances.
+     * @member {Object}      timer={}
+     * @member {Number|null} timer.currentSecond =null // run only once per second
+     * @member {Number|null} timer.intervalId    =null // setInterval id
+     * @member {Boolean}     timer.running       =false// keeps track if timer/entry is up
+     * @member {Number|null} timer.startTime     =null // calc the current progress
+     */
+    timer = {
+        currentSecond: null,
+        intervalId   : null,
+        running      : false,
+        startTime    : null
     }
 
     /**
@@ -166,6 +168,26 @@ class Timer extends Component {
     }
 
     /**
+     * Clear a running interval before teardown, so no tick fires against a destroyed component
+     * @param {Boolean} updateParentVdom=false
+     * @param {Boolean} silent=false
+     */
+    destroy(updateParentVdom=false, silent=false) {
+        let me = this;
+
+        if (me.timer?.intervalId) {
+            clearInterval(me.timer.intervalId);
+            delete me.timer.intervalId
+        }
+
+        if (me.timer) {
+            me.timer.running = false
+        }
+
+        super.destroy(updateParentVdom, silent)
+    }
+
+    /**
      * Check if Enter was pressed
      * @param {Object} data
      */
@@ -193,6 +215,12 @@ class Timer extends Component {
             me.timer.startTime = new Date().getTime();
 
             me.timer.intervalId = setInterval(() => {
+                if (me.isDestroyed || me.isDestroying) {
+                    clearInterval(me.timer.intervalId);
+                    delete me.timer.intervalId;
+                    return
+                }
+
                 let startTime   = me.timer.startTime,
                       curTime   = new Date().getTime(),
                       totalTime = me.duration,
@@ -247,7 +275,9 @@ class Timer extends Component {
         me.updateTimer('00:00');
 
         clearInterval(me.timer.intervalId);
-        delete me.timer.intervalId
+        delete me.timer.intervalId;
+        me.toggleTimer(false);
+        me.timer.running = false
     }
 
     /**
@@ -255,12 +285,13 @@ class Timer extends Component {
      * @param {Boolean} doShow
      */
     toggleTimer(doShow) {
-        if(this.running === doShow) return;
+        let me = this;
 
-        let me       = this,
-            flipCard = me.vdom.cn[0].cn[1];
+        if (me.timer.running === doShow) return;
 
-        me.running = doShow;
+        let flipCard = me.vdom.cn[0].cn[1];
+
+        me.timer.running = doShow;
 
         flipCard.cls = flipCard.cls || [];
 

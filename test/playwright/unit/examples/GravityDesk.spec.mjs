@@ -2,11 +2,14 @@ import {setup} from '../../setup.mjs';
 
 setup({appConfig: {name: 'GravityDeskTest'}});
 
-import {expect, test} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import PhysicsEngine  from '../../../../examples/worker/gravityDesk/canvas/PhysicsEngine.mjs';
-import SpaceRenderer  from '../../../../examples/worker/gravityDesk/canvas/SpaceRenderer.mjs';
+import {expect, test}                     from '@playwright/test';
+import Neo                                from '../../../../src/Neo.mjs';
+import * as core                          from '../../../../src/core/_export.mjs';
+import BodyStore                          from '../../../../examples/worker/gravityDesk/Store.mjs';
+import EphemerisGrid                      from '../../../../examples/worker/gravityDesk/EphemerisGrid.mjs';
+import PhysicsEngine                      from '../../../../examples/worker/gravityDesk/canvas/PhysicsEngine.mjs';
+import SpaceRenderer                      from '../../../../examples/worker/gravityDesk/canvas/SpaceRenderer.mjs';
+import {decodeSceneHash, encodeSceneHash} from '../../../../examples/worker/gravityDesk/urlCodec.mjs';
 
 /**
  * @summary Independent kinetic + Plummer potential energy in the example's units.
@@ -94,6 +97,176 @@ test.describe('Gravity Desk orbital dynamics', () => {
         expect(engine.bodies[0].y).toBeCloseTo(5.25)
     });
 
+    test('the three stars retrace the figure eight with bounded energy error', () => {
+        engine.reset('eight');
+        let initial = engine.bodies.map(({x, y}) => [x, y]),
+            worst   = 0;
+
+        expect(initial).toHaveLength(3);
+        expect(initial[0][0]).toBeCloseTo(310.4013952, 6);
+        expect(engine.bodies[2].vx).toBeCloseTo(-149.1851792, 5);
+
+        for (let i = 0; i < 240; i++) {
+            engine.advance(6.32591398 * 2 / 24);
+            worst = Math.max(worst, Math.abs(engine.snapshot().drift))
+        }
+
+        expect(worst).toBeLessThan(0.01);
+        expect(engine.bodies).toHaveLength(3);
+        for (let [i, body] of engine.bodies.entries()) {
+            expect(Math.hypot(body.x - initial[i][0], body.y - initial[i][1])).toBeLessThan(2)
+        }
+    });
+
+    test('the measured drift agrees with independent energy and resets when a body is added', () => {
+        engine.reset('bridge');
+        let initial = energy(engine.bodies);
+
+        engine.advance(4);
+        let current = energy(engine.bodies),
+            {drift} = engine.snapshot();
+
+        expect(Math.abs(drift)).toBeGreaterThan(0);
+        expect(drift).toBeCloseTo(100 * (current - initial) / Math.abs(initial), 9);
+        engine.addBody({type: 'planet', mass: 15, x: 300, y: 0, vx: 0, vy: 1});
+        expect(engine.snapshot().drift).toBe(0)
+    });
+
+    test('a tracer follows all sources, including a newly launched mass', () => {
+        engine.reset('bridge');
+        engine.addBody({type: 'planet', mass: 50, x: 0, y: 16, vx: 0, vy: 0});
+        engine.particles.fill(0, 0, 4);
+        engine.advanceParticles(.01);
+
+        // The two galaxies cancel at the origin. The third body's softened distance is 20.
+        expect(engine.particles[2]).toBeCloseTo(0, 6);
+        expect(engine.particles[3]).toBeCloseTo(1, 6)
+    });
+
+    test('two disks evolve in place without back reaction on the galaxies', () => {
+        engine.reset('bridge');
+        let points  = engine.particles,
+            control = Neo.create(PhysicsEngine);
+
+        try {
+            expect(points).toHaveLength(10000 * 4);
+            let before = points.slice();
+
+            for (let body of engine.bodies) {
+                control.addBody(body)
+            }
+
+            expect(points[0]).toBeLessThan(0);
+            expect(points[20000]).toBeGreaterThan(0);
+            engine.advance(3);
+            control.advance(3);
+            expect(engine.particles).toBe(points);
+            expect(points.every(Number.isFinite)).toBe(true);
+            expect(points[0]).not.toBe(before[0]);
+            expect(points[20000]).not.toBe(before[20000]);
+            expect(engine.bodies.map(b => [b.x, b.y, b.vx, b.vy])).toEqual(control.bodies.map(b => [b.x, b.y, b.vx, b.vy]));
+            engine.reset('bridge');
+            expect(engine.particles).toEqual(before)
+        } finally {
+            control.destroy()
+        }
+    });
+
+    test('the binary merges, keeps its tracers and starts a new energy reference', () => {
+        engine.reset('binary');
+        expect(engine.bodies).toHaveLength(2);
+        expect(engine.particles).toHaveLength(40000);
+        engine.advance(10);
+        expect(engine.bodies).toHaveLength(1);
+        expect(engine.particles.every(Number.isFinite)).toBe(true);
+        expect(engine.snapshot().drift).toBe(0)
+    });
+
+    test('the probe gains speed during the assist and exits the encounter', () => {
+        engine.reset('assist');
+        let probe = engine.bodies.find(body => body.name === 'Probe'),
+            speed = Math.hypot(probe.vx, probe.vy);
+
+        engine.advance(5);
+        expect(engine.bodies).toContain(probe);
+        expect(Math.hypot(probe.vx, probe.vy)).toBeGreaterThan(speed * 1.1);
+        expect(Math.hypot(probe.x, probe.y)).toBeGreaterThan(300)
+    });
+
+    test('body telemetry splits pair energy once and edits start a new reference', () => {
+        let a        = engine.addBody({type: 'star', mass: 10, x: 0, y: 0, vx: 0, vy: 0}),
+            b        = engine.addBody({type: 'planet', mass: 2, x: 16, y: 0, vx: 3, vy: 4}),
+            snapshot = engine.snapshot();
+
+        expect(snapshot.rows[1]).toMatchObject({id: b.id, mass: 2, distance: 16, speed: 5, kinetic: 25, potential: -500});
+        expect(snapshot.total).toBe(-975);
+        expect(snapshot.rows[1].eccentricity).toBeCloseTo(0.978798, 4);
+        engine.advance(0.01);
+        engine.editBody({id: b.id, mass: 30});
+        expect(engine.snapshot().drift).toBe(0);
+        expect(b.mass).toBe(30);
+        engine.editBody({id: b.id, mass: -1});
+        expect(b.mass).toBe(30);
+        engine.editBody({id: a.id, remove: true});
+        expect(engine.snapshot().rows.map(row => row.id)).toEqual([b.id]);
+        engine.editBody({id: b.id, remove: true});
+        expect(engine.bodies).toHaveLength(1)
+    });
+
+    test('ephemeris refreshes keep the selected record and remove retired identities', () => {
+        let store = Neo.create(BodyStore);
+
+        try {
+            engine.reset('eight');
+            store.syncBodies(engine.snapshot().rows);
+            expect(store.count).toBe(3);
+
+            let selected = store.getAt(1),
+                speed    = selected.speed;
+
+            engine.advance(.2);
+            store.syncBodies(engine.snapshot().rows);
+            expect(store.getAt(1)).toBe(selected);
+            expect(selected.speed).not.toBe(speed);
+            let id = selected.id;
+
+            engine.editBody({id, remove: true});
+            store.syncBodies(engine.snapshot().rows);
+            expect(store.count).toBe(2);
+            expect(store.get(id)).toBeFalsy()
+        } finally {
+            store.destroy()
+        }
+    });
+
+    test('the surviving row after a merger has no eccentricity and no stale selection', () => {
+        let grid = Neo.create(EphemerisGrid, {appName: 'GravityDeskTest', height: 150, width: 1100});
+
+        try {
+            engine.reset('binary');
+            let selected = engine.bodies[1].id;
+
+            grid.syncBodies(engine.snapshot().rows, selected);
+            expect(grid.view.selectionModel.selectedRows).toHaveLength(1);
+            engine.advance(10);
+            grid.syncBodies(engine.snapshot().rows, selected);
+            expect(grid.view.selectionModel.selectedRows).toHaveLength(0);
+            expect(grid.store.getAt(0).eccentricity).toBeNull();
+            // Grid rows deliver missing field values to renderers as an empty string.
+            expect(grid.renderNumber({value: ''})).toBe('—');
+            expect(grid.renderNumber({value: 0})).toBe('0')
+        } finally {
+            grid.destroy()
+        }
+    });
+
+    test('loaded body names cannot collide with names from the next launch', () => {
+        engine.reset('bridge', [{name: 'Body 2', type: 'planet', x: -90, y: 10, vx: 20, vy: 3, mass: 1}]);
+        let body = engine.addBody({type: 'planet', x: 100, y: 0, vx: 0, vy: 1, mass: 1});
+
+        expect(body.name).not.toBe('Body 2')
+    });
+
     test('the field never accepts more bodies than the renderer can display', () => {
         for (let i = 0; i < PhysicsEngine.capacity; i++) {
             engine.addBody({type: 'planet', x: i * 30, y: 0, vx: 0, vy: 0, mass: 1})
@@ -103,6 +276,49 @@ test.describe('Gravity Desk orbital dynamics', () => {
         expect(engine.bodies).toHaveLength(PhysicsEngine.capacity);
         engine.reset();
         expect(engine.bodies.length).toBeLessThan(PhysicsEngine.capacity)
+    })
+});
+
+test.describe('Gravity Desk links', () => {
+    test('a moving custom body and edits survive a link without serializing trails or tracers', () => {
+        SpaceRenderer.reset({preset: 'bridge'});
+        SpaceRenderer.updateSize({width: 1000, height: 500});
+        SpaceRenderer.configure({type: 'planet', mass: 7});
+        SpaceRenderer.updateLaunch({phase: 'start', x: 600, y: 250, deltaX: 10, deltaY: 15});
+        SpaceRenderer.updateLaunch({phase: 'end', deltaX: 70, deltaY: 20});
+        SpaceRenderer.advanceFrame(100);
+        SpaceRenderer.advanceFrame(200);
+
+        let {engine} = SpaceRenderer,
+            id       = engine.bodies[1].id;
+
+        SpaceRenderer.editBody({id, mass: 3210});
+        let hash = SpaceRenderer.share(),
+            copy = decodeSceneHash(hash);
+
+        expect(hash.length).toBeLessThan(900);
+        expect(copy.preset).toBe('bridge');
+        expect(copy.bodies).toHaveLength(3);
+        expect(copy.bodies[1].mass).toBe(3210);
+        expect(copy.bodies[2]).toMatchObject({type: 'planet', mass: 7, vx: engine.bodies[2].vx, y: engine.bodies[2].y});
+        SpaceRenderer.reset(copy);
+        expect(SpaceRenderer.share()).toBe(hash);
+        expect(SpaceRenderer.getStatus()).toMatchObject({count: 3, particles: 10000, drift: 0});
+        SpaceRenderer.editBody({id, remove: true});
+        expect(engine.bodies).toHaveLength(3);
+        SpaceRenderer.clearGraph()
+    });
+
+    test('only known scenes and bounded finite body data are accepted', () => {
+        let body = {type: 'star', name: 'Alpha', mass: 10, x: 3, y: 4, vx: 2, vy: 0};
+
+        expect(decodeSceneHash('#gravity=eight')).toEqual({preset: 'eight'});
+        for (let hash of ['', '#gravity=', '#gravity=bad%code', '#other=bridge', '#gravity=constructor']) {
+            expect(decodeSceneHash(hash)).toBeNull()
+        }
+        for (let bodies of [[], Array(33).fill(body), ...[{mass: -2}, {name: '<test>'}, {x: null}, {vy: Infinity}, {type: 'other'}].map(patch => [{...body, ...patch}])]) {
+            expect(decodeSceneHash(encodeSceneHash({preset: 'eight', bodies}))).toBeNull()
+        }
     })
 });
 

@@ -120,7 +120,7 @@ class Navigation extends Toolbar {
      * @protected
      */
     getNavigatorConfig() {
-        const config = super.getNavigatorConfig();
+        let config = super.getNavigatorConfig();
 
         return {...config, focusOnly: true, selector: `${config.selector}:not([aria-disabled="true"])`}
     }
@@ -134,8 +134,8 @@ class Navigation extends Toolbar {
     getRouteKey(route) {
         if (typeof route !== 'string' || !route) return null;
 
-        const config = Neo.windowConfigs?.[this.windowId] || Neo.config,
-              path   = route.replace(/^#/, '');
+        let config = Neo.windowConfigs?.[this.windowId] || Neo.config,
+            path   = route.replace(/^#/, '');
 
         return config.routerMode === 'pathname' ?
             normalizeRoutePathname(path.split(/[?#]/, 1)[0], config.routerBasePath) : path || null
@@ -157,11 +157,11 @@ class Navigation extends Toolbar {
      * @protected
      */
     syncCurrentDestination() {
-        const me           = this,
-              {windowId}   = me,
-              route        = windowId != null ? me.getRouteKey(HashHistory.first(windowId)?.hashString) : null,
-              destinations = me.items.filter(item => item?.route && 'ariaCurrent' in item),
-              current      = route && destinations.find(item => me.getRouteKey(item.route) === route);
+        let me           = this,
+            {windowId}   = me,
+            route        = windowId != null ? me.getRouteKey(HashHistory.first(windowId)?.hashString) : null,
+            destinations = me.items.filter(item => item?.route && 'ariaCurrent' in item),
+            current      = route && destinations.find(item => me.getRouteKey(item.route) === route);
 
         destinations.forEach(item => {item.ariaCurrent = item === current ? 'page' : null})
     }

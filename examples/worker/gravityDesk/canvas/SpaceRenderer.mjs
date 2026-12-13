@@ -1,6 +1,7 @@
-import Base          from '../../../../src/canvas/Base.mjs';
-import PhysicsEngine from './PhysicsEngine.mjs';
-import Spacetime     from './Spacetime.mjs';
+import Base              from '../../../../src/canvas/Base.mjs';
+import {encodeSceneHash} from '../urlCodec.mjs';
+import PhysicsEngine     from './PhysicsEngine.mjs';
+import Spacetime         from './Spacetime.mjs';
 
 const hasRaf = typeof requestAnimationFrame === 'function';
 
@@ -28,7 +29,7 @@ class SpaceRenderer extends Base {
          * @reactive
          * @protected
          */
-        remote: {app: ['configure', 'getStatus', 'reset', 'updateLaunch']},
+        remote: {app: ['configure', 'editBody', 'getStatus', 'reset', 'share', 'updateLaunch']},
         /**
          * @member {Boolean} singleton=true
          * @protected
@@ -121,7 +122,7 @@ class SpaceRenderer extends Base {
             bodies = me.engine.bodies;
 
         if (sky) {
-            sky.draw({...me.options, aim: me.aim, bodies, light})
+            sky.draw({...me.options, aim: me.aim, bodies, light, particles: me.engine.particles})
         } else {
             me.drawChart(bodies, light)
         }
@@ -176,7 +177,19 @@ class SpaceRenderer extends Base {
             context.restore()
         }
 
-        for (let {cursor, mass, samples, trail, type, x, y} of bodies) {
+        // Decimate the two disks on the fallback path. WebGL draws the entire buffer.
+        let {particles} = me.engine;
+
+        if (particles) {
+            context.globalAlpha = .55;
+
+            for (let i = 0; i < particles.length; i += 40) {
+                context.fillStyle = i < particles.length / 2 ? cyan : gold;
+                context.fillRect(particles[i], particles[i + 1], 1.6 / scale, 1.6 / scale)
+            }
+        }
+
+        for (let {cursor, id, mass, samples, trail, type, x, y} of bodies) {
             let planet = type === 'planet',
                 color  = planet ? cyan : gold,
                 hole   = type === 'blackHole',
@@ -224,7 +237,14 @@ class SpaceRenderer extends Base {
                 context.stroke()
             }
 
-            context.shadowBlur = 0
+            context.shadowBlur = 0;
+
+            if (id === me.options.selectedId) {
+                context.strokeStyle = light ? '#192340' : '#fff7e7';
+                context.beginPath();
+                context.arc(x, y, radius + 8 / scale, 0, 2 * Math.PI);
+                context.stroke()
+            }
         }
 
         if (aim) {
@@ -247,22 +267,39 @@ class SpaceRenderer extends Base {
     }
 
     /**
-     * @summary Reports actual occupancy after launches or mergers.
-     * @returns {Object}
+     * @summary Applies an inspector edit even while the simulation is paused.
+     * @param {Object} data
      */
-    getStatus() {
-        return {capacity: PhysicsEngine.capacity, count: this.engine.bodies.length, mode: this.sky ? 'WebGL2' : '2D'}
+    editBody(data) {
+        this.engine.editBody(data);
+        this.requestDraw()
     }
 
     /**
-     * @summary Starts the opening scene once the transferred canvas has its context.
+     * @summary Transfers only massive-body telemetry to the App Worker.
+     * @returns {Object}
+     */
+    getStatus() {
+        let {engine, sky} = this;
+
+        return {
+            ...engine.snapshot(),
+            capacity : PhysicsEngine.capacity,
+            count    : engine.bodies.length,
+            mode     : sky ? 'WebGL2' : '2D',
+            particles: engine.particles ? PhysicsEngine.particleCount : 0,
+            preset   : engine.preset
+        }
+    }
+
+    /**
+     * @summary Binds renderer resources. The host supplies the scene, including links restored at startup.
      */
     onGraphMounted() {
         let me = this;
 
         me.sky?.destroy();
-        me.sky = me.contextType === 'webgl2' ? Neo.create(Spacetime, {gl: me.context}) : null;
-        me.reset()
+        me.sky = me.contextType === 'webgl2' ? Neo.create(Spacetime, {gl: me.context}) : null
     }
 
     /**
@@ -313,14 +350,23 @@ class SpaceRenderer extends Base {
     }
 
     /**
-     * @summary Restores the original orbits without changing the observer's controls.
+     * @summary Rebuilds the scene from initial conditions or shared positions and velocities.
+     * @param {Object} [scene]
      */
-    reset() {
+    reset({preset, bodies}={}) {
         let me = this;
 
         me.set({aim: null, lastFrame: null});
-        me.engine.reset();
+        me.engine.reset(preset, bodies);
         me.requestDraw()
+    }
+
+    /**
+     * @summary Encodes one consistent simulation instant between integration steps.
+     * @returns {String}
+     */
+    share() {
+        return encodeSceneHash(this.engine)
     }
 
     /**

@@ -1,6 +1,5 @@
 {
   "src/button/ThemeSwitcher.mjs": {
-    "compact-jsdoc-loss": ["ThemeSwitcher.choices","ThemeSwitcher.host","ThemeSwitcher.releaseTheme","ThemeSwitcher.request"],
-    "no-method-const": ["ThemeSwitcher.bindThemeTarget","ThemeSwitcher.getThemeLabel","ThemeSwitcher.onClick","ThemeSwitcher.selectTheme","ThemeSwitcher.syncMenuAria","ThemeSwitcher.syncPresentation"]
+    "compact-jsdoc-loss": ["ThemeSwitcher.choices","ThemeSwitcher.host","ThemeSwitcher.releaseTheme","ThemeSwitcher.request"]
   }
 }

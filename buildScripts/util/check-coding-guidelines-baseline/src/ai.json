@@ -3,7 +3,6 @@
     "class-summary-first": ["Client"],
     "max-positional-params": ["Client.handleRequest","Client.handleTestRequest","Client.sendError"],
     "method-order": ["Client.handleAgentDisconnected","Client.onSocketClose"],
-    "prefer-batch-set": ["Client.construct"],
     "prefer-me-alias": ["Client.handleAgentDisconnected","Client.onSocketMessage","Client.onSocketOpen"]
   },
   "src/ai/TransactionService.mjs": {

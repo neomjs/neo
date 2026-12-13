@@ -491,6 +491,7 @@ class MainView extends Viewport {
 
             items: [{
                 ntype: 'label',
+                style: {whiteSpace: 'normal'},
                 text : 'Click the edit user button to edit the user data inside the state provider of this container.'
             }]
         }]

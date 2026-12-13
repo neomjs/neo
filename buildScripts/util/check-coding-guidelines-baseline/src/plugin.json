@@ -2,13 +2,11 @@
   "src/plugin/HeaderFilter.mjs": {
     "compact-jsdoc-loss": ["HeaderFilter.className","HeaderFilter.container","HeaderFilter.containerCleanup","HeaderFilter.filtersCleanup","HeaderFilter.ntype","HeaderFilter.ownerCleanups","HeaderFilter.store"],
     "method-order": ["HeaderFilter.destroy","HeaderFilter.onOwnerConstructed"],
-    "no-method-const": ["HeaderFilter.syncField"],
     "no-private-methods": ["HeaderFilter.#releaseStore"],
     "prefer-me-alias": ["HeaderFilter.#releaseStore","HeaderFilter.bindContainer","HeaderFilter.bindStore","HeaderFilter.destroy","HeaderFilter.onOwnerConstructed","HeaderFilter.syncField"]
   },
   "src/plugin/Popover.mjs": {
     "class-summary-first": ["Popover"],
-    "max-positional-params": ["Popover.testInputValue"],
-    "no-method-const": ["Popover.addListeners","Popover.addPopover","Popover.preparePopoverTarget","Popover.testInputValue"]
+    "max-positional-params": ["Popover.testInputValue"]
   }
 }

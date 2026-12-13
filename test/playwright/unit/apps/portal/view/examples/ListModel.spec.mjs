@@ -392,5 +392,41 @@ test.describe('Portal.view.examples.ListModel', () => {
 
         await model.enterRow(-1, {left: 0, right: 350});
         expect(model.items).toEqual([idOf('garden-gantt')])
+    });
+
+    test('createSourceLink omits the GitHub source anchor when sourceUrl and mode sourceUrls are absent or blank (#24141)', async () => {
+        const {list} = await createMountedList({catalogMode: 'dist_prod'});
+
+        const hostedRecord = {
+            id          : 'hosted-demo',
+            name        : 'Hosted Demo',
+            family      : 'gantt',
+            image       : 'devmode/hosted.jpg',
+            feature     : 'External live demo',
+            lookFor     : 'Try the hosted page',
+            urls        : {dist_prod: 'https://example.com/hosted/index.html'},
+            environments: ['Desktop']
+        };
+
+        expect(list.createSourceLink(hostedRecord)).toEqual({removeDom: true});
+        expect(list.createSourceLink({...hostedRecord, sourceUrl: null})).toEqual({removeDom: true});
+        expect(list.createSourceLink({...hostedRecord, sourceUrl: '   '})).toEqual({removeDom: true});
+        expect(list.createSourceLink({...hostedRecord, sourceUrls: {devmode: 'examples/a'}})).toEqual({removeDom: true});
+
+        const [card]  = list.createItemContent(hostedRecord, 0),
+              footer  = card.cn[1],
+              actions = footer.cn[1].cn[1].cn;
+
+        expect(actions[0]).toEqual({removeDom: true});
+        expect(actions[1].cls).toEqual(['portal-example-open-cue']);
+        expect(actions[1].href).toBe('https://example.com/hosted/index.html');
+
+        // Existing relative, absolute, and per-mode overrides stay intact
+        expect(list.createSourceLink({sourceUrl: 'examples/grid/bigData'}).href)
+            .toBe(list.sourceBaseUrl + 'examples/grid/bigData');
+        expect(list.createSourceLink({sourceUrl: 'https://github.com/neomjs/devindex'}).href)
+            .toBe('https://github.com/neomjs/devindex');
+        expect(list.createSourceLink({sourceUrl: 'examples/a', sourceUrls: {dist_prod: 'https://example.com/src'}}).href)
+            .toBe('https://example.com/src')
     })
 });

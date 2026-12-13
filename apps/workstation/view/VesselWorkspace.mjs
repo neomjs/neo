@@ -267,39 +267,39 @@ class VesselWorkspace extends DockWorkspace {
 
         // The shared gesture controller composes the overlays it just created — the same
         // app-neutral owner Demo-A rides; the flagship adds zero orchestration of its own.
-        me.dragAffordances = Neo.create(DockDragAffordances, {
-            host      : me.getReference('dock-host'),
-            indicators: me.getReference('drop-indicators'),
-            owner     : me,
-            preview   : me.getReference('dock-preview')
-        });
+        me.set({
+            dragAffordances: Neo.create(DockDragAffordances, {
+                host      : me.getReference('dock-host'),
+                indicators: me.getReference('drop-indicators'),
+                owner     : me,
+                preview   : me.getReference('dock-preview')
+            }),
+            tearOutEmbodiment: Neo.create(VesselEmbodiment, {
+                resolvePane: itemId => me.paneCache[itemId]
+                    ?? (me.dockModel?.items?.[itemId] && me.resolvePane(itemId, me.dockModel.items[itemId])),
+                resolveTarget: windowId => me.resolveVesselStageTarget(windowId)
+            }),
+            vesselProxyEmbodiment: Neo.create(VesselProxyEmbodiment, {
+                resolvePane: itemId => me.paneCache[itemId]
+                    ?? (me.dockModel?.items?.[itemId] && me.resolvePane(itemId, me.dockModel.items[itemId])),
+                resolveProxyConfig: ({sourceSortZone, targetWindowId}) => {
+                    let
+                        sourceConfig = sourceSortZone?.getDragProxyConfig?.() ?? {cls: []},
+                        targetApp    = Neo.apps[targetWindowId];
 
-        me.tearOutEmbodiment = Neo.create(VesselEmbodiment, {
-            resolvePane: itemId => me.paneCache[itemId]
-                ?? (me.dockModel?.items?.[itemId] && me.resolvePane(itemId, me.dockModel.items[itemId])),
-            resolveTarget: windowId => me.resolveVesselStageTarget(windowId)
-        });
+                    let cls = [...new Set([
+                        ...(sourceConfig.cls || []),
+                        'neo-dock-dragproxy',
+                        'workstation-vessel-dragproxy'
+                    ])];
 
-        me.vesselProxyEmbodiment = Neo.create(VesselProxyEmbodiment, {
-            resolvePane: itemId => me.paneCache[itemId]
-                ?? (me.dockModel?.items?.[itemId] && me.resolvePane(itemId, me.dockModel.items[itemId])),
-            resolveProxyConfig: ({sourceSortZone, targetWindowId}) => {
-                let
-                    sourceConfig = sourceSortZone?.getDragProxyConfig?.() ?? {cls: []},
-                    targetApp    = Neo.apps[targetWindowId];
-
-                let cls = [...new Set([
-                    ...(sourceConfig.cls || []),
-                    'neo-dock-dragproxy',
-                    'workstation-vessel-dragproxy'
-                ])];
-
-                return {
-                    ...sourceConfig,
-                    appName: targetApp?.name ?? me.appName,
-                    cls
+                    return {
+                        ...sourceConfig,
+                        appName: targetApp?.name ?? me.appName,
+                        cls
+                    }
                 }
-            }
+            })
         });
 
         // The cross-window participation is the engine façade's (docking design record §2.3): it

@@ -464,7 +464,7 @@ class Model extends Base {
      * @returns {Object}
      */
     toJSON() {
-        const
+        let
             me    = this,
             items = (me.items || []).map(item => {
                 if (Neo.isRecord(item)) {

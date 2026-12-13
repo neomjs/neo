@@ -115,7 +115,7 @@ class Filter extends Base {
      * @member {Boolean} effective
      */
     get effective() {
-        const me = this;
+        let me = this;
         return !me.disabled && (!!me.filterBy || !(me.includeEmptyValues && (me.value === null || Neo.isEmpty(me.value))))
     }
 
@@ -208,8 +208,8 @@ class Filter extends Base {
      * @protected
      */
     createEvaluator() {
-        const me    = this,
-              state = me.#readState(true);
+        let me    = this,
+            state = me.#readState(true);
 
         if (me.isFiltered !== Filter.prototype.isFiltered) {
             return (item, filteredItems, allItems) => me.isFiltered(item, filteredItems, allItems, state.typedKeys)
@@ -308,10 +308,10 @@ class Filter extends Base {
      * @private
      */
     #readState(scan, typedKeys=null) {
-        const me       = this,
-              disabled = me._disabled,
-              operator = me._operator,
-              value    = me._value;
+        let me       = this,
+            disabled = me._disabled,
+            operator = me._operator,
+            value    = me._value;
 
         return {
             disabled,
@@ -385,12 +385,12 @@ class Filter extends Base {
     static getValueKey(value) {
         if (value === null) return 'null';
         if (value instanceof Date) {
-            const epoch = value.valueOf();
+            let epoch = value.valueOf();
             if (!Number.isFinite(epoch)) throw new TypeError('Invalid Date in scalar filter values');
             return 'date:' + epoch
         }
 
-        const type = typeof value;
+        let type = typeof value;
         if (type === 'undefined') return 'undefined';
         if (type === 'string') return 'string:' + value;
         if (type === 'boolean') return 'boolean:' + value;
@@ -407,7 +407,7 @@ class Filter extends Base {
      * @static
      */
     static typedIncluded(value, values) {
-        const key = Filter.getValueKey(value);
+        let key = Filter.getValueKey(value);
         return values.some(candidate => Filter.getValueKey(candidate) === key)
     }
 

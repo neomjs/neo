@@ -16,11 +16,6 @@ class TaskList extends List {
          */
         className: 'Neo.desktop.TaskList',
         /**
-         * The window manager's owner owns the tasks store
-         * @member {Boolean} autoDestroyStore=false
-         */
-        autoDestroyStore: false,
-        /**
          * @member {String[]} baseCls=['neo-desktop-task-list','neo-list']
          * @protected
          */

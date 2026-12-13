@@ -2,16 +2,19 @@ import Base          from '../../../../src/core/Base.mjs';
 import PhysicsEngine from './PhysicsEngine.mjs';
 
 const vertex = `#version 300 es
-layout(location=0) in vec3 point;
+layout(location=0) in vec4 point;
 uniform vec2 size;
-uniform bool ribbon;
-out float fade;
+uniform bool ribbon, stream;
+out float fade, heat, disk;
 
 void main() {
     fade = point.z;
+    heat = stream ? smoothstep(55., 520., length(point.zw)) : 0.;
+    disk = step(${PhysicsEngine.particleCount / 2}., float(gl_VertexID));
+    gl_PointSize = mix(2.4, 4.2, heat) * clamp(min(size.x, size.y) / 620., .63, 1.2);
     // One oversized triangle covers the sky. Ribbons use the same centered world as the lens.
     vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-    vec2 pos = ribbon ? point.xy * vec2(1., -1.) * min(size.x, size.y) / (500. * size) : corner * 2. - 1.;
+    vec2 pos = ribbon || stream ? point.xy * vec2(1., -1.) * min(size.x, size.y) / (500. * size) : corner * 2. - 1.;
     gl_Position = vec4(pos, 0., 1.);
 }`;
 
@@ -19,12 +22,13 @@ const fragment = `#version 300 es
 precision highp float;
 uniform vec2 size;
 uniform vec4 bodies[${PhysicsEngine.capacity}]; // position, mass, kind
-uniform int count;
+uniform int count, selected;
 uniform vec4 aim;
+uniform vec2 lightSource;
 uniform float lens;
-uniform bool grid, light, ribbon, aiming;
+uniform bool grid, light, ribbon, aiming, stream;
 uniform vec3 ink;
-in float fade;
+in float fade, heat, disk;
 out vec4 color;
 
 float hash(vec2 p) {
@@ -88,6 +92,15 @@ float segment(vec2 p, vec2 v) {
 }
 
 void main() {
+    if (stream) {
+        vec2 point = gl_PointCoord * 2. - 1.;
+        float strength = exp(-dot(point, point) * 3.6);
+        vec3 cold = light ? vec3(.07,.22,.42) : vec3(.18,.63,1.);
+        vec3 warm = light ? vec3(.61,.20,.04) : vec3(1.,.44,.11);
+        vec3 tint = mix(mix(cold, warm, disk), light ? vec3(.13,.08,.23) : vec3(1.,.95,.86), heat);
+        color = vec4(tint, strength * ((light ? .68 : .34) + .28 * heat));
+        return;
+    }
     if (ribbon) {
         color = vec4(ink, fade);
         return;
@@ -99,13 +112,17 @@ void main() {
     vec3 cyan = light ? vec3(.10,.25,.51) : vec3(.35,.81,1.);
     vec3 gold = light ? vec3(.65,.28,.04) : vec3(1.,.51,.16);
     vec3 glow = vec3(0.), sphere = vec3(0.);
-    float cover = 0., horizon = 0.;
+    float cover = 0., horizon = 0., focus = 0.;
 
     for (int i = 0; i < count; i++) {
         vec4 body = bodies[i];
         vec2 d = p - body.xy;
         float r2 = dot(d, d), r = sqrt(r2);
         float weight = sqrt(body.z / 8000.);
+        if (i == selected) {
+            float marker = body.w > 1.5 ? 16. + 42. * weight : 12. + pow(body.z, .33);
+            focus = 1. - smoothstep(.4, 1.5, abs((r - marker) / pixel - 8.));
+        }
         // Thin-lens equation: aligned sources image onto a circle at r² = lens * mass.
         source -= lens * body.z * d / max(r2, 1.);
         float well = weight * inversesqrt(r2 + 4900.);
@@ -127,7 +144,7 @@ void main() {
             glow += cyan * .36 * exp(-abs(q - 1.) * 1.6);
             if (q < 1.1) {
                 vec3 normal = vec3(d / radius, sqrt(max(0., 1. - q * q)));
-                vec3 sun = normalize(vec3(bodies[0].xy - body.xy, 95.));
+                vec3 sun = normalize(vec3(lightSource - body.xy, 95.));
                 float lit = smoothstep(-.18, .98, dot(normal, sun));
                 sphere = mix(vec3(.026,.064,.14), vec3(.47,.85,1.), lit);
                 sphere += vec3(.24,.36,.44) * pow(q, 5.);
@@ -161,6 +178,8 @@ void main() {
     sky = mix(sky, sphere, cover);
     sky = mix(sky, light ? vec3(.095,.12,.24) : vec3(.004,.005,.012), horizon);
 
+    sky = mix(sky, light ? vec3(.07,.11,.28) : vec3(1.), focus * .9);
+
     if (aiming) {
         vec2 delta = p - aim.xy, v = aim.zw;
         vec2 dir = v / max(length(v), .001);
@@ -193,6 +212,8 @@ class Spacetime extends Base {
     buffer = null
     /** @member {Float32Array} field */
     field = new Float32Array(PhysicsEngine.capacity * 4)
+    /** @member {WebGLBuffer|null} points=null Persistent interleaved stream buffer. */
+    points = null
     /** @member {WebGLProgram|null} program=null */
     program = null
     /**
@@ -228,11 +249,14 @@ class Spacetime extends Base {
             throw new Error(gl.getProgramInfoLog(program) + gl.getAttachedShaders(program).map(shader => gl.getShaderInfoLog(shader)).join())
         }
 
-        for (let key of ['aim', 'aiming', 'bodies', 'count', 'grid', 'ink', 'lens', 'light', 'ribbon', 'size']) {
+        for (let key of ['aim', 'aiming', 'bodies', 'count', 'grid', 'ink', 'lens', 'light', 'lightSource', 'ribbon', 'selected', 'size', 'stream']) {
             me.uniforms[key] = gl.getUniformLocation(program, key)
         }
 
         gl.useProgram(program);
+        me.points = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, me.points);
+        gl.bufferData(gl.ARRAY_BUFFER, PhysicsEngine.particleCount * 4 * Float32Array.BYTES_PER_ELEMENT, gl.STREAM_DRAW);
         me.buffer = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, me.buffer);
         gl.bufferData(gl.ARRAY_BUFFER, me.vertices.byteLength, gl.DYNAMIC_DRAW);
@@ -247,6 +271,7 @@ class Spacetime extends Base {
     destroy() {
         let {gl, buffer, program} = this;
 
+        gl.deleteBuffer(this.points);
         gl.deleteBuffer(buffer);
         gl.deleteProgram(program);
         super.destroy()
@@ -256,13 +281,18 @@ class Spacetime extends Base {
      * @summary Sends the current masses and lens parameters to the sky pass, then blends the trails.
      * @param {Object} scene
      */
-    draw({aim, bodies, grid, lens, light}) {
+    draw({aim, bodies, grid, lens, light, particles, selectedId}) {
         let me                       = this,
             {field, gl, uniforms: u} = me,
-            {width, height}          = gl.canvas;
+            {width, height}          = gl.canvas,
+            source;
 
         for (let i = 0; i < bodies.length; i++) {
             let {mass, type, x, y} = bodies[i];
+
+            if (type !== 'planet' && (!source || mass > source.mass)) {
+                source = bodies[i]
+            }
 
             field[i * 4]     = x;
             field[i * 4 + 1] = y;
@@ -274,8 +304,10 @@ class Spacetime extends Base {
         gl.disable(gl.BLEND);
         gl.uniform2f(u.size, width, height);
         gl.uniform1i(u.count, bodies.length);
+        gl.uniform1i(u.selected, selectedId == null ? -1 : bodies.findIndex(body => body.id === selectedId));
         gl.uniform4fv(u.bodies, field);
         gl.uniform1i(u.light, light);
+        gl.uniform2f(u.lightSource, source?.x ?? -400, source?.y ?? -600);
         gl.uniform1i(u.grid, grid);
         gl.uniform1f(u.lens, lens);
         gl.uniform1i(u.aiming, !!aim);
@@ -283,6 +315,20 @@ class Spacetime extends Base {
         gl.uniform1i(u.ribbon, false);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.enable(gl.BLEND);
+
+        if (particles) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, me.points);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, particles);
+            gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+            gl.uniform1i(u.stream, true);
+            gl.blendFunc(gl.SRC_ALPHA, light ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+            gl.drawArrays(gl.POINTS, 0, particles.length / 4);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1i(u.stream, false);
+            gl.bindBuffer(gl.ARRAY_BUFFER, me.buffer);
+            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0)
+        }
+
         gl.uniform1i(u.ribbon, true);
 
         for (let body of bodies) {

@@ -414,6 +414,44 @@ class YearComponent extends Component {
     }
 
     /**
+     * Triggered after the showDisabledDays config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetShowDisabledDays(value, oldValue) {
+        // Provider bindings can fire before mounted/store-gated `createMonths` builds the 12 month subtrees
+        if (oldValue !== undefined && this.#monthsRendered) {
+            let me   = this,
+                year = me.currentDate.getFullYear(),
+                i    = 0,
+                cell, date, itemCn, j, k, len;
+
+            for (; i < 12; i++) { // months
+                itemCn = me.vdom.cn[0].cn[1].cn[i].cn;
+                len    = itemCn.length;
+                // The date of the first day cell, the same way createMonthContent() starts the grid
+                date   = new Date(year, i, 1 - DateUtil.getFirstDayOffset(new Date(year, i, 1), me.weekStartDay));
+
+                for (j=2; j < len; j++) { // weeks, after the month name and the day names row
+                    for (k=1; k < 8; k++) { // days
+                        cell = itemCn[j].cn[k];
+
+                        // Only the neighbouring months' days change: no day of the month and no tab stop is touched
+                        if (cell.cls.includes('neo-disabled')) {
+                            cell.cn[0].text = value ? date.getDate() : ''
+                        }
+
+                        date.setDate(date.getDate() + 1)
+                    }
+                }
+            }
+
+            me.update()
+        }
+    }
+
+    /**
      * Triggered after the showWeekends config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue

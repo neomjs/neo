@@ -9,12 +9,13 @@ import {getThemeNamespace,
 
 /**
  * @module buildScripts/docs/referencePreview/build
- * @summary Atomically generates the normalized Option E API Reference preview manifest
+ * @summary Atomically generates the compact own-members-only API Reference manifest
  * (`docs/output/reference-preview/index.json`, `search.json`, `classes/<ClassName>.json`,
- * `schemaVersion: 1`) with verified Engine `sourceRevision` binding.
+ * `schemaVersion: 2`) with verified Engine `sourceRevision` binding and a 25 MB output budget.
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION   = 2;
+export const MAX_OUTPUT_BYTES = 25_000_000;
 
 /**
  * @summary Attaches CSS custom-property theme hooks to each resolved class when `theme-hooks.json`
@@ -328,10 +329,11 @@ async function resolveSourceFiles(globs, cwd, excludePattern) {
  * @param {String}   [options.engineRoot]          Optional explicit Engine root override.
  * @param {Object}   [options.env=process.env]     Environment map for staged source-revision provenance.
  * @param {Boolean}  [options.insideNeo]           Whether `cwd` is the Engine repository itself.
+ * @param {Number}   [options.maxOutputBytes]      Maximum permitted total output size in bytes (defaults to `MAX_OUTPUT_BYTES`).
  * @param {String}   [options.outputDir]           Target directory (defaults to `<cwd>/docs/output/reference-preview`).
  * @param {Object}   [options.sourceRevision]      Optional pre-resolved revision binding (tests/overrides).
  * @param {Object}   [options.themeHooksManifest]  Optional pre-loaded theme hooks manifest.
- * @returns {Promise<{index: Object, classesDir: String, outputDir: String, fileCount: Number, classCount: Number, sourceRevision: Object}>}
+ * @returns {Promise<{index: Object, classesDir: String, outputDir: String, fileCount: Number, classCount: Number, sourceRevision: Object, totalBytes: Number}>}
  */
 export async function buildReferencePreview({
     cwd                = process.cwd(),
@@ -341,6 +343,7 @@ export async function buildReferencePreview({
     engineRoot         = null,
     env                = process.env,
     insideNeo          = null,
+    maxOutputBytes     = MAX_OUTPUT_BYTES,
     outputDir          = null,
     sourceRevision     = null,
     themeHooksManifest = null
@@ -406,17 +409,26 @@ export async function buildReferencePreview({
     };
 
     try {
-        const writeJobs = [];
+        const writeJobs  = [];
+        let   totalBytes = 0;
+
+        const queueJsonWrite = (relPath, payload) => {
+            const json = JSON.stringify(payload);
+            totalBytes += Buffer.byteLength(json, 'utf8');
+            writeJobs.push(fs.writeFile(path.join(stagingDir, relPath), json, 'utf8'))
+        };
 
         for (const id of sortedIds) {
-            const cls        = catalog.get(id),
-                  clsHooks   = resolveThemeHooksForClass(cls, themeHooks),
-                  examples   = resolveClassExamples(cls, exampleIndex),
-                  ownConfigs = cls.configs.filter(m => m.provenance.via === 'own'),
-                  ownFields  = cls.fields.filter(m => m.provenance.via === 'own'),
-                  ownAccs    = cls.accessors.filter(m => m.provenance.via === 'own'),
-                  ownMethods = cls.methods.filter(m => m.provenance.via === 'own'),
-                  ownEvents  = cls.events.filter(m => m.provenance.via === 'own');
+            const cls          = catalog.get(id),
+                  clsHooks     = resolveThemeHooksForClass(cls, themeHooks),
+                  examples     = resolveClassExamples(cls, exampleIndex),
+                  ownConfigs   = cls.configs.filter(m => m.provenance.via === 'own'),
+                  ownFields    = cls.fields.filter(m => m.provenance.via === 'own'),
+                  ownAccs      = cls.accessors.filter(m => m.provenance.via === 'own'),
+                  ownMethods   = cls.methods.filter(m => m.provenance.via === 'own'),
+                  ownEvents    = cls.events.filter(m => m.provenance.via === 'own'),
+                  ownMembers   = [...ownConfigs, ...ownFields, ...ownAccs, ...ownMethods, ...ownEvents],
+                  shardMembers = cls.ownMembers || ownMembers;
 
             totals.configs     += ownConfigs.length;
             totals.fields      += ownFields.length;
@@ -429,7 +441,7 @@ export async function buildReferencePreview({
             // otherwise mark the class unverified rather than emitting a verified link to unhashed bytes.
             const linkedPaths = [
                       cls.repoPath,
-                      ...cls.members.map(m => m.source?.path?.replace(/^node_modules\/neo\.mjs\//, ''))
+                      ...shardMembers.map(m => m.source?.path?.replace(/^node_modules\/neo\.mjs\//, ''))
                   ].filter(Boolean),
                   uncovered   = Boolean(
                       cls.isEngineSource &&
@@ -441,14 +453,20 @@ export async function buildReferencePreview({
                       ? {...revision, commit: null, status: 'unverified'}
                       : revision;
 
-            const classFileRel = `classes/${id}.json`,
-                  classPayload = {
+            // Write each class's raw own declarations once (preserving declarations displaced by same-class
+            // mixins and keeping standalone inheritance out of mixin shards, with no inherited copies,
+            // no duplicate categorized arrays, no unread descriptionHtml, and no per-class themeHooks copy)
+            // so docs/output stays well under the 25 MB GitHub Pages budget; the reader runs foldClassMembers() on demand.
+            const compactOwnMembers                                                                                     = shardMembers.map(({descriptionHtml, ...member}) => member),
+                  {accessors, configs, descriptionHtml, events, fields, members, methods, ownMembers: _own, ...clsMeta} = cls,
+                  classFileRel                                                                                          = `classes/${id}.json`,
+                  classPayload                                                                                          = {
                       schemaVersion : SCHEMA_VERSION,
                       sourceRevision: clsRevision,
                       revision      : clsRevision.status === 'verified' ? clsRevision.commit : null,
                       examples,
-                      ...cls,
-                      themeHooks    : clsHooks
+                      ...clsMeta,
+                      members       : compactOwnMembers
                   };
 
             const classIdx = classEntries.length;
@@ -465,7 +483,7 @@ export async function buildReferencePreview({
                 id            : cls.id,
                 isEngineSource: cls.isEngineSource,
                 line          : cls.line,
-                mixins        : cls.mixins.map(m => m.classId),
+                mixins        : cls.directMixins || cls.mixins.map(m => m.classId),
                 name          : cls.name,
                 namespace     : cls.namespace,
                 ntype         : cls.ntype,
@@ -481,7 +499,7 @@ export async function buildReferencePreview({
             // Own members go into lazy `search.json` as compact tuples:
             // [classIdx, kindCode, name, sourceKeyOrNull, accessCode ('p'|'r'|'v'), flags (1=reactive,2=static,4=readonly)]
             const accCode = a => a === 'protected' ? 'r' : (a === 'private' ? 'v' : 'p');
-            for (const item of [...ownConfigs, ...ownFields, ...ownAccs, ...ownMethods, ...ownEvents]) {
+            for (const item of ownMembers) {
                 const flags = (item.reactive ? 1 : 0) | (item.static ? 2 : 0) | (item.readOnly ? 4 : 0);
                 searchRows.push([
                     classIdx,
@@ -493,13 +511,7 @@ export async function buildReferencePreview({
                 ])
             }
 
-            writeJobs.push(
-                fs.writeFile(
-                    path.join(stagingDir, classFileRel),
-                    JSON.stringify(classPayload),
-                    'utf8'
-                )
-            )
+            queueJsonWrite(classFileRel, classPayload)
         }
 
         const indexPayload = {
@@ -516,18 +528,14 @@ export async function buildReferencePreview({
             schemaVersion: SCHEMA_VERSION
         };
 
-        writeJobs.push(
-            fs.writeFile(
-                path.join(stagingDir, 'index.json'),
-                JSON.stringify(indexPayload),
-                'utf8'
-            ),
-            fs.writeFile(
-                path.join(stagingDir, 'search.json'),
-                JSON.stringify(searchPayload),
-                'utf8'
+        queueJsonWrite('index.json', indexPayload);
+        queueJsonWrite('search.json', searchPayload);
+
+        if (maxOutputBytes > 0 && totalBytes > maxOutputBytes) {
+            throw new Error(
+                `Reference docs output (${(totalBytes / 1_000_000).toFixed(2)} MB) exceeds the ${(maxOutputBytes / 1_000_000).toFixed(0)} MB budget`
             )
-        );
+        }
 
         await Promise.all(writeJobs);
         await atomicSwapDirectory(stagingDir, targetDir);
@@ -538,7 +546,8 @@ export async function buildReferencePreview({
             fileCount     : sortedIds.length + 2,
             index         : indexPayload,
             outputDir     : targetDir,
-            sourceRevision: revision
+            sourceRevision: revision,
+            totalBytes
         }
     } catch (error) {
         await fs.rm(stagingDir, {force: true, recursive: true}).catch(() => {});

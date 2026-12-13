@@ -272,7 +272,8 @@ class Pointer extends Base {
     }
 
     /**
-     * @summary Starts the drag once both the delay and the distance of the pointer's type are met.
+     * @summary Starts the drag once both the delay and the distance of the pointer's type are met, and reports the way
+     * travelled until then as its first move: the release may follow without another one.
      * @param {PointerEvent|Object} event An object when the pointerDownTimeout re-enters
      * @param {Boolean} [delayElapsed=false] True from the pointerDownTimeout, which IS the delay: `Date.now()` can read
      * it a millisecond short, and a declined re-entry would leave a still pointer unarmed for good
@@ -307,7 +308,7 @@ class Pointer extends Base {
                 document.removeEventListener('pointermove', me.onDistanceChange);
                 me.startDrag();
 
-                if (delayElapsed && (point.clientX !== start.clientX || point.clientY !== start.clientY)) {
+                if (point.clientX !== start.clientX || point.clientY !== start.clientY) {
                     me.triggerStream('drag:move', moveEvent, point)
                 }
             }

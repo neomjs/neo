@@ -301,9 +301,9 @@ class Helix extends Component {
     construct(config) {
         super.construct(config);
 
-        const me    = this,
-              pan   = {bubble: false, fn: me.onGesturePan, local: true},
-              pinch = {bubble: false, fn: me.onGesturePinch, local: true};
+        let me    = this,
+            pan   = {bubble: false, fn: me.onGesturePan, local: true},
+            pinch = {bubble: false, fn: me.onGesturePinch, local: true};
 
         me[itemsMounted] = false;
         me[lockWheel]    = true;
@@ -1046,12 +1046,12 @@ class Helix extends Component {
      */
     onGesturePinch(data) {
         this.recordGestureMotion(this.#gestureMotion.depth, data, gesture => {
-            const {scale} = data;
+            let {scale} = data;
 
             if (!Number.isFinite(scale) || scale <= 0) return 0;
 
-            const distance = Math.max(this.perspective - (this.translateZ + gesture.pending), this.perspective),
-                  delta    = distance * (1 - gesture.scale / scale);
+            let distance = Math.max(this.perspective - (this.translateZ + gesture.pending), this.perspective),
+                delta    = distance * (1 - gesture.scale / scale);
 
             gesture.scale = scale;
             return delta
@@ -1071,7 +1071,7 @@ class Helix extends Component {
             motion.active = {id: gestureId, pending: 0, scale: 1}
         }
 
-        const {active} = motion;
+        let {active} = motion;
         if (!active || active.id !== gestureId) return;
 
         if (phase === 'cancel' || !this.mouseWheelEnabled || this[lockWheel]) {
@@ -1079,7 +1079,7 @@ class Helix extends Component {
             return
         }
 
-        const delta = getStep(active);
+        let delta = getStep(active);
         if (delta && Number.isFinite(delta)) {
             active.pending += delta;
             this.scheduleGestureFrame()
@@ -1099,8 +1099,8 @@ class Helix extends Component {
     async scheduleGestureFrame() {
         if (!this.mounted || this.#gestureFrame) return;
 
-        const {windowId} = this,
-              frame      = this.#gestureFrame = {windowId};
+        let {windowId} = this,
+            frame      = this.#gestureFrame = {windowId};
 
         try {
             await Neo.Main.nextAnimationFrame({windowId});
@@ -1108,18 +1108,18 @@ class Helix extends Component {
             if (this.#gestureFrame !== frame || !this.mounted || this.isDestroying || this.isDestroyed) return;
             this.#gestureFrame = null;
 
-            const takeDelta = motion => {
-                const {active, ended} = motion,
-                      delta           = ended + (active?.pending ?? 0);
+            let takeDelta = motion => {
+                let {active, ended} = motion,
+                    delta           = ended + (active?.pending ?? 0);
 
                 if (active) active.pending = 0;
                 motion.ended = 0;
                 return delta
             };
 
-            const {depth, rotation} = this.#gestureMotion,
-                  rotationDelta     = takeDelta(rotation),
-                  depthDelta        = takeDelta(depth);
+            let {depth, rotation} = this.#gestureMotion,
+                rotationDelta     = takeDelta(rotation),
+                depthDelta        = takeDelta(depth);
 
             if (this.mouseWheelEnabled && !this[lockWheel]) {
                 await this.applyGestureMotion(rotationDelta, depthDelta)
@@ -1141,26 +1141,26 @@ class Helix extends Component {
      * @protected
      */
     applyGestureMotion(rotationDelta, depthDelta) {
-        const next = (key, delta) => {
-                  const value = this[key] + delta;
+        let next = (key, delta) => {
+                let value = this[key] + delta;
 
-                  if (!delta || !Number.isFinite(value)) return this[key];
+                if (!delta || !Number.isFinite(value)) return this[key];
 
-                  const [min, max] = this.gestureBounds?.[key] ?? [];
-                  return Number.isFinite(min) && Number.isFinite(max) && min <= max
-                      ? Math.max(min, Math.min(max, value))
-                      : value
-              },
-              rotation        = next('rotationAngle', rotationDelta),
-              depth           = next('translateZ', depthDelta),
-              rotationChanged = rotation !== this.rotationAngle,
-              depthChanged    = depth !== this.translateZ;
+                let [min, max] = this.gestureBounds?.[key] ?? [];
+                return Number.isFinite(min) && Number.isFinite(max) && min <= max
+                    ? Math.max(min, Math.min(max, value))
+                    : value
+            },
+            rotation        = next('rotationAngle', rotationDelta),
+            depth           = next('translateZ', depthDelta),
+            rotationChanged = rotation !== this.rotationAngle,
+            depthChanged    = depth !== this.translateZ;
 
         if (rotationChanged || depthChanged) {
             this._rotationAngle = rotation;
             this._translateZ    = depth;
 
-            const rendered = this.refresh();
+            let rendered = this.refresh();
 
             if (rotationChanged) this.fire('changeRotation', rotation);
             if (depthChanged) this.fire('changeTranslateZ', depth);

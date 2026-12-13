@@ -25,8 +25,6 @@ class ValuePicker extends Buffered {
          * @protected
          */
         ntype: 'value-picker',
-        /** @member {Boolean} autoDestroyStore=false */
-        autoDestroyStore: false,
         /** @member {String[]} baseCls=['neo-list','neo-buffered-list','neo-value-picker'] */
         baseCls: ['neo-list', 'neo-buffered-list', 'neo-value-picker'],
         /** @member {String} displayField='label' */
@@ -275,7 +273,7 @@ class ValuePicker extends Buffered {
     }
 
     /**
-     * @summary Releases only this list's predicate and old Store listeners.
+     * @summary Releases this list's predicate from the previous store.
      * @param {Neo.data.Store} value
      * @param {Neo.data.Store} oldValue
      * @returns {Neo.data.Store}
@@ -283,7 +281,6 @@ class ValuePicker extends Buffered {
      */
     beforeSetStore(value, oldValue) {
         if (oldValue) {
-            this.detachStoreListeners(oldValue);
             this.releaseOptionsFilter(oldValue)
         }
         return super.beforeSetStore(value, oldValue)
@@ -359,17 +356,6 @@ class ValuePicker extends Buffered {
         node['aria-label'] = this.getOptionLabel(item.record) + ', ' + count + (count === 1 ? ' match' : ' matches');
         node['aria-selected'] = selected;
         return node
-    }
-
-    /**
-     * @summary Detaches this consumer before source replacement or teardown.
-     * @param {Neo.data.Store} store
-     * @protected
-     */
-    detachStoreListeners(store) {
-        ['filter', 'load', 'recordChange', 'sort'].forEach(name => {
-            store.un({[name]: 'onStore' + Neo.capitalize(name), scope: this})
-        })
     }
 
     /**
@@ -569,7 +555,13 @@ class ValuePicker extends Buffered {
      */
     releaseOptionsFilter(store) {
         if (store.filters.includes(this.#optionsFilter)) {
-            store.filters = store.filters.filter(filter => filter !== this.#optionsFilter)
+            let wasRefreshing = this.#refreshing;
+            this.#refreshing = true;
+            try {
+                store.filters = store.filters.filter(filter => filter !== this.#optionsFilter)
+            } finally {
+                this.#refreshing = wasRefreshing
+            }
         }
         this.#optionsFilter = null
     }
@@ -652,7 +644,6 @@ class ValuePicker extends Buffered {
         this.#refreshQueued = false;
         ++this.#focusSerial;
         if (this.store) {
-            this.detachStoreListeners(this.store);
             this.releaseOptionsFilter(this.store)
         }
         super.destroy(...args)

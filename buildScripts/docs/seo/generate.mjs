@@ -140,6 +140,7 @@ const PRIORITIES = new Map([
     ['gettingstarted/Extending'                     , 0.8],
     ['gettingstarted/References'                    , 0.8],
     ['gettingstarted/Setup'                         , 0.9],
+    ['agentos/AgentOperatorEntry'                   , 0.9],
     ['gettingstarted/Workspaces'                    , 0.9],
 
     ['guides/fundamentals/ApplicationBootstrap'     , 0.9],

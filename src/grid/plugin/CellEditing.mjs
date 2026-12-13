@@ -836,6 +836,8 @@ class CellEditing extends Plugin {
      * Edits a cell: a valid draft of another cell is committed first, and the editor is embodied, then focused once
      * it mounts. Activating the cell already being edited only returns focus to its editor.
      *
+     * The record holds what {@link #completeEdit} writes: the field's submit value. A field whose selection
+     * key differs from that value needs to know which one it is receiving when the edit opens.
      * Enter in the editor is the grid's commit, so a picker editor starts with
      * {@link Neo.form.field.Picker#showPickerOnEnter} off: its own Enter would open a picker for the edit it ends.
      * @param {Object} record
@@ -869,9 +871,10 @@ class CellEditing extends Plugin {
         }
 
         editor = Neo.create({
-            module                  : TextField,
-            focusReturnPreventScroll: true,
-            showPickerOnEnter       : false,
+            module                   : TextField,
+            focusReturnPreventScroll : true,
+            initialValueIsSubmitValue: true,
+            showPickerOnEnter        : false,
             ...column.editor,
             appName  : owner.appName,
             cls      : NeoArray.union(column.editor?.cls || [], ['neo-grid-editor']),

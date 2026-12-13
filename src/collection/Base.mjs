@@ -276,12 +276,12 @@ class Collection extends Base {
      * @protected
      */
     afterSetSourceId(value, oldValue) {
-        const me = this;
+        let me = this;
 
         oldValue && Neo.get(oldValue)?.un('mutate', me.onMutate, me);
 
         if (value) {
-            const source = Neo.get(value);
+            let source = Neo.get(value);
 
             me._items = source._items.slice();
             me.map    = new Map(source.map); // creates a clone of the original map
@@ -291,7 +291,7 @@ class Collection extends Base {
                 me.internalIdMap = new Map(source.internalIdMap)
             }
 
-            const listenersConfig = {
+            let listenersConfig = {
                 mutate: me.onMutate,
                 scope : me
             };
@@ -327,11 +327,11 @@ class Collection extends Base {
             value = value ? [value] : []
         }
 
-        const tuples = new Map(), previous = oldValue?.slice() || [], created = [],
+        let tuples = new Map(), previous = oldValue?.slice() || [], created = [],
             // `module` selects the class at creation; matching compares the constructor instead.
             runtimeConfigs = new Set(['id', 'isConstructed', 'isDestroying', 'isReady', 'listenerApplied', 'listeners', 'module']),
             matchesConfig  = (filter, name, expected) => {
-                const current = filter[name];
+                let current = filter[name];
                 // Array getters copy values; include-set equality still keeps each entry's strict identity.
                 if (name === 'value' && !filter.filterBy && ['included', 'excluded', 'typedIncluded'].includes(filter.operator) &&
                     Array.isArray(current) && Array.isArray(expected)) {
@@ -346,7 +346,7 @@ class Collection extends Base {
             };
 
         try {
-            const instances = new Set();
+            let instances = new Set();
             value = value.slice();
             value.forEach(key => {
                 // An instance joins once, and only if it is live and either unattached or already this collection's.
@@ -361,11 +361,11 @@ class Collection extends Base {
                 }
                 // The key resolves the property its Filter will expose: an explicit null stays null (a columnless
                 // contribution), and an absent or undefined property takes the class default.
-                const role     = key.ownerRole ?? null,
-                      property = key.property !== undefined ? key.property : (key.module || Filter).config.property;
+                let role     = key.ownerRole ?? null,
+                    property = key.property !== undefined ? key.property : (key.module || Filter).config.property;
                 if (role !== null) {
                     if (typeof role !== 'string' || !role.length) throw new TypeError('Filter ownerRole must be a nonempty string or null');
-                    const fields = tuples.get(role) || new Set();
+                    let fields = tuples.get(role) || new Set();
                     if (fields.has(property)) throw new Error('Duplicate owned filter contribution: ' + role + '/' + property);
                     fields.add(property);
                     tuples.set(role, fields)
@@ -375,19 +375,19 @@ class Collection extends Base {
             value = value.map(key => {
                 // Instances keep their identity; only configs are matched by value.
                 if (key instanceof Filter) {
-                    const index = previous.indexOf(key);
+                    let index = previous.indexOf(key);
                     return index === -1 ? key : previous.splice(index, 1)[0]
                 }
                 // A config may name a Filter subclass as `module`; its merged config defines what matches.
-                const {module, ...config} = key,
-                      cls                 = module || Filter;
+                let {module, ...config} = key,
+                    cls                 = module || Filter;
                 if (config.property === undefined) delete config.property;
-                const index = previous.findIndex(filter => filter.constructor === cls &&
+                let index = previous.findIndex(filter => filter.constructor === cls &&
                     Object.entries(cls.config).every(([name, fallback]) => runtimeConfigs.has(name) ||
                         matchesConfig(filter, name, name in config ? config[name] : fallback)) &&
                     Object.keys(config).every(name => matchesConfig(filter, name, config[name])));
                 if (index !== -1) return previous.splice(index, 1)[0];
-                const filter = Neo.create(cls, config);
+                let filter = Neo.create(cls, config);
                 created.push(filter);
                 return filter
             })
@@ -771,7 +771,7 @@ class Collection extends Base {
      * @see {@link Neo.collection.Base#startUpdate startUpdate}
      */
     endUpdate(endSilentUpdateMode) {
-        const me = this;
+        let me = this;
 
         if (me[updatingIndex] > 0) {
             me[updatingIndex]--
@@ -894,10 +894,10 @@ class Collection extends Base {
             me.map.clear();
             me.internalIdMap?.clear();
 
-            const filteredItems = me.evaluateFilters(null, item => {
+            let filteredItems = me.evaluateFilters(null, item => {
                 me.map.set(me.getKey(item), item);
                 if (me.trackInternalId) {
-                    const internalId = me.getInternalKey(item);
+                    let internalId = me.getInternalKey(item);
                     if (internalId) me.internalIdMap.set(internalId, item)
                 }
             });
@@ -1124,7 +1124,7 @@ class Collection extends Base {
      * @protected
      */
     evaluateFilters(excludeFilter, onInclude=null) {
-        const items    = this.allItems?._items || this._items,
+        let items      = this.allItems?._items || this._items,
             evaluators = this.filters.filter(filter => filter !== excludeFilter).map(filter => filter.createEvaluator());
         let filtered;
 
@@ -1146,7 +1146,7 @@ class Collection extends Base {
         } else {
             filtered = items.slice();
             for (const evaluate of evaluators) {
-                const next = [];
+                let next = [];
                 for (let i = 0; i < filtered.length; i++) {
                     if (!evaluate(filtered[i], filtered, items)) next.push(filtered[i])
                 }
@@ -1359,7 +1359,7 @@ class Collection extends Base {
         // Using the common one-liner `items.splice(toIndex, 0, items.splice(fromIndex, 1)[0])`
         // can lead to unpredictable side effects, as the inner splice can alter the array
         // before the outer splice's index is resolved. This two-step approach is safer.
-        const item = items.splice(fromIndex, 1)[0];
+        let item = items.splice(fromIndex, 1)[0];
         items.splice(toIndex, 0, item)
     }
 
@@ -1622,7 +1622,7 @@ class Collection extends Base {
                 key  = me.isItem(item) ? me.getKey(item) : item;
 
                 if (map.has(key)) {
-                    const removedItem = items.splice(items.indexOf(map.get(key)), 1)[0];
+                    let removedItem = items.splice(items.indexOf(map.get(key)), 1)[0];
                     removedItems.push(removedItem);
                     map.delete(key);
 
@@ -1662,7 +1662,7 @@ class Collection extends Base {
         }
 
         if (toAddArray && (len = toAddArray.length) > 0) {
-            const hasEffectiveFilters = me._filters.some(filter => filter.effective);
+            let hasEffectiveFilters = me._filters.some(filter => filter.effective);
 
             for (i=0; i < len; i++) {
                 item = toAddArray[i];
@@ -1703,12 +1703,12 @@ class Collection extends Base {
                     // Performance improvement for Safari, see: https://github.com/neomjs/neo/issues/6228
                     me._items = addedItems
                 } else {
-                    const finalIndex = Neo.isNumber(index) ? index : items.length;
+                    let finalIndex = Neo.isNumber(index) ? index : items.length;
 
                     if (addedItems.length > 5000) {
                         // Manually splice for large arrays to avoid a stack overflow
-                        const beginning = items.slice(0, finalIndex);
-                        const end       = items.slice(finalIndex);
+                        let beginning = items.slice(0, finalIndex);
+                        let end       = items.slice(finalIndex);
                         me._items       = beginning.concat(addedItems, end);
                     } else {
                         items.splice(finalIndex, 0, ...addedItems)

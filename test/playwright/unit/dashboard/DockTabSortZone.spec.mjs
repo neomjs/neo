@@ -304,7 +304,8 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                     items     : [strategy, swarm],
                     getTabButtons() { return this.items }
                 },
-                resolveSourceOwnershipId: () => 'group-popup'
+                resolveSourceOwnershipId: () => 'group-popup',
+                set(values) { Object.assign(this, values) }
             };
             // Production DragDrop shape: the original nested mousedown survives as `target`,
             // while the custom drag:start `path` begins at the draggable button.
@@ -349,7 +350,8 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                     resolveDraggedItemId: DockTabSortZone.prototype.resolveDraggedItemId,
                     sortGroup           : 'dock-demo',
                     stackDragActive     : true,
-                    startIndex          : 0
+                    startIndex          : 0,
+                    set(values) { Object.assign(this, values) }
                 };
                 const data = {cancelled};
 
@@ -423,7 +425,8 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                               resolveDraggedItemId: DockTabSortZone.prototype.resolveDraggedItemId,
                               sortGroup           : 'async-dock-test',
                               stackDragActive     : stack,
-                              startIndex          : 0
+                              startIndex          : 0,
+                              set(values) { Object.assign(this, values) }
                           };
 
                     TabHeaderSortZone.prototype.processDragEnd = async () => calls.push(['cleanup']);
@@ -511,6 +514,7 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
             resolveDraggedItemId: DockTabSortZone.prototype.resolveDraggedItemId,
             sortGroup           : null,
             startIndex          : 1,
+            set(values) { Object.assign(this, values) },
             ...overrides
         });
 
@@ -749,6 +753,7 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                 isWindowDragging            : true,
                 offsetX                     : header.offsetX,
                 offsetY                     : header.offsetY,
+                set(values) { Object.assign(this, values) },
                 ...overrides
             };
 

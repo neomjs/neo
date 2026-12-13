@@ -1,0 +1,241 @@
+/* Overprint · uncoated stock, deep blue ink, vermilion registration and a hard second impression. */
+:root:has(> .neo-theme-overprint-light),
+.neo-theme-overprint-light {--neo-color-scheme: light}
+:root:has(> .neo-theme-overprint-dark),
+.neo-theme-overprint-dark  {--neo-color-scheme: dark}
+
+.neo-theme-overprint-light, .neo-theme-overprint-dark {
+    /* Palette grades share one lightness ladder across all seven slots. */
+    --neo-palette-white              : #fff;
+    --neo-palette-black              : #000;
+    --neo-palette-shade-1            : rgb(0 0 0 / .05);
+    --neo-palette-shade-2            : rgb(0 0 0 / .1);
+    --neo-palette-shade-3            : rgb(0 0 0 / .16);
+    --neo-palette-shade-4            : rgb(0 0 0 / .32);
+    --neo-palette-shade-5            : rgb(0 0 0 / .5);
+    --neo-palette-tint-1             : rgb(255 255 255 / .05);
+    --neo-palette-tint-2             : rgb(255 255 255 / .1);
+
+    --neo-palette-neutral-50         : oklch(0.982 0.013 88.0);
+    --neo-palette-neutral-100        : oklch(0.951 0.018 88.0);
+    --neo-palette-neutral-200        : oklch(0.868 0.021 88.0);
+    --neo-palette-neutral-300        : oklch(0.790 0.024 88.0);
+    --neo-palette-neutral-400        : oklch(0.702 0.016 88.0);
+    --neo-palette-neutral-500        : oklch(0.608 0.011 270.0);
+    --neo-palette-neutral-600        : oklch(0.522 0.014 270.0);
+    --neo-palette-neutral-700        : oklch(0.445 0.017 270.0);
+    --neo-palette-neutral-800        : oklch(0.339 0.024 270.0);
+    --neo-palette-neutral-900        : oklch(0.245 0.026 270.0);
+    --neo-palette-neutral-950        : oklch(0.178 0.032 270.0);
+
+    --neo-palette-accent-50          : oklch(0.982 0.0083 265.0);
+    --neo-palette-accent-100         : oklch(0.951 0.0231 265.0);
+    --neo-palette-accent-200         : oklch(0.868 0.0643 265.0);
+    --neo-palette-accent-300         : oklch(0.790 0.1056 265.0);
+    --neo-palette-accent-400         : oklch(0.702 0.1551 265.0);
+    --neo-palette-accent-500         : oklch(0.608 0.2115 265.0);
+    --neo-palette-accent-600         : oklch(0.522 0.257 265.0);
+    --neo-palette-accent-700         : oklch(0.445 0.231 265.0);
+    --neo-palette-accent-800         : oklch(0.339 0.170 265.0);
+    --neo-palette-accent-900         : oklch(0.245 0.104 265.0);
+    --neo-palette-accent-950         : oklch(0.178 0.062 265.0);
+
+    --neo-palette-brand-50           : oklch(0.982 0.0089 35.0);
+    --neo-palette-brand-100          : oklch(0.951 0.0248 35.0);
+    --neo-palette-brand-200          : oklch(0.868 0.072 35.0);
+    --neo-palette-brand-300          : oklch(0.790 0.1234 35.0);
+    --neo-palette-brand-400          : oklch(0.702 0.1918 35.0);
+    --neo-palette-brand-500          : oklch(0.608 0.2132 35.0);
+    --neo-palette-brand-600          : oklch(0.522 0.1831 35.0);
+    --neo-palette-brand-700          : oklch(0.445 0.1561 35.0);
+    --neo-palette-brand-800          : oklch(0.339 0.1189 35.0);
+    --neo-palette-brand-900          : oklch(0.245 0.0859 35.0);
+    --neo-palette-brand-950          : oklch(0.178 0.052 35.0);
+
+    --neo-palette-danger-50          : oklch(0.982 0.0087 14.0);
+    --neo-palette-danger-100         : oklch(0.951 0.0245 14.0);
+    --neo-palette-danger-200         : oklch(0.868 0.062 14.0);
+    --neo-palette-danger-300         : oklch(0.790 0.105 14.0);
+    --neo-palette-danger-400         : oklch(0.702 0.156 14.0);
+    --neo-palette-danger-500         : oklch(0.608 0.198 14.0);
+    --neo-palette-danger-600         : oklch(0.522 0.192 14.0);
+    --neo-palette-danger-700         : oklch(0.445 0.163 14.0);
+    --neo-palette-danger-800         : oklch(0.339 0.133 14.0);
+    --neo-palette-danger-900         : oklch(0.245 0.085 14.0);
+    --neo-palette-danger-950         : oklch(0.178 0.047 14.0);
+
+    --neo-palette-warning-50         : oklch(0.982 0.0177 83.0);
+    --neo-palette-warning-100        : oklch(0.951 0.0488 83.0);
+    --neo-palette-warning-200        : oklch(0.868 0.109 83.0);
+    --neo-palette-warning-300        : oklch(0.790 0.152 83.0);
+    --neo-palette-warning-400        : oklch(0.702 0.1443 83.0);
+    --neo-palette-warning-500        : oklch(0.608 0.125 83.0);
+    --neo-palette-warning-600        : oklch(0.522 0.1073 83.0);
+    --neo-palette-warning-700        : oklch(0.445 0.0915 83.0);
+    --neo-palette-warning-800        : oklch(0.339 0.0697 83.0);
+    --neo-palette-warning-900        : oklch(0.245 0.0503 83.0);
+    --neo-palette-warning-950        : oklch(0.178 0.030 83.0);
+
+    --neo-palette-success-50         : oklch(0.982 0.016 160.0);
+    --neo-palette-success-100        : oklch(0.951 0.044 160.0);
+    --neo-palette-success-200        : oklch(0.868 0.089 160.0);
+    --neo-palette-success-300        : oklch(0.790 0.147 160.0);
+    --neo-palette-success-400        : oklch(0.702 0.147 160.0);
+    --neo-palette-success-500        : oklch(0.608 0.132 160.0);
+    --neo-palette-success-600        : oklch(0.522 0.111 160.0);
+    --neo-palette-success-700        : oklch(0.445 0.094 160.0);
+    --neo-palette-success-800        : oklch(0.339 0.075 160.0);
+    --neo-palette-success-900        : oklch(0.245 0.050 160.0);
+    --neo-palette-success-950        : oklch(0.178 0.028 160.0);
+
+    --neo-palette-info-50            : oklch(0.982 0.0129 218.0);
+    --neo-palette-info-100           : oklch(0.951 0.0357 218.0);
+    --neo-palette-info-200           : oklch(0.868 0.079 218.0);
+    --neo-palette-info-300           : oklch(0.790 0.120 218.0);
+    --neo-palette-info-400           : oklch(0.702 0.1261 218.0);
+    --neo-palette-info-500           : oklch(0.608 0.1092 218.0);
+    --neo-palette-info-600           : oklch(0.522 0.0937 218.0);
+    --neo-palette-info-700           : oklch(0.445 0.0799 218.0);
+    --neo-palette-info-800           : oklch(0.339 0.0609 218.0);
+    --neo-palette-info-900           : oklch(0.245 0.044 218.0);
+    --neo-palette-info-950           : oklch(0.178 0.0319 218.0);
+
+    /* Colour roles. */
+    --neo-color-background-canvas            : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-950));
+    --neo-color-background-surface           : light-dark(var(--neo-palette-neutral-50), var(--neo-palette-neutral-900));
+    --neo-color-background-surface-raised    : light-dark(var(--neo-palette-neutral-50), var(--neo-palette-neutral-800));
+    --neo-color-background-field             : light-dark(var(--neo-palette-white), var(--neo-palette-neutral-950));
+    --neo-color-background-inverse           : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-50));
+    --neo-color-background-scrim             : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5));
+    --neo-color-background-neutral-hover     : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-tint-1));
+    --neo-color-background-neutral-active    : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
+    --neo-color-background-disabled          : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-950));
+    --neo-color-background-track             : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-background-track-hover       : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-400));
+    --neo-color-background-handle            : var(--neo-color-text-on-accent);
+    --neo-color-background-accent            : light-dark(var(--neo-palette-accent-600), var(--neo-palette-accent-300));
+    --neo-color-background-accent-hover      : light-dark(var(--neo-palette-accent-700), var(--neo-palette-accent-200));
+    --neo-color-background-accent-active     : light-dark(var(--neo-palette-accent-800), var(--neo-palette-accent-100));
+    --neo-color-background-accent-subtle     : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-900));
+    --neo-color-background-selected          : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));
+    --neo-color-background-selected-strong   : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-700));
+    --neo-color-background-brand             : var(--neo-palette-brand-600);
+    --neo-color-background-brand-subtle      : light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900));
+    --neo-color-background-danger-subtle     : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
+    --neo-color-background-warning-subtle    : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
+    --neo-color-background-success-subtle    : light-dark(var(--neo-palette-success-100), var(--neo-palette-success-900));
+    --neo-color-background-info-subtle       : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900));
+    --neo-color-text-default                 : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-100));
+    --neo-color-text-strong                  : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-50));
+    --neo-color-text-muted                   : light-dark(var(--neo-palette-neutral-800), var(--neo-palette-neutral-300));
+    --neo-color-text-subtle                  : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
+    --neo-color-text-disabled                : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-600));
+    --neo-color-text-inverse                 : light-dark(var(--neo-palette-white),       var(--neo-palette-black));
+    --neo-color-text-accent                  : light-dark(var(--neo-palette-accent-600), var(--neo-palette-accent-300));
+    --neo-color-text-on-accent               : light-dark(var(--neo-palette-white), var(--neo-palette-neutral-950));
+    --neo-color-text-brand                   : light-dark(var(--neo-palette-brand-700), var(--neo-palette-brand-300));
+    --neo-color-text-danger                  : light-dark(var(--neo-palette-danger-700),  var(--neo-palette-danger-300));
+    --neo-color-text-warning                 : light-dark(var(--neo-palette-warning-700), var(--neo-palette-warning-300));
+    --neo-color-text-success                 : light-dark(var(--neo-palette-success-700), var(--neo-palette-success-300));
+    --neo-color-text-info                    : light-dark(var(--neo-palette-info-700),    var(--neo-palette-info-300));
+    --neo-color-border-default               : light-dark(var(--neo-palette-neutral-400), var(--neo-palette-neutral-600));
+    --neo-color-border-subtle                : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-900));
+    --neo-color-border-strong                : light-dark(var(--neo-palette-neutral-900), var(--neo-palette-neutral-300));
+    --neo-color-border-strong-hover          : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-100));
+    --neo-color-border-repaired              : var(--neo-color-border-strong);
+    --neo-color-border-accent                : light-dark(var(--neo-palette-accent-600), var(--neo-palette-accent-300));
+    --neo-color-border-accent-hover          : light-dark(var(--neo-palette-accent-700), var(--neo-palette-accent-200));
+    --neo-color-border-brand                 : light-dark(var(--neo-palette-brand-700), var(--neo-palette-brand-300));
+    --neo-color-border-danger                : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-400));
+    --neo-color-border-warning               : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-400));
+    --neo-color-border-success               : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-400));
+    --neo-color-border-info                  : light-dark(var(--neo-palette-info-600),    var(--neo-palette-info-400));
+    --neo-color-focus-ring                   : light-dark(var(--neo-palette-brand-600), var(--neo-palette-brand-300));
+    --neo-color-shadow                       : light-dark(var(--neo-palette-neutral-900), var(--neo-palette-black));
+    --neo-color-shadow-ring                  : light-dark(var(--neo-palette-neutral-900), var(--neo-palette-neutral-400));
+    --neo-color-shadow-strong                : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5));
+
+    /* Space. */
+    --neo-space-0-5                                 : 2px;
+    --neo-space-1                                   : 4px;
+    --neo-space-2                                   : 8px;
+    --neo-space-3                                   : 12px;
+    --neo-space-4                                   : 16px;
+    --neo-space-5                                   : 20px;
+    --neo-space-6                                   : 24px;
+    --neo-space-8                                   : 32px;
+    --neo-space-10                                  : 40px;
+    --neo-space-12                                  : 48px;
+    --neo-space-16                                  : 64px;
+    --neo-space-20                                  : 80px;
+    --neo-space-24                                  : 96px;
+
+    /* Control and density. */
+    --neo-control-height-small                      : 26px;
+    --neo-control-height-medium                     : 36px;
+    --neo-control-height-large                      : 48px;
+    --neo-control-height-small-compact              : 20px;
+    --neo-control-height-medium-compact             : 26px;
+    --neo-control-height-large-compact              : 40px;
+    --neo-control-height-small-comfortable          : 34px;
+    --neo-control-height-medium-comfortable         : 44px;
+    --neo-control-height-large-comfortable          : 60px;
+    --neo-control-padding-inline-small              : var(--neo-space-2);
+    --neo-control-padding-inline-medium             : var(--neo-space-3);
+    --neo-control-padding-inline-large              : var(--neo-space-4);
+    --neo-control-font-size-small                   : var(--neo-font-size-caption);
+    --neo-control-font-size-medium                  : var(--neo-font-size-small);
+    --neo-control-font-size-large                   : var(--neo-font-size-body);
+    --neo-control-gap                               : var(--neo-space-1);
+    --neo-control-radius                            : var(--neo-radius-medium);
+    --neo-control-border-width                      : var(--neo-border-width-thin);
+
+    /* Type. */
+    --neo-font-family-sans                          : 'DM Sans', 'Source Sans 3', system-ui, sans-serif;
+    --neo-font-family-display                       : 'DM Sans', 'Source Sans 3', system-ui, sans-serif;
+    --neo-font-family-mono                          : 'IBM Plex Mono', 'Source Code Pro', monospace;
+    --neo-font-smoothing                            : antialiased;
+    --neo-font-weight-regular                       : 400;
+    --neo-font-weight-medium                        : 550;
+    --neo-font-weight-semibold                      : 650;
+    --neo-font-weight-bold                          : 800;
+    --neo-font-size-caption                         : 0.75rem;
+    --neo-font-size-small                           : 0.875rem;
+    --neo-font-size-body                            : 1rem;
+    --neo-font-size-code                            : 0.875rem;
+    --neo-font-size-heading-3                       : 1.25rem;
+    --neo-font-size-heading-2                       : 1.75rem;
+    --neo-font-size-heading-1                       : 2.5rem;
+    --neo-line-height-tight                         : 1.2;
+    --neo-line-height-normal                        : 1.5;
+    --neo-letter-spacing-heading                    : -0.045em;
+
+    /* Shape. */
+    --neo-radius-none                               : 0;
+    --neo-radius-small                              : 1px;
+    --neo-radius-medium                             : 2px;
+    --neo-radius-large                              : 4px;
+    --neo-radius-extra-large                        : 8px;
+    --neo-radius-full                               : 9999px;
+    --neo-border-width-thin                         : 1px;
+    --neo-border-width-thick                        : 2px;
+    --neo-focus-ring-width                          : 2px;
+    --neo-focus-ring-offset                         : -2px;
+    --neo-opacity-disabled                          : 0.5;
+
+    /* Elevation. */
+    --neo-elevation-0                               : none;
+    --neo-elevation-1                               : 0 0 0 1px var(--neo-color-shadow-ring), 2px 2px 0 var(--neo-color-shadow);
+    --neo-elevation-2                               : 0 0 0 1px var(--neo-color-shadow-ring), 4px 4px 0 var(--neo-color-shadow);
+    --neo-elevation-3                               : 0 0 0 1px var(--neo-color-shadow-ring), 6px 6px 0 var(--neo-color-shadow);
+    --neo-elevation-4                               : 0 0 0 1px var(--neo-color-shadow-ring), 9px 9px 0 var(--neo-color-shadow);
+
+    /* Motion. */
+    --neo-duration-fast                             : 90ms;
+    --neo-duration-base                             : 140ms;
+    --neo-duration-panel                            : 210ms;
+    --neo-duration-stage                            : 300ms;
+    --neo-duration-stagger                          : 0ms;
+    --neo-ease-out                                  : cubic-bezier(.16, 1, .32, 1);
+    --neo-ease-in                                   : cubic-bezier(0.55, 0, 0.55, 0.2);
+}

@@ -636,6 +636,21 @@ test.describe('Neo.main.addon.DragDrop — main-thread resize preview', () => {
         expect(DragDrop.prototype.resolveDragZoneId.call(addon, [{id: 'reused-root'}])).toBe('new-zone')
     });
 
+    test('the handshake answers where the fixed proxy\'s origin lies, before that proxy exists', () => {
+        const addon    = createAddonContext({dragElementRootId: null, dragZoneId: null, zoneRegistrations: {}}),
+              original = DomAccess.getFixedOrigin;
+
+        // What iOS Safari reads with the page pinch-zoomed to 2.4x
+        DomAccess.getFixedOrigin = subject => subject ? {x: 0, y: 0} : {x: -141, y: -239};
+
+        try {
+            expect(DragDrop.prototype.setConfigs.call(addon, {dragElementRootId: 'root', dragZoneId: 'zone'}))
+                .toEqual({boundaryContainerRect: null, fixedOrigin: {x: -141, y: -239}})
+        } finally {
+            DomAccess.getFixedOrigin = original
+        }
+    });
+
     test('a same-gesture registration replaces a retired target and replays the latest pointer frame', () => {
         const
             first             = createState(),
@@ -1396,6 +1411,43 @@ test.describe('Neo.main.addon.DragDrop — the Pointer sensor surface', () => {
         expect(finishCalls).toBe(1)
     });
 
+    test('drag:end states where the proxy belongs after the last move, with no proxy in the DOM', () => {
+        const
+            originalSend = DomEvents.sendMessageToApp,
+            sent         = [],
+            drop         = config => {
+                const addon = createAddonContext({
+                    allowOverdrag        : false,
+                    bodyCursorStyle      : null,
+                    boundaryContainerRect: {bottom: 460, left: 0, right: 900, top: 0},
+                    dragCancelled        : false,
+                    dragProxyElement     : null,
+                    dragProxyRect        : {height: 40, width: 200},
+                    dragResize           : null,
+                    dragZoneId           : 'zone-1',
+                    lastClientX          : 300,
+                    lastClientY          : 200,
+                    offsetX              : 20,
+                    offsetY              : 10,
+                    ...config
+                });
+
+                addon.onDragEnd(sensorEvent('pointerup', [hit, parent, windowRef]));
+
+                return sent.pop().proxyPosition
+            };
+
+        DomEvents.sendMessageToApp = data => sent.push(data);
+
+        try {
+            expect(drop()).toEqual({left: 280, top: 190});
+            expect(drop({lastClientX: 890, lastClientY: 455}), 'clamped like the proxy').toEqual({left: 700, top: 420});
+            expect(drop({allowOverdrag: true, lastClientX: 890, lastClientY: 455})).toEqual({left: 870, top: 445})
+        } finally {
+            DomEvents.sendMessageToApp = originalSend
+        }
+    });
+
     test('setDragProxyElement syncs a mid-gesture mounted proxy to the latest clamped pointer coordinates (#22153)', () => {
         const
             frames       = [],
@@ -1482,6 +1534,8 @@ test.describe('Neo.main.addon.DragDrop — the Pointer sensor surface', () => {
             addon.resetDragState();
             addon.setDragProxyElement({id: 'completed', gestureId: 7});
             expect(addon.dragProxyElement).toBeNull();
+            addon.setDragProxyElement({id: 'completed'});
+            expect(addon.dragProxyElement, 'a proxy without a gesture of its own must not join the next one').toBeNull();
             expect(sent).toHaveLength(4)
         } finally {
             DomEvents.sendMessageToApp = saved;
@@ -1519,6 +1573,7 @@ test.describe('Neo.main.addon.DragDrop — the Pointer sensor surface', () => {
                 dragProxyRect         : {height: 40, left: 10, top: 20, width: 120},
                 dragResize            : null,
                 dragZoneId            : 'zone-sub',
+                gestureId             : 1,
                 getEventData          : () => ({}),
                 isWindowDragging      : false,
                 lastClientX           : 80,

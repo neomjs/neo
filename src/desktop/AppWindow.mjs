@@ -176,7 +176,7 @@ class AppWindow extends Dialog {
     }
 
     /**
-     * @summary Completes an opt-in gesture at its pointer position. Ordinary dialogs keep their proxy-based release.
+     * @summary Completes an opt-in gesture in its zone, which knows about the popup. Ordinary dialogs land on their own.
      * @param {Object} data
      */
     onDragEnd(data) {

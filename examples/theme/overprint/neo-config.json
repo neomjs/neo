@@ -1,0 +1,8 @@
+{
+    "appPath"     : "examples/theme/overprint/app.mjs",
+    "basePath"    : "../../../",
+    "environment" : "development",
+    "mainPath"    : "./Main.mjs",
+    "themes"      : ["neo-theme-overprint-light", "neo-theme-overprint-dark"],
+    "themeCatalog": true
+}

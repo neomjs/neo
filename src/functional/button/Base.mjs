@@ -171,20 +171,20 @@ class Button extends FunctionalBase {
      * @returns {Object}
      */
     createVdom(config, data) {
-        const me = this,
-              {
-                  ariaCurrent, badgePosition, badgeText, cls, editRoute, iconCls, iconColor, iconPosition,
-                  pressed, ripples, route, style, tag, text, url, urlTarget, useRippleEffect
-              }  = config;
+        let me = this,
+            {
+                ariaCurrent, badgePosition, badgeText, cls, editRoute, iconCls, iconColor, iconPosition,
+                pressed, ripples, route, style, tag, text, url, urlTarget, useRippleEffect
+            }  = config;
 
-        const vdomCls = [...me.baseCls, ...cls || []];
+        let vdomCls = [...me.baseCls, ...cls || []];
         NeoArray.toggle(vdomCls, 'no-text', !text);
         NeoArray.toggle(vdomCls, 'pressed', pressed);
         vdomCls.push('icon-' + iconPosition);
 
-        const link     = !editRoute && route || url;
-        const finalTag = link ? 'a' : tag;
-        const vdom     = {
+        let link     = !editRoute && route || url,
+            finalTag = link ? 'a' : tag,
+            vdom     = {
             tag   : finalTag,
             cls   : vdomCls,
             style,
@@ -252,10 +252,10 @@ class Button extends FunctionalBase {
         me.route && me.changeRoute();
 
         if (me.useRippleEffect) {
-            const buttonRect = data.path[0].rect;
-            const diameter   = Math.max(buttonRect.height, buttonRect.width);
-            const radius     = diameter / 2;
-            const rippleId   = Neo.getId('ripple');
+            let buttonRect = data.path[0].rect,
+                diameter   = Math.max(buttonRect.height, buttonRect.width),
+                radius     = diameter / 2,
+                rippleId   = Neo.getId('ripple');
 
             // Add a new ripple to the state
             me.ripples = [...me.ripples, {
@@ -283,7 +283,7 @@ class Button extends FunctionalBase {
      * @protected
      */
     afterSetMenu(value, oldValue) {
-        const me = this;
+        let me = this;
 
         if (value) {
             // Ensure menuList is destroyed before creating a new one
@@ -291,23 +291,23 @@ class Button extends FunctionalBase {
             me.menuList = null;
 
             import('../../menu/List.mjs').then(module => {
-                const isArray                    = Array.isArray(value),
-                      items                      = isArray ? value : value.items,
-                      menuConfig                 = isArray ? {} : value,
-                      stateProvider              = me.getStateProvider(),
-                      {appName, theme, windowId} = me,
+                let isArray                    = Array.isArray(value),
+                    items                      = isArray ? value : value.items,
+                    menuConfig                 = isArray ? {} : value,
+                    stateProvider              = me.getStateProvider(),
+                    {appName, theme, windowId} = me,
 
-                      config                     = Neo.merge({
-                          module         : module.default,
-                          align          : {edgeAlign: 't0-b0', target: me.id},
-                          appName,
-                          displayField   : 'text',
-                          floating       : true,
-                          hidden         : true,
-                          parentComponent: me,
-                          theme,
-                          windowId
-                      }, menuConfig);
+                    config                     = Neo.merge({
+                        module         : module.default,
+                        align          : {edgeAlign: 't0-b0', target: me.id},
+                        appName,
+                        displayField   : 'text',
+                        floating       : true,
+                        hidden         : true,
+                        parentComponent: me,
+                        theme,
+                        windowId
+                    }, menuConfig);
 
                 if (items) {
                     config.items = items
@@ -386,7 +386,7 @@ class Button extends FunctionalBase {
      * @protected
      */
     changeRoute() {
-        const me = this;
+        let me = this;
         me.editRoute && Neo.Main.editRoute(me.route)
     }
 
@@ -394,7 +394,7 @@ class Button extends FunctionalBase {
      * @param args
      */
     destroy(...args) {
-        const me = this;
+        let me = this;
 
         clearTimeout(me.rippleCleanupTimeout);
         me.menuList?.destroy(true, false);
@@ -405,8 +405,8 @@ class Button extends FunctionalBase {
      *
      */
     async toggleMenu() {
-        const me       = this;
-        let {menuList} = me,
+        let me         = this,
+            {menuList} = me,
             hidden     = !menuList?.hidden;
 
         if (menuList) {

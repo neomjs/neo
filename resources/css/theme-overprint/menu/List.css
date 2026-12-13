@@ -1,0 +1,5 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-menu-list-border-radius               : var(--neo-radius-small);
+    --neo-menu-list-border-color                : var(--neo-color-border-strong);
+    --neo-menu-list-item-background-color-hover : var(--neo-color-background-accent-subtle);
+}

@@ -30,7 +30,7 @@ class TreeAccordionModel extends TreeModel {
             childRecord = null;
 
         for (let i = 0; i < view.store.count; i++) {
-            const item = view.store.getAt(i);
+            let item = view.store.getAt(i);
 
             if (item.parentId === recordId) {
                 childRecord = item;
@@ -69,7 +69,7 @@ class TreeAccordionModel extends TreeModel {
             previousItemRecord;
 
         for (let i = 0; i < store.count; i++) {
-            const item = store.getAt(i);
+            let item = store.getAt(i);
 
             if (hasFoundNext && item.parentId === parentRecordId) {
                 nextItemRecord = item;
@@ -230,7 +230,7 @@ class TreeAccordionModel extends TreeModel {
         }
 
         if (newRecord) {
-            const itemId = view.getItemId(newRecord[me.view.getKeyProperty()]);
+            let itemId = view.getItemId(newRecord[me.view.getKeyProperty()]);
 
             me.selectAndScrollIntoView(itemId)
         }
@@ -259,7 +259,7 @@ class TreeAccordionModel extends TreeModel {
             record, rootItemId;
 
         for (let i = 0; i < store.count; i++) {
-            const record = store.getAt(i);
+            let record = store.getAt(i);
 
             if (!record.parentId) {
                 rootItemId = view.getItemId(record[view.getKeyProperty()]);

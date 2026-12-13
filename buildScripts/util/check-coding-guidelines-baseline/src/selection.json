@@ -14,8 +14,7 @@
   },
   "src/selection/GalleryModel.mjs": {
     "class-summary-first": ["GalleryModel"],
-    "method-order": ["GalleryModel.getItemVdomId"],
-    "no-method-const": ["GalleryModel.navigateHorizontal","GalleryModel.onNavKeyColumn","GalleryModel.onNavKeyRow"]
+    "method-order": ["GalleryModel.getItemVdomId"]
   },
   "src/selection/HelixModel.mjs": {
     "class-summary-first": ["HelixModel"],
@@ -31,13 +30,11 @@
     "max-positional-params": ["Model.deselect","Model.select"],
     "method-jsdoc": ["Model.beforeSetView","Model.destroy"],
     "method-order": ["Model.addDomListener","Model.getItemVdomId","Model.getSelectionItemId","Model.getSelectionRecord","Model.toJSON"],
-    "no-method-const": ["Model.toJSON"],
     "prefer-me-alias": ["Model.deselectAll"]
   },
   "src/selection/TreeAccordionModel.mjs": {
     "class-summary-first": ["TreeAccordionModel"],
-    "max-positional-params": ["TreeAccordionModel.toggleCollapsed"],
-    "no-method-const": ["TreeAccordionModel.checkForChild","TreeAccordionModel.checkForSibling","TreeAccordionModel.onNavKey","TreeAccordionModel.selectRoot"]
+    "max-positional-params": ["TreeAccordionModel.toggleCollapsed"]
   },
   "src/selection/TreeModel.mjs": {
     "class-summary-first": ["TreeModel"]
@@ -46,7 +43,6 @@
     "class-summary-first": ["BaseModel"],
     "max-positional-params": ["BaseModel.applyCellSelection","BaseModel.deselect","BaseModel.select","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],
     "method-order": ["BaseModel.deselect","BaseModel.deselectAllRows","BaseModel.getCellCls","BaseModel.getRowComponent","BaseModel.selectRow","BaseModel.toJSON","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],
-    "no-method-const": ["BaseModel.updateColumns","BaseModel.updateRenderedCells"],
     "no-private-methods": ["BaseModel.#getItemLookup"],
     "prefer-me-alias": ["BaseModel.toJSON"]
   },

@@ -78,6 +78,46 @@ test.describe('Portal home: who scrolls it', () => {
             await page.setViewportSize({height: 330, width: 750});
             await expect.poll(() => readHome(page)).toMatchObject({documentScrolls: true, headerTop: 0, homeScrolls: false});
             expect((await readHome(page)).paneHeight).toBeGreaterThan(400)
+        });
+
+        test('a Gantt bar and a board card stay under the finger that drags them', async ({page}) => {
+            await page.goto(HOME_URL);
+
+            const planning = page.locator('.portal-home-parts-planning'),
+                  proxy    = page.locator('.neo-dragproxy'),
+                  cdp      = await page.context().newCDPSession(page);
+
+            await expect(planning).toBeAttached({timeout: 30000});
+            await planning.evaluate(node => node.scrollIntoView());
+
+            for (const selector of ['.neo-timeline-bar.neo-draggable', '.neo-board-card']) {
+                const item = planning.locator(selector).first();
+
+                await expect(item).toBeVisible({timeout: 20000});
+                await item.evaluate(node => node.scrollIntoView({block: 'center'}));
+                expect((await readHome(page)).scrollY, 'control: the document is scrolled').toBeGreaterThan(1000);
+
+                const {height, width, x, y} = await item.boundingBox(),
+                      finger                = {id: 1, x: x + width / 2, y: y + height / 2};
+
+                await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [finger]});
+                await expect(proxy, `${selector} lifts on a long press`).toBeAttached();
+
+                // One day in the chart, which snaps its bars to days
+                for (let step = 0; step < 6; step++) {
+                    finger.x += 6;
+                    await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [finger]})
+                }
+
+                await expect.poll(async () => {
+                    const box = await proxy.boundingBox();
+
+                    return Math.max(Math.abs(box.x + box.width / 2 - finger.x), Math.abs(box.y + box.height / 2 - finger.y))
+                }, `${selector}: how far its middle is from the finger`).toBeLessThan(4);
+
+                await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+                await expect(proxy).not.toBeAttached()
+            }
         })
     });
 

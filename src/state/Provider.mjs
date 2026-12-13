@@ -245,7 +245,7 @@ class Provider extends Base {
      * @protected
      */
     afterSetFormulas(value, oldValue) {
-        const me = this;
+        let me = this;
 
         // Destroy old formula effects to prevent memory leaks and stale calculations.
         me.#formulaEffects.forEach(effect => effect.destroy());
@@ -254,9 +254,9 @@ class Provider extends Base {
         if (value) {
             Object.entries(value).forEach(([formulaKey, formulaFn]) => {
                 // Create a new lazy Effect. It will not run until explicitly told to.
-                const effect = new Effect({
+                let effect = new Effect({
                     fn: () => {
-                        const
+                        let
                             hierarchicalData = me.getHierarchyData(),
                             result           = formulaFn(hierarchicalData);
 
@@ -290,7 +290,7 @@ class Provider extends Base {
      * @protected
      */
     beforeSetStores(value, oldValue) {
-        const
+        let
             me         = this,
             owned      = me.#ownedStores,
             generation = me.#storesGeneration,
@@ -312,10 +312,10 @@ class Provider extends Base {
 
         try {
             if (value) {
-                const instances = {};
+                let instances = {};
 
                 Object.entries(value).forEach(([key, storeValue]) => {
-                    const storeId = me.getProviderStoreId(key, storeValue);
+                    let storeId = me.getProviderStoreId(key, storeValue);
 
                     if (storeId) {
                         storeIds[key] = storeId
@@ -331,7 +331,7 @@ class Provider extends Base {
                 });
 
                 Object.entries(value).forEach(([key, storeValue]) => {
-                    const providerCreates = Neo.typeOf(storeValue) !== 'NeoInstance';
+                    let providerCreates = Neo.typeOf(storeValue) !== 'NeoInstance';
 
                     // Whoever holds the id before the build tells a half-built store apart if the build throws
                     pendingId     = storeIds[key] || null;
@@ -343,7 +343,7 @@ class Provider extends Base {
                         me.bindCallback(listener, listenerKey, me, storeValue.listeners)
                     });
 
-                    const store = ClassSystemUtil.beforeSetInstance(storeValue, Store);
+                    let store = ClassSystemUtil.beforeSetInstance(storeValue, Store);
 
                     instances[key] = store;
 
@@ -356,7 +356,7 @@ class Provider extends Base {
             }
         } catch (error) {
             // A store that threw while its configs applied took its id, and nothing else reaches it
-            const halfBuilt = pendingId && Neo.get(pendingId);
+            let halfBuilt = pendingId && Neo.get(pendingId);
 
             created.forEach(retire);
             halfBuilt && halfBuilt !== pendingHolder && retire(halfBuilt);
@@ -385,7 +385,7 @@ class Provider extends Base {
      * @protected
      */
     getProviderStoreId(key, storeValue) {
-        const
+        let
             type       = Neo.typeOf(storeValue),
             generation = this.#storesGeneration,
             baseId     = generation > 0 ? `${this.id}__${key}__${generation}` : `${this.id}__${key}`;
@@ -428,7 +428,7 @@ class Provider extends Base {
         }
 
         if (type === 'Object') {
-            const config = {...storeValue};
+            let config = {...storeValue};
 
             if (!config.id) {
                 config.id = storeIds[key]
@@ -452,7 +452,7 @@ class Provider extends Base {
      * @param {String|Function} formatter The function that computes the value.
      */
     createBinding(componentId, configKey, formatter) {
-        const
+        let
             me        = this,
             mapKey    = `${componentId}-${configKey}`,
             oldEffect = me.#bindingEffects.get(mapKey);
@@ -463,11 +463,11 @@ class Provider extends Base {
             oldEffect.destroy()
         }
 
-        const effect = new Effect(() => {
-            const component = Neo.get(componentId);
+        let effect = new Effect(() => {
+            let component = Neo.get(componentId);
 
             if (component && !component.isDestroyed) {
-                const
+                let
                     hierarchicalData = me.getHierarchyData(),
                     newValue         = Neo.isFunction(formatter) ? formatter.call(me, hierarchicalData) : hierarchicalData[formatter];
 
@@ -548,7 +548,7 @@ class Provider extends Base {
      * shared, not owned).
      */
     destroy() {
-        const me = this;
+        let me = this;
 
         me.#clearRecordDataBindings();
 
@@ -582,7 +582,7 @@ class Provider extends Base {
      * @returns {*} value
      */
     getData(key) {
-        const ownerDetails = this.getOwnerOfDataProperty(key);
+        let ownerDetails = this.getOwnerOfDataProperty(key);
 
         if (ownerDetails) {
             return ownerDetails.owner.getDataConfig(ownerDetails.propertyName).get()
@@ -626,7 +626,7 @@ class Provider extends Base {
      * @private
      */
     #findDataOwner(path, track) {
-        const me = this;
+        let me = this;
 
         if (me.#dataConfigs[path]) {
             return {owner: me, propertyName: path}
@@ -634,7 +634,7 @@ class Provider extends Base {
 
         track && me.#dataKeyVersion.get();
 
-        const parent = me.getParent();
+        let parent = me.getParent();
 
         return parent ? parent.#findDataOwner(path, track) : null
     }
@@ -648,7 +648,7 @@ class Provider extends Base {
      * @private
      */
     #createDataConfig(path, value) {
-        const config = new Config(value);
+        let config = new Config(value);
 
         this.#dataConfigs[path] = config;
         this.#dataKeyVersion.set(++this.#dataKeyCount);
@@ -711,7 +711,7 @@ class Provider extends Base {
      * @returns {Boolean}
      */
     hasNestedDataStartingWith(path) {
-        const pathWithDot = `${path}.`;
+        let pathWithDot = `${path}.`;
 
         if (Object.keys(this.#dataConfigs).some(key => key.startsWith(pathWithDot))) {
             return true
@@ -729,7 +729,7 @@ class Provider extends Base {
      * @returns {String[]}
      */
     getTopLevelDataKeys(path) {
-        const keys = new Set();
+        let keys = new Set();
 
         this.#collectTopLevelDataKeys(path ? `${path}.` : '', keys);
 
@@ -749,7 +749,7 @@ class Provider extends Base {
 
         for (const fullPath in this.#dataConfigs) {
             if (fullPath.startsWith(pathPrefix)) {
-                const topLevelKey = fullPath.substring(pathPrefix.length).split('.')[0];
+                let topLevelKey = fullPath.substring(pathPrefix.length).split('.')[0];
 
                 if (topLevelKey) {
                     keys.add(topLevelKey)
@@ -794,7 +794,7 @@ class Provider extends Base {
      * @protected
      */
     internalSetData(key, value, originStateProvider) {
-        const me = this;
+        let me = this;
 
         if (Neo.isObject(key)) {
             Object.entries(key).forEach(([dataKey, dataValue]) => {
@@ -808,13 +808,13 @@ class Provider extends Base {
         // If the value is a Neo.data.Record, treat it as an atomic value => it will not enter this block.
         if (Neo.typeOf(value) === 'Object') {
             Object.entries(value).forEach(([nestedKey, nestedValue]) => {
-                const fullPath = `${key}.${nestedKey}`;
+                let fullPath = `${key}.${nestedKey}`;
                 me.internalSetData(fullPath, nestedValue, originStateProvider);
             });
             return // We've delegated the setting to deeper paths.
         }
 
-        const
+        let
             ownerDetails   = originStateProvider && me.#findDataOwner(key, false),
             targetProvider = ownerDetails ? ownerDetails.owner : (originStateProvider || me);
 
@@ -829,15 +829,15 @@ class Provider extends Base {
             latestValue = value;
 
         while (path.includes('.')) {
-            const leafKey = path.split('.').pop();
+            let leafKey = path.split('.').pop();
             path = path.substring(0, path.lastIndexOf('.'));
 
-            const parentConfig = targetProvider.getDataConfig(path);
+            let parentConfig = targetProvider.getDataConfig(path);
 
             if (parentConfig) {
-                const oldParentValue = parentConfig.get();
+                let oldParentValue = parentConfig.get();
                 if (Neo.isObject(oldParentValue)) {
-                    const newParentValue = { ...oldParentValue, [leafKey]: latestValue };
+                    let newParentValue = { ...oldParentValue, [leafKey]: latestValue };
                     parentConfig.set(newParentValue);
                     latestValue = newParentValue;
                 } else {
@@ -846,7 +846,7 @@ class Provider extends Base {
             } else {
                 // If the parent config doesn't exist, we need to create it to support bubbling.
                 // This is crucial for creating new nested data structures at runtime.
-                const newParentValue = {[leafKey]: latestValue};
+                let newParentValue = {[leafKey]: latestValue};
                 me.#setConfigValue(targetProvider, path, newParentValue);
                 latestValue = newParentValue
             }
@@ -894,7 +894,7 @@ class Provider extends Base {
         let me = this;
 
         Object.entries(obj).forEach(([key, value]) => {
-            const fullPath = path ? `${path}.${key}` : key;
+            let fullPath = path ? `${path}.${key}` : key;
 
             value = me.adjustValue(value);
 
@@ -976,7 +976,7 @@ class Provider extends Base {
      * @private
      */
     #onRecordDataChange(path, payload) {
-        const {fields} = payload;
+        let {fields} = payload;
 
         if (this.isDestroying) {
             return
@@ -985,7 +985,7 @@ class Provider extends Base {
         EffectManager.pause();
         try {
             fields.forEach(({name, oldValue, value}) => {
-                const fieldPath = `${path}.${name}`;
+                let fieldPath = `${path}.${name}`;
 
                 this.#setConfigValue(this, fieldPath, value, oldValue);
                 this.#syncRecordParentPath(path, fieldPath, value)
@@ -1003,7 +1003,7 @@ class Provider extends Base {
      * @private
      */
     #bindRecordData(path, record) {
-        const current = this.#recordDataBindings.get(path);
+        let current = this.#recordDataBindings.get(path);
 
         if (current?.record === record) {
             this.#syncRecordDataFields(path, record);
@@ -1012,7 +1012,7 @@ class Provider extends Base {
 
         this.#unbindRecordData(path);
 
-        const unsubscribe = RecordFactory.observeRecord(record, data => this.#onRecordDataChange(path, data));
+        let unsubscribe = RecordFactory.observeRecord(record, data => this.#onRecordDataChange(path, data));
         this.#recordDataBindings.set(path, {record, unsubscribe});
         this.#syncRecordDataFields(path, record)
     }
@@ -1025,14 +1025,14 @@ class Provider extends Base {
      * @private
      */
     #syncRecordDataFields(path, record) {
-        const data = record.toJSON?.();
+        let data = record.toJSON?.();
 
         if (Neo.typeOf(data) !== 'Object') {
             return
         }
 
         Object.entries(data).forEach(([key, value]) => {
-            const fieldPath = `${path}.${key}`;
+            let fieldPath = `${path}.${key}`;
 
             this.#setConfigValue(this, fieldPath, value);
 
@@ -1056,14 +1056,14 @@ class Provider extends Base {
             path        = fieldPath;
 
         while (path.includes('.')) {
-            const leafKey = path.split('.').pop();
+            let leafKey = path.split('.').pop();
             path = path.substring(0, path.lastIndexOf('.'));
 
             if (path === recordPath) {
                 break
             }
 
-            const
+            let
                 oldParentValue = this.getDataConfig(path)?.get(),
                 newParentValue = Neo.typeOf(oldParentValue) === 'Object'
                     ? {...oldParentValue, [leafKey]: latestValue}
@@ -1096,7 +1096,7 @@ class Provider extends Base {
      * @private
      */
     #unbindRecordData(path) {
-        const current = this.#recordDataBindings.get(path);
+        let current = this.#recordDataBindings.get(path);
 
         if (!current) {
             return
@@ -1150,7 +1150,7 @@ class Provider extends Base {
      * @returns {Object}
      */
     toJSON() {
-        const
+        let
             me     = this,
             stores = {};
 

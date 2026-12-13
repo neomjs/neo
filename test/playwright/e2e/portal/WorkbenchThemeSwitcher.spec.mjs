@@ -37,7 +37,9 @@ const
         'neo-theme-vega-light'      : 'Seam and Sprig Light',
         'neo-theme-vega-dark'       : 'Seam and Sprig Dark',
         'neo-theme-ada-light'       : 'Two Pans Light',
-        'neo-theme-ada-dark'        : 'Two Pans Dark'
+        'neo-theme-ada-dark'        : 'Two Pans Dark',
+        'neo-theme-overprint-light' : 'Overprint Light',
+        'neo-theme-overprint-dark'  : 'Overprint Dark'
     },
     labelOf = theme => canonicalLabels[theme] ?? theme.slice('neo-theme-'.length).split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' '),
     // The theme a node's custom properties resolve against: the closest theme class at or above it

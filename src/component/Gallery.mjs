@@ -386,12 +386,12 @@ class Gallery extends Component {
      * @protected
      */
     async syncMountedGallery(value) {
-        const me         = this,
-              worker     = Neo.currentWorker,
-              windowId   = me.windowId,
-              generation = ++me.#mountGeneration,
-              current    = () => !me.isDestroying && !me.isDestroyed && me.mounted &&
-                  me.windowId === windowId && me.#mountGeneration === generation;
+        let me         = this,
+            worker     = Neo.currentWorker,
+            windowId   = me.windowId,
+            generation = ++me.#mountGeneration,
+            current    = () => !me.isDestroying && !me.isDestroyed && me.mounted &&
+                me.windowId === windowId && me.#mountGeneration === generation;
 
         me.#pendingInitialSelection = false;
         if (!value) {
@@ -406,7 +406,7 @@ class Gallery extends Component {
                 return
             }
 
-            const data = await worker.promiseMessage(windowId, {
+            let data = await worker.promiseMessage(windowId, {
                 action    : 'readDom',
                 appName   : me.appName,
                 attributes: ['offsetHeight', 'offsetWidth'],
@@ -433,15 +433,15 @@ class Gallery extends Component {
      * A requested key stays pending until its record arrives; a load finishing without it never substitutes a default.
      */
     #selectInitialItem() {
-        const me = this,
-              sm = me.selectionModel;
+        let me = this,
+            sm = me.selectionModel;
 
         if (!me.#pendingInitialSelection || !me.mounted) {
             return
         }
 
-        const selection = sm.getSelection(),
-              count     = Math.min(me.maxItems, me.store.getCount());
+        let selection = sm.getSelection(),
+            count     = Math.min(me.maxItems, me.store.getCount());
         if (!selection.length && !me.selectOnMount) {
             me.#pendingInitialSelection = false;
             return
@@ -450,8 +450,8 @@ class Gallery extends Component {
             return
         }
 
-        const index = Math.max(0, Math.min(count - 1, Math.floor(count / me.amountRows))),
-              key   = selection.length ? selection[0] : me.getRecordId(me.store.getAt(index));
+        let index = Math.max(0, Math.min(count - 1, Math.floor(count / me.amountRows))),
+            key   = selection.length ? selection[0] : me.getRecordId(me.store.getAt(index));
         me.#pendingInitialSelection = false;
         sm.select(key)
     }

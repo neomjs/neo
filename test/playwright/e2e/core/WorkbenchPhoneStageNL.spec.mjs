@@ -94,19 +94,27 @@ test.describe('Workbench stage on a phone', () => {
             timeout: 15000
         }).toBe(1);
 
-        const layout = await page.evaluate(() => {
-            const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        await Promise.all([
+            expect(page.locator('.neo-configuration-panel-body')).toBeVisible({timeout: 15000}),
+            expect(page.locator('.neo-workbench-code-panel')).toBeVisible({timeout: 15000}),
+            expect(page.locator('.neo-workbench-stage')).toBeVisible({timeout: 15000})
+        ]);
 
-            return {
-                bodyHeight : rect('.neo-configuration-panel-body').height,
-                codeBottom : rect('.neo-workbench-code-panel').bottom,
-                stageBottom: rect('.neo-workbench-stage').bottom,
-                viewport   : innerHeight
-            }
-        });
+        await expect(async () => {
+            const layout = await page.evaluate(() => {
+                const rect = selector => document.querySelector(selector).getBoundingClientRect();
 
-        expect(layout.bodyHeight, 'two rows of controls').toBeGreaterThanOrEqual(110);
-        expect(layout.codeBottom, 'the code panel ends inside the viewport').toBeLessThanOrEqual(layout.viewport);
-        expect(layout.stageBottom).toBeLessThan(layout.codeBottom)
+                return {
+                    bodyHeight : rect('.neo-configuration-panel-body').height,
+                    codeBottom : rect('.neo-workbench-code-panel').bottom,
+                    stageBottom: rect('.neo-workbench-stage').bottom,
+                    viewport   : innerHeight
+                }
+            });
+
+            expect(layout.bodyHeight, 'two rows of controls').toBeGreaterThanOrEqual(110);
+            expect(layout.codeBottom, 'the code panel ends inside the viewport').toBeLessThanOrEqual(layout.viewport);
+            expect(layout.stageBottom).toBeLessThan(layout.codeBottom)
+        }).toPass({timeout: 15000})
     })
 });

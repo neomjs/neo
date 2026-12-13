@@ -547,6 +547,52 @@ test.describe('Neo.data.Store', () => {
                 s.destroy()
             })
         }
+    });
+
+    // 'two' sits between two rows the filter hides, so its visible index differs from its original one
+    test.describe('One record per row across the filtered view and allItems', () => {
+        const makeRows = () => [{id: 'one', units: 20}, {id: 'two', units: 80}, {id: 'three', units: 50}];
+
+        for (const autoInitRecords of [true, false]) {
+            for (const first of ['filtered', 'all']) {
+                test(`both reads share one record, each edit notifies once, clearFilters keeps it (autoInitRecords=${autoInitRecords}, first read: ${first})`, () => {
+                    const s = Neo.create(Store, {
+                        autoInitRecords,
+                        model: {module: Model, fields: [{name: 'id', type: 'String'}, {name: 'units', type: 'Integer'}]},
+                        data : makeRows()
+                    });
+
+                    s.filters = [{property: 'id', value: 'two'}];
+                    first === 'filtered' && s.getAt(0);
+
+                    const mirror  = s.allItems.get('two'),
+                          visible = s.getAt(0),
+                          events  = [];
+
+                    expect(visible).toBe(mirror);
+
+                    s.on('recordChange', ({record}) => events.push(record));
+                    mirror.units  = 75;
+                    visible.units = 60;
+
+                    expect([mirror.units, visible.units]).toEqual([60, 60]);
+                    expect(events).toHaveLength(2);
+                    expect(events[0]).toBe(mirror);
+                    expect(events[1]).toBe(mirror);
+                    expect(s.get('one')).toBeNull();
+
+                    if (!autoInitRecords) {
+                        expect(s.allItems._items.map(item => RecordFactory.isRecord(item)), 'unvisited rows stay raw').toEqual([false, true, false])
+                    }
+
+                    s.clearFilters();
+                    expect(s.get('two')).toBe(mirror);
+                    expect(s.get('two').units).toBe(60);
+
+                    s.destroy()
+                })
+            }
+        }
     })
 });
 

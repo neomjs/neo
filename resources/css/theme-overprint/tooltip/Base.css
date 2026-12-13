@@ -1,0 +1,8 @@
+:where(.neo-theme-overprint-light, .neo-theme-overprint-dark) {
+    --neo-tooltip-background-color : var(--neo-color-background-inverse);
+    --neo-tooltip-color            : var(--neo-color-text-inverse);
+    --neo-tooltip-font-family      : var(--neo-font-family-mono);
+    --neo-tooltip-font-size        : var(--neo-font-size-caption);
+    --neo-tooltip-box-shadow       : var(--neo-elevation-1);
+    --neo-tooltip-border-radius    : var(--neo-radius-none);
+}

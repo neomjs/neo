@@ -166,7 +166,7 @@ class MapboxGL extends Component {
         super.afterSetMounted(value, oldValue);
 
         if (value) {
-            const opts = {
+            let opts = {
                 accessToken: me.accessToken,
                 appName,
                 center     : me.center,
@@ -299,7 +299,7 @@ class MapboxGL extends Component {
      * @returns {Object} Object matching the geojson format
      */
     convertToGeoJson(data) {
-        const geoJson = {
+        let geoJson = {
             type    : 'FeatureCollection',
             features: []
         };

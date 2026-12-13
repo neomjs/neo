@@ -88,7 +88,7 @@ class Popover extends Plugin {
      * @protected
      */
     addListeners() {
-        const me = this;
+        let me = this;
 
         me.owner.addDomListeners([
             {mouseover: me.onTargetMouseOver, scope: me},
@@ -102,24 +102,24 @@ class Popover extends Plugin {
      * @protected
      */
     addPopover() {
-        const me      = this,
-              parent  = Neo.get(me.owner.parentId),
-              popover = {
-                  module: Container,
-                  id    : me.popoverId,
+        let me      = this,
+            parent  = Neo.get(me.owner.parentId),
+            popover = {
+                module: Container,
+                id    : me.popoverId,
 
-                  baseCls: [me.popoverBaseCls],
-                  cls    : [me.align],
+                baseCls: [me.popoverBaseCls],
+                cls    : [me.align],
 
-                  layout: 'base',
-                  items : me.items || [],
-                  style : {positionAnchor: me.getAnchorName()},
+                layout: 'base',
+                items : me.items || [],
+                style : {positionAnchor: me.getAnchorName()},
 
-                  vdom: {
-                      // Possible Values are auto, manual.
-                      popover: 'auto'
-                  }
-              };
+                vdom: {
+                    // Possible Values are auto, manual.
+                    popover: 'auto'
+                }
+            };
 
         parent.add(popover)
     }
@@ -183,8 +183,8 @@ class Popover extends Plugin {
      * @protected
      */
     preparePopoverTarget() {
-        const me     = this,
-              target = me.owner;
+        let me     = this,
+            target = me.owner;
 
         target.addCls(me.popovertargetCls);
         target.vdom.popovertarget = me.popoverId;
@@ -201,7 +201,7 @@ class Popover extends Plugin {
      * @returns {String|null} value
      */
     testInputValue(value, oldValue, validValuesName, propertyName) {
-        const validValues = this.getStaticConfig(validValuesName);
+        let validValues = this.getStaticConfig(validValuesName);
 
         if (!NeoArray.hasItem(validValues, value)) {
             Neo.logError(this.id + ' -> layout: supported values for "' + propertyName + '" are', validValues);

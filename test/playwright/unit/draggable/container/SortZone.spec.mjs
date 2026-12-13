@@ -1075,7 +1075,8 @@ test.describe('checkWindowBoundary — the re-entry Schmitt trigger (the false-r
             reattachArmed        : false,
             reattachThreshold    : 0.6,
             fire                 : (name, data) => fired.push(name),
-            onWindowDragContinue : () => continued.push(1)
+            onWindowDragContinue : () => continued.push(1),
+            set(values) { Object.assign(this, values) }
         };
 
         const move = f => SortZone.prototype.checkWindowBoundary.call(zone, {proxyRect: proxyAt(f)});
@@ -1173,7 +1174,8 @@ test.describe('checkWindowBoundary — arming across the proxy-identity swap (th
             reattachArmed        : false,
             reattachThreshold    : 0.6,
             fire                 : name => fired.push(name),
-            onWindowDragContinue : () => continued.push(1)
+            onWindowDragContinue : () => continued.push(1),
+            set(values) { Object.assign(this, values) }
         };
 
         const move = rect => SortZone.prototype.checkWindowBoundary.call(zone, {proxyRect: rect});

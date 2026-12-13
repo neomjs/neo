@@ -9,7 +9,6 @@
     "max-positional-params": ["Pipeline.execute","Pipeline.executeRemoteOrLocal","Pipeline.intercept","Pipeline.interceptResponse","Pipeline.measureStage","Pipeline.readCached","Pipeline.runLocal","Pipeline.runPrepared","Pipeline.runStages"],
     "method-jsdoc": ["Pipeline.measureStage"],
     "method-order": ["Pipeline.beforeSetConnection","Pipeline.beforeSetNormalizer","Pipeline.clearCache","Pipeline.cloneReadCacheValue","Pipeline.create","Pipeline.createRemoteExecution","Pipeline.destroy","Pipeline.execute","Pipeline.executeRemoteOrLocal","Pipeline.getReadCacheKey","Pipeline.getTelemetrySize","Pipeline.intercept","Pipeline.measureStage","Pipeline.profile"],
-    "prefer-batch-set": ["Pipeline.createRemoteExecution","Pipeline.setInterceptors"],
     "prefer-me-alias": ["Pipeline.beforeSetNormalizer","Pipeline.clearCache","Pipeline.construct","Pipeline.intercept","Pipeline.interceptResponse","Pipeline.onParserData","Pipeline.profile","Pipeline.publishPipelineEvent","Pipeline.publishTelemetry"],
     "static-config-order": ["Pipeline.logTelemetry"]
   },
@@ -27,7 +26,6 @@
     "max-positional-params": ["Store.#isWritableRowField","Store.#reads","Store.find","Store.findBy","Store.getCanonicalKey","Store.insert"],
     "method-order": ["Store.#isWritableRowField","Store.#reads","Store.assignInternalId","Store.beforeSetData","Store.createAllItems","Store.destroy","Store.getCanonicalKey","Store.getFilterValues","Store.getInternalId","Store.holdsRecords","Store.isPipelinePushProjectionUncertain","Store.onAllItemsRecordChange","Store.onConstructed","Store.onRecordBaselineChange","Store.readResponse","Store.remoteCreate"],
     "no-private-methods": ["Store.#isWritableRowField","Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.#reapply"],
-    "prefer-batch-set": ["Store.#loadRecords"],
     "prefer-me-alias": ["Store.#reapply","Store.construct","Store.createAllItems","Store.findBy","Store.getCanonicalKey","Store.getRow","Store.onAllItemsRecordChange","Store.onRecordBaselineChange","Store.onRecordChange","Store.shouldReapplyFilters","Store.updateKey"]
   },
   "src/data/TreeStore.mjs": {

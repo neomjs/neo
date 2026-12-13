@@ -17,9 +17,6 @@
     "max-positional-params": ["CheckBox.updateError"],
     "method-order": ["CheckBox.afterSetInputType","CheckBox.toJSON"]
   },
-  "src/form/field/Chip.mjs": {
-    "prefer-batch-set": ["Chip.onListItemSelectionChange"]
-  },
   "src/form/field/Color.mjs": {
     "class-summary-first": ["Color"],
     "max-positional-params": ["Color.afterSetValue"]

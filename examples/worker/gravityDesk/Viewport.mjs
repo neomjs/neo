@@ -1,10 +1,14 @@
-import BaseViewport  from '../../../src/container/Viewport.mjs';
-import Button        from '../../../src/button/Base.mjs';
-import Component     from '../../../src/component/Base.mjs';
-import Container     from '../../../src/container/Base.mjs';
-import Range         from '../../../src/form/field/Range.mjs';
-import SpaceCanvas   from './SpaceCanvas.mjs';
-import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
+import BaseViewport              from '../../../src/container/Viewport.mjs';
+import Button                    from '../../../src/button/Base.mjs';
+import Component                 from '../../../src/component/Base.mjs';
+import Container                 from '../../../src/container/Base.mjs';
+import {encodeSceneHash}         from './urlCodec.mjs';
+import EphemerisGrid             from './EphemerisGrid.mjs';
+import {MAX_MASS, presetOptions} from './presets.mjs';
+import Range                     from '../../../src/form/field/Range.mjs';
+import Select                    from '../../../src/form/field/Select.mjs';
+import SpaceCanvas               from './SpaceCanvas.mjs';
+import ThemeSwitcher             from '../../../src/button/ThemeSwitcher.mjs';
 
 /**
  * @summary A single-window observatory with a slingshot launcher and live time and lens controls.
@@ -42,11 +46,30 @@ class Viewport extends BaseViewport {
                     {tag: 'em', text: 'Desk'}
                 ]}
             }, {
-                module : Button,
-                cls    : ['gravity-play'],
-                handler: 'up.onPlay',
-                iconCls: 'fa-solid fa-pause',
-                text   : 'Pause'
+                module         : Select,
+                cls            : ['gravity-preset'],
+                customizable   : false,
+                hideLabel      : true,
+                labelText      : 'Orbital preset',
+                listeners      : {userChange: 'up.onPreset'},
+                options        : presetOptions,
+                placeholderText: 'Choose a preset',
+                reference      : 'preset',
+                value          : 'bridge'
+            }, {
+                module   : Button,
+                cls      : ['gravity-share'],
+                handler  : 'up.onShare',
+                iconCls  : 'fa-solid fa-link',
+                reference: 'share',
+                text     : 'Copy Share Link'
+            }, {
+                module   : Button,
+                cls      : ['gravity-play'],
+                handler  : 'up.onPlay',
+                iconCls  : 'fa-solid fa-pause',
+                reference: 'play',
+                text     : 'Pause'
             }, {
                 module : Button,
                 handler: 'up.onReset',
@@ -113,7 +136,7 @@ class Viewport extends BaseViewport {
                 }]
             }, {
                 module          : Range,
-                labelId         : 'Mass',
+                labelId         : 'Launch mass',
                 labelIdSeparator: ' ',
                 labelPosition   : 'top',
                 labelText       : '2',
@@ -156,7 +179,79 @@ class Viewport extends BaseViewport {
                 pressed: true,
                 text   : 'Spacetime grid'
             }]
-        }]
+        }, {
+            module: Container,
+            cls   : ['gravity-ephemeris'],
+            flex  : 'none',
+            items : [{
+                module: Container,
+                cls   : ['gravity-summary'],
+                flex  : 'none',
+                layout: {ntype: 'hbox', align: 'center'},
+                items : [{
+                    module   : Button,
+                    handler  : 'up.onToggleTable',
+                    iconCls  : 'fa-solid fa-chevron-down',
+                    pressed  : true,
+                    reference: 'toggle',
+                    text     : 'Ephemeris'
+                }, {
+                    module   : Component,
+                    cls      : ['gravity-totals'],
+                    flex     : 1,
+                    reference: 'totals'
+                }, {
+                    module   : Component,
+                    cls      : ['gravity-drift'],
+                    reference: 'drift'
+                }]
+            }, {
+                module   : Container,
+                cls      : ['gravity-detail'],
+                flex     : 'none',
+                layout   : null,
+                reference: 'detail',
+                items    : [{
+                    module   : EphemerisGrid,
+                    listeners: {bodySelect: 'up.onBodySelect'},
+                    reference: 'ephemeris'
+                }, {
+                    module: Container,
+                    cls   : ['gravity-inspector'],
+                    layout: null,
+                    items : [{
+                        module   : Component,
+                        cls      : ['gravity-selected'],
+                        reference: 'selected',
+                        text     : 'Select a row'
+                    }, {
+                        module          : Range,
+                        disabled        : true,
+                        labelId         : 'Body mass',
+                        labelIdSeparator: ' ',
+                        labelPosition   : 'top',
+                        labelText       : '—',
+                        labelWidth      : '100%',
+                        listeners       : {userChange: 'up.onEditMass'},
+                        maxValue        : 10000,
+                        minValue        : 1,
+                        reference       : 'bodyMass',
+                        useInputEvent   : true,
+                        value           : 1
+                    }, {
+                        module   : Button,
+                        cls      : ['gravity-delete'],
+                        disabled : true,
+                        handler  : 'up.onDelete',
+                        iconCls  : 'fa-solid fa-trash-can',
+                        reference: 'delete',
+                        text     : 'Delete'
+                    }]
+                }]
+            }]
+        }],
+        /** @member {Object|null} openingScene=null */
+        openingScene: null
     }
 
     /**
@@ -182,8 +277,74 @@ class Viewport extends BaseViewport {
             me.getReference(key).pressed = key === type
         }
 
-        me.configure({type});
-        me.onMass({component: mass, value: mass.value})
+        me.onMass({component: mass, type, value: mass.value})
+    }
+
+    /**
+     * @summary Focuses the selected body and copies its mass to the separate edit control.
+     * @param {Object} data
+     */
+    onBodySelect({record}) {
+        let me    = this,
+            count = me.getReference('ephemeris').store.count,
+            mass  = record?.mass;
+
+        me.configure({selectedId: record?.id ?? null});
+        me.getReference('selected').text   = record?.name || 'Select a row';
+        me.getReference('delete').disabled = !record || count <= 1;
+        me.getReference('bodyMass').set({
+            disabled : !record,
+            labelText: record ? String(mass) : '—',
+            maxValue : Math.max(100, Math.min(MAX_MASS, 2 * (mass || 1)), mass || 1),
+            value    : mass || 1
+        })
+    }
+
+    /**
+     * @summary Restores shared bodies at rest on screen until the visitor presses Play.
+     */
+    async onConstructed() {
+        super.onConstructed();
+
+        let me    = this,
+            scene = me.openingScene;
+
+        if (scene) {
+            me.getReference('preset').value = scene.preset;
+
+            if (scene.bodies) {
+                me.onPlay({component: me.getReference('play')})
+            }
+
+            me.getReference('space').reset(scene)
+        }
+
+        let size = await Neo.Main.getWindowData({windowId: me.windowId});
+
+        if (!me.isDestroyed && (size.innerWidth < 740 || size.innerHeight < 640)) {
+            me.onToggleTable({component: me.getReference('toggle')})
+        }
+    }
+
+    /**
+     * @summary Removes a body by identity, retaining at least one gravity source.
+     */
+    onDelete() {
+        let space = this.getReference('space');
+
+        space.editBody({id: space.settings.selectedId, remove: true});
+        this.onBodySelect({})
+    }
+
+    /**
+     * @summary Changes only the selected mass, leaving the next launch alone.
+     * @param {Object} data
+     */
+    onEditMass({component, value}) {
+        let space = this.getReference('space');
+
+        component.labelText = String(value);
+        space.editBody({id: space.settings.selectedId, mass: Number(value)})
     }
 
     /**
@@ -208,22 +369,42 @@ class Viewport extends BaseViewport {
      * @summary Gives each class a useful range and displays the actual simulation mass.
      * @param {Object} data
      */
-    onMass({component, value}) {
-        let {type} = this.getReference('space').settings,
-            mass   = value * {planet: 1, star: 10, blackHole: 100}[type];
+    onMass({component, value, type=this.getReference('space').settings.type}) {
+        let mass = value * {planet: 1, star: 10, blackHole: 100}[type];
 
         component.labelText = String(mass);
-        this.configure({mass})
+        this.configure({mass, type})
     }
 
     /**
      * @summary Shows the worker's renderer and live count, with a recovery path at capacity.
      * @param {Object} data
      */
-    onOccupancy({capacity, count, mode}) {
-        this.getReference('readout').text = count === capacity
+    onOccupancy({capacity, count, drift, kinetic, mode, particles, potential, rows, total}) {
+        let me           = this,
+            grid         = me.getReference('ephemeris'),
+            {selectedId} = me.getReference('space').settings,
+            selected     = rows.find(row => row.id === selectedId),
+            previousMass = selectedId && grid.store.get(selectedId)?.mass,
+            streams      = particles ? (mode === '2D' ? ' · 1,000 shown' : ' · 10,000 tracers') : '';
+
+        me.getReference('readout').text = count === capacity
             ? `${count} bodies · Reset to launch more`
-            : `Canvas Worker · ${mode} · ${count} ${count === 1 ? 'body' : 'bodies'}`
+            : `${mode} · ${count} ${count === 1 ? 'body' : 'bodies'}${streams}`;
+        me.getReference('totals').text = `Kinetic ${kinetic.toExponential(4)}    Potential ${potential.toExponential(4)}    Total ${total.toExponential(5)}`;
+        me.getReference('drift').text = `ΔE/E₀  ${Number(drift.toPrecision(3))}%`;
+
+        if ((grid.store.count > 2) !== (count > 2)) {
+            me.getReference('detail').toggleCls('gravity-more-rows', count > 2)
+        }
+
+        grid.syncBodies(rows, selectedId);
+
+        if (selectedId && (!selected || selected.mass !== previousMass && selected.mass !== me.getReference('bodyMass').value)) {
+            me.onBodySelect({record: selected})
+        } else {
+            me.getReference('delete').disabled = !selected || count <= 1
+        }
     }
 
     /**
@@ -238,10 +419,54 @@ class Viewport extends BaseViewport {
     }
 
     /**
-     * @summary Restores the opening orbits.
+     * @summary Replaces the scene without reloading the worker.
+     * @param {Object} data
+     */
+    onPreset({component, value}) {
+        if (value) {
+            this.onReset()
+        } else {
+            component.value = this.getReference('space').scene.preset
+        }
+    }
+
+    /**
+     * @summary Restores the chosen choreography and drops any old custom snapshot from the address.
      */
     onReset() {
-        this.getReference('space').reset()
+        let me     = this,
+            preset = me.getReference('preset').value;
+
+        me.onBodySelect({});
+        me.getReference('space').reset({preset});
+        Neo.Main.setRoute({replace: true, value: encodeSceneHash({preset}), windowId: me.windowId})
+    }
+
+    /**
+     * @summary Makes the address bar a usable fallback when clipboard access is unavailable.
+     * @param {Object} data
+     */
+    async onShare({component}) {
+        let me         = this,
+            {windowId} = me,
+            hash       = await me.getReference('space').share();
+
+        if (!hash || me.isDestroyed) {
+            return
+        }
+
+        let url = new URL(await Neo.Main.getByPath({path: 'document.URL', windowId}));
+
+        url.hash = hash;
+        await Neo.Main.setRoute({replace: true, value: hash, windowId});
+
+        let copied = await Neo.main.DomAccess.writeClipboardText({text: url.href, windowId});
+
+        if (!component.isDestroyed) {
+            component.text = copied ? 'Link copied' : 'Copy address bar';
+            await component.timeout(2200);
+            component.text = 'Copy Share Link'
+        }
     }
 
     /**
@@ -251,6 +476,17 @@ class Viewport extends BaseViewport {
     onSpeed({component, value}) {
         component.labelText = `${value}×`;
         this.configure({speed: Number(value)})
+    }
+
+    /**
+     * @summary Collapses the table to the energy readout on smaller screens.
+     * @param {Object} data
+     */
+    onToggleTable({component}) {
+        let detail = this.getReference('detail');
+
+        detail.hidden = !detail.hidden;
+        component.set({iconCls: detail.hidden ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down', pressed: !detail.hidden})
     }
 }
 

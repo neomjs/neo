@@ -1,20 +1,17 @@
 {
   "src/canvas/Base.mjs": {
-    "max-positional-params": ["Base.releaseCanvas","Base.waitForCanvas"],
-    "prefer-batch-set": ["Base.clearGraph","Base.initGraph"]
+    "max-positional-params": ["Base.releaseCanvas","Base.waitForCanvas"]
   },
   "src/canvas/GraphScene.mjs": {
     "compact-jsdoc-loss": ["GraphScene.camera","GraphScene.contextAttributes","GraphScene.flight","GraphScene.labelStyle","GraphScene.lod","GraphScene.nearStyle","GraphScene.sceneStyle","GraphScene.sphere","GraphScene.zoom"],
     "max-positional-params": ["GraphScene.drawAtlas","GraphScene.nearestClusters","GraphScene.orbitMatrix","GraphScene.project","GraphScene.vertexArray"],
     "method-order": ["GraphScene.atlasObjects","GraphScene.getLodLevel","GraphScene.normalizeLabels"],
-    "prefer-batch-set": ["GraphScene.clearGraph","GraphScene.initGl","GraphScene.onContextLost"],
     "prefer-me-alias": ["GraphScene.dispose","GraphScene.flyTo","GraphScene.normalizeScene"]
   },
   "src/canvas/Header.mjs": {
     "max-positional-params": ["Header.drawAmbientBackground","Header.drawAuras","Header.drawParticles","Header.getStreamOffset"],
     "method-jsdoc": ["Header.pause"],
     "method-order": ["Header.afterSetStill","Header.calculateStrandGeometry","Header.cancelFrame","Header.drawActiveOverlay","Header.drawAmbientBackground","Header.drawShockwaves","Header.initParticles","Header.onMouseClick"],
-    "prefer-batch-set": ["Header.clearGraph"],
     "prefer-me-alias": ["Header.afterSetStill","Header.cancelFrame","Header.updateActiveId","Header.updateHoverId","Header.updateNavRects"]
   },
   "src/canvas/RoundTable.mjs": {
@@ -22,7 +19,6 @@
     "max-positional-params": ["RoundTable.drawChords","RoundTable.drawItems","RoundTable.drawSeats","RoundTable.drawStrip","RoundTable.locate","RoundTable.overlaps"],
     "method-jsdoc": ["RoundTable.pause"],
     "method-order": ["RoundTable.arrange","RoundTable.cancelFrame","RoundTable.colourOf"],
-    "prefer-batch-set": ["RoundTable.arrange","RoundTable.clearGraph"],
     "prefer-me-alias": ["RoundTable.cancelFrame"]
   },
   "src/canvas/Sparkline.mjs": {

@@ -4,6 +4,7 @@ import {getThemeNamespace,
         loadThemeHookManifest} from '../../../src/util/Theme.mjs';
 import StringUtil              from '../../../src/util/String.mjs';
 import MainContainerController from './MainContainerController.mjs';
+import {foldClassMembers}      from './memberFold.mjs';
 
 const kindLabels = {
     accessor      : 'Accessor',
@@ -43,11 +44,16 @@ const featuredClasses = [
     'Neo.state.Provider'
 ];
 
-const LOAD_ERROR_TEXT = 'The reference could not be loaded';
+const SCHEMA_VERSION      = 2;
+const LOAD_ERROR_MISSING  = 'API reference data is missing. Run npm run generate-docs-json to build it.';
+const LOAD_ERROR_OUTDATED = 'API reference data is outdated. Run npm run generate-docs-json to rebuild it.';
+const LOAD_ERROR_TEXT     = 'The reference could not be loaded. Run npm run generate-docs-json and retry.';
+
+const KNOWN_LOAD_ERRORS = new Set([LOAD_ERROR_MISSING, LOAD_ERROR_OUTDATED, LOAD_ERROR_TEXT]);
 
 /**
- * @summary Reads normalized `schemaVersion: 1` Option E API reference manifests inside the Neo app
- * worker without fetching legacy `all.json`.
+ * @summary Reads compact own-members-only `schemaVersion: 2` API reference manifests inside the Neo
+ * app worker, assembling ancestor and mixin shards on demand without fetching legacy `all.json`.
  * @class Docs.preview.MainContainer
  * @extends Neo.component.Base
  */
@@ -310,8 +316,76 @@ class MainContainer extends Component {
     }
 
     /**
-     * @summary Caches reference requests within one reader session, validating `schemaVersion === 1`
-     * fail-closed on every read and allowing failed reads to retry.
+     * @summary Loads a class shard plus all catalog-listed ancestor (`parent`) and `mixins` shards on
+     * demand via the session cache and assembles the effective merged member list without mutating
+     * cached shards.
+     * @param {String} classId Canonical class identifier.
+     * @param {URL}    base    Resolved reference output base URL.
+     * @returns {Promise<Object>}
+     */
+    async loadClassRecord(classId, base) {
+        let me       = this,
+            shardUrl = id => {
+                let entry = me.catalogClasses.get(id),
+                    file  = entry?.file || ('classes/' + encodeURIComponent(id) + '.json');
+
+                return new URL(file, base).href
+            },
+            chainIds = [],
+            seenUp   = new Set();
+
+        for (let id = classId; id && !seenUp.has(id); id = me.catalogClasses.get(id)?.parent) {
+            seenUp.add(id);
+            if (id === classId || me.catalogClasses.has(id)) {
+                chainIds.push(id)
+            }
+        }
+        chainIds.reverse();
+
+        let neededIds = new Set(chainIds),
+            queue     = [...chainIds];
+
+        while (queue.length) {
+            let id    = queue.shift(),
+                entry = me.catalogClasses.get(id);
+
+            for (let mixinId of entry?.mixins || []) {
+                if (mixinId && me.catalogClasses.has(mixinId) && !neededIds.has(mixinId)) {
+                    neededIds.add(mixinId);
+                    queue.push(mixinId)
+                }
+            }
+        }
+
+        let shardMap = new Map();
+        await Promise.all([...neededIds].map(async id => {
+            let shard = await me.loadJson(shardUrl(id));
+            shardMap.set(id, shard)
+        }));
+
+        let targetShard = shardMap.get(classId),
+            chain       = chainIds.map(id => shardMap.get(id)).filter(Boolean),
+            folded      = foldClassMembers({
+                chain,
+                getMembers  : shard => me.allClassMembers(shard),
+                getMixins   : shard => shard.directMixins || me.catalogClasses.get(shard.id)?.mixins || [],
+                resolveClass: id => shardMap.get(id),
+                stampExtra  : (member, shard) => ({
+                    declaringIsEngineSource: shard.isEngineSource,
+                    declaringSourceRevision: shard.sourceRevision
+                })
+            });
+
+        return {
+            ...targetShard,
+            members: folded.members
+        }
+    }
+
+    /**
+     * @summary Caches reference requests within one reader session, validating `schemaVersion === 2`
+     * fail-closed on every read, distinguishing missing (`404`) from outdated manifests, and allowing
+     * failed reads to retry.
      * @param {String} path Absolute or worker-relative JSON URL.
      * @returns {Promise<Object>}
      */
@@ -320,16 +394,17 @@ class MainContainer extends Component {
 
         if (!me.loaded.has(path)) {
             let request = fetch(path).then(async response => {
+                if (response.status === 404) throw new Error(LOAD_ERROR_MISSING);
                 if (!response.ok) throw new Error(LOAD_ERROR_TEXT);
 
                 let data = await response.json();
 
-                if (data?.schemaVersion !== 1) throw new Error(LOAD_ERROR_TEXT);
+                if (data?.schemaVersion !== SCHEMA_VERSION) throw new Error(LOAD_ERROR_OUTDATED);
 
                 return data
             }).catch(error => {
                 me.loaded.delete(path);
-                throw error instanceof Error && error.message === LOAD_ERROR_TEXT ? error : new Error(LOAD_ERROR_TEXT)
+                throw error instanceof Error && KNOWN_LOAD_ERRORS.has(error.message) ? error : new Error(LOAD_ERROR_TEXT)
             });
 
             me.loaded.set(path, request)
@@ -623,8 +698,7 @@ class MainContainer extends Component {
             }
 
             let entry        = me.catalogClasses.get(classId),
-                classFile    = entry?.file || ('classes/' + encodeURIComponent(classId) + '.json'),
-                currentClass = await me.loadJson(new URL(classFile, base).href);
+                currentClass = await me.loadClassRecord(classId, base);
 
             if (request !== me.pendingRoute) return;
 
@@ -904,7 +978,7 @@ class MainContainer extends Component {
             featured = featuredClasses.filter(id => me.catalogClasses.has(id));
 
         return [
-            {tag: 'p', cls: ['class-path'], text: 'Option E Preview · schemaVersion 1'},
+            {tag: 'p', cls: ['class-path'], text: `Option E Preview · schemaVersion ${SCHEMA_VERSION}`},
             {tag: 'h1', id: me.headingId, tabindex: -1, text: 'Neo.mjs API Reference'},
             {tag: 'p', cls: ['summary'], text: 'AST-canonical configs, reactive hooks, descriptors, inherited mixins, authored events, and theme hooks — loaded on demand without all.json.'},
             ...(counts ? [{
@@ -966,7 +1040,7 @@ class MainContainer extends Component {
             type          = Array.isArray(member.type) ? member.type.join(' | ') : member.type,
             parameters    = member.kind === 'method' ? member.params ?? member.payload : member.payload,
             defaultState  = member.default?.state,
-            sourceNode    = me.sourceLinkNode({line: member.source?.line, record: currentClass, sourcePath: member.source?.path}),
+            sourceNode    = me.sourceLinkNode({line: member.source?.line, member, record: currentClass, sourcePath: member.source?.path}),
             memberExample = currentClass.examples?.[0]?.path,
             payload       = parameters || [];
 
@@ -1189,25 +1263,45 @@ class MainContainer extends Component {
     }
 
     /**
-     * @summary Builds a GitHub blob link strictly from a verified Engine `sourceRevision` binding
-     * carrying both a 40-char commit SHA and a `sha256:` package digest, or renders an explicit
-     * unverified source badge whenever any part of that binding is missing.
+     * @summary Builds a GitHub blob link for verified Engine sources (requiring a 40-char commit SHA
+     * and `sha256:` package digest), a local workspace file link for workspace-owned classes, or an
+     * explicit unverified source badge whenever Engine provenance fails verification.
      * @param {Object}      data
-     * @param {Object}      data.record      Active class manifest record.
-     * @param {String|null} data.sourcePath  Engine-relative POSIX file path.
-     * @param {Number|null} [data.line=null] Optional 1-based declaration line number.
+     * @param {Object|null} [data.member=null] Active member descriptor (carries declaring shard provenance when inherited).
+     * @param {Object}      data.record        Active class manifest record.
+     * @param {String|null} data.sourcePath    Engine- or workspace-relative POSIX file path.
+     * @param {Number|null} [data.line=null]   Optional 1-based declaration line number.
      * @returns {Object|null}
      */
-    sourceLinkNode({line=null, record, sourcePath}) {
+    sourceLinkNode({line=null, member=null, record, sourcePath}) {
         if (!sourcePath) return null;
 
-        let rev      = record?.sourceRevision,
-            commit   = typeof rev?.commit === 'string' && /^[0-9a-f]{40}$/i.test(rev.commit) ? rev.commit : null,
-            digestOk = typeof rev?.packageDigest === 'string' && /^sha256:[0-9a-f]{64}$/i.test(rev.packageDigest),
-            verified = Boolean(rev && rev.status === 'verified' && commit && digestOk && record.isEngineSource !== false),
-            repoUrl  = rev?.repoUrl || 'https://github.com/neomjs/neo',
-            cleanRel = String(sourcePath).replace(/^node_modules\/neo\.mjs\//, ''),
+        let isEngine = member?.declaringIsEngineSource ?? record?.isEngineSource,
+            rev      = member?.declaringSourceRevision ?? record?.sourceRevision,
+            cleanRel = String(sourcePath).replace(/^node_modules\/neo\.mjs\//, '').replace(/^\/+/, ''),
             linePart = line ? `#L${line}` : '';
+
+        if (isEngine === false) {
+            let safeRel = cleanRel && !cleanRel.includes('..') && !/^[a-z][a-z0-9+.-]*:/i.test(cleanRel);
+
+            if (safeRel) {
+                let basePath = this.referenceOutputBase?.pathname || '/',
+                    rootPath = basePath
+                        .replace(/docs\/output\/reference-preview\/$/, '')
+                        .replace(/dist\/(?:development|production|esm)\/$/, '');
+
+                return {
+                    tag : 'a',
+                    href: `${rootPath}${cleanRel}${linePart}`,
+                    text: 'Source'
+                }
+            }
+        }
+
+        let commit   = typeof rev?.commit === 'string' && /^[0-9a-f]{40}$/i.test(rev.commit) ? rev.commit : null,
+            digestOk = typeof rev?.packageDigest === 'string' && /^sha256:[0-9a-f]{64}$/i.test(rev.packageDigest),
+            verified = Boolean(rev && rev.status === 'verified' && commit && digestOk && isEngine !== false),
+            repoUrl  = rev?.repoUrl || 'https://github.com/neomjs/neo';
 
         if (verified && commit) {
             return {

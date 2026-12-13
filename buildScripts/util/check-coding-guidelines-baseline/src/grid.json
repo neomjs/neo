@@ -1,7 +1,6 @@
 {
   "src/grid/Container.mjs": {
-    "max-positional-params": ["GridContainer.createOrUpdateSubGrids"],
-    "prefer-batch-set": ["GridContainer.construct"]
+    "max-positional-params": ["GridContainer.createOrUpdateSubGrids"]
   },
   "src/grid/View.mjs": {
     "max-positional-params": ["View.getVdomUpdatePayload"]

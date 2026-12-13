@@ -1190,7 +1190,8 @@ class Store extends Collection {
 
     /**
      * @summary Lazily instantiates a raw data object into a `Neo.data.Record` instance of its model (`modelOf()`)
-     * and heals internal maps.
+     * and heals internal maps. A row `allItems` hydrated first keeps that record instead of gaining a second one; its
+     * edits reach this store through {@link #onAllItemsRecordChange}.
      * @param {Object} item The raw data object or Record
      * @param {Number} [index] Optional index in the items array (for performance)
      * @returns {Neo.data.Record|Object|null} The hydrated Record (or original item if already a record or null)
@@ -1203,7 +1204,8 @@ class Store extends Collection {
             let
                 rawKey         = me.getKey(item),
                 rawPropertyKey = item[me.getKeyProperty()],
-                record         = RecordFactory.createRecord(me.modelOf(item), item),
+                projected      = me.allItems && me.getRow(rawKey),
+                record         = RecordFactory.isRecord(projected) ? projected : RecordFactory.createRecord(me.modelOf(item), item),
                 pk             = me.getKey(record),
                 internalKey    = (me.trackInternalId || me.allItems?.trackInternalId) ? me.getInternalKey(record) : null,
                 healCollection = (collection, itemIndex) => {
@@ -1434,9 +1436,11 @@ class Store extends Collection {
                         me.addLoadedItems(items, append);
                     }
 
-                    me.totalCount = totalCount || me.count;
-                    me.isLoaded   = true;
-                    me.isLoading  = false; // Ensure it's false at the end
+                    me.set({
+                        isLoaded  : true,
+                        isLoading : false, // Ensure it's false at the end
+                        totalCount: totalCount || me.count
+                    });
                     me.fire('load', {
                         isLoading    : false,
                         items        : me.items,

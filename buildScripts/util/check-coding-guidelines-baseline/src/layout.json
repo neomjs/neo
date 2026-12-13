@@ -8,7 +8,6 @@
     "compact-jsdoc-loss": ["Card.loadParticipants","Card.loadingModules","Card.loadingModulesById"],
     "max-positional-params": ["Card.applyChildAttributes"],
     "missing-config-jsdoc": ["Card.removeInactiveCards"],
-    "no-method-const": ["Card.afterSetActiveIndex","Card.loadModule"],
     "no-private-methods": ["Card.#loadModuleOnce"]
   },
   "src/layout/Cube.mjs": {

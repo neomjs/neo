@@ -318,9 +318,11 @@ class Component extends BaseComponent {
         if (oldValue) {
             let me = this;
 
-            me.intlFormat_day   = new Intl.DateTimeFormat(value, {weekday: me.dayNameFormat});
-            me.intlFormat_month = new Intl.DateTimeFormat(value, {month  : me.monthNameFormat});
-            me.intlFormat_time  = new Intl.DateTimeFormat(value, me.timeFormat);
+            Object.assign(me, {
+                intlFormat_day  : new Intl.DateTimeFormat(value, {weekday: me.dayNameFormat}),
+                intlFormat_month: new Intl.DateTimeFormat(value, {month  : me.monthNameFormat}),
+                intlFormat_time : new Intl.DateTimeFormat(value, me.timeFormat)
+            });
 
             me.updateMonthNames(true);
             me.updateHeader()

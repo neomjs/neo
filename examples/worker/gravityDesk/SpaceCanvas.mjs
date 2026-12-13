@@ -35,6 +35,10 @@ class SpaceCanvas extends SharedCanvas {
         /** @member {String} rendererImportPath='examples/worker/gravityDesk/canvas/SpaceRenderer.mjs' */
         rendererImportPath: 'examples/worker/gravityDesk/canvas/SpaceRenderer.mjs',
         /**
+         * @member {Object} scene
+         */
+        scene: {preset: 'bridge'},
+        /**
          * @member {Object} settings_
          * @reactive
          */
@@ -58,6 +62,7 @@ class SpaceCanvas extends SharedCanvas {
             let me = this;
 
             me.afterSetSettings(me.settings);
+            me.reset(me.scene);
             me.reportStatus()
         }
     }
@@ -72,6 +77,16 @@ class SpaceCanvas extends SharedCanvas {
         if (me.isCanvasReady) {
             me.renderer.configure({...value, canvasId: me.getCanvasId(), windowId: me.windowId})
         }
+    }
+
+    /**
+     * @summary Sends an edit to the same worker that supplied the row.
+     * @param {Object} edit
+     */
+    editBody(edit) {
+        let me = this;
+
+        me.isCanvasReady && me.renderer.editBody({...edit, canvasId: me.getCanvasId(), windowId: me.windowId})
     }
 
     /**
@@ -95,7 +110,7 @@ class SpaceCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Reports mergers and capacity changes without sending body positions to the App Worker.
+     * @summary Samples the ephemeris at most ten times a second, with one request in flight.
      */
     async reportStatus() {
         let me                     = this,
@@ -110,8 +125,11 @@ class SpaceCanvas extends SharedCanvas {
                     return
                 }
 
-                me.fire('occupancy', status);
-                await me.timeout(500)
+                if (status.preset === me.scene.preset) {
+                    me.fire('occupancy', status)
+                }
+
+                await me.timeout(100)
             }
         } catch (error) {
             if (error !== Neo.isDestroyed && me.rendererGraph === graph && !Neo.currentWorker.isDeparture(error, windowId)) {
@@ -121,12 +139,26 @@ class SpaceCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Restarts the worker's initial system.
+     * @summary Remembers the initial conditions if the surface has not transferred yet.
+     * @param {Object} scene
      */
-    reset() {
+    reset(scene) {
         let me = this;
 
-        me.isCanvasReady && me.renderer.reset({canvasId: me.getCanvasId(), windowId: me.windowId})
+        me.scene = scene;
+        me.isCanvasReady && me.renderer.reset({...scene, canvasId: me.getCanvasId(), windowId: me.windowId})
+    }
+
+    /**
+     * @summary Requests a link snapshot only on demand.
+     * @returns {Promise<String>|undefined}
+     */
+    share() {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            return me.renderer.share({canvasId: me.getCanvasId(), windowId: me.windowId})
+        }
     }
 }
 

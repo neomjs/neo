@@ -42,3 +42,8 @@ body:has(.neo-is-dragging) {
         width    : 100%;
     }
 }
+
+/* On the body, left and top are client coordinates, which a document that scrolls would shift */
+body > .neo-dragproxy {
+    position: fixed !important;
+}

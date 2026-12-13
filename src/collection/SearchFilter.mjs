@@ -92,10 +92,10 @@ class SearchFilter extends Filter {
      * @returns {String[]}
      */
     getTerms() {
-        const me = this;
+        let me = this;
 
         if (!me.#terms) {
-            const text = me._value === null || me._value === undefined ? '' : String(me._value);
+            let text = me._value === null || me._value === undefined ? '' : String(me._value);
             me.#terms = text.split(/\s+/).filter(Boolean).map(term => me._caseSensitive ? term : term.toLowerCase())
         }
 
@@ -108,7 +108,7 @@ class SearchFilter extends Filter {
      * @returns {Boolean}
      */
     isFiltered(item) {
-        const me = this;
+        let me = this;
 
         if (me._disabled) {
             return false
@@ -118,20 +118,20 @@ class SearchFilter extends Filter {
             return true
         }
 
-        const fields = me._fields,
-              terms  = me.getTerms();
+        let fields = me._fields,
+            terms  = me.getTerms();
 
         // An empty query or an empty scope searches nothing, so it keeps every record.
         if (!terms.length || !fields?.length) {
             return false
         }
 
-        const fieldText = me._fieldText,
-              texts     = [];
+        let fieldText = me._fieldText,
+            texts     = [];
 
         for (const field of fields) {
-            const value = item[field],
-                  hook  = SearchFilter.getHook(fieldText, field);
+            let value = item[field],
+                hook  = SearchFilter.getHook(fieldText, field);
 
             let text = hook ? hook(value, item) : SearchFilter.getDefaultText(value);
 
@@ -165,7 +165,7 @@ class SearchFilter extends Filter {
      * @static
      */
     static getDefaultText(value) {
-        const type = typeof value;
+        let type = typeof value;
         return type === 'string' || type === 'number' || type === 'boolean' ? String(value) : null
     }
 
@@ -177,7 +177,7 @@ class SearchFilter extends Filter {
      * @static
      */
     static getHook(fieldText, field) {
-        const hook = fieldText && Object.hasOwn(fieldText, field) ? fieldText[field] : null;
+        let hook = fieldText && Object.hasOwn(fieldText, field) ? fieldText[field] : null;
         return typeof hook === 'function' ? hook : null
     }
 }
