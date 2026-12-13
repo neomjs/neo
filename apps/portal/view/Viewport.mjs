@@ -85,6 +85,13 @@ class Viewport extends BaseViewport {
 
         let me = this;
 
+        // The first ResizeObserver report lands after the first paint. Seeding from the boot-time
+        // main-thread measure lets `size` consumers (e.g. the examples environment filter) resolve
+        // the correct responsive state before render.
+        if (me.size == null && Neo.config.viewportWidth != null) {
+            me.size = me.getSize(Neo.config.viewportWidth)
+        }
+
         me.on('resize', me.onResize, me)
     }
 

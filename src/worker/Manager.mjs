@@ -356,6 +356,10 @@ class Manager extends Base {
 
         NeoConfig.devicePixelRatio = window.devicePixelRatio || 1;
         NeoConfig.hasMouseEvents   = matchMedia('(pointer:fine)').matches;
+        // Sampled before workers start: an app's first ResizeObserver report lands after its first
+        // paint, so this seed lets responsive state resolve before render. `clientWidth` excludes a
+        // root scrollbar, matching what a body-filling viewport element measures.
+        NeoConfig.viewportWidth    = document.documentElement.clientWidth || window.innerWidth;
         NeoConfig.hasTouchEvents   = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
         NeoConfig.prefersDarkTheme = matchMedia('(prefers-color-scheme: dark)').matches;
 
