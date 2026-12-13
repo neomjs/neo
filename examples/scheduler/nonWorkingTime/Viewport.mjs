@@ -1,15 +1,15 @@
-import Button        from '../../../src/button/Base.mjs';
-import Component     from '../../../src/component/Base.mjs';
-import Container     from '../../../src/container/Base.mjs';
-import EventModel    from '../../../src/timeline/model/Event.mjs';
-import EventStore    from '../../../src/timeline/store/Events.mjs';
-import Label         from '../../../src/component/Label.mjs';
-import Model         from '../../../src/data/Model.mjs';
-import Scheduler     from '../../../src/scheduler/Container.mjs';
-import Store         from '../../../src/data/Store.mjs';
-import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
-import Toolbar       from '../../../src/toolbar/Base.mjs';
-import Viewport      from '../../../src/container/Viewport.mjs';
+import Button           from '../../../src/button/Base.mjs';
+import Component        from '../../../src/component/Base.mjs';
+import Container        from '../../../src/container/Base.mjs';
+import CrewModel        from './CrewModel.mjs';
+import EventStore       from '../../../src/timeline/store/Events.mjs';
+import Label            from '../../../src/component/Label.mjs';
+import Scheduler        from '../../../src/scheduler/Container.mjs';
+import Store            from '../../../src/data/Store.mjs';
+import ThemeSwitcher    from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar          from '../../../src/toolbar/Base.mjs';
+import Viewport         from '../../../src/container/Viewport.mjs';
+import WorkPackageModel from './WorkPackageModel.mjs';
 
 const
     AXIS_START       = '2026-11-02',
@@ -105,38 +105,6 @@ const WORK_PACKAGES = [
     title,
     trade
 }));
-
-/**
- * @summary Resource model representing one of the eight construction site crews.
- * @class Neo.examples.scheduler.nonWorkingTime.CrewModel
- * @extends Neo.data.Model
- */
-class CrewModel extends Model {
-    static config = {
-        className: 'Neo.examples.scheduler.nonWorkingTime.CrewModel',
-        fields   : [
-            {name: 'id',    type: 'String'},
-            {name: 'name',  type: 'String'},
-            {name: 'trade', type: 'String'}
-        ]
-    }
-}
-CrewModel = Neo.setupClass(CrewModel);
-
-/**
- * @summary Event model extending `Neo.timeline.model.Event` with construction `trade` classification.
- * @class Neo.examples.scheduler.nonWorkingTime.WorkPackageModel
- * @extends Neo.timeline.model.Event
- */
-class WorkPackageModel extends EventModel {
-    static config = {
-        className: 'Neo.examples.scheduler.nonWorkingTime.WorkPackageModel',
-        fields   : [
-            {name: 'trade', type: 'String', defaultValue: 'civil'}
-        ]
-    }
-}
-WorkPackageModel = Neo.setupClass(WorkPackageModel);
 
 /**
  * @summary Construction-site scheduler over three weeks with non-working weekend and public-holiday shading.

@@ -1,13 +1,13 @@
 import Button        from '../../../src/button/Base.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
-import EventModel    from '../../../src/timeline/model/Event.mjs';
 import Label         from '../../../src/component/Label.mjs';
-import Model         from '../../../src/data/Model.mjs';
 import Scheduler     from '../../../src/scheduler/Container.mjs';
+import StopModel     from './StopModel.mjs';
 import Store         from '../../../src/data/Store.mjs';
 import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
 import Toolbar       from '../../../src/toolbar/Base.mjs';
+import VanModel      from './VanModel.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 
 const
@@ -104,39 +104,6 @@ const STOPS = [
     endDate  : `${DEPOT_DAY}T${end}:00Z`,
     title    : `Stop ${num}`
 }));
-
-/**
- * @summary Resource model for the ten delivery vans.
- * @class Neo.examples.scheduler.dragAndResize.VanModel
- * @extends Neo.data.Model
- */
-class VanModel extends Model {
-    static config = {
-        className: 'Neo.examples.scheduler.dragAndResize.VanModel',
-        fields   : [
-            {name: 'id',    type: 'String'},
-            {name: 'name',  type: 'String'},
-            {name: 'zone',  type: 'String'},
-            {name: 'label', type: 'String'}
-        ]
-    }
-}
-VanModel = Neo.setupClass(VanModel);
-
-/**
- * @summary Event model extending `Neo.timeline.model.Event` with delivery stop category (`kind`).
- * @class Neo.examples.scheduler.dragAndResize.StopModel
- * @extends Neo.timeline.model.Event
- */
-class StopModel extends EventModel {
-    static config = {
-        className: 'Neo.examples.scheduler.dragAndResize.StopModel',
-        fields   : [
-            {name: 'kind', type: 'String', defaultValue: 'parcel'}
-        ]
-    }
-}
-StopModel = Neo.setupClass(StopModel);
 
 /**
  * @summary Delivery depot dispatch board demonstrating cross-resource drag, edge resize, configurable snap grids, and minimum duration clamping.

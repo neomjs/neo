@@ -1,8 +1,6 @@
 import Scheduler        from '../../../src/scheduler/Container.mjs';
 import ObservationTrack from './ObservationTrack.mjs';
 
-const utcTime = date => date.toISOString().slice(11, 16);
-
 /**
  * @summary The telescopes' live observing schedule. The row hit and its time axis locate proposed exposures;
  * only the desk commits an admitted change to the night's shared plan.
@@ -28,7 +26,7 @@ class ObservationScheduler extends Scheduler {
         /** @member {String} timelineText */
         timelineText: 'Observing time · UTC',
         /** @member {Function} minorFormatter */
-        minorFormatter: tick => utcTime(tick.date),
+        minorFormatter: tick => ObservationScheduler.utcTime(tick.date),
         /** @member {Function} barRenderer */
         barRenderer({barKey}, {vdom}) {
             vdom.cls.push('meridian-booking');
@@ -95,6 +93,15 @@ class ObservationScheduler extends Scheduler {
             return null
         }
         return this.planningController.editBooking({changes, meta, record})
+    }
+
+    /**
+     * @summary Formats a date as its `HH:MM` UTC time for the time axis.
+     * @param {Date} date
+     * @returns {String}
+     */
+    static utcTime(date) {
+        return date.toISOString().slice(11, 16)
     }
 }
 
