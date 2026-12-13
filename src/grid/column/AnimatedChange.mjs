@@ -206,8 +206,8 @@ class AnimatedChange extends Column {
             return
         }
 
-        let root     = dataField.split('.')[0],
-            path     = dataField.slice(root.length + 1),
+        let root = dataField.split('.')[0],
+            path = dataField.slice(root.length + 1),
             field;
 
         for (field of fields) {
