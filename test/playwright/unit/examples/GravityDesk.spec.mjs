@@ -2,17 +2,17 @@ import {setup} from '../../setup.mjs';
 
 setup({appConfig: {name: 'GravityDeskTest'}});
 
-import {expect, test}                     from '@playwright/test';
-import Neo                                from '../../../../src/Neo.mjs';
-import * as core                          from '../../../../src/core/_export.mjs';
-import BodyStore                          from '../../../../examples/worker/gravityDesk/Store.mjs';
-import EphemerisGrid                      from '../../../../examples/worker/gravityDesk/EphemerisGrid.mjs';
-import FrameClock                         from '../../../../examples/worker/gravityDesk/canvas/FrameClock.mjs';
-import FrameMeter                         from '../../../../examples/worker/gravityDesk/canvas/FrameMeter.mjs';
-import PhysicsEngine                      from '../../../../examples/worker/gravityDesk/canvas/PhysicsEngine.mjs';
-import Spacetime                          from '../../../../examples/worker/gravityDesk/canvas/Spacetime.mjs';
-import SpaceRenderer                      from '../../../../examples/worker/gravityDesk/canvas/SpaceRenderer.mjs';
-import {decodeSceneHash, encodeSceneHash} from '../../../../examples/worker/gravityDesk/urlCodec.mjs';
+import {expect, test} from '@playwright/test';
+import Neo            from '../../../../src/Neo.mjs';
+import * as core      from '../../../../src/core/_export.mjs';
+import BodyStore      from '../../../../examples/worker/gravityDesk/Store.mjs';
+import EphemerisGrid  from '../../../../examples/worker/gravityDesk/EphemerisGrid.mjs';
+import FrameClock     from '../../../../examples/worker/gravityDesk/canvas/FrameClock.mjs';
+import FrameMeter     from '../../../../examples/worker/gravityDesk/canvas/FrameMeter.mjs';
+import PhysicsEngine  from '../../../../examples/worker/gravityDesk/canvas/PhysicsEngine.mjs';
+import SceneCodec     from '../../../../examples/worker/gravityDesk/SceneCodec.mjs';
+import Spacetime      from '../../../../examples/worker/gravityDesk/canvas/Spacetime.mjs';
+import SpaceRenderer  from '../../../../examples/worker/gravityDesk/canvas/SpaceRenderer.mjs';
 
 /**
  * @summary Independent kinetic + Plummer potential energy in the example's units.
@@ -461,7 +461,7 @@ test.describe('Gravity Desk links', () => {
 
         SpaceRenderer.editBody({id, mass: 3210});
         let hash = SpaceRenderer.share(),
-            copy = decodeSceneHash(hash);
+            copy = SceneCodec.decode(hash);
 
         expect(hash.length).toBeLessThan(900);
         expect(copy.preset).toBe('bridge');
@@ -479,12 +479,12 @@ test.describe('Gravity Desk links', () => {
     test('only known scenes and bounded finite body data are accepted', () => {
         let body = {type: 'star', name: 'Alpha', mass: 10, x: 3, y: 4, vx: 2, vy: 0};
 
-        expect(decodeSceneHash('#gravity=eight')).toEqual({preset: 'eight'});
+        expect(SceneCodec.decode('#gravity=eight')).toEqual({preset: 'eight'});
         for (let hash of ['', '#gravity=', '#gravity=bad%code', '#other=bridge', '#gravity=constructor']) {
-            expect(decodeSceneHash(hash)).toBeNull()
+            expect(SceneCodec.decode(hash)).toBeNull()
         }
         for (let bodies of [[], Array(33).fill(body), ...[{mass: -2}, {name: '<test>'}, {x: null}, {vy: Infinity}, {type: 'other'}].map(patch => [{...body, ...patch}])]) {
-            expect(decodeSceneHash(encodeSceneHash({preset: 'eight', bodies}))).toBeNull()
+            expect(SceneCodec.decode(SceneCodec.encode({preset: 'eight', bodies}))).toBeNull()
         }
     })
 });

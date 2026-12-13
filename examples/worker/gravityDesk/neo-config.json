@@ -3,7 +3,7 @@
     "basePath"        : "../../../",
     "environment"     : "development",
     "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["DragDrop", "MainThreadBlocker", "Navigator", "ResizeObserver", "Stylesheet", "WindowPosition"],
+    "mainThreadAddons": ["ClosePopups", "DragDrop", "MainThreadBlocker", "Navigator", "ResizeObserver", "Stylesheet", "WindowPosition"],
     "themes"          : ["neo-theme-neo-dark", "neo-theme-neo-light"],
     "useCanvasWorker" : true,
     "useSharedWorkers": true

@@ -492,6 +492,7 @@
  "Neo.main.addon.CesiumJS": "Neo.main.addon.Base",
  "Neo.main.addon.Clipboard": "Neo.main.addon.Base",
  "Neo.main.addon.CloneNode": "Neo.main.addon.Base",
+ "Neo.main.addon.ClosePopups": "Neo.main.addon.Base",
  "Neo.main.addon.Cookie": "Neo.main.addon.Base",
  "Neo.main.addon.DockFlip": "Neo.main.addon.Base",
  "Neo.main.addon.DocumentHead": "Neo.main.addon.Base",

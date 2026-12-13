@@ -1,8 +1,8 @@
-import {decodeSceneHash}   from './urlCodec.mjs';
 import DeskCoordinator     from './DeskCoordinator.mjs';
 import DeskWindow          from './DeskWindow.mjs';
 import GravityViewport     from './Viewport.mjs';
 import {resolveStartTheme} from '../../../src/util/Theme.mjs';
+import SceneCodec          from './SceneCodec.mjs';
 import Viewport            from '../../../src/container/Viewport.mjs';
 
 /**
@@ -15,9 +15,8 @@ export const onStart = () => {
         url                         = new URL(config.url.href),
         ownerId                     = url.searchParams.get('owner'),
         theme                       = resolveStartTheme(config),
-        owner                       = DeskCoordinator.windows.get(ownerId),
         groups                      = Neo.currentWorker.canvasGroups.windows,
-        popup                       = owner && groups.has(windowId) && groups.get(windowId) === groups.get(ownerId) && DeskCoordinator.admit(owner, url.searchParams.get('popup'));
+        popup                       = ownerId && groups.has(windowId) && groups.get(windowId) === groups.get(ownerId) && DeskCoordinator.admit(ownerId, url.searchParams.get('popup'));
 
     return Neo.app({
         mainView: popup ? {
@@ -27,7 +26,7 @@ export const onStart = () => {
             theme
         } : {
             module      : GravityViewport,
-            openingScene: decodeSceneHash(url.hash),
+            openingScene: SceneCodec.decode(url.hash),
             theme
         },
         name: 'Neo.examples.worker.gravityDesk'
