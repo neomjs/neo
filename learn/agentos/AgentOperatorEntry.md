@@ -13,11 +13,6 @@ flowchart TD
     Operator["Human Operator"] -->|"1. npx neo-app@latest"| Workspace["Generated Workspace<br/>(.mcp.json / .codex/config.toml)"]
     Operator -->|"2. npm run server-start"| App["Running Neo.mjs App<br/>(App Worker in Browser)"]
     Agent["Coding Agent or MCP Client"] <-->|"3. stdio MCP"| Link["neo-neural-link<br/>(Standalone MCP Server)"]
-    Link <-->|"4. WebSocket Bridge<br/>(Read -> Change -> Restore)"| App```mermaid
-flowchart TD
-    Operator["Human Operator"] -->|"1. npx neo-app@latest"| Workspace["Generated Workspace<br/>(.mcp.json / .codex/config.toml)"]
-    Operator -->|"2. npm run server-start"| App["Running Neo.mjs App<br/>(App Worker in Browser)"]
-    Agent["Coding Agent or MCP Client"] <-->|"3. stdio MCP"| Link["neo-neural-link<br/>(Standalone MCP Server)"]
     Link <-->|"4. WebSocket Bridge<br/>(Read -> Change -> Restore)"| App
 ```
 
