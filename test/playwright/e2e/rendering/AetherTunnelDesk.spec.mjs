@@ -41,6 +41,7 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
         await page.setViewportSize({width: 1280, height: 800});
         await page.goto(`${URL}?theme=neo-theme-neo-dark`);
         await expect(page.locator('.aether-tunnel-canvas')).toBeVisible({timeout: 25000});
+        await page.waitForFunction(() => typeof globalThis.Neo?.create === 'function', null, {timeout: 15000});
 
         const worker = await attachPageSharedAppWorker({browser, page});
         expect(worker).toBeTruthy();
@@ -193,6 +194,220 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
             }), {timeout: 15000}).toBe(true);
 
             expect(errors, 'zero console or page errors across multi-window lifecycle').toEqual([])
+        } finally {
+            for (const p of popups) {
+                if (!p.isClosed()) {
+                    await p.close().catch(() => {})
+                }
+            }
+        }
+    });
+
+    test('unified WebGL2 GpuFluidSolver stays bounded over 120 seconds across airfoil and cylinder regimes and preserves wake desktop Y across remapWorldRect', async ({page}) => {
+        await page.goto(`${URL}?theme=neo-theme-neo-dark`);
+        await expect(page.locator('.aether-tunnel-canvas')).toBeVisible({timeout: 25000});
+        await page.waitForFunction(() => typeof globalThis.Neo?.create === 'function', null, {timeout: 15000});
+
+        const report = await page.evaluate(async () => {
+            const
+                [{default: GpuFluidSolver}, {default: FluidSolver}] = await Promise.all([
+                    import('/examples/worker/aetherTunnel/canvas/GpuFluidSolver.mjs'),
+                    import('/examples/worker/aetherTunnel/canvas/FluidSolver.mjs')
+                ]);
+
+            const
+                canvas = new OffscreenCanvas(448, 224),
+                gl     = canvas.getContext('webgl2', {alpha: false, antialias: false, depth: false, preserveDrawingBuffer: true});
+
+            if (!gl) {
+                return {skipped: true, reason: 'no webgl2'}
+            }
+
+            const solver = Neo.create(GpuFluidSolver, {canvas, gl, withFallbackTex: false});
+
+            if (!solver.setup({probeH: 8, probeW: 16, simH: 224, simW: 448})) {
+                solver.destroy();
+                return {skipped: true, reason: 'no float fbo'}
+            }
+
+            const
+                readField = target => {
+                    const buf = new Float32Array(target.width * target.height * 4);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+                    gl.readPixels(0, 0, target.width, target.height, gl.RGBA, gl.FLOAT, buf);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                    return buf
+                },
+                inject    = (state, aspect) => {
+                    const colors = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]];
+                    for (let i = 0; i < 9; i++) {
+                        solver.splat({aspect, pair: state.dye, radius: 0.00035, value: colors[i % 3].map(v => v * 0.024), x: 0.015, y: 0.1 + i * 0.1})
+                    }
+                };
+
+            try {
+                const regimes = [
+                    {name: 'airfoil-4',  obstacles: [{angle: 4,  chord: 0.18, cx: 0.22, cy: 0.5, profile: '2412', shape: 'airfoil'}], settings: {obstacle: 'airfoil',  viscosity: 0.35, vorticity: 18, wind: 1.0}, simH: 224, simW: 448},
+                    {name: 'airfoil-16', obstacles: [{angle: 16, chord: 0.18, cx: 0.22, cy: 0.5, profile: '2412', shape: 'airfoil'}], settings: {obstacle: 'airfoil',  viscosity: 0.35, vorticity: 18, wind: 1.0}, simH: 128, simW: 256},
+                    {name: 'cylinder',   obstacles: [{cx: 0.22, cy: 0.5, radius: 0.07, shape: 'cylinder'}],                            settings: {obstacle: 'cylinder', viscosity: 0.35, vorticity: 22, wind: 1.2}, simH: 128, simW: 256}
+                ];
+                const stability = [];
+
+                for (const regime of regimes) {
+                    const aspect = 2.2;
+                    if (solver.state.simW !== regime.simW || solver.state.simH !== regime.simH) {
+                        solver.setup({probeH: 8, probeW: 16, simH: regime.simH, simW: regime.simW})
+                    }
+                    solver.uploadMask(FluidSolver.buildMultiMask({aspect, height: regime.simH, obstacles: regime.obstacles, width: regime.simW}));
+                    solver.resetFields(regime.settings.wind);
+
+                    // 7,500 fixed 0.016 s steps = 120 seconds of simulated tunnel flow
+                    for (let i = 0; i < 7500; i++) {
+                        solver.step({
+                            aspect,
+                            dt         : 0.016,
+                            hasCylinder: regime.settings.obstacle === 'cylinder',
+                            injectSmoke: () => inject(solver.state, aspect),
+                            settings   : regime.settings
+                        });
+                        if (i % 500 === 499) {
+                            await new Promise(resolve => setTimeout(resolve, 0))
+                        }
+                    }
+
+                    const
+                        velBuf = readField(solver.state.velocity.read),
+                        dyeBuf = readField(solver.state.dye.read);
+
+                    let maxSpeed = 0, maxDye = 0, nonFinite = 0;
+
+                    for (let i = 0; i < velBuf.length; i += 4) {
+                        const spd = Math.hypot(velBuf[i], velBuf[i + 1]);
+                        const dye = Math.hypot(dyeBuf[i], dyeBuf[i + 1], dyeBuf[i + 2]);
+                        if (!Number.isFinite(spd) || !Number.isFinite(dye)) {
+                            nonFinite++
+                        } else {
+                            if (spd > maxSpeed) maxSpeed = spd;
+                            if (dye > maxDye) maxDye = dye
+                        }
+                    }
+
+                    stability.push({
+                        maxDye  : Number(maxDye.toFixed(3)),
+                        maxSpeed: Number(maxSpeed.toFixed(3)),
+                        name    : regime.name,
+                        nonFinite
+                    })
+                }
+
+                // GPU remapWorldRect continuity: expand worldRect downward 520 -> 1040 px and verify wake centerline desktop Y stays pinned
+                solver.setup({probeH: 8, probeW: 16, simH: 224, simW: 448});
+                const
+                    worldBefore = {height: 520, width: 1120, x: 0, y: 0},
+                    worldAfter  = {height: 1040, width: 1120, x: 0, y: 0},
+                    cylObs      = [{cx: 0.25, cy: 0.5, radius: 0.075, shape: 'cylinder'}],
+                    settings    = {obstacle: 'cylinder', viscosity: 0.35, vorticity: 22, wind: 1.4};
+
+                solver.uploadMask(FluidSolver.buildMultiMask({aspect: worldBefore.width / worldBefore.height, height: 224, obstacles: cylObs, width: 448}));
+                solver.resetFields(settings.wind);
+
+                for (let i = 0; i < 220; i++) {
+                    solver.step({
+                        aspect     : worldBefore.width / worldBefore.height,
+                        dt         : 0.016,
+                        hasCylinder: true,
+                        injectSmoke: () => inject(solver.state, worldBefore.width / worldBefore.height),
+                        settings
+                    })
+                }
+
+                const findWakeDesktopY = (velBuf, wr, desktopX) => {
+                    const col   = Math.max(0, Math.min(447, Math.round(((desktopX - wr.x) / wr.width) * 448)));
+                    let   bestY = null, maxDef = -Infinity;
+
+                    for (let wy = 100; wy <= 420; wy += 4) {
+                        const ny  = 1 - (wy - wr.y) / wr.height;
+                        const row = Math.max(0, Math.min(223, Math.round(ny * 223)));
+                        const u   = velBuf[(row * 448 + col) * 4];
+                        const def = settings.wind - u;
+                        if (def > maxDef) {
+                            maxDef = def;
+                            bestY  = wy
+                        }
+                    }
+
+                    return {bestY, maxDef: Number(maxDef.toFixed(3))}
+                };
+
+                const beforeRemap = findWakeDesktopY(readField(solver.state.velocity.read), worldBefore, 660);
+
+                solver.remapWorldRect({nextWorldRect: worldAfter, prevWorldRect: worldBefore, wind: settings.wind});
+
+                const afterRemap = findWakeDesktopY(readField(solver.state.velocity.read), worldAfter, 660);
+
+                return {afterRemap, beforeRemap, skipped: false, stability}
+            } finally {
+                solver.destroy()
+            }
+        });
+
+        expect(report.skipped, `expected WebGL2 float FBO in Chromium: ${report.reason || ''}`).toBe(false);
+        console.log('WebGL2 stability and remap witness:', JSON.stringify(report));
+
+        for (const row of report.stability) {
+            expect(row.nonFinite, `${row.name}: zero NaN/Inf after 7500 steps`).toBe(0);
+            expect(row.maxSpeed,  `${row.name}: top speed after 120s must stay bounded`).toBeLessThanOrEqual(2.5);
+            expect(row.maxDye,    `${row.name}: tunnel smoke must remain visible after 120s`).toBeGreaterThan(0.05)
+        }
+
+        expect(report.beforeRemap.maxDef).toBeGreaterThan(0.2);
+        expect(Math.abs(report.afterRemap.bestY - report.beforeRemap.bestY), 'GPU remapWorldRect must keep wake centerline pinned in desktop Y').toBeLessThanOrEqual(14)
+    });
+
+    test('Venturi Nozzle carries into Desk mode with active highlight and non-zero Cd, and ?mode=desk keeps Bench alive on return', async ({context, page}) => {
+        const
+            errors = [],
+            popups = [];
+
+        page.on('console',   msg => msg.type() === 'error' && !msg.location().url.endsWith('/favicon.ico') && errors.push(msg.text()));
+        page.on('pageerror', err => errors.push(String(err)));
+        context.on('page', p => popups.push(p));
+
+        try {
+            // Bench -> Venturi Nozzle -> Across the Desk
+            await page.setViewportSize({width: 1280, height: 800});
+            await page.goto(`${URL}?theme=neo-theme-neo-dark`);
+            await expect(page.locator('.aether-tunnel-canvas')).toBeVisible({timeout: 25000});
+
+            await page.getByRole('button', {name: 'Venturi Nozzle'}).click();
+            await page.getByRole('button', {name: 'Across the Desk'}).click();
+            await expect(page.locator('.aether-desk-canvas[data-drawn="true"]')).toBeVisible({timeout: 25000});
+
+            await expect(page.getByRole('button', {name: 'Venturi'})).toHaveClass(/aether-choice-active/);
+
+            await expect.poll(async () => {
+                const text = await page.locator('.aether-desk-pill').textContent() || '';
+                const m    = text.match(/Cd\s+([0-9.]+)/);
+                return m ? parseFloat(m[1]) : 0
+            }, {timeout: 20000}).toBeGreaterThan(0.2);
+
+            await page.getByRole('button', {name: 'Bench'}).click();
+            await expect(page.locator('.aether-tunnel-canvas')).toBeVisible({timeout: 15000});
+
+            // Direct ?mode=desk link -> click Bench -> live telemetry pill updates and Record Run enables
+            await page.goto(`${URL}?mode=desk&theme=neo-theme-neo-dark`);
+            await expect(page.locator('.aether-desk-canvas[data-drawn="true"]')).toBeVisible({timeout: 25000});
+
+            await page.getByRole('button', {name: 'Bench'}).click();
+            await expect(page.locator('.aether-tunnel-canvas')).toBeVisible({timeout: 15000});
+
+            await expect.poll(async () => {
+                const text = await page.locator('.aether-aero-pill').first().textContent() || '';
+                return /Cl\s+-?[0-9.]+\s+·\s+Cd\s+[0-9.]+/.test(text)
+            }, {timeout: 20000}).toBe(true);
+
+            await expect(page.getByRole('button', {name: 'Record Run'})).toBeEnabled({timeout: 15000});
+            expect(errors).toEqual([])
         } finally {
             for (const p of popups) {
                 if (!p.isClosed()) {

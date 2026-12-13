@@ -1,19 +1,13 @@
-import Base                     from '../../../src/core/Base.mjs';
-import WindowManager            from '../../../src/manager/Window.mjs';
+import DeskCoordinatorBase      from '../DeskCoordinatorBase.mjs';
 import {DEFAULT_SETTINGS}       from './settings.mjs';
 import {PRESETS, matchPresetId} from './presets.mjs';
 
-const
-    DESK_MARGIN_X = 120,
-    DESK_MARGIN_Y = 140,
-    EDGE_TRIGGER  = 36,
-    POPUP_GAP     = 36,
-    POPUP_SIZES   = {
-        intake   : {height: 400, width: 520},
-        obstacle : {height: 380, width: 420},
-        telemetry: {height: 520, width: 560},
-        wake     : {height: 380, width: 420}
-    };
+const POPUP_SIZES = {
+    intake   : {height: 400, width: 520},
+    obstacle : {height: 380, width: 420},
+    telemetry: {height: 520, width: 560},
+    wake     : {height: 380, width: 420}
+};
 
 const DESK_ROLES = {
     intake: {
@@ -46,17 +40,15 @@ const DESK_ROLES = {
 /**
  * @summary SharedWorker coordinator mapping open Aether Tunnel OS windows into one continuous desktop wind tunnel.
  *
- * Tracks each registered CFD window's live screen-space `innerRect` via `WindowPosition` and `Neo.manager.Window`,
- * combines it with each window's canvas DOM offset, maintains a latched padded desktop world domain over CFD windows
- * (excluding detached telemetry windows), transforms each obstacle window into unified normalized solver coordinates,
- * syncs live aerodynamic settings to `DeskRenderer`, and streams primary force telemetry + per-window wake vorticity
- * metrics back to all participating windows including detached `Telemetry & Polar` popups.
+ * Extends {@link Neo.examples.worker.DeskCoordinatorBase} with CFD obstacle placement, detached Telemetry & Polar
+ * window exclusion from the latched fluid domain, aerodynamic settings synchronization, live run recording, and
+ * primary + per-window wake telemetry fan-out.
  *
  * @class Neo.examples.worker.aetherTunnel.DeskCoordinator
- * @extends Neo.core.Base
+ * @extends Neo.examples.worker.DeskCoordinatorBase
  * @singleton
  */
-class DeskCoordinator extends Base {
+class DeskCoordinator extends DeskCoordinatorBase {
     /**
      * Canonical per-role metadata for Aether Tunnel Across-the-Desk windows.
      * @member {Object} DESK_ROLES
@@ -70,6 +62,21 @@ class DeskCoordinator extends Base {
          * @protected
          */
         className: 'Neo.examples.worker.aetherTunnel.DeskCoordinator',
+        /**
+         * @member {String} defaultRole='wake'
+         * @protected
+         */
+        defaultRole: 'wake',
+        /**
+         * @member {Number} defaultSameOriginBaseWidth=520
+         * @protected
+         */
+        defaultSameOriginBaseWidth: 520,
+        /**
+         * @member {String} popupNamePrefix='aether-desk'
+         * @protected
+         */
+        popupNamePrefix: 'aether-desk',
         /**
          * @member {Boolean} singleton=true
          * @protected
@@ -88,35 +95,10 @@ class DeskCoordinator extends Base {
      */
     latestPrimaryTelemetry = null
     /**
-     * @member {Number} nextPopupSeq=0
-     * @protected
-     */
-    nextPopupSeq = 0
-    /**
-     * @member {Number} openGeneration=0
-     * @protected
-     */
-    openGeneration = 0
-    /**
-     * @member {Neo.container.Viewport|null} ownerViewport=null
-     * @protected
-     */
-    ownerViewport = null
-    /**
-     * @member {String|null} ownerWindowId=null
-     * @protected
-     */
-    ownerWindowId = null
-    /**
      * @member {Object[]} recordedRuns=[]
      * @protected
      */
     recordedRuns = []
-    /**
-     * @member {Boolean} sameOriginDetected=false
-     * @protected
-     */
-    sameOriginDetected = false
     /**
      * @member {Object} settings
      * @protected
@@ -127,42 +109,6 @@ class DeskCoordinator extends Base {
      * @protected
      */
     settingsRevision = 0
-    /**
-     * @member {Set<String>} spawnedWindowNames
-     * @protected
-     */
-    spawnedWindowNames = new Set()
-    /**
-     * @member {Number|null} telemetryTimer=null
-     * @protected
-     */
-    telemetryTimer = null
-    /**
-     * @member {String} theme='dark'
-     * @protected
-     */
-    theme = 'dark'
-    /**
-     * @member {Map<String, Object>} windows
-     */
-    windows = new Map()
-    /**
-     * @member {Object|null} worldRect=null
-     */
-    worldRect = null
-
-    /**
-     * @summary Wires global window-position and worker-disconnect listeners once for the SharedWorker lifetime.
-     * @param {Object} config
-     */
-    construct(config) {
-        super.construct(config);
-
-        let me = this;
-
-        WindowManager.on('positionchange', me.onWindowPositionChange, me);
-        Neo.currentWorker?.on('disconnect', me.onWindowDisconnect, me)
-    }
 
     /**
      * @summary Injects a user airflow stir at local canvas coordinates of `windowId`.
@@ -208,9 +154,7 @@ class DeskCoordinator extends Base {
         me.detectSameOrigin();
 
         for (let entry of me.windows.values()) {
-            let spec = DESK_ROLES[entry.role] || DESK_ROLES.wake;
-
-            if (!spec.hasCanvas) {
+            if (!me.hasCanvasForEntry(entry)) {
                 continue
             }
 
@@ -235,7 +179,7 @@ class DeskCoordinator extends Base {
             extraObs  = [];
 
         for (let entry of cfdEntries) {
-            let spec = DESK_ROLES[entry.role] || DESK_ROLES.wake;
+            let spec = me.getRoleSpec(entry.role);
 
             if (!spec.isObstacle) {
                 continue
@@ -311,153 +255,55 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Invalidates pending popup opens and closes all confirmed desk popups owned by this session.
-     * @param {String} openerWindowId
-     */
-    closeAllPopups(openerWindowId) {
-        let me    = this,
-            names = Array.from(me.spawnedWindowNames);
-
-        me.openGeneration++;
-        me.spawnedWindowNames.clear();
-
-        if (names.length && typeof Neo.Main?.windowClose === 'function') {
-            Neo.Main.windowClose({names, windowId: openerWindowId})
-        }
-    }
-
-    /**
-     * @summary Computes a desk window's desktop CSS-pixel rectangle from `innerRect`, `canvasRect`, and fallback offset.
-     * @param {Object} entry
-     * @returns {{height: Number, width: Number, x: Number, y: Number}}
-     */
-    computeViewRect(entry) {
-        let fallback = POPUP_SIZES[entry.role] || POPUP_SIZES.wake,
-            inner    = entry.innerRect  || {height: fallback.height, width: fallback.width, x: 0, y: 0},
-            rect     = entry.canvasRect || {height: inner.height, left: 0, top: 0, width: inner.width},
-            off      = entry.virtualOffset || {x: 0, y: 0};
-
-        return {
-            height: Math.max(1, Math.round(rect.height || inner.height || fallback.height)),
-            width : Math.max(1, Math.round(rect.width  || inner.width  || fallback.width)),
-            x     : Math.round(inner.x + (rect.left || 0) + off.x),
-            y     : Math.round(inner.y + (rect.top  || 0) + off.y)
-        }
-    }
-
-    /**
-     * @summary Detects Wayland / headless same-origin reporting across CFD windows, staggers horizontal auto-offsets, and clears them once real origins diverge.
+     * @summary Places `wake`/`obstacle` popups centered on Window 1's airfoil centerline and offsets repeated roles; places `telemetry` below Window 1.
+     * @param {Object} data
+     * @returns {{left: Number, top: Number}}
      * @protected
      */
-    detectSameOrigin() {
-        let me               = this,
-            entries          = Array.from(me.windows.values()).filter(e => (DESK_ROLES[e.role] || DESK_ROLES.wake).hasCanvas),
-            clearAutoOffsets = () => {
-                for (let entry of entries) {
-                    if (!entry.virtualOffsetManual && (entry.virtualOffset.x !== 0 || entry.virtualOffset.y !== 0)) {
-                        entry.virtualOffset = {x: 0, y: 0}
-                    }
-                }
-            };
+    computePopupCoords({baseX, baseY, outerH, outerW, repeatIndex, role, size, spec}) {
+        let me     = this,
+            offset = repeatIndex * me.repeatPopupOffset;
 
-        if (entries.length < 2) {
-            me.sameOriginDetected = false;
-            clearAutoOffsets();
-            return
-        }
-
-        let first      = entries[0].innerRect || {x: 0, y: 0},
-            sameOrigin = entries.every(e => {
-                let r = e.innerRect || {x: 0, y: 0};
-                return Math.abs(r.x - first.x) <= 2 && Math.abs(r.y - first.y) <= 2
-            });
-
-        me.sameOriginDetected = sameOrigin;
-
-        if (!sameOrigin) {
-            clearAutoOffsets();
-            return
-        }
-
-        let slotIndex = 0,
-            baseW     = entries[0].innerRect?.width || POPUP_SIZES.intake.width;
-
-        for (let entry of entries) {
-            if (!entry.virtualOffsetManual && entry.windowId !== me.ownerWindowId) {
-                slotIndex++;
-                if (entry.virtualOffset.x === 0 && entry.virtualOffset.y === 0) {
-                    entry.virtualOffset = {
-                        x: baseW + POPUP_GAP + (slotIndex - 1) * (POPUP_SIZES.wake.width + POPUP_GAP),
-                        y: 0
-                    }
-                }
+        if (role === 'telemetry') {
+            return {
+                left: Math.round(baseX + offset),
+                top : Math.max(0, Math.round(baseY + outerH + 24 + offset))
             }
+        }
+
+        let slot = Math.max(0, (spec?.slot || 1) - 1);
+
+        return {
+            left: Math.round(baseX + outerW + me.popupGap + slot * (POPUP_SIZES.wake.width + me.popupGap) + offset),
+            top : Math.max(0, Math.round(baseY + (outerH - size.height) * 0.5 + offset))
         }
     }
 
     /**
-     * @summary Returns a surviving registered CFD window whose `DeskCanvas` renderer port is still open.
-     * @returns {Object|null}
-     */
-    getCarrierWindow() {
-        let me = this;
-
-        if (me.ownerWindowId) {
-            let owner = me.windows.get(me.ownerWindowId);
-            if (owner?.canvas?.renderer) {
-                return owner
-            }
-        }
-
-        for (let entry of me.windows.values()) {
-            if (entry.canvas?.renderer) {
-                return entry
-            }
-        }
-
-        return null
-    }
-
-    /**
-     * @summary Resolves the owning primary viewport so spawned popups can observe its live theme config.
-     * @param {String|null} [ownerWindowId=null]
-     * @returns {Neo.container.Viewport|null}
-     */
-    getOwnerViewport(ownerWindowId=null) {
-        let me = this;
-
-        if (me.ownerViewport && !me.ownerViewport.isDestroyed) {
-            return me.ownerViewport
-        }
-
-        let targetId = ownerWindowId || me.ownerWindowId;
-
-        if (!targetId) {
-            return null
-        }
-
-        return Neo.apps?.[targetId]?.mainView ||
-            Object.values(Neo.apps || {}).find(app => app?.mainView?.windowId === targetId)?.mainView ||
-            null
-    }
-
-    /**
-     * @summary Returns the canonical role specification (`badge`, `hasCanvas`, `isObstacle`, `slot`).
-     * @param {String} role
+     * @summary Extends base window entry metadata with Aether Tunnel obstacle and telemetry callbacks.
+     * @param {Object} data
      * @returns {Object}
+     * @protected
      */
-    getRoleSpec(role) {
-        return DESK_ROLES[role] || DESK_ROLES.wake
+    createWindowEntry(data) {
+        let entry = super.createWindowEntry(data);
+
+        entry.obstacle      = data.spec?.defaultObstacle ? {...data.spec.defaultObstacle} : null;
+        entry.onRunRecorded = data.onRunRecorded || null;
+        entry.polarCanvas   = data.polarCanvas || null;
+        entry.polarCanvasId = data.polarCanvas?.getCanvasId?.() || data.polarCanvas?.id || null;
+
+        return entry
     }
 
     /**
-     * @summary Returns a shallow snapshot of a registered window's coordinator entry.
-     * @param {String} windowId
-     * @returns {Object|null}
+     * @summary Returns default popup `{height, width}` dimensions for an Aether Tunnel role.
+     * @param {String} role
+     * @returns {{height: Number, width: Number}}
+     * @protected
      */
-    getWindowEntry(windowId) {
-        let entry = this.windows.get(windowId);
-        return entry ? {...entry} : null
+    getPopupSize(role) {
+        return POPUP_SIZES[role] || POPUP_SIZES.wake
     }
 
     /**
@@ -490,139 +336,67 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Adjusts a CFD window's manual virtual offset (used on Wayland / single-origin environments).
+     * @summary Syncs canvas windows or pushes the latest primary telemetry to newly registered detached Telemetry windows.
+     * @param {Object} entry
      * @param {Object} data
-     * @param {Number} [data.dx=0]
-     * @param {Number} [data.dy=0]
-     * @param {String} data.windowId
-     */
-    nudgeVirtualOffset({dx=0, dy=0, windowId}) {
-        let me    = this,
-            entry = me.windows.get(windowId);
-
-        if (!entry) {
-            return
-        }
-
-        entry.virtualOffsetManual = true;
-        entry.virtualOffset       = {
-            x: (entry.virtualOffset?.x || 0) + dx,
-            y: (entry.virtualOffset?.y || 0) + dy
-        };
-
-        me.sync()
-    }
-
-    /**
-     * @summary Handles popup window disconnects by cleanly unregistering the departing surface.
-     * @param {Object} data
-     * @param {String} data.windowId
      * @protected
      */
-    onWindowDisconnect({windowId}) {
-        if (windowId && this.windows.has(windowId)) {
-            this.unregisterWindow(windowId)
-        }
-    }
+    onWindowRegistered(entry, data) {
+        let me = this;
 
-    /**
-     * @summary Updates a window's `innerRect` whenever `WindowPosition` reports an OS drag or resize.
-     * @param {Object} data
-     * @param {String} data.windowId
-     * @protected
-     */
-    onWindowPositionChange({windowId}) {
-        let me    = this,
-            entry = me.windows.get(windowId),
-            win   = WindowManager.get(windowId);
-
-        if (!entry || !win?.innerRect) {
-            return
-        }
-
-        entry.innerRect = {
-            height: win.innerRect.height,
-            width : win.innerRect.width,
-            x     : win.innerRect.x,
-            y     : win.innerRect.y
-        };
-
-        if ((DESK_ROLES[entry.role] || DESK_ROLES.wake).hasCanvas) {
+        if (me.hasCanvasForEntry(entry)) {
             me.sync()
+        } else if (me.latestPrimaryTelemetry) {
+            data.onTelemetry?.({
+                fallback        : false,
+                fps             : 0,
+                primaryTelemetry: me.latestPrimaryTelemetry,
+                recordedRuns    : me.recordedRuns,
+                sameOrigin      : me.sameOriginDetected,
+                settings        : {...me.settings},
+                settingsRevision: me.settingsRevision,
+                steps           : 0,
+                viewRect        : null,
+                wakeMetrics     : null,
+                windowCount     : me.windows.size
+            })
         }
     }
 
     /**
-     * @summary Spawns a new Aether Tunnel Across-the-Desk OS popup window sharing the same workers.
-     * @param {Object} data
-     * @param {String} data.openerWindowId
-     * @param {String} [data.role='wake']
-     * @param {String} [data.theme='neo-theme-neo-dark']
-     * @returns {Promise<String|null>}
+     * @summary Evicts a departing Telemetry popup's polar canvas surface from `PolarRenderer` via a surviving port.
+     * @param {Object} entry
+     * @protected
      */
-    async openDeskWindow({openerWindowId, role='wake', theme='neo-theme-neo-dark'}) {
-        let me      = this,
-            gen     = me.openGeneration,
-            spec    = DESK_ROLES[role] || DESK_ROLES.wake,
-            size    = POPUP_SIZES[role] || POPUP_SIZES.wake,
-            seq     = ++me.nextPopupSeq,
-            winName = `aether-desk-${role}-${seq}`,
-            left    = 80 + spec.slot * (size.width + POPUP_GAP),
-            top     = 100;
-
-        if (typeof Neo.Main?.getWindowData === 'function' && openerWindowId) {
-            try {
-                let data   = await Neo.Main.getWindowData({windowId: openerWindowId}),
-                    baseX  = typeof data?.screenLeft === 'number' ? data.screenLeft : 80,
-                    baseY  = typeof data?.screenTop  === 'number' ? data.screenTop  : 100,
-                    outerW = data?.outerWidth  || 540,
-                    outerH = data?.outerHeight || 420;
-
-                if (role === 'telemetry') {
-                    left = Math.round(baseX);
-                    top  = Math.round(baseY + outerH + 24)
-                } else {
-                    let slot = Math.max(0, (spec.slot || 1) - 1);
-
-                    left = Math.round(baseX + outerW + POPUP_GAP + slot * (POPUP_SIZES.wake.width + POPUP_GAP));
-                    top  = Math.round(baseY)
-                }
-            } catch { /* fall back to default coordinates */ }
+    onWindowUnregistered(entry) {
+        if (entry.role !== 'telemetry') {
+            return
         }
 
-        if (me.openGeneration !== gen || typeof Neo.Main?.windowOpen !== 'function') {
-            return null
+        let me         = this,
+            ownerView  = me.getOwnerViewport(),
+            benchPolar = ownerView && !ownerView.isDestroyed ? ownerView.getReference('polar') : null,
+            payload    = entry.polarCanvasId
+                ? {canvasId: entry.polarCanvasId, targetWindowId: entry.windowId}
+                : {targetWindowId: entry.windowId};
+
+        if (benchPolar?.renderer) {
+            benchPolar.renderer.clearGraph({...payload, windowId: benchPolar.windowId});
+            return
         }
 
-        let themeParam = theme === 'neo-theme-neo-light' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark',
-            url        = `./index.html?desk=${encodeURIComponent(role)}&owner=${encodeURIComponent(openerWindowId)}&theme=${encodeURIComponent(themeParam)}`,
-            features   = `height=${size.height},left=${left},popup=yes,top=${top},width=${size.width}`,
-            opened;
-
-        try {
-            opened = await Neo.Main.windowOpen({
-                url,
-                windowFeatures: features,
-                windowId      : openerWindowId,
-                windowName    : winName
-            })
-        } catch {
-            return null
-        }
-
-        if (!opened) {
-            return null
-        }
-
-        if (me.openGeneration !== gen) {
-            if (typeof Neo.Main?.windowClose === 'function') {
-                Neo.Main.windowClose({names: [winName], windowId: openerWindowId})
+        for (let other of me.windows.values()) {
+            if (other.polarCanvas?.renderer) {
+                other.polarCanvas.renderer.clearGraph({...payload, windowId: other.windowId});
+                return
             }
-            return null
         }
 
-        me.spawnedWindowNames.add(winName);
-        return winName
+        if (entry.polarCanvas?.renderer) {
+            try {
+                entry.polarCanvas.renderer.clearGraph({...payload, windowId: entry.windowId})
+            } catch { /* closing port already disconnected */ }
+        }
     }
 
     /**
@@ -663,7 +437,7 @@ class DeskCoordinator extends Base {
         for (let entry of me.windows.values()) {
             entry.onTelemetry?.({
                 fallback        : Boolean(packet.fallback),
-                fps             : packet.fps || 60,
+                fps             : Number.isFinite(packet.fps) ? packet.fps : 0,
                 primaryTelemetry: primary,
                 recordedRuns    : me.recordedRuns,
                 sameOrigin      : me.sameOriginDetected,
@@ -723,78 +497,6 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Registers a mounted desk window (CFD canvas or detached telemetry), arms `WindowPosition` tracking, and syncs the unified field.
-     * @param {Object} data
-     * @param {Neo.examples.worker.aetherTunnel.DeskCanvas|null} [data.canvas=null]
-     * @param {Object}   [data.canvasRect]
-     * @param {Number}   [data.dpr=1]
-     * @param {Boolean}  [data.isPrimary=false]
-     * @param {Function} [data.onRunRecorded]
-     * @param {Function} [data.onTelemetry]
-     * @param {String}   [data.role='intake']
-     * @param {String}   data.windowId
-     */
-    async registerWindow({canvas=null, canvasRect, dpr=1, isPrimary=false, onRunRecorded, onTelemetry, role='intake', windowId}) {
-        let me       = this,
-            spec     = DESK_ROLES[role] || DESK_ROLES.wake,
-            fallback = POPUP_SIZES[role] || POPUP_SIZES.wake,
-            win      = WindowManager.get(windowId),
-            rect     = win?.innerRect
-                ? {height: win.innerRect.height, width: win.innerRect.width, x: win.innerRect.x, y: win.innerRect.y}
-                : {height: fallback.height, width: fallback.width, x: 0, y: 0};
-
-        if (isPrimary) {
-            me.ownerWindowId = windowId
-        }
-
-        me.windows.set(windowId, {
-            canvas,
-            canvasId           : canvas?.id || null,
-            canvasRect         : canvasRect || null,
-            dpr,
-            innerRect          : rect,
-            isPrimary,
-            obstacle           : spec.defaultObstacle ? {...spec.defaultObstacle} : null,
-            onRunRecorded      : onRunRecorded || null,
-            onTelemetry        : onTelemetry || null,
-            role,
-            viewRect           : null,
-            virtualOffset      : {x: 0, y: 0},
-            virtualOffsetManual: false,
-            windowId
-        });
-
-        if (spec.hasCanvas) {
-            try {
-                let addon = Neo.main?.addon?.WindowPosition || await Neo.currentWorker?.getAddon?.('WindowPosition', windowId);
-                addon?.setConfigs?.({intervalTime: 16, observeMovement: true, observeResize: true, windowId})
-            } catch { /* test / non-addon environment */ }
-        }
-
-        if (me.telemetryTimer === null && me.getCarrierWindow()) {
-            me.telemetryTimer = setInterval(() => me.pollTelemetry(), 125)
-        }
-
-        if (spec.hasCanvas) {
-            me.sync()
-        } else if (me.latestPrimaryTelemetry) {
-            onTelemetry?.({
-                fallback        : false,
-                fps             : 60,
-                primaryTelemetry: me.latestPrimaryTelemetry,
-                recordedRuns    : me.recordedRuns,
-                sameOrigin      : me.sameOriginDetected,
-                settings        : {...me.settings},
-                settingsRevision: me.settingsRevision,
-                steps           : 0,
-                viewRect        : null,
-                wakeMetrics     : null,
-                windowCount     : me.windows.size
-            })
-        }
-    }
-
-    /**
      * @summary Clears flow fields across the unified desktop wind tunnel.
      */
     resetFlow() {
@@ -816,96 +518,7 @@ class DeskCoordinator extends Base {
      * @returns {{height: Number, width: Number, x: Number, y: Number}}
      */
     resolveWorldRect(surfaces) {
-        let me = this;
-
-        if (!surfaces.length) {
-            me.worldRect = null;
-            return {height: 520, width: 1200, x: 0, y: 0}
-        }
-
-        let minX = Infinity,
-            minY = Infinity,
-            maxX = -Infinity,
-            maxY = -Infinity;
-
-        for (let s of surfaces) {
-            let r = s.viewRect;
-            minX = Math.min(minX, r.x);
-            minY = Math.min(minY, r.y);
-            maxX = Math.max(maxX, r.x + r.width);
-            maxY = Math.max(maxY, r.y + r.height)
-        }
-
-        let cur = me.worldRect;
-
-        if (cur) {
-            let insideX = minX >= cur.x + EDGE_TRIGGER && maxX <= cur.x + cur.width  - EDGE_TRIGGER,
-                insideY = minY >= cur.y + EDGE_TRIGGER && maxY <= cur.y + cur.height - EDGE_TRIGGER,
-                spanW   = Math.max(780, (maxX - minX) + DESK_MARGIN_X * 2),
-                spanH   = Math.max(460, (maxY - minY) + DESK_MARGIN_Y * 2),
-                tooBig  = cur.width > spanW * 1.6 || cur.height > spanH * 1.6;
-
-            if (insideX && insideY && !tooBig) {
-                return cur
-            }
-        }
-
-        let next = {
-            height: Math.max(460, Math.ceil((maxY - minY) + DESK_MARGIN_Y * 2)),
-            width : Math.max(780, Math.ceil((maxX - minX) + DESK_MARGIN_X * 2)),
-            x     : Math.floor(minX - DESK_MARGIN_X),
-            y     : Math.floor(minY - DESK_MARGIN_Y)
-        };
-
-        me.worldRect = next;
-        return next
-    }
-
-    /**
-     * @summary Records the primary opener viewport so spawned popups can observe its live theme config.
-     * @param {Neo.container.Viewport|null} viewport
-     */
-    setOwnerViewport(viewport) {
-        this.ownerViewport = viewport || null;
-
-        if (viewport?.windowId) {
-            this.ownerWindowId = viewport.windowId
-        }
-    }
-
-    /**
-     * @summary Propagates the active dark/light theme scheme to the shared `DeskRenderer`.
-     * @param {String} theme
-     */
-    setTheme(theme) {
-        let me      = this,
-            carrier = me.getCarrierWindow();
-
-        me.theme = theme === 'neo-theme-neo-light' || theme === 'light' ? 'light' : 'dark';
-
-        if (carrier?.canvas?.renderer) {
-            carrier.canvas.renderer.setTheme({theme: me.theme, windowId: carrier.windowId})
-        }
-    }
-
-    /**
-     * @summary Pushes the unified desktop surfaces, world frame, settings, and transformed obstacles to `DeskRenderer`.
-     */
-    sync() {
-        let me      = this,
-            carrier = me.getCarrierWindow();
-
-        if (!carrier?.canvas?.renderer || me.windows.size === 0) {
-            return
-        }
-
-        let state = me.buildDeskState();
-
-        carrier.canvas.renderer.setDeskState({
-            ...state,
-            windowId: carrier.windowId
-        });
-        carrier.canvas.renderer.setTheme({theme: me.theme, windowId: carrier.windowId})
+        return this.resolveLatchedWorldRect(surfaces)
     }
 
     /**
@@ -922,78 +535,6 @@ class DeskCoordinator extends Base {
             settings              : {...DEFAULT_SETTINGS, ...benchSettings},
             settingsRevision      : me.settingsRevision + 1
         })
-    }
-
-    /**
-     * @summary Unregisters a closing desk window, evicts its CFD surface if present, and stops polling once no CFD windows remain.
-     * @param {String} windowId
-     */
-    unregisterWindow(windowId) {
-        let me    = this,
-            entry = me.windows.get(windowId);
-
-        if (!entry) {
-            return
-        }
-
-        me.windows.delete(windowId);
-
-        if (me.ownerWindowId === windowId) {
-            me.ownerViewport = null;
-            me.ownerWindowId = null
-        }
-
-        let carrier = me.getCarrierWindow();
-
-        if (entry.canvasId) {
-            if (carrier?.canvas?.renderer) {
-                carrier.canvas.renderer.clearGraph({
-                    canvasId: entry.canvasId,
-                    windowId: carrier.windowId
-                })
-            } else if (entry.canvas?.renderer) {
-                try {
-                    entry.canvas.renderer.clearGraph({canvasId: entry.canvasId, windowId})
-                } catch { /* closing port already disconnected */ }
-            }
-        }
-
-        if (!carrier) {
-            me.worldRect = null;
-            if (me.telemetryTimer !== null) {
-                clearInterval(me.telemetryTimer);
-                me.telemetryTimer = null
-            }
-            return
-        }
-
-        if ((DESK_ROLES[entry.role] || DESK_ROLES.wake).hasCanvas) {
-            me.sync()
-        }
-    }
-
-    /**
-     * @summary Updates a registered window's canvas DOM offset rect and DPR after mount or resize.
-     * @param {Object} data
-     * @param {Object} data.canvasRect
-     * @param {Number} [data.dpr]
-     * @param {String} data.windowId
-     */
-    updateCanvasRect({canvasRect, dpr, windowId}) {
-        let me    = this,
-            entry = me.windows.get(windowId);
-
-        if (!entry || !canvasRect) {
-            return
-        }
-
-        entry.canvasRect = canvasRect;
-
-        if (typeof dpr === 'number' && dpr > 0) {
-            entry.dpr = dpr
-        }
-
-        me.sync()
     }
 
     /**

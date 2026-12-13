@@ -108,6 +108,14 @@ class DeskWindow extends Container {
             reference    : 'desk-obs-cylinder',
             text         : 'Cylinder'
         }, {
+            module       : Button,
+            cls          : ['aether-desk-btn', s.obstacle === 'venturi' ? 'aether-choice-active' : ''].filter(Boolean),
+            flex         : 'none',
+            handler      : 'up.onPrimaryObstacleClick',
+            obstacleValue: 'venturi',
+            reference    : 'desk-obs-venturi',
+            text         : 'Venturi'
+        }, {
             module    : Button,
             angleDelta: -4,
             cls       : ['aether-desk-btn'],
@@ -238,7 +246,16 @@ class DeskWindow extends Container {
      * @param {...*} args
      */
     destroy(...args) {
-        DeskCoordinator.unregisterWindow(this.windowId);
+        let me    = this,
+            polar = me.deskRole === 'telemetry' ? me.getReference('desk-polar') : null;
+
+        if (polar?.isCanvasReady && polar.renderer) {
+            try {
+                polar.renderer.clearGraph({canvasId: polar.getCanvasId(), targetWindowId: me.windowId, windowId: me.windowId})
+            } catch { /* closing port already disconnected */ }
+        }
+
+        DeskCoordinator.unregisterWindow(me.windowId);
         super.destroy(...args)
     }
 
@@ -567,8 +584,7 @@ class DeskWindow extends Container {
             return
         }
 
-        me.getReference('desk-obs-airfoil')?.toggleCls('aether-choice-active', obstacle === 'airfoil');
-        me.getReference('desk-obs-cylinder')?.toggleCls('aether-choice-active', obstacle === 'cylinder');
+        me.syncIntakeControls({...DeskCoordinator.settings, obstacle});
         DeskCoordinator.updateSettings({obstacle})
     }
 
@@ -695,11 +711,10 @@ class DeskWindow extends Container {
         }
 
         if (me.deskRole === 'intake') {
-            let pill     = me.getReference('desk-aero-pill'),
-                aoaLabel = me.getReference('desk-aoa-label');
+            let pill = me.getReference('desk-aero-pill');
 
-            if (aoaLabel && settings) {
-                aoaLabel.text = `${Math.round(settings.angle)}°`
+            if (settings) {
+                me.syncIntakeControls(settings)
             }
 
             if (pill) {
@@ -708,7 +723,7 @@ class DeskWindow extends Container {
             }
 
             if (status) {
-                status.text = `${fps} fps · ${windowCount}w`
+                status.text = `${fps > 0 ? `${fps} fps` : '— fps'} · ${windowCount}w`
             }
         } else if (me.deskRole === 'wake') {
             let regimePill = me.getReference('wake-regime-pill');
@@ -784,8 +799,9 @@ class DeskWindow extends Container {
      * @protected
      */
     registerTelemetryWindow() {
-        let me   = this,
-            grid = me.getReference('desk-telemetry-grid');
+        let me    = this,
+            grid  = me.getReference('desk-telemetry-grid'),
+            polar = me.getReference('desk-polar');
 
         me.telemetryRegistered = true;
 
@@ -800,9 +816,30 @@ class DeskWindow extends Container {
             isPrimary    : false,
             onRunRecorded: snap => me.onRunRecorded(snap),
             onTelemetry  : info => me.onTelemetryUpdate(info),
+            polarCanvas  : polar,
             role         : 'telemetry',
             windowId     : me.windowId
         })
+    }
+
+    /**
+     * @summary Synchronizes primary intake obstacle, mode, and AoA HUD controls with live `DeskCoordinator` settings.
+     * @param {Object} settings
+     * @protected
+     */
+    syncIntakeControls(settings) {
+        let me       = this,
+            aoaLabel = me.getReference('desk-aoa-label');
+
+        if (aoaLabel && typeof settings.angle === 'number') {
+            aoaLabel.text = `${Math.round(settings.angle)}°`
+        }
+
+        me.getReference('desk-obs-airfoil')?.toggleCls('aether-choice-active',  settings.obstacle === 'airfoil');
+        me.getReference('desk-obs-cylinder')?.toggleCls('aether-choice-active', settings.obstacle === 'cylinder');
+        me.getReference('desk-obs-venturi')?.toggleCls('aether-choice-active',  settings.obstacle === 'venturi');
+        me.getReference('desk-mode-smoke')?.toggleCls('aether-choice-active',     settings.mode === 'smoke');
+        me.getReference('desk-mode-vorticity')?.toggleCls('aether-choice-active', settings.mode === 'vorticity')
     }
 }
 

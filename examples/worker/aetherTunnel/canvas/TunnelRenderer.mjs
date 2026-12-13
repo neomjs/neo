@@ -1,17 +1,18 @@
-import AeroTelemetry                                                                   from './AeroTelemetry.mjs';
-import Base                                                                            from '../../../../src/canvas/Base.mjs';
-import FluidSolver                                                                     from './FluidSolver.mjs';
-import {DEFAULT_SETTINGS}                                                              from '../settings.mjs';
-import {SHADERS, bindGlTex, compileGlProgram, createGlPair, createGlTarget, runGlPass} from './cfdShaders.mjs';
+import AeroTelemetry      from './AeroTelemetry.mjs';
+import Base               from '../../../../src/canvas/Base.mjs';
+import FluidSolver        from './FluidSolver.mjs';
+import GpuFluidSolver     from './GpuFluidSolver.mjs';
+import {DEFAULT_SETTINGS} from '../settings.mjs';
 
 const hasRaf = typeof requestAnimationFrame === 'function';
 
 /**
  * @summary WebGL2 stable fluids renderer for Aether Tunnel inside Neo.worker.Canvas.
  *
- * Runs semi Lagrangian advection, vorticity confinement, divergence, Jacobi pressure projection
- * and gradient subtraction on ping pong float textures. A CPU solver takes over when float render
- * targets are unavailable, so headless and software environments still show a live tunnel.
+ * Delegates WebGL2 advection, vorticity confinement, divergence, Jacobi pressure projection,
+ * gradient subtraction, probing, and display to the shared {@link Neo.examples.worker.aetherTunnel.canvas.GpuFluidSolver},
+ * falling back transparently to {@link Neo.examples.worker.aetherTunnel.canvas.FluidSolver} on CPU when
+ * float render targets are unavailable.
  *
  * @class Neo.examples.worker.aetherTunnel.canvas.TunnelRenderer
  * @extends Neo.canvas.Base
@@ -71,7 +72,7 @@ class TunnelRenderer extends Base {
     }
 
     /**
-     * @member {Object|null} cpu=null
+     * @member {Neo.examples.worker.aetherTunnel.canvas.FluidSolver|null} cpu=null
      * @protected
      */
     cpu = null
@@ -96,10 +97,10 @@ class TunnelRenderer extends Base {
      */
     frames = 0
     /**
-     * @member {Object|null} glState=null
+     * @member {Neo.examples.worker.aetherTunnel.canvas.GpuFluidSolver|null} gpuSolver=null
      * @protected
      */
-    glState = null
+    gpuSolver = null
     /**
      * @member {Number} lastFrameMs=0
      * @protected
@@ -195,27 +196,14 @@ class TunnelRenderer extends Base {
             me.splats.forEach(splat => me.cpu.addSplat({
                 amount: 0.9, dx: splat.dx * 2.4, dy: splat.dy * 2.4, radius: 0.045, x: splat.x, y: splat.y
             }))
-        } else if (me.glState) {
+        } else if (me.gpuSolver?.state) {
             me.splats.forEach(splat => {
-                me.splatPass({pair: me.glState.velocity, radius: 0.0018, value: [splat.dx * 3.2, splat.dy * 3.2, 0], x: splat.x, y: splat.y});
-                me.splatPass({pair: me.glState.dye, radius: 0.0012, value: [0.65, 0.9, 1.0], x: splat.x, y: splat.y})
+                me.gpuSolver.splat({pair: me.gpuSolver.state.velocity, radius: 0.0018, value: [splat.dx * 3.2, splat.dy * 3.2, 0], x: splat.x, y: splat.y});
+                me.gpuSolver.splat({pair: me.gpuSolver.state.dye,      radius: 0.0012, value: [0.65, 0.9, 1.0], x: splat.x, y: splat.y})
             })
         }
 
         me.splats = []
-    }
-
-    /**
-     * @summary Binds a texture to a unit and assigns its sampler uniform.
-     * @param {Object} opts Options object
-     * @param {Function} opts.set Uniform setter from pass
-     * @param {String} opts.uniform Sampler uniform name
-     * @param {Number} opts.unit Texture unit
-     * @param {Object} opts.target Render target holding the texture
-     * @protected
-     */
-    bindTex(opts) {
-        bindGlTex(this.context, opts)
     }
 
     /**
@@ -226,40 +214,12 @@ class TunnelRenderer extends Base {
         let me = this;
 
         me.stopLoop();
-        me.set({cpu: null, drawn: false, glState: null, splats: [], telemetry: null});
+        me.disposeGlState();
+        me.cpu?.destroy();
+        me.telemetry?.destroy();
+        me.set({cpu: null, drawn: false, gpuSolver: null, splats: [], telemetry: null});
         me.resolveWaiters(false);
         super.clearGraph(data)
-    }
-
-    /**
-     * @summary Compiles one shader program and caches its uniform locations.
-     * @param {WebGL2RenderingContext} gl WebGL2 context
-     * @param {String} fragment Fragment shader source
-     * @returns {Object}
-     * @protected
-     */
-    compile(gl, fragment) {
-        return compileGlProgram(gl, fragment)
-    }
-
-    /**
-     * @summary Creates a ping pong pair of render targets.
-     * @param {Object} opts Options object
-     * @returns {Object}
-     * @protected
-     */
-    createPair(opts) {
-        return createGlPair(opts)
-    }
-
-    /**
-     * @summary Creates a render target texture and framebuffer.
-     * @param {Object} opts Options object
-     * @returns {Object}
-     * @protected
-     */
-    createTarget(opts) {
-        return createGlTarget(opts)
     }
 
     /**
@@ -268,31 +228,15 @@ class TunnelRenderer extends Base {
      * @protected
      */
     display(now) {
-        let me    = this,
-            state = me.glState,
-            modes = {pressure: 3, smoke: 0, velocity: 2, vorticity: 1};
+        let me = this;
 
-        me.pass({name: 'display', setup: set => {
-            if (me.fallback) {
-                me.bindTex({set, target: state.fallbackTex, uniform: 'uFallback', unit: 0});
-                me.bindTex({set, target: state.fallbackTex, uniform: 'uCurl', unit: 1});
-                me.bindTex({set, target: state.fallbackTex, uniform: 'uDye', unit: 2});
-                me.bindTex({set, target: state.fallbackTex, uniform: 'uPressure', unit: 3});
-                me.bindTex({set, target: state.fallbackTex, uniform: 'uVelocity', unit: 4})
-            } else {
-                me.bindTex({set, target: state.dye.read, uniform: 'uFallback', unit: 0});
-                me.bindTex({set, target: state.curl, uniform: 'uCurl', unit: 1});
-                me.bindTex({set, target: state.dye.read, uniform: 'uDye', unit: 2});
-                me.bindTex({set, target: state.pressure.read, uniform: 'uPressure', unit: 3});
-                me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 4})
-            }
-
-            set('uCropRect', [0, 0, 1, 1]);
-            set('uHideSolid', 0.0);
-            set('uLight', me.theme === 'light' ? 1 : 0.0);
-            set('uMode', me.fallback ? 4.0 : modes[me.settings.mode] ?? 0.0);
-            set('uTime', now / 1000)
-        }, target: null})
+        me.gpuSolver?.display({
+            crop     : [0, 0, 1, 1],
+            hideSolid: false,
+            light    : me.theme === 'light',
+            mode     : me.settings.mode,
+            now
+        })
     }
 
     /**
@@ -300,26 +244,12 @@ class TunnelRenderer extends Base {
      * @protected
      */
     disposeGlState() {
-        let me    = this,
-            gl    = me.context,
-            state = me.glState;
+        let me = this;
 
-        if (!gl || !state) {
-            return
+        if (me.gpuSolver) {
+            me.gpuSolver.destroy();
+            me.gpuSolver = null
         }
-
-        [state.curl, state.divergence, state.fallbackTex, state.mask, state.probe,
-         state.dye?.read, state.dye?.write, state.pressure?.read, state.pressure?.write,
-         state.velocity?.read, state.velocity?.write].forEach(target => {
-            if (target) {
-                gl.deleteFramebuffer(target.fbo);
-                gl.deleteTexture(target.texture)
-            }
-        });
-        Object.values(state.programs || {}).forEach(program => gl.deleteProgram(program.prog));
-        state.buf && gl.deleteBuffer(state.buf);
-        state.vao && gl.deleteVertexArray(state.vao);
-        me.glState = null
     }
 
     /**
@@ -367,13 +297,13 @@ class TunnelRenderer extends Base {
             return null
         }
 
-        if (!me.telemetry.latest && (me.glState || me.cpu)) {
+        if (!me.telemetry.latest && (me.gpuSolver?.state || me.cpu)) {
             return me.telemetry.sample({
                 cpu             : me.cpu,
                 fallback        : me.fallback,
                 force           : true,
                 gl              : me.context,
-                glState         : me.glState,
+                glState         : me.gpuSolver?.state || null,
                 now             : performance.now(),
                 runProbe        : roi => me.runProbePass(roi),
                 settings        : me.settings,
@@ -385,7 +315,7 @@ class TunnelRenderer extends Base {
     }
 
     /**
-     * @summary Allocates GPU programs and fields, or selects the CPU fallback.
+     * @summary Allocates GPU programs and fields via `GpuFluidSolver`, or selects the CPU fallback.
      * @protected
      */
     initGl() {
@@ -394,75 +324,32 @@ class TunnelRenderer extends Base {
 
         me.disposeGlState();
 
+        if (me.cpu) {
+            me.cpu.destroy();
+            me.cpu = null
+        }
+
         if (!gl) {
             me.fallback = true;
             return
         }
 
         let simW = 256,
-            // Square cells: grid height follows the canvas aspect, so obstacles keep their shape.
             simH = me.canvas?.width && me.canvas?.height
                 ? Math.max(64, Math.min(256, Math.round(simW * me.canvas.height / me.canvas.width)))
-                : 128,
-            // WebGL2 filters half float textures linearly in core. The WebGL1 extension
-            // OES_texture_half_float_linear is never exposed here and must not gate this.
-            linear = gl.LINEAR,
-            ext    = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'),
-            probe  = null;
+                : 128;
 
-        if (ext) {
-            probe = me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: 4, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: 4});
-            gl.bindFramebuffer(gl.FRAMEBUFFER, probe.fbo);
-
-            if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-                ext = null
-            }
-
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            gl.deleteFramebuffer(probe.fbo);
-            gl.deleteTexture(probe.texture)
-        }
-
-        me.fallback = !ext;
-
-        let vao = gl.createVertexArray(),
-            buf = gl.createBuffer();
-
-        gl.bindVertexArray(vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-        gl.bindVertexArray(null);
-
-        me.glState = {
-            buf,
-            curl       : null,
-            divergence : null,
-            dye        : null,
-            fallbackTex: me.createTarget({filter: gl.LINEAR, format: gl.RGBA, gl, height: 72, internalFormat: gl.RGBA8, type: gl.UNSIGNED_BYTE, width: 144}),
-            mask       : me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: simH, internalFormat: gl.RGBA8, type: gl.UNSIGNED_BYTE, width: simW}),
-            pressure   : null,
-            probe      : null,
-            programs   : {},
-            simH,
-            simW,
-            vao,
-            velocity   : null
-        };
-
-        Object.keys(SHADERS).forEach(name => {
-            me.glState.programs[name] = me.compile(gl, SHADERS[name])
+        me.gpuSolver = Neo.create(GpuFluidSolver, {
+            canvas         : me.canvas,
+            gl,
+            withFallbackTex: true
         });
 
-        if (!me.fallback) {
-            me.glState.curl       = me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: simH, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: simW});
-            me.glState.divergence = me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: simH, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: simW});
-            me.glState.dye        = me.createPair({filter: linear, gl, height: simH, width: simW});
-            me.glState.pressure   = me.createPair({filter: gl.NEAREST, gl, height: simH, width: simW});
-            me.glState.probe      = me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: 8, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: 16});
-            me.glState.velocity   = me.createPair({filter: linear, gl, height: simH, width: simW})
-        } else {
+        let hasGpu = me.gpuSolver.setup({simH, simW});
+
+        me.fallback = !hasGpu;
+
+        if (me.fallback) {
             me.cpu = Neo.create(FluidSolver, {height: 72, width: 144})
         }
 
@@ -480,14 +367,15 @@ class TunnelRenderer extends Base {
      */
     injectSmoke() {
         let me     = this,
-            colors = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]];
+            colors = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]],
+            state  = me.gpuSolver?.state;
 
-        if (me.fallback || !me.glState) {
+        if (me.fallback || !state) {
             return
         }
 
         for (let i=0; i < 9; i++) {
-            me.splatPass({pair: me.glState.dye, radius: 0.00035, value: colors[i % 3].map(v => v * 0.02), x: 0.012, y: 0.12 + i * 0.095})
+            me.gpuSolver.splat({pair: state.dye, radius: 0.00035, value: colors[i % 3].map(v => v * 0.02), x: 0.012, y: 0.12 + i * 0.095})
         }
     }
 
@@ -508,20 +396,6 @@ class TunnelRenderer extends Base {
     }
 
     /**
-     * @summary Runs one fullscreen shader pass into a target or the canvas.
-     * @param {Object} opts Options object
-     * @param {String} opts.name Program name
-     * @param {Object|null} opts.target Render target or null for the canvas
-     * @param {Function} opts.setup Uniform setup callback receiving a setter
-     * @protected
-     */
-    pass({name, setup, target}) {
-        let me = this;
-
-        runGlPass({canvas: me.canvas, gl: me.context, name, setup, state: me.glState, target})
-    }
-
-    /**
      * @summary Pauses the render loop.
      */
     pause() {
@@ -537,9 +411,10 @@ class TunnelRenderer extends Base {
     renderFrame(now, advance=false) {
         let me     = this,
             gl     = me.context,
-            canvas = me.canvas;
+            canvas = me.canvas,
+            state  = me.gpuSolver?.state;
 
-        if (!gl || !canvas || !me.glState || !canvas.width || !canvas.height) {
+        if (!gl || !canvas || !state || !canvas.width || !canvas.height) {
             return
         }
 
@@ -579,7 +454,7 @@ class TunnelRenderer extends Base {
                 cpu             : me.cpu,
                 fallback        : me.fallback,
                 gl,
-                glState         : me.glState,
+                glState         : state,
                 now,
                 runProbe        : roi => me.runProbePass(roi),
                 settings        : me.settings,
@@ -598,7 +473,8 @@ class TunnelRenderer extends Base {
      * @param {Object} [data={}] Optional reset payload with `settingsRevision`
      */
     resetFlow(data={}) {
-        let me = this;
+        let me    = this,
+            state = me.gpuSolver?.state;
 
         if (Number.isFinite(data?.settingsRevision)) {
             me.settingsRevision = data.settingsRevision
@@ -623,33 +499,15 @@ class TunnelRenderer extends Base {
             me.uploadFallback()
         }
 
-        if (me.glState && !me.fallback) {
-            let gl = me.context;
+        if (state && !me.fallback) {
+            me.gpuSolver.resetFields(me.settings.wind);
 
-            [me.glState.velocity, me.glState.dye, me.glState.pressure].forEach(pair => {
-                [pair.read, pair.write].forEach(target => {
-                    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
-                    gl.viewport(0, 0, target.width, target.height);
-
-                    if (pair === me.glState.velocity) {
-                        gl.clearColor(me.settings.wind, 0, 0, 1)
-                    } else {
-                        gl.clearColor(0, 0, 0, 1)
-                    }
-
-                    gl.clear(gl.COLOR_BUFFER_BIT)
-                })
-            });
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-        }
-
-        if (me.glState && !me.fallback) {
             let colors = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]];
 
             for (let i=0; i < 9; i++) {
                 for (let x=0.03; x < 0.98; x += 0.018) {
-                    me.splatPass({
-                        pair  : me.glState.dye,
+                    me.gpuSolver.splat({
+                        pair  : state.dye,
                         radius: 0.0006,
                         value : colors[i % 3].map(v => v * 0.025),
                         x,
@@ -663,7 +521,7 @@ class TunnelRenderer extends Base {
             }
         }
 
-        if (me.context && me.canvas && me.glState) {
+        if (me.context && me.canvas && state) {
             me.renderFrame(performance.now(), false)
         }
     }
@@ -697,18 +555,7 @@ class TunnelRenderer extends Base {
      * @protected
      */
     runProbePass(roi) {
-        let me    = this,
-            state = me.glState;
-
-        if (!state?.probe || !state.pressure?.read || !state.velocity?.read) {
-            return
-        }
-
-        me.pass({name: 'probe', setup: set => {
-            me.bindTex({set, target: state.pressure.read, uniform: 'uPressure', unit: 0});
-            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
-            set('uRoi', roi)
-        }, target: state.probe})
+        this.gpuSolver?.runProbe(roi)
     }
 
     /**
@@ -719,7 +566,8 @@ class TunnelRenderer extends Base {
         let me                                               = this,
             {canvasId, settingsRevision, windowId, ...patch} = data,
             geometry                                         = ['angle', 'obstacle', 'profile'].some(key => key in patch && patch[key] !== me.settings[key]),
-            flowChanged                                      = ['viscosity', 'vorticity', 'wind'].some(key => key in patch && patch[key] !== me.settings[key]);
+            flowChanged                                      = ['viscosity', 'vorticity', 'wind'].some(key => key in patch && patch[key] !== me.settings[key]),
+            state                                            = me.gpuSolver?.state || null;
 
         if (Number.isFinite(settingsRevision)) {
             me.settingsRevision = settingsRevision
@@ -727,8 +575,11 @@ class TunnelRenderer extends Base {
 
         Object.assign(me.settings, patch);
 
-        if (geometry && (me.glState || me.cpu)) {
+        if (geometry && (state || me.cpu)) {
             me.steps = 0;
+            if (me.gpuSolver) {
+                me.gpuSolver.steps = 0
+            }
             me.telemetry?.reset(false);
             me.uploadMask();
 
@@ -744,20 +595,20 @@ class TunnelRenderer extends Base {
                         wind     : me.settings.wind
                     })
                 }
-            } else if (me.glState && !me.fallback) {
+            } else if (state && !me.fallback) {
                 for (let i = 0; i < 4; i++) {
                     me.stepGpu(0.016)
                 }
             }
         }
 
-        if ((geometry || flowChanged || Number.isFinite(settingsRevision)) && (me.glState || me.cpu)) {
+        if ((geometry || flowChanged || Number.isFinite(settingsRevision)) && (state || me.cpu)) {
             me.telemetry?.sample({
                 cpu             : me.cpu,
                 fallback        : me.fallback,
                 force           : true,
                 gl              : me.context,
-                glState         : me.glState,
+                glState         : state,
                 now             : performance.now(),
                 runProbe        : roi => me.runProbePass(roi),
                 settings        : me.settings,
@@ -770,33 +621,10 @@ class TunnelRenderer extends Base {
         } else {
             me.stopLoop();
 
-            if (me.context && me.glState) {
+            if (me.context && state) {
                 me.renderFrame(performance.now(), false)
             }
         }
-    }
-
-    /**
-     * @summary Adds a gaussian splat into a ping pong field.
-     * @param {Object} opts Options object
-     * @param {Object} opts.pair Ping pong field
-     * @param {Number[]} opts.value Added value
-     * @param {Number} opts.x Tunnel x coordinate
-     * @param {Number} opts.y Tunnel y coordinate
-     * @param {Number} opts.radius Squared brush radius
-     * @protected
-     */
-    splatPass({pair, radius, value, x, y}) {
-        let me = this;
-
-        me.pass({name: 'splat', setup: set => {
-            me.bindTex({set, target: pair.read, uniform: 'uSource', unit: 0});
-            set('uAspect', me.glState.simW / me.glState.simH);
-            set('uPoint', [x, y]);
-            set('uRadius', radius);
-            set('uValue', value)
-        }, target: pair.write});
-        pair.swap()
     }
 
     /**
@@ -806,7 +634,7 @@ class TunnelRenderer extends Base {
     startLoop() {
         let me = this;
 
-        if (me.running || !me.context || !me.glState) {
+        if (me.running || !me.context || !me.gpuSolver?.state) {
             return
         }
 
@@ -825,83 +653,25 @@ class TunnelRenderer extends Base {
     }
 
     /**
-     * @summary Advances the GPU stable fluids pipeline by one frame.
+     * @summary Advances the shared GPU stable fluids pipeline by one frame.
      * @param {Number} dt Time step in seconds
      * @protected
      */
     stepGpu(dt) {
-        let me       = this,
-            state    = me.glState,
-            settings = me.settings,
-            aspect   = state.simW / state.simH;
+        let me = this;
 
-        me.applySplats();
-        me.steps++;
-
-        // A perfectly symmetric laminar start suppresses the Karman instability in a
-        // dissipative solver, so the cylinder inflow carries a small alternating
-        // transverse seed for its first 300 steps only, like the trip disturbance in
-        // a real tunnel. After that the shedding has to sustain itself.
-        let perturb = settings.obstacle === 'cylinder' && me.steps <= 300
-            ? Math.sin(me.steps * 0.035) * settings.wind * 0.1
-            : 0;
-
-        me.pass({name: 'advect', setup: set => {
-            me.bindTex({set, target: state.velocity.read, uniform: 'uSource', unit: 0});
-            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
-            set('uAspect', aspect);
-            set('uDissipation', 0.9999 - settings.viscosity * 0.0006);
-            set('uDt', dt);
-            set('uIsVelocity', 1.0);
-            set('uPerturb', perturb);
-            set('uWind', settings.wind)
-        }, target: state.velocity.write});
-        state.velocity.swap();
-
-        me.pass({name: 'curl', setup: set => me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 0}), target: state.curl});
-
-        me.pass({name: 'vorticity', setup: set => {
-            me.bindTex({set, target: state.curl, uniform: 'uCurl', unit: 0});
-            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
-            set('uDt', dt);
-            set('uStrength', settings.vorticity * 0.39)
-        }, target: state.velocity.write});
-        state.velocity.swap();
-
-        me.pass({name: 'divergence', setup: set => me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 0}), target: state.divergence});
-
-        me.pass({name: 'clear', setup: set => {
-            me.bindTex({set, target: state.pressure.read, uniform: 'uSource', unit: 0});
-            set('uValue', 0.8)
-        }, target: state.pressure.write});
-        state.pressure.swap();
-
-        for (let i=0; i < 20; i++) {
-            me.pass({name: 'pressure', setup: set => {
-                me.bindTex({set, target: state.divergence, uniform: 'uDivergence', unit: 0});
-                me.bindTex({set, target: state.pressure.read, uniform: 'uPressure', unit: 1})
-            }, target: state.pressure.write});
-            state.pressure.swap()
+        if (!me.gpuSolver?.state) {
+            return
         }
 
-        me.pass({name: 'gradient', setup: set => {
-            me.bindTex({set, target: state.pressure.read, uniform: 'uPressure', unit: 0});
-            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1})
-        }, target: state.velocity.write});
-        state.velocity.swap();
-
-        me.pass({name: 'advect', setup: set => {
-            me.bindTex({set, target: state.dye.read, uniform: 'uSource', unit: 0});
-            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
-            set('uAspect', aspect);
-            set('uDissipation', 0.994 - settings.viscosity * 0.004);
-            set('uDt', dt);
-            set('uIsVelocity', 0.0);
-            set('uPerturb', 0);
-            set('uWind', settings.wind)
-        }, target: state.dye.write});
-        state.dye.swap();
-        me.injectSmoke()
+        me.gpuSolver.step({
+            applySplats: () => me.applySplats(),
+            dt,
+            hasCylinder: me.settings.obstacle === 'cylinder',
+            injectSmoke: () => me.injectSmoke(),
+            settings   : me.settings
+        });
+        me.steps = me.gpuSolver.steps
     }
 
     /**
@@ -944,7 +714,7 @@ class TunnelRenderer extends Base {
 
         let desiredSimH = Math.max(64, Math.min(256, Math.round(256 * canvas.height / canvas.width)));
 
-        if (me.glState && Math.abs(desiredSimH - me.glState.simH) > 12) {
+        if (me.gpuSolver?.state && Math.abs(desiredSimH - me.gpuSolver.state.simH) > 12) {
             me.initGl()
         }
 
@@ -956,16 +726,17 @@ class TunnelRenderer extends Base {
      * @protected
      */
     uploadFallback() {
-        let me = this,
-            gl = me.context;
+        let me    = this,
+            gl    = me.context,
+            state = me.gpuSolver?.state;
 
-        if (!gl || !me.cpu || !me.glState) {
+        if (!gl || !me.cpu || !state?.fallbackTex) {
             return
         }
 
         let pixels = me.cpu.renderPixels({light: me.theme === 'light', mode: me.settings.mode});
 
-        gl.bindTexture(gl.TEXTURE_2D, me.glState.fallbackTex.texture);
+        gl.bindTexture(gl.TEXTURE_2D, state.fallbackTex.texture);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, me.cpu.width, me.cpu.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
@@ -976,32 +747,22 @@ class TunnelRenderer extends Base {
      * @protected
      */
     uploadMask() {
-        let me = this,
-            gl = me.context;
+        let me    = this,
+            state = me.gpuSolver?.state;
 
-        if (!gl || !me.glState) {
+        if (!state) {
             return
         }
 
-        let state = me.glState,
-            mask  = FluidSolver.buildMask({
-                angle  : me.settings.angle,
-                height : state.simH,
-                profile: me.settings.profile,
-                shape  : me.settings.obstacle,
-                width  : state.simW
-            }),
-            rgba  = new Uint8Array(state.simW * state.simH * 4);
+        let mask = FluidSolver.buildMask({
+            angle  : me.settings.angle,
+            height : state.simH,
+            profile: me.settings.profile,
+            shape  : me.settings.obstacle,
+            width  : state.simW
+        });
 
-        for (let i=0; i < mask.length; i++) {
-            rgba[i * 4]     = mask[i];
-            rgba[i * 4 + 3] = 255
-        }
-
-        gl.bindTexture(gl.TEXTURE_2D, state.mask.texture);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, state.simW, state.simH, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+        me.gpuSolver.uploadMask(mask)
     }
 
     /**

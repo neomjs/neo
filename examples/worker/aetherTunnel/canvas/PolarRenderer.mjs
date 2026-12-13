@@ -129,20 +129,24 @@ class PolarRenderer extends Base {
     clearGraph(data) {
         let me = this;
 
-        if (data?.canvasId && me.surfaces.has(data.canvasId)) {
+        if (data?.canvasId) {
             let surface = me.surfaces.get(data.canvasId);
 
-            surface.waitGen++;
-            me.resolveSurfaceWaiters(surface, false);
-            surface.canvas = null;
-            surface.ctx    = null;
-            me.surfaces.delete(data.canvasId);
+            if (surface) {
+                surface.waitGen++;
+                me.resolveSurfaceWaiters(surface, false);
+                surface.canvas = null;
+                surface.ctx    = null;
+                me.surfaces.delete(data.canvasId)
+            }
             return
         }
 
-        if (data?.windowId && me.surfaces.size > 0) {
+        let targetWinId = data?.targetWindowId || data?.windowId;
+
+        if (targetWinId && me.surfaces.size > 0) {
             for (let [id, surface] of me.surfaces) {
-                if (surface.windowId === data.windowId) {
+                if (surface.windowId === targetWinId) {
                     surface.waitGen++;
                     me.resolveSurfaceWaiters(surface, false);
                     surface.canvas = null;
@@ -183,13 +187,29 @@ class PolarRenderer extends Base {
         }
 
         if (me.surfaces.size > 0) {
-            for (let surface of me.surfaces.values()) {
-                if (me.drawToTarget(surface)) {
-                    surface.drawn = true;
-                    me.resolveSurfaceWaiters(surface, true)
+            if (Neo.currentWorker?.canvasWindowMap) {
+                let stale = [];
+
+                for (let [id, surface] of me.surfaces) {
+                    if (surface.canvas && !Neo.currentWorker.canvasWindowMap[id]?.[surface.windowId]) {
+                        stale.push(id)
+                    }
+                }
+
+                for (let id of stale) {
+                    me.clearGraph({canvasId: id})
                 }
             }
-            return
+
+            if (me.surfaces.size > 0) {
+                for (let surface of me.surfaces.values()) {
+                    if (me.drawToTarget(surface)) {
+                        surface.drawn = true;
+                        me.resolveSurfaceWaiters(surface, true)
+                    }
+                }
+                return
+            }
         }
 
         if (me.drawToTarget({canvas: me.canvas, ctx: me.context, dpr: me.dpr})) {

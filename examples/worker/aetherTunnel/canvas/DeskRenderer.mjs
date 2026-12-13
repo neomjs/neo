@@ -1,28 +1,30 @@
-import AeroTelemetry                                                                   from './AeroTelemetry.mjs';
-import Base                                                                            from '../../../../src/canvas/Base.mjs';
-import FluidSolver                                                                     from './FluidSolver.mjs';
-import {DEFAULT_SETTINGS}                                                              from '../settings.mjs';
-import {SHADERS, bindGlTex, compileGlProgram, createGlPair, createGlTarget, runGlPass} from './cfdShaders.mjs';
+import AeroTelemetry      from './AeroTelemetry.mjs';
+import Base               from '../../../../src/canvas/Base.mjs';
+import FluidSolver        from './FluidSolver.mjs';
+import GpuFluidSolver     from './GpuFluidSolver.mjs';
+import {DEFAULT_SETTINGS} from '../settings.mjs';
 
 const
-    BLIT_H  = 420,
-    BLIT_W  = 660,
-    CPU_H   = 80,
-    CPU_W   = 160,
-    PROBE_H = 8,
-    PROBE_W = 16,
-    SIM_H   = 224,
-    SIM_W   = 448,
-    hasRaf  = typeof requestAnimationFrame === 'function';
+    BLIT_H         = 420,
+    BLIT_W         = 660,
+    CPU_H          = 80,
+    CPU_W          = 160,
+    PROBE_H        = 8,
+    PROBE_W        = 16,
+    RIBBON_STEP_PX = 48,
+    SIM_H          = 224,
+    SIM_W          = 448,
+    hasRaf         = typeof requestAnimationFrame === 'function';
 
 /**
  * @summary Unified multi-window Canvas Worker CFD renderer for Aether Tunnel "Across the Desk" mode.
  *
- * Advances ONE shared WebGL2 Navier-Stokes simulation (with automatic CPU `FluidSolver` fallback)
- * spanning the desktop bounding box of all open CFD windows inside a single internal `OffscreenCanvas`,
- * renders each registered window's exact screen-space viewport slice via `uCropRect`, blits it onto that
- * window's 2D `OffscreenCanvas`, integrates primary-obstacle forces via {@link AeroTelemetry}, and samples
- * per-window downstream wake vorticity and velocity deficit directly from the solver field.
+ * Advances ONE shared {@link Neo.examples.worker.aetherTunnel.canvas.GpuFluidSolver} (with automatic CPU
+ * {@link Neo.examples.worker.aetherTunnel.canvas.FluidSolver} fallback) spanning the desktop bounding box
+ * of all open CFD windows inside a single internal `OffscreenCanvas`, remaps in-flight velocity/dye/pressure
+ * across desktop bounds changes so wakes stay fixed in screen space, blits each window's exact viewport
+ * slice onto its 2D `OffscreenCanvas`, draws crisp anti-aliased obstacle and wake-reticle overlays, and
+ * samples primary force telemetry plus per-window wake metrics directly from the solver field.
  *
  * @class Neo.examples.worker.aetherTunnel.canvas.DeskRenderer
  * @extends Neo.canvas.Base
@@ -98,10 +100,16 @@ class DeskRenderer extends Base {
      */
     frames = 0
     /**
-     * @member {Object|null} glState=null
+     * @member {Neo.examples.worker.aetherTunnel.canvas.GpuFluidSolver|null} gpuSolver=null
      * @protected
      */
-    glState = null
+    gpuSolver = null
+    /**
+     * True once `setDeskState()` has established a real desktop `worldRect` (subsequent changes remap fields).
+     * @member {Boolean} hasWorldRect=false
+     * @protected
+     */
+    hasWorldRect = false
     /**
      * @member {Number} lastFrameMs=0
      * @protected
@@ -213,20 +221,28 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Binds a WebGL texture target to a texture unit and uniform.
-     * @param {Object} opts
-     * @param {Function} opts.set
-     * @param {Object} opts.target
-     * @param {String} opts.uniform
-     * @param {Number} opts.unit
+     * @summary Applies queued pointer stirs to the unified GPU solver.
      * @protected
      */
-    bindTex(opts) {
-        bindGlTex(this.masterGl, opts)
+    applyGpuSplats() {
+        let me     = this,
+            state  = me.gpuSolver?.state,
+            aspect = me.getWorldAspect();
+
+        if (!state || !me.splats.length) {
+            return
+        }
+
+        while (me.splats.length) {
+            let s = me.splats.shift();
+
+            me.gpuSolver.splat({aspect, pair: state.velocity, radius: 0.0014, value: [s.dx, s.dy, 0], x: s.x, y: s.y});
+            me.gpuSolver.splat({aspect, pair: state.dye,      radius: 0.0018, value: [0.35, 0.95, 1.0], x: s.x, y: s.y})
+        }
     }
 
     /**
-     * @summary Unregisters a closing desk surface and releases GPU resources once no surfaces remain.
+     * @summary Unregisters a closing desk surface and releases GPU/CPU resources once no surfaces remain.
      * @param {Object} [data={}]
      * @param {String} [data.canvasId]
      */
@@ -267,17 +283,6 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Compiles and links one GLSL program on the internal master WebGL2 context.
-     * @param {WebGL2RenderingContext} gl
-     * @param {String} fsSource
-     * @returns {Object}
-     * @protected
-     */
-    compile(gl, fsSource) {
-        return compileGlProgram(gl, fsSource)
-    }
-
-    /**
      * @summary Computes the normalized UV crop rectangle `[ux0, uy0, uw, uh]` (y-up) for one window's `viewRect`.
      * @param {Object} viewRect
      * @param {Object} [worldRect=this.worldRect]
@@ -292,6 +297,48 @@ class DeskRenderer extends Base {
             uy0 = 1 - ((viewRect.y + viewRect.height) - worldRect.y) / wh;
 
         return [ux0, uy0, uw, uh]
+    }
+
+    /**
+     * @summary Computes desktop-anchored normalized smoke ribbon Y coordinates so expanding `worldRect` never shifts inlet lines.
+     * @returns {Array<{colorIdx: Number, y: Number}>}
+     * @protected
+     */
+    computeSmokeInlets() {
+        let me     = this,
+            wr     = me.worldRect,
+            wh     = Math.max(1, wr.height),
+            intake = null;
+
+        for (let surface of me.surfaces.values()) {
+            if (surface.role === 'intake') {
+                intake = surface;
+                break
+            }
+        }
+
+        let anchorY = intake?.viewRect
+                ? intake.viewRect.y + intake.viewRect.height * 0.5
+                : me.obstacles[0]
+                    ? wr.y + (1 - (me.obstacles[0].cy ?? 0.5)) * wh
+                    : wr.y + wh * 0.5,
+            minK    = Math.ceil((wr.y + 16 - anchorY) / RIBBON_STEP_PX),
+            maxK    = Math.floor((wr.y + wh - 16 - anchorY) / RIBBON_STEP_PX),
+            inlets  = [];
+
+        for (let k = minK; k <= maxK; k++) {
+            let yPx = anchorY + k * RIBBON_STEP_PX,
+                ny  = 1 - (yPx - wr.y) / wh;
+
+            if (ny > 0 && ny < 1) {
+                inlets.push({
+                    colorIdx: ((k % 3) + 3) % 3,
+                    y       : ny
+                })
+            }
+        }
+
+        return inlets
     }
 
     /**
@@ -390,27 +437,7 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Creates a ping-pong pair of half-float RGBA render targets.
-     * @param {Object} opts
-     * @returns {Object}
-     * @protected
-     */
-    createPair(opts) {
-        return createGlPair(opts)
-    }
-
-    /**
-     * @summary Creates a render target texture and framebuffer on the internal master context.
-     * @param {Object} opts
-     * @returns {Object}
-     * @protected
-     */
-    createTarget(opts) {
-        return createGlTarget(opts)
-    }
-
-    /**
-     * @summary Draws crisp Retina anti-aliased vector obstacles and responsive wake-sensor reticle overlays.
+     * @summary Draws crisp Retina anti-aliased vector obstacles (airfoil, cylinder, Venturi nozzle) and wake-sensor reticle overlays.
      * @param {Object} surface
      * @protected
      */
@@ -430,15 +457,16 @@ class DeskRenderer extends Base {
 
         ctx.save();
 
-        // Crisp anti-aliased vector obstacles (exact analytical NACA airfoil & true 1:1 circular cylinder)
         let fillBody  = light ? '#14263a' : '#587494',
             strokeRim = light ? '#065f75' : '#38e8ff',
             sx        = w / Math.max(1, vr.width),
-            sy        = h / Math.max(1, vr.height);
+            sy        = h / Math.max(1, vr.height),
+            toPxX     = nx => (wr.x + nx * wr.width - vr.x) * sx,
+            toPxY     = ny => (wr.y + (1 - ny) * wr.height - vr.y) * sy;
 
         for (let obs of me.obstacles) {
-            let ox = (wr.x + obs.cx * wr.width - vr.x) * sx,
-                oy = (wr.y + (1 - obs.cy) * wr.height - vr.y) * sy;
+            let ox = toPxX(obs.cx),
+                oy = toPxY(obs.cy);
 
             if (obs.shape === 'cylinder') {
                 let rad = (obs.radius ?? 0.07) * wr.height * sy;
@@ -450,27 +478,55 @@ class DeskRenderer extends Base {
                 ctx.lineWidth   = 2 * dpr;
                 ctx.strokeStyle = strokeRim;
                 ctx.stroke()
-            } else if (obs.shape !== 'venturi') {
+            } else if (obs.shape === 'venturi') {
+                let span  = obs.spanX ?? 0.17,
+                    halfY = obs.halfY ?? 0.45,
+                    maxDx = span * 2.4,
+                    steps = 48,
+                    xMin  = obs.cx - maxDx,
+                    xMax  = obs.cx + maxDx;
+
+                for (let sign of [1, -1]) {
+                    ctx.beginPath();
+                    ctx.moveTo(toPxX(xMin), toPxY(obs.cy + sign * halfY));
+                    ctx.lineTo(toPxX(xMax), toPxY(obs.cy + sign * halfY));
+
+                    for (let i = steps; i >= 0; i--) {
+                        let nx       = xMin + (xMax - xMin) * (i / steps),
+                            throat   = Math.exp(-Math.pow((nx - obs.cx) / span, 2)),
+                            openHalf = halfY * (0.5 - 0.27 * throat);
+
+                        ctx.lineTo(toPxX(nx), toPxY(obs.cy + sign * openHalf))
+                    }
+
+                    ctx.closePath();
+                    ctx.fillStyle   = fillBody;
+                    ctx.fill();
+                    ctx.lineWidth   = 1.8 * dpr;
+                    ctx.strokeStyle = strokeRim;
+                    ctx.stroke()
+                }
+            } else {
                 let chordPx = (obs.chord ?? 0.24) * wr.width * sx,
                     rad     = (obs.angle ?? 4) * Math.PI / 180,
                     prof    = obs.profile || '2412',
-                    steps   = 40;
+                    steps   = 44;
 
                 ctx.save();
                 ctx.translate(ox, oy);
                 ctx.rotate(rad);
                 ctx.beginPath();
 
-                for (let i=0; i <= steps; i++) {
-                    let s  = i / steps,
+                for (let i = 0; i <= steps; i++) {
+                    let s  = 0.5 * (1 - Math.cos(Math.PI * i / steps)),
                         lx = (s - 0.5) * chordPx,
                         ly = -(FluidSolver.camber(prof, s) + FluidSolver.thickness(prof, s) * 0.5) * chordPx;
 
                     i === 0 ? ctx.moveTo(lx, ly) : ctx.lineTo(lx, ly)
                 }
 
-                for (let i=steps; i >= 0; i--) {
-                    let s  = i / steps,
+                for (let i = steps; i >= 0; i--) {
+                    let s  = 0.5 * (1 - Math.cos(Math.PI * i / steps)),
                         lx = (s - 0.5) * chordPx,
                         ly = -(FluidSolver.camber(prof, s) - FluidSolver.thickness(prof, s) * 0.5) * chordPx;
 
@@ -498,13 +554,12 @@ class DeskRenderer extends Base {
                     : metrics.inWake
                         ? (light ? '#065f75' : '#2fd8ff')
                         : (light ? '#067647' : '#34d399'),
-                curlFrac = Math.max(0.05, Math.min(1, (metrics.peakCurl || 0) / 0.5)),
-                defFrac  = Math.max(0, Math.min(0.8, metrics.velocityDeficit || 0)),
+                curlFrac  = Math.max(0.05, Math.min(1, (metrics.peakCurl || 0) / 0.5)),
+                defFrac   = Math.max(0, Math.min(0.8, metrics.velocityDeficit || 0)),
                 flowScale = Math.max(0.28, 1 - defFrac * 1.4),
-                rad      = -(metrics.flowAngleDeg || 0) * Math.PI / 180,
-                len      = r * 1.15 * flowScale;
+                rad       = -(metrics.flowAngleDeg || 0) * Math.PI / 180,
+                len       = r * 1.15 * flowScale;
 
-            // Subtle contrast halo so reticle stays sharp over bright plumes
             ctx.fillStyle = light ? 'rgba(255, 253, 246, 0.32)' : 'rgba(5, 9, 18, 0.38)';
             ctx.beginPath();
             ctx.arc(cx, cy, r + 5 * dpr, 0, Math.PI * 2);
@@ -518,13 +573,11 @@ class DeskRenderer extends Base {
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Outer curl-intensity arc gauge
             ctx.lineWidth = 3 * dpr;
             ctx.beginPath();
             ctx.arc(cx, cy, r + 4 * dpr, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * curlFrac);
             ctx.stroke();
 
-            // Deficit-scaled velocity vector arrow (long in laminar flow, compressed in wake core)
             let x0 = cx - Math.cos(rad) * len * 0.45,
                 y0 = cy - Math.sin(rad) * len * 0.45,
                 x1 = cx + Math.cos(rad) * len * 0.72,
@@ -546,13 +599,13 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Ensures the internal WebGL2 simulation OffscreenCanvas (or CPU fallback) is initialized.
+     * @summary Ensures the internal WebGL2 `GpuFluidSolver` (or CPU fallback) is initialized.
      * @protected
      */
     ensureMaster() {
         let me = this;
 
-        if (me.glState || me.cpu) {
+        if (me.gpuSolver?.state || me.cpu) {
             return
         }
 
@@ -574,60 +627,20 @@ class DeskRenderer extends Base {
         }
 
         if (gl) {
-            let ext    = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'),
-                linear = gl.LINEAR;
+            let solver = Neo.create(GpuFluidSolver, {
+                canvas         : me.masterCanvas,
+                gl,
+                withFallbackTex: false
+            });
 
-            if (ext) {
-                let test = me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: 4, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: 4});
-
-                gl.bindFramebuffer(gl.FRAMEBUFFER, test.fbo);
-
-                if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-                    ext = null
-                }
-
-                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-                gl.deleteFramebuffer(test.fbo);
-                gl.deleteTexture(test.texture)
-            }
-
-            if (ext) {
-                me.masterGl = gl;
-                me.fallback = false;
-
-                let vao = gl.createVertexArray(),
-                    buf = gl.createBuffer();
-
-                gl.bindVertexArray(vao);
-                gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-                gl.enableVertexAttribArray(0);
-                gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-                gl.bindVertexArray(null);
-
-                me.glState = {
-                    buf,
-                    curl      : me.createTarget({filter: linear, format: gl.RGBA, gl, height: SIM_H, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: SIM_W}),
-                    divergence: me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: SIM_H, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: SIM_W}),
-                    dye       : me.createPair({filter: linear, gl, height: SIM_H, width: SIM_W}),
-                    mask      : me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: SIM_H, internalFormat: gl.RGBA8, type: gl.UNSIGNED_BYTE, width: SIM_W}),
-                    pressure  : me.createPair({filter: gl.NEAREST, gl, height: SIM_H, width: SIM_W}),
-                    probe     : me.createTarget({filter: gl.NEAREST, format: gl.RGBA, gl, height: PROBE_H, internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT, width: PROBE_W}),
-                    programs  : {},
-                    simH      : SIM_H,
-                    simW      : SIM_W,
-                    vao,
-                    velocity  : me.createPair({filter: linear, gl, height: SIM_H, width: SIM_W})
-                };
-
-                Object.keys(SHADERS).forEach(name => {
-                    me.glState.programs[name] = me.compile(gl, SHADERS[name])
-                });
-
+            if (solver.setup({probeH: PROBE_H, probeW: PROBE_W, simH: SIM_H, simW: SIM_W})) {
+                me.set({fallback: false, gpuSolver: solver, masterGl: gl});
                 me.uploadMask();
                 me.resetFlow();
                 return
             }
+
+            solver.destroy()
         }
 
         me.fallback = true;
@@ -638,7 +651,7 @@ class DeskRenderer extends Base {
             me.cpuCtx    = me.cpuCanvas.getContext('2d')
         }
 
-        me.cpu.setObstacles(me.obstacles);
+        me.cpu.setObstacles(me.obstacles, me.getWorldAspect());
         me.resetFlow()
     }
 
@@ -722,43 +735,41 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Injects smoke tracer ribbons at the unified domain inlet and immediately upstream of the primary intake obstacle.
+     * @summary Injects desktop-anchored smoke tracer ribbons at the domain inlet and immediately upstream of the primary obstacle.
      * @protected
      */
     injectSmoke() {
         let me     = this,
+            state  = me.gpuSolver?.state,
             colors = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]],
-            intake = me.obstacles[0];
+            intake = me.obstacles[0],
+            wr     = me.worldRect,
+            aspect = me.getWorldAspect();
 
-        if (me.fallback || !me.glState) {
+        if (me.fallback || !state) {
             return
         }
 
-        for (let i=0; i < 9; i++) {
-            me.splatPass({pair: me.glState.dye, radius: 0.00035, value: colors[i % 3].map(v => v * 0.024), x: 0.015, y: 0.1 + i * 0.1})
+        let hScale = 520 / Math.max(240, wr.height || 520),
+            inRad  = Math.max(0.00005, Math.min(0.0008, 0.00035 * hScale * hScale)),
+            inlets = me.computeSmokeInlets();
+
+        for (let {colorIdx, y} of inlets) {
+            me.gpuSolver.splat({aspect, pair: state.dye, radius: inRad, value: colors[colorIdx].map(v => v * 0.024), x: 0.015, y})
         }
 
         if (intake && intake.cx > 0.08) {
-            let leadX = Math.max(0.025, intake.cx - (intake.chord || 0.22) * 0.9),
-                baseY = intake.cy ?? 0.5;
+            let leadX    = Math.max(0.025, intake.cx - (intake.chord || 0.22) * 0.9),
+                baseY    = intake.cy ?? 0.5,
+                stepNorm = 22 / Math.max(240, wr.height || 520),
+                locRad   = Math.max(0.00003, Math.min(0.0004, 0.00018 * hScale * hScale));
 
-            for (let k=-3; k <= 3; k++) {
-                let py = Math.max(0.05, Math.min(0.95, baseY + k * 0.036));
+            for (let k = -3; k <= 3; k++) {
+                let py = Math.max(0.04, Math.min(0.96, baseY + k * stepNorm));
 
-                me.splatPass({pair: me.glState.dye, radius: 0.00018, value: colors[(k + 3) % 3].map(v => v * 0.036), x: leadX, y: py})
+                me.gpuSolver.splat({aspect, pair: state.dye, radius: locRad, value: colors[(k + 3) % 3].map(v => v * 0.036), x: leadX, y: py})
             }
         }
-    }
-
-    /**
-     * @summary Executes one fullscreen shader pass on the internal master WebGL2 context.
-     * @param {Object} opts
-     * @protected
-     */
-    pass({name, setup, target}) {
-        let me = this;
-
-        runGlPass({canvas: me.masterCanvas, gl: me.masterGl, name, setup, state: me.glState, target})
     }
 
     /**
@@ -773,6 +784,7 @@ class DeskRenderer extends Base {
         if (canvasId) {
             me.pausedSurfaces.add(canvasId);
             let surface = me.surfaces.get(canvasId);
+
             if (surface) {
                 surface.paused = true
             }
@@ -796,40 +808,34 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Releases internal master WebGL2 and CPU fallback resources.
+     * @summary Releases internal master WebGL2, CPU fallback, and telemetry instances cleanly without leaking `Neo.idMap` entries.
      * @protected
      */
     releaseMaster() {
-        let me    = this,
-            gl    = me.masterGl,
-            state = me.glState;
+        let me = this;
 
-        if (gl && state) {
-            [state.curl, state.divergence, state.mask, state.probe, state.dye?.read, state.dye?.write,
-                state.pressure?.read, state.pressure?.write, state.velocity?.read, state.velocity?.write
-            ].filter(Boolean).forEach(target => {
-                gl.deleteFramebuffer(target.fbo);
-                gl.deleteTexture(target.texture)
-            });
-            Object.values(state.programs || {}).forEach(program => gl.deleteProgram(program.prog));
-            state.buf && gl.deleteBuffer(state.buf);
-            state.vao && gl.deleteVertexArray(state.vao)
-        }
+        me.gpuSolver?.destroy();
+        me.cpu?.destroy();
+        me.telemetry?.destroy();
 
         me.set({
             cpu          : null,
             cpuCanvas    : null,
             cpuCtx       : null,
-            glState      : null,
+            fps          : 0,
+            gpuSolver    : null,
+            hasWorldRect : false,
+            lastFrameMs  : 0,
             lastTelemetry: null,
             maskSignature: '',
             masterCanvas : null,
-            masterGl     : null
+            masterGl     : null,
+            telemetry    : null
         })
     }
 
     /**
-     * @summary Advances the unified fluid solver and blits each registered unpaused window's exact screen slice.
+     * @summary Advances the unified fluid solver with fixed 0.016 s substeps and blits each unpaused window's screen slice.
      * @param {Number}  now
      * @param {Boolean} [advance=true]
      * @protected
@@ -858,25 +864,31 @@ class DeskRenderer extends Base {
 
         me.ensureMaster();
 
-        let dt = me.lastFrameMs ? Math.min(0.032, Math.max(0.008, (now - me.lastFrameMs) / 1000)) : 0.016;
+        let rawDt = me.lastFrameMs ? (now - me.lastFrameMs) / 1000 : 0.016;
 
         me.lastFrameMs = now;
-        me.fps         = me.fps ? me.fps * 0.9 + (1 / dt) * 0.1 : 1 / dt;
+        me.fps         = rawDt > 0.05
+            ? me.fps * 0.8 + (1 / rawDt) * 0.2
+            : me.fps
+                ? me.fps * 0.9 + (1 / Math.max(rawDt, 0.008)) * 0.1
+                : 1 / Math.max(rawDt, 0.008);
 
         if (advance) {
-            if (me.fallback) {
-                me.stepCpu(dt)
-            } else {
-                me.stepGpu(dt)
+            let substeps = Math.max(1, Math.min(4, Math.round(rawDt / 0.016)));
+
+            for (let i = 0; i < substeps; i++) {
+                if (me.fallback) {
+                    me.stepCpu(0.016);
+                    me.steps++
+                } else {
+                    me.stepGpu(0.016)
+                }
             }
-            me.steps++
         }
 
         if (now - me.lastSampleMs >= 140 || !me.lastTelemetry || me.lastTelemetry.settingsRevision !== me.settingsRevision) {
             me.sampleDeskTelemetry(now)
         }
-
-        let modes = {pressure: 3, smoke: 0, velocity: 2, vorticity: 1};
 
         if (me.fallback && me.cpu && me.cpuCtx) {
             let pixels = me.cpu.renderPixels({light: me.theme === 'light', mode: me.settings.mode}),
@@ -914,19 +926,14 @@ class DeskRenderer extends Base {
                 surface.ctx.fillStyle = me.theme === 'light' ? '#f3efe4' : '#050912';
                 surface.ctx.fillRect(0, 0, pxW, pxH);
                 surface.ctx.drawImage(me.cpuCanvas, sx, sy, sw, sh, 0, 0, pxW, pxH)
-            } else if (me.glState && me.masterCanvas) {
-                me.pass({name: 'display', setup: set => {
-                    me.bindTex({set, target: me.glState.dye.read,      uniform: 'uFallback', unit: 0});
-                    me.bindTex({set, target: me.glState.curl,          uniform: 'uCurl',     unit: 1});
-                    me.bindTex({set, target: me.glState.dye.read,      uniform: 'uDye',      unit: 2});
-                    me.bindTex({set, target: me.glState.pressure.read, uniform: 'uPressure', unit: 3});
-                    me.bindTex({set, target: me.glState.velocity.read, uniform: 'uVelocity', unit: 4});
-                    set('uCropRect', crop);
-                    set('uHideSolid', 1.0);
-                    set('uLight', me.theme === 'light' ? 1 : 0.0);
-                    set('uMode', modes[me.settings.mode] ?? 0.0);
-                    set('uTime', now / 1000)
-                }, target: null});
+            } else if (me.gpuSolver?.state && me.masterCanvas) {
+                me.gpuSolver.display({
+                    crop,
+                    hideSolid: true,
+                    light    : me.theme === 'light',
+                    mode     : me.settings.mode,
+                    now
+                });
 
                 surface.ctx.drawImage(
                     me.masterCanvas,
@@ -948,8 +955,7 @@ class DeskRenderer extends Base {
      */
     resetFlow() {
         let me    = this,
-            gl    = me.masterGl,
-            state = me.glState;
+            state = me.gpuSolver?.state;
 
         me.steps = 0;
         me.telemetry?.reset(false);
@@ -958,43 +964,32 @@ class DeskRenderer extends Base {
             if (me.cpu) {
                 me.cpu.reset(me.settings.wind);
 
-                for (let i=0; i < 4; i++) {
+                for (let i = 0; i < 4; i++) {
                     me.stepCpu(0.016)
                 }
             }
             return
         }
 
-        if (!gl || !state) {
+        if (!state) {
             return
         }
 
-        [state.curl, state.divergence, state.dye.read, state.dye.write,
-         state.pressure.read, state.pressure.write].forEach(target => {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
-            gl.viewport(0, 0, target.width, target.height);
-            gl.clearColor(0, 0, 0, 1);
-            gl.clear(gl.COLOR_BUFFER_BIT)
-        });
+        me.gpuSolver.resetFields(me.settings.wind);
 
-        [state.velocity.read, state.velocity.write].forEach(target => {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
-            gl.viewport(0, 0, target.width, target.height);
-            gl.clearColor(me.settings.wind, 0, 0, 1);
-            gl.clear(gl.COLOR_BUFFER_BIT)
-        });
+        let colors = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]],
+            aspect = me.getWorldAspect(),
+            hScale = 520 / Math.max(240, me.worldRect.height || 520),
+            seedR  = Math.max(0.00008, Math.min(0.001, 0.0005 * hScale * hScale)),
+            inlets = me.computeSmokeInlets();
 
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-        let colors = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]];
-
-        for (let i=0; i < 9; i++) {
-            for (let x=0.03; x < 0.96; x += 0.025) {
-                me.splatPass({pair: state.dye, radius: 0.0005, value: colors[i % 3].map(v => v * 0.022), x, y: 0.1 + i * 0.1})
+        for (let {colorIdx, y} of inlets) {
+            for (let x = 0.03; x < 0.96; x += 0.025) {
+                me.gpuSolver.splat({aspect, pair: state.dye, radius: seedR, value: colors[colorIdx].map(v => v * 0.022), x, y})
             }
         }
 
-        for (let i=0; i < 4; i++) {
+        for (let i = 0; i < 4; i++) {
             me.stepGpu(0.016)
         }
     }
@@ -1029,6 +1024,7 @@ class DeskRenderer extends Base {
         if (canvasId) {
             me.pausedSurfaces.delete(canvasId);
             let surface = me.surfaces.get(canvasId);
+
             if (surface) {
                 surface.paused = false
             }
@@ -1058,19 +1054,14 @@ class DeskRenderer extends Base {
      * @protected
      */
     runLocalProbe(crop, localRoi) {
-        let me       = this,
-            worldRoi = [
-                Math.max(0,    Math.min(0.99, crop[0] + localRoi[0] * crop[2])),
-                Math.max(0,    Math.min(0.99, crop[1] + localRoi[1] * crop[3])),
-                Math.max(0.01, Math.min(1,    crop[0] + localRoi[2] * crop[2])),
-                Math.max(0.01, Math.min(1,    crop[1] + localRoi[3] * crop[3]))
-            ];
+        let worldRoi = [
+            Math.max(0,    Math.min(0.99, crop[0] + localRoi[0] * crop[2])),
+            Math.max(0,    Math.min(0.99, crop[1] + localRoi[1] * crop[3])),
+            Math.max(0.01, Math.min(1,    crop[0] + localRoi[2] * crop[2])),
+            Math.max(0.01, Math.min(1,    crop[1] + localRoi[3] * crop[3]))
+        ];
 
-        me.pass({name: 'probe', setup: set => {
-            me.bindTex({set, target: me.glState.pressure.read, uniform: 'uPressure', unit: 0});
-            me.bindTex({set, target: me.glState.velocity.read, uniform: 'uVelocity', unit: 1});
-            set('uRoi', worldRoi)
-        }, target: me.glState.probe})
+        this.gpuSolver?.runProbe(worldRoi)
     }
 
     /**
@@ -1127,7 +1118,7 @@ class DeskRenderer extends Base {
                 fallback        : me.fallback,
                 force           : true,
                 gl              : me.masterGl,
-                glState         : me.glState,
+                glState         : me.gpuSolver?.state || null,
                 now,
                 runProbe        : me.fallback ? null : localRoi => me.runLocalProbe(crop, localRoi),
                 settings        : me.settings,
@@ -1143,18 +1134,14 @@ class DeskRenderer extends Base {
      * @protected
      */
     sampleRoiProbe(roi) {
-        let me = this;
+        let me    = this,
+            state = me.gpuSolver?.state;
 
-        if (!me.fallback && me.masterGl && me.glState?.probe) {
+        if (!me.fallback && me.masterGl && state?.probe) {
             let gl = me.masterGl;
 
-            me.pass({name: 'probe', setup: set => {
-                me.bindTex({set, target: me.glState.pressure.read, uniform: 'uPressure', unit: 0});
-                me.bindTex({set, target: me.glState.velocity.read, uniform: 'uVelocity', unit: 1});
-                set('uRoi', roi)
-            }, target: me.glState.probe});
-
-            gl.bindFramebuffer(gl.FRAMEBUFFER, me.glState.probe.fbo);
+            me.gpuSolver.runProbe(roi);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, state.probe.fbo);
 
             try {
                 gl.readPixels(0, 0, PROBE_W, PROBE_H, gl.RGBA, gl.FLOAT, me.probeBuf);
@@ -1174,10 +1161,10 @@ class DeskRenderer extends Base {
                 dx  = roi[2] - roi[0],
                 dy  = roi[3] - roi[1];
 
-            for (let row=0; row < PROBE_H; row++) {
+            for (let row = 0; row < PROBE_H; row++) {
                 let y = Math.max(0, Math.min(1, y0 + ((row + 0.5) / PROBE_H) * dy));
 
-                for (let col=0; col < PROBE_W; col++) {
+                for (let col = 0; col < PROBE_W; col++) {
                     let x   = Math.max(0, Math.min(1, x0 + ((col + 0.5) / PROBE_W) * dx)),
                         idx = (row * PROBE_W + col) * 4,
                         gx  = Math.max(0, Math.min(cpu.width - 1, Math.floor(x * cpu.width))),
@@ -1197,8 +1184,8 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Applies unified desk geometry, positioned obstacles, and settings from `DeskCoordinator`.
-     * @param {Object} data
+     * @summary Applies unified desk geometry, remapping in-flight solver fields when `worldRect` shifts, plus obstacles and settings.
+     * @param {Object}   data
      * @param {Object[]} [data.obstacles]
      * @param {Object}   [data.settings]
      * @param {Number}   [data.settingsRevision]
@@ -1206,11 +1193,8 @@ class DeskRenderer extends Base {
      * @param {Object}   [data.worldRect]
      */
     setDeskState({obstacles, settings, settingsRevision, surfaces, worldRect}={}) {
-        let me = this;
-
-        if (worldRect) {
-            me.worldRect = {...worldRect}
-        }
+        let me               = this,
+            worldRectChanged = false;
 
         if (settings) {
             let prev = me.settings;
@@ -1235,6 +1219,54 @@ class DeskRenderer extends Base {
                     surface.role     = item.role || surface.role;
                     surface.viewRect = item.viewRect ? {...item.viewRect} : surface.viewRect
                 }
+            }
+        }
+
+        if (worldRect) {
+            let prevRect = me.worldRect,
+                nextRect = {...worldRect};
+
+            worldRectChanged = Boolean(
+                prevRect &&
+                (prevRect.x !== nextRect.x || prevRect.y !== nextRect.y || prevRect.width !== nextRect.width || prevRect.height !== nextRect.height)
+            );
+
+            if (worldRectChanged && me.hasWorldRect) {
+                if (!me.fallback && me.gpuSolver?.state) {
+                    me.gpuSolver.remapWorldRect({
+                        nextWorldRect: nextRect,
+                        prevWorldRect: prevRect,
+                        wind         : me.settings.wind
+                    })
+                } else if (me.cpu) {
+                    me.cpu.remapWorldRect({
+                        nextWorldRect: nextRect,
+                        prevWorldRect: prevRect,
+                        wind         : me.settings.wind
+                    })
+                }
+
+                if (me.splats.length && prevRect.width > 0 && prevRect.height > 0 && nextRect.width > 0 && nextRect.height > 0) {
+                    me.splats = me.splats.reduce((acc, s) => {
+                        let wx = prevRect.x + s.x * prevRect.width,
+                            wy = prevRect.y + (1 - s.y) * prevRect.height,
+                            nx = (wx - nextRect.x) / nextRect.width,
+                            ny = 1 - (wy - nextRect.y) / nextRect.height;
+
+                        if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
+                            acc.push({...s, x: nx, y: ny})
+                        }
+
+                        return acc
+                    }, [])
+                }
+            }
+
+            me.worldRect    = nextRect;
+            me.hasWorldRect = true;
+
+            if (worldRectChanged) {
+                me.maskSignature = ''
             }
         }
 
@@ -1283,24 +1315,6 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Adds a Gaussian splat into a ping-pong GPU render target.
-     * @param {Object} opts
-     * @protected
-     */
-    splatPass({pair, radius, value, x, y}) {
-        let me = this;
-
-        me.pass({name: 'splat', setup: set => {
-            me.bindTex({set, target: pair.read, uniform: 'uSource', unit: 0});
-            set('uAspect', me.getWorldAspect());
-            set('uPoint', [x, y]);
-            set('uRadius', radius);
-            set('uValue', value)
-        }, target: pair.write});
-        pair.swap()
-    }
-
-    /**
      * @summary Starts the single unified Canvas Worker animation loop when at least one unpaused surface exists.
      * @protected
      */
@@ -1333,7 +1347,7 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Advances the CPU fallback solver one step.
+     * @summary Advances the CPU fallback solver one step using desktop-anchored smoke inlets.
      * @param {Number} dt
      * @protected
      */
@@ -1347,88 +1361,36 @@ class DeskRenderer extends Base {
         }
 
         me.cpu.step({
+            aspect     : me.getWorldAspect(),
             dt,
-            viscosity: me.settings.viscosity,
-            vorticity: me.settings.vorticity,
-            wind     : me.settings.wind
+            smokeInlets: me.computeSmokeInlets().map(item => item.y),
+            viscosity  : me.settings.viscosity,
+            vorticity  : me.settings.vorticity,
+            wind       : me.settings.wind
         })
     }
 
     /**
-     * @summary Advances the unified WebGL2 Navier-Stokes simulation one frame.
+     * @summary Advances the shared `GpuFluidSolver` by one fixed step.
      * @param {Number} dt
      * @protected
      */
     stepGpu(dt) {
-        let me      = this,
-            state   = me.glState,
-            aspect  = me.getWorldAspect(),
-            keep    = 1 - me.settings.viscosity * 0.001,
-            hasCyl  = me.obstacles.some(o => o.shape === 'cylinder'),
-            perturb = hasCyl && me.steps <= 300 ? Math.sin(me.steps * 0.035) * me.settings.wind * 0.1 : 0;
+        let me = this;
 
-        me.injectSmoke();
-
-        while (me.splats.length) {
-            let s = me.splats.shift();
-
-            me.splatPass({pair: state.velocity, radius: 0.0014, value: [s.dx, s.dy, 0], x: s.x, y: s.y});
-            me.splatPass({pair: state.dye,      radius: 0.0018, value: [0.35, 0.95, 1.0], x: s.x, y: s.y})
+        if (!me.gpuSolver?.state) {
+            return
         }
 
-        me.pass({name: 'curl', setup: set => me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 0}), target: state.curl});
-        me.pass({name: 'vorticity', setup: set => {
-            me.bindTex({set, target: state.curl,          uniform: 'uCurl',     unit: 0});
-            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
-            set('uDt', dt);
-            set('uStrength', me.settings.vorticity)
-        }, target: state.velocity.write});
-        state.velocity.swap();
-
-        me.pass({name: 'divergence', setup: set => me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 0}), target: state.divergence});
-        me.pass({name: 'clear', setup: set => {
-            me.bindTex({set, target: state.pressure.read, uniform: 'uSource', unit: 0});
-            set('uValue', 0.8)
-        }, target: state.pressure.write});
-        state.pressure.swap();
-
-        for (let i=0; i < 18; i++) {
-            me.pass({name: 'pressure', setup: set => {
-                me.bindTex({set, target: state.divergence,    uniform: 'uDivergence', unit: 0});
-                me.bindTex({set, target: state.pressure.read, uniform: 'uPressure',   unit: 1})
-            }, target: state.pressure.write});
-            state.pressure.swap()
-        }
-
-        me.pass({name: 'gradient', setup: set => {
-            me.bindTex({set, target: state.pressure.read, uniform: 'uPressure', unit: 0});
-            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1})
-        }, target: state.velocity.write});
-        state.velocity.swap();
-
-        me.pass({name: 'advect', setup: set => {
-            me.bindTex({set, target: state.velocity.read, uniform: 'uSource',   unit: 0});
-            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
-            set('uAspect', aspect);
-            set('uDissipation', keep);
-            set('uDt', dt);
-            set('uIsVelocity', 1);
-            set('uPerturb', perturb);
-            set('uWind', me.settings.wind)
-        }, target: state.velocity.write});
-        state.velocity.swap();
-
-        me.pass({name: 'advect', setup: set => {
-            me.bindTex({set, target: state.dye.read,      uniform: 'uSource',   unit: 0});
-            me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
-            set('uAspect', aspect);
-            set('uDissipation', 0.9985);
-            set('uDt', dt);
-            set('uIsVelocity', 0);
-            set('uPerturb', 0);
-            set('uWind', me.settings.wind)
-        }, target: state.dye.write});
-        state.dye.swap()
+        me.gpuSolver.step({
+            applySplats: () => me.applyGpuSplats(),
+            aspect     : me.getWorldAspect(),
+            dt,
+            hasCylinder: me.obstacles.some(o => o.shape === 'cylinder'),
+            injectSmoke: () => me.injectSmoke(),
+            settings   : me.settings
+        });
+        me.steps = me.gpuSolver.steps
     }
 
     /**
@@ -1486,29 +1448,20 @@ class DeskRenderer extends Base {
             return
         }
 
-        let gl    = me.masterGl,
-            state = me.glState;
+        let state = me.gpuSolver?.state;
 
-        if (!gl || !state) {
+        if (!state) {
             return
         }
 
-        let mask = FluidSolver.buildMultiMask({aspect: me.getWorldAspect(), height: state.simH, obstacles: me.obstacles, width: state.simW}),
-            rgba = new Uint8Array(state.simW * state.simH * 4);
+        let mask = FluidSolver.buildMultiMask({
+            aspect   : me.getWorldAspect(),
+            height   : state.simH,
+            obstacles: me.obstacles,
+            width    : state.simW
+        });
 
-        for (let i=0; i < mask.length; i++) {
-            let v = mask[i];
-
-            rgba[i * 4]     = v;
-            rgba[i * 4 + 1] = v;
-            rgba[i * 4 + 2] = v;
-            rgba[i * 4 + 3] = 255
-        }
-
-        gl.bindTexture(gl.TEXTURE_2D, state.mask.texture);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, state.simW, state.simH, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+        me.gpuSolver.uploadMask(mask)
     }
 
     /**

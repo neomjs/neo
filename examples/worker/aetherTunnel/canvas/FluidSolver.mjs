@@ -230,53 +230,88 @@ class FluidSolver extends Base {
             return mask
         }
 
-        for (let row=0; row < height; row++) {
-            let y = 1 - (row + 0.5) / height;
+        for (let obs of obstacles) {
+            let shape = obs.shape || 'airfoil',
+                cx    = obs.cx ?? 0.38,
+                cy    = obs.cy ?? 0.5,
+                xMin, xMax, yMin, yMax;
 
-            for (let col=0; col < width; col++) {
-                let x     = (col + 0.5) / width,
-                    solid = false;
+            if (shape === 'cylinder') {
+                let r  = obs.radius ?? 0.065,
+                    rx = r / domAspect;
 
-                for (let obs of obstacles) {
-                    let shape = obs.shape || 'airfoil',
-                        cx    = obs.cx ?? 0.38,
-                        cy    = obs.cy ?? 0.5;
+                xMin = cx - rx;
+                xMax = cx + rx;
+                yMin = cy - r;
+                yMax = cy + r
+            } else if (shape === 'venturi') {
+                let span  = obs.spanX ?? 0.17,
+                    halfY = obs.halfY ?? 0.45,
+                    maxDx = span * 2.4;
+
+                xMin = cx - maxDx;
+                xMax = cx + maxDx;
+                yMin = cy - halfY;
+                yMax = cy + halfY
+            } else {
+                let chord = obs.chord ?? 0.24,
+                    halfW = chord * 0.65,
+                    halfH = Math.max(chord * domAspect * 0.6, 0.08);
+
+                xMin = cx - halfW;
+                xMax = cx + halfW;
+                yMin = cy - halfH;
+                yMax = cy + halfH
+            }
+
+            let colStart = Math.max(0, Math.floor(xMin * width)),
+                colEnd   = Math.min(width - 1, Math.ceil(xMax * width)),
+                rowStart = Math.max(0, Math.floor((1 - yMax) * height)),
+                rowEnd   = Math.min(height - 1, Math.ceil((1 - yMin) * height));
+
+            for (let row = rowStart; row <= rowEnd; row++) {
+                let y = 1 - (row + 0.5) / height;
+
+                for (let col = colStart; col <= colEnd; col++) {
+                    let idx = row * width + col;
+
+                    if (mask[idx]) {
+                        continue
+                    }
+
+                    let x     = (col + 0.5) / width,
+                        solid = false;
 
                     if (shape === 'cylinder') {
                         let r  = obs.radius ?? 0.065,
                             dx = (x - cx) * domAspect,
                             dy = y - cy;
 
-                        if (dx * dx + dy * dy < r * r) {
-                            solid = true;
-                            break
-                        }
+                        solid = dx * dx + dy * dy < r * r
                     } else if (shape === 'venturi') {
-                        let span   = obs.spanX ?? 0.14,
-                            halfY  = obs.halfY ?? 0.45,
-                            throat = Math.exp(-Math.pow((x - cx) / span, 2)),
-                            gap    = halfY * (1 - 0.54 * throat);
+                        let span     = obs.spanX ?? 0.17,
+                            halfY    = obs.halfY ?? 0.45,
+                            throat   = Math.exp(-Math.pow((x - cx) / span, 2)),
+                            openHalf = halfY * (0.5 - 0.27 * throat);
 
-                        if (Math.abs(x - cx) < span * 2.2 && (y > cy + gap || y < cy - gap) && Math.abs(y - cy) < halfY * 1.15) {
-                            solid = true;
-                            break
-                        }
-                    } else if (FluidSolver.isInsideAirfoilAt({
-                        angle  : obs.angle ?? 4,
-                        aspect : domAspect,
-                        chord  : obs.chord ?? 0.24,
-                        cx,
-                        cy,
-                        profile: obs.profile || '2412',
-                        x,
-                        y
-                    })) {
-                        solid = true;
-                        break
+                        solid = Math.abs(x - cx) <= span * 2.4 && Math.abs(y - cy) <= halfY && Math.abs(y - cy) > openHalf
+                    } else {
+                        solid = FluidSolver.isInsideAirfoilAt({
+                            angle  : obs.angle ?? 4,
+                            aspect : domAspect,
+                            chord  : obs.chord ?? 0.24,
+                            cx,
+                            cy,
+                            profile: obs.profile || '2412',
+                            x,
+                            y
+                        })
+                    }
+
+                    if (solid) {
+                        mask[idx] = 255
                     }
                 }
-
-                mask[row * width + col] = solid ? 255 : 0
             }
         }
 
@@ -389,6 +424,56 @@ class FluidSolver extends Base {
                 me.v[idx] += (me.pressure[idx + w] - me.pressure[idx - w]) * 0.5
             }
         }
+    }
+
+    /**
+     * @summary Remaps in-flight velocity, dye, and pressure grids across a desktop `worldRect` change so wakes stay fixed in physical desktop space.
+     * @param {Object} data
+     * @param {{height: Number, width: Number, x: Number, y: Number}} data.nextWorldRect
+     * @param {{height: Number, width: Number, x: Number, y: Number}} data.prevWorldRect
+     * @param {Number} [data.wind=1]
+     */
+    remapWorldRect({nextWorldRect, prevWorldRect, wind=1}) {
+        let me = this;
+
+        if (!prevWorldRect || !nextWorldRect || prevWorldRect.width <= 0 || prevWorldRect.height <= 0 || nextWorldRect.width <= 0 || nextWorldRect.height <= 0) {
+            return
+        }
+
+        let w     = me.width,
+            h     = me.height,
+            uNext = new Float32Array(w * h),
+            vNext = new Float32Array(w * h),
+            dNext = new Float32Array(w * h),
+            pNext = new Float32Array(w * h);
+
+        for (let row = 0; row < h; row++) {
+            let nextY  = 1 - (row + 0.5) / h,
+                worldY = nextWorldRect.y + (1 - nextY) * nextWorldRect.height,
+                prevY  = 1 - (worldY - prevWorldRect.y) / prevWorldRect.height;
+
+            for (let col = 0; col < w; col++) {
+                let idx    = row * w + col,
+                    nextX  = (col + 0.5) / w,
+                    worldX = nextWorldRect.x + nextX * nextWorldRect.width,
+                    prevX  = (worldX - prevWorldRect.x) / prevWorldRect.width;
+
+                if (prevX < 0 || prevX > 1 || prevY < 0 || prevY > 1) {
+                    uNext[idx] = wind;
+                    vNext[idx] = 0;
+                    dNext[idx] = 0;
+                    pNext[idx] = 0
+                } else {
+                    uNext[idx] = me.sample({field: me.u,        x: prevX, y: prevY});
+                    vNext[idx] = me.sample({field: me.v,        x: prevX, y: prevY});
+                    dNext[idx] = me.sample({field: me.dye,      x: prevX, y: prevY});
+                    pNext[idx] = me.sample({field: me.pressure, x: prevX, y: prevY})
+                }
+            }
+        }
+
+        me.set({dye: dNext, pressure: pNext, u: uNext, v: vNext});
+        me.applyMask()
     }
 
     /**
@@ -509,18 +594,24 @@ class FluidSolver extends Base {
      * @param {Number} [data.vorticity=18] Vorticity confinement strength
      * @param {Number} [data.wind=1] Inflow speed
      */
-    step({dt=0.016, viscosity=0.35, vorticity=18, wind=1}={}) {
-        let me      = this,
-            w       = me.width,
-            h       = me.height,
-            uNext   = new Float32Array(me.u),
-            vNext   = new Float32Array(me.v),
-            dyeNext = new Float32Array(me.dye),
-            aspect  = w / h,
-            keep    = 1 - viscosity * 0.001;
+    step({aspect, dt=0.016, smokeInlets=null, viscosity=0.35, vorticity=18, wind=1}={}) {
+        let me        = this,
+            w         = me.width,
+            h         = me.height,
+            uNext     = new Float32Array(me.u),
+            vNext     = new Float32Array(me.v),
+            dyeNext   = new Float32Array(me.dye),
+            domAspect = aspect > 0 ? aspect : w / h,
+            keep      = 1 - viscosity * 0.001;
 
-        for (let i=0; i < 9; i++) {
-            me.addSplat({amount: 0.15, radius: 0.012, x: 0.015, y: 0.12 + i * 0.095})
+        if (Array.isArray(smokeInlets)) {
+            for (let inletY of smokeInlets) {
+                me.addSplat({amount: 0.15, radius: 0.012, x: 0.015, y: inletY})
+            }
+        } else {
+            for (let i=0; i < 9; i++) {
+                me.addSplat({amount: 0.15, radius: 0.012, x: 0.015, y: 0.12 + i * 0.095})
+            }
         }
 
         for (let row=1; row < h - 1; row++) {
@@ -529,7 +620,7 @@ class FluidSolver extends Base {
             for (let col=1; col < w - 1; col++) {
                 let idx   = row * w + col,
                     x     = (col + 0.5) / w,
-                    backX = x - me.u[idx] * dt * 0.42 / aspect,
+                    backX = x - me.u[idx] * dt * 0.42 / domAspect,
                     backY = y - me.v[idx] * dt * 0.42;
 
                 uNext[idx]   = me.sample({field: me.u, x: backX, y: backY}) * keep;

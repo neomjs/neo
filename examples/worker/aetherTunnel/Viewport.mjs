@@ -784,16 +784,10 @@ class TunnelViewport extends Viewport {
 
         let me         = this,
             syncParams = me.getSyncUrlSearchParams(),
-            deskRole   = syncParams?.get('desk'),
-            deskMode   = syncParams?.get('mode');
+            deskRole   = syncParams?.get('desk');
 
         if (deskRole) {
             me.mountPopupDeskWindow({ownerWindowId: syncParams.get('owner'), role: deskRole});
-            return
-        }
-
-        if (deskMode === 'desk') {
-            me.enterDeskMode({spawnPopups: false});
             return
         }
 

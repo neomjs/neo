@@ -16,6 +16,7 @@ import {expect, test}  from '@playwright/test';
 import Neo             from '../../../../../src/Neo.mjs';
 import * as core       from '../../../../../src/core/_export.mjs';
 import AeroTelemetry   from '../../../../../examples/worker/aetherTunnel/canvas/AeroTelemetry.mjs';
+import DeskCanvas      from '../../../../../examples/worker/aetherTunnel/DeskCanvas.mjs';
 import DeskCoordinator from '../../../../../examples/worker/aetherTunnel/DeskCoordinator.mjs';
 import DeskRenderer    from '../../../../../examples/worker/aetherTunnel/canvas/DeskRenderer.mjs';
 import DeskWindow      from '../../../../../examples/worker/aetherTunnel/DeskWindow.mjs';
@@ -35,8 +36,11 @@ function resetCoordinator() {
         DeskCoordinator.telemetryTimer = null
     }
 
+    DeskCoordinator.nextPopupSeq           = 0;
+    DeskCoordinator.openGeneration         = 0;
     DeskCoordinator.ownerViewport          = null;
     DeskCoordinator.ownerWindowId          = null;
+    DeskCoordinator.pendingRoleCounts.clear();
     DeskCoordinator.worldRect              = null;
     DeskCoordinator.sameOriginDetected     = false;
     DeskCoordinator.latestPrimaryTelemetry = null;
@@ -47,7 +51,10 @@ function resetCoordinator() {
 test.describe('Aether Tunnel Across the Desk — unit physics, coordinator, multi-surface polar, and lifecycle', () => {
     test.afterEach(() => {
         resetCoordinator();
-        DeskRenderer.clearGraph()
+        DeskRenderer.clearGraph();
+        PolarRenderer.clearGraph();
+        PolarRenderer.snapshot = null;
+        PolarRenderer.theme    = 'dark'
     });
 
     test('FluidSolver.buildMultiMask rasterizes multiple obstacles and DeskRenderer.computeCropRect maps desktop coords to y-up UV', () => {
@@ -171,8 +178,335 @@ test.describe('Aether Tunnel Across the Desk — unit physics, coordinator, mult
             expect(offsetMetrics.regime).toBe('Calm Laminar')
         } finally {
             DeskRenderer.clearGraph();
-            telemetry.destroy();
-            cpu.destroy()
+            if (!telemetry.isDestroyed) telemetry.destroy();
+            if (!cpu.isDestroyed) cpu.destroy()
+        }
+    });
+
+    test('remaps in-flight flow and pins desktop smoke inlets across a worldRect bounds expansion', () => {
+        const
+            cpu         = Neo.create(FluidSolver, {height: 80, width: 160}),
+            telemetry   = Neo.create(AeroTelemetry, {sampleIntervalMs: 50}),
+            worldBefore = {height: 520, width: 1120, x: 0, y: 0},
+            worldAfter  = {height: 1040, width: 1120, x: 0, y: 0},
+            intakeVr    = {height: 280, width: 420, x: 100, y: 120},
+            wakeBefore  = {height: 280, width: 340, x: 560, y: 120},
+            wakeAfter   = {height: 280, width: 340, x: 560, y: 660};
+
+        const measureWakeCenterY = (worldRect, desktopX) => {
+            const nx    = (desktopX - worldRect.x) / worldRect.width;
+            let   bestY = null, maxDef = -Infinity;
+
+            for (let wy = intakeVr.y + 20; wy <= intakeVr.y + intakeVr.height - 20; wy += 4) {
+                const ny  = 1 - (wy - worldRect.y) / worldRect.height;
+                const u   = cpu.sample({field: cpu.u, x: nx, y: ny});
+                const def = 1.6 - u;
+
+                if (def > maxDef) {
+                    maxDef = def;
+                    bestY  = wy
+                }
+            }
+
+            return {bestY, maxDef}
+        };
+
+        try {
+            DeskRenderer.set({
+                cpu,
+                fallback        : true,
+                hasWorldRect    : true,
+                settings        : {...PRESETS.karman, obstacle: 'cylinder', wind: 1.6},
+                settingsRevision: 1,
+                telemetry,
+                worldRect       : {...worldBefore}
+            });
+
+            DeskRenderer.surfaces.set('intake-r', {
+                canvas: null, canvasId: 'intake-r', ctx: null, dpr: 1, drawn: false,
+                paused: false, role: 'intake', viewRect: intakeVr, waitGen: 0, waiters: [], windowId: 'w-intake'
+            });
+            DeskRenderer.surfaces.set('wake-r', {
+                canvas: null, canvasId: 'wake-r', ctx: null, dpr: 1, drawn: false,
+                paused: false, role: 'wake', viewRect: wakeBefore, waitGen: 0, waiters: [], windowId: 'w-wake'
+            });
+
+            const intakeCrop = DeskRenderer.computeCropRect(intakeVr, worldBefore);
+
+            DeskRenderer.obstacles = [{
+                cx    : intakeCrop[0] + 0.28 * intakeCrop[2],
+                cy    : intakeCrop[1] + 0.5 * intakeCrop[3],
+                radius: 0.11 * intakeCrop[3],
+                shape : 'cylinder'
+            }];
+            DeskRenderer.uploadMask();
+            cpu.reset(1.6);
+
+            for (let i = 0; i < 90; i++) {
+                DeskRenderer.stepCpu(0.016);
+                DeskRenderer.steps++
+            }
+
+            const
+                inletsBeforeY = DeskRenderer.computeSmokeInlets().map(item => Math.round(worldBefore.y + (1 - item.y) * worldBefore.height)),
+                beforeCenter  = measureWakeCenterY(worldBefore, 680);
+
+            expect(beforeCenter.maxDef).toBeGreaterThan(0.2);
+
+            // Expand worldRect downward to 2x height (like dragging Wake Chamber from top 22 to top 560)
+            const intakeCropAfter = DeskRenderer.computeCropRect(intakeVr, worldAfter);
+
+            DeskRenderer.setDeskState({
+                obstacles: [{
+                    cx    : intakeCropAfter[0] + 0.28 * intakeCropAfter[2],
+                    cy    : intakeCropAfter[1] + 0.5 * intakeCropAfter[3],
+                    radius: 0.11 * intakeCropAfter[3],
+                    shape : 'cylinder'
+                }],
+                surfaces : [
+                    {canvasId: 'intake-r', dpr: 1, role: 'intake', viewRect: intakeVr},
+                    {canvasId: 'wake-r',   dpr: 1, role: 'wake',   viewRect: wakeAfter}
+                ],
+                worldRect: worldAfter
+            });
+
+            const
+                inletsAfterY = DeskRenderer.computeSmokeInlets().map(item => Math.round(worldAfter.y + (1 - item.y) * worldAfter.height)),
+                afterCenter  = measureWakeCenterY(worldAfter, 680);
+
+            // Wake centerline at desktop x=680 must stay pinned in desktop pixels immediately after bounds change
+            expect(Math.abs(afterCenter.bestY - beforeCenter.bestY)).toBeLessThanOrEqual(16);
+
+            // Every prior desktop smoke inlet Y must stay pinned at the exact same desktop Y
+            for (const yPx of inletsBeforeY) {
+                expect(inletsAfterY).toContain(yPx)
+            }
+        } finally {
+            DeskRenderer.clearGraph();
+            if (!telemetry.isDestroyed) telemetry.destroy();
+            if (!cpu.isDestroyed) cpu.destroy()
+        }
+    });
+
+    test('draws Venturi nozzle walls, computes non-zero Venturi Cd in Desk mode, and highlights Venturi button', () => {
+        const
+            cpu       = Neo.create(FluidSolver, {height: 80, width: 160}),
+            telemetry = Neo.create(AeroTelemetry, {sampleIntervalMs: 50}),
+            worldRect = {height: 600, width: 1200, x: 0, y: 0},
+            intakeVr  = {height: 360, width: 520, x: 120, y: 120},
+            ops       = [],
+            mockCtx   = {
+                arc        : () => ops.push('arc'),
+                beginPath  : () => ops.push('beginPath'),
+                closePath  : () => ops.push('closePath'),
+                fill       : () => ops.push('fill'),
+                lineTo     : () => ops.push('lineTo'),
+                moveTo     : () => ops.push('moveTo'),
+                restore    : () => ops.push('restore'),
+                rotate     : () => ops.push('rotate'),
+                save       : () => ops.push('save'),
+                setLineDash: () => {},
+                stroke     : () => ops.push('stroke'),
+                translate  : () => ops.push('translate')
+            };
+
+        try {
+            const crop = DeskRenderer.computeCropRect(intakeVr, worldRect);
+
+            DeskRenderer.set({
+                cpu,
+                fallback        : true,
+                hasWorldRect    : true,
+                settings        : {...PRESETS.venturi},
+                settingsRevision: 1,
+                telemetry,
+                worldRect
+            });
+            DeskRenderer.surfaces.set('intake-v', {
+                canvas  : {height: 360, width: 520},
+                canvasId: 'intake-v',
+                ctx     : mockCtx,
+                dpr     : 1,
+                drawn   : false,
+                paused  : false,
+                role    : 'intake',
+                viewRect: intakeVr,
+                waitGen : 0,
+                waiters : [],
+                windowId: 'w-intake-v'
+            });
+            DeskRenderer.obstacles = [{
+                cx   : crop[0] + 0.46 * crop[2],
+                cy   : crop[1] + 0.5 * crop[3],
+                halfY: 0.5 * crop[3],
+                shape: 'venturi',
+                spanX: 0.17 * crop[2]
+            }];
+            DeskRenderer.uploadMask();
+            cpu.reset(PRESETS.venturi.wind);
+
+            for (let i = 0; i < 60; i++) {
+                DeskRenderer.stepCpu(0.016);
+                DeskRenderer.steps++
+            }
+
+            DeskRenderer.sampleDeskTelemetry(500);
+
+            const packet = DeskRenderer.getDeskTelemetry();
+
+            expect(packet.primaryTelemetry?.available).toBe(true);
+            expect(packet.primaryTelemetry.cd, 'Desk Venturi nozzle must accelerate flow and report non-zero Cd').toBeGreaterThan(0.2);
+
+            DeskRenderer.drawOverlay(DeskRenderer.surfaces.get('intake-v'));
+            expect(ops.filter(o => o === 'fill').length, 'Venturi overlay must draw upper and lower walls').toBe(2);
+            expect(ops.filter(o => o === 'stroke').length).toBe(2)
+        } finally {
+            DeskRenderer.clearGraph();
+            if (!telemetry.isDestroyed) telemetry.destroy();
+            if (!cpu.isDestroyed) cpu.destroy()
+        }
+    });
+
+    test('destroys CPU solver on releaseMaster, prunes closed PolarRenderer surfaces, clears DeskCanvas pointer on leave/cancel, measures unclamped FPS, syncs intake buttons, and centers/offsets popups', async () => {
+        // releaseMaster destroys CPU FluidSolver & AeroTelemetry instances across repeated Bench-Desk round trips
+        for (let round = 0; round < 3; round++) {
+            const
+                cpu = Neo.create(FluidSolver, {height: 40, width: 80}),
+                tel = Neo.create(AeroTelemetry),
+                cId = cpu.id,
+                tId = tel.id;
+
+            DeskRenderer.set({cpu, fallback: true, telemetry: tel});
+            DeskRenderer.releaseMaster();
+
+            expect(Neo.get(cId), `round ${round + 1}: cpu FluidSolver must be destroyed`).toBeNull();
+            expect(Neo.get(tId), `round ${round + 1}: AeroTelemetry must be destroyed`).toBeNull()
+        }
+
+        // DeskCanvas cancels active stir on pointerleave and pointercancel
+        const
+            stirs  = [],
+            canvas = Neo.create(DeskCanvas, {appName, parentId: 'test-root', windowId: 'w-ptr'});
+
+        try {
+            canvas.canvasRect = {height: 300, left: 0, top: 0, width: 400};
+            canvas.on('deskStir', data => stirs.push(data));
+
+            canvas.onPointerDown({clientX: 100, clientY: 100});
+            expect(canvas.pointerDown).toBe(true);
+            expect(stirs).toHaveLength(1);
+
+            canvas.onPointerUp();
+            canvas.onPointerMove({clientX: 150, clientY: 100});
+            expect(stirs).toHaveLength(1);
+
+            const listenerKeys = (canvas.domListeners || []).flatMap(entry => Object.keys(entry));
+            expect(listenerKeys).toContain('pointercancel');
+            expect(listenerKeys).toContain('pointerleave')
+        } finally {
+            canvas.destroy()
+        }
+
+        // PolarRenderer.draw prunes stale surfaces absent from canvasWindowMap
+        const origWorker = Neo.currentWorker;
+        Neo.currentWorker = {canvasWindowMap: {'polar-keep': {'w-keep': {}}}};
+        try {
+            const dummyCtx = {
+                arc        : () => {}, beginPath: () => {}, fill: () => {}, fillRect: () => {}, fillText: () => {},
+                lineTo     : () => {}, moveTo: () => {}, restore: () => {}, save: () => {}, scale: () => {},
+                setLineDash: () => {}, stroke: () => {}, strokeRect: () => {}
+            };
+
+            PolarRenderer.surfaces.set('polar-keep',  {canvas: {height: 200, width: 400}, canvasId: 'polar-keep',  ctx: dummyCtx, dpr: 1, drawn: false, waitGen: 0, waiters: [], windowId: 'w-keep'});
+            PolarRenderer.surfaces.set('polar-stale', {canvas: {height: 200, width: 400}, canvasId: 'polar-stale', ctx: dummyCtx, dpr: 1, drawn: false, waitGen: 0, waiters: [], windowId: 'w-closed'});
+
+            PolarRenderer.draw();
+            expect(PolarRenderer.surfaces.has('polar-keep')).toBe(true);
+            expect(PolarRenderer.surfaces.has('polar-stale')).toBe(false)
+        } finally {
+            Neo.currentWorker = origWorker;
+            PolarRenderer.clearGraph()
+        }
+
+        // DeskRenderer computes unclamped FPS (slow 200 ms frames drop below 31) and DeskWindow syncs intake controls on external telemetry settings
+        const slowCpu = Neo.create(FluidSolver, {height: 40, width: 80});
+        try {
+            DeskRenderer.set({cpu: slowCpu, fallback: true, fps: 0, lastFrameMs: 0, worldRect: {height: 300, width: 600, x: 0, y: 0}});
+            DeskRenderer.surfaces.set('fps-s', {canvas: null, canvasId: 'fps-s', ctx: null, dpr: 1, drawn: false, paused: false, role: 'intake', viewRect: {height: 300, width: 600, x: 0, y: 0}, waitGen: 0, waiters: [], windowId: 'w-fps'});
+            DeskRenderer.renderFrame(1000, false);
+            for (let t = 1200; t <= 3000; t += 200) {
+                DeskRenderer.renderFrame(t, false)
+            }
+            expect(DeskRenderer.getDeskTelemetry().fps).toBeLessThan(15)
+        } finally {
+            DeskRenderer.clearGraph();
+            if (!slowCpu.isDestroyed) slowCpu.destroy()
+        }
+
+        const intakeWin = Neo.create(DeskWindow, {appName, deskRole: 'intake', isPrimary: true, parentId: 'test-root', windowId: 'w-sync'});
+        try {
+            intakeWin.onTelemetryUpdate({
+                fallback        : false,
+                fps             : 0,
+                primaryTelemetry: null,
+                sameOrigin      : false,
+                settings        : {...PRESETS.karman, angle: 0, mode: 'vorticity', obstacle: 'cylinder'},
+                settingsRevision: 2,
+                steps           : 0,
+                viewRect        : null,
+                wakeMetrics     : null,
+                windowCount     : 2
+            });
+
+            expect(intakeWin.getReference('desk-obs-cylinder').cls).toContain('aether-choice-active');
+            expect(intakeWin.getReference('desk-obs-airfoil').cls).not.toContain('aether-choice-active');
+            expect(intakeWin.getReference('desk-mode-vorticity').cls).toContain('aether-choice-active');
+            expect(intakeWin.getReference('desk-mode-smoke').cls).not.toContain('aether-choice-active');
+            expect(intakeWin.getReference('desk-status').text).toBe('— fps · 2w');
+
+            intakeWin.onTelemetryUpdate({
+                fallback        : false,
+                fps             : 48,
+                primaryTelemetry: null,
+                sameOrigin      : false,
+                settings        : {...PRESETS.venturi},
+                settingsRevision: 3,
+                steps           : 10,
+                viewRect        : null,
+                wakeMetrics     : null,
+                windowCount     : 2
+            });
+            expect(intakeWin.getReference('desk-obs-venturi').cls).toContain('aether-choice-active');
+            expect(intakeWin.getReference('desk-obs-cylinder').cls).not.toContain('aether-choice-active');
+            expect(intakeWin.getReference('desk-status').text).toBe('48 fps · 2w')
+        } finally {
+            intakeWin.destroy()
+        }
+
+        // Wake opens centered on Window 1's airfoil centerline and repeated + Wake offsets instead of stacking
+        const
+            prevGetWindowData = Neo.Main.getWindowData,
+            prevWindowOpen    = Neo.Main.windowOpen,
+            prevWindowClose   = Neo.Main.windowClose,
+            openedFeatures    = [];
+
+        try {
+            Neo.Main.getWindowData = async () => ({outerHeight: 1080, outerWidth: 1280, screenLeft: 20, screenTop: 22});
+            Neo.Main.windowOpen    = async ({windowFeatures}) => { openedFeatures.push(windowFeatures); return true };
+            Neo.Main.windowClose   = () => {};
+
+            await DeskCoordinator.openDeskWindow({openerWindowId: 'w-1', role: 'wake', theme: 'neo-theme-neo-dark'});
+            await DeskCoordinator.openDeskWindow({openerWindowId: 'w-1', role: 'wake', theme: 'neo-theme-neo-dark'});
+
+            expect(openedFeatures).toHaveLength(2);
+            expect(openedFeatures[0]).toContain('left=1336');
+            expect(openedFeatures[0]).toContain('top=372');
+            expect(openedFeatures[1]).toContain('left=1372');
+            expect(openedFeatures[1]).toContain('top=408')
+        } finally {
+            Neo.Main.getWindowData = prevGetWindowData;
+            Neo.Main.windowOpen    = prevWindowOpen;
+            Neo.Main.windowClose   = prevWindowClose
         }
     });
 
@@ -470,7 +804,32 @@ test.describe('Aether Tunnel Across the Desk — unit physics, coordinator, mult
                 telWin.destroy()
             }
 
-            expect(DeskCoordinator.windows.has('w-tel')).toBe(false)
+            expect(DeskCoordinator.windows.has('w-tel')).toBe(false);
+
+            // Booting directly into ?mode=desk still arms pollTelemetry so exiting back to Bench keeps telemetry alive
+            const prevUrl     = Neo.config.url;
+            let   pollStarted = false;
+            Neo.config.url  = 'http://localhost/examples/worker/aetherTunnel/index.html?mode=desk';
+            const deskBootVp = Neo.create(TunnelViewport, {
+                appName,
+                parentId: 'test-root',
+                pollTelemetry() {
+                    pollStarted = true
+                },
+                windowId: 'w-mode-desk'
+            });
+
+            try {
+                expect(deskBootVp.deskMode).toBe(true);
+                expect(pollStarted, '?mode=desk boot must still start Bench pollTelemetry loop').toBe(true);
+
+                deskBootVp.onExitDeskMode();
+                expect(deskBootVp.deskMode).toBe(false);
+                expect(deskBootVp.getReference('main').hidden).toBe(false)
+            } finally {
+                Neo.config.url = prevUrl;
+                deskBootVp.destroy()
+            }
         } finally {
             Neo.Main.windowOpen  = prevWindowOpen;
             Neo.Main.windowClose = prevWindowClose;

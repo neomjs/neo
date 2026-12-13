@@ -56,12 +56,14 @@ class DeskCanvas extends SharedCanvas {
 
         let me = this;
 
-        me.addDomListeners({
-            pointerdown: me.onPointerDown,
-            pointermove: me.onPointerMove,
-            pointerup  : me.onPointerUp,
-            scope      : me
-        })
+        me.addDomListeners([{
+            pointercancel: me.onPointerUp,
+            pointerdown  : me.onPointerDown,
+            pointerleave : me.onPointerUp,
+            pointermove  : {fn: me.onPointerMove, local: true},
+            pointerup    : me.onPointerUp,
+            scope        : me
+        }])
     }
 
     /**
