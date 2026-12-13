@@ -1,10 +1,11 @@
-import {test, expect}                 from '@playwright/test';
-import vm                             from 'node:vm';
-import {attachPageSharedAppWorker}    from '../../sharedWorkerAppWorker.mjs';
-import {runDedicatedWorkerNeuralLink} from '../../dedicatedWorkerNeuralLink.mjs';
+import {test, expect}                                      from '@playwright/test';
+import vm                                                  from 'node:vm';
+import {attachPageSharedAppWorker, attachPageSharedWorker} from '../../sharedWorkerAppWorker.mjs';
+import {runDedicatedWorkerNeuralLink}                      from '../../dedicatedWorkerNeuralLink.mjs';
 
-const APP_URL   = 'http://localhost:8080/src/worker/App.mjs',
-      REALM_NEO = globalThis.Neo;
+const APP_URL    = 'http://localhost:8080/src/worker/App.mjs',
+      CANVAS_URL = 'http://localhost:8080/src/worker/Canvas.mjs',
+      REALM_NEO  = globalThis.Neo;
 
 // The fake workers evaluate in their own vm contexts. A leaked fake Neo would break the next spec in this worker.
 test.afterAll(() => {
@@ -136,7 +137,7 @@ function createFakeChromium({attachError, targets, workerNeo, workerNeos}) {
  * @param {Object}   [config={}] Further `Neo.config` entries, such as `environment` and `workerGeneration`
  * @returns {Object}
  */
-function createFakePage(browserContextId, workers = [], appWorkerUrl = APP_URL, workerId = '99999999-8888-7777-6666-555555555555', buildId = null, config = {}) {
+function createFakePage(browserContextId, workers = [], appWorkerUrl = APP_URL, workerId = '99999999-8888-7777-6666-555555555555', buildId = null, config = {}, extraWorkers = {}) {
     return {
         context: () => ({
             async newCDPSession() {
@@ -149,12 +150,12 @@ function createFakePage(browserContextId, workers = [], appWorkerUrl = APP_URL, 
             }
         }),
         // Execute the actual page-side read, including the SharedWorker remote's reply envelope.
-        evaluate: async fn => vm.runInNewContext(`(${fn})()`, {
+        evaluate: async (fn, arg) => vm.runInNewContext(`(${fn})(${JSON.stringify(arg)})`, {
             Neo: {
                 config: {buildId, workerBasePath: '', ...config},
                 worker: {
                     App    : {getWorkerId: async () => ({data: workerId})},
-                    Manager: {workers: {app: appWorkerUrl ? {basePath: '', fileName: appWorkerUrl} : null}}
+                    Manager: {workers: {app: appWorkerUrl ? {basePath: '', fileName: appWorkerUrl} : null, ...extraWorkers}}
                 }
             },
             URL,
@@ -325,6 +326,29 @@ test.describe('test/playwright/sharedWorkerAppWorker — the page\'s own SharedW
         await handle.close();
 
         await expect(handle.evaluate(() => 'answered')).rejects.toThrow('session closed')
+    });
+
+    test('attachPageSharedWorker binds the named Canvas SharedWorker in the page\'s context without touching App', async () => {
+        const canvasNeo = {examples: {worker: {aetherTunnel: {canvas: {DeskRenderer: {steps: 42}}}}}},
+              browser   = createFakeChromium({
+                  targets   : [
+                      sharedWorkerTarget('ctx-other', 'other-canvas', CANVAS_URL),
+                      sharedWorkerTarget('ctx-mine',  'my-app',       APP_URL),
+                      sharedWorkerTarget('ctx-mine',  'my-canvas',    CANVAS_URL)
+                  ],
+                  workerNeos: {'my-canvas': canvasNeo}
+              }),
+              page = createFakePage('ctx-mine', [], APP_URL, undefined, null, {}, {
+                  canvas: {basePath: '', fileName: CANVAS_URL}
+              });
+
+        const handle = await attachPageSharedWorker({browser, name: 'canvas', page});
+
+        expect(handle.targetId).toBe('my-canvas');
+        expect(handle.url()).toBe(CANVAS_URL);
+        expect(await handle.evaluate(() => globalThis.Neo.examples.worker.aetherTunnel.canvas.DeskRenderer.steps)).toBe(42);
+        await handle.close();
+        expect(browser.sessions[0].detached).toBe(true)
     });
 });
 
