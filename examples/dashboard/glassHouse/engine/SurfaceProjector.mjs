@@ -366,13 +366,9 @@ class SurfaceProjector extends Base {
                         ...cfg,
                         cls : ['gh-a2ui-badge', ...(cfg.cls || [])],
                         flex: props.flex ?? 'none',
-                        state
+                        state,
+                        text: label != null ? String(label) : null
                     };
-
-                if (label !== undefined) {
-                    let key = `label${state[0].toUpperCase()}${state.slice(1)}`;
-                    badgeCfg[key] = String(label)
-                }
 
                 return {config: badgeCfg, module: StatusBadge}
             }
@@ -566,19 +562,10 @@ class SurfaceProjector extends Base {
 
             case 'Badge':
             case 'StatusBadge': {
-                let state          = STATUS_STATES.has(inst.state) ? inst.state : 'neutral',
-                    activeLabelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
+                let state = STATUS_STATES.has(inst.state) ? inst.state : 'neutral';
+
                 live.state = state;
-
-                if (inst[activeLabelKey] != null) {
-                    live.label = String(inst[activeLabelKey])
-                }
-
-                ['labelAlert', 'labelError', 'labelInfo', 'labelNeutral', 'labelSuccess'].forEach(key => {
-                    if (typeof inst[key] === 'string' && inst[key].length > 0) {
-                        live[key] = inst[key]
-                    }
-                });
+                live.label = inst.text !== null ? String(inst.text) : null;
                 break
             }
 
@@ -738,8 +725,13 @@ class SurfaceProjector extends Base {
                 // Remove stale alias keys when live state uses canonical keys.
                 if (cloned.type === 'CheckBox' && Object.hasOwn(live, 'checked')) {
                     delete cloned.props.value
-                } else if ((cloned.type === 'Button' || cloned.type === 'Badge' || cloned.type === 'StatusBadge') && Object.hasOwn(live, 'label')) {
+                } else if (cloned.type === 'Button' && Object.hasOwn(live, 'label')) {
                     delete cloned.props.text
+                } else if ((cloned.type === 'Badge' || cloned.type === 'StatusBadge') && Object.hasOwn(live, 'label')) {
+                    delete cloned.props.text;
+                    if (live.label === null) {
+                        delete cloned.props.label
+                    }
                 } else if (cloned.type === 'Grid' && Object.hasOwn(live, 'rows')) {
                     delete cloned.props.data
                 }

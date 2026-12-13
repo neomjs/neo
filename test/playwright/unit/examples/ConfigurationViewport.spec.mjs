@@ -65,16 +65,17 @@ test.afterAll(() => {
     }
 });
 
-import ButtonMainContainer     from '../../../../examples/button/base/MainContainer.mjs';
-import FieldMainContainer      from '../../../../examples/form/field/text/MainContainer.mjs';
-import ListMainContainer       from '../../../../examples/list/base/MainContainer.mjs';
-import GridMainContainer       from '../../../../examples/grid/valueBanding/MainContainer.mjs';
-import FunctionalMainContainer from '../../../../examples/functional/hostComponent/MainContainer.mjs';
-import TabMainContainer        from '../../../../examples/tab/container/MainContainer.mjs';
-import TabOverflow             from '../../../../src/tab/plugin/Overflow.mjs';
-import Store                   from '../../../../src/data/Store.mjs';
-import ThemeSwitcher           from '../../../../src/button/ThemeSwitcher.mjs';
-import * as formatConfig       from '../../../../examples/workbench/formatConfig.mjs';
+import ButtonMainContainer      from '../../../../examples/button/base/MainContainer.mjs';
+import FieldMainContainer       from '../../../../examples/form/field/text/MainContainer.mjs';
+import ListMainContainer        from '../../../../examples/list/base/MainContainer.mjs';
+import GridMainContainer        from '../../../../examples/grid/valueBanding/MainContainer.mjs';
+import FunctionalMainContainer  from '../../../../examples/functional/hostComponent/MainContainer.mjs';
+import StatusBadgeMainContainer from '../../../../examples/component/statusbadge/MainContainer.mjs';
+import TabMainContainer         from '../../../../examples/tab/container/MainContainer.mjs';
+import TabOverflow              from '../../../../src/tab/plugin/Overflow.mjs';
+import Store                    from '../../../../src/data/Store.mjs';
+import ThemeSwitcher            from '../../../../src/button/ThemeSwitcher.mjs';
+import * as formatConfig        from '../../../../examples/workbench/formatConfig.mjs';
 
 const {cloneConfig, formatExampleCode} = formatConfig;
 
@@ -928,6 +929,106 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             }
             circleViewport?.destroy();
             realWorldViewport?.destroy();
+        }
+    });
+
+    test('StatusBadge workbench keeps iconCls and hide-icon checkbox coherent across toggles, URL reload, and Reset', () => {
+        const origMain   = Neo.Main,
+              origHash   = Neo.config.hash,
+              routeCalls = [];
+
+        Neo.Main = {
+            setRoute(data) {
+                routeCalls.push(data)
+            }
+        };
+
+        let viewport, reloadedHidden, reloadedLiteral;
+
+        try {
+            delete Neo.config.hash;
+            viewport = Neo.create(StatusBadgeMainContainer, {autoMount: false, windowId: 81});
+
+            const badge    = viewport.exampleComponent,
+                  field    = viewport.down({reference: 'icon-cls-field'}),
+                  checkbox = viewport.down({reference: 'hide-icon-checkbox'});
+
+            expect(badge.iconCls).toBeNull();
+            expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-info']);
+            expect(field.disabled).toBe(false);
+            expect(checkbox.checked).toBe(false);
+
+            // 1. Enter custom iconCls, toggle hide-icon on -> off: custom override must restore cleanly
+            field.value = 'fa fa-star';
+            expect(badge.iconCls).toBe('fa fa-star');
+            expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-star']);
+
+            checkbox.checked = true;
+            expect(field.disabled).toBe(true);
+            expect(badge.iconCls).toBe(false);
+            expect(badge.getIconNode().removeDom).toBe(true);
+            expect(routeCalls.at(-1)).toEqual({
+                replace : true,
+                value   : 'iconCls=false',
+                windowId: 81
+            });
+
+            checkbox.checked = false;
+            expect(field.disabled).toBe(false);
+            expect(field.value).toBe('fa fa-star');
+            expect(badge.iconCls).toBe('fa fa-star');
+            expect(badge.getIconNode().removeDom).toBe(false);
+            expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-star']);
+
+            // 2. Cold reload with boolean #iconCls=false restores checkbox checked + field empty/disabled + glyph hidden
+            routeCalls.length = 0;
+            Neo.config.hash = {hashString: 'iconCls=false', windowId: 82};
+            reloadedHidden  = Neo.create(StatusBadgeMainContainer, {autoMount: false, windowId: 82});
+
+            expect(routeCalls).toHaveLength(0);
+            expect(reloadedHidden.exampleComponent.iconCls).toBe(false);
+            expect(reloadedHidden.exampleComponent.getIconNode().removeDom).toBe(true);
+            expect(reloadedHidden.down({reference: 'hide-icon-checkbox'}).checked).toBe(true);
+            expect(reloadedHidden.down({reference: 'icon-cls-field'}).disabled).toBe(true);
+            expect(reloadedHidden.down({reference: 'icon-cls-field'}).value).toBeNull();
+            expect(reloadedHidden.getCodeText()).toContain('iconCls: false');
+
+            // 3. Cold reload with JSON-quoted literal string #iconCls=%22false%22 stays a text override, not boolean hide
+            routeCalls.length = 0;
+            Neo.config.hash   = {hashString: 'iconCls=%22false%22', windowId: 83};
+            reloadedLiteral   = Neo.create(StatusBadgeMainContainer, {autoMount: false, windowId: 83});
+
+            expect(routeCalls).toHaveLength(0);
+            expect(reloadedLiteral.exampleComponent.iconCls).toBe('false');
+            expect(reloadedLiteral.down({reference: 'hide-icon-checkbox'}).checked).toBe(false);
+            expect(reloadedLiteral.down({reference: 'icon-cls-field'}).disabled).toBe(false);
+            expect(reloadedLiteral.down({reference: 'icon-cls-field'}).value).toBe('false');
+
+            // 4. Reset after custom override + hide-icon restores preset, unchecks box, clears & re-enables field
+            checkbox.checked = true;
+            viewport.onReset();
+
+            expect(badge.iconCls).toBeNull();
+            expect(badge.getIconNode().removeDom).toBe(false);
+            expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-info']);
+            expect(checkbox.checked).toBe(false);
+            expect(field.disabled).toBe(false);
+            expect(field.value).toBeNull();
+            expect(viewport.getUrlHash()).toBe('')
+        } finally {
+            viewport?.destroy();
+            reloadedHidden?.destroy();
+            reloadedLiteral?.destroy();
+            if (origMain !== undefined) {
+                Neo.Main = origMain
+            } else {
+                delete Neo.Main
+            }
+            if (origHash !== undefined) {
+                Neo.config.hash = origHash
+            } else {
+                delete Neo.config.hash
+            }
         }
     });
 });

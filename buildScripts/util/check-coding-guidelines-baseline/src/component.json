@@ -104,11 +104,6 @@
     "method-order": ["Splitter.afterSetDirection","Splitter.cleanupResize","Splitter.initAsync","Splitter.onDragCancel"],
     "prefer-me-alias": ["Splitter.afterSetSize","Splitter.hasSiblingMinSize"]
   },
-  "src/component/StatusBadge.mjs": {
-    "method-jsdoc": ["StatusBadge.updateLabelNode"],
-    "method-order": ["StatusBadge.afterSetDeactivateSideIcons","StatusBadge.afterSetLabelAlert"],
-    "static-config-order": ["StatusBadge.currentSideIcon","StatusBadge.deactivateSideIcons_"]
-  },
   "src/component/Timer.mjs": {
     "class-summary-first": ["Timer"],
     "method-order": ["Timer.afterSetColorEnd","Timer.afterSetColorStart","Timer.updateProperties"],

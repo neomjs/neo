@@ -44,13 +44,6 @@ test.describe('Theme kitchen sink', () => {
 
         const {errors, view} = await openKitchenSink(page, 'neo-theme-dark'),
               badges         = view.locator('.neo-status-badge'),
-              selectors      = {
-                  alert  : 'sideIconAlert',
-                  error  : 'sideIconError',
-                  info   : 'sideIconInfo',
-                  neutral: 'sideIconNeutral',
-                  success: 'sideIconSuccess'
-              },
               worker         = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
 
         await expect(badges).toHaveCount(5);
@@ -71,7 +64,9 @@ test.describe('Theme kitchen sink', () => {
         })));
 
         for (const {id, state} of instances) {
-            await worker.evaluate(([id, config]) => {Neo.getComponent(id)[config] = 'fa fa-arrow-right'}, [id, selectors[state]])
+            await worker.evaluate(([id, state]) => {
+                Neo.getComponent(id).states = {[state]: {trailingIconCls: 'fa fa-arrow-right'}}
+            }, [id, state])
         }
 
         await expect(badges.locator('.fa-arrow-right')).toHaveCount(5);
@@ -85,14 +80,14 @@ test.describe('Theme kitchen sink', () => {
         await set({state: 'info'});
         await expect(badge.locator('.fa-arrow-right')).toHaveCount(1);
 
-        await set({deactivateSideIcons: true});
+        await set({trailingIconCls: false});
         await expect(badge.locator('.neo-state-glyph')).toHaveCount(1);
-        await set({deactivateSideIcons: false});
+        await set({trailingIconCls: null});
         await expect(badge.locator('.fa-arrow-right')).toHaveCount(1);
-        await set({sideIconInfo: ['fa', 'fa-arrow-left']});
+        await set({trailingIconCls: ['fa', 'fa-arrow-left']});
         await expect(badge.locator('.fa-arrow-left')).toHaveCount(1);
         await expect(badge.locator('.fa-arrow-right')).toHaveCount(0);
-        await set({sideIconInfo: null});
+        await set({states: {info: {trailingIconCls: null}}, trailingIconCls: null});
         await expect(badge.locator('.neo-state-glyph')).toHaveCount(1);
         await expect(badge.locator('.fa-info')).toHaveCount(1);
         expect(errors).toEqual([])
