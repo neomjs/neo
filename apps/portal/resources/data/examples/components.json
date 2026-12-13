@@ -78,7 +78,8 @@
         "hasLightCover": true,
         "name": "Clock",
         "environments": [
-            "Desktop"
+            "Desktop",
+            "Mobile"
         ],
         "sourceUrl": "examples/component/clock",
         "urls": {
