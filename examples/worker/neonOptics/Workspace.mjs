@@ -1,12 +1,12 @@
-import BenchCanvas                             from './BenchCanvas.mjs';
-import BenchState                              from './BenchState.mjs';
-import DockWorkspace                           from '../../../src/dashboard/dock/Workspace.mjs';
-import ElementsPane                            from './ElementsPane.mjs';
-import LayoutAdapter                           from '../../../src/dashboard/dock/projection/LayoutAdapter.mjs';
-import SpectrumCanvas                          from './SpectrumCanvas.mjs';
-import {BENCH_HEIGHT, BENCH_WIDTH, traceBench} from './physics.mjs';
-import {createElementTemplate, getPreset}      from './presets.mjs';
-import {encodeBenchHash}                       from './urlCodec.mjs';
+import BenchCanvas    from './BenchCanvas.mjs';
+import BenchCodec     from './BenchCodec.mjs';
+import BenchState     from './BenchState.mjs';
+import DockWorkspace  from '../../../src/dashboard/dock/Workspace.mjs';
+import ElementsPane   from './ElementsPane.mjs';
+import LayoutAdapter  from '../../../src/dashboard/dock/projection/LayoutAdapter.mjs';
+import OpticsPhysics  from './OpticsPhysics.mjs';
+import Presets        from './Presets.mjs';
+import SpectrumCanvas from './SpectrumCanvas.mjs';
 
 /**
  * @summary Multi-window DockWorkspace coordinating the WebGL2 Optical Bench, reactive Optical Elements Grid,
@@ -77,10 +77,10 @@ class OpticsWorkspace extends DockWorkspace {
         let me    = this,
             store = me.getElementsStore(),
             seq   = 1,
-            item  = createElementTemplate(kind, seq);
+            item  = Presets.createElementTemplate(kind, seq);
 
         while (store.get(item.id)) {
-            item = createElementTemplate(kind, ++seq)
+            item = Presets.createElementTemplate(kind, ++seq)
         }
 
         store.add(item);
@@ -171,7 +171,7 @@ class OpticsWorkspace extends DockWorkspace {
      * @param {String} presetId
      */
     loadPreset(presetId) {
-        let preset = getPreset(presetId);
+        let preset = Presets.getPreset(presetId);
 
         this.applyCircuit({
             presetId: preset.id,
@@ -218,8 +218,8 @@ class OpticsWorkspace extends DockWorkspace {
         me.mutateElement({
             id,
             patch: {
-                x: Math.round(Math.max(24, Math.min(BENCH_WIDTH  - 24, rec.x + dx))),
-                y: Math.round(Math.max(24, Math.min(BENCH_HEIGHT - 24, rec.y + dy)))
+                x: Math.round(Math.max(24, Math.min(OpticsPhysics.BENCH_WIDTH  - 24, rec.x + dx))),
+                y: Math.round(Math.max(24, Math.min(OpticsPhysics.BENCH_HEIGHT - 24, rec.y + dy)))
             },
             writeHash: true
         })
@@ -350,7 +350,7 @@ class OpticsWorkspace extends DockWorkspace {
         bench?.pushScene(elements, selectedId);
 
         if (spectrum) {
-            let traced = traceBench(elements);
+            let traced = OpticsPhysics.traceBench(elements);
 
             spectrum.pushSnapshot({
                 angularBins: Array.from(traced.angularBins),
@@ -371,7 +371,7 @@ class OpticsWorkspace extends DockWorkspace {
     syncUrlHash() {
         let me       = this,
             provider = me.getStateProvider(),
-            hash     = encodeBenchHash({
+            hash     = BenchCodec.encode({
                 presetId: provider.getData('presetId'),
                 elements: me.getElementsStore().toPlainElements()
             });

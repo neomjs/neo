@@ -1,13 +1,5 @@
-import Base from '../../../../src/core/Base.mjs';
-import {
-    SPECTRAL_BANDS,
-    getLensPolygon,
-    getMirrorGeometry,
-    getPrismVertices,
-    getRotateHandle,
-    measureWindowCapture,
-    traceBench
-} from '../physics.mjs';
+import Base          from '../../../../src/core/Base.mjs';
+import OpticsPhysics from '../OpticsPhysics.mjs';
 
 const hasRaf = typeof requestAnimationFrame === 'function';
 
@@ -235,7 +227,7 @@ class DeskRenderer extends Base {
                 dim      = el.active === false ? 0.35 : 1.0;
 
             if (el.kind === 'prism' || el.kind === 'lens') {
-                let poly    = el.kind === 'prism' ? getPrismVertices(el) : getLensPolygon(el),
+                let poly    = el.kind === 'prism' ? OpticsPhysics.getPrismVertices(el) : OpticsPhysics.getLensPolygon(el),
                     fillCol = [0.24, 0.74, 0.98, 0.15 * dim],
                     rimCol  = selected ? selRing : [0.46, 0.88, 1.00, 0.90 * dim],
                     cx      = 0,
@@ -260,7 +252,7 @@ class DeskRenderer extends Base {
                     me.pushRibbon({a: p0, b: p1, out: verts, rgba: rimCol, width: selected ? 3.4 : 2.3})
                 }
             } else if (el.kind === 'mirror' || el.kind === 'splitter') {
-                let pts     = getMirrorGeometry(el).points,
+                let pts     = OpticsPhysics.getMirrorGeometry(el).points,
                     isSplit = el.kind === 'splitter',
                     mainCol = selected
                         ? selRing
@@ -306,7 +298,7 @@ class DeskRenderer extends Base {
             }
 
             if (selected && el.kind !== 'well' && el.kind !== 'receiver') {
-                let h = getRotateHandle(el);
+                let h = OpticsPhysics.getRotateHandle(el);
 
                 me.pushRibbon({a: {x: el.x, y: el.y}, b: h, out: verts, rgba: [selRing[0], selRing[1], selRing[2], 0.45], width: 1.4});
                 me.pushCircle({cx: h.x, cy: h.y, out: verts, radius: 8.0, rgba: [0.06, 0.10, 0.18, 0.95], ring: false, segments: 18});
@@ -652,7 +644,7 @@ class DeskRenderer extends Base {
      */
     pushReceiverGeometry({el, recData, selected, selRing, verts}) {
         let me    = this,
-            pts   = getMirrorGeometry(el).points,
+            pts   = OpticsPhysics.getMirrorGeometry(el).points,
             p0    = pts[0],
             p1    = pts[pts.length - 1],
             dx    = p1.x - p0.x,
@@ -672,7 +664,7 @@ class DeskRenderer extends Base {
 
         // 11-band wavelength strip along the housing (670 nm red at top -> 410 nm violet at bottom to match downward Cauchy dispersion)
         let bands = recData?.bands || null,
-            count = SPECTRAL_BANDS.length;
+            count = OpticsPhysics.SPECTRAL_BANDS.length;
 
         for (let i = 0; i < count; i++) {
             let bandIdx = count - 1 - i,
@@ -681,7 +673,7 @@ class DeskRenderer extends Base {
                 a       = {x: back0.x + dx * t0 + nx * 3, y: back0.y + dy * t0 + ny * 3},
                 b       = {x: back0.x + dx * t1 + nx * 3, y: back0.y + dy * t1 + ny * 3},
                 pow     = bands ? bands[bandIdx] : 0,
-                rgb     = SPECTRAL_BANDS[bandIdx].rgb,
+                rgb     = OpticsPhysics.SPECTRAL_BANDS[bandIdx].rgb,
                 cell    = pow > 0.01
                     ? [rgb[0], rgb[1], rgb[2], Math.min(1, 0.58 + pow * 0.92)]
                     : [rgb[0] * 0.25, rgb[1] * 0.25, rgb[2] * 0.25, 0.22];
@@ -692,7 +684,7 @@ class DeskRenderer extends Base {
         // Luminous hit blooms directly on the exact impact coordinates along the aperture
         if (recData?.hits?.length) {
             for (let hit of recData.hits) {
-                let rgb = SPECTRAL_BANDS[hit.bandIndex]?.rgb || [1, 1, 1],
+                let rgb = OpticsPhysics.SPECTRAL_BANDS[hit.bandIndex]?.rgb || [1, 1, 1],
                     a   = Math.min(0.85, 0.35 + hit.intensity * 0.85);
 
                 me.pushCircle({cx: hit.x, cy: hit.y, out: verts, radius: 11, rgba: [rgb[0], rgb[1], rgb[2], a * 0.42], ring: false, segments: 14});
@@ -736,7 +728,7 @@ class DeskRenderer extends Base {
     renderAll() {
         let me     = this,
             bounds = me.computeWorldBounds(),
-            traced = traceBench(me.worldElements, {bounds});
+            traced = OpticsPhysics.traceBench(me.worldElements, {bounds});
 
         me.lastTrace = traced;
 
@@ -754,7 +746,7 @@ class DeskRenderer extends Base {
                 continue
             }
 
-            surface.capture = measureWindowCapture(traced, surface.viewRect, surface.receiverId);
+            surface.capture = OpticsPhysics.measureWindowCapture({receiverId: surface.receiverId, traced, viewRect: surface.viewRect});
             me.renderSurface(surface, traced)
         }
     }

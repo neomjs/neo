@@ -1,13 +1,13 @@
-import Button            from '../../../src/button/Base.mjs';
-import Component         from '../../../src/component/Base.mjs';
-import Container         from '../../../src/container/Base.mjs';
-import DeskCoordinator   from './DeskCoordinator.mjs';
-import DeskWindow        from './DeskWindow.mjs';
-import OpticsWorkspace   from './Workspace.mjs';
-import ThemeSwitcher     from '../../../src/button/ThemeSwitcher.mjs';
-import Viewport          from '../../../src/container/Viewport.mjs';
-import {decodeBenchHash} from './urlCodec.mjs';
-import {PRESETS}         from './presets.mjs';
+import BenchCodec      from './BenchCodec.mjs';
+import Button          from '../../../src/button/Base.mjs';
+import Component       from '../../../src/component/Base.mjs';
+import Container       from '../../../src/container/Base.mjs';
+import DeskCoordinator from './DeskCoordinator.mjs';
+import DeskWindow      from './DeskWindow.mjs';
+import OpticsWorkspace from './Workspace.mjs';
+import Presets         from './Presets.mjs';
+import ThemeSwitcher   from '../../../src/button/ThemeSwitcher.mjs';
+import Viewport        from '../../../src/container/Viewport.mjs';
 
 /**
  * @summary Main viewport for Neon Optics.
@@ -69,7 +69,7 @@ class OpticsViewport extends Viewport {
      */
     buildBenchUi(compact, decoded=null) {
         let me            = this,
-            presetButtons = PRESETS.map(p => ({
+            presetButtons = Presets.presets.map(p => ({
                 module  : Button,
                 cls     : ['neon-optics-preset-btn', ...(p.id === (decoded?.presetId || 'chromatic-prism') ? ['neon-optics-preset-active'] : [])],
                 flex    : 'none',
@@ -329,7 +329,7 @@ class OpticsViewport extends Viewport {
             return
         }
 
-        me.buildBenchUi(dimensions.innerWidth < 720, decodeBenchHash(parsedUrl.hash))
+        me.buildBenchUi(dimensions.innerWidth < 720, BenchCodec.decode(parsedUrl.hash))
     }
 
     /**

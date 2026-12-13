@@ -1,13 +1,5 @@
-import Base from '../../../../src/canvas/Base.mjs';
-import {
-    BENCH_HEIGHT,
-    BENCH_WIDTH,
-    getLensPolygon,
-    getMirrorGeometry,
-    getPrismVertices,
-    getRotateHandle,
-    traceBench
-} from '../physics.mjs';
+import Base          from '../../../../src/canvas/Base.mjs';
+import OpticsPhysics from '../OpticsPhysics.mjs';
 
 const hasRaf = typeof requestAnimationFrame === 'function';
 
@@ -30,7 +22,7 @@ out vec4 outColor;
 
 void main() {
     vec2 px    = vec2(vUv.x * uSize.x, (1.0 - vUv.y) * uSize.y);
-    vec2 bench = (px - uBenchRect.xy) / uBenchRect.zw * vec2(${BENCH_WIDTH.toFixed(1)}, ${BENCH_HEIGHT.toFixed(1)});
+    vec2 bench = (px - uBenchRect.xy) / uBenchRect.zw * vec2(${OpticsPhysics.BENCH_WIDTH.toFixed(1)}, ${OpticsPhysics.BENCH_HEIGHT.toFixed(1)});
 
     vec2  centered = (vUv - 0.5) * vec2(uSize.x / max(uSize.y, 1.0), 1.0);
     float vig      = smoothstep(1.05, 0.15, length(centered));
@@ -41,7 +33,7 @@ void main() {
     vec3 lightTbl = mix(vec3(0.044, 0.092, 0.184), vec3(0.068, 0.132, 0.248), vig);
     vec3 tableCol = mix(darkTbl, lightTbl, uLightMode);
 
-    vec2  edgeDist = min(bench, vec2(${BENCH_WIDTH.toFixed(1)}, ${BENCH_HEIGHT.toFixed(1)}) - bench);
+    vec2  edgeDist = min(bench, vec2(${OpticsPhysics.BENCH_WIDTH.toFixed(1)}, ${OpticsPhysics.BENCH_HEIGHT.toFixed(1)}) - bench);
     float inBench  = step(0.0, edgeDist.x) * step(0.0, edgeDist.y);
 
     // Laser-etched 10mm minor & 50mm major breadboard grid + M6 tapped holes strictly inside the optical table
@@ -61,12 +53,12 @@ void main() {
     tableCol = mix(tableCol, mix(vec3(0.26, 0.60, 0.88), vec3(0.44, 0.74, 0.98), uLightMode), holeRing * 0.28);
 
     // Machined optical-table perimeter bezel + soft drop shadow on the surrounding chassis mat
-    vec2  outDist = max(vec2(0.0), max(-bench, bench - vec2(${BENCH_WIDTH.toFixed(1)}, ${BENCH_HEIGHT.toFixed(1)})));
+    vec2  outDist = max(vec2(0.0), max(-bench, bench - vec2(${OpticsPhysics.BENCH_WIDTH.toFixed(1)}, ${OpticsPhysics.BENCH_HEIGHT.toFixed(1)})));
     float shadow  = exp(-length(outDist) / 14.0) * (1.0 - inBench);
     vec3  col     = mix(matCol * mix(1.0, 1.0 - shadow * 0.16, uLightMode), tableCol, inBench);
 
-    float minEdge = min(min(abs(bench.x), abs(bench.x - ${BENCH_WIDTH.toFixed(1)})),
-                        min(abs(bench.y), abs(bench.y - ${BENCH_HEIGHT.toFixed(1)})));
+    float minEdge = min(min(abs(bench.x), abs(bench.x - ${OpticsPhysics.BENCH_WIDTH.toFixed(1)})),
+                        min(abs(bench.y), abs(bench.y - ${OpticsPhysics.BENCH_HEIGHT.toFixed(1)})));
     float onSpan  = step(-2.5, edgeDist.x) * step(-2.5, edgeDist.y);
     float bezel   = (1.0 - smoothstep(0.0, 2.4, minEdge)) * onSpan;
     vec3  rimCol  = mix(vec3(0.26, 0.66, 0.94), vec3(0.20, 0.46, 0.78), uLightMode);
@@ -111,7 +103,7 @@ void main() {
     float across = aCorner.y * uHalfWidth;
     vec2  benchP = p1 + dir * along + perp * across;
 
-    vec2 px = uBenchRect.xy + (benchP / vec2(${BENCH_WIDTH.toFixed(1)}, ${BENCH_HEIGHT.toFixed(1)})) * uBenchRect.zw;
+    vec2 px = uBenchRect.xy + (benchP / vec2(${OpticsPhysics.BENCH_WIDTH.toFixed(1)}, ${OpticsPhysics.BENCH_HEIGHT.toFixed(1)})) * uBenchRect.zw;
     vec2 ndc = vec2((px.x / uSize.x) * 2.0 - 1.0, 1.0 - (px.y / uSize.y) * 2.0);
 
     gl_Position = vec4(ndc, 0.0, 1.0);
@@ -152,7 +144,7 @@ uniform vec2 uSize;
 uniform vec4 uBenchRect;
 out vec4 vColor;
 void main() {
-    vec2 px  = uBenchRect.xy + (aBenchPos / vec2(${BENCH_WIDTH.toFixed(1)}, ${BENCH_HEIGHT.toFixed(1)})) * uBenchRect.zw;
+    vec2 px  = uBenchRect.xy + (aBenchPos / vec2(${OpticsPhysics.BENCH_WIDTH.toFixed(1)}, ${OpticsPhysics.BENCH_HEIGHT.toFixed(1)})) * uBenchRect.zw;
     vec2 ndc = vec2((px.x / uSize.x) * 2.0 - 1.0, 1.0 - (px.y / uSize.y) * 2.0);
     gl_Position = vec4(ndc, 0.0, 1.0);
     vColor      = aColor;
@@ -375,7 +367,7 @@ class BenchRenderer extends Base {
                 dim      = el.active === false ? 0.35 : 1.0;
 
             if (el.kind === 'prism' || el.kind === 'lens') {
-                let poly    = el.kind === 'prism' ? getPrismVertices(el) : getLensPolygon(el),
+                let poly    = el.kind === 'prism' ? OpticsPhysics.getPrismVertices(el) : OpticsPhysics.getLensPolygon(el),
                     fillCol = [0.24, 0.74, 0.98, 0.14 * dim],
                     rimCol  = selected ? selRing : [0.46, 0.88, 1.00, 0.88 * dim],
                     cx      = 0,
@@ -401,7 +393,7 @@ class BenchRenderer extends Base {
                     me.pushRibbon({a: p0, b: p1, out: verts, rgba: rimCol, width: selected ? 3.4 : 2.2})
                 }
             } else if (el.kind === 'mirror' || el.kind === 'splitter') {
-                let pts     = getMirrorGeometry(el).points,
+                let pts     = OpticsPhysics.getMirrorGeometry(el).points,
                     isSplit = el.kind === 'splitter',
                     mainCol = selected
                         ? selRing
@@ -447,7 +439,7 @@ class BenchRenderer extends Base {
 
             // Draw interactive rotation handle on the selected rotatable element
             if (selected && el.kind !== 'well') {
-                let h = getRotateHandle(el);
+                let h = OpticsPhysics.getRotateHandle(el);
 
                 me.pushRibbon({a: {x: el.x, y: el.y}, b: h, out: verts, rgba: [selRing[0], selRing[1], selRing[2], 0.45], width: 1.4});
                 me.pushCircle({cx: h.x, cy: h.y, out: verts, radius: 8.5, rgba: [0.06, 0.10, 0.18, 0.95], ring: false, segments: 20});
@@ -530,9 +522,9 @@ class BenchRenderer extends Base {
         let pad    = Math.min(width, height) * 0.024,
             availW = Math.max(1, width - pad * 2),
             availH = Math.max(1, height - pad * 2),
-            scale  = Math.min(availW / BENCH_WIDTH, availH / BENCH_HEIGHT),
-            bw     = BENCH_WIDTH * scale,
-            bh     = BENCH_HEIGHT * scale;
+            scale  = Math.min(availW / OpticsPhysics.BENCH_WIDTH, availH / OpticsPhysics.BENCH_HEIGHT),
+            bw     = OpticsPhysics.BENCH_WIDTH * scale,
+            bh     = OpticsPhysics.BENCH_HEIGHT * scale;
 
         return [(width - bw) * 0.5, (height - bh) * 0.5, bw, bh]
     }
@@ -808,7 +800,7 @@ class BenchRenderer extends Base {
         let animated = me.getAnimatedElements();
 
         if (me.traceDirty || !me.lastTrace) {
-            me.lastTrace  = traceBench(animated);
+            me.lastTrace  = OpticsPhysics.traceBench(animated);
             me.traceDirty = false
         }
 
