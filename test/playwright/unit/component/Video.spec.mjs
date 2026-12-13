@@ -49,12 +49,10 @@ test.describe('Neo.component.Video', () => {
             const ghost = VDomUtil.getFlags(video.vdom, 'ghost')[0],
                   media = VDomUtil.getFlags(video.vdom, 'media')[0];
 
-            let prevented = 0;
-            video.onGhostKeyDown({key: 'Escape', preventDefault: () => { prevented++ }});
+            video.onGhostKeyDown({key: 'Escape'});
             expect(video.playing).toBe(false);
-            expect(prevented).toBe(0);
 
-            video.onGhostKeyDown({key: 'Enter', preventDefault: () => { prevented++ }});
+            video.onGhostKeyDown({key: 'Enter'});
             expect(video.playing).toBe(true);
             expect(ghost.removeDom).toBe(true);
             expect(media.removeDom).toBe(false);
@@ -64,9 +62,8 @@ test.describe('Neo.component.Video', () => {
             expect(ghost.removeDom).toBe(false);
             expect(media.removeDom).toBe(true);
 
-            video.onGhostKeyDown({key: ' ', preventDefault: () => { prevented++ }});
+            video.onGhostKeyDown({key: ' '});
             expect(video.playing).toBe(true);
-            expect(prevented).toBe(1);
             expect(ghost.removeDom).toBe(true);
             expect(media.removeDom).toBe(false);
 
@@ -149,10 +146,20 @@ test.describe('Neo.component.Video', () => {
             expect(registered).toEqual([{id: `${video.id}__ghost`, keys: [' '], windowId: 'video-window'}]);
 
             video.afterSetMounted(false, true);
-            expect(unregistered).toEqual([{id: `${video.id}__ghost`, windowId: 'video-window'}])
+            expect(unregistered).toEqual([{id: `${video.id}__ghost`, windowId: 'video-window'}]);
+
+            const ghostId = `${video.id}__ghost`;
+            video.mounted = true;
+            video.destroy();
+            expect(unregistered).toEqual([
+                {id: ghostId, windowId: 'video-window'},
+                {id: ghostId, windowId: 'video-window'}
+            ])
         } finally {
             Neo.main.DomEvents = originalDomEvents;
-            video.destroy()
+            if (!video.isDestroyed) {
+                video.destroy()
+            }
         }
     })
 });

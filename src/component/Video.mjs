@@ -66,12 +66,11 @@ class Video extends BaseComponent {
          */
         _vdom: {
             cn: [{
-                flag        : 'ghost',
-                cls         : ['neo-video-ghost'],
-                role        : 'button',
-                tabIndex    : 0,
-                'aria-label': 'Play video',
-                cn          : [{
+                flag    : 'ghost',
+                cls     : ['neo-video-ghost'],
+                role    : 'button',
+                tabIndex: 0,
+                cn      : [{
                     tag          : 'i',
                     cls          : ['fa-solid', 'fa-circle-play'],
                     'aria-hidden': 'true'
@@ -190,6 +189,18 @@ class Video extends BaseComponent {
     }
 
     /**
+     * Releases the Space preventDefault registration when destroying a mounted video.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.mounted && me.windowId && Neo.main?.DomEvents?.unregisterPreventDefaultKeys({id: me.getGhostId(), windowId: me.windowId});
+
+        super.destroy(...args)
+    }
+
+    /**
      * Assigns a stable id to the play overlay node before VDOM updates.
      * @protected
      */
@@ -240,11 +251,8 @@ class Video extends BaseComponent {
      * @param {Object} data
      * @protected
      */
-    onGhostKeyDown(data) {
-        if (data.key === 'Enter' || data.key === ' ') {
-            if (data.key === ' ') {
-                data.preventDefault?.()
-            }
+    onGhostKeyDown({key}) {
+        if (key === 'Enter' || key === ' ') {
             this.play()
         }
     }
