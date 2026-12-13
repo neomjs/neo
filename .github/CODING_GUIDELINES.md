@@ -423,8 +423,8 @@ Keep immutable internal constants such as regexes and private grammar tables at 
 Use a `static config` descriptor (`{[isDescriptor]: true, merge: 'shallow', value: {...}}`) or a static class field for consumer- or subclass-extensible maps, labels and options.
 
 `buildScripts/util/check-class-module-scope.mjs` enforces this over `{src,apps,examples}/**/*.mjs`, classless
-modules included: only `src/util/`, `src/functional/`, `src/ai/` and the bootstrap files are exempt, and an entry
-module's exported `onStart` is its start hook, not a helper. A new helper fails `lint-staged` and CI. The
+modules included: only `src/util/`, `src/functional/`, `src/ai/` and the bootstrap files are exempt, and an
+`apps/` or `examples/` entry module's exported `onStart` is its start hook, not a helper. A new helper fails `lint-staged` and CI. The
 baseline records debt being paid down — it is not a place to put new debt.
 
 **What "migrate on next touch" does and does not mean.** A baselined entry is a prompt to move the

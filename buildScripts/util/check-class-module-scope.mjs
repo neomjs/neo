@@ -35,9 +35,9 @@ const BASELINE   = path.join(__dirname, 'check-class-module-scope-baseline.json'
  *
  * A classless module under `src`, `apps` or `examples` is checked like any other. Exempt are `src/util/`,
  * `src/functional/`, `src/ai/` and the bootstrap files (`src/Neo.mjs`, `src/MicroLoader.mjs`,
- * `src/DefaultConfig.mjs`), plus an exported `onStart`: the start hook an app or worker entry module owes
- * its loader, not a helper that escaped a class. Barrels and constant tables bind no functions and pass
- * naturally.
+ * `src/DefaultConfig.mjs`), plus the binding an `apps/` or `examples/` entry module exports as `onStart`:
+ * the start hook it owes its loader, not a helper that escaped a class. Barrels and constant tables bind no
+ * functions and pass naturally.
  *
  * ## Why this parses instead of grepping
  *
@@ -97,6 +97,49 @@ const isAllowedClasslessFile = file => {
 };
 
 /**
+ * The roots whose classless entry modules may bind an `onStart` start hook.
+ * @type {String[]}
+ */
+const ENTRY_ROOTS = Object.freeze(['apps/', 'examples/']);
+
+/**
+ * @summary The local bindings an entry module exports as `onStart`, the hook its loader calls.
+ * Covers `export const onStart`, `export function onStart` and local specifiers such as
+ * `export {activate as onStart}`. A re-export from another module binds nothing in this one.
+ * @param {Object[]} body The module's `Program.body`.
+ * @returns {Set<String>}
+ */
+const exportedStartHooks = body => {
+    const hooks = new Set();
+
+    for (const node of body) {
+        if (node.type !== 'ExportNamedDeclaration' || node.source) {
+            continue
+        }
+
+        const declaration = node.declaration;
+
+        if (declaration?.type === 'FunctionDeclaration' && declaration.id?.name === 'onStart') {
+            hooks.add('onStart')
+        }
+
+        declaration?.declarations?.forEach(declarator => {
+            if (declarator.id?.name === 'onStart') {
+                hooks.add('onStart')
+            }
+        });
+
+        node.specifiers?.forEach(specifier => {
+            if (specifier.exported?.name === 'onStart' && specifier.local?.name) {
+                hooks.add(specifier.local.name)
+            }
+        })
+    }
+
+    return hooks
+};
+
+/**
  * @summary Is this node a function value — the thing a class method would otherwise be?
  * @param {Object} node
  * @returns {Boolean}
@@ -117,8 +160,8 @@ const isFunctionValue = node => node?.type === 'FunctionExpression' || node?.typ
  * from the rule.
  *
  * Returns nothing for classless modules under `src/util/`, `src/functional/`, `src/ai/` and the bootstrap
- * files. Every other classless module is checked identically, except that its exported `onStart`, the
- * entry hook of an app or worker module, passes.
+ * files. Every other classless module is checked identically, except that an `apps/` or `examples/` entry
+ * module's `onStart` export, inline or through a local specifier, passes as its loader hook.
  *
  * Split from the filesystem walk so the rule is unit-testable against source strings, and so a
  * red-proof can plant a helper without writing one into the tree.
@@ -148,8 +191,9 @@ export function findModuleScopeFunctions(source, file) {
 
     let findings = [];
 
-    // A classless entry module exports `onStart`, the hook its loader calls: a contract, not a helper.
-    const isStartHook = (name, namedExport) => namedExport && !classes.length && name === 'onStart';
+    // A classless entry module under apps/ or examples/ binds `onStart` for its loader: a contract, not a helper.
+    const normalized = file.replaceAll('\\', '/'),
+          startHooks = !classes.length && ENTRY_ROOTS.some(root => normalized.startsWith(root)) ? exportedStartHooks(body) : new Set();
 
     if (classes.length > 1) {
         const exported = body.find(node => node.type === 'ExportDefaultDeclaration')?.declaration;
@@ -179,10 +223,9 @@ export function findModuleScopeFunctions(source, file) {
         // unwraps only `ExportNamedDeclaration` leaves `export default function` as a silent escape
         // hatch.
         const isExportWrapper = (node.type === 'ExportNamedDeclaration' || node.type === 'ExportDefaultDeclaration') && node.declaration,
-              namedExport     = node.type === 'ExportNamedDeclaration',
               statement       = isExportWrapper ? node.declaration : node;
 
-        if (statement.type === 'FunctionDeclaration' && isStartHook(statement.id?.name, namedExport)) {
+        if (statement.type === 'FunctionDeclaration' && node.type !== 'ExportDefaultDeclaration' && startHooks.has(statement.id?.name)) {
             continue
         }
 
@@ -202,7 +245,7 @@ export function findModuleScopeFunctions(source, file) {
         if (statement.type === 'VariableDeclaration') {
             for (const declarator of statement.declarations) {
                 if (isFunctionValue(declarator.init) && declarator.id?.type === 'Identifier' &&
-                    !isStartHook(declarator.id.name, namedExport)) {
+                    !startHooks.has(declarator.id.name)) {
                     findings.push({file, name: declarator.id.name, line: declarator.loc.start.line})
                 }
             }

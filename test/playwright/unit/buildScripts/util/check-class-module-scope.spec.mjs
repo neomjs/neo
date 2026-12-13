@@ -167,6 +167,12 @@ export function traceOrbit(body, path) {
             expect(findModuleScopeFunctions(`${shape}\n`, 'examples/worker/canvas/helper.mjs'), shape)
                 .toEqual([{file: 'examples/worker/canvas/helper.mjs', name: 'helper', line: 1}])
         }
+
+        // HTML-loaded page scripts under resources/ are scanned like any module: a helper fires, a bare listener binds nothing.
+        expect(findModuleScopeFunctions(`export function helper() {}\n`, 'examples/worker/gravityDesk/resources/helper.mjs'))
+            .toEqual([{file: 'examples/worker/gravityDesk/resources/helper.mjs', name: 'helper', line: 1}]);
+        expect(findModuleScopeFunctions(`window.addEventListener('pagehide', () => {});\n`, 'examples/worker/gravityDesk/resources/deskHost.mjs'))
+            .toEqual([])
     });
 
     test('PASSES: the exported onStart of a classless entry module, and nothing else in it', () => {
@@ -185,7 +191,24 @@ export function traceOrbit(body, path) {
         expect(findModuleScopeFunctions(
             `class Viewport {}\nexport const onStart = () => {};\nexport default Viewport;\n`,
             'examples/gantt/basic/Viewport.mjs'
-        )).toEqual([{file: 'examples/gantt/basic/Viewport.mjs', name: 'onStart', line: 2}])
+        )).toEqual([{file: 'examples/gantt/basic/Viewport.mjs', name: 'onStart', line: 2}]);
+
+        // Only apps/ and examples/ have entry modules: the src/ guard keeps catching an onStart helper.
+        expect(findModuleScopeFunctions(`export const onStart = () => 1;\n`, 'src/gantt/helper.mjs'))
+            .toEqual([{file: 'src/gantt/helper.mjs', name: 'onStart', line: 1}])
+    });
+
+    test('PASSES: an onStart exported through a local specifier, and nothing else in the module', () => {
+        expect(findModuleScopeFunctions(`const onStart = () => 1;\nconst helper = () => 2;\nexport {onStart};\n`, 'apps/demo/worker.mjs'))
+            .toEqual([{file: 'apps/demo/worker.mjs', name: 'helper', line: 2}]);
+        expect(findModuleScopeFunctions(`function activate() {}\nconst helper = () => 2;\nexport {activate as onStart};\n`, 'apps/demo/worker.mjs'))
+            .toEqual([{file: 'apps/demo/worker.mjs', name: 'helper', line: 2}]);
+
+        // A local onStart exported under another name, or a re-export from another module, exempts nothing here.
+        expect(findModuleScopeFunctions(`const onStart = () => 1;\nexport {onStart as start};\n`, 'apps/demo/worker.mjs'))
+            .toEqual([{file: 'apps/demo/worker.mjs', name: 'onStart', line: 1}]);
+        expect(findModuleScopeFunctions(`const helper = () => 2;\nexport {onStart} from './entry.mjs';\n`, 'apps/demo/worker.mjs'))
+            .toEqual([{file: 'apps/demo/worker.mjs', name: 'helper', line: 1}])
     });
 
     test('PASSES: barrels, bootstrap modules, and constant/symbol tables', () => {
