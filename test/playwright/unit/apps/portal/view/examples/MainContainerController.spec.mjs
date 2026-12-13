@@ -1665,9 +1665,9 @@ test.describe('Portal examples canonical catalog', () => {
               }},
               liquidGlass  = store.get('liquid-glass'),
               devIndexUrls = {
-                  devmode  : 'https://neomjs.com/devindex/',
+                  devmode  : 'https://neomjs.com/devindex/apps/devindex/',
                   dist_dev : 'https://neomjs.com/devindex/dist/development/apps/devindex/',
-                  dist_esm : 'https://neomjs.com/devindex/',
+                  dist_esm : 'https://neomjs.com/devindex/dist/esm/apps/devindex/',
                   dist_prod: 'https://neomjs.com/devindex/dist/production/apps/devindex/'
               };
 
