@@ -718,14 +718,15 @@ class GpuFluidSolver extends Base {
     /**
      * @summary Advances the unified WebGL2 stable-fluids solver by one fixed step.
      * @param {Object}   opts
+     * @param {Function} [opts.applySplats]
      * @param {Number}   [opts.aspect]
      * @param {Number}   [opts.dt=0.016]
+     * @param {Number}   [opts.dyeDissipation] Optional per-step smoke retention factor; defaults to the viscosity-coupled Bench curve.
      * @param {Boolean}  [opts.hasCylinder=false]
      * @param {Function} [opts.injectSmoke]
      * @param {Object}   opts.settings
-     * @param {Function} [opts.applySplats]
      */
-    step({applySplats, aspect, dt=0.016, hasCylinder=false, injectSmoke, settings}) {
+    step({applySplats, aspect, dt=0.016, dyeDissipation, hasCylinder=false, injectSmoke, settings}) {
         let me        = this,
             state     = me.state,
             domAspect = aspect > 0 ? aspect : state.simW / state.simH,
@@ -825,7 +826,7 @@ class GpuFluidSolver extends Base {
                 me.bindTex({set, target: state.dye.read,      uniform: 'uSource',   unit: 0});
                 me.bindTex({set, target: state.velocity.read, uniform: 'uVelocity', unit: 1});
                 set('uAspect', domAspect);
-                set('uDissipation', 0.994 - viscosity * 0.004);
+                set('uDissipation', Number.isFinite(dyeDissipation) ? dyeDissipation : 0.994 - viscosity * 0.004);
                 set('uDt', dt);
                 set('uIsVelocity', 0.0);
                 set('uPerturb', 0);

@@ -4,6 +4,47 @@ import {attachPageSharedAppWorker} from '../../sharedWorkerAppWorker.mjs';
 const URL = '/examples/worker/aetherTunnel/index.html';
 
 /**
+ * @summary Measures rendered smoke luminance above the dark canvas background directly from a live `.aether-desk-canvas` frame.
+ * @param {Object} targetPage Playwright Page hosting a `.aether-desk-canvas`
+ * @returns {Promise<{litFraction: Number, maxExcess: Number, meanExcess: Number}>}
+ */
+async function measureRenderedDeskSmoke(targetPage) {
+    const png = await targetPage.locator('.aether-desk-canvas').screenshot();
+
+    return await targetPage.evaluate(async bytes => {
+        const
+            blob  = new Blob([new Uint8Array(bytes)], {type: 'image/png'}),
+            bmp   = await createImageBitmap(blob),
+            probe = document.createElement('canvas');
+
+        probe.width  = 64;
+        probe.height = 36;
+
+        const ctx = probe.getContext('2d');
+        ctx.drawImage(bmp, 0, 0, probe.width, probe.height);
+        bmp.close();
+
+        const data      = ctx.getImageData(0, 0, probe.width, probe.height).data;
+        let   sumExcess = 0, litPixels = 0, maxExcess = 0;
+        const n         = probe.width * probe.height;
+
+        for (let i = 0; i < data.length; i += 4) {
+            const excess = Math.max(0, data[i] - 24) + Math.max(0, data[i + 1] - 48) + Math.max(0, data[i + 2] - 72);
+
+            sumExcess += excess;
+            if (excess > maxExcess) maxExcess = excess;
+            if (excess > 45) litPixels++
+        }
+
+        return {
+            litFraction: Number((litPixels / n).toFixed(3)),
+            maxExcess  : Math.round(maxExcess),
+            meanExcess : Number((sumExcess / (n * 3)).toFixed(2))
+        }
+    }, [...png])
+}
+
+/**
  * @summary Publishes a window's OS frame geometry through `Neo.manager.Window#onWindowPositionChange`
  * so `DeskCoordinator` updates its desktop `viewRect` deterministically across headless Chromium windows.
  * @param {Object} worker Playwright CDP SharedWorker handle
@@ -133,6 +174,16 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
 
                 return curl > 0.15 && inWake === 'true'
             }, {timeout: 20000}).toBe(true);
+
+            // Live Desk Smoke witness: confirm rendered smoke ribbons cross from Intake into the Wake Chamber
+            await expect.poll(async () => {
+                const [intakeSmoke, wakeSmoke] = await Promise.all([
+                    measureRenderedDeskSmoke(page),
+                    measureRenderedDeskSmoke(wakePage)
+                ]);
+
+                return intakeSmoke.meanExcess > 12 && wakeSmoke.meanExcess > 10 && wakeSmoke.litFraction > 0.2
+            }, {timeout: 15000}).toBe(true);
 
             const
                 inlineCurl    = parseFloat(await wakePage.locator('.aether-desk-window').getAttribute('data-wake-curl')),

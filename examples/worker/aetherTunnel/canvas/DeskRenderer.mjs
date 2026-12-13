@@ -5,16 +5,18 @@ import GpuFluidSolver     from './GpuFluidSolver.mjs';
 import {DEFAULT_SETTINGS} from '../settings.mjs';
 
 const
-    BLIT_H         = 420,
-    BLIT_W         = 660,
-    CPU_H          = 80,
-    CPU_W          = 160,
-    PROBE_H        = 8,
-    PROBE_W        = 16,
-    RIBBON_STEP_PX = 48,
-    SIM_H          = 224,
-    SIM_W          = 448,
-    hasRaf         = typeof requestAnimationFrame === 'function';
+    BLIT_H          = 420,
+    BLIT_W          = 660,
+    CPU_H           = 80,
+    CPU_W           = 160,
+    DESK_SMOKE_FADE = 0.9985,
+    PROBE_H         = 8,
+    PROBE_W         = 16,
+    RIBBON_STEP_PX  = 48,
+    SIM_H           = 224,
+    SIM_W           = 448,
+    SMOKE_COLORS    = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]],
+    hasRaf          = typeof requestAnimationFrame === 'function';
 
 /**
  * @summary Unified multi-window Canvas Worker CFD renderer for Aether Tunnel "Across the Desk" mode.
@@ -735,13 +737,12 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Injects desktop-anchored smoke tracer ribbons at the domain inlet and immediately upstream of the primary obstacle.
+     * @summary Injects desktop-anchored smoke tracer ribbons at the domain inlet (`x = 0`, scaled to match `DESK_SMOKE_FADE` equilibrium) and immediately upstream of the primary obstacle.
      * @protected
      */
     injectSmoke() {
         let me     = this,
             state  = me.gpuSolver?.state,
-            colors = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]],
             intake = me.obstacles[0],
             wr     = me.worldRect,
             aspect = me.getWorldAspect();
@@ -750,16 +751,11 @@ class DeskRenderer extends Base {
             return
         }
 
-        let hScale = 520 / Math.max(240, wr.height || 520),
-            inRad  = Math.max(0.00005, Math.min(0.0008, 0.00035 * hScale * hScale)),
-            inlets = me.computeSmokeInlets();
-
-        for (let {colorIdx, y} of inlets) {
-            me.gpuSolver.splat({aspect, pair: state.dye, radius: inRad, value: colors[colorIdx].map(v => v * 0.024), x: 0.015, y})
-        }
+        me.seedSmokeInlets({scale: 0.9 * (1 - DESK_SMOKE_FADE)});
 
         if (intake && intake.cx > 0.08) {
-            let leadX    = Math.max(0.025, intake.cx - (intake.chord || 0.22) * 0.9),
+            let hScale   = 520 / Math.max(240, wr.height || 520),
+                leadX    = Math.max(0.025, intake.cx - (intake.chord || 0.22) * 0.9),
                 baseY    = intake.cy ?? 0.5,
                 stepNorm = 22 / Math.max(240, wr.height || 520),
                 locRad   = Math.max(0.00003, Math.min(0.0004, 0.00018 * hScale * hScale));
@@ -767,7 +763,7 @@ class DeskRenderer extends Base {
             for (let k = -3; k <= 3; k++) {
                 let py = Math.max(0.04, Math.min(0.96, baseY + k * stepNorm));
 
-                me.gpuSolver.splat({aspect, pair: state.dye, radius: locRad, value: colors[(k + 3) % 3].map(v => v * 0.036), x: leadX, y: py})
+                me.gpuSolver.splat({aspect, pair: state.dye, radius: locRad, value: SMOKE_COLORS[(k + 3) % 3].map(v => v * 0.036), x: leadX, y: py})
             }
         }
     }
@@ -779,32 +775,7 @@ class DeskRenderer extends Base {
      * @param {String} [data.windowId]
      */
     pause({canvasId, windowId}={}) {
-        let me = this;
-
-        if (canvasId) {
-            me.pausedSurfaces.add(canvasId);
-            let surface = me.surfaces.get(canvasId);
-
-            if (surface) {
-                surface.paused = true
-            }
-        } else if (windowId) {
-            for (let surface of me.surfaces.values()) {
-                if (surface.windowId === windowId) {
-                    surface.paused = true;
-                    me.pausedSurfaces.add(surface.canvasId)
-                }
-            }
-        } else {
-            for (let surface of me.surfaces.values()) {
-                surface.paused = true;
-                me.pausedSurfaces.add(surface.canvasId)
-            }
-        }
-
-        if (!me.hasUnpausedSurface()) {
-            me.stopLoop()
-        }
+        this.setSurfacePaused({canvasId, paused: true, windowId})
     }
 
     /**
@@ -978,17 +949,7 @@ class DeskRenderer extends Base {
 
         me.gpuSolver.resetFields(me.settings.wind);
 
-        let colors = [[0.15, 0.75, 1.0], [0.95, 0.98, 1.0], [1.0, 0.35, 0.85]],
-            aspect = me.getWorldAspect(),
-            hScale = 520 / Math.max(240, me.worldRect.height || 520),
-            seedR  = Math.max(0.00008, Math.min(0.001, 0.0005 * hScale * hScale)),
-            inlets = me.computeSmokeInlets();
-
-        for (let {colorIdx, y} of inlets) {
-            for (let x = 0.03; x < 0.96; x += 0.025) {
-                me.gpuSolver.splat({aspect, pair: state.dye, radius: seedR, value: colors[colorIdx].map(v => v * 0.022), x, y})
-            }
-        }
+        me.seedSmokeInlets({full: true, scale: 0.9});
 
         for (let i = 0; i < 4; i++) {
             me.stepGpu(0.016)
@@ -1020,32 +981,7 @@ class DeskRenderer extends Base {
      * @param {String} [data.windowId]
      */
     resume({canvasId, windowId}={}) {
-        let me = this;
-
-        if (canvasId) {
-            me.pausedSurfaces.delete(canvasId);
-            let surface = me.surfaces.get(canvasId);
-
-            if (surface) {
-                surface.paused = false
-            }
-        } else if (windowId) {
-            for (let surface of me.surfaces.values()) {
-                if (surface.windowId === windowId) {
-                    surface.paused = false;
-                    me.pausedSurfaces.delete(surface.canvasId)
-                }
-            }
-        } else {
-            me.pausedSurfaces.clear();
-            for (let surface of me.surfaces.values()) {
-                surface.paused = false
-            }
-        }
-
-        if (me.hasUnpausedSurface()) {
-            me.startLoop()
-        }
+        this.setSurfacePaused({canvasId, paused: false, windowId})
     }
 
     /**
@@ -1185,6 +1121,61 @@ class DeskRenderer extends Base {
     }
 
     /**
+     * @summary Splats desktop-anchored smoke inlets along `x = 0` (and optionally across newly exposed streamlines).
+     * @param {Object}      opts
+     * @param {Boolean}     [opts.full=false]    When `true`, also seeds interior streamlines across the newly exposed span
+     * @param {Object|null} [opts.prevRect=null] Previous `worldRect` when seeding only newly exposed desktop strips after remap
+     * @param {Number}      opts.scale           Amplitude multiplier at `x = 0`
+     * @protected
+     */
+    seedSmokeInlets({full=false, prevRect=null, scale}) {
+        let me    = this,
+            state = me.gpuSolver?.state;
+
+        if (me.fallback || !state) {
+            return
+        }
+
+        let wr           = me.worldRect,
+            ww           = Math.max(1, wr.width || 1),
+            wh           = Math.max(1, wr.height || 520),
+            aspect       = me.getWorldAspect(),
+            hScale       = 520 / Math.max(240, wh),
+            inRad        = Math.max(0.00005, Math.min(0.0008, 0.00035 * hScale * hScale)),
+            stepX        = Math.max(0.015, Math.sqrt(inRad) / Math.max(0.5, aspect)),
+            expandedLeft = prevRect ? wr.x < prevRect.x : true,
+            leftSpanX    = prevRect && expandedLeft ? Math.min(0.96, (prevRect.x - wr.x) / ww) : 0.96,
+            inlets       = me.computeSmokeInlets();
+
+        for (let {colorIdx, y} of inlets) {
+            let maxSeedX = 0.96;
+
+            if (prevRect) {
+                let yPx     = wr.y + (1 - y) * wh,
+                    inPrevY = yPx >= prevRect.y && yPx <= prevRect.y + prevRect.height;
+
+                if (inPrevY) {
+                    if (!expandedLeft) {
+                        continue
+                    }
+
+                    maxSeedX = leftSpanX
+                }
+            }
+
+            let color = SMOKE_COLORS[colorIdx];
+
+            me.gpuSolver.splat({aspect, pair: state.dye, radius: inRad, value: color.map(v => v * scale), x: 0, y});
+
+            if (full) {
+                for (let x = stepX; x < maxSeedX; x += stepX) {
+                    me.gpuSolver.splat({aspect, pair: state.dye, radius: inRad, value: color.map(v => v * 0.22), x, y})
+                }
+            }
+        }
+    }
+
+    /**
      * @summary Applies unified desk geometry, remapping in-flight solver fields when `worldRect` shifts, plus obstacles and settings.
      * @param {Object}   data
      * @param {Object[]} [data.obstacles]
@@ -1224,15 +1215,16 @@ class DeskRenderer extends Base {
         }
 
         if (worldRect) {
-            let prevRect = me.worldRect,
-                nextRect = {...worldRect};
+            let prevRect       = me.worldRect,
+                nextRect       = {...worldRect},
+                wasInitialized = me.hasWorldRect;
 
             worldRectChanged = Boolean(
                 prevRect &&
                 (prevRect.x !== nextRect.x || prevRect.y !== nextRect.y || prevRect.width !== nextRect.width || prevRect.height !== nextRect.height)
             );
 
-            if (worldRectChanged && me.hasWorldRect) {
+            if (worldRectChanged && wasInitialized) {
                 if (!me.fallback && me.gpuSolver?.state) {
                     me.gpuSolver.remapWorldRect({
                         nextWorldRect: nextRect,
@@ -1268,7 +1260,15 @@ class DeskRenderer extends Base {
 
             if (worldRectChanged) {
                 me.lastSampleMs  = 0;
-                me.maskSignature = ''
+                me.maskSignature = '';
+
+                if (wasInitialized && (
+                    nextRect.x < prevRect.x ||
+                    nextRect.y < prevRect.y ||
+                    nextRect.y + nextRect.height > prevRect.y + prevRect.height
+                )) {
+                    me.seedSmokeInlets({full: true, prevRect, scale: 0.9})
+                }
             }
         }
 
@@ -1304,6 +1304,40 @@ class DeskRenderer extends Base {
         if (prev.obstacle !== me.settings.obstacle || prev.profile !== me.settings.profile) {
             me.telemetry?.reset(true)
         }
+    }
+
+    /**
+     * @summary Updates paused state for one surface, one window's surfaces, or all surfaces, and toggles the loop accordingly.
+     * @param {Object}  opts
+     * @param {String}  [opts.canvasId]
+     * @param {Boolean} opts.paused
+     * @param {String}  [opts.windowId]
+     * @protected
+     */
+    setSurfacePaused({canvasId, paused, windowId}) {
+        let me = this;
+
+        if (canvasId) {
+            paused ? me.pausedSurfaces.add(canvasId) : me.pausedSurfaces.delete(canvasId);
+            let surface = me.surfaces.get(canvasId);
+
+            if (surface) {
+                surface.paused = paused
+            }
+        } else {
+            if (!windowId && !paused) {
+                me.pausedSurfaces.clear()
+            }
+
+            for (let surface of me.surfaces.values()) {
+                if (!windowId || surface.windowId === windowId) {
+                    surface.paused = paused;
+                    paused ? me.pausedSurfaces.add(surface.canvasId) : me.pausedSurfaces.delete(surface.canvasId)
+                }
+            }
+        }
+
+        me.hasUnpausedSurface() ? me.startLoop() : me.stopLoop()
     }
 
     /**
@@ -1385,12 +1419,13 @@ class DeskRenderer extends Base {
         }
 
         me.gpuSolver.step({
-            applySplats: () => me.applyGpuSplats(),
-            aspect     : me.getWorldAspect(),
+            applySplats   : () => me.applyGpuSplats(),
+            aspect        : me.getWorldAspect(),
             dt,
-            hasCylinder: me.obstacles.some(o => o.shape === 'cylinder'),
-            injectSmoke: () => me.injectSmoke(),
-            settings   : me.settings
+            dyeDissipation: DESK_SMOKE_FADE,
+            hasCylinder   : me.obstacles.some(o => o.shape === 'cylinder'),
+            injectSmoke   : () => me.injectSmoke(),
+            settings      : me.settings
         });
         me.steps = me.gpuSolver.steps
     }
