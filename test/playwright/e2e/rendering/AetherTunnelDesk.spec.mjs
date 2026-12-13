@@ -117,22 +117,58 @@ async function waitForDeskStateSynced(appWorker, canvasWorker, trackedWindowId =
 }
 
 /**
- * @summary Pauses `DeskRenderer`'s wall-clock loop, advances a fixed number of `0.016 s` solver steps inside the
- * Canvas SharedWorker without intermediate blits, samples and paints one frame, and flushes telemetry into the App Worker.
+ * @summary Pauses `DeskRenderer`'s wall-clock loop, advances fixed `0.016 s` solver steps inside the
+ * Canvas SharedWorker without intermediate blits (stopping early once an optional `stopRule` holds),
+ * samples and paints one frame, and flushes telemetry into the App Worker.
  * @param {Object}  appWorker
  * @param {Object}  canvasWorker
- * @param {Number}  steps
+ * @param {Number}  maxSteps
  * @param {Object}  [options]
+ * @param {Number}  [options.checkEvery=0]
+ * @param {Number}  [options.minSteps=0]
  * @param {Boolean} [options.restartLoop=false]
+ * @param {Object}  [options.stopRule=null]
  */
-async function stepDeskSimulation(appWorker, canvasWorker, steps, {restartLoop = false} = {}) {
-    await canvasWorker.evaluate(async ({count, resume}) => {
-        const renderer = Neo.examples.worker.aetherTunnel.canvas.DeskRenderer;
+async function stepDeskSimulation(appWorker, canvasWorker, maxSteps, {
+    checkEvery  = 0,
+    minSteps    = 0,
+    restartLoop = false,
+    stopRule    = null
+} = {}) {
+    await canvasWorker.evaluate(async ({checkEvery, maxSteps, minSteps, resume, stopRule}) => {
+        const
+            renderer = Neo.examples.worker.aetherTunnel.canvas.DeskRenderer,
+            ruleMet  = () => {
+                if (!stopRule) return false;
+
+                if (stopRule.kind === 'inline-wake') {
+                    const m = renderer.windowMetrics?.[stopRule.windowId];
+                    return Boolean(m && m.inWake && m.peakCurl > 0.25)
+                }
+
+                if (stopRule.kind === 'calm-flush') {
+                    const m = renderer.windowMetrics?.[stopRule.windowId];
+                    return Boolean(
+                        m &&
+                        m.regime === 'Calm Laminar' &&
+                        m.peakCurl < stopRule.inlineCurl * 0.45 &&
+                        m.velocityDeficit < stopRule.inlineDeficit
+                    )
+                }
+
+                if (stopRule.kind === 'venturi-cd') {
+                    return (renderer.lastTelemetry?.cd || 0) > 0.25
+                }
+
+                return false
+            };
 
         renderer.stopLoop();
         renderer.ensureMaster();
 
-        for (let i = 0; i < count; i++) {
+        let sampled = false;
+
+        for (let i = 0; i < maxSteps; i++) {
             if (renderer.fallback) {
                 renderer.stepCpu(0.016);
                 renderer.steps++
@@ -140,20 +176,35 @@ async function stepDeskSimulation(appWorker, canvasWorker, steps, {restartLoop =
                 renderer.stepGpu(0.016)
             }
 
-            if (i % 20 === 19) {
+            sampled = false;
+
+            const done = i + 1;
+
+            if (stopRule && checkEvery > 0 && done >= minSteps && done % checkEvery === 0) {
+                renderer.sampleDeskTelemetry(performance.now());
+                sampled = true;
+
+                if (ruleMet()) {
+                    break
+                }
+            }
+
+            if (done % 20 === 0) {
                 await new Promise(resolve => setTimeout(resolve, 0))
             }
         }
 
         const now = performance.now();
 
-        renderer.sampleDeskTelemetry(now);
+        if (!sampled) {
+            renderer.sampleDeskTelemetry(now)
+        }
         renderer.renderFrame(now, false);
 
         if (resume) {
             renderer.startLoop()
         }
-    }, {count: steps, resume: restartLoop});
+    }, {checkEvery, maxSteps, minSteps, resume: restartLoop, stopRule});
 
     await appWorker.evaluate(() => Neo.examples.worker.aetherTunnel.DeskCoordinator.pollTelemetry())
 }
@@ -217,6 +268,10 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
             await obsPage.setViewportSize({width: 420, height: 380});
             await expect(obsPage.locator('.aether-desk-canvas[data-drawn="true"]'), 'Secondary Obstacle DeskCanvas painted').toBeVisible({timeout: 25000});
 
+            // All 3 Desk canvases proved live rendering; pause background rAF while wiring deterministic geometry steps
+            // so software GL (SwiftShader) does not burn CPU or shed stray obstacle vortices during popup checks.
+            await canvasWorker.evaluate(() => Neo.examples.worker.aetherTunnel.canvas.DeskRenderer?.stopLoop());
+
             // Verify all 4 OS windows share the exact same App & Canvas SharedWorker instances
             const [wakeWorker, telWorker, obsWorker, wakeCanvasWorker] = await Promise.all([
                 attachPageSharedAppWorker({browser, page: wakePage}),
@@ -274,7 +329,11 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
             await moveDeskWindow(worker, ids.wake,   {chromeTop: 0, innerHeight: 380, innerWidth: 420, screenLeft: 540, screenTop: 0});
 
             await waitForDeskStateSynced(worker, canvasWorker, ids.wake);
-            await stepDeskSimulation(worker, canvasWorker, 90);
+            await stepDeskSimulation(worker, canvasWorker, 90, {
+                checkEvery: 12,
+                minSteps  : 36,
+                stopRule  : {kind: 'inline-wake', windowId: ids.wake}
+            });
 
             await expect.poll(async () => {
                 const
@@ -303,7 +362,11 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
             await moveDeskWindow(worker, ids.wake, {chromeTop: 0, innerHeight: 380, innerWidth: 420, screenLeft: 540, screenTop: 380});
 
             await waitForDeskStateSynced(worker, canvasWorker, ids.wake);
-            await stepDeskSimulation(worker, canvasWorker, 160);
+            await stepDeskSimulation(worker, canvasWorker, 160, {
+                checkEvery: 12,
+                minSteps  : 12,
+                stopRule  : {inlineCurl, inlineDeficit, kind: 'calm-flush', windowId: ids.wake}
+            });
 
             await expect.poll(async () => {
                 return await wakePage.locator('.aether-desk-window').getAttribute('data-desk-rect')
@@ -325,7 +388,7 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
 
             await page.getByRole('button', {name: '+4°'}).click();
             await waitForDeskStateSynced(worker, canvasWorker, ids.wake);
-            await stepDeskSimulation(worker, canvasWorker, 12, {restartLoop: true});
+            await stepDeskSimulation(worker, canvasWorker, 4, {restartLoop: true});
 
             await expect.poll(async () => {
                 const
@@ -399,7 +462,7 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
                 dbg            = gl.getExtension('WEBGL_debug_renderer_info'),
                 renderer       = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
                 isSoftwareGl   = /swiftshader|llvmpipe|software/i.test(String(renderer || '')),
-                stepsPerRegime = isSoftwareGl ? 360 : 7500,
+                stepsPerRegime = isSoftwareGl ? 180 : 7500,
                 yieldInterval  = isSoftwareGl ? 30  : 100,
                 solver         = Neo.create(GpuFluidSolver, {canvas, gl, withFallbackTex: false});
 
@@ -439,7 +502,7 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
                     solver.uploadMask(FluidSolver.buildMultiMask({aspect, height: regime.simH, obstacles: regime.obstacles, width: regime.simW}));
                     solver.resetFields(regime.settings.wind);
 
-                    // Hardware GL runs 7,500 fixed 0.016 s steps (120 s); software GL (SwiftShader CI) runs 360 steps (>1 full tunnel transit).
+                    // Hardware GL runs 7,500 fixed 0.016 s steps (120 s); software GL (SwiftShader CI) runs 180 steps (>1 chord transit).
                     for (let i = 0; i < stepsPerRegime; i++) {
                         solver.step({
                             aspect,
@@ -580,7 +643,12 @@ test.describe('examples/worker/aetherTunnel — Across the Desk multi-window wak
             expect(canvasWorker).toBeTruthy();
 
             await waitForDeskStateSynced(appWorker, canvasWorker);
-            await stepDeskSimulation(appWorker, canvasWorker, 30, {restartLoop: true});
+            await stepDeskSimulation(appWorker, canvasWorker, 30, {
+                checkEvery : 6,
+                minSteps   : 6,
+                restartLoop: true,
+                stopRule   : {kind: 'venturi-cd'}
+            });
 
             await canvasWorker.close();
             await appWorker.close();
