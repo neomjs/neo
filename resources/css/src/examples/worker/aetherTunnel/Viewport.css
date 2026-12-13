@@ -41,7 +41,7 @@
         display    : flex;
         align-items: baseline;
         gap        : 10px;
-        min-width  : 0;
+        min-width  : max-content;
 
         h1 {
             font-size     : 18px;
@@ -61,9 +61,31 @@
         white-space  : nowrap;
     }
 
-    @media (max-width: 1420px) {
+    @media (max-width: 1520px) {
         .aether-tagline {
             display: none;
+        }
+    }
+
+    @media (max-width: 1380px) {
+        .aether-header {
+            gap    : 4px 5px;
+            padding: 6px 10px;
+
+            .aether-brand h1 {
+                font-size: 16px;
+            }
+
+            .aether-aero-pill,
+            .aether-stats {
+                font-size: 10.5px;
+                padding  : 3px 6px;
+            }
+
+            .aether-action {
+                font-size: 11px;
+                padding  : 4px 7px;
+            }
         }
     }
 
@@ -274,6 +296,167 @@
         padding      : 7px 10px;
     }
 
+    &.aether-desk-mode {
+        background: var(--aether-stage);
+    }
+
+    .aether-desk-window {
+        background: var(--aether-stage);
+        height    : 100%;
+        min-height: 0;
+        overflow  : hidden;
+        width     : 100%;
+    }
+
+    .aether-desk-bar {
+        backdrop-filter: blur(10px);
+        background     : color-mix(in srgb, var(--aether-panel) 90%, transparent);
+        border-bottom  : 1px solid var(--aether-border);
+        flex           : 0 0 auto;
+        z-index        : 2;
+    }
+
+    .aether-desk-row {
+        background: transparent;
+        border    : none;
+        gap       : 4px;
+        padding   : 4px 8px;
+
+        &.aether-desk-controls {
+            border-top: 1px solid var(--aether-border);
+            gap       : 3px;
+            padding   : 4px 8px 5px;
+        }
+
+        &.aether-desk-offset-row {
+            border-top: 1px solid var(--aether-border);
+            padding   : 4px 8px;
+        }
+    }
+
+    .aether-desk-badge {
+        background    : var(--aether-accent);
+        border-radius : 4px;
+        color         : var(--aether-on-accent);
+        font-size     : 10.5px;
+        font-weight   : 700;
+        letter-spacing: 0.04em;
+        padding       : 3px 7px;
+        text-transform: uppercase;
+        white-space   : nowrap;
+    }
+
+    .aether-desk-aoa {
+        color      : var(--aether-fg);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size  : 11px;
+        font-weight: 700;
+        min-width  : 28px;
+        text-align : center;
+        white-space: nowrap;
+    }
+
+    .aether-desk-status {
+        color        : var(--aether-muted);
+        font-family  : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size    : 11px;
+        min-width    : 0;
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .aether-desk-pill {
+        font-size: 11px;
+        padding  : 3px 7px;
+    }
+
+    .aether-wake-pill {
+        background   : var(--aether-elevated);
+        border       : 1px solid var(--aether-border);
+        border-radius: 5px;
+        color        : var(--aether-accent);
+        font-family  : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size    : 11px;
+        font-weight  : 700;
+        padding      : 3px 8px;
+        white-space  : nowrap;
+
+        &.aether-wake-vortex {
+            background  : var(--aether-stall-bg);
+            border-color: var(--aether-stall);
+            color       : var(--aether-stall);
+        }
+
+        &.aether-wake-slip {
+            border-color: var(--aether-accent);
+            color       : var(--aether-accent);
+        }
+
+        &.aether-wake-calm {
+            border-color: #16a34a;
+            color       : #34d399;
+        }
+    }
+
+    &.neo-theme-neo-light .aether-wake-pill.aether-wake-calm {
+        background  : rgba(6, 118, 71, 0.10);
+        border-color: #067647;
+        color       : #067647;
+    }
+
+    .aether-desk-btn {
+        --neo-button-color       : var(--aether-fg);
+        --neo-button-color-active: var(--aether-fg);
+        --neo-button-color-hover : var(--aether-fg);
+        background               : var(--aether-elevated);
+        border                   : 1px solid var(--aether-border);
+        border-radius            : 5px;
+        color                    : var(--aether-fg);
+        cursor                   : pointer;
+        font-size                : 10.5px;
+        padding                  : 2px 5px;
+
+        &.aether-choice-active,
+        &.aether-action-primary {
+            --neo-button-color           : var(--aether-on-accent);
+            --neo-button-color-active    : var(--aether-on-accent);
+            --neo-button-color-hover     : var(--aether-on-accent);
+            --neo-button-text-font-weight: 700;
+            background                   : var(--aether-accent);
+            border-color                 : var(--aether-accent);
+            color                        : var(--aether-on-accent);
+            font-weight                  : 700;
+        }
+    }
+
+    .aether-desk-canvas {
+        display     : block;
+        flex        : 1 1 0 !important;
+        min-height  : 140px;
+        min-width   : 0;
+        touch-action: none;
+        width       : 100%;
+    }
+
+    .aether-desk-telemetry-body {
+        background: var(--aether-panel);
+        min-height: 0;
+        overflow  : hidden;
+    }
+
+    .aether-desk-polar {
+        border-bottom: 1px solid var(--aether-border);
+        display      : block;
+        min-height   : 180px;
+        width        : 100%;
+    }
+
+    .aether-desk-grid {
+        min-height: 160px;
+        width     : 100%;
+    }
+
     @media (max-height: 620px) {
         height    : auto;
         min-height: 100dvh;
@@ -299,8 +482,9 @@
         }
 
         .aether-brand {
-            flex : 0 0 100% !important;
-            width: 100%;
+            flex     : 0 0 100% !important;
+            min-width: 0;
+            width    : 100%;
         }
 
         .aether-main {

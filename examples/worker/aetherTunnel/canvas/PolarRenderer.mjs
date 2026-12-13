@@ -75,6 +75,12 @@ class PolarRenderer extends Base {
      */
     snapshot = null
     /**
+     * Multi-window polar canvas surfaces keyed by `canvasId` so Bench and detached Telemetry windows coexist cleanly.
+     * @member {Map<String, Object>} surfaces
+     * @protected
+     */
+    surfaces = new Map()
+    /**
      * @member {Function[]} waiters=[]
      * @protected
      */
@@ -117,80 +123,100 @@ class PolarRenderer extends Base {
     }
 
     /**
-     * @summary Clears drawn state when the canvas unmounts or transfers windows.
+     * @summary Clears drawn state for a departing polar surface without disturbing sibling windows.
      * @param {Object} [data] Optional teardown filter
      */
     clearGraph(data) {
-        this.drawn = false;
-        this.resolveWaiters(false);
+        let me = this;
+
+        if (data?.canvasId) {
+            let surface = me.surfaces.get(data.canvasId);
+
+            if (surface) {
+                surface.waitGen++;
+                me.resolveSurfaceWaiters(surface, false);
+                surface.canvas = null;
+                surface.ctx    = null;
+                me.surfaces.delete(data.canvasId)
+            }
+            return
+        }
+
+        let targetWinId = data?.targetWindowId || data?.windowId;
+
+        if (targetWinId && me.surfaces.size > 0) {
+            for (let [id, surface] of me.surfaces) {
+                if (surface.windowId === targetWinId) {
+                    surface.waitGen++;
+                    me.resolveSurfaceWaiters(surface, false);
+                    surface.canvas = null;
+                    surface.ctx    = null;
+                    me.surfaces.delete(id)
+                }
+            }
+            return
+        }
+
+        for (let surface of me.surfaces.values()) {
+            surface.waitGen++;
+            me.resolveSurfaceWaiters(surface, false);
+            surface.canvas = null;
+            surface.ctx    = null
+        }
+        me.surfaces.clear();
+
+        me.drawn = false;
+        me.resolveWaiters(false);
         super.clearGraph(data)
     }
 
     /**
-     * @summary Paints the dual `(AoA, Cl)` and `(Cd, Cl)` polar charts plus live operating markers.
+     * @summary Paints the dual `(AoA, Cl)` and `(Cd, Cl)` polar charts onto all active surfaces (or one target surface).
+     * @param {Object} [targetSurface=null]
      * @protected
      */
-    draw() {
-        let me     = this,
-            ctx    = me.context,
-            canvas = me.canvas;
+    draw(targetSurface=null) {
+        let me = this;
 
-        if (!ctx || !canvas || canvas.width === 0 || canvas.height === 0) {
+        if (targetSurface) {
+            if (me.drawToTarget(targetSurface)) {
+                targetSurface.drawn = true;
+                me.resolveSurfaceWaiters(targetSurface, true)
+            }
             return
         }
 
-        let w       = canvas.width / me.dpr,
-            h       = canvas.height / me.dpr,
-            light   = me.theme === 'light',
-            snap    = me.snapshot,
-            pad     = 12,
-            gap     = 16,
-            palette = me.getPalette(light);
+        if (me.surfaces.size > 0) {
+            if (Neo.currentWorker?.canvasWindowMap) {
+                let stale = [];
 
-        ctx.save();
-        ctx.scale(me.dpr, me.dpr);
-        ctx.fillStyle = palette.bg;
-        ctx.fillRect(0, 0, w, h);
+                for (let [id, surface] of me.surfaces) {
+                    if (surface.canvas && !Neo.currentWorker.canvasWindowMap[id]?.[surface.windowId]) {
+                        stale.push(id)
+                    }
+                }
 
-        // Header line
-        let compact = w < 460;
+                for (let id of stale) {
+                    me.clearGraph({canvasId: id})
+                }
+            }
 
-        ctx.fillStyle = palette.fg;
-        ctx.font      = '700 10.5px -apple-system, BlinkMacSystemFont, Inter, sans-serif';
-        ctx.fillText(compact ? 'POLAR ANALYZER' : 'LIFT / DRAG POLAR', pad, pad + 9);
-
-        if (snap) {
-            let available   = snap.available !== false && Number.isFinite(snap.cl) && Number.isFinite(snap.cd),
-                statusColor = !available ? palette.muted : snap.stall ? palette.stall : palette.accent,
-                badge       = !available
-                    ? (snap.unavailableReason || 'Probe unavailable')
-                    : compact
-                        ? `${snap.stall ? 'STALL · ' : ''}Cl ${snap.cl.toFixed(2)} · Cd ${snap.cd.toFixed(2)}`
-                        : `${snap.stall ? 'STALL · ' : ''}Solver Cl ${snap.cl.toFixed(2)} · Cd ${snap.cd.toFixed(2)} · L/D ${snap.ldRatio.toFixed(1)}`;
-
-            ctx.fillStyle = statusColor;
-            ctx.font      = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-            ctx.textAlign = 'right';
-            ctx.fillText(badge, w - pad, pad + 9);
-            ctx.textAlign = 'left'
+            if (me.surfaces.size > 0) {
+                for (let surface of me.surfaces.values()) {
+                    if (me.drawToTarget(surface)) {
+                        surface.drawn = true;
+                        me.resolveSurfaceWaiters(surface, true)
+                    }
+                }
+                return
+            }
         }
 
-        let top    = pad + 20,
-            plotH  = Math.max(60, h - top - pad - 14),
-            halfW  = Math.max(90, (w - pad * 2 - gap) * 0.5),
-            leftX  = pad + 26,
-            leftW  = Math.max(60, halfW - 26),
-            rightX = pad + halfW + gap + 24,
-            rightW = Math.max(60, halfW - 24);
-
-        me.drawLiftCurve({ctx, h: plotH, palette, snap, w: leftW, x: leftX, y: top});
-        me.drawDragPolar({ctx, h: plotH, palette, snap, w: rightW, x: rightX, y: top});
-
-        ctx.restore();
-
-        if (!me.drawn) {
-            me.drawn = true;
-            me.resolveWaiters(true)
+        if (me.drawToTarget({canvas: me.canvas, ctx: me.context, dpr: me.dpr})) {
+            if (!me.drawn) {
+                me.drawn = true;
+                me.resolveWaiters(true)
+            }
         }
     }
 
@@ -455,6 +481,73 @@ class PolarRenderer extends Base {
     }
 
     /**
+     * @summary Paints the polar charts onto one 2D canvas target.
+     * @param {Object} target
+     * @param {OffscreenCanvas|Object|null} target.canvas
+     * @param {OffscreenCanvasRenderingContext2D|Object|null} target.ctx
+     * @param {Number} [target.dpr=1]
+     * @returns {Boolean}
+     * @protected
+     */
+    drawToTarget({canvas, ctx, dpr=1}) {
+        let me = this;
+
+        if (!ctx || !canvas || canvas.width === 0 || canvas.height === 0) {
+            return false
+        }
+
+        let w       = canvas.width / dpr,
+            h       = canvas.height / dpr,
+            light   = me.theme === 'light',
+            snap    = me.snapshot,
+            pad     = 12,
+            gap     = 16,
+            palette = me.getPalette(light);
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.fillStyle = palette.bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Header line
+        let compact = w < 460;
+
+        ctx.fillStyle = palette.fg;
+        ctx.font      = '700 10.5px -apple-system, BlinkMacSystemFont, Inter, sans-serif';
+        ctx.fillText(compact ? 'POLAR ANALYZER' : 'LIFT / DRAG POLAR', pad, pad + 9);
+
+        if (snap) {
+            let available   = snap.available !== false && Number.isFinite(snap.cl) && Number.isFinite(snap.cd),
+                statusColor = !available ? palette.muted : snap.stall ? palette.stall : palette.accent,
+                badge       = !available
+                    ? (snap.unavailableReason || 'Probe unavailable')
+                    : compact
+                        ? `${snap.stall ? 'STALL · ' : ''}Cl ${snap.cl.toFixed(2)} · Cd ${snap.cd.toFixed(2)}`
+                        : `${snap.stall ? 'STALL · ' : ''}Solver Cl ${snap.cl.toFixed(2)} · Cd ${snap.cd.toFixed(2)} · L/D ${snap.ldRatio.toFixed(1)}`;
+
+            ctx.fillStyle = statusColor;
+            ctx.font      = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(badge, w - pad, pad + 9);
+            ctx.textAlign = 'left'
+        }
+
+        let top    = pad + 20,
+            plotH  = Math.max(60, h - top - pad - 14),
+            halfW  = Math.max(90, (w - pad * 2 - gap) * 0.5),
+            leftX  = pad + 26,
+            leftW  = Math.max(60, halfW - 26),
+            rightX = pad + halfW + gap + 24,
+            rightW = Math.max(60, halfW - 24);
+
+        me.drawLiftCurve({ctx, h: plotH, palette, snap, w: leftW, x: leftX, y: top});
+        me.drawDragPolar({ctx, h: plotH, palette, snap, w: rightW, x: rightX, y: top});
+
+        ctx.restore();
+        return true
+    }
+
+    /**
      * @summary Returns dark or light palette colors for the polar analyzer.
      * @param {Boolean} light True for Neo Light theme
      * @returns {Object}
@@ -467,13 +560,13 @@ class PolarRenderer extends Base {
                 bg       : '#fffdf6',
                 curve    : '#0a7ea4',
                 fg       : '#14263a',
-                grid     : 'rgba(20, 70, 90, 0.16)',
-                muted    : '#52677c',
+                grid     : 'rgba(20, 70, 90, 0.24)',
+                muted    : '#43586d',
                 peak     : '#1b7f4b',
-                refCurve : 'rgba(20, 70, 90, 0.28)',
+                refCurve : 'rgba(20, 70, 90, 0.54)',
                 stall    : '#c6362c',
-                stallFill: 'rgba(198, 54, 44, 0.10)',
-                zeroAxis : 'rgba(20, 70, 90, 0.30)'
+                stallFill: 'rgba(198, 54, 44, 0.11)',
+                zeroAxis : 'rgba(20, 70, 90, 0.44)'
             }
         }
 
@@ -493,6 +586,37 @@ class PolarRenderer extends Base {
     }
 
     /**
+     * @summary Registers a polar canvas surface keyed by `canvasId` so bench and popup windows paint independently.
+     * @param {Object} opts
+     * @param {String} opts.canvasId
+     * @param {String} [opts.windowId]
+     */
+    initGraph({canvasId, windowId}) {
+        let me      = this,
+            surface = me.surfaces.get(canvasId);
+
+        if (!surface) {
+            surface = {
+                canvas : null,
+                canvasId,
+                ctx    : null,
+                dpr    : 1,
+                drawn  : false,
+                size   : null,
+                waitGen: 0,
+                waiters: [],
+                windowId
+            };
+            me.surfaces.set(canvasId, surface)
+        } else {
+            surface.windowId = windowId;
+            surface.waitGen++
+        }
+
+        me.waitForSurface(surface, surface.waitGen)
+    }
+
+    /**
      * @summary Paints the polar plot once the OffscreenCanvas 2D context is ready.
      * @protected
      */
@@ -504,6 +628,24 @@ class PolarRenderer extends Base {
      * @summary No-op pause hook required by `Neo.app.SharedCanvas`.
      */
     pause() {}
+
+    /**
+     * @summary Resolves pending `whenDrawn` promises for one tracked polar surface.
+     * @param {Object}  surface
+     * @param {Boolean} value
+     * @protected
+     */
+    resolveSurfaceWaiters(surface, value) {
+        if (!surface?.waiters?.length) {
+            return
+        }
+
+        let pending = surface.waiters.splice(0);
+
+        for (let resolve of pending) {
+            resolve(value)
+        }
+    }
 
     /**
      * @summary Resolves pending `whenDrawn` promises.
@@ -522,13 +664,16 @@ class PolarRenderer extends Base {
 
     /**
      * @summary Repaints when the host window resumes.
+     * @param {Object} [data={}]
      */
-    resume() {
-        this.draw()
+    resume(data={}) {
+        let surface = data?.canvasId ? this.surfaces.get(data.canvasId) : null;
+
+        this.draw(surface)
     }
 
     /**
-     * @summary Updates the latest telemetry snapshot and redraws the polar canvas.
+     * @summary Updates the latest telemetry snapshot and redraws the polar canvas(es).
      * @param {Object} data Aerodynamic telemetry payload
      */
     setSnapshot(data) {
@@ -541,8 +686,24 @@ class PolarRenderer extends Base {
      * @param {Object} size Resize payload
      */
     updateSize(size) {
-        let me     = this,
-            canvas = me.canvas;
+        let me      = this,
+            surface = size?.canvasId ? me.surfaces.get(size.canvasId) : null;
+
+        if (surface) {
+            surface.size = size;
+
+            if (!surface.canvas || !size.width || !size.height) {
+                return
+            }
+
+            surface.dpr           = Math.min(2, size.devicePixelRatio || 1);
+            surface.canvas.width  = Math.max(1, Math.round(size.width * surface.dpr));
+            surface.canvas.height = Math.max(1, Math.round(size.height * surface.dpr));
+            me.draw(surface);
+            return
+        }
+
+        let canvas = me.canvas;
 
         me.canvasSize = size;
 
@@ -557,15 +718,60 @@ class PolarRenderer extends Base {
     }
 
     /**
-     * @summary Resolves once at least one polar frame has painted.
+     * @summary Polls `canvasWindowMap` until a polar window's `OffscreenCanvas` arrives and binds its 2D context.
+     * @param {Object} surface
+     * @param {Number} gen
+     * @protected
+     */
+    waitForSurface(surface, gen) {
+        let me = this;
+
+        if (surface.waitGen !== gen || me.surfaces.get(surface.canvasId) !== surface) {
+            return
+        }
+
+        let canvas = Neo.currentWorker?.canvasWindowMap?.[surface.canvasId]?.[surface.windowId];
+
+        if (canvas) {
+            surface.canvas = canvas;
+            surface.ctx    = canvas.getContext('2d');
+
+            if (surface.size?.width && surface.size?.height) {
+                surface.dpr           = Math.min(2, surface.size.devicePixelRatio || 1);
+                surface.canvas.width  = Math.max(1, Math.round(surface.size.width * surface.dpr));
+                surface.canvas.height = Math.max(1, Math.round(surface.size.height * surface.dpr))
+            }
+
+            me.draw(surface);
+            return
+        }
+
+        setTimeout(() => me.waitForSurface(surface, gen), 40)
+    }
+
+    /**
+     * @summary Resolves once at least one polar frame has painted for the requested surface.
+     * @param {Object} [data={}]
+     * @param {String} [data.canvasId]
      * @returns {Promise<Boolean>}
      */
-    whenDrawn() {
-        if (this.drawn) {
+    whenDrawn({canvasId}={}) {
+        let me      = this,
+            surface = canvasId ? me.surfaces.get(canvasId) : null;
+
+        if (surface) {
+            if (surface.drawn) {
+                return Promise.resolve(true)
+            }
+
+            return new Promise(resolve => surface.waiters.push(resolve))
+        }
+
+        if (me.drawn) {
             return Promise.resolve(true)
         }
 
-        return new Promise(resolve => this.waiters.push(resolve))
+        return new Promise(resolve => me.waiters.push(resolve))
     }
 }
 
