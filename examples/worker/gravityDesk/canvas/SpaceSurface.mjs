@@ -1,4 +1,5 @@
 import Base                        from '../../../../src/canvas/Base.mjs';
+import PhysicsEngine               from './PhysicsEngine.mjs';
 import Spacetime                   from './Spacetime.mjs';
 import {traceOrbit, trailCapacity} from './trail.mjs';
 
@@ -168,7 +169,7 @@ class SpaceSurface extends Base {
                 planet                 = type === 'planet',
                 color                  = planet ? cyan : gold,
                 hole                   = type === 'blackHole',
-                radius                 = hole ? 16 + 42 * Math.sqrt(mass / 8000) : (planet ? 11 : 8) + Math.cbrt(mass);
+                radius                 = hole ? PhysicsEngine.horizonRadius(mass) : (planet ? 11 : 8) + Math.cbrt(mass);
 
             context.beginPath();
             context.globalAlpha = .7;

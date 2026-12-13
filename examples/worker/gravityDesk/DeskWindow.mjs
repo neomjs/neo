@@ -1,10 +1,11 @@
-import Button          from '../../../src/button/Base.mjs';
-import Component       from '../../../src/component/Base.mjs';
-import Container       from '../../../src/container/Base.mjs';
-import DeskCanvas      from './DeskCanvas.mjs';
-import DeskCoordinator from './DeskCoordinator.mjs';
-import {deskRoles}     from './deskRoles.mjs';
-import EphemerisGrid   from './EphemerisGrid.mjs';
+import Button                    from '../../../src/button/Base.mjs';
+import Component                 from '../../../src/component/Base.mjs';
+import Container                 from '../../../src/container/Base.mjs';
+import DeskCanvas                from './DeskCanvas.mjs';
+import DeskCoordinator           from './DeskCoordinator.mjs';
+import {deskRoles}               from './deskRoles.mjs';
+import EphemerisGrid             from './EphemerisGrid.mjs';
+import {isDescriptor, mergeFrom} from '../../../src/core/ConfigSymbols.mjs';
 
 /**
  * @summary One desktop camera, the overview that opens cameras, or a detached ephemeris.
@@ -20,12 +21,92 @@ class DeskWindow extends Container {
          */
         className: 'Neo.examples.worker.gravityDesk.DeskWindow',
         /**
+         * @member {Object} cameraConfig_
+         * @reactive
+         */
+        cameraConfig_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                module   : DeskCanvas,
+                listeners: {cameraPan: 'up.onCameraPan', cameraReady: 'up.onCameraReady'}
+            }
+        },
+        /**
          * @member {String[]} cls=['gravity-desk-window']
          * @reactive
          */
         cls: ['gravity-desk-window'],
         /** @member {String} deskRole='overview' */
         deskRole: 'overview',
+        /** @member {String} guideText Default guidance before opening a disk. */
+        guideText: 'Open Star and Black Hole, then move their windows closer.',
+        /**
+         * @member {Object} items
+         * @reactive
+         */
+        items: {
+            [isDescriptor]: true,
+            clone         : 'deep',
+            merge         : 'deep',
+            value         : {
+                deskCamera: {[mergeFrom]: 'cameraConfig'},
+                deskGrid  : {
+                    module   : EphemerisGrid,
+                    listeners: {bodySelect: 'up.onDeskSelect'}
+                },
+                deskLabel: {
+                    module: Component,
+                    cls   : ['gravity-role'],
+                    text  : 'Across the Desk'
+                },
+                deskStatus: {
+                    module: Component,
+                    cls   : ['gravity-desk-status'],
+                    text  : 'Connecting…'
+                },
+                deskLauncher: {[mergeFrom]: 'launcherConfig'},
+                deskGuide   : {
+                    module: Component,
+                    cls   : ['gravity-desk-guide'],
+                    text  : '@config:guideText'
+                }
+            }
+        },
+        /**
+         * @member {Object} launcherConfig_
+         * @reactive
+         */
+        launcherConfig_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                module: Container,
+                cls   : ['gravity-popups'],
+                layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                items : [...Object.entries(deskRoles).map(([role, spec]) => ({
+                    module   : Button,
+                    handler  : 'up.onOpen',
+                    iconCls  : spec.mass ? 'fa-solid fa-plus' : 'fa-solid fa-arrow-up-right-from-square',
+                    popupRole: role,
+                    text     : spec.label
+                })), {
+                    module : Button,
+                    handler: 'up.onShowWindows',
+                    iconCls: 'fa-solid fa-window-restore',
+                    text   : 'Show windows'
+                }, {
+                    module : Button,
+                    handler: 'up.onReseed',
+                    iconCls: 'fa-solid fa-rotate-left',
+                    text   : 'Reseed'
+                }, {
+                    module : Button,
+                    handler: 'up.onExit',
+                    text   : 'Back to simulator'
+                }]
+            }
+        },
         /**
          * @member {Object|null} layout=null
          * @reactive
@@ -120,85 +201,35 @@ class DeskWindow extends Container {
     }
 
     /**
-     * @summary Gives the owner a launch bar, observers a camera, and the detached table
-     * the same grid and record model as the original simulator.
+     * @summary Select the role's children before the container instantiates them.
+     * Only the overview owns a launcher and the ephemeris never creates a camera.
      */
     onConstructed() {
-        super.onConstructed();
+        let me       = this,
+            overview = me.deskRole === 'overview',
+            table    = me.deskRole === 'ephemeris';
 
-        let me         = this,
-            {deskRole} = me,
-            overview   = deskRole === 'overview',
-            table      = deskRole === 'ephemeris',
-            items      = [];
+        me.items = me.items.filter(({reference}) => {
+            if (reference === 'deskCamera') return !table;
+            if (reference === 'deskGrid') return table;
+            return overview || (reference !== 'deskLauncher' && reference !== 'deskGuide')
+        });
+
+        super.onConstructed();
 
         if (overview) {
             me.ownerId = me.windowId;
             me.addCls('gravity-overview')
+        } else {
+            me.getReference('deskLabel').text = me.popup.label
         }
 
         if (table) {
-            me.addCls('gravity-detached');
-            items.push({
-                module   : EphemerisGrid,
-                listeners: {bodySelect: 'up.onDeskSelect'},
-                reference: 'deskGrid'
-            })
+            me.addCls('gravity-detached')
         } else {
-            items.push({
-                module   : DeskCanvas,
-                listeners: {cameraPan: 'up.onCameraPan', cameraReady: 'up.onCameraReady'},
-                reference: 'deskCamera'
-            })
+            me.surface = me.getReference('deskCamera')
         }
 
-        items.push({
-            module: Component,
-            cls   : ['gravity-role'],
-            text  : overview ? 'Across the Desk' : me.popup.label
-        }, {
-            module   : Component,
-            cls      : ['gravity-desk-status'],
-            reference: 'deskStatus',
-            text     : 'Connecting…'
-        });
-
-        if (overview) {
-            items.push({
-                module: Container,
-                cls   : ['gravity-popups'],
-                layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
-                items : [...Object.entries(deskRoles).map(([role, spec]) => ({
-                    module   : Button,
-                    handler  : 'up.onOpen',
-                    iconCls  : spec.mass ? 'fa-solid fa-plus' : 'fa-solid fa-arrow-up-right-from-square',
-                    popupRole: role,
-                    text     : spec.label
-                })), {
-                    module : Button,
-                    handler: 'up.onShowWindows',
-                    iconCls: 'fa-solid fa-window-restore',
-                    text   : 'Show windows'
-                }, {
-                    module : Button,
-                    handler: 'up.onReseed',
-                    iconCls: 'fa-solid fa-rotate-left',
-                    text   : 'Reseed'
-                }, {
-                    module : Button,
-                    handler: 'up.onExit',
-                    text   : 'Back to simulator'
-                }]
-            }, {
-                module   : Component,
-                cls      : ['gravity-desk-guide'],
-                reference: 'deskGuide',
-                text     : 'Open Star and Black Hole, then move their windows closer.'
-            })
-        }
-
-        me.add(items);
-        me.surface = table ? null : me.getReference('deskCamera');
         DeskCoordinator.register(me)
     }
 
@@ -226,7 +257,11 @@ class DeskWindow extends Container {
             hint = await DeskCoordinator.open(me, component.popupRole);
 
         if (!me.isDestroyed) {
-            me.launchHint = hint
+            me.launchHint = hint;
+
+            if (hint) {
+                me.getReference('deskGuide').text = hint
+            }
         }
     }
 
@@ -291,7 +326,7 @@ class DeskWindow extends Container {
         let {captured, deflection, holeName, separation, starName, transferred} = pair;
 
         if (me.deskRole === 'overview') {
-            let guide = 'Open Star and Black Hole, then move their windows closer.';
+            let guide = me.guideText;
 
             if (me.launchHint) {
                 guide = me.launchHint

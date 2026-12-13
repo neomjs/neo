@@ -24,7 +24,7 @@ void main() {
     if (stream) {
         for (int i = 0; i < shadowCount; i++) {
             vec4 body = bodies[i];
-            if (body.w > 1.5 && distance(point.xy, body.xy) < 16. + 42. * sqrt(body.z / 8000.)) {
+            if (body.w > 1. && distance(point.xy, body.xy) < body.w) {
                 hidden = true;
                 break;
             }
@@ -37,7 +37,7 @@ const fragment = `#version 300 es
 precision highp float;
 uniform vec2 size;
 uniform vec3 camera; // world-space center and units per device pixel
-uniform vec4 bodies[${PhysicsEngine.capacity}]; // position, mass, kind
+uniform vec4 bodies[${PhysicsEngine.capacity}]; // position, mass, planet (0), star (1) or horizon radius (>1)
 uniform int count, selected;
 uniform vec4 aim;
 uniform vec2 lightSource;
@@ -138,7 +138,7 @@ void main() {
         float r2 = dot(d, d), r = sqrt(r2);
         float weight = sqrt(body.z / 8000.);
         if (i == selected) {
-            float marker = body.w > 1.5 ? 16. + 42. * weight : 12. + pow(body.z, .33);
+            float marker = body.w > 1. ? body.w : 12. + pow(body.z, .33);
             focus = 1. - smoothstep(.4, 1.5, abs((r - marker) / pixel - 8.));
         }
         // Thin-lens equation: aligned sources image onto a circle at r² = lens * mass.
@@ -146,8 +146,8 @@ void main() {
         float well = weight * inversesqrt(r2 + 4900.);
         potential += well;
         sheet += d * (135. * well);
-        if (body.w > 1.5) {
-            float radius = 16. + 42. * weight;
+        if (body.w > 1.) {
+            float radius = body.w;
             float q = r / radius;
             horizon = max(horizon, 1. - smoothstep(.96, 1., q));
             if (q < 9.) glow += accretion(d / radius, q, gold);
@@ -319,7 +319,7 @@ class Spacetime extends Base {
             field[i * 4]     = x;
             field[i * 4 + 1] = y;
             field[i * 4 + 2] = mass;
-            field[i * 4 + 3] = type === 'planet' ? 0 : type === 'star' ? 1 : 2
+            field[i * 4 + 3] = type === 'planet' ? 0 : type === 'star' ? 1 : PhysicsEngine.horizonRadius(mass)
         }
 
         // Only grow the shared drawing buffer. Every camera renders at its own resolution.

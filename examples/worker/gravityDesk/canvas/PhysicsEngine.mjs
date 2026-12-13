@@ -277,6 +277,15 @@ class PhysicsEngine extends Base {
     }
 
     /**
+     * @summary Black hole radius in world units for rendering and tracer counts.
+     * @param {Number} mass
+     * @returns {Number}
+     */
+    static horizonRadius(mass) {
+        return 16 + 42 * Math.sqrt(mass / 8000)
+    }
+
+    /**
      * @summary Seeds circular orbits around the supplied hosts. Preserve as many live
      * positions and velocities as fit when a sibling disk opens or closes.
      * @param {Object[]} hosts

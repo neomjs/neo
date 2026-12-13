@@ -38,9 +38,10 @@ class DeskWorld extends PhysicsEngine {
                 continue
             }
 
-            let {rect, horizon, x, y} = hole,
-                captured              = 0,
-                transferred           = 0;
+            let {rect, x, y} = hole,
+                horizon2     = PhysicsEngine.horizonRadius(hole.mass) ** 2,
+                captured     = 0,
+                transferred  = 0;
 
             for (let i = 0; i < warmStart * 4; i += 4) {
                 let px = particles[i],
@@ -50,7 +51,7 @@ class DeskWorld extends PhysicsEngine {
                     transferred++
                 }
 
-                if ((px - x) ** 2 + (py - y) ** 2 < horizon ** 2) {
+                if ((px - x) ** 2 + (py - y) ** 2 < horizon2) {
                     captured++
                 }
             }
@@ -117,7 +118,6 @@ class DeskWorld extends PhysicsEngine {
             }
 
             if (role === 'blackHole') {
-                body.horizon = 16 + 42 * Math.sqrt(body.mass / 8000);
                 body.rect = rect
             }
         }

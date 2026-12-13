@@ -31,6 +31,56 @@ test.describe('Gravity Desk across windows', () => {
             .toEqual({x: -228, y: 88, width: 420, height: 350})
     });
 
+    test('a subclass can customize the camera and launcher without replacing the other children', () => {
+        class CustomDesk extends DeskWindow {
+            static config = {
+                className     : 'Test.Unit.GravityDeskWindows.CustomDesk',
+                cameraConfig  : {cls: ['custom-camera']},
+                launcherConfig: {layout: {align: 'start'}}
+            }
+        }
+
+        let {register} = DeskCoordinator,
+            panel;
+
+        try {
+            DeskCoordinator.register = () => {};
+            panel = Neo.create(Neo.setupClass(CustomDesk));
+            expect(panel.surface.cls).toContain('custom-camera');
+            expect(panel.getReference('deskLauncher').layout.align).toBe('start');
+            expect(panel.getReference('deskLauncher').items[0].popupRole).toBe('star');
+            expect(panel.getReference('deskGrid')).toBeFalsy()
+        } finally {
+            panel?.destroy();
+            DeskCoordinator.register = register
+        }
+    });
+
+    test('a stationary planet draws on demand and a disk keeps animating after the probe is gone', () => {
+        let renderer = DeskRenderer,
+            draws    = 0,
+            view     = {...star, role: 'planet', canvasId: 'planet'};
+
+        try {
+            renderer.engine = world;
+            renderer.surfaces.set('planet', {canRender: true, draw: () => draws++});
+            renderer.views = [view];
+            world.sync([view]);
+            renderer.render();
+            expect(draws).toBe(1);
+            expect(renderer.animationId).toBeNull();
+
+            world.sync([view, hole]);
+            world.bodies = world.bodies.filter(body => body.pinned);
+            renderer.render();
+            expect(renderer.animationId).not.toBeNull()
+        } finally {
+            renderer.stop();
+            renderer.surfaces.clear();
+            renderer.set({engine: null, frames: 0, views: []})
+        }
+    });
+
     test('moving a popup cannot pan or zoom the main window out of desktop coordinates', () => {
         let renderer = DeskRenderer,
             main     = {...star, role: 'overview', canvasId: 'desk'},
@@ -333,6 +383,17 @@ test.describe('Gravity Desk across windows', () => {
         expect(byWindow.b).toMatchObject({separation: 800, captured: 1, transferred: 1});
         expect(byWindow.d).toMatchObject({separation: 600, captured: 1, transferred: 2});
         expect(byWindow.c.separation).toBe(600)
+    });
+
+    test('the horizon excludes a tracer on its rim and follows changes of mass', () => {
+        world.sync([star, hole]);
+        let body = world.disks[1];
+
+        world.particles.fill(-5000);
+        world.particles.set([body.x + 57, body.y, 0, 0, body.x + 58, body.y, 0, 0]);
+        expect(world.measure().captured).toBe(1);
+        body.mass *= 4;
+        expect(world.measure().captured).toBe(2)
     });
 
     test('anchor centers stay fixed even for overlapping windows and negative screen coordinates', () => {

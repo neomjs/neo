@@ -238,7 +238,7 @@ class DeskCoordinator extends Base {
             width   = table ? Math.max(232, Math.min(940, desk.width - 16)) : Math.min(410, Math.max(232, Math.floor((desk.width - 40) / 3))),
             toolbar = (desk.width < 990 ? 166 : 120) - (desk.height <= 620 ? 56 : 0),
             height  = Math.max(230, Math.min(table ? 390 : 344, desk.height - toolbar - (table ? 76 : 130))),
-            slot    = {star: -1, blackHole: 0, planet: 1, telescope: -.5, ephemeris: 0}[role],
+            slot    = deskRoles[role].slot,
             spacing = Math.min(width + 60, Math.max(0, (desk.width - width - 16) / 2)),
             offset  = Math.floor((number - 1) / 2) * 48,
             row     = number % 2 ? offset : height + 80 - offset,

@@ -22,6 +22,7 @@ class DeskRenderer extends Base {
         /**
          * @member {Object} remote
          * @reactive
+         * @protected
          */
         remote: {
             app: [
@@ -209,7 +210,7 @@ class DeskRenderer extends Base {
         me.frames++;
         me.drawViews();
 
-        if (me.engine.bodies.length) {
+        if (me.engine.particles || me.engine.bodies.some(body => !body.pinned)) {
             me.requestDraw()
         } else {
             me.stop()

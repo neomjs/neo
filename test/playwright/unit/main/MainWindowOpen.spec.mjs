@@ -87,6 +87,11 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
         const {default: Main} = await import('${REPO_ROOT}/src/Main.mjs');
 
         const {CANVAS_GROUP_STORAGE_KEY} = await import('${REPO_ROOT}/src/worker/CanvasGroups.mjs');
+        const stage = Main.stageWindowOpen, staged = [];
+        Main.stageWindowOpen = function(win, request) {
+            staged.push(request.windowName);
+            return stage.call(this, win, request)
+        };
         Neo.worker.Manager.canvasGroup = 'shared-sky';
         storage.setItem = storage.set.bind(storage);
         storage.removeItem = storage.delete.bind(storage);
@@ -99,12 +104,14 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
 
         if (replay === 'cancel') Main.windowCloseAll();
         if (replay === 'wrong') popup.location.href += '-wrong';
+        if (replay === 'closed') popup.closed = true;
+        if (replay === 'navigated') Object.defineProperty(popup, 'location', {get() {throw new Error('Window left the origin')}});
         if (replay === 'detached') popup.opener = null;
         if (replay === 'retry') Main.windowOpen({url: './retry.html', windowName: 'tearout-metrics'});
         const resumed   = replay && Main.resumeWindowOpen(popup),
               duplicate = replay && Main.resumeWindowOpen(popup);
         const canvasGroup = storage.get(CANVAS_GROUP_STORAGE_KEY);
-        console.log('PROBE ' + JSON.stringify({canvasGroup, navigations, opened, opens, resizes, resumed, duplicate}));
+        console.log('PROBE ' + JSON.stringify({canvasGroup, navigations, opened, opens, resizes, resumed, duplicate, staged}));
         process.exit(0)
     `;
 
@@ -169,7 +176,8 @@ test.describe('Neo.Main#windowOpen — a relative URL resolves against the docum
         );
 
         expect(result.navigations).toEqual(['http://localhost:8080/dist/production/apps/portal/childapps/preview/index.html?id=neo-live-preview-1']);
-        expect(result.opens).toEqual(['about:blank'])
+        expect(result.opens).toEqual(['about:blank']);
+        expect(result.staged).toEqual(['tearout-metrics'])
     })
 });
 
@@ -185,15 +193,17 @@ test.describe('Neo.Main#windowOpen — delayed popup approval', () => {
         expect(result.resumed).toBe(true);
         expect(result.canvasGroup).toBe('shared-sky');
         expect(result.duplicate).toBe(false);
+        expect(result.staged).toEqual(['tearout-metrics']);
         expect(result.navigations).toEqual(['http://localhost:8080/apps/workstation/index.html?popout=metrics']);
         expect(result.resizes).toEqual([[410, 410]])
     });
 
     test('cancelled or mismatched launch pages cannot resume a popup', async () => {
-        for (const replay of ['cancel', 'wrong', 'detached', 'retry']) {
+        for (const replay of ['cancel', 'closed', 'wrong', 'detached', 'navigated', 'retry']) {
             const result = await openWith({}, features, {launchPage, replay});
 
             expect(result.resumed).toBe(false);
+            expect(result.staged).toEqual([]);
             expect(result.canvasGroup).toBeUndefined();
             expect(result.navigations).toEqual([])
         }
