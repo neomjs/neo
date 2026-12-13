@@ -158,7 +158,8 @@ class Paging extends Toolbar {
     }
 
     /**
-     * @summary Syncs labels and navigation buttons immediately when bound to a loaded or local store.
+     * @summary Syncs labels and navigation buttons immediately when bound to a loaded or local store,
+     * and resets them to the empty state when the store gets detached.
      * @param {Neo.data.Store|null} value
      * @param {Neo.data.Store|null} oldValue
      * @protected
@@ -166,7 +167,7 @@ class Paging extends Toolbar {
     afterSetStore(value, oldValue) {
         let me = this;
 
-        if (me.isConstructed && value && (value.isLoaded || !value.hasDataSource())) {
+        if (me.isConstructed && (!value || value.isLoaded || !value.hasDataSource())) {
             me.onStoreLoad()
         }
     }
@@ -179,6 +180,19 @@ class Paging extends Toolbar {
      */
     afterSetTotalText(value, oldValue) {
         oldValue && this.updateTotalText()
+    }
+
+    /**
+     * @summary Keeps the previous page size if the new one is not a positive finite number.
+     * @param {Number|String} value
+     * @param {Number} oldValue
+     * @returns {Number}
+     * @protected
+     */
+    beforeSetPageSize(value, oldValue) {
+        let pageSize = Number(value);
+
+        return Number.isFinite(pageSize) && pageSize > 0 ? pageSize : oldValue ?? 30
     }
 
     /**
@@ -197,6 +211,21 @@ class Paging extends Toolbar {
         oldValue?.un(listeners);
 
         return ClassSystemUtil.beforeSetInstance(value, null, {listeners})
+    }
+
+    /**
+     * @summary Detaches the store listener. The store belongs to the caller and stays alive.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me      = this,
+            {store} = me;
+
+        if (store && !store.isDestroyed) {
+            store.un({load: me.onStoreLoad, scope: me})
+        }
+
+        super.destroy(...args)
     }
 
     /**
@@ -272,7 +301,10 @@ class Paging extends Toolbar {
      * @param {Object} data
      */
     onPageSizeFieldChange(data) {
-        this.pageSize = data.value
+        let {value} = data;
+
+        // The ComboBox reports the selected record, while pageSize expects its number
+        this.pageSize = Neo.isRecord(value) ? value.name : value
     }
 
     /**
@@ -289,6 +321,10 @@ class Paging extends Toolbar {
      */
     onStoreLoad() {
         let me = this;
+
+        if (me.isDestroying || me.isDestroyed) {
+            return
+        }
 
         me.currentPage = me.store?.hasDataSource() ? me.store.currentPage : 1;
 

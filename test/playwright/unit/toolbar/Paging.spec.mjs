@@ -193,6 +193,63 @@ test.describe('Neo.toolbar.Paging - page maths and navigation enablement', () =>
         })
     });
 
+    test.describe('teardown and invalid input (#24244)', () => {
+        test('destroy detaches the load listener and leaves the store alive', () => {
+            const t        = toolbar(60, {pageSize: 30}),
+                  store    = t.store,
+                  removed  = [],
+                  original = store.un.bind(store);
+
+            store.un = config => {
+                removed.push([config.load === t.onStoreLoad, config.scope === t]);
+                original(config)
+            };
+
+            t.destroy();
+
+            expect(removed).toEqual([[true, true]]);
+            expect(() => store.fire('load', {items: []})).not.toThrow();
+            expect(store.isDestroyed).toBeFalsy()
+        });
+
+        test('invalid page sizes keep the previous value', () => {
+            const t = toolbar(60, {pageSize: 30});
+
+            for (const value of [0, -5, null, NaN, Infinity]) {
+                t.onPageSizeFieldChange({value});
+
+                expect(t.pageSize, `value: ${value}`).toBe(30);
+                expect(t.getMaxPages()).toBe(2)
+            }
+        });
+
+        test('a selected rows per page record applies its number', () => {
+            const t       = toolbar(60, {pageSize: 30}),
+                  options = own(Neo.create(Store, {
+                      model: {fields: [{name: 'id', type: 'Integer'}, {name: 'name', type: 'Integer'}]},
+                      data : [{id: 1, name: 10}]
+                  }));
+
+            // The ComboBox change event carries the selected record
+            t.onPageSizeFieldChange({value: options.get(1)});
+
+            expect(t.pageSize).toBe(10);
+            expect(t.getMaxPages()).toBe(6)
+        });
+
+        test('detaching the store resets labels and navigation', () => {
+            const t = toolbar(90, {pageSize: 30});
+
+            t.onLastPageButtonClick();
+            t.store = null;
+
+            expect(t.currentPage).toBe(1);
+            expect(t.down({reference: 'pages-text'}).text).toBe('Page 1 / 1');
+            expect(t.down({reference: 'total-text'}).text).toBe('Total: 0 rows');
+            expect(nav(t)).toEqual({first: true, prev: true, next: true, last: true})
+        });
+    });
+
     test.describe('pageSize changes while on a late page', () => {
         /**
          * `afterSetPageSize` (`Paging.mjs:138`) resets `currentPage` to 1 with a silent update and
