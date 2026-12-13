@@ -57,6 +57,91 @@ test.describe('Gravity Desk across windows', () => {
         }
     });
 
+    test('the overview guide clears on admission or Show windows without a renderer sample', async () => {
+        let {getWindowData, windowOpen, windowFocus, windowClose} = Neo.Main,
+            {observe}                                             = DeskCoordinator,
+            panel, name;
+
+        try {
+            DeskCoordinator.observe = () => {};
+            Neo.Main.getWindowData = async () => ({screen: {availLeft: 0, availTop: 0, availWidth: 1400, availHeight: 900}});
+            Neo.Main.windowOpen = async data => {
+                name = data.windowName;
+                return false
+            };
+            Neo.Main.windowFocus = async () => true;
+            Neo.Main.windowClose = async () => true;
+            panel = Neo.create(DeskWindow, {windowId: 'desk-guide'});
+            const guide = panel.getReference('deskGuide'),
+                  open  = () => panel.onOpen({component: {popupRole: 'star'}});
+
+            await open();
+            expect(guide.text).toContain('Allow popups');
+            DeskCoordinator.admit(panel.windowId, name);
+            expect(guide.text).toBe(panel.guideText);
+            await open();
+            expect(guide.text).toContain('Allow popups');
+            panel.onShowWindows();
+            expect(guide.text).toBe(panel.guideText);
+            expect(panel.getReference('deskGuide')).toBe(guide);
+            panel.set({guideText: 'New instructions'});
+            expect(guide.text).toBe('New instructions');
+            panel.status = {separation: null, particles: 5000, byWindow: {}, rows: [{type: 'star'}]};
+            expect(guide.text).toContain('Open Black Hole');
+            panel.stateProvider.setData('hasVirtualViews', true);
+            expect(guide.text).toContain('Drag inside');
+            expect(panel.getReference('deskStatus').text).toContain('5,000')
+        } finally {
+            panel?.destroy();
+            DeskCoordinator.observe = observe;
+            Object.assign(Neo.Main, {getWindowData, windowOpen, windowFocus, windowClose})
+        }
+    });
+
+    test('a late sample cannot publish into another desk or an overview reusing its id', async () => {
+        let {observe, sync} = DeskCoordinator,
+            pending         = Promise.withResolvers(),
+            requests        = 0,
+            create          = windowId => ({
+                deskRole: 'overview',
+                ownerId : windowId,
+                windowId,
+                surface : {
+                    isCanvasReady: true,
+                    renderer     : {getDeskStatus() {requests++; return pending.promise}}
+                }
+            }),
+            first           = create('root'),
+            replacement     = create('root'),
+            other           = create('another');
+
+        try {
+            DeskCoordinator.observe = () => {};
+            DeskCoordinator.sync = () => {};
+            DeskCoordinator.register(first);
+            DeskCoordinator.register(other);
+            DeskCoordinator.cameraReady(first);
+            DeskCoordinator.cameraReady(first);
+            expect(requests).toBe(1);
+
+            DeskCoordinator.register(replacement);
+            DeskCoordinator.unregister(first, true);
+            pending.resolve({frames: 1});
+            await pending.promise;
+            expect(replacement.status).toBeUndefined();
+            expect(other.status).toBeUndefined();
+
+            DeskCoordinator.publish('root', {frames: 2});
+            expect(replacement.status.frames).toBe(2);
+            expect(other.status).toBeUndefined()
+        } finally {
+            DeskCoordinator.unregister(first, true);
+            DeskCoordinator.unregister(replacement, true);
+            DeskCoordinator.unregister(other, true);
+            Object.assign(DeskCoordinator, {observe, sync})
+        }
+    });
+
     test('a stationary planet draws on demand and a disk keeps animating after the probe is gone', () => {
         let renderer = DeskRenderer,
             draws    = 0,
@@ -207,22 +292,22 @@ test.describe('Gravity Desk across windows', () => {
             panel = {popup: {number: 1, role: 'star'}},
             other = {popup: {number: 1, role: 'blackHole'}},
             rect  = {x: 7, y: 11, width: 320, height: 315},
-            a     = DeskCoordinator.cameraRect(panel, {main, frame: main, rect}),
-            b     = DeskCoordinator.cameraRect(other, {main, frame: main, rect});
+            a     = DeskWindow.prototype.cameraRect.call(panel, {main, frame: main, rect}),
+            b     = DeskWindow.prototype.cameraRect.call(other, {main, frame: main, rect});
 
         expect(b.x - a.x).toBeGreaterThan(280);
         expect(a.width).toBe(rect.width);
         expect(a.height).toBe(rect.height);
 
         main.innerRect.width = 720;
-        expect(DeskCoordinator.cameraRect(panel, {main, frame: main, rect})).toEqual(a);
+        expect(DeskWindow.prototype.cameraRect.call(panel, {main, frame: main, rect})).toEqual(a);
         panel.virtualCenter.x += 36;
-        expect(DeskCoordinator.cameraRect(panel, {main, frame: main, rect}).x).toBe(a.x + 36);
+        expect(DeskWindow.prototype.cameraRect.call(panel, {main, frame: main, rect}).x).toBe(a.x + 36);
 
         let frame = {outerRect: {x: 720, y: 320}};
 
-        expect(DeskCoordinator.cameraRect(panel, {main, frame, rect})).toEqual(rect);
-        expect(DeskCoordinator.cameraRect(panel, {main, frame: main, rect})).toEqual(rect)
+        expect(DeskWindow.prototype.cameraRect.call(panel, {main, frame, rect})).toEqual(rect);
+        expect(DeskWindow.prototype.cameraRect.call(panel, {main, frame: main, rect})).toEqual(rect)
     });
 
     test('in-window gestures use cumulative deltas and cancel only the current virtual move', () => {
@@ -249,15 +334,17 @@ test.describe('Gravity Desk across windows', () => {
             {getWindowData, windowFocus, windowOpen} = Neo.Main,
             calls                                    = [],
             owner                                    = {
-                id      : 'root',
-                deskRole: 'overview',
-                getTheme: () => 'dark',
-                popups  : new Map(),
-                ownerId : 'own',
-                windowId: 'own'
+                id           : 'root',
+                deskRole     : 'overview',
+                getTheme     : () => 'dark',
+                stateProvider: {setData() {}},
+                ownerId      : 'own',
+                windowId     : 'own'
             };
 
         try {
+            DeskCoordinator.desks.set('own', {owner, request: 0, popups: new Map()});
+            const desk = DeskCoordinator.desks.get('own');
             windows.set('own', owner);
             windows.set('c', {ownerId: 'another', deskRole: 'telescope'});
             Neo.Main.getWindowData = async () => ({screen: {availWidth: 1400, availHeight: 900, availLeft: 0, availTop: 0}});
@@ -273,9 +360,9 @@ test.describe('Gravity Desk across windows', () => {
 
             await Promise.all([DeskCoordinator.open(owner, 'star'), DeskCoordinator.open(owner, 'star')]);
             expect(calls).toEqual(['open root-star-1', 'open root-star-2']);
-            expect(owner.popups.size).toBe(2);
+            expect(desk.popups.size).toBe(2);
 
-            for (let popup of owner.popups.values()) {
+            for (let popup of desk.popups.values()) {
                 windows.set(popup.windowName, {ownerId: 'own', deskRole: popup.role, popup})
             }
 
@@ -288,31 +375,41 @@ test.describe('Gravity Desk across windows', () => {
                 expect(data.launchPage).toBe('./resources/popup.html');
                 return false
             };
-            owner.launchHint = await DeskCoordinator.open(owner, 'star');
-            expect(owner.launchHint).toContain('Allow popups');
-            expect(owner.popups.size).toBe(3);
-            expect(DeskCoordinator.admit(owner, 'root-star-4')).toBeUndefined();
-            expect(DeskCoordinator.admit(owner, 'root-star-3').label).toBe('Star 3');
-            expect(owner.launchHint).toBe('');
-            expect(owner.popups.size).toBe(4);
-            expect(owner.blockedPopup).toBeNull()
+            expect(await DeskCoordinator.open(owner, 'star')).toContain('Allow popups');
+            expect(desk.popups.size).toBe(3);
+            expect(DeskCoordinator.admit('own', 'root-star-4')).toBeUndefined();
+            expect(DeskCoordinator.admit('own', 'root-star-3').label).toBe('Star 3');
+            expect(desk.popups.size).toBe(4);
+            expect(desk.blockedPopup).toBeNull();
+
+            const slow = Promise.withResolvers();
+            Neo.Main.windowOpen = async ({windowName}) => windowName === 'root-star-4' ? slow.promise : false;
+            const old = DeskCoordinator.open(owner, 'star');
+            await DeskCoordinator.open(owner, 'star');
+            slow.resolve(false);
+            await old;
+            expect(DeskCoordinator.admit('own', 'root-star-4')).toBeUndefined();
+            expect(DeskCoordinator.admit('own', 'root-star-5').label).toBe('Star 5')
         } finally {
             windows.clear();
+            DeskCoordinator.desks.delete('own');
             Object.assign(Neo.Main, {getWindowData, windowFocus, windowOpen})
         }
     });
 
     test('leaving the desk closes the opener’s group once, including pending launches', () => {
-        let {windowCloseAll}   = Neo.Main,
+        let {windowClose}      = Neo.Main,
             {observe, windows} = DeskCoordinator,
             calls              = [],
-            owner              = {windowId: 'own', ownerId: 'own', popups: new Map([['pending', {}]])},
+            owner              = {windowId: 'own', ownerId: 'own', deskRole: 'overview'},
             peer               = {windowId: 'other', ownerId: 'other'};
 
         try {
-            Neo.Main.windowCloseAll = ({windowId}) => calls.push('close ' + windowId);
+            Neo.Main.windowClose = async ({windowId, names}) => calls.push([windowId, names]);
             DeskCoordinator.observe = () => {};
-            windows.set('own', owner);
+            DeskCoordinator.register(owner);
+            const desk = DeskCoordinator.desks.get('own');
+            desk.popups.set('pending', {});
             windows.set('other', peer);
 
             for (let windowId of ['a', 'b', 'table']) {
@@ -321,37 +418,37 @@ test.describe('Gravity Desk across windows', () => {
 
             DeskCoordinator.unregister(owner);
             DeskCoordinator.unregister(owner, true);
-            expect(calls).toEqual(['a', 'b', 'table', 'close own']);
+            expect(calls).toEqual(['a', 'b', 'table', ['own', ['pending']]]);
             expect([...windows.values()]).toEqual([peer]);
-            expect(owner.popups.size).toBe(0)
+            expect(desk.popups.size).toBe(0)
         } finally {
             windows.clear();
             DeskCoordinator.observe = observe;
-            Neo.Main.windowCloseAll = windowCloseAll
+            Neo.Main.windowClose = windowClose
         }
     });
 
     test('a reload retains the handle, while a real close releases only the matching instance', async () => {
         let {windowNativeIsClosed, windowNativeReleaseClosed} = Neo.Main,
             popup                                             = {windowName: 'root-star-1', nativeHandleKey: 'first'},
-            owner                                             = {windowId: 'root', popups: new Map([[popup.windowName, popup]])},
+            desk                                              = {owner: {windowId: 'root'}, popups: new Map([[popup.windowName, popup]])},
             calls                                             = [];
 
         try {
             Neo.Main.windowNativeIsClosed = async () => false;
             Neo.Main.windowNativeReleaseClosed = async data => calls.push(data);
-            await DeskCoordinator.releasePopup(owner, popup);
-            expect(owner.popups.size).toBe(1);
+            await DeskCoordinator.releasePopup(desk, popup);
+            expect(desk.popups.size).toBe(1);
             expect(calls).toEqual([]);
 
             Neo.Main.windowNativeIsClosed = async () => true;
-            await DeskCoordinator.releasePopup(owner, popup);
-            expect(owner.popups.size).toBe(0);
+            await DeskCoordinator.releasePopup(desk, popup);
+            expect(desk.popups.size).toBe(0);
             expect(calls).toEqual([{windowId: 'root', windowName: 'root-star-1', nativeHandleKey: 'first'}]);
 
-            owner.popups.set(popup.windowName, {...popup, nativeHandleKey: 'second'});
-            await DeskCoordinator.releasePopup(owner, popup);
-            expect(owner.popups.get(popup.windowName).nativeHandleKey).toBe('second')
+            desk.popups.set(popup.windowName, {...popup, nativeHandleKey: 'second'});
+            await DeskCoordinator.releasePopup(desk, popup);
+            expect(desk.popups.get(popup.windowName).nativeHandleKey).toBe('second')
         } finally {
             Object.assign(Neo.Main, {windowNativeIsClosed, windowNativeReleaseClosed})
         }

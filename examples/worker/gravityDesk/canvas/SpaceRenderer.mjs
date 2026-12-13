@@ -1,8 +1,8 @@
-import {encodeSceneHash} from '../urlCodec.mjs';
-import FrameClock        from './FrameClock.mjs';
-import FrameMeter        from './FrameMeter.mjs';
-import PhysicsEngine     from './PhysicsEngine.mjs';
-import SpaceSurface      from './SpaceSurface.mjs';
+import FrameClock    from './FrameClock.mjs';
+import FrameMeter    from './FrameMeter.mjs';
+import PhysicsEngine from './PhysicsEngine.mjs';
+import SceneCodec    from '../SceneCodec.mjs';
+import SpaceSurface  from './SpaceSurface.mjs';
 
 /**
  * @summary Runs Gravity Desk on the transferred canvas in the Canvas Worker.
@@ -222,7 +222,7 @@ class SpaceRenderer extends SpaceSurface {
      * @returns {String}
      */
     share() {
-        return encodeSceneHash(this.engine)
+        return SceneCodec.encode(this.engine)
     }
 
     /**

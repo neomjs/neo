@@ -3,10 +3,11 @@ import Button                    from '../../../src/button/Base.mjs';
 import Component                 from '../../../src/component/Base.mjs';
 import Container                 from '../../../src/container/Base.mjs';
 import DeskWindow                from './DeskWindow.mjs';
-import {encodeSceneHash}         from './urlCodec.mjs';
 import EphemerisGrid             from './EphemerisGrid.mjs';
 import {MAX_MASS, presetOptions} from './presets.mjs';
+import Provider                  from '../../../src/state/Provider.mjs';
 import Range                     from '../../../src/form/field/Range.mjs';
+import SceneCodec                from './SceneCodec.mjs';
 import Select                    from '../../../src/form/field/Select.mjs';
 import SharedCanvas              from '../../../src/app/SharedCanvas.mjs';
 import SpaceCanvas               from './SpaceCanvas.mjs';
@@ -29,6 +30,11 @@ class Viewport extends BaseViewport {
          * @reactive
          */
         cls: ['gravity-desk'],
+        /**
+         * @member {Object|null} freezeResult_=null Last completed stall measurement.
+         * @reactive
+         */
+        freezeResult_: null,
         /**
          * @member {Object[]} items
          * @reactive
@@ -66,12 +72,14 @@ class Viewport extends BaseViewport {
                 reference: 'share',
                 text     : 'Copy Share Link'
             }, {
-                module   : Button,
-                cls      : ['gravity-play'],
-                handler  : 'up.onPlay',
-                iconCls  : 'fa-solid fa-pause',
-                reference: 'play',
-                text     : 'Pause'
+                module : Button,
+                cls    : ['gravity-play'],
+                handler: 'up.onPlay',
+                bind   : {
+                    iconCls: data => data.settings.playing ? 'fa-solid fa-pause' : 'fa-solid fa-play',
+                    text   : data => data.settings.playing ? 'Pause' : 'Play'
+                },
+                reference: 'play'
             }, {
                 module : Button,
                 handler: 'up.onReset',
@@ -88,19 +96,21 @@ class Viewport extends BaseViewport {
             layout: null,
             items : [{
                 module   : SpaceCanvas,
+                bind     : {settings: 'settings'},
                 listeners: {occupancy: 'up.onOccupancy'},
                 reference: 'space'
             }, {
                 module   : Button,
                 cls      : ['gravity-desk-launch'],
                 handler  : 'up.onAcrossDesk',
-                hidden   : true,
+                bind     : {hidden: data => !data.popupSupport || !data.sharedCanvas},
                 iconCls  : 'fa-solid fa-window-restore',
                 reference: 'deskLaunch',
                 text     : 'Across the Desk',
                 tooltip  : 'Open stars, black holes and planets in separate windows.'
             }, {
                 module   : Component,
+                bind     : {text: 'readout'},
                 cls      : ['gravity-readout'],
                 reference: 'readout'
             }, {
@@ -133,13 +143,14 @@ class Viewport extends BaseViewport {
             }, {
                 module   : Button,
                 cls      : ['gravity-freeze'],
-                disabled : true,
+                bind     : {disabled: data => data.freezing || !data.settings.playing || !data.meterReady},
                 handler  : 'up.onFreeze',
                 iconCls  : 'fa-solid fa-snowflake',
                 reference: 'freeze',
                 text     : 'Freeze Main Thread (3s)'
             }, {
                 module   : Component,
+                bind     : {text: 'proofText'},
                 cls      : ['gravity-proof'],
                 reference: 'proof',
                 vdom     : {tag: 'output', 'aria-live': 'polite'}
@@ -173,21 +184,21 @@ class Viewport extends BaseViewport {
                     module   : Button,
                     cls      : ['gravity-planet'],
                     handler  : 'up.onBody',
-                    pressed  : true,
+                    bind     : {pressed: data => data.settings.type === 'planet'},
                     reference: 'planet',
                     text     : 'Planet'
                 }, {
                     module   : Button,
                     cls      : ['gravity-star'],
                     handler  : 'up.onBody',
-                    pressed  : false,
+                    bind     : {pressed: data => data.settings.type === 'star'},
                     reference: 'star',
                     text     : 'Star'
                 }, {
                     module   : Button,
                     cls      : ['gravity-hole'],
                     handler  : 'up.onBody',
-                    pressed  : false,
+                    bind     : {pressed: data => data.settings.type === 'blackHole'},
                     reference: 'blackHole',
                     text     : 'Black Hole'
                 }]
@@ -233,7 +244,7 @@ class Viewport extends BaseViewport {
                 module : Button,
                 cls    : ['gravity-grid'],
                 handler: 'up.onGrid',
-                pressed: true,
+                bind   : {pressed: data => data.settings.grid},
                 text   : 'Spacetime grid'
             }]
         }, {
@@ -254,11 +265,13 @@ class Viewport extends BaseViewport {
                     text     : 'Ephemeris'
                 }, {
                     module   : Component,
+                    bind     : {text: 'totals'},
                     cls      : ['gravity-totals'],
                     flex     : 1,
                     reference: 'totals'
                 }, {
                     module   : Component,
+                    bind     : {text: 'drift'},
                     cls      : ['gravity-drift'],
                     reference: 'drift'
                 }]
@@ -279,26 +292,28 @@ class Viewport extends BaseViewport {
                     items : [{
                         module   : Component,
                         cls      : ['gravity-selected'],
-                        reference: 'selected',
-                        text     : 'Select a row'
+                        bind     : {text: data => data.bodyName || 'Select a row'},
+                        reference: 'selected'
                     }, {
-                        module          : Range,
-                        disabled        : true,
+                        module: Range,
+                        bind  : {
+                            disabled : data => data.bodyMass === null,
+                            labelText: data => data.bodyMass === null ? '—' : String(data.bodyMass),
+                            maxValue : data => Math.max(100, Math.min(MAX_MASS, 2 * data.bodyMass), data.bodyMass),
+                            value    : data => data.bodyMass ?? 1
+                        },
                         labelId         : 'Body mass',
                         labelIdSeparator: ' ',
                         labelPosition   : 'top',
-                        labelText       : '—',
                         labelWidth      : '100%',
                         listeners       : {userChange: 'up.onEditMass'},
-                        maxValue        : 10000,
                         minValue        : 1,
                         reference       : 'bodyMass',
-                        useInputEvent   : true,
-                        value           : 1
+                        useInputEvent   : true
                     }, {
                         module   : Button,
                         cls      : ['gravity-delete'],
-                        disabled : true,
+                        bind     : {disabled: data => data.bodyMass === null || data.bodyCount <= 1},
                         handler  : 'up.onDelete',
                         iconCls  : 'fa-solid fa-trash-can',
                         reference: 'delete',
@@ -308,24 +323,36 @@ class Viewport extends BaseViewport {
             }]
         }],
         /** @member {Object|null} openingScene=null */
-        openingScene: null
+        openingScene: null,
+        /**
+         * @member {Object} stateProvider Owns the bench controls and sampled readouts.
+         * @reactive
+         */
+        stateProvider: {
+            module: Provider,
+            data  : {
+                bodyCount   : 0,
+                bodyMass    : null,
+                bodyName    : '',
+                drift       : '',
+                freezing    : false,
+                meterReady  : false,
+                popupSupport: false,
+                proofText   : '',
+                readout     : '',
+                settings    : {...SpaceCanvas.config.settings, selectedId: null},
+                sharedCanvas: false,
+                totals      : ''
+            }
+        }
     }
-
-    /** @member {Object|null} freezeResult=null Last completed stall measurement. */
-    freezeResult = null
-    /** @member {Boolean} freezing=false */
-    freezing = false
-    /** @member {Boolean} popupSupport=false Desktop input and window APIs have been detected. */
-    popupSupport = false
 
     /**
      * @summary Patches the launcher's reactive settings without resetting the orbits.
      * @param {Object} patch
      */
     configure(patch) {
-        let space = this.getReference('space');
-
-        space.settings = {...space.settings, ...patch}
+        this.stateProvider.setData('settings', patch)
     }
 
     /**
@@ -355,10 +382,6 @@ class Viewport extends BaseViewport {
             type = component.reference,
             mass = me.getReference('mass');
 
-        for (let key of ['planet', 'star', 'blackHole']) {
-            me.getReference(key).pressed = key === type
-        }
-
         me.onMass({component: mass, type, value: mass.value})
     }
 
@@ -367,18 +390,10 @@ class Viewport extends BaseViewport {
      * @param {Object} data
      */
     onBodySelect({record}) {
-        let me    = this,
-            count = me.getReference('ephemeris').store.count,
-            mass  = record?.mass;
-
-        me.configure({selectedId: record?.id ?? null});
-        me.getReference('selected').text   = record?.name || 'Select a row';
-        me.getReference('delete').disabled = !record || count <= 1;
-        me.getReference('bodyMass').set({
-            disabled : !record,
-            labelText: record ? String(mass) : '—',
-            maxValue : Math.max(100, Math.min(MAX_MASS, 2 * (mass || 1)), mass || 1),
-            value    : mass || 1
+        this.stateProvider.setData({
+            bodyMass: record?.mass ?? null,
+            bodyName: record?.name ?? '',
+            settings: {selectedId: record?.id ?? null}
         })
     }
 
@@ -395,14 +410,14 @@ class Viewport extends BaseViewport {
             me.getReference('preset').value = scene.preset;
 
             if (scene.bodies) {
-                me.onPlay({component: me.getReference('play')})
+                me.onPlay()
             }
 
             me.getReference('space').reset(scene)
         }
 
         let {windowId} = me,
-            config     = Neo.windowConfigs[windowId],
+            config     = Neo.windowConfigs?.[windowId] || Neo.config,
             size       = await Neo.Main.getWindowData({windowId});
 
         if (!me.isDestroyed && Neo.currentWorker.isSharedWorker && config.hasMouseEvents && !navigator.userAgentData?.mobile) {
@@ -410,7 +425,7 @@ class Viewport extends BaseViewport {
             let methods = await Promise.all(['open', 'moveTo'].map(name => Neo.Main.getByPath({path: 'window.' + name + '.length', windowId})));
 
             if (!me.isDestroyed) {
-                me.popupSupport = methods.every(Number.isInteger)
+                me.stateProvider.setData('popupSupport', methods.every(Number.isInteger))
             }
         }
 
@@ -444,10 +459,10 @@ class Viewport extends BaseViewport {
      * @summary Changes only the selected mass, leaving the next launch alone.
      * @param {Object} data
      */
-    onEditMass({component, value}) {
+    onEditMass({value}) {
         let space = this.getReference('space');
 
-        component.labelText = String(value);
+        this.stateProvider.setData('bodyMass', Number(value));
         space.editBody({id: space.settings.selectedId, mass: Number(value)})
     }
 
@@ -455,28 +470,26 @@ class Viewport extends BaseViewport {
      * @summary Count worker frames only where the main thread was certain to be blocked.
      * Subtracting the measured block from the reply time gives the latest possible
      * start. Adding it to the dispatch time gives the earliest possible end.
-     * @param {Object} event
      */
-    async onFreeze({component}) {
+    async onFreeze() {
         let me         = this,
             {windowId} = me,
             meter      = me.getReference('meter'),
             space      = me.getReference('space'),
-            proof      = me.getReference('proof');
+            provider   = me.stateProvider;
 
-        if (me.freezing || !space.settings.playing || space.hostPaused || !meter.isCanvasReady || !space.isCanvasReady) {
+        if (me.data.freezing || !space.settings.playing || space.hostPaused || !meter.isCanvasReady || !space.isCanvasReady) {
             return
         }
 
-        me.set({freezing: true, freezeResult: null});
-        component.disabled = true;
-        proof.text = 'Watch the worker counter';
+        me.freezeResult = null;
+        provider.setData({freezing: true, proofText: 'Watch the worker counter'});
 
         try {
             await Neo.Main.nextAnimationFrame({windowId});
             if (me.isDestroyed || !space.settings.playing || space.hostPaused) {
                 if (!me.isDestroyed) {
-                    proof.text = ''
+                    provider.setData('proofText', '')
                 }
 
                 return
@@ -492,29 +505,26 @@ class Viewport extends BaseViewport {
 
             if (!me.isDestroyed) {
                 me.freezeResult = {...result, blockedMs: Math.round(duration)};
-                proof.text = result.overlapMs > 0
+                provider.setData('proofText', result.overlapMs > 0
                     ? `${result.frames} frames · ${result.steps} steps in ${(result.overlapMs / 1000).toFixed(1)}s`
-                    : 'No verified overlap. Try again.'
+                    : 'No verified overlap. Try again.')
             }
         } catch (error) {
             if (!me.isDestroyed && !Neo.currentWorker.isDeparture(error, windowId)) {
-                proof.text = 'Could not measure this freeze.'
+                provider.setData('proofText', 'Could not measure this freeze.')
             }
         } finally {
             if (!me.isDestroyed) {
-                me.freezing = false;
-                component.disabled = !space.settings.playing
+                provider.setData('freezing', false)
             }
         }
     }
 
     /**
      * @summary Toggles the potential grid independently of lensing.
-     * @param {Object} data
      */
-    onGrid({component}) {
-        component.pressed = !component.pressed;
-        this.configure({grid: component.pressed})
+    onGrid() {
+        this.configure({grid: !this.getReference('space').settings.grid})
     }
 
     /**
@@ -549,19 +559,20 @@ class Viewport extends BaseViewport {
             previousMass = selectedId && grid.store.get(selectedId)?.mass,
             streams      = particles ? (mode === '2D' ? ' · 1,000 shown' : ' · 10,000 tracers') : '';
 
-        let {playing} = me.getReference('space').settings;
-
-        me.getReference('freeze').disabled = me.freezing || !playing || !me.getReference('meter').isCanvasReady;
         if (me.getReference('sound').pressed) {
-            me.getReference('synth').changeVdomRootKey('data-signal', playing ? JSON.stringify(signal) : 'paused')
+            me.getReference('synth').changeVdomRootKey('data-signal', me.getReference('space').settings.playing ? JSON.stringify(signal) : 'paused')
         }
 
-        me.getReference('deskLaunch').hidden = !(me.popupSupport && sharedCanvas);
-        me.getReference('readout').text = count === capacity
-            ? `${count} bodies · Reset to launch more`
-            : `${mode} · ${count} ${count === 1 ? 'body' : 'bodies'}${streams}`;
-        me.getReference('totals').text = `Kinetic ${kinetic.toExponential(4)}    Potential ${potential.toExponential(4)}    Total ${total.toExponential(5)}`;
-        me.getReference('drift').text = `ΔE/E₀  ${Number(drift.toPrecision(3))}%`;
+        me.stateProvider.setData({
+            bodyCount: count,
+            drift    : `ΔE/E₀  ${Number(drift.toPrecision(3))}%`,
+            readout  : count === capacity
+                ? `${count} bodies · Reset to launch more`
+                : `${mode} · ${count} ${count === 1 ? 'body' : 'bodies'}${streams}`,
+            meterReady: me.getReference('meter').isCanvasReady,
+            sharedCanvas,
+            totals    : `Kinetic ${kinetic.toExponential(4)}    Potential ${potential.toExponential(4)}    Total ${total.toExponential(5)}`
+        });
 
         if ((grid.store.count > 2) !== (count > 2)) {
             me.getReference('detail').toggleCls('gravity-more-rows', count > 2)
@@ -571,22 +582,16 @@ class Viewport extends BaseViewport {
 
         if (selectedId && (!selected || selected.mass !== previousMass && selected.mass !== me.getReference('bodyMass').value)) {
             me.onBodySelect({record: selected})
-        } else {
-            me.getReference('delete').disabled = !selected || count <= 1
         }
     }
 
     /**
      * @summary Pauses simulation time while leaving the controls and preview active.
-     * @param {Object} data
      */
-    onPlay({component}) {
-        let me      = this,
-            playing = !me.getReference('space').settings.playing;
+    onPlay() {
+        let playing = !this.getReference('space').settings.playing;
 
-        me.configure({playing});
-        me.getReference('freeze').disabled = !playing || me.freezing;
-        component.set({iconCls: playing ? 'fa-solid fa-pause' : 'fa-solid fa-play', text: playing ? 'Pause' : 'Play'})
+        this.configure({playing})
     }
 
     /**
@@ -609,10 +614,10 @@ class Viewport extends BaseViewport {
             preset = me.getReference('preset').value;
 
         me.onBodySelect({});
-        me.getReference('proof').text = '';
+        me.stateProvider.setData('proofText', '');
         me.freezeResult = null;
         me.getReference('space').reset({preset});
-        Neo.Main.setRoute({replace: true, value: encodeSceneHash({preset}), windowId: me.windowId})
+        Neo.Main.setRoute({replace: true, value: SceneCodec.encode({preset}), windowId: me.windowId})
     }
 
     /**

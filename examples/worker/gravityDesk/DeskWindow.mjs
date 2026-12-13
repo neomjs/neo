@@ -6,10 +6,12 @@ import DeskCoordinator           from './DeskCoordinator.mjs';
 import {deskRoles}               from './deskRoles.mjs';
 import EphemerisGrid             from './EphemerisGrid.mjs';
 import {isDescriptor, mergeFrom} from '../../../src/core/ConfigSymbols.mjs';
+import Provider                  from '../../../src/state/Provider.mjs';
 
 /**
  * @summary One desktop camera, the overview that opens cameras, or a detached ephemeris.
- * Only the overview requests telemetry. Popups consume its shared App Worker sample.
+ *
+ * The coordinator samples once per desk. Each window binds its own readout and guide.
  * @class Neo.examples.worker.gravityDesk.DeskWindow
  * @extends Neo.container.Base
  */
@@ -39,8 +41,11 @@ class DeskWindow extends Container {
         cls: ['gravity-desk-window'],
         /** @member {String} deskRole='overview' */
         deskRole: 'overview',
-        /** @member {String} guideText Default guidance before opening a disk. */
-        guideText: 'Open Star and Black Hole, then move their windows closer.',
+        /**
+         * @member {String} guideText_ Default guidance before opening a disk.
+         * @reactive
+         */
+        guideText_: 'Open Star and Black Hole, then move their windows closer.',
         /**
          * @member {Object} items
          * @reactive
@@ -58,18 +63,18 @@ class DeskWindow extends Container {
                 deskLabel: {
                     module: Component,
                     cls   : ['gravity-role'],
-                    text  : 'Across the Desk'
+                    bind  : {text() {return this.component.popup?.label ?? 'Across the Desk'}}
                 },
                 deskStatus: {
                     module: Component,
                     cls   : ['gravity-desk-status'],
-                    text  : 'Connecting…'
+                    bind  : {text(data) {return this.component.statusText(data.closed)}}
                 },
                 deskLauncher: {[mergeFrom]: 'launcherConfig'},
                 deskGuide   : {
                     module: Component,
                     cls   : ['gravity-desk-guide'],
-                    text  : '@config:guideText'
+                    bind  : {text(data) {return this.component.guide(data)}}
                 }
             }
         },
@@ -115,30 +120,99 @@ class DeskWindow extends Container {
         /** @member {String|null} ownerId=null */
         ownerId: null,
         /** @member {Object|null} popup=null Opener-assigned handle and display label. */
-        popup: null
+        popup: null,
+        /**
+         * @member {Number|null} selectedId_=null
+         * @reactive
+         */
+        selectedId_: null,
+        /**
+         * The view owns its bindings. The coordinator publishes one shared immutable snapshot to
+         * all windows, while a blocked launch or virtual drag changes independently of that clock.
+         * @member {Object} stateProvider
+         * @reactive
+         */
+        stateProvider: {
+            module: Provider,
+            data  : {closed: false, hasVirtualViews: false, launchHint: ''}
+        },
+        /**
+         * @member {Object|null} status_=null Latest complete Canvas Worker sample.
+         * @reactive
+         */
+        status_: null,
+        /**
+         * @member {Object|null} virtualCenter_=null Desktop position for a masked popup.
+         * @reactive
+         */
+        virtualCenter_: null
     }
 
-    /** @member {Object|null} blockedPopup=null Last request the browser may still show. */
-    blockedPopup = null
-    /** @member {Boolean} hasVirtualViews=false */
-    hasVirtualViews = false
-    /** @member {String} launchHint='' */
-    launchHint = ''
-    /** @member {Object|null} panStart=null */
+    /** @member {Object|null} panStart=null Origin of the current pointer gesture. */
     panStart = null
-    /** @member {Boolean} polling=false */
-    polling = false
-    /** @member {Map} popups Pending and connected companions by native handle name. */
-    popups = new Map()
-    /** @member {Number|null} selectedId=null */
-    selectedId = null
     /** @member {Neo.examples.worker.gravityDesk.DeskCanvas|null} surface=null */
     surface = null
-
-    /** @member {Boolean} tracksScreen=false Whether the popup has reported an independent position. */
+    /** @member {Boolean} tracksScreen=false Whether this window has reported independent motion. */
     tracksScreen = false
-    /** @member {Object|null} virtualCenter=null Desktop position controlled by dragging inside a popup. */
-    virtualCenter = null
+
+    /**
+     * @summary Reconciles the detached grid by identity, including removal of the selected body.
+     * @param {Object|null} value Complete status sample
+     */
+    afterSetStatus(value) {
+        if (value && this.deskRole === 'ephemeris') {
+            let me = this;
+
+            if (me.selectedId != null && !value.rows.some(row => row.id === me.selectedId)) {
+                me.selectedId = null
+            }
+            me.getReference('deskGrid').syncBodies(value.rows, me.selectedId)
+        }
+    }
+
+    /**
+     * @summary Changes the drag affordance only when switching between native and virtual positioning.
+     * @param {Object|null} value Current virtual position
+     * @param {Object|null} oldValue Previous virtual position
+     */
+    afterSetVirtualCenter(value, oldValue) {
+        if (!!value !== !!oldValue) {
+            this.toggleCls('gravity-virtual', !!value)
+        }
+    }
+
+    /**
+     * @summary Resolve native or virtual geometry for this camera.
+     * Give each camera its own position until the browser reports independent movement.
+     * Once distinct, a real overlap must still be allowed.
+     * @param {Object} layout Opener, measured frame and absolute canvas bounds
+     * @returns {Object}
+     */
+    cameraRect({main, frame, rect}) {
+        let me    = this,
+            owner = main?.outerRect,
+            child = frame.outerRect;
+
+        if (!me.popup || !owner || !child || me.tracksScreen) {
+            return rect
+        }
+
+        if (Math.abs(owner.x - child.x) > 2 || Math.abs(owner.y - child.y) > 2) {
+            me.tracksScreen  = true;
+            me.virtualCenter = null;
+            return rect
+        }
+
+        if (!me.virtualCenter) {
+            let slot = DeskCoordinator.placement(me.popup, main.innerRect);
+
+            me.virtualCenter = {x: slot.x + slot.width / 2, y: slot.y + 60 + slot.height / 2}
+        }
+
+        let {x, y} = me.virtualCenter;
+
+        return {...rect, x: Math.round(x - rect.width / 2), y: Math.round(y - rect.height / 2)}
+    }
 
     /**
      * @summary Releases desk membership before destroying the canvas component.
@@ -154,7 +228,31 @@ class DeskWindow extends Container {
      */
     endSession() {
         this.surface?.clearRendererGraph();
-        this.getReference('deskStatus').text = 'The desk has closed. You can close this window.'
+        this.stateProvider.setData('closed', true)
+    }
+
+    /**
+     * @summary Resolves the overview guide. A launch decision takes precedence over telemetry.
+     * @param {Object} data Bound guidance inputs
+     * @returns {String}
+     */
+    guide({launchHint, hasVirtualViews}) {
+        if (launchHint) return launchHint;
+        if (hasVirtualViews) return 'Window positions are hidden. Drag inside a popup to move it in space.';
+
+        let {status} = this;
+
+        if (status && status.separation !== null) {
+            return status.rows.some(row => row.name === 'Probe')
+                ? 'Drag the Black Hole toward the Star and watch the blue probe’s orbit change.'
+                : 'Drag the Black Hole closer to draw out a stream. Reseed to restore the probe.'
+        }
+
+        if (status?.particles) {
+            return status.rows.some(row => row.type === 'star') ? 'Open Black Hole to pull on the star’s disk.' : 'Open Star to add its orbiting disk.'
+        }
+
+        return this.guideText
     }
 
     /**
@@ -176,8 +274,10 @@ class DeskWindow extends Container {
         let start = me.panStart;
 
         if (start && start.gestureId === gestureId) {
-            virtualCenter.x = start.x + (phase === 'cancel' ? 0 : deltaX);
-            virtualCenter.y = start.y + (phase === 'cancel' ? 0 : deltaY);
+            me.virtualCenter = {
+                x: start.x + (phase === 'cancel' ? 0 : deltaX),
+                y: start.y + (phase === 'cancel' ? 0 : deltaY)
+            };
 
             if (phase === 'end' || phase === 'cancel') {
                 me.panStart = null
@@ -191,13 +291,7 @@ class DeskWindow extends Container {
      * @summary A measured camera may now contribute a body and a view.
      */
     onCameraReady() {
-        let me = this;
-
-        DeskCoordinator.sync(me.ownerId);
-
-        if (me.deskRole === 'overview' && !me.polling) {
-            me.poll()
-        }
+        DeskCoordinator.cameraReady(this)
     }
 
     /**
@@ -220,8 +314,6 @@ class DeskWindow extends Container {
         if (overview) {
             me.ownerId = me.windowId;
             me.addCls('gravity-overview')
-        } else {
-            me.getReference('deskLabel').text = me.popup.label
         }
 
         if (table) {
@@ -252,17 +344,8 @@ class DeskWindow extends Container {
      * @summary Opens one popup per gesture and reports blocked launches in the overview.
      * @param {Object} data
      */
-    async onOpen({component}) {
-        let me   = this,
-            hint = await DeskCoordinator.open(me, component.popupRole);
-
-        if (!me.isDestroyed) {
-            me.launchHint = hint;
-
-            if (hint) {
-                me.getReference('deskGuide').text = hint
-            }
-        }
+    onOpen({component}) {
+        return DeskCoordinator.open(this, component.popupRole)
     }
 
     /**
@@ -279,85 +362,36 @@ class DeskWindow extends Container {
      * @summary Brings this desk's windows back after the main window covered them.
      */
     onShowWindows() {
-        this.launchHint = '';
-        DeskCoordinator.raise(this)
+        DeskCoordinator.showWindows(this)
     }
 
     /**
-     * @summary Polls once per desk with no overlapping requests.
+     * @summary Resolves the text for this view without writing to a child or requesting a new sample.
+     * @param {Boolean} closed Whether this desk has ended
+     * @returns {String}
      */
-    async poll() {
-        let me                  = this,
-            {surface, windowId} = me;
+    statusText(closed) {
+        if (closed) return 'The desk has closed. You can close this window.';
 
-        me.polling = true;
+        let me       = this,
+            {status} = me;
 
-        try {
-            while (DeskCoordinator.windows.get(windowId) === me && surface.isCanvasReady) {
-                let status = await surface.renderer.getDeskStatus({windowId});
+        if (!status) return 'Connecting…';
 
-                if (status && DeskCoordinator.windows.get(windowId) === me) {
-                    DeskCoordinator.publish(windowId, status)
-                }
-
-                await me.timeout(100)
-            }
-        } catch (error) {
-            if (error !== Neo.isDestroyed && !me.isDestroyed && !Neo.currentWorker.isDeparture(error, windowId)) {
-                throw error
-            }
-        } finally {
-            if (!me.isDestroyed) {
-                me.polling = false
-            }
-        }
-    }
-
-    /**
-     * @summary Reports the live distance and stellar stream inside the black hole's view.
-     * @param {Object} status
-     */
-    updateStatus(status) {
-        let me                = this,
-            {particles, rows} = status,
-            label             = me.getReference('deskStatus'),
-            pair              = status.byWindow[me.windowId] || status;
-
-        let {captured, deflection, holeName, separation, starName, transferred} = pair;
-
-        if (me.deskRole === 'overview') {
-            let guide = me.guideText;
-
-            if (me.launchHint) {
-                guide = me.launchHint
-            } else if (me.hasVirtualViews) {
-                guide = 'Window positions are hidden. Drag inside a popup to move it in space.'
-            } else if (separation !== null) {
-                guide = rows.some(row => row.name === 'Probe')
-                    ? 'Drag the Black Hole toward the Star and watch the blue probe’s orbit change.'
-                    : 'Drag the Black Hole closer to draw out a stream. Reseed to restore the probe.'
-            } else if (particles) {
-                guide = rows.some(row => row.type === 'star') ? 'Open Black Hole to pull on the star’s disk.' : 'Open Star to add its orbiting disk.'
-            }
-
-            me.getReference('deskGuide').text = guide
-        }
+        let {particles}                                                         = status,
+            {captured, deflection, holeName, separation, starName, transferred} = status.byWindow[me.windowId] || status;
 
         if (separation === null) {
-            label.text = me.virtualCenter ? 'Drag here to move' : particles ? `${particles.toLocaleString('en-US')} tracers` : ''
-        } else {
-            let gap    = Math.round(separation) + ' px apart',
-                lens   = deflection.toFixed(1) + ' px light deflection at ' + starName,
-                stream = `${transferred} stellar tracers in ${holeName} view · ${captured} inside horizon`;
-
-            label.text = me.deskRole === 'blackHole' ? stream
-                : me.deskRole === 'overview' ? [gap, lens, stream].join(' · ')
-                : gap + ' · ' + lens
+            return me.virtualCenter ? 'Drag here to move' : particles ? `${particles.toLocaleString('en-US')} tracers` : ''
         }
 
-        if (me.deskRole === 'ephemeris') {
-            me.getReference('deskGrid').syncBodies(rows, me.selectedId)
-        }
+        let gap    = Math.round(separation) + ' px apart',
+            lens   = deflection.toFixed(1) + ' px light deflection at ' + starName,
+            stream = `${transferred} stellar tracers in ${holeName} view · ${captured} inside horizon`;
+
+        return me.deskRole === 'blackHole' ? stream
+            : me.deskRole === 'overview' ? [gap, lens, stream].join(' · ')
+            : gap + ' · ' + lens
     }
 }
 

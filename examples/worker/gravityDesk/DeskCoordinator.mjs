@@ -24,6 +24,8 @@ class DeskCoordinator extends Base {
         singleton: true
     }
 
+    /** @member {Map} desks One admission and sampling lifetime per overview. */
+    desks = new Map()
     /** @member {Map} windows Registered panels by window id. */
     windows = new Map()
 
@@ -42,55 +44,39 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Restore a blocked reservation only when its delayed popup joins this desk.
-     * A blocked request occupies no body slot while the user considers it.
-     * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
-     * @param {String} windowName
+     * @summary Admit a companion from this desk's reservations, including a delayed browser grant.
+     * @param {String} ownerId Opener window id
+     * @param {String} windowName Reserved popup name
      * @returns {Object|undefined}
      */
-    admit(owner, windowName) {
-        let {blockedPopup, popups} = owner;
+    admit(ownerId, windowName) {
+        let desk = this.desks.get(ownerId);
 
-        if (blockedPopup && blockedPopup.windowName === windowName) {
-            popups.set(windowName, blockedPopup);
-            owner.blockedPopup = null;
-            owner.launchHint   = ''
+        if (!desk) return;
+
+        if (desk.blockedPopup && desk.blockedPopup.windowName === windowName) {
+            desk.popups.set(windowName, desk.blockedPopup);
+            desk.blockedPopup = null;
+            desk.owner.stateProvider.setData('launchHint', '')
         }
 
-        return popups.get(windowName)
+        return desk.popups.get(windowName)
     }
 
     /**
-     * @summary Some browsers report the opener's frame origin for every popup.
-     * Give each camera its own position until the browser reports independent movement.
-     * Once distinct, a real overlap must still be allowed.
-     * @param {Neo.examples.worker.gravityDesk.DeskWindow} panel
-     * @param {Object} layout
-     * @returns {Object}
+     * @summary A resize changes geometry but never starts a second telemetry loop.
+     * @param {Neo.examples.worker.gravityDesk.DeskWindow} panel Measured camera host
      */
-    cameraRect(panel, {main, frame, rect}) {
-        let owner = main?.outerRect,
-            child = frame.outerRect;
+    cameraReady(panel) {
+        let me   = this,
+            desk = me.desks.get(panel.ownerId);
 
-        if (!panel.popup || !owner || !child || panel.tracksScreen) {
-            return rect
+        if (desk && me.windows.get(panel.windowId) === panel) {
+            me.sync(panel.ownerId);
+            if (desk.owner === panel && !desk.polling) {
+                me.poll(desk)
+            }
         }
-
-        if (Math.abs(owner.x - child.x) > 2 || Math.abs(owner.y - child.y) > 2) {
-            panel.tracksScreen  = true;
-            panel.virtualCenter = null;
-            return rect
-        }
-
-        if (!panel.virtualCenter) {
-            let slot = this.placement(panel.popup, main.innerRect);
-
-            panel.virtualCenter = {x: slot.x + slot.width / 2, y: slot.y + 60 + slot.height / 2}
-        }
-
-        let {x, y} = panel.virtualCenter;
-
-        return {...rect, x: Math.round(x - rect.width / 2), y: Math.round(y - rect.height / 2)}
     }
 
     /**
@@ -118,7 +104,7 @@ class DeskCoordinator extends Base {
      */
     onConnect({windowData}) {
         let route = windowData?.nativeRoute,
-            popup = route && this.windows.get(route.ownerWindowId)?.popups.get(route.windowName);
+            popup = route && this.desks.get(route.ownerWindowId)?.popups.get(route.windowName);
 
         if (popup) {
             popup.nativeHandleKey = route.nativeHandleKey
@@ -152,14 +138,37 @@ class DeskCoordinator extends Base {
      * window connects. A second click on an observer focuses the original window.
      * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
      * @param {String} role
-     * @returns {Promise<String>} Empty on success, otherwise a recovery hint.
+     * @returns {Promise<String|undefined>} Empty on success, a recovery hint on refusal, or undefined after departure.
      */
     async open(owner, role) {
-        let me                 = this,
-            {popups, windowId} = owner,
-            {label, mass}      = deskRoles[role],
-            prefix             = owner.id + '-' + role + '-',
-            number             = 1;
+        let me   = this,
+            desk = me.desks.get(owner.windowId);
+
+        if (desk?.owner !== owner) return;
+
+        let request = ++desk.request,
+            hint    = await me.openPopup(desk, role);
+
+        if (me.desks.get(owner.windowId) === desk && request === desk.request) {
+            owner.stateProvider.setData('launchHint', hint || '')
+        }
+
+        return hint
+    }
+
+    /**
+     * @summary Reserve the name before the first await. A reply belongs to the desk that opened it.
+     * @param {Object} desk Current opener registration
+     * @param {String} role Companion role
+     * @returns {Promise<String|undefined>}
+     */
+    async openPopup(desk, role) {
+        let me              = this,
+            {owner, popups} = desk,
+            {windowId}      = owner,
+            {label, mass}   = deskRoles[role],
+            prefix          = owner.id + '-' + role + '-',
+            number          = 1;
 
         if (mass && [...popups.values()].filter(p => deskRoles[p.role].mass).length >= BODY_LIMIT - 1) {
             return 'Close a body window to add another. One place is reserved for the probe.'
@@ -182,35 +191,37 @@ class DeskCoordinator extends Base {
         let popup = {number, role, windowName, label: number === 1 ? label : label + ' ' + number},
             opened;
 
-        owner.blockedPopup = null;
         popups.set(windowName, popup);
 
         try {
             let {screen} = await Neo.Main.getWindowData({windowId});
 
-            if (me.windows.get(windowId) !== owner) {
+            if (me.desks.get(windowId) !== desk) {
                 return ''
             }
 
             let params = new URLSearchParams({desk: role, owner: windowId, popup: windowName, theme: owner.getTheme()}),
-                desk   = WindowManager.get(windowId)?.innerRect || {x: screen.availLeft, y: screen.availTop, width: screen.availWidth, height: screen.availHeight};
+                bounds = WindowManager.get(windowId)?.innerRect || {x: screen.availLeft, y: screen.availTop, width: screen.availWidth, height: screen.availHeight};
 
+            // Main can replay only its last launch. Match dispatch order, not the order of the replies.
+            desk.blockedPopup = null;
+            desk.lastLaunch = popup;
             opened = await Neo.Main.windowOpen({
                 renewNativeRouteOnReload: true,
                 launchPage              : './resources/popup.html',
                 url                     : './index.html?' + params,
                 useTotalHeight          : false,
-                windowFeatures          : me.windowFeatures(me.placement(popup, desk), screen),
+                windowFeatures          : me.windowFeatures(me.placement(popup, bounds), screen),
                 windowId,
                 windowName
             });
 
-            if (opened && me.windows.get(windowId) !== owner) {
+            if (opened && me.desks.get(windowId) !== desk) {
                 await Neo.Main.windowClose({names: [windowName], windowId})
             }
 
-            if (!opened && me.windows.get(windowId) === owner) {
-                owner.blockedPopup = popup;
+            if (!opened && me.desks.get(windowId) === desk && desk.lastLaunch === popup) {
+                desk.blockedPopup = popup;
                 return 'Allow popups for this site, then show the blocked window or try again.'
             }
 
@@ -249,6 +260,41 @@ class DeskCoordinator extends Base {
     }
 
     /**
+     * @summary Pull one sample at a time. Never publish across a replaced desk or canvas graph.
+     * @param {Object} desk Current opener registration
+     */
+    async poll(desk) {
+        let me                  = this,
+            {owner}             = desk,
+            {surface, windowId} = owner;
+
+        desk.polling = true;
+
+        try {
+            while (me.desks.get(windowId) === desk && surface.isCanvasReady) {
+                if (!surface.hostPaused && !surface.windowHidden) {
+                    let graph  = surface.rendererGraph,
+                        status = await surface.renderer.getDeskStatus({windowId});
+
+                    if (me.desks.get(windowId) !== desk) return;
+
+                    if (status && surface.rendererGraph === graph && surface.isCanvasReady) {
+                        me.publish(windowId, status)
+                    }
+                }
+
+                await owner.timeout(100)
+            }
+        } catch (error) {
+            if (error !== Neo.isDestroyed && me.desks.get(windowId) === desk && !Neo.currentWorker.isDeparture(error, windowId)) {
+                throw error
+            }
+        } finally {
+            desk.polling = false
+        }
+    }
+
+    /**
      * @summary Publishes the same worker sample to the role HUDs and the detached grid.
      * @param {String} ownerId
      * @param {Object} status
@@ -256,7 +302,7 @@ class DeskCoordinator extends Base {
     publish(ownerId, status) {
         for (let panel of this.windows.values()) {
             if (panel.ownerId === ownerId && !panel.isDestroyed) {
-                panel.updateStatus(status)
+                panel.status = status
             }
         }
     }
@@ -286,23 +332,31 @@ class DeskCoordinator extends Base {
      * @param {Neo.examples.worker.gravityDesk.DeskWindow} panel
      */
     register(panel) {
-        let {deskRole, windowId} = panel;
+        let me                   = this,
+            {deskRole, windowId} = panel,
+            previous             = me.windows.get(windowId);
 
-        this.windows.set(windowId, panel);
+        if (previous === panel) return;
+        if (previous && deskRole === 'overview') me.unregister(previous);
+        me.windows.set(windowId, panel);
+
+        if (deskRole === 'overview') {
+            me.desks.set(windowId, {owner: panel, popups: new Map(), request: 0})
+        }
 
         if (deskRole !== 'ephemeris') {
-            this.observe(windowId, true)
+            me.observe(windowId, true)
         }
     }
 
     /**
      * @summary A reloaded window briefly disconnects but keeps its name and handle.
      * Retire the reservation only after the opener has observed the window closing.
-     * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
+     * @param {Object} desk
      * @param {Object} popup
      */
-    async releasePopup(owner, popup) {
-        let {popups, windowId}            = owner,
+    async releasePopup(desk, popup) {
+        let {popups, owner: {windowId}}   = desk,
             {nativeHandleKey, windowName} = popup;
 
         try {
@@ -325,6 +379,20 @@ class DeskCoordinator extends Base {
     }
 
     /**
+     * @summary Clear a pending launch message immediately, independently of the status clock.
+     * @param {Neo.examples.worker.gravityDesk.DeskWindow} owner
+     */
+    showWindows(owner) {
+        let desk = this.desks.get(owner.windowId);
+
+        if (desk?.owner === owner) {
+            desk.request++;
+            owner.stateProvider.setData('launchHint', '');
+            this.raise(owner)
+        }
+    }
+
+    /**
      * @summary Sends measured CSS rectangles only for canvases belonging to this desk.
      * @param {String} ownerId
      */
@@ -339,7 +407,7 @@ class DeskCoordinator extends Base {
             return
         }
 
-        owner.hasVirtualViews = false;
+        let hasVirtualViews = false;
 
         for (let panel of me.windows.values()) {
             if (panel.ownerId !== ownerId) {
@@ -351,18 +419,14 @@ class DeskCoordinator extends Base {
                 frame                               = WindowManager.get(windowId);
 
             if (surface?.isCanvasReady && frame?.innerRect && rect?.width > 0 && rect.height > 0) {
-                let virtual = !!panel.virtualCenter,
-                    view    = me.cameraRect(panel, {main, frame, rect: me.viewRect(frame.innerRect, rect)});
+                let view = panel.cameraRect({main, frame, rect: me.viewRect(frame.innerRect, rect)});
 
-                if (virtual !== !!panel.virtualCenter) {
-                    panel.toggleCls('gravity-virtual', !virtual)
-                }
-
-                owner.hasVirtualViews ||= !!panel.virtualCenter;
+                hasVirtualViews ||= !!panel.virtualCenter;
                 views.push({canvasId: surface.getCanvasId(), label: panel.popup?.label, rect: view, role, windowId})
             }
         }
 
+        owner.stateProvider.setData('hasVirtualViews', hasVirtualViews);
         carrier.renderer.setDeskState({views, windowId: ownerId}).catch(error => {
             if (!Neo.currentWorker.isDeparture(error, ownerId)) {
                 throw error
@@ -386,7 +450,12 @@ class DeskCoordinator extends Base {
 
         me.windows.delete(windowId);
 
-        if (windowId === ownerId) {
+        let desk = me.desks.get(ownerId);
+
+        if (!desk) return;
+
+        if (desk.owner === panel) {
+            me.desks.delete(ownerId);
             if (!departed) {
                 me.observe(windowId, false)
             }
@@ -403,19 +472,22 @@ class DeskCoordinator extends Base {
             }
 
             if (!departed) {
-                Neo.Main.windowCloseAll({windowId})
+                let names = [...desk.popups.keys()];
+
+                if (desk.blockedPopup) names.push(desk.blockedPopup.windowName);
+                if (names.length) {
+                    Neo.Main.windowClose({names, windowId}).catch(error => {
+                        if (!Neo.currentWorker.isDeparture(error, windowId)) throw error
+                    })
+                }
             }
 
-            panel.popups.clear()
+            desk.popups.clear()
         } else {
-            let owner = me.windows.get(ownerId);
+            let popup = desk.popups.get(panel.popup.windowName);
 
-            if (owner) {
-                let popup = owner.popups.get(panel.popup.windowName);
-
-                popup && me.releasePopup(owner, popup);
-                me.sync(ownerId)
-            }
+            if (popup === panel.popup) me.releasePopup(desk, popup);
+            me.sync(ownerId)
         }
     }
 

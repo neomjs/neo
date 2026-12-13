@@ -1140,16 +1140,6 @@
         "count": 1
     },
     {
-        "file": "examples/worker/gravityDesk/urlCodec.mjs",
-        "name": "decodeSceneHash",
-        "count": 1
-    },
-    {
-        "file": "examples/worker/gravityDesk/urlCodec.mjs",
-        "name": "encodeSceneHash",
-        "count": 1
-    },
-    {
         "file": "examples/worker/neonOptics/physics.mjs",
         "name": "cauchyIndex",
         "count": 1
