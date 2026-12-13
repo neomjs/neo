@@ -1,0 +1,144 @@
+.gravity-desk-window {
+    --desk-ink    : light-dark(#192340, #fff8e9);
+    --desk-panel  : light-dark(#f7f1df, #060912);
+    --desk-accent : light-dark(#8a3511, #ffbc73);
+    --desk-line   : light-dark(#c9bfac, #39404b);
+    background    : var(--desk-panel);
+    color         : var(--desk-ink);
+    height        : 100%;
+    min-height    : 0;
+    overflow      : hidden;
+    position      : relative;
+    width         : 100%;
+
+    .gravity-desk-camera {
+        display: block;
+        height : 100%;
+        width  : 100%;
+    }
+
+    &.gravity-virtual .gravity-desk-camera {
+        cursor: grab;
+
+        &:active {
+            cursor: grabbing;
+        }
+    }
+
+    .gravity-role,
+    .gravity-desk-status {
+        left          : 0;
+        padding       : 16px 20px;
+        pointer-events: none;
+        position      : absolute;
+        right         : 0;
+    }
+
+    .gravity-role {
+        background: linear-gradient(var(--desk-panel), transparent);
+        font      : 400 24px/1.2 Georgia, serif;
+        top       : 0;
+    }
+
+    .gravity-desk-status {
+        background: linear-gradient(transparent, var(--desk-panel) 70%);
+        bottom    : 0;
+        font      : 12px/1.55 ui-monospace, monospace;
+        text-align: center;
+    }
+
+    &.gravity-detached {
+        display           : grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+
+        .gravity-role,
+        .gravity-desk-status {
+            position: static;
+        }
+
+        .gravity-role {
+            grid-row: 1;
+        }
+
+        .gravity-grid-view {
+            grid-row : 2;
+            min-width: 0;
+        }
+    }
+
+    &.gravity-overview {
+        inset   : 0;
+        position: absolute;
+        z-index : 2;
+
+        .gravity-role {
+            font-size : 30px;
+            text-align: center;
+        }
+
+        .gravity-desk-status {
+            font-size: 14px;
+        }
+    }
+
+    @media (max-width: 960px) {
+        &.gravity-overview .gravity-desk-status {
+            font-size: 12px;
+        }
+
+        &.gravity-overview .gravity-desk-guide {
+            bottom: 84px;
+        }
+    }
+
+    @media (max-height: 620px) {
+        &.gravity-overview .gravity-role {
+            display: none;
+        }
+
+        &.gravity-overview .gravity-popups {
+            top: 9px;
+        }
+
+        &.gravity-overview .gravity-desk-status {
+            font-size: 11px;
+            padding  : 6px 12px;
+        }
+
+        &.gravity-overview .gravity-desk-guide {
+            bottom   : 46px;
+            font-size: 13px;
+        }
+    }
+
+    .gravity-popups {
+        background     : transparent;
+        gap            : 6px;
+        justify-content: center;
+        left           : 12px;
+        position       : absolute;
+        right          : 12px;
+        top            : 65px;
+
+        .neo-button {
+            background: var(--desk-panel);
+            border    : 1px solid var(--desk-line);
+
+            &:hover,
+            &:focus-visible {
+                border-color: var(--desk-accent);
+                color       : var(--desk-accent);
+            }
+        }
+    }
+
+    .gravity-desk-guide {
+        bottom     : 55px;
+        font-size  : 15px;
+        left       : 16px;
+        position   : absolute;
+        right      : 16px;
+        text-align : center;
+        text-shadow: 0 1px 5px var(--desk-panel);
+    }
+}

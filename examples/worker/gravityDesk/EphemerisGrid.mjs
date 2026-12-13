@@ -86,7 +86,7 @@ class EphemerisGrid extends GridContainer {
      * @returns {String}
      */
     renderEnergy({value}) {
-        return value.toExponential(4)
+        return Number.isFinite(value) ? value.toExponential(4) : '—'
     }
 
     /**

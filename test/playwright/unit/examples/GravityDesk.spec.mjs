@@ -8,6 +8,7 @@ import * as core                          from '../../../../src/core/_export.mjs
 import BodyStore                          from '../../../../examples/worker/gravityDesk/Store.mjs';
 import EphemerisGrid                      from '../../../../examples/worker/gravityDesk/EphemerisGrid.mjs';
 import PhysicsEngine                      from '../../../../examples/worker/gravityDesk/canvas/PhysicsEngine.mjs';
+import Spacetime                          from '../../../../examples/worker/gravityDesk/canvas/Spacetime.mjs';
 import SpaceRenderer                      from '../../../../examples/worker/gravityDesk/canvas/SpaceRenderer.mjs';
 import {decodeSceneHash, encodeSceneHash} from '../../../../examples/worker/gravityDesk/urlCodec.mjs';
 
@@ -84,6 +85,74 @@ test.describe('Gravity Desk orbital dynamics', () => {
             engine.advance(1 / 60)
         }
         expect(engine.bodies.map(({x, y}) => [x, y])).toEqual(result)
+    });
+
+    test('a fast body leaves a sample each 60 Hz frame with six seconds of bounded history', () => {
+        let body = engine.addBody({type: 'planet', mass: 1, x: 0, y: 0, vx: 600, vy: 0});
+
+        engine.advance(1 / 60);
+        expect(body.samples).toBe(1);
+        expect(body.trail[0]).toBeCloseTo(10);
+        engine.advance(6);
+        expect(body.samples).toBe(360);
+        expect(body.trail[body.cursor]).toBeCloseTo(20)
+    });
+
+    test('a paused drag produces a continuous rounded ribbon across the history wrap', () => {
+        let trail = new Float32Array([80, 0, 80, 80, 0, 0, 80, 0]),
+            body  = {cursor: 4, samples: 4, type: 'planet', x: 80, y: 100, trail},
+            start = trail.slice(),
+            strip;
+
+        let renderer = {
+            gl: {
+                bufferSubData(target, offset, data, from, length) {
+                    strip = data.slice(from, from + length)
+                },
+                drawArrays() {},
+                uniform3f() {}
+            },
+            path    : new Float32Array(512),
+            uniforms: {},
+            vertices: new Float32Array(1024)
+        };
+
+        Spacetime.prototype.drawTrail.call(renderer, body, {light: false, pixel: 1});
+        expect(trail).toEqual(start);
+        expect(strip.length / 6).toBeGreaterThan(body.samples);
+        expect(strip.every(Number.isFinite)).toBe(true);
+
+        let rounded = false;
+
+        for (let i = 0; i < strip.length; i += 6) {
+            let x = (strip[i] + strip[i + 3]) / 2,
+                y = (strip[i + 1] + strip[i + 4]) / 2;
+
+            expect(Math.hypot(strip[i] - strip[i + 3], strip[i + 1] - strip[i + 4])).toBeGreaterThan(0);
+            expect(x).toBeGreaterThanOrEqual(0);
+            expect(x).toBeLessThanOrEqual(80);
+            expect(y).toBeGreaterThanOrEqual(0);
+            expect(y).toBeLessThanOrEqual(100);
+            rounded ||= x > 40 && x < 80 && y > 0 && y < 40
+        }
+
+        expect(rounded).toBe(true);
+        expect((strip.at(-5) + strip.at(-2)) / 2).toBe(100);
+
+        // Retracing the same line must preserve the turn and the width on both passes.
+        body.trail.set([80, 0, 0, 0, 0, 0, 80, 0]);
+        body.x = body.y = 0;
+        Spacetime.prototype.drawTrail.call(renderer, body, {light: false, pixel: 1});
+        expect(strip.some((value, i) => i % 6 === 0 && value === 80)).toBe(true);
+
+        for (let i = 0; i < strip.length; i += 6) {
+            expect(strip[i + 1]).toBeGreaterThan(strip[i + 4])
+        }
+
+        body.trail.fill(0);
+        strip = null;
+        Spacetime.prototype.drawTrail.call(renderer, body, {light: false, pixel: 1});
+        expect(strip).toBeNull()
     });
 
     test('coincident bodies merge without a singularity and carry their combined momentum', () => {
@@ -253,6 +322,8 @@ test.describe('Gravity Desk orbital dynamics', () => {
             expect(grid.view.selectionModel.selectedRows).toHaveLength(0);
             expect(grid.store.getAt(0).eccentricity).toBeNull();
             // Grid rows deliver missing field values to renderers as an empty string.
+            expect(grid.renderEnergy({value: ''})).toBe('—');
+            expect(grid.renderEnergy({value: 0})).toBe('0.0000e+0');
             expect(grid.renderNumber({value: ''})).toBe('—');
             expect(grid.renderNumber({value: 0})).toBe('0')
         } finally {
