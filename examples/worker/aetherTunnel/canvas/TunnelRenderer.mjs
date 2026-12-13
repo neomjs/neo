@@ -80,11 +80,6 @@ class TunnelRenderer extends Base {
      */
     blockRecording = null
     /**
-     * @member {Object} clock
-     * @protected
-     */
-    clock = {text: ''}
-    /**
      * @member {Neo.examples.worker.aetherTunnel.canvas.FluidSolver|null} cpu=null
      * @protected
      */
@@ -352,13 +347,11 @@ class TunnelRenderer extends Base {
             drawn      : me.drawn,
             fallback   : me.fallback,
             fps        : Math.round(me.fps),
-            frameCount : me.frames,
             frames     : me.frames,
             mode       : me.settings.mode,
             obstacle   : me.settings.obstacle,
             overlapMs  : bs.overlapMs,
             playing    : me.settings.playing,
-            stepCount  : steps,
             steps
         }
     }
@@ -652,13 +645,9 @@ class TunnelRenderer extends Base {
 
     /**
      * @summary Records App-Worker clock arrivals directly over the worker channel for inside-stall cadence verification.
-     * @param {Object} data
-     * @param {String} data.text Formatted clock string
      */
-    setClock({text}) {
+    setClock() {
         let me = this;
-
-        me.clock.text = text;
 
         if (me.blockRecording && me.blockRecording.clocks.length < 2400) {
             me.blockRecording.clocks.push(me.nowEpoch())

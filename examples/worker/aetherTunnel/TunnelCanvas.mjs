@@ -243,14 +243,13 @@ class TunnelCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Sends the latest App-Worker clock tick directly over the worker channel to measure freeze-window cadence.
-     * @param {String} text Formatted clock string
+     * @summary Pings the Canvas worker over the worker channel to verify App→Canvas cadence during a main-thread freeze.
      */
-    setClock(text) {
+    setClock() {
         let me = this;
 
         if (me.isCanvasReady) {
-            me.renderer.setClock({canvasId: me.getCanvasId(), text, windowId: me.windowId})
+            me.renderer.setClock({canvasId: me.getCanvasId(), windowId: me.windowId})
         }
     }
 

@@ -69,12 +69,6 @@ class TunnelViewport extends Viewport {
                 reference: 'aero-readout',
                 text     : 'Cl — · Cd — · L/D —'
             }, {
-                module   : Component,
-                cls      : ['aether-stats'],
-                flex     : 'none',
-                reference: 'stats',
-                text     : 'Solver starting'
-            }, {
                 module   : Button,
                 cls      : ['aether-action', 'aether-action-primary'],
                 disabled : true,
@@ -1168,19 +1162,10 @@ class TunnelViewport extends Viewport {
             if (tick % 4 === 0 && !me.isDestroyed) {
                 let statsPending = me.getReference('tunnel')?.getStats(),
                     stats        = statsPending ? await statsPending.catch(() => null) : null,
-                    label        = me.getReference('stats'),
                     badge        = me.getReference('worker-badge');
 
-                if (stats && !me.isDestroyed) {
-                    let summary = `${stats.fps} fps · ${stats.steps} steps · ${stats.fallback ? 'CPU' : 'WebGL2'}`;
-
-                    if (label && !label.isDestroyed) {
-                        label.text = summary
-                    }
-
-                    if (badge && !badge.isDestroyed) {
-                        badge.text = `Canvas Worker · ${summary}`
-                    }
+                if (stats && !me.isDestroyed && badge && !badge.isDestroyed) {
+                    badge.text = `Canvas Worker · ${stats.fps} fps · ${stats.steps} steps · ${stats.fallback ? 'CPU' : 'WebGL2'}`
                 }
             }
 

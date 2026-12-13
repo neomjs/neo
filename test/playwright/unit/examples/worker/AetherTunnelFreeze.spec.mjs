@@ -44,6 +44,8 @@ test.describe('examples/worker/aetherTunnel — freeze-proof accounting and Port
         expect(stats.blockSteps).toBe(5);
         expect(stats.clockWrites).toBe(3);
         expect(stats.clockGap).toBe(2200);
+        expect(stats).not.toHaveProperty('frameCount');
+        expect(stats).not.toHaveProperty('stepCount');
         expect(renderer.blockRecording).toBeNull();
 
         // Zero-overlap interval (e.g. delivery delay exceeding block duration) yields 0 counts
@@ -94,7 +96,7 @@ test.describe('examples/worker/aetherTunnel — freeze-proof accounting and Port
 
         try {
             // Paused: must decline without calling announceBlock or MainThreadBlocker
-            await ctrl.onFreezeClick({component: freezeBtn});
+            await ctrl.onFreezeClick();
             expect(announced).toBe(0);
             expect(blocked).toBe(0);
             expect(freezeBtn.disabled).toBe(true);
@@ -102,7 +104,7 @@ test.describe('examples/worker/aetherTunnel — freeze-proof accounting and Port
 
             // Playing + blocker throws: must restore watchdogThreshold and re-enable Freeze
             view.settings.playing = true;
-            await expect(ctrl.onFreezeClick({component: freezeBtn})).rejects.toThrow('simulated blocker error');
+            await expect(ctrl.onFreezeClick()).rejects.toThrow('simulated blocker error');
             expect(announced).toBe(1);
             expect(blocked).toBe(1);
             expect(finished).toBe(1);

@@ -77,10 +77,9 @@ class ViewportController extends Component {
      * Bounds counted worker frames, solver steps, and clock arrivals strictly to the mathematically guaranteed
      * inside-stall intersection `[tResolve - blocked, tDispatch + blocked]`.
      *
-     * @param {Object} [data={}]
      * @returns {Promise<void>}
      */
-    async onFreezeClick({component}={}) {
+    async onFreezeClick() {
         let me        = this,
             view      = me.component,
             canvas    = me.getReference('tunnel'),
@@ -114,10 +113,6 @@ class ViewportController extends Component {
             finished = false;
 
         try {
-            if (component && !component.isDestroyed) {
-                component.disabled = true
-            }
-
             if (hint && !hint.isDestroyed) {
                 hint.text = `Freezing main thread for ${(duration / 1000).toFixed(1)} s — watch the WebGL2 Navier-Stokes tunnel keep flowing while the main-thread clock stalls…`
             }
@@ -146,7 +141,7 @@ class ViewportController extends Component {
                     clockWrites: stats.clockWrites,
                     fps        : stats.fps,
                     overlapMs  : stats.overlapMs,
-                    stepCount  : stats.stepCount
+                    stepCount  : stats.steps
                 });
                 hint.text = stats.overlapMs > 0
                     ? `Main thread frozen for ${(blocked / 1000).toFixed(1)} s (${(stats.overlapMs / 1000).toFixed(2)} s verified overlap) — Canvas Worker painted ${stats.blockFrames} frames & ${stats.blockSteps} solver steps (${stats.fps} fps, clock max gap ${stats.clockGap} ms).`
@@ -165,10 +160,6 @@ class ViewportController extends Component {
 
             if (updates) {
                 updates.watchdogThreshold = threshold
-            }
-
-            if (component && !component.isDestroyed) {
-                component.disabled = !view?.settings?.playing
             }
 
             me.syncFreezeButton()
@@ -233,7 +224,7 @@ class ViewportController extends Component {
             clock.text = `Main Thread ${time}`
         }
 
-        me.getReference('tunnel')?.setClock?.(time)
+        me.getReference('tunnel')?.setClock?.()
     }
 }
 
