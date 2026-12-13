@@ -33,7 +33,7 @@ export function moduleClassNames(code) {
  */
 export function moduleInfo(code, {file, engineRoot}={}) {
     const names = [], applications = [], classes = [], imports = [],
-          {ast} = parseModule(code, {allowHashBang: false, collectComments: false, locations: false});
+          {ast} = parseModule(code, {collectComments: false, locations: false});
 
     for (const node of ast.body) {
         if (node.type !== 'ImportDeclaration') continue;
@@ -317,7 +317,7 @@ export function applySourceEdits(code, edits) {
  * @returns {Object} Rewritten code, static reference records and unresolved computed references.
  */
 export function rewriteModule({code, from, to, mapPath, classNames=new Map()}) {
-    const {ast, comments} = parseModule(code, {allowHashBang: false, locations: false}),
+    const {ast, comments} = parseModule(code, {locations: false}),
           edits           = [],
           references      = [],
           unresolved      = [],

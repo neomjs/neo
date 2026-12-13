@@ -603,7 +603,7 @@ function inspectSource(source, file) {
     const findings = [], checkedTags = new Set();
     let ast, comments;
     try {
-        ({ast, comments} = parseModule(source, {allowHashBang: false}))
+        ({ast, comments} = parseModule(source))
     } catch (error) {
         if (error instanceof SyntaxError) return null;
         throw error
