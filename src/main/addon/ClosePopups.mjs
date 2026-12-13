@@ -15,7 +15,13 @@ class ClosePopups extends Base {
          * @member {String} className='Neo.main.addon.ClosePopups'
          * @protected
          */
-        className: 'Neo.main.addon.ClosePopups'
+        className: 'Neo.main.addon.ClosePopups',
+        /**
+         * The pagehide listener needs no external files.
+         * @member {Boolean} preloadFilesDelay=false
+         * @protected
+         */
+        preloadFilesDelay: false
     }
 
     /** @member {AbortController} #listener Owns the document subscription. */
@@ -35,10 +41,11 @@ class ClosePopups extends Base {
 
     /**
      * @summary Release the subscription even when the document outlives the addon.
+     * @param {...*} args Forwarded destroy arguments
      */
-    destroy() {
+    destroy(...args) {
         this.#listener.abort();
-        super.destroy()
+        super.destroy(...args)
     }
 
     /**

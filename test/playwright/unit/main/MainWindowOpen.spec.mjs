@@ -111,11 +111,13 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
         const resumed   = replay && Main.resumeWindowOpen(popup),
               duplicate = replay && Main.resumeWindowOpen(popup);
         const lifetime = [];
+        let loading;
         if (replay === 'lifetime') {
             const events = new EventTarget();
             globalThis.addEventListener = events.addEventListener.bind(events);
             const {default: ClosePopups} = await import('${REPO_ROOT}/src/main/addon/ClosePopups.mjs');
             const addon = Neo.create(ClosePopups);
+            loading = addon.isLoading;
             let closes = 0;
             popup.close = () => closes++;
             const hide = persisted => events.dispatchEvent(Object.assign(new Event('pagehide'), {persisted}));
@@ -130,7 +132,7 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
             lifetime.push(closes)
         }
         const canvasGroup = storage.get(CANVAS_GROUP_STORAGE_KEY);
-        console.log('PROBE ' + JSON.stringify({lifetime, canvasGroup, navigations, opened, opens, resizes, resumed, duplicate, staged}));
+        console.log('PROBE ' + JSON.stringify({lifetime, loading, canvasGroup, navigations, opened, opens, resizes, resumed, duplicate, staged}));
         process.exit(0)
     `;
 
@@ -231,6 +233,7 @@ test.describe('Neo.Main#windowOpen — delayed popup approval', () => {
     test('the opt-in opener addon preserves cached pages, closes once and detaches on destroy', async () => {
         const result = await openWith({}, features, {launchPage, replay: 'lifetime'});
 
+        expect(result.loading).toBe(false);
         expect(result.resumed).toBe(true);
         expect(result.lifetime).toEqual([0, 1, 1])
     });
