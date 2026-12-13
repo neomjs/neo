@@ -145,14 +145,13 @@ class StatusBadge extends Base {
         /**
          * @member {Object} _vdom
          */
-        _vdom:
-            {
-                type: 'div', cn: [
-                    {tag: 'span', cls: ['neo-state-glyph']},
-                    {tag: 'span', cls: ['neo-state-text']},
-                    {tag: 'span', cls: ['neo-state-glyph']}
-                ]
-            }
+        _vdom: {
+            cn: [
+                {tag: 'span', cls: ['neo-state-glyph']},
+                {tag: 'span', cls: ['neo-state-text']},
+                {tag: 'span', cls: ['neo-state-glyph']}
+            ]
+        }
     }
 
     /**
@@ -171,16 +170,6 @@ class StatusBadge extends Base {
      */
     afterSetDeactivateSideIcons() {
         this.updateSideIconNode(this.currentSideIcon)
-    }
-
-    /**
-     * Triggered after the StateIcon config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetSideIcon(value, oldValue) {
-        this.updateSideIconNode(value, oldValue)
     }
 
     /**
@@ -227,6 +216,18 @@ class StatusBadge extends Base {
      */
     afterSetIconNeutral(value, oldValue) {
         if (this.state === 'neutral') {
+            this.updateStateIconNode(value)
+        }
+    }
+
+    /**
+     * @summary Refreshes the leading icon when success is the active state.
+     * @param {String|String[]|null} value
+     * @param {String|String[]|null} oldValue
+     * @protected
+     */
+    afterSetIconSuccess(value, oldValue) {
+        if (this.state === 'success') {
             this.updateStateIconNode(value)
         }
     }
@@ -406,16 +407,6 @@ class StatusBadge extends Base {
     }
 
     /**
-     * Triggered after the StateIcon config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetStateIcon(value, oldValue) {
-        this.updateStateIconNode(value, oldValue)
-    }
-
-    /**
      * Triggered before the state config gets changed
      * @param {String} value
      * @param {String} oldValue
@@ -482,8 +473,8 @@ class StatusBadge extends Base {
     }
 
     /**
-     * Convenience shortcut
-     * @returns {Object}
+     * @summary Replaces the leading icon classes and hides the slot when empty or deactivated.
+     * @param {String|String[]|null} value
      */
     updateStateIconNode(value) {
         let me           = this,
@@ -491,17 +482,17 @@ class StatusBadge extends Base {
             currentValue = me.currentStateIcon;
 
         if (value && !Array.isArray(value)) {
-            value = value.split(' ').filter(Boolean)
+            value = value.split(/\s+/).filter(Boolean)
         }
 
         if (currentValue && !Array.isArray(currentValue)) {
-            currentValue = value.split(' ').filter(Boolean)
+            currentValue = currentValue.split(/\s+/).filter(Boolean)
         }
 
         NeoArray.remove(iconNode.cls, currentValue);
         NeoArray.add(iconNode.cls, value);
 
-        iconNode.removeDom = !value || value === '' || me.deactivateStateIcons;
+        iconNode.removeDom = !value?.length || me.deactivateStateIcons;
 
         me.currentStateIcon = value;
         me.update()
