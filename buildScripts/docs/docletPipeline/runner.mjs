@@ -4,7 +4,7 @@ import fs              from 'fs/promises';
 import path            from 'path';
 import {fileURLToPath} from 'node:url';
 
-const LEGACY_COMPAT_PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'legacyCompatPlugin.cjs');
+const LEGACY_COMPAT_PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'legacyCompatPlugin.mjs');
 
 /**
  * Builds the configuration object for JSDoc.

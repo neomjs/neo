@@ -1,14 +1,12 @@
-'use strict';
+import {toLegacyClosureType}    from '../parser/typeParser.mjs';
+import {parseMemberDeclaration} from '../referencePreview/jsdocParser.mjs';
 
 /**
  * @module buildScripts/docs/docletPipeline/legacyCompatPlugin
  * @summary Transitional JSDoc `beforeParse` bridge keeping `generateDocsJson.mjs`'s legacy
  * `jsdoc-api` pass compatible with modern TypeScript type expressions (`typeParser.mjs`) and
- * balanced compact/spaced `@member` inline defaults until `#24187` retires `docletPipeline/`.
+ * balanced compact/spaced `@member` inline defaults while `docletPipeline/` remains active.
  */
-
-const {toLegacyClosureType}    = require('../parser/typeParser.mjs');
-const {parseMemberDeclaration} = require('../referencePreview/jsdocParser.mjs');
 
 const TYPE_TAG_RE   = /@(param|returns?|type|property|prop|typedef|yields?|throws|exception|augments|member|enum)\b/g;
 const MEMBER_TAG_RE = /^(\s*(?:\*\s?)?)(@member)\s+(\{)/;
@@ -189,7 +187,7 @@ function rewriteSpacedMemberDefaults(block) {
     return dirty ? out.join('\n') : block
 }
 
-exports.handlers = {
+export const handlers = {
     beforeParse(e) {
         if (!e || typeof e.source !== 'string' || !e.source.includes('/**')) {
             return
