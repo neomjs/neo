@@ -1,8 +1,18 @@
 import ListModel from './ListModel.mjs';
 
 /**
+ * @summary The selection model of `Neo.tree.List`, with the arrow keys of the WAI-ARIA Tree View pattern.
+ *
+ * - **ArrowDown / ArrowUp** select the next / previous visible item in tree order. Items inside a collapsed folder,
+ *   hidden records and items a filter hid are skipped.
+ * - **ArrowRight** expands a collapsed folder, moves into the first visible child of an open folder, and does nothing
+ *   on a leaf.
+ * - **ArrowLeft** collapses an open folder, and moves from a leaf or a collapsed folder to its parent folder.
+ *
+ * Enter belongs to the Navigator: it clicks the focused item, which opens or closes a folder and selects a leaf.
  * @class Neo.selection.TreeModel
  * @extends Neo.selection.ListModel
+ * @see https://www.w3.org/WAI/ARIA/apg/patterns/treeview/
  */
 class TreeModel extends ListModel {
     static config = {
@@ -19,18 +29,214 @@ class TreeModel extends ListModel {
     }
 
     /**
-     * @param {Object} data
+     * @summary Returns the record of the first selected item, or null.
+     * @returns {Object|null}
      */
-    onKeyDownEnter(data) {
-        // Neo.log('onKeyDownEnter', data)
+    getSelectedRecord() {
+        let {view} = this,
+            itemId = this.getSelection()[0];
+
+        return itemId ? view.store.get(view.getItemRecordId(itemId)) || null : null
     }
 
     /**
+     * @summary Returns the visible direct children of a folder, in tree order.
+     * @param {Object} record The folder's record
+     * @returns {Object[]}
+     */
+    getVisibleChildRecords(record) {
+        let me     = this,
+            {view} = me;
+
+        return view.store.find('parentId', record[view.getKeyProperty()]).filter(item => !me.isRecordHidden(item))
+    }
+
+    /**
+     * @summary Returns the items a keyboard user can reach, in tree order: the items whose ancestors are all open,
+     * without hidden records and without items a filter hid.
+     * @returns {Object[]}
+     */
+    getVisibleRecords() {
+        let me          = this,
+            {view}      = me,
+            keyProperty = view.getKeyProperty(),
+            records     = [],
+            walk;
+
+        walk = parentId => {
+            view.store.find('parentId', parentId).forEach(record => {
+                if (!me.isRecordHidden(record)) {
+                    records.push(record);
+
+                    if (!record.isLeaf && !record.collapsed) {
+                        walk(record[keyProperty])
+                    }
+                }
+            })
+        };
+
+        walk(null);
+
+        return records
+    }
+
+    /**
+     * @summary True for a hidden record and for an item a filter hid (`Neo.tree.List#filter()` sets `display: none`).
+     * @param {Object} record
+     * @returns {Boolean}
+     */
+    isRecordHidden(record) {
+        let {view} = this;
+
+        if (record.hidden) {
+            return true
+        }
+
+        return view.getVdomChild(view.getItemId(record[view.getKeyProperty()]))?.style?.display === 'none'
+    }
+
+    /**
+     * @summary ArrowDown selects the next visible item.
      * @param {Object} data
-     * @param {Number} step
+     */
+    onKeyDownDown(data) {
+        this.onNavKey(data, 1)
+    }
+
+    /**
+     * @summary Enter belongs to the Navigator, which clicks the focused item: that opens or closes a folder and
+     * selects a leaf. Acting on the selection here as well would move it one item past the focused one.
+     * @param {Object} data
+     */
+    onKeyDownEnter(data) {}
+
+    /**
+     * @summary ArrowLeft collapses an open folder, and moves from a leaf or a collapsed folder to its parent folder.
+     * @param {Object} data
+     */
+    onKeyDownLeft(data) {
+        let me     = this,
+            {view} = me,
+            record = me.getSelectedRecord(),
+            parent;
+
+        if (!record) {
+            me.selectFirstVisible();
+            return
+        }
+
+        if (!record.isLeaf && !record.collapsed) {
+            view.toggleFolder?.(record, false);
+            return
+        }
+
+        parent = record.parentId != null ? view.store.get(record.parentId) : null;
+
+        parent && me.selectRecord(parent)
+    }
+
+    /**
+     * @summary ArrowRight expands a collapsed folder, moves into the first visible child of an open folder,
+     * and does nothing on a leaf.
+     * @param {Object} data
+     */
+    onKeyDownRight(data) {
+        let me     = this,
+            {view} = me,
+            record = me.getSelectedRecord(),
+            child;
+
+        if (!record) {
+            me.selectFirstVisible();
+            return
+        }
+
+        if (record.isLeaf) {
+            return
+        }
+
+        if (record.collapsed) {
+            view.toggleFolder?.(record, true);
+            return
+        }
+
+        child = me.getVisibleChildRecords(record)[0];
+
+        child && me.selectRecord(child)
+    }
+
+    /**
+     * @summary ArrowUp selects the previous visible item.
+     * @param {Object} data
+     */
+    onKeyDownUp(data) {
+        this.onNavKey(data, -1)
+    }
+
+    /**
+     * @summary Moves the selection by `step` across the visible items, without wrapping.
+     *
+     * With `selectOnFocus` on the view, the Navigator already selects the item it focuses, so the model leaves
+     * ArrowUp and ArrowDown to it. When the selected item is no longer visible, because a folder above it was
+     * collapsed, its nearest visible ancestor gets selected.
+     * @param {Object} data
+     * @param {Number} step 1 for down, -1 for up
      */
     onNavKey(data, step) {
-        // Neo.log('onNavKey', data, step)
+        let me     = this,
+            {view} = me,
+            index, record, records;
+
+        if (view.selectOnFocus) {
+            return
+        }
+
+        record = me.getSelectedRecord();
+
+        if (!record) {
+            me.selectFirstVisible();
+            return
+        }
+
+        records = me.getVisibleRecords();
+        index   = records.indexOf(record);
+
+        if (index < 0) {
+            while (record && !records.includes(record)) {
+                record = record.parentId != null ? view.store.get(record.parentId) : null
+            }
+
+            record && me.selectRecord(record);
+            return
+        }
+
+        records[index + step] && me.selectRecord(records[index + step])
+    }
+
+    /**
+     * @summary Selects the first visible item.
+     */
+    selectFirstVisible() {
+        let record = this.getVisibleRecords()[0];
+
+        record && this.selectRecord(record)
+    }
+
+    /**
+     * @summary Selects the item of a record and moves the focus to it, so the Navigator goes on from there.
+     *
+     * With `selectOnFocus` on the view the focus stays where it is: the Navigator would click the item it moves to,
+     * and a click toggles a folder.
+     * @param {Object} record
+     */
+    selectRecord(record) {
+        let me     = this,
+            {view} = me,
+            itemId = view.getItemId(record[view.getKeyProperty()]);
+
+        me.select(itemId);
+
+        !view.selectOnFocus && view.mounted && view.focus?.(itemId)
     }
 }
 

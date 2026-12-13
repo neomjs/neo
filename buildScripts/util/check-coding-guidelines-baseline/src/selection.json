@@ -36,9 +36,6 @@
     "class-summary-first": ["TreeAccordionModel"],
     "max-positional-params": ["TreeAccordionModel.toggleCollapsed"]
   },
-  "src/selection/TreeModel.mjs": {
-    "class-summary-first": ["TreeModel"]
-  },
   "src/selection/grid/BaseModel.mjs": {
     "class-summary-first": ["BaseModel"],
     "max-positional-params": ["BaseModel.applyCellSelection","BaseModel.deselect","BaseModel.select","BaseModel.updateBodyCells","BaseModel.updateBodyRows"],

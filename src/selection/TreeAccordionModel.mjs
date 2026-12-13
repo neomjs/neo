@@ -114,6 +114,13 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
+     * @summary ArrowDown stays with the Navigator, which moves the focus. `Neo.selection.TreeModel` moves the selection
+     * on ArrowDown, the accordion keeps its own navigation on ArrowLeft and ArrowRight.
+     * @param {Object} data
+     */
+    onKeyDownDown(data) {}
+
+    /**
      * @summary Enter belongs to the Navigator, as in `Neo.selection.TreeModel`: it clicks the focused item, which opens
      * or closes a folder and selects a leaf. Acting on the selection here as well moved it one item past the focused one.
      * @param {Object} data
@@ -176,6 +183,12 @@ class TreeAccordionModel extends TreeModel {
             me.toggleCollapsed(record, itemId, false)
         }
     }
+
+    /**
+     * @summary ArrowUp stays with the Navigator, as ArrowDown does. See `onKeyDownDown()`.
+     * @param {Object} data
+     */
+    onKeyDownUp(data) {}
 
     /**
      * Handles 'up' and 'down' keys
@@ -281,6 +294,7 @@ class TreeAccordionModel extends TreeModel {
             clsFn = collapse ? 'remove' : 'add';
 
         NeoArray[clsFn](item.cls, 'neo-folder-open');
+        item['aria-expanded'] = !collapse;
         this.view.update();
 
         record.collapsed = collapse
