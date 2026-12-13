@@ -88,6 +88,26 @@ class Navigator extends Base {
     }
 
     /**
+     * Finds a focusable item starting from a descendant element within one of our selector items.
+     * @param {HTMLElement} el
+     * @param {Object} data Navigator subscription descriptor
+     * @returns {HTMLElement|null}
+     * @protected
+     */
+    findFocusable(el, data) {
+        let {subject} = data;
+
+        return DomUtils.closest(el, node =>
+            // We're looking for an element that is focusable
+            DomUtils.isFocusable(node) &&
+            // And within our subject element
+            (subject.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_CONTAINED_BY) &&
+            // And within an element that matches our selector
+            node.closest(data.selector)
+        )
+    }
+
+    /**
      * @summary Ensures exactly one navigable descendant inside `data.subject` is tabbable (`tabIndex = 0`).
      *
      * The navigables we are dealing with, if they are focusable must *not* be tabbable.
@@ -164,7 +184,7 @@ class Navigator extends Base {
         // If there was a focusable under the mouse, mousedown will have focused it and and we
         // will have respond to that in navigateFocusInHandler.
         // If not, we navigate programmatically.
-        if (target && !data.findFocusable(target)) {
+        if (target && !this.findFocusable(target, data)) {
             this.navigateTo({data, target});
         }
     }
@@ -324,7 +344,7 @@ class Navigator extends Base {
         // If not, we have to programmatically activate on click, but we must not draw focus away from
         // where it is, so preventDefault.
         if (target) {
-            !data.findFocusable(target) && e.preventDefault()
+            !this.findFocusable(target, data) && e.preventDefault()
         }
         // A press on no navigable item at all (a disabled row, a separator) activates nothing, so it keeps focus where
         // it is as well. Only the subject's own scrollbar keeps its default press.
@@ -594,16 +614,6 @@ class Navigator extends Base {
             // We use arrow keys for internal navigation. TAB must move out.
             me.fixItemFocusability(data);
 
-            // Finds a focusable item starting from a descendant el within one of our selector items
-            data.findFocusable = el => DomUtils.closest(el, el =>
-                // We're looking for an element that is focusable
-                DomUtils.isFocusable(el) &&
-                // And within our subject element
-                (subject.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_CONTAINED_BY) &&
-                // And within an element that matches our selector
-                el.closest(data.selector)
-            );
-
             // TreeWalker so that we can easily move between navigable elements within the target.
             data.treeWalker = document.createTreeWalker(subject, NodeFilter.SHOW_ELEMENT, node => me.navigateNodeFilter(node, data));
 
@@ -613,11 +623,14 @@ class Navigator extends Base {
                 subtree  : true
             });
 
-            eventSource.addEventListener('keydown', data.l1 = e => me.navigateKeyDownHandler(e, data));
-            subject.addEventListener('mousedown',   data.l2 = e => me.navigateMouseDownHandler(e, data));
-            subject.addEventListener('click',       data.l3 = e => me.navigateClickHandler(e, data));
-            subject.addEventListener('focusin',     data.l4 = e => me.navigateFocusInHandler(e, data));
-            subject.addEventListener('focusout',    data.l5 = e => me.navigateFocusOutHandler(e, data));
+            let controller = data.listenerController = new AbortController(),
+                {signal}   = controller;
+
+            eventSource.addEventListener('keydown', e => me.navigateKeyDownHandler(e, data), {signal});
+            subject.addEventListener('mousedown',   e => me.navigateMouseDownHandler(e, data), {signal});
+            subject.addEventListener('click',       e => me.navigateClickHandler(e, data), {signal});
+            subject.addEventListener('focusin',     e => me.navigateFocusInHandler(e, data), {signal});
+            subject.addEventListener('focusout',    e => me.navigateFocusOutHandler(e, data), {signal});
 
             subject.$navigator = data;
             me.subscriptions.set(data.id, data)
@@ -633,7 +646,7 @@ class Navigator extends Base {
         const data = this.subscriptions.get(id);
 
         if (data) {
-            const {eventSource, subject} = data;
+            const {subject} = data;
 
             this.subscriptions.delete(id);
             this.setActiveItem(null, data);
@@ -643,11 +656,7 @@ class Navigator extends Base {
             }
 
             data.targetMutationMonitor.disconnect();
-            eventSource.removeEventListener('keydown', data.l1);
-            subject.removeEventListener('mousedown',   data.l2);
-            subject.removeEventListener('click',       data.l3);
-            subject.removeEventListener('focusin',     data.l4);
-            subject.removeEventListener('focusout',    data.l5)
+            data.listenerController?.abort()
         }
     }
 }

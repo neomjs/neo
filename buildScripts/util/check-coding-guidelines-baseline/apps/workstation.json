@@ -61,8 +61,7 @@
     "static-config-order": ["VesselWorkspace.dockHistoryDepth","VesselWorkspace.enableDockTearOutLifecycle"]
   },
   "apps/workstation/view/Workspace.mjs": {
-    "max-positional-params": ["Workspace.recreateDockPane"],
-    "no-instance-method-patch": ["Workspace.construct"]
+    "max-positional-params": ["Workspace.recreateDockPane"]
   },
   "apps/workstation/view/WorkspaceController.mjs": {
     "compact-jsdoc-loss": ["WorkspaceController.onShowOperations","WorkspaceController.onShowPlanning","WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],

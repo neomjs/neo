@@ -23,8 +23,8 @@ class WorkspaceController extends Controller {
               inbox = me.getReference('inbox');
 
         ['detail', 'detailPopout', 'reader', 'inbox', 'composeButton'].forEach(name => me.getReference(name));
-        me.getReference('composeButton').handler = () => me.onCompose();
-        me.getReference('detailPopout').handler = () => me.openInWindow('detail');
+        me.getReference('composeButton').handler = me.onCompose.bind(me);
+        me.getReference('detailPopout').handler  = me.onDetailPopout.bind(me);
         inbox.view.selectionModel.on({selectionChange: me.onSelectionChange, scope: me});
 
         if (!inbox.store.getCount()) {
@@ -101,6 +101,13 @@ class WorkspaceController extends Controller {
         if (action === 'popout') {
             this.openInWindow('compose')
         }
+    }
+
+    /**
+     * @summary Opens the retained detail view in a dedicated popup window.
+     */
+    onDetailPopout() {
+        this.openInWindow('detail')
     }
 
     /**

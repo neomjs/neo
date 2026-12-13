@@ -122,6 +122,7 @@
  "Neo.app.SharedCanvas": "Neo.component.Canvas",
  "Neo.app.content.Component": "Neo.component.Markdown",
  "Neo.app.content.Container": "Neo.container.Base",
+ "Neo.app.content.HeadingTextRenderer": null,
  "Neo.app.content.PageContainer": "Neo.container.Base",
  "Neo.app.content.SectionsContainer": "Neo.container.Base",
  "Neo.app.content.SectionsList": "Neo.list.Base",

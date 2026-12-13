@@ -21,7 +21,6 @@
     "static-config-order": ["WorkspaceContainer.items"]
   },
   "apps/email/view/WorkspaceController.mjs": {
-    "method-order": ["WorkspaceController.onCompose"],
-    "no-instance-method-patch": ["WorkspaceController.onComponentConstructed"]
+    "method-order": ["WorkspaceController.onCompose"]
   }
 }

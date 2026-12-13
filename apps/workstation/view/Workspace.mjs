@@ -251,10 +251,11 @@ class Workspace extends VesselWorkspace {
             perspectiveStore: Neo.create(PerspectiveLibrary, {declaredPerspectives: () => me.declaredPerspectives()})
         });
         me.topologyLibrary ??= Neo.create(TopologyLibrary, {
-            collection: Persistence.createTopologyCollection([], {activeLayoutId: null}).collection
+            collection          : Persistence.createTopologyCollection([], {activeLayoutId: null}).collection,
+            declaredPerspectives: me.declaredPerspectives.bind(me)
         });
         // A saved record may equal the shipped perspective but never take its name, whoever built the library.
-        me.topologyLibrary.declaredPerspectives ??= () => me.declaredPerspectives();
+        me.topologyLibrary.declaredPerspectives ??= me.declaredPerspectives.bind(me);
         me.initializeWorkspaceTopology();
 
         me.getStateProvider().getStore('feed').appendBatch(25);
