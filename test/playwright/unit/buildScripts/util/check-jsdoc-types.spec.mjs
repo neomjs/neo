@@ -7,35 +7,33 @@ import {describeScan, findUnparseableTypes, extractType, inScope} from '../../..
 const scriptPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../buildScripts/util/check-jsdoc-types.mjs');
 
 /**
- * Self-test for the JSDoc-type lint: the mechanical gate that stops TS-like type expressions the
- * docs build (the jsdoc engine → catharsis) cannot parse from breaking `npm run generate-docs-json` (the last
- * `build all` step) + the docs app. Verifies it flags the build-breaking no-space record-union (+ malformed
- * types), passes the catharsis-valid spaced / parenthesized / plain / top-level-union forms, scans only
- * `/**` doc blocks (not `/*` or `//`), and scopes to the authored-source surface (src/ai/examples/apps/docs-app) —
- * intentionally broader than the docs build (unparseable JSDoc is a defect anywhere, not only where it parses today).
+ * Self-test for the JSDoc-type lint: the mechanical gate backed by Neo's native zero-dependency
+ * recursive-descent parser (`buildScripts/docs/parser/typeParser.mjs`). Verifies it accepts modern
+ * JSDoc + TypeScript forms (including no-space record unions, optional record keys, arrow functions,
+ * tuples, and `keyof`), flags malformed types inside `/**` doc blocks (ignoring `/*` and `//`), and
+ * scopes cleanly to the authored-source surface (`src`, `examples`, `apps`, `docs/app`).
  */
 const block = (...lines) => ['/**', ...lines.map(l => ' * ' + l), ' */'].join('\n');
 
 test.describe('check-jsdoc-types guard', () => {
-    test('flags a bare union in a record value with no space after the colon (the build-breaker)', () => {
-        const hits = findUnparseableTypes(block('@returns {{layout:Object|null, errors:String[]}}'));
-
-        expect(hits.map(h => h.line)).toEqual([2]);
-        expect(hits[0].tag).toBe('returns');
-        expect(hits[0].expr).toBe('{layout:Object|null, errors:String[]}')
-    });
-
-    test('passes the same union when spaced or parenthesized (the catharsis-valid forms)', () => {
-        expect(findUnparseableTypes(block('@returns {{layout: Object|null, errors: String[]}}'))).toEqual([]);
-        expect(findUnparseableTypes(block('@returns {{layout:(Object|null), errors:String[]}}'))).toEqual([])
-    });
-
-    test('passes plain / array / generic / top-level-union types', () => {
-        // a top-level `{Object|null}` union is valid — only a bare union INSIDE a record value breaks
+    test('accepts no-space record unions and modern TS constructs under native typeParser', () => {
         expect(findUnparseableTypes(block(
+            '@returns {{layout:Object|null, errors:String[]}}',
+            '@param {{name?: String, readonly id: Number}} data',
+            '@param {(value: String) => Boolean} predicate',
+            '@param {keyof Neo.core.Base} key',
+            '@returns {[String, Number]}'
+        ))).toEqual([])
+    });
+
+    test('passes spaced, parenthesized, plain, array, generic, and top-level-union forms', () => {
+        expect(findUnparseableTypes(block(
+            '@returns {{layout: Object|null, errors: String[]}}',
+            '@returns {{layout:(Object|null), errors:String[]}}',
             '@param {String} a',
             '@param {String[]} b',
             '@param {Array<String>} c',
+            '@param {Array.<String>} d',
             '@returns {Object|null}'
         ))).toEqual([])
     });
@@ -46,8 +44,16 @@ test.describe('check-jsdoc-types guard', () => {
         expect(findUnparseableTypes('// @returns {Object|null|}')).toEqual([])
     });
 
-    test('flags a malformed type INSIDE a /** doc block', () => {
-        expect(findUnparseableTypes(block('@member {String[}')).map(h => h.line)).toEqual([2])
+    test('flags malformed type expressions INSIDE a /** doc block', () => {
+        const hits = findUnparseableTypes(block(
+            '@member {String[}',
+            '@returns {{layout:}}',
+            '@param {Object|} broken',
+            '@param {(a: String)} missingArrow'
+        ));
+
+        expect(hits.map(h => h.line)).toEqual([2, 3, 4, 5]);
+        expect(hits.map(h => h.tag)).toEqual(['member', 'returns', 'param', 'param'])
     });
 
     test('extractType returns the inner type expression (tag braces stripped)', () => {

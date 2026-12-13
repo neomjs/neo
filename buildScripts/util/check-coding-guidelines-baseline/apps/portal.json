@@ -7,7 +7,6 @@
     "class-summary-first": ["Helper"]
   },
   "apps/portal/canvas/ServicesCanvas.mjs": {
-    "compact-jsdoc-loss": ["ServicesCanvas.rotation"],
     "max-positional-params": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawKernel","ServicesCanvas.drawStrata","ServicesCanvas.project","ServicesCanvas.resetRunner","ServicesCanvas.spawnParticles"],
     "method-order": ["ServicesCanvas.drawGraph","ServicesCanvas.drawHex","ServicesCanvas.drawParticles","ServicesCanvas.findNearestNode","ServicesCanvas.findNeighbors","ServicesCanvas.initKernel","ServicesCanvas.project","ServicesCanvas.render","ServicesCanvas.updateProjection","ServicesCanvas.updateRotation"]
   },
@@ -48,14 +47,12 @@
     "class-summary-first": ["TimelineSection"]
   },
   "apps/portal/service/Seo.mjs": {
-    "compact-jsdoc-loss": ["Seo.windowStates"],
     "method-order": ["Seo.getTitle"],
     "no-private-methods": ["Seo.#getWindowState"],
     "prefer-me-alias": ["Seo.onRouteChanged","Seo.setRouteTitle","Seo.setTitle"]
   },
   "apps/portal/store/BlogMedium.mjs": {
-    "class-summary-first": ["BlogMedium"],
-    "compact-jsdoc-loss": ["BlogMedium.sorters"]
+    "class-summary-first": ["BlogMedium"]
   },
   "apps/portal/store/BlogNeo.mjs": {
     "class-summary-first": ["BlogNeo"]
@@ -86,9 +83,6 @@
   },
   "apps/portal/store/TimelineSections.mjs": {
     "class-summary-first": ["TimelineSections"]
-  },
-  "apps/portal/store/Videos.mjs": {
-    "compact-jsdoc-loss": ["Videos.filters","Videos.sorters"]
   },
   "apps/portal/view/ViewportStateProvider.mjs": {
     "class-summary-first": ["ViewportStateProvider"]
@@ -124,11 +118,9 @@
   },
   "apps/portal/view/home/ContentBox.mjs": {
     "class-summary-first": ["ContentBox"],
-    "compact-jsdoc-loss": ["ContentBox.baseCls"],
     "prefer-me-alias": ["ContentBox.afterSetRoute","ContentBox.afterSetWindowId"]
   },
   "apps/portal/view/home/FeatureSection.mjs": {
-    "compact-jsdoc-loss": ["FeatureSection.learnMoreText_","FeatureSection.linksLabel"],
     "method-order": ["FeatureSection.afterSetHeadline","FeatureSection.afterSetLearnMoreRoute"],
     "static-config-order": ["FeatureSection.items","FeatureSection.layout"]
   },
@@ -154,15 +146,8 @@
   "apps/portal/view/home/parts/Features.mjs": {
     "static-config-order": ["Features.itemDefaults"]
   },
-  "apps/portal/view/home/parts/Grid.mjs": {
-    "compact-jsdoc-loss": ["Grid.headline","Grid.learnMoreText","Grid.subHeadline"]
-  },
   "apps/portal/view/home/parts/How.mjs": {
-    "class-summary-first": ["How"],
-    "compact-jsdoc-loss": ["How.subHeadline"]
-  },
-  "apps/portal/view/home/parts/Planning.mjs": {
-    "compact-jsdoc-loss": ["Planning.headline","Planning.learnMoreText","Planning.subHeadline"]
+    "class-summary-first": ["How"]
   },
   "apps/portal/view/home/parts/References.mjs": {
     "class-summary-first": ["References"],
@@ -180,8 +165,7 @@
     "class-summary-first": ["Component"]
   },
   "apps/portal/view/learn/CubeLayoutButton.mjs": {
-    "class-summary-first": ["CubeLayoutButton"],
-    "compact-jsdoc-loss": ["CubeLayoutButton.activateText","CubeLayoutButton.deactivateText"]
+    "class-summary-first": ["CubeLayoutButton"]
   },
   "apps/portal/view/learn/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"]
@@ -195,7 +179,6 @@
   },
   "apps/portal/view/news/TabContainer.mjs": {
     "class-summary-first": ["NewsTabContainer"],
-    "compact-jsdoc-loss": ["NewsTabContainer.cls","NewsTabContainer.unmountConfigs"],
     "static-config-order": ["NewsTabContainer.className"]
   },
   "apps/portal/view/news/TabContainerController.mjs": {
@@ -229,8 +212,7 @@
     "class-summary-first": ["Container"]
   },
   "apps/portal/view/news/medium/List.mjs": {
-    "class-summary-first": ["List"],
-    "compact-jsdoc-loss": ["List.baseCls"]
+    "class-summary-first": ["List"]
   },
   "apps/portal/view/news/pulls/Component.mjs": {
     "method-order": ["Component.getReviewStateCls"]
@@ -274,8 +256,5 @@
   },
   "apps/portal/view/news/tickets/PageContainer.mjs": {
     "class-summary-first": ["TicketPageContainer"]
-  },
-  "apps/portal/view/news/videos/List.mjs": {
-    "compact-jsdoc-loss": ["List.baseCls"]
   }
 }

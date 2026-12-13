@@ -1,6 +1,5 @@
 {
   "src/dialog/Base.mjs": {
-    "compact-jsdoc-loss": ["Dialog.maximizeCls","Dialog.minimizeCls","Dialog.restoreCls"],
     "method-jsdoc": ["Dialog.executeHeaderAction"],
     "method-order": ["Dialog.#afterAnimation","Dialog.#releaseBoundaryObservation","Dialog.afterSetTitle","Dialog.initVnode"],
     "no-method-const": ["Dialog.afterSetDraggable","Dialog.afterSetResizable","Dialog.focusOnArrival","Dialog.getFirstField","Dialog.settleSheetSnap","Dialog.show","Dialog.syncDesktopResize","Dialog.syncTrapFocus"],

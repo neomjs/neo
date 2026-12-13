@@ -44,7 +44,6 @@
   },
   "examples/table/nestedRecordFields/EditUserDialog.mjs": {
     "class-summary-first": ["EditUserDialog"],
-    "compact-jsdoc-loss": ["EditUserDialog.title"],
     "static-config-order": ["EditUserDialog.itemDefaults"]
   },
   "examples/table/nestedRecordFields/MainModel.mjs": {

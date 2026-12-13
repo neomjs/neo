@@ -5,7 +5,6 @@
   },
   "apps/route/view/CenterContainer.mjs": {
     "class-summary-first": ["CenterContainer"],
-    "compact-jsdoc-loss": ["CenterContainer.layout"],
     "missing-config-jsdoc": ["CenterContainer.baseCls"]
   },
   "apps/route/view/FooterContainer.mjs": {

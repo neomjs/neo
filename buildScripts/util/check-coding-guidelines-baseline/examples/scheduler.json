@@ -17,9 +17,6 @@
     "prefer-me-alias": ["DepotViewport.onConstructed","DepotViewport.onGestureEnd","DepotViewport.onGestureMove","DepotViewport.onSelectSnap","DepotViewport.onStopChange","DepotViewport.updateStatusDisplay"],
     "static-config-order": ["DepotViewport.items"]
   },
-  "examples/scheduler/eventEditor/AppointmentEditor.mjs": {
-    "compact-jsdoc-loss": ["AppointmentEditor.headerConfig"]
-  },
   "examples/scheduler/eventEditor/RoomModel.mjs": {
     "missing-config-jsdoc": ["RoomModel.className","RoomModel.fields"]
   },

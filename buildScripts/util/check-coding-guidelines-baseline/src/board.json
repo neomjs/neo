@@ -1,11 +1,9 @@
 {
   "src/board/CardEditor.mjs": {
-    "compact-jsdoc-loss": ["CardEditor.fieldMap","CardEditor.headerConfig","CardEditor.title"],
     "max-positional-params": ["CardEditor.parseFieldValue"],
     "prefer-me-alias": ["CardEditor.afterSetCard"]
   },
   "src/board/Column.mjs": {
-    "compact-jsdoc-loss": ["Column.windowRecords"],
     "method-jsdoc": ["Column.updateSpacers"],
     "method-order": ["Column.afterSetCollapsed","Column.applyBodyScroll","Column.applyColor","Column.createHeaderNodes","Column.measureWindow","Column.onBodyScroll","Column.scheduleWindowMeasurement"],
     "prefer-me-alias": ["Column.afterSetMaxRenderedCards","Column.construct","Column.get retentionLimit","Column.get windowCapacity","Column.onBodyScroll","Column.setWindowStart","Column.syncSummary"],
@@ -19,7 +17,6 @@
     "prefer-me-alias": ["ColumnSortZone.onDragEnd","ColumnSortZone.onDragMove"]
   },
   "src/board/Container.mjs": {
-    "compact-jsdoc-loss": ["Board.ariaLabel_","Board.cardMap","Board.columnSortZoneConfig","Board.retainedCards","Board.sortZoneConfig"],
     "max-positional-params": ["Board.#recordsForColumn"],
     "method-order": ["Board.#adopt","Board.activateCard","Board.afterSetColumnSummary","Board.afterSetColumnsResortable","Board.afterSetSelectionModel","Board.afterSetStore","Board.getCard","Board.getCardEditor","Board.getColumnConfigs","Board.rebalanceColumn"],
     "no-private-methods": ["Board.#adopt","Board.#projectionRecords","Board.#recordsForColumn"],

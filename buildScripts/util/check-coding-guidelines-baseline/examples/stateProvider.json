@@ -15,12 +15,10 @@
     "static-config-order": ["MemberList.activeIndex"]
   },
   "examples/stateProvider/advanced/ProfileDialog.mjs": {
-    "compact-jsdoc-loss": ["ProfileDialog.title"],
     "static-config-order": ["ProfileDialog.items"]
   },
   "examples/stateProvider/dialog/EditUserDialog.mjs": {
     "class-summary-first": ["EditUserDialog"],
-    "compact-jsdoc-loss": ["EditUserDialog.title"],
     "static-config-order": ["EditUserDialog.items"]
   },
   "examples/stateProvider/dialog/EditUserDialogController.mjs": {
@@ -56,13 +54,11 @@
   },
   "examples/stateProvider/inlineNoStateProvider/MainContainerController.mjs": {
     "class-summary-first": ["MainContainerController"],
-    "compact-jsdoc-loss": ["MainContainerController.button1Text_","MainContainerController.button2Text_"],
     "max-positional-params": ["MainContainerController.updateReferences"],
     "method-order": ["MainContainerController.onComponentConstructed"]
   },
   "examples/stateProvider/multiWindow/EditUserDialog.mjs": {
     "class-summary-first": ["EditUserDialog"],
-    "compact-jsdoc-loss": ["EditUserDialog.title","EditUserDialog.wrapperStyle"],
     "static-config-order": ["EditUserDialog.items"]
   },
   "examples/stateProvider/multiWindow/EditUserDialogController.mjs": {

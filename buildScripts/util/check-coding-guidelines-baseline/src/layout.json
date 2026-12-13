@@ -5,7 +5,6 @@
   },
   "src/layout/Card.mjs": {
     "class-summary-first": ["Card"],
-    "compact-jsdoc-loss": ["Card.loadParticipants","Card.loadingModules","Card.loadingModulesById"],
     "max-positional-params": ["Card.applyChildAttributes"],
     "missing-config-jsdoc": ["Card.removeInactiveCards"],
     "no-private-methods": ["Card.#loadModuleOnce"]

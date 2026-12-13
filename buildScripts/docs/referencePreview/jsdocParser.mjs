@@ -1,11 +1,14 @@
+import {collectTypeReferences} from '../parser/typeParser.mjs';
+
 /**
  * @module buildScripts/docs/referencePreview/jsdocParser
- * @summary Pure JSDoc block-comment parser and catalog type-reference span extractor for the
- * Option E API Reference preview manifest (`schemaVersion: 1`).
+ * @summary Pure JSDoc block-comment parser and AST-backed catalog type-reference span extractor
+ * for the Option E API Reference manifest (`schemaVersion: 2`).
  */
 
 const ACCESS_TAGS      = new Set(['public', 'protected', 'private']);
 const NEO_CLASS_REF_RE = /\b(?:Neo|Docs|Portal)(?:\.[A-Za-z_]\w*)*\b/g;
+const NEO_NS_PREFIX_RE = /^(?:Neo|Docs|Portal)(?:\.[A-Za-z_]\w*)*$/;
 
 /**
  * @summary Returns a blank parsed JSDoc object with all collection fields initialized.
@@ -18,6 +21,7 @@ export function createEmptyJsdoc() {
         defaultOverride: null,
         deprecated     : null,
         description    : '',
+        docName        : null,
         endPos         : 0,
         eventName      : null,
         extends        : [],
@@ -25,8 +29,10 @@ export function createEmptyJsdoc() {
         line           : null,
         memberDefault  : null,
         memberName     : null,
+        memberOf       : null,
         memberType     : '',
         mixes          : [],
+        moduleName     : null,
         params         : [],
         reactive       : false,
         readonly       : false,
@@ -69,41 +75,263 @@ function splitBalancedType(text) {
 }
 
 /**
+ * @summary Finds the closing `]` matching an opening `[` at index `0`, ignoring nested brackets and quotes.
+ * @param {String} text
+ * @returns {Number} Index of matching `]`, or `-1`.
+ */
+function findMatchingBracket(text) {
+    let bracket = 0,
+        brace   = 0,
+        paren   = 0,
+        quote   = '';
+
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+
+        if (quote) {
+            if (ch === '\\') {
+                i++
+            } else if (ch === quote) {
+                quote = ''
+            }
+            continue
+        }
+
+        if (ch === '\'' || ch === '"' || ch === '`') {
+            quote = ch
+        } else if (ch === '[') {
+            bracket++
+        } else if (ch === ']') {
+            bracket--;
+            if (bracket === 0 && brace === 0 && paren === 0) return i
+        } else if (ch === '{') {
+            brace++
+        } else if (ch === '}' && brace > 0) {
+            brace--
+        } else if (ch === '(') {
+            paren++
+        } else if (ch === ')' && paren > 0) {
+            paren--
+        }
+    }
+
+    return -1
+}
+
+/**
+ * @summary Scans one balanced JS default value expression starting at `startIdx`, preserving inner
+ * whitespace inside `{...}`, `[...]`, `(...)`, string literals, `new Foo(...)`, and arrow functions.
+ * @param {String} text
+ * @param {Number} startIdx
+ * @returns {{value: String, endIdx: Number}}
+ */
+function scanBalancedDefaultValue(text, startIdx) {
+    let   i   = startIdx;
+    const len = text.length;
+
+    while (i < len && (text[i] === ' ' || text[i] === '\t')) i++;
+
+    const valueStart = i;
+    if (i >= len) return {endIdx: i, value: ''};
+
+    const advanceBalanced = () => {
+        let brace   = 0,
+            bracket = 0,
+            paren   = 0,
+            quote   = '';
+
+        const first = text[i];
+        if (first === '\'' || first === '"' || first === '`') {
+            quote = first;
+            i++;
+            while (i < len) {
+                if (text[i] === '\\') {
+                    i += 2;
+                    continue
+                }
+                if (text[i] === quote) {
+                    i++;
+                    return
+                }
+                i++
+            }
+            return
+        }
+
+        while (i < len) {
+            const ch = text[i];
+
+            if (quote) {
+                if (ch === '\\') {
+                    i += 2;
+                    continue
+                }
+                if (ch === quote) quote = '';
+                i++;
+                continue
+            }
+
+            if (ch === '\'' || ch === '"' || ch === '`') {
+                quote = ch;
+                i++;
+                continue
+            }
+
+            if (ch === '{') {
+                brace++;
+                i++;
+                continue
+            }
+            if (ch === '}') {
+                if (brace > 0) {
+                    brace--;
+                    i++;
+                    if (brace === 0 && bracket === 0 && paren === 0 && first === '{') return;
+                    continue
+                }
+                break
+            }
+            if (ch === '[') {
+                bracket++;
+                i++;
+                continue
+            }
+            if (ch === ']') {
+                if (bracket > 0) {
+                    bracket--;
+                    i++;
+                    if (brace === 0 && bracket === 0 && paren === 0 && first === '[') return;
+                    continue
+                }
+                break
+            }
+            if (ch === '(') {
+                paren++;
+                i++;
+                continue
+            }
+            if (ch === ')') {
+                if (paren > 0) {
+                    paren--;
+                    i++;
+                    if (brace === 0 && bracket === 0 && paren === 0 && first === '(') return;
+                    continue
+                }
+                break
+            }
+
+            if (brace === 0 && bracket === 0 && paren === 0 && /\s/.test(ch)) {
+                break
+            }
+
+            i++
+        }
+    };
+
+    // Handle `new Constructor(...)` or `async (...) => ...`
+    if (/^new\s+/.test(text.slice(i))) {
+        i += 3;
+        while (i < len && (text[i] === ' ' || text[i] === '\t')) i++;
+        advanceBalanced()
+    } else if (/^async\s+/.test(text.slice(i))) {
+        i += 5;
+        while (i < len && (text[i] === ' ' || text[i] === '\t')) i++;
+        advanceBalanced()
+    } else {
+        advanceBalanced()
+    }
+
+    // Handle arrow function `(...) => body` or `arg => body`
+    const arrowMatch = /^[^\S\n]*=>[^\S\n]*/.exec(text.slice(i));
+    if (arrowMatch) {
+        i += arrowMatch[0].length;
+        advanceBalanced()
+    }
+
+    return {
+        endIdx: i,
+        value : text.slice(valueStart, i).trim()
+    }
+}
+
+/**
+ * @summary Parses an inline `@member` / `@property` declaration (`name=default description` or
+ * `[name=default] description`) without truncating defaults that contain spaces or nested brackets.
+ * @param {String} rest
+ * @returns {{name: String, defaultValue: String|null, optional: Boolean, description: String}}
+ */
+export function parseMemberDeclaration(rest) {
+    const trimmed = String(rest || '').trim();
+    if (!trimmed) {
+        return {defaultValue: null, description: '', name: '', optional: false}
+    }
+
+    if (trimmed.startsWith('[')) {
+        const closeIdx = findMatchingBracket(trimmed);
+        if (closeIdx > 0) {
+            const inner       = trimmed.slice(1, closeIdx).trim(),
+                  description = trimmed.slice(closeIdx + 1).trim().replace(/^-\s+/, ''),
+                  eqIdx       = inner.indexOf('=');
+
+            if (eqIdx > 0) {
+                return {
+                    defaultValue: inner.slice(eqIdx + 1).trim(),
+                    description,
+                    name        : inner.slice(0, eqIdx).trim(),
+                    optional    : true
+                }
+            }
+
+            return {defaultValue: null, description, name: inner, optional: true}
+        }
+    }
+
+    const nameMatch = /^([^\s=]+)/.exec(trimmed);
+    if (!nameMatch) {
+        return {defaultValue: null, description: trimmed, name: '', optional: false}
+    }
+
+    const name      = nameMatch[1],
+          afterName = trimmed.slice(name.length),
+          eqMatch   = /^[^\S\n]*=[^\S\n]*/.exec(afterName);
+
+    if (eqMatch) {
+        const defaultStart = name.length + eqMatch[0].length,
+              scanned      = scanBalancedDefaultValue(trimmed, defaultStart),
+              description  = trimmed.slice(scanned.endIdx).trim().replace(/^-\s+/, '');
+
+        return {
+            defaultValue: scanned.value || null,
+            description,
+            name,
+            optional    : false
+        }
+    }
+
+    return {
+        defaultValue: null,
+        description : afterName.trim().replace(/^-\s+/, ''),
+        name,
+        optional    : false
+    }
+}
+
+/**
  * @summary Parses a single `@param` / `@property` body (`{Type} [name=default] description`).
  * @param {String} text
  * @returns {{name: String, type: String, optional: Boolean, defaultValue: String|null, description: String}}
  */
 function parseParamTag(text) {
-    const {type, rest} = splitBalancedType(text);
-    let   name         = '',
-          optional     = false,
-          defaultValue = null,
-          description  = '';
+    const {type, rest} = splitBalancedType(text),
+          decl         = parseMemberDeclaration(rest);
 
-    if (rest.startsWith('[')) {
-        const closeIdx = rest.indexOf(']');
-        if (closeIdx > 0) {
-            optional = true;
-            const inner = rest.slice(1, closeIdx).trim(),
-                  eqIdx = inner.indexOf('=');
-
-            if (eqIdx > 0) {
-                name         = inner.slice(0, eqIdx).trim();
-                defaultValue = inner.slice(eqIdx + 1).trim()
-            } else {
-                name = inner
-            }
-            description = rest.slice(closeIdx + 1).trim().replace(/^-\s+/, '')
-        }
-    } else {
-        const match = /^(\S+)(?:\s+([\s\S]*))?$/.exec(rest);
-        if (match) {
-            name        = match[1];
-            description = (match[2] || '').trim().replace(/^-\s+/, '')
-        }
+    return {
+        defaultValue: decl.defaultValue,
+        description : decl.description,
+        name        : decl.name,
+        optional    : decl.optional,
+        type
     }
-
-    return {defaultValue, description, name, optional, type}
 }
 
 /**
@@ -150,10 +378,10 @@ export function parseJsdocComment(comment) {
             continue
         }
 
-        const tagMatch = /^@([A-Za-z][\w-]*)(?:\s+(.*))?$/.exec(trimmed);
+        const tagMatch = /^@([A-Za-z][\w-]*)(!)?(?:\s+(.*))?$/.exec(trimmed);
         if (tagMatch) {
             currentTag = {
-                lines: tagMatch[2] ? [tagMatch[2]] : [],
+                lines: tagMatch[3] ? [tagMatch[3]] : [],
                 name : tagMatch[1].toLowerCase()
             };
             tags.push(currentTag)
@@ -184,6 +412,15 @@ export function parseJsdocComment(comment) {
             case 'class':
                 if (body) parsed.className = body.split(/\s+/)[0];
                 break;
+            case 'module':
+                if (body) parsed.moduleName = body.split(/\s+/)[0];
+                break;
+            case 'memberof':
+                if (body) parsed.memberOf = body.split(/\s+/)[0];
+                break;
+            case 'name':
+                if (body) parsed.docName = body.split(/\s+/)[0];
+                break;
             case 'extends':
             case 'augments':
                 if (body) parsed.extends.push(body.split(/\s+/)[0]);
@@ -197,20 +434,21 @@ export function parseJsdocComment(comment) {
                 if (type) parsed.memberType = type;
 
                 if (rest) {
-                    const declMatch = /^\[?([^\s=\]]+)(?:=([^\s\]]+))?\]?(?:\s+([\s\S]*))?$/.exec(rest);
-                    if (declMatch) {
-                        parsed.memberName    = declMatch[1];
-                        parsed.memberDefault = declMatch[2] ?? null;
-                        if (declMatch[3]?.trim()) {
-                            parsed.description = [parsed.description, declMatch[3].trim()].filter(Boolean).join('\n\n')
+                    const decl = parseMemberDeclaration(rest);
+                    if (decl.name) {
+                        parsed.memberName    = decl.name;
+                        parsed.memberDefault = decl.defaultValue;
+                        if (decl.description) {
+                            parsed.description = [parsed.description, decl.description].filter(Boolean).join('\n\n')
                         }
                     }
                 }
                 break
             }
             case 'type': {
-                const {type} = splitBalancedType(body);
-                if (type) parsed.memberType = type;
+                const {rest, type} = splitBalancedType(body);
+                const resolvedType = type || rest.split(/\s+/)[0];
+                if (resolvedType) parsed.memberType = resolvedType;
                 break
             }
             case 'default':
@@ -284,7 +522,8 @@ export function combineProse(summary, description) {
 }
 
 /**
- * @summary Builds `typeReferences` (`[{start, end, classId, status}]`) matching `MainContainer#renderType`.
+ * @summary Builds `typeReferences` (`[{start, end, classId, status}]`) backed by `typeParser.mjs`
+ * AST spans so string literals and record keys never false-match; falls back cleanly on non-standard text.
  * @param {String}      typeText
  * @param {Set<String>} catalogIds
  * @returns {Array<{start: Number, end: Number, classId: String, status: 'preview'|'unresolved'}>}
@@ -294,19 +533,33 @@ export function buildTypeReferences(typeText, catalogIds) {
         return []
     }
 
-    const refs = [];
-    for (const match of typeText.matchAll(NEO_CLASS_REF_RE)) {
-        const classId = match[0],
-              start   = match.index,
-              end     = start + classId.length;
+    try {
+        const refs = [];
+        for (const {end, name, start} of collectTypeReferences(typeText)) {
+            if (catalogIds.has(name) || NEO_NS_PREFIX_RE.test(name)) {
+                refs.push({
+                    classId: name,
+                    end,
+                    start,
+                    status : catalogIds.has(name) ? 'preview' : 'unresolved'
+                })
+            }
+        }
+        return refs
+    } catch {
+        const refs = [];
+        for (const match of typeText.matchAll(NEO_CLASS_REF_RE)) {
+            const classId = match[0],
+                  start   = match.index,
+                  end     = start + classId.length;
 
-        refs.push({
-            classId,
-            end,
-            start,
-            status: catalogIds.has(classId) ? 'preview' : 'unresolved'
-        })
+            refs.push({
+                classId,
+                end,
+                start,
+                status: catalogIds.has(classId) ? 'preview' : 'unresolved'
+            })
+        }
+        return refs
     }
-
-    return refs
 }

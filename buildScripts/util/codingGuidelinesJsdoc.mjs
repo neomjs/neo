@@ -1,5 +1,3 @@
-import {parseExpressionAt} from 'acorn';
-
 // Plain prose may mention a user, an npm scope or a decorator. Only an intended documentation
 // tag has metadata to lose when it follows another tag on the same line.
 const memberTags = new Set((
@@ -43,72 +41,6 @@ function tagLines(comment) {
 }
 
 /**
- * @summary Reads the member name and inline default after its balanced type. Record and function
- * types may themselves contain braces or span several lines.
- * @param {String} text Tag text after `@member`.
- * @returns {{type: String, declaration: String}}
- */
-function splitMember(text) {
-    text = text.trimStart();
-
-    if (text.startsWith('{')) {
-        let depth = 1;
-        for (let i = 1; i < text.length; i++) {
-            if (text[i] === '\\') {
-                i++
-            } else if (text[i] === '{') {
-                depth++
-            } else if (text[i] === '}' && --depth === 0) {
-                return {type: text.slice(1, i), declaration: text.slice(i + 1).trimStart()}
-            }
-        }
-    }
-
-    return {type: '', declaration: text}
-}
-
-/**
- * @summary A space after a finished default begins its description. Inside a literal, constructor
- * call or function expression the same space truncates the value JSDoc publishes.
- * @param {String} declaration The member name followed by its optional inline default.
- * @param {Boolean} compact Whether the entire comment occupies one line.
- * @param {Boolean} collectionType Whether the declared type has its default extracted from the source line.
- * @returns {Boolean}
- */
-function losesInlineDefault(declaration, compact, collectionType) {
-    const match = /^\[?[^\s=\]]+([^\S\n]*=[^\S\n]*)(\S+)([^\n]*)/.exec(declaration);
-
-    if (!match) return false;
-
-    const [, equals, token, remainder] = match,
-          value = declaration.startsWith('[') ? token.replace(/\]$/, '') : token;
-
-    if (/\s/.test(equals)) return true;
-    // The generator re-extracts truthy array/object defaults, including named constants. In a
-    // one-line block there is no newline after the equals sign, so that extraction is empty.
-    if (compact && (/^[{\[]/.test(token) || (collectionType && !/^(?:null|false|0|NaN|undefined)$/.test(value)))) return true;
-    if (!remainder.trim()) return false;
-
-    if (['new', 'function', 'async'].includes(token) || /^\s*=>/.test(remainder)) {
-        try {
-            const expression = parseExpressionAt(token + remainder, 0, {ecmaVersion: 'latest'});
-            return ['NewExpression', 'FunctionExpression', 'ArrowFunctionExpression'].includes(expression.type)
-        } catch {
-            return false
-        }
-    }
-
-    if (!/^['"`({\[]/.test(token)) return false;
-
-    try {
-        parseExpressionAt(token, 0, {ecmaVersion: 'latest'});
-        return false
-    } catch {
-        return true
-    }
-}
-
-/**
  * @summary Whether the local config carries its own standalone reactive marker.
  * @param {Object|null} comment An Acorn JSDoc block comment.
  * @returns {Boolean}
@@ -118,13 +50,17 @@ export function hasReactiveTag(comment) {
 }
 
 /**
- * @summary Reports documented metadata loss from a misplaced tag or an inline member default.
- * @param {Object} comment An Acorn JSDoc block comment.
- * @param {Function} report Receives the violated rule once per comment.
+ * @summary Reports documented metadata loss when a second JSDoc tag shares a line with another tag or prose.
+ *
+ * Neo's native Acorn docs extractor parses defaults directly from the AST and balanced inline JSDoc
+ * expressions, so legacy `jsdoc-api` inline-default truncation rules no longer apply. Starting each
+ * JSDoc tag on its own line remains required so access and modifier tags are never swallowed into
+ * prose descriptions.
+ * @param {Object}   comment An Acorn JSDoc block comment.
+ * @param {Function} report  Receives the violated rule once per comment.
  */
 export function checkMemberDoc(comment, report) {
-    const lines   = tagLines(comment),
-          compact = !comment.value.includes('\n');
+    const lines = tagLines(comment);
 
     for (const line of lines) {
         const prose = line.replace(/`[^`]*`|\{@[\w-]+[^}]*\}/g, '')
@@ -136,17 +72,5 @@ export function checkMemberDoc(comment, report) {
             report('compact-jsdoc-loss');
             return
         }
-    }
-
-    const member = lines.findIndex(line => /^@member\b/.test(line));
-    if (member === -1) return;
-
-    const {type, declaration} = splitMember(lines.slice(member).join('\n').slice('@member'.length)),
-          separateDefault     = lines.find(line => /^@default(?:value)?\s+/.test(line)),
-          firstType           = type.trim().replace(/^[(!?]+/, '').split('|')[0].trim(),
-          collectionType      = /^(?:Array\b|Object\b|\{)/i.test(firstType) || firstType.endsWith('[]');
-
-    if (losesInlineDefault(declaration, compact, collectionType) || (separateDefault && collectionType)) {
-        report('compact-jsdoc-loss')
     }
 }

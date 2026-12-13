@@ -6,9 +6,12 @@ import {fileURLToPath} from 'node:url';
 import {test, expect}  from '@playwright/test';
 import {buildReferencePreview,
         collectCanonicalExampleIndex,
+        generateClassHierarchy,
         MAX_OUTPUT_BYTES,
         resolveClassExamples,
         SCHEMA_VERSION}          from '../../../../buildScripts/docs/referencePreview/build.mjs';
+import {parseJsdocComment,
+        parseMemberDeclaration}  from '../../../../buildScripts/docs/referencePreview/jsdocParser.mjs';
 import {computeEnginePackageDigest,
         resolveSourceRevision,
         writeSourceRevisionFile} from '../../../../buildScripts/docs/referencePreview/sourceRevision.mjs';
@@ -700,6 +703,129 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(publishWf).toContain('node buildScripts/docs/referencePreview/sourceRevision.mjs --write')
         } finally {
             fs.rmSync(tmpWs, {force: true, recursive: true})
+        }
+    });
+
+    test('preserves inline defaults containing spaces, nested braces/brackets, and constructors without leaking into descriptions', () => {
+        const cases = [
+            {raw: '_vdom={cn: []}',                  name: '_vdom',         defaultValue: '{cn: []}',             description: ''},
+            {raw: "_vdom={tag: 'canvas'}",           name: '_vdom',         defaultValue: "{tag: 'canvas'}",      description: ''},
+            {raw: 'minimap={enabled: false}',        name: 'minimap',       defaultValue: '{enabled: false}',     description: ''},
+            {raw: "cls=['a', 'b'] CSS classes",      name: 'cls',           defaultValue: "['a', 'b']",           description: 'CSS classes'},
+            {raw: "greeting='hello world' Greeting", name: 'greeting',      defaultValue: "'hello world'",        description: 'Greeting'},
+            {raw: 'queuedEffects=new Set()',         name: 'queuedEffects', defaultValue: 'new Set()',            description: ''},
+            {raw: '[pair=[1, 2]] Coordinate pair',   name: 'pair',          defaultValue: '[1, 2]',               description: 'Coordinate pair'}
+        ];
+
+        for (const item of cases) {
+            expect(parseMemberDeclaration(item.raw), item.raw).toMatchObject({
+                defaultValue: item.defaultValue,
+                description : item.description,
+                name        : item.name
+            })
+        }
+
+        const parsed = parseJsdocComment({
+            end  : 80,
+            loc  : {start: {line: 143}},
+            start: 0,
+            type : 'Block',
+            value: '*\n * @member {Object} _vdom={cn: []}\n '
+        });
+        expect(parsed.memberName).toBe('_vdom');
+        expect(parsed.memberDefault).toBe('{cn: []}');
+        expect(parsed.description).toBe('')
+    });
+
+    test('closes defineComponent, non-class @class/module:Neo.config, multi-class helper, and duplicate childapp className gaps', async () => {
+        const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-ref-gaps-'));
+
+        try {
+            const files = [
+                'src/core/Base.mjs',
+                'src/container/Viewport.mjs',
+                'src/functional/component/Base.mjs',
+                'src/core/EffectManager.mjs',
+                'src/vdom/util/StringFromVnode.mjs',
+                'src/DefaultConfig.mjs',
+                'src/Neo.mjs',
+                'src/main/addon/EventSimulator.mjs',
+                'apps/email/view/ComposeView.mjs',
+                'apps/email/view/DetailView.mjs',
+                'apps/email/view/MainView.mjs',
+                'apps/legit/childapps/preview/MainContainer.mjs',
+                'apps/portal/childapps/preview/MainContainer.mjs'
+            ];
+
+            const result = await buildReferencePreview({
+                appNames : ['Email', 'Legit', 'Portal'],
+                cwd      : repoRoot,
+                files,
+                insideNeo: true,
+                outputDir: tmpOut
+            });
+
+            const readCls = id => JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes', `${id}.json`), 'utf8'));
+
+            // Gap 1: defineComponent(...) functional components
+            for (const id of ['Email.view.ComposeView', 'Email.view.DetailView', 'Email.view.MainView']) {
+                const cls = readCls(id);
+                expect(cls.parent).toBe('Neo.functional.component.Base');
+                expect(cls.members.some(m => m.kind === 'method' && m.name === 'createVdom')).toBe(true)
+            }
+
+            // Gap 2: core non-class @class singletons + module:Neo.config + @module Neo
+            const effectMgr = readCls('Neo.core.EffectManager');
+            expect(effectMgr.singleton).toBe(true);
+            expect(effectMgr.members.some(m => m.kind === 'method' && m.name === 'addDependency')).toBe(true);
+            expect(effectMgr.members.some(m => m.kind === 'getter' && m.name === 'isTrackingPaused')).toBe(true);
+
+            const stringFromVnode = readCls('Neo.vdom.util.StringFromVnode');
+            expect(stringFromVnode.singleton).toBe(true);
+            expect(stringFromVnode.members.some(m => m.kind === 'method' && m.name === 'create')).toBe(true);
+
+            const neoConfig = readCls('Neo.config');
+            expect(neoConfig.isModule).toBe(true);
+            expect(neoConfig.members.some(m => m.name === 'applyBodyCls' && m.type === 'Boolean')).toBe(true);
+            expect(neoConfig.members.some(m => m.name === 'resourcesPath')).toBe(true);
+            expect(neoConfig.members.some(m => m.name === 'cesiumJsToken')).toBe(true);
+
+            const neoModule = readCls('Neo');
+            expect(neoModule.isModule).toBe(true);
+            expect(neoModule.members.some(m => m.kind === 'method' && m.name === 'setupClass')).toBe(true);
+
+            // Multi-class file: unexported DriveAbort must not overwrite Neo.main.addon.EventSimulator
+            const eventSim = readCls('Neo.main.addon.EventSimulator');
+            expect(eventSim.diagnostics.some(d => d.code === 'duplicateClassName')).toBe(false);
+            expect(eventSim.parent).toBe('Neo.main.addon.Base');
+
+            // Gap 3: duplicate childapp LivePreview.MainContainer disambiguated with diagnostic
+            const legitPreview  = readCls('Legit.childapps.preview.MainContainer'),
+                  portalPreview = readCls('Portal.childapps.preview.MainContainer');
+            expect(legitPreview.declaredClassName).toBe('LivePreview.MainContainer');
+            expect(portalPreview.declaredClassName).toBe('LivePreview.MainContainer');
+            expect(legitPreview.diagnostics.some(d => d.code === 'duplicateClassName')).toBe(true);
+            expect(portalPreview.diagnostics.some(d => d.code === 'duplicateClassName')).toBe(true);
+
+            // Native class-hierarchy.json omits @module entries, includes classes + singletons + defineComponent + alias
+            const hierarchy = await generateClassHierarchy({
+                appNames       : ['Email', 'Legit', 'Portal'],
+                cwd            : repoRoot,
+                existingClasses: result.rawClasses,
+                existingFiles  : result.resolvedFiles,
+                files,
+                insideNeo      : true
+            });
+            expect(hierarchy['Neo']).toBeUndefined();
+            expect(hierarchy['Neo.config']).toBeUndefined();
+            expect(hierarchy['Neo.core.EffectManager']).toBeNull();
+            expect(hierarchy['Neo.vdom.util.StringFromVnode']).toBeNull();
+            expect(hierarchy['Email.view.MainView']).toBe('Neo.functional.component.Base');
+            expect(hierarchy['LivePreview.MainContainer']).toBe('Neo.container.Viewport');
+            expect(hierarchy['Legit.childapps.preview.MainContainer']).toBe('Neo.container.Viewport');
+            expect(hierarchy['Portal.childapps.preview.MainContainer']).toBe('Neo.container.Viewport')
+        } finally {
+            fs.rmSync(tmpOut, {force: true, recursive: true})
         }
     })
 });

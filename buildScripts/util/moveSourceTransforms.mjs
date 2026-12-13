@@ -1,40 +1,18 @@
-import {parse}                        from 'acorn';
 import path                           from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {
+    bindingNames,
+    keyName,
+    memberName,
+    parseModule,
+    walkWithAncestors as walk
+} from '../docs/parser/index.mjs';
 import {staticSpecifier}              from './esmDistTransforms.mjs';
 
 /**
  * @module buildScripts/util/moveSourceTransforms
  * @summary Source-range transforms for module relocation, without executing or reprinting source modules.
  */
-
-/**
- * @summary Visits AST nodes with their parent, allowing a replacement to suppress descendant edits.
- * @param {Object} node Acorn node.
- * @param {Function} visit Visitor returning false to stop descent.
- * @param {Object|null} [parent=null] Parent node.
- * @param {Object[]} [ancestors=[]] Enclosing nodes, nearest last.
- * @returns {void}
- */
-function walk(node, visit, parent=null, ancestors=[]) {
-    if (!node || typeof node !== 'object' || typeof node.type !== 'string') return;
-    if (visit(node, parent, ancestors) === false) return;
-
-    const next = [...ancestors, node];
-    for (const value of Object.values(node)) {
-        if (Array.isArray(value)) value.forEach(child => walk(child, visit, node, next));
-        else if (value && typeof value === 'object') walk(value, visit, node, next);
-    }
-}
-
-/**
- * @summary Reads an identifier or literal property key without evaluating computed expressions.
- * @param {Object} node Property or member key.
- * @returns {String|undefined}
- */
-function keyName(node) {
-    return node?.type === 'Identifier' ? node.name : node?.type === 'Literal' ? node.value : undefined
-}
 
 /**
  * @summary Finds canonical class names declared by classes and Engine functional factories.
@@ -55,7 +33,7 @@ export function moduleClassNames(code) {
  */
 export function moduleInfo(code, {file, engineRoot}={}) {
     const names = [], applications = [], classes = [], imports = [],
-        ast     = parse(code, {ecmaVersion: 'latest', sourceType: 'module'});
+          {ast} = parseModule(code, {allowHashBang: false, collectComments: false, locations: false});
 
     for (const node of ast.body) {
         if (node.type !== 'ImportDeclaration') continue;
@@ -156,19 +134,6 @@ export function shadowsBinding(ancestors, name) {
 }
 
 /**
- * @summary Resolves a syntactic namespace chain without treating computed properties as names.
- * @param {Object} node Expression node.
- * @returns {String|null}
- */
-function memberName(node) {
-    if (!node) return null;
-    if (node.type === 'Identifier') return node.name;
-    if (node.type !== 'MemberExpression' || node.computed || node.property.type !== 'Identifier') return null;
-    const root = memberName(node.object);
-    return root ? `${root}.${node.property.name}` : null
-}
-
-/**
  * @summary Recognizes an import.meta property without interpreting arbitrary member chains.
  * @param {Object} node Expression node.
  * @param {String} name Property name.
@@ -265,12 +230,7 @@ function modulePathEdges({ast, code, from, to, mapPath, edits, references, unres
  * @returns {void}
  */
 function bindings(node, names) {
-    if (!node) return;
-    if (node.type === 'Identifier') names.add(node.name);
-    else if (node.type === 'ObjectPattern') node.properties.forEach(property => bindings(property.value ?? property.argument, names));
-    else if (node.type === 'ArrayPattern') node.elements.forEach(element => bindings(element, names));
-    else if (node.type === 'AssignmentPattern') bindings(node.left, names);
-    else if (node.type === 'RestElement') bindings(node.argument, names);
+    for (const name of bindingNames(node)) names.add(name)
 }
 
 /**
@@ -357,9 +317,12 @@ export function applySourceEdits(code, edits) {
  * @returns {Object} Rewritten code, static reference records and unresolved computed references.
  */
 export function rewriteModule({code, from, to, mapPath, classNames=new Map()}) {
-    const comments  = [], edits = [], references = [], unresolved = [], shadows = new Set(),
-        ast         = parse(code, {ecmaVersion: 'latest', sourceType: 'module', onComment: comments}),
-        sourceTypes = new Set(['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration', 'ImportExpression']);
+    const {ast, comments} = parseModule(code, {allowHashBang: false, locations: false}),
+          edits           = [],
+          references      = [],
+          unresolved      = [],
+          shadows         = new Set(),
+          sourceTypes     = new Set(['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration', 'ImportExpression']);
 
     const pathExpressions = modulePathEdges({ast, code, from, to, mapPath, edits, references, unresolved});
 

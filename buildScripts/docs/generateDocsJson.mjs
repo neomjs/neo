@@ -1,7 +1,8 @@
 import fs                           from 'fs-extra';
 import {parse, writeJSON}           from './docletPipeline/index.mjs';
 import {publishedMemberDefault}     from './docletPipeline/memberDefaults.mjs';
-import {buildReferencePreview}      from './referencePreview/build.mjs';
+import {buildReferencePreview,
+        generateClassHierarchy}     from './referencePreview/build.mjs';
 import {marked}                     from 'marked';
 import path                         from 'path';
 import {getNamespace, setNamespace} from './namespaceTree.mjs';
@@ -257,7 +258,6 @@ parse(options)
         appNames.forEach(name => appTrees[name] = {});
 
         const structure      = {};
-        const classHierarchy = {};
         const fileNamespaces = {};
 
         // Single pass through docs - do everything at once
@@ -358,12 +358,6 @@ parse(options)
             if (item.memberof === 'module:Neo.config') {
                 item.name = 'config.' + item.name;
             }
-
-            // Build class hierarchy in same pass
-            if (item.$kind === 'class' && item.neoClassName && item.neoClassName !== 'Neo') {
-                const parentClass = item.augments?.length > 0 ? item.augments[0] : null;
-                classHierarchy[item.neoClassName] = parentClass;
-            }
         }
 
         // Write all.json
@@ -404,29 +398,6 @@ parse(options)
         appNames.forEach(key => {
             generateStructure(appTrees[key], key + 'Empty', 2, docIndex);
         });
-
-        // Sort and write class hierarchy
-        const sortedKeys = Object.keys(classHierarchy).sort();
-
-        // Convert to JSON object for structured access
-        const hierarchyJson = {};
-        sortedKeys.forEach(key => {
-            hierarchyJson[key] = classHierarchy[key] || null;
-        });
-
-        writePromises.push(
-            // One key per line, not one line. Keys are already sorted above, so disjoint
-            // additions land at different offsets and git can 3-way merge them; at indent 0 every
-            // class-adding PR pair conflicts on this file with no semantic disagreement, and the
-            // only correct resolution for a generated artifact is to regenerate it. Whitespace is
-            // safe to change: the Knowledge Base hashes the PARSED `extends` value, never these
-            // bytes (neo-agent-brain `DatabaseService#createContentHash`).
-            writeJSON({
-                path  : './docs/output/class-hierarchy.json',
-                indent: 1,
-                force : true
-            }, hierarchyJson)
-        );
 
         // Filter out leaf nodes with null srcPath
         neoStructure = neoStructure.filter(item => !item.isLeaf || item.srcPath !== null);
@@ -471,26 +442,44 @@ parse(options)
             }, neoStructure)
         );
 
-        // Atomically rebuild the normalized Option E API reference preview manifest
-        // alongside legacy outputs so stale preview indexes/class JSONs never survive a rebuild.
+        // Atomically rebuild the normalized Option E API reference preview manifest and emit
+        // `docs/output/class-hierarchy.json` natively from the Acorn AST catalog (one key per line
+        // at indent 1 so disjoint class additions 3-way merge cleanly in git).
+        const excludeRegExp = new RegExp(options.excludePattern);
         writePromises.push(
             buildReferencePreview({
                 appNames,
                 cwd,
-                excludePattern: new RegExp(options.excludePattern),
+                excludePattern: excludeRegExp,
                 files         : options.files,
                 insideNeo,
                 outputDir     : path.resolve(cwd, 'docs/output/reference-preview')
-            }).then(result => {
+            }).then(async result => {
                 const sizeMb = (result.totalBytes / 1_000_000).toFixed(2);
                 console.log(`Generated docs/output/reference-preview (${result.index.counts.classes} classes, ${sizeMb} MB, sourceRevision: ${result.index.sourceRevision.status})`);
+
+                const hierarchyJson = await generateClassHierarchy({
+                    appNames,
+                    cwd,
+                    excludePattern : excludeRegExp,
+                    existingClasses: result.rawClasses,
+                    existingFiles  : result.resolvedFiles,
+                    files          : insideNeo ? [...options.files, 'apps/**/*.mjs'] : options.files,
+                    insideNeo
+                });
+
+                await writeJSON({
+                    path  : './docs/output/class-hierarchy.json',
+                    indent: 1,
+                    force : true
+                }, hierarchyJson);
+
+                console.log(`Generated docs/output/class-hierarchy.json (${Object.keys(hierarchyJson).length} classes)`)
             })
         );
 
         // Wait for all writes to complete in parallel
         await Promise.all(writePromises);
-
-        console.log('Generated docs/output/class-hierarchy.json');
 
         const processTime = (Math.round((new Date - startDate) * 100) / 100000).toFixed(2);
         console.log(`custom doclet parsing time: ${processTime}s`);

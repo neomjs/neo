@@ -8,14 +8,12 @@
     "static-config-order": ["AccordionContainer.arrowCls"]
   },
   "src/container/Base.mjs": {
-    "compact-jsdoc-loss": ["Container._vdom","Container.itemDefaults_","Container.layout_"],
     "max-positional-params": ["Container.add","Container.afterSetNeedsVdomUpdate","Container.createItem","Container.insert","Container.remove","Container.removeAt","Container.replaceAt"],
     "method-jsdoc": ["Container.mergeConfig"],
     "method-order": ["Container.afterSetDragResortable","Container.afterSetIsVnodeInitializing"]
   },
   "src/container/Panel.mjs": {
     "class-summary-first": ["Panel"],
-    "compact-jsdoc-loss": ["Panel._layout"],
     "static-config-order": ["Panel._layout"]
   },
   "src/container/Viewport.mjs": {

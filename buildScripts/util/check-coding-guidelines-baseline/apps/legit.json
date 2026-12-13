@@ -19,7 +19,6 @@
   },
   "apps/legit/view/AddFileDialog.mjs": {
     "class-summary-first": ["AddFileDialog"],
-    "compact-jsdoc-loss": ["AddFileDialog.title"],
     "missing-config-jsdoc": ["AddFileDialog.layout"],
     "static-config-order": ["AddFileDialog.items","AddFileDialog.layout"]
   },
