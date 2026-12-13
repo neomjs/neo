@@ -1,9 +1,8 @@
 import {encodeSceneHash} from '../urlCodec.mjs';
+import FrameClock        from './FrameClock.mjs';
 import FrameMeter        from './FrameMeter.mjs';
 import PhysicsEngine     from './PhysicsEngine.mjs';
 import SpaceSurface      from './SpaceSurface.mjs';
-
-const hasRaf = typeof requestAnimationFrame === 'function';
 
 /**
  * @summary Runs Gravity Desk on the transferred canvas in the Canvas Worker.
@@ -19,6 +18,17 @@ class SpaceRenderer extends SpaceSurface {
          */
         className: 'Neo.examples.worker.gravityDesk.canvas.SpaceRenderer',
         /**
+         * Mass of the next body the launcher places.
+         * @member {Number} mass=2
+         */
+        mass: 2,
+        /**
+         * Advances simulation time. Paused, the surface still redraws edits.
+         * @member {Boolean} playing_=true
+         * @reactive
+         */
+        playing_: true,
+        /**
          * @member {Object} remote
          * @reactive
          * @protected
@@ -28,21 +38,27 @@ class SpaceRenderer extends SpaceSurface {
          * @member {Boolean} singleton=true
          * @protected
          */
-        singleton: true
+        singleton: true,
+        /**
+         * Simulation seconds per wall-clock second.
+         * @member {Number} speed=1
+         */
+        speed: 1,
+        /**
+         * Kind of the next body the launcher places: `'planet'`, `'star'` or `'blackHole'`.
+         * @member {String} type='planet'
+         */
+        type: 'planet'
     }
 
     /** @member {Object|null} aim=null */
     aim = null
+    /** @member {Neo.examples.worker.gravityDesk.canvas.FrameClock|null} clock=null */
+    clock = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.PhysicsEngine} engine */
     engine = Neo.create(PhysicsEngine)
     /** @member {Number|null} lastFrame=null */
     lastFrame = null
-    /** @member {Number} nextFrame=0 Target time for the SharedWorker timer. */
-    nextFrame = 0
-    /**
-     * @member {Object} options
-     */
-    options = {grid: true, lens: 1, mass: 2, playing: true, speed: 1, type: 'planet'}
 
     /**
      * @summary Caps catch-up after a stalled worker and keeps display time separate from physics time.
@@ -51,25 +67,32 @@ class SpaceRenderer extends SpaceSurface {
     advanceFrame(now) {
         let me = this;
 
-        if (me.options.playing && me.lastFrame !== null) {
-            me.engine.advance(Math.min(now - me.lastFrame, 100) * me.options.speed / 1000)
+        if (me.playing && me.lastFrame !== null) {
+            me.engine.advance(Math.min(now - me.lastFrame, 100) * me.speed / 1000)
         }
 
         me.lastFrame = now
     }
 
     /**
+     * Triggered after the `playing` config got changed. A pause discards the wall time it spans.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetPlaying(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.cancelFrame();
+            this.requestDraw()
+        }
+    }
+
+    /**
      * @summary Cancels the single outstanding worker frame and discards the wall-clock origin.
      */
     cancelFrame() {
-        let me = this;
-
-        if (me.animationId !== null) {
-            hasRaf ? cancelAnimationFrame(me.animationId) : clearTimeout(me.animationId);
-            me.animationId = null
-        }
-
-        me.set({lastFrame: null, nextFrame: 0})
+        this.clock.cancel();
+        this.lastFrame = null
     }
 
     /**
@@ -94,14 +117,25 @@ class SpaceRenderer extends SpaceSurface {
      * @param {Object} data
      */
     configure({canvasId, windowId, ...options}) {
-        let me = this;
+        this.set(options)
+    }
 
-        if (options.playing !== undefined && options.playing !== me.options.playing) {
-            me.cancelFrame()
-        }
+    /**
+     * @summary Creates the clock that grants this renderer its frames.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        this.clock = Neo.create(FrameClock, {onFrame: this.renderLoop})
+    }
 
-        Object.assign(me.options, options);
-        me.requestDraw()
+    /**
+     * @summary Stops the clock before the renderer goes away.
+     * @param {...*} args Forwarded destroy arguments
+     */
+    destroy(...args) {
+        this.clock.destroy();
+        super.destroy(...args)
     }
 
     /**
@@ -145,8 +179,6 @@ class SpaceRenderer extends SpaceSurface {
     render() {
         let me = this;
 
-        me.animationId = null;
-
         if (!me.canRender) {
             return
         }
@@ -156,29 +188,19 @@ class SpaceRenderer extends SpaceSurface {
 
         me.advanceFrame(start);
         me.draw();
-        FrameMeter.onFrame({start, ticks: me.engine.ticks, steps: me.engine.ticks - before, playing: me.options.playing});
+        FrameMeter.onFrame({start, ticks: me.engine.ticks, steps: me.engine.ticks - before, playing: me.playing});
 
-        if (me.options.playing) {
+        if (me.playing) {
             me.requestDraw()
         }
     }
 
     /**
-     * @summary Coalesces input into the next frame. In a SharedWorker schedule against a
-     * 60 Hz clock so the time spent drawing does not accumulate in the timer interval.
+     * @summary Coalesces input into the next frame of this renderer's own clock.
      */
     requestDraw() {
-        let me = this;
-
-        if (me.canRender && me.animationId === null) {
-            if (hasRaf) {
-                me.animationId = requestAnimationFrame(me.renderLoop)
-            } else {
-                let now = performance.now();
-
-                me.nextFrame   = Math.max(now, me.nextFrame + 1000 / 60);
-                me.animationId = setTimeout(me.renderLoop, me.nextFrame - now)
-            }
+        if (this.canRender) {
+            this.clock.request()
         }
     }
 
@@ -216,8 +238,7 @@ class SpaceRenderer extends SpaceSurface {
             return
         }
 
-        let {options} = me,
-            scale     = 1000 / Math.min(size.width, size.height);
+        let scale = 1000 / Math.min(size.width, size.height);
 
         if (phase === 'cancel') {
             me.aim = null
@@ -238,18 +259,11 @@ class SpaceRenderer extends SpaceSurface {
         }
 
         if (me.aim && (phase === 'end' || phase === 'place')) {
-            me.engine.addBody({...me.aim, mass: options.mass, type: options.type});
+            me.engine.addBody({...me.aim, mass: me.mass, type: me.type});
             me.aim = null
         }
 
         me.requestDraw()
-    }
-
-    /**
-     * @summary Redraws on theme or size changes even while paused.
-     */
-    updateResources() {
-        this.requestDraw()
     }
 }
 

@@ -1,9 +1,9 @@
-import Base         from '../../../../src/core/Base.mjs';
-import DeskWorld    from './DeskWorld.mjs';
-import SpaceSurface from './SpaceSurface.mjs';
-import Spacetime    from './Spacetime.mjs';
-
-const hasRaf = typeof requestAnimationFrame === 'function';
+import Base           from '../../../../src/core/Base.mjs';
+import {isDescriptor} from '../../../../src/core/ConfigSymbols.mjs';
+import DeskWorld      from './DeskWorld.mjs';
+import FrameClock     from './FrameClock.mjs';
+import SpaceSurface   from './SpaceSurface.mjs';
+import Spacetime      from './Spacetime.mjs';
 
 /**
  * @summary One simulation per Canvas Worker group. Each transferred surface owns its
@@ -34,27 +34,50 @@ class DeskRenderer extends Base {
          * @member {Boolean} singleton=true
          * @protected
          */
-        singleton: true
+        singleton: true,
+        /**
+         * The windows of the desk, each with its canvas, role and desktop rectangle. Every frame reads it, so a read
+         * returns the stored array instead of a copy; assign a new array to change the layout.
+         * @member {Object[]} views_=[]
+         * @reactive
+         */
+        views_: {[isDescriptor]: true, cloneOnGet: 'none', value: []}
     }
 
-    /** @member {Number|null} animationId=null */
-    animationId = null
+    /** @member {Neo.examples.worker.gravityDesk.canvas.FrameClock|null} clock=null */
+    clock = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.DeskWorld|null} engine=null */
     engine = null
     /** @member {Number} frames=0 */
     frames = 0
     /** @member {Number|null} lastFrame=null */
     lastFrame = null
-    /** @member {Number} nextFrame=0 */
-    nextFrame = 0
-    /** @member {Function} renderLoop */
-    renderLoop = this.render.bind(this)
     /** @member {Neo.examples.worker.gravityDesk.canvas.Spacetime|null} sky=null One WebGL context for every crop. */
     sky = null
     /** @member {Map} surfaces */
     surfaces = new Map()
-    /** @member {Object[]} views */
-    views = []
+
+    /**
+     * Triggered after the `views` config got changed. Points each surface at its desktop crop, moves the world's
+     * window-bound bodies with the windows, and requests one frame.
+     * @param {Object[]} value
+     * @param {Object[]} oldValue
+     * @protected
+     */
+    afterSetViews(value, oldValue) {
+        let me = this;
+
+        for (let view of value) {
+            let surface = me.surfaces.get(view.canvasId);
+
+            if (surface) {
+                surface.camera = me.cameraFor(view)
+            }
+        }
+
+        me.engine?.sync(value);
+        me.requestDraw()
+    }
 
     /**
      * @summary The same desktop point lands at the same scale in every window.
@@ -71,6 +94,27 @@ class DeskRenderer extends Base {
      */
     clearGraph(data) {
         this.surfaces.get(data.canvasId)?.clearGraph(data)
+    }
+
+    /**
+     * @summary Creates the clock that grants every window of the desk the same frame.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+
+        let me = this;
+
+        me.clock = Neo.create(FrameClock, {onFrame: me.render.bind(me)})
+    }
+
+    /**
+     * @summary Stops the clock before the desk goes away.
+     * @param {...*} args Forwarded destroy arguments
+     */
+    destroy(...args) {
+        this.clock.destroy();
+        super.destroy(...args)
     }
 
     /**
@@ -195,8 +239,6 @@ class DeskRenderer extends Base {
         let me  = this,
             now = performance.now();
 
-        me.animationId = null;
-
         if (!me.views.some(view => me.surfaces.get(view.canvasId)?.canRender)) {
             me.stop();
             return
@@ -218,20 +260,11 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Coalesces resize, motion and animation requests on one 60 Hz clock.
+     * @summary Coalesces resize, motion and animation requests into the desk's next frame.
      */
     requestDraw() {
-        let me = this;
-
-        if (me.animationId === null && me.views.length) {
-            if (hasRaf) {
-                me.animationId = requestAnimationFrame(me.renderLoop)
-            } else {
-                let now = performance.now();
-
-                me.nextFrame   = Math.max(now, me.nextFrame + 1000 / 60);
-                me.animationId = setTimeout(me.renderLoop, me.nextFrame - now)
-            }
+        if (this.views.length) {
+            this.clock.request()
         }
     }
 
@@ -270,46 +303,32 @@ class DeskRenderer extends Base {
             return
         }
 
-        views = views.filter(view => me.surfaces.get(view.canvasId)?.windowId === view.windowId);
-        me.views = views;
-
-        for (let view of views) {
-            me.surfaces.get(view.canvasId).camera = me.cameraFor(view)
-        }
-
-        me.engine.sync(views);
-        me.requestDraw()
+        me.views = views.filter(view => me.surfaces.get(view.canvasId)?.windowId === view.windowId)
     }
 
     /**
-     * @summary Applies the palette of one window.
+     * @summary Applies the palette of one window. The surface repaints through its theme hook.
      * @param {Object} data
      */
     setTheme({canvasId, theme}) {
-        this.surfaces.get(canvasId)?.setTheme({theme});
-        this.requestDraw()
+        this.surfaces.get(canvasId)?.setTheme({theme})
     }
 
     /**
      * @summary Cancels the last frame when all surfaces have gone away or become hidden.
      */
     stop() {
-        let me = this;
-
-        if (me.animationId !== null) {
-            hasRaf ? cancelAnimationFrame(me.animationId) : clearTimeout(me.animationId)
-        }
-
-        me.set({animationId: null, lastFrame: null, nextFrame: 0})
+        this.clock.cancel();
+        this.lastFrame = null
     }
 
     /**
      * @summary Keeps the backing store in the same CSS-pixel coordinate system as innerRect.
+     * The surface repaints through `updateResources`.
      * @param {Object} data
      */
     updateSize(data) {
-        this.surfaces.get(data.canvasId)?.updateSize(data);
-        this.requestDraw()
+        this.surfaces.get(data.canvasId)?.updateSize(data)
     }
 }
 

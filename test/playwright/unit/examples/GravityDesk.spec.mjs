@@ -7,6 +7,7 @@ import Neo                                from '../../../../src/Neo.mjs';
 import * as core                          from '../../../../src/core/_export.mjs';
 import BodyStore                          from '../../../../examples/worker/gravityDesk/Store.mjs';
 import EphemerisGrid                      from '../../../../examples/worker/gravityDesk/EphemerisGrid.mjs';
+import FrameClock                         from '../../../../examples/worker/gravityDesk/canvas/FrameClock.mjs';
 import FrameMeter                         from '../../../../examples/worker/gravityDesk/canvas/FrameMeter.mjs';
 import PhysicsEngine                      from '../../../../examples/worker/gravityDesk/canvas/PhysicsEngine.mjs';
 import Spacetime                          from '../../../../examples/worker/gravityDesk/canvas/Spacetime.mjs';
@@ -605,5 +606,78 @@ test.describe('Gravity Desk launcher', () => {
 
         expect(SpaceRenderer.aim).toBeNull();
         expect(bodies).toHaveLength(count)
+    })
+});
+
+test.describe('Gravity Desk frame clock', () => {
+    test('requests coalesce into one frame, and that frame may request the next', async () => {
+        let frames = 0,
+            clock  = Neo.create(FrameClock, {onFrame: () => ++frames < 2 && clock.request()});
+
+        try {
+            clock.request();
+            clock.request();
+            await new Promise(resolve => setTimeout(resolve, 100));
+            expect(frames).toBe(2);
+            expect(clock.animationId).toBeNull()
+        } finally {
+            clock.destroy()
+        }
+    });
+
+    test('cancel and destroy drop the pending frame', async () => {
+        let frames = 0,
+            clock  = Neo.create(FrameClock, {onFrame: () => frames++});
+
+        clock.request();
+        clock.cancel();
+        expect(clock.animationId).toBeNull();
+        clock.request();
+        clock.destroy();
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(frames).toBe(0)
+    })
+});
+
+test.describe('Gravity Desk redraw inputs', () => {
+    let context;
+
+    test.beforeEach(() => {
+        // A context makes the renderer drawable, so a hook's request reaches the clock.
+        context = SpaceRenderer.context;
+        SpaceRenderer.set({canvasSize: {height: 500, width: 1000}, context: {canvas: {height: 500, width: 1000}}})
+    });
+
+    test.afterEach(() => {
+        SpaceRenderer.clock.cancel();
+        SpaceRenderer.set({camera: null, canvasSize: null, context, grid: true, lens: 1, selectedId: null})
+    });
+
+    test('each control reaches the next frame through its own hook, and an unchanged value draws nothing', () => {
+        let {clock} = SpaceRenderer;
+
+        for (let [name, value] of [['grid', false], ['lens', .5], ['selectedId', 7], ['camera', {pixel: 1, x: 0, y: 0}]]) {
+            clock.cancel();
+            SpaceRenderer.configure({[name]: value});
+            expect(clock.animationId, name).not.toBeNull();
+
+            clock.cancel();
+            SpaceRenderer.configure({[name]: value});
+            expect(clock.animationId, name).toBeNull()
+        }
+
+        clock.cancel();
+        SpaceRenderer.configure({mass: 9, speed: 2, type: 'star'});
+        expect(clock.animationId).toBeNull();
+        SpaceRenderer.configure({mass: 2, speed: 1, type: 'planet'})
+    });
+
+    test('a theme switch repaints through afterSetTheme and updateResources', () => {
+        let {clock} = SpaceRenderer;
+
+        clock.cancel();
+        SpaceRenderer.setTheme('dark');
+        expect(clock.animationId).not.toBeNull();
+        SpaceRenderer.setTheme('light')
     })
 });
