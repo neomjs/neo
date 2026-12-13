@@ -4,13 +4,17 @@ setup({
     appConfig: {name: 'DocsPreviewSearchTest'}
 });
 
-import fs              from 'node:fs';
-import path            from 'node:path';
-import {fileURLToPath} from 'node:url';
-import {test, expect}  from '@playwright/test';
-import Neo             from '../../../../../../src/Neo.mjs';
-import * as core       from '../../../../../../src/core/_export.mjs';
-import MainContainer   from '../../../../../../docs/app/preview/MainContainer.mjs';
+import fs                      from 'node:fs';
+import os                      from 'node:os';
+import path                    from 'node:path';
+import {fileURLToPath}         from 'node:url';
+import {test, expect}          from '@playwright/test';
+import Neo                     from '../../../../../../src/Neo.mjs';
+import * as core               from '../../../../../../src/core/_export.mjs';
+import MainContainer           from '../../../../../../docs/app/preview/MainContainer.mjs';
+import {buildReferencePreview} from '../../../../../../buildScripts/docs/referencePreview/build.mjs';
+import {extractFileClasses,
+        resolveClassCatalog}   from '../../../../../../buildScripts/docs/referencePreview/extractor.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../../../../', import.meta.url));
 
@@ -506,4 +510,185 @@ test('dark-launches with enableDocsPreviewCta: false in Portal and Docs configs'
 
     expect(portalCfg.enableDocsPreviewCta).toBe(false);
     expect(docsCfg.enableDocsPreviewCta).toBe(false)
+});
+
+test('generator-to-reader replay preserves installation-specific mixin overrides, inherited prose, toggles, and member links', async () => {
+    const files = [
+        'src/core/Base.mjs',
+        'src/core/Observable.mjs',
+        'src/mixin/DomEvents.mjs',
+        'src/mixin/VdomLifecycle.mjs',
+        'src/component/Abstract.mjs',
+        'src/component/Base.mjs',
+        'src/container/Base.mjs',
+        'src/app/content/Container.mjs',
+        'src/button/Base.mjs',
+        'src/collection/Base.mjs',
+        'src/data/Store.mjs'
+    ];
+    const tmpOut    = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-preview-parity-'));
+    const prevFetch = globalThis.fetch;
+
+    try {
+        await buildReferencePreview({
+            cwd      : repoRoot,
+            files,
+            insideNeo: true,
+            outputDir: tmpOut
+        });
+
+        const rawClasses = files.flatMap(rel => extractFileClasses({
+            absPath       : path.join(repoRoot, rel),
+            isEngineSource: true,
+            repoPath      : rel,
+            source        : fs.readFileSync(path.join(repoRoot, rel), 'utf8'),
+            srcPath       : rel
+        }));
+        const catalog = resolveClassCatalog(rawClasses);
+
+        globalThis.fetch = async url => {
+            const rel      = new URL(url).pathname.replace(/^.*docs\/output\/reference-preview\//, '');
+            const diskPath = path.join(tmpOut, rel);
+            if (!fs.existsSync(diskPath)) {
+                return {ok: false, status: 404, json: async () => ({})}
+            }
+            const data = JSON.parse(fs.readFileSync(diskPath, 'utf8'));
+            return {ok: true, status: 200, json: async () => data}
+        };
+
+        const view = Object.assign(Object.create(MainContainer.prototype), {
+            expandedNamespaces: new Set(),
+            loaded            : new Map(),
+            pendingRoute      : 0,
+            routePrefix       : '#/reference/',
+            showInherited     : true,
+            showProtected     : true,
+            set               : values => Object.assign(view, values),
+            renderReference() {}
+        });
+        Object.defineProperty(view, 'docsRoot', {value: new URL('http://127.0.0.1:8080/docs/')});
+        Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
+        Object.defineProperty(view, 'id', {value: 'test-reader'});
+        Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/reference-preview/')});
+        Object.defineProperty(view, 'windowId', {value: 'test-win'});
+
+        // 1. Compare every generated class rehydrated via loadJson + loadClassRecord against resolveClassCatalog
+        for (const [classId, expectedCls] of catalog.entries()) {
+            await MainContainer.prototype.openMember.call(view, {classId});
+            const gotMembers = view.allClassMembers(view.currentClass);
+
+            expect(gotMembers.length).toBe(expectedCls.members.length);
+
+            for (let i = 0; i < expectedCls.members.length; i++) {
+                const exp = expectedCls.members[i],
+                      got = gotMembers[i];
+
+                expect({
+                    access        : got.access,
+                    declaringClass: got.declaringClass,
+                    description   : got.description,
+                    descriptor    : got.descriptor,
+                    hooks         : got.hooks,
+                    id            : got.id,
+                    installedOn   : got.installedOn,
+                    kind          : got.kind,
+                    name          : got.name,
+                    overrides     : got.overrides,
+                    provenance    : got.provenance,
+                    reactive      : got.reactive,
+                    summary       : got.summary
+                }).toEqual({
+                    access        : exp.access,
+                    declaringClass: exp.declaringClass,
+                    description   : exp.description,
+                    descriptor    : exp.descriptor,
+                    hooks         : exp.hooks,
+                    id            : exp.id,
+                    installedOn   : exp.installedOn,
+                    kind          : exp.kind,
+                    name          : exp.name,
+                    overrides     : exp.overrides,
+                    provenance    : exp.provenance,
+                    reactive      : exp.reactive,
+                    summary       : exp.summary
+                })
+            }
+        }
+
+        // 2. Real same-class mixin collision: Neo.button.Base#config/mounted preserves Overrides: Neo.component.Abstract link
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.button.Base', kind: 'config', memberId: 'mounted'});
+        expect(view.currentMember).toMatchObject({
+            declaringClass: 'Neo.mixin.VdomLifecycle',
+            hooks         : ['afterSetMounted'],
+            installedOn   : 'Neo.component.Abstract',
+            overrides     : 'Neo.component.Abstract',
+            reactive      : true
+        });
+        const mountedFacts = view.renderMember().find(node => node.tag === 'dl').cn;
+        expect(mountedFacts).toContainEqual({tag: 'dt', text: 'Overrides'});
+        expect(mountedFacts).toContainEqual({
+            tag: 'dd',
+            cn : [{tag: 'a', href: '#/reference/Neo.component.Abstract/config/mounted', text: 'Neo.component.Abstract'}]
+        });
+
+        // Toggle check on rendered Neo.button.Base class overview: inherited (mounted) and protected (iconPositions)
+        const renderedHrefs = ({showInherited, showProtected}) => {
+            view.currentMember = null;
+            view.showInherited = showInherited;
+            view.showProtected = showProtected;
+            const hrefs = new Set(),
+                  walk  = node => {
+                      if (!node || typeof node !== 'object') return;
+                      if (typeof node.href === 'string') hrefs.add(node.href);
+                      if (Array.isArray(node.cn)) node.cn.forEach(walk)
+                  };
+            view.renderClass(view.currentClass).forEach(walk);
+            return hrefs
+        };
+        const ownPublic = renderedHrefs({showInherited: false, showProtected: false});
+        expect(ownPublic.has('#/reference/Neo.button.Base/config/iconPosition')).toBe(true);
+        expect(ownPublic.has('#/reference/Neo.button.Base/config/cls')).toBe(false);
+        expect(ownPublic.has('#/reference/Neo.button.Base/config/mounted')).toBe(false);
+        expect(ownPublic.has('#/reference/Neo.button.Base/static-field/iconPositions')).toBe(false);
+
+        const ownWithProtected = renderedHrefs({showInherited: false, showProtected: true});
+        expect(ownWithProtected.has('#/reference/Neo.button.Base/static-field/iconPositions')).toBe(true);
+        expect(ownWithProtected.has('#/reference/Neo.button.Base/config/cls')).toBe(false);
+        expect(ownWithProtected.has('#/reference/Neo.button.Base/config/mounted')).toBe(false);
+
+        const withInherited = renderedHrefs({showInherited: true, showProtected: false});
+        expect(withInherited.has('#/reference/Neo.button.Base/config/cls')).toBe(true);
+        expect(withInherited.has('#/reference/Neo.button.Base/config/mounted')).toBe(false);
+        expect(withInherited.has('#/reference/Neo.button.Base/static-field/iconPositions')).toBe(false);
+
+        const withAll = renderedHrefs({showInherited: true, showProtected: true});
+        expect(withAll.has('#/reference/Neo.button.Base/config/mounted')).toBe(true);
+        expect(withAll.has('#/reference/Neo.button.Base/static-field/iconPositions')).toBe(true);
+
+        // 3. Installation-specific mixin override: Neo.data.Store#config/ntype overrides Neo.data.Store (NOT Neo.core.Base)
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.data.Store', kind: 'config', memberId: 'ntype'});
+        expect(view.currentMember).toMatchObject({
+            declaringClass: 'Neo.core.Observable',
+            installedOn   : 'Neo.data.Store',
+            overrides     : 'Neo.data.Store'
+        });
+        const ntypeFacts = view.renderMember().find(node => node.tag === 'dl').cn;
+        expect(ntypeFacts).toContainEqual({
+            tag: 'dd',
+            cn : [{tag: 'a', href: '#/reference/Neo.data.Store/config/ntype', text: 'Neo.data.Store'}]
+        });
+
+        // 4. Mixin method without standalone ancestor bleed: Neo.data.Store#method/toJSON invents NO Overrides row
+        await MainContainer.prototype.openMember.call(view, {classId: 'Neo.data.Store', kind: 'method', memberId: 'toJSON'});
+        expect(view.currentMember).toMatchObject({
+            declaringClass: 'Neo.core.Observable',
+            installedOn   : 'Neo.data.Store'
+        });
+        expect(view.currentMember.overrides).toBeUndefined();
+        const toJsonFacts = view.renderMember().find(node => node.tag === 'dl').cn;
+        expect(toJsonFacts.some(node => node.tag === 'dt' && node.text === 'Overrides')).toBe(false)
+    } finally {
+        globalThis.fetch = prevFetch;
+        fs.rmSync(tmpOut, {force: true, recursive: true})
+    }
 });

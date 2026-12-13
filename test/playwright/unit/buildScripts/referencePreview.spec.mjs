@@ -12,7 +12,8 @@ import {buildReferencePreview,
 import {computeEnginePackageDigest,
         resolveSourceRevision,
         writeSourceRevisionFile} from '../../../../buildScripts/docs/referencePreview/sourceRevision.mjs';
-import {findForbiddenEntries}    from '../../../../buildScripts/util/check-package-contents.mjs';
+import {findForbiddenEntries} from '../../../../buildScripts/util/check-package-contents.mjs';
+import {foldClassMembers}     from '../../../../docs/app/preview/memberFold.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -77,7 +78,26 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(rawIndex).not.toContain(os.homedir());
             expect(rawIndex).not.toContain('/Users/');
 
-            const readCls = id => JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes', `${id}.json`), 'utf8'));
+            const readCls  = id => JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes', `${id}.json`), 'utf8')),
+                  indexMap = new Map(result.index.classes.map(entry => [entry.id, entry])),
+                  foldCls  = id => {
+                      const chainIds = [],
+                            seen     = new Set();
+
+                      for (let cur = id; cur && !seen.has(cur); cur = indexMap.get(cur)?.parent) {
+                          seen.add(cur);
+                          if (cur === id || indexMap.has(cur)) chainIds.push(cur)
+                      }
+                      chainIds.reverse();
+
+                      const folded = foldClassMembers({
+                          chain       : chainIds.map(readCls),
+                          getMixins   : shard => shard.directMixins || indexMap.get(shard.id)?.mixins || [],
+                          resolveClass: clsId => indexMap.has(clsId) ? readCls(clsId) : null
+                      });
+
+                      return {...readCls(id), members: folded.members}
+                  };
 
             // Neo.button.Base: compact own-members-only schema v2 shard (no duplicate categorized arrays, no inherited copies)
             const btn = readCls('Neo.button.Base');
@@ -91,9 +111,18 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(result.totalBytes).toBeGreaterThan(0);
             expect(result.totalBytes).toBeLessThan(MAX_OUTPUT_BYTES);
 
-            const byKind = (record, kind) => record.members.filter(m => m.kind === kind);
-
-            const iconPos = byKind(btn, 'config').find(c => c.name === 'iconPosition');
+            const byKind     = (record, kind) => record.members.filter(m => m.kind === kind),
+                  foldedBtn  = foldCls('Neo.button.Base'),
+                  rawIconPos = byKind(btn, 'config').find(c => c.name === 'iconPosition'),
+                  iconPos    = byKind(foldedBtn, 'config').find(c => c.name === 'iconPosition');
+            expect(rawIconPos).toMatchObject({
+                declaresReactivity: true,
+                default           : {state: 'literal', value: 'start'},
+                kind              : 'config',
+                reactive          : true,
+                sourceKey         : 'iconPosition_'
+            });
+            expect(rawIconPos.descriptionHtml).toBeUndefined();
             expect(iconPos).toMatchObject({
                 declaresReactivity: true,
                 default           : {state: 'literal', value: 'start'},
@@ -102,7 +131,6 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 reactive          : true,
                 sourceKey         : 'iconPosition_'
             });
-            expect(iconPos.descriptionHtml).toBeUndefined();
             const handler = byKind(btn, 'config').find(c => c.name === 'handler');
             expect(handler.descriptor?.options?.isEqual).toEqual({state: 'callable'});
             expect(handler.default).toMatchObject({state: 'literal', value: null});
@@ -139,7 +167,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 expect.arrayContaining(['focusChange', 'focusEnter', 'focusLeave', 'focusMove'])
             );
 
-            // Neo.component.Abstract: AST mixins + directMixins + stale @mixes alias diagnostics
+            // Neo.component.Abstract: preserves raw own mounted_ even when same-class mixin VdomLifecycle collides
             const abs = readCls('Neo.component.Abstract');
             expect(abs.directMixins).toEqual(
                 expect.arrayContaining(['Neo.core.Observable', 'Neo.mixin.DomEvents', 'Neo.mixin.VdomLifecycle'])
@@ -147,10 +175,20 @@ test.describe('buildScripts/docs/referencePreview', () => {
             expect(abs.mixins.map(m => m.classId)).toEqual(
                 expect.arrayContaining(['Neo.core.Observable', 'Neo.mixin.DomEvents', 'Neo.mixin.VdomLifecycle'])
             );
+            expect(byKind(abs, 'config').find(c => c.name === 'mounted')).toMatchObject({
+                declaringClass    : 'Neo.component.Abstract',
+                declaresReactivity: true,
+                sourceKey         : 'mounted_'
+            });
             expect(abs.diagnostics.some(d => d.code === 'staleMixinAlias' && d.declared === 'Neo.component.mixin.DomEvents')).toBe(true);
 
-            // Neo.app.content.Container: [isDescriptor] + [mergeFrom] + inherited reactivity preserved on own overrides
-            const content = readCls('Neo.app.content.Container');
+            // Neo.core.Observable: raw mixin shard carries no standalone Base overrides
+            const obs = readCls('Neo.core.Observable');
+            expect(byKind(obs, 'config').find(c => c.name === 'ntype')?.overrides).toBeNull();
+            expect(byKind(obs, 'method').find(m => m.name === 'toJSON')?.overrides).toBeUndefined();
+
+            // Neo.app.content.Container: [isDescriptor] + [mergeFrom] + inherited reactivity preserved when folded from shards
+            const content = foldCls('Neo.app.content.Container');
             expect(byKind(content, 'config').find(c => c.name === 'items')?.descriptor).toEqual({
                 mergeFrom: [
                     {path: ['sidenav-container', 'items', 'tree'], source: {state: 'literal', value: 'treeConfig'}},
@@ -325,7 +363,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
     test('retains inherited config descriptor options and excludes class-setup mixins from effective configs on real WeekContainer', async () => {
         const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-week-container-'));
         try {
-            await buildReferencePreview({
+            const result = await buildReferencePreview({
                 cwd  : repoRoot,
                 files: [
                     'src/core/Base.mjs',
@@ -341,9 +379,23 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 outputDir: tmpOut
             });
 
-            const weekRecord       = JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes/Neo.calendar.view.settings.WeekContainer.json'), 'utf8'));
-            const itemDefaultsCfg  = weekRecord.members.find(m => m.kind === 'config' && m.name === 'itemDefaults');
-            const mixinsConfigItem = weekRecord.members.find(m => m.kind === 'config' && m.name === 'mixins');
+            const indexMap   = new Map(result.index.classes.map(entry => [entry.id, entry])),
+                  readShard  = id => JSON.parse(fs.readFileSync(path.join(tmpOut, `classes/${id}.json`), 'utf8')),
+                  weekRecord = readShard('Neo.calendar.view.settings.WeekContainer'),
+                  chainIds   = [];
+
+            for (let cur = weekRecord.id; cur; cur = indexMap.get(cur)?.parent) {
+                chainIds.push(cur)
+            }
+            chainIds.reverse();
+
+            const folded = foldClassMembers({
+                      chain       : chainIds.map(readShard),
+                      getMixins   : shard => shard.directMixins || indexMap.get(shard.id)?.mixins || [],
+                      resolveClass: id => indexMap.has(id) ? readShard(id) : null
+                  }),
+                  itemDefaultsCfg  = folded.members.find(m => m.kind === 'config' && m.name === 'itemDefaults'),
+                  mixinsConfigItem = folded.members.find(m => m.kind === 'config' && m.name === 'mixins');
 
             expect(itemDefaultsCfg).toBeTruthy();
             expect(itemDefaultsCfg.descriptor?.options?.merge).toEqual({state: 'literal', value: 'deep'});

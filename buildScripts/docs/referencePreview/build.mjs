@@ -419,15 +419,16 @@ export async function buildReferencePreview({
         };
 
         for (const id of sortedIds) {
-            const cls        = catalog.get(id),
-                  clsHooks   = resolveThemeHooksForClass(cls, themeHooks),
-                  examples   = resolveClassExamples(cls, exampleIndex),
-                  ownConfigs = cls.configs.filter(m => m.provenance.via === 'own'),
-                  ownFields  = cls.fields.filter(m => m.provenance.via === 'own'),
-                  ownAccs    = cls.accessors.filter(m => m.provenance.via === 'own'),
-                  ownMethods = cls.methods.filter(m => m.provenance.via === 'own'),
-                  ownEvents  = cls.events.filter(m => m.provenance.via === 'own'),
-                  ownMembers = [...ownConfigs, ...ownFields, ...ownAccs, ...ownMethods, ...ownEvents];
+            const cls          = catalog.get(id),
+                  clsHooks     = resolveThemeHooksForClass(cls, themeHooks),
+                  examples     = resolveClassExamples(cls, exampleIndex),
+                  ownConfigs   = cls.configs.filter(m => m.provenance.via === 'own'),
+                  ownFields    = cls.fields.filter(m => m.provenance.via === 'own'),
+                  ownAccs      = cls.accessors.filter(m => m.provenance.via === 'own'),
+                  ownMethods   = cls.methods.filter(m => m.provenance.via === 'own'),
+                  ownEvents    = cls.events.filter(m => m.provenance.via === 'own'),
+                  ownMembers   = [...ownConfigs, ...ownFields, ...ownAccs, ...ownMethods, ...ownEvents],
+                  shardMembers = cls.ownMembers || ownMembers;
 
             totals.configs     += ownConfigs.length;
             totals.fields      += ownFields.length;
@@ -440,7 +441,7 @@ export async function buildReferencePreview({
             // otherwise mark the class unverified rather than emitting a verified link to unhashed bytes.
             const linkedPaths = [
                       cls.repoPath,
-                      ...ownMembers.map(m => m.source?.path?.replace(/^node_modules\/neo\.mjs\//, ''))
+                      ...shardMembers.map(m => m.source?.path?.replace(/^node_modules\/neo\.mjs\//, ''))
                   ].filter(Boolean),
                   uncovered   = Boolean(
                       cls.isEngineSource &&
@@ -452,13 +453,14 @@ export async function buildReferencePreview({
                       ? {...revision, commit: null, status: 'unverified'}
                       : revision;
 
-            // Write each class's own members once (no inherited copies, no duplicate categorized arrays,
-            // no unread descriptionHtml, and no per-class themeHooks copy — reader resolves resources/theme-hooks.json once)
-            // so docs/output stays well under the 25 MB GitHub Pages budget; the reader merges ancestor & mixin shards on demand.
-            const compactOwnMembers                                                                   = ownMembers.map(({descriptionHtml, ...member}) => member),
-                  {accessors, configs, descriptionHtml, events, fields, members, methods, ...clsMeta} = cls,
-                  classFileRel                                                                        = `classes/${id}.json`,
-                  classPayload                                                                        = {
+            // Write each class's raw own declarations once (preserving declarations displaced by same-class
+            // mixins and keeping standalone inheritance out of mixin shards, with no inherited copies,
+            // no duplicate categorized arrays, no unread descriptionHtml, and no per-class themeHooks copy)
+            // so docs/output stays well under the 25 MB GitHub Pages budget; the reader runs foldClassMembers() on demand.
+            const compactOwnMembers                                                                                     = shardMembers.map(({descriptionHtml, ...member}) => member),
+                  {accessors, configs, descriptionHtml, events, fields, members, methods, ownMembers: _own, ...clsMeta} = cls,
+                  classFileRel                                                                                          = `classes/${id}.json`,
+                  classPayload                                                                                          = {
                       schemaVersion : SCHEMA_VERSION,
                       sourceRevision: clsRevision,
                       revision      : clsRevision.status === 'verified' ? clsRevision.commit : null,

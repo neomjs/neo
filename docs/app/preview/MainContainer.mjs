@@ -4,6 +4,7 @@ import {getThemeNamespace,
         loadThemeHookManifest} from '../../../src/util/Theme.mjs';
 import StringUtil              from '../../../src/util/String.mjs';
 import MainContainerController from './MainContainerController.mjs';
+import {foldClassMembers}      from './memberFold.mjs';
 
 const kindLabels = {
     accessor      : 'Accessor',
@@ -362,93 +363,22 @@ class MainContainer extends Component {
             shardMap.set(id, shard)
         }));
 
-        let targetShard = shardMap.get(classId);
-        if (chainIds.length === 1 && !targetShard?.directMixins?.length && !me.catalogClasses.get(classId)?.mixins?.length) {
-            return targetShard
-        }
-
-        let slots   = new Map(),
-            slotKey = member => {
-                let group = member.kind === 'field' || member.kind === 'static-field' ? 'field'
-                    : member.kind === 'getter' || member.kind === 'accessor' ? 'accessor'
-                    : member.kind;
-
-                return `${group}:${member.static ? 'static:' : ''}${member.name}`
-            },
-            stampFrom = (member, shard, overrides = {}) => ({
-                ...member,
-                declaringClass         : member.declaringClass || shard.id,
-                declaringIsEngineSource: shard.isEngineSource,
-                declaringSourceRevision: shard.sourceRevision,
-                ...overrides
-            }),
-            mergeInherited = (member, prev) => ({
-                access     : member.access === 'public' && prev?.access && prev.access !== 'public' ? prev.access : member.access,
-                description: member.description || prev?.description || '',
-                overrides  : member.overrides ?? (prev ? prev.declaringClass : null),
-                summary    : member.summary || prev?.summary || ''
-            }),
-            applyMixin = (mixinId, installedOn, visitedMixins) => {
-                if (!mixinId || visitedMixins.has(mixinId) || !shardMap.has(mixinId)) return;
-                visitedMixins.add(mixinId);
-
-                let mixinShard = shardMap.get(mixinId);
-                for (let member of me.allClassMembers(mixinShard)) {
-                    let key  = slotKey(member),
-                        prev = slots.get(key);
-
-                    slots.set(key, stampFrom(member, mixinShard, {
-                        installedOn,
-                        overrides : member.kind === 'config' ? (member.overrides ?? (prev ? prev.declaringClass : null)) : member.overrides ?? null,
-                        provenance: {declaringClass: mixinId, installedOn, via: 'mixin'},
-                        reactive  : member.kind === 'config' ? Boolean(member.reactive || member.declaresReactivity || prev?.reactive) : member.reactive
-                    }))
-                }
-
-                for (let nested of mixinShard.directMixins || me.catalogClasses.get(mixinId)?.mixins || []) {
-                    applyMixin(nested, installedOn, visitedMixins)
-                }
-            };
-
-        for (let stepId of chainIds) {
-            let shard = shardMap.get(stepId);
-            if (!shard) continue;
-
-            let isOwn = stepId === classId;
-            for (let member of me.allClassMembers(shard)) {
-                let key  = slotKey(member),
-                    prev = slots.get(key);
-
-                slots.set(key, stampFrom(member, shard, {
-                    ...mergeInherited(member, prev),
-                    provenance: isOwn ? (member.provenance || {declaringClass: stepId, via: 'own'}) : {declaringClass: stepId, via: 'extends'},
-                    reactive  : member.kind === 'config' ? Boolean(member.reactive || member.declaresReactivity || prev?.reactive) : member.reactive
-                }))
-            }
-
-            let stepMixins = shard.directMixins || me.catalogClasses.get(stepId)?.mixins || [];
-            for (let mixinId of stepMixins) {
-                applyMixin(mixinId, stepId, new Set())
-            }
-        }
-
-        let mergedMembers   = [...slots.values()].sort((a, b) => a.name.localeCompare(b.name) || Number(Boolean(a.static)) - Number(Boolean(b.static))),
-            instanceMethods = new Set(mergedMembers.filter(m => m.kind === 'method' && !m.static).map(m => m.name));
-
-        for (let member of mergedMembers) {
-            if (member.kind === 'config' && member.reactive) {
-                let pascal = member.name.charAt(0).toUpperCase() + member.name.slice(1),
-                    hooks  = ['beforeGet', 'beforeSet', 'afterSet'].map(prefix => prefix + pascal).filter(name => instanceMethods.has(name));
-
-                if (hooks.length !== (member.hooks?.length || 0)) {
-                    member.hooks = hooks
-                }
-            }
-        }
+        let targetShard = shardMap.get(classId),
+            chain       = chainIds.map(id => shardMap.get(id)).filter(Boolean),
+            folded      = foldClassMembers({
+                chain,
+                getMembers  : shard => me.allClassMembers(shard),
+                getMixins   : shard => shard.directMixins || me.catalogClasses.get(shard.id)?.mixins || [],
+                resolveClass: id => shardMap.get(id),
+                stampExtra  : (member, shard) => ({
+                    declaringIsEngineSource: shard.isEngineSource,
+                    declaringSourceRevision: shard.sourceRevision
+                })
+            });
 
         return {
             ...targetShard,
-            members: mergedMembers
+            members: folded.members
         }
     }
 
