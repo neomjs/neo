@@ -26,6 +26,7 @@ import Neo             from '../../../../../src/Neo.mjs';
 import * as core       from '../../../../../src/core/_export.mjs';
 import InstanceManager from '../../../../../src/manager/Instance.mjs';
 import GridContainer   from '../../../../../src/grid/Container.mjs';
+import AnimatedChange  from '../../../../../src/grid/column/AnimatedChange.mjs';
 import Store           from '../../../../../src/data/Store.mjs';
 
 const grids  = [],
@@ -179,6 +180,44 @@ test.describe('Neo.grid.column.AnimatedChange', () => {
         // Control: the column which declares the config holds the grid's new store
         expect(animated.store?.id).toBe(second.id);
         expect('store' in plain).toBe(false)
+    });
+
+    test('destroying the column detaches it from the living store', async () => {
+        const store   = createStore(1, 2),
+              grid    = createGrid('animatedChange', 'load', {store}),
+              column  = grid.columns.get('load'),
+              lookups = recordMarks(grid, 'load');
+
+        // Control: the column hears the store while it is alive
+        edit(store, 1, 'load');
+        await expect.poll(() => lookups).toEqual([1]);
+
+        column.destroy();
+
+        // A record mutation after the column's destroy is neither heard nor an error
+        expect(() => edit(store, 2, 'load')).not.toThrow();
+        await expect.poll(() => lookups).toEqual([1])
+    });
+
+    test('a record change without a dataField does not throw', () => {
+        // A full grid cannot mount a dataField-less column in the unit engine, so the column stands alone
+        const store  = createStore(1),
+              column = Neo.create(AnimatedChange, {});
+
+        column.store = store;
+
+        expect(column.dataField, 'control: the column has no dataField').toBe(null);
+        expect(() => edit(store, 1, 'load')).not.toThrow();
+
+        column.destroy()
+    });
+
+    test('getBody returns null for a column without a parent', () => {
+        const column = Neo.create(AnimatedChange, {});
+
+        expect(column.getBody()).toBe(null);
+
+        column.destroy()
     })
 });
 
