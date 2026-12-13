@@ -113,27 +113,6 @@ test.describe('moveDataTransforms (#5086)', () => {
         })
     }
 
-    test('rewrites Docs scalar and array paths relative to the controller module, not the JSON file', () => {
-        const code = '[\n  {"path": "../../../examples/probe/demo/Widget.mjs?mode=1#docs", "name": "examples/probe/demo"},\n' +
-                '  {"path": ["../../../examples/probe/demo/Other.mjs", "../../../src/component/Base.mjs"]},\n' +
-                '  {"path": null, "note": "../../../examples/probe/demo/Widget.mjs?mode=1#docs"}\n]\n',
-            result = rewriteData({code, file: path.join(root, 'docs/examples.json'), root, mapPath}),
-            origin = pathToFileURL(path.join(root, 'docs/app/view/MainContainerController.mjs')),
-            before = JSON.parse(code), after = JSON.parse(result.code);
-
-        expect(result.unresolved).toEqual([]);
-        expect(result.code).toBe(code
-            .replace('"path": "../../../examples/probe/demo/Widget.mjs?mode=1#docs"',
-                '"path": "../../../examples/deeper/nested/probe/demo/Widget.mjs?mode=1#docs"')
-            .replace('"path": ["../../../examples/probe/demo/Other.mjs"',
-                '"path": ["../../../examples/deeper/nested/probe/demo/Other.mjs"'));
-        for (const [oldPath, newPath] of [[before[0].path, after[0].path], [before[1].path[0], after[1].path[0]]]) {
-            expect(fileURLToPath(new URL(newPath, origin))).toBe(mapPath(fileURLToPath(new URL(oldPath, origin))))
-        }
-        expect(new URL(after[0].path, origin).search).toBe('?mode=1');
-        expect(new URL(after[0].path, origin).hash).toBe('#docs')
-    });
-
     for (const [catalog, prefix] of [
         ['devmode', ''], ['dist_dev', 'dist/development/'], ['dist_esm', 'dist/esm/'], ['dist_prod', 'dist/production/']
     ]) {

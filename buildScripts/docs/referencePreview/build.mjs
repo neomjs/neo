@@ -11,8 +11,8 @@ import {getThemeNamespace,
 /**
  * @module buildScripts/docs/referencePreview/build
  * @summary Atomically generates the compact own-members-only API Reference manifest
- * (`docs/output/reference-preview/index.json`, `search.json`, `classes/<ClassName>.json`,
- * `schemaVersion: 2`) with verified Engine `sourceRevision` binding and a 25 MB output budget.
+ * (`docs/output/index.json`, `search.json`, `classes/<ClassName>.json`, `schemaVersion: 2`)
+ * with verified Engine `sourceRevision` binding and a 25 MB output budget.
  */
 
 export const SCHEMA_VERSION   = 2;
@@ -211,7 +211,7 @@ export function resolveClassExamples(cls, exampleIndex) {
  */
 async function atomicSwapDirectory(stagingDir, targetDir) {
     const parent    = path.dirname(targetDir),
-          backupDir = path.join(parent, `.reference-preview-old-${process.pid}-${Date.now()}`);
+          backupDir = path.join(parent, `.docs-output-old-${process.pid}-${Date.now()}`);
 
     await fs.mkdir(parent, {recursive: true});
 
@@ -395,7 +395,7 @@ export async function generateClassHierarchy({
 }
 
 /**
- * @summary Generates `docs/output/reference-preview/{index.json,search.json,classes/<ClassName>.json}` atomically.
+ * @summary Generates `docs/output/{index.json,search.json,classes/<ClassName>.json}` atomically.
  * @param {Object}   [options={}]
  * @param {String}   [options.cwd=process.cwd()]
  * @param {String[]} [options.files]               Glob patterns or explicit workspace-relative `.mjs` paths.
@@ -403,9 +403,10 @@ export async function generateClassHierarchy({
  * @param {String[]} [options.appNames=[]]         Configured app names for `apps/<app>/` resolution.
  * @param {String}   [options.engineRoot]          Optional explicit Engine root override.
  * @param {Object}   [options.env=process.env]     Environment map for staged source-revision provenance.
+ * @param {Function|Object|null} [options.extraFiles=null] Optional extra files (`{[relPath]: string}` or async factory `({rawClasses, resolvedFiles}) => ({...})`) staged atomically alongside the manifest.
  * @param {Boolean}  [options.insideNeo]           Whether `cwd` is the Engine repository itself.
  * @param {Number}   [options.maxOutputBytes]      Maximum permitted total output size in bytes (defaults to `MAX_OUTPUT_BYTES`).
- * @param {String}   [options.outputDir]           Target directory (defaults to `<cwd>/docs/output/reference-preview`).
+ * @param {String}   [options.outputDir]           Target directory (defaults to `<cwd>/docs/output`).
  * @param {Object}   [options.sourceRevision]      Optional pre-resolved revision binding (tests/overrides).
  * @param {Object}   [options.themeHooksManifest]  Optional pre-loaded theme hooks manifest.
  * @returns {Promise<{index: Object, classesDir: String, outputDir: String, fileCount: Number, classCount: Number, sourceRevision: Object, totalBytes: Number}>}
@@ -417,6 +418,7 @@ export async function buildReferencePreview({
     appNames           = [],
     engineRoot         = null,
     env                = process.env,
+    extraFiles         = null,
     insideNeo          = null,
     maxOutputBytes     = MAX_OUTPUT_BYTES,
     outputDir          = null,
@@ -428,7 +430,7 @@ export async function buildReferencePreview({
           isEngine     = insideNeo ?? Boolean(pkg?.name?.includes('neo.mjs')),
           neoPrefix    = isEngine ? '' : 'node_modules/neo.mjs/',
           resolvedRoot = path.resolve(engineRoot || path.resolve(cwd, isEngine ? '.' : 'node_modules/neo.mjs')),
-          targetDir    = path.resolve(outputDir || path.join(cwd, 'docs/output/reference-preview')),
+          targetDir    = path.resolve(outputDir || path.join(cwd, 'docs/output')),
           globs        = files || [`${neoPrefix}src/**/*.mjs`, `${neoPrefix}ai/**/*.mjs`, `${neoPrefix}docs/app/**/*.mjs`];
 
     const {rawClasses, resolvedList} = await extractWorkspaceClasses({
@@ -441,7 +443,7 @@ export async function buildReferencePreview({
           themeHooks     = themeHooksManifest ?? loadLocalThemeHooks(cwd, resolvedRoot),
           exampleIndex   = collectCanonicalExampleIndex(resolvedRoot),
           sortedIds      = [...catalog.keys()].sort((a, b) => a.localeCompare(b)),
-          stagingDir     = path.join(path.dirname(targetDir), `.reference-preview-tmp-${process.pid}-${Date.now()}`),
+          stagingDir     = path.join(path.dirname(targetDir), `.docs-output-tmp-${process.pid}-${Date.now()}`),
           stagingClasses = path.join(stagingDir, 'classes');
 
     await fs.mkdir(stagingClasses, {recursive: true});
@@ -552,7 +554,7 @@ export async function buildReferencePreview({
                 root          : cls.root,
                 singleton     : cls.singleton,
                 source        : cls.source,
-                summary       : cls.summary
+                summary       : cls.summary || (cls.description ? cls.description.split(/\n\s*\n/)[0].trim() : '')
             });
 
             // Own members go into lazy `search.json` as compact tuples:
@@ -590,6 +592,20 @@ export async function buildReferencePreview({
         queueJsonWrite('index.json', indexPayload);
         queueJsonWrite('search.json', searchPayload);
 
+        const resolvedFiles = new Set(resolvedList);
+
+        if (extraFiles) {
+            const extraMap = typeof extraFiles === 'function'
+                ? await extraFiles({catalog, rawClasses, resolvedFiles})
+                : extraFiles;
+
+            for (const [relPath, content] of Object.entries(extraMap || {})) {
+                const text = typeof content === 'string' ? content : JSON.stringify(content);
+                totalBytes += Buffer.byteLength(text, 'utf8');
+                writeJobs.push(fs.writeFile(path.join(stagingDir, relPath), text, 'utf8'))
+            }
+        }
+
         if (maxOutputBytes > 0 && totalBytes > maxOutputBytes) {
             throw new Error(
                 `Reference docs output (${(totalBytes / 1_000_000).toFixed(2)} MB) exceeds the ${(maxOutputBytes / 1_000_000).toFixed(0)} MB budget`
@@ -607,7 +623,7 @@ export async function buildReferencePreview({
             index         : indexPayload,
             outputDir     : targetDir,
             rawClasses,
-            resolvedFiles : new Set(resolvedList),
+            resolvedFiles,
             sourceRevision: revision,
             totalBytes
         }

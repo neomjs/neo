@@ -2,7 +2,6 @@
     "appPath"             : "apps/portal/app.mjs",
     "basePath"            : "../../",
     "corpusBasePath"      : "resources/content/",
-    "enableDocsPreviewCta": false,
     "environment"         : "development",
     "mainPath"            : "./Main.mjs",
     "releaseNotesBasePath": ".github/RELEASE_NOTES/",

@@ -63,7 +63,7 @@ export const FORBIDDEN_PREFIXES = [
     {
         prefix: 'test/fixtures/reference-preview/',
         allow : [],
-        why   : 'Test-only Option E reference-preview parity fixtures stay out of the npm package; runtime manifests are generated into docs/output/reference-preview/.'
+        why   : 'Test-only API reference parity fixtures stay out of the npm package; runtime manifests are generated into docs/output/.'
     }
 ];
 
