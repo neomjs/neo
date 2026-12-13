@@ -3,6 +3,7 @@
         "id": "workstation",
         "family": "multi-window",
         "order": 10,
+        "since": "14.0.0",
         "alsoIn": [
             "apps"
         ],
@@ -39,6 +40,7 @@
         "id": "neon-optics",
         "family": "multi-window",
         "order": 40,
+        "since": "14.2.0",
         "alsoIn": [
             "platform",
             "charts"
@@ -78,6 +80,7 @@
         "id": "shared-covid",
         "family": "multi-window",
         "order": 123,
+        "since": "14.0.0",
         "alsoIn": [
             "apps"
         ],
@@ -104,6 +107,7 @@
         "id": "shared-planning",
         "family": "multi-window",
         "order": 145,
+        "since": "14.0.0",
         "alsoIn": [
             "scheduler",
             "gantt",
@@ -209,6 +213,7 @@
         "id": "multi-window-covid-gallery",
         "family": "multi-window",
         "order": 150,
+        "since": "14.0.0",
         "component": "Gallery",
         "environments": ["Desktop"],
         "feature": "Gallery controls move into a second window while still controlling the gallery",
@@ -232,6 +237,7 @@
         "id": "colors-dashboard",
         "family": "multi-window",
         "order": 230,
+        "since": "14.0.0",
         "environments": ["Desktop"],
         "alsoIn": [
             "apps",

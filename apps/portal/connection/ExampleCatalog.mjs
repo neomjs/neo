@@ -1,11 +1,11 @@
 import Xhr                                                    from '../../../src/data/connection/Xhr.mjs';
-import {editionResource, orderCatalog, withEditionMembership} from './catalogRecords.mjs';
+import {displayOrder, editionResource, orderCatalog, withEditionMembership} from './catalogRecords.mjs';
 
 /**
  * @summary Reads the examples catalog from its folder for the catalog Store's pipeline: `url` names `index.json`,
  * which lists the groups, and each group's records sit in `<group>.json` beside it.
  *
- * The group files load in parallel and come back as one list in catalog order, so `Neo.data.Store#load()` keeps its
+ * The group files load in parallel and come back as one list in display order, so `Neo.data.Store#load()` keeps its
  * own lifecycle around the read: the pending and loading state, the count and the `load` event, and the rejection when
  * the Store is destroyed before the read settles. `buildScripts/util/exampleCatalog.mjs` reads the same files for the
  * build.
@@ -22,13 +22,13 @@ class ExampleCatalog extends Xhr {
     }
 
     /**
-     * @summary Puts records into catalog order: ascending `order`, a record without one after the records that have
-     * one, ties in the order given. The Node catalog reader uses the same ordering function.
+     * @summary Puts records into display order. Authored order comes first through `orderCatalog`. Featured
+     * records then lead and the newest releases follow. The Node catalog reader keeps authored order alone.
      * @param {Object[]} records
      * @returns {Object[]} A new array
      */
     static order(records) {
-        return orderCatalog(records)
+        return displayOrder(orderCatalog(records))
     }
 
     /**

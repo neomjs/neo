@@ -18,6 +18,39 @@ export function orderCatalog(records) {
 }
 
 /**
+ * @summary Orders records for display. The input holds authored order and the result keeps it inside every tier.
+ * Featured records lead. The newest release follows and a record without `since` counts as newer than every
+ * release. The release before it comes next and the rest close the list. A catalog without any `since` keeps the
+ * order given. Versions compare by number.
+ * @param {Object[]} records Records in authored order
+ * @returns {Object[]} A new array
+ */
+export function displayOrder(records) {
+    const versions = [...new Set(records.map(record => record.since).filter(Boolean))];
+
+    if (!versions.length) return [...records];
+
+    const parts   = version => version.split('.').map(part => parseInt(part, 10) || 0),
+          compare = (a, b) => {
+              const left = parts(a), right = parts(b);
+
+              for (let index = 0; index < Math.max(left.length, right.length); index++) {
+                  if ((left[index] || 0) !== (right[index] || 0)) return (left[index] || 0) - (right[index] || 0)
+              }
+
+              return 0
+          },
+          newest  = versions.sort(compare).at(-1),
+          before  = versions.at(-2),
+          tier    = record => record.featured ? 0
+              : !record.since || record.since === newest ? 1
+              : record.since === before ? 2
+              : 3;
+
+    return [...records].sort((a, b) => tier(a) - tier(b))
+}
+
+/**
  * @summary Lends existing catalog records to the current edition without altering their home or featured status.
  * A missing edition, an unrecognized example ID or two pages picturing the same example add no extra cards.
  * @param {Object[]} records

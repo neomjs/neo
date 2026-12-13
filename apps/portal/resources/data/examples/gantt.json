@@ -16,6 +16,7 @@
         "family": "gantt",
         "environments": ["Desktop", "Mobile"],
         "order": 80,
+        "since": "14.0.0",
         "component": "Gantt",
         "feature": "A project plan with linked, editable tasks",
         "lookFor": "Move a task and follow its dependencies. Create a link, then reload to see the saved plan.",
@@ -44,6 +45,7 @@
         "family": "gantt",
         "environments": ["Desktop", "Mobile"],
         "order": 1050,
+        "since": "14.0.0",
         "component": "Gantt",
         "feature": "A seeded building programme: 2,000 tasks in phases and zones, linked by 1,972 dependencies",
         "lookFor": "Expand a phase and scroll: the tree, the bars and the links keep up. Move a task and its successors follow.",
@@ -71,6 +73,7 @@
         "family": "gantt",
         "environments": ["Desktop", "Mobile"],
         "order": 1140,
+        "since": "14.0.0",
         "component": "Gantt",
         "feature": "The same linked plan at more than one scale, its links re-drawn at each",
         "lookFor": "Switch to the wider scale: the bars shrink and every link still meets its tasks."
@@ -90,6 +93,7 @@
         "family": "gantt",
         "environments": ["Desktop", "Mobile"],
         "order": 1150,
+        "since": "14.0.0",
         "component": "Gantt",
         "feature": "Tasks that skip weekends and holidays when they compute their end",
         "lookFor": "Switch working days off: every task that crosses a weekend ends earlier, and its successors move up."
@@ -109,6 +113,7 @@
         "family": "gantt",
         "environments": ["Desktop", "Mobile"],
         "order": 1160,
+        "since": "14.0.0",
         "alsoIn": ["drag-drop"],
         "component": "Gantt",
         "feature": "Dependencies drawn from one task's handle to another, in four link types",
@@ -129,6 +134,7 @@
         "family": "gantt",
         "environments": ["Desktop", "Mobile"],
         "order": 1170,
+        "since": "14.0.0",
         "component": "Gantt",
         "feature": "A task's editor: title, start, end and percent done, and a plan that follows the change",
         "lookFor": "The editor opens on Design the inner pages. Move its end a week later and save to see Review the designs follow."
@@ -148,6 +154,7 @@
         "family": "gantt",
         "environments": ["Desktop"],
         "order": 1180,
+        "since": "14.0.0",
         "component": "Gantt",
         "feature": "Seven task columns: outline number, tree, owner, dates, days and a progress bar",
         "lookFor": "Collapse a phase: its rows fold in the table and in the chart together. Scroll the chart: the columns stay."
@@ -167,6 +174,7 @@
         "family": "gantt",
         "environments": ["Desktop", "Mobile"],
         "order": 1185,
+        "since": "14.0.0",
         "alsoIn": ["drag-drop"],
         "component": "Gantt",
         "feature": "One task slips, and every task that depends on it follows to its new date",
@@ -189,7 +197,8 @@
         "component": "Gantt",
         "feature": "Six diamond milestones mark the phase gates of a launch, linked task to gate to task",
         "lookFor": "Press 'Slip DSP firmware +3 days', or drag its bar: Gates 3–6 shift together while Gates 1–2 stay put. Drag any diamond gate directly, or press Reset.",
-        "order": 1186
+        "order": 1186,
+        "since": "14.0.0"
     },
     {
         "id": "gantt-task-tree",
@@ -209,6 +218,7 @@
         "feature": "Each phase takes its dates and progress from its tasks.",
         "lookFor": "Delay the lighting and watch the gallery phase grow. Fold it to keep its span and completion in view.",
         "order": 1187,
+        "since": "14.0.0",
         "hiddenIn": []
     }
 ]

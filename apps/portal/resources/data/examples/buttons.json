@@ -3,6 +3,7 @@
         "id": "context-menu-files",
         "family": "buttons",
         "order": 520,
+        "since": "14.0.0",
         "component": "Context Menu",
         "environments": ["Desktop"],
         "feature": "A right-click on a project file opens its actions at the pointer, and every action changes the list.",
@@ -23,6 +24,7 @@
         "id": "breadcrumb",
         "family": "buttons",
         "order": 530,
+        "since": "14.0.0",
         "component": "Breadcrumb",
         "environments": ["Desktop"],
         "feature": "A breadcrumb over the engine repository's folders: a subfolder goes one level down, a crumb goes back up.",
@@ -43,6 +45,7 @@
         "id": "toolbar-application",
         "family": "buttons",
         "order": 535,
+        "since": "14.0.0",
         "component": "Toolbar",
         "environments": ["Desktop", "Mobile"],
         "feature": "A split button, a font toggle, and an action group loaded from one JSON file",
@@ -63,6 +66,7 @@
         "id": "adaptive-navigation",
         "family": "buttons",
         "order": 536,
+        "since": "14.1.0",
         "environments": [
             "Desktop",
             "Mobile"
@@ -93,6 +97,7 @@
         "id": "floating-action-button",
         "family": "buttons",
         "order": 537,
+        "since": "14.1.0",
         "environments": [
             "Desktop",
             "Mobile"
@@ -139,6 +144,7 @@
         "hiddenIn": [],
         "family": "buttons",
         "order": 1350,
+        "since": "14.0.0",
         "component": "Button",
         "feature": "A button with icon, badge, ripple and tooltip, each a live config",
         "lookFor": "Move the icon or the badge, change the text, and toggle disabled in the panel."
@@ -163,6 +169,7 @@
         "hiddenIn": [],
         "family": "buttons",
         "order": 1355,
+        "since": "14.0.0",
         "component": "SplitButton",
         "feature": "A button with a menu of its own: the main part runs its handler, the arrow opens the alternatives",
         "lookFor": "Press Save for the main action or the arrow for Save as…, Export and Print, and move the icon in the panel."
@@ -187,6 +194,7 @@
         "hiddenIn": [],
         "family": "buttons",
         "order": 1360,
+        "since": "14.0.0",
         "component": "MenuList",
         "feature": "A menu list over a store",
         "lookFor": "Move through the items with the arrow keys, and resize the menu in the panel."
@@ -211,6 +219,7 @@
         "hiddenIn": [],
         "family": "buttons",
         "order": 1365,
+        "since": "14.0.0",
         "component": "MenuList",
         "feature": "A cascading menu read from a tree store, three levels deep",
         "lookFor": "Open File and then New with the pointer, or step in with the arrow keys and open a submenu with the right arrow."
