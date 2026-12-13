@@ -5,6 +5,7 @@ import CheckBox      from '../../../../src/form/field/CheckBox.mjs';
 import Container     from '../../../../src/container/Base.mjs';
 import GridContainer from '../../../../src/grid/Container.mjs';
 import Label         from '../../../../src/component/Label.mjs';
+import NeoArray      from '../../../../src/util/Array.mjs';
 import NumberField   from '../../../../src/form/field/Number.mjs';
 import Panel         from '../../../../src/container/Panel.mjs';
 import Sparkline     from '../../../../src/component/Sparkline.mjs';
@@ -64,6 +65,15 @@ class SurfaceProjector extends Base {
          */
         protocol: null
     }
+
+    /**
+     * @summary The classes this projector authored per live instance (the type class plus `props.cls`).
+     * Updates add and remove only the difference, so classes owned by the component itself, like
+     * StatusBadge's `neo-state-*` token, or added by anyone else survive a projected update.
+     * @member {WeakMap<Neo.component.Base, String[]>} #authoredCls
+     * @private
+     */
+    #authoredCls = new WeakMap()
 
     /**
      * @summary Escapes grid cell values to plain HTML-safe text so untrusted stream rows never inject markup.
@@ -896,7 +906,7 @@ class SurfaceProjector extends Base {
                     delete config.value
                 }
 
-                existing.set(config);
+                me.patchInstance(existing, config);
                 updated.push(def.id)
             } else {
                 if (existing) {
@@ -911,6 +921,8 @@ class SurfaceProjector extends Base {
 
                 let {config, module} = me.buildComponentSpec({def: merged, isUpdate: false, surface}),
                     instance         = Neo.create(module, config);
+
+                config.cls && me.#authoredCls.set(instance, [...config.cls]);
 
                 surface.instances.set(def.id, instance);
                 surface.types.set(def.id, merged.type);
@@ -977,7 +989,7 @@ class SurfaceProjector extends Base {
             }
 
             let {config} = me.buildComponentSpec({def, isUpdate: true, surface});
-            existing.set(config);
+            me.patchInstance(existing, config);
             refreshed.push(a2uiId)
         });
 
@@ -987,6 +999,40 @@ class SurfaceProjector extends Base {
             refreshed,
             surfaceId: envelope.surfaceId
         }
+    }
+
+    /**
+     * @summary Applies an update config to a live instance in place, changing only the projector's own classes.
+     * Replacing the whole `cls` list would drop classes the component holds itself, e.g. StatusBadge's
+     * `neo-state-*` token when only the label changes. The class difference is applied first, inside a silent
+     * scope, so the following `set()` renders it together with the other configs in one VDOM update.
+     * @param {Neo.component.Base} instance
+     * @param {Object} config
+     * @protected
+     */
+    patchInstance(instance, config) {
+        let me             = this,
+            {cls, ...rest} = config;
+
+        if (cls) {
+            let previous = me.#authoredCls.get(instance) || [],
+                removed  = NeoArray.difference(previous, cls),
+                added    = NeoArray.difference(cls, previous);
+
+            if (removed.length > 0 || added.length > 0) {
+                instance.silentVdomUpdate = true;
+
+                try {
+                    instance.removeAddCls(removed, added)
+                } finally {
+                    !instance.isDestroyed && (instance.silentVdomUpdate = false)
+                }
+            }
+
+            me.#authoredCls.set(instance, [...cls])
+        }
+
+        instance.set(rest)
     }
 
     /**

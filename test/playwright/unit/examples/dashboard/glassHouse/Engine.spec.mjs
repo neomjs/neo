@@ -1097,6 +1097,115 @@ test.describe('Glass House Engine (#23508)', () => {
         expect(modChildren[1].columns).toEqual(bpChildren[1].columns)
     });
 
+    test('#24239: Badge and StatusBadge keep their state class across label-only updates and bound data refreshes', () => {
+        const stateTokens = badge => badge.vdom.cls.filter(token => token.startsWith('neo-state-'));
+
+        ['Badge', 'StatusBadge'].forEach(type => {
+            const surfaceId = `keep-state-${type}`;
+
+            for (const props of [{state: 'success', label: 'Ready', cls: ['extra']}, {label: 'New'}]) {
+                projector.applyEnvelope({
+                    kind      : 'updateComponents',
+                    surfaceId,
+                    components: [{id: 'root', type, props}]
+                })
+            }
+
+            const badge = projector.getComponent(surfaceId, 'root');
+
+            expect(badge.text).toBe('New');
+            expect(badge.state).toBe('success');
+            expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'extra', 'neo-status-badge']));
+            expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+            projector.applyEnvelope({
+                kind      : 'updateComponents',
+                surfaceId,
+                components: [{id: 'root', type, props: {state: 'error'}}]
+            });
+
+            expect(projector.getComponent(surfaceId, 'root')).toBe(badge);
+            expect(stateTokens(badge)).toEqual(['neo-state-error']);
+
+            projector.applyEnvelope({
+                kind      : 'updateComponents',
+                surfaceId,
+                components: [{id: 'root', type, props: {cls: ['extra', 'more']}}]
+            });
+
+            expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'extra', 'more', 'neo-status-badge']));
+            expect(stateTokens(badge)).toEqual(['neo-state-error'])
+        });
+
+        // A label-only refresh of a bound badge through updateDataModel
+        projector.applyEnvelope({kind: 'updateDataModel', surfaceId: 'bound-badge', path: '/label', value: 'Ready'});
+        projector.applyEnvelope({
+            kind      : 'updateComponents',
+            surfaceId : 'bound-badge',
+            components: [{id: 'root', type: 'StatusBadge', props: {state: 'success', label: {'@path': '/label'}, cls: ['extra']}}]
+        });
+
+        const bound = projector.getComponent('bound-badge', 'root');
+
+        projector.applyEnvelope({kind: 'updateDataModel', surfaceId: 'bound-badge', path: '/label', value: 'Later'});
+
+        expect(projector.getComponent('bound-badge', 'root')).toBe(bound);
+        expect(bound.text).toBe('Later');
+        expect(bound.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'extra', 'neo-status-badge']));
+        expect(stateTokens(bound)).toEqual(['neo-state-success'])
+    });
+
+    test('#24239: projected class updates replace and clear authored classes without touching state or independently held classes', () => {
+        const stateTokens = badge => badge.vdom.cls.filter(token => token.startsWith('neo-state-'));
+        const update      = props => projector.applyEnvelope({
+            kind      : 'updateComponents',
+            surfaceId : 'badge-cls',
+            components: [{id: 'root', type: 'StatusBadge', props}]
+        });
+        const expectNoDuplicates = badge => expect(new Set(badge.vdom.cls).size).toBe(badge.vdom.cls.length);
+
+        update({state: 'success', label: 'Ready', cls: ['extra']});
+
+        const badge = projector.getComponent('badge-cls', 'root');
+
+        badge.addCls('held');
+
+        // Replace the authored extra class
+        update({cls: ['other']});
+        expect(badge.vdom.cls).not.toContain('extra');
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'other', 'held', 'neo-status-badge']));
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+        expectNoDuplicates(badge);
+
+        // Clear it
+        update({cls: []});
+        expect(badge.vdom.cls).not.toContain('other');
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'held', 'neo-status-badge']));
+        expect(stateTokens(badge)).toEqual(['neo-state-success']);
+
+        // State and authored classes together, state key first
+        update({state: 'error', cls: ['first']});
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'first', 'held', 'neo-status-badge']));
+        expect(stateTokens(badge)).toEqual(['neo-state-error']);
+        expectNoDuplicates(badge);
+
+        // ...and cls key first
+        update({cls: ['second'], state: 'info'});
+        expect(badge.vdom.cls).not.toContain('first');
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'second', 'held', 'neo-status-badge']));
+        expect(stateTokens(badge)).toEqual(['neo-state-info']);
+        expectNoDuplicates(badge);
+
+        // An unknown state still falls back to the allowlisted neutral token
+        update({state: 'bogus', label: 'Odd'});
+        expect(badge.state).toBe('neutral');
+        expect(stateTokens(badge)).toEqual(['neo-state-neutral']);
+        expect(badge.vdom.cls).toEqual(expect.arrayContaining(['gh-a2ui-badge', 'second', 'held', 'neo-status-badge']));
+        expectNoDuplicates(badge);
+
+        expect(projector.getComponent('badge-cls', 'root')).toBe(badge)
+    });
+
     test('StatusBadge clears text overrides back to state presets on null/missing bindings and round-trips exports', () => {
         projector.applyJsonl([
             {
