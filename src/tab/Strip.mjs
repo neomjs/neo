@@ -123,10 +123,10 @@ class Strip extends Component {
      * @param {Number} [generation]
      */
     moveActiveIndicator(rects, generation) {
-        let me               = this,
-            tabContainer     = me.getTabContainer(),
-            tabStripRect     = rects?.shift(),
-            rect             = rects?.[1] || rects?.[0],
+        let me           = this,
+            tabContainer = me.getTabContainer(),
+            tabStripRect = rects?.shift(),
+            rect         = rects?.[1] || rects?.[0],
             activeTabIndicator;
 
         generation ??= me.activeIndicatorGeneration;

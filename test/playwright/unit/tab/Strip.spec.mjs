@@ -15,7 +15,7 @@ test.describe('Tab Strip active indicator', () => {
 
     const createTabs = () => Neo.create(TabContainer, {
         activeIndex: 0,
-        items: [0, 1].map(index => ({
+        items      : [0, 1].map(index => ({
             header: {text: `Card ${index}`},
             html  : `Content ${index}`,
             module: Component
