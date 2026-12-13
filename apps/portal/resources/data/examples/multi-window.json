@@ -167,6 +167,45 @@
         "hiddenIn": []
     },
     {
+        "id": "aether-tunnel",
+        "family": "multi-window",
+        "order": 149,
+        "alsoIn": [
+            "platform",
+            "charts"
+        ],
+        "component": "Canvas Worker & Shared State",
+        "keywords": [
+            "webgl2",
+            "offscreencanvas",
+            "canvas-worker",
+            "cfd",
+            "navier-stokes",
+            "airfoil",
+            "aerodynamics",
+            "polar",
+            "multi-window",
+            "main-thread-blocker"
+        ],
+        "name": "Aether Tunnel",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Simulate live 2D Navier-Stokes airflow, Lift/Drag polars, and vortex wakes across windows",
+        "lookFor": "Sweep Angle of Attack to trace the Lift/Drag polar curve, open Across the Desk to pass vortex wakes between OS windows, and press Freeze Main Thread (3s) to watch the Canvas Worker solver keep flowing.",
+        "scope": "Allow popups for separate desktop windows. On a phone, explore presets, polar curves, and freeze survival in a single stacked view.",
+        "featured": false,
+        "image": "devmode/aether-tunnel-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/aetherTunnel",
+        "urls": {
+            "devmode": "examples/worker/aetherTunnel/index.html",
+            "dist_dev": "dist/development/examples/worker/aetherTunnel/index.html",
+            "dist_esm": "dist/esm/examples/worker/aetherTunnel/index.html",
+            "dist_prod": "dist/production/examples/worker/aetherTunnel/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "multi-window-covid-gallery",
         "family": "multi-window",
         "order": 150,

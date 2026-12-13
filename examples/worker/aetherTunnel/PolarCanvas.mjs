@@ -62,7 +62,12 @@ class PolarCanvas extends SharedCanvas {
             let drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
 
             if (!me.isDestroyed && me.isCanvasReady) {
-                me.drawn = drawn
+                me.drawn = drawn;
+
+                if (drawn) {
+                    me.vdom['data-drawn'] = 'true';
+                    me.update()
+                }
             }
         }
     }

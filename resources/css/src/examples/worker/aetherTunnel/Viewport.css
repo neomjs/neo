@@ -137,6 +137,42 @@
         }
     }
 
+    .aether-runtime-bar {
+        background        : var(--aether-panel);
+        border-block-start: 1px solid var(--aether-border);
+        border-inline     : none;
+        border-block-end  : none;
+        gap               : 6px 12px;
+        padding-block     : 5px;
+        padding-inline    : 14px;
+    }
+
+    .aether-page-clock {
+        color               : var(--aether-fg);
+        font-family         : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size           : 12px;
+        font-variant-numeric: tabular-nums;
+        font-weight         : 600;
+        white-space         : nowrap;
+    }
+
+    .aether-worker-badge {
+        border-inline-start : 1px solid var(--aether-border);
+        color               : var(--aether-accent);
+        font-family         : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size           : 12px;
+        font-variant-numeric: tabular-nums;
+        font-weight         : 600;
+        overflow            : hidden;
+        padding-inline-start: 12px;
+        text-overflow       : ellipsis;
+        white-space         : nowrap;
+    }
+
+    .aether-freeze-btn {
+        white-space: nowrap;
+    }
+
     .aether-workbench {
         background: var(--aether-panel);
         border-top: 1px solid var(--aether-border);
@@ -505,6 +541,29 @@
             min-height: 300px;
             min-width : 0;
             width     : 100%;
+        }
+
+        .aether-runtime-bar {
+            flex-wrap     : wrap !important;
+            gap           : 4px 8px;
+            padding-block : 6px;
+            padding-inline: 10px;
+        }
+
+        .aether-page-clock,
+        .aether-worker-badge {
+            font-size: 11px;
+        }
+
+        .aether-worker-badge {
+            border-inline-start : none;
+            flex                : 1 0 100% !important;
+            order               : 3;
+            padding-inline-start: 0;
+        }
+
+        .aether-freeze-btn {
+            margin-inline-start: auto;
         }
 
         .aether-workbench {

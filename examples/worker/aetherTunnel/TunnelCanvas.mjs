@@ -81,9 +81,49 @@ class TunnelCanvas extends SharedCanvas {
 
         super.afterSetIsCanvasReady(value, oldValue);
 
-        if (value && me.pendingSettings) {
-            await me.pushSettings(me.pendingSettings)
+        if (value) {
+            if (me.pendingSettings) {
+                await me.pushSettings(me.pendingSettings)
+            }
+
+            let drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
+
+            if (drawn && !me.isDestroyed && me.isCanvasReady) {
+                me.vdom['data-drawn'] = 'true';
+                me.update()
+            }
         }
+    }
+
+    /**
+     * @summary Arms timestamped frame, step, and clock-arrival recording in the Canvas Worker before blocking the main thread.
+     * @returns {Promise<void>}
+     */
+    announceBlock() {
+        let me = this;
+
+        if (!me.isCanvasReady) {
+            return Promise.resolve()
+        }
+
+        return me.renderer.announceBlock({canvasId: me.getCanvasId(), windowId: me.windowId})
+    }
+
+    /**
+     * @summary Finalizes freeze measurement over the proven inside-stall interval `[start, end]` and returns updated worker stats.
+     * @param {Object} data
+     * @param {Number} data.end   Upper bound of proven main-thread stall in shared-epoch ms
+     * @param {Number} data.start Lower bound of proven main-thread stall in shared-epoch ms
+     * @returns {Promise<Object|null>}
+     */
+    finishBlock({end, start}) {
+        let me = this;
+
+        if (!me.isCanvasReady) {
+            return Promise.resolve(null)
+        }
+
+        return me.renderer.finishBlock({canvasId: me.getCanvasId(), end, start, windowId: me.windowId})
     }
 
     /**
@@ -199,6 +239,18 @@ class TunnelCanvas extends SharedCanvas {
                 windowId: me.windowId,
                 ...(settingsRevision !== undefined ? {settingsRevision} : {})
             })
+        }
+    }
+
+    /**
+     * @summary Sends the latest App-Worker clock tick directly over the worker channel to measure freeze-window cadence.
+     * @param {String} text Formatted clock string
+     */
+    setClock(text) {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            me.renderer.setClock({canvasId: me.getCanvasId(), text, windowId: me.windowId})
         }
     }
 
