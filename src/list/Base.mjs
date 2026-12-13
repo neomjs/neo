@@ -421,7 +421,7 @@ class List extends Component {
             selectionModel?.selectAt(value);
             me.headerlessSelectedIndex = me.getHeaderlessIndex(value)
         } else if (Neo.isNumber(oldValue)) {
-            selectionModel.deselectAll();
+            selectionModel?.deselectAll();
             me.headerlessSelectedIndex = null
         }
     }
@@ -433,8 +433,9 @@ class List extends Component {
      * @protected
      */
     afterSetSelectionModel(value, oldValue) {
+        oldValue?.un('selectionChange', this.onSelectionChange, this);
         value?.on('selectionChange', this.onSelectionChange, this);
-        this.vnodeInitialized && value.register(this)
+        this.vnodeInitialized && value?.register(this)
     }
 
     /**
@@ -665,11 +666,11 @@ class List extends Component {
             itemText = record[me.displayField],
             filter;
 
-        if (me.highlightFilterValue) {
+        if (me.highlightFilterValue && itemText != null) {
             filter = me.store.getFilter(me.displayField, null);
 
             if (filter && filter.value !== null && filter.value !== '') {
-                itemText = itemText.replace(new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'), (match) => {
+                itemText = String(itemText).replace(new RegExp(StringUtil.escapeRegExp(String(filter.value)), 'gi'), (match) => {
                     return '<span class="neo-highlight-search">' + match + '</span>'
                 })
             }
@@ -794,18 +795,20 @@ class List extends Component {
             records = this.store.items,
             len     = headerlessSelectedIndex;
 
-        if (records.length < 1) {
+        if (records.length < 1 || headerlessSelectedIndex < 0) {
             return null
         }
 
-        for (; i <= len; i++) {
+        for (; i <= len && i < records.length; i++) {
             if (records[i].isHeader) {
                 delta++;
                 len++
             }
         }
 
-        return headerlessSelectedIndex + delta
+        let index = headerlessSelectedIndex + delta;
+
+        return index < records.length ? index : null
     }
 
     /**
