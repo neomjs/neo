@@ -307,6 +307,7 @@ test.describe('Dual-theme examples that list Neo Dark first', () => {
         'examples/dashboard/crossWindow',
         'examples/dashboard/tearOut',
         'examples/dashboard/glassHouse',
+        'examples/worker/aetherTunnel',
         'examples/worker/neonOptics',
         'examples/worker/resonanceTable'
     ];

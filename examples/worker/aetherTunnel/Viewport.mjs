@@ -4,12 +4,15 @@ import Container                             from '../../../src/container/Base.m
 import DeskCoordinator                       from './DeskCoordinator.mjs';
 import DeskWindow                            from './DeskWindow.mjs';
 import HashHistory                           from '../../../src/util/HashHistory.mjs';
+import Label                                 from '../../../src/component/Label.mjs';
 import PolarCanvas                           from './PolarCanvas.mjs';
 import SliderField                           from '../../../src/form/field/Slider.mjs';
 import TelemetryGrid                         from './TelemetryGrid.mjs';
 import ThemeSwitcher                         from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar                               from '../../../src/toolbar/Base.mjs';
 import TunnelCanvas                          from './TunnelCanvas.mjs';
 import Viewport                              from '../../../src/container/Viewport.mjs';
+import ViewportController                    from './ViewportController.mjs';
 import {DEFAULT_SETTINGS}                    from './settings.mjs';
 import {PRESETS, PRESET_LIST, matchPresetId} from './presets.mjs';
 import {decodeTunnelHash, encodeTunnelHash}  from './urlCodec.mjs';
@@ -37,6 +40,11 @@ class TunnelViewport extends Viewport {
          */
         cls: ['aether-tunnel-viewport'],
         /**
+         * @member {Neo.controller.Component} controller=ViewportController
+         * @reactive
+         */
+        controller: ViewportController,
+        /**
          * @member {Object[]} items
          */
         items: [{
@@ -60,12 +68,6 @@ class TunnelViewport extends Viewport {
                 flex     : 'none',
                 reference: 'aero-readout',
                 text     : 'Cl — · Cd — · L/D —'
-            }, {
-                module   : Component,
-                cls      : ['aether-stats'],
-                flex     : 'none',
-                reference: 'stats',
-                text     : 'Solver starting'
             }, {
                 module   : Button,
                 cls      : ['aether-action', 'aether-action-primary'],
@@ -124,6 +126,33 @@ class TunnelViewport extends Viewport {
                     cls      : ['aether-stage', 'aether-tunnel-canvas'],
                     flex     : 1,
                     reference: 'tunnel'
+                }, {
+                    module   : Toolbar,
+                    cls      : ['aether-runtime-bar'],
+                    flex     : 'none',
+                    layout   : {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                    reference: 'runtime-bar',
+                    items    : [{
+                        module   : Label,
+                        cls      : ['aether-page-clock'],
+                        flex     : 'none',
+                        reference: 'page-clock',
+                        text     : 'Main Thread --:--:--.-'
+                    }, {
+                        module   : Label,
+                        cls      : ['aether-worker-badge'],
+                        flex     : 1,
+                        reference: 'worker-badge',
+                        text     : 'Canvas Worker · Starting Navier-Stokes…'
+                    }, {
+                        module   : Button,
+                        cls      : ['aether-action', 'aether-freeze-btn'],
+                        flex     : 'none',
+                        handler  : 'onFreezeClick',
+                        iconCls  : 'fa fa-snowflake',
+                        reference: 'freeze-btn',
+                        text     : 'Freeze Main Thread (3s)'
+                    }]
                 }, {
                     module   : Container,
                     cls      : ['aether-workbench'],
@@ -315,7 +344,9 @@ class TunnelViewport extends Viewport {
                     cls      : ['aether-hint'],
                     flex     : 'none',
                     reference: 'hint',
-                    text     : 'Sweep Angle of Attack to trace the Lift/Drag polar curve, click Record Run to log snapshots into the sortable comparison grid, or share any configuration by link.'
+                    role     : 'status',
+                    text     : 'Sweep Angle of Attack to trace the Lift/Drag polar curve, click Record Run to log snapshots into the sortable comparison grid, or press Freeze Main Thread (3s) to prove off-main-thread execution.',
+                    vdom     : {'aria-live': 'polite'}
                 }, {
                     module   : Component,
                     cls      : ['aether-share-fallback'],
@@ -423,6 +454,7 @@ class TunnelViewport extends Viewport {
         Object.assign(me.settings, nextSettings);
         me.latestTelemetry = null;
         me.syncControls();
+        me.getController()?.syncFreezeButton();
         me.updateRecordButton();
         me.updateAeroReadout(null);
 
@@ -589,6 +621,7 @@ class TunnelViewport extends Viewport {
         }
 
         me.deskMode = true;
+        me.getController()?.stopPageClock();
         tunnel?.pause?.();
 
         if (header) header.hidden = true;
@@ -833,6 +866,8 @@ class TunnelViewport extends Viewport {
 
         Object.assign(me.settings, DeskCoordinator.settings);
         me.syncControls();
+        me.getController()?.syncFreezeButton();
+        me.getController()?.startPageClock();
         me.settingsRevision++;
         tunnel?.resume?.();
         tunnel?.pushSettings({...me.settings, settingsRevision: me.settingsRevision})
@@ -893,7 +928,8 @@ class TunnelViewport extends Viewport {
             playing = !me.settings.playing;
 
         me.getReference('play-button').text = playing ? 'Pause' : 'Play';
-        me.applySettings({playing})
+        me.applySettings({playing});
+        me.getController()?.syncFreezeButton()
     }
 
     /**
@@ -1030,6 +1066,13 @@ class TunnelViewport extends Viewport {
 
         await me.syncRouteHash(hash);
 
+        let hint = me.getReference('hint');
+
+        if (hint && !me.isDestroyed && !hint.isDestroyed) {
+            hint.vdom['data-share-hash'] = hash;
+            hint.update()
+        }
+
         if (url) {
             copied = (await Promise.resolve(Neo.main.DomAccess.writeClipboardText?.({text: url.href, windowId: me.windowId})).catch(() => false)) === true
         }
@@ -1116,13 +1159,13 @@ class TunnelViewport extends Viewport {
 
             await me.refreshTelemetry();
 
-            if (tick % 6 === 0 && !me.isDestroyed) {
+            if (tick % 4 === 0 && !me.isDestroyed) {
                 let statsPending = me.getReference('tunnel')?.getStats(),
                     stats        = statsPending ? await statsPending.catch(() => null) : null,
-                    label        = me.getReference('stats');
+                    badge        = me.getReference('worker-badge');
 
-                if (stats && label && !me.isDestroyed) {
-                    label.text = `${stats.fps} fps · ${stats.steps} steps · ${stats.fallback ? 'CPU' : 'WebGL2'}`
+                if (stats && !me.isDestroyed && badge && !badge.isDestroyed) {
+                    badge.text = `Canvas Worker · ${stats.fps} fps · ${stats.steps} steps · ${stats.fallback ? 'CPU' : 'WebGL2'}`
                 }
             }
 

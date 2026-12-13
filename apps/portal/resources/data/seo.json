@@ -2663,6 +2663,12 @@
         "schemaType": "WebPage",
         "lastmod": "2025-06-16"
     },
+    "/examples/worker/aetherTunnel/index.html": {
+        "title": "Aether Tunnel — Multi-Window WebGL2 Navier-Stokes Wind Tunnel | Neo.mjs",
+        "description": "Real-time WebGL2 2D Navier-Stokes wind tunnel in the Canvas Worker with Lift/Drag polar telemetry, Across-the-Desk multi-window wake propagation, and a 3s main-thread freeze proof.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-13"
+    },
     "/examples/worker/canvas/index.html": {
         "title": "Stop the Main Thread: a Canvas Worker Keeps Painting | Neo.mjs",
         "description": "Live Neo.mjs example: a million points drawn in a canvas worker keep moving while the page's main thread is blocked for five seconds.",

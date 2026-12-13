@@ -46,13 +46,16 @@ class TunnelRenderer extends Base {
         remote: {
             app: [
                 'addSplat',
+                'announceBlock',
                 'clearGraph',
+                'finishBlock',
                 'getStats',
                 'getTelemetry',
                 'initGraph',
                 'pause',
                 'resetFlow',
                 'resume',
+                'setClock',
                 'setSettings',
                 'setTheme',
                 'updateMouseState',
@@ -71,6 +74,11 @@ class TunnelRenderer extends Base {
         theme: 'dark'
     }
 
+    /**
+     * @member {Object|null} blockRecording=null
+     * @protected
+     */
+    blockRecording = null
     /**
      * @member {Neo.examples.worker.aetherTunnel.canvas.FluidSolver|null} cpu=null
      * @protected
@@ -101,6 +109,11 @@ class TunnelRenderer extends Base {
      * @protected
      */
     gpuSolver = null
+    /**
+     * @member {Object} lastBlockStats
+     * @protected
+     */
+    lastBlockStats = {clockGap: 0, clockWrites: 0, frames: 0, overlapMs: 0, steps: 0}
     /**
      * @member {Number} lastFrameMs=0
      * @protected
@@ -182,6 +195,13 @@ class TunnelRenderer extends Base {
     }
 
     /**
+     * @summary Arms timestamped frame, step, and clock-arrival recording in the Canvas Worker before blocking the main thread.
+     */
+    announceBlock() {
+        this.blockRecording = {clocks: [], frames: []}
+    }
+
+    /**
      * @summary Applies queued pointer splats to the active solver.
      * @protected
      */
@@ -217,7 +237,7 @@ class TunnelRenderer extends Base {
         me.disposeGlState();
         me.cpu?.destroy();
         me.telemetry?.destroy();
-        me.set({cpu: null, drawn: false, gpuSolver: null, splats: [], telemetry: null});
+        me.set({blockRecording: null, cpu: null, drawn: false, gpuSolver: null, splats: [], telemetry: null});
         me.resolveWaiters(false);
         super.clearGraph(data)
     }
@@ -253,6 +273,49 @@ class TunnelRenderer extends Base {
     }
 
     /**
+     * @summary Finalizes freeze measurement strictly over the proven inside-stall interval `[start, end]`.
+     * @param {Object} data
+     * @param {Number} data.end   Upper bound of proven main-thread stall in shared-epoch ms
+     * @param {Number} data.start Lower bound of proven main-thread stall in shared-epoch ms
+     * @returns {Object} Updated renderer stats including proven inside-stall counts
+     */
+    finishBlock({end, start}) {
+        let me          = this,
+            rec         = me.blockRecording,
+            overlapMs   = Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, Math.round(end - start)) : 0,
+            clockGap    = 0,
+            clockWrites = 0,
+            frames      = 0,
+            steps       = 0;
+
+        if (rec && overlapMs > 0) {
+            for (let entry of rec.frames) {
+                if (entry.t >= start && entry.t <= end) {
+                    frames++;
+                    steps += entry.steps
+                }
+            }
+
+            let prev = start;
+
+            for (let t of rec.clocks) {
+                if (t >= start && t <= end) {
+                    clockWrites++;
+                    clockGap = Math.max(clockGap, t - prev);
+                    prev     = t
+                }
+            }
+
+            clockGap = Math.round(Math.max(clockGap, end - prev))
+        }
+
+        me.blockRecording = null;
+        me.lastBlockStats = {clockGap, clockWrites, frames, overlapMs, steps};
+
+        return me.getStats()
+    }
+
+    /**
      * @summary Maps tunnel studio settings to the `{angle, profile, shape}` payload expected by `FluidSolver`.
      * @returns {Object}
      * @protected
@@ -268,21 +331,28 @@ class TunnelRenderer extends Base {
     }
 
     /**
-     * @summary Returns live renderer statistics for the studio readout.
+     * @summary Returns live renderer statistics and proven inside-stall freeze metrics for the studio readout.
      * @returns {Object}
      */
     getStats() {
-        let me = this;
+        let me    = this,
+            bs    = me.lastBlockStats,
+            steps = me.fallback && me.cpu ? me.cpu.steps : me.steps;
 
         return {
-            drawn   : me.drawn,
-            fallback: me.fallback,
-            fps     : Math.round(me.fps),
-            frames  : me.frames,
-            mode    : me.settings.mode,
-            obstacle: me.settings.obstacle,
-            playing : me.settings.playing,
-            steps   : me.fallback && me.cpu ? me.cpu.steps : me.steps
+            blockFrames: bs.frames,
+            blockSteps : bs.steps,
+            clockGap   : bs.clockGap,
+            clockWrites: bs.clockWrites,
+            drawn      : me.drawn,
+            fallback   : me.fallback,
+            fps        : Math.round(me.fps),
+            frames     : me.frames,
+            mode       : me.settings.mode,
+            obstacle   : me.settings.obstacle,
+            overlapMs  : bs.overlapMs,
+            playing    : me.settings.playing,
+            steps
         }
     }
 
@@ -380,6 +450,15 @@ class TunnelRenderer extends Base {
     }
 
     /**
+     * @summary Returns a shared-epoch high-resolution timestamp in ms aligned across App and Canvas workers.
+     * @returns {Number}
+     * @protected
+     */
+    nowEpoch() {
+        return (performance.timeOrigin || 0) + performance.now()
+    }
+
+    /**
      * @summary Starts the solver once the canvas context is ready.
      * @protected
      */
@@ -423,13 +502,15 @@ class TunnelRenderer extends Base {
         me.lastFrameMs = now;
         me.fps         = rawDt > 0.05 ? me.fps * 0.8 + (1 / rawDt) * 0.2 : me.fps ? me.fps * 0.9 + (1 / Math.max(rawDt, 0.008)) * 0.1 : 1 / Math.max(rawDt, 0.008);
 
+        let stepBatch = 0;
+
         if (advance) {
-            let steps = rawDt > 0.08 ? 1 : Math.max(1, Math.min(2, Math.round(rawDt / 0.016)));
+            stepBatch = rawDt > 0.08 ? 1 : Math.max(1, Math.min(2, Math.round(rawDt / 0.016)));
 
             if (me.fallback && me.cpu) {
                 me.applySplats();
 
-                for (let i=0; i < steps; i++) {
+                for (let i=0; i < stepBatch; i++) {
                     me.cpu.step({
                         dt       : 0.016,
                         viscosity: me.settings.viscosity,
@@ -440,7 +521,7 @@ class TunnelRenderer extends Base {
 
                 me.uploadFallback()
             } else {
-                for (let i=0; i < steps; i++) {
+                for (let i=0; i < stepBatch; i++) {
                     me.stepGpu(0.016)
                 }
             }
@@ -448,6 +529,10 @@ class TunnelRenderer extends Base {
 
         me.display(now);
         me.frames++;
+
+        if (me.blockRecording && me.blockRecording.frames.length < 2400) {
+            me.blockRecording.frames.push({steps: stepBatch, t: me.nowEpoch()})
+        }
 
         if (me.telemetry) {
             me.telemetry.sample({
@@ -556,6 +641,17 @@ class TunnelRenderer extends Base {
      */
     runProbePass(roi) {
         this.gpuSolver?.runProbe(roi)
+    }
+
+    /**
+     * @summary Records App-Worker clock arrivals directly over the worker channel for inside-stall cadence verification.
+     */
+    setClock() {
+        let me = this;
+
+        if (me.blockRecording && me.blockRecording.clocks.length < 2400) {
+            me.blockRecording.clocks.push(me.nowEpoch())
+        }
     }
 
     /**
