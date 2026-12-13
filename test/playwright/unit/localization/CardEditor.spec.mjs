@@ -3,13 +3,15 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
-import Board     from '../../../../src/board/Container.mjs';
-import Catalog   from '../../../../src/localization/Catalog.mjs';
-import CardModel from '../../../../src/board/CardModel.mjs';
-import deCatalog from '../../../../src/localization/catalogs/de.mjs';
-import esCatalog from '../../../../src/localization/catalogs/es.mjs';
-import frCatalog from '../../../../src/localization/catalogs/fr.mjs';
-import Store     from '../../../../src/data/Store.mjs';
+import Board      from '../../../../src/board/Container.mjs';
+import Catalog    from '../../../../src/localization/Catalog.mjs';
+import CardEditor from '../../../../src/board/CardEditor.mjs';
+import CardModel  from '../../../../src/board/CardModel.mjs';
+import deCatalog  from '../../../../src/localization/catalogs/de.mjs';
+import esCatalog  from '../../../../src/localization/catalogs/es.mjs';
+import frCatalog  from '../../../../src/localization/catalogs/fr.mjs';
+import Store      from '../../../../src/data/Store.mjs';
+import TextField  from '../../../../src/form/field/Text.mjs';
 
 const appName = 'BoardCardEditorLocalizationTest';
 setup({
@@ -42,8 +44,8 @@ test.afterEach(() => {
     Catalog.clearEngineCatalogs()
 });
 
-function openEditor(cardEditorConfig={}) {
-    board = Neo.create(Board, {appName, columns, store, cardEditorConfig: {localeProvider: {locale: 'en'}, ...cardEditorConfig}});
+function openEditor(cardEditorConfig={}, boardConfig={}) {
+    board = Neo.create(Board, {appName, columns, store, ...boardConfig, cardEditorConfig: {localeProvider: {locale: 'en'}, ...cardEditorConfig}});
     return board.openCardEditor('c1')
 }
 
@@ -112,4 +114,37 @@ test('a board opened in a registered locale starts with translated card editor c
     const editor = openEditor({localeProvider: {locale: 'fr'}});
 
     expect(labels(editor)).toMatchObject({dialog: 'Modifier la carte', status: 'Statut', cancel: 'Annuler', save: 'Enregistrer'})
+});
+
+test('a field supplied as a config of its own keeps its label across locale switches', () => {
+    const editor = openEditor({fields: [{module: TextField, name: 'title', labelText: 'Candidate'}, 'description', 'status']});
+
+    expect(editor.getField('title').labelText).toBe('Candidate');
+
+    editor.getLocaleProvider().locale = 'de';
+    expect(editor.getField('title').labelText).toBe('Candidate');
+    expect(editor.getField('description').labelText).toBe('Beschreibung');
+
+    editor.getLocaleProvider().locale = 'en';
+    expect(editor.getField('title').labelText).toBe('Candidate');
+    expect(editor.getField('status').labelText).toBe('Status')
+});
+
+class PositionEditor extends CardEditor {
+    static config = {
+        className  : 'Test.board.PositionEditor',
+        fieldLabels: {title: 'Applicant', status: 'Pipeline'},
+        title      : 'Position details'
+    }
+}
+
+Neo.setupClass(PositionEditor);
+
+test('a card editor subclass keeps the title and field labels of its static config', () => {
+    const editor = openEditor({}, {cardEditorModule: PositionEditor});
+
+    expect(labels(editor)).toMatchObject({dialog: 'Position details', title: 'Applicant', status: 'Pipeline', tags: 'Tags'});
+
+    editor.getLocaleProvider().locale = 'de';
+    expect(labels(editor)).toMatchObject({dialog: 'Position details', title: 'Applicant', status: 'Pipeline', tags: 'Tags', description: 'Beschreibung'})
 });

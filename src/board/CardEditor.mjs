@@ -187,7 +187,7 @@ class CardEditor extends Dialog {
      */
     applyingLocalizedStrings = false
     /**
-     * The field names whose label the caller set through {@link #fieldLabels}, which locale changes must not overwrite.
+     * The field names whose {@link #fieldLabels} label the caller or a subclass set, which locale changes must not overwrite.
      * Starts as an empty Set.
      * @member {Set<String>} customFieldLabels
      */
@@ -214,7 +214,7 @@ class CardEditor extends Dialog {
      */
     formModel = null
     /**
-     * True when the caller supplied its own dialog title, which locale changes must not overwrite.
+     * True when the caller or a subclass supplied its own dialog title, which locale changes must not overwrite.
      * @member {Boolean} hasCustomTitle=false
      */
     hasCustomTitle = false
@@ -233,16 +233,22 @@ class CardEditor extends Dialog {
     laneControlName = null
 
     /**
-     * @summary Notes the title and field labels the caller supplied, then builds the form in the active locale.
+     * @summary Notes the title and field labels that differ from the English defaults, whether the caller or a
+     * subclass's static config supplied them, then builds the form in the active locale.
      * @param {Object} config
      */
     construct(config) {
         let me = this;
 
-        me.hasCustomTitle = Boolean(config && Object.hasOwn(config, 'title') && config.title != null);
-        Object.keys(config?.fieldLabels || {}).forEach(name => me.customFieldLabels.add(name));
-
         super.construct(config);
+
+        me.hasCustomTitle = me.title != null && me.title !== CardEditor.i18n['neo.board.cardEditor.title'].default;
+
+        Object.entries(me.fieldLabels || {}).forEach(([name, label]) => {
+            if (label !== CardEditor.i18n[`neo.board.cardEditor.field.${name}`]?.default) {
+                me.customFieldLabels.add(name)
+            }
+        });
 
         me.refreshLocalizedStrings();
         me.createForm();
@@ -270,11 +276,15 @@ class CardEditor extends Dialog {
      * @protected
      */
     afterSetFieldLabels(value, oldValue) {
-        let me = this;
+        let me = this,
+            ownLabels;
 
         if (oldValue !== undefined) {
+            // A locale change keeps the label of a field that {@link #fields} supplies as a config of its own
+            ownLabels = me.applyingLocalizedStrings ? (me.fields || []).filter(entry => entry?.labelText != null).map(entry => entry.name) : [];
+
             me.fieldMap.forEach((field, name) => {
-                field.labelText = me.getFieldLabel(name)
+                ownLabels.includes(name) || (field.labelText = me.getFieldLabel(name))
             })
         }
     }
