@@ -46,7 +46,7 @@ function expectedGlobalHeaderActions({gatePrompt = null, themeLabel = 'Light mod
         action   : null,
         hasIcon  : true,
         owner    : 'arrangement-switch',
-        reference: 'arrangement-operations',
+        reference: 'arrangement-shipped',
         text     : 'Operations'
     }, {
         action   : null,

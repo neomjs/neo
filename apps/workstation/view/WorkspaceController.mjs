@@ -158,29 +158,30 @@ class WorkspaceController extends Controller {
 
         return Neo.create(CommandPalette, {
             appName : owner.appName,
-            commands: [
-                {id: 'operations', name: 'Show operations', handler: 'onShowOperations'},
-                {id: 'planning',   name: 'Show planning',   handler: 'onShowPlanning'}
-            ],
+            // The same arrangements as the switch
+            commands: owner.labelledArrangements().map(({name, text}) => ({
+                id     : name,
+                name   : `Show ${text.toLowerCase()}`,
+                handler: 'onSelectArrangement'
+            })),
             parentComponent: owner,
             theme          : owner.getTheme(),
             windowId       : owner.windowId
         })
     }
 
+    /**
+     * @summary Brings the viewer to the arrangement a switch button or a palette command names.
+     * @param {Object} data The click data of a switch button, or the palette's activation data
+     * @returns {Promise<Object>|null}
+     */
+    onSelectArrangement(data) {
+        return this.selectArrangement(data.component?.arrangement ?? data.record.id)
+    }
+
     /** @summary Keeps the ordinary theme action independent of playback activation. @param {Object} data @returns {Promise<String>} */
     onToggleWorkspaceTheme(data) {
         return this.component.toggleWorkspaceTheme(data)
-    }
-
-    /** @summary Brings the viewer to the shipped operations arrangement. @returns {Promise<Object>|null} */
-    onShowOperations() {
-        return this.selectArrangement('shipped')
-    }
-
-    /** @summary Brings the viewer to the planning arrangement. @returns {Promise<Object>|null} */
-    onShowPlanning() {
-        return this.selectArrangement('planning')
     }
 
     /**
