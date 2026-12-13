@@ -1,5 +1,6 @@
 import Button         from '../button/Base.mjs';
 import CardItems      from './CardItems.mjs';
+import Catalog        from '../localization/Catalog.mjs';
 import CheckBox       from '../form/field/CheckBox.mjs';
 import DateField      from '../form/field/Date.mjs';
 import DateUtil       from '../util/Date.mjs';
@@ -40,6 +41,26 @@ const numberTypes = new Set(['float', 'int', 'integer', 'number']);
  * @extends Neo.dialog.Base
  */
 class CardEditor extends Dialog {
+    /**
+     * English labels and translator context for the editor chrome.
+     * @member {Object} i18n
+     * @static
+     */
+    static i18n = {
+        'neo.board.cardEditor.action.cancel'    : {context: 'Discard the card edit and close the editor', default: 'Cancel'},
+        'neo.board.cardEditor.action.save'      : {context: 'Save the card edit and close the editor', default: 'Save'},
+        'neo.board.cardEditor.field.assignees'  : {context: 'Label of the field listing the people assigned to the card', default: 'Assignees'},
+        'neo.board.cardEditor.field.color'      : {context: 'Label of the card color field', default: 'Color'},
+        'neo.board.cardEditor.field.description': {context: 'Label of the card description field', default: 'Description'},
+        'neo.board.cardEditor.field.dueDate'    : {context: 'Label of the card due date field', default: 'Due date'},
+        'neo.board.cardEditor.field.lane'       : {context: 'Label of the swimlane the card sits in', default: 'Lane'},
+        'neo.board.cardEditor.field.progress'   : {context: 'Label of the card progress field', default: 'Progress'},
+        'neo.board.cardEditor.field.status'     : {context: 'Label of the board column (status) the card sits in', default: 'Status'},
+        'neo.board.cardEditor.field.tags'       : {context: 'Label of the card tags field', default: 'Tags'},
+        'neo.board.cardEditor.field.title'      : {context: 'Label of the card title field', default: 'Title'},
+        'neo.board.cardEditor.title'            : {context: 'Default dialog title of the card editor', default: 'Edit card'}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.board.CardEditor'
@@ -89,9 +110,10 @@ class CardEditor extends Dialog {
          */
         draggable: false,
         /**
-         * A map of field name -> labelText overrides. Defaults to the standard English labels for the nine standard
-         * fields (`assignees`, `color`, `description`, `dueDate`, `lane`, `progress`, `status`, `tags`, `title`).
-         * Merged shallowly so callers can pass `{status: 'Stage'}` without losing the others.
+         * A map of field name -> labelText overrides. Defaults to the labels of the nine standard fields
+         * (`assignees`, `color`, `description`, `dueDate`, `lane`, `progress`, `status`, `tags`, `title`) in the active
+         * locale, English without a catalog. Merged shallowly so callers can pass `{status: 'Stage'}` without losing
+         * the others; a label the caller passes is kept on a locale change.
          * @example
          * {module: CardEditor, fieldLabels: {assignees: 'Recruiter', status: 'Stage', tags: 'Role', title: 'Name'}}
          * @member {Object} fieldLabels_
@@ -130,6 +152,11 @@ class CardEditor extends Dialog {
          */
         hidden: true,
         /**
+         * @member {Boolean} localized=true
+         * @reactive
+         */
+        localized: true,
+        /**
          * @member {Boolean} modal=true
          */
         modal: true,
@@ -154,6 +181,18 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * True while {@link #refreshLocalizedStrings} writes the translated default title and field labels.
+     * @member {Boolean} applyingLocalizedStrings=false
+     * @protected
+     */
+    applyingLocalizedStrings = false
+    /**
+     * The field names whose label the caller set through {@link #fieldLabels}, which locale changes must not overwrite.
+     * Starts as an empty Set.
+     * @member {Set<String>} customFieldLabels
+     */
+    customFieldLabels = new Set()
+    /**
      * Map of field name -> `Neo.form.field.Base` instance inside {@link #form}
      * @member {Map<String, Neo.form.field.Base>} fieldMap=new Map()
      */
@@ -175,6 +214,11 @@ class CardEditor extends Dialog {
      */
     formModel = null
     /**
+     * True when the caller supplied its own dialog title, which locale changes must not overwrite.
+     * @member {Boolean} hasCustomTitle=false
+     */
+    hasCustomTitle = false
+    /**
      * Snapshot of normalized initial field values when {@link #record} is bound, so untouched fields never report a
      * synthetic diff.
      * @member {Object} initialValues={}
@@ -189,13 +233,18 @@ class CardEditor extends Dialog {
     laneControlName = null
 
     /**
+     * @summary Notes the title and field labels the caller supplied, then builds the form in the active locale.
      * @param {Object} config
      */
     construct(config) {
-        super.construct(config);
-
         let me = this;
 
+        me.hasCustomTitle = Boolean(config && Object.hasOwn(config, 'title') && config.title != null);
+        Object.keys(config?.fieldLabels || {}).forEach(name => me.customFieldLabels.add(name));
+
+        super.construct(config);
+
+        me.refreshLocalizedStrings();
         me.createForm();
         me.record && me.syncFormFields(me.record)
     }
@@ -241,6 +290,20 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary Remembers a caller supplied title so locale changes keep it.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetTitle(value, oldValue) {
+        super.afterSetTitle(value, oldValue);
+
+        if (!this.applyingLocalizedStrings && oldValue !== undefined) {
+            this.hasCustomTitle = value != null
+        }
+    }
+
+    /**
      * @summary Merges runtime `fieldLabels` updates shallowly over the current label map
      * @param {Object} value
      * @param {Object} oldValue
@@ -248,6 +311,10 @@ class CardEditor extends Dialog {
      * @protected
      */
     beforeSetFieldLabels(value, oldValue) {
+        if (oldValue && value && !this.applyingLocalizedStrings) {
+            Object.keys(value).forEach(name => this.customFieldLabels.add(name))
+        }
+
         return oldValue ? {...oldValue, ...value} : value
     }
 
@@ -323,14 +390,14 @@ class CardEditor extends Dialog {
                 handler     : 'onCancelButtonClick',
                 handlerScope: me,
                 id          : `${me.id}__cancel`,
-                text        : 'Cancel'
+                text        : me.t('neo.board.cardEditor.action.cancel')
             }, {
                 module      : Button,
                 cls         : ['neo-board-card-editor-save'],
                 handler     : 'onSaveButtonClick',
                 handlerScope: me,
                 id          : `${me.id}__save`,
-                text        : 'Save'
+                text        : me.t('neo.board.cardEditor.action.save')
             }]
         });
 
@@ -793,6 +860,15 @@ class CardEditor extends Dialog {
     }
 
     /**
+     * @summary Refreshes every translated label in place, keeping unsaved draft values intact.
+     * @param {Object} payload Locale provider notification
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+        this.refreshLocalizedStrings()
+    }
+
+    /**
      * @summary Save button handler
      * @param {Object} data
      */
@@ -853,6 +929,31 @@ class CardEditor extends Dialog {
         }
 
         return rawValue
+    }
+
+    /**
+     * @summary Projects the dialog title, the standard field labels and the footer buttons into the active locale.
+     * A title or a field label the caller supplied stays as it is; field values are left untouched, so an open
+     * draft survives a locale switch.
+     */
+    refreshLocalizedStrings() {
+        let me                         = this,
+            labels                     = {},
+            [cancelButton, saveButton] = me.footerToolbar?.items || [];
+
+        ['assignees', 'color', 'description', 'dueDate', 'lane', 'progress', 'status', 'tags', 'title'].forEach(name => {
+            if (!me.customFieldLabels.has(name)) {
+                labels[name] = me.t(`neo.board.cardEditor.field.${name}`)
+            }
+        });
+
+        me.applyingLocalizedStrings = true;
+        me.hasCustomTitle || (me.title = me.t('neo.board.cardEditor.title'));
+        me.fieldLabels = labels;
+        me.applyingLocalizedStrings = false;
+
+        cancelButton && (cancelButton.text = me.t('neo.board.cardEditor.action.cancel'));
+        saveButton   && (saveButton.text   = me.t('neo.board.cardEditor.action.save'))
     }
 
     /**
@@ -975,5 +1076,7 @@ class CardEditor extends Dialog {
         })
     }
 }
+
+Catalog.registerDefaults(CardEditor.i18n, 'Neo.board.CardEditor');
 
 export default Neo.setupClass(CardEditor);
