@@ -370,8 +370,7 @@ class SurfaceProjector extends Base {
                     };
 
                 if (label !== undefined) {
-                    let key = `label${state[0].toUpperCase()}${state.slice(1)}`;
-                    badgeCfg[key] = String(label)
+                    badgeCfg.text = String(label)
                 }
 
                 return {config: badgeCfg, module: StatusBadge}
@@ -566,19 +565,14 @@ class SurfaceProjector extends Base {
 
             case 'Badge':
             case 'StatusBadge': {
-                let state          = STATUS_STATES.has(inst.state) ? inst.state : 'neutral',
-                    activeLabelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
+                let state = STATUS_STATES.has(inst.state) ? inst.state : 'neutral',
+                    label = inst.text ?? inst.states?.[state]?.text;
+
                 live.state = state;
 
-                if (inst[activeLabelKey] != null) {
-                    live.label = String(inst[activeLabelKey])
+                if (label != null) {
+                    live.label = String(label)
                 }
-
-                ['labelAlert', 'labelError', 'labelInfo', 'labelNeutral', 'labelSuccess'].forEach(key => {
-                    if (typeof inst[key] === 'string' && inst[key].length > 0) {
-                        live[key] = inst[key]
-                    }
-                });
                 break
             }
 

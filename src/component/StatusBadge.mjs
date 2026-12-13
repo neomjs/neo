@@ -1,21 +1,16 @@
-import Base     from '../component/Base.mjs';
-import NeoArray from '../util/Array.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import Base           from './Base.mjs';
+import NeoArray       from '../util/Array.mjs';
 
 /**
- * @summary Shows a status label with its leading state icon and an optional trailing icon.
- * Configure a `sideIcon*` for any state that needs a trailing icon. The icon toggles can hide either slot.
+ * @summary Compact status indicator pairing a semantic state class with optional glyphs and text.
+ *
+ * Uses the deep-merged {@link #states} preset map with direct reactive overrides for {@link #text},
+ * {@link #iconCls}, and {@link #trailingIconCls} (`false`/`''` hides a glyph; `null` restores preset).
  * @class Neo.component.StatusBadge
  * @extends Neo.component.Base
  */
 class StatusBadge extends Base {
-    /**
-     * Valid values for state
-     * @member {String[]} states=['alert','error','info','neutral','success']
-     * @protected
-     * @static
-     */
-    static states = ['alert', 'error', 'info', 'neutral', 'success']
-
     static config = {
         /**
          * @member {String} className='Neo.component.StatusBadge'
@@ -33,471 +28,266 @@ class StatusBadge extends Base {
          */
         baseCls: ['neo-status-badge'],
         /**
-         * @member {String[]} currentStateIcon=null
-         */
-        currentStateIcon: null,
-        /**
-         * @member {String[]|null} currentSideIcon=null
-         */
-        currentSideIcon: null,
-        /**
-         * Hides the leading state icon.
-         * @member {Boolean} deactivateStateIcons_=false
+         * Explicit leading glyph CSS class(es); `null` falls back to preset, `false`/`''` hides.
+         * @member {String|String[]|Boolean|null} iconCls_=null
          * @reactive
          */
-        deactivateStateIcons_: false,
+        iconCls_: null,
         /**
-         * Hides the configured trailing icon.
-         * @member {Boolean} deactivateSideIcons_=false
-         * @reactive
-         */
-        deactivateSideIcons_: false,
-        /**
-         * @member {String} iconAlert_
-         * @default 'fa fa-triangle-exclamation'
-         * @reactive
-         */
-        iconAlert_: 'fa fa-triangle-exclamation',
-        /**
-         * @member {String} iconError_
-         * @default 'fa fa-xmark'
-         * @reactive
-         */
-        iconError_: 'fa fa-xmark',
-        /**
-         * @member {String} iconInfo_
-         * @default 'fa fa-info'
-         * @reactive
-         */
-        iconInfo_: 'fa fa-info',
-        /**
-         * @member {String} iconNeutral_
-         * @default 'fa fa-circle'
-         * @reactive
-         */
-        iconNeutral_: 'fa fa-circle',
-        /**
-         * @member {String} iconSuccess_
-         * @default 'fa fa-check'
-         * @reactive
-         */
-        iconSuccess_: 'fa fa-check',
-        /**
-         * @member {String} labelAlert_='Alert'
-         * @reactive
-         */
-        labelAlert_: 'Alert',
-        /**
-         * @member {String} labelError_='Error'
-         * @reactive
-         */
-        labelError_: 'Error',
-        /**
-         * @member {String} labelInfo_='Info'
-         * @reactive
-         */
-        labelInfo_: 'Info',
-        /**
-         * @member {String} labelNeutral_='Neutral'
-         * @reactive
-         */
-        labelNeutral_: 'Neutral',
-        /**
-         * @member {String} labelSuccess_='Success'
-         * @reactive
-         */
-        labelSuccess_: 'Success',
-        /**
-         * Trailing icon classes for the alert state.
-         * @member {String|String[]|null} sideIconAlert_=null
-         * @reactive
-         */
-        sideIconAlert_: null,
-        /**
-         * Trailing icon classes for the error state.
-         * @member {String|String[]|null} sideIconError_=null
-         * @reactive
-         */
-        sideIconError_: null,
-        /**
-         * Trailing icon classes for the info state.
-         * @member {String|String[]|null} sideIconInfo_=null
-         * @reactive
-         */
-        sideIconInfo_: null,
-        /**
-         * Trailing icon classes for the neutral state.
-         * @member {String|String[]|null} sideIconNeutral_=null
-         * @reactive
-         */
-        sideIconNeutral_: null,
-        /**
-         * Trailing icon classes for the success state.
-         * @member {String|String[]|null} sideIconSuccess_=null
-         * @reactive
-         */
-        sideIconSuccess_: null,
-        /**
-         * @member {String} state_='neutral'
+         * Semantic state key mapped to `neo-state-<state>` and {@link #states}.
+         * @member {String|null} state_='neutral'
          * @reactive
          */
         state_: 'neutral',
         /**
+         * Deep-merged state preset map (`{iconCls, text, trailingIconCls}`).
+         * @member {Object} states_
+         * @reactive
+         */
+        states_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                alert  : {iconCls: 'fa fa-triangle-exclamation', text: 'Alert'},
+                error  : {iconCls: 'fa fa-xmark',                text: 'Error'},
+                info   : {iconCls: 'fa fa-info',                 text: 'Info'},
+                neutral: {iconCls: 'fa fa-circle',               text: 'Neutral'},
+                success: {iconCls: 'fa fa-check',                text: 'Success'}
+            }
+        },
+        /**
+         * Explicit trailing glyph CSS class(es); `null` falls back to preset, `false`/`''` hides.
+         * @member {String|String[]|Boolean|null} trailingIconCls_=null
+         * @reactive
+         */
+        trailingIconCls_: null,
+        /**
          * @member {Object} _vdom
          */
-        _vdom: {
-            cn: [
-                {tag: 'span', cls: ['neo-state-glyph']},
-                {tag: 'span', cls: ['neo-state-text']},
-                {tag: 'span', cls: ['neo-state-glyph']}
-            ]
-        }
+        _vdom:
+        {cn: [
+            {tag: 'span', cls: ['neo-state-glyph'], 'aria-hidden': 'true', removeDom: true},
+            {tag: 'span', cls: ['neo-state-text'],  removeDom: true},
+            {tag: 'span', cls: ['neo-state-glyph'], 'aria-hidden': 'true', removeDom: true}
+        ]}
     }
 
     /**
-     * Triggered after the deactivateStateIcons config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
+     * @member {String[]} #iconTokens=[]
+     * @private
      */
-    afterSetDeactivateStateIcons(value, oldValue) {
-        this.updateStateIconNode(this.currentStateIcon)
-    }
+    #iconTokens = []
+    /**
+     * @member {String[]} #trailingIconTokens=[]
+     * @private
+     */
+    #trailingIconTokens = []
 
     /**
-     * @summary Refreshes the trailing slot without clearing its configured icon.
+     * @param {String|String[]|Boolean|null} value
+     * @param {String|String[]|Boolean|null} oldValue
      * @protected
      */
-    afterSetDeactivateSideIcons() {
-        this.updateSideIconNode(this.currentSideIcon)
-    }
+    afterSetIconCls(value, oldValue) {
+        let me = this;
 
-    /**
-     * Triggered after the iconAlert config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetIconAlert(value, oldValue) {
-        if (this.state === 'alert') {
-            this.updateStateIconNode(value)
-        }
-    }
-
-    /**
-     * Triggered after the iconError config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetIconError(value, oldValue) {
-        if (this.state === 'error') {
-            this.updateStateIconNode(value)
-        }
-    }
-
-    /**
-     * Triggered after the iconInfo config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetIconInfo(value, oldValue) {
-        if (this.state === 'info') {
-            this.updateStateIconNode(value)
-        }
-    }
-
-    /**
-     * Triggered after the iconNeutral config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetIconNeutral(value, oldValue) {
-        if (this.state === 'neutral') {
-            this.updateStateIconNode(value)
-        }
-    }
-
-    /**
-     * @summary Refreshes the leading icon when success is the active state.
-     * @param {String|String[]|null} value
-     * @param {String|String[]|null} oldValue
-     * @protected
-     */
-    afterSetIconSuccess(value, oldValue) {
-        if (this.state === 'success') {
-            this.updateStateIconNode(value)
-        }
-    }
-
-    /**
-     * @summary Refreshes the trailing icon when alert is the active state.
-     * @param {String|String[]|null} value
-     * @protected
-     */
-    afterSetSideIconAlert(value) {
-        if (this.state === 'alert') {
-            this.updateSideIconNode(value)
-        }
-    }
-
-    /**
-     * @summary Refreshes the trailing icon when error is the active state.
-     * @param {String|String[]|null} value
-     * @protected
-     */
-    afterSetSideIconError(value) {
-        if (this.state === 'error') {
-            this.updateSideIconNode(value)
-        }
-    }
-
-    /**
-     * @summary Refreshes the trailing icon when info is the active state.
-     * @param {String|String[]|null} value
-     * @protected
-     */
-    afterSetSideIconInfo(value) {
-        if (this.state === 'info') {
-            this.updateSideIconNode(value)
-        }
-    }
-
-    /**
-     * @summary Refreshes the trailing icon when neutral is the active state.
-     * @param {String|String[]|null} value
-     * @protected
-     */
-    afterSetSideIconNeutral(value) {
-        if (this.state === 'neutral') {
-            this.updateSideIconNode(value)
-        }
-    }
-
-    /**
-     * @summary Refreshes the trailing icon when success is the active state.
-     * @param {String|String[]|null} value
-     * @protected
-     */
-    afterSetSideIconSuccess(value) {
-        if (this.state === 'success') {
-            this.updateSideIconNode(value)
-        }
-    }
-
-    /**
-     * Triggered after the labelAlert config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetLabelAlert(value, oldValue) {
-        if (this.state === 'alert') {
-            this.updateLabelNode(value)
-        }
-    }
-
-    /**
-     * Triggered after the labelError config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetLabelError(value, oldValue) {
-        if (this.state === 'error') {
-            this.updateLabelNode(value)
-        }
-    }
-
-    /**
-     * Triggered after the labelInfo config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetLabelInfo(value, oldValue) {
-        if (this.state === 'info') {
-            this.updateLabelNode(value)
-        }
-    }
-
-    /**
-     * Triggered after the labelNeutral config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetLabelNeutral(value, oldValue) {
-        if (this.state === 'neutral') {
-            this.updateLabelNode(value)
-        }
-    }
-
-    /**
-     * Triggered after the labelSuccess config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
-     * @protected
-     */
-    afterSetLabelSuccess(value, oldValue) {
-        if (this.state === 'success') {
-            this.updateLabelNode(value)
-        }
-    }
-
-
-    /**
-     * Triggered after the state config got changed
-     * @param {String} value
-     * @param {String} oldValue
-     * @protected
-     */
-    afterSetState(value, oldValue) {
-        let me        = this,
-            isEmpty   = !value || value === '',
-            vdomRoot  = me.getVdomRoot(),
-            labelNode = vdomRoot.cn[1];
-
-        me.removeAddCls('neo-state-' + oldValue, 'neo-state-' + value);
-
-        labelNode.removeDom = isEmpty;
-
-        if (!isEmpty) {
-            let showLabel     = '';
-            let showStateIcon = '';
-            let showSideIcon  = '';
-
-            switch (value) {
-                case 'alert':
-                    showLabel     = me.labelAlert;
-                    showStateIcon = me.iconAlert;
-                    showSideIcon  = me.sideIconAlert;
-                    break;
-                case 'error':
-                    showLabel     = me.labelError;
-                    showStateIcon = me.iconError;
-                    showSideIcon  = me.sideIconError;
-                    break;
-                case 'info':
-                    showLabel     = me.labelInfo;
-                    showStateIcon = me.iconInfo;
-                    showSideIcon  = me.sideIconInfo;
-                    break;
-                case 'neutral':
-                    showLabel     = me.labelNeutral;
-                    showStateIcon = me.iconNeutral;
-                    showSideIcon  = me.sideIconNeutral;
-                    break;
-                case 'success':
-                    showLabel     = me.labelSuccess;
-                    showStateIcon = me.iconSuccess;
-                    showSideIcon  = me.sideIconSuccess;
-                    break;
-            }
-
-            labelNode.text = showLabel;
-
-            me.updateStateIconNode(showStateIcon);
-            me.updateSideIconNode(showSideIcon)
-        }
-
+        me.#iconTokens = me.syncIconNode({
+            node     : me.getIconNode(),
+            oldTokens: me.#iconTokens,
+            value    : me.resolveIcon(value, 'iconCls')
+        });
         me.update()
     }
 
     /**
-     * Triggered before the state config gets changed
-     * @param {String} value
-     * @param {String} oldValue
-     * @returns {String}
+     * @summary Updates the semantic state class and refreshes preset-derived slots in one VDOM update.
+     * @param {String|null} value
+     * @param {String|null} oldValue
      * @protected
      */
-    beforeSetState(value, oldValue) {
-        return this.beforeSetEnumValue(value, oldValue, 'state')
+    afterSetState(value, oldValue) {
+        let me = this;
+
+        me.syncDisplay(true);
+
+        if (oldValue || value) {
+            me.removeAddCls(oldValue ? `neo-state-${oldValue}` : [], value ? `neo-state-${value}` : [])
+        } else {
+            me.update()
+        }
     }
 
     /**
-     * Convenience shortcut
-     * @returns {Object}
+     * @param {Object} value
+     * @param {Object} oldValue
+     * @protected
      */
-    getSideIconNode() {
-        return this.getVdomRoot().cn[2]
+    afterSetStates(value, oldValue) {
+        this.syncDisplay()
     }
 
     /**
-     * Convenience shortcut
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetText(value, oldValue) {
+        let me = this;
+
+        me.syncTextNode();
+        me.update()
+    }
+
+    /**
+     * @param {String|String[]|Boolean|null} value
+     * @param {String|String[]|Boolean|null} oldValue
+     * @protected
+     */
+    afterSetTrailingIconCls(value, oldValue) {
+        let me = this;
+
+        me.#trailingIconTokens = me.syncIconNode({
+            node     : me.getTrailingIconNode(),
+            oldTokens: me.#trailingIconTokens,
+            value    : me.resolveIcon(value, 'trailingIconCls')
+        });
+        me.update()
+    }
+
+    /**
+     * @summary Deep-merges runtime `states` updates onto the existing map while preserving built-in presets.
+     * @param {Object|null} value
+     * @param {Object|undefined} oldValue
+     * @returns {Object}
+     * @protected
+     */
+    beforeSetStates(value, oldValue) {
+        if (oldValue && value) {
+            return Neo.mergeConfig(oldValue, value, 'deep')
+        }
+
+        return value ?? Neo.clone(this.constructor.config.states, true)
+    }
+
+    /**
      * @returns {Object}
      */
-    getStateIconNode() {
+    getIconNode() {
         return this.getVdomRoot().cn[0]
     }
 
     /**
-     * Convenience shortcut
      * @returns {Object}
      */
-    updateLabelNode(value) {
-        let labelNode = this.getVdomRoot().cn[1];
-
-        labelNode.text      = value;
-        labelNode.removeDom = !Boolean(value);
-
-        this.update()
+    getLabelNode() {
+        return this.getVdomRoot().cn[1]
     }
 
     /**
-     * @summary Updates the trailing icon classes and removes the node when the slot is empty or hidden.
-     * @param {String|String[]|null} value
+     * @returns {Object}
      */
-    updateSideIconNode(value) {
-        let me           = this,
-            iconNode     = me.getSideIconNode(),
-            currentValue = me.currentSideIcon;
-
-        if (value && !Array.isArray(value)) {
-            value = value.split(' ').filter(Boolean)
-        }
-
-        if (currentValue && !Array.isArray(currentValue)) {
-            currentValue = currentValue.split(' ').filter(Boolean)
-        }
-
-        NeoArray.remove(iconNode.cls, currentValue);
-        NeoArray.add(iconNode.cls, value);
-
-        iconNode.removeDom = !value?.length || me.deactivateSideIcons;
-
-        me.currentSideIcon = value;
-        me.update()
+    getTrailingIconNode() {
+        return this.getVdomRoot().cn[2]
     }
 
     /**
-     * @summary Replaces the leading icon classes and hides the slot when empty or deactivated.
-     * @param {String|String[]|null} value
+     * @summary Normalizes a string or array of icon CSS class tokens into a flat non-empty token array.
+     * @param {String|String[]|Boolean|null} value
+     * @returns {String[]}
+     * @protected
      */
-    updateStateIconNode(value) {
-        let me           = this,
-            iconNode     = me.getStateIconNode(),
-            currentValue = me.currentStateIcon;
-
-        if (value && !Array.isArray(value)) {
-            value = value.split(/\s+/).filter(Boolean)
+    normalizeIconTokens(value) {
+        if (!value) {
+            return []
         }
 
-        if (currentValue && !Array.isArray(currentValue)) {
-            currentValue = currentValue.split(/\s+/).filter(Boolean)
+        if (Array.isArray(value)) {
+            return value.flatMap(item => typeof item === 'string' ? item.trim().split(/\s+/) : []).filter(Boolean)
         }
 
-        NeoArray.remove(iconNode.cls, currentValue);
-        NeoArray.add(iconNode.cls, value);
-
-        iconNode.removeDom = !value?.length || me.deactivateStateIcons;
-
-        me.currentStateIcon = value;
-        me.update()
+        return typeof value === 'string' ? value.trim().split(/\s+/).filter(Boolean) : []
     }
 
+    /**
+     * @summary Resolves an icon slot value against the active state preset (`false`/`''` suppresses preset; `null` falls back).
+     * @param {String|String[]|Boolean|null} explicitValue
+     * @param {String} presetKey
+     * @returns {String|String[]|null}
+     * @protected
+     */
+    resolveIcon(explicitValue, presetKey) {
+        if (explicitValue === false || explicitValue === '') {
+            return null
+        }
+
+        if (explicitValue != null) {
+            return explicitValue
+        }
+
+        return this.states?.[this.state]?.[presetKey] ?? null
+    }
+
+    /**
+     * @summary Synchronizes both glyph nodes and the text node, optionally suppressing the trailing `update()` call.
+     * @param {Boolean} [silent=false]
+     * @protected
+     */
+    syncDisplay(silent=false) {
+        let me = this;
+
+        me.#iconTokens = me.syncIconNode({
+            node     : me.getIconNode(),
+            oldTokens: me.#iconTokens,
+            value    : me.resolveIcon(me.iconCls, 'iconCls')
+        });
+        me.#trailingIconTokens = me.syncIconNode({
+            node     : me.getTrailingIconNode(),
+            oldTokens: me.#trailingIconTokens,
+            value    : me.resolveIcon(me.trailingIconCls, 'trailingIconCls')
+        });
+        me.syncTextNode();
+
+        if (!silent) {
+            me.update()
+        }
+    }
+
+    /**
+     * @summary Replaces class tokens on a glyph VNode and hides it when no tokens remain.
+     * @param {Object} data
+     * @param {Object} data.node
+     * @param {String[]} data.oldTokens
+     * @param {String|String[]|Boolean|null} data.value
+     * @returns {String[]}
+     * @protected
+     */
+    syncIconNode({node, oldTokens, value}) {
+        let nextTokens = this.normalizeIconTokens(value);
+
+        oldTokens.length > 0 && NeoArray.remove(node.cls, oldTokens);
+
+        if (nextTokens.length === 0) {
+            node.removeDom = true
+        } else {
+            node.removeDom = false;
+            NeoArray.add(node.cls, nextTokens)
+        }
+
+        return nextTokens
+    }
+
+    /**
+     * @summary Updates `.neo-state-text` from explicit `text` or the active state's preset label.
+     * @protected
+     */
+    syncTextNode() {
+        let me        = this,
+            labelNode = me.getLabelNode(),
+            resolved  = me.text !== null ? me.text : (me.states?.[me.state]?.text ?? '');
+
+        labelNode.text      = resolved;
+        labelNode.removeDom = !resolved
+    }
 }
 
 export default Neo.setupClass(StatusBadge);

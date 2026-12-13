@@ -13,71 +13,164 @@ test.describe('Neo.component.StatusBadge', () => {
     let badge;
 
     test.afterEach(() => {
-        badge.destroy()
+        badge?.destroy();
+        badge = null
     });
 
-    test('updates the success icon only while success is active', () => {
-        badge = Neo.create(StatusBadge, {appName, state: 'success'});
-
-        badge.iconSuccess = 'fa fa-star';
-        expect(badge.getStateIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-star']);
-
-        badge.state = 'info';
-        badge.iconSuccess = 'fa fa-heart';
-        expect(badge.getStateIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-info']);
-
-        badge.state = 'success';
-        expect(badge.getStateIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-heart'])
-    });
-
-    test('removes a string currentStateIcon before applying an array of classes', () => {
+    test('renders zero-config built-in state defaults with decorative aria-hidden glyphs', () => {
         badge = Neo.create(StatusBadge, {appName, state: 'info'});
 
-        badge.currentStateIcon = 'fa fa-info';
-        badge.updateStateIconNode(['custom', 'star']);
-        expect(badge.getStateIconNode().cls).toEqual(['neo-state-glyph', 'custom', 'star'])
+        expect(badge.vdom.cls).toContain('neo-status-badge');
+        expect(badge.vdom.cls).toContain('neo-state-info');
+        expect(badge.vdom.cls).not.toContain('neo-state-undefined');
+
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-info']);
+        expect(badge.getIconNode().removeDom).toBe(false);
+        expect(badge.getIconNode()['aria-hidden']).toBe('true');
+
+        expect(badge.getLabelNode().text).toBe('Info');
+        expect(badge.getLabelNode().removeDom).toBe(false);
+
+        expect(badge.getTrailingIconNode().removeDom).toBe(true);
+        expect(badge.getTrailingIconNode()['aria-hidden']).toBe('true')
     });
 
-    test('hides empty leading icons and restores the configured icon after reactivation', () => {
-        badge = Neo.create(StatusBadge, {appName});
-
-        for (const value of [null, '', [], '   ', '\t\n']) {
-            badge.updateStateIconNode(value);
-            expect(badge.getStateIconNode().removeDom).toBe(true);
-
-            badge.updateStateIconNode('fa fa-star');
-            expect(badge.getStateIconNode().removeDom).toBe(false)
-        }
-
-        badge.deactivateStateIcons = true;
-        expect(badge.getStateIconNode().removeDom).toBe(true);
-
-        badge.deactivateStateIcons = false;
-        expect(badge.getStateIconNode().removeDom).toBe(false);
-        expect(badge.getStateIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-star'])
-    });
-
-    test('switches the state class, label and both icon slots together', () => {
+    test('switches semantic state, icon, and label in one VDOM update without neo-state-undefined', () => {
         badge = Neo.create(StatusBadge, {
             appName,
-            sideIconAlert  : 'side-alert',
-            sideIconError  : 'side-error',
-            sideIconInfo   : 'side-info',
-            sideIconNeutral: 'side-neutral',
-            sideIconSuccess: 'side-success'
+            states: {
+                alert  : {trailingIconCls: 'side-alert'},
+                error  : {trailingIconCls: 'side-error'},
+                info   : {trailingIconCls: 'side-info'},
+                neutral: {trailingIconCls: 'side-neutral'},
+                success: {trailingIconCls: 'side-success'}
+            }
         });
 
+        let   updateCount = 0;
+        const origUpdate  = badge.update.bind(badge);
+
+        badge.update = () => {
+            updateCount++;
+            return origUpdate()
+        };
+
         for (const state of ['alert', 'error', 'info', 'neutral', 'success']) {
+            updateCount = 0;
             badge.state = state;
 
-            const label = state[0].toUpperCase() + state.slice(1);
+            const preset = badge.states[state];
 
-            expect(badge.vdom.cls.filter(cls => cls.startsWith('neo-state-'))).toEqual(['neo-state-' + state]);
-            expect(badge.getVdomRoot().cn[1].text).toBe(label);
-            expect(badge.getStateIconNode().cls).toEqual(['neo-state-glyph', ...badge['icon' + label].split(' ')]);
-            expect(badge.getSideIconNode().cls).toEqual(['neo-state-glyph', 'side-' + state]);
-            expect(badge.getStateIconNode().removeDom).toBe(false);
-            expect(badge.getSideIconNode().removeDom).toBe(false)
+            expect(updateCount).toBe(1);
+            expect(badge.vdom.cls.filter(cls => cls.startsWith('neo-state-'))).toEqual([`neo-state-${state}`]);
+            expect(badge.getLabelNode().text).toBe(preset.text);
+            expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', ...preset.iconCls.split(' ')]);
+            expect(badge.getTrailingIconNode().cls).toEqual(['neo-state-glyph', `side-${state}`]);
+            expect(badge.getIconNode().removeDom).toBe(false);
+            expect(badge.getTrailingIconNode().removeDom).toBe(false)
         }
+    });
+
+    test('supports direct text, iconCls, and trailingIconCls overrides, suppression, and null restoration', () => {
+        badge = Neo.create(StatusBadge, {
+            appName,
+            state : 'info',
+            states: {
+                info: {trailingIconCls: 'fa fa-chevron-right'}
+            }
+        });
+
+        badge.set({
+            iconCls        : ['fa', 'fa-star'],
+            text           : 'Syncing',
+            trailingIconCls: 'fa fa-arrow-right'
+        });
+
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-star']);
+        expect(badge.getLabelNode().text).toBe('Syncing');
+        expect(badge.getTrailingIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-arrow-right']);
+
+        // Hide glyphs via false / empty string / whitespace / empty array without mutating states
+        for (const hidden of [false, '', '   ', '\t\n', []]) {
+            badge.iconCls = hidden;
+            expect(badge.getIconNode().removeDom).toBe(true);
+            expect(badge.states.info.iconCls).toBe('fa fa-info');
+
+            badge.trailingIconCls = hidden;
+            expect(badge.getTrailingIconNode().removeDom).toBe(true);
+            expect(badge.states.info.trailingIconCls).toBe('fa fa-chevron-right')
+        }
+
+        // Empty text omits .neo-state-text for icon-only badge
+        badge.text = '';
+        expect(badge.getLabelNode().removeDom).toBe(true);
+
+        // Resetting to null restores active state's presets
+        badge.set({iconCls: null, text: null, trailingIconCls: null});
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-info']);
+        expect(badge.getIconNode().removeDom).toBe(false);
+        expect(badge.getLabelNode().text).toBe('Info');
+        expect(badge.getLabelNode().removeDom).toBe(false);
+        expect(badge.getTrailingIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-chevron-right']);
+        expect(badge.getTrailingIconNode().removeDom).toBe(false)
+    });
+
+    test('deep-merges custom states and partial preset overrides without mutating class defaults', () => {
+        badge = Neo.create(StatusBadge, {
+            appName,
+            state : 'pending',
+            states: {
+                pending: {iconCls: 'fa fa-clock', text: 'Pending'},
+                success: {text: 'Deployed'}
+            }
+        });
+
+        expect(badge.vdom.cls).toContain('neo-state-pending');
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-clock']);
+        expect(badge.getLabelNode().text).toBe('Pending');
+
+        // Partial override of success.text preserves success.iconCls and all other built-ins
+        badge.state = 'success';
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-check']);
+        expect(badge.getLabelNode().text).toBe('Deployed');
+
+        badge.state = 'error';
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-xmark']);
+        expect(badge.getLabelNode().text).toBe('Error');
+
+        // Runtime partial states update merges onto existing presets cleanly
+        badge.states = {error: {trailingIconCls: 'fa fa-rotate-right'}};
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-xmark']);
+        expect(badge.getLabelNode().text).toBe('Error');
+        expect(badge.getTrailingIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-rotate-right']);
+
+        // Shared class defaults remain unmutated
+        const fresh = Neo.create(StatusBadge, {appName, state: 'success'});
+        try {
+            expect(fresh.getLabelNode().text).toBe('Success');
+            expect(fresh.states.pending).toBeUndefined();
+            expect(fresh.states.error.trailingIconCls).toBeUndefined()
+        } finally {
+            fresh.destroy()
+        }
+    });
+
+    test('renders unknown custom states with explicit text/iconCls and handles null state cleanly', () => {
+        badge = Neo.create(StatusBadge, {
+            appName,
+            iconCls: 'fa fa-pause',
+            state  : 'paused',
+            text   : 'Paused'
+        });
+
+        expect(badge.vdom.cls).toContain('neo-state-paused');
+        expect(badge.getIconNode().cls).toEqual(['neo-state-glyph', 'fa', 'fa-pause']);
+        expect(badge.getLabelNode().text).toBe('Paused');
+
+        badge.set({iconCls: null, state: null, text: null});
+        expect(badge.vdom.cls.filter(cls => cls.startsWith('neo-state-'))).toEqual([]);
+        expect(badge.getIconNode().removeDom).toBe(true);
+        expect(badge.getLabelNode().removeDom).toBe(true);
+        expect(badge.getTrailingIconNode().removeDom).toBe(true)
     })
-})
+});

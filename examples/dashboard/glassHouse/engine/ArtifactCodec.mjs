@@ -386,20 +386,14 @@ class ArtifactCodec extends Base {
                     case 'StatusBadge': {
                         let rawState = !isUnresolvedBinding(props.state) ? String(props.state || 'neutral') : 'neutral',
                             state    = STATUS_STATES.has(rawState) ? rawState : 'neutral',
-                            labelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
+                            label    = props.label ?? props.text;
 
                         item.cls   = ['gh-a2ui-badge', ...extraCls];
                         item.flex  = item.flex ?? 'none';
                         item.state = state;
 
-                        ['labelAlert', 'labelError', 'labelInfo', 'labelNeutral', 'labelSuccess'].forEach(key => {
-                            if (typeof props[key] === 'string' && props[key].length > 0) {
-                                item[key] = props[key]
-                            }
-                        });
-
-                        if (!item[labelKey] && !isUnresolvedBinding(props.label ?? props.text) && (props.label ?? props.text) != null) {
-                            item[labelKey] = String(props.label ?? props.text)
+                        if (!isUnresolvedBinding(label) && label != null) {
+                            item.text = String(label)
                         }
                         break
                     }

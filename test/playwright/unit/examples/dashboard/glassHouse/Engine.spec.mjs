@@ -822,7 +822,7 @@ test.describe('Glass House Engine (#23508)', () => {
             ops         : [
                 {method: 'set_instance_properties', params: {id: headline.id,   properties: {text: 'Peer NL Headline'}}},
                 {method: 'set_instance_properties', params: {id: threshComp.id, properties: {value: 75}}},
-                {method: 'set_instance_properties', params: {id: badge.id,      properties: {labelAlert: 'Elevated', state: 'alert'}}},
+                {method: 'set_instance_properties', params: {id: badge.id,      properties: {state: 'alert', text: 'Elevated'}}},
                 {method: 'set_instance_properties', params: {id: spark.id,      properties: {values: [10, 20, 35, 50]}}}
             ]
         });
@@ -876,7 +876,7 @@ test.describe('Glass House Engine (#23508)', () => {
             expect(copyCheckBox.checked).toBe(false);
             expect(copyHeadline.text).toBe('Peer NL Headline');
             expect(copyBadge.state).toBe('alert');
-            expect(copyBadge.labelAlert).toBe('Elevated');
+            expect(copyBadge.text).toBe('Elevated');
             expect(copySparkline.values).toEqual([10, 20, 35, 50]);
             expect(copyGrid.store.count).toBe(12);
         } finally {
