@@ -50,22 +50,35 @@ class FrameMeter extends Base {
 
     /**
      * @summary Count only draws and physics steps contained in the guaranteed stall interval.
+     * Measure gaps between completed draws with physics progress, including both interval edges.
      * @param {Object} interval Epoch times in milliseconds
      * @returns {Object}
      */
     finishFreeze({start, end}) {
-        let frames = 0,
-            steps  = 0;
+        let frames   = 0,
+            lastStep = start,
+            maxGap   = 0,
+            steps    = 0;
 
         for (let frame of this.recording || []) {
             if (frame.start >= start && frame.end <= end) {
                 frames++;
-                steps += frame.steps
+                steps += frame.steps;
+
+                if (frame.steps > 0) {
+                    maxGap   = Math.max(maxGap, frame.end - lastStep);
+                    lastStep = frame.end
+                }
             }
         }
 
         this.recording = null;
-        return {frames, steps, overlapMs: Math.max(0, Math.floor(end - start))}
+        return {
+            frames,
+            steps,
+            overlapMs   : Math.max(0, Math.floor(end - start)),
+            maxStepGapMs: Math.ceil(Math.max(maxGap, end - lastStep))
+        }
     }
 
     /**

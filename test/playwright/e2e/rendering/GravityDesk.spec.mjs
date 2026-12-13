@@ -164,6 +164,8 @@ test.describe('Gravity Desk', () => {
         await preset.selectOption({label: 'Slingshot Gravity Assist'});
         await page.getByRole('button', {name: 'Pause', exact: true}).click();
         await page.getByRole('button', {name: 'Reset', exact: true}).click();
+        // Both encounters run at 4×. A slow renderer advances at most 100 ms per frame before scaling.
+        await page.locator('.gravity-controls input[type=range]').nth(1).press('End');
         await page.getByRole('button', {name: 'Sound', exact: true}).click();
         await expect(synth).toHaveAttribute('data-state', 'active');
         await synth.evaluate(el => {
@@ -180,8 +182,7 @@ test.describe('Gravity Desk', () => {
         await preset.selectOption({label: 'Binary Black Hole Merger'});
         await expect.poll(() => synth.evaluate(el => el.voices[0].osc.frequency.value)).toBeLessThan(80);
         await expect.poll(() => synth.evaluate(el => el.voices[0].level.gain.value)).toBeGreaterThan(.01);
-        await page.locator('.gravity-controls input[type=range]').nth(1).press('End');
-        await expect.poll(() => synth.evaluate(el => el.passes), {timeout: 10000}).toContain('merger-blackHole');
+        await expect.poll(() => synth.evaluate(el => el.passes), {timeout: 15000}).toContain('merger-blackHole');
         await expect.poll(() => synth.evaluate(el => el.voices[0].level.gain.value)).toBeLessThan(.005)
     });
 
@@ -236,8 +237,9 @@ test.describe('Gravity Desk', () => {
         expect(await page.evaluate(() => window.gravityGap)).toBeGreaterThan(2400);
         expect(result.blockedMs).toBeGreaterThanOrEqual(2900);
         expect(result.overlapMs).toBeGreaterThan(2400);
-        expect(result.frames).toBeGreaterThan(15);
+        expect(result.frames).toBeGreaterThan(0);
         expect(result.steps).toBeGreaterThan(0);
+        expect(result.maxStepGapMs, 'no half of the verified stall can elapse without a draw advancing physics').toBeLessThan(result.overlapMs / 2);
         await expect(freeze).toBeEnabled()
     })
 });

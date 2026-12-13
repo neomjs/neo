@@ -72,11 +72,26 @@ test.describe('Gravity Desk orbital dynamics', () => {
             {start: 3999, end: 4001, steps: 4}
         );
 
-        expect(FrameMeter.finishFreeze({start: 1000, end: 4000})).toEqual({frames: 2, steps: 8, overlapMs: 3000});
+        expect(FrameMeter.finishFreeze({start: 1000, end: 4000})).toEqual({frames: 2, steps: 8, overlapMs: 3000, maxStepGapMs: 2907});
         expect(FrameMeter.recording).toBeNull();
         FrameMeter.beginFreeze();
         FrameMeter.recording.push({start: 1, end: 2, steps: 6});
-        expect(FrameMeter.finishFreeze({start: 5000, end: 4000})).toEqual({frames: 0, steps: 0, overlapMs: 0})
+        expect(FrameMeter.finishFreeze({start: 5000, end: 4000})).toEqual({frames: 0, steps: 0, overlapMs: 0, maxStepGapMs: 0})
+    });
+
+    test('freeze proof distinguishes steady low-rate progress from draws with stalled physics', () => {
+        let measure = moving => {
+            FrameMeter.beginFreeze();
+            for (let end = 250; end <= 3000; end += 250) {
+                FrameMeter.recording.push({start: end - 10, end, steps: moving(end) ? 24 : 0})
+            }
+            return FrameMeter.finishFreeze({start: 0, end: 3000})
+        };
+
+        expect(measure(() => true)).toMatchObject({frames: 12, steps: 288, maxStepGapMs: 250});
+        expect(measure(end => end <= 500 || end >= 2500).maxStepGapMs).toBe(2000);
+        expect(measure(end => end >= 2250).maxStepGapMs).toBe(2250);
+        expect(measure(() => false).maxStepGapMs).toBe(3000)
     });
 
     test('the sound follows the strongest softened tide and the speed of that pair', () => {
