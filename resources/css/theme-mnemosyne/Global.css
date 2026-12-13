@@ -152,11 +152,23 @@
     --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-neutral-600));
     /* background: a solid brand fill, one grade: its readers are dark islands, which keep light text on it */
     --neo-color-background-brand            : var(--neo-palette-accent-600);
-    /* background: a highlight is ember at night: it glows and lights nothing */
+    /* background: a highlight is ember at night: it glows and lights nothing; solid status fills invert in dark */
     --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-800));
+    --neo-color-background-danger           : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-400));
+    --neo-color-background-danger-hover     : light-dark(var(--neo-palette-danger-700),  var(--neo-palette-danger-300));
+    --neo-color-background-danger-active    : light-dark(var(--neo-palette-danger-800),  var(--neo-palette-danger-200));
     --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
+    --neo-color-background-warning          : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-400));
+    --neo-color-background-warning-hover    : light-dark(var(--neo-palette-warning-700), var(--neo-palette-warning-300));
+    --neo-color-background-warning-active   : light-dark(var(--neo-palette-warning-800), var(--neo-palette-warning-200));
     --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
+    --neo-color-background-success          : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-400));
+    --neo-color-background-success-hover    : light-dark(var(--neo-palette-success-700), var(--neo-palette-success-300));
+    --neo-color-background-success-active   : light-dark(var(--neo-palette-success-800), var(--neo-palette-success-200));
     --neo-color-background-success-subtle   : light-dark(var(--neo-palette-success-100), var(--neo-palette-success-900));
+    --neo-color-background-info             : light-dark(var(--neo-palette-info-600),    var(--neo-palette-info-400));
+    --neo-color-background-info-hover       : light-dark(var(--neo-palette-info-700),    var(--neo-palette-info-300));
+    --neo-color-background-info-active      : light-dark(var(--neo-palette-info-800),    var(--neo-palette-info-200));
     --neo-color-background-info-subtle      : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900));
 
     /* text */
@@ -170,9 +182,13 @@
     --neo-color-text-on-accent              : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-text-brand                  : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-300));
     --neo-color-text-danger                 : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-300));
+    --neo-color-text-on-danger              : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-text-warning                : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-300));
+    --neo-color-text-on-warning             : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-text-success                : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-300));
+    --neo-color-text-on-success             : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-text-info                   : light-dark(var(--neo-palette-info-600),    var(--neo-palette-info-300));
+    --neo-color-text-on-info                : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
 
     /* border: by day a hairline is ink at 10 %, so one value holds on paper, on the wall and on a wash. At night
        it is graphite. The thread is a line of gold by day */
