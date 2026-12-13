@@ -31,12 +31,13 @@ const BASELINE   = path.join(__dirname, 'check-class-module-scope-baseline.json'
  * Keep immutable internal constants such as regexes and private grammar tables at module scope.
  * Use a static config descriptor with shallow merging or a static class field for consumer- or subclass-extensible maps, labels and options.
  *
- * ## Classless `src/` modules
+ * ## Classless modules
  *
- * Classless `src/` files are allowed under `src/util/`, `src/functional/`, and `src/ai/`, plus the
- * bootstrap files (`src/Neo.mjs`, `src/MicroLoader.mjs`, `src/DefaultConfig.mjs`); barrels and
- * constant tables bind no functions and pass naturally. Other classless `src/` function modules
- * fail unless baselined; `apps/` and `examples/` remain class-gated.
+ * A classless module under `src`, `apps` or `examples` is checked like any other. Exempt are `src/util/`,
+ * `src/functional/`, `src/ai/` and the bootstrap files (`src/Neo.mjs`, `src/MicroLoader.mjs`,
+ * `src/DefaultConfig.mjs`), plus an exported `onStart`: the start hook an app or worker entry module owes
+ * its loader, not a helper that escaped a class. Barrels and constant tables bind no functions and pass
+ * naturally.
  *
  * ## Why this parses instead of grepping
  *
@@ -91,10 +92,6 @@ const CLASSLESS_BOOTSTRAP_FILES  = Object.freeze(new Set([
 const isAllowedClasslessFile = file => {
     const normalized = file.replaceAll('\\', '/');
 
-    if (!normalized.startsWith('src/')) {
-        return true
-    }
-
     return CLASSLESS_BOOTSTRAP_FILES.has(normalized) ||
         CLASSLESS_ALLOWED_PREFIXES.some(prefix => normalized.startsWith(prefix))
 };
@@ -119,8 +116,9 @@ const isFunctionValue = node => node?.type === 'FunctionExpression' || node?.typ
  * unreachable from a subclass as a private one — and because excluding them would leave a rename away
  * from the rule.
  *
- * Returns nothing for classless modules outside `src/` or under `src/util/`, `src/functional/`,
- * `src/ai/`, and bootstrap files; other classless `src/` function modules are checked identically.
+ * Returns nothing for classless modules under `src/util/`, `src/functional/`, `src/ai/` and the bootstrap
+ * files. Every other classless module is checked identically, except that its exported `onStart`, the
+ * entry hook of an app or worker module, passes.
  *
  * Split from the filesystem walk so the rule is unit-testable against source strings, and so a
  * red-proof can plant a helper without writing one into the tree.
@@ -150,6 +148,9 @@ export function findModuleScopeFunctions(source, file) {
 
     let findings = [];
 
+    // A classless entry module exports `onStart`, the hook its loader calls: a contract, not a helper.
+    const isStartHook = (name, namedExport) => namedExport && !classes.length && name === 'onStart';
+
     if (classes.length > 1) {
         const exported = body.find(node => node.type === 'ExportDefaultDeclaration')?.declaration;
         let   primary  = classes[0];
@@ -178,7 +179,12 @@ export function findModuleScopeFunctions(source, file) {
         // unwraps only `ExportNamedDeclaration` leaves `export default function` as a silent escape
         // hatch.
         const isExportWrapper = (node.type === 'ExportNamedDeclaration' || node.type === 'ExportDefaultDeclaration') && node.declaration,
+              namedExport     = node.type === 'ExportNamedDeclaration',
               statement       = isExportWrapper ? node.declaration : node;
+
+        if (statement.type === 'FunctionDeclaration' && isStartHook(statement.id?.name, namedExport)) {
+            continue
+        }
 
         if (statement.type === 'FunctionDeclaration') {
             // An anonymous `export default function () {}` still binds a function at module scope; it
@@ -195,7 +201,8 @@ export function findModuleScopeFunctions(source, file) {
 
         if (statement.type === 'VariableDeclaration') {
             for (const declarator of statement.declarations) {
-                if (isFunctionValue(declarator.init) && declarator.id?.type === 'Identifier') {
+                if (isFunctionValue(declarator.init) && declarator.id?.type === 'Identifier' &&
+                    !isStartHook(declarator.id.name, namedExport)) {
                     findings.push({file, name: declarator.id.name, line: declarator.loc.start.line})
                 }
             }
@@ -307,7 +314,7 @@ if (isEntryModule(import.meta.url)) {
         console.error(`
 Neo is built for extension. A subclass, a mixin's consumer and \`Neo.overwrites\` can all reach a
 method; none of them can reach a function at module scope, and neither can the Neural Link's
-\`get_method_source\`. Move it onto the class — an instance method, a \`static\` method or a getter — or
+\`get_method_source\`. Move it onto a class — an instance method, a \`static\` method or a getter — or
 into a dedicated \`src/util/**\` module consumed by import.
 
 Keep immutable internal constants such as regexes and private grammar tables at module scope.

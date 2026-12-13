@@ -148,7 +148,47 @@ export default () => false;
         expect(findModuleScopeFunctions(source, 'src\\gantt\\TimelineRelays.mjs')).toHaveLength(3)
     });
 
-    test('PASSES: barrels, bootstrap modules, constant/symbol tables, and classless apps/examples modules', () => {
+    test('FIRES: a classless function module under apps/ or examples/', () => {
+        const source = `import PhysicsEngine from './PhysicsEngine.mjs';
+
+const maxSteps = 8;
+
+export function traceOrbit(body, path) {
+    return maxSteps
+}
+`;
+
+        expect(findModuleScopeFunctions(source, 'examples/worker/gravityDesk/canvas/trail.mjs'))
+            .toEqual([{file: 'examples/worker/gravityDesk/canvas/trail.mjs', name: 'traceOrbit', line: 5}]);
+        expect(findModuleScopeFunctions(`export const format = value => value;\n`, 'apps/portal/Util.mjs'))
+            .toEqual([{file: 'apps/portal/Util.mjs', name: 'format', line: 1}]);
+
+        for (const shape of ['function helper() {}', 'const helper = () => {};', 'export function helper() {}', 'export const helper = () => {};']) {
+            expect(findModuleScopeFunctions(`${shape}\n`, 'examples/worker/canvas/helper.mjs'), shape)
+                .toEqual([{file: 'examples/worker/canvas/helper.mjs', name: 'helper', line: 1}])
+        }
+    });
+
+    test('PASSES: the exported onStart of a classless entry module, and nothing else in it', () => {
+        expect(findModuleScopeFunctions(`export const onStart = () => Neo.app({mainView: Viewport});\n`, 'examples/gantt/basic/app.mjs')).toEqual([]);
+        expect(findModuleScopeFunctions(`export function onStart() {}\n`, 'apps/portal/canvas.mjs')).toEqual([]);
+
+        // A helper beside the hook is still a helper.
+        expect(findModuleScopeFunctions(
+            `const resolveCompanionOwnerApp = () => null;\nexport const onStart = () => {};\n`,
+            'examples/stateProvider/advanced/app.mjs'
+        )).toEqual([{file: 'examples/stateProvider/advanced/app.mjs', name: 'resolveCompanionOwnerApp', line: 1}]);
+
+        // The loader reads the named export only: an unexported or default hook, or one beside a class, is a helper.
+        expect(findModuleScopeFunctions(`const onStart = () => {};\n`, 'examples/gantt/basic/app.mjs')).toHaveLength(1);
+        expect(findModuleScopeFunctions(`export default function onStart() {}\n`, 'examples/gantt/basic/app.mjs')).toHaveLength(1);
+        expect(findModuleScopeFunctions(
+            `class Viewport {}\nexport const onStart = () => {};\nexport default Viewport;\n`,
+            'examples/gantt/basic/Viewport.mjs'
+        )).toEqual([{file: 'examples/gantt/basic/Viewport.mjs', name: 'onStart', line: 2}])
+    });
+
+    test('PASSES: barrels, bootstrap modules, and constant/symbol tables', () => {
         expect(findModuleScopeFunctions(
             `export {default as Container} from './Container.mjs';\nexport * from './column/_export.mjs';\n`,
             'src/gantt/_export.mjs'
@@ -167,9 +207,10 @@ export default () => false;
             expect(findModuleScopeFunctions(`export function boot() {}\nconst resolve = () => true;\n`, bootstrap)).toEqual([])
         }
 
-        // apps/ and examples/ remain out of scope for classless modules.
-        expect(findModuleScopeFunctions(`export function helper() {}\n`, 'apps/portal/helper.mjs')).toEqual([]);
-        expect(findModuleScopeFunctions(`export function helper() {}\n`, 'examples/gantt/helper.mjs')).toEqual([])
+        expect(findModuleScopeFunctions(
+            `export const deskRoles = {star: {label: 'Star', slot: -1, mass: 3600}};\n`,
+            'examples/worker/gravityDesk/deskRoles.mjs'
+        )).toEqual([])
     });
 
     test('PASSES: methods on the class, which is the whole prescription', () => {
