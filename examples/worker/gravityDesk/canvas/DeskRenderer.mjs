@@ -60,12 +60,16 @@ class DeskRenderer extends Base {
     surfaces = new Map()
 
     /**
-     * @summary Creates the clock that grants every window of the desk the same frame.
+     * @summary Arms the shared clock for an initial layout applied during config processing.
      * @param {Object} config
      */
     construct(config) {
         super.construct(config);
-        this.clock = Neo.create(FrameClock, {onFrame: this.renderLoop})
+
+        let me = this;
+
+        me.clock = Neo.create(FrameClock, {onFrame: me.renderLoop});
+        me.requestDraw()
     }
 
     /**
@@ -87,7 +91,10 @@ class DeskRenderer extends Base {
         }
 
         me.engine?.sync(value);
-        me.requestDraw()
+
+        if (oldValue !== undefined) {
+            me.requestDraw()
+        }
     }
 
     /**
