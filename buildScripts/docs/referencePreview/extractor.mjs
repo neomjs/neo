@@ -1,6 +1,7 @@
-import {parse}  from 'acorn';
-import path     from 'node:path';
-import {marked} from 'marked';
+import {parse}            from 'acorn';
+import path               from 'node:path';
+import {marked}           from 'marked';
+import {foldClassMembers} from '../../../docs/app/preview/memberFold.mjs';
 import {
     buildTypeReferences,
     combineProse,
@@ -1011,171 +1012,32 @@ export function resolveClassCatalog(rawClasses) {
         return out
     };
 
+    const sortByName = (a, b) => a.name.localeCompare(b.name) || Number(Boolean(a.static)) - Number(Boolean(b.static));
+
     for (const cls of rawClasses) {
         const chain       = getChainRootToLeaf(cls),
               ancestors   = chain.slice(0, -1).reverse().map(c => c.id),
-              parentState = !cls.parent ? 'root' : (byId.has(cls.parent) ? 'resolved' : 'external');
+              parentState = !cls.parent ? 'root' : (byId.has(cls.parent) ? 'resolved' : 'external'),
+              folded      = foldClassMembers({
+                  chain,
+                  decorate    : decorateMember,
+                  getMembers  : item => [...item.configs, ...item.fields, ...item.accessors, ...item.methods, ...item.events],
+                  getMixins   : item => item.mixinEntries,
+                  resolveClass: id => byId.get(id)
+              }),
+              ownMembers  = [...cls.configs, ...cls.fields, ...cls.accessors, ...cls.methods, ...cls.events].map(member => decorateMember({
+                  ...member,
+                  declaringClass: cls.id,
+                  id            : `${cls.id}#${member.kind}/${member.name}`,
+                  provenance    : {declaringClass: cls.id, via: 'own'}
+              })).sort(sortByName);
 
-        const configMap   = new Map(),
-              fieldMap    = new Map(),
-              accessorMap = new Map(),
-              methodMap   = new Map(),
-              eventMap    = new Map(),
-              allMixins   = new Map();
-
-        // Merge config descriptors across inheritance/mixins using Neo.setupClass's last-defined-wins option merge
-        // so subclass overrides without a new descriptor still preserve inherited merge/clone/isEqual behavior.
-        const mergeDescriptors = (cur, prev) => {
-            if (!prev && !cur) return null;
-            if (!cur) {
-                return {
-                    mergeFrom: [...(prev.mergeFrom || [])],
-                    options  : {...(prev.options || {})}
-                }
-            }
-            if (!prev) {
-                return {
-                    mergeFrom: [...(cur.mergeFrom || [])],
-                    options  : {...(cur.options || {})}
-                }
-            }
-            const mergedFrom = new Map();
-            for (const item of [...(prev.mergeFrom || []), ...(cur.mergeFrom || [])]) {
-                mergedFrom.set((item.path || []).join('.'), item)
-            }
-            return {
-                mergeFrom: [...mergedFrom.values()],
-                options  : {...(prev.options || {}), ...(cur.options || {})}
-            }
-        };
-
-        const applyMixinClass = (mixinEntry, installedOn) => {
-            const mixinCls = byId.get(mixinEntry.classId);
-            if (!mixinCls) return;
-
-            if (!allMixins.has(mixinCls.id)) {
-                allMixins.set(mixinCls.id, {
-                    classId: mixinCls.id,
-                    source : mixinEntry.source || mixinCls.source,
-                    symbol : mixinEntry.symbol || mixinCls.name
-                })
-            }
-
-            const stamp = (m, extra = {}) => ({
-                ...m,
-                declaringClass: mixinCls.id,
-                id            : `${mixinCls.id}#${m.kind}/${m.name}`,
-                installedOn,
-                provenance    : {declaringClass: mixinCls.id, installedOn, via: 'mixin'},
-                ...extra
-            });
-
-            for (const cfg of mixinCls.configs) {
-                const prev = configMap.get(cfg.name);
-                configMap.set(cfg.name, stamp(cfg, {
-                    descriptor: mergeDescriptors(cfg.descriptor, prev?.descriptor),
-                    overrides : prev ? prev.declaringClass : null,
-                    reactive  : Boolean(cfg.declaresReactivity || prev?.reactive)
-                }))
-            }
-            for (const fld of mixinCls.fields) {
-                fieldMap.set(`${fld.static ? 'static:' : ''}${fld.name}`, stamp(fld))
-            }
-            for (const acc of mixinCls.accessors) {
-                accessorMap.set(`${acc.static ? 'static:' : ''}${acc.name}`, stamp(acc))
-            }
-            for (const m of mixinCls.methods) {
-                methodMap.set(`${m.static ? 'static:' : ''}${m.name}`, stamp(m))
-            }
-            for (const ev of mixinCls.events) {
-                eventMap.set(ev.name, stamp(ev))
-            }
-        };
-
-        for (const step of chain) {
-            const via   = step.id === cls.id ? 'own' : 'extends',
-                  stamp = (m, extra = {}) => ({
-                      ...m,
-                      declaringClass: step.id,
-                      id            : `${step.id}#${m.kind}/${m.name}`,
-                      provenance    : {declaringClass: step.id, via},
-                      ...extra
-                  });
-
-            const mergeInherited = (m, prev) => ({
-                access         : m.access === 'public' && prev?.access && prev.access !== 'public' ? prev.access : m.access,
-                description    : m.description || prev?.description || '',
-                descriptionHtml: m.descriptionHtml || prev?.descriptionHtml || '',
-                overrides      : prev ? prev.declaringClass : null,
-                summary        : m.summary || prev?.summary || ''
-            });
-
-            for (const cfg of step.configs) {
-                const prev = configMap.get(cfg.name);
-                configMap.set(cfg.name, stamp(cfg, {
-                    ...mergeInherited(cfg, prev),
-                    descriptor: mergeDescriptors(cfg.descriptor, prev?.descriptor),
-                    reactive  : Boolean(cfg.declaresReactivity || prev?.reactive)
-                }))
-            }
-            for (const fld of step.fields) {
-                const key  = `${fld.static ? 'static:' : ''}${fld.name}`,
-                      prev = fieldMap.get(key);
-                fieldMap.set(key, stamp(fld, mergeInherited(fld, prev)))
-            }
-            for (const acc of step.accessors) {
-                const key  = `${acc.static ? 'static:' : ''}${acc.name}`,
-                      prev = accessorMap.get(key);
-                accessorMap.set(key, stamp(acc, mergeInherited(acc, prev)))
-            }
-            for (const m of step.methods) {
-                const key  = `${m.static ? 'static:' : ''}${m.name}`,
-                      prev = methodMap.get(key);
-                methodMap.set(key, stamp(m, mergeInherited(m, prev)))
-            }
-            for (const ev of step.events) {
-                eventMap.set(ev.name, stamp(ev))
-            }
-
-            // Same-class mixins apply AFTER the class's own definitions (Neo.setupClass / applyMixins)
-            for (const mixinEntry of step.mixinEntries) {
-                applyMixinClass(mixinEntry, step.id)
-            }
-        }
-
-        // Recompute lifecycle hooks across effective instance methods
-        const effectiveInstanceMethods = new Set(
-            [...methodMap.values()].filter(m => !m.static).map(m => m.name)
-        );
-        for (const cfg of configMap.values()) {
-            if (!cfg.reactive) {
-                cfg.hooks = [];
-                continue
-            }
-            const pascal = cfg.name.charAt(0).toUpperCase() + cfg.name.slice(1),
-                  hooks  = [];
-
-            for (const prefix of ['beforeGet', 'beforeSet', 'afterSet']) {
-                const candidate = `${prefix}${pascal}`;
-                if (effectiveInstanceMethods.has(candidate)) {
-                    hooks.push(candidate)
-                }
-            }
-            cfg.hooks = hooks
-        }
-
-        const resolvedEventNames  = new Set(eventMap.keys()),
+        const resolvedEventNames  = new Set(folded.events.map(e => e.name)),
               filteredDiagnostics = cls.diagnostics.filter(diag =>
                   diag.code !== 'fireSiteWithoutAuthoredEvent' || !resolvedEventNames.has(diag.event)
               );
 
-        const sortByName = (a, b) => a.name.localeCompare(b.name) || Number(a.static) - Number(b.static);
-
-        const configs   = [...configMap.values()].map(decorateMember).sort(sortByName),
-              fields    = [...fieldMap.values()].map(decorateMember).sort(sortByName),
-              accessors = [...accessorMap.values()].map(decorateMember).sort(sortByName),
-              methods   = [...methodMap.values()].map(decorateMember).sort(sortByName),
-              events    = [...eventMap.values()].map(decorateMember).sort(sortByName);
+        const {accessors, allMixins, configs, events, fields, members, methods} = folded;
 
         resolved.set(cls.id, {
             accessors,
@@ -1186,18 +1048,20 @@ export function resolveClassCatalog(rawClasses) {
             description         : cls.description,
             descriptionHtml     : cls.descriptionHtml,
             diagnostics         : filteredDiagnostics,
+            directMixins        : cls.mixinEntries.map(m => m.classId),
             endLine             : cls.endLine,
             events,
             fields,
             id                  : cls.id,
             isEngineSource      : cls.isEngineSource,
             line                : cls.line,
-            members             : [...configs, ...fields, ...accessors, ...methods, ...events],
+            members,
             methods,
             mixins              : [...allMixins.values()].sort((a, b) => a.classId.localeCompare(b.classId)),
             name                : cls.name,
             namespace           : cls.namespace,
             ntype               : cls.ntype,
+            ownMembers,
             parent              : cls.parent,
             parentBinding       : cls.parentBinding,
             parentState,
