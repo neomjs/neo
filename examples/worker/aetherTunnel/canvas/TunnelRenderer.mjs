@@ -424,7 +424,7 @@ class TunnelRenderer extends Base {
         me.fps         = rawDt > 0.05 ? me.fps * 0.8 + (1 / rawDt) * 0.2 : me.fps ? me.fps * 0.9 + (1 / Math.max(rawDt, 0.008)) * 0.1 : 1 / Math.max(rawDt, 0.008);
 
         if (advance) {
-            let steps = Math.max(1, Math.min(4, Math.round(rawDt / 0.016)));
+            let steps = rawDt > 0.08 ? 1 : Math.max(1, Math.min(2, Math.round(rawDt / 0.016)));
 
             if (me.fallback && me.cpu) {
                 me.applySplats();

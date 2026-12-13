@@ -874,7 +874,8 @@ class DeskRenderer extends Base {
                 : 1 / Math.max(rawDt, 0.008);
 
         if (advance) {
-            let substeps = Math.max(1, Math.min(4, Math.round(rawDt / 0.016)));
+            // Avoid a substep spiral on slow/software WebGL2 renderers (< 12.5 fps): fall back to 1 fixed step.
+            let substeps = rawDt > 0.08 ? 1 : Math.max(1, Math.min(2, Math.round(rawDt / 0.016)));
 
             for (let i = 0; i < substeps; i++) {
                 if (me.fallback) {
@@ -1266,6 +1267,7 @@ class DeskRenderer extends Base {
             me.hasWorldRect = true;
 
             if (worldRectChanged) {
+                me.lastSampleMs  = 0;
                 me.maskSignature = ''
             }
         }
