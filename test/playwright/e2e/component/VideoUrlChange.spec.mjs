@@ -63,8 +63,8 @@ test('loads a new clip when url changes while playing and stops when url clears'
     await expect(video).toBeVisible();
     await expect.poll(() => page.workers().some(worker => worker.url().includes('worker/App'))).toBe(true);
 
-    const origin    = new URL(page.url()).origin,
-          setUrl    = url => page.workers()
+    const origin = new URL(page.url()).origin,
+          setUrl = url => page.workers()
               .find(worker => worker.url().includes('worker/App'))
               .evaluate(value => {
                   const component = Neo.manager.Component.getFirst('video');
