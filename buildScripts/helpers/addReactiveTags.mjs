@@ -15,7 +15,53 @@ import {findMissingReactiveTags} from './reactiveTagsCore.mjs';
 const PROGRAM_NAME = 'add-reactive-tags';
 
 /**
- * @summary Inserts missing `@reactive` tags into JSDoc blocks of reactive configs in `cwd`.
+ * @summary Rewrites only the JSDoc comment span `[start, end]` in `source` to include `@reactive`,
+ * leaving all surrounding executable tokens on the same physical line untouched.
+ * @param {String} source
+ * @param {Number} start
+ * @param {Number} end
+ * @returns {String|null} Replacement comment text for `[start, end]`, or `null` if invalid.
+ */
+function insertReactiveTagInComment(source, start, end) {
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > source.length || end <= start) {
+        return null
+    }
+
+    const raw = source.slice(start, end);
+    if (!raw.startsWith('/**') || !raw.endsWith('*/')) {
+        return null
+    }
+
+    const eol       = source.includes('\r\n') ? '\r\n' : '\n',
+          lineStart = source.lastIndexOf('\n', start - 1) + 1,
+          indent    = source.slice(lineStart, start).match(/^([ \t]*)/)?.[1] ?? '';
+
+    if (!raw.includes('\n')) {
+        const inner = raw.slice(3, -2).trim();
+        return inner
+            ? `/**${eol}${indent} * ${inner}${eol}${indent} * @reactive${eol}${indent} */`
+            : `/**${eol}${indent} * @reactive${eol}${indent} */`
+    }
+
+    const lastNl        = raw.lastIndexOf('\n'),
+          closingBefore = raw.slice(lastNl + 1, -2);
+
+    if (/^[ \t]*$/.test(closingBefore)) {
+        const bodyMatch  = raw.match(/\n([ \t]*\*)/),
+              starPrefix = bodyMatch ? bodyMatch[1] : `${indent} *`;
+        return `${raw.slice(0, lastNl + 1)}${starPrefix} @reactive${eol}${closingBefore}*/`
+    }
+
+    const starPrefix  = closingBefore.match(/^([ \t]*\*)/)?.[1] ?? `${indent} *`,
+          closeIndent = starPrefix.slice(0, -1),
+          beforeClose = raw.slice(0, -2).replace(/[ \t]+$/, '');
+
+    return `${beforeClose}${eol}${starPrefix} @reactive${eol}${closeIndent}*/`
+}
+
+/**
+ * @summary Inserts missing `@reactive` tags into JSDoc comment spans of writable reactive configs
+ * in `cwd` without mutating executable tokens outside each comment span.
  * @param {Object} [options={}]
  * @returns {Promise<{modifiedCount: Number, skippedCount: Number}>}
  */
@@ -38,37 +84,38 @@ export async function addReactiveTags(options = {}) {
             skippedCount  = 0;
 
         for (const [filePath, configs] of filesToModify.entries()) {
-            const lines = fs.readFileSync(filePath, 'utf8').split('\n');
+            let source        = fs.readFileSync(filePath, 'utf8'),
+                fileModified  = false,
+                lastEditStart = Infinity;
+            const seenSpans = new Set();
 
-            // Apply edits bottom-up so earlier line numbers stay stable.
-            configs.sort((a, b) => (b.jsdocEndLine ?? b.line) - (a.jsdocEndLine ?? a.line));
+            // Apply span edits from highest character offset to lowest so earlier offsets stay valid.
+            configs.sort((a, b) => (b.jsdocStart ?? -1) - (a.jsdocStart ?? -1));
 
             for (const config of configs) {
-                const endIdx = config.jsdocEndLine ? config.jsdocEndLine - 1 : -1;
+                const {jsdocEnd, jsdocStart} = config;
+                const spanKey                = `${jsdocStart}:${jsdocEnd}`;
 
-                if (endIdx < 0 || endIdx >= lines.length || !lines[endIdx].includes('*/')) {
+                if (seenSpans.has(spanKey)) continue;
+
+                const replacement = insertReactiveTagInComment(source, jsdocStart, jsdocEnd);
+
+                if (!replacement || jsdocEnd > lastEditStart) {
                     console.warn(`Could not find JSDoc block for config ${config.configName} in ${filePath}:${config.line}`);
                     skippedCount++;
                     continue
                 }
 
-                // Expand single-line `/** @member ... */` comments cleanly before inserting `@reactive`.
-                if (lines[endIdx].includes('/**')) {
-                    const indentMatch = lines[endIdx].match(/^(\s*)/),
-                          indent      = indentMatch ? indentMatch[1] : '',
-                          inner       = lines[endIdx].replace(/^\s*\/\*\*\s*/, '').replace(/\s*\*\/\s*$/, '');
-
-                    lines.splice(endIdx, 1, `${indent}/**`, `${indent} * ${inner}`, `${indent} * @reactive`, `${indent} */`)
-                } else {
-                    const indentMatch = lines[endIdx].match(/^(\s*\*)/),
-                          indentation = indentMatch ? indentMatch[1] : ' *';
-
-                    lines.splice(endIdx, 0, `${indentation} @reactive`)
-                }
+                seenSpans.add(spanKey);
+                source        = source.slice(0, jsdocStart) + replacement + source.slice(jsdocEnd);
+                lastEditStart = jsdocStart;
+                fileModified  = true;
                 modifiedCount++
             }
 
-            fs.writeFileSync(filePath, lines.join('\n'))
+            if (fileModified) {
+                fs.writeFileSync(filePath, source)
+            }
         }
 
         if (modifiedCount > 0) {
