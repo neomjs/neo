@@ -361,16 +361,27 @@ test('assembles own-only ancestor and mixin shards on demand and links workspace
               'index.json': {
                   schemaVersion: 2,
                   classes      : [
-                      {id: 'Neo.mixin.DomEvents',    file: 'classes/Neo.mixin.DomEvents.json',    parent: null,                     mixins: []},
-                      {id: 'Neo.component.Abstract', file: 'classes/Neo.component.Abstract.json', parent: null,                     mixins: ['Neo.mixin.DomEvents']},
+                      {id: 'Neo.core.Base',          file: 'classes/Neo.core.Base.json',          parent: null,                     mixins: []},
+                      {id: 'Neo.mixin.DomEvents',    file: 'classes/Neo.mixin.DomEvents.json',    parent: 'Neo.core.Base',          mixins: []},
+                      {id: 'Neo.component.Abstract', file: 'classes/Neo.component.Abstract.json', parent: 'Neo.core.Base',          mixins: ['Neo.mixin.DomEvents']},
                       {id: 'Neo.button.Base',        file: 'classes/Neo.button.Base.json',        parent: 'Neo.component.Abstract', mixins: []},
                       {id: 'MyApp.view.Submit',      file: 'classes/MyApp.view.Submit.json',      parent: 'Neo.button.Base',        mixins: []}
+                  ]
+              },
+              'classes/Neo.core.Base.json': {
+                  schemaVersion : 2,
+                  id            : 'Neo.core.Base',
+                  isEngineSource: true,
+                  sourceRevision: engineRev,
+                  members       : [
+                      {kind: 'method', name: 'set', access: 'public', source: {path: 'src/core/Base.mjs', line: 1103}}
                   ]
               },
               'classes/Neo.mixin.DomEvents.json': {
                   schemaVersion : 2,
                   id            : 'Neo.mixin.DomEvents',
                   isEngineSource: true,
+                  parent        : 'Neo.core.Base',
                   sourceRevision: engineRev,
                   members       : [
                       {kind: 'method', name: 'addDomListeners', access: 'public', source: {path: 'src/mixin/DomEvents.mjs', line: 65}}
@@ -380,6 +391,7 @@ test('assembles own-only ancestor and mixin shards on demand and links workspace
                   schemaVersion : 2,
                   id            : 'Neo.component.Abstract',
                   isEngineSource: true,
+                  parent        : 'Neo.core.Base',
                   sourceRevision: engineRev,
                   directMixins  : ['Neo.mixin.DomEvents'],
                   members       : []
@@ -446,6 +458,11 @@ test('assembles own-only ancestor and mixin shards on demand and links workspace
         ]));
 
         const members = view.allClassMembers(view.currentClass);
+        expect(members.find(m => m.name === 'set')).toMatchObject({
+            declaringClass: 'Neo.core.Base',
+            provenance    : {declaringClass: 'Neo.core.Base', via: 'extends'}
+        });
+        expect(members.find(m => m.name === 'set').installedOn).toBeUndefined();
         expect(members.find(m => m.name === 'addDomListeners')).toMatchObject({
             declaringClass: 'Neo.mixin.DomEvents',
             installedOn   : 'Neo.component.Abstract'

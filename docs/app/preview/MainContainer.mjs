@@ -354,10 +354,6 @@ class MainContainer extends Component {
                     queue.push(mixinId)
                 }
             }
-            if (entry?.parent && me.catalogClasses.has(entry.parent) && !neededIds.has(entry.parent)) {
-                neededIds.add(entry.parent);
-                queue.push(entry.parent)
-            }
         }
 
         let shardMap = new Map();
@@ -386,35 +382,31 @@ class MainContainer extends Component {
                 declaringSourceRevision: shard.sourceRevision,
                 ...overrides
             }),
+            mergeInherited = (member, prev) => ({
+                access     : member.access === 'public' && prev?.access && prev.access !== 'public' ? prev.access : member.access,
+                description: member.description || prev?.description || '',
+                overrides  : member.overrides ?? (prev ? prev.declaringClass : null),
+                summary    : member.summary || prev?.summary || ''
+            }),
             applyMixin = (mixinId, installedOn, visitedMixins) => {
                 if (!mixinId || visitedMixins.has(mixinId) || !shardMap.has(mixinId)) return;
                 visitedMixins.add(mixinId);
 
-                let mixinChain = [],
-                    seenMixin  = new Set();
+                let mixinShard = shardMap.get(mixinId);
+                for (let member of me.allClassMembers(mixinShard)) {
+                    let key  = slotKey(member),
+                        prev = slots.get(key);
 
-                for (let cur = mixinId; cur && !seenMixin.has(cur) && shardMap.has(cur); cur = me.catalogClasses.get(cur)?.parent) {
-                    seenMixin.add(cur);
-                    mixinChain.push(cur)
+                    slots.set(key, stampFrom(member, mixinShard, {
+                        installedOn,
+                        overrides : member.kind === 'config' ? (member.overrides ?? (prev ? prev.declaringClass : null)) : member.overrides ?? null,
+                        provenance: {declaringClass: mixinId, installedOn, via: 'mixin'},
+                        reactive  : member.kind === 'config' ? Boolean(member.reactive || member.declaresReactivity || prev?.reactive) : member.reactive
+                    }))
                 }
-                mixinChain.reverse();
 
-                for (let stepId of mixinChain) {
-                    let mixinShard = shardMap.get(stepId);
-                    for (let member of me.allClassMembers(mixinShard)) {
-                        let key  = slotKey(member),
-                            prev = slots.get(key);
-
-                        slots.set(key, stampFrom(member, mixinShard, {
-                            installedOn,
-                            overrides : member.overrides ?? (prev ? prev.declaringClass : null),
-                            provenance: {declaringClass: stepId, installedOn, via: 'mixin'},
-                            reactive  : member.kind === 'config' ? Boolean(member.reactive || member.declaresReactivity || prev?.reactive) : member.reactive
-                        }))
-                    }
-                    for (let nested of mixinShard.directMixins || me.catalogClasses.get(stepId)?.mixins || []) {
-                        applyMixin(nested, installedOn, visitedMixins)
-                    }
+                for (let nested of mixinShard.directMixins || me.catalogClasses.get(mixinId)?.mixins || []) {
+                    applyMixin(nested, installedOn, visitedMixins)
                 }
             };
 
@@ -428,7 +420,7 @@ class MainContainer extends Component {
                     prev = slots.get(key);
 
                 slots.set(key, stampFrom(member, shard, {
-                    overrides : member.overrides ?? (prev ? prev.declaringClass : null),
+                    ...mergeInherited(member, prev),
                     provenance: isOwn ? (member.provenance || {declaringClass: stepId, via: 'own'}) : {declaringClass: stepId, via: 'extends'},
                     reactive  : member.kind === 'config' ? Boolean(member.reactive || member.declaresReactivity || prev?.reactive) : member.reactive
                 }))
