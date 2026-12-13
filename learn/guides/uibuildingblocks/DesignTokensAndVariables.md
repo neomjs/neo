@@ -1,6 +1,6 @@
 ---
 seoTitle: "Design Tokens and CSS Variables in Neo.mjs"
-seoDescription: "All 126 semantic role variables in Neo.mjs grouped by category, the palette to role to component hook token flow, light and dark scheme behaviour, and live examples you can edit."
+seoDescription: "All 142 semantic role variables in Neo.mjs grouped by category, the palette to role to component hook token flow, light and dark scheme behaviour, and live examples you can edit."
 ---
 # Design Tokens and CSS Variables
 
@@ -211,7 +211,7 @@ export default Neo.setupClass(MainView);
 Swap the inner theme class for `neo-theme-neo-light` and the island rejoins the page. That one class is the
 whole mechanism, which is why nested themes stay cheap even in a deep tree.
 
-## The 126 semantic roles
+## The 142 semantic roles
 
 The tables below list every semantic role declared in `resources/css/theme-neo/Global.css`, grouped by
 category, with the value Theme Neo gives it. Other themes define the same names with their own values, so
@@ -228,7 +228,7 @@ One variable tells the browser which scheme this subtree paints in. Every `light
 
 ### Color: Background
 
-Background roles paint regions and fills. The name after `background` says which region or state the fill belongs to. Solid accent and brand fills stay the same in both schemes, while surfaces and subtle tints swap through `light-dark()`.
+Background roles paint regions and fills. The name after `background` says which region or state the fill belongs to. Solid accent, brand and status fills stay the same in both schemes in Theme Neo (dark-inverted themes swap them through `light-dark()`), while surfaces and subtle tints swap through `light-dark()`.
 
 | Variable | Theme Neo value | What it controls |
 |---|---|---|
@@ -252,14 +252,26 @@ Background roles paint regions and fills. The name after `background` says which
 | `--neo-color-background-selected-strong` | `light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-700))` | The active cell inside a selected row or column. |
 | `--neo-color-background-brand` | `var(--neo-palette-brand-600)` | The solid brand fill. |
 | `--neo-color-background-brand-subtle` | `light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900))` | A quiet brand tint. |
+| `--neo-color-background-danger` | `var(--neo-palette-danger-600)` | The solid danger fill for destructive actions. |
+| `--neo-color-background-danger-hover` | `var(--neo-palette-danger-700)` | The solid danger fill under the pointer. |
+| `--neo-color-background-danger-active` | `var(--neo-palette-danger-800)` | The solid danger fill while it is pressed. |
 | `--neo-color-background-danger-subtle` | `light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900))` | A quiet danger tint for error regions. |
+| `--neo-color-background-warning` | `var(--neo-palette-warning-600)` | The solid warning fill for caution actions. |
+| `--neo-color-background-warning-hover` | `var(--neo-palette-warning-700)` | The solid warning fill under the pointer. |
+| `--neo-color-background-warning-active` | `var(--neo-palette-warning-800)` | The solid warning fill while it is pressed. |
 | `--neo-color-background-warning-subtle` | `light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900))` | A quiet warning tint for alert regions. |
+| `--neo-color-background-success` | `var(--neo-palette-success-600)` | The solid success fill for confirmation actions. |
+| `--neo-color-background-success-hover` | `var(--neo-palette-success-700)` | The solid success fill under the pointer. |
+| `--neo-color-background-success-active` | `var(--neo-palette-success-800)` | The solid success fill while it is pressed. |
 | `--neo-color-background-success-subtle` | `light-dark(var(--neo-palette-success-100), var(--neo-palette-success-900))` | A quiet success tint for confirmation regions. |
+| `--neo-color-background-info` | `var(--neo-palette-info-600)` | The solid info fill for informational actions. |
+| `--neo-color-background-info-hover` | `var(--neo-palette-info-700)` | The solid info fill under the pointer. |
+| `--neo-color-background-info-active` | `var(--neo-palette-info-800)` | The solid info fill while it is pressed. |
 | `--neo-color-background-info-subtle` | `light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900))` | A quiet info tint for notice regions. |
 
 ### Color: Text
 
-Text roles paint words, icons and glyphs. Pick the role by how loud the text should be, not by a raw colour. Status text roles pair with the subtle status backgrounds above.
+Text roles paint words, icons and glyphs. Pick the role by how loud the text should be, not by a raw colour. Status text roles pair with the subtle status backgrounds above, and the `on-<status>` roles pair with the solid status fills.
 
 | Variable | Theme Neo value | What it controls |
 |---|---|---|
@@ -273,9 +285,13 @@ Text roles paint words, icons and glyphs. Pick the role by how loud the text sho
 | `--neo-color-text-on-accent` | `var(--neo-palette-white)` | Text that sits on the solid accent fill. |
 | `--neo-color-text-brand` | `light-dark(var(--neo-palette-brand-700),   var(--neo-palette-brand-200))` | Brand coloured text. |
 | `--neo-color-text-danger` | `light-dark(var(--neo-palette-danger-700),  var(--neo-palette-danger-300))` | Error text. |
+| `--neo-color-text-on-danger` | `var(--neo-palette-white)` | Text that sits on the solid danger fill. |
 | `--neo-color-text-warning` | `light-dark(var(--neo-palette-warning-700), var(--neo-palette-warning-300))` | Warning text. |
+| `--neo-color-text-on-warning` | `var(--neo-palette-white)` | Text that sits on the solid warning fill. |
 | `--neo-color-text-success` | `light-dark(var(--neo-palette-success-700), var(--neo-palette-success-300))` | Success text. |
+| `--neo-color-text-on-success` | `var(--neo-palette-white)` | Text that sits on the solid success fill. |
 | `--neo-color-text-info` | `light-dark(var(--neo-palette-info-700),    var(--neo-palette-info-300))` | Info text. |
+| `--neo-color-text-on-info` | `var(--neo-palette-white)` | Text that sits on the solid info fill. |
 
 ### Color: Border
 
