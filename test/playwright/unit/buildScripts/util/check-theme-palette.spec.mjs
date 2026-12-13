@@ -301,10 +301,14 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
 
     test('solid status fills hold 4.5:1 on their paired on-colours across rest, hover and active, and status text holds 4.5:1 on surface-raised', () => {
         const
-            weakSolid  = plant(css => setRole(css, '--neo-color-background-danger', 'var(--neo-palette-danger-300)')),
-            weakRaised = plant(css => setRole(css, '--neo-color-text-warning', 'light-dark(var(--neo-palette-warning-300), var(--neo-palette-warning-700))'));
+            weakRest   = plant(css => setRole(css, '--neo-color-background-danger',        'var(--neo-palette-danger-300)')),
+            weakHover  = plant(css => setRole(css, '--neo-color-background-warning-hover', 'var(--neo-palette-warning-300)')),
+            weakActive = plant(css => setRole(css, '--neo-color-background-info-active',   'var(--neo-palette-info-300)')),
+            weakRaised = plant(css => setRole(css, '--neo-color-text-warning',             'light-dark(var(--neo-palette-warning-300), var(--neo-palette-warning-700))'));
 
-        expect(weakSolid.failures.filter(failure => failure.includes('--neo-color-text-on-danger on --neo-color-background-danger'))).toHaveLength(2);
+        expect(weakRest.failures.filter(failure => failure.includes('--neo-color-text-on-danger on --neo-color-background-danger'))).toHaveLength(2);
+        expect(weakHover.failures.filter(failure => failure.includes('--neo-color-text-on-warning on --neo-color-background-warning-hover'))).toHaveLength(2);
+        expect(weakActive.failures.filter(failure => failure.includes('--neo-color-text-on-info on --neo-color-background-info-active'))).toHaveLength(2);
         expect(weakRaised.failures.filter(failure => failure.includes('--neo-color-text-warning on --neo-color-background-surface-raised'))).toHaveLength(2)
     });
 
