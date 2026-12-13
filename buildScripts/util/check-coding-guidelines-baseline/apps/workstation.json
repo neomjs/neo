@@ -64,9 +64,9 @@
     "max-positional-params": ["Workspace.recreateDockPane"]
   },
   "apps/workstation/view/WorkspaceController.mjs": {
-    "compact-jsdoc-loss": ["WorkspaceController.onShowOperations","WorkspaceController.onShowPlanning","WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],
-    "method-jsdoc": ["WorkspaceController.onShowOperations","WorkspaceController.onShowPlanning","WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],
-    "method-order": ["WorkspaceController.closeTopology","WorkspaceController.getTourController","WorkspaceController.mountTopologyWorkspace","WorkspaceController.onCommandsShortcut","WorkspaceController.onContinueTour","WorkspaceController.onShowOperations"],
+    "compact-jsdoc-loss": ["WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],
+    "method-jsdoc": ["WorkspaceController.onStartTour","WorkspaceController.onToggleWorkspaceTheme"],
+    "method-order": ["WorkspaceController.closeTopology","WorkspaceController.getTourController","WorkspaceController.mountTopologyWorkspace","WorkspaceController.onCommandsShortcut","WorkspaceController.onContinueTour"],
     "prefer-me-alias": ["WorkspaceController.getTopologyState","WorkspaceController.mountTopologyWorkspace"]
   }
 }

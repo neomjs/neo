@@ -27,6 +27,7 @@ import VesselWorkspace                     from './VesselWorkspace.mjs';
 import WorkItems                           from '../store/WorkItems.mjs';
 import WorkspaceController                 from './WorkspaceController.mjs';
 import WorkspaceDocument                   from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
+import {isDescriptor}                      from '../../../src/core/ConfigSymbols.mjs';
 import {initialTourState, initialDocument} from '../tour/denseWorkstation.mjs';
 import {planningAxis}                      from './planningCalendar.mjs';
 import '../../../src/button/Base.mjs';
@@ -89,6 +90,21 @@ class Workspace extends VesselWorkspace {
             'Neo.dashboard.Container',
             'Workstation.view.Workspace'
         ],
+        /**
+         * The labels the arrangement switch and the command palette give the declared arrangements,
+         * keyed by perspective name. A subclass that declares its own arrangement in {@link #perspectives}
+         * adds `{<name>: {iconCls, text}}` here. The map merges shallowly, so the engine's two stay.
+         * A declared arrangement without a label gets no button and no command.
+         * @member {Object} arrangementLabels
+         */
+        arrangementLabels: {
+            [isDescriptor]: true,
+            merge         : 'shallow',
+            value         : {
+                planning: {iconCls: 'fa fa-calendar-days', text: 'Planning'},
+                shipped : {iconCls: 'fa fa-gauge-high',    text: 'Operations'}
+            }
+        },
         /**
          * @member {String[]} cls
          */
@@ -553,6 +569,27 @@ class Workspace extends VesselWorkspace {
             overflowPluginId : plugin?.id || null,
             stripId          : tab.getTabStrip().id
         }
+    }
+
+    /**
+     * @summary The declared arrangements that have a label, in declaration order: what the arrangement
+     * switch and the command palette offer.
+     * @returns {Object[]} One `{iconCls, name, text}` per labelled arrangement
+     */
+    labelledArrangements() {
+        let labels = this.arrangementLabels ?? {};
+
+        return this.declaredPerspectives().filter(name => labels[name]).map(name => ({name, ...labels[name]}))
+    }
+
+    /**
+     * @summary Hands the arrangement switch its arrangements: the perspectives are declared only now.
+     * @protected
+     */
+    onAfterConstructed() {
+        super.onAfterConstructed();
+
+        this.down({reference: 'tour-bar'}).arrangements = this.labelledArrangements()
     }
 
     /**
