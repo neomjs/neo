@@ -1,4 +1,4 @@
-import Xhr                                                    from '../../../src/data/connection/Xhr.mjs';
+import Xhr                                                                  from '../../../src/data/connection/Xhr.mjs';
 import {displayOrder, editionResource, orderCatalog, withEditionMembership} from './catalogRecords.mjs';
 
 /**
