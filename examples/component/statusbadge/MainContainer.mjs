@@ -84,7 +84,7 @@ class MainContainer extends ConfigurationViewport {
             clearable      : true,
             labelText      : 'trailingIconCls',
             listeners      : {change: me.onNullableConfigChange.bind(me, 'trailingIconCls')},
-            placeholderText: 'e.g. fa fa-arrow-right',
+            placeholderText: 'fa fa-arrow-right',
             style          : {marginTop: '10px'},
             value          : me.exampleComponent.trailingIconCls
         }, {
@@ -141,7 +141,7 @@ class MainContainer extends ConfigurationViewport {
             labelText     : '',
             listeners     : {change: me.onRadioChange.bind(me, 'state', 'pending')},
             name          : 'state',
-            valueLabel    : 'pending (custom)'
+            valueLabel    : 'pending'
         }]
     }
 
