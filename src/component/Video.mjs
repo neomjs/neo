@@ -39,6 +39,13 @@ class Video extends BaseComponent {
          */
         autoPlay: false,
         /**
+         * Accessible label applied to the play overlay button.
+         * @member {String} playButtonAriaLabel_
+         * @default 'Play video'
+         * @reactive
+         */
+        playButtonAriaLabel_: 'Play video',
+        /**
          * Current state of the video
          * @member {Boolean} playing_=false
          * @reactive
@@ -59,17 +66,20 @@ class Video extends BaseComponent {
          */
         _vdom: {
             cn: [{
-                flag: 'ghost',
-                cls: ['neo-video-ghost'],
-                cn: [{
-                    tag: 'i',
-                    cls: ['fa-solid', 'fa-circle-play']
+                flag    : 'ghost',
+                cls     : ['neo-video-ghost'],
+                role    : 'button',
+                tabIndex: 0,
+                cn      : [{
+                    tag          : 'i',
+                    cls          : ['fa-solid', 'fa-circle-play'],
+                    'aria-hidden': 'true'
                 }]
             }, {
                 // Neo specific configs
-                tag: 'video',
-                flag: 'media',
-                cls: ['neo-video-media'],
+                tag      : 'video',
+                flag     : 'media',
+                cls      : ['neo-video-media'],
                 removeDom: true,
                 // dom attributes
                 autoplay: true,
@@ -87,7 +97,52 @@ class Video extends BaseComponent {
         let me = this;
 
         me.handleAutoplay();
-        me.addDomListeners({click: me.play, delegate: '.neo-video-ghost'});
+        me.addDomListeners([
+            {click  : me.play,           delegate: '.neo-video-ghost'},
+            {keydown: me.onGhostKeyDown, delegate: '.neo-video-ghost'}
+        ]);
+    }
+
+    /**
+     * Registers or unregisters Space preventDefault for the play overlay when mounted.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+
+        let me        = this,
+            domEvents = Neo.main?.DomEvents,
+            ghostId   = me.getGhostId();
+
+        if (!domEvents || !me.windowId) {
+            return
+        }
+
+        if (value && !me.isDestroyed) {
+            domEvents.registerPreventDefaultKeys({id: ghostId, keys: [' '], windowId: me.windowId})
+        } else if (oldValue) {
+            domEvents.unregisterPreventDefaultKeys({id: ghostId, windowId: me.windowId})
+        }
+    }
+
+    /**
+     * Updates the accessible label on the play overlay node.
+     * @param {String} value
+     * @param {String|undefined} oldValue
+     * @protected
+     */
+    afterSetPlayButtonAriaLabel(value, oldValue) {
+        let ghost = VDomUtil.getFlags(this.vdom, 'ghost')[0];
+
+        if (ghost) {
+            ghost['aria-label'] = value;
+
+            if (oldValue !== undefined) {
+                this.update()
+            }
+        }
     }
 
     /**
@@ -97,8 +152,8 @@ class Video extends BaseComponent {
      */
     afterSetPlaying(value, oldValue) {
         let {vdom} = this,
-            media = VDomUtil.getFlags(vdom, 'media')[0],
-            ghost = VDomUtil.getFlags(vdom, 'ghost')[0];
+            media  = VDomUtil.getFlags(vdom, 'media')[0],
+            ghost  = VDomUtil.getFlags(vdom, 'ghost')[0];
 
         ghost.removeDom = value;
         media.removeDom = !value;
@@ -107,16 +162,22 @@ class Video extends BaseComponent {
     }
 
     /**
-     * Add a source element into the video element containing the url
-     * @param {String} value
-     * @param {String|null} oldValue
+     * Add or clear a source element inside the video element when url changes.
+     * @param {String|null} value
+     * @param {String|null|undefined} oldValue
      */
     afterSetUrl(value, oldValue) {
-        if (!value) return;
-
         let me     = this,
             {vdom} = me,
             media  = VDomUtil.getFlags(vdom, 'media')[0];
+
+        if (!value) {
+            if (oldValue) {
+                media.cn = [];
+                me.update()
+            }
+            return
+        }
 
         media.cn = [{
             tag : 'source',
@@ -124,7 +185,41 @@ class Video extends BaseComponent {
             type: me.type
         }];
 
-        this.update()
+        me.update()
+    }
+
+    /**
+     * Releases the Space preventDefault registration when destroying a mounted video.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.mounted && me.windowId && Neo.main?.DomEvents?.unregisterPreventDefaultKeys({id: me.getGhostId(), windowId: me.windowId});
+
+        super.destroy(...args)
+    }
+
+    /**
+     * Assigns a stable id to the play overlay node before VDOM updates.
+     * @protected
+     */
+    ensureStableIds() {
+        super.ensureStableIds();
+
+        let ghost = VDomUtil.getFlags(this.vdom, 'ghost')[0];
+
+        if (ghost) {
+            ghost.id = this.getGhostId()
+        }
+    }
+
+    /**
+     * Returns the stable DOM id of the play overlay node.
+     * @returns {String}
+     */
+    getGhostId() {
+        return `${this.id}__ghost`
     }
 
     /**
@@ -149,6 +244,17 @@ class Video extends BaseComponent {
         media.playsInline = true;
 
         this.playing = true
+    }
+
+    /**
+     * Activates playback when Enter or Space is pressed on the play overlay.
+     * @param {Object} data
+     * @protected
+     */
+    onGhostKeyDown({key}) {
+        if (key === 'Enter' || key === ' ') {
+            this.play()
+        }
     }
 
     /**
