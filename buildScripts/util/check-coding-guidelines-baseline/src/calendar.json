@@ -31,8 +31,7 @@
     "no-method-const": ["MainContainerStateProvider.formatHeaderPeriod"]
   },
   "src/calendar/view/SettingsContainer.mjs": {
-    "class-summary-first": ["SettingsContainer"],
-    "compact-jsdoc-loss": ["SettingsContainer.baseCls"]
+    "class-summary-first": ["SettingsContainer"]
   },
   "src/calendar/view/YearComponent.mjs": {
     "max-positional-params": ["YearComponent.getCellId","YearComponent.registerTabStopKeys","YearComponent.updateDayNamesRows","YearComponent.updateMonthNameFormat"],

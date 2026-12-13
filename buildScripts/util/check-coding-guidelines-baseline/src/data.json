@@ -1,7 +1,6 @@
 {
   "src/data/Model.mjs": {
     "class-summary-first": ["Model"],
-    "compact-jsdoc-loss": ["Model.calculatedFieldsMap","Model.fieldsMap"],
     "max-positional-params": ["Model.updateFieldsMap"]
   },
   "src/data/Pipeline.mjs": {
@@ -14,7 +13,6 @@
   },
   "src/data/RecordFactory.mjs": {
     "class-summary-first": ["RecordFactory"],
-    "compact-jsdoc-loss": ["RecordFactory.recordClasses","RecordFactory.recordWriteEpochs"],
     "max-positional-params": ["RecordFactory.applyPreparedFields","RecordFactory.deriveFieldValue"],
     "method-order": ["RecordFactory.#bumpWriteEpoch","RecordFactory.applyPreparedFields","RecordFactory.isCanonicalFieldValue","RecordFactory.observeRecord","RecordFactory.releaseRecordClass"],
     "no-private-methods": ["RecordFactory.#bumpWriteEpoch"],
@@ -22,7 +20,7 @@
   },
   "src/data/Store.mjs": {
     "class-summary-first": ["Store"],
-    "compact-jsdoc-loss": ["Store.keyChanges","Store.resolvedModel","Store.streamingReads"],
+    "compact-jsdoc-loss": ["Store.resolvedModel","Store.streamingReads"],
     "max-positional-params": ["Store.#isWritableRowField","Store.#reads","Store.find","Store.findBy","Store.getCanonicalKey","Store.insert"],
     "method-order": ["Store.#isWritableRowField","Store.#reads","Store.assignInternalId","Store.beforeSetData","Store.createAllItems","Store.destroy","Store.getCanonicalKey","Store.getFilterValues","Store.getInternalId","Store.holdsRecords","Store.isPipelinePushProjectionUncertain","Store.onAllItemsRecordChange","Store.onConstructed","Store.onRecordBaselineChange","Store.readResponse","Store.remoteCreate"],
     "no-private-methods": ["Store.#isWritableRowField","Store.#loadRecords","Store.#notifyAs","Store.#reads","Store.#reapply"],

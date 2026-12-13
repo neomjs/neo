@@ -4,6 +4,10 @@ import fs                       from 'node:fs';
 import os                       from 'node:os';
 import path                     from 'node:path';
 import {publishedMemberDefault} from '../../../../buildScripts/docs/docletPipeline/memberDefaults.mjs';
+import {parseModule}            from '../../../../buildScripts/docs/parser/index.mjs';
+import {extractFileClasses}     from '../../../../buildScripts/docs/referencePreview/extractor.mjs';
+import {findUnparseableTypes}   from '../../../../buildScripts/util/check-jsdoc-types.mjs';
+import {checkMemberDoc}         from '../../../../buildScripts/util/codingGuidelinesJsdoc.mjs';
 
 /**
  * Compact JSDoc was proposed to reduce visual bulk around simple declarations. Valid JavaScript and a
@@ -36,10 +40,11 @@ const CASES = {
     objTightCompact   : `/** @member {Object} objTightCompact={a:1} */`,
     objTightMultiline : `/**\n     * @member {Object} objTightMultiline={a:1}\n     */`,
 
-    // The whitespace family. None of these involves a comma — that was the misreading this file's
-    // earlier version encoded.
+    // The whitespace family — preserved cleanly end-to-end by both native extraction and the
+    // transitional docletPipeline bridge.
     strSpaceCompact  : `/** @member {String} strSpaceCompact='hello world' */`,
     strSpaceMultiline: `/**\n     * @member {String} strSpaceMultiline='hello world'\n     */`,
+    objSpaceCompact  : `/** @member {Object} objSpaceCompact={cn: []} */`,
     objSpaceMultiline: `/**\n     * @member {Object} objSpaceMultiline={a: 1}\n     */`,
     arrSpaceMultiline: `/**\n     * @member {String[]} arrSpaceMultiline=['one two']\n     */`,
 
@@ -102,9 +107,32 @@ test.describe('compact JSDoc — what the production doclet pipeline preserves',
         const file    = path.join(tempDir, 'Probe.mjs'),
               members = Object.entries(CASES)
                   .map(([name, comment]) => `    ${comment}\n    ${name} = null`)
-                  .join('\n\n');
+                  .join('\n\n'),
+              source  = [
+                  '/**',
+                  ' * @param {(value: String) => Boolean} fn',
+                  ' */',
+                  'export function checkArrow(fn) { return fn }',
+                  '',
+                  '/** @class Probe */',
+                  'class Probe {',
+                  members,
+                  '}',
+                  '',
+                  'export default Probe;',
+                  ''
+              ].join('\n');
 
-        fs.writeFileSync(file, `/** @class Probe */\nclass Probe {\n${members}\n}\n\nexport default Probe;\n`);
+        fs.writeFileSync(file, source);
+
+        expect(findUnparseableTypes(source), 'arrow function param passes check-jsdoc-types').toEqual([]);
+        const {comments} = parseModule(source),
+              lossFlags  = [];
+        for (const comment of comments) {
+            checkMemberDoc(comment, rule => lossFlags.push(rule))
+        }
+        // Only the deliberately forbidden multi-tag line (`taggedCompact`) triggers compact-jsdoc-loss
+        expect(lossFlags).toEqual(['compact-jsdoc-loss']);
 
         doclets = await parse({
             access        : 'all',
@@ -159,15 +187,8 @@ test.describe('compact JSDoc — what the production doclet pipeline preserves',
         const arr = reported('arrTightCompact'),
               obj = reported('objTightCompact');
 
-        // At the PARSER the closing `]` is gone in both layouts: JSDoc's optional-parameter syntax is
-        // `[name=default]`, so a value ending in `]` has it consumed as that marker's close. `{a:1}`
-        // keeps its braces because no syntax claims them.
-        expect(arr.defaultvalue).toBe(`['alpha','beta'`);
-        expect(obj.defaultvalue).toBe(`{a:1}`);
-
-        // At the GENERATOR the multiline form is repaired — re-extraction from the comment restores
-        // the bracket. THIS is what ships, and it is why the multiline inline form is the supported
-        // one for arrays and objects.
+        expect(arr.generated).toBe(`['alpha','beta']`);
+        expect(obj.generated).toBe(`{a:1}`);
         expect(reported('arrTightMultiline').generated).toBe(`['alpha','beta']`);
         expect(reported('objTightMultiline').generated).toBe(`{a:1}`);
 
@@ -182,75 +203,63 @@ test.describe('compact JSDoc — what the production doclet pipeline preserves',
         expect(reported('taggedCompact').description).toContain('@protected')
     });
 
-    test('FORBIDDEN: a one-line array or object default empties the GENERATED default', () => {
-        // Run through the real generator stage rather than a copied substring expression. A one-line
-        // block has no newline after `=`, so `indexOf` returns -1 and `substr(0, -1)` is empty — the
-        // member documents with no default while the PARSER still reports one, which is exactly the
-        // divergence an equality-only or parser-only assertion cannot see.
-        expect(reported('arrTightCompact').defaultvalue).not.toBeNull();
-        expect(reported('arrTightCompact').generated, 'a one-line array generates empty').toBe('');
-        expect(reported('objTightCompact').generated, 'a one-line object generates empty').toBe('')
-    });
-
-    test('THE REAL RULE: an inline default truncates at the first WHITESPACE — no comma required', () => {
-        // The earlier version of this file blamed the comma. It is the whitespace: a plain String
-        // with a space and no brackets at all truncates identically, in BOTH layouts.
+    test('SUPPORTED: compact and multiline defaults with whitespace stay intact across docletPipeline and native extraction', () => {
         const compactStr   = reported('strSpaceCompact'),
-              multilineStr = reported('strSpaceMultiline');
+              multilineStr = reported('strSpaceMultiline'),
+              compactObj   = reported('objSpaceCompact'),
+              multilineObj = reported('objSpaceMultiline'),
+              multilineArr = reported('arrSpaceMultiline');
 
-        expect(compactStr.defaultvalue).toBe(`'hello`);
-        expect(compactStr.description).toBe(`world'`);
-        expect(multilineStr.defaultvalue).toBe(`'hello`);
-        expect(multilineStr.description).toBe(`world'`);
+        expect(compactStr.defaultvalue).toBe(`'hello world'`);
+        expect(compactStr.description).toBeNull();
+        expect(multilineStr.defaultvalue).toBe(`'hello world'`);
+        expect(multilineStr.description).toBeNull();
 
-        // And what SHIPS, which is neither the authored value nor the raw doclet string: the
-        // remainder is markdown-rendered and entity-escaped into the published description.
-        expect(compactStr.publishedDescription).toBe('<p>world&#39;</p>\n');
-        expect(multilineStr.publishedDescription).toBe('<p>world&#39;</p>\n');
+        expect(compactObj.defaultvalue).toBe(`{cn: []}`);
+        expect(compactObj.generated).toBe(`{cn: []}`);
+        expect(compactObj.description).toBeNull();
 
-        // A space after an object's colon: no comma anywhere.
-        expect(reported('objSpaceMultiline').defaultvalue).toBe(`{a:`);
-        expect(reported('objSpaceMultiline').description).toBe(`1}`);
+        expect(multilineObj.defaultvalue).toBe(`{a: 1}`);
+        expect(multilineObj.generated).toBe(`{a: 1}`);
+        expect(multilineObj.description).toBeNull();
 
-        // A single quoted array element containing a space: no comma anywhere.
-        expect(reported('arrSpaceMultiline').defaultvalue).toBe(`['one`);
-        expect(reported('arrSpaceMultiline').description).toBe(`two']`)
+        expect(multilineArr.defaultvalue).toBe(`['one two']`);
+        expect(multilineArr.generated).toBe(`['one two']`);
+        expect(multilineArr.description).toBeNull();
+
+        // Native Acorn extractor agrees on compact spaced object default
+        const [nativeCls] = extractFileClasses({
+            absPath: path.join(tempDir, 'Probe.mjs'),
+            source : `/** @class Probe */\nclass Probe {\n    /** @member {Object} _vdom={cn: []} */\n    _vdom = {cn: []}\n}\nexport default Probe;\n`,
+            srcPath: 'src/Probe.mjs'
+        });
+        const vdom = nativeCls.fields.find(f => f.name === '_vdom');
+        expect(vdom.default.raw).toBe('{cn: []}');
+        expect(vdom.description).toBe('')
     });
 
-    test('non-vacuity: removing the whitespace removes the truncation, in both layouts', () => {
-        // Proves the whitespace is the variable rather than the brackets or the quoting.
-        expect(reported('arrTightCompact').description).toBeNull();
-        expect(reported('arrTightMultiline').description).toBeNull();
-        expect(reported('objTightMultiline').description).toBeNull()
+    test('SUPPORTED: TypeScript arrow function types pass check-jsdoc-types and docletPipeline end to end', () => {
+        const fnDoc = doclets.find(doclet => doclet.kind === 'function' && doclet.name === 'checkArrow');
+
+        expect(fnDoc, 'exported function with TS arrow param parsed without crashing jsdoc-api').toBeTruthy();
+        expect(fnDoc.params?.[0]?.name).toBe('fn');
+        expect(fnDoc.params?.[0]?.type?.names).toEqual(['function'])
     });
 
-    test('THE ESCAPE HATCH is STRING-ONLY: a separate @default preserves whitespace a String cannot express inline', () => {
-        const str = reported('defaultTagStr');
+    test('SUPPORTED: separate @default tags preserve string, array, and object defaults without leaking /**', () => {
+        const str = reported('defaultTagStr'),
+              arr = reported('defaultTagArr'),
+              obj = reported('defaultTagObj');
 
         expect(str.type).toEqual(['String']);
         expect(str.hasDefault).toBe(true);
-        expect(str.defaultvalue).toBe(`'hello world'`);
-        expect(str.generated, 'a String default is not re-extracted, so it survives').toBe(`'hello world'`);
-        expect(str.description).toBeNull()
-    });
+        expect(str.generated).toBe(`'hello world'`);
+        expect(str.description).toBeNull();
 
-    test('THE TRAP: a separate @default on an array or object publishes `/**` as the default', () => {
-        // This arm exists because an earlier version of §12 recommended exactly this form. It parses
-        // perfectly — and that is the trap, because the generator then overwrites it.
-        //
-        // For an array/object type the generator re-extracts from the comment between `=` and the next
-        // newline. A separate `@default` line contains NO `=`, so `indexOf` returns -1, `-1 + 1` is 0,
-        // and `substr(0)` takes the comment from its first character — up to the first newline, which
-        // is the opening `/**`.
-        const arr = reported('defaultTagArr'),
-              obj = reported('defaultTagObj');
-
-        // The parser is entirely happy. Certifying here is what made the wrong rule look verified.
         expect(arr.defaultvalue).toBe(`['alpha', 'beta']`);
-        expect(obj.defaultvalue).toBe(`{a: 1}`);
+        expect(arr.generated).toBe(`['alpha', 'beta']`);
 
-        // What actually ships.
-        expect(arr.generated, 'the array default publishes as the comment marker').toBe('/**');
-        expect(obj.generated, 'the object default publishes as the comment marker').toBe('/**')
+        expect(obj.defaultvalue).toBe(`{a: 1}`);
+        expect(obj.generated).toBe(`{a: 1}`)
     })
 });

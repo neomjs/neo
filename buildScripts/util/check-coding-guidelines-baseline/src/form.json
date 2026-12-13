@@ -1,7 +1,6 @@
 {
   "src/form/Container.mjs": {
     "class-summary-first": ["Container"],
-    "compact-jsdoc-loss": ["Container.fieldDefaults_","Container.vdom"],
     "max-positional-params": ["Container.adjustTreeLeaves","Container.createItem"]
   },
   "src/form/field/Base.mjs": {
@@ -13,7 +12,6 @@
     "static-config-order": ["Field.isTouched_"]
   },
   "src/form/field/CheckBox.mjs": {
-    "compact-jsdoc-loss": ["CheckBox.labelIdSeparator_"],
     "max-positional-params": ["CheckBox.updateError"],
     "method-order": ["CheckBox.afterSetInputType","CheckBox.toJSON"]
   },
@@ -49,7 +47,6 @@
     "class-summary-first": ["Hidden"]
   },
   "src/form/field/Number.mjs": {
-    "compact-jsdoc-loss": ["Number.triggerPositions"],
     "method-order": ["Number.toJSON"]
   },
   "src/form/field/Password.mjs": {
@@ -68,7 +65,6 @@
     "class-summary-first": ["Search"]
   },
   "src/form/field/Text.mjs": {
-    "compact-jsdoc-loss": ["Text.labelIdSeparator_","Text.labelOptionalText_"],
     "max-positional-params": ["Text.removeTrigger"],
     "method-order": ["Text.afterSetClearToOriginalValue","Text.afterSetInputPattern","Text.getCenterBorderEl","Text.toJSON"],
     "prefer-me-alias": ["Text.afterSetError","Text.afterSetMaxLength"]
@@ -81,28 +77,20 @@
     "method-order": ["ZipCode.beforeSetCountryCode"],
     "no-private-methods": ["ZipCode.#detachCountryField"]
   },
-  "src/form/field/trigger/CopyToClipboard.mjs": {
-    "compact-jsdoc-loss": ["CopyToClipboard.iconCls"]
-  },
   "src/form/field/trigger/Date.mjs": {
-    "class-summary-first": ["DateTrigger"],
-    "compact-jsdoc-loss": ["DateTrigger.iconCls"]
+    "class-summary-first": ["DateTrigger"]
   },
   "src/form/field/trigger/Picker.mjs": {
-    "class-summary-first": ["Picker"],
-    "compact-jsdoc-loss": ["Picker.iconCls"]
+    "class-summary-first": ["Picker"]
   },
   "src/form/field/trigger/Search.mjs": {
-    "class-summary-first": ["Search"],
-    "compact-jsdoc-loss": ["Search.iconCls"]
+    "class-summary-first": ["Search"]
   },
   "src/form/field/trigger/SpinDown.mjs": {
-    "class-summary-first": ["SpinDown"],
-    "compact-jsdoc-loss": ["SpinDown.iconCls"]
+    "class-summary-first": ["SpinDown"]
   },
   "src/form/field/trigger/SpinUp.mjs": {
-    "class-summary-first": ["SpinUp"],
-    "compact-jsdoc-loss": ["SpinUp.iconCls"]
+    "class-summary-first": ["SpinUp"]
   },
   "src/form/field/trigger/Time.mjs": {
     "class-summary-first": ["Time"]

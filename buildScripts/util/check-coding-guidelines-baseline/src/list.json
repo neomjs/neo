@@ -12,7 +12,6 @@
     "prefer-me-alias": ["Buffered.afterSetItemHeight","Buffered.getItemRecordId","Buffered.getMaxScrollTop","Buffered.getVdomChild","Buffered.onStoreFilter","Buffered.onStoreLoad","Buffered.syncAvailableRows"]
   },
   "src/list/ValuePicker.mjs": {
-    "compact-jsdoc-loss": ["ValuePicker.baseCls"],
     "max-positional-params": ["ValuePicker.createItemContent"],
     "method-jsdoc": ["ValuePicker.onStoreFilter"],
     "method-order": ["ValuePicker.afterSetSelectedIndex","ValuePicker.destroy","ValuePicker.onScrollCapture","ValuePicker.onStoreFilter","ValuePicker.refreshOptions"],

@@ -1,26 +1,17 @@
-import catharsis             from 'catharsis';
 import {execSync, spawnSync} from 'node:child_process';
 import {readFileSync}        from 'node:fs';
 import path                  from 'node:path';
 import process               from 'node:process';
 import {fileURLToPath}       from 'node:url';
+import {parseType}           from '../docs/parser/typeParser.mjs';
 import isEntryModule         from './isEntryModule.mjs';
 
 /*
  * Substrate gate against unparseable JSDoc type expressions in the docs build.
  *
- * The docs build (`npm run generate-docs-json` — the last `build all` step) parses every `{type}` with
- * the jsdoc engine → `catharsis` (the Closure/JSDoc type grammar, NOT TypeScript). A TS-like expression catharsis
- * cannot parse throws inside a parse batch; the build then fails the whole run (by design) and the
- * docs app loses that content. That failure surfaces late (last build step) and aborts on the first bad
- * batch without enumerating the rest. This lint runs the SAME parser, ahead of the build, over every
- * offender — so authors see it at commit / PR time instead of in a broken `build all`.
- *
- * Dependency note: unlike the dependency-free lint workflows, this one imports `catharsis` (a transitive
- * dep of `jsdoc-api`), so its CI workflow runs `npm ci --ignore-scripts`. Running the real parser — rather
- * than approximating it with a regex — is deliberate: the failure mode is a catharsis tokenizer quirk (a
- * bare union in a record value breaks only with no space after the colon), which no regex can classify
- * without false-positives on the many valid spaced/parenthesized record-unions across the codebase.
+ * Parses every `{type}` across the authored source surface with Neo's native zero-dependency
+ * recursive-descent JSDoc/TypeScript type parser (`buildScripts/docs/parser/typeParser.mjs`),
+ * catching malformed type expressions at commit / PR time instead of inside `npm run generate-docs-json`.
  */
 
 const __filename = fileURLToPath(import.meta.url);
@@ -50,7 +41,7 @@ export const SCAN_SURFACE = Object.freeze(DEFAULT_DIRS.map(dir => `${dir}/**/*.m
 /**
  * @summary Reads the balanced `{type}` starting at `braceStart` on line `i`, spanning continuation lines.
  *
- * The OUTER braces are the tag wrapper, so the returned string is the inner type expression catharsis
+ * The OUTER braces are the tag wrapper, so the returned string is the inner type expression `typeParser`
  * parses — e.g. `@returns {{a:String}}` yields `{a:String}`, `@param {String}` yields `String`. Continuation
  * lines have their leading ` * ` stripped. Returns `''` if the braces never balance (malformed / not a type).
  * @param {String[]} lines
@@ -84,12 +75,11 @@ export function extractType(lines, i, braceStart) {
 }
 
 /**
- * @summary Extracts each `/**`-block JSDoc type expression and returns the ones catharsis cannot parse.
+ * @summary Extracts each `/**`-block JSDoc type expression and returns the ones `typeParser` cannot parse.
  *
- * Only `/** … *\/` doc blocks are scanned — jsdoc ignores `/* … *\/` block comments and `//` lines, so a
- * type-like token inside those is not a build input and flagging it would be a false positive. Within a doc
- * block, the balanced `{type}` after a type-bearing tag is parsed with the SAME parser the docs build uses
- * (`catharsis`, jsdoc dictionary), so a hit here is exactly what breaks `npm run generate-docs-json`.
+ * Only `/** … *\/` doc blocks are scanned — `/* … *\/` block comments and `//` lines are not docs inputs
+ * and flagging them would be a false positive. Within a doc block, each balanced `{type}` after a
+ * type-bearing tag is validated by `buildScripts/docs/parser/typeParser.mjs`.
  * @param {String} content Raw file source.
  * @returns {Object[]} `[{line, tag, expr}]` — one entry per unparseable type expression (1-based line).
  */
@@ -120,7 +110,7 @@ export function findUnparseableTypes(content) {
                     const expr = extractType(lines, i, braceStart);
 
                     if (expr) {
-                        try { catharsis.parse(expr, {jsdoc: true}) }
+                        try { parseType(expr) }
                         catch (e) { failures.push({line: i + 1, tag: tag[1], expr}) }
                     }
                 }
@@ -255,11 +245,9 @@ function main() {
         console.error(`\x1b[31mcheck-jsdoc-types: ${violations.length} unparseable JSDoc type expression(s) in ${scanned} (${scope}):\x1b[0m`);
         if (!quiet) {
             violations.forEach(v => console.error('  ' + v));
-            console.error('\nThe docs build (`npm run generate-docs-json`, the last `build all` step) parses these with');
-            console.error('the jsdoc engine → catharsis (Closure/JSDoc grammar, NOT TypeScript); an unparseable type fails the build');
-            console.error('and breaks the docs app. Most common cause: a TS-like type — typically a bare union inside a');
-            console.error('record value with no space after the colon (`{a:Object|null}`). Fix: parenthesize the union');
-            console.error('(`{a:(Object|null)}`) or add a space (`{a: Object|null}`); use a `@typedef` for complex shapes.')
+            console.error('\nNeo\'s native JSDoc/TS type parser (`buildScripts/docs/parser/typeParser.mjs`) rejected these');
+            console.error('type expressions. Fix unbalanced delimiters, dangling union/intersection operators, or invalid');
+            console.error('record/function syntax; use a `@typedef` for complex shapes.');
             console.error('See https://github.com/neomjs/neo/blob/dev/.github/CODING_GUIDELINES.md#11-jsdoc-type-expressions for accepted forms.')
         }
         process.exit(1)

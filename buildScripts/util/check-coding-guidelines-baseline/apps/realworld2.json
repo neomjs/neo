@@ -40,13 +40,11 @@
   },
   "apps/realworld2/view/HomeContainer.mjs": {
     "class-summary-first": ["HomeContainer"],
-    "compact-jsdoc-loss": ["HomeContainer.layout"],
     "method-jsdoc": ["HomeContainer.getTagList"],
     "static-config-order": ["HomeContainer.items"]
   },
   "apps/realworld2/view/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
-    "compact-jsdoc-loss": ["MainContainer.layout"],
     "static-config-order": ["MainContainer.items"]
   },
   "apps/realworld2/view/MainContainerController.mjs": {

@@ -113,27 +113,21 @@ test.describe('publishedMemberDefault — the slice is anchored at the @member t
         expect(published).toBe(`['neo-fieldset','neo-container']`)
     });
 
-    test('@memberOf does not anchor, so a @default doclet keeps its documented behaviour', () => {
-        // `Neo.config.mainThreadAddons` uses `@memberOf!` + `@name` + `@type`, never `@member`. The
-        // anchor is word-bounded so it does not match here, and the third documented edge is preserved
-        // rather than silently changed: that form is FORBIDDEN by §12 and pinned in
-        // `docletCompactJsdoc.spec.mjs`, so repairing it is a guidelines change, not a slice change.
+    test('@memberOf does not anchor, so a @default doclet returns its parser defaultvalue instead of /**', () => {
         const published = publishedMemberDefault(doclet(
             `/**\n * Add addons for the main thread\n * @default ['DragDrop','Navigator','Stylesheet']\n * @memberOf! module:Neo\n * @name config.mainThreadAddons\n */`
         ));
 
-        expect(published, 'unchanged: still the comment marker').toBe('/**')
+        expect(published, 'preserves parser defaultvalue when no @member tag carries =').toBe('PARSER_VALUE')
     });
 
-    test('a one-line block keeps its documented behaviour too', () => {
-        // The second documented edge: no newline after `=`, so the slice empties. Also FORBIDDEN by §12
-        // and pinned elsewhere. Named here because the anchor sits on the same line and could have
-        // changed it by accident.
-        const published = publishedMemberDefault(doclet(
-            `/** @member {String[]} lastErrors=[] */`
-        ));
+    test('a one-line array or object block strips its closing */ instead of returning empty', () => {
+        expect(publishedMemberDefault(doclet(`/** @member {String[]} lastErrors=[] */`))).toBe('[]');
+        expect(publishedMemberDefault(doclet(`/** @member {Object} _vdom={cn: []} */`, 'Object'))).toBe('{cn: []}')
+    });
 
-        expect(published, 'unchanged: still empty').toBe('')
+    test('an optional {Object=} type suffix does not hijack the = lookup', () => {
+        expect(publishedMemberDefault(doclet(`/**\n * @member {Object=} opts\n * @default {a: 1}\n */`, 'Object'))).toBe('PARSER_VALUE')
     });
 
     test('a type that is neither array nor object is returned by the parser, untouched', () => {
@@ -161,10 +155,8 @@ test.describe('publishedMemberDefault — the slice is anchored at the @member t
     });
 
     test('a doclet with no tag and no = falls back to the parser rather than throwing', () => {
-        // `search` returns -1 and `indexOf('=', -1)` behaves as `indexOf('=', 0)`, so this stays on the
-        // existing path. Asserted because a naive anchor implementation throws on the -1 instead.
         const published = publishedMemberDefault(doclet(`/**\n * Just prose, no tag.\n */`));
 
-        expect(published).toBe('/**')
+        expect(published).toBe('PARSER_VALUE')
     })
 });

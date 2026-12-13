@@ -1,7 +1,10 @@
-import jsdocApi from 'jsdoc-api';
-import os       from 'os';
-import fs       from 'fs/promises';
-import path     from 'path';
+import jsdocApi        from 'jsdoc-api';
+import os              from 'os';
+import fs              from 'fs/promises';
+import path            from 'path';
+import {fileURLToPath} from 'node:url';
+
+const LEGACY_COMPAT_PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'legacyCompatPlugin.mjs');
 
 /**
  * Builds the configuration object for JSDoc.
@@ -24,7 +27,7 @@ function buildConf(options) {
             cleverLinks   : false,
             monospaceLinks: false
         },
-        plugins: Array.isArray(options.plugins) ? options.plugins : [],
+        plugins: [LEGACY_COMPAT_PLUGIN, ...(Array.isArray(options.plugins) ? options.plugins : [])],
         ...config
     };
 }

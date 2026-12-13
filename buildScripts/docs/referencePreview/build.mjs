@@ -1,7 +1,8 @@
 import fs     from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path   from 'node:path';
-import {extractFileClasses,
+import {buildClassHierarchy,
+        extractFileClasses,
         resolveClassCatalog}   from './extractor.mjs';
 import {collectEngineSourceFiles, resolveSourceRevision} from './sourceRevision.mjs';
 import {getThemeNamespace,
@@ -320,6 +321,80 @@ async function resolveSourceFiles(globs, cwd, excludePattern) {
 }
 
 /**
+ * @summary Extracts raw class records for every resolved `.mjs` file matching `globs`, skipping any
+ * already-parsed paths in `skipFiles`.
+ * @param {Object}        params
+ * @param {String}        params.cwd
+ * @param {String[]}      params.files
+ * @param {RegExp}        params.excludePattern
+ * @param {String[]}      [params.appNames=[]]
+ * @param {Boolean}       params.isEngine
+ * @param {Set<String>}   [params.skipFiles=null]
+ * @returns {Promise<{rawClasses: Object[], resolvedList: String[]}>}
+ */
+export async function extractWorkspaceClasses({cwd, files, excludePattern, appNames = [], isEngine, skipFiles = null}) {
+    const resolvedList = await resolveSourceFiles(files, cwd, excludePattern),
+          rawClasses   = [];
+
+    for (const relFile of resolvedList) {
+        if (skipFiles && skipFiles.has(relFile)) continue;
+
+        const absPath = path.resolve(cwd, relFile);
+        let source;
+        try {
+            source = await fs.readFile(absPath, 'utf8')
+        } catch {
+            continue
+        }
+
+        const isEngineSource = isEngine || relFile.startsWith('node_modules/neo.mjs/'),
+              repoPath       = isEngineSource ? relFile.replace(/^node_modules\/neo\.mjs\//, '') : null,
+              extracted      = extractFileClasses({absPath, appNames, isEngineSource, repoPath, source, srcPath: relFile});
+
+        for (const cls of extracted) {
+            rawClasses.push(cls)
+        }
+    }
+
+    return {rawClasses, resolvedList}
+}
+
+/**
+ * @summary Generates the sorted `className -> superClassName | null` map natively from Acorn ASTs.
+ * @param {Object}      [options={}]
+ * @param {String}      [options.cwd=process.cwd()]
+ * @param {String[]}    [options.files]
+ * @param {RegExp}      [options.excludePattern]
+ * @param {String[]}    [options.appNames=[]]
+ * @param {Boolean}     [options.insideNeo]
+ * @param {Object[]}    [options.existingClasses=[]] Pre-extracted raw classes to reuse without reparsing.
+ * @param {Set<String>} [options.existingFiles=null] Workspace-relative paths already covered by `existingClasses`.
+ * @returns {Promise<Object<String, String|null>>}
+ */
+export async function generateClassHierarchy({
+    cwd             = process.cwd(),
+    files           = null,
+    excludePattern  = /(^|\/|\\)_|ai\/config\.mjs$|ai\/mcp\/server\/[^/]+\/config\.mjs$/,
+    appNames        = [],
+    insideNeo       = null,
+    existingClasses = [],
+    existingFiles   = null
+} = {}) {
+    const pkgPath   = path.join(cwd, 'package.json'),
+          pkg       = fsSync.existsSync(pkgPath) ? JSON.parse(fsSync.readFileSync(pkgPath, 'utf8')) : {},
+          isEngine  = insideNeo ?? Boolean(pkg?.name?.includes('neo.mjs')),
+          neoPrefix = isEngine ? '' : 'node_modules/neo.mjs/',
+          globs     = files || [`${neoPrefix}src/**/*.mjs`, `${neoPrefix}ai/**/*.mjs`, `${neoPrefix}docs/app/**/*.mjs`, ...(isEngine ? ['apps/**/*.mjs'] : [])];
+
+    const {rawClasses} = await extractWorkspaceClasses({
+        appNames, cwd, excludePattern, files: globs, isEngine, skipFiles: existingFiles
+    });
+
+    const catalog = resolveClassCatalog([...existingClasses, ...rawClasses]);
+    return buildClassHierarchy(catalog)
+}
+
+/**
  * @summary Generates `docs/output/reference-preview/{index.json,search.json,classes/<ClassName>.json}` atomically.
  * @param {Object}   [options={}]
  * @param {String}   [options.cwd=process.cwd()]
@@ -354,27 +429,11 @@ export async function buildReferencePreview({
           neoPrefix    = isEngine ? '' : 'node_modules/neo.mjs/',
           resolvedRoot = path.resolve(engineRoot || path.resolve(cwd, isEngine ? '.' : 'node_modules/neo.mjs')),
           targetDir    = path.resolve(outputDir || path.join(cwd, 'docs/output/reference-preview')),
-          globs        = files || [`${neoPrefix}src/**/*.mjs`, `${neoPrefix}ai/**/*.mjs`, `${neoPrefix}docs/app/**/*.mjs`],
-          resolvedList = await resolveSourceFiles(globs, cwd, excludePattern);
+          globs        = files || [`${neoPrefix}src/**/*.mjs`, `${neoPrefix}ai/**/*.mjs`, `${neoPrefix}docs/app/**/*.mjs`];
 
-    const rawClasses = [];
-    for (const relFile of resolvedList) {
-        const absPath = path.resolve(cwd, relFile);
-        let source;
-        try {
-            source = await fs.readFile(absPath, 'utf8')
-        } catch {
-            continue
-        }
-
-        const isEngineSource = isEngine || relFile.startsWith('node_modules/neo.mjs/'),
-              repoPath       = isEngineSource ? relFile.replace(/^node_modules\/neo\.mjs\//, '') : null,
-              extracted      = extractFileClasses({absPath, appNames, isEngineSource, repoPath, source, srcPath: relFile});
-
-        for (const cls of extracted) {
-            rawClasses.push(cls)
-        }
-    }
+    const {rawClasses, resolvedList} = await extractWorkspaceClasses({
+        appNames, cwd, excludePattern, files: globs, isEngine
+    });
 
     const catalog        = resolveClassCatalog(rawClasses),
           revision       = sourceRevision || resolveSourceRevision({cwd, engineRoot: resolvedRoot, env, insideNeo: isEngine}),
@@ -541,11 +600,14 @@ export async function buildReferencePreview({
         await atomicSwapDirectory(stagingDir, targetDir);
 
         return {
+            catalog,
             classCount    : sortedIds.length,
             classesDir    : path.join(targetDir, 'classes'),
             fileCount     : sortedIds.length + 2,
             index         : indexPayload,
             outputDir     : targetDir,
+            rawClasses,
+            resolvedFiles : new Set(resolvedList),
             sourceRevision: revision,
             totalBytes
         }

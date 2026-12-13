@@ -1,8 +1,5 @@
 {
   "examples/videoMove/MainContainer.mjs": {
     "static-config-order": ["MainContainer.items"]
-  },
-  "examples/videoMove/MainContainerController.mjs": {
-    "compact-jsdoc-loss": ["MainContainerController.activePanel"]
   }
 }

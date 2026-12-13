@@ -14,7 +14,6 @@
     "class-summary-first": ["Css"]
   },
   "src/util/Date.mjs": {
-    "compact-jsdoc-loss": ["DateUtil.dayNameFormats","DateUtil.monthNameFormats","DateUtil.weekStartDays"],
     "max-positional-params": ["DateUtil.formatWall"],
     "no-method-const": ["DateUtil.convertToyyyymmdd","DateUtil.formatWall"]
   },
@@ -45,8 +44,7 @@
     "method-jsdoc": ["Matrix.e","Matrix.x"]
   },
   "src/util/Performance.mjs": {
-    "class-summary-first": ["Performance"],
-    "compact-jsdoc-loss": ["Performance.data","Performance.remote"]
+    "class-summary-first": ["Performance"]
   },
   "src/util/String.mjs": {
     "class-summary-first": ["StringUtil"],

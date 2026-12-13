@@ -1,13 +1,12 @@
 {
   "src/component/Abstract.mjs": {
     "class-summary-first": ["Abstract"],
-    "compact-jsdoc-loss": ["Abstract.mixins"],
     "max-positional-params": ["Abstract.afterSetConfig"],
     "prefer-me-alias": ["Abstract.destroy"]
   },
   "src/component/Base.mjs": {
     "class-summary-first": ["Component"],
-    "compact-jsdoc-loss": ["Component.align_","Component.style_","Component.tooltipSetupToken","Component.wrapperStyle_"],
+    "compact-jsdoc-loss": ["Component.tooltipSetupToken"],
     "max-positional-params": ["Component.getNaturalRect"],
     "method-jsdoc": ["Component.set vdom"],
     "method-order": ["Component.afterSetMounted","Component.afterSetText","Component.onFocusEnter","Component.toJSON"],
@@ -18,7 +17,6 @@
     "class-summary-first": ["BoxLabel"]
   },
   "src/component/Canvas.mjs": {
-    "compact-jsdoc-loss": ["Canvas._vdom"],
     "no-private-methods": ["Canvas.#cancelPendingRegistration","Canvas.#transferOffscreenCanvas"]
   },
   "src/component/Carousel.mjs": {
@@ -28,7 +26,6 @@
     "no-private-methods": ["Carousel.#arrayRotate","Carousel.#getItemRoot"]
   },
   "src/component/Circle.mjs": {
-    "compact-jsdoc-loss": ["Circle.title_"],
     "max-positional-params": ["Circle.updateItemOpacity"],
     "method-jsdoc": ["Circle.flipCircle"],
     "method-order": ["Circle.afterSetDraggable","Circle.afterSetItemSize","Circle.applyInputRotation","Circle.cancelItemDrag"],
@@ -50,7 +47,6 @@
     "static-config-order": ["EmptyState.actionAriaLabel_"]
   },
   "src/component/Gallery.mjs": {
-    "compact-jsdoc-loss": ["Gallery.baseCls"],
     "max-positional-params": ["Gallery.createItem","Gallery.translate3d"],
     "method-jsdoc": ["Gallery.afterSetTranslateX","Gallery.afterSetTranslateY","Gallery.afterSetTranslateZ"],
     "method-order": ["Gallery.#selectInitialItem","Gallery.afterSetMaxItems","Gallery.afterSetOrderByRow","Gallery.beforeGetItemTpl","Gallery.getItemTransform","Gallery.getItemsRoot"],
@@ -75,11 +71,9 @@
     "class-summary-first": ["Label"]
   },
   "src/component/Legend.mjs": {
-    "class-summary-first": ["Legend"],
-    "compact-jsdoc-loss": ["Legend.iconCls_"]
+    "class-summary-first": ["Legend"]
   },
   "src/component/MagicMoveText.mjs": {
-    "compact-jsdoc-loss": ["MagicMoveText.fontFamily_"],
     "method-order": ["MagicMoveText.afterSetRenderSeoList"],
     "prefer-me-alias": ["MagicMoveText.afterSetAutoCycle"],
     "static-config-order": ["MagicMoveText.colorFadeIn","MagicMoveText.renderSeoList_"]
@@ -92,7 +86,6 @@
   },
   "src/component/Process.mjs": {
     "class-summary-first": ["Process"],
-    "compact-jsdoc-loss": ["Process.itemLayout"],
     "static-config-order": ["Process.arrowColor_"]
   },
   "src/component/Progress.mjs": {
@@ -152,22 +145,18 @@
   },
   "src/component/wrapper/GoogleMaps.mjs": {
     "class-summary-first": ["GoogleMaps"],
-    "compact-jsdoc-loss": ["GoogleMaps.center_"],
     "method-order": ["GoogleMaps.onMapZoomChange"]
   },
   "src/component/wrapper/MapboxGL.mjs": {
     "class-summary-first": ["MapboxGL"],
-    "compact-jsdoc-loss": ["MapboxGL.center_"],
     "static-config-order": ["MapboxGL.center_","MapboxGL.zoom_"]
   },
   "src/component/wrapper/MonacoEditor.mjs": {
     "class-summary-first": ["MonacoEditor"],
-    "compact-jsdoc-loss": ["MonacoEditor.minimap_"],
     "method-order": ["MonacoEditor.afterSetContextmenu","MonacoEditor.afterSetEditorTheme","MonacoEditor.afterSetTheme","MonacoEditor.afterSetWindowId","MonacoEditor.toJSON"],
     "static-config-order": ["MonacoEditor.useThemeAwareness_"]
   },
   "src/component/wrapper/OpenStreetMaps.mjs": {
-    "class-summary-first": ["OpenStreetMaps"],
-    "compact-jsdoc-loss": ["OpenStreetMaps.center_"]
+    "class-summary-first": ["OpenStreetMaps"]
   }
 }

@@ -47,7 +47,7 @@
     "method-order": ["DemoBTourHost.onTourError"]
   },
   "examples/dashboard/crossWindow/DemoBWorkspace.mjs": {
-    "compact-jsdoc-loss": ["DemoBWorkspace.getPlacementHints","DemoBWorkspace.mixins"],
+    "compact-jsdoc-loss": ["DemoBWorkspace.getPlacementHints"],
     "max-positional-params": ["DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onWorkspaceDocumentChange","DemoBWorkspace.projectDockModel","DemoBWorkspace.projectWorkspaceDocument","DemoBWorkspace.refreshWorkspace","DemoBWorkspace.waitForTearOutCommit"],
     "method-jsdoc": ["DemoBWorkspace.getPlacementHints"],
     "method-order": ["DemoBWorkspace.adoptCommittedTransferPair","DemoBWorkspace.adoptTopologyGroup","DemoBWorkspace.applyDockZoneOperation","DemoBWorkspace.applyTearOutOperation","DemoBWorkspace.applyWorkspaceOperation","DemoBWorkspace.awaitProjectionIdle","DemoBWorkspace.commitCrossWindowTransfer","DemoBWorkspace.commitWholeStackReturn","DemoBWorkspace.destroy","DemoBWorkspace.ensurePopupWorkspaceRegistered","DemoBWorkspace.enumerateKeyboardTargets","DemoBWorkspace.executeCrossWindowStep","DemoBWorkspace.measureWorkspaceGeometry","DemoBWorkspace.mountCrossWindowTarget","DemoBWorkspace.onDockTearOutExit","DemoBWorkspace.onDockZoneDocumentChange","DemoBWorkspace.onTearOutDocumentChange","DemoBWorkspace.onTourComplete","DemoBWorkspace.projectDockModel","DemoBWorkspace.refreshDockWorkspace"],
@@ -56,18 +56,11 @@
   "examples/dashboard/crossWindow/Viewport.mjs": {
     "prefer-me-alias": ["Viewport.afterSetTheme"]
   },
-  "examples/dashboard/desk/DeskStateProvider.mjs": {
-    "compact-jsdoc-loss": ["DeskStateProvider.data"]
-  },
   "examples/dashboard/desk/FeedList.mjs": {
     "max-positional-params": ["FeedList.createItemContent"]
   },
   "examples/dashboard/desk/InspectorPane.mjs": {
-    "compact-jsdoc-loss": ["InspectorPane.layout"],
     "static-config-order": ["InspectorPane.baseCls"]
-  },
-  "examples/dashboard/desk/MainContainer.mjs": {
-    "compact-jsdoc-loss": ["MainContainer.stateProvider"]
   },
   "examples/dashboard/desk/MetricsPane.mjs": {
     "max-positional-params": ["MetricsPane.createTile"],
@@ -76,7 +69,6 @@
   },
   "examples/dashboard/dock/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
-    "compact-jsdoc-loss": ["MainContainer.layout"],
     "method-order": ["MainContainer.createDefaultLayoutCollection","MainContainer.createPerspectiveButton","MainContainer.loadLayoutCollectionFromStorage","MainContainer.nextSavedPerspectiveId","MainContainer.removeActivePerspective"],
     "prefer-me-alias": ["MainContainer.persistLayoutCollection"],
     "static-config-order": ["MainContainer.dockShellIndex"]

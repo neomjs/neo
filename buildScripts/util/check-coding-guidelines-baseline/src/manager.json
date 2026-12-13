@@ -2,18 +2,13 @@
   "src/manager/Base.mjs": {
     "class-summary-first": ["Manager"]
   },
-  "src/manager/ClassHierarchy.mjs": {
-    "compact-jsdoc-loss": ["ClassHierarchy.isAQueryMap"]
-  },
   "src/manager/Component.mjs": {
     "class-summary-first": ["Component"],
-    "compact-jsdoc-loss": ["Component.childMap","Component.ownerMap","Component.wrapperNodes"],
     "max-positional-params": ["Component.addToIndex","Component.down","Component.hasPrototypePropertyValue","Component.removeFromIndex","Component.up","Component.walkDown"],
     "no-method-const": ["Component.addVnodeComponentReferences","Component.getFirst","Component.getOwnedChildren","Component.removeFromIndex","Component.unregister","Component.up"]
   },
   "src/manager/DomEvent.mjs": {
     "class-summary-first": ["DomEvent"],
-    "compact-jsdoc-loss": ["DomEvent.bodyListenerOwners"],
     "max-positional-params": ["DomEvent.fireGesture","DomEvent.invokeGestureListeners","DomEvent.invokeListeners","DomEvent.syncGestureRegistrations","DomEvent.updateDomListeners","DomEvent.verifyDelegationPath","DomEvent.verifyMouseEnterLeave"],
     "method-jsdoc": ["DomEvent.getEventName"],
     "method-order": ["DomEvent.cancelReleasedGestures","DomEvent.flushGestureRegistrations","DomEvent.generateListenerConfig","DomEvent.syncGestureRegistrations"],
@@ -22,7 +17,6 @@
   },
   "src/manager/DragCoordinator.mjs": {
     "class-summary-first": ["DragCoordinator"],
-    "compact-jsdoc-loss": ["DragCoordinator.nativeClaimArbiters","DragCoordinator.nativeHoverTargets","DragCoordinator.nativeWindowDropCandidates","DragCoordinator.nativeWindowOrigins","DragCoordinator.sortZones"],
     "max-positional-params": ["DragCoordinator.abandonNativeDrop","DragCoordinator.getWindowAtExcept","DragCoordinator.handleVoid","DragCoordinator.settleNativeWindowDisposition"],
     "method-order": ["DragCoordinator.abandonNativeDrop","DragCoordinator.admitsOwnership","DragCoordinator.commitNativeWindowDrop","DragCoordinator.getNativeWindowDropCandidate","DragCoordinator.holdsDrop","DragCoordinator.onDragCancel","DragCoordinator.onDragEnd","DragCoordinator.onDragMove","DragCoordinator.onWindowPositionChange","DragCoordinator.recordClaimResolution","DragCoordinator.recordNativeWindowOrigin","DragCoordinator.reportAbandonedGesture","DragCoordinator.resolveClaimedTarget","DragCoordinator.toJSON"],
     "no-method-const": ["DragCoordinator.abandonNativeDrop","DragCoordinator.commitNativeWindowDrop","DragCoordinator.getNativeWindowDropCandidate","DragCoordinator.onDragEnd","DragCoordinator.onDragMove","DragCoordinator.recordNativeWindowOrigin","DragCoordinator.register","DragCoordinator.reportAbandonedGesture","DragCoordinator.resolveClaimedTarget","DragCoordinator.retryNativeWindowPark","DragCoordinator.settleNativeWindowDisposition","DragCoordinator.unregister"],
@@ -48,7 +42,6 @@
     "method-order": ["Toast.createPositionMap"]
   },
   "src/manager/Transaction.mjs": {
-    "compact-jsdoc-loss": ["Transaction.leaseTimers","Transaction.pendingAdmissions"],
     "max-positional-params": ["Transaction.describe"],
     "method-order": ["Transaction.abortBatch","Transaction.assertLive","Transaction.beginBatch","Transaction.clearLease","Transaction.commitBatch","Transaction.enqueue","Transaction.findBatch","Transaction.onWindowDisconnect","Transaction.registerParticipant","Transaction.retireGroup","Transaction.startLease"],
     "no-method-const": ["Transaction.abortBatch","Transaction.admit","Transaction.beginBatch","Transaction.commitBatch","Transaction.createGroup","Transaction.describe","Transaction.enqueue","Transaction.findBatch","Transaction.getBinding","Transaction.getNativeLifecycle","Transaction.getProvider","Transaction.plan","Transaction.registerParticipant","Transaction.retainGroup","Transaction.setHistoryDepth","Transaction.stageBatch"],
@@ -57,7 +50,6 @@
   },
   "src/manager/VDomUpdate.mjs": {
     "class-summary-first": ["VDomUpdate"],
-    "compact-jsdoc-loss": ["VDomUpdate.awaitingCollectionSet","VDomUpdate.descendantInFlightMap","VDomUpdate.preUpdateMap","VDomUpdate.watchdogTimerMap"],
     "max-positional-params": ["VDomUpdate.addPromiseCallback","VDomUpdate.executeCallbacks","VDomUpdate.registerMerged","VDomUpdate.registerPostUpdate"],
     "method-order": ["VDomUpdate.#armWatchdog","VDomUpdate.#detachClaimedCallbacks","VDomUpdate.escalateInFlightUpdate","VDomUpdate.getAdjustedUpdateDepth","VDomUpdate.getInFlightUpdateDepth","VDomUpdate.hasDispatchedDescendants","VDomUpdate.hasPromiseCallbacks","VDomUpdate.markMergedCollected","VDomUpdate.rejectCallbacks","VDomUpdate.rejectPromiseCallbacks"],
     "no-method-const": ["VDomUpdate.#detachClaimedCallbacks","VDomUpdate.construct","VDomUpdate.detachDisjointMerges","VDomUpdate.escalateInFlightUpdate","VDomUpdate.executeCallbacks","VDomUpdate.getMergedChildIds","VDomUpdate.hasDispatchedDescendants","VDomUpdate.isReleasable","VDomUpdate.markMergedCollected","VDomUpdate.reachesFlight","VDomUpdate.registerInFlightUpdate"],

@@ -38,21 +38,17 @@
     "missing-config-jsdoc": ["CesiumJS.interceptRemotes"]
   },
   "src/main/addon/Clipboard.mjs": {
-    "compact-jsdoc-loss": ["Clipboard.handledEvents","Clipboard.nodes","Clipboard.pendingWrites","Clipboard.registrationTokens","Clipboard.targets"],
     "max-positional-params": ["Clipboard.cancelPendingForOwner"],
     "no-method-const": ["Clipboard.buildEventPath","Clipboard.cancelPendingForOwner","Clipboard.cancelWrite","Clipboard.detachTarget","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.isEditableTarget","Clipboard.normalizeMimeTypes","Clipboard.onCopyOrCut","Clipboard.onPaste","Clipboard.register","Clipboard.unregister"],
     "prefer-me-alias": ["Clipboard.cancelWrite","Clipboard.claimsEvent","Clipboard.destroy","Clipboard.fulfillWrite","Clipboard.getMatchingRegistrations","Clipboard.onCopyOrCut","Clipboard.onPaste"]
   },
   "src/main/addon/CloneNode.mjs": {
-    "class-summary-first": ["CloneNode"],
-    "compact-jsdoc-loss": ["CloneNode.remote"]
+    "class-summary-first": ["CloneNode"]
   },
   "src/main/addon/Cookie.mjs": {
-    "class-summary-first": ["Cookie"],
-    "compact-jsdoc-loss": ["Cookie.remote"]
+    "class-summary-first": ["Cookie"]
   },
   "src/main/addon/DockFlip.mjs": {
-    "compact-jsdoc-loss": ["DockFlip.remote"],
     "max-positional-params": ["DockFlip.hasAncestorLineageChanged","DockFlip.hasLandedInPlace","DockFlip.hasPreservedMarkerSet"],
     "method-order": ["DockFlip.#nextFrame","DockFlip.canUseFixedStage","DockFlip.captureAncestorLineage","DockFlip.captureFirst","DockFlip.destroy","DockFlip.getClippingContext","DockFlip.hasLandedInPlace","DockFlip.land"],
     "no-method-const": ["DockFlip.#land","DockFlip.#nextFrame","DockFlip.canUseFixedStage","DockFlip.captureAncestorLineage","DockFlip.captureFirst","DockFlip.collectMarkers","DockFlip.getClippingContext","DockFlip.hasAncestorLineageChanged","DockFlip.hasLandedInPlace","DockFlip.hasPreservedMarkerSet","DockFlip.isRectClipped","DockFlip.landFromPath","DockFlip.parseDurationToken","DockFlip.play","DockFlip.resolveFixedStageZIndex"],
@@ -77,7 +73,6 @@
     "prefer-me-alias": ["EventSimulator.driveDrag","EventSimulator.driveGesture","EventSimulator.getGestureTarget"]
   },
   "src/main/addon/FileDownload.mjs": {
-    "compact-jsdoc-loss": ["FileDownload.remote"],
     "no-method-const": ["FileDownload.saveText"]
   },
   "src/main/addon/FileSystemAccess.mjs": {
@@ -95,22 +90,18 @@
     "no-method-const": ["GoogleMaps.loadFiles"]
   },
   "src/main/addon/GridDragScroll.mjs": {
-    "compact-jsdoc-loss": ["GridDragScroll.registrations"],
     "max-positional-params": ["GridDragScroll.startDrag"],
     "method-order": ["GridDragScroll.cancelActiveDrag","GridDragScroll.onMonitorEnd"],
     "no-method-const": ["GridDragScroll.onDragEnd"]
   },
   "src/main/addon/GridHorizontalScrollSync.mjs": {
-    "compact-jsdoc-loss": ["GridHorizontalScrollSync.nodes","GridHorizontalScrollSync.registrations"],
     "method-order": ["GridHorizontalScrollSync.unregister"],
     "prefer-me-alias": ["GridHorizontalScrollSync.onDocumentScroll"]
   },
   "src/main/addon/GridRowHoverSync.mjs": {
-    "class-summary-first": ["GridRowHoverSync"],
-    "compact-jsdoc-loss": ["GridRowHoverSync.registrations"]
+    "class-summary-first": ["GridRowHoverSync"]
   },
   "src/main/addon/GridRowScrollPinning.mjs": {
-    "compact-jsdoc-loss": ["GridRowScrollPinning.registrations"],
     "method-order": ["GridRowScrollPinning.holdCorrection","GridRowScrollPinning.notifyThumbDrag"],
     "prefer-me-alias": ["GridRowScrollPinning.construct"]
   },
@@ -134,11 +125,9 @@
     "prefer-me-alias": ["ListMotion.construct","ListMotion.destroy","ListMotion.onUpdate","ListMotion.onUpdated","ListMotion.unregister"]
   },
   "src/main/addon/LocalStorage.mjs": {
-    "class-summary-first": ["LocalStorage"],
-    "compact-jsdoc-loss": ["LocalStorage.remote"]
+    "class-summary-first": ["LocalStorage"]
   },
   "src/main/addon/MainThreadBlocker.mjs": {
-    "compact-jsdoc-loss": ["MainThreadBlocker.remote"],
     "no-method-const": ["MainThreadBlocker.block"]
   },
   "src/main/addon/MapboxGL.mjs": {
@@ -147,11 +136,9 @@
     "method-jsdoc": ["MapboxGL.insertMapboxGLScripts"]
   },
   "src/main/addon/Markdown.mjs": {
-    "class-summary-first": ["Markdown"],
-    "compact-jsdoc-loss": ["Markdown.remote"]
+    "class-summary-first": ["Markdown"]
   },
   "src/main/addon/Mermaid.mjs": {
-    "compact-jsdoc-loss": ["Mermaid.pendingRenders"],
     "no-method-const": ["Mermaid.loadFiles","Mermaid.render"]
   },
   "src/main/addon/MonacoEditor.mjs": {
@@ -162,13 +149,11 @@
     "class-summary-first": ["Mwc"]
   },
   "src/main/addon/NativeDragSource.mjs": {
-    "compact-jsdoc-loss": ["NativeDragSource.sources"],
     "method-order": ["NativeDragSource.claimsEvent"],
     "no-method-const": ["NativeDragSource.onDragStart","NativeDragSource.onMouseDown","NativeDragSource.resolveRecord","NativeDragSource.sourceOf"]
   },
   "src/main/addon/Navigator.mjs": {
     "class-summary-first": ["Navigator"],
-    "compact-jsdoc-loss": ["Navigator.remote"],
     "method-order": ["Navigator.isActiveTarget","Navigator.isScrollbarPress"],
     "no-method-const": ["Navigator.clickItem","Navigator.isActiveTarget","Navigator.navigateKeyDownHandler","Navigator.navigateMouseDownHandler","Navigator.navigateTargetChildListChange","Navigator.navigateTo","Navigator.navigatorGetActiveItem","Navigator.setActiveItem","Navigator.subscribe","Navigator.unsubscribe"],
     "prefer-me-alias": ["Navigator.navigateKeyDownHandler","Navigator.navigateTargetChildListChange","Navigator.unsubscribe"]
@@ -179,24 +164,20 @@
   },
   "src/main/addon/Popover.mjs": {
     "class-summary-first": ["Popover"],
-    "compact-jsdoc-loss": ["Popover.remote"],
     "method-jsdoc": ["Popover.getPopover"],
     "method-order": ["Popover.getPopover"],
     "no-method-const": ["Popover.getPopover"]
   },
   "src/main/addon/PrefixField.mjs": {
-    "compact-jsdoc-loss": ["PrefixField.fields"],
     "max-positional-params": ["PrefixField.computeSelection"],
     "no-method-const": ["PrefixField.clean","PrefixField.compileAccept","PrefixField.computeSelection","PrefixField.formatElement","PrefixField.onClick","PrefixField.onFocusOut","PrefixField.recalcState","PrefixField.register","PrefixField.setConfigs","PrefixField.unregister"],
     "prefer-me-alias": ["PrefixField.formatElement"]
   },
   "src/main/addon/ResizeObserver.mjs": {
-    "compact-jsdoc-loss": ["NeoResizeObserver.lastDispatchedSize","NeoResizeObserver.pendingEntries","NeoResizeObserver.targetIds"],
     "method-order": ["NeoResizeObserver.armDispatch","NeoResizeObserver.createSyntheticEntry","NeoResizeObserver.register"],
     "static-config-order": ["NeoResizeObserver.hiddenPollInterval"]
   },
   "src/main/addon/ScrollSync.mjs": {
-    "compact-jsdoc-loss": ["ScrollSync.coordinatingNodes","ScrollSync.registrations","ScrollSync.sources"],
     "max-positional-params": ["ScrollSync.onScroll","ScrollSync.syncTo"],
     "method-order": ["ScrollSync.addSource"],
     "no-method-const": ["ScrollSync.register"]
@@ -211,7 +192,6 @@
   },
   "src/main/addon/Stylesheet.mjs": {
     "class-summary-first": ["Stylesheet"],
-    "compact-jsdoc-loss": ["Stylesheet.remote"],
     "max-positional-params": ["Stylesheet.findCssVariableRule"],
     "method-order": ["Stylesheet.findCssVariableRule"],
     "no-method-const": ["Stylesheet.findCssVariableRule","Stylesheet.resolveThemeFolders","Stylesheet.setCssVariable"],

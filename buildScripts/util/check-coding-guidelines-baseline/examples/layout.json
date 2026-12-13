@@ -1,6 +1,5 @@
 {
   "examples/layout/card/MainContainer.mjs": {
-    "compact-jsdoc-loss": ["MainContainer.componentName"],
     "max-positional-params": ["MainContainer.onRadioLayoutChange"]
   },
   "examples/layout/cube/MainContainer.mjs": {

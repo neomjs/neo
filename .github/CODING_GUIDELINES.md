@@ -600,136 +600,43 @@ fields: [{
 
 ## 11. JSDoc type expressions
 
-Neo's docs build parses every type expression with `catharsis`, the type parser the jsdoc engine uses, in JSDoc mode. This is the
-Closure/JSDoc grammar, not TypeScript. `node ./buildScripts/util/check-jsdoc-types.mjs` runs the same parser
-before `npm run generate-docs-json`, so fix the linted expression instead of treating the build failure as a
-docs-output problem.
+Neo's native zero-dependency recursive-descent parser (`buildScripts/docs/parser/typeParser.mjs`) validates
+every `{type}` expression across the authored source surface (`src`, `examples`, `apps`, `docs/app`).
+`node ./buildScripts/util/check-jsdoc-types.mjs` runs this parser at commit and PR time, accepting both
+standard JSDoc/Closure types and modern TypeScript type syntax while rejecting syntactically malformed
+expressions loudly.
 
-Verified parser outcomes:
+Accepted forms:
 
-| Pattern checked | Catharsis result | Use |
+| Pattern | Result | Notes |
 | --- | --- | --- |
-| `@returns {{value:Object|null}}` | Fails: no-space union inside a record value | `@returns {{value: Object|null}}` or `@returns {{value:(Object|null)}}` |
-| `@param {{name?:String}} data` | Fails: TypeScript optional-key syntax | `@param {Object} data` plus `@param {String} [data.name]` |
-| `@param {(value: String) => Boolean} fn` | Fails: TypeScript arrow-function syntax | `@param {function(String):Boolean} fn` |
-| `@returns {{value: Object|null}}` | Passes | Keep the space after the record colon |
-| `@returns {{value:(Object|null)}}` | Passes | Parenthesize ambiguous unions |
-| `@param {Array.<String>} items` | Passes | Prefer canonical JSDoc generic spelling in docs-facing code |
-| `@param {Object.<String, Number>} totals` | Passes | Prefer canonical JSDoc generic spelling in docs-facing code |
+| `@returns {{value: Object\|null}}` or `@returns {{value:Object\|null}}` | Passes | Spaced, unspaced, or parenthesized unions inside records are all valid |
+| `@param {{name?: String, readonly id: Number}} data` | Passes | Optional and `readonly` record keys, plus index signatures `{[k: String]: T}` |
+| `@param {(value: String) => Boolean} fn` or `@param {function(String):Boolean} fn` | Passes | Both TypeScript arrow and JSDoc function syntax are accepted |
+| `@param {Array<String>} items` or `@param {Array.<String>} items` | Passes | Both `<...>` and `.<...>` generic applications are accepted |
+| `@param {[String, Number]} pair` | Passes | Tuple types, intersections (`A & B`), `keyof T`, and `typeof X` |
+| `@member {String[}` / `@returns {{layout:}}` / `@param {(a: String)} fn` | Fails | Unbalanced delimiters, missing value types, dangling operators, and malformed arrow types fail loudly |
 
 If a type is hard to express in one line, define a named `@typedef` near the class or module and reference that
-name from `@param`, `@returns`, `@member`, or `@property`. The lint currently scans authored `.mjs` files in
-`src`, `ai`, `examples`, `apps`, and `docs/app`. `buildScripts` and `test` remain outside the CI scope because
-they are not consumed by the docs app today; extend the scope only with a ticket that also updates the relevant
-fixtures.
+name from `@param`, `@returns`, `@member`, or `@property`. `buildScripts` and `test` remain outside the
+default `check-jsdoc-types.mjs` CI scope because they are not consumed by the docs app.
 
 
 ## 12. Compact JSDoc blocks
 
-A one-line JSDoc block is **permitted only for the three forms below, and only when the default contains no
-whitespace** — see "Inline defaults" at the end of this section, which binds the multiline form equally.
-Everything else expands to a multiline block. Valid JavaScript and a successful JSDoc run do not imply correct
-metadata: the failures here are silent — nothing errors, the docs build stays green, and a default or an access
-tag simply stops existing.
+Neo's native Acorn docs extractor (`buildScripts/docs/referencePreview/`) reads member defaults directly
+from the JavaScript AST and parses inline JSDoc defaults with a balanced delimiter scanner, so compact
+one-line blocks, inline object/array/string defaults containing whitespace (such as
+`@member {Object} _vdom={cn: []}`), and separate `@default` lines are all preserved without truncation.
 
-Verified against the production doclet pipeline (`buildScripts/docs/docletPipeline/`) plus `generateDocsJson`'s
-member block, one-line compared against its multiline control in every row. `check-jsdoc-types.mjs` does not
-cover any of this — it validates type expressions, not preservation of defaults, descriptions or access.
+**One rule remains mandatory for every JSDoc block — compact or multiline: start each `@tag` on its own line.**
 
 | Form | Outcome | Use |
 | --- | --- | --- |
-| `/** @member {String} name='neo' */` | Identical to multiline | Compact is fine |
-| `/** @member {Object\|null} data=null */` | Identical to multiline | Compact is fine |
-| `/** @member {Number} size=3 The size */` | Identical to multiline — default `3`, description `The size` | Compact is fine |
-| `/** @member {String[]} cls=['a','b'] */` | **Generated default becomes empty** | MUST expand |
-| `/** @member {Object} opts={a:1} */` | **Generated default becomes empty** | MUST expand |
-| `/** @member {Number} count=0 @protected */` | **`@protected` becomes description text; the access tag is LOST** | MUST expand — one tag per line |
+| `/** @member {String} name='neo' */` | Preserved cleanly | Compact is fine |
+| `/** @member {Object} _vdom={cn: []} */` | Preserved cleanly — default `{cn: []}`, empty description | Compact or multiline |
+| `/** @member {Number} size=3 The size */` | Preserved cleanly — default `3`, description `The size` | Compact or multiline |
+| `/** @member {Number} count=0 @protected */` | **`@protected` is swallowed into the description; the access tag is LOST** | MUST expand — one tag per line |
 
-**Why array and object defaults must expand.** `generateDocsJson` re-extracts an array/object default from the
-comment text between `=` and the next newline. A one-line block has no next newline, so `indexOf` returns `-1`,
-`substr(0, -1)` returns the empty string, and the member documents with no default at all.
-
-**Why a second tag must expand.** JSDoc reads everything after the first tag's value as that tag's description,
-so `@protected` on the same line becomes the string `@protected` in the description and the member documents as
-public.
-
-### Inline defaults, which is NOT about compact blocks
-
-Two rules below apply to **every** `@member` in the repository, in the multiline form the guidelines already
-prescribe. Neither is a compact-block property.
-
-**1. An inline default truncates at the first whitespace, and the remainder becomes the description.**
-
-```javascript
-/** @member {String} greeting='hello world' */   // default: "'hello"   description: "world'"
-/** @member {Object} opts={a: 1} */              // default: "{a:"      description: "1}"
-/** @member {String[]} pair=['one two'] */       // default: "['one"    description: "two']"
-```
-
-No comma is involved in any of those — a plain string with a space truncates identically.
-
-**Two kinds of whitespace, and only one of them is yours to delete.**
-
-- **Formatting whitespace** — after a comma, after an object's colon — carries no meaning. Remove it:
-  `['a', 'b']` → `['a','b']`, `{a: 1}` → `{a:1}`. The value is unchanged.
-- **Whitespace inside a string literal** — `'hello world'`, `['one two']` — **is part of the value**.
-  Deleting it silently documents a different default than the code has, which is worse than the
-  truncation it was meant to avoid. Never "fix" a truncation by editing the literal.
-
-**2. A trailing `]` is eaten.** JSDoc's optional-parameter syntax is `[name=default]`, so a value whose last
-character is `]` has it consumed as that marker's close: `=['a','b']` parses as `['a','b'` . Object braces are
-unaffected. `generateDocsJson` re-extracts array and object defaults from the comment text, which repairs the
-**default** in the multiline form — it does not repair the **description**, so a leaked remainder ships.
-It ships *rendered*: `generateDocsJson` runs `marked.parse` over every description before the member
-block, so `pair=['one two']` publishes `<p>two&#39;]</p>` as that member's documentation.
-
-**For a String whose value must contain whitespace, give `@default` its own line.** A String default is
-not re-extracted by the generator, so it survives exactly, and the description stays empty:
-
-```javascript
-/**
- * @member {String} greeting
- * @default 'hello world'
- */
-```
-
-**Never do that for an array or object — it publishes `/**` as the default.** The form parses perfectly,
-which is precisely why it is dangerous. For an array/object type the generator re-extracts from the
-comment text between `=` and the next newline; a separate `@default` line contains no `=`, so `indexOf`
-returns `-1`, `-1 + 1` is `0`, and the extraction starts at the comment's first character and stops at
-the first newline — the opening `/**`.
-
-So an array or object default has exactly one correct form, and all three properties are load-bearing:
-
-```javascript
-/**
- * @member {String[]} pair=['a','b']     ← inline (the generator needs the `=`),
- */                                      ← whitespace-free, and in a MULTILINE block
-```
-
-- **inline `name=value`** — a separate `@default` has no `=` and publishes `/**`
-- **whitespace-free** — otherwise the value truncates and the remainder leaks into the description
-- **multiline block** — a one-line block has no newline after `=`, so the default generates empty
-
-### The unsupported form, stated so nobody "fixes" it by changing the value
-
-An **array or object whose literal content contains whitespace** — `['one two']`, `{label: 'a b'}` — has
-**no correct form**:
-
-| attempt | result |
-|---|---|
-| inline, as authored | truncates at the space; remainder leaks into the description |
-| delete the inner space | documents a **different value** than the code has |
-| separate `@default` | publishes `/**` |
-
-Do not pick one. Document the member without an inline default and describe the value in prose, or give
-the class a named constant and point at it. The one thing that must not happen is editing the literal to
-satisfy the parser — a wrong default that looks right outlives every truncation, because nothing about it
-reads as broken.
-
-(A **String** whose value contains whitespace is the exception that does have a form: `@default` on its
-own line, above.)
-
-`test/playwright/unit/buildScripts/docletCompactJsdoc.spec.mjs` pins every row of this section against the
-production pipeline, each compact form beside its multiline control, asserting the complete metadata rather
-than only that the two layouts agree — two doclets that have both lost their default are equal to each other.
+`buildScripts/util/check-coding-guidelines.mjs` (`compact-jsdoc-loss`) enforces the one-tag-per-line rule
+across `src`, `apps`, `examples`, and `docs/app`.

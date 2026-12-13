@@ -201,19 +201,12 @@ ${statement}`), statement).toEqual(['neo-class-setup'])
             export default Neo.setupClass(class extends Base {});`)).toEqual([])
     });
 
-    test('flags the documented forms that lose a default, description or tag in the generated API', () => {
+    test('flags a second JSDoc tag sharing a line with another tag or prose', () => {
         const invalid = [
-            "/** @member {String[]} option=['a','b'] */",
-            '/** @member {Object} option={width:3} */',
-            '/** @member {Object} option=defaultOptions */',
-            '/** @member {Map} option=new Map() */',
-            "/** @member {Function} option=() => import('./view.mjs') */",
             '/** @member {Number} option=1 @protected */',
-            "/** @member {String} option='hello world' */",
-            '/**\n * @member {Object} option={width: 3}\n */',
-            "/**\n * @member {String[]} option=['one two']\n */",
-            '/**\n * @member {Object} option\n * @default {width:3}\n */',
-            "/**\n * @member {String[]} option\n * @default ['a','b']\n */"
+            '/** @member {Number} option=1 @private */',
+            '/**\n * @member {Number} option=1 Description @reactive\n */',
+            '/**\n * Description @member {String} option\n */'
         ];
 
         for (const doc of invalid) {
@@ -221,14 +214,22 @@ ${statement}`), statement).toEqual(['neo-class-setup'])
         }
     });
 
-    test('accepts lossless defaults, including a separate string default containing whitespace', () => {
+    test('accepts compact and multiline inline/separate defaults under the native parser', () => {
         const valid = [
             "/** @member {String} option='neo' */",
             '/** @member {Object|null} option=null */',
             '/** @member {Number} option=3 The size */',
             '/** @member {Number} option=3 Shared by @emmy and the team */',
-            "/**\n * @member {String[]} option=['a','b']\n */",
-            '/**\n * @member {Object} option={width:3}\n */',
+            "/** @member {String[]} option=['a', 'b'] */",
+            '/** @member {Object} option={width: 3} */',
+            '/** @member {Object} option=defaultOptions */',
+            '/** @member {Map} option=new Map() */',
+            "/** @member {Function} option=() => import('./view.mjs') */",
+            "/** @member {String} option='hello world' */",
+            '/**\n * @member {Object} option={width: 3}\n */',
+            "/**\n * @member {String[]} option=['one two']\n */",
+            '/**\n * @member {Object} option\n * @default {width: 3}\n */',
+            "/**\n * @member {String[]} option\n * @default ['a', 'b']\n */",
             "/**\n * @member {String} option\n * @default 'hello world'\n */",
             '/**\n * See {@link Neo.core.Base} for the owner.\n * @member {{width: Number}} option\n */'
         ];
@@ -429,7 +430,7 @@ Neo.app({mainView: {ntype: 'container', data, items: [
             fs.writeFileSync(path.join(cwd, docsFile), classSource(`
                 static config = {
                     z_: false,
-                    /** @member {Object} a={} */
+                    /** @member {Object} a={} @protected */
                     a: {},
                     /** @member {Object} _vdom */
                     _vdom: {tag: 'div'}

@@ -23,7 +23,6 @@
     "method-order": ["NativeGestureDriver.deriveVesselFrame","NativeGestureDriver.executeJourneyStep","NativeGestureDriver.executeNativeReturnStep","NativeGestureDriver.getTearOutCommitState"]
   },
   "apps/workstation/view/BoardPane.mjs": {
-    "compact-jsdoc-loss": ["BoardPane.ariaLabel"],
     "method-order": ["BoardPane.onPeopleKeyChange","BoardPane.onPeopleLoad"],
     "no-private-methods": ["BoardPane.#peopleListeners","BoardPane.#renderPeopleCards"],
     "prefer-me-alias": ["BoardPane.#peopleListeners"]
@@ -32,7 +31,7 @@
     "class-summary-first": ["CrossWindowGestureSnapshot"]
   },
   "apps/workstation/view/PopupWorkspace.mjs": {
-    "compact-jsdoc-loss": ["PopupWorkspace.dockParticipation","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"],
+    "compact-jsdoc-loss": ["PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"],
     "max-positional-params": ["PopupWorkspace.projectDockZoneDocument"],
     "method-jsdoc": ["PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"],
     "method-order": ["PopupWorkspace.destroy","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowRoute","PopupWorkspace.getRefreshOptions","PopupWorkspace.onDockWorkspaceReturn"],
@@ -42,7 +41,7 @@
     "static-config-order": ["StatusComponent.bind"]
   },
   "apps/workstation/view/TourController.mjs": {
-    "compact-jsdoc-loss": ["TourController.activeScript","TourController.cancelTour","TourController.getGestureDriver","TourController.setTourCaption","TourController.settledPromise"],
+    "compact-jsdoc-loss": ["TourController.cancelTour","TourController.getGestureDriver","TourController.setTourCaption","TourController.settledPromise"],
     "max-positional-params": ["TourController.queueDockRefresh"],
     "method-jsdoc": ["TourController.cancelTour","TourController.destroy","TourController.get settledPromise","TourController.getGestureDriver","TourController.onComponentConstructed","TourController.setTourCaption"],
     "method-order": ["TourController.beforeSetGestureDriver","TourController.beforeSetTourRunner","TourController.cancelTour","TourController.capturePerspectiveCue","TourController.continueTour","TourController.getCueLog","TourController.getGestureDriver","TourController.getTourReceipt","TourController.historyCue","TourController.onTourComplete","TourController.onTourStepSettled","TourController.runSpecTour","TourController.runVisibleTour","TourController.setPipProgress","TourController.startFilmTour"],
@@ -53,7 +52,7 @@
     "static-config-order": ["TourToolbar.items"]
   },
   "apps/workstation/view/VesselWorkspace.mjs": {
-    "compact-jsdoc-loss": ["VesselWorkspace.destroy","VesselWorkspace.dockParticipation","VesselWorkspace.getPlacementHints","VesselWorkspace.mixins","VesselWorkspace.popupRefusalGuidance"],
+    "compact-jsdoc-loss": ["VesselWorkspace.destroy","VesselWorkspace.getPlacementHints"],
     "max-positional-params": ["VesselWorkspace.afterNativeOwnerChange","VesselWorkspace.createPopupWorkspace","VesselWorkspace.onTearOutDocumentChange","VesselWorkspace.reparentDockPane","VesselWorkspace.resolveDockReturnDescriptor"],
     "method-jsdoc": ["VesselWorkspace.destroy","VesselWorkspace.getPlacementHints"],
     "method-order": ["VesselWorkspace.admitDockPopOut","VesselWorkspace.afterNativeOwnerChange","VesselWorkspace.afterRefreshDockWorkspace","VesselWorkspace.afterSetTopologyGroupId","VesselWorkspace.afterSetWindowId","VesselWorkspace.afterTearOutWindowConnect","VesselWorkspace.afterTearOutWindowDisconnect","VesselWorkspace.applyTearOutOperation","VesselWorkspace.beforeRefreshDockWorkspace","VesselWorkspace.closeTearOutVessel","VesselWorkspace.commitCrossWindowTransfer","VesselWorkspace.commitLocalWorkspaceOperation","VesselWorkspace.createPopupWorkspace","VesselWorkspace.destroy","VesselWorkspace.getDockParticipationConfig","VesselWorkspace.getNativeWindowOpenConfig","VesselWorkspace.getPlacementHints","VesselWorkspace.getPopupState","VesselWorkspace.getWorkspaceDocument","VesselWorkspace.initializeVesselResources","VesselWorkspace.initializeWorkspaceTopology","VesselWorkspace.isBrowserPopupHost","VesselWorkspace.openTearOutVessel","VesselWorkspace.parkTearOutVessel","VesselWorkspace.reparentDockPane","VesselWorkspace.resolveTearOutVessel","VesselWorkspace.tearOutVesselKey"],
