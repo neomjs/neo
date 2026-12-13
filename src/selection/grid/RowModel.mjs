@@ -113,17 +113,28 @@ class RowModel extends BaseModel {
         let me           = this,
             {view}       = me,
             {store}      = view,
-            countRecords = store.getCount(),
-            recordId     = me.selectedRows[0] ?? view.getRecordId(store.getAt(0)),
-            record       = me.getRowRecord(recordId),
-            index        = store.indexOf(record),
-            newIndex     = (index + step) % countRecords;
+            countRecords = store?.getCount() ?? 0,
+            index, newIndex, record, recordId;
+
+        // An empty store has no row to move to: the modulo below would be NaN and store.getAt(0) undefined
+        if (countRecords < 1) {
+            return
+        }
+
+        recordId = me.selectedRows[0] ?? view.getRecordId(store.getAt(0));
+        record   = me.getRowRecord(recordId);
+        index    = store.indexOf(record);
+        newIndex = (index + step) % countRecords;
 
         while (newIndex < 0) {
             newIndex += countRecords
         }
 
         record = store.getAt(newIndex);
+
+        if (!record) {
+            return
+        }
 
         if (me.hasAnnotations(record)) {
             me.updateAnnotations(record)
