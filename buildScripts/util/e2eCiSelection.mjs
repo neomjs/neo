@@ -1,7 +1,7 @@
-import {existsSync, readFileSync}                                  from 'node:fs';
-import {join}                                                      from 'node:path';
-import policy                                                      from '../../test/playwright/e2eSelectionPolicy.json' with {type: 'json'};
-import {entryOf, FOUNDATION, RUNTIME_LOADING, SPEC_DIR, specReach} from './e2eSpecReach.mjs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {dirname, join}                                                             from 'node:path';
+import policy                                                                      from '../../test/playwright/e2eSelectionPolicy.json' with {type: 'json'};
+import {entryOf, FOUNDATION, RUNTIME_LOADING, SPEC_DIR, specReach}                 from './e2eSpecReach.mjs';
 import {
     assertSelectionFloor as checkSelectionFloor,
     enginePaths as selectedEnginePaths,
@@ -67,21 +67,53 @@ const CAUSE_NOTE = {cause: '', observed: '**cause not established.** ', partial:
 export const QUARANTINES = [];
 
 /**
- * The shard count the engine tier's full population runs on. A selection gets proportionally fewer shards, so each
- * shard keeps the test time a full run gives it: a smaller selection costs fewer jobs, not shorter ones. A shard
- * planned at the run step's six-minute ceiling times out on ordinary runner variance, so the count keeps the plan
- * near five minutes: recount once {@link ENGINE_DURATIONS} totals more than 300 s per shard.
- * @member {{engine: Number}} FULL_SHARDS
+ * Target planned test seconds per engine shard. Dividing the tier total by this target keeps the
+ * planned run near five minutes while leaving headroom below the step's six-minute timeout.
+ * @member {Number} TARGET_SHARD_SECONDS
  */
-export const FULL_SHARDS = {engine: 26};
+export const TARGET_SHARD_SECONDS = 285;
 
 /**
- * Measured seconds per engine-tier spec file, which {@link balancedShard} balances the tier's shards by.
- * `--engine-durations` rebuilds it from several full runs' logs, one file per run (`gh run view <id> --log`); a file
- * the table does not list yet plans at its 90th percentile.
+ * Planned upper bound per engine shard in seconds. {@link shardCountFor} grows the shard count
+ * whenever greedy bin-packing would otherwise place any multi-spec shard above this ceiling.
+ * @member {Number} MAX_SHARD_SECONDS
+ */
+export const MAX_SHARD_SECONDS = 300;
+
+/**
+ * Committed fallback seconds per engine-tier spec file used when no stored `dev`-run timing table
+ * is available. A file the table does not list yet plans at its 90th percentile.
  * @member {Object<String, Number>} ENGINE_DURATIONS
  */
 export const ENGINE_DURATIONS = JSON.parse(readFileSync(new URL('./e2eEngineDurations.json', import.meta.url), 'utf8'));
+
+/**
+ * @summary Loads a stored per-spec timing table from disk, falling back to {@link ENGINE_DURATIONS}
+ * without failing when the file is absent, unreadable, empty, or malformed.
+ * @param {String} [file=process.env.E2E_DURATIONS_FILE] Path to a stored durations JSON file.
+ * @returns {{durations: Object<String, Number>, source: 'stored'|'committed'}}
+ */
+export function loadEngineDurations(file = process.env.E2E_DURATIONS_FILE) {
+    if (file && existsSync(file)) {
+        try {
+            const parsed = JSON.parse(readFileSync(file, 'utf8'));
+
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                const entries = Object.entries(parsed).filter(([key, value]) =>
+                    typeof key === 'string' && key.length > 0 && typeof value === 'number' && Number.isFinite(value) && value >= 0
+                );
+
+                if (entries.length > 0) {
+                    return {durations: Object.fromEntries(entries), source: 'stored'}
+                }
+            }
+        } catch {
+            // Fall back cleanly to the committed timing table
+        }
+    }
+
+    return {durations: ENGINE_DURATIONS, source: 'committed'}
+}
 
 /**
  * @summary The spec files the Engine tier executes using the shared selection manifest.
@@ -216,27 +248,17 @@ function durationOf(durations) {
 }
 
 /**
- * @summary One shard of a tier's selection, balanced by measured time rather than by test count.
- * @description Playwright's own `--shard` gives each shard the same number of tests, and a test costs anything from
- * a few milliseconds to over a minute, so one shard can run past the ceiling while another idles. Here each file joins
- * the shard with the least time so far: equal times fall to the lower shard and equal files to path order, so every
- * shard of a run computes the same split and every selected file runs in exactly one of them.
- *
- * Files the table does not list yet are dealt first, then the measured files longest-first on top. The unlisted ones
- * all plan at the same fallback ({@link durationOf}'s 90th percentile), so sorted among the measured files they would
- * land ahead of every file below it and leave the shard holding the longest measured spec the least fallback headroom;
- * dealt first, K of them split `floor(K/M)..ceil(K/M)` per shard, and the measured load stays spread.
- * @param {Object}   options
- * @param {String[]} options.paths The selection to split, relative to the repository root.
- * @param {String}   options.shard `N/M`, the shard to return.
- * @param {Object}   options.durations Seconds per file, such as {@link ENGINE_DURATIONS}.
- * @returns {{paths: String[], seconds: Number}} The shard's files in path order, and their predicted seconds.
- * @throws {Error} For a shard that is not `N/M` with 1 ≤ N ≤ M.
+ * @summary Splits a spec list across `total` shards balanced by measured time (unmeasured files first,
+ * then longest-first greedy packing).
+ * @param {Object}                 options
+ * @param {String[]}               options.paths
+ * @param {Number}                 options.total
+ * @param {Object<String, Number>} options.durations
+ * @returns {Array<{paths: String[], seconds: Number}>}
  */
-export function balancedShard({paths, shard, durations}) {
-    const [index, total] = parseShard(shard),
-          seconds        = durationOf(durations),
-          shards         = Array.from({length: total}, () => ({paths: [], seconds: 0}));
+export function balancedShards({paths, total, durations}) {
+    const seconds = durationOf(durations),
+          shards  = Array.from({length: total}, () => ({paths: [], seconds: 0}));
 
     // Unmeasured files (`!(path in durations)`) sort ahead of measured ones, so the pass deals them first
     for (const path of paths.toSorted((a, b) => (a in durations) - (b in durations) || seconds(b) - seconds(a) || (a < b ? -1 : 1))) {
@@ -246,7 +268,200 @@ export function balancedShard({paths, shard, durations}) {
         lightest.seconds += seconds(path)
     }
 
-    return {paths: shards[index - 1].paths.toSorted(), seconds: Math.round(shards[index - 1].seconds)}
+    return shards.map(bucket => ({paths: bucket.paths.toSorted(), seconds: Math.round(bucket.seconds)}))
+}
+
+/**
+ * @summary One shard of a tier's selection, balanced by measured time rather than by test count.
+ * @param {Object}   options
+ * @param {String[]} options.paths The selection to split, relative to the repository root.
+ * @param {String}   options.shard `N/M`, the shard to return.
+ * @param {Object}   options.durations Seconds per file, such as {@link ENGINE_DURATIONS}.
+ * @returns {{paths: String[], seconds: Number}} The shard's files in path order, and their predicted seconds.
+ * @throws {Error} For a shard that is not `N/M` with 1 ≤ N ≤ M.
+ */
+export function balancedShard({paths, shard, durations}) {
+    const [index, total] = parseShard(shard);
+
+    return balancedShards({paths, total, durations})[index - 1]
+}
+
+/**
+ * @summary Derives the shard count for a set of engine specs from their planned total seconds.
+ *
+ * Starts at `ceil(total / TARGET_SHARD_SECONDS)` (bounded by `1..paths.length`) and increments until
+ * every multi-spec shard stays at or below `MAX_SHARD_SECONDS` (300 s).
+ * @param {Object}                 options
+ * @param {String[]}               options.paths
+ * @param {Object<String, Number>} [options.durations=ENGINE_DURATIONS]
+ * @param {Number}                 [options.targetSeconds=TARGET_SHARD_SECONDS]
+ * @param {Number}                 [options.maxSeconds=MAX_SHARD_SECONDS]
+ * @returns {Number}
+ */
+export function shardCountFor({
+    paths,
+    durations     = ENGINE_DURATIONS,
+    targetSeconds = TARGET_SHARD_SECONDS,
+    maxSeconds    = MAX_SHARD_SECONDS
+}) {
+    if (!paths.length) return 0;
+
+    const seconds = durationOf(durations),
+          total   = paths.reduce((sum, path) => sum + seconds(path), 0);
+
+    let shards = Math.max(1, Math.min(paths.length, Math.ceil(total / targetSeconds)));
+
+    while (shards < paths.length) {
+        const buckets = balancedShards({paths, total: shards, durations});
+        if (Math.max(...buckets.map(bucket => bucket.seconds)) <= maxSeconds) break;
+        shards++
+    }
+
+    return shards
+}
+
+/**
+ * @summary Extracts per-spec wall seconds from a Playwright JSON reporter payload for one serial shard.
+ *
+ * Includes every executed attempt (retries included) and charges inter-test hook/fixture gaps in
+ * serial `--workers=1` execution to the test that incurred them so per-file seconds match the shard's
+ * real clock cost.
+ * @param {Object} report Parsed Playwright JSON reporter object (`test-results/e2e/results.json`).
+ * @returns {Object<String, Number>} Seconds per spec file to a tenth, keyed by repo-relative path.
+ */
+export function durationsFromPlaywrightReport(report) {
+    const attempts = [];
+
+    const walk = (suite, inheritedFile = '') => {
+        if (!suite || typeof suite !== 'object') return;
+        const file = suite.file || inheritedFile;
+
+        for (const spec of suite.specs || []) {
+            const specFile = spec.file || file;
+            for (const item of spec.tests || []) {
+                for (const result of item.results || []) {
+                    const durationMs = Number(result.duration ?? 0);
+                    if (result.status === 'skipped' && durationMs === 0) continue;
+                    const startMs = Date.parse(result.startTime);
+                    attempts.push({
+                        durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0,
+                        file      : specFile,
+                        startMs   : Number.isFinite(startMs) ? startMs : null
+                    })
+                }
+            }
+        }
+
+        for (const child of suite.suites || []) {
+            walk(child, file)
+        }
+    };
+
+    for (const suite of report?.suites || []) {
+        walk(suite)
+    }
+
+    const withTimes = attempts.filter(a => a.startMs !== null).toSorted((a, b) => a.startMs - b.startMs),
+          noTimes   = attempts.filter(a => a.startMs === null),
+          costs     = {};
+
+    const toRepoPath = file => {
+        const clean = String(file || '').replace(/\\/g, '/').replace(/^\.\//, '');
+        if (!clean) return '';
+        return clean.startsWith('test/playwright/e2e/') ? clean : `test/playwright/e2e/${clean}`
+    };
+
+    const reportStartMs = Date.parse(report?.stats?.startTime);
+    let   prevEndMs     = null;
+
+    if (withTimes.length > 0 && Number.isFinite(reportStartMs) && reportStartMs <= withTimes[0].startMs && (withTimes[0].startMs - reportStartMs) <= 30_000) {
+        prevEndMs = reportStartMs
+    }
+
+    for (const attempt of withTimes) {
+        const repoPath = toRepoPath(attempt.file),
+              endMs    = attempt.startMs + attempt.durationMs;
+
+        if (!repoPath) continue;
+
+        const wallMs = prevEndMs !== null && endMs >= prevEndMs
+            ? Math.max(attempt.durationMs, endMs - prevEndMs)
+            : attempt.durationMs;
+
+        costs[repoPath] = (costs[repoPath] ?? 0) + wallMs / 1000;
+        prevEndMs       = Math.max(prevEndMs ?? endMs, endMs)
+    }
+
+    for (const attempt of noTimes) {
+        const repoPath = toRepoPath(attempt.file);
+        if (!repoPath) continue;
+        costs[repoPath] = (costs[repoPath] ?? 0) + attempt.durationMs / 1000
+    }
+
+    return Object.fromEntries(
+        Object.entries(costs)
+            .toSorted(([a], [b]) => a < b ? -1 : 1)
+            .map(([file, seconds]) => [file, Math.round(seconds * 10) / 10])
+    )
+}
+
+/**
+ * @summary Merges per-shard timing artifacts into a single sorted spec-duration map.
+ * @param {Array<Object>} records Shard timing records (`{specs: {...}}` or raw `{[path]: seconds}`).
+ * @returns {Object<String, Number>}
+ */
+export function mergeShardTimings(records) {
+    const merged = {};
+
+    for (const record of records || []) {
+        const specs = record?.specs && typeof record.specs === 'object' ? record.specs : record;
+        if (!specs || typeof specs !== 'object') continue;
+
+        for (const [file, seconds] of Object.entries(specs)) {
+            if (typeof file !== 'string' || typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) continue;
+            merged[file] = Math.max(merged[file] ?? 0, seconds)
+        }
+    }
+
+    return Object.fromEntries(
+        Object.entries(merged)
+            .toSorted(([a], [b]) => a < b ? -1 : 1)
+            .map(([file, seconds]) => [file, Math.round(seconds * 10) / 10])
+    )
+}
+
+/**
+ * @summary Formats a planned-vs-real shard timing summary table for CI logs and `$GITHUB_STEP_SUMMARY`.
+ * @param {Array<{shard: String, specCount?: Number, plannedSeconds?: Number, realSeconds?: Number, specs?: Object}>} records
+ * @returns {String}
+ */
+export function formatShardTimingsSummary(records) {
+    const shardIndex = shard => Number(/^(\d+)\//.exec(String(shard || ''))?.[1] ?? 0),
+          sorted     = [...(records || [])].toSorted((a, b) => shardIndex(a.shard) - shardIndex(b.shard));
+
+    if (!sorted.length) return '';
+
+    const rows = sorted.map(row => {
+        const count   = row.specCount ?? Object.keys(row.specs || {}).length,
+              planned = Number(row.plannedSeconds ?? 0),
+              real    = Number(row.realSeconds ?? 0),
+              delta   = Math.round((real - planned) * 10) / 10,
+              sign    = delta > 0 ? '+' : '';
+
+        return `| ${row.shard || '?'} | ${count} | ${planned.toFixed(1)} | ${real.toFixed(1)} | ${sign}${delta.toFixed(1)} |`
+    });
+
+    const slowest = Math.max(...sorted.map(row => Number(row.realSeconds ?? 0)));
+
+    return [
+        '### e2e-engine shard timings',
+        '',
+        '| Shard | Specs | Planned (s) | Real (s) | Delta (s) |',
+        '|---:|---:|---:|---:|---:|',
+        ...rows,
+        '',
+        `Slowest shard: **${slowest.toFixed(1)} s** (step limit 360 s).`
+    ].join('\n') + '\n'
 }
 
 /**
@@ -388,9 +603,8 @@ export function selectSpecs({changed, exampleCss = [], root = process.cwd(), map
 }
 
 /**
- * @summary The engine tier's files in a selection, and a shard matrix sized to them.
- * @description Each shard of a selection keeps the test time a full run gives it, by measured seconds: a file count
- * would hand a selection of heavy files the full run's files per shard and more time per shard.
+ * @summary The engine tier's files in a selection, and a shard matrix sized from measured seconds so
+ * every shard stays at or below {@link MAX_SHARD_SECONDS}.
  * @param {Object}                           options
  * @param {Map<String, String>|Set<String>}  options.specs The selected spec files.
  * @param {String}                           [options.root=process.cwd()]
@@ -398,42 +612,76 @@ export function selectSpecs({changed, exampleCss = [], root = process.cwd(), map
  * @returns {{engine: {paths: String[], shards: Number}}} Zero shards when none of the tier's files is selected.
  */
 export function tierSelection({specs, root = process.cwd(), durations = {engine: ENGINE_DURATIONS}}) {
-    // The tier keeps at least one shard when it has files, even when every file it runs measures zero seconds, and
-    // never more shards than files: a shard without one fails its own `test -n` guard
-    const duration = durationOf(durations.engine),
-          seconds  = paths => paths.reduce((sum, path) => sum + duration(path), 0),
-          all      = enginePaths(root),
-          paths    = all.filter(path => specs.has(path)),
-          whole    = seconds(all),
-          share    = whole ? Math.ceil(FULL_SHARDS.engine * seconds(paths) / whole) : FULL_SHARDS.engine;
+    const all   = enginePaths(root),
+          paths = all.filter(path => specs.has(path));
 
-    return {engine: {paths, shards: paths.length && Math.max(1, Math.min(FULL_SHARDS.engine, paths.length, share))}}
+    return {engine: {paths, shards: shardCountFor({paths, durations: durations.engine})}}
+}
+
+/**
+ * @summary Emits `GITHUB_OUTPUT` lines for a full-tier engine run (such as a `dev` push) with shard
+ * count derived dynamically from the active durations table.
+ * @param {Object}                 [options={}]
+ * @param {String}                 [options.root=process.cwd()]
+ * @param {Object<String, Number>} [options.durations=ENGINE_DURATIONS]
+ * @param {String}                 [options.source='committed']
+ * @returns {String}
+ */
+export function fullPlanOutput({root = process.cwd(), durations = ENGINE_DURATIONS, source = 'committed'} = {}) {
+    const all    = enginePaths(root),
+          shards = shardCountFor({paths: all, durations}),
+          matrix = JSON.stringify(Array.from({length: shards}, (_, index) => index + 1)),
+          report = [
+              `### e2e selection: every spec (${all.length} specs)`,
+              '',
+              `Planned on ${shards} shards from ${source} timings (target ${TARGET_SHARD_SECONDS} s, ceiling ${MAX_SHARD_SECONDS} s).`
+          ];
+
+    return [
+        'e2e_selection=full',
+        `e2e_engine_matrix=${matrix}`,
+        `e2e_engine_shards=[${shards}]`,
+        'e2e_selection_report<<NEO_E2E_SELECTION',
+        ...report,
+        'NEO_E2E_SELECTION'
+    ].join('\n') + '\n'
 }
 
 /**
  * @summary A pull request's selection as `GITHUB_OUTPUT` lines for `classify-test-scope.yml`.
- * @description A full selection only reports its reasons: the engine tier then runs the population and matrix it
- * runs without a selection. Otherwise it gets its files and a matrix sized to them, and is ruled out with none
- * (`run_e2e=false`).
- * @param {Object}   options
- * @param {String[]} options.changed The changed files the E2E impact boundary admits.
- * @param {String[]} [options.exampleCss] Stylesheets with a verified added or modified PR file record.
- * @param {String}   [options.root=process.cwd()]
+ * @description Both full and narrowed selections emit a dynamically sized `e2e_engine_matrix` and
+ * `e2e_engine_shards` derived from the active durations table so no static shard count lives in YAML.
+ * @param {Object}                 options
+ * @param {String[]}               options.changed The changed files the E2E impact boundary admits.
+ * @param {String[]}               [options.exampleCss] Stylesheets with a verified added or modified PR file record.
+ * @param {String}                 [options.root=process.cwd()]
+ * @param {Object<String, Number>} [options.durations=ENGINE_DURATIONS]
+ * @param {String}                 [options.source='committed']
  * @returns {String}
  */
-export function selectionOutput({changed, exampleCss, root = process.cwd()}) {
+export function selectionOutput({changed, exampleCss, root = process.cwd(), durations = ENGINE_DURATIONS, source = 'committed'}) {
     const {full, reasons, specs} = selectSpecs({changed, exampleCss, root}),
           short                  = path => `\`${path.replace(SPEC_DIR, '')}\``,
+          matrix                 = shards => JSON.stringify(Array.from({length: shards}, (_, index) => index + 1)),
+          fullShards             = shardCountFor({paths: enginePaths(root), durations}),
           lines                  = [`e2e_selection=${full ? 'full' : 'selected'}`];
 
     let report;
 
     if (full) {
-        report = ['### e2e selection: every spec', '', 'The change can reach code the static map cannot follow:', '',
-            ...reasons.map(reason => `- ${reason}`)]
+        lines.push(
+            `e2e_engine_matrix=${matrix(fullShards)}`,
+            `e2e_engine_shards=[${fullShards}]`
+        );
+        report = [
+            '### e2e selection: every spec',
+            '',
+            `Planned on ${fullShards} shards from ${source} timings. The change can reach code the static map cannot follow:`,
+            '',
+            ...reasons.map(reason => `- ${reason}`)
+        ]
     } else {
-        const {engine} = tierSelection({specs, root}),
-              matrix   = shards => JSON.stringify(Array.from({length: shards}, (_, index) => index + 1));
+        const {engine} = tierSelection({specs, root, durations: {engine: durations}});
 
         lines.push(
             `run_e2e=${engine.paths.length > 0}`,
@@ -449,7 +697,7 @@ export function selectionOutput({changed, exampleCss, root = process.cwd()}) {
 
         // Only the files the tier runs: a selected spec outside it (a local-only one) runs in no job
         report = [`### e2e selection: ${engine.paths.length} specs`, '',
-            `The engine tier runs them on ${engine.shards} of ${FULL_SHARDS.engine} shards. The \`dev\` push runs it in full.`, '',
+            `The engine tier runs them on ${engine.shards} of ${fullShards} shards (from ${source} timings). The \`dev\` push runs it in full.`, '',
             ...[...specs].filter(([spec]) => engine.paths.includes(spec)).map(([spec, why]) => `- ${short(spec)}: ${why}`)]
     }
 
@@ -477,22 +725,107 @@ if (isEntryModule(import.meta.url)) {
     } else if (mode === '--engine-paths') {
         // The engine files `TIER_PATHS` names; with `SHARD` set, only that shard's
         const {SHARD, TIER_PATHS} = process.env,
+              {durations}         = loadEngineDurations(),
               paths               = engineSelection({named: (TIER_PATHS || '').split(' ').filter(Boolean)});
 
-        process.stdout.write((SHARD ? balancedShard({paths, shard: SHARD, durations: ENGINE_DURATIONS}).paths : paths).join(' '))
+        process.stdout.write((SHARD ? balancedShard({paths, shard: SHARD, durations}).paths : paths).join(' '))
     } else if (mode === '--engine-durations') {
         // One run's log per file argument, or one run's on stdin
         const logs = process.argv.slice(3);
 
         process.stdout.write(JSON.stringify(engineDurations(...(logs.length ? logs : [0]).map(log => readFileSync(log, 'utf8'))), null, 4) + '\n')
+    } else if (mode === '--plan-full') {
+        const {durations, source} = loadEngineDurations();
+
+        process.stdout.write(fullPlanOutput({durations, source}))
     } else if (mode === '--select') {
         // The changed files the E2E impact boundary admits, as JSON, because a path list is not shell-safe
+        const {durations, source} = loadEngineDurations();
+
         process.stdout.write(selectionOutput({
             changed   : JSON.parse(process.env.E2E_FILES || '[]'),
-            exampleCss: JSON.parse(process.env.E2E_EXAMPLE_CSS || '[]')
+            durations,
+            exampleCss: JSON.parse(process.env.E2E_EXAMPLE_CSS || '[]'),
+            source
         }))
+    } else if (mode === '--write-shard-timings') {
+        const reportFile = process.argv[3],
+              outFile    = process.argv[4];
+
+        if (!reportFile || !outFile) {
+            console.error('usage: e2eCiSelection.mjs --write-shard-timings <report.json> <out.json>');
+            process.exit(2)
+        }
+
+        const {SHARD, TIER_PATHS, REAL_SECONDS} = process.env,
+              {durations}                       = loadEngineDurations(),
+              report                            = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, 'utf8')) : {},
+              specs                             = durationsFromPlaywrightReport(report),
+              paths                             = engineSelection({named: (TIER_PATHS || '').split(' ').filter(Boolean)}),
+              plannedSeconds                    = SHARD && paths.length ? balancedShard({paths, shard: SHARD, durations}).seconds : 0,
+              parsedReal                        = Number(REAL_SECONDS),
+              reportReal                        = Number(report?.stats?.duration ?? 0) / 1000,
+              realSeconds                       = Math.round((Number.isFinite(parsedReal) && parsedReal > 0 ? parsedReal : reportReal) * 10) / 10;
+
+        mkdirSync(dirname(outFile), {recursive: true});
+        writeFileSync(outFile, JSON.stringify({
+            plannedSeconds,
+            realSeconds,
+            shard    : SHARD || '1/1',
+            specCount: Object.keys(specs).length,
+            specs
+        }, null, 2) + '\n')
+    } else if (mode === '--merge-timings') {
+        const args   = process.argv.slice(3),
+              inputs = [];
+        let   outFile     = null,
+              summaryOut  = null,
+              requireFull = false;
+
+        for (let i = 0; i < args.length; i++) {
+            if (args[i] === '--out') outFile = args[++i];
+            else if (args[i] === '--summary-out') summaryOut = args[++i];
+            else if (args[i] === '--require-full') requireFull = true;
+            else inputs.push(args[i])
+        }
+
+        const files = [];
+        for (const target of inputs) {
+            if (!target || !existsSync(target)) continue;
+            if (statSync(target).isDirectory()) {
+                for (const entry of readdirSync(target).filter(name => name.endsWith('.json')).toSorted()) {
+                    files.push(join(target, entry))
+                }
+            } else {
+                files.push(target)
+            }
+        }
+
+        const records = [];
+        for (const file of files) {
+            try {
+                records.push(JSON.parse(readFileSync(file, 'utf8')))
+            } catch {
+                // Skip unreadable shard timing artifacts
+            }
+        }
+
+        const merged  = mergeShardTimings(records),
+              md      = formatShardTimingsSummary(records),
+              tierLen = enginePaths().length,
+              covered = Object.keys(merged).length;
+
+        if (summaryOut && md) {
+            mkdirSync(dirname(summaryOut), {recursive: true});
+            writeFileSync(summaryOut, md)
+        }
+
+        if (outFile && covered > 0 && (!requireFull || covered >= Math.floor(tierLen * 0.9))) {
+            mkdirSync(dirname(outFile), {recursive: true});
+            writeFileSync(outFile, JSON.stringify(merged, null, 4) + '\n')
+        }
     } else {
-        console.error('usage: e2eCiSelection.mjs --coverage-line | --paths | --summary | --engine-paths | --engine-durations [run.log ...] | --select');
+        console.error('usage: e2eCiSelection.mjs --coverage-line | --paths | --summary | --engine-paths | --engine-durations [run.log ...] | --plan-full | --select | --write-shard-timings <report> <out> | --merge-timings <dir> --out <out>');
         process.exit(2)
     }
 }
