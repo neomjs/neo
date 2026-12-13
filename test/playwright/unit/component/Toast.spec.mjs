@@ -141,7 +141,7 @@ test.describe('Neo.component.Toast', () => {
             removeDelay: 0
         });
 
-        let updateCount = 0;
+        let   updateCount    = 0;
         const originalUpdate = toast.update.bind(toast);
         toast.update = () => {
             updateCount++;
