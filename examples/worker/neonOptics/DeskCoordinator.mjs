@@ -1,6 +1,6 @@
-import Base                               from '../../../src/core/Base.mjs';
-import WindowManager                      from '../../../src/manager/Window.mjs';
-import {measureWindowCapture, traceBench} from './physics.mjs';
+import Base          from '../../../src/core/Base.mjs';
+import OpticsPhysics from './OpticsPhysics.mjs';
+import WindowManager from '../../../src/manager/Window.mjs';
 
 const DESK_ROLES = Object.freeze({
     lamp: {
@@ -579,7 +579,7 @@ class DeskCoordinator extends Base {
         }
 
         let bounds = me.computeWorldBounds(surfaces, elements),
-            traced = traceBench(elements, {bounds});
+            traced = OpticsPhysics.traceBench(elements, {bounds});
 
         me.set({
             lastTrace         : traced,
@@ -588,7 +588,7 @@ class DeskCoordinator extends Base {
 
         for (let entry of me.windows.values()) {
             let recId   = entry.element.kind === 'receiver' ? entry.element.id : null,
-                capture = measureWindowCapture(traced, entry.viewRect, recId);
+                capture = OpticsPhysics.measureWindowCapture({receiverId: recId, traced, viewRect: entry.viewRect});
 
             entry.capture = capture;
             entry.onCapture?.({

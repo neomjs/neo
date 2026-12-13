@@ -1,8 +1,8 @@
 import ElementStore from './Store.mjs';
+import Presets      from './Presets.mjs';
 import Provider     from '../../../src/state/Provider.mjs';
-import {getPreset}  from './presets.mjs';
 
-const initialPreset = getPreset('chromatic-prism');
+const initialPreset = Presets.getPreset('chromatic-prism');
 
 /**
  * @summary Shared workspace state provider owning the optical element store, active preset,

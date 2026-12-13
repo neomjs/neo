@@ -1,10 +1,10 @@
-import Button           from '../../../src/button/Base.mjs';
-import Component        from '../../../src/component/Base.mjs';
-import Container        from '../../../src/container/Base.mjs';
-import DeskCanvas       from './DeskCanvas.mjs';
-import DeskCoordinator  from './DeskCoordinator.mjs';
-import ThemeSwitcher    from '../../../src/button/ThemeSwitcher.mjs';
-import {SPECTRAL_BANDS} from './physics.mjs';
+import Button          from '../../../src/button/Base.mjs';
+import Component       from '../../../src/component/Base.mjs';
+import Container       from '../../../src/container/Base.mjs';
+import DeskCanvas      from './DeskCanvas.mjs';
+import DeskCoordinator from './DeskCoordinator.mjs';
+import OpticsPhysics   from './OpticsPhysics.mjs';
+import ThemeSwitcher   from '../../../src/button/ThemeSwitcher.mjs';
 
 const POPUP_ROLES = Object.freeze([
     {id: 'prism',    label: 'Prism'},
@@ -89,7 +89,7 @@ class DeskWindow extends Container {
 
             lit  = rec.capturedBands > 0;
             text = lit
-                ? `${rec.capturedBands}/${SPECTRAL_BANDS.length} bands · ${rec.wavelengths[0]}–${rec.wavelengths[rec.wavelengths.length - 1]} nm`
+                ? `${rec.capturedBands}/${OpticsPhysics.SPECTRAL_BANDS.length} bands · ${rec.wavelengths[0]}–${rec.wavelengths[rec.wavelengths.length - 1]} nm`
                 : 'DARK — slide into rainbow';
 
             if (bandStrip) {
@@ -263,7 +263,7 @@ class DeskWindow extends Container {
                     hidden   : me.deskRole !== 'receiver',
                     reference: 'band-strip',
                     vdom     : {
-                        cn: SPECTRAL_BANDS.map(b => {
+                        cn: OpticsPhysics.SPECTRAL_BANDS.map(b => {
                             let col = `rgb(${Math.round(b.rgb[0] * 255)}, ${Math.round(b.rgb[1] * 255)}, ${Math.round(b.rgb[2] * 255)})`;
 
                             return {
