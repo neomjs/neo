@@ -17,23 +17,40 @@ class SpaceSurface extends Base {
          */
         className: 'Neo.examples.worker.gravityDesk.canvas.SpaceSurface',
         /**
+         * Desktop center and world units per pixel.
+         * @member {Object|null} camera_=null
+         * @reactive
+         */
+        camera_: null,
+        /**
          * @member {Object} contextAttributes
          */
         contextAttributes: {alpha: false, antialias: true, depth: false},
         /** @member {String} contextType='webgl2' */
-        contextType: 'webgl2'
+        contextType: 'webgl2',
+        /**
+         * @member {Boolean} grid_=true
+         * @reactive
+         */
+        grid_: true,
+        /**
+         * Strength of the lensing ring around a black hole. `0` hides it.
+         * @member {Number} lens_=1
+         * @reactive
+         */
+        lens_: 1,
+        /**
+         * The body the inspector selected, outlined on the surface.
+         * @member {Number|String|null} selectedId_=null
+         * @reactive
+         */
+        selectedId_: null
     }
 
-    /** @member {Object|null} camera=null Desktop center and world units per pixel. */
-    camera = null
     /** @member {Object|null} desk=null Owner of a shared simulation. */
     desk = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.PhysicsEngine|null} engine=null */
     engine = null
-    /**
-     * @member {Object} options
-     */
-    options = {grid: true, lens: 1}
     /** @member {Float32Array|null} path=null Scratch space for the 2D fallback. */
     path = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.Spacetime|null} sky=null */
@@ -47,6 +64,46 @@ class SpaceSurface extends Base {
         let {engine} = this;
 
         return engine.warmStart ?? engine.constructor.particleCount / 2
+    }
+
+    /**
+     * Triggered after the `camera` config got changed
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetCamera(value, oldValue) {
+        this.requestDraw()
+    }
+
+    /**
+     * Triggered after the `grid` config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetGrid(value, oldValue) {
+        this.requestDraw()
+    }
+
+    /**
+     * Triggered after the `lens` config got changed
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetLens(value, oldValue) {
+        this.requestDraw()
+    }
+
+    /**
+     * Triggered after the `selectedId` config got changed
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
+     * @protected
+     */
+    afterSetSelectedId(value, oldValue) {
+        this.requestDraw()
     }
 
     /**
@@ -78,10 +135,16 @@ class SpaceSurface extends Base {
 
         if (sky) {
             sky.draw({
-                ...me.options, aim: me.aim, bodies, camera: me.camera, light,
-                particles: me.engine.particles,
-                target   : me.desk ? me.context : null,
-                warmStart: me.warmStart
+                aim       : me.aim,
+                bodies,
+                camera    : me.camera,
+                grid      : me.grid,
+                lens      : me.lens,
+                light,
+                particles : me.engine.particles,
+                selectedId: me.selectedId,
+                target    : me.desk ? me.context : null,
+                warmStart : me.warmStart
             })
         } else {
             me.drawChart(bodies, light)
@@ -123,7 +186,7 @@ class SpaceSurface extends Base {
             }
         }
 
-        if (me.options.grid) {
+        if (me.grid) {
             let span = Math.hypot(width, height) / scale + Math.hypot(cx, cy) * 2;
 
             context.save();
@@ -204,16 +267,16 @@ class SpaceSurface extends Base {
             context.fill();
             context.stroke();
 
-            if (hole && me.options.lens) {
+            if (hole && me.lens) {
                 context.strokeStyle = light ? cyan : '#fff7e7';
                 context.beginPath();
-                context.arc(x, y, Math.sqrt(me.options.lens * mass), 0, 2 * Math.PI);
+                context.arc(x, y, Math.sqrt(me.lens * mass), 0, 2 * Math.PI);
                 context.stroke()
             }
 
             context.shadowBlur = 0;
 
-            if (id === me.options.selectedId) {
+            if (id === me.selectedId) {
                 context.strokeStyle = light ? '#192340' : '#fff7e7';
                 context.beginPath();
                 context.arc(x, y, radius + 8 / scale, 0, 2 * Math.PI);
@@ -248,7 +311,21 @@ class SpaceSurface extends Base {
 
         me.sky?.destroy();
         me.sky = me.contextType === 'webgl2' ? Neo.create(Spacetime, {gl: me.context}) : null;
-        me.desk?.requestDraw()
+        me.requestDraw()
+    }
+
+    /**
+     * @summary Asks the desk for its next frame, which draws every window from one simulation instant.
+     */
+    requestDraw() {
+        this.desk?.requestDraw()
+    }
+
+    /**
+     * @summary Redraws on a theme or size change, even while the simulation is paused.
+     */
+    updateResources() {
+        this.requestDraw()
     }
 
     /**

@@ -10,6 +10,7 @@ import DeskCoordinator from '../../../../examples/worker/gravityDesk/DeskCoordin
 import DeskRenderer    from '../../../../examples/worker/gravityDesk/canvas/DeskRenderer.mjs';
 import DeskWindow      from '../../../../examples/worker/gravityDesk/DeskWindow.mjs';
 import DeskWorld       from '../../../../examples/worker/gravityDesk/canvas/DeskWorld.mjs';
+import SpaceSurface    from '../../../../examples/worker/gravityDesk/canvas/SpaceSurface.mjs';
 
 const star = {role: 'star', windowId: 'a', rect: {x: -500, y: 50, width: 400, height: 300}},
       hole = {role: 'blackHole', windowId: 'b', rect: {x: 300, y: 0, width: 400, height: 400}},
@@ -68,16 +69,53 @@ test.describe('Gravity Desk across windows', () => {
             world.sync([view]);
             renderer.render();
             expect(draws).toBe(1);
-            expect(renderer.animationId).toBeNull();
+            expect(renderer.clock.animationId).toBeNull();
 
             world.sync([view, hole]);
             world.bodies = world.bodies.filter(body => body.pinned);
             renderer.render();
-            expect(renderer.animationId).not.toBeNull()
+            expect(renderer.clock.animationId).not.toBeNull()
         } finally {
             renderer.stop();
             renderer.surfaces.clear();
             renderer.set({engine: null, frames: 0, views: []})
+        }
+    });
+
+    test('a new layout reaches every camera and the next frame through the views hook', () => {
+        let renderer = DeskRenderer,
+            surface  = {windowId: star.windowId};
+
+        try {
+            renderer.engine = world;
+            renderer.surfaces.set('star', surface);
+            renderer.views = [{...star, canvasId: 'star'}];
+            expect(surface.camera).toEqual(renderer.cameraFor(star));
+            expect(renderer.clock.animationId).not.toBeNull()
+        } finally {
+            renderer.stop();
+            renderer.surfaces.clear();
+            renderer.set({engine: null, views: []})
+        }
+    });
+
+    test('a desk surface repaints on its own theme switch through its hooks', () => {
+        let renderer = DeskRenderer,
+            surface  = Neo.create(SpaceSurface, {contextType: '2d', desk: renderer, engine: world});
+
+        try {
+            renderer.engine = world;
+            renderer.surfaces.set('themed', surface);
+            renderer.views = [{...star, canvasId: 'themed'}];
+            renderer.stop();
+            surface.canvasSize = {height: 300, width: 400};
+            surface.setTheme({theme: 'dark'});
+            expect(renderer.clock.animationId).not.toBeNull()
+        } finally {
+            renderer.stop();
+            renderer.surfaces.clear();
+            surface.destroy();
+            renderer.set({engine: null, views: []})
         }
     });
 
@@ -127,16 +165,17 @@ test.describe('Gravity Desk across windows', () => {
             expect(popup.context.globalAlpha).toBe(1);
 
             calls.length = 0;
-            renderer.views[0] = {...hole, canvasId: 'popup'};
+            renderer.views = [{...hole, canvasId: 'popup'}, renderer.views[1]];
             renderer.drawViews();
             expect(calls).toEqual(['main', 'popup']);
 
             calls.length = 0;
             main.canRender = false;
-            renderer.views[0] = {...star, canvasId: 'popup'};
+            renderer.views = [{...star, canvasId: 'popup'}, renderer.views[1]];
             renderer.drawViews();
             expect(calls).toEqual(['popup'])
         } finally {
+            renderer.stop();
             renderer.set({surfaces: original, views: []})
         }
     });
@@ -482,7 +521,7 @@ test.describe('Gravity Desk across windows', () => {
             }
 
             renderer.setDeskState({views});
-            expect(renderer.animationId).not.toBeNull();
+            expect(renderer.clock.animationId).not.toBeNull();
             expect(renderer.getDeskStatus().particles).toBe(10000);
             renderer.clearGraph({canvasId: 'star-canvas', windowId: 'stale'});
             expect(renderer.surfaces.size).toBe(2);
@@ -495,7 +534,7 @@ test.describe('Gravity Desk across windows', () => {
             renderer.setDeskState({views});
             expect(renderer.surfaces.size).toBe(0);
             expect(renderer.engine).toBeNull();
-            expect(renderer.animationId).toBeNull();
+            expect(renderer.clock.animationId).toBeNull();
             expect(CanvasBase.instances.size).toBe(size)
         } finally {
             for (let view of views) {
