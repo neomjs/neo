@@ -482,7 +482,8 @@ parse(options)
                 insideNeo,
                 outputDir     : path.resolve(cwd, 'docs/output/reference-preview')
             }).then(result => {
-                console.log(`Generated docs/output/reference-preview (${result.index.counts.classes} classes, sourceRevision: ${result.index.sourceRevision.status})`);
+                const sizeMb = (result.totalBytes / 1_000_000).toFixed(2);
+                console.log(`Generated docs/output/reference-preview (${result.index.counts.classes} classes, ${sizeMb} MB, sourceRevision: ${result.index.sourceRevision.status})`);
             })
         );
 

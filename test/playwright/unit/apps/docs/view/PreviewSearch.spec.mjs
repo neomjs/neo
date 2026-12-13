@@ -87,7 +87,7 @@ test('resolves docs/output/reference-preview/ across all Engine, Pages, and neo-
     }
 });
 
-test('fails closed with exact message on 404 missing index and HTTP 200 unsupported schemaVersion (999)', async () => {
+test('names npm run generate-docs-json on 404 missing data and outdated/unsupported schemaVersion (1 and 999)', async () => {
     const prevFetch = globalThis.fetch;
 
     try {
@@ -104,32 +104,34 @@ test('fails closed with exact message on 404 missing index and HTTP 200 unsuppor
         Object.defineProperty(view404, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/reference-preview/')});
 
         await MainContainer.prototype.openMember.call(view404, {classId: 'Neo.button.Base', kind: 'config', memberId: 'iconPosition'});
-        expect(view404.error).toBe('The reference could not be loaded');
+        expect(view404.error).toBe('API reference data is missing. Run npm run generate-docs-json to build it.');
         expect(MainContainer.prototype.renderMember.call(view404)).toEqual([
-            {tag: 'p', role: 'alert', text: 'The reference could not be loaded'}
+            {tag: 'p', role: 'alert', text: 'API reference data is missing. Run npm run generate-docs-json to build it.'}
         ]);
 
-        // Control B: HTTP 200 valid JSON with unsupported schemaVersion: 999
-        globalThis.fetch = async () => ({
-            ok    : true,
-            status: 200,
-            json  : async () => ({schemaVersion: 999, classes: []})
-        });
+        // Control B: outdated schemaVersion: 1 and unsupported schemaVersion: 999
+        for (const badVersion of [1, 999]) {
+            globalThis.fetch = async () => ({
+                ok    : true,
+                status: 200,
+                json  : async () => ({schemaVersion: badVersion, classes: []})
+            });
 
-        const view999 = Object.assign(Object.create(MainContainer.prototype), {
-            expandedNamespaces: new Set(),
-            loaded            : new Map(),
-            pendingRoute      : 0,
-            set               : values => Object.assign(view999, values),
-            renderReference() {}
-        });
-        Object.defineProperty(view999, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/reference-preview/')});
+            const viewBad = Object.assign(Object.create(MainContainer.prototype), {
+                expandedNamespaces: new Set(),
+                loaded            : new Map(),
+                pendingRoute      : 0,
+                set               : values => Object.assign(viewBad, values),
+                renderReference() {}
+            });
+            Object.defineProperty(viewBad, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/docs/output/reference-preview/')});
 
-        await MainContainer.prototype.openMember.call(view999, {classId: 'Neo.button.Base'});
-        expect(view999.error).toBe('The reference could not be loaded');
-        expect(MainContainer.prototype.renderMember.call(view999)).toEqual([
-            {tag: 'p', role: 'alert', text: 'The reference could not be loaded'}
-        ])
+            await MainContainer.prototype.openMember.call(viewBad, {classId: 'Neo.button.Base'});
+            expect(viewBad.error).toBe('API reference data is outdated. Run npm run generate-docs-json to rebuild it.');
+            expect(MainContainer.prototype.renderMember.call(viewBad)).toEqual([
+                {tag: 'p', role: 'alert', text: 'API reference data is outdated. Run npm run generate-docs-json to rebuild it.'}
+            ])
+        }
     } finally {
         globalThis.fetch = prevFetch
     }
@@ -203,7 +205,7 @@ test('links only producer-identified class references while preserving authored 
 
 test('passes keyboard modality for the current result and a newly rendered result', async () => {
     const member       = {kind: 'config', name: 'handler'};
-    const record       = {id: 'Neo.button.Base', members: [member], schemaVersion: 1};
+    const record       = {id: 'Neo.button.Base', members: [member], schemaVersion: 2};
     const selection    = {classId: record.id, kind: member.kind, memberId: member.name};
     const focusOptions = [];
     const requests     = [];
@@ -218,7 +220,7 @@ test('passes keyboard modality for the current result and a newly rendered resul
         waitForDomRect    : async () => ({width: 100, height: 24}),
         loadJson          : async url => {
             requests.push(new URL(url).pathname);
-            return url.endsWith('/index.json') ? {schemaVersion: 1, classes: [record]} : record
+            return url.endsWith('/index.json') ? {schemaVersion: 2, classes: [record]} : record
         },
         promiseUpdate     : async () => {},
         renderReference() {}
@@ -343,6 +345,141 @@ test('distinguishes mixin provenance and renders verified vs unverified source l
                 return false
             }
         })).toBe(false)
+    }
+});
+
+test('assembles own-only ancestor and mixin shards on demand and links workspace vs verified Engine sources accurately', async () => {
+    const validSha    = '5174f7c02e57fe46e573c08a6780e0fa0020acf8',
+          validDigest = 'sha256:' + 'b'.repeat(64),
+          engineRev   = {
+              commit       : validSha,
+              packageDigest: validDigest,
+              repoUrl      : 'https://github.com/neomjs/neo',
+              status       : 'verified'
+          },
+          shards      = {
+              'index.json': {
+                  schemaVersion: 2,
+                  classes      : [
+                      {id: 'Neo.mixin.DomEvents',    file: 'classes/Neo.mixin.DomEvents.json',    parent: null,                     mixins: []},
+                      {id: 'Neo.component.Abstract', file: 'classes/Neo.component.Abstract.json', parent: null,                     mixins: ['Neo.mixin.DomEvents']},
+                      {id: 'Neo.button.Base',        file: 'classes/Neo.button.Base.json',        parent: 'Neo.component.Abstract', mixins: []},
+                      {id: 'MyApp.view.Submit',      file: 'classes/MyApp.view.Submit.json',      parent: 'Neo.button.Base',        mixins: []}
+                  ]
+              },
+              'classes/Neo.mixin.DomEvents.json': {
+                  schemaVersion : 2,
+                  id            : 'Neo.mixin.DomEvents',
+                  isEngineSource: true,
+                  sourceRevision: engineRev,
+                  members       : [
+                      {kind: 'method', name: 'addDomListeners', access: 'public', source: {path: 'src/mixin/DomEvents.mjs', line: 65}}
+                  ]
+              },
+              'classes/Neo.component.Abstract.json': {
+                  schemaVersion : 2,
+                  id            : 'Neo.component.Abstract',
+                  isEngineSource: true,
+                  sourceRevision: engineRev,
+                  directMixins  : ['Neo.mixin.DomEvents'],
+                  members       : []
+              },
+              'classes/Neo.button.Base.json': {
+                  schemaVersion : 2,
+                  id            : 'Neo.button.Base',
+                  isEngineSource: true,
+                  sourceRevision: engineRev,
+                  parent        : 'Neo.component.Abstract',
+                  members       : [
+                      {kind: 'config', name: 'iconPosition', access: 'public', reactive: true, declaresReactivity: true, source: {path: 'src/button/Base.mjs', line: 120}}
+                  ]
+              },
+              'classes/MyApp.view.Submit.json': {
+                  schemaVersion : 2,
+                  id            : 'MyApp.view.Submit',
+                  isEngineSource: false,
+                  line          : 12,
+                  parent        : 'Neo.button.Base',
+                  source        : 'apps/myApp/view/Submit.mjs',
+                  sourceRevision: {commit: null, packageDigest: validDigest, repoUrl: 'https://github.com/neomjs/neo', status: 'unverified'},
+                  members       : [
+                      {kind: 'method', name: 'afterSetIconPosition', access: 'public', source: {path: 'apps/myApp/view/Submit.mjs', line: 30}},
+                      {kind: 'method', name: 'submit',               access: 'public', source: {path: 'apps/myApp/view/Submit.mjs', line: 42}}
+                  ]
+              }
+          };
+
+    const prevFetch = globalThis.fetch;
+    const fetched   = [];
+    try {
+        globalThis.fetch = async url => {
+            const rel = new URL(url).pathname.replace(/^.*docs\/output\/reference-preview\//, '');
+            fetched.push(rel);
+            const payload = shards[rel];
+            return payload
+                ? {ok: true, status: 200, json: async () => payload}
+                : {ok: false, status: 404, json: async () => ({})}
+        };
+
+        const view = Object.assign(Object.create(MainContainer.prototype), {
+            expandedNamespaces: new Set(),
+            loaded            : new Map(),
+            pendingRoute      : 0,
+            routePrefix       : '#/reference/',
+            showInherited     : true,
+            showProtected     : false,
+            set               : values => Object.assign(view, values),
+            renderReference() {}
+        });
+        Object.defineProperty(view, 'headingId', {value: 'test-reader__main-heading'});
+        Object.defineProperty(view, 'referenceOutputBase', {value: new URL('http://127.0.0.1:8080/dist/production/docs/output/reference-preview/')});
+
+        await MainContainer.prototype.openMember.call(view, {classId: 'MyApp.view.Submit'});
+
+        // Ancestor & mixin shards assembled cleanly
+        expect(fetched).toEqual(expect.arrayContaining([
+            'index.json',
+            'classes/MyApp.view.Submit.json',
+            'classes/Neo.button.Base.json',
+            'classes/Neo.component.Abstract.json',
+            'classes/Neo.mixin.DomEvents.json'
+        ]));
+
+        const members = view.allClassMembers(view.currentClass);
+        expect(members.find(m => m.name === 'addDomListeners')).toMatchObject({
+            declaringClass: 'Neo.mixin.DomEvents',
+            installedOn   : 'Neo.component.Abstract'
+        });
+        expect(members.find(m => m.name === 'iconPosition')).toMatchObject({
+            declaringClass: 'Neo.button.Base',
+            hooks         : ['afterSetIconPosition']
+        });
+
+        // Workspace class links to its local file (stripping dist/production/)
+        const classSourceLink = view.sourceLinkNode({line: view.currentClass.line, record: view.currentClass, sourcePath: view.currentClass.source});
+        expect(classSourceLink).toEqual({
+            tag : 'a',
+            href: '/apps/myApp/view/Submit.mjs#L12',
+            text: 'Source'
+        });
+
+        // Inherited Engine member on a workspace class STILL renders its verified GitHub blob link
+        const inheritedIconPos = members.find(m => m.name === 'iconPosition');
+        expect(view.sourceLinkNode({line: inheritedIconPos.source.line, member: inheritedIconPos, record: view.currentClass, sourcePath: inheritedIconPos.source.path})).toEqual({
+            tag : 'a',
+            href: `https://github.com/neomjs/neo/blob/${validSha}/src/button/Base.mjs#L120`,
+            text: 'Source'
+        });
+
+        // Own workspace member renders local workspace file link
+        const ownSubmit = members.find(m => m.name === 'submit');
+        expect(view.sourceLinkNode({line: ownSubmit.source.line, member: ownSubmit, record: view.currentClass, sourcePath: ownSubmit.source.path})).toEqual({
+            tag : 'a',
+            href: '/apps/myApp/view/Submit.mjs#L42',
+            text: 'Source'
+        })
+    } finally {
+        globalThis.fetch = prevFetch
     }
 });
 

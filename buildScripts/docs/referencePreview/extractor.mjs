@@ -1186,6 +1186,7 @@ export function resolveClassCatalog(rawClasses) {
             description         : cls.description,
             descriptionHtml     : cls.descriptionHtml,
             diagnostics         : filteredDiagnostics,
+            directMixins        : cls.mixinEntries.map(m => m.classId),
             endLine             : cls.endLine,
             events,
             fields,

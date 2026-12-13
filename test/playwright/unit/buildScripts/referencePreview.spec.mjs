@@ -6,10 +6,12 @@ import {fileURLToPath} from 'node:url';
 import {test, expect}  from '@playwright/test';
 import {buildReferencePreview,
         collectCanonicalExampleIndex,
+        MAX_OUTPUT_BYTES,
         resolveClassExamples,
         SCHEMA_VERSION}          from '../../../../buildScripts/docs/referencePreview/build.mjs';
 import {computeEnginePackageDigest,
-        resolveSourceRevision}   from '../../../../buildScripts/docs/referencePreview/sourceRevision.mjs';
+        resolveSourceRevision,
+        writeSourceRevisionFile} from '../../../../buildScripts/docs/referencePreview/sourceRevision.mjs';
 import {findForbiddenEntries}    from '../../../../buildScripts/util/check-package-contents.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -77,10 +79,21 @@ test.describe('buildScripts/docs/referencePreview', () => {
 
             const readCls = id => JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes', `${id}.json`), 'utf8'));
 
-            // Neo.button.Base: reactive config + hooks, descriptor isEqual, static protected field, #private exclusion, nameMismatch diags
+            // Neo.button.Base: compact own-members-only schema v2 shard (no duplicate categorized arrays, no inherited copies)
             const btn = readCls('Neo.button.Base');
-            expect(btn.schemaVersion).toBe(1);
-            const iconPos = btn.configs.find(c => c.name === 'iconPosition');
+            expect(btn.schemaVersion).toBe(SCHEMA_VERSION);
+            expect(SCHEMA_VERSION).toBe(2);
+            expect(btn.configs).toBeUndefined();
+            expect(btn.methods).toBeUndefined();
+            expect(btn.themeHooks).toBeUndefined();
+            expect(btn.descriptionHtml).toBeUndefined();
+            expect(btn.members.every(m => m.provenance?.via === 'own')).toBe(true);
+            expect(result.totalBytes).toBeGreaterThan(0);
+            expect(result.totalBytes).toBeLessThan(MAX_OUTPUT_BYTES);
+
+            const byKind = (record, kind) => record.members.filter(m => m.kind === kind);
+
+            const iconPos = byKind(btn, 'config').find(c => c.name === 'iconPosition');
             expect(iconPos).toMatchObject({
                 declaresReactivity: true,
                 default           : {state: 'literal', value: 'start'},
@@ -89,10 +102,11 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 reactive          : true,
                 sourceKey         : 'iconPosition_'
             });
-            const handler = btn.configs.find(c => c.name === 'handler');
+            expect(iconPos.descriptionHtml).toBeUndefined();
+            const handler = byKind(btn, 'config').find(c => c.name === 'handler');
             expect(handler.descriptor?.options?.isEqual).toEqual({state: 'callable'});
             expect(handler.default).toMatchObject({state: 'literal', value: null});
-            expect(btn.fields.find(f => f.name === 'iconPositions')).toMatchObject({
+            expect(byKind(btn, 'static-field').find(f => f.name === 'iconPositions')).toMatchObject({
                 access: 'protected',
                 kind  : 'static-field',
                 static: true
@@ -102,40 +116,42 @@ test.describe('buildScripts/docs/referencePreview', () => {
                 expect.arrayContaining(['badgeNode', 'iconNode'])
             );
 
-            // Neo.button.Split: inherited config + mixin provenance + matched example
+            // Neo.button.Split: own members only on disk; parent + mixins metadata preserved for reader merge
             const split = readCls('Neo.button.Split');
-            expect(split.configs.find(c => c.name === 'iconPosition')?.declaringClass).toBe('Neo.button.Base');
-            expect(split.methods.find(m => m.name === 'addDomListeners')).toMatchObject({
-                declaringClass: 'Neo.mixin.DomEvents',
-                installedOn   : 'Neo.component.Abstract'
-            });
+            expect(split.parent).toBe('Neo.button.Base');
+            expect(split.members.every(m => m.provenance?.via === 'own')).toBe(true);
+            expect(split.members.some(m => m.name === 'iconPosition')).toBe(false);
+            expect(split.members.some(m => m.name === 'addDomListeners')).toBe(false);
             expect(split.examples).toEqual([{path: 'examples/button/split/index.html', title: 'Split'}]);
 
             // Neo.grid.View: readonly getter + file-tail @event scrollEdge
             const gridView = readCls('Neo.grid.View');
-            expect(gridView.accessors.find(a => a.name === 'rowHeight')?.readOnly).toBe(true);
-            expect(gridView.events.find(e => e.name === 'scrollEdge')).toMatchObject({
+            expect(gridView.members.find(m => (m.kind === 'getter' || m.kind === 'accessor') && m.name === 'rowHeight')?.readOnly).toBe(true);
+            expect(byKind(gridView, 'event').find(e => e.name === 'scrollEdge')).toMatchObject({
                 eventProvenance: {placement: 'file-tail'},
                 payloadSource  : 'authored'
             });
 
             // Neo.component.Base: paired get/set vdom mutable + authored events
             const cmp = readCls('Neo.component.Base');
-            expect(cmp.accessors.find(a => a.name === 'vdom')?.readOnly).toBe(false);
-            expect(cmp.events.map(e => e.name)).toEqual(
+            expect(cmp.members.find(m => (m.kind === 'getter' || m.kind === 'accessor') && m.name === 'vdom')?.readOnly).toBe(false);
+            expect(byKind(cmp, 'event').map(e => e.name)).toEqual(
                 expect.arrayContaining(['focusChange', 'focusEnter', 'focusLeave', 'focusMove'])
             );
 
-            // Neo.component.Abstract: AST mixins + stale @mixes alias diagnostics
+            // Neo.component.Abstract: AST mixins + directMixins + stale @mixes alias diagnostics
             const abs = readCls('Neo.component.Abstract');
+            expect(abs.directMixins).toEqual(
+                expect.arrayContaining(['Neo.core.Observable', 'Neo.mixin.DomEvents', 'Neo.mixin.VdomLifecycle'])
+            );
             expect(abs.mixins.map(m => m.classId)).toEqual(
                 expect.arrayContaining(['Neo.core.Observable', 'Neo.mixin.DomEvents', 'Neo.mixin.VdomLifecycle'])
             );
             expect(abs.diagnostics.some(d => d.code === 'staleMixinAlias' && d.declared === 'Neo.component.mixin.DomEvents')).toBe(true);
 
-            // Neo.app.content.Container: [isDescriptor] + [mergeFrom] + inherited reactivity without trailing _
+            // Neo.app.content.Container: [isDescriptor] + [mergeFrom] + inherited reactivity preserved on own overrides
             const content = readCls('Neo.app.content.Container');
-            expect(content.configs.find(c => c.name === 'items')?.descriptor).toEqual({
+            expect(byKind(content, 'config').find(c => c.name === 'items')?.descriptor).toEqual({
                 mergeFrom: [
                     {path: ['sidenav-container', 'items', 'tree'], source: {state: 'literal', value: 'treeConfig'}},
                     {path: ['pageContainer'], source: {state: 'literal', value: 'pageContainerConfig'}}
@@ -147,7 +163,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
                     merge     : {state: 'literal', value: 'deep'}
                 }
             });
-            expect(content.configs.find(c => c.name === 'layout')).toMatchObject({
+            expect(byKind(content, 'config').find(c => c.name === 'layout')).toMatchObject({
                 declaresReactivity: false,
                 overrides         : 'Neo.container.Base',
                 reactive          : true
@@ -155,7 +171,7 @@ test.describe('buildScripts/docs/referencePreview', () => {
 
             // Neo.list.Base: inline @event containerClick inside onContainerClick
             const list = readCls('Neo.list.Base');
-            expect(list.events.find(e => e.name === 'containerClick')).toMatchObject({
+            expect(byKind(list, 'event').find(e => e.name === 'containerClick')).toMatchObject({
                 eventProvenance: {method: 'onContainerClick', placement: 'inline'},
                 payloadSource  : 'authored'
             });
@@ -326,8 +342,8 @@ test.describe('buildScripts/docs/referencePreview', () => {
             });
 
             const weekRecord       = JSON.parse(fs.readFileSync(path.join(tmpOut, 'classes/Neo.calendar.view.settings.WeekContainer.json'), 'utf8'));
-            const itemDefaultsCfg  = weekRecord.configs.find(cfg => cfg.name === 'itemDefaults');
-            const mixinsConfigItem = weekRecord.configs.find(cfg => cfg.name === 'mixins');
+            const itemDefaultsCfg  = weekRecord.members.find(m => m.kind === 'config' && m.name === 'itemDefaults');
+            const mixinsConfigItem = weekRecord.members.find(m => m.kind === 'config' && m.name === 'mixins');
 
             expect(itemDefaultsCfg).toBeTruthy();
             expect(itemDefaultsCfg.descriptor?.options?.merge).toEqual({state: 'literal', value: 'deep'});
@@ -566,6 +582,71 @@ test.describe('buildScripts/docs/referencePreview', () => {
             if (fs.existsSync(unreadableDir)) {
                 fs.chmodSync(unreadableDir, 0o700)
             }
+            fs.rmSync(tmpWs, {force: true, recursive: true})
+        }
+    });
+
+    test('fails closed when reference output exceeds maxOutputBytes budget and leaves no partial directory behind', async () => {
+        const tmpOut = path.join(os.tmpdir(), `neo-ref-budget-${process.pid}-${Date.now()}`);
+
+        try {
+            await expect(buildReferencePreview({
+                cwd           : repoRoot,
+                files         : ['src/core/Base.mjs', 'src/button/Base.mjs'],
+                insideNeo     : true,
+                maxOutputBytes: 100,
+                outputDir     : tmpOut
+            })).rejects.toThrow(/exceeds the .* MB budget/);
+
+            expect(fs.existsSync(tmpOut)).toBe(false)
+        } finally {
+            fs.rmSync(tmpOut, {force: true, recursive: true})
+        }
+    });
+
+    test('writeSourceRevisionFile writes verifiable .neo-source-revision.json resilient to neomjs/pages isGitHubPages toggle', () => {
+        const tmpWs     = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-write-source-rev-')),
+              engineDir = path.join(tmpWs, 'node_modules/neo.mjs'),
+              validSha  = 'abcdef0123456789abcdef0123456789abcdef01';
+
+        try {
+            fs.mkdirSync(path.join(engineDir, 'src/core'), {recursive: true});
+            fs.writeFileSync(path.join(tmpWs, 'package.json'), JSON.stringify({name: 'pages-consumer', version: '1.0.0'}));
+            fs.writeFileSync(path.join(engineDir, 'package.json'), JSON.stringify({name: 'neo.mjs', version: '14.3.0'}));
+            fs.writeFileSync(path.join(engineDir, 'src/DefaultConfig.mjs'), 'export default {isGitHubPages: false, environment: "production"};\n');
+            fs.writeFileSync(path.join(engineDir, 'src/core/Base.mjs'), 'class Base {}\nexport default Base;\n');
+
+            const written = writeSourceRevisionFile({commit: validSha, engineRoot: engineDir});
+            expect(fs.existsSync(path.join(engineDir, '.neo-source-revision.json'))).toBe(true);
+            expect(written.commit).toBe(validSha);
+            expect(written.packageDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
+
+            // Direct consumer verification succeeds
+            expect(resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false})).toMatchObject({
+                commit       : validSha,
+                packageDigest: written.packageDigest,
+                source       : 'staged-provenance',
+                status       : 'verified'
+            });
+
+            // neomjs/pages Step 5 flips only `isGitHubPages: false -> true`; provenance MUST stay verified
+            fs.writeFileSync(path.join(engineDir, 'src/DefaultConfig.mjs'), 'export default {isGitHubPages: true, environment: "production"};\n');
+            expect(resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false})).toMatchObject({
+                commit: validSha,
+                source: 'staged-provenance',
+                status: 'verified'
+            });
+
+            // Any other edit in DefaultConfig.mjs MUST fail closed
+            fs.writeFileSync(path.join(engineDir, 'src/DefaultConfig.mjs'), 'export default {isGitHubPages: true, environment: "tampered"};\n');
+            expect(resolveSourceRevision({cwd: tmpWs, env: {}, insideNeo: false}).status).toBe('unverified');
+
+            // Verify .npmignore keeps /.neo-source-revision.json packable and npm-publish.yml writes it
+            const npmIgnore = fs.readFileSync(path.join(repoRoot, '.npmignore'), 'utf8'),
+                  publishWf = fs.readFileSync(path.join(repoRoot, '.github/workflows/npm-publish.yml'), 'utf8');
+            expect(npmIgnore).toContain('!/.neo-source-revision.json');
+            expect(publishWf).toContain('node buildScripts/docs/referencePreview/sourceRevision.mjs --write')
+        } finally {
             fs.rmSync(tmpWs, {force: true, recursive: true})
         }
     })
