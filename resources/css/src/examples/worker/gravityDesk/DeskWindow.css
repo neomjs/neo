@@ -17,6 +17,14 @@
         width  : 100%;
     }
 
+    &.gravity-virtual .gravity-desk-camera {
+        cursor: grab;
+
+        &:active {
+            cursor: grabbing;
+        }
+    }
+
     .gravity-role,
     .gravity-desk-status {
         left          : 0;
@@ -80,6 +88,26 @@
 
         &.gravity-overview .gravity-desk-guide {
             bottom: 84px;
+        }
+    }
+
+    @media (max-height: 620px) {
+        &.gravity-overview .gravity-role {
+            display: none;
+        }
+
+        &.gravity-overview .gravity-popups {
+            top: 9px;
+        }
+
+        &.gravity-overview .gravity-desk-status {
+            font-size: 11px;
+            padding  : 6px 12px;
+        }
+
+        &.gravity-overview .gravity-desk-guide {
+            bottom   : 46px;
+            font-size: 13px;
         }
     }
 

@@ -17,6 +17,16 @@ class DeskCanvas extends SharedCanvas {
          * @reactive
          */
         cls: ['gravity-desk-camera'],
+        /**
+         * @member {Object[]} domListeners
+         * @reactive
+         */
+        domListeners: [{
+            'pan:start' : {fn: 'onPan', local: true, bubble: false},
+            'pan:move'  : {fn: 'onPan', local: true, bubble: false},
+            'pan:end'   : {fn: 'onPan', local: true, bubble: false},
+            'pan:cancel': {fn: 'onPan', local: true, bubble: false}
+        }],
         /** @member {String} rendererClassName='Neo.examples.worker.gravityDesk.canvas.DeskRenderer' */
         rendererClassName: 'Neo.examples.worker.gravityDesk.canvas.DeskRenderer',
         /** @member {String} rendererImportPath='examples/worker/gravityDesk/canvas/DeskRenderer.mjs' */
@@ -26,6 +36,14 @@ class DeskCanvas extends SharedCanvas {
          */
         _vdom:
         {tag: 'canvas', 'aria-label': 'Shared gravity field'}
+    }
+
+    /**
+     * @summary Forward motion to a popup whose native position is unavailable.
+     * @param {Object} event
+     */
+    onPan({deltaX, deltaY, gestureId, phase}) {
+        this.fire('cameraPan', {deltaX, deltaY, gestureId, phase})
     }
 
     /**

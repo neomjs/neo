@@ -61,7 +61,7 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
         delete Neo.main.DomAccess;
         delete Neo.worker.Manager;
 
-        const navigations = [], opens = [], resizes = [];
+        const navigations = [], opens = [], resizes = [], storage = new Map();
 
         const replay = ${JSON.stringify(replay)};
         let popup;
@@ -74,7 +74,7 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
                 closed        : false,
                 document      : {createElement: () => ({}), head: {append() {}}},
                 location      : {href: target, replace(next) {navigations.push(next)}},
-                sessionStorage: {removeItem() {}, setItem() {}},
+                sessionStorage: storage,
                 close() {},
                 resizeTo(width, height) {
                     if (replay === 'fixed') throw new Error('Window size is fixed');
@@ -86,6 +86,10 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
 
         const {default: Main} = await import('${REPO_ROOT}/src/Main.mjs');
 
+        const {CANVAS_GROUP_STORAGE_KEY} = await import('${REPO_ROOT}/src/worker/CanvasGroups.mjs');
+        Neo.worker.Manager.canvasGroup = 'shared-sky';
+        storage.setItem = storage.set.bind(storage);
+        storage.removeItem = storage.delete.bind(storage);
         const opened = Main.windowOpen({
             launchPage    : ${JSON.stringify(launchPage)},
             url           : ${JSON.stringify(url)},
@@ -99,7 +103,8 @@ async function openWith(geometry, windowFeatures, {baseURI, href='http://localho
         if (replay === 'retry') Main.windowOpen({url: './retry.html', windowName: 'tearout-metrics'});
         const resumed   = replay && Main.resumeWindowOpen(popup),
               duplicate = replay && Main.resumeWindowOpen(popup);
-        console.log('PROBE ' + JSON.stringify({navigations, opened, opens, resizes, resumed, duplicate}));
+        const canvasGroup = storage.get(CANVAS_GROUP_STORAGE_KEY);
+        console.log('PROBE ' + JSON.stringify({canvasGroup, navigations, opened, opens, resizes, resumed, duplicate}));
         process.exit(0)
     `;
 
@@ -178,6 +183,7 @@ test.describe('Neo.Main#windowOpen — delayed popup approval', () => {
         expect(result.opened).toBe(false);
         expect(result.opens[0]).toMatch(/^http:\/\/localhost:8080\/apps\/workstation\/launch\.html#/);
         expect(result.resumed).toBe(true);
+        expect(result.canvasGroup).toBe('shared-sky');
         expect(result.duplicate).toBe(false);
         expect(result.navigations).toEqual(['http://localhost:8080/apps/workstation/index.html?popout=metrics']);
         expect(result.resizes).toEqual([[410, 410]])
@@ -188,6 +194,7 @@ test.describe('Neo.Main#windowOpen — delayed popup approval', () => {
             const result = await openWith({}, features, {launchPage, replay});
 
             expect(result.resumed).toBe(false);
+            expect(result.canvasGroup).toBeUndefined();
             expect(result.navigations).toEqual([])
         }
     });

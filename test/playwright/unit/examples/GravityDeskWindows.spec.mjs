@@ -8,6 +8,7 @@ import * as core       from '../../../../src/core/_export.mjs';
 import CanvasBase      from '../../../../src/canvas/Base.mjs';
 import DeskCoordinator from '../../../../examples/worker/gravityDesk/DeskCoordinator.mjs';
 import DeskRenderer    from '../../../../examples/worker/gravityDesk/canvas/DeskRenderer.mjs';
+import DeskWindow      from '../../../../examples/worker/gravityDesk/DeskWindow.mjs';
 import DeskWorld       from '../../../../examples/worker/gravityDesk/canvas/DeskWorld.mjs';
 
 const star = {role: 'star', windowId: 'a', rect: {x: -500, y: 50, width: 400, height: 300}},
@@ -90,6 +91,70 @@ test.describe('Gravity Desk across windows', () => {
         }
     });
 
+    test('windowed hosts place three distinct bodies below the controls and inside the desk', () => {
+        let desk   = {x: 380, y: 247, width: 760, height: 513},
+            screen = {availLeft: 0, availTop: 0, availWidth: 1920, availHeight: 1080},
+            views  = ['star', 'blackHole', 'planet'].map(role => DeskCoordinator.placement({number: 1, role}, desk));
+
+        for (let view of views) {
+            expect(view.x).toBeGreaterThanOrEqual(desk.x);
+            expect(view.x + view.width).toBeLessThanOrEqual(desk.x + desk.width);
+            expect(view.y).toBeGreaterThanOrEqual(desk.y + 100);
+            expect(view.y + view.height).toBeLessThanOrEqual(desk.y + desk.height);
+            expect(view.height).toBeGreaterThanOrEqual(230)
+        }
+
+        let small = {x: 1220, y: 475, width: 586, height: 453},
+            body  = DeskCoordinator.placement({number: 1, role: 'planet'}, small);
+
+        expect(body.y + body.height + 68).toBeLessThanOrEqual(small.y + small.height);
+        expect(views[1].x).toBeGreaterThan(views[0].x + views[0].width);
+        expect(views[2].x).toBeGreaterThan(views[1].x + views[1].width);
+        expect(DeskCoordinator.windowFeatures(views[2], screen)).toContain('left=' + views[2].x)
+    });
+
+    test('masked popup origins get independent positions without displacing real overlaps', () => {
+        let main  = {outerRect: {x: 5, y: 8}, innerRect: {x: 7, y: 11, width: 1080, height: 700}},
+            panel = {popup: {number: 1, role: 'star'}},
+            other = {popup: {number: 1, role: 'blackHole'}},
+            rect  = {x: 7, y: 11, width: 320, height: 315},
+            a     = DeskCoordinator.cameraRect(panel, {main, frame: main, rect}),
+            b     = DeskCoordinator.cameraRect(other, {main, frame: main, rect});
+
+        expect(b.x - a.x).toBeGreaterThan(280);
+        expect(a.width).toBe(rect.width);
+        expect(a.height).toBe(rect.height);
+
+        main.innerRect.width = 720;
+        expect(DeskCoordinator.cameraRect(panel, {main, frame: main, rect})).toEqual(a);
+        panel.virtualCenter.x += 36;
+        expect(DeskCoordinator.cameraRect(panel, {main, frame: main, rect}).x).toBe(a.x + 36);
+
+        let frame = {outerRect: {x: 720, y: 320}};
+
+        expect(DeskCoordinator.cameraRect(panel, {main, frame, rect})).toEqual(rect);
+        expect(DeskCoordinator.cameraRect(panel, {main, frame: main, rect})).toEqual(rect)
+    });
+
+    test('in-window gestures use cumulative deltas and cancel only the current virtual move', () => {
+        let panel = {virtualCenter: {x: 359, y: 150}},
+            drag  = (phase, deltaX, gestureId=1) => DeskWindow.prototype.onCameraPan.call(panel, {phase, gestureId, deltaX, deltaY: 0});
+
+        drag('start', -10);
+        drag('move', -50);
+        drag('end', -90);
+        expect(panel.virtualCenter).toEqual({x: 269, y: 150});
+        drag('start', 20, 2);
+        drag('end', 100);
+        expect(panel.virtualCenter.x).toBe(289);
+        drag('cancel', 0, 2);
+        expect(panel.virtualCenter.x).toBe(269);
+
+        panel.virtualCenter = null;
+        drag('start', 20, 3);
+        expect(panel.panStart).toBeNull()
+    });
+
     test('body launches reserve distinct names, while a live observer is focused without a reload', async () => {
         let {windows}                                = DeskCoordinator,
             {getWindowData, windowFocus, windowOpen} = Neo.Main,
@@ -111,7 +176,8 @@ test.describe('Gravity Desk across windows', () => {
                 calls.push('focus ' + windowName);
                 return false
             };
-            Neo.Main.windowOpen = async ({windowName}) => {
+            Neo.Main.windowOpen = async ({windowName, useTotalHeight}) => {
+                expect(useTotalHeight).toBe(false);
                 calls.push('open ' + windowName);
                 return true
             };

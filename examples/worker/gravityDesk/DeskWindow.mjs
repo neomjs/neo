@@ -39,8 +39,12 @@ class DeskWindow extends Container {
 
     /** @member {Object|null} blockedPopup=null Last request the browser may still show. */
     blockedPopup = null
+    /** @member {Boolean} hasVirtualViews=false */
+    hasVirtualViews = false
     /** @member {String} launchHint='' */
     launchHint = ''
+    /** @member {Object|null} panStart=null */
+    panStart = null
     /** @member {Boolean} polling=false */
     polling = false
     /** @member {Map} popups Pending and connected companions by native handle name. */
@@ -49,6 +53,11 @@ class DeskWindow extends Container {
     selectedId = null
     /** @member {Neo.examples.worker.gravityDesk.DeskCanvas|null} surface=null */
     surface = null
+
+    /** @member {Boolean} tracksScreen=false Whether the popup has reported an independent position. */
+    tracksScreen = false
+    /** @member {Object|null} virtualCenter=null Desktop position controlled by dragging inside a popup. */
+    virtualCenter = null
 
     /**
      * @summary Releases desk membership before destroying the canvas component.
@@ -65,6 +74,36 @@ class DeskWindow extends Container {
     endSession() {
         this.surface?.clearRendererGraph();
         this.getReference('deskStatus').text = 'The desk has closed. You can close this window.'
+    }
+
+    /**
+     * @summary Move this camera and its gravity source when the browser hides window movement.
+     * @param {Object} event Cumulative drag from the start of the gesture
+     */
+    onCameraPan({deltaX, deltaY, gestureId, phase}) {
+        let me              = this,
+            {virtualCenter} = me;
+
+        if (!virtualCenter) {
+            return
+        }
+
+        if (phase === 'start') {
+            me.panStart = {...virtualCenter, gestureId}
+        }
+
+        let start = me.panStart;
+
+        if (start && start.gestureId === gestureId) {
+            virtualCenter.x = start.x + (phase === 'cancel' ? 0 : deltaX);
+            virtualCenter.y = start.y + (phase === 'cancel' ? 0 : deltaY);
+
+            if (phase === 'end' || phase === 'cancel') {
+                me.panStart = null
+            }
+
+            DeskCoordinator.sync(me.ownerId)
+        }
     }
 
     /**
@@ -108,7 +147,7 @@ class DeskWindow extends Container {
         } else {
             items.push({
                 module   : DeskCanvas,
-                listeners: {cameraReady: 'up.onCameraReady'},
+                listeners: {cameraPan: 'up.onCameraPan', cameraReady: 'up.onCameraReady'},
                 reference: 'deskCamera'
             })
         }
@@ -256,6 +295,8 @@ class DeskWindow extends Container {
 
             if (me.launchHint) {
                 guide = me.launchHint
+            } else if (me.hasVirtualViews) {
+                guide = 'Window positions are hidden. Drag inside a popup to move it in space.'
             } else if (separation !== null) {
                 guide = rows.some(row => row.name === 'Probe')
                     ? 'Drag the Black Hole toward the Star and watch the blue probe’s orbit change.'
@@ -268,7 +309,7 @@ class DeskWindow extends Container {
         }
 
         if (separation === null) {
-            label.text = particles ? `${particles.toLocaleString('en-US')} tracers` : ''
+            label.text = me.virtualCenter ? 'Drag here to move' : particles ? `${particles.toLocaleString('en-US')} tracers` : ''
         } else {
             let gap    = Math.round(separation) + ' px apart',
                 lens   = deflection.toFixed(1) + ' px light deflection at ' + starName,

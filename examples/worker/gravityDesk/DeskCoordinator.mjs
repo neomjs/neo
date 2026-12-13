@@ -61,6 +61,39 @@ class DeskCoordinator extends Base {
     }
 
     /**
+     * @summary Some browsers report the opener's frame origin for every popup.
+     * Give each camera its own position until the browser reports independent movement.
+     * Once distinct, a real overlap must still be allowed.
+     * @param {Neo.examples.worker.gravityDesk.DeskWindow} panel
+     * @param {Object} layout
+     * @returns {Object}
+     */
+    cameraRect(panel, {main, frame, rect}) {
+        let owner = main?.outerRect,
+            child = frame.outerRect;
+
+        if (!panel.popup || !owner || !child || panel.tracksScreen) {
+            return rect
+        }
+
+        if (Math.abs(owner.x - child.x) > 2 || Math.abs(owner.y - child.y) > 2) {
+            panel.tracksScreen  = true;
+            panel.virtualCenter = null;
+            return rect
+        }
+
+        if (!panel.virtualCenter) {
+            let slot = this.placement(panel.popup, main.innerRect);
+
+            panel.virtualCenter = {x: slot.x + slot.width / 2, y: slot.y + 60 + slot.height / 2}
+        }
+
+        let {x, y} = panel.virtualCenter;
+
+        return {...rect, x: Math.round(x - rect.width / 2), y: Math.round(y - rect.height / 2)}
+    }
+
+    /**
      * @summary Owns the movement poll only while the camera belongs to a desk.
      * @param {String} windowId
      * @param {Boolean} enabled
@@ -146,7 +179,7 @@ class DeskCoordinator extends Base {
             return focused ? '' : 'Select ' + label + ' from your browser’s Window menu.'
         }
 
-        let popup = {role, windowName, label: number === 1 ? label : label + ' ' + number},
+        let popup = {number, role, windowName, label: number === 1 ? label : label + ' ' + number},
             opened;
 
         owner.blockedPopup = null;
@@ -159,13 +192,15 @@ class DeskCoordinator extends Base {
                 return ''
             }
 
-            let params = new URLSearchParams({desk: role, owner: windowId, popup: windowName, theme: owner.getTheme()});
+            let params = new URLSearchParams({desk: role, owner: windowId, popup: windowName, theme: owner.getTheme()}),
+                desk   = WindowManager.get(windowId)?.innerRect || {x: screen.availLeft, y: screen.availTop, width: screen.availWidth, height: screen.availHeight};
 
             opened = await Neo.Main.windowOpen({
                 renewNativeRouteOnReload: true,
                 launchPage              : './resources/popup.html',
                 url                     : './index.html?' + params,
-                windowFeatures          : me.windowFeatures({number, role, windowId}, screen),
+                useTotalHeight          : false,
+                windowFeatures          : me.windowFeatures(me.placement(popup, desk), screen),
                 windowId,
                 windowName
             });
@@ -189,6 +224,28 @@ class DeskCoordinator extends Base {
                 popups.delete(windowName)
             }
         }
+    }
+
+    /**
+     * @summary Fit the first row of bodies to the owner's viewport, reserving room for
+     * the toolbar and browser chrome. Stagger additional pairs below the first.
+     * @param {Object} popup
+     * @param {Object} desk
+     * @returns {Object}
+     */
+    placement({number, role}, desk) {
+        let table   = role === 'ephemeris',
+            width   = table ? Math.max(232, Math.min(940, desk.width - 16)) : Math.min(410, Math.max(232, Math.floor((desk.width - 40) / 3))),
+            toolbar = (desk.width < 990 ? 166 : 120) - (desk.height <= 620 ? 56 : 0),
+            height  = Math.max(230, Math.min(table ? 390 : 344, desk.height - toolbar - (table ? 76 : 130))),
+            slot    = {star: -1, blackHole: 0, planet: 1, telescope: -.5, ephemeris: 0}[role],
+            spacing = Math.min(width + 60, Math.max(0, (desk.width - width - 16) / 2)),
+            offset  = Math.floor((number - 1) / 2) * 48,
+            row     = number % 2 ? offset : height + 80 - offset,
+            x       = desk.x + (desk.width - width) / 2 + slot * spacing + (slot > 0 ? -offset : offset),
+            y       = desk.y + toolbar + (table ? Math.max(0, desk.height - toolbar - height - 76) : role === 'telescope' ? height / 2 : row);
+
+        return {x: Math.round(x), y: Math.round(y), width, height}
     }
 
     /**
@@ -273,12 +330,16 @@ class DeskCoordinator extends Base {
      */
     sync(ownerId) {
         let me      = this,
-            carrier = me.windows.get(ownerId)?.surface,
+            owner   = me.windows.get(ownerId),
+            carrier = owner?.surface,
+            main    = WindowManager.get(ownerId),
             views   = [];
 
         if (!carrier?.isCanvasReady) {
             return
         }
+
+        owner.hasVirtualViews = false;
 
         for (let panel of me.windows.values()) {
             if (panel.ownerId !== ownerId) {
@@ -287,10 +348,18 @@ class DeskCoordinator extends Base {
 
             let {deskRole: role, surface, windowId} = panel,
                 rect                                = surface?.canvasRect,
-                inner                               = WindowManager.get(windowId)?.innerRect;
+                frame                               = WindowManager.get(windowId);
 
-            if (surface?.isCanvasReady && inner && rect?.width > 0 && rect.height > 0) {
-                views.push({canvasId: surface.getCanvasId(), label: panel.popup?.label, rect: me.viewRect(inner, rect), role, windowId})
+            if (surface?.isCanvasReady && frame?.innerRect && rect?.width > 0 && rect.height > 0) {
+                let virtual = !!panel.virtualCenter,
+                    view    = me.cameraRect(panel, {main, frame, rect: me.viewRect(frame.innerRect, rect)});
+
+                if (virtual !== !!panel.virtualCenter) {
+                    panel.toggleCls('gravity-virtual', !virtual)
+                }
+
+                owner.hasVirtualViews ||= !!panel.virtualCenter;
+                views.push({canvasId: surface.getCanvasId(), label: panel.popup?.label, rect: view, role, windowId})
             }
         }
 
@@ -361,26 +430,15 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Place a second body below the first and stagger additional pairs.
-     * @param {Object} options
+     * @summary Bound the requested popup to the available display. The browser owns
+     * the outer size. A separate resize can collapse it when geometry is masked.
+     * @param {Object} rect
      * @param {Object} screen
      * @returns {String}
      */
-    windowFeatures({number, role, windowId}, screen) {
-        let desk    = WindowManager.get(windowId)?.innerRect,
-            table   = role === 'ephemeris',
-            width   = table ? 940 : 410,
-            height  = table ? 460 : 410,
-            slot    = {star: -1, blackHole: 0, planet: 1, telescope: -.5, ephemeris: 0}[role],
-            center  = desk ? desk.x + desk.width / 2 : screen.availLeft + screen.availWidth / 2,
-            spacing = Math.max(width, Math.min(470, ((desk?.width ?? screen.availWidth) - width) / 2 - 8)),
-            start   = (desk?.y ?? screen.availTop) + 128,
-            offset  = Math.floor((number - 1) / 2) * 48,
-            row     = number % 2 ? start + offset : start + height + 12 - offset,
-            x       = center + slot * spacing - width / 2 + (slot > 0 ? -offset : offset),
-            y       = table ? screen.availTop + screen.availHeight - height - 24 : role === 'telescope' ? start + 240 : row,
-            left    = Math.round(Math.max(screen.availLeft, Math.min(x, screen.availLeft + screen.availWidth - width))),
-            top     = Math.round(Math.max(screen.availTop, Math.min(y, screen.availTop + screen.availHeight - height)));
+    windowFeatures({x, y, width, height}, screen) {
+        let left = Math.round(Math.max(screen.availLeft, Math.min(x, screen.availLeft + screen.availWidth - width))),
+            top  = Math.round(Math.max(screen.availTop, Math.min(y, screen.availTop + screen.availHeight - height - 68)));
 
         return `popup=yes,width=${width},height=${height},left=${left},top=${top}`
     }
