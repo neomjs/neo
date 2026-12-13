@@ -29,7 +29,6 @@ class SpaceSurface extends Base {
         /** @member {String} contextType='webgl2' */
         contextType: 'webgl2',
         /**
-         * Draws the spacetime grid.
          * @member {Boolean} grid_=true
          * @reactive
          */
@@ -316,8 +315,7 @@ class SpaceSurface extends Base {
     }
 
     /**
-     * @summary Asks for the next frame. A desk surface shares the desk's clock: the desk advances the world once
-     * and draws every window from that one instant.
+     * @summary Asks the desk for its next frame, which draws every window from one simulation instant.
      */
     requestDraw() {
         this.desk?.requestDraw()

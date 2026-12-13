@@ -61,6 +61,15 @@ class SpaceRenderer extends SpaceSurface {
     lastFrame = null
 
     /**
+     * @summary Creates the clock that grants this renderer its frames.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        this.clock = Neo.create(FrameClock, {onFrame: this.renderLoop})
+    }
+
+    /**
      * @summary Caps catch-up after a stalled worker and keeps display time separate from physics time.
      * @param {Number} now Monotonic timestamp in milliseconds
      */
@@ -118,15 +127,6 @@ class SpaceRenderer extends SpaceSurface {
      */
     configure({canvasId, windowId, ...options}) {
         this.set(options)
-    }
-
-    /**
-     * @summary Creates the clock that grants this renderer its frames.
-     * @param {Object} config
-     */
-    construct(config) {
-        super.construct(config);
-        this.clock = Neo.create(FrameClock, {onFrame: this.renderLoop})
     }
 
     /**

@@ -52,10 +52,21 @@ class DeskRenderer extends Base {
     frames = 0
     /** @member {Number|null} lastFrame=null */
     lastFrame = null
+    /** @member {Function} renderLoop */
+    renderLoop = this.render.bind(this)
     /** @member {Neo.examples.worker.gravityDesk.canvas.Spacetime|null} sky=null One WebGL context for every crop. */
     sky = null
     /** @member {Map} surfaces */
     surfaces = new Map()
+
+    /**
+     * @summary Creates the clock that grants every window of the desk the same frame.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        this.clock = Neo.create(FrameClock, {onFrame: this.renderLoop})
+    }
 
     /**
      * Triggered after the `views` config got changed. Points each surface at its desktop crop, moves the world's
@@ -94,18 +105,6 @@ class DeskRenderer extends Base {
      */
     clearGraph(data) {
         this.surfaces.get(data.canvasId)?.clearGraph(data)
-    }
-
-    /**
-     * @summary Creates the clock that grants every window of the desk the same frame.
-     * @param {Object} config
-     */
-    construct(config) {
-        super.construct(config);
-
-        let me = this;
-
-        me.clock = Neo.create(FrameClock, {onFrame: me.render.bind(me)})
     }
 
     /**

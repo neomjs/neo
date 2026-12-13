@@ -3,12 +3,8 @@ import Base from '../../../../src/core/Base.mjs';
 const hasRaf = typeof requestAnimationFrame === 'function';
 
 /**
- * @summary Grants its owner one frame at a time.
- *
- * A worker with `requestAnimationFrame` uses it. A SharedWorker has none, so the clock falls back to a timer on a
- * 60 Hz grid: the time a frame spends drawing does not accumulate in the interval. Repeated requests before the
- * frame runs coalesce into that one frame.
- *
+ * @summary Grants its owner one frame at a time, coalescing repeated requests. Without `requestAnimationFrame`
+ * (SharedWorker) a timer on a 60 Hz grid stands in, so the time a frame spends drawing does not accumulate.
  * @class Neo.examples.worker.gravityDesk.canvas.FrameClock
  * @extends Neo.core.Base
  */
@@ -26,20 +22,11 @@ class FrameClock extends Base {
         onFrame: null
     }
 
-    /**
-     * The pending frame, or `null` when none is scheduled.
-     * @member {Number|null} animationId=null
-     */
+    /** @member {Number|null} animationId=null The pending frame, or `null` when none is scheduled. */
     animationId = null
-    /**
-     * The next slot on the 60 Hz grid while a timer stands in for animation frames.
-     * @member {Number} nextFrame=0
-     */
+    /** @member {Number} nextFrame=0 The next slot on the 60 Hz grid while a timer stands in. */
     nextFrame = 0
-    /**
-     * @member {Function} tick=this.runFrame.bind(this)
-     * @protected
-     */
+    /** @member {Function} tick=this.runFrame.bind(this) */
     tick = this.runFrame.bind(this)
 
     /**
