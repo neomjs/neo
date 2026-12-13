@@ -280,7 +280,7 @@ class Time extends Picker {
 
     /**
      * A cleared or unparseable `minValue` / `maxValue` falls back to `'00:00'` / `'23:59'`,
-     * and a `stepSize` which is not positive yields no items.
+     * and a `stepSize` below one second yields no items.
      * @returns {Object[]}
      */
     createCollectionItems() {
@@ -297,10 +297,15 @@ class Time extends Picker {
                 second: stepSize < 60 ? '2-digit' : undefined
             });
 
+        // The bounds may omit the seconds, so the current clock must not leak into them
+        currentDate.setSeconds(0, 0);
+        endDate    .setSeconds(0, 0);
+
         currentDate.setHours(...start);
         endDate    .setHours(...end);
 
-        while (stepSize > 0 && currentDate <= endDate) {
+        // setSeconds() works in whole seconds, so a smaller step would never advance the clock
+        while (stepSize >= 1 && currentDate <= endDate) {
             listItems.push({
                 value: dt.format(currentDate)
             });

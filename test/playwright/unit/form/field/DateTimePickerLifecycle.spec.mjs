@@ -2,7 +2,8 @@
  * @file test/playwright/unit/form/field/DateTimePickerLifecycle.spec.mjs
  * @summary Pins that `form.field.Date` and `form.field.Time` destroy the picker content they create eagerly
  * (`dateSelector` / `list`) whether or not the picker was ever opened, and that `form.field.Time` holds
- * cleared or unparseable bounds, a non-positive `stepSize` and a missing `'time'` trigger without throwing.
+ * cleared or unparseable bounds, a non-positive or sub-second `stepSize` and a missing `'time'` trigger
+ * without throwing, and builds the same items for a cleared bound whatever the seconds of the current clock.
  */
 
 import {setup} from '../../../setup.mjs';
@@ -57,6 +58,61 @@ test.describe('Neo.form.field.Date / Neo.form.field.Time picker lifecycle', () =
 
         return field
     };
+
+    /**
+     * Runs `fn` while `new Date()` returns `now`. A `setSeconds()` call beyond `maxSetSeconds` throws,
+     * so a loop whose step cannot advance the clock fails the test instead of hanging the run.
+     * @param {Number}   now
+     * @param {Function} fn
+     * @param {Number}   [maxSetSeconds=Infinity]
+     * @returns {Promise<*>}
+     */
+    const atClock = async (now, fn, maxSetSeconds=Infinity) => {
+        const NativeDate = globalThis.Date;
+
+        let calls = 0;
+
+        globalThis.Date = class FixedDate extends NativeDate {
+            static now() {
+                return now
+            }
+
+            constructor(...args) {
+                super(...(args.length ? args : [now]))
+            }
+
+            setSeconds(...args) {
+                if (++calls > maxSetSeconds) {
+                    throw new Error(`setSeconds() called more than ${maxSetSeconds} times`)
+                }
+
+                return super.setSeconds(...args)
+            }
+        };
+
+        try {
+            return await fn()
+        } finally {
+            globalThis.Date = NativeDate
+        }
+    };
+
+    /**
+     * @param {Number} now
+     * @param {Object} bounds
+     * @param {String} cleared
+     * @returns {Promise<String[]>}
+     */
+    const clearedBoundItems = (now, bounds, cleared) => atClock(now, async () => {
+        const field = await create(TimeField, {stepSize: 1, ...bounds});
+
+        field[cleared] = null;
+
+        return field.collection.items.map(item => item.value)
+    });
+
+    const atZeroSeconds   = new Date(2041, 0, 19, 12, 0, 0, 0).getTime(),
+          atNonZeroSecond = new Date(2041, 0, 19, 12, 0, 37, 250).getTime();
 
     test.afterEach(() => {
         fields.forEach(field => !field.isDestroyed && field.destroy());
@@ -163,6 +219,33 @@ test.describe('Neo.form.field.Date / Neo.form.field.Time picker lifecycle', () =
 
         expect(() => { field.minValue = '09:00' }).not.toThrow();
         expect(field.collection.count).toBe(0)
+    });
+
+    test('Time: a cleared minValue ignores the seconds of the current clock', async () => {
+        const bounds  = {minValue: '00:00:00', maxValue: '00:01:00'},
+              control = await clearedBoundItems(atZeroSeconds, bounds, 'minValue');
+
+        expect(control, 'control: 00:00:00 to 00:01:00 in 1 second steps at :00').toHaveLength(61);
+        expect(await clearedBoundItems(atNonZeroSecond, bounds, 'minValue'), 'at :37.250').toEqual(control)
+    });
+
+    test('Time: a cleared maxValue ignores the seconds of the current clock', async () => {
+        const bounds  = {minValue: '23:58:00', maxValue: '23:59:00'},
+              control = await clearedBoundItems(atZeroSeconds, bounds, 'maxValue');
+
+        expect(control, 'control: 23:58:00 to 23:59:00 in 1 second steps at :00').toHaveLength(61);
+        expect(await clearedBoundItems(atNonZeroSecond, bounds, 'maxValue'), 'at :37.250').toEqual(control)
+    });
+
+    test('Time: a stepSize below one second yields no items instead of an endless loop', async () => {
+        await atClock(atNonZeroSecond, async () => {
+            const field = await create(TimeField, {stepSize: 0.5, minValue: '09:00', maxValue: '09:01'});
+
+            expect(field.collection.count).toBe(0);
+
+            expect(() => { field.minValue = null }, 'clearing minValue').not.toThrow();
+            expect(field.collection.count).toBe(0)
+        }, 1000)
     });
 
     test('Time: setting a value without a time trigger does not throw', async () => {
