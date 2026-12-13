@@ -8,15 +8,15 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import fs             from 'node:fs';
-import path           from 'node:path';
+import {test, expect}  from '@playwright/test';
+import fs              from 'node:fs';
+import path            from 'node:path';
 import {fileURLToPath} from 'node:url';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import Carousel       from '../../../../src/component/Carousel.mjs';
-import Store          from '../../../../src/data/Store.mjs';
-import TaskManager    from '../../../../src/manager/Task.mjs';
+import Neo             from '../../../../src/Neo.mjs';
+import * as core       from '../../../../src/core/_export.mjs';
+import Carousel        from '../../../../src/component/Carousel.mjs';
+import Store           from '../../../../src/data/Store.mjs';
+import TaskManager     from '../../../../src/manager/Task.mjs';
 
 const carouselCssPath = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
