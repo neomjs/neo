@@ -89,6 +89,14 @@ class Video extends BaseComponent {
     }
 
     /**
+     * Counts url changes after the first value. Each change gives the media node a fresh id.
+     * A fresh id makes the browser build a new video element. The new element reads the new source.
+     * @member {Number} mediaGeneration=0
+     * @protected
+     */
+    mediaGeneration = 0
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -171,6 +179,11 @@ class Video extends BaseComponent {
             {vdom} = me,
             media  = VDomUtil.getFlags(vdom, 'media')[0];
 
+        if (oldValue !== undefined) {
+            me.mediaGeneration++;
+            media.id = me.getMediaId()
+        }
+
         if (!value) {
             if (oldValue) {
                 media.cn = [];
@@ -207,10 +220,16 @@ class Video extends BaseComponent {
     ensureStableIds() {
         super.ensureStableIds();
 
-        let ghost = VDomUtil.getFlags(this.vdom, 'ghost')[0];
+        let me    = this,
+            ghost = VDomUtil.getFlags(me.vdom, 'ghost')[0],
+            media = VDomUtil.getFlags(me.vdom, 'media')[0];
 
         if (ghost) {
-            ghost.id = this.getGhostId()
+            ghost.id = me.getGhostId()
+        }
+
+        if (media) {
+            media.id = me.getMediaId()
         }
     }
 
@@ -220,6 +239,15 @@ class Video extends BaseComponent {
      */
     getGhostId() {
         return `${this.id}__ghost`
+    }
+
+    /**
+     * Returns the current DOM id of the media node.
+     * The id changes with every url change after the first value.
+     * @returns {String}
+     */
+    getMediaId() {
+        return `${this.id}__media_${this.mediaGeneration}`
     }
 
     /**
