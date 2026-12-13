@@ -54,22 +54,29 @@ test.describe('Neo.component.Clock', () => {
         })
     }
 
-    test('a numeric size writes both inline dimensions in pixels', async ({page}) => {
-        await configure(page, {size: 300});
-        const clock = page.locator(`#${componentId}`);
-        await expect.poll(() => clock.evaluate(node => [node.style.width, node.style.height]))
-            .toEqual(['300px', '300px'])
+    test('a numeric size writes the inline width in pixels and keeps a square aspect ratio', async ({page}) => {
+    await configure(page, {size: 300});
+    const clock = page.locator(`#${componentId}`);
+
+    await expect.poll(() => clock.evaluate(node => [
+        node.style.width,
+        node.style.height,
+        getComputedStyle(node).aspectRatio
+    ])).toEqual(['300px', '', '1 / 1'])
     });
 
     test('a non-numeric size clears previously written inline dimensions', async ({page}) => {
-        const clock = page.locator(`#${componentId}`);
-        await configure(page, {size: 300});
-        await expect.poll(() => clock.evaluate(node => [node.style.width, node.style.height]))
-            .toEqual(['300px', '300px']);
+    const clock = page.locator(`#${componentId}`);
 
-        await configure(page, {size: '50%'});
-        await expect.poll(() => clock.evaluate(node => [node.style.width, node.style.height]))
-            .toEqual(['', ''])
+    await configure(page, {size: 300});
+    await expect.poll(() => clock.evaluate(node => node.style.width)).toBe('300px');
+
+    await configure(page, {size: '50%'});
+    await expect.poll(() => clock.evaluate(node => [
+        node.style.width,
+        node.style.height,
+        node.style.getPropertyValue('--neo-clock-hand-scale')
+    ])).toEqual(['', '', ''])
     });
 
     test('showDisc removes and restores the rendered disc class', async ({page}) => {
