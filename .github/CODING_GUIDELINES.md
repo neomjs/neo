@@ -422,9 +422,10 @@ to no class, its own module under `src/util/**` consumed by import.
 Keep immutable internal constants such as regexes and private grammar tables at module scope.
 Use a `static config` descriptor (`{[isDescriptor]: true, merge: 'shallow', value: {...}}`) or a static class field for consumer- or subclass-extensible maps, labels and options.
 
-`buildScripts/util/check-class-module-scope.mjs` enforces this over `{src,apps,examples}/**/*.mjs`, gated on the file
-declaring a class. A new helper fails `lint-staged` and CI. The baseline records debt being paid down —
-it is not a place to put new debt.
+`buildScripts/util/check-class-module-scope.mjs` enforces this over `{src,apps,examples}/**/*.mjs`, classless
+modules included: only `src/util/`, `src/functional/`, `src/ai/` and the bootstrap files are exempt, and an
+`apps/` or `examples/` entry module's exported `onStart` is its start hook, not a helper. A new helper fails `lint-staged` and CI. The
+baseline records debt being paid down — it is not a place to put new debt.
 
 **What "migrate on next touch" does and does not mean.** A baselined entry is a prompt to move the
 helper onto the class the next time its file is opened — not an obligation to move it regardless of
