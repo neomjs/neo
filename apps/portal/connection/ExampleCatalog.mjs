@@ -1,5 +1,5 @@
 import Xhr                                                                  from '../../../src/data/connection/Xhr.mjs';
-import {displayOrder, editionResource, orderCatalog, withEditionMembership} from './catalogRecords.mjs';
+import {editionResource, orderCatalog, withEditionMembership}               from './catalogRecords.mjs';
 
 /**
  * @summary Reads the examples catalog from its folder for the catalog Store's pipeline: `url` names `index.json`,
@@ -23,12 +23,36 @@ class ExampleCatalog extends Xhr {
 
     /**
      * @summary Puts records into display order. Authored order comes first through `orderCatalog`. Featured
-     * records then lead and the newest releases follow. The Node catalog reader keeps authored order alone.
+     * records then lead. A record without `since` shares the newest release tier. The release before it comes
+     * next and the rest close the list. Versions compare by number. A catalog without any `since` keeps
+     * authored order. The Node catalog reader keeps authored order alone.
      * @param {Object[]} records
      * @returns {Object[]} A new array
      */
     static order(records) {
-        return displayOrder(orderCatalog(records))
+        let ordered  = orderCatalog(records),
+              versions = [...new Set(ordered.map(record => record.since).filter(Boolean))];
+
+        if (!versions.length) return ordered;
+
+        let parts   = version => version.split('.').map(part => parseInt(part, 10) || 0),
+              compare = (a, b) => {
+                  let left = parts(a), right = parts(b);
+
+                  for (let index = 0; index < Math.max(left.length, right.length); index++) {
+                      if ((left[index] || 0) !== (right[index] || 0)) return (left[index] || 0) - (right[index] || 0)
+                  }
+
+                  return 0
+              },
+              newest  = versions.sort(compare).at(-1),
+              before  = versions.at(-2),
+              tier    = record => record.featured ? 0
+                  : !record.since || record.since === newest ? 1
+                  : record.since === before ? 2
+                  : 3;
+
+        return [...ordered].sort((a, b) => tier(a) - tier(b))
     }
 
     /**
@@ -48,7 +72,7 @@ class ExampleCatalog extends Xhr {
                   super.read({headers, url: Neo.config.resourcesPath + editionResource}).catch(() => null)
               ]);
 
-        return {json: withEditionMembership(ExampleCatalog.order(groups.flatMap(group => group.json)), edition?.json)}
+        return {json: withEditionMembership(this.constructor.order(groups.flatMap(group => group.json)), edition?.json)}
     }
 }
 
