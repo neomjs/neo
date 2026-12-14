@@ -132,16 +132,10 @@ class Carousel extends Component {
                 }
             });
 
-            me.vdom.cn[0].cn[0].removeDom = true;
+            me.updateArrowVisibility();
             me.update()
         } else if (oldValue) {
-            // Restore the arrows, unless there are too few items to rotate (see createBaseItems())
-            if ((me.store?.getCount() || 0) < 2) {
-                me.vdom.cn[0].cn[0].removeDom = true
-            } else {
-                delete me.vdom.cn[0].cn[0].removeDom
-            }
-
+            me.updateArrowVisibility();
             me.update()
         }
     }
@@ -196,11 +190,7 @@ class Carousel extends Component {
             positionArray: ['neo-carousel--translate-x-full', 'neo-carousel-translate-x-0', 'neo-carousel-translate-x-full']
         });
 
-        if (me.autoRun || count < 2) {
-            me.vdom.cn[0].cn[0].removeDom = true
-        } else {
-            delete me.vdom.cn[0].cn[0].removeDom
-        }
+        me.updateArrowVisibility(count);
 
         if (count === 1) {
             items.push(me.createItem(0, 1))
@@ -371,6 +361,21 @@ class Carousel extends Component {
         let id = this.id;
 
         TaskManager.get(id) && TaskManager.stop(id, true)
+    }
+
+    /**
+     * @summary Hides the navigation arrows while `autoRun` is active or when there are too few items to rotate, otherwise shows them.
+     * @param {Number} [count=this.store?.getCount() || 0] The number of store records
+     * @protected
+     */
+    updateArrowVisibility(count=this.store?.getCount() || 0) {
+        let me = this;
+
+        if (me.autoRun || count < 2) {
+            me.vdom.cn[0].cn[0].removeDom = true
+        } else {
+            delete me.vdom.cn[0].cn[0].removeDom
+        }
     }
 
     /**
