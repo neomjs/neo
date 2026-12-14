@@ -56,6 +56,8 @@ The server serves the same app from each environment:
 -   Production build: `http://localhost:8080/dist/production/apps/<app>/`
 -   ESM build: `http://localhost:8080/dist/esm/apps/<app>/`
 
+**Static app assets:** files under `apps/<app>/resources/` need no extra build step. A logo placed at `apps/<app>/resources/logo.svg` resolves as `./resources/logo.svg` both in development mode and in every `dist/` environment, because the builds copy that folder as is.
+
 ## Understanding the Four Environments
 
 A unique advantage of Neo.mjs is its support for four distinct environments, allowing you to switch between a rapid, zero-builds development workflow and highly optimized deployment builds. Understanding these environments is key to leveraging the full power of the engine.
