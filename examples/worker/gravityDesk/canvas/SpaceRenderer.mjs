@@ -17,6 +17,8 @@ class SpaceRenderer extends SpaceSurface {
          * @protected
          */
         className: 'Neo.examples.worker.gravityDesk.canvas.SpaceRenderer',
+        /** @member {Class} engineClass Simulation class instantiated for this surface. */
+        engineClass: PhysicsEngine,
         /**
          * Mass of the next body the launcher places.
          * @member {Number} mass=2
@@ -65,9 +67,11 @@ class SpaceRenderer extends SpaceSurface {
     construct(config) {
         super.construct(config);
 
-        this.set({
-            clock : Neo.create(FrameClock, {onFrame: this.renderLoop}),
-            engine: Neo.create(PhysicsEngine)
+        let me = this;
+
+        me.set({
+            clock : Neo.create(FrameClock, {onFrame: me.renderLoop}),
+            engine: Neo.create(me.engineClass)
         })
     }
 
@@ -153,20 +157,22 @@ class SpaceRenderer extends SpaceSurface {
     }
 
     /**
-     * @summary Transfers only massive-body telemetry to the App Worker.
+     * @summary Reports the bodies and tracer counts without transferring the particle buffer.
      * @returns {Object}
      */
     getStatus() {
-        let {engine, sky} = this;
+        let {chart, engine, sky} = this,
+            particles            = engine.particles ? engine.particles.length / 4 : 0;
 
         return {
             ...engine.snapshot(),
-            capacity    : PhysicsEngine.capacity,
-            count       : engine.bodies.length,
-            mode        : sky ? 'WebGL2' : '2D',
-            particles   : engine.particles ? PhysicsEngine.particleCount : 0,
-            preset      : engine.preset,
-            sharedCanvas: Neo.currentWorker.isSharedWorker
+            capacity        : engine.constructor.capacity,
+            count           : engine.bodies.length,
+            mode            : sky ? 'WebGL2' : '2D',
+            particles,
+            preset          : engine.preset,
+            sharedCanvas    : Neo.currentWorker.isSharedWorker,
+            visibleParticles: chart ? Math.ceil(particles / chart.constructor.particleStride) : particles
         }
     }
 
@@ -248,7 +254,7 @@ class SpaceRenderer extends SpaceSurface {
         if (phase === 'cancel') {
             me.aim = null
         } else if (phase === 'start' || phase === 'place') {
-            if (me.aim || me.engine.bodies.length >= PhysicsEngine.capacity) {
+            if (me.aim || me.engine.bodies.length >= me.engine.constructor.capacity) {
                 return
             }
 

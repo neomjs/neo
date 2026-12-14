@@ -19,6 +19,8 @@ class DeskRenderer extends Base {
          * @protected
          */
         className: 'Neo.examples.worker.gravityDesk.canvas.DeskRenderer',
+        /** @member {Class} engineClass Simulation class shared by all desk windows. */
+        engineClass: DeskWorld,
         /**
          * @member {Object} remote
          * @reactive
@@ -148,7 +150,7 @@ class DeskRenderer extends Base {
         canvas.addEventListener('webglcontextlost',     me.onContextLostListener);
         canvas.addEventListener('webglcontextrestored', me.onContextRestoredListener);
 
-        me.set({deskCanvas: canvas, sky: Spacetime.link(gl)});
+        me.set({deskCanvas: canvas, sky: Spacetime.link(gl, me.engine.constructor)});
 
         if (!me.sky) {
             me.releaseContext()
@@ -233,7 +235,7 @@ class DeskRenderer extends Base {
         me.surfaces.get(canvasId)?.clearGraph();
 
         if (!me.engine) {
-            me.engine = Neo.create(DeskWorld)
+            me.engine = Neo.create(me.engineClass)
         }
 
         if (!me.deskCanvas) {
@@ -268,7 +270,7 @@ class DeskRenderer extends Base {
     onContextRestored() {
         let me = this;
 
-        me.sky = Spacetime.link(me.deskCanvas.getContext('webgl2'));
+        me.sky = Spacetime.link(me.deskCanvas.getContext('webgl2'), me.engine.constructor);
 
         if (!me.sky) {
             me.releaseContext()

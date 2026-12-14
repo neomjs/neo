@@ -7,6 +7,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import BodyStore      from '../../../../examples/worker/gravityDesk/Store.mjs';
 import DeskRenderer   from '../../../../examples/worker/gravityDesk/canvas/DeskRenderer.mjs';
+import DeskWorld      from '../../../../examples/worker/gravityDesk/canvas/DeskWorld.mjs';
 import EphemerisGrid  from '../../../../examples/worker/gravityDesk/EphemerisGrid.mjs';
 import FrameClock     from '../../../../examples/worker/FrameClock.mjs';
 import FrameMeter     from '../../../../examples/worker/gravityDesk/canvas/FrameMeter.mjs';
@@ -49,16 +50,16 @@ function recordingContext(calls) {
 }
 
 /**
- * @summary A WebGL2 stand-in that links every program and records each uniform upload by name.
+ * @summary A WebGL2 stand-in that records shader inputs, buffer allocations and uniform uploads.
  * @param {Array[]} calls Receives `[method, location, ...values]`
  * @returns {Object}
  */
 function recordingGl(calls) {
-    return new Proxy({canvas: {height: 500, width: 1000}}, {
+    return new Proxy({canvas: Object.assign(new EventTarget(), {height: 500, width: 1000})}, {
         get: (target, key) => key in target ? target[key]
             : key === 'getProgramParameter' ? () => true
             : key === 'getUniformLocation' ? (program, name) => name
-            : String(key).startsWith('uniform') ? (...args) => calls.push([key, ...args])
+            : String(key).startsWith('uniform') || key === 'shaderSource' || key === 'bufferData' ? (...args) => calls.push([key, ...args])
             : () => ({})
     })
 }
@@ -125,6 +126,17 @@ test.describe('Gravity Desk scene description', () => {
         }
     });
 
+    test('a black hole has the same horizon on the chart and in the shader field', () => {
+        engine.reset('binary');
+        let [hole] = engine.bodies,
+            radius = engine.constructor.horizonRadius(hole.mass);
+
+        chart.draw({...scene, bodies: engine.bodies});
+        sky.draw({...scene, bodies: engine.bodies});
+        expect(calls2d).toContainEqual(['arc', hole.x, hole.y, radius, 0, 2 * Math.PI]);
+        expect(sky.field[3]).toBeCloseTo(radius)
+    });
+
     test('both renderers take each theme palette from SpaceSurface.colors, uploading it once per change', () => {
         for (let theme of ['light', 'dark']) {
             let colors = SpaceSurface.colors[theme],
@@ -138,6 +150,113 @@ test.describe('Gravity Desk scene description', () => {
             expect(skyRgb()[0][2]).toEqual(sky.rgb(colors.sky));
             expect(calls2d).toContainEqual(['set', 'fillStyle', colors.sky]);
             glCalls.length = 0
+        }
+    })
+});
+
+test.describe('Gravity Desk engine limits', () => {
+    class SmallEngine extends PhysicsEngine {
+        static capacity      = 2
+        static particleCount = 8
+        static trailLength   = 3
+
+        static config = {className: 'Test.Unit.GravityDesk.SmallEngine'}
+    }
+
+    let Engine   = Neo.setupClass(SmallEngine),
+        Renderer = Neo.setupClass(class extends SpaceRenderer.constructor {
+            static config = {className: 'Test.Unit.GravityDesk.SmallRenderer', singleton: false, engineClass: Engine}
+        }),
+        engine, renderer;
+
+    test.beforeEach(() => {
+        renderer = Neo.create(Renderer);
+        engine = renderer.engine
+    });
+
+    test.afterEach(() => {
+        renderer.destroy()
+    });
+
+    test('a subclass limits body admission, launch previews, telemetry and the two disks', () => {
+        renderer.reset({preset: 'bridge'});
+        renderer.updateSize({width: 500, height: 500});
+
+        expect(renderer.getStatus()).toMatchObject({capacity: 2, count: 2, particles: 8});
+        renderer.updateLaunch({phase: 'start', x: 100, y: 200});
+        expect(renderer.aim).toBeNull();
+        expect(engine.addBody(engine.bodies[0])).toBeNull();
+        expect(engine.particles).toHaveLength(8 * 4);
+
+        for (let i = 0; i < 8; i++) {
+            let host = engine.bodies[i < 4 ? 0 : 1];
+
+            expect(Math.hypot(engine.particles[4 * i] - host.x, engine.particles[4 * i + 1] - host.y)).toBeLessThan(210)
+        }
+
+        engine.reset();
+        expect(engine.bodies).toHaveLength(2)
+    });
+
+    test('the readout counts the tracers each renderer actually draws', () => {
+        let calls = [],
+            cpu   = Neo.create(Renderer, {contextType: '2d'});
+
+        try {
+            cpu.context = recordingContext(calls);
+            cpu.onGraphMounted();
+            cpu.reset({preset: 'bridge'});
+            cpu.chart.drawParticles({particles: cpu.engine.particles, colors: SpaceSurface.colors.dark, pixel: 1, warmStart: 4});
+            expect(calls.filter(([name]) => name === 'fillRect')).toHaveLength(1);
+            expect(cpu.getStatus()).toMatchObject({particles: 8, visibleParticles: 1});
+
+            renderer.context = recordingGl([]);
+            renderer.onGraphMounted();
+            renderer.reset({preset: 'bridge'});
+            expect(renderer.getStatus()).toMatchObject({particles: 8, visibleParticles: 8})
+        } finally {
+            cpu.destroy()
+        }
+    });
+
+    test('a short history wraps in order and both drawing paths use the subclass limits', () => {
+        let body = engine.addBody({type: 'planet', mass: 1, x: 0, y: 0, vx: 600, vy: 0}),
+            cpu  = Neo.create(SpaceSurface, {engine, contextType: '2d'}),
+            gpu  = renderer,
+            gl   = [],
+            draw = [];
+
+        try {
+            engine.advance(4 / 60);
+            expect(body.samples).toBe(3);
+            expect([...body.trail]).toEqual([40, 0, 20, 0, 30, 0]);
+
+            cpu.context = recordingContext(draw);
+            gpu.context = recordingGl(gl);
+            cpu.onGraphMounted();
+            gpu.onGraphMounted();
+            cpu.draw();
+            gpu.draw();
+            expect(cpu.chart.path[0]).toBe(20);
+            expect(gpu.sky.path[0]).toBe(20);
+            expect(gpu.sky.field).toHaveLength(2 * 4);
+            expect(cpu.chart.path).toHaveLength((3 * 8 + 2) * 3);
+            expect(gpu.sky.path).toHaveLength(cpu.chart.path.length);
+            expect(gpu.sky.vertices).toHaveLength(gpu.sky.path.length * 2);
+            expect(gl.filter(([key]) => key === 'bufferData').map(call => call[2])).toEqual([8 * 4 * 4, gpu.sky.vertices.byteLength]);
+
+            let shaders = gl.filter(([key]) => key === 'shaderSource');
+
+            expect(shaders).toHaveLength(2);
+            for (let [, , source] of shaders) {
+                expect(source).toContain('uniform vec4 bodies[2]')
+            }
+
+            gpu.context.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}));
+            gpu.context.canvas.dispatchEvent(new Event('webglcontextrestored'));
+            expect(gpu.sky.field).toHaveLength(2 * 4)
+        } finally {
+            cpu.destroy()
         }
     })
 });
@@ -310,7 +429,8 @@ test.describe('Gravity Desk orbital dynamics', () => {
             strip;
 
         let renderer = {
-            gl: {
+            engineClass: engine.constructor,
+            gl         : {
                 bufferSubData(target, offset, data, from, length) {
                     strip = data.slice(from, from + length)
                 },
@@ -391,6 +511,33 @@ test.describe('Gravity Desk orbital dynamics', () => {
         for (let [i, body] of engine.bodies.entries()) {
             expect(Math.hypot(body.x - initial[i][0], body.y - initial[i][1])).toBeLessThan(2)
         }
+    });
+
+    test('snapshot is a pure read before and after establishing a baseline', () => {
+        engine.reset('assist');
+        let first = engine.snapshot();
+
+        expect(engine.energy0).toBeNull();
+        expect(engine.snapshot()).toEqual(first);
+        engine.advance(.2);
+        expect(engine.energy0).toBe(first.total);
+        expect(engine.snapshot()).toEqual(engine.snapshot());
+        expect(engine.energy0).toBe(first.total);
+
+        let probe = engine.bodies[1];
+
+        engine.editBody({id: probe.id, mass: probe.mass});
+        expect(engine.energy0).toBe(first.total);
+        engine.editBody({id: probe.id, mass: 10});
+        expect(engine.energy0).toBeNull();
+        let edited = engine.snapshot();
+
+        expect(edited.drift).toBe(0);
+        expect(engine.energy0).toBeNull();
+        engine.advance(.01);
+        expect(engine.energy0).toBe(edited.total);
+        engine.editBody({id: probe.id, remove: true});
+        expect(engine.energy0).toBeNull()
     });
 
     test('the measured drift agrees with independent energy and resets when a body is added', () => {
@@ -798,9 +945,10 @@ test.describe('Gravity Desk GL lifecycle', () => {
     /**
      * @summary A desk that takes its shared contexts from `canvases`, one per context it creates.
      * @param {Object[]} canvases `glCanvas()` results
+     * @param {Class} [engineClass=DeskWorld] Simulation class used when the first surface joins
      * @returns {Neo.examples.worker.gravityDesk.canvas.DeskRenderer}
      */
-    function createDesk(canvases) {
+    function createDesk(canvases, engineClass=DeskWorld) {
         class TestDesk extends DeskRenderer.constructor {
             static config = {
                 className: `Test.Unit.GravityDesk.Desk${++classes}`,
@@ -813,7 +961,7 @@ test.describe('Gravity Desk GL lifecycle', () => {
             }
         }
 
-        return Neo.create(Neo.setupClass(TestDesk))
+        return Neo.create(Neo.setupClass(TestDesk), {engineClass})
     }
 
     test.beforeEach(() => {
@@ -824,6 +972,25 @@ test.describe('Gravity Desk GL lifecycle', () => {
 
     test.afterEach(() => {
         Neo.currentWorker.canvasWindowMap = canvasWindowMap
+    });
+
+    test('a shared sky retains the desk subclass capacity when its context is restored', () => {
+        let World = Neo.setupClass(class extends DeskWorld {
+                static capacity = 2
+                static config = {className: 'Test.Unit.GravityDesk.LimitedWorld'}
+            }),
+            shared = glCanvas(),
+            desk   = createDesk([shared], World);
+
+        try {
+            desk.initGraph({canvasId: 'star', windowId: 'a'});
+            expect(desk.sky.field).toHaveLength(8);
+            shared.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}));
+            shared.canvas.dispatchEvent(new Event('webglcontextrestored'));
+            expect(desk.sky.field).toHaveLength(8)
+        } finally {
+            desk.destroy()
+        }
     });
 
     test('a sky that fails to link deletes its program and releases the desk context, and the next window retries', () => {
