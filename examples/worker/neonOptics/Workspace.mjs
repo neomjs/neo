@@ -1,6 +1,5 @@
 import BenchCanvas    from './BenchCanvas.mjs';
 import BenchCodec     from './BenchCodec.mjs';
-import BenchState     from './BenchState.mjs';
 import DockWorkspace  from '../../../src/dashboard/dock/Workspace.mjs';
 import ElementsPane   from './ElementsPane.mjs';
 import LayoutAdapter  from '../../../src/dashboard/dock/projection/LayoutAdapter.mjs';
@@ -26,6 +25,12 @@ class OpticsWorkspace extends DockWorkspace {
          */
         className: 'Neo.examples.worker.neonOptics.Workspace',
         /**
+         * Active declared dock perspective (`'desktop'` split or `'compact'` tabbed phone layout).
+         * @member {String} activePerspective='desktop'
+         * @reactive
+         */
+        activePerspective: 'desktop',
+        /**
          * @member {String[]} cls=['neon-optics-workspace']
          * @reactive
          */
@@ -43,27 +48,31 @@ class OpticsWorkspace extends DockWorkspace {
             spectrum: {module: SpectrumCanvas, header: {text: 'Spectrum'},      closable: false, pinnable: false}
         },
         /**
-         * @member {Object} stateProvider={module:BenchState}
+         * Named desktop and compact-viewport dock arrangements.
+         * @member {Object} perspectives
          */
-        stateProvider: {module: BenchState},
-        /**
-         * @member {Object} zones
-         */
-        zones: {
-            center: {
-                orientation: 'horizontal',
-                sizes      : [0.64, 0.36],
-                children   : [{
-                    items: ['bench']
-                }, {
-                    orientation: 'vertical',
-                    sizes      : [0.56, 0.44],
+        perspectives: {
+            compact: {
+                center: {
+                    items: ['bench', 'elements', 'spectrum']
+                }
+            },
+            desktop: {
+                center: {
+                    orientation: 'horizontal',
+                    sizes      : [0.64, 0.36],
                     children   : [{
-                        items: ['elements']
+                        items: ['bench']
                     }, {
-                        items: ['spectrum']
+                        orientation: 'vertical',
+                        sizes      : [0.56, 0.44],
+                        children   : [{
+                            items: ['elements']
+                        }, {
+                            items: ['spectrum']
+                        }]
                     }]
-                }]
+                }
             }
         }
     }
