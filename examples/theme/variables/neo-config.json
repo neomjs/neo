@@ -5,6 +5,7 @@
     "environment"     : "development",
     "mainPath"        : "./Main.mjs",
     "mainThreadAddons": [
+        "DragDrop",
         "Navigator",
         "ResizeObserver",
         "Stylesheet"
