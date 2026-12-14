@@ -172,6 +172,7 @@ const PRIORITIES = new Map([
     ['guides/testing/DockLayoutsTesting'              , 0.8],
     ['tutorials/Portfolio'                            , 0.9],
     ['tutorials/DockLayoutsFirstLayout'               , 0.8],
+    ['tutorials/BuildADraftFirstDispatchBridge'        , 0.8],
     ['tutorials/EnterpriseGrid'                       , 0.8],
     ['tutorials/DataPipelineWorkers'                  , 0.8],
     ['tutorials/Earthquakes'                          , 0.8],
