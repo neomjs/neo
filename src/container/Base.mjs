@@ -208,8 +208,12 @@ class Container extends Component {
     }
 
     /**
-     * @summary Cascades unmounts immediately; to keep `mounted` aligned with live DOM/vnode truth, cascades `mounted: true`
-     * only to items whose vnode exists (or when test-mode VDOM updates are disabled), leaving unrendered items to the `syncVnodeTree` of the render that draws them.
+     * @summary Cascades unmounts immediately; to keep `mounted` aligned with live DOM/vnode truth, cascades
+     * `mounted: true` only to items the container's landed tree contains — the ids of its synced `vnode`, read once
+     * per mount transition (or to every item when test-mode VDOM updates are disabled). A child whose vnode a
+     * vnode-only render prepared was never written to the main thread, so passing `mounted: true` on vnode presence
+     * alone resolves its mount while it still has no DOM; unwritten items are left to the `syncVnodeTree` of the
+     * render that draws them.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -218,12 +222,31 @@ class Container extends Component {
         if (oldValue !== undefined) {
             super.afterSetMounted(value, oldValue);
 
-            let vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests;
+            let vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests,
+                landedIds;
+
+            if (value && !vdomDisabledInTest) {
+                let childNodes = this.vnode?.childNodes ?? [];
+
+                landedIds = new Set();
+
+                for (let i = 0, len = childNodes.length; i < len; i++) {
+                    childNodes[i].id && landedIds.add(childNodes[i].id)
+                }
+            }
 
             for (let i = 0, {items} = this, {length} = items; i < length; i++) {
-                if (!items[i].vdom.removeDom && (!value || vdomDisabledInTest || Boolean(items[i].vnode))) {
-                    items[i].mounted = value
+                let item = items[i];
+
+                if (item.vdom.removeDom) continue;
+
+                if (value && !vdomDisabledInTest) {
+                    // The item's own vnode and the container's landed tree have to agree: a vnode main never wrote
+                    // renders nothing, and mounting it would resolve hooks over a node the DOM does not hold.
+                    if (!item.vnode || (!landedIds.has(item.id) && !landedIds.has(item.vdom.id))) continue
                 }
+
+                item.mounted = value
             }
         }
     }
