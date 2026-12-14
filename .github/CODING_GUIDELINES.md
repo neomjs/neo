@@ -142,17 +142,17 @@ class Base extends Component {
     }
 
     /**
+     * Aborts the ripple cleanup wait of the latest click. Null while no ripple runs.
+     * @member {AbortController|null} #rippleController=null
+     * @private
+     */
+    #rippleController = null
+    /**
      * Time in ms for the ripple effect when clicking on the button.
      * Only active if useRippleEffect is set to true.
      * @member {Number} rippleEffectDuration=400
      */
     rippleEffectDuration = 400
-    /**
-     * Internal flag to store the last setTimeout() id for ripple effect remove node callbacks
-     * @member {Number} #rippleTimeoutId=null
-     * @private
-     */
-    #rippleTimeoutId = null
 
     /**
      * Triggered after the route config got changed
