@@ -1470,7 +1470,7 @@ class Collection extends Base {
      */
     shift() {
         let mutation = this.splice(0, 1);
-        return mutation.addedItems[0]
+        return mutation.removedItems[0]
     }
 
     /**
