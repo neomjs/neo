@@ -36,6 +36,13 @@ class ActionButton extends Button {
          */
         actionLabel_: null,
         /**
+         * Opts into `Neo.button.Base#syncToneUiCls` so toned appearances reuse `neo-button-<ui>` while untoned
+         * actions preserve their subclass-only fallback styling.
+         * @member {Boolean} mapToneUiCls=true
+         * @protected
+         */
+        mapToneUiCls: true,
+        /**
          * The accessible name while `pressed` is true.
          * @member {String|null} pressedActionLabel_=null
          * @reactive
@@ -125,17 +132,6 @@ class ActionButton extends Button {
         let owner = me.showOnFocus === true ? me.parent : null;
 
         owner?.applyContextualActionState ? owner.applyContextualActionState() : me.update()
-    }
-
-    /**
-     * @summary Reuses the Button skin corresponding to this subclass's configured UI.
-     * @param {String|null} value    The new value of the ui config.
-     * @param {String|null} oldValue The old value of the ui config.
-     * @protected
-     */
-    afterSetUi(value, oldValue) {
-        super.afterSetUi(value, oldValue);
-        this.removeAddCls(oldValue ? `neo-button-${oldValue}` : [], value ? `neo-button-${value}` : [])
     }
 }
 

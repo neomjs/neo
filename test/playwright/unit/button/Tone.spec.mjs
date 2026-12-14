@@ -16,10 +16,12 @@ import {test, expect}        from '@playwright/test';
 import Neo                   from '../../../../src/Neo.mjs';
 import * as core             from '../../../../src/core/_export.mjs';
 import Button                from '../../../../src/button/Base.mjs';
+import FloatingAction        from '../../../../src/button/FloatingAction.mjs';
 import MenuButton            from '../../../../src/button/Menu.mjs';
 import SplitButton           from '../../../../src/button/Split.mjs';
 import ToggleOperatorsButton from '../../../../src/filter/ToggleOperatorsButton.mjs';
 import AddColumnButton       from '../../../../src/gantt/AddColumnButton.mjs';
+import TabHeaderButton       from '../../../../src/tab/header/Button.mjs';
 import ActionButton          from '../../../../src/toolbar/ActionButton.mjs';
 
 test.describe('Neo.button.Base#tone_ and subclass parity (Node.js)', () => {
@@ -161,49 +163,104 @@ test.describe('Neo.button.Base#tone_ and subclass parity (Node.js)', () => {
         menuBtn.destroy()
     });
 
-    test('ActionButton, ToggleOperatorsButton, and AddColumnButton stamp neo-button-<ui> alongside neo-tone-<tone>', async () => {
-        const actionBtn = Neo.create(ActionButton, {
-                  appName,
-                  text: 'Delete',
-                  tone: 'danger',
-                  ui  : 'primary'
-              }),
-              toggleBtn = Neo.create(ToggleOperatorsButton, {
-                  appName,
-                  tone: 'warning',
-                  ui  : 'primary'
-              }),
-              addColBtn = Neo.create(AddColumnButton, {
-                  appName,
-                  tone: 'danger',
-                  ui  : 'primary'
-              });
+    test('opted-in subclasses preserve untoned fallback, reconcile neo-button-<ui> while toned, and restore original cls on clear', async () => {
+        // 1. Pre-change default Gantt AddColumnButton (ui: 'ghost', tone: null)
+        const defaultAddCol = Neo.create(AddColumnButton, {appName});
 
-        for (const [label, instance, expectedTone] of [
-            ['ActionButton',          actionBtn, 'danger'],
-            ['ToggleOperatorsButton', toggleBtn, 'warning'],
-            ['AddColumnButton',       addColBtn, 'danger']
+        await defaultAddCol.initVnode();
+        defaultAddCol.mounted = true;
+
+        const defaultCls = [...defaultAddCol.cls];
+        expect(defaultAddCol.cls, 'untoned default AddColumnButton retains subclass ghost cls').toContain('neo-gantt-add-column-button-ghost');
+        expect(defaultAddCol.cls, 'untoned default AddColumnButton omits neo-button-ghost').not.toContain('neo-button-ghost');
+
+        await defaultAddCol.set({tone: 'danger'});
+        expect(defaultAddCol.cls, 'toned default AddColumnButton adds neo-button-ghost').toContain('neo-button-ghost');
+        expect(defaultAddCol.cls, 'toned default AddColumnButton retains subclass ghost cls').toContain('neo-gantt-add-column-button-ghost');
+        expect(defaultAddCol.cls, 'toned default AddColumnButton adds neo-tone-danger').toContain('neo-tone-danger');
+
+        await defaultAddCol.set({ui: 'primary'});
+        expect(defaultAddCol.cls).toContain('neo-gantt-add-column-button-primary');
+        expect(defaultAddCol.cls).toContain('neo-button-primary');
+        expect(defaultAddCol.cls).not.toContain('neo-gantt-add-column-button-ghost');
+        expect(defaultAddCol.cls).not.toContain('neo-button-ghost');
+        expect(defaultAddCol.cls).toContain('neo-tone-danger');
+
+        await defaultAddCol.set({tone: null, ui: 'ghost'});
+        expect([...defaultAddCol.cls].sort(), 'cleared default AddColumnButton restores exact untoned cls').toEqual([...defaultCls].sort());
+        defaultAddCol.destroy();
+
+        // 2. Untoned ui: 'primary' across all three opted-in subclasses -> tone -> swap ui -> clear tone
+        for (const [label, Cls, ntype, extra] of [
+            ['ActionButton',          ActionButton,          'toolbar-action-button',       {text: 'Delete'}],
+            ['ToggleOperatorsButton', ToggleOperatorsButton, 'filter-toggleoperatorsbutton', {}],
+            ['AddColumnButton',       AddColumnButton,       'gantt-add-column-button',     {}]
         ]) {
-            const {vnode} = await instance.initVnode();
+            const instance = Neo.create(Cls, {
+                appName,
+                ui: 'primary',
+                ...extra
+            });
+
+            await instance.initVnode();
             instance.mounted = true;
 
-            expect(vnode.className, `${label} primary class`).toContain('neo-button-primary');
-            expect(vnode.className, `${label} tone class`).toContain(`neo-tone-${expectedTone}`);
+            const untonedCls = [...instance.cls];
+            expect(instance.cls, `${label} untoned keeps subclass primary class`).toContain(`neo-${ntype}-primary`);
+            expect(instance.cls, `${label} untoned omits neo-button-primary`).not.toContain('neo-button-primary');
+
+            await instance.set({tone: 'danger'});
+            expect(instance.cls, `${label} toned primary adds neo-button-primary`).toContain('neo-button-primary');
+            expect(instance.cls, `${label} toned primary keeps subclass primary class`).toContain(`neo-${ntype}-primary`);
+            expect(instance.cls, `${label} toned primary adds tone class`).toContain('neo-tone-danger');
 
             await instance.set({ui: 'secondary'});
-            expect(instance.cls, `${label} swaps ui class`).toContain('neo-button-secondary');
-            expect(instance.cls, `${label} removes prior ui class`).not.toContain('neo-button-primary');
-            expect(instance.cls, `${label} preserves tone class`).toContain(`neo-tone-${expectedTone}`);
+            expect(instance.cls, `${label} swaps neo-button-secondary`).toContain('neo-button-secondary');
+            expect(instance.cls, `${label} swaps subclass secondary class`).toContain(`neo-${ntype}-secondary`);
+            expect(instance.cls, `${label} drops prior neo-button-primary`).not.toContain('neo-button-primary');
+            expect(instance.cls, `${label} preserves tone class`).toContain('neo-tone-danger');
 
             await instance.set({ui: null});
-            expect(instance.cls, `${label} clears ui class`).not.toContain('neo-button-secondary');
-            expect(instance.cls, `${label} retains tone on null ui`).toContain(`neo-tone-${expectedTone}`);
+            expect(instance.cls, `${label} clears neo-button-secondary on null ui`).not.toContain('neo-button-secondary');
+            expect(instance.cls, `${label} retains tone on null ui`).toContain('neo-tone-danger');
+
+            await instance.set({tone: 'warning', ui: 'primary'});
+            expect(instance.cls).toContain('neo-button-primary');
+            expect(instance.cls).toContain(`neo-${ntype}-primary`);
+            expect(instance.cls).toContain('neo-tone-warning');
+
+            await instance.set({tone: null});
+            expect([...instance.cls].sort(), `${label} clearing tone restores exact untoned cls`).toEqual([...untonedCls].sort());
+            expect(instance.cls, `${label} clearing tone removes neo-button-primary`).not.toContain('neo-button-primary');
+
+            // Simultaneous ui swap + tone clear must leave zero mirrored neo-button-* classes
+            await instance.set({tone: 'info', ui: 'primary'});
+            await instance.set({tone: null, ui: 'secondary'});
+            expect(instance.cls).toContain(`neo-${ntype}-secondary`);
+            expect(instance.cls.filter(cls => cls.startsWith('neo-button-'))).toEqual([]);
+            expect(instance.cls.filter(cls => cls.startsWith('neo-tone-'))).toEqual([]);
 
             instance.destroy()
         }
 
-        const defaultAddCol = Neo.create(AddColumnButton, {appName});
-        expect(defaultAddCol.cls, 'AddColumnButton default ui: ghost stamps neo-button-ghost').toContain('neo-button-ghost');
-        defaultAddCol.destroy()
+        // 3. Self-painted subclasses remain outside the mapping even when both ui and tone are set
+        for (const [label, Cls, ntype] of [
+            ['FloatingAction',  FloatingAction,  'floating-action-button'],
+            ['TabHeaderButton', TabHeaderButton, 'tab-header-button']
+        ]) {
+            const instance = Neo.create(Cls, {
+                appName,
+                text: 'Self',
+                tone: 'danger',
+                ui  : 'primary'
+            });
+
+            await instance.initVnode();
+            expect(instance.mapToneUiCls, `${label} stays opted out`).toBe(false);
+            expect(instance.cls, `${label} keeps subclass ui class`).toContain(`neo-${ntype}-primary`);
+            expect(instance.cls, `${label} never mirrors neo-button-primary`).not.toContain('neo-button-primary');
+
+            instance.destroy()
+        }
     })
 });

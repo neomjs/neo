@@ -34,6 +34,13 @@ class AddColumnButton extends Button {
          */
         gantt_: null,
         /**
+         * Opts into `Neo.button.Base#syncToneUiCls` so toned appearances reuse `neo-button-<ui>` while untoned
+         * buttons preserve their subclass-only fallback styling.
+         * @member {Boolean} mapToneUiCls=true
+         * @protected
+         */
+        mapToneUiCls: true,
+        /**
          * @member {Object} menu={cls:['neo-gantt-add-column-menu'],items:[]}
          * @reactive
          */
@@ -121,17 +128,6 @@ class AddColumnButton extends Button {
         if (value) {
             this.syncLabel()
         }
-    }
-
-    /**
-     * @summary Reuses the Button skin corresponding to this subclass's configured UI.
-     * @param {String|null} value    The new value of the ui config.
-     * @param {String|null} oldValue The old value of the ui config.
-     * @protected
-     */
-    afterSetUi(value, oldValue) {
-        super.afterSetUi(value, oldValue);
-        this.removeAddCls(oldValue ? `neo-button-${oldValue}` : [], value ? `neo-button-${value}` : [])
     }
 
     /**

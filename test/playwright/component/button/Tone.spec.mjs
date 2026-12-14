@@ -138,25 +138,75 @@ test.describe('Neo.button.Base#tone_ rendered contract', () => {
         await page.evaluate(() => document.getElementById('component-test-viewport')?.removeAttribute('style'))
     });
 
-    test('ActionButton, ToggleOperatorsButton, and AddColumnButton paint filled with ui: primary + tone: danger', async ({page}) => {
+    test('ActionButton, ToggleOperatorsButton, and AddColumnButton preserve untoned paint, paint filled on toned primary, and restore on clear', async ({page}) => {
         const roles = await readRoleColors(page, [
+            '--neo-color-background-accent',
             '--neo-color-background-danger',
+            '--neo-color-border-danger',
+            '--neo-color-text-danger',
             '--neo-color-text-on-danger'
         ]);
 
+        // 1. Default Gantt AddColumnButton (ui: 'ghost', tone: null): untoned fallback keeps bordered button skin
+        const defaultGanttId = await createInstance(page, {
+                  importPath: '../gantt/AddColumnButton.mjs',
+                  ntype     : 'gantt-add-column-button',
+                  text      : 'Add column'
+              }),
+              defaultGanttBase  = await readPaint(page, defaultGanttId),
+              defaultGanttClass = await page.locator(`#${defaultGanttId}`).getAttribute('class');
+
+        expect(defaultGanttClass, 'untoned default AddColumnButton omits neo-button-ghost').not.toContain('neo-button-ghost');
+        expect(defaultGanttBase.borderTopWidth, 'untoned default AddColumnButton keeps ordinary button border').not.toBe('0px');
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, tone: 'danger'}), defaultGanttId);
+        await expect.poll(() => readPaint(page, defaultGanttId)).toMatchObject({
+            borderTopWidth: '0px',
+            textColor     : roles['--neo-color-text-danger']
+        });
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, ui: 'primary'}), defaultGanttId);
+        await expect.poll(() => readPaint(page, defaultGanttId)).toMatchObject({
+            backgroundColor: roles['--neo-color-background-danger'],
+            backgroundImage: 'none',
+            textColor      : roles['--neo-color-text-on-danger']
+        });
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, tone: null, ui: 'ghost'}), defaultGanttId);
+        await expect.poll(() => readPaint(page, defaultGanttId)).toEqual(defaultGanttBase);
+        expect(await page.locator(`#${defaultGanttId}`).getAttribute('class')).not.toContain('neo-button-ghost');
+
+        // 2. Untoned ui: 'primary' on all three opted-in subclasses -> toned danger primary -> swap ui -> clear tone
         const specs = [
-            {importPath: '../toolbar/ActionButton.mjs',          ntype: 'toolbar-action-button',       text: 'Delete', tone: 'danger', ui: 'primary'},
-            {importPath: '../filter/ToggleOperatorsButton.mjs',  ntype: 'filter-toggleoperatorsbutton',               tone: 'danger', ui: 'primary'},
-            {importPath: '../gantt/AddColumnButton.mjs',         ntype: 'gantt-add-column-button',     text: 'Remove', tone: 'danger', ui: 'primary'}
+            {importPath: '../toolbar/ActionButton.mjs',         ntype: 'toolbar-action-button',        text: 'Delete', ui: 'primary'},
+            {importPath: '../filter/ToggleOperatorsButton.mjs', ntype: 'filter-toggleoperatorsbutton',                 ui: 'primary'},
+            {importPath: '../gantt/AddColumnButton.mjs',        ntype: 'gantt-add-column-button',      text: 'Remove', ui: 'primary'}
         ];
 
         for (const spec of specs) {
-            const id    = await createInstance(page, spec),
-                  paint = await readPaint(page, id);
+            const id          = await createInstance(page, spec),
+                  untonedBase = await readPaint(page, id),
+                  untonedCls  = await page.locator(`#${id}`).getAttribute('class');
 
-            expect(paint.backgroundColor, `${spec.ntype} filled danger background`).toBe(roles['--neo-color-background-danger']);
-            expect(paint.textColor, `${spec.ntype} on-danger label`).toBe(roles['--neo-color-text-on-danger']);
-            expect(paint.backgroundImage, `${spec.ntype} no gradient`).toBe('none')
+            expect(untonedCls, `${spec.ntype} untoned primary omits neo-button-primary`).not.toContain('neo-button-primary');
+            expect(untonedBase.backgroundColor, `${spec.ntype} untoned primary does not gain accent primary fill`).not.toBe(roles['--neo-color-background-accent']);
+
+            await page.evaluate(buttonId => Neo.worker.App.setConfigs({id: buttonId, tone: 'danger'}), id);
+            await expect.poll(() => readPaint(page, id)).toMatchObject({
+                backgroundColor: roles['--neo-color-background-danger'],
+                backgroundImage: 'none',
+                textColor      : roles['--neo-color-text-on-danger']
+            });
+
+            await page.evaluate(buttonId => Neo.worker.App.setConfigs({id: buttonId, ui: 'secondary'}), id);
+            await expect.poll(() => readPaint(page, id)).toMatchObject({
+                borderTopColor: roles['--neo-color-border-danger'],
+                textColor     : roles['--neo-color-text-danger']
+            });
+
+            await page.evaluate(buttonId => Neo.worker.App.setConfigs({id: buttonId, tone: null, ui: 'primary'}), id);
+            await expect.poll(() => readPaint(page, id)).toEqual(untonedBase);
+            expect(await page.locator(`#${id}`).getAttribute('class'), `${spec.ntype} cleared primary omits neo-button-primary`).not.toContain('neo-button-primary')
         }
     });
 

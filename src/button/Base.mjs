@@ -150,6 +150,14 @@ class Button extends Component {
          */
         iconPosition_: 'start',
         /**
+         * When true on a subclass with its own `ntype`, mirrors `ui` onto `neo-button-<ui>` while `tone` is active so
+         * toned appearances reuse the generic button skin without altering untoned fallback styling. Self-painted
+         * subclasses leave this false.
+         * @member {Boolean} mapToneUiCls=false
+         * @protected
+         */
+        mapToneUiCls: false,
+        /**
          * An array representing the configuration of the menu items.
          *
          * Or a configuration object which adds custom configuration to the menu to be
@@ -258,6 +266,13 @@ class Button extends Component {
     get iconNode() {
         return this.getVdomRoot().cn[0]
     }
+    /**
+     * Tracks the mirrored `neo-button-<ui>` class currently stamped by {@link #syncToneUiCls}, or `null` when none
+     * is active, so clearing `tone` removes only what the mapping added.
+     * @member {String|null} mappedToneUiCls=null
+     * @protected
+     */
+    mappedToneUiCls = null
     /**
      * Settles once the `menu` config's list exists: its module loads on demand, so a click can arrive first.
      * Every `menu` change replaces it, and only the latest one builds a list; a cleared menu sets it to `null`.
@@ -630,13 +645,27 @@ class Button extends Component {
     }
 
     /**
-     * @summary Updates the button's orthogonal semantic tone class (`neo-tone-<tone>`).
+     * @summary Updates the button's orthogonal semantic tone class (`neo-tone-<tone>`) and reconciles opted-in subclass UI skinning.
      * @param {String|null} value    The new value of the tone config.
      * @param {String|null} oldValue The old value of the tone config.
      * @protected
      */
     afterSetTone(value, oldValue) {
-        this.removeAddCls(oldValue ? `neo-tone-${oldValue}` : [], value ? `neo-tone-${value}` : [])
+        let me = this;
+
+        me.removeAddCls(oldValue ? `neo-tone-${oldValue}` : [], value ? `neo-tone-${value}` : []);
+        me.syncToneUiCls()
+    }
+
+    /**
+     * @summary Updates the component UI class and reconciles opted-in subclass button skinning when `tone` is active.
+     * @param {String|null} value    The new value of the ui config.
+     * @param {String|null} oldValue The old value of the ui config.
+     * @protected
+     */
+    afterSetUi(value, oldValue) {
+        super.afterSetUi(value, oldValue);
+        this.syncToneUiCls()
     }
 
     /**
@@ -1040,6 +1069,21 @@ class Button extends Component {
             vdomRoot.disabled = true
         } else {
             delete vdomRoot.disabled
+        }
+    }
+
+    /**
+     * @summary Reconciles the mirrored `neo-button-<ui>` class for opted-in subclasses while `tone` is active.
+     * @protected
+     */
+    syncToneUiCls() {
+        let me   = this,
+            next = me.mapToneUiCls && me.ntype !== 'button' && me.tone && me.ui ? `neo-button-${me.ui}` : null,
+            prev = me.mappedToneUiCls;
+
+        if (next !== prev) {
+            me.mappedToneUiCls = next;
+            me.removeAddCls(prev ? [prev] : [], next ? [next] : [])
         }
     }
 
