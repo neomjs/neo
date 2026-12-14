@@ -254,11 +254,16 @@
             display              : grid;
             flex                 : none;
             gap                  : 16px 18px;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.1fr);
             padding-top          : 22px;
 
             .neo-textfield {
                 margin: 0;
+            }
+
+            .neo-textfield:last-child .neo-textfield-input {
+                padding-left : 2px !important;
+                padding-right: 2px !important;
             }
         }
 
@@ -298,6 +303,10 @@
         @container (max-width: 379px) {
             .mw-form {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .mw-form > .neo-textfield:last-child {
+                grid-column: 1 / -1;
             }
 
             .mw-two {
@@ -597,6 +606,19 @@
         flex-basis  : 100%;
         order       : 1;
         padding-left: 44px;
+    }
+
+    .middle-watch .mw-desk {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr);
+    }
+
+    .middle-watch .mw-record .mw-form,
+    .middle-watch .mw-record .mw-two {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.1fr);
+    }
+
+    .middle-watch .mw-record .mw-two .mw-note {
+        grid-column: span 2;
     }
 }
 
