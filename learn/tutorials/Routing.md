@@ -380,3 +380,5 @@ You now know how to:
 - Use the `route` config on buttons for easy, declarative navigation.
 - Create dynamic routes that accept parameters from the URL.
 - Opt into `'pathname'` routing with `routerBasePath`, `routerIgnorePaths`, `?search` edits (`Neo.Main.editRoute`), `SharedWorker` `windowId` links (`Neo.util.String.toRouteHref`), and `fileServer.mjs` `spaRoot`.
+
+Next, make a routed app work on desktop and phone with [Responsive App Shells](../guides/uibuildingblocks/ResponsiveAppShells.md).
