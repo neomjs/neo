@@ -1437,12 +1437,61 @@ test.describe('Portal examples canonical catalog', () => {
         })
     });
 
-    test('the Portal and the build order records by one rule: `order` ascending, a record without one last, ties kept', () => {
+    test('the build orders records by authored `order` ascending with a record without one last and ties kept', () => {
         const rows = [{id: 'a'}, {id: 'b', order: 20}, {id: 'c', order: 10}, {id: 'd'}, {id: 'e', order: 20}];
 
-        expect(ExampleCatalog.order(rows).map(row => row.id)).toEqual(['c', 'b', 'e', 'a', 'd']);
         expect(orderCatalog(rows).map(row => row.id)).toEqual(['c', 'b', 'e', 'a', 'd']);
         expect(rows.map(row => row.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    });
+
+    test('display order leads with featured records then the newest release then the one before it', () => {
+        const rows = [
+            {id: 'old', order: 10, since: '14.0.0'},
+            {id: 'older', order: 20, since: '13.9.0'},
+            {id: 'before', order: 30, since: '14.9.0'},
+            {id: 'newest', order: 40, since: '14.10.0'},
+            {id: 'unreleased', order: 50},
+            {id: 'featured', order: 60, since: '13.9.0', featured: true},
+            {id: 'newestTie', order: 70, since: '14.10.0'}
+        ];
+
+        // featured first. A record without `since` shares the newest tier. Exactly two release tiers follow the
+        // featured tier and 14.10.0 ranks above 14.9.0 because versions compare by number. Ties keep authored order.
+        expect(ExampleCatalog.order(rows).map(row => row.id))
+            .toEqual(['featured', 'newest', 'unreleased', 'newestTie', 'before', 'old', 'older']);
+        expect(rows.map(row => row.id)).toEqual(['old', 'older', 'before', 'newest', 'unreleased', 'featured', 'newestTie'])
+    });
+
+    test('display order keeps the order given when no record carries `since`', () => {
+        const rows = [{id: 'a', order: 20}, {id: 'b', order: 10, featured: true}];
+
+        expect(ExampleCatalog.order(rows).map(row => row.id)).toEqual(['b', 'a'])
+    });
+
+    test('the Apps page and the multi window page lead with featured records and then what the newest releases brought', () => {
+        const displayed = ExampleCatalog.order(catalog),
+              cards     = family => displayed
+                  .filter(record => Example.belongsTo(record, family) && Example.publishes(record, 'dist_prod') && record.kind !== 'component')
+                  .map(record => record.id);
+
+        const apps = [
+            'workstation', 'devindex', 'webdesktop', 'seed-library', 'pattern-room', 'copper-signal-desk', 'umbra',
+            'middle-watch', 'note-g', 'daybook', 'campanile-studio', 'proof-desk', 'shared-covid'
+        ];
+
+        expect(cards('apps').filter(id => apps.includes(id))).toEqual(apps);
+
+        const multiWindow = [
+            'workstation', 'neon-optics', 'webdesktop', 'resonance-table', 'aether-tunnel', 'last-connection',
+            'glass-house', 'umbra', 'proof-desk'
+        ];
+
+        if (catalog.some(record => record.id === 'gravity-desk')) multiWindow.splice(3, 0, 'gravity-desk');
+
+        expect(cards('multi-window').filter(id => multiWindow.includes(id))).toEqual(multiWindow);
+        // the overview keeps its featured cards in authored order
+        expect(displayed.filter(record => record.featured).map(record => record.id))
+            .toEqual(catalog.filter(record => record.featured).map(record => record.id))
     });
 
     /**
@@ -1489,7 +1538,7 @@ test.describe('Portal examples canonical catalog', () => {
             [...requests.values()].slice(1).forEach(answer => answer());
             const items = await loading;
 
-            expect(items.map(record => record.id)).toEqual(catalog.map(record => record.id));
+            expect(items.map(record => record.id)).toEqual(ExampleCatalog.order(catalog).map(record => record.id));
             expect([store.isLoadPending, store.isLoading, store.isLoaded]).toEqual([false, false, true]);
             expect(store.totalCount).toBe(catalog.length);
             expect(events.at(-1)).toMatchObject({isLoading: false, total: catalog.length})

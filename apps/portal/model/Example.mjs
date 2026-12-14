@@ -30,6 +30,7 @@ class Example extends Model {
          * `family` names the record's home group, one id of `Portal.view.examples.MainContainer#familyDefinitions`;
          * `alsoIn` lists the other groups that show it (empty by default). `component` names its renderer.
          * `featured` independently marks a showcase record and defaults to false; it does not assign a family.
+         * Optional `since` names the release that first shipped the record. A record without it is unreleased.
          * `feature` states what the example demonstrates and `lookFor` gives a concrete action.
          * Optional `scope` qualifies external dependencies or limits of that demonstration.
          * `image` names an existing published cover; a record without one stays in the catalog and gets no card.
@@ -115,6 +116,9 @@ class Example extends Model {
             name        : 'sharedWorkers',
             type        : 'Boolean',
             defaultValue: false
+        }, {
+            name: 'since',
+            type: 'String'
         }, {
             name: 'sourceUrl',
             type: 'String'

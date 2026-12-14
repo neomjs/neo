@@ -160,7 +160,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                 expect(list.properties.store.model.className).toBe('Portal.model.Example');
                 await expect(overview.locator('.neo-title').nth(0)).toHaveText('DevIndex');
                 await expect(overview.locator('.neo-title').nth(1)).toHaveText('Data Grid: 100k Rows & 200 Columns');
-                await expect(overview.locator('.neo-title').nth(2)).toHaveText('TreeGrid - Big Data');
+                await expect(overview.locator('.neo-title').nth(2)).toHaveText('Shoreline Survey');
 
                 const covered = overview.locator('.portal-example-image-card .portal-example-footer');
                 await expect(covered).toHaveCount(cards);
@@ -168,7 +168,8 @@ test.describe('Portal examples builds, card layout and live launch', () => {
 
                 const issues = overview.locator('.neo-list-item').filter({hasText: 'GitHub Issues Grid'});
                 await expect(issues.locator('.portal-example-feature')).toHaveText('Searchable issue snapshot with wrapped rows');
-                expect(await issues.locator('.preview-image').evaluate(node => getComputedStyle(node).backgroundImage))
+                await issues.scrollIntoViewIfNeeded();
+                await expect.poll(() => issues.locator('.preview-image').evaluate(node => getComputedStyle(node).backgroundImage))
                     .toContain(theme === 'neo-theme-neo-light' ? 'grid-issues-14-light.jpg' : 'grid-issues-14.jpg');
 
                 const geometry = await expectCardLayout(overview, viewport.width);

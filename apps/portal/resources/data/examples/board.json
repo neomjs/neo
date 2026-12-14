@@ -16,6 +16,7 @@
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "order": 90,
+        "since": "14.0.0",
         "alsoIn": ["drag-drop"],
         "component": "Board",
         "feature": "A kanban board and a table over one store of cards",
@@ -45,6 +46,7 @@
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "order": 1030,
+        "since": "14.0.0",
         "component": "Board",
         "feature": "One row per team over the same five columns, each with its card count",
         "lookFor": "Collapse a team, then drag a card into another team's row: the card joins that team and both counts change.",
@@ -70,6 +72,7 @@
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "order": 1190,
+        "since": "14.0.0",
         "component": "Board",
         "feature": "10,000 seeded tickets in five columns, about 100 rendered per column",
         "lookFor": "Scroll the first column to its end, then drag its last card into another column: the counts change and the DOM stays small."
@@ -89,6 +92,7 @@
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "order": 1200,
+        "since": "14.0.0",
         "component": "Board",
         "feature": "Columns with a limit: the header counts against it, and an overloaded stage stands out",
         "lookFor": "The bench is over its limit of 3. Move a repair on to Testing: the bench recovers, and Testing goes over."
@@ -108,6 +112,7 @@
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "order": 1210,
+        "since": "14.0.0",
         "component": "Board",
         "feature": "The same articles as compact, standard and detailed cards, built from five card items",
         "lookFor": "Switch between the three designs: the cards re-draw in place and keep their columns."
@@ -127,6 +132,7 @@
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "order": 1220,
+        "since": "14.0.0",
         "component": "Board",
         "feature": "A card's title edited in place, its stage, tags and owner in the card editor",
         "lookFor": "Rename a candidate on the card itself. Open the card and move it to Interview from the editor: it changes column."
@@ -146,6 +152,7 @@
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "order": 1230,
+        "since": "14.0.0",
         "component": "Board",
         "feature": "Cards selected by click, Shift and a modifier key, dragged together into another column",
         "lookFor": "Click a report, Shift-click one further down, then drag the selection into This sprint. Both headers' counts follow."
@@ -165,6 +172,7 @@
         "family": "board",
         "environments": ["Desktop", "Mobile"],
         "order": 1240,
+        "since": "14.0.0",
         "alsoIn": ["drag-drop"],
         "component": "Board",
         "feature": "Columns reordered by drag, folded to a strip, or locked in place",
@@ -187,7 +195,8 @@
         "component": "Board",
         "feature": "Each sales stage totals the value of its deals",
         "lookFor": "Advance Harbor Museum. Its $18,000 leaves Proposal and appears in Negotiation. Drag another deal, or reset the pipeline.",
-        "order": 1241
+        "order": 1241,
+        "since": "14.0.0"
     },
     {
         "id": "board-due-dates",
@@ -206,6 +215,7 @@
         "component": "Board",
         "feature": "Twenty release deliverables carry deadlines relative to today, with overdue badges and a one-click late filter",
         "lookFor": "Click ⋯ on any card to change its due date in the card editor, or press 'Late only' to narrow the four columns to overdue work.",
-        "order": 1242
+        "order": 1242,
+        "since": "14.0.0"
     }
 ]
