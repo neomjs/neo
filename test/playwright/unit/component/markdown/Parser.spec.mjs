@@ -155,6 +155,24 @@ test.describe('MarkdownParser — segmentation and inline pass', () => {
         walk(block.cn)
     });
 
+    test('a link destination keeps one level of balanced parentheses', () => {
+        const parser = new MarkdownParser({idPrefix: 'parens'});
+
+        const [block] = parser.update('[Foo (bar)](https://en.wikipedia.org/wiki/Foo_(bar)) and [plain](https://x.dev/y)');
+
+        const links = block.cn.filter(node => node.tag === 'a');
+
+        expect(links.map(link => link.href)).toEqual([
+            'https://en.wikipedia.org/wiki/Foo_(bar)',
+            'https://x.dev/y'
+        ]);
+
+        expect(textOf([links[0]])).toBe('Foo (bar)');
+
+        // The closing parenthesis of the destination belongs to the link, never to the paragraph.
+        expect(textOf(block.cn)).toBe('Foo (bar) and plain')
+    });
+
     test('soft-wrapped paragraph lines join with a space', () => {
         const parser = new MarkdownParser({idPrefix: 'wrap'});
 
