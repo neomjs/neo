@@ -1,7 +1,7 @@
 import Base           from '../../../../src/core/Base.mjs';
 import {isDescriptor} from '../../../../src/core/ConfigSymbols.mjs';
 import DeskWorld      from './DeskWorld.mjs';
-import FrameClock     from './FrameClock.mjs';
+import FrameClock     from '../../FrameClock.mjs';
 import SpaceSurface   from './SpaceSurface.mjs';
 import Spacetime      from './Spacetime.mjs';
 
@@ -44,7 +44,7 @@ class DeskRenderer extends Base {
         views_: {[isDescriptor]: true, cloneOnGet: 'none', value: []}
     }
 
-    /** @member {Neo.examples.worker.gravityDesk.canvas.FrameClock|null} clock=null */
+    /** @member {Neo.examples.worker.FrameClock|null} clock=null */
     clock = null
     /** @member {OffscreenCanvas|null} deskCanvas=null The 1×1 canvas that owns the desk's one WebGL context. */
     deskCanvas = null

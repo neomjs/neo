@@ -8,7 +8,7 @@ import * as core      from '../../../../src/core/_export.mjs';
 import BodyStore      from '../../../../examples/worker/gravityDesk/Store.mjs';
 import DeskRenderer   from '../../../../examples/worker/gravityDesk/canvas/DeskRenderer.mjs';
 import EphemerisGrid  from '../../../../examples/worker/gravityDesk/EphemerisGrid.mjs';
-import FrameClock     from '../../../../examples/worker/gravityDesk/canvas/FrameClock.mjs';
+import FrameClock     from '../../../../examples/worker/FrameClock.mjs';
 import FrameMeter     from '../../../../examples/worker/gravityDesk/canvas/FrameMeter.mjs';
 import PhysicsEngine  from '../../../../examples/worker/gravityDesk/canvas/PhysicsEngine.mjs';
 import SceneCodec     from '../../../../examples/worker/gravityDesk/SceneCodec.mjs';
