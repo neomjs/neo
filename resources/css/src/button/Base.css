@@ -240,28 +240,30 @@
 
     /* A variant re-values the generic variables on its own element and the generic rules paint it. So a generic
        variable set inline or on the element takes effect on every variant, and a variant's own variable set on an
-       ancestor reaches that variant. A ghost re-values no disabled variable: it is disabled the generic way. */
+       ancestor reaches that variant. A ghost re-values one disabled variable, its surface, so a theme whose default
+       rests filled leaves a disabled ghost clear; the rest of its disabled look is the generic one. */
     &.neo-button-ghost {
-        --neo-button-background-color        : var(--neo-button-ghost-background-color);
-        --neo-button-background-color-active : var(--neo-button-ghost-background-color-active);
-        --neo-button-background-color-hover  : var(--neo-button-ghost-background-color-hover);
-        --neo-button-background-color-pressed: var(--neo-button-ghost-background-color-pressed);
-        --neo-button-background-image        : var(--neo-button-ghost-background-image);
-        --neo-button-badge-background-color  : var(--neo-button-ghost-badge-background-color);
-        --neo-button-badge-color             : var(--neo-button-ghost-badge-color);
-        --neo-button-border                  : var(--neo-button-ghost-border);
-        --neo-button-border-active           : var(--neo-button-ghost-border-active);
-        --neo-button-border-hover            : var(--neo-button-ghost-border-hover);
-        --neo-button-border-pressed          : var(--neo-button-ghost-border-pressed);
-        --neo-button-color                   : var(--neo-button-ghost-color);
-        --neo-button-color-active            : var(--neo-button-ghost-color-active);
-        --neo-button-color-hover             : var(--neo-button-ghost-color-hover);
-        --neo-button-color-pressed           : var(--neo-button-ghost-color-pressed);
-        --neo-button-glyph-color             : var(--neo-button-ghost-glyph-color);
-        --neo-button-glyph-color-active      : var(--neo-button-ghost-glyph-color-active);
-        --neo-button-glyph-color-hover       : var(--neo-button-ghost-glyph-color-hover);
-        --neo-button-glyph-color-pressed     : var(--neo-button-ghost-glyph-color-pressed);
-        --neo-button-ripple-background-color : var(--neo-button-ghost-ripple-background-color);
+        --neo-button-background-color         : var(--neo-button-ghost-background-color);
+        --neo-button-background-color-active  : var(--neo-button-ghost-background-color-active);
+        --neo-button-background-color-disabled: var(--neo-button-ghost-background-color-disabled);
+        --neo-button-background-color-hover   : var(--neo-button-ghost-background-color-hover);
+        --neo-button-background-color-pressed : var(--neo-button-ghost-background-color-pressed);
+        --neo-button-background-image         : var(--neo-button-ghost-background-image);
+        --neo-button-badge-background-color   : var(--neo-button-ghost-badge-background-color);
+        --neo-button-badge-color              : var(--neo-button-ghost-badge-color);
+        --neo-button-border                   : var(--neo-button-ghost-border);
+        --neo-button-border-active            : var(--neo-button-ghost-border-active);
+        --neo-button-border-hover             : var(--neo-button-ghost-border-hover);
+        --neo-button-border-pressed           : var(--neo-button-ghost-border-pressed);
+        --neo-button-color                    : var(--neo-button-ghost-color);
+        --neo-button-color-active             : var(--neo-button-ghost-color-active);
+        --neo-button-color-hover              : var(--neo-button-ghost-color-hover);
+        --neo-button-color-pressed            : var(--neo-button-ghost-color-pressed);
+        --neo-button-glyph-color              : var(--neo-button-ghost-glyph-color);
+        --neo-button-glyph-color-active       : var(--neo-button-ghost-glyph-color-active);
+        --neo-button-glyph-color-hover        : var(--neo-button-ghost-glyph-color-hover);
+        --neo-button-glyph-color-pressed      : var(--neo-button-ghost-glyph-color-pressed);
+        --neo-button-ripple-background-color  : var(--neo-button-ghost-ripple-background-color);
     }
 
     &.neo-button-primary {
@@ -383,6 +385,8 @@
     }
 }
 
+/* A disabled button keeps the kind of surface it rests on and never gains one. Transparent at rest stays
+   transparent; filled at rest takes --neo-color-background-disabled. */
 .neo-disabled {
     .neo-button,
     &.neo-button {
