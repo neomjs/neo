@@ -1,5 +1,5 @@
 import {isDescriptor} from '../../../../src/core/ConfigSymbols.mjs';
-import FrameClock     from './FrameClock.mjs';
+import FrameClock     from '../../FrameClock.mjs';
 import OpticsPhysics  from '../OpticsPhysics.mjs';
 import OpticsSurface  from './OpticsSurface.mjs';
 
@@ -249,7 +249,7 @@ class BenchRenderer extends OpticsSurface {
     fps = 0
     /**
      * Coalesced animation frame clock driving continuous sweep and on-demand repaints.
-     * @member {Neo.examples.worker.neonOptics.canvas.FrameClock|null} frameClock=null
+     * @member {Neo.examples.worker.FrameClock|null} frameClock=null
      * @protected
      */
     frameClock = null
@@ -299,11 +299,7 @@ class BenchRenderer extends OpticsSurface {
 
         let me = this;
 
-        me.frameClock = Neo.create(FrameClock, {onFrame: me.onFrameTick});
-
-        if (me.elements.length > 0 && me.canRender) {
-            me.requestDraw()
-        }
+        me.frameClock = Neo.create(FrameClock, {onFrame: me.onFrameTick})
     }
 
     /**
@@ -370,24 +366,20 @@ class BenchRenderer extends OpticsSurface {
      * @param {Object} [data]
      */
     clearGraph(data) {
-        let me = this;
+        let me         = this,
+            {canvasId} = me;
 
-        if (data?.canvasId && me.canvasId && me.canvasId !== data.canvasId) {
-            return
+        super.clearGraph(data);
+
+        if (canvasId && !me.canvasId) {
+            me.frameClock?.cancel();
+            me.set({
+                blockWindow    : null,
+                lastBlockFrames: 0,
+                lastFrameMs    : 0
+            });
+            Object.assign(me.clock, {end: 0, gap: 0, last: 0, text: null})
         }
-
-        if (data?.windowId && me.windowId && me.windowId !== data.windowId) {
-            return
-        }
-
-        me.frameClock?.cancel();
-        me.set({
-            blockWindow    : null,
-            lastBlockFrames: 0,
-            lastFrameMs    : 0
-        });
-        Object.assign(me.clock, {end: 0, gap: 0, last: 0, text: null});
-        super.clearGraph(data)
     }
 
     /**
@@ -521,7 +513,7 @@ class BenchRenderer extends OpticsSurface {
             return
         }
 
-        me.renderFrame(now, true);
+        me.renderFrame(now);
 
         if (me.canRender && (me.autoSweep || me.blockWindow)) {
             me.frameClock?.request()
@@ -550,11 +542,10 @@ class BenchRenderer extends OpticsSurface {
 
     /**
      * @summary Paints one complete WebGL2 frame: breadboard grid, optical glass bodies, and additive spectral caustics.
-     * @param {Number}  now                High-resolution timestamp
-     * @param {Boolean} [isLoopTick=false] True when called from `FrameClock` (isolates block frame counts)
+     * @param {Number} now High-resolution timestamp
      * @protected
      */
-    renderFrame(now, isLoopTick=false) {
+    renderFrame(now) {
         let me     = this,
             gl     = me.context,
             canvas = me.canvas,
@@ -584,10 +575,7 @@ class BenchRenderer extends OpticsSurface {
                 me.blockWindow     = null
             } else {
                 blockRatio = Math.max(0.02, Math.min(1, elapsed / me.blockWindow.duration));
-
-                if (isLoopTick) {
-                    me.blockWindow.frames++
-                }
+                me.blockWindow.frames++
             }
         }
 

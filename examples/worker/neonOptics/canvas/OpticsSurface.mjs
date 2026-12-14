@@ -185,64 +185,75 @@ class OpticsSurface extends Base {
             return null
         }
 
-        let bgProg = me.compileProgram({fsSrc: spec.bg.fsSrc, gl, vsSrc: spec.bg.vsSrc}),
-            bgVao  = gl.createVertexArray(),
-            bgBuf  = gl.createBuffer();
+        let bg    = null,
+            beam  = null,
+            shape = null;
 
-        gl.bindVertexArray(bgVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        try {
+            let bgProg = me.compileProgram({fsSrc: spec.bg.fsSrc, gl, vsSrc: spec.bg.vsSrc}),
+                bgVao  = gl.createVertexArray(),
+                bgBuf  = gl.createBuffer();
 
-        let beamProg        = me.compileProgram({fsSrc: spec.beam.fsSrc, gl, vsSrc: spec.beam.vsSrc}),
-            beamVao         = gl.createVertexArray(),
-            beamCornerBuf   = gl.createBuffer(),
-            beamInstanceBuf = gl.createBuffer();
+            bg = {buf: bgBuf, prog: bgProg, vao: bgVao};
 
-        gl.bindVertexArray(beamVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, beamCornerBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.bindVertexArray(bgVao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-        gl.bindBuffer(gl.ARRAY_BUFFER, beamInstanceBuf);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
-        gl.vertexAttribDivisor(1, 1);
-        gl.enableVertexAttribArray(2);
-        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
-        gl.vertexAttribDivisor(2, 1);
+            let beamProg        = me.compileProgram({fsSrc: spec.beam.fsSrc, gl, vsSrc: spec.beam.vsSrc}),
+                beamVao         = gl.createVertexArray(),
+                beamCornerBuf   = gl.createBuffer(),
+                beamInstanceBuf = gl.createBuffer();
 
-        let shapeProg = me.compileProgram({fsSrc: spec.shape.fsSrc, gl, vsSrc: spec.shape.vsSrc}),
-            shapeVao  = gl.createVertexArray(),
-            shapeBuf  = gl.createBuffer();
+            beam = {cornerBuf: beamCornerBuf, instanceBuf: beamInstanceBuf, prog: beamProg, vao: beamVao};
 
-        gl.bindVertexArray(shapeVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, shapeBuf);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8);
-        gl.bindVertexArray(null);
+            gl.bindVertexArray(beamVao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, beamCornerBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-        let bg    = {buf: bgBuf, prog: bgProg, vao: bgVao},
-            beam  = {cornerBuf: beamCornerBuf, instanceBuf: beamInstanceBuf, prog: beamProg, vao: beamVao},
+            gl.bindBuffer(gl.ARRAY_BUFFER, beamInstanceBuf);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
+            gl.vertexAttribDivisor(1, 1);
+            gl.enableVertexAttribArray(2);
+            gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
+            gl.vertexAttribDivisor(2, 1);
+
+            let shapeProg = me.compileProgram({fsSrc: spec.shape.fsSrc, gl, vsSrc: spec.shape.vsSrc}),
+                shapeVao  = gl.createVertexArray(),
+                shapeBuf  = gl.createBuffer();
+
             shape = {buf: shapeBuf, prog: shapeProg, vao: shapeVao};
 
-        for (let name of spec.bg.uniforms) {
-            bg[name] = gl.getUniformLocation(bgProg, name)
-        }
+            gl.bindVertexArray(shapeVao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, shapeBuf);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8);
+            gl.bindVertexArray(null);
 
-        for (let name of spec.beam.uniforms) {
-            beam[name] = gl.getUniformLocation(beamProg, name)
-        }
+            for (let name of spec.bg.uniforms) {
+                bg[name] = gl.getUniformLocation(bgProg, name)
+            }
 
-        for (let name of spec.shape.uniforms) {
-            shape[name] = gl.getUniformLocation(shapeProg, name)
-        }
+            for (let name of spec.beam.uniforms) {
+                beam[name] = gl.getUniformLocation(beamProg, name)
+            }
 
-        return {beam, bg, shape}
+            for (let name of spec.shape.uniforms) {
+                shape[name] = gl.getUniformLocation(shapeProg, name)
+            }
+
+            return {beam, bg, shape}
+        } catch (error) {
+            me.releaseGlPrograms(gl, {beam, bg, shape});
+            throw error
+        }
     }
 
     /**
@@ -355,25 +366,21 @@ class OpticsSurface extends Base {
      * @param {Object} [data]
      */
     clearGraph(data) {
-        let me = this;
+        let me                  = this,
+            {canvasId, context} = me;
 
-        if (data?.canvasId && me.canvasId && me.canvasId !== data.canvasId) {
-            return
+        super.clearGraph(data);
+
+        if (canvasId && !me.canvasId) {
+            me.removeContextListeners();
+            me.releaseGlPrograms(context);
+            me.set({
+                drawn        : false,
+                isContextLost: false,
+                shapeVertsBuf: null
+            });
+            me.resolveWaiters(false)
         }
-
-        if (data?.windowId && me.windowId && me.windowId !== data.windowId) {
-            return
-        }
-
-        me.removeContextListeners();
-        me.releaseGlPrograms();
-        me.set({
-            drawn        : false,
-            isContextLost: false,
-            shapeVertsBuf: null
-        });
-        me.resolveWaiters(false);
-        super.clearGraph(data)
     }
 
     /**
@@ -585,14 +592,24 @@ class OpticsSurface extends Base {
 
     /**
      * @summary Deletes live WebGL2 programs, VAOs, and buffers when the context is still valid and clears `glPrograms`.
+     * @param {WebGL2RenderingContext|null} [gl]
+     * @param {Object|null}                 [progs]
      * @protected
      */
-    releaseGlPrograms() {
-        let me    = this,
-            progs = me.glPrograms,
-            gl    = me.context;
+    releaseGlPrograms(gl, progs) {
+        let me = this;
 
-        me.glPrograms = null;
+        if (gl === undefined) {
+            gl = me.context
+        }
+
+        if (progs === undefined) {
+            progs = me.glPrograms
+        }
+
+        if (progs === me.glPrograms) {
+            me.glPrograms = null
+        }
 
         if (!progs || !gl || gl.isContextLost?.()) {
             return

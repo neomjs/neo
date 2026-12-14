@@ -1,4 +1,4 @@
-import FrameClock    from './FrameClock.mjs';
+import FrameClock    from '../../FrameClock.mjs';
 import FrameMeter    from './FrameMeter.mjs';
 import PhysicsEngine from './PhysicsEngine.mjs';
 import SceneCodec    from '../SceneCodec.mjs';
@@ -53,7 +53,7 @@ class SpaceRenderer extends SpaceSurface {
 
     /** @member {Object|null} aim=null */
     aim = null
-    /** @member {Neo.examples.worker.gravityDesk.canvas.FrameClock|null} clock=null */
+    /** @member {Neo.examples.worker.FrameClock|null} clock=null */
     clock = null
     /** @member {Number|null} lastFrame=null */
     lastFrame = null

@@ -1,7 +1,7 @@
 import Base           from '../../../../src/core/Base.mjs';
 import {isDescriptor} from '../../../../src/core/ConfigSymbols.mjs';
 import DeskSurface    from './DeskSurface.mjs';
-import FrameClock     from './FrameClock.mjs';
+import FrameClock     from '../../FrameClock.mjs';
 import OpticsPhysics  from '../OpticsPhysics.mjs';
 
 /**
@@ -61,7 +61,7 @@ class DeskRenderer extends Base {
 
     /**
      * Single coalesced animation clock shared across all active desk surfaces.
-     * @member {Neo.examples.worker.neonOptics.canvas.FrameClock|null} clock=null
+     * @member {Neo.examples.worker.FrameClock|null} clock=null
      * @protected
      */
     clock = null

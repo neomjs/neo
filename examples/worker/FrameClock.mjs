@@ -1,4 +1,4 @@
-import Base from '../../../../src/core/Base.mjs';
+import Base from '../../src/core/Base.mjs';
 
 const hasRaf = typeof requestAnimationFrame === 'function' && typeof cancelAnimationFrame === 'function';
 
@@ -8,16 +8,16 @@ const hasRaf = typeof requestAnimationFrame === 'function' && typeof cancelAnima
  * Uses `requestAnimationFrame` when available and falls back to a 60 Hz grid timer in SharedWorkers
  * where `requestAnimationFrame` is absent so draw duration never accumulates drift across frames.
  *
- * @class Neo.examples.worker.neonOptics.canvas.FrameClock
+ * @class Neo.examples.worker.FrameClock
  * @extends Neo.core.Base
  */
 class FrameClock extends Base {
     static config = {
         /**
-         * @member {String} className='Neo.examples.worker.neonOptics.canvas.FrameClock'
+         * @member {String} className='Neo.examples.worker.FrameClock'
          * @protected
          */
-        className: 'Neo.examples.worker.neonOptics.canvas.FrameClock',
+        className: 'Neo.examples.worker.FrameClock',
         /**
          * Callback invoked once per granted frame with a high-resolution timestamp. The clock clears
          * its pending handle before invoking `onFrame`, so the callback may safely request the next frame.

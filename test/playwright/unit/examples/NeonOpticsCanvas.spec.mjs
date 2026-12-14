@@ -17,7 +17,7 @@ import CanvasBase     from '../../../../src/canvas/Base.mjs';
 import BenchRenderer  from '../../../../examples/worker/neonOptics/canvas/BenchRenderer.mjs';
 import DeskRenderer   from '../../../../examples/worker/neonOptics/canvas/DeskRenderer.mjs';
 import DeskSurface    from '../../../../examples/worker/neonOptics/canvas/DeskSurface.mjs';
-import FrameClock     from '../../../../examples/worker/neonOptics/canvas/FrameClock.mjs';
+import FrameClock     from '../../../../examples/worker/FrameClock.mjs';
 
 const sampleEmitter = {
     active    : true,
@@ -42,17 +42,19 @@ const sampleEmitter = {
  * allocation/deletion and supports context-loss and compile/link failure simulation.
  * @param {Object}  [options={}]
  * @param {Boolean} [options.compiles=true]
+ * @param {Number}  [options.failLinkOnPass=0] 1-based pass index whose link check fails when > 0
  * @param {Boolean} [options.links=true]
  * @param {Number}  [options.width=400]
  * @param {Number}  [options.height=300]
  * @returns {{calls: String[], canvas: EventTarget, gl: Object, setLost: Function}}
  */
-function createGlCanvas({compiles=true, height=300, links=true, width=400}={}) {
-    let calls  = [],
-        lost   = false,
-        nextId = 0,
-        canvas = new EventTarget(),
-        gl     = new Proxy({
+function createGlCanvas({compiles=true, failLinkOnPass=0, height=300, links=true, width=400}={}) {
+    let calls     = [],
+        linkCount = 0,
+        lost      = false,
+        nextId    = 0,
+        canvas    = new EventTarget(),
+        gl        = new Proxy({
             COMPILE_STATUS : 0x8B81,
             FRAGMENT_SHADER: 0x8B30,
             LINK_STATUS    : 0x8B82,
@@ -73,7 +75,10 @@ function createGlCanvas({compiles=true, height=300, links=true, width=400}={}) {
                 }
 
                 if (key === 'getProgramParameter') {
-                    return () => links
+                    return () => {
+                        linkCount++;
+                        return links && (!failLinkOnPass || linkCount !== failLinkOnPass)
+                    }
                 }
 
                 if (key === 'getShaderInfoLog' || key === 'getProgramInfoLog') {
@@ -305,17 +310,17 @@ test.describe('Neon Optics WebGL2 context loss, restore, and departed-window cle
         Neo.currentWorker.canvasWindowMap = prevMap
     });
 
-    test('DeskSurface handles webglcontextlost, skips draws while lost, rebuilds on restore, and detaches listeners on destroy', () => {
+    test('DeskSurface handles webglcontextlost, skips draws while lost, rebuilds on restore, and detaches listeners on destroy', async () => {
         let requests = 0,
             stub     = createGlCanvas(),
             surface  = Neo.create(DeskSurface, {desk: {requestDraw: () => requests++}}),
             lostEv   = new Event('webglcontextlost', {cancelable: true}),
             lateEv   = new Event('webglcontextlost', {cancelable: true});
 
+        Neo.currentWorker.canvasWindowMap = {'desk-ctx': {'win-ctx': stub.canvas}};
+
         try {
-            surface.canvas  = stub.canvas;
-            surface.context = stub.gl;
-            surface.onGraphMounted();
+            await surface.initGraph({canvasId: 'desk-ctx', windowId: 'win-ctx'});
 
             let initialPrograms = surface.glPrograms;
 
@@ -348,6 +353,14 @@ test.describe('Neon Optics WebGL2 context loss, restore, and departed-window cle
             expect(surface.canRender).toBe(true);
             expect(requests).toBe(requestsBefore + 1);
 
+            // Non-matching canvasId/windowId clearGraph leaves GPU handles and listeners intact via Base guard.
+            stub.calls.length = 0;
+            surface.clearGraph({canvasId: 'other-canvas'});
+            surface.clearGraph({windowId: 'other-window'});
+            expect(surface.glPrograms).toBeTruthy();
+            expect(surface.canvasId).toBe('desk-ctx');
+            expect(stub.calls).toEqual([]);
+
             // Destroying the surface releases GPU objects and detaches context listeners cleanly.
             stub.calls.length = 0;
             surface.destroy();
@@ -363,7 +376,7 @@ test.describe('Neon Optics WebGL2 context loss, restore, and departed-window cle
         }
     });
 
-    test('BenchRenderer handles webglcontextlost/restored, pauses FrameClock while lost, and cleans up on clearGraph', () => {
+    test('BenchRenderer handles webglcontextlost/restored, pauses FrameClock while lost, and cleans up on clearGraph', async () => {
         class TestBenchContext extends BenchRenderer.constructor {
             static config = {
                 className: `Test.Unit.NeonOpticsCanvas.BenchContext${++classSeq}`,
@@ -377,10 +390,10 @@ test.describe('Neon Optics WebGL2 context loss, restore, and departed-window cle
             lostEv     = new Event('webglcontextlost', {cancelable: true}),
             lateEv     = new Event('webglcontextlost', {cancelable: true});
 
+        Neo.currentWorker.canvasWindowMap = {'bench-ctx': {'win-bench': stub.canvas}};
+
         try {
-            renderer.canvas  = stub.canvas;
-            renderer.context = stub.gl;
-            renderer.onGraphMounted();
+            await renderer.initGraph({canvasId: 'bench-ctx', windowId: 'win-bench'});
 
             let initialPrograms = renderer.glPrograms;
 
@@ -398,7 +411,7 @@ test.describe('Neon Optics WebGL2 context loss, restore, and departed-window cle
             expect(renderer.frameClock.animationId).toBeNull();
 
             stub.calls.length = 0;
-            renderer.renderFrame(100, true);
+            renderer.renderFrame(100);
             expect(stub.calls).toEqual([]);
             expect(renderer.frames).toBe(0);
 
@@ -413,6 +426,14 @@ test.describe('Neon Optics WebGL2 context loss, restore, and departed-window cle
             expect(renderer.traceDirty).toBe(true);
             expect(renderer.canRender).toBe(true);
             expect(renderer.frameClock.animationId).not.toBeNull();
+
+            // Non-matching canvasId/windowId clearGraph leaves clock, GPU handles, and listeners untouched.
+            stub.calls.length = 0;
+            renderer.clearGraph({canvasId: 'other-bench'});
+            renderer.clearGraph({windowId: 'other-window'});
+            expect(renderer.frameClock.animationId).not.toBeNull();
+            expect(renderer.glPrograms).toBeTruthy();
+            expect(stub.calls).toEqual([]);
 
             // clearGraph deletes GPU objects, cancels FrameClock, and detaches context listeners.
             stub.calls.length = 0;
@@ -469,23 +490,24 @@ test.describe('Neon Optics WebGL2 context loss, restore, and departed-window cle
         expect(CanvasBase.instances.size).toBe(baseCount)
     });
 
-    test('createGlResources cleans up shaders/programs on link failure and leaves canRender false', () => {
-        let failing = createGlCanvas({links: false}),
+    test('createGlResources cleans up already-built passes on later-pass link failure and leaves canRender false', async () => {
+        let failing = createGlCanvas({failLinkOnPass: 2}),
             surface = Neo.create(DeskSurface, {desk: {requestDraw() {}}}),
             errors  = [],
             origErr = console.error;
 
+        Neo.currentWorker.canvasWindowMap = {'desk-fail': {'win-fail': failing.canvas}};
         console.error = msg => errors.push(msg);
 
         try {
-            surface.canvas  = failing.canvas;
-            surface.context = failing.gl;
-            surface.onGraphMounted();
+            await surface.initGraph({canvasId: 'desk-fail', windowId: 'win-fail'});
 
             expect(surface.glPrograms).toBeNull();
             expect(surface.canRender).toBe(false);
             expect(failing.calls).toContain('deleteShader');
-            expect(failing.calls).toContain('deleteProgram');
+            expect(failing.calls.filter(c => c === 'deleteProgram').length).toBe(2);
+            expect(failing.calls).toContain('deleteVertexArray');
+            expect(failing.calls).toContain('deleteBuffer');
             expect(errors.length).toBe(1)
         } finally {
             console.error = origErr;
