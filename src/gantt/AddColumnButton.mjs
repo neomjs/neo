@@ -124,6 +124,17 @@ class AddColumnButton extends Button {
     }
 
     /**
+     * @summary Reuses the Button skin corresponding to this subclass's configured UI.
+     * @param {String|null} value    The new value of the ui config.
+     * @param {String|null} oldValue The old value of the ui config.
+     * @protected
+     */
+    afterSetUi(value, oldValue) {
+        super.afterSetUi(value, oldValue);
+        this.removeAddCls(oldValue ? `neo-button-${oldValue}` : [], value ? `neo-button-${value}` : [])
+    }
+
+    /**
      * @summary Attaches `Escape` focus return once to the current floating menu list.
      * @param {Neo.menu.List} list
      * @protected

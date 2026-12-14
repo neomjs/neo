@@ -88,6 +88,7 @@ class Split extends Button {
             parentId    : me.id,
             pressed     : me.pressed,
             theme       : me.theme,
+            tone        : me.tone,
             ui          : me.ui,
             windowId    : me.windowId,
             ...me.triggerButtonConfig
@@ -191,6 +192,22 @@ class Split extends Button {
         }
 
         super.afterSetTheme(value, oldValue)
+    }
+
+    /**
+     * @summary Forwards reactive semantic `tone` changes to the trigger button.
+     * @param {String|null} value    The new value of the tone config.
+     * @param {String|null} oldValue The old value of the tone config.
+     * @protected
+     */
+    afterSetTone(value, oldValue) {
+        let {triggerButton} = this;
+
+        if (triggerButton) {
+            triggerButton.tone = value
+        }
+
+        super.afterSetTone(value, oldValue)
     }
 
     /**

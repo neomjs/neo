@@ -44,6 +44,17 @@ class ToggleOperatorsButton extends Button {
     }
 
     /**
+     * @summary Reuses the Button skin corresponding to this subclass's configured UI.
+     * @param {String|null} value    The new value of the ui config.
+     * @param {String|null} oldValue The old value of the ui config.
+     * @protected
+     */
+    afterSetUi(value, oldValue) {
+        super.afterSetUi(value, oldValue);
+        this.removeAddCls(oldValue ? `neo-button-${oldValue}` : [], value ? `neo-button-${value}` : [])
+    }
+
+    /**
      * @summary Paints the current operator, preserving the initial affordance when a projection resets to null.
      * @param {String|null} value
      * @param {String|null} oldValue

@@ -126,6 +126,17 @@ class ActionButton extends Button {
 
         owner?.applyContextualActionState ? owner.applyContextualActionState() : me.update()
     }
+
+    /**
+     * @summary Reuses the Button skin corresponding to this subclass's configured UI.
+     * @param {String|null} value    The new value of the ui config.
+     * @param {String|null} oldValue The old value of the ui config.
+     * @protected
+     */
+    afterSetUi(value, oldValue) {
+        super.afterSetUi(value, oldValue);
+        this.removeAddCls(oldValue ? `neo-button-${oldValue}` : [], value ? `neo-button-${value}` : [])
+    }
 }
 
 export default Neo.setupClass(ActionButton);

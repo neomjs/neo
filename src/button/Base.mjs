@@ -48,6 +48,13 @@ class Button extends Component {
      * @static
      */
     static sizes = [null, 'small', 'medium', 'large']
+    /**
+     * Valid values for tone
+     * @member {Array} tones=[null,'danger','warning','success','info']
+     * @protected
+     * @static
+     */
+    static tones = [null, 'danger', 'warning', 'success', 'info']
 
     static config = {
         /**
@@ -191,6 +198,13 @@ class Button extends Component {
          * @reactive
          */
         text: null,
+        /**
+         * Semantic status tone painted over whichever `ui` appearance is active: `'danger'`, `'warning'`,
+         * `'success'`, `'info'`, or `null` for the untoned `ui` surface.
+         * @member {'danger'|'warning'|'success'|'info'|null} tone_=null
+         * @reactive
+         */
+        tone_: null,
         /**
          * The button's surface role: `null` is the neutral bordered control for toolbars, headers and layouts;
          * `'primary'` is the filled call to action for free-floating placements such as the Portal hero (while the
@@ -616,6 +630,16 @@ class Button extends Component {
     }
 
     /**
+     * @summary Updates the button's orthogonal semantic tone class (`neo-tone-<tone>`).
+     * @param {String|null} value    The new value of the tone config.
+     * @param {String|null} oldValue The old value of the tone config.
+     * @protected
+     */
+    afterSetTone(value, oldValue) {
+        this.removeAddCls(oldValue ? `neo-tone-${oldValue}` : [], value ? `neo-tone-${value}` : [])
+    }
+
+    /**
      * Triggered after the url config got changed
      * @param {String|null} value    The new value of the url config.
      * @param {String|null} oldValue The old value of the url config.
@@ -756,6 +780,17 @@ class Button extends Component {
      */
     beforeSetSize(value, oldValue) {
         return this.beforeSetEnumValue(value, oldValue, 'size')
+    }
+
+    /**
+     * @summary Validates the `tone` config against `static tones`.
+     * @param {String|null} value    The new value of the tone config.
+     * @param {String|null} oldValue The old value of the tone config.
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetTone(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'tone')
     }
 
     /**
