@@ -60,18 +60,18 @@ test('Theme Variables Explorer initializes when the manifest loads after mount',
 test('Semantic Role previews use matching CSS properties and show token values', async ({page}) => {
     await page.goto(EXPLORER);
 
-    const roles = (await loadManifest(page)).roles,
-          colorRole = roles.find(role => role.startsWith('--neo-color-background-')),
-          radiusRole = roles.find(role => role.startsWith('--neo-radius-')),
+    const roles         = (await loadManifest(page)).roles,
+          colorRole     = roles.find(role => role.startsWith('--neo-color-background-')),
+          radiusRole    = roles.find(role => role.startsWith('--neo-radius-')),
           elevationRole = roles.find(role => role.startsWith('--neo-elevation-') && role !== '--neo-elevation-0'),
-          durationRole = roles.find(role => role.startsWith('--neo-duration-'));
+          durationRole  = roles.find(role => role.startsWith('--neo-duration-'));
 
     expect(colorRole).toBeTruthy();
     expect(radiusRole).toBeTruthy();
     expect(elevationRole).toBeTruthy();
     expect(durationRole).toBeTruthy();
 
-    const colorCard = getRoleCard(page, colorRole),
+    const colorCard  = getRoleCard(page, colorRole),
           colorValue = colorCard.locator('.theme-variable-value');
 
     await expect(colorCard.locator('.theme-variable-swatch')).toHaveClass(/theme-variable-swatch--color-background/);
@@ -82,7 +82,7 @@ test('Semantic Role previews use matching CSS properties and show token values',
     expect(color).not.toBe('rgba(0, 0, 0, 0)');
 
     const radiusCard = getRoleCard(page, radiusRole),
-          radius = await radiusCard.locator('.theme-variable-swatch').evaluate(node => {
+          radius     = await radiusCard.locator('.theme-variable-swatch').evaluate(node => {
               const role = node.closest('.theme-variable-card').querySelector('.theme-variable-name').textContent,
                     root = document.querySelector('.theme-variables-viewport');
 
@@ -95,7 +95,7 @@ test('Semantic Role previews use matching CSS properties and show token values',
     expect(radius.computed).toBe(radius.token);
 
     const elevationCard = getRoleCard(page, elevationRole),
-          shadow = await elevationCard.locator('.theme-variable-swatch').evaluate(node => getComputedStyle(node).boxShadow);
+          shadow        = await elevationCard.locator('.theme-variable-swatch').evaluate(node => getComputedStyle(node).boxShadow);
 
     expect(shadow).not.toBe('none');
 
@@ -108,7 +108,7 @@ test('Semantic Role previews use matching CSS properties and show token values',
 test('Component Hook previews combine border roles and omit unsupported previews', async ({page}) => {
     await page.goto(EXPLORER);
 
-    const hooks = Object.values((await loadManifest(page)).components).flat(),
+    const hooks      = Object.values((await loadManifest(page)).components).flat(),
           borderHook = hooks.find(hook => hook.roles?.some(role => role.startsWith('--neo-color-border-')) &&
               hook.roles?.some(role => role.startsWith('--neo-border-width-') || role === '--neo-control-border-width') &&
               hook.readers?.some(reader => reader.property === 'border')),
@@ -120,7 +120,7 @@ test('Component Hook previews combine border roles and omit unsupported previews
     await page.getByPlaceholder('Search theme variables...').fill(borderHook.name);
     await page.getByRole('button', {name: 'Component Hooks', exact: true}).click();
 
-    const borderCell = page.getByRole('row').filter({hasText: borderHook.name}).first().locator('[data-field="name"]'),
+    const borderCell    = page.getByRole('row').filter({hasText: borderHook.name}).first().locator('[data-field="name"]'),
           borderPreview = borderCell.locator('.theme-hook-preview');
 
     await expect(borderCell).toBeVisible();

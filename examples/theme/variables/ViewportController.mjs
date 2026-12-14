@@ -84,14 +84,14 @@ class VariablesViewportController extends ComponentController {
                     text     : 'CSS Variable',
                     width    : 320,
                     component: ({record}) => {
-                        let name         = record.get('name'),
-                            roles        = record.get('roles') || [],
-                            readers      = record.get('readers') || [],
-                            preview      = me.getHookPreviewStyle({name, roles, readers});
+                        let name    = record.get('name'),
+                            roles   = record.get('roles') || [],
+                            readers = record.get('readers') || [],
+                            preview = me.getHookPreviewStyle({name, roles, readers});
 
                         return {
-                            module     : Component,
-                            cls        : ['theme-hook-variable'],
+                            module      : Component,
+                            cls         : ['theme-hook-variable'],
                             domListeners: [{
                                 click: {
                                     delegate: '.theme-hook-name',
@@ -101,12 +101,12 @@ class VariablesViewportController extends ComponentController {
                             }],
                             vdom       : {
                                 tag: 'span',
-                                cn: [
+                                cn : [
                                     ...(preview ? [{
                                         tag  : 'span',
                                         cls  : ['theme-hook-preview', `theme-hook-preview--${preview.className}`],
                                         style: preview.style,
-                                        cn: preview.text ? [{tag: 'span', text: preview.text}] : []
+                                        cn   : preview.text ? [{tag: 'span', text: preview.text}] : []
                                     }] : []),
                                     {
                                         tag         : 'button',
@@ -171,7 +171,7 @@ class VariablesViewportController extends ComponentController {
                     style : preview.style,
                     vdom  : {
                         tag: 'span',
-                        cn   : preview.children || (preview.text ? [{
+                        cn : preview.children || (preview.text ? [{
                             tag : 'span',
                             cls : ['theme-variable-preview-sample'],
                             text: preview.text
@@ -256,12 +256,12 @@ class VariablesViewportController extends ComponentController {
             return null
         }
 
-        let property  = properties[0],
-            colorRole = roles.find(role => role.startsWith('--neo-color-') && role !== '--neo-color-scheme'),
-            widthRole = roles.find(role => role.startsWith('--neo-border-width-') || role === '--neo-control-border-width'),
-            radiusRole = roles.find(role => role.startsWith('--neo-radius-')),
-            elevationRole = roles.find(role => role.startsWith('--neo-elevation-')),
-            textRole  = roles.find(role => role.startsWith('--neo-color-text-')),
+        let property       = properties[0],
+            colorRole      = roles.find(role => role.startsWith('--neo-color-') && role !== '--neo-color-scheme'),
+            widthRole      = roles.find(role => role.startsWith('--neo-border-width-') || role === '--neo-control-border-width'),
+            radiusRole     = roles.find(role => role.startsWith('--neo-radius-')),
+            elevationRole  = roles.find(role => role.startsWith('--neo-elevation-')),
+            textRole       = roles.find(role => role.startsWith('--neo-color-text-')),
             backgroundRole = roles.find(role => role.startsWith('--neo-color-background-'));
 
         if (property === 'border' && colorRole?.startsWith('--neo-color-border-') && widthRole) {
@@ -486,8 +486,8 @@ class VariablesViewportController extends ComponentController {
             return {
                 className: 'focus-ring',
                 style    : {
-                    outlineOffset  : isWidth ? 'var(--neo-focus-ring-offset)' : variable,
-                    outlineWidth   : isWidth ? variable : 'var(--neo-focus-ring-width)'
+                    outlineOffset: isWidth ? 'var(--neo-focus-ring-offset)' : variable,
+                    outlineWidth : isWidth ? variable : 'var(--neo-focus-ring-width)'
                 }
             }
         }
@@ -658,7 +658,7 @@ class VariablesViewportController extends ComponentController {
      * @returns {void}
      */
     onHookComponentChange() {
-        let me       = this,
+        let me        = this,
             component = me.getReference('component-filter');
 
         me.activeComponent = component?.getSubmitValue() || 'all';
@@ -687,7 +687,7 @@ class VariablesViewportController extends ComponentController {
      * @returns {void}
      */
     onRoleCategoryChange() {
-        let me    = this,
+        let me     = this,
             filter = me.getReference('role-filter');
 
         me.activeCategory = filter?.getSubmitValue() || 'all';
@@ -898,11 +898,11 @@ class VariablesViewportController extends ComponentController {
      * @returns {Promise<void>}
      */
     async updateThemeValues() {
-        let me           = this,
-            roles        = me.manifest?.roles || [],
-            colorRoles   = roles.filter(role => role.startsWith('--neo-color-') && role !== '--neo-color-scheme'),
-            valueRoles   = roles.filter(role => !colorRoles.includes(role)),
-            requestId    = ++me.themeValuesRequestId;
+        let me         = this,
+            roles      = me.manifest?.roles || [],
+            colorRoles = roles.filter(role => role.startsWith('--neo-color-') && role !== '--neo-color-scheme'),
+            valueRoles = roles.filter(role => !colorRoles.includes(role)),
+            requestId  = ++me.themeValuesRequestId;
 
         me.themeValuesResolved = false;
 
@@ -937,10 +937,10 @@ class VariablesViewportController extends ComponentController {
      * @returns {void}
      */
     updateViewVisibility() {
-        let me        = this,
-            rolesView = me.getReference('roles-view'),
-            hooksGrid = me.getReference('hooks-grid'),
-            roleFilter = me.getReference('role-filter'),
+        let me              = this,
+            rolesView       = me.getReference('roles-view'),
+            hooksGrid       = me.getReference('hooks-grid'),
+            roleFilter      = me.getReference('role-filter'),
             componentFilter = me.getReference('component-filter');
 
         if (!rolesView || !hooksGrid) {
