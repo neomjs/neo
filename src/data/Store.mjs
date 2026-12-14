@@ -989,6 +989,19 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Returns the already-resident record at `index` without triggering remote loads or constructing placeholders.
+     *
+     * On a base in-memory store every record in `items` is resident, so this delegates to {@link #getAt}. Subclasses
+     * backed by block-loaded or sparse remote populations override this method to return only resident records (or
+     * `undefined` when unloaded) so speculative consumers such as ahead-of-viewport measurement never issue fetches.
+     * @param {Number} index
+     * @returns {Object|undefined}
+     */
+    getResidentAt(index) {
+        return this.getAt(index)
+    }
+
+    /**
      * @summary The row this store holds under a key, as it holds it: raw in Turbo Mode until something hydrates it,
      * which this lookup never does. A flat store answers from its unfiltered population (`allItems`), a filtered-out
      * row included; a subclass that holds rows elsewhere answers from there. A raw-key miss falls back to
