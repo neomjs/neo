@@ -1,17 +1,71 @@
-import Base          from '../../../../src/canvas/Base.mjs';
-import OpticsPhysics from '../OpticsPhysics.mjs';
+import {isDescriptor} from '../../../../src/core/ConfigSymbols.mjs';
+import FrameClock     from './FrameClock.mjs';
+import OpticsPhysics  from '../OpticsPhysics.mjs';
+import OpticsSurface  from './OpticsSurface.mjs';
 
-const hasRaf = typeof requestAnimationFrame === 'function';
+const SHADER_SPEC = {
+    beam: {
+        fsSrc: `#version 300 es
+precision highp float;
+in vec2  vLocal;
+in float vSegLen;
+in vec3  vColor;
+in float vIntensity;
+uniform float uLightMode;
+out vec4 outColor;
 
-const BG_SHADERS = {
-    vertex: `#version 300 es
-layout(location = 0) in vec2 aPos;
-out vec2 vUv;
 void main() {
-    gl_Position = vec4(aPos, 0.0, 1.0);
-    vUv         = aPos * 0.5 + 0.5;
+    float clampedX = clamp(vLocal.x, 0.0, vSegLen);
+    float dist     = length(vec2(vLocal.x - clampedX, vLocal.y));
+
+    float core = exp(-(dist * dist) / 2.2);
+    float halo = exp(-(dist * dist) / 28.0) * 0.44;
+    float wide = exp(-(dist * dist) / 110.0) * 0.14;
+
+    // Physical additive emission inside the darkroom optical chamber (both dark obsidian & light Prussian blueprint)
+    float energy = (core * 1.25 + halo + wide) * vIntensity * mix(1.38, 1.44, uLightMode);
+    vec3  glow   = vColor * energy + vec3(core * core * vIntensity * 0.36);
+    outColor     = vec4(glow, clamp(energy, 0.0, 1.0));
 }`,
-    fragment: `#version 300 es
+        uniforms: ['uBenchRect', 'uHalfWidth', 'uLightMode', 'uSize'],
+        vsSrc   : `#version 300 es
+layout(location = 0) in vec2  aCorner;
+layout(location = 1) in vec4  aSeg;
+layout(location = 2) in vec4  aColorInt;
+
+uniform vec2  uSize;
+uniform vec4  uBenchRect;
+uniform float uHalfWidth;
+
+out vec2  vLocal;
+out float vSegLen;
+out vec3  vColor;
+out float vIntensity;
+
+void main() {
+    vec2  p1     = aSeg.xy;
+    vec2  p2     = aSeg.zw;
+    vec2  delta  = p2 - p1;
+    float segLen = max(length(delta), 0.001);
+    vec2  dir    = delta / segLen;
+    vec2  perp   = vec2(-dir.y, dir.x);
+
+    float along  = aCorner.x < 0.0 ? -uHalfWidth : segLen + uHalfWidth;
+    float across = aCorner.y * uHalfWidth;
+    vec2  benchP = p1 + dir * along + perp * across;
+
+    vec2 px = uBenchRect.xy + (benchP / vec2(${OpticsPhysics.BENCH_WIDTH.toFixed(1)}, ${OpticsPhysics.BENCH_HEIGHT.toFixed(1)})) * uBenchRect.zw;
+    vec2 ndc = vec2((px.x / uSize.x) * 2.0 - 1.0, 1.0 - (px.y / uSize.y) * 2.0);
+
+    gl_Position = vec4(ndc, 0.0, 1.0);
+    vLocal      = vec2(along, across);
+    vSegLen     = segLen;
+    vColor      = aColorInt.rgb;
+    vIntensity  = aColorInt.a;
+}`
+    },
+    bg: {
+        fsSrc: `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform vec2  uSize;
@@ -73,71 +127,26 @@ void main() {
     }
 
     outColor = vec4(col, 1.0);
-}`
-};
-
-const BEAM_SHADERS = {
-    vertex: `#version 300 es
-layout(location = 0) in vec2  aCorner;
-layout(location = 1) in vec4  aSeg;
-layout(location = 2) in vec4  aColorInt;
-
-uniform vec2  uSize;
-uniform vec4  uBenchRect;
-uniform float uHalfWidth;
-
-out vec2  vLocal;
-out float vSegLen;
-out vec3  vColor;
-out float vIntensity;
-
-void main() {
-    vec2  p1     = aSeg.xy;
-    vec2  p2     = aSeg.zw;
-    vec2  delta  = p2 - p1;
-    float segLen = max(length(delta), 0.001);
-    vec2  dir    = delta / segLen;
-    vec2  perp   = vec2(-dir.y, dir.x);
-
-    float along  = aCorner.x < 0.0 ? -uHalfWidth : segLen + uHalfWidth;
-    float across = aCorner.y * uHalfWidth;
-    vec2  benchP = p1 + dir * along + perp * across;
-
-    vec2 px = uBenchRect.xy + (benchP / vec2(${OpticsPhysics.BENCH_WIDTH.toFixed(1)}, ${OpticsPhysics.BENCH_HEIGHT.toFixed(1)})) * uBenchRect.zw;
-    vec2 ndc = vec2((px.x / uSize.x) * 2.0 - 1.0, 1.0 - (px.y / uSize.y) * 2.0);
-
-    gl_Position = vec4(ndc, 0.0, 1.0);
-    vLocal      = vec2(along, across);
-    vSegLen     = segLen;
-    vColor      = aColorInt.rgb;
-    vIntensity  = aColorInt.a;
 }`,
-    fragment: `#version 300 es
-precision highp float;
-in vec2  vLocal;
-in float vSegLen;
-in vec3  vColor;
-in float vIntensity;
-uniform float uLightMode;
-out vec4 outColor;
-
+        uniforms: ['uBenchRect', 'uBlockRatio', 'uLightMode', 'uSize'],
+        vsSrc   : `#version 300 es
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
 void main() {
-    float clampedX = clamp(vLocal.x, 0.0, vSegLen);
-    float dist     = length(vec2(vLocal.x - clampedX, vLocal.y));
-
-    float core = exp(-(dist * dist) / 2.2);
-    float halo = exp(-(dist * dist) / 28.0) * 0.44;
-    float wide = exp(-(dist * dist) / 110.0) * 0.14;
-
-    // Physical additive emission inside the darkroom optical chamber (both dark obsidian & light Prussian blueprint)
-    float energy = (core * 1.25 + halo + wide) * vIntensity * mix(1.38, 1.44, uLightMode);
-    vec3  glow   = vColor * energy + vec3(core * core * vIntensity * 0.36);
-    outColor     = vec4(glow, clamp(energy, 0.0, 1.0));
+    gl_Position = vec4(aPos, 0.0, 1.0);
+    vUv         = aPos * 0.5 + 0.5;
 }`
-};
-
-const SHAPE_SHADERS = {
-    vertex: `#version 300 es
+    },
+    shape: {
+        fsSrc: `#version 300 es
+precision mediump float;
+in vec4 vColor;
+out vec4 outColor;
+void main() {
+    outColor = vColor;
+}`,
+        uniforms: ['uBenchRect', 'uSize'],
+        vsSrc   : `#version 300 es
 layout(location = 0) in vec2 aBenchPos;
 layout(location = 1) in vec4 aColor;
 uniform vec2 uSize;
@@ -148,28 +157,22 @@ void main() {
     vec2 ndc = vec2((px.x / uSize.x) * 2.0 - 1.0, 1.0 - (px.y / uSize.y) * 2.0);
     gl_Position = vec4(ndc, 0.0, 1.0);
     vColor      = aColor;
-}`,
-    fragment: `#version 300 es
-precision mediump float;
-in vec4 vColor;
-out vec4 outColor;
-void main() {
-    outColor = vColor;
 }`
+    }
 };
 
 /**
  * @summary WebGL2 OffscreenCanvas renderer for the Neon Optics bench running inside `Neo.worker.Canvas`.
  *
  * Traces spectral dispersion, total internal reflection, caustic cusps, and RK4 graded-index geodesics
- * directly inside the Canvas Worker, rendering additive GLSL ES 3.00 glowing beams, frosted glass optics,
- * concentric GRIN geodesic manifolds, and selection handles at 60 fps completely off the main thread.
+ * directly inside the Canvas Worker, driving frames through `FrameClock` with reactive scene controls,
+ * WebGL context-loss recovery inherited from `OpticsSurface`, and the freeze-proof clock-gap witness.
  *
  * @class Neo.examples.worker.neonOptics.canvas.BenchRenderer
- * @extends Neo.canvas.Base
+ * @extends Neo.examples.worker.neonOptics.canvas.OpticsSurface
  * @singleton
  */
-class BenchRenderer extends Base {
+class BenchRenderer extends OpticsSurface {
     static config = {
         /**
          * @member {String} className='Neo.examples.worker.neonOptics.canvas.BenchRenderer'
@@ -177,19 +180,21 @@ class BenchRenderer extends Base {
          */
         className: 'Neo.examples.worker.neonOptics.canvas.BenchRenderer',
         /**
-         * @member {Object} contextAttributes
+         * Enables continuous Canvas-Worker prism/well oscillation.
+         * @member {Boolean} autoSweep_=true
+         * @reactive
          */
-        contextAttributes: {
-            alpha                : false,
-            antialias            : true,
-            depth                : false,
-            powerPreference      : 'high-performance',
-            preserveDrawingBuffer: true
-        },
+        autoSweep_: true,
         /**
-         * @member {String} contextType='webgl2'
+         * Current optical bench elements pushed from the App Worker.
+         * @member {Object[]} elements_=[]
+         * @reactive
          */
-        contextType: 'webgl2',
+        elements_: {
+            [isDescriptor]: true,
+            cloneOnGet    : 'none',
+            value         : []
+        },
         /**
          * @member {Object} remote
          * @protected
@@ -212,22 +217,20 @@ class BenchRenderer extends Base {
             ]
         },
         /**
+         * Currently selected optical element id highlighted on the bench.
+         * @member {String|null} selectedId_=null
+         * @reactive
+         */
+        selectedId_: null,
+        /**
          * @member {Boolean} singleton=true
          * @protected
          */
-        singleton: true,
-        /**
-         * @member {String} theme='dark'
-         */
-        theme: 'dark'
+        singleton: true
     }
 
     /**
-     * @member {Boolean} autoSweep=true
-     * @protected
-     */
-    autoSweep = true
-    /**
+     * Active main-thread freeze measurement window `{duration, end, frames, start}`, or `null` when idle.
      * @member {Object|null} blockWindow=null
      * @protected
      */
@@ -239,30 +242,17 @@ class BenchRenderer extends Base {
      */
     clock = {end: 0, gap: 0, last: 0, text: null}
     /**
-     * @member {Boolean} drawn=false
-     * @protected
-     */
-    drawn = false
-    /**
-     * @member {Object[]} elements=[]
-     * @protected
-     */
-    elements = []
-    /**
+     * Exponentially smoothed Canvas Worker frames per second.
      * @member {Number} fps=0
      * @protected
      */
     fps = 0
     /**
-     * @member {Number} frames=0
+     * Coalesced animation frame clock driving continuous sweep and on-demand repaints.
+     * @member {Neo.examples.worker.neonOptics.canvas.FrameClock|null} frameClock=null
      * @protected
      */
-    frames = 0
-    /**
-     * @member {Object|null} glPrograms=null
-     * @protected
-     */
-    glPrograms = null
+    frameClock = null
     /**
      * Worker rAF frames painted strictly during the most recent announced main-thread block.
      * @member {Number} lastBlockFrames=0
@@ -270,65 +260,89 @@ class BenchRenderer extends Base {
      */
     lastBlockFrames = 0
     /**
+     * Timestamp of the previous rendered frame in ms.
      * @member {Number} lastFrameMs=0
      * @protected
      */
     lastFrameMs = 0
     /**
+     * Latest spectral optical trace result.
      * @member {Object|null} lastTrace=null
      * @protected
      */
     lastTrace = null
     /**
-     * @member {Number} rafId=0
+     * Bound frame handler passed to `FrameClock`.
+     * @member {Function} onFrameTick=this.onFrame.bind(this)
      * @protected
      */
-    rafId = 0
+    onFrameTick = this.onFrame.bind(this)
     /**
-     * @member {Boolean} running=false
-     * @protected
-     */
-    running = false
-    /**
-     * @member {String|null} selectedId=null
-     * @protected
-     */
-    selectedId = null
-    /**
-     * Reusable typed vertex buffer for optical element geometry to avoid per-frame Float32Array churn.
-     * @member {Float32Array|null} shapeVertsBuf=null
-     * @protected
-     */
-    shapeVertsBuf = null
-    /**
+     * Phase accumulator (radians) for Canvas-Worker auto-sweep oscillation.
      * @member {Number} sweepPhase=0
      * @protected
      */
     sweepPhase = 0
     /**
+     * Marks the optical ray trace stale so the next frame retraces before drawing.
      * @member {Boolean} traceDirty=true
      * @protected
      */
     traceDirty = true
-    /**
-     * @member {Function[]} waiters=[]
-     * @protected
-     */
-    waiters = []
 
     /**
-     * @summary Repaints immediately when `Neo.canvas.Base` updates the reactive `theme` config.
-     * @param {String} value
-     * @param {String} oldValue
-     * @protected
+     * @summary Creates the `FrameClock` after config processing so non-empty initial configs remain safe.
+     * @param {Object} config
      */
-    afterSetTheme(value, oldValue) {
+    construct(config) {
+        super.construct(config);
+
         let me = this;
 
-        super.afterSetTheme(value, oldValue);
+        me.frameClock = Neo.create(FrameClock, {onFrame: me.onFrameTick});
 
-        if (me.context && me.canvas) {
-            me.renderFrame(performance.now())
+        if (me.elements.length > 0 && me.canRender) {
+            me.requestDraw()
+        }
+    }
+
+    /**
+     * @summary Marks the trace dirty and schedules a frame when `autoSweep` toggles after construction.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetAutoSweep(value, oldValue) {
+        this.traceDirty = true;
+
+        if (oldValue !== undefined) {
+            this.requestDraw()
+        }
+    }
+
+    /**
+     * @summary Marks the trace dirty and schedules a repaint when `elements` changes after construction.
+     * @param {Object[]} value
+     * @param {Object[]} oldValue
+     * @protected
+     */
+    afterSetElements(value, oldValue) {
+        this.traceDirty = true;
+
+        if (oldValue !== undefined) {
+            this.requestDraw()
+        }
+    }
+
+    /**
+     * @summary Requests a repaint when the highlighted `selectedId` changes after construction.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetSelectedId(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.requestDraw()
         }
     }
 
@@ -348,167 +362,32 @@ class BenchRenderer extends Base {
             lastBlockFrames: 0
         });
         Object.assign(me.clock, {end: now + dur, gap: 0, last: now});
-        me.startLoop()
+        me.requestDraw()
     }
 
     /**
-     * @summary Builds the flat vertex buffer for all optical elements, geodesic rings, and selection handles.
-     * @param {Object[]} activeElements
-     * @returns {Float32Array}
-     * @protected
-     */
-    buildShapeVertices(activeElements) {
-        let me      = this,
-            verts   = [],
-            selRing = [0.32, 0.90, 1.00, 0.98];
-
-        for (let el of activeElements) {
-            let selected = el.id === me.selectedId,
-                dim      = el.active === false ? 0.35 : 1.0;
-
-            if (el.kind === 'prism' || el.kind === 'lens') {
-                let poly    = el.kind === 'prism' ? OpticsPhysics.getPrismVertices(el) : OpticsPhysics.getLensPolygon(el),
-                    fillCol = [0.24, 0.74, 0.98, 0.14 * dim],
-                    rimCol  = selected ? selRing : [0.46, 0.88, 1.00, 0.88 * dim],
-                    cx      = 0,
-                    cy      = 0;
-
-                // Centroid fan fill
-                for (let p of poly) {
-                    cx += p.x;
-                    cy += p.y
-                }
-                cx /= poly.length;
-                cy /= poly.length;
-
-                for (let i = 0; i < poly.length; i++) {
-                    let p0 = poly[i],
-                        p1 = poly[(i + 1) % poly.length];
-
-                    verts.push(
-                        cx, cy, fillCol[0], fillCol[1], fillCol[2], fillCol[3],
-                        p0.x, p0.y, fillCol[0], fillCol[1], fillCol[2], fillCol[3],
-                        p1.x, p1.y, fillCol[0], fillCol[1], fillCol[2], fillCol[3]
-                    );
-                    me.pushRibbon({a: p0, b: p1, out: verts, rgba: rimCol, width: selected ? 3.4 : 2.2})
-                }
-            } else if (el.kind === 'mirror' || el.kind === 'splitter') {
-                let pts     = OpticsPhysics.getMirrorGeometry(el).points,
-                    isSplit = el.kind === 'splitter',
-                    mainCol = selected
-                        ? selRing
-                        : isSplit
-                            ? [0.86, 0.52, 1.00, 0.90 * dim]
-                            : [0.88, 0.96, 1.00, 0.96 * dim],
-                    backCol = [0.24, 0.78, 1.00, 0.34 * dim];
-
-                for (let i = 0; i < pts.length - 1; i++) {
-                    me.pushRibbon({a: pts[i], b: pts[i + 1], out: verts, rgba: backCol, width: selected ? 5.6 : 4.4});
-                    me.pushRibbon({a: pts[i], b: pts[i + 1], out: verts, rgba: mainCol, width: selected ? 3.2 : 2.3})
-                }
-            } else if (el.kind === 'well') {
-                let R = el.size || 135;
-
-                // Concentric hyperbolic geodesic manifold rings (Mirzakhani compass aesthetic)
-                for (let ring = 5; ring >= 1; ring--) {
-                    let frac   = ring / 5,
-                        alpha  = (0.04 + (1 - frac) * 0.14) * dim,
-                        fill   = [0.16 + (1 - frac) * 0.32, 0.56 + (1 - frac) * 0.26, 0.96, alpha],
-                        stroke = selected && ring === 5
-                            ? selRing
-                            : [0.98 * (1 - frac) + 0.22 * frac, 0.78 * (1 - frac) + 0.84 * frac, 0.34 * (1 - frac) + 1.0 * frac, (0.28 + (1 - frac) * 0.45) * dim];
-
-                    me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: R * frac, rgba: fill, ring: false, segments: 40});
-                    me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: R * frac, rgba: stroke, ring: true, ringWidth: ring === 5 && selected ? 3.0 : 1.6, segments: 44})
-                }
-                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 6, rgba: [1.0, 0.86, 0.38, 0.98], ring: false, segments: 16})
-            } else if (el.kind === 'emitter') {
-                let rad  = (el.angle || 0) * Math.PI / 180,
-                    cos  = Math.cos(rad),
-                    sin  = Math.sin(rad),
-                    body = [0.16, 0.22, 0.34, 0.96],
-                    rim  = selected ? selRing : [1.0, 0.82, 0.32, 0.96],
-                    tip  = {x: el.x + cos * 20, y: el.y + sin * 20},
-                    back = {x: el.x - cos * 16, y: el.y - sin * 16};
-
-                me.pushRibbon({a: back, b: tip, out: verts, rgba: body, width: 22});
-                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 15, rgba: body, ring: false, segments: 24});
-                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 15, rgba: rim, ring: true, ringWidth: selected ? 3.0 : 2.2, segments: 24});
-                me.pushCircle({cx: tip.x, cy: tip.y, out: verts, radius: 5.5, rgba: [1.0, 0.96, 0.82, 1.0], ring: false, segments: 16})
-            }
-
-            // Draw interactive rotation handle on the selected rotatable element
-            if (selected && el.kind !== 'well') {
-                let h = OpticsPhysics.getRotateHandle(el);
-
-                me.pushRibbon({a: {x: el.x, y: el.y}, b: h, out: verts, rgba: [selRing[0], selRing[1], selRing[2], 0.45], width: 1.4});
-                me.pushCircle({cx: h.x, cy: h.y, out: verts, radius: 8.5, rgba: [0.06, 0.10, 0.18, 0.95], ring: false, segments: 20});
-                me.pushCircle({cx: h.x, cy: h.y, out: verts, radius: 8.5, rgba: selRing, ring: true, ringWidth: 2.5, segments: 20})
-            }
-        }
-
-        if (!me.shapeVertsBuf || me.shapeVertsBuf.length < verts.length) {
-            me.shapeVertsBuf = new Float32Array(Math.max(verts.length, 2048))
-        }
-        me.shapeVertsBuf.set(verts);
-        return me.shapeVertsBuf.subarray(0, verts.length)
-    }
-
-    /**
-     * @summary Cleans up GPU resources and stops the animation loop when the canvas departs.
+     * @summary Cancels the frame clock, clears GPU and freeze-proof state, and releases the graph binding.
      * @param {Object} [data]
      */
     clearGraph(data) {
         let me = this;
 
-        me.stopLoop();
-        me.set({
-            blockWindow    : null,
-            drawn          : false,
-            glPrograms     : null,
-            lastBlockFrames: 0,
-            shapeVertsBuf  : null
-        });
-        Object.assign(me.clock, {end: 0, gap: 0, last: 0, text: null});
-        me.resolveWaiters(false);
-        super.clearGraph(data)
-    }
-
-    /**
-     * @summary Compiles and links a WebGL2 vertex + fragment shader pair.
-     * @param {Object} data
-     * @param {String} data.fsSrc
-     * @param {WebGL2RenderingContext} data.gl
-     * @param {String} data.vsSrc
-     * @returns {WebGLProgram}
-     * @protected
-     */
-    compileProgram({fsSrc, gl, vsSrc}) {
-        let compile = (type, src) => {
-                let s = gl.createShader(type);
-
-                gl.shaderSource(s, src);
-                gl.compileShader(s);
-                if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-                    throw new Error(`Shader compile failed: ${gl.getShaderInfoLog(s)}`)
-                }
-                return s
-            },
-            vs      = compile(gl.VERTEX_SHADER, vsSrc),
-            fs      = compile(gl.FRAGMENT_SHADER, fsSrc),
-            prog    = gl.createProgram();
-
-        gl.attachShader(prog, vs);
-        gl.attachShader(prog, fs);
-        gl.linkProgram(prog);
-
-        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-            throw new Error(`Program link failed: ${gl.getProgramInfoLog(prog)}`)
+        if (data?.canvasId && me.canvasId && me.canvasId !== data.canvasId) {
+            return
         }
 
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
-        return prog
+        if (data?.windowId && me.windowId && me.windowId !== data.windowId) {
+            return
+        }
+
+        me.frameClock?.cancel();
+        me.set({
+            blockWindow    : null,
+            lastBlockFrames: 0,
+            lastFrameMs    : 0
+        });
+        Object.assign(me.clock, {end: 0, gap: 0, last: 0, text: null});
+        super.clearGraph(data)
     }
 
     /**
@@ -527,6 +406,15 @@ class BenchRenderer extends Base {
             bh     = OpticsPhysics.BENCH_HEIGHT * scale;
 
         return [(width - bw) * 0.5, (height - bh) * 0.5, bw, bh]
+    }
+
+    /**
+     * @summary Destroys the frame clock, context-loss listeners, and GPU programs.
+     * @param {...*} args Forwarded destroy arguments
+     */
+    destroy(...args) {
+        this.frameClock?.destroy();
+        super.destroy(...args)
     }
 
     /**
@@ -555,9 +443,11 @@ class BenchRenderer extends Base {
             if (idx !== targetIdx) {
                 return el
             }
+
             if (el.kind === 'well') {
                 return {...el, y: el.y + Math.sin(me.sweepPhase) * (isBlocked ? 38 : 18)}
             }
+
             return {...el, angle: (el.angle || 0) + deltaDeg}
         })
     }
@@ -569,7 +459,17 @@ class BenchRenderer extends Base {
      */
     getClockGap() {
         let {end, gap, last} = this.clock;
+
         return Math.round(last && last < end ? Math.max(gap, Math.min(performance.now(), end) - last) : gap)
+    }
+
+    /**
+     * @summary Returns the bench GLSL shader sources and uniform names for `OpticsSurface#buildGlPrograms`.
+     * @returns {Object}
+     * @protected
+     */
+    getShaderSpec() {
+        return SHADER_SPEC
     }
 
     /**
@@ -591,174 +491,67 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Allocates WebGL2 shader programs and reusable GPU buffers on the active context.
+     * @summary Cancels scheduled frames and clears GPU handles when the WebGL2 context is lost.
+     * @param {Event} event
      * @protected
      */
-    initGlResources() {
-        let me = this,
-            gl = me.context;
+    onContextLost(event) {
+        this.frameClock?.cancel();
+        super.onContextLost(event)
+    }
 
-        if (!gl) {
+    /**
+     * @summary Rebuilds WebGL2 programs, marks the trace dirty, and resumes painting once the context restores.
+     * @protected
+     */
+    onContextRestored() {
+        this.traceDirty = true;
+        super.onContextRestored()
+    }
+
+    /**
+     * @summary Runs one granted `FrameClock` tick and requests the next frame while continuous animation is active.
+     * @param {Number} now
+     * @protected
+     */
+    onFrame(now) {
+        let me = this;
+
+        if (!me.canRender) {
             return
         }
 
-        // 1. Background fullscreen quad
-        let bgProg = me.compileProgram({fsSrc: BG_SHADERS.fragment, gl, vsSrc: BG_SHADERS.vertex}),
-            bgVao  = gl.createVertexArray(),
-            bgBuf  = gl.createBuffer();
+        me.renderFrame(now, true);
 
-        gl.bindVertexArray(bgVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-        // 2. Instanced glowing beam quads
-        let beamProg        = me.compileProgram({fsSrc: BEAM_SHADERS.fragment, gl, vsSrc: BEAM_SHADERS.vertex}),
-            beamVao         = gl.createVertexArray(),
-            beamCornerBuf   = gl.createBuffer(),
-            beamInstanceBuf = gl.createBuffer();
-
-        gl.bindVertexArray(beamVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, beamCornerBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-        gl.bindBuffer(gl.ARRAY_BUFFER, beamInstanceBuf);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
-        gl.vertexAttribDivisor(1, 1);
-        gl.enableVertexAttribArray(2);
-        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
-        gl.vertexAttribDivisor(2, 1);
-
-        // 3. Flat-shaded optical elements & handles
-        let shapeProg = me.compileProgram({fsSrc: SHAPE_SHADERS.fragment, gl, vsSrc: SHAPE_SHADERS.vertex}),
-            shapeVao  = gl.createVertexArray(),
-            shapeBuf  = gl.createBuffer();
-
-        gl.bindVertexArray(shapeVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, shapeBuf);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8);
-        gl.bindVertexArray(null);
-
-        me.glPrograms = {
-            bg   : {
-                prog       : bgProg,
-                vao        : bgVao,
-                uSize      : gl.getUniformLocation(bgProg, 'uSize'),
-                uBenchRect : gl.getUniformLocation(bgProg, 'uBenchRect'),
-                uLightMode : gl.getUniformLocation(bgProg, 'uLightMode'),
-                uBlockRatio: gl.getUniformLocation(bgProg, 'uBlockRatio')
-            },
-            beam : {
-                prog       : beamProg,
-                vao        : beamVao,
-                instanceBuf: beamInstanceBuf,
-                uSize      : gl.getUniformLocation(beamProg, 'uSize'),
-                uBenchRect : gl.getUniformLocation(beamProg, 'uBenchRect'),
-                uHalfWidth : gl.getUniformLocation(beamProg, 'uHalfWidth'),
-                uLightMode : gl.getUniformLocation(beamProg, 'uLightMode')
-            },
-            shape: {
-                prog      : shapeProg,
-                vao       : shapeVao,
-                buf       : shapeBuf,
-                uSize     : gl.getUniformLocation(shapeProg, 'uSize'),
-                uBenchRect: gl.getUniformLocation(shapeProg, 'uBenchRect')
-            }
+        if (me.canRender && (me.autoSweep || me.blockWindow)) {
+            me.frameClock?.request()
         }
     }
 
     /**
-     * @summary Compiles WebGL2 programs and starts the render loop once `Base#waitForCanvas` acquires the context.
+     * @summary Compiles WebGL2 programs, binds context-loss listeners, and schedules the first frame on mount.
      * @protected
      */
     onGraphMounted() {
         let me = this;
 
-        me.initGlResources();
+        super.onGraphMounted();
         me.traceDirty = true;
-        me.startLoop()
+        me.requestDraw()
     }
 
     /**
-     * @summary Pauses the Canvas Worker render loop when the window is hidden.
+     * @summary Suspends `FrameClock` scheduling while the host window is hidden.
      */
     pause() {
-        this.stopLoop()
-    }
-
-    /**
-     * @summary Appends a regular filled circle fan or ring to the flat-shaded vertex array.
-     * @param {Object} data
-     * @param {Number} data.cx
-     * @param {Number} data.cy
-     * @param {Number[]} data.out
-     * @param {Number} data.radius
-     * @param {Number[]} data.rgba
-     * @param {Boolean} [data.ring=false]
-     * @param {Number} [data.ringWidth=2]
-     * @param {Number} data.segments
-     * @protected
-     */
-    pushCircle({cx, cy, out, radius, rgba, ring=false, ringWidth=2, segments}) {
-        let [r, g, b, a] = rgba;
-
-        for (let i = 0; i < segments; i++) {
-            let a0 = (i / segments) * Math.PI * 2,
-                a1 = ((i + 1) / segments) * Math.PI * 2,
-                p0 = {x: cx + Math.cos(a0) * radius, y: cy + Math.sin(a0) * radius},
-                p1 = {x: cx + Math.cos(a1) * radius, y: cy + Math.sin(a1) * radius};
-
-            if (ring) {
-                this.pushRibbon({a: p0, b: p1, out, rgba, width: ringWidth})
-            } else {
-                out.push(
-                    cx, cy, r, g, b, a,
-                    p0.x, p0.y, r, g, b, a,
-                    p1.x, p1.y, r, g, b, a
-                )
-            }
-        }
-    }
-
-    /**
-     * @summary Appends a ribbon stroke (as two triangles) to a vertex buffer `[x, y, r, g, b, a]`.
-     * @param {Object} data
-     * @param {{x: Number, y: Number}} data.a
-     * @param {{x: Number, y: Number}} data.b
-     * @param {Number[]} data.out
-     * @param {Number[]} data.rgba
-     * @param {Number} data.width
-     * @protected
-     */
-    pushRibbon({a, b, out, rgba, width}) {
-        let dx             = b.x - a.x,
-            dy             = b.y - a.y,
-            len            = Math.hypot(dx, dy) || 1,
-            nx             = (-dy / len) * (width * 0.5),
-            ny             = (dx / len) * (width * 0.5),
-            [r, g, bl, al] = rgba;
-
-        out.push(
-            a.x + nx, a.y + ny, r, g, bl, al,
-            a.x - nx, a.y - ny, r, g, bl, al,
-            b.x + nx, b.y + ny, r, g, bl, al,
-            b.x + nx, b.y + ny, r, g, bl, al,
-            a.x - nx, a.y - ny, r, g, bl, al,
-            b.x - nx, b.y - ny, r, g, bl, al
-        )
+        this.frameClock?.cancel();
+        super.pause()
     }
 
     /**
      * @summary Paints one complete WebGL2 frame: breadboard grid, optical glass bodies, and additive spectral caustics.
-     * @param {Number} now High-resolution timestamp
-     * @param {Boolean} [isLoopTick=false] True only when called from the worker rAF loop (isolates block frame counts from resize/scene/theme repaints)
+     * @param {Number}  now                High-resolution timestamp
+     * @param {Boolean} [isLoopTick=false] True when called from `FrameClock` (isolates block frame counts)
      * @protected
      */
     renderFrame(now, isLoopTick=false) {
@@ -767,25 +560,31 @@ class BenchRenderer extends Base {
             canvas = me.canvas,
             progs  = me.glPrograms;
 
-        if (!gl || !canvas || !progs || canvas.width === 0 || canvas.height === 0) {
+        if (!me.canRender || !canvas || canvas.width === 0 || canvas.height === 0) {
             return
         }
 
         let dt = me.lastFrameMs ? Math.min(0.1, (now - me.lastFrameMs) / 1000) : 0.016;
+
         me.lastFrameMs = now;
+
         if (dt > 0) {
             let instFps = 1 / dt;
+
             me.fps = me.fps ? me.fps * 0.88 + instFps * 0.12 : instFps
         }
 
         let blockRatio = 0;
+
         if (me.blockWindow) {
             let elapsed = now - me.blockWindow.start;
+
             if (elapsed >= me.blockWindow.duration) {
                 me.lastBlockFrames = me.blockWindow.frames;
                 me.blockWindow     = null
             } else {
                 blockRatio = Math.max(0.02, Math.min(1, elapsed / me.blockWindow.duration));
+
                 if (isLoopTick) {
                     me.blockWindow.frames++
                 }
@@ -823,6 +622,7 @@ class BenchRenderer extends Base {
 
         // Pass 2: Optical glass bodies, mirrors, GRIN manifold rings, and handles
         let shapeVerts = me.buildShapeVertices(animated);
+
         if (shapeVerts.length > 0) {
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -836,7 +636,8 @@ class BenchRenderer extends Base {
         }
 
         // Pass 3: Additive glowing spectral beams & caustics
-        let {segments, segmentCount} = me.lastTrace;
+        let {segmentCount, segments} = me.lastTrace;
+
         if (segmentCount > 0) {
             gl.enable(gl.BLEND);
             gl.blendEquation(gl.FUNC_ADD);
@@ -862,15 +663,12 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Resolves all pending `whenDrawn` promises once a frame paints or the graph clears.
-     * @param {Boolean} value
+     * @summary Schedules the next frame on `FrameClock` when the WebGL2 surface is ready to draw.
      * @protected
      */
-    resolveWaiters(value) {
-        let waiters = this.waiters;
-        this.waiters = [];
-        for (let resolve of waiters) {
-            resolve(value)
+    requestDraw() {
+        if (this.canRender) {
+            this.frameClock?.request()
         }
     }
 
@@ -878,7 +676,12 @@ class BenchRenderer extends Base {
      * @summary Resumes rendering when the host window becomes visible again.
      */
     resume() {
-        this.startLoop()
+        let me = this;
+
+        if (me.isPaused) {
+            me.isPaused = false;
+            me.requestDraw()
+        }
     }
 
     /**
@@ -887,17 +690,13 @@ class BenchRenderer extends Base {
      * @param {Boolean} data.enabled
      */
     setAutoSweep({enabled}) {
-        let me = this;
+        let me   = this,
+            next = Boolean(enabled);
 
-        me.set({
-            autoSweep : Boolean(enabled),
-            traceDirty: true
-        });
+        me.autoSweep = next;
 
-        if (me.autoSweep) {
-            me.startLoop()
-        } else {
-            me.renderFrame(performance.now())
+        if (next) {
+            me.requestDraw()
         }
     }
 
@@ -918,7 +717,7 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Receives the latest bench elements and selection from the App Worker and repaints immediately.
+     * @summary Receives the latest bench elements and selection from the App Worker and schedules a repaint.
      * @param {Object} data
      * @param {Object[]} data.elements
      * @param {String|null} [data.selectedId=null]
@@ -931,92 +730,28 @@ class BenchRenderer extends Base {
             selectedId,
             traceDirty: true
         });
-
-        if (me.context && me.canvas) {
-            me.renderFrame(performance.now())
-        }
+        me.requestDraw()
     }
 
     /**
-     * @summary Starts the worker-side `requestAnimationFrame` loop.
-     * @protected
-     */
-    startLoop() {
-        let me = this;
-
-        if (me.running || !me.context) {
-            return
-        }
-
-        me.running = true;
-
-        let tick = now => {
-            if (!me.running) {
-                return
-            }
-
-            me.renderFrame(now, true);
-
-            if (me.autoSweep || me.blockWindow) {
-                me.rafId = hasRaf ? requestAnimationFrame(tick) : setTimeout(() => tick(performance.now()), 16)
-            } else {
-                me.set({
-                    rafId  : 0,
-                    running: false
-                })
-            }
-        };
-
-        me.rafId = hasRaf ? requestAnimationFrame(tick) : setTimeout(() => tick(performance.now()), 16)
-    }
-
-    /**
-     * @summary Stops the worker-side animation loop cleanly.
-     * @protected
-     */
-    stopLoop() {
-        let me = this;
-
-        me.running = false;
-        if (me.rafId) {
-            if (hasRaf && typeof cancelAnimationFrame === 'function') {
-                cancelAnimationFrame(me.rafId)
-            } else {
-                clearTimeout(me.rafId)
-            }
-            me.rafId = 0
-        }
-    }
-
-    /**
-     * @summary Resizes the WebGL2 drawing buffer at full device pixel ratio and repaints immediately.
+     * @summary Resizes the WebGL2 drawing buffer at full device pixel ratio and schedules a repaint.
      * @param {Object} size
      */
     updateSize(size) {
         let me     = this,
             canvas = me.canvas,
-            dpr    = Math.min(2, size.devicePixelRatio || 1);
+            dpr    = Math.min(2, size?.devicePixelRatio || 1);
 
         me.canvasSize = size;
 
-        if (!canvas || !size.width || !size.height) {
+        if (!canvas || !size?.width || !size?.height) {
             return
         }
 
+        me.dpr        = dpr;
         canvas.width  = Math.max(1, Math.round(size.width * dpr));
         canvas.height = Math.max(1, Math.round(size.height * dpr));
-        me.renderFrame(performance.now())
-    }
-
-    /**
-     * @summary Resolves once at least one WebGL2 frame has been painted on this canvas.
-     * @returns {Promise<Boolean>}
-     */
-    whenDrawn() {
-        if (this.drawn) {
-            return Promise.resolve(true)
-        }
-        return new Promise(resolve => this.waiters.push(resolve))
+        me.requestDraw()
     }
 }
 
