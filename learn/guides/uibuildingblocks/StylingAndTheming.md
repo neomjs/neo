@@ -158,6 +158,12 @@ To apply CSS classes, use the `cls` config, which accepts an array of strings.
 
 Neo.mjs will automatically add its own classes for theming and functionality, so your custom classes will be merged with the engine's classes.
 
+The `cls` config styles the component's **logical root node**, which the engine owns: component-level
+`baseCls` / `cls` are merged into the root vnode, so setting `cls` directly on that vnode inside `vdom`
+gets overwritten by config changes. Keep classes for the root on the configs, and set `cls` inline only
+on descendant vnodes (`vdom.cn`) — see [Where to Apply Styles](#where-to-apply-styles-a-critical-distinction)
+for the full distinction.
+
 ### `ui`
 
 The `ui` config is a special styling hook that provides a simple way to apply a predefined set of styles to a component. It works by adding a CSS class in the format `neo-<ntype>-<ui>`.

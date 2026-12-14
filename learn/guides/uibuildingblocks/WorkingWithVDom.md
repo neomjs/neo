@@ -42,6 +42,13 @@ Neo.mjs VDom nodes are plain JavaScript objects that represent DOM elements.
 }
 ```
 
+> [!IMPORTANT]
+> The `cls` in the snippet above works on any vnode. For a component's own root vnode, though, the
+> engine owns the classes: they come from the component's `baseCls` / `cls` configs, which are merged
+> into the root vnode for you — setting `cls` there gets overwritten by config changes. Put
+> component-level classes on the configs and reserve inline `cls` for child nodes inside `vdom.cn`.
+> See [Styling and Theming](StylingAndTheming.md) for the full rule.
+
 ### Component VDom Definition
 
 Components define their internal DOM structure via the `vdom` config. The button below flags its three child nodes,
