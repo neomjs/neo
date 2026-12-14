@@ -55,18 +55,20 @@ class SpaceRenderer extends SpaceSurface {
     aim = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.FrameClock|null} clock=null */
     clock = null
-    /** @member {Neo.examples.worker.gravityDesk.canvas.PhysicsEngine} engine */
-    engine = Neo.create(PhysicsEngine)
     /** @member {Number|null} lastFrame=null */
     lastFrame = null
 
     /**
-     * @summary Creates the clock that grants this renderer its frames.
+     * @summary Creates what this renderer owns: the clock that grants its frames and the engine it advances.
      * @param {Object} config
      */
     construct(config) {
         super.construct(config);
-        this.clock = Neo.create(FrameClock, {onFrame: this.renderLoop})
+
+        this.set({
+            clock : Neo.create(FrameClock, {onFrame: this.renderLoop}),
+            engine: Neo.create(PhysicsEngine)
+        })
     }
 
     /**
@@ -130,11 +132,14 @@ class SpaceRenderer extends SpaceSurface {
     }
 
     /**
-     * @summary Stops the clock before the renderer goes away.
+     * @summary Destroys the clock and the engine this renderer created, then its surface resources.
      * @param {...*} args Forwarded destroy arguments
      */
     destroy(...args) {
-        this.clock.destroy();
+        let me = this;
+
+        me.clock.destroy();
+        me.engine.destroy();
         super.destroy(...args)
     }
 

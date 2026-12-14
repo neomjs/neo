@@ -270,7 +270,8 @@ class Spacetime extends Base {
     vertices = new Float32Array(trailCapacity * 6)
 
     /**
-     * @summary Links the sky and trail passes and allocates one reusable strip buffer.
+     * @summary Links the sky and trail passes and allocates one reusable strip buffer. A program that fails to link
+     * destroys this instance before the error leaves, because its creator never receives it.
      * @param {Object} config
      */
     construct(config) {
@@ -278,7 +279,8 @@ class Spacetime extends Base {
 
         let me      = this,
             {gl}    = me,
-            program = me.program = gl.createProgram();
+            program = me.program = gl.createProgram(),
+            error;
 
         for (let [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
             let shader = gl.createShader(type);
@@ -292,7 +294,9 @@ class Spacetime extends Base {
         gl.linkProgram(program);
 
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-            throw new Error(gl.getProgramInfoLog(program) + gl.getAttachedShaders(program).map(shader => gl.getShaderInfoLog(shader)).join())
+            error = new Error(gl.getProgramInfoLog(program) + gl.getAttachedShaders(program).map(shader => gl.getShaderInfoLog(shader)).join());
+            me.destroy();
+            throw error
         }
 
         for (let key of ['aim', 'aimColor', 'aiming', 'bodies', 'camera', 'count', 'cyanColor', 'focusColor', 'goldColor', 'grid',
@@ -493,6 +497,21 @@ class Spacetime extends Base {
             if (body.samples > 1 && body.type !== 'blackHole') {
                 me.drawTrail(body, scene)
             }
+        }
+    }
+
+    /**
+     * @summary Links a sky on `gl`, or returns `null` when its program does not link. The failed instance has
+     * already released what it created, and the caller still owns `gl`.
+     * @param {WebGL2RenderingContext} gl The context to draw with
+     * @returns {Neo.examples.worker.gravityDesk.canvas.Spacetime|null}
+     */
+    static link(gl) {
+        try {
+            return Neo.create(this, {gl})
+        } catch (error) {
+            console.error('Gravity Desk: the WebGL sky did not link', error);
+            return null
         }
     }
 

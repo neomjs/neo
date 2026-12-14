@@ -32,6 +32,45 @@ async function contrast(page) {
     }, new Uint8Array(bytes))
 }
 
+/**
+ * @summary Evaluates expressions in the page's Canvas Worker. It runs as a SharedWorker, which Playwright does not
+ * expose, so this attaches to it through the DevTools protocol.
+ * @param {Object} page
+ * @returns {Promise<{detach: Function, evaluate: Function}>} `evaluate(expression)` resolves to the expression's value
+ */
+async function canvasWorker(page) {
+    let browser = await page.context().browser().newBrowserCDPSession(),
+        own     = await page.context().newCDPSession(page),
+        context = (await own.send('Target.getTargetInfo')).targetInfo.browserContextId,
+        target  = (await browser.send('Target.getTargets')).targetInfos.find(info => info.type === 'shared_worker' &&
+            info.browserContextId === context && info.url.includes('/worker/Canvas.mjs')),
+        {sessionId} = await browser.send('Target.attachToTarget', {flatten: false, targetId: target.targetId}),
+        id          = 0;
+
+    return {
+        detach  : () => Promise.all([browser.detach(), own.detach()]),
+        evaluate: expression => new Promise((resolve, reject) => {
+            let messageId = ++id,
+                onMessage = event => {
+                    let data = JSON.parse(event.message);
+
+                    if (event.sessionId === sessionId && data.id === messageId) {
+                        browser.off('Target.receivedMessageFromTarget', onMessage);
+                        data.result?.exceptionDetails || data.error
+                            ? reject(new Error(JSON.stringify(data.result?.exceptionDetails || data.error)))
+                            : resolve(data.result.result.value)
+                    }
+                };
+
+            browser.on('Target.receivedMessageFromTarget', onMessage);
+            browser.send('Target.sendMessageToTarget', {
+                message: JSON.stringify({id: messageId, method: 'Runtime.evaluate', params: {expression, returnByValue: true}}),
+                sessionId
+            })
+        })
+    }
+}
+
 test.describe('Gravity Desk', () => {
     let errors;
 
@@ -96,6 +135,22 @@ test.describe('Gravity Desk', () => {
         await expect.poll(async () => (await read()).settings.playing).toBe(false);
         await expect.poll(async () => (await names())[2]).toBe(launched.name);
         expect((await rows())[2].speed).toBeCloseTo(launched.speed, 3)
+    });
+
+    test('a lost WebGL context stops the frames until it is restored, then the sky draws again', async ({page}) => {
+        let worker   = await canvasWorker(page),
+            renderer = 'Neo.examples.worker.gravityDesk.canvas.SpaceRenderer';
+
+        try {
+            await expect.poll(() => contrast(page)).toBeGreaterThan(60);
+            await worker.evaluate(`globalThis.lossProbe = ${renderer}.context.getExtension('WEBGL_lose_context'); lossProbe.loseContext(); true`);
+            await expect.poll(() => worker.evaluate(`${renderer}.sky === null && ${renderer}.canRender === false`)).toBe(true);
+            await worker.evaluate('lossProbe.restoreContext(); true');
+            await expect.poll(() => worker.evaluate(`!!${renderer}.sky && ${renderer}.canRender`)).toBe(true);
+            await expect.poll(() => contrast(page)).toBeGreaterThan(60)
+        } finally {
+            await worker.detach()
+        }
     });
 
     test('sound requires a trusted click and releases the audio context on mute and hide', async ({page}) => {

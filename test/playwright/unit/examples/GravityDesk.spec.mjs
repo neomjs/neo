@@ -6,6 +6,7 @@ import {expect, test} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import BodyStore      from '../../../../examples/worker/gravityDesk/Store.mjs';
+import DeskRenderer   from '../../../../examples/worker/gravityDesk/canvas/DeskRenderer.mjs';
 import EphemerisGrid  from '../../../../examples/worker/gravityDesk/EphemerisGrid.mjs';
 import FrameClock     from '../../../../examples/worker/gravityDesk/canvas/FrameClock.mjs';
 import FrameMeter     from '../../../../examples/worker/gravityDesk/canvas/FrameMeter.mjs';
@@ -60,6 +61,31 @@ function recordingGl(calls) {
             : String(key).startsWith('uniform') ? (...args) => calls.push([key, ...args])
             : () => ({})
     })
+}
+
+/**
+ * @summary A canvas that dispatches context events, and a WebGL2 stand-in behind it whose programs link when `links`
+ * says so. `calls` records each deleted program and buffer and each loss the context takes.
+ * @param {Object}  [options={}]
+ * @param {Boolean} [options.links=true] Answers every `LINK_STATUS` query
+ * @returns {{calls: String[], canvas: EventTarget, gl: Object}}
+ */
+function glCanvas({links = true} = {}) {
+    let calls  = [],
+        canvas = new EventTarget(),
+        gl     = new Proxy({canvas}, {
+            get: (target, key) => key in target ? target[key]
+                : key === 'getProgramParameter' ? () => links
+                : key === 'getUniformLocation' ? (program, name) => name
+                : key === 'getAttachedShaders' ? () => []
+                : key === 'getExtension' ? name => name === 'WEBGL_lose_context' ? {loseContext: () => calls.push('loseContext')} : null
+                : key === 'deleteBuffer' || key === 'deleteProgram' ? () => calls.push(key)
+                : () => ({})
+        });
+
+    canvas.getContext = () => gl;
+
+    return {calls, canvas, gl}
 }
 
 test.describe('Gravity Desk scene description', () => {
@@ -724,17 +750,17 @@ test.describe('Gravity Desk frame clock', () => {
 });
 
 test.describe('Gravity Desk redraw inputs', () => {
-    let context;
+    let context, sky;
 
     test.beforeEach(() => {
-        // A context makes the renderer drawable, so a hook's request reaches the clock.
-        context = SpaceRenderer.context;
-        SpaceRenderer.set({canvasSize: {height: 500, width: 1000}, context: {canvas: {height: 500, width: 1000}}})
+        // A context and something to draw with make the renderer drawable, so a hook's request reaches the clock.
+        ({context, sky} = SpaceRenderer);
+        SpaceRenderer.set({canvasSize: {height: 500, width: 1000}, context: {canvas: {height: 500, width: 1000}}, sky: {draw() {}}})
     });
 
     test.afterEach(() => {
         SpaceRenderer.clock.cancel();
-        SpaceRenderer.set({camera: null, canvasSize: null, context, grid: true, lens: 1, selectedId: null})
+        SpaceRenderer.set({camera: null, canvasSize: null, context, grid: true, lens: 1, selectedId: null, sky})
     });
 
     test('each control reaches the next frame through its own hook, and an unchanged value draws nothing', () => {
@@ -763,5 +789,178 @@ test.describe('Gravity Desk redraw inputs', () => {
         SpaceRenderer.setTheme('dark');
         expect(clock.animationId).not.toBeNull();
         SpaceRenderer.setTheme('light')
+    })
+});
+
+test.describe('Gravity Desk GL lifecycle', () => {
+    let canvasWindowMap, classes = 0;
+
+    /**
+     * @summary A desk that takes its shared contexts from `canvases`, one per context it creates.
+     * @param {Object[]} canvases `glCanvas()` results
+     * @returns {Neo.examples.worker.gravityDesk.canvas.DeskRenderer}
+     */
+    function createDesk(canvases) {
+        class TestDesk extends DeskRenderer.constructor {
+            static config = {
+                className: `Test.Unit.GravityDesk.Desk${++classes}`,
+                singleton: false
+            }
+
+            /** @summary Hands out the next prepared canvas. */
+            createDeskCanvas() {
+                return canvases.shift()?.canvas ?? null
+            }
+        }
+
+        return Neo.create(Neo.setupClass(TestDesk))
+    }
+
+    test.beforeEach(() => {
+        // An empty map: a desk window's surface waits for a canvas the spec never transfers
+        canvasWindowMap = Neo.currentWorker.canvasWindowMap;
+        Neo.currentWorker.canvasWindowMap = {}
+    });
+
+    test.afterEach(() => {
+        Neo.currentWorker.canvasWindowMap = canvasWindowMap
+    });
+
+    test('a sky that fails to link deletes its program and releases the desk context, and the next window retries', () => {
+        let failing = glCanvas({links: false}),
+            working = glCanvas(),
+            desk    = createDesk([failing, working]),
+            errors  = [],
+            log     = console.error;
+
+        console.error = message => errors.push(message);
+
+        try {
+            desk.initGraph({canvasId: 'star', windowId: 'a'});
+            expect([desk.sky, desk.deskCanvas]).toEqual([null, null]);
+            expect(failing.calls).toEqual(['deleteBuffer', 'deleteBuffer', 'deleteProgram', 'loseContext']);
+            expect(errors).toEqual(['Gravity Desk: the WebGL sky did not link']);
+
+            desk.initGraph({canvasId: 'hole', windowId: 'b'});
+            expect(desk.sky.gl).toBe(working.gl);
+            expect(desk.deskCanvas).toBe(working.canvas);
+            expect(working.calls).toEqual([])
+        } finally {
+            console.error = log;
+            desk.destroy()
+        }
+    });
+
+    test('a lost desk context leaves the windows on their 2D charts until it is restored with a new sky', () => {
+        let shared = glCanvas(),
+            desk   = createDesk([shared]),
+            calls  = [],
+            lost   = new Event('webglcontextlost', {cancelable: true}),
+            sky, surface;
+
+        try {
+            desk.initGraph({canvasId: 'star', windowId: 'a'});
+            ({sky} = desk);
+            surface = desk.surfaces.get('star');
+            surface.context = recordingContext(calls);
+            surface.onGraphMounted();
+
+            shared.canvas.dispatchEvent(lost);
+            expect([lost.defaultPrevented, desk.sky, desk.deskCanvas, sky.isDestroyed]).toEqual([true, null, shared.canvas, true]);
+            expect(surface.canRender).toBe(true);
+            surface.draw();
+            expect(calls.length, 'the 2D chart draws').toBeGreaterThan(0);
+
+            desk.initGraph({canvasId: 'hole', windowId: 'b'});
+            expect(desk.deskCanvas, 'a lost context is waited for, not replaced').toBe(shared.canvas);
+
+            shared.canvas.dispatchEvent(new Event('webglcontextrestored'));
+            expect(desk.sky).not.toBe(sky);
+            expect(desk.sky.gl).toBe(shared.gl)
+        } finally {
+            desk.destroy()
+        }
+    });
+
+    test('a lost WebGL surface stops drawing until its context is restored, and a destroyed one stops listening', () => {
+        let own     = glCanvas(),
+            surface = Neo.create(SpaceSurface, {contextType: 'webgl2'}),
+            lost    = new Event('webglcontextlost', {cancelable: true}),
+            late    = new Event('webglcontextlost', {cancelable: true}),
+            sky;
+
+        surface.context = own.gl;
+        surface.onGraphMounted();
+        ({sky} = surface);
+        expect(surface.canRender).toBe(true);
+
+        own.canvas.dispatchEvent(lost);
+        expect([lost.defaultPrevented, surface.sky, sky.isDestroyed, surface.canRender]).toEqual([true, null, true, false]);
+
+        own.canvas.dispatchEvent(new Event('webglcontextrestored'));
+        expect(surface.sky.gl).toBe(own.gl);
+        expect(surface.canRender).toBe(true);
+
+        surface.destroy();
+        own.canvas.dispatchEvent(late);
+        expect(late.defaultPrevented).toBe(false)
+    });
+
+    test('closing one of two desk windows keeps the engine and the context, and closing the last releases both', () => {
+        let shared = glCanvas(),
+            desk   = createDesk([shared]);
+
+        try {
+            desk.initGraph({canvasId: 'star', windowId: 'a'});
+            desk.initGraph({canvasId: 'hole', windowId: 'b'});
+
+            let {engine, sky} = desk,
+                [star, hole]  = desk.surfaces.values();
+
+            desk.releaseSurface('star', star);
+            expect(desk.engine).toBe(engine);
+            expect(desk.sky).toBe(sky);
+            expect([star.isDestroyed, Boolean(engine.isDestroyed), shared.calls]).toEqual([true, false, []]);
+
+            desk.releaseSurface('hole', hole);
+            expect([desk.engine, desk.sky, desk.deskCanvas]).toEqual([null, null, null]);
+            expect([hole.isDestroyed, engine.isDestroyed, sky.isDestroyed]).toEqual([true, true, true]);
+            expect(shared.calls).toEqual(['deleteBuffer', 'deleteBuffer', 'deleteProgram', 'loseContext'])
+        } finally {
+            desk.destroy()
+        }
+    });
+
+    test('destroying the desk or the renderer releases what each created', () => {
+        let shared   = glCanvas(),
+            own      = glCanvas(),
+            desk     = createDesk([shared]),
+            late     = new Event('webglcontextlost', {cancelable: true}),
+            Renderer = Neo.setupClass(class extends SpaceRenderer.constructor {
+                static config = {
+                    className: 'Test.Unit.GravityDesk.Renderer',
+                    singleton: false
+                }
+            }),
+            renderer = Neo.create(Renderer),
+            surfaces, world;
+
+        desk.initGraph({canvasId: 'star', windowId: 'a'});
+        desk.initGraph({canvasId: 'hole', windowId: 'b'});
+        surfaces = [...desk.surfaces.values()];
+        world    = desk.engine;
+        desk.destroy();
+        expect([world.isDestroyed, ...surfaces.map(surface => surface.isDestroyed)]).toEqual([true, true, true]);
+        expect(shared.calls.at(-1)).toBe('loseContext');
+
+        renderer.context = own.gl;
+        renderer.onGraphMounted();
+
+        let {clock, engine, sky} = renderer;
+
+        renderer.destroy();
+        expect([clock.isDestroyed, engine.isDestroyed, sky.isDestroyed]).toEqual([true, true, true]);
+        own.canvas.dispatchEvent(late);
+        expect(late.defaultPrevented).toBe(false)
     })
 });
