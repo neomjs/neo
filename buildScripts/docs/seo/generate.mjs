@@ -120,8 +120,6 @@ const PRIORITIES = new Map([
 
     // High-value implementation guides
     ['guides/fundamentals/CodebaseOverview'         , 1.0],
-    ['guides/mcp/Introduction'                      , 1.0], // AI Priority
-    ['guides/mcp/NeuralLink'                        , 1.0], // AI Priority
 
     ['comparisons/NeoVsAgGrid'                      , 0.8],
     ['comparisons/NeoVsAngular'                     , 0.7],
@@ -172,7 +170,7 @@ const PRIORITIES = new Map([
     ['guides/testing/DockLayoutsTesting'              , 0.8],
     ['tutorials/Portfolio'                            , 0.9],
     ['tutorials/DockLayoutsFirstLayout'               , 0.8],
-    ['tutorials/BuildADraftFirstDispatchBridge'        , 0.8],
+    ['tutorials/BuildADraftFirstDispatchBridge'       , 0.8],
     ['tutorials/EnterpriseGrid'                       , 0.8],
     ['tutorials/DataPipelineWorkers'                  , 0.8],
     ['tutorials/Earthquakes'                          , 0.8],
