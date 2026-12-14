@@ -32,6 +32,57 @@ async function contrast(page) {
     }, new Uint8Array(bytes))
 }
 
+/**
+ * @summary The middle of the orbital canvas, clear of every overlay, as PNG bytes. Two equal reads mean no new frame
+ * reached the screen, which a frozen last frame passes and a live one does not.
+ * @param {Object} page
+ * @returns {Promise<Buffer>}
+ */
+async function middle(page) {
+    let box = await page.locator('canvas[aria-label^="Orbital field"]').boundingBox();
+
+    return page.screenshot({clip: {height: box.height * .6, width: box.width * .4, x: box.x + box.width * .3, y: box.y + box.height * .2}})
+}
+
+/**
+ * @summary Evaluates expressions in the page's Canvas Worker. It runs as a SharedWorker, which Playwright does not
+ * expose, so this attaches to it through the DevTools protocol.
+ * @param {Object} page
+ * @returns {Promise<{detach: Function, evaluate: Function}>} `evaluate(expression)` resolves to the expression's value
+ */
+async function canvasWorker(page) {
+    let browser = await page.context().browser().newBrowserCDPSession(),
+        own     = await page.context().newCDPSession(page),
+        context = (await own.send('Target.getTargetInfo')).targetInfo.browserContextId,
+        target  = (await browser.send('Target.getTargets')).targetInfos.find(info => info.type === 'shared_worker' &&
+            info.browserContextId === context && info.url.includes('/worker/Canvas.mjs')),
+        {sessionId} = await browser.send('Target.attachToTarget', {flatten: false, targetId: target.targetId}),
+        id          = 0;
+
+    return {
+        detach  : () => Promise.all([browser.detach(), own.detach()]),
+        evaluate: expression => new Promise((resolve, reject) => {
+            let messageId = ++id,
+                onMessage = event => {
+                    let data = JSON.parse(event.message);
+
+                    if (event.sessionId === sessionId && data.id === messageId) {
+                        browser.off('Target.receivedMessageFromTarget', onMessage);
+                        data.result?.exceptionDetails || data.error
+                            ? reject(new Error(JSON.stringify(data.result?.exceptionDetails || data.error)))
+                            : resolve(data.result.result.value)
+                    }
+                };
+
+            browser.on('Target.receivedMessageFromTarget', onMessage);
+            browser.send('Target.sendMessageToTarget', {
+                message: JSON.stringify({id: messageId, method: 'Runtime.evaluate', params: {expression, returnByValue: true}}),
+                sessionId
+            })
+        })
+    }
+}
+
 test.describe('Gravity Desk', () => {
     let errors;
 
@@ -96,6 +147,32 @@ test.describe('Gravity Desk', () => {
         await expect.poll(async () => (await read()).settings.playing).toBe(false);
         await expect.poll(async () => (await names())[2]).toBe(launched.name);
         expect((await rows())[2].speed).toBeCloseTo(launched.speed, 3)
+    });
+
+    test('a lost WebGL context stops the frames until it is restored, then the sky draws again', async ({page}) => {
+        let worker   = await canvasWorker(page),
+            renderer = 'Neo.examples.worker.gravityDesk.canvas.SpaceRenderer',
+            previous;
+
+        try {
+            await expect.poll(() => contrast(page)).toBeGreaterThan(60);
+            await worker.evaluate(`globalThis.lossProbe = ${renderer}.context.getExtension('WEBGL_lose_context'); lossProbe.loseContext(); true`);
+            await expect.poll(() => worker.evaluate(`${renderer}.sky === null && ${renderer}.canRender === false`)).toBe(true);
+            await worker.evaluate('lossProbe.restoreContext(); true');
+            await expect.poll(() => worker.evaluate(`!!${renderer}.sky && ${renderer}.canRender`)).toBe(true);
+
+            // A lost canvas keeps its last frame on screen, so only motion shows that drawing came back
+            previous = await middle(page);
+            await expect.poll(async () => {
+                let current = await middle(page),
+                    moved   = !current.equals(previous);
+
+                previous = current;
+                return moved
+            }, {message: 'the canvas draws new frames after the restore'}).toBe(true)
+        } finally {
+            await worker.detach()
+        }
     });
 
     test('sound requires a trusted click and releases the audio context on mute and hide', async ({page}) => {

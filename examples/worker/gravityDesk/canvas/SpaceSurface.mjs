@@ -109,8 +109,25 @@ class SpaceSurface extends Base {
     desk = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.PhysicsEngine|null} engine=null */
     engine = null
+    /** @member {OffscreenCanvas|null} listenedCanvas=null The canvas whose WebGL context loss this surface listens to. */
+    listenedCanvas = null
+    /** @member {Function} onContextLostListener The `webglcontextlost` listener, one reference so it can be removed. */
+    onContextLostListener = this.onContextLost.bind(this)
+    /** @member {Function} onContextRestoredListener The `webglcontextrestored` listener, one reference so it can be removed. */
+    onContextRestoredListener = this.onContextRestored.bind(this)
     /** @member {Neo.examples.worker.gravityDesk.canvas.Spacetime|null} sky=null */
     sky = null
+
+    /**
+     * @summary A context, no pause, and something to draw with: the desk's sky, this surface's sky or its 2D chart.
+     * A WebGL surface whose context is lost, or whose sky did not link, has none.
+     * @returns {Boolean}
+     */
+    get canRender() {
+        let me = this;
+
+        return super.canRender && !!(me.desk?.sky ?? me.sky ?? me.chart)
+    }
 
     /**
      * @summary First warm tracer in the shared buffer. A lone black hole owns the first disk.
@@ -120,6 +137,19 @@ class SpaceSurface extends Base {
         let {engine} = this;
 
         return engine.warmStart ?? engine.constructor.particleCount / 2
+    }
+
+    /**
+     * @summary Listens for the loss and restore of `canvas`'s WebGL context.
+     * @param {OffscreenCanvas} canvas The canvas behind this surface's WebGL context
+     * @protected
+     */
+    addContextListeners(canvas) {
+        let me = this;
+
+        canvas.addEventListener('webglcontextlost',     me.onContextLostListener);
+        canvas.addEventListener('webglcontextrestored', me.onContextRestoredListener);
+        me.listenedCanvas = canvas
     }
 
     /**
@@ -174,11 +204,26 @@ class SpaceSurface extends Base {
         super.clearGraph(data);
 
         if (canvasId && !me.canvasId) {
+            me.removeContextListeners();
             me.chart?.destroy();
             me.sky?.destroy();
             me.set({chart: null, sky: null});
             me.desk?.releaseSurface(canvasId, me)
         }
+    }
+
+    /**
+     * @summary Destroys the renderers this surface created. A desk lends its engine and itself, so those are
+     * released with this instance, never destroyed.
+     * @param {...*} args Forwarded destroy arguments
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.removeContextListeners();
+        me.chart?.destroy();
+        me.sky?.destroy();
+        super.destroy(...args)
     }
 
     /**
@@ -209,23 +254,64 @@ class SpaceSurface extends Base {
     }
 
     /**
+     * @summary The context is gone, and the sky's GL objects died with it. Prevented, the default keeps the context
+     * restorable; until then the surface has nothing to draw with.
+     * @param {Event} event The `webglcontextlost` event
+     * @protected
+     */
+    onContextLost(event) {
+        event.preventDefault();
+        this.sky?.destroy();
+        this.sky = null
+    }
+
+    /**
+     * @summary The context is back: links a new sky on it and asks for a frame.
+     * @protected
+     */
+    onContextRestored() {
+        let me = this;
+
+        me.sky = Spacetime.link(me.context);
+        me.requestDraw()
+    }
+
+    /**
      * @summary Binds renderer resources: WebGL draws through `Spacetime`, a 2D context through `SpaceChart`.
-     * The host supplies the scene, including links restored at startup.
+     * A WebGL context is also watched for loss. The host supplies the scene, including links restored at startup.
      */
     onGraphMounted() {
         let me        = this,
             {context} = me,
             webgl     = me.contextType === 'webgl2';
 
+        me.removeContextListeners();
         me.chart?.destroy();
         me.sky?.destroy();
 
+        webgl && me.addContextListeners(context.canvas);
+
         me.set({
             chart: webgl ? null : Neo.create(SpaceChart, {context}),
-            sky  : webgl ? Neo.create(Spacetime, {gl: context}) : null
+            sky  : webgl ? Spacetime.link(context) : null
         });
 
         me.requestDraw()
+    }
+
+    /**
+     * @summary Stops listening to the canvas whose WebGL context this surface watched.
+     * @protected
+     */
+    removeContextListeners() {
+        let me               = this,
+            {listenedCanvas} = me;
+
+        if (listenedCanvas) {
+            listenedCanvas.removeEventListener('webglcontextlost',     me.onContextLostListener);
+            listenedCanvas.removeEventListener('webglcontextrestored', me.onContextRestoredListener);
+            me.listenedCanvas = null
+        }
     }
 
     /**

@@ -46,12 +46,18 @@ class DeskRenderer extends Base {
 
     /** @member {Neo.examples.worker.gravityDesk.canvas.FrameClock|null} clock=null */
     clock = null
+    /** @member {OffscreenCanvas|null} deskCanvas=null The 1×1 canvas that owns the desk's one WebGL context. */
+    deskCanvas = null
     /** @member {Neo.examples.worker.gravityDesk.canvas.DeskWorld|null} engine=null */
     engine = null
     /** @member {Number} frames=0 */
     frames = 0
     /** @member {Number|null} lastFrame=null */
     lastFrame = null
+    /** @member {Function} onContextLostListener The `webglcontextlost` listener, one reference so it can be removed. */
+    onContextLostListener = this.onContextLost.bind(this)
+    /** @member {Function} onContextRestoredListener The `webglcontextrestored` listener, one reference so it can be removed. */
+    onContextRestoredListener = this.onContextRestored.bind(this)
     /** @member {Function} renderLoop */
     renderLoop = this.render.bind(this)
     /** @member {Neo.examples.worker.gravityDesk.canvas.Spacetime|null} sky=null One WebGL context for every crop. */
@@ -115,11 +121,51 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Stops the clock before the desk goes away.
+     * @summary Creates the 1×1 canvas behind the desk's one WebGL context, or `null` on a host without
+     * `OffscreenCanvas`.
+     * @returns {OffscreenCanvas|null}
+     * @protected
+     */
+    createDeskCanvas() {
+        return typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1) : null
+    }
+
+    /**
+     * @summary Links the sky on one context for every window, because a context per popup can evict the overview
+     * and even the suspended simulator. Without WebGL2 the windows keep their 2D charts. A sky that fails to link
+     * releases the context, so the next window retries from nothing.
+     * @protected
+     */
+    createSky() {
+        let me     = this,
+            canvas = me.createDeskCanvas(),
+            gl     = canvas?.getContext('webgl2', {alpha: false, antialias: false, depth: false});
+
+        if (!gl) {
+            return
+        }
+
+        canvas.addEventListener('webglcontextlost',     me.onContextLostListener);
+        canvas.addEventListener('webglcontextrestored', me.onContextRestoredListener);
+
+        me.set({deskCanvas: canvas, sky: Spacetime.link(gl)});
+
+        if (!me.sky) {
+            me.releaseContext()
+        }
+    }
+
+    /**
+     * @summary Destroys what the desk created: the clock, every surface, the shared context and the engine.
      * @param {...*} args Forwarded destroy arguments
      */
     destroy(...args) {
-        this.clock.destroy();
+        let me = this;
+
+        me.clock.destroy();
+        me.surfaces.forEach(surface => surface.destroy());
+        me.releaseContext();
+        me.engine?.destroy();
         super.destroy(...args)
     }
 
@@ -185,21 +231,50 @@ class DeskRenderer extends Base {
         let me = this;
 
         me.surfaces.get(canvasId)?.clearGraph();
+
         if (!me.engine) {
-            me.engine = Neo.create(DeskWorld);
+            me.engine = Neo.create(DeskWorld)
+        }
 
-            // A WebGL context per popup can evict the overview and even the suspended simulator.
-            if (typeof OffscreenCanvas === 'function') {
-                let gl = new OffscreenCanvas(1, 1).getContext('webgl2', {alpha: false, antialias: false, depth: false});
-
-                me.sky = gl ? Neo.create(Spacetime, {gl}) : null
-            }
+        if (!me.deskCanvas) {
+            me.createSky()
         }
 
         let surface = Neo.create(SpaceSurface, {contextType: '2d', desk: me, engine: me.engine});
 
         me.surfaces.set(canvasId, surface);
         surface.initGraph({canvasId, windowId})
+    }
+
+    /**
+     * @summary The shared context is gone, and the sky's GL objects died with it. Prevented, the default keeps the
+     * context restorable; meanwhile every window draws its 2D chart.
+     * @param {Event} event The `webglcontextlost` event
+     * @protected
+     */
+    onContextLost(event) {
+        let me = this;
+
+        event.preventDefault();
+        me.sky?.destroy();
+        me.sky = null;
+        me.requestDraw()
+    }
+
+    /**
+     * @summary The shared context is back: links a new sky on it, or releases the context when it no longer links.
+     * @protected
+     */
+    onContextRestored() {
+        let me = this;
+
+        me.sky = Spacetime.link(me.deskCanvas.getContext('webgl2'));
+
+        if (!me.sky) {
+            me.releaseContext()
+        }
+
+        me.requestDraw()
     }
 
     /**
@@ -211,9 +286,42 @@ class DeskRenderer extends Base {
     }
 
     /**
-     * @summary Called by SpaceSurface on explicit teardown and native window loss alike.
-     * @param {String} canvasId
-     * @param {Neo.examples.worker.gravityDesk.canvas.SpaceSurface} surface
+     * @summary Stops listening to the shared context, destroys the sky and loses the context on purpose, which frees
+     * its GPU memory before garbage collection would.
+     * @protected
+     */
+    releaseContext() {
+        let me           = this,
+            {deskCanvas} = me;
+
+        if (deskCanvas) {
+            deskCanvas.removeEventListener('webglcontextlost',     me.onContextLostListener);
+            deskCanvas.removeEventListener('webglcontextrestored', me.onContextRestoredListener);
+            me.sky?.destroy();
+            deskCanvas.getContext('webgl2').getExtension('WEBGL_lose_context')?.loseContext();
+            me.set({deskCanvas: null, sky: null})
+        }
+    }
+
+    /**
+     * @summary Releases what the desk holds for its windows once the last one closes: the frame, the shared context
+     * and the engine.
+     * @protected
+     */
+    releaseDesk() {
+        let me = this;
+
+        me.stop();
+        me.releaseContext();
+        me.engine?.destroy();
+        me.set({engine: null, frames: 0, views: []})
+    }
+
+    /**
+     * @summary Called by SpaceSurface on explicit teardown and native window loss alike. The surface borrowed the
+     * engine and the sky, so the last one releases the desk before the surface itself goes.
+     * @param {String}                                              canvasId The departing window's canvas
+     * @param {Neo.examples.worker.gravityDesk.canvas.SpaceSurface} surface  The surface that drew it
      */
     releaseSurface(canvasId, surface) {
         let me = this;
@@ -223,19 +331,14 @@ class DeskRenderer extends Base {
         }
 
         me.surfaces.delete(canvasId);
-        surface.destroy();
 
         if (me.surfaces.size) {
             me.setDeskState({views: me.views.filter(view => view.canvasId !== canvasId)})
         } else {
-            me.stop();
-            let gl = me.sky?.gl;
-
-            me.sky?.destroy();
-            gl?.getExtension('WEBGL_lose_context')?.loseContext();
-            me.engine?.destroy();
-            me.set({engine: null, frames: 0, sky: null, views: []})
+            me.releaseDesk()
         }
+
+        surface.destroy()
     }
 
     /**
