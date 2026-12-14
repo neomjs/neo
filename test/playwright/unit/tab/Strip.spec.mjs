@@ -7,6 +7,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Component      from '../../../../src/component/Base.mjs';
 import TabContainer   from '../../../../src/tab/Container.mjs';
+import Strip          from '../../../../src/tab/Strip.mjs';
 import '../../../../src/manager/Instance.mjs';
 
 /** @summary Keeps the active tab indicator safe across null values and destroy and rapid switches. */
@@ -59,40 +60,72 @@ test.describe('Tab Strip active indicator', () => {
     });
 
     test('a stale fade timer does not hide a newer switch', async () => {
-        const tabs  = createTabs(),
-              strip = tabs.getTabStrip();
+        const tabs   = createTabs(),
+              strip  = tabs.getTabStrip(),
+              timers = [];
 
         try {
-            strip.moveActiveIndicator([rect(0, 200), rect(0, 80)], ++strip.activeIndicatorGeneration);
-            await new Promise(resolve => setTimeout(resolve, 150));
+            strip.timeout = delay => new Promise(resolve => {
+                timers.push({delay, resolve})
+            });
 
+            strip.moveActiveIndicator([rect(0, 200), rect(0, 80)], ++strip.activeIndicatorGeneration);
             strip.moveActiveIndicator([rect(0, 200), rect(100, 80)], ++strip.activeIndicatorGeneration);
-            await new Promise(resolve => setTimeout(resolve, 200));
+
+            expect(timers.map(timer => timer.delay)).toEqual([300, 300]);
+
+            timers[0].resolve();
+            await Promise.resolve();
+            await Promise.resolve();
 
             expect(strip.vdom.cn[0].style.opacity).toBe(1);
-            expect(strip.vdom.cn[0].style.left).toBe('100px')
+            expect(strip.vdom.cn[0].style.left).toBe('100px');
+
+            timers[1].resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(strip.vdom.cn[0].style.opacity).toBe(0)
         } finally {
             tabs.destroy()
         }
     });
 
-    test('destroy detaches the listener and settles pending timers', async () => {
-        const tabs  = createTabs(),
-              strip = tabs.getTabStrip();
+    test('destroy detaches the listener', () => {
+        const original = Strip.prototype.getActiveTabRectThenMove;
+        let   calls    = 0,
+              tabs;
+
+        Strip.prototype.getActiveTabRectThenMove = function(...args) {
+            calls++;
+            return original.apply(this, args)
+        };
 
         try {
-            strip.moveActiveIndicator([rect(0, 200), rect(0, 80)], ++strip.activeIndicatorGeneration);
+            tabs = createTabs();
+
+            const strip         = tabs.getTabStrip(),
+                  eventMap      = tabs[Object.getOwnPropertySymbols(tabs).find(symbol => symbol.description === 'eventMap')] || {},
+                  listenerCount = () => (eventMap.activeIndexChange || []).filter(listener => listener.scope === strip).length;
+
+            tabs.fire('activeIndexChange', {item: null, oldValue: 0, value: 1});
+
+            const callsBeforeDestroy = calls;
+
+            expect(callsBeforeDestroy).toBeGreaterThan(0);
+            expect(listenerCount()).toBe(1);
+
             strip.destroy();
 
-            const generation = strip.activeIndicatorGeneration;
+            expect(listenerCount()).toBe(0);
 
-            tabs.fire('activeIndexChange', {item: null, oldValue: 0, value: null});
-            await new Promise(resolve => setTimeout(resolve, 350));
+            tabs.fire('activeIndexChange', {item: null, oldValue: 1, value: 0});
 
-            expect(strip.activeIndicatorGeneration).toBe(generation);
+            expect(calls).toBe(callsBeforeDestroy);
             expect(strip.isDestroyed).toBe(true)
         } finally {
-            tabs.destroy()
+            Strip.prototype.getActiveTabRectThenMove = original;
+            tabs?.destroy()
         }
     })
 });

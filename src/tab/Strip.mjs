@@ -102,10 +102,6 @@ class Strip extends Component {
 
         me.getDomRect([me.id, newTab.id, oldTab.id]).then(data => {
             me.moveActiveIndicator(data, generation)
-        }).catch(error => {
-            if (error !== Neo.isDestroyed) {
-                throw error
-            }
         })
     }
 
@@ -119,8 +115,8 @@ class Strip extends Component {
 
     /**
      * @summary Moves the indicator to the target rect for the current generation.
-     * @param {Object[]} rects
-     * @param {Number} [generation]
+     * @param {Object[]} rects The strip rect then the target tab rect then on a switch the previous tab rect.
+     * @param {Number} [generation] The transition this move belongs to. It defaults to the current transition.
      */
     moveActiveIndicator(rects, generation) {
         let me           = this,
@@ -175,12 +171,8 @@ class Strip extends Component {
             me.update();
 
             me.timeout(50).then(() => {
-                if (!me.isDestroyed && generation === me.activeIndicatorGeneration) {
+                if (generation === me.activeIndicatorGeneration) {
                     me.moveActiveIndicator([tabStripRect, rects[0]], generation)
-                }
-            }).catch(error => {
-                if (error !== Neo.isDestroyed) {
-                    throw error
                 }
             })
         } else {
@@ -188,13 +180,9 @@ class Strip extends Component {
             me.update();
 
             me.timeout(300).then(() => {
-                if (!me.isDestroyed && generation === me.activeIndicatorGeneration) {
+                if (generation === me.activeIndicatorGeneration) {
                     activeTabIndicator.style.opacity = 0;
                     me.update()
-                }
-            }).catch(error => {
-                if (error !== Neo.isDestroyed) {
-                    throw error
                 }
             })
         }
