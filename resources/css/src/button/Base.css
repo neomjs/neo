@@ -240,8 +240,9 @@
 
     /* A variant re-values the generic variables on its own element and the generic rules paint it. So a generic
        variable set inline or on the element takes effect on every variant, and a variant's own variable set on an
-       ancestor reaches that variant. A ghost re-values one disabled variable, its surface, so a theme whose default
-       rests filled leaves a disabled ghost clear; the rest of its disabled look is the generic one. */
+       ancestor reaches that variant. A ghost re-values two disabled variables, its surface and border, so a theme
+       whose default rests filled or bordered leaves a disabled ghost clear; the rest of its disabled look is the
+       generic one. */
     &.neo-button-ghost {
         --neo-button-background-color         : var(--neo-button-ghost-background-color);
         --neo-button-background-color-active  : var(--neo-button-ghost-background-color-active);
@@ -253,6 +254,7 @@
         --neo-button-badge-color              : var(--neo-button-ghost-badge-color);
         --neo-button-border                   : var(--neo-button-ghost-border);
         --neo-button-border-active            : var(--neo-button-ghost-border-active);
+        --neo-button-border-disabled          : var(--neo-button-ghost-border-disabled);
         --neo-button-border-hover             : var(--neo-button-ghost-border-hover);
         --neo-button-border-pressed           : var(--neo-button-ghost-border-pressed);
         --neo-button-color                    : var(--neo-button-ghost-color);
@@ -522,8 +524,8 @@
     }
 }
 
-/* A disabled button keeps the kind of surface it rests on and never gains one. Transparent at rest stays
-   transparent; filled at rest takes --neo-color-background-disabled. */
+/* A disabled button keeps the kind of surface it rests on and never gains one, neither a fill nor a border.
+   Transparent at rest stays transparent; filled at rest takes --neo-color-background-disabled. */
 .neo-disabled {
     .neo-button,
     &.neo-button {

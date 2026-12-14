@@ -135,6 +135,7 @@
     /* Border */
     --neo-button-ghost-border                       : none;
     --neo-button-ghost-border-active                : none;
+    --neo-button-ghost-border-disabled              : none;
     --neo-button-ghost-border-hover                 : none;
     --neo-button-ghost-border-pressed               : none;
 
