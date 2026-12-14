@@ -271,14 +271,15 @@ class PhysicsEngine extends Base {
      * @param {Object[]} [restored]
      */
     reset(preset='original', restored) {
-        let me    = this,
-            scene = presets[preset];
+        let me      = this,
+            scene   = presets[preset],
+            initial = restored === me.bodies ? restored.slice() : restored ?? scene.bodies;
 
         me.changeBodies({remove: me.bodies.length});
         me.set({particles: null, preset, remainder: 0, softening2: preset === 'eight' ? 0 : 144, ticks: 0});
 
-        if (restored || scene.bodies) {
-            for (let body of restored || scene.bodies) {
+        if (initial) {
+            for (let body of initial) {
                 me.addBody(body)
             }
         } else {

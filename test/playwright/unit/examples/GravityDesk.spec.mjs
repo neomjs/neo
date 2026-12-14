@@ -513,6 +513,17 @@ test.describe('Gravity Desk orbital dynamics', () => {
         }
     });
 
+    test('reset can restore the current body list before clearing its trails and energy reference', () => {
+        engine.reset('bridge');
+        engine.advance(.25);
+        let positions = engine.bodies.map(({name, x, y}) => ({name, x, y}));
+
+        engine.reset('bridge', engine.bodies);
+        expect(engine.bodies.map(({name, x, y}) => ({name, x, y}))).toEqual(positions);
+        expect(engine.bodies.every(body => body.samples === 0)).toBe(true);
+        expect(engine.energy0).toBeNull()
+    });
+
     test('snapshot is a pure read before and after establishing a baseline', () => {
         engine.reset('assist');
         let first = engine.snapshot();
