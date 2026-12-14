@@ -233,6 +233,7 @@
         "grid/ClearedPoolRowSelectionNL.spec.mjs",
         "grid/ColumnCrossBodyDnD.spec.mjs",
         "grid/ColumnOverdragScroll.spec.mjs",
+        "grid/ContentSizedScrollPagesNL.spec.mjs",
         "grid/GridDragScrollTouchNL.spec.mjs",
         "grid/GridExportCsvNL.spec.mjs",
         "grid/GridViewFocus.spec.mjs",

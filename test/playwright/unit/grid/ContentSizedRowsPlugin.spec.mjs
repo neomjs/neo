@@ -424,13 +424,16 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
                 scrollTop_      : 0
             }
 
-            appName     = 'GridContentSizedRowsPluginTest'
-            corrections = []
-            mounted     = true
-            refreshes   = 0
-            rowGeometry = null
-            store       = createStore(10)
-            windowId    = null
+            appName         = 'GridContentSizedRowsPluginTest'
+            corrections     = []
+            maxScrollHeight = Infinity
+            mounted         = true
+            paged           = false
+            pageOffset      = 0
+            refreshes       = 0
+            rowGeometry     = null
+            store           = createStore(10)
+            windowId        = null
 
             applyScrollCorrection(correction) {
                 this.corrections.push(correction);
@@ -444,6 +447,9 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
             getMountedRows() {return []}
             getRecordId(record) {return record.id}
             getRowHeight() {return ROW_MIN}
+            getScrollExtent() {
+                return this.rowGeometry ? this.rowGeometry.totalHeight + this.rowGeometry.estimate : this.store.count * ROW_MIN
+            }
             getWrapTextFields() {return new Set()}
             hasMeasureRegion() {return false}
             hasProjectedMeasureCell() {return false}

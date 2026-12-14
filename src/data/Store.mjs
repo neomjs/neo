@@ -994,7 +994,7 @@ class Store extends Collection {
      * On a base in-memory store every record in `items` is resident, so this delegates to {@link #getAt}. Subclasses
      * backed by block-loaded or sparse remote populations override this method to return only resident records (or
      * `undefined` when unloaded) so speculative consumers such as ahead-of-viewport measurement never issue fetches.
-     * @param {Number} index
+     * @param {Number} index Zero-based record index to inspect
      * @returns {Object|undefined}
      */
     getResidentAt(index) {

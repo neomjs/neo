@@ -14,6 +14,10 @@ import VNodeUtil       from '../../util/VNode.mjs';
  *
  * The plugin binds strictly to `grid.View`'s geometry, projection, and scroll-correction surface — never to `grid.Body`
  * internals — so row-window and flush ownership refactors do not invalidate plugin hooks.
+ *
+ * Records carrying a truthy `record.isPlaceholder` flag (such as unloaded slots returned by lazy or block-loaded
+ * stores) are skipped by mounted measurement, ahead-of-viewport measurement, and `recordChange` invalidation so
+ * placeholder text never enters {@link Neo.grid.RowGeometry} or poisons `measuredMean`.
  * @class Neo.grid.plugin.ContentSizedRows
  * @extends Neo.plugin.Base
  */
@@ -184,7 +188,7 @@ class ContentSizedRows extends Base {
     afterSetRowGeometry(value, oldValue) {
         let me = this;
 
-        if (oldValue !== undefined && !me.disabled && me.owner?.isConstructed) {
+        if (oldValue !== undefined && !me.disabled && me.owner.isConstructed) {
             me.updateRowGeometry(true)
         }
     }
@@ -206,7 +210,7 @@ class ContentSizedRows extends Base {
             top           = rowGeometry.offsetAt(index),
             bottom        = rowGeometry.offsetAt(index + 1) - available,
             target        = edge === 'top' ? top : Math.min(top, bottom),
-            extent        = owner.getScrollExtent?.();
+            extent        = owner.getScrollExtent();
 
         if (extent > 0) {
             target = Math.min(target, Math.max(0, extent - available))
@@ -245,7 +249,7 @@ class ContentSizedRows extends Base {
             correction !== 0 ||
             owner.paged ||
             owner.pageOffset > 0 ||
-            (rowGeometry.totalHeight !== totalHeight && owner.getScrollExtent?.() > owner.maxScrollHeight)
+            (rowGeometry.totalHeight !== totalHeight && owner.getScrollExtent() > owner.maxScrollHeight)
         ) {
             // The target follows its own correction, so the new offset does not end it
             if (correction !== 0 && target?.landed) {
@@ -317,10 +321,10 @@ class ContentSizedRows extends Base {
     /**
      * @summary Creates the {@link Neo.grid.RowGeometry} instance installed on the owning View.
      * Resolves {@link #rowGeometry} (class, subclass, or config object) with the View's `estimate`, `getRecordId`, and `store`.
-     * @param {Object}               defaults
-     * @param {Number}               defaults.estimate
-     * @param {Function}             defaults.getRecordId
-     * @param {Neo.data.Store|null}  defaults.store
+     * @param {Object}              defaults             Default config values bound from the owning View
+     * @param {Number}              defaults.estimate    Initial estimated row height in px from the View
+     * @param {Function}            defaults.getRecordId Record-to-id resolver bound to the owning View
+     * @param {Neo.data.Store|null} defaults.store       Store instance currently attached to the owning View
      * @returns {Neo.grid.RowGeometry}
      * @protected
      */
@@ -646,7 +650,7 @@ class ContentSizedRows extends Base {
         let me      = this,
             {owner} = me;
 
-        if (!me.disabled && owner.rowGeometry && fields.length && !record?.isPlaceholder) {
+        if (!me.disabled && owner.rowGeometry && fields.length && !record.isPlaceholder) {
             let id = owner.getRecordId(record);
 
             me.#recordVersions.set(id, (me.#recordVersions.get(id) || 0) + 1);
@@ -806,7 +810,7 @@ class ContentSizedRows extends Base {
         }
 
         for (let index of indexes) {
-            let record = store.getResidentAt ? store.getResidentAt(index) : store.getAt(index),
+            let record = store.getResidentAt(index),
                 id;
 
             if (!record || record.isPlaceholder) {
@@ -1126,7 +1130,7 @@ class ContentSizedRows extends Base {
                 correction !== 0 ||
                 owner.paged ||
                 owner.pageOffset > 0 ||
-                owner.getScrollExtent?.() > owner.maxScrollHeight
+                owner.getScrollExtent() > owner.maxScrollHeight
             ) {
                 owner.applyScrollCorrection(correction)
             }
