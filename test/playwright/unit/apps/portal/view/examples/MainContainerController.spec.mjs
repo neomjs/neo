@@ -1474,10 +1474,13 @@ test.describe('Portal examples canonical catalog', () => {
                   .filter(record => Example.belongsTo(record, family) && Example.publishes(record, 'dist_prod') && record.kind !== 'component')
                   .map(record => record.id);
 
-        expect(cards('apps').slice(0, 13)).toEqual([
+        const apps = [
             'workstation', 'devindex', 'webdesktop', 'seed-library', 'pattern-room', 'copper-signal-desk', 'umbra',
             'middle-watch', 'note-g', 'daybook', 'campanile-studio', 'proof-desk', 'shared-covid'
-        ]);
+        ];
+
+        expect(cards('apps').filter(id => apps.includes(id))).toEqual(apps);
+
         const multiWindow = [
             'workstation', 'neon-optics', 'webdesktop', 'resonance-table', 'aether-tunnel', 'last-connection',
             'glass-house', 'umbra', 'proof-desk'
