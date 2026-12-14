@@ -160,6 +160,7 @@
         {"name": "Observe a Data Pipeline on Both Workers",            "parentId": "Tutorials",                                           "id": "tutorials/DataPipelineWorkers"},
         {"name": "Routing",                                            "parentId": "Tutorials",                                           "id": "tutorials/Routing"},
         {"name": "Your First Dock Layout",                             "parentId": "Tutorials",                                           "id": "tutorials/DockLayoutsFirstLayout"},
+        {"name": "Build a Draft-First Dispatch Bridge", "parentId": "Tutorials", "id": "tutorials/BuildADraftFirstDispatchBridge"},
     {"name": "JavaScript Classes",                                     "parentId": null,                                 "isLeaf": false, "id": "JavaScript",  "collapsed": true},
         {"name": "Classes, Properties, and Methods",                   "parentId": "JavaScript",                                          "id": "javascript/Classes"},
         {"name": "Overriding Methods",                                 "parentId": "JavaScript",                                          "id": "javascript/Overrides"},
