@@ -80,7 +80,15 @@ class Gesture extends Base {
         /** @member {Number} tapDuration=250 Maximum time in milliseconds from first contact to final lift. */
         tapDuration: 250,
         /** @member {Number} tapTolerance=8 Maximum movement in CSS px from a tap contact's start. */
-        tapTolerance: 8
+        tapTolerance: 8,
+        /**
+         * Minimum span change, or pointer arc at the pair's radius, in CSS px before pinch reports a scale or
+         * rotation reports an angle. Contacts inside it stay at scale 1 and rotation 0, so the first-frame jitter
+         * of a resting pair moves neither.
+         * @member {Number} transformDistance=8
+         * @see https://android.googlesource.com/platform/frameworks/base/+/1cdfff555f4a21f71ccc978290e2e212e2f8b168/core/java/android/view/ViewConfiguration.java
+         */
+        transformDistance: 8
     }
 
     /** @member {Document} #document */
@@ -130,7 +138,7 @@ class Gesture extends Base {
             settings: me
         });
 
-        me.#transform   = Neo.create(Transform,   {doc: me.#document, publish});
+        me.#transform   = Neo.create(Transform,   {doc: me.#document, publish, settings: me});
         me.#translation = Neo.create(Translation, {doc: me.#document, publish, settings: me});
 
         me.on('contact', me.#transform.track,   me.#transform);

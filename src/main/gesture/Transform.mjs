@@ -8,6 +8,10 @@ import Base from '../../core/Base.mjs';
  *
  * On WebKit, which is every iOS browser, scale and rotation come from WebKit's own two-finger recognition
  * (`gesturechange`) instead of the contact vectors. The contacts still drive the lifecycle and the focal point.
+ *
+ * Elsewhere a pair holds scale 1 and rotation 0 until its span, or the arc its bearing sweeps at the pair's
+ * radius, passes the transform slop. A resting pair therefore reports no first-frame jitter, and the sample that
+ * passes the boundary carries the whole travel from the pair's first frame.
  * @class Neo.main.gesture.Transform
  * @extends Neo.core.Base
  */
@@ -21,7 +25,9 @@ class Transform extends Base {
         /** @member {Document|null} doc=null Owns the animation frame clock. */
         doc: null,
         /** @member {Function|null} publish=null Delivers a phase through the contact owner. */
-        publish: null
+        publish: null,
+        /** @member {Neo.main.addon.Gesture|null} settings=null Live pinch and rotation policy. */
+        settings: null
     }
 
     /** @member {WeakMap} #claims */
@@ -95,28 +101,39 @@ class Transform extends Base {
         }
 
         const current = gesture ?? {
-            basis    : null,
-            ids      : new Map(),
-            pending  : new Set(),
-            raf      : null,
-            rotation : 0,
-            scale    : 1,
-            startedAt: Math.min(cohort.down.get(a.id), cohort.down.get(b.id)),
-            webKit   : me.startWebKit(claim.sequence)
+            basis     : null,
+            ids       : new Map(),
+            pending   : new Set(),
+            raf       : null,
+            recognized: false,
+            rotation  : 0,
+            scale     : 1,
+            startedAt : Math.min(cohort.down.get(a.id), cohort.down.get(b.id)),
+            webKit    : me.startWebKit(claim.sequence)
         };
 
         if (current.webKit) {
-            me.applyWebKit(current, me.#webKit.get(claim.sequence))
-        } else if (basis && current.basis && members.length === current.basis.members.length &&
-            members.every((id, index) => current.basis.members[index] === id)) {
+            me.applyWebKit(current, me.#webKit.get(claim.sequence));
+            current.basis = basis
+        } else if (!basis) {
+            // Close contacts have no stable bearing. The next valid vector becomes the reference.
+            current.basis = null
+        } else if (!current.basis || current.basis.members.length !== members.length ||
+            !members.every((id, index) => current.basis.members[index] === id)) {
+            current.basis = basis
+        } else if (current.recognized || me.pastSlop(current.basis, basis)) {
             const scale = current.scale * (distance / current.basis.distance),
                   delta = (angle - current.basis.angle) * 180 / Math.PI;
 
+            current.recognized = true;
+
             if (Number.isFinite(scale) && scale > 0) current.scale = scale;
-            current.rotation += delta > 180 ? delta - 360 : delta < -180 ? delta + 360 : delta
+            current.rotation += delta > 180 ? delta - 360 : delta < -180 ? delta + 360 : delta;
+            current.basis     = basis
         }
 
-        current.basis = basis;
+        // Inside the slop the pair keeps its first reference and its values: a drift that only accumulates across
+        // samples still crosses the boundary, and the sample that crosses it carries the whole travel at once.
 
         const mapped = ordered.map(point => {
             if (!current.ids.has(point.id)) current.ids.set(point.id, current.ids.size);
@@ -255,6 +272,26 @@ class Transform extends Base {
             this.doc.defaultView.cancelAnimationFrame(gesture.raf);
             gesture.raf = null
         }
+    }
+
+    /**
+     * @summary Whether a pair passed the transform slop: its span changed, or its bearing swept an arc at the
+     * pair's radius, by more than `Gesture.transformDistance` in CSS px.
+     * @param {Object} reference The pair's `{angle, distance}` at its first frame, or at its last rebase
+     * @param {Object} sample    The frame's `{angle, distance}`
+     * @returns {Boolean}
+     * @protected
+     */
+    pastSlop(reference, {angle, distance}) {
+        let swept = angle - reference.angle;
+
+        if (swept > Math.PI) swept -= 2 * Math.PI;
+        else if (swept < -Math.PI) swept += 2 * Math.PI;
+
+        let slop = this.settings.transformDistance;
+
+        return Math.abs(distance - reference.distance) > slop ||
+            Math.abs(swept) * reference.distance / 2 > slop
     }
 }
 

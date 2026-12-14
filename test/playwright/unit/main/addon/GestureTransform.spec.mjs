@@ -183,7 +183,8 @@ test('a new pair uses zero-based public ids and the surviving contact’s down t
     send('move', [point(3, 100, 100), point(4, 60, 99)], 45, [4]);
     flush();
     expect(messages[0]).toMatchObject({phase: 'start', elapsed: 30, contacts: [{id: 0}, {id: 1}], changed: [1]});
-    expect(messages[1].rotation).toBeCloseTo(2.864, 2);
+    // 2 px of perpendicular travel at this span sweeps a 1 px arc, inside the transform slop
+    expect(messages[1]).toMatchObject({phase: 'move', rotation: 0});
 
     send('end', [point(4, 60, 99)], 60, [3]);
     send('start', [point(4, 60, 99), point(6, 60, 130)], 100, [6]);
@@ -192,6 +193,42 @@ test('a new pair uses zero-based public ids and the surviving contact’s down t
     expect(messages[3].gestureId).not.toBe(messages[0].gestureId);
     send('cancel', [], 150, [4, 6]);
     expect(messages[4]).toMatchObject({phase: 'cancel', rotation: 0, elapsed: 110, contacts: [], changed: [0, 1]})
+});
+
+test('pinch holds scale while the pair drifts inside the slop, then reports the whole span change', () => {
+    const {send} = createClaim('pinch');
+
+    send('start', [point(0, 100, 100), point(1, 140, 100)], 0);
+    send('move', [point(0, 100, 100), point(1, 141, 100)], 8);
+    send('move', [point(0, 100, 100), point(1, 144, 100)], 16);
+    flush();
+
+    expect(messages.map(({phase}) => phase)).toEqual(['start', 'move']);
+    expect(messages.at(-1).scale).toBe(1);
+
+    // 14 px of span change passes the 8 px slop in one frame, and the held reference carries it whole
+    send('move', [point(0, 100, 100), point(1, 154, 100)], 24);
+    flush();
+
+    expect(messages.at(-1)).toMatchObject({phase: 'move', scale: 1.35});
+    expect(messages.filter(({phase}) => phase === 'move').length).toBe(2)
+});
+
+test('rotation holds while the pair drifts inside the slop, then reports the whole angle change', () => {
+    const {send} = createClaim('rotate');
+
+    send('start', [point(0, 100, 100), point(1, 140, 100)], 0);
+    send('move', [point(0, 100, 100), point(1, 140, 101)], 8);
+    send('move', [point(0, 100, 100), point(1, 140, 104)], 16);
+    flush();
+
+    expect(messages.at(-1).rotation).toBe(0);
+
+    // 40 px of perpendicular travel is 45 degrees, a 15.7 px arc at the pair's 20 px radius
+    send('move', [point(0, 100, 100), point(1, 140, 140)], 24);
+    flush();
+
+    expect(messages.at(-1)).toMatchObject({phase: 'move', rotation: 45})
 });
 
 test('three-contact membership changes rebase without changing the active gesture', () => {
