@@ -33,6 +33,18 @@ async function contrast(page) {
 }
 
 /**
+ * @summary The middle of the orbital canvas, clear of every overlay, as PNG bytes. Two equal reads mean no new frame
+ * reached the screen, which a frozen last frame passes and a live one does not.
+ * @param {Object} page
+ * @returns {Promise<Buffer>}
+ */
+async function middle(page) {
+    let box = await page.locator('canvas[aria-label^="Orbital field"]').boundingBox();
+
+    return page.screenshot({clip: {height: box.height * .6, width: box.width * .4, x: box.x + box.width * .3, y: box.y + box.height * .2}})
+}
+
+/**
  * @summary Evaluates expressions in the page's Canvas Worker. It runs as a SharedWorker, which Playwright does not
  * expose, so this attaches to it through the DevTools protocol.
  * @param {Object} page
@@ -139,7 +151,8 @@ test.describe('Gravity Desk', () => {
 
     test('a lost WebGL context stops the frames until it is restored, then the sky draws again', async ({page}) => {
         let worker   = await canvasWorker(page),
-            renderer = 'Neo.examples.worker.gravityDesk.canvas.SpaceRenderer';
+            renderer = 'Neo.examples.worker.gravityDesk.canvas.SpaceRenderer',
+            previous;
 
         try {
             await expect.poll(() => contrast(page)).toBeGreaterThan(60);
@@ -147,7 +160,16 @@ test.describe('Gravity Desk', () => {
             await expect.poll(() => worker.evaluate(`${renderer}.sky === null && ${renderer}.canRender === false`)).toBe(true);
             await worker.evaluate('lossProbe.restoreContext(); true');
             await expect.poll(() => worker.evaluate(`!!${renderer}.sky && ${renderer}.canRender`)).toBe(true);
-            await expect.poll(() => contrast(page)).toBeGreaterThan(60)
+
+            // A lost canvas keeps its last frame on screen, so only motion shows that drawing came back
+            previous = await middle(page);
+            await expect.poll(async () => {
+                let current = await middle(page),
+                    moved   = !current.equals(previous);
+
+                previous = current;
+                return moved
+            }, {message: 'the canvas draws new frames after the restore'}).toBe(true)
         } finally {
             await worker.detach()
         }
