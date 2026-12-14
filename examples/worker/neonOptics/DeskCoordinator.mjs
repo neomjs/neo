@@ -143,17 +143,47 @@ class DeskCoordinator extends Base {
     }
 
     /**
+     * Window ids that natively disconnected, preventing stale async continuations from issuing teardown RPCs to dead ports.
+     * @member {Set.<String>} departedWindows
+     * @protected
+     */
+    departedWindows = new Set()
+    /**
      * Latest unified desktop-space ray trace (App Worker mirror for HUD & E2E inspection).
      * @member {Object|null} lastTrace=null
      * @protected
      */
     lastTrace = null
     /**
-     * Monotonic sequence counter for unique desk element and popup names.
+     * In-flight `registerWindow` entries keyed by `windowId` so exit/disconnect fences stale registrations before they publish.
+     * @member {Map.<String, Object>} pendingRegistrations
+     * @protected
+     */
+    pendingRegistrations = new Map()
+    /**
+     * Monotonic per-window registration epochs fencing stale async `registerWindow` continuations.
+     * @member {Map.<String, Number>} registrationEpochs
+     * @protected
+     */
+    registrationEpochs = new Map()
+    /**
+     * Monotonic sequence counter for unique desk element, session token, and popup names.
      * @member {Number} seq=0
      * @protected
      */
     seq = 0
+    /**
+     * Monotonic per-opener session epochs fencing direct `openDeskWindow` calls across exit or disconnect.
+     * @member {Map.<String, Number>} sessionEpochs
+     * @protected
+     */
+    sessionEpochs = new Map()
+    /**
+     * Active desk session tokens keyed by opener `windowId`; deleted on exit or disconnect and replaced on re-entry.
+     * @member {Map.<String, Number>} sessionTokens
+     * @protected
+     */
+    sessionTokens = new Map()
     /**
      * Popup window names opened by the owning Lamp window for explicit teardown when returning to Bench mode.
      * @member {Set.<String>} spawnedWindowNames
@@ -192,7 +222,42 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Closes all popups spawned by the owning Lamp window when explicitly exiting Desk mode.
+     * @summary Starts a new opener-scoped desk session, invalidating any stale continuations from earlier sessions.
+     * @param {String} ownerWindowId
+     * @returns {Number|null} Active session token
+     */
+    beginSession(ownerWindowId) {
+        let me = this;
+
+        if (!ownerWindowId) {
+            return null
+        }
+
+        let token = ++me.seq;
+
+        me.departedWindows.delete(ownerWindowId);
+        me.bumpEpoch(me.sessionEpochs, ownerWindowId);
+        me.sessionTokens.set(ownerWindowId, token);
+
+        return token
+    }
+
+    /**
+     * @summary Advances a monotonic per-window epoch counter in the given map.
+     * @param {Map.<String, Number>} map
+     * @param {String}               windowId
+     * @returns {Number}
+     * @protected
+     */
+    bumpEpoch(map, windowId) {
+        let next = (map.get(windowId) || 0) + 1;
+
+        map.set(windowId, next);
+        return next
+    }
+
+    /**
+     * @summary Closes all popups spawned by the owning Lamp window and invalidates pending spawns for that session.
      * @param {String|null} [windowId=this.ownerWindowId]
      */
     closeAllPopups(windowId=this.ownerWindowId) {
@@ -201,7 +266,21 @@ class DeskCoordinator extends Base {
 
         me.spawnedWindowNames.clear();
 
-        if (names.length && windowId) {
+        if (windowId) {
+            me.sessionTokens.delete(windowId);
+            me.bumpEpoch(me.sessionEpochs, windowId);
+            me.closePopupNames(names, windowId)
+        }
+    }
+
+    /**
+     * @summary Requests the live opener window to close specific popup names, degrading cleanly on opener departure.
+     * @param {String[]} names
+     * @param {String|null} windowId
+     * @protected
+     */
+    closePopupNames(names, windowId) {
+        if (names?.length && windowId) {
             Neo.Main.windowClose({names, windowId}).catch(error => {
                 if (!Neo.currentWorker?.isDeparture?.(error, windowId)) {
                     return null
@@ -271,11 +350,42 @@ class DeskCoordinator extends Base {
     }
 
     /**
+     * @summary Ends an opener's active desk session, closing tracked popups on explicit exit and retiring active or pending windows.
+     * @param {String|null} [windowId=this.ownerWindowId]
+     * @param {Boolean}     [departed=false]
+     */
+    endSession(windowId=this.ownerWindowId, departed=false) {
+        let me = this;
+
+        if (!windowId) {
+            return
+        }
+
+        if (me.windows.has(windowId) || me.pendingRegistrations.has(windowId) || me.ownerWindowId === windowId || me.sessionTokens.has(windowId)) {
+            me.unregisterWindow(windowId, departed)
+        } else if (!departed) {
+            me.closeAllPopups(windowId)
+        } else {
+            me.departedWindows.add(windowId);
+            me.bumpEpoch(me.sessionEpochs, windowId)
+        }
+    }
+
+    /**
      * @summary Returns the role metadata map (`lamp`, `prism`, `receiver`, `mirror`, `well`).
      * @returns {Object}
      */
     getRoles() {
         return DESK_ROLES
+    }
+
+    /**
+     * @summary Returns the active desk session token for an opener window, or `null` when no session is active.
+     * @param {String} ownerWindowId
+     * @returns {Number|null}
+     */
+    getSessionToken(ownerWindowId) {
+        return this.sessionTokens.get(ownerWindowId) ?? null
     }
 
     /**
@@ -303,6 +413,16 @@ class DeskCoordinator extends Base {
             stats             : me.lastTrace?.stats || null,
             windows           : list
         }
+    }
+
+    /**
+     * @summary Checks whether `sessionToken` is still the live desk session for `ownerWindowId`.
+     * @param {String}      ownerWindowId
+     * @param {Number|null} sessionToken
+     * @returns {Boolean}
+     */
+    isSessionActive(ownerWindowId, sessionToken) {
+        return Boolean(ownerWindowId && sessionToken !== null && this.sessionTokens.get(ownerWindowId) === sessionToken)
     }
 
     /**
@@ -374,14 +494,17 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Removes a departed OS window from the unified desktop bench immediately.
+     * @summary Removes a departed OS window (active or still registering) from the unified desktop bench immediately.
      * @param {Object} data
      * @param {String} data.windowId
      * @protected
      */
     onWindowDisconnect({windowId}) {
-        if (this.windows.has(windowId)) {
-            this.unregisterWindow(windowId, true)
+        let me = this;
+
+        if (me.windows.has(windowId) || me.pendingRegistrations.has(windowId) || me.ownerWindowId === windowId || me.sessionTokens.has(windowId)) {
+            me.departedWindows.add(windowId);
+            me.unregisterWindow(windowId, true)
         }
     }
 
@@ -408,19 +531,55 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Opens a single desk popup window (`prism`, `receiver`, `mirror`, or `well`) cleanly beside existing windows.
+     * @summary Opens a single desk popup window (`prism`, `receiver`, `mirror`, or `well`) fenced to the active session.
      * @param {Object} opts
      * @param {'prism'|'receiver'|'mirror'|'well'} opts.role
      * @param {String} opts.ownerWindowId
+     * @param {Number|null} [opts.sessionToken=null] Active opener desk session token fencing exit or re-entry
      * @param {String} [opts.theme='neo-theme-neo-dark']
      * @param {Number} [opts.slotIndex=1] Horizontal desk slot offset (1 = Prism, 2 = Receiver, ...)
      * @param {Object|null} [opts.winData=null] Optional cached opener `getWindowData` snapshot
-     * @returns {Promise<{opened: Boolean, windowName: String}>}
+     * @returns {Promise<{opened: Boolean, windowName: String|null}>}
      */
-    async openDeskWindow({ownerWindowId, role='prism', slotIndex=1, theme='neo-theme-neo-dark', winData=null}) {
-        let me      = this,
-            wd      = winData || await Neo.Main.getWindowData({windowId: ownerWindowId}),
-            screen  = wd?.screen || {availHeight: 900, availLeft: 0, availTop: 0, availWidth: 1440},
+    async openDeskWindow({ownerWindowId, role='prism', sessionToken=null, slotIndex=1, theme='neo-theme-neo-dark', winData=null}) {
+        let me         = this,
+            token      = sessionToken ?? me.sessionTokens.get(ownerWindowId) ?? null,
+            startEpoch = me.sessionEpochs.get(ownerWindowId) || 0,
+            isCurrent  = () => {
+                if (!ownerWindowId || me.departedWindows.has(ownerWindowId)) {
+                    return false
+                }
+
+                if (token !== null) {
+                    return me.sessionTokens.get(ownerWindowId) === token
+                }
+
+                return (me.sessionEpochs.get(ownerWindowId) || 0) === startEpoch
+            },
+            wd         = winData,
+            opened;
+
+        if (!isCurrent()) {
+            return {opened: false, windowName: null}
+        }
+
+        if (!wd) {
+            try {
+                wd = await Neo.Main.getWindowData({windowId: ownerWindowId})
+            } catch (error) {
+                if (Neo.currentWorker?.isDeparture?.(error, ownerWindowId)) {
+                    return {opened: false, windowName: null}
+                }
+
+                throw error
+            }
+        }
+
+        if (!isCurrent()) {
+            return {opened: false, windowName: null}
+        }
+
+        let screen  = wd?.screen || {availHeight: 900, availLeft: 0, availTop: 0, availWidth: 1440},
             w       = 360,
             h       = 360,
             gap     = 76,
@@ -434,13 +593,30 @@ class DeskCoordinator extends Base {
             left    = Math.round(Math.max(screen.availLeft + 16, Math.min(maxLeft, rawLeft))),
             top     = Math.round(Math.max(screen.availTop  + 24, Math.min(maxTop,  rawTop))),
             name    = `neon-optics-desk-${role}-${++me.seq}`,
-            url     = `./index.html?desk=${encodeURIComponent(role)}&owner=${encodeURIComponent(ownerWindowId)}&theme=${encodeURIComponent(theme)}`,
-            opened  = await Neo.Main.windowOpen({
+            url     = `./index.html?desk=${encodeURIComponent(role)}&owner=${encodeURIComponent(ownerWindowId)}&theme=${encodeURIComponent(theme)}`;
+
+        try {
+            opened = await Neo.Main.windowOpen({
                 url,
                 windowFeatures: `height=${h},left=${left},popup=yes,top=${top},width=${w}`,
                 windowId      : ownerWindowId,
                 windowName    : name
-            });
+            })
+        } catch (error) {
+            if (Neo.currentWorker?.isDeparture?.(error, ownerWindowId)) {
+                return {opened: false, windowName: name}
+            }
+
+            throw error
+        }
+
+        if (!isCurrent()) {
+            if (opened && !me.departedWindows.has(ownerWindowId)) {
+                me.closePopupNames([name], ownerWindowId)
+            }
+
+            return {opened: false, windowName: name}
+        }
 
         if (opened) {
             me.spawnedWindowNames.add(name)
@@ -450,28 +626,52 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Registers a desk window (`lamp`, `prism`, `receiver`, `mirror`, or `well`), arms `WindowPosition`, and syncs.
+     * @summary Registers a desk window (`lamp`, `prism`, `receiver`, `mirror`, or `well`), arms `WindowPosition`, and syncs unless invalidated mid-flight.
      * @param {Object} opts
      * @param {Neo.examples.worker.neonOptics.DeskCanvas} opts.canvas
      * @param {Function|null} [opts.onCapture=null] Optional legacy callback when no `panel` is supplied
      * @param {Neo.examples.worker.neonOptics.DeskWindow|null} [opts.panel=null] Hosting `DeskWindow` receiving `captureState`
      * @param {String} opts.role
      * @param {String} opts.windowId
-     * @returns {Promise<Object>}
+     * @returns {Promise<Object|null>}
      */
     async registerWindow({canvas, onCapture=null, panel=null, role='prism', windowId}) {
-        let me      = this,
-            spec    = DESK_ROLES[role] || DESK_ROLES.prism,
-            elId    = `desk-${role}-${++me.seq}`,
-            wmItem  = WindowManager.get(windowId),
-            winData = null,
-            dpr     = Neo.config.devicePixelRatio || 1;
+        let me           = this,
+            spec         = DESK_ROLES[role] || DESK_ROLES.prism,
+            elId         = `desk-${role}-${++me.seq}`,
+            wmItem       = WindowManager.get(windowId),
+            winData      = null,
+            dpr          = Neo.config.devicePixelRatio || 1,
+            token        = me.bumpEpoch(me.registrationEpochs, windowId),
+            sessionToken = role === 'lamp' ? (me.sessionTokens.get(windowId) || me.beginSession(windowId)) : null,
+            isCurrent    = () => me.registrationEpochs.get(windowId) === token
+                && (!panel || !panel.isDestroyed)
+                && (role !== 'lamp' || me.sessionTokens.get(windowId) === sessionToken),
+            retireStale  = () => {
+                if (me.pendingRegistrations.get(windowId)?.token === token) {
+                    me.pendingRegistrations.delete(windowId);
 
-        if (role === 'lamp') {
-            me.ownerWindowId = windowId
-        }
+                    if (role === 'lamp' && me.sessionTokens.get(windowId) === sessionToken) {
+                        me.sessionTokens.delete(windowId);
+                        me.bumpEpoch(me.sessionEpochs, windowId)
+                    }
+
+                    if (!me.departedWindows.has(windowId)) {
+                        me.observeWindow(windowId, false)
+                    }
+                }
+
+                return null
+            };
+
+        me.departedWindows.delete(windowId);
+        me.pendingRegistrations.set(windowId, {panel, role, sessionToken, token});
 
         await me.observeWindow(windowId, true);
+
+        if (!isCurrent()) {
+            return retireStale()
+        }
 
         try {
             let [wd, windowDpr] = await Promise.all([
@@ -485,6 +685,16 @@ class DeskCoordinator extends Base {
                 dpr = windowDpr
             }
         } catch {/* Keep fallback geometry */}
+
+        if (!isCurrent()) {
+            return retireStale()
+        }
+
+        me.pendingRegistrations.delete(windowId);
+
+        if (role === 'lamp') {
+            me.ownerWindowId = windowId
+        }
 
         let innerRect = wmItem?.innerRect || (winData ? WindowManager.calculateGeometry(winData).innerRect : null) || {
             height: 360,
@@ -650,53 +860,80 @@ class DeskCoordinator extends Base {
     }
 
     /**
-     * @summary Unregisters a desk window cleanly, retires opener-owned children on owner exit/departure, and drops its surface.
+     * @summary Unregisters an active or pending desk window cleanly, retires opener-owned children on owner exit/departure, and drops its surface.
      * @param {String}  windowId
      * @param {Boolean} [departed=false] True when triggered by a native window disconnect
      */
     unregisterWindow(windowId, departed=false) {
         let me      = this,
             entry   = me.windows.get(windowId),
-            isOwner = me.ownerWindowId === windowId;
+            pending = me.pendingRegistrations.get(windowId),
+            isOwner = me.ownerWindowId === windowId || pending?.role === 'lamp' || me.sessionTokens.has(windowId),
+            retired = false;
 
-        if (!entry) {
+        if (!entry && !pending && !isOwner) {
             return
         }
 
+        me.bumpEpoch(me.registrationEpochs, windowId);
+        me.pendingRegistrations.delete(windowId);
         me.windows.delete(windowId);
 
-        if (!departed) {
+        if (departed) {
+            me.departedWindows.add(windowId)
+        }
+
+        if (!departed && (entry || pending)) {
             me.observeWindow(windowId, false)
         }
 
         if (isOwner) {
             if (!departed) {
                 me.closeAllPopups(windowId)
+            } else {
+                me.sessionTokens.delete(windowId);
+                me.bumpEpoch(me.sessionEpochs, windowId);
+                me.spawnedWindowNames.clear()
             }
 
-            me.ownerWindowId = null;
+            if (me.ownerWindowId === windowId) {
+                me.ownerWindowId = null
+            }
 
-            // Retire any remaining popup panels so orphaned windows stop observing and release their graphs cleanly.
+            // Retire any remaining active or pending popup panels so orphaned windows stop observing and release their graphs cleanly.
             for (let child of [...me.windows.values()]) {
                 me.windows.delete(child.windowId);
+                me.bumpEpoch(me.registrationEpochs, child.windowId);
                 me.observeWindow(child.windowId, false);
-                child.panel?.endSession?.()
+                child.panel?.endSession?.();
+                retired = true
+            }
+
+            for (let [childId, pendingChild] of [...me.pendingRegistrations.entries()]) {
+                me.pendingRegistrations.delete(childId);
+                me.bumpEpoch(me.registrationEpochs, childId);
+                me.observeWindow(childId, false);
+                pendingChild.panel?.endSession?.()
             }
         }
 
-        // Route clearGraph through a surviving window so a closed popup's dead port cannot swallow eviction.
-        let carrier = (me.ownerWindowId && me.windows.get(me.ownerWindowId))
-            || [...me.windows.values()].find(e => e.canvas?.renderer)
-            || entry;
+        if (entry) {
+            // Route clearGraph through a surviving window so a closed popup's dead port cannot swallow eviction.
+            let carrier = (me.ownerWindowId && me.windows.get(me.ownerWindowId))
+                || [...me.windows.values()].find(e => e.canvas?.renderer)
+                || entry;
 
-        if (carrier?.canvas?.renderer) {
-            carrier.canvas.renderer.clearGraph({
-                canvasId: entry.canvasId,
-                windowId: carrier.windowId
-            }).catch(() => null)
+            if (carrier?.canvas?.renderer) {
+                carrier.canvas.renderer.clearGraph({
+                    canvasId: entry.canvasId,
+                    windowId: carrier.windowId
+                }).catch(() => null)
+            }
         }
 
-        me.sync()
+        if (entry || retired) {
+            me.sync()
+        }
     }
 
     /**

@@ -497,10 +497,10 @@ class DeskWindow extends Container {
     }
 
     /**
-     * @summary Closes spawned desk popups and notifies `OpticsViewport` to return to the single-bench workspace.
+     * @summary Ends the owning desk session, closes spawned popups, and notifies `OpticsViewport` to return to the single-bench workspace.
      */
     onExitDeskClick() {
-        DeskCoordinator.closeAllPopups(this.windowId);
+        DeskCoordinator.endSession(this.windowId);
         this.fire('exitDesk')
     }
 
@@ -536,22 +536,24 @@ class DeskWindow extends Container {
     }
 
     /**
-     * @summary Spawns a new popup window (`prism`, `receiver`, `mirror`, or `well`) on the user's desktop.
+     * @summary Spawns a new popup window (`prism`, `receiver`, `mirror`, or `well`) fenced to the active desk session.
      * @param {Object} data
      */
     async onSpawnWindowClick(data) {
-        let me    = this,
-            role  = data.component.roleArg || 'prism',
-            theme = me.up('viewport')?.getTheme?.() || 'neo-theme-neo-dark',
-            slot  = ++me.spawnedCount,
-            res   = await DeskCoordinator.openDeskWindow({
+        let me           = this,
+            role         = data.component.roleArg || 'prism',
+            theme        = me.up('viewport')?.getTheme?.() || 'neo-theme-neo-dark',
+            sessionToken = DeskCoordinator.getSessionToken(me.windowId),
+            slot         = ++me.spawnedCount,
+            res          = await DeskCoordinator.openDeskWindow({
                 ownerWindowId: me.windowId,
                 role,
+                sessionToken,
                 slotIndex    : slot,
                 theme
             });
 
-        if (!me.isDestroyed) {
+        if (!me.isDestroyed && (sessionToken === null || DeskCoordinator.isSessionActive(me.windowId, sessionToken))) {
             me.stateProvider?.setData(
                 'launchHint',
                 res.opened ? '' : `Popup blocked for ${role} — allow popups for this origin and click + ${role} again.`

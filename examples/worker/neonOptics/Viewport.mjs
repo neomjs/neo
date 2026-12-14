@@ -251,6 +251,12 @@ class OpticsViewport extends Viewport {
      * @protected
      */
     clockWrites = 0
+    /**
+     * Deep-cloned copies of resolved declared child item descriptors keyed by `reference` (`benchHeader`, `workspace`, `deskWindow`).
+     * @member {Map.<String, Object>|null} resolvedItemConfigs=null
+     * @protected
+     */
+    resolvedItemConfigs = null
 
     /**
      * @summary Propagates reactive `autoSweep` state into `BenchState` and the bench workspace renderer.
@@ -326,13 +332,38 @@ class OpticsViewport extends Viewport {
     }
 
     /**
+     * @summary Returns a fresh deep clone of a resolved declared child descriptor (`benchHeader`, `workspace`, or `deskWindow`).
+     * @param {String} reference
+     * @param {Object} [overrides={}]
+     * @returns {Object}
+     * @protected
+     */
+    getResolvedItemConfig(reference, overrides={}) {
+        let me       = this,
+            resolved = me.resolvedItemConfigs?.get(reference),
+            fallback = reference === 'benchHeader' ? me.headerConfig
+                : reference === 'workspace'        ? me.workspaceConfig
+                : reference === 'deskWindow'       ? me.deskWindowConfig
+                : null,
+            base     = Neo.clone(resolved || fallback || {}, true, true);
+
+        return {
+            ...base,
+            ...overrides,
+            reference
+        }
+    }
+
+    /**
      * @summary Switches this window into "Across the Desk" (`Catch the Light`) Lamp mode and spawns Prism + Receiver popups.
      */
     async onAcrossDeskClick() {
-        let me        = this,
-            workspace = me.getReference('workspace'),
-            theme     = me.getTheme() || 'neo-theme-neo-dark',
-            deskWin   = me.getReference('deskWindow'),
+        let me           = this,
+            workspace    = me.getReference('workspace'),
+            theme        = me.getTheme() || 'neo-theme-neo-dark',
+            deskWin      = me.getReference('deskWindow'),
+            sessionToken = DeskCoordinator.beginSession(me.windowId),
+            isCurrent    = () => !me.isDestroyed && !deskWin?.isDestroyed && DeskCoordinator.isSessionActive(me.windowId, sessionToken),
             missing, prism, rec, winData;
 
         workspace?.getOpticsPane('bench')?.pause();
@@ -340,24 +371,29 @@ class OpticsViewport extends Viewport {
         me.addCls('neon-optics-desk-mode');
 
         if (!deskWin) {
-            deskWin = me.add({
-                ...me.deskWindowConfig,
-                deskRole : 'lamp',
-                reference: 'deskWindow'
-            })
+            deskWin = me.add(me.getResolvedItemConfig('deskWindow', {deskRole: 'lamp'}))
         } else {
             deskWin.hidden = false
         }
 
-        winData      = await Neo.Main.getWindowData({windowId: me.windowId});
+        winData = await Neo.Main.getWindowData({windowId: me.windowId}).catch(() => null);
+
+        if (!isCurrent()) {
+            return
+        }
+
         [prism, rec] = await Promise.all([
-            DeskCoordinator.openDeskWindow({ownerWindowId: me.windowId, role: 'prism',    slotIndex: 1, theme, winData}),
-            DeskCoordinator.openDeskWindow({ownerWindowId: me.windowId, role: 'receiver', slotIndex: 2, theme, winData})
+            DeskCoordinator.openDeskWindow({ownerWindowId: me.windowId, role: 'prism',    sessionToken, slotIndex: 1, theme, winData}),
+            DeskCoordinator.openDeskWindow({ownerWindowId: me.windowId, role: 'receiver', sessionToken, slotIndex: 2, theme, winData})
         ]);
+
+        if (!isCurrent()) {
+            return
+        }
 
         deskWin.spawnedCount = (prism.opened ? 1 : 0) + (rec.opened ? 1 : 0);
 
-        if ((!prism.opened || !rec.opened) && !deskWin.isDestroyed) {
+        if (!prism.opened || !rec.opened) {
             missing = !prism.opened ? 'Prism & Receiver' : 'Receiver';
             deskWin.stateProvider?.setData(
                 'launchHint',
@@ -367,11 +403,20 @@ class OpticsViewport extends Viewport {
     }
 
     /**
-     * @summary Selects the window mode's declared children before instantiation, then wires clock or theme sync.
+     * @summary Preserves resolved child descriptors for lazy transitions, selects the boot mode's children, and wires clock or theme sync.
      */
     async onConstructed() {
         let me   = this,
             mode = me.windowMode;
+
+        me.parseItemConfigs(me.items);
+        me.resolvedItemConfigs = new Map();
+
+        for (let item of me.items || []) {
+            if (item?.reference) {
+                me.resolvedItemConfigs.set(item.reference, Neo.clone(item, true, true))
+            }
+        }
 
         if (mode === 'tearout') {
             me.items = []
@@ -397,6 +442,10 @@ class OpticsViewport extends Viewport {
         }
 
         if (mode === 'desk') {
+            if (me.deskRole === 'lamp') {
+                DeskCoordinator.beginSession(me.windowId)
+            }
+
             me.addCls('neon-optics-desk-mode');
             me.stateProvider?.setData('deskActive', true)
         } else {
@@ -415,13 +464,14 @@ class OpticsViewport extends Viewport {
     }
 
     /**
-     * @summary Returns from "Across the Desk" Lamp mode back to the preserved single-bench workspace.
+     * @summary Ends the active desk session and returns to the preserved single-bench workspace, lazily mounting resolved bench items if needed.
      */
     onExitDesk() {
         let me        = this,
             deskWin   = me.getReference('deskWindow'),
             workspace = me.getReference('workspace');
 
+        DeskCoordinator.endSession(me.windowId);
         deskWin && me.remove(deskWin, true);
         me.removeCls('neon-optics-desk-mode');
         me.stateProvider?.setData('deskActive', false);
@@ -429,10 +479,29 @@ class OpticsViewport extends Viewport {
         if (workspace) {
             workspace.getOpticsPane('bench')?.resume()
         } else {
-            me.add([
-                {...me.headerConfig,    reference: 'benchHeader'},
-                {...me.workspaceConfig, reference: 'workspace'}
-            ]);
+            let benchItems = [];
+
+            for (let [ref, cfg] of me.resolvedItemConfigs?.entries() || []) {
+                if (ref !== 'deskWindow') {
+                    benchItems.push(Neo.clone(cfg, true, true))
+                }
+            }
+
+            if (!benchItems.length) {
+                benchItems.push(
+                    me.getResolvedItemConfig('benchHeader'),
+                    me.getResolvedItemConfig('workspace')
+                )
+            }
+
+            me.add(benchItems);
+
+            let mountedWorkspace = me.getReference('workspace');
+
+            if (mountedWorkspace) {
+                mountedWorkspace.enableDockTearOutLifecycle = !me.compactViewport
+            }
+
             me.runPageClock()
         }
     }

@@ -74,6 +74,11 @@ test.describe('Neon Optics App Worker architecture', () => {
     });
 
     test.afterEach(() => {
+        DeskCoordinator.departedWindows.clear();
+        DeskCoordinator.pendingRegistrations.clear();
+        DeskCoordinator.registrationEpochs.clear();
+        DeskCoordinator.sessionEpochs.clear();
+        DeskCoordinator.sessionTokens.clear();
         DeskCoordinator.windows.clear();
         DeskCoordinator.spawnedWindowNames.clear();
         DeskCoordinator.set({
@@ -441,6 +446,340 @@ test.describe('Neon Optics App Worker architecture', () => {
         } finally {
             tearout?.destroy();
             deskPopup?.destroy()
+        }
+    });
+
+    test('OpticsViewport and DeskCoordinator fence delayed getWindowData and windowOpen across exit and re-entry', async () => {
+        let closedBatches = [],
+            openedCalls   = [],
+            viewport;
+
+        try {
+            Neo.Main.windowClose = async payload => {
+                closedBatches.push(payload);
+                return true
+            };
+
+            viewport = Neo.create(OpticsViewport, {
+                windowId  : 'vp-race-1',
+                windowMode: 'bench'
+            });
+
+            // Wait for constructor's initial getWindowData probe to finish before deferring
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            // 1. Deferred getWindowData + Bench exit before it settles -> zero windowOpen calls
+            let resolveLookup;
+
+            Neo.Main.getWindowData = () => new Promise(resolve => {resolveLookup = resolve});
+            Neo.Main.windowOpen    = async payload => {
+                openedCalls.push(payload);
+                return true
+            };
+
+            let enter1   = viewport.onAcrossDeskClick(),
+                deskWin1 = viewport.getReference('deskWindow');
+
+            expect(deskWin1).toBeTruthy();
+            expect(viewport.stateProvider.getData('deskActive')).toBe(true);
+
+            deskWin1.onExitDeskClick();
+            expect(deskWin1.isDestroyed).toBe(true);
+            expect(viewport.stateProvider.getData('deskActive')).toBe(false);
+
+            resolveLookup({
+                innerHeight: 800,
+                innerWidth : 1280,
+                outerHeight: 844,
+                outerWidth : 1280,
+                screen     : {availHeight: 900, availLeft: 0, availTop: 0, availWidth: 1440},
+                screenLeft : 100,
+                screenTop  : 100
+            });
+            await enter1;
+
+            expect(openedCalls).toHaveLength(0);
+            expect(DeskCoordinator.spawnedWindowNames.size).toBe(0);
+            expect(closedBatches).toHaveLength(0);
+
+            // 2. Deferred windowOpen + Bench exit -> late opens are NOT tracked and ARE closed via still-live opener
+            let deferredOpens = [];
+
+            Neo.Main.getWindowData = async () => ({
+                innerHeight: 800,
+                innerWidth : 1280,
+                outerHeight: 844,
+                outerWidth : 1280,
+                screen     : {availHeight: 900, availLeft: 0, availTop: 0, availWidth: 1440},
+                screenLeft : 100,
+                screenTop  : 100
+            });
+            Neo.Main.windowOpen = payload => new Promise(resolve => {
+                deferredOpens.push({name: payload.windowName, resolve})
+            });
+
+            let enter2   = viewport.onAcrossDeskClick(),
+                deskWin2 = viewport.getReference('deskWindow');
+
+            await expect.poll(() => deferredOpens.length).toBe(2);
+
+            deskWin2.onExitDeskClick();
+            expect(deskWin2.isDestroyed).toBe(true);
+            expect(closedBatches).toHaveLength(0);
+
+            let staleNames2 = deferredOpens.map(item => item.name);
+
+            for (let item of deferredOpens) {
+                item.resolve(true)
+            }
+
+            await enter2;
+
+            expect(DeskCoordinator.spawnedWindowNames.size).toBe(0);
+            expect(closedBatches).toEqual(staleNames2.map(name => ({names: [name], windowId: 'vp-race-1'})));
+
+            // 3. Deferred windowOpen + exit + immediate re-entry -> stale opens close ONLY stale names, preserving replacement session
+            closedBatches.length = 0;
+            deferredOpens        = [];
+
+            let enter3   = viewport.onAcrossDeskClick(),
+                deskWin3 = viewport.getReference('deskWindow');
+
+            await expect.poll(() => deferredOpens.length).toBe(2);
+
+            let staleNames3 = deferredOpens.map(item => item.name);
+
+            deskWin3.onExitDeskClick();
+
+            let liveNames = [];
+
+            Neo.Main.windowOpen = async payload => {
+                liveNames.push(payload.windowName);
+                return true
+            };
+
+            let enter4   = viewport.onAcrossDeskClick(),
+                deskWin4 = viewport.getReference('deskWindow');
+
+            await enter4;
+
+            expect(liveNames).toHaveLength(2);
+            expect(deskWin4.spawnedCount).toBe(2);
+            expect([...DeskCoordinator.spawnedWindowNames]).toEqual(liveNames);
+
+            for (let item of deferredOpens) {
+                item.resolve(true)
+            }
+
+            await enter3;
+
+            expect(closedBatches).toEqual(staleNames3.map(name => ({names: [name], windowId: 'vp-race-1'})));
+            expect([...DeskCoordinator.spawnedWindowNames]).toEqual(liveNames);
+            expect(deskWin4.isDestroyed).toBeFalsy();
+            expect(deskWin4.spawnedCount).toBe(2);
+            expect(viewport.stateProvider.getData('deskActive')).toBe(true)
+        } finally {
+            viewport?.destroy()
+        }
+    });
+
+    test('DeskCoordinator fences pending registerWindow across disconnect, explicit unregister, and settled re-registration', async () => {
+        let {observeWindow} = DeskCoordinator,
+            observedCalls   = [],
+            lampPanel, prismPanel;
+
+        try {
+            DeskCoordinator.observeWindow = async (windowId, enabled) => {
+                observedCalls.push({enabled, windowId})
+            };
+
+            let renderer = {
+                clearGraph  : async () => {},
+                setDeskState: async () => {}
+            };
+
+            lampPanel  = Neo.create(DeskWindow, {deskRole: 'lamp',  windowId: 'win-lamp-pending'});
+            prismPanel = Neo.create(DeskWindow, {deskRole: 'prism', windowId: 'win-prism-settled'});
+
+            // 1. Disconnect + unregister during pending lamp geometry read must leave neither owner nor registration
+            let resolveLampLookup;
+
+            Neo.Main.getWindowData = () => new Promise(resolve => {resolveLampLookup = resolve});
+
+            let pendingReg = DeskCoordinator.registerWindow({
+                canvas  : makeStubCanvas('canvas-lamp-pending', 'win-lamp-pending', renderer),
+                panel   : lampPanel,
+                role    : 'lamp',
+                windowId: 'win-lamp-pending'
+            });
+
+            await expect.poll(() => Boolean(resolveLampLookup)).toBe(true);
+
+            DeskCoordinator.onWindowDisconnect({windowId: 'win-lamp-pending'});
+            DeskCoordinator.unregisterWindow('win-lamp-pending');
+
+            resolveLampLookup({
+                innerHeight: 360,
+                innerWidth : 400,
+                outerHeight: 404,
+                outerWidth : 400,
+                screen     : {availHeight: 900, availLeft: 0, availTop: 0, availWidth: 1440},
+                screenLeft : 60,
+                screenTop  : 156
+            });
+
+            let abortedEntry = await pendingReg;
+
+            expect(abortedEntry).toBeNull();
+            expect(DeskCoordinator.ownerWindowId).toBeNull();
+            expect(DeskCoordinator.windows.size).toBe(0);
+            expect(DeskCoordinator.pendingRegistrations.size).toBe(0);
+            expect(observedCalls).not.toContainEqual({enabled: false, windowId: 'win-lamp-pending'});
+
+            // 2. Explicit unregister during pending registration stops observation and rejects stale publish
+            let resolveExitLookup;
+
+            observedCalls.length   = 0;
+            Neo.Main.getWindowData = () => new Promise(resolve => {resolveExitLookup = resolve});
+
+            let pendingExit = DeskCoordinator.registerWindow({
+                canvas  : makeStubCanvas('canvas-lamp-exit', 'win-lamp-exit', renderer),
+                panel   : lampPanel,
+                role    : 'lamp',
+                windowId: 'win-lamp-exit'
+            });
+
+            await expect.poll(() => Boolean(resolveExitLookup)).toBe(true);
+            DeskCoordinator.unregisterWindow('win-lamp-exit', false);
+
+            resolveExitLookup({
+                innerHeight: 360,
+                innerWidth : 400,
+                outerHeight: 404,
+                outerWidth : 400,
+                screen     : {availHeight: 900, availLeft: 0, availTop: 0, availWidth: 1440},
+                screenLeft : 60,
+                screenTop  : 156
+            });
+
+            expect(await pendingExit).toBeNull();
+            expect(DeskCoordinator.ownerWindowId).toBeNull();
+            expect(DeskCoordinator.windows.size).toBe(0);
+            expect(observedCalls).toContainEqual({enabled: false, windowId: 'win-lamp-exit'});
+
+            // 3. Settled positive control: fresh registration succeeds cleanly and disconnects cleanly afterward
+            Neo.Main.getWindowData = async () => ({
+                innerHeight: 360,
+                innerWidth : 400,
+                outerHeight: 404,
+                outerWidth : 400,
+                screen     : {availHeight: 900, availLeft: 0, availTop: 0, availWidth: 1440},
+                screenLeft : 60,
+                screenTop  : 156
+            });
+
+            let settledLamp = await DeskCoordinator.registerWindow({
+                canvas  : makeStubCanvas('canvas-lamp-settled', 'win-lamp-pending', renderer),
+                panel   : lampPanel,
+                role    : 'lamp',
+                windowId: 'win-lamp-pending'
+            });
+
+            await DeskCoordinator.registerWindow({
+                canvas  : makeStubCanvas('canvas-prism-settled', 'win-prism-settled', renderer),
+                panel   : prismPanel,
+                role    : 'prism',
+                windowId: 'win-prism-settled'
+            });
+
+            expect(settledLamp).toBeTruthy();
+            expect(DeskCoordinator.ownerWindowId).toBe('win-lamp-pending');
+            expect(DeskCoordinator.windows.size).toBe(2);
+            expect(lampPanel.captureState?.windowCount).toBe(2);
+
+            DeskCoordinator.onWindowDisconnect({windowId: 'win-lamp-pending'});
+
+            expect(DeskCoordinator.ownerWindowId).toBeNull();
+            expect(DeskCoordinator.windows.size).toBe(0)
+        } finally {
+            DeskCoordinator.observeWindow = observeWindow;
+            lampPanel?.destroy();
+            prismPanel?.destroy()
+        }
+    });
+
+    test('OpticsViewport preserves resolved items overrides across Bench -> Desk and Desk -> Bench transitions', async () => {
+        class CustomTransitionViewport extends OpticsViewport {
+            static config = {
+                className: 'Test.Unit.NeonOpticsApp.CustomTransitionViewport',
+                items    : {
+                    benchHeader: {cls: ['custom-bench-header-marker']},
+                    deskWindow : {cls: ['custom-desk-window-marker']},
+                    workspace  : {cls: ['custom-workspace-marker']}
+                }
+            }
+        }
+
+        let TransitionClass = Neo.setupClass(CustomTransitionViewport),
+            benchViewport, deskViewport;
+
+        try {
+            // Direction 1: Bench -> Desk -> Bench -> Desk preserves deskWindow, benchHeader, and workspace markers
+            benchViewport = Neo.create(TransitionClass, {
+                windowId  : 'vp-trans-bench',
+                windowMode: 'bench'
+            });
+
+            expect(benchViewport.getReference('benchHeader').cls).toContain('custom-bench-header-marker');
+            expect(benchViewport.getReference('workspace').cls).toContain('custom-workspace-marker');
+            expect(benchViewport.getReference('deskWindow')).toBeFalsy();
+
+            await benchViewport.onAcrossDeskClick();
+
+            let mountedDesk = benchViewport.getReference('deskWindow');
+
+            expect(mountedDesk).toBeTruthy();
+            expect(mountedDesk.deskRole).toBe('lamp');
+            expect(mountedDesk.cls).toContain('custom-desk-window-marker');
+
+            benchViewport.onExitDesk();
+            expect(benchViewport.getReference('deskWindow')).toBeFalsy();
+            expect(benchViewport.getReference('benchHeader').cls).toContain('custom-bench-header-marker');
+            expect(benchViewport.getReference('workspace').cls).toContain('custom-workspace-marker');
+
+            await benchViewport.onAcrossDeskClick();
+            expect(benchViewport.getReference('deskWindow').cls).toContain('custom-desk-window-marker');
+
+            // Direction 2: Direct Desk -> Bench -> Desk preserves benchHeader, workspace, and deskWindow markers
+            deskViewport = Neo.create(TransitionClass, {
+                deskRole  : 'lamp',
+                windowId  : 'vp-trans-desk',
+                windowMode: 'desk'
+            });
+
+            expect(deskViewport.getReference('deskWindow').cls).toContain('custom-desk-window-marker');
+            expect(benchViewport.getReference('deskWindow').cls).toEqual(deskViewport.getReference('deskWindow').cls);
+            expect(deskViewport.getReference('benchHeader')).toBeFalsy();
+            expect(deskViewport.getReference('workspace')).toBeFalsy();
+
+            deskViewport.onExitDesk();
+
+            let lazyHeader    = deskViewport.getReference('benchHeader'),
+                lazyWorkspace = deskViewport.getReference('workspace');
+
+            expect(lazyHeader).toBeTruthy();
+            expect(lazyWorkspace).toBeTruthy();
+            expect(lazyHeader.cls).toContain('custom-bench-header-marker');
+            expect(lazyHeader.cls).toEqual(benchViewport.getReference('benchHeader').cls);
+            expect(lazyWorkspace.cls).toContain('custom-workspace-marker');
+            expect(lazyWorkspace.cls).toEqual(benchViewport.getReference('workspace').cls);
+            expect(lazyWorkspace.getStateProvider().getParent()).toBe(deskViewport.stateProvider);
+
+            await deskViewport.onAcrossDeskClick();
+            expect(deskViewport.getReference('deskWindow').cls).toContain('custom-desk-window-marker')
+        } finally {
+            benchViewport?.destroy();
+            deskViewport?.destroy()
         }
     })
 });
