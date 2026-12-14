@@ -6,6 +6,7 @@
     --neo-button-border-active              : var(--neo-border-width-thin) solid var(--neo-color-border-strong);
     --neo-button-border-pressed             : var(--neo-border-width-thin) solid var(--neo-color-border-accent);
     --neo-button-background-color           : var(--neo-color-background-surface-raised);
+    --neo-button-background-color-disabled  : var(--neo-color-background-disabled);
     --neo-button-background-color-hover     : var(--neo-color-background-accent-subtle);
     --neo-button-background-color-pressed   : var(--neo-color-background-accent);
     --neo-button-color-pressed              : var(--neo-color-text-on-accent);

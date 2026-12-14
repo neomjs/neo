@@ -18,7 +18,7 @@
        Background Color */
     --neo-button-background-color                   : transparent;
     --neo-button-background-color-active            : var(--neo-color-background-neutral-active);
-    --neo-button-background-color-disabled          : var(--neo-color-background-disabled);
+    --neo-button-background-color-disabled          : transparent;
     --neo-button-background-color-hover             : var(--neo-color-background-neutral-hover);
     --neo-button-background-color-pressed           : var(--neo-color-background-selected);
 
@@ -94,7 +94,7 @@
     --neo-button-secondary-background-color         : transparent;
     --neo-button-secondary-background-color-hover   : var(--neo-color-background-neutral-hover);
     --neo-button-secondary-background-color-active  : var(--neo-color-background-neutral-active);
-    --neo-button-secondary-background-color-disabled: var(--neo-color-background-disabled);
+    --neo-button-secondary-background-color-disabled: transparent;
     --neo-button-secondary-background-color-pressed : var(--neo-color-background-selected);
 
     /* Border */
@@ -129,6 +129,7 @@
     --neo-button-ghost-background-color             : transparent;
     --neo-button-ghost-background-color-hover       : var(--neo-color-background-neutral-hover);
     --neo-button-ghost-background-color-active      : var(--neo-color-background-neutral-active);
+    --neo-button-ghost-background-color-disabled    : transparent;
     --neo-button-ghost-background-color-pressed     : var(--neo-color-background-accent);
 
     /* Border */
