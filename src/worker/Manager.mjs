@@ -349,7 +349,8 @@ class Manager extends Base {
     }
 
     /**
-     *
+     * @summary Records boot-time browser facts (pixel ratio, input, theme, motion, viewport width) in
+     * `NeoConfig` before workers start, so apps resolve environment-dependent state synchronously.
      */
     detectFeatures() {
         let me = this;
