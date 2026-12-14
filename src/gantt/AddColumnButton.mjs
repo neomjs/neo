@@ -34,6 +34,13 @@ class AddColumnButton extends Button {
          */
         gantt_: null,
         /**
+         * Opts into `Neo.button.Base#syncToneUiCls` so toned appearances reuse `neo-button-<ui>` while untoned
+         * buttons preserve their subclass-only fallback styling.
+         * @member {Boolean} mapToneUiCls=true
+         * @protected
+         */
+        mapToneUiCls: true,
+        /**
          * @member {Object} menu={cls:['neo-gantt-add-column-menu'],items:[]}
          * @reactive
          */

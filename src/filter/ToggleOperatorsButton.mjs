@@ -19,6 +19,13 @@ class ToggleOperatorsButton extends Button {
          */
         ntype: 'filter-toggleoperatorsbutton',
         /**
+         * Opts into `Neo.button.Base#syncToneUiCls` so toned appearances reuse `neo-button-<ui>` while untoned
+         * buttons preserve their subclass-only fallback styling.
+         * @member {Boolean} mapToneUiCls=true
+         * @protected
+         */
+        mapToneUiCls: true,
+        /**
          * @member {String[]} operators_=['===','>','<']
          * @reactive
          */
