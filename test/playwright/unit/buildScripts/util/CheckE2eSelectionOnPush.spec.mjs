@@ -12,7 +12,7 @@ const renamedSpec = 'test/playwright/e2e/rendering/PushedRangeWitness.spec.mjs';
 const ignoredSpec = 'test/playwright/e2e/rendering/UntrackedDifferentWitness.spec.mjs';
 
 test('pre-push validates changed E2E registrations in the pushed commit', () => {
-    const root   = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-e2e-pre-push-')),
+    const root   = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'neo-e2e-pre-push-'))),
           repo   = path.join(root, 'repo'),
           remote = path.join(root, 'remote.git'),
           hooks  = path.join(repo, '.husky'),

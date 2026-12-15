@@ -20,6 +20,7 @@
         "test/playwright/e2e/realworld",
         "test/playwright/e2e/rendering/AetherTunnel.spec.mjs",
         "test/playwright/e2e/rendering/AetherTunnelDesk.spec.mjs",
+        "test/playwright/e2e/theme",
         "test/playwright/e2e/rendering/ButtonBaseNL.spec.mjs",
         "test/playwright/e2e/rendering/CalendarBasicExample.spec.mjs",
         "test/playwright/e2e/rendering/CalendarMonthEventDrag.spec.mjs",
