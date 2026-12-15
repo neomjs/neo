@@ -36,7 +36,7 @@ The previews below deliberately use shorter imports. When copying either block i
 
 ## 1. Make a drop a request, not a write
 
-The native Scheduler normally updates its event record on commit. Listening to `eventChange` would be too late to keep the bar still. Override `moveEvent` to take the requested start and crew from the gesture, then return `null` to indicate that no edit was committed.
+The [Scheduler](../guides/datahandling/Scheduler.md) normally updates its event record on commit. Listening to `eventChange` would be too late to keep the bar still. Override `moveEvent` to take the requested start and crew from the gesture, then return `null` to indicate that no edit was committed.
 
 This example deliberately has just two resources and two visits. Its small in-memory ledger is the sole writer; `eventStore` is a projection. Click **Preview**, then try these in order. On a phone, use the button rather than dragging.
 
@@ -186,7 +186,7 @@ class MainView extends Container {
 export default Neo.setupClass(MainView);
 ```
 
-Save the first block as `apps/tidewatch/view/DispatchView.mjs` with the workspace import prefix above. For example, the Scheduler import becomes:
+Save the first block as `apps/tidewatch/view/DispatchView.mjs` with the workspace import prefix above. Remove the preview-only `height: 330` config so the view can fill the workspace. For example, the Scheduler import becomes:
 
 ```js
 import Scheduler from '../../../node_modules/neo.mjs/src/scheduler/Container.mjs';
@@ -215,7 +215,7 @@ The sample keeps the ledger in the view to fit one block; both run in the App Wo
 
 ## 2. Give the draft a pane that can move
 
-Try this smaller [Dock Layout](../guides/uibuildingblocks/DockLayoutsWindows.md). Type an unsaved line, then select **Watch log** and back to **Handoff draft**. The field still has the same value. On desktop you can also drag a tab toward the other dock zone inside the preview.
+Try this smaller [Dock Layout](./DockLayoutsFirstLayout.md). Type an unsaved line, then select **Watch log** and back to **Handoff draft**. The field still has the same value. On desktop you can also drag a tab toward the other dock zone inside the preview.
 
 ```javascript live-preview
 import Component from '../component/Base.mjs';
@@ -248,7 +248,7 @@ class MainView extends Workspace {
 export default Neo.setupClass(MainView);
 ```
 
-Save the second block as `apps/tidewatch/view/DispatchDock.mjs` with the same workspace import prefix. Add this local import, which needs no rewrite:
+Save the second block as `apps/tidewatch/view/DispatchDock.mjs` with the same workspace import prefix. Remove the preview-only `height: 230` config so the Dock can fill the viewport. Add `minWidth: '0px'` to `DispatchDock`'s `static config` so the Dock can shrink below the Scheduler's preferred width on a phone. Add this local import, which needs no rewrite:
 
 ```js
 import DispatchView from './DispatchView.mjs';
@@ -268,7 +268,7 @@ Remove the unused `TextField` import and the `ledger` pane. To make the workspac
 
 Reload. Stage a move in **Dispatch**, switch to **Watch log** and back, and verify that the move is still pending. Filing should advance the revision exactly once.
 
-On a narrow screen, try the **Propose 08:35** button instead of dragging. For a phone-first app, start with one stack of panes and the actions the operator needs for the selected visit. See [Neo Layouts](../guides/uibuildingblocks/Layouts.md) for sizing and reflow. A phone-sized view in the same browser session is not a second device; cross-device updates require a shared backend.
+On a narrow screen, try the **Propose 08:35** button instead of dragging. For a phone-first app, start with one stack of panes and the actions the operator needs for the selected visit. See [Neo Layouts](../guides/uibuildingblocks/Layouts.md) for sizing and [Responsive App Shells](../guides/uibuildingblocks/ResponsiveAppShells.md) for reflow. A phone-sized view in the same browser session is not a second device; cross-device updates require a shared backend.
 
 ## 3. Add a workspace-owned theme
 
