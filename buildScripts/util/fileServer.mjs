@@ -874,8 +874,14 @@ export async function main({argv = process.argv, env = process.env, root = proce
     const {autoRefresh = false, gestureTraces, open, port, strict, spaRoot} = parseOptions(argv, env),
           server                                                           = createFileServer({autoRefresh, gestureTraces, root, spaRoot}),
           bound                                                            = await listen(server, {port, strict}),
-          url                                                              = `http://localhost:${bound}/`,
-          lanUrls                                                          = listLanUrls(bound);
+          url                                                              = `http://localhost:${bound}/`;
+    let lanUrls = [];
+
+    try {
+        lanUrls = listLanUrls(bound);
+    } catch {
+        // LAN enumeration is best-effort; restricted hosts still serve localhost.
+    }
 
     console.log(`[file-server] serving ${root} at ${url}`);
     if (lanUrls.length) console.log(`[file-server] on your network: ${lanUrls.join(', ')}`);
