@@ -6,6 +6,7 @@ import Button                                   from '../../../src/button/Base.m
 import GridContainer                            from '../../../src/grid/Container.mjs';
 import Filter                                   from '../../../src/collection/Filter.mjs';
 import HookStore                                from './HookStore.mjs';
+import HookCell                                 from './HookCell.mjs';
 import SearchFilter                             from '../../../src/collection/SearchFilter.mjs';
 
 /**
@@ -90,34 +91,16 @@ class VariablesViewportController extends ComponentController {
                             preview = me.getHookPreviewStyle({name, roles, readers});
 
                         return {
-                            module      : Component,
-                            cls         : ['theme-hook-variable'],
+                            module      : HookCell,
+                            cssVariable : name,
+                            preview,
                             domListeners: [{
                                 click: {
                                     delegate: '.theme-hook-name',
                                     fn      : me.onHookVariableClick,
                                     scope   : me
                                 }
-                            }],
-                            vdom       : {
-                                tag: 'span',
-                                cn : [
-                                    ...(preview ? [{
-                                        tag  : 'span',
-                                        cls  : ['theme-hook-preview', `theme-hook-preview--${preview.className}`],
-                                        style: preview.style,
-                                        cn   : preview.text ? [{tag: 'span', text: preview.text}] : []
-                                    }] : []),
-                                    {
-                                        tag         : 'button',
-                                        type        : 'button',
-                                        cls         : ['theme-hook-name'],
-                                        'aria-label': `Copy CSS variable var(${name})`,
-                                        data        : {variable: name},
-                                        text        : name
-                                    }
-                                ]
-                            }
+                            }]
                         };
                     }
                 },

@@ -484,3 +484,99 @@ test('Explorer copies var() values with accessible feedback and keyboard activat
     await page.keyboard.press('Space');
     await expect.poll(() => page.evaluate(() => window.__neoClipboard.value)).toBe(`var(${hook.name})`);
 });
+
+test('Component Hook recycled cells update the copy action and accessible feedback', async ({page}) => {
+    await page.goto(EXPLORER);
+
+    await page.evaluate(() => {
+        window.__neoClipboard = {value: ''};
+
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value       : {writeText: async value => {window.__neoClipboard.value = value}}
+        });
+    });
+
+    const hooks = Object.entries((await loadManifest(page)).components).flatMap(([component, items]) =>
+        items.map(item => ({...item, component}))
+    ),
+          targetHook = hooks.find(item => item.component === 'button/Base.css' &&
+              item.name === '--neo-button-ghost-background-color-active'),
+          componentHooks = hooks.filter(item => item.component === 'button/Base.css');
+
+    expect(targetHook).toBeTruthy();
+    expect(componentHooks.length).toBeGreaterThan(1);
+    expect(targetHook.readers).toContainEqual(expect.objectContaining({
+        property: '--neo-button-background-color-active',
+        selector: '.neo-button › &.neo-button-ghost'
+    }));
+
+    await page.getByRole('button', {name: 'Component Hooks', exact: true}).click();
+
+    const componentFilter = page.getByRole('combobox', {name: 'Component'});
+
+    await componentFilter.click();
+    await page.getByRole('option', {name: 'button/Base.css', exact: true}).click();
+
+    const search = page.getByPlaceholder('Search theme variables...');
+
+    await search.fill(targetHook.name);
+
+    const row    = page.getByRole('row').filter({hasText: targetHook.name}).first(),
+          cell   = row.locator('[data-field="name"]'),
+          button = cell.locator('.theme-hook-name');
+
+    await expect(row).toBeVisible();
+    await expect(row.locator('[data-field="declaredIn"]')).toContainText(targetHook.readers[0].property);
+    await expect(row.locator('[data-field="declaredIn"]')).toContainText(targetHook.readers[0].selector);
+    await expect(button).toHaveText(targetHook.name);
+    await expect(button).toHaveAttribute('aria-label', `Copy CSS variable var(${targetHook.name})`);
+    await expect(button).toHaveAttribute('data-variable', targetHook.name);
+
+    await button.click();
+    await expect.poll(() => page.evaluate(() => window.__neoClipboard.value)).toBe(`var(${targetHook.name})`);
+    await expect(page.getByRole('status')).toHaveText(`Copied var(${targetHook.name}) to clipboard.`);
+
+    await search.fill('');
+    await expect(page.locator('[data-field="name"] .theme-hook-name').first()).toHaveText(componentHooks[0].name);
+
+    const
+        gridView        = page.locator('.neo-grid-view').first(),
+        pooledButtons   = await page.locator('[data-field="name"] .theme-hook-name').elementHandles(),
+        pooledVariables = await Promise.all(pooledButtons.map(button => button.getAttribute('data-variable'))),
+        rowHeight       = await page.locator('.neo-grid-row').first().evaluate(node => node.getBoundingClientRect().height),
+        targetHookIndex = componentHooks.findIndex(item => item.name === targetHook.name);
+
+    expect(pooledButtons.length).toBeGreaterThan(0);
+    expect(targetHookIndex).toBeGreaterThanOrEqual(0);
+
+    await gridView.evaluate((node, top) => {node.scrollTop = top}, Math.max(0, (targetHookIndex - 4) * rowHeight));
+
+    let recycledButton,
+        recycledButtonIndex = -1;
+
+    await expect.poll(async () => {
+        for (let [index, candidate] of pooledButtons.entries()) {
+            let state = await candidate.evaluate(node => ({
+                connected: node.isConnected,
+                label    : node.textContent.trim(),
+                variable : node.getAttribute('data-variable')
+            }));
+
+            if (state.connected && state.variable === targetHook.name && state.label === targetHook.name) {
+                recycledButton      = candidate;
+                recycledButtonIndex = index;
+                return state
+            }
+        }
+
+        return null
+    }).toEqual({connected: true, label: targetHook.name, variable: targetHook.name});
+
+    expect(recycledButtonIndex).toBeGreaterThanOrEqual(0);
+    expect(pooledVariables[recycledButtonIndex]).not.toBe(targetHook.name);
+    expect(await recycledButton.getAttribute('aria-label')).toBe(`Copy CSS variable var(${targetHook.name})`);
+    await recycledButton.click();
+    await expect.poll(() => page.evaluate(() => window.__neoClipboard.value)).toBe(`var(${targetHook.name})`);
+    await expect(page.getByRole('status')).toHaveText(`Copied var(${targetHook.name}) to clipboard.`);
+});
