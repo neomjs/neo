@@ -551,13 +551,13 @@ class Viewport extends BaseViewport {
      * @summary Shows the worker's renderer and live count, with a recovery path at capacity.
      * @param {Object} data
      */
-    onOccupancy({capacity, count, drift, kinetic, mode, particles, potential, rows, sharedCanvas, signal, total}) {
+    onOccupancy({capacity, count, drift, kinetic, mode, potential, rows, sharedCanvas, signal, total, visibleParticles}) {
         let me           = this,
             grid         = me.getReference('ephemeris'),
             {selectedId} = me.getReference('space').settings,
             selected     = rows.find(row => row.id === selectedId),
             previousMass = selectedId && grid.store.get(selectedId)?.mass,
-            streams      = particles ? (mode === '2D' ? ' · 1,000 shown' : ' · 10,000 tracers') : '';
+            streams      = visibleParticles ? ` · ${visibleParticles.toLocaleString('en-US')} ${mode === '2D' ? 'shown' : 'tracers'}` : '';
 
         if (me.getReference('sound').pressed) {
             me.getReference('synth').changeVdomRootKey('data-signal', me.getReference('space').settings.playing ? JSON.stringify(signal) : 'paused')

@@ -5,8 +5,8 @@ import Provider     from '../../../src/state/Provider.mjs';
 const initialPreset = Presets.getPreset('chromatic-prism');
 
 /**
- * @summary Shared workspace state provider owning the optical element store, active preset,
- * selection, auto-sweep toggle, and live main-thread freeze telemetry across windows.
+ * @summary Shared root state provider for Neon Optics owning the optical element store, active preset,
+ * selection, sweep mode, live page clock text, viewport compactness, and main-thread freeze/share status.
  * @class Neo.examples.worker.neonOptics.BenchState
  * @extends Neo.state.Provider
  */
@@ -21,13 +21,15 @@ class BenchState extends Provider {
          * @member {Object} data
          */
         data: {
-            autoSweep  : true,
-            clockText  : 'Page clock --:--:--.-',
-            freezeNote : '',
-            presetId   : initialPreset.id,
-            presetTitle: initialPreset.subtitle,
-            selectedId : initialPreset.elements[1]?.id || initialPreset.elements[0]?.id || null,
-            shareNote  : ''
+            autoSweep      : true,
+            clockText      : 'Page clock --:--:--.-',
+            compactViewport: false,
+            deskActive     : false,
+            freezing       : false,
+            presetId       : initialPreset.id,
+            presetTitle    : initialPreset.subtitle,
+            selectedId     : initialPreset.elements[1]?.id || initialPreset.elements[0]?.id || null,
+            statusMessage  : ''
         },
         /**
          * @member {Object} stores

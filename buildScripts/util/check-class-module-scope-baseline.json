@@ -1135,11 +1135,6 @@
         "count": 1
     },
     {
-        "file": "examples/worker/gravityDesk/canvas/trail.mjs",
-        "name": "traceOrbit",
-        "count": 1
-    },
-    {
         "file": "examples/worker/paperMusicBox/canvas/instrument.mjs",
         "name": "brass",
         "count": 1

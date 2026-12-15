@@ -1,14 +1,9 @@
-import Base                        from '../../../../src/core/Base.mjs';
-import PhysicsEngine               from './PhysicsEngine.mjs';
-import {traceOrbit, trailCapacity} from './trail.mjs';
+import Base          from '../../../../src/core/Base.mjs';
+import PhysicsEngine from './PhysicsEngine.mjs';
 
-const vertex = `#version 300 es
-layout(location=0) in vec4 point;
-uniform vec2 size;
-uniform vec3 camera; // world-space center and units per device pixel
+const vertex = `layout(location=0) in vec4 point;
 uniform bool ribbon, stream;
 uniform int warmStart, shadowCount;
-uniform vec4 bodies[${PhysicsEngine.capacity}];
 out float fade, heat, disk, side;
 
 void main() {
@@ -33,12 +28,7 @@ void main() {
     gl_Position = vec4(pos, hidden ? 2. : 0., 1.);
 }`;
 
-const fragment = `#version 300 es
-precision highp float;
-uniform vec2 size;
-uniform vec3 camera; // world-space center and units per device pixel
-uniform vec4 bodies[${PhysicsEngine.capacity}]; // position, mass, planet (0), star (1) or horizon radius (>1)
-uniform int count, selected;
+const fragment = `uniform int count, selected;
 uniform vec4 aim;
 uniform vec2 lightSource;
 uniform float lens;
@@ -244,6 +234,8 @@ class Spacetime extends Base {
          * @protected
          */
         className: 'Neo.examples.worker.gravityDesk.canvas.Spacetime',
+        /** @member {Class} engineClass The simulation class supplying the scene. */
+        engineClass: PhysicsEngine,
         /** @member {WebGL2RenderingContext|null} gl=null */
         gl: null
     }
@@ -251,13 +243,13 @@ class Spacetime extends Base {
     /** @member {WebGLBuffer|null} buffer=null */
     buffer = null
     /** @member {Float32Array} field */
-    field = new Float32Array(PhysicsEngine.capacity * 4)
+    field = null
     /** @member {Object|null} inks=null The trail colours of the uploaded palette, as `vec3` floats. */
     inks = null
     /** @member {Object|null} palette=null The scene palette last uploaded to the sky pass. */
     palette = null
     /** @member {Float32Array} path */
-    path = new Float32Array(trailCapacity * 3)
+    path = null
     /** @member {WebGLBuffer|null} points=null Persistent interleaved stream buffer. */
     points = null
     /** @member {WebGLProgram|null} program=null */
@@ -267,7 +259,7 @@ class Spacetime extends Base {
      */
     uniforms = {}
     /** @member {Float32Array} vertices */
-    vertices = new Float32Array(trailCapacity * 6)
+    vertices = null
 
     /**
      * @summary Links the sky and trail passes and allocates one reusable strip buffer. A program that fails to link
@@ -277,15 +269,28 @@ class Spacetime extends Base {
     construct(config) {
         super.construct(config);
 
-        let me      = this,
-            {gl}    = me,
-            program = me.program = gl.createProgram(),
+        let me                                       = this,
+            {engineClass, gl}                        = me,
+            {capacity, particleCount, trailCapacity} = engineClass,
+            program                                  = me.program = gl.createProgram(),
+            header                                   = `#version 300 es
+precision highp float;
+uniform vec2 size;
+uniform vec3 camera; // world-space center and units per device pixel
+uniform vec4 bodies[${capacity}]; // position, mass, planet (0), star (1) or horizon radius (>1)
+`,
             error;
+
+        me.set({
+            field   : new Float32Array(capacity * 4),
+            path    : new Float32Array(trailCapacity * 3),
+            vertices: new Float32Array(trailCapacity * 6)
+        });
 
         for (let [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
             let shader = gl.createShader(type);
 
-            gl.shaderSource(shader, source);
+            gl.shaderSource(shader, header + source);
             gl.compileShader(shader);
             gl.attachShader(program, shader);
             gl.deleteShader(shader)
@@ -308,7 +313,7 @@ class Spacetime extends Base {
         gl.useProgram(program);
         me.points = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, me.points);
-        gl.bufferData(gl.ARRAY_BUFFER, PhysicsEngine.particleCount * 4 * Float32Array.BYTES_PER_ELEMENT, gl.STREAM_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, particleCount * 4 * Float32Array.BYTES_PER_ELEMENT, gl.STREAM_DRAW);
         me.buffer = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, me.buffer);
         gl.bufferData(gl.ARRAY_BUFFER, me.vertices.byteLength, gl.DYNAMIC_DRAW);
@@ -366,8 +371,8 @@ class Spacetime extends Base {
      * @protected
      */
     drawSky({aim, bodies, camera, geometry, grid, lens, light, pixel, selectedId, target}) {
-        let {field, gl, uniforms: u} = this,
-            {height, width}          = target?.canvas ?? gl.canvas,
+        let {engineClass, field, gl, uniforms: u} = this,
+            {height, width}                       = target?.canvas ?? gl.canvas,
             source;
 
         for (let i = 0; i < bodies.length; i++) {
@@ -380,7 +385,7 @@ class Spacetime extends Base {
             field[i * 4]     = x;
             field[i * 4 + 1] = y;
             field[i * 4 + 2] = mass;
-            field[i * 4 + 3] = type === 'planet' ? 0 : type === 'star' ? 1 : PhysicsEngine.horizonRadius(mass)
+            field[i * 4 + 3] = type === 'planet' ? 0 : type === 'star' ? 1 : engineClass.horizonRadius(mass)
         }
 
         gl.disable(gl.BLEND);
@@ -431,12 +436,12 @@ class Spacetime extends Base {
      * @param {Object} scene
      */
     drawTrail(body, {pixel}) {
-        let {gl, inks, path, uniforms, vertices} = this,
-            {type, x, y}                         = body,
-            count                                = traceOrbit(body, path),
-            planet                               = type === 'planet',
-            lastDx                               = 0,
-            lastDy                               = 0;
+        let {engineClass, gl, inks, path, uniforms, vertices} = this,
+            {type, x, y}                                      = body,
+            count                                             = engineClass.traceOrbit(body, path),
+            planet                                            = type === 'planet',
+            lastDx                                            = 0,
+            lastDy                                            = 0;
 
         if (!count) {
             return
@@ -504,11 +509,12 @@ class Spacetime extends Base {
      * @summary Links a sky on `gl`, or returns `null` when its program does not link. The failed instance has
      * already released what it created, and the caller still owns `gl`.
      * @param {WebGL2RenderingContext} gl The context to draw with
+     * @param {Class} [engineClass=PhysicsEngine] The owner of the simulation limits
      * @returns {Neo.examples.worker.gravityDesk.canvas.Spacetime|null}
      */
-    static link(gl) {
+    static link(gl, engineClass=PhysicsEngine) {
         try {
-            return Neo.create(this, {gl})
+            return Neo.create(this, {engineClass, gl})
         } catch (error) {
             console.error('Gravity Desk: the WebGL sky did not link', error);
             return null

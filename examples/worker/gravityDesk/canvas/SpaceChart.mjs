@@ -1,6 +1,5 @@
-import Base                        from '../../../../src/core/Base.mjs';
-import PhysicsEngine               from './PhysicsEngine.mjs';
-import {traceOrbit, trailCapacity} from './trail.mjs';
+import Base          from '../../../../src/core/Base.mjs';
+import PhysicsEngine from './PhysicsEngine.mjs';
 
 /**
  * @summary The 2D fallback for hosts without WebGL2. It draws the same scene description as
@@ -9,6 +8,9 @@ import {traceOrbit, trailCapacity} from './trail.mjs';
  * @extends Neo.core.Base
  */
 class SpaceChart extends Base {
+    /** @member {Number} particleStride=10 The 2D fallback draws every tenth tracer. */
+    static particleStride = 10
+
     static config = {
         /**
          * @member {String} className='Neo.examples.worker.gravityDesk.canvas.SpaceChart'
@@ -16,11 +18,22 @@ class SpaceChart extends Base {
          */
         className: 'Neo.examples.worker.gravityDesk.canvas.SpaceChart',
         /** @member {OffscreenCanvasRenderingContext2D|null} context=null */
-        context: null
+        context: null,
+        /** @member {Class} engineClass The simulation class that sizes and traces orbits. */
+        engineClass: PhysicsEngine
     }
 
     /** @member {Float32Array} path Scratch space for one orbit trace. */
-    path = new Float32Array(trailCapacity * 3)
+    path = null
+
+    /**
+     * @summary Allocate one reusable path for the engine's longest possible trace.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        this.path = new Float32Array(this.engineClass.trailCapacity * 3)
+    }
 
     /**
      * @summary The drawn radius of a body: a black hole's horizon, otherwise the shared base plus a mass term.
@@ -30,7 +43,7 @@ class SpaceChart extends Base {
      */
     bodyRadius({mass, type}, geometry) {
         if (type === 'blackHole') {
-            return PhysicsEngine.horizonRadius(mass)
+            return this.engineClass.horizonRadius(mass)
         }
 
         return (type === 'planet' ? geometry.planetBase : geometry.starBase) + mass ** geometry.radiusExponent
@@ -115,13 +128,13 @@ class SpaceChart extends Base {
      * @protected
      */
     drawBodies({bodies, colors, geometry, lens, pixel, selectedId}) {
-        let {context, path} = this;
+        let {context, engineClass, path} = this;
 
         context.lineJoin = 'round';
 
         for (let body of bodies) {
             let {id, mass, type, x, y} = body,
-                count                  = traceOrbit(body, path),
+                count                  = engineClass.traceOrbit(body, path),
                 planet                 = type === 'planet',
                 hole                   = type === 'blackHole',
                 color                  = planet ? colors.cyan : colors.gold,
@@ -219,11 +232,12 @@ class SpaceChart extends Base {
         }
 
         let {context} = this,
+            stride    = this.constructor.particleStride * 4,
             warm      = warmStart * 4;
 
         context.globalAlpha = .55;
 
-        for (let i = 0; i < particles.length; i += 40) {
+        for (let i = 0; i < particles.length; i += stride) {
             context.fillStyle = i < warm ? colors.cyan : colors.gold;
             context.fillRect(particles[i], particles[i + 1], 1.6 * pixel, 1.6 * pixel)
         }

@@ -9,6 +9,8 @@ import {BODY_LIMIT, GRAVITY, MAX_MASS, presets} from '../presets.mjs';
 class PhysicsEngine extends Base {
     /** @member {Number} capacity=32 Maximum number of masses in the shader's uniform array. */
     static capacity = BODY_LIMIT
+    /** @member {Number} maxTrailSteps=8 Upper bound on subdivisions per orbit sample. */
+    static maxTrailSteps = 8
     /** @member {Number} particleCount=10000 */
     static particleCount = 10000
     /** @member {Number} trailLength=360 Six seconds at 60 samples per simulated second. */
@@ -42,6 +44,14 @@ class PhysicsEngine extends Base {
     ticks = 0
 
     /**
+     * @summary Maximum trace points including both endpoints.
+     * @returns {Number}
+     */
+    static get trailCapacity() {
+        return this.trailLength * this.maxTrailSteps + 2
+    }
+
+    /**
      * @summary Applies each softened pair force once, with equal and opposite impulses.
      * @param {Number} dt Half step in seconds
      * @protected
@@ -73,14 +83,14 @@ class PhysicsEngine extends Base {
     }
 
     /**
-     * @summary Starts a body with its own six-second ring of world positions.
+     * @summary Starts a body with its own bounded ring of world positions.
      * @param {Object} data Position, velocity, type and mass in simulation units
      * @returns {Object|null} The new body, or null at capacity
      */
     addBody({type, mass, name, x, y, vx, vy}) {
         let me = this;
 
-        if (me.bodies.length >= PhysicsEngine.capacity) {
+        if (me.bodies.length >= me.constructor.capacity) {
             return null
         }
 
@@ -92,11 +102,10 @@ class PhysicsEngine extends Base {
 
         let body = {
             id, name: name || 'Body ' + id, type, mass, x, y, vx, vy,
-            cursor: 0, samples: 0, trail: new Float32Array(PhysicsEngine.trailLength * 2)
+            cursor: 0, samples: 0, trail: new Float32Array(me.constructor.trailLength * 2)
         };
 
-        me.bodies.push(body);
-        me.energy0 = null;
+        me.changeBodies({index: me.bodies.length, insert: [body]});
         return body
     }
 
@@ -116,9 +125,7 @@ class PhysicsEngine extends Base {
         me.remainder = Math.max(0, ticks - wholeTicks);
 
         for (let i = 0; i < wholeTicks; i++) {
-            if (me.energy0 === null) {
-                me.snapshot()
-            }
+            me.energy0 ??= me.snapshot().total;
 
             me.accelerate(step / 2);
 
@@ -182,6 +189,28 @@ class PhysicsEngine extends Base {
     }
 
     /**
+     * @summary Apply a mass edit or splice the live body list in place. Membership and mass
+     * changes start a new energy reference on the next integration step.
+     * @param {Object} change
+     * @param {Number} [change.index=0] First body to change
+     * @param {Number} [change.remove=0] Number of bodies to remove
+     * @param {Object[]} [change.insert=[]] Bodies to insert at the same index
+     * @param {Number} [change.mass] New mass of an existing body
+     * @protected
+     */
+    changeBodies({index=0, remove=0, insert=[], mass}) {
+        let me = this;
+
+        if (mass !== undefined) {
+            me.bodies[index].mass = mass
+        } else {
+            me.bodies.splice(index, remove, ...insert)
+        }
+
+        me.energy0 = null
+    }
+
+    /**
      * @summary Edits by stable identity. A lost selection can never target the next row.
      * @param {Object} data
      */
@@ -195,14 +224,10 @@ class PhysicsEngine extends Base {
         }
 
         if (remove && bodies.length > 1) {
-            bodies.splice(index, 1)
+            me.changeBodies({index, remove: 1})
         } else if (!remove && Number.isFinite(mass) && mass >= 1 && mass <= Math.max(MAX_MASS, bodies[index].mass) && mass !== bodies[index].mass) {
-            bodies[index].mass = mass
-        } else {
-            return
+            me.changeBodies({index, mass})
         }
-
-        me.energy0 = null
     }
 
     /**
@@ -234,8 +259,7 @@ class PhysicsEngine extends Base {
                 }
 
                 a.mass = mass;
-                bodies.splice(j, 1);
-                this.energy0 = null
+                this.changeBodies({index: j, remove: 1})
             }
         }
     }
@@ -247,20 +271,22 @@ class PhysicsEngine extends Base {
      * @param {Object[]} [restored]
      */
     reset(preset='original', restored) {
-        let me    = this,
-            scene = presets[preset];
+        let me      = this,
+            scene   = presets[preset],
+            initial = restored === me.bodies ? restored.slice() : restored ?? scene.bodies;
 
-        me.set({bodies: [], energy0: null, particles: null, preset, remainder: 0, softening2: preset === 'eight' ? 0 : 144, ticks: 0});
+        me.changeBodies({remove: me.bodies.length});
+        me.set({particles: null, preset, remainder: 0, softening2: preset === 'eight' ? 0 : 144, ticks: 0});
 
-        if (restored || scene.bodies) {
-            for (let body of restored || scene.bodies) {
+        if (initial) {
+            for (let body of initial) {
                 me.addBody(body)
             }
         } else {
             me.seedOrbits()
         }
 
-        if (scene.disks) {
+        if (scene.disks && me.bodies.length) {
             me.seedDisks([me.bodies[0], me.bodies[1] || me.bodies[0]])
         }
     }
@@ -273,7 +299,7 @@ class PhysicsEngine extends Base {
      * @returns {Number}
      */
     static diskOffset(index, disks) {
-        return Math.floor(index * PhysicsEngine.particleCount / Math.max(2, disks))
+        return Math.floor(index * this.particleCount / Math.max(2, disks))
     }
 
     /**
@@ -292,19 +318,23 @@ class PhysicsEngine extends Base {
      * @param {Object[]} [previous]
      */
     seedDisks(hosts, previous=[]) {
-        let me           = this,
-            {diskOffset} = PhysicsEngine,
-            count        = diskOffset(hosts.length, hosts.length),
-            p            = new Float32Array(count * 4),
-            seed         = 23869;
+        let me     = this,
+            Engine = me.constructor,
+            count  = Engine.diskOffset(hosts.length, hosts.length),
+            p      = new Float32Array(count * 4),
+            seed   = 23869;
 
         for (let [disk, host] of hosts.entries()) {
-            let offset = diskOffset(disk, hosts.length),
-                size   = diskOffset(disk + 1, hosts.length) - offset,
+            let offset = Engine.diskOffset(disk, hosts.length),
+                size   = Engine.diskOffset(disk + 1, hosts.length) - offset,
                 prior  = previous.indexOf(host),
-                start  = prior < 0 ? 0 : diskOffset(prior, previous.length),
-                old    = prior < 0 ? 0 : diskOffset(prior + 1, previous.length) - start,
+                start  = prior < 0 ? 0 : Engine.diskOffset(prior, previous.length),
+                old    = prior < 0 ? 0 : Engine.diskOffset(prior + 1, previous.length) - start,
                 last   = -1;
+
+            if (!size) {
+                continue
+            }
 
             if (old === size) {
                 p.set(me.particles.subarray(start * 4, (start + size) * 4), offset * 4);
@@ -353,6 +383,10 @@ class PhysicsEngine extends Base {
         let me   = this,
             core = me.addBody({name: 'Core', type: 'blackHole', mass: 8000, x: 0, y: 0, vx: 0, vy: 0});
 
+        if (!core) {
+            return
+        }
+
         for (let [radius, angle, type, mass] of [
             [145, 0, 'star',   6],
             [220, 2, 'planet', 1],
@@ -363,6 +397,10 @@ class PhysicsEngine extends Base {
                 x     = Math.cos(angle),
                 y     = Math.sin(angle),
                 body  = me.addBody({type, mass, x: x * radius, y: y * radius, vx: -y * speed, vy: x * speed});
+
+            if (!body) {
+                break
+            }
 
             core.vx -= body.vx * mass / core.mass;
             core.vy -= body.vy * mass / core.mass
@@ -442,9 +480,90 @@ class PhysicsEngine extends Base {
 
         let total = kinetic + potential;
 
-        me.energy0 ??= total;
-
         return {rows, signal, kinetic, potential, total, drift: me.energy0 ? 100 * (total - me.energy0) / Math.abs(me.energy0) : 0}
+    }
+
+    /**
+     * @summary Rounds a body's sampled path with quadratic curves between successive midpoints.
+     * A stationary window can report the same position many times. Keep the elapsed time for
+     * fading, but skip zero-length edges. Only tight turns need extra points.
+     * @param {Object} body
+     * @param {Float32Array} path Reusable x, y, relative time triples in drawing order
+     * @returns {Number} Number of points written, or zero if the body stayed still
+     */
+    static traceOrbit({cursor, samples, trail, x, y}, path) {
+        if (!samples) {
+            return 0
+        }
+
+        let maxSteps = this.maxTrailSteps,
+            index    = (cursor + trail.length - samples * 2) % trail.length,
+            cx       = trail[index],
+            cy       = trail[index + 1],
+            count    = 1;
+
+        path[0] = cx;
+        path[1] = cy;
+        path[2] = 0;
+
+        for (let i = 1; i <= samples; i++) {
+            index = (index + 2) % trail.length;
+
+            let nx = i === samples ? Math.fround(x) : trail[index],
+                ny = i === samples ? Math.fround(y) : trail[index + 1];
+
+            if (nx === cx && ny === cy) {
+                continue
+            }
+
+            let start = (count - 1) * 3,
+                ax    = path[start],
+                ay    = path[start + 1],
+                time  = path[start + 2],
+                bx    = (cx + nx) / 2,
+                by    = (cy + ny) / 2,
+                end   = (i - .5) / samples,
+                bend  = Math.hypot(ax + bx - 2 * cx, ay + by - 2 * cy),
+                steps = count === 1 ? 1 : Math.min(maxSteps, Math.max(1, Math.ceil(Math.sqrt(bend))));
+
+            // A drag that doubles back has a real turning point. Rounding through it
+            // would shorten both passes and make the tangent vanish at the tip.
+            let dot = (cx - ax) * (bx - cx) + (cy - ay) * (by - cy);
+
+            if (dot < 0 && dot < -.95 * Math.hypot(cx - ax, cy - ay) * Math.hypot(bx - cx, by - cy)) {
+                path[count * 3]     = cx;
+                path[count * 3 + 1] = cy;
+                path[count * 3 + 2] = (i - 1) / samples;
+                count++;
+                steps = 1
+            }
+
+            for (let k = 1; k <= steps; k++) {
+                let t   = k / steps,
+                    u   = 1 - t,
+                    pos = count * 3;
+
+                path[pos]     = u * u * ax + 2 * u * t * cx + t * t * bx;
+                path[pos + 1] = u * u * ay + 2 * u * t * cy + t * t * by;
+                path[pos + 2] = time + t * (end - time);
+
+                if (path[pos] !== path[pos - 3] || path[pos + 1] !== path[pos - 2]) {
+                    count++
+                }
+            }
+
+            cx = nx;
+            cy = ny
+        }
+
+        if (count === 1) {
+            return 0
+        }
+
+        path[count * 3]     = cx;
+        path[count * 3 + 1] = cy;
+        path[count * 3 + 2] = 1;
+        return count + 1
     }
 }
 
