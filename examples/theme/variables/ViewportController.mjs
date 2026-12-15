@@ -168,6 +168,7 @@ class VariablesViewportController extends ComponentController {
                 ...(preview ? [{
                     module: Component,
                     cls   : ['theme-variable-swatch', `theme-variable-swatch--${preview.className}`],
+                    flex  : 'none',
                     style : preview.style,
                     vdom  : {
                         tag: 'span',
@@ -636,7 +637,7 @@ class VariablesViewportController extends ComponentController {
      * @param {String} config.value Selected density.
      * @returns {void}
      */
-    onDensityChange({value}) {
+    async onDensityChange({value}) {
         let me             = this,
             densityClasses = [
                 'neo-density-compact',
@@ -649,6 +650,7 @@ class VariablesViewportController extends ComponentController {
                     : [];
 
         me.component.removeAddCls(densityClasses, addClass);
+        await me.updateThemeValues();
     }
 
     /**
@@ -899,6 +901,7 @@ class VariablesViewportController extends ComponentController {
      */
     async updateThemeValues() {
         let me         = this,
+            component  = me.component,
             roles      = me.manifest?.roles || [],
             colorRoles = roles.filter(role => role.startsWith('--neo-color-') && role !== '--neo-color-scheme'),
             valueRoles = roles.filter(role => !colorRoles.includes(role)),
@@ -907,13 +910,27 @@ class VariablesViewportController extends ComponentController {
         me.themeValuesResolved = false;
 
         try {
+            // Config observers run before afterSetTheme() updates the viewport's theme class.
+            // Yield to the completed config pass, then wait for its VDOM class update before reading CSS.
+            await Promise.resolve();
+
+            if (requestId !== me.themeValuesRequestId || !component?.mounted || component.isDestroyed || component.isDestroying) {
+                return
+            }
+
+            await component.promiseUpdate();
+
+            if (requestId !== me.themeValuesRequestId || !component.mounted || component.isDestroyed || component.isDestroying) {
+                return
+            }
+
             let resolved = await Neo.main.addon.Stylesheet.resolveThemeVariables({
                 colors: colorRoles,
-                id    : me.component.id,
+                id    : component.id,
                 values: valueRoles
             });
 
-            if (requestId !== me.themeValuesRequestId || !me.component?.mounted) {
+            if (requestId !== me.themeValuesRequestId || !component.mounted || component.isDestroyed || component.isDestroying) {
                 return
             }
 
@@ -921,7 +938,7 @@ class VariablesViewportController extends ComponentController {
             me.themeValuesResolved = true;
             me.refreshSemanticRoles()
         } catch (error) {
-            if (requestId !== me.themeValuesRequestId) {
+            if (requestId !== me.themeValuesRequestId || !component?.mounted || component.isDestroyed || component.isDestroying) {
                 return
             }
 

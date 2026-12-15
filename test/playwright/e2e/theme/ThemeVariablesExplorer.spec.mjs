@@ -57,6 +57,240 @@ test('Theme Variables Explorer initializes when the manifest loads after mount',
     await expect(placeholder).toHaveCount(0);
 });
 
+test('Theme Variables Explorer reports a manifest loading error', async ({page, workerErrors}) => {
+    workerErrors.expect(/^App Worker: Failed to load theme manifest:/);
+    await page.route('**/theme-hooks.json*', route => route.fulfill({status: 503, body: ''}));
+    await page.goto(EXPLORER);
+
+    const placeholder = page.locator('.theme-variables-placeholder');
+
+    await expect(placeholder).toContainText('Unable to load theme variables');
+    await expect(page.locator('.theme-variable-card')).toHaveCount(0);
+});
+
+test('Semantic Role swatches have visible interiors and usable geometry at desktop size', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(EXPLORER);
+    await expect(page.locator('.theme-variable-card').first()).toBeVisible();
+
+    const swatches = await page.locator('.theme-variable-swatch').evaluateAll(nodes => nodes.map(node => {
+        const
+            rect        = node.getBoundingClientRect(),
+            style       = getComputedStyle(node),
+            previewMark = [...node.querySelectorAll('.theme-variable-preview-mark')].some(mark => {
+                const markRect = mark.getBoundingClientRect();
+
+                return markRect.width > 0 && markRect.height >= 8
+            }),
+            textSample  = [...node.querySelectorAll('.theme-variable-preview-sample, span')].some(sample =>
+                sample.textContent.trim().length > 0
+            ),
+            visibleBackground = style.backgroundColor !== 'rgba(0, 0, 0, 0)' && Number(style.opacity) > 0,
+            visibleBorder     = style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0 &&
+                style.borderTopColor !== 'rgba(0, 0, 0, 0)' && Number(style.opacity) > 0,
+            visibleEffect     = style.boxShadow !== 'none' || style.outlineStyle !== 'none';
+
+        return {
+            height: rect.height,
+            name  : node.closest('.theme-variable-card')?.querySelector('.theme-variable-name')?.textContent,
+            usable: rect.width >= 80 && rect.height >= 48 &&
+                (visibleBackground || visibleBorder || visibleEffect || textSample || previewMark)
+        }
+    }));
+
+    expect(swatches.length).toBeGreaterThan(0);
+    expect(swatches.filter(swatch => !swatch.usable), JSON.stringify(swatches.filter(swatch => !swatch.usable))).toEqual([]);
+
+    const canvasCard   = getRoleCard(page, '--neo-color-background-canvas'),
+          canvasSwatch = canvasCard.locator('.theme-variable-swatch'),
+          canvasStyle  = await canvasSwatch.evaluate(node => ({
+              background: getComputedStyle(node).backgroundColor,
+              height    : node.getBoundingClientRect().height,
+              width     : node.getBoundingClientRect().width
+          }));
+
+    expect(canvasStyle.height).toBeGreaterThanOrEqual(48);
+    expect(canvasStyle.width).toBeGreaterThanOrEqual(80);
+    expect(canvasStyle.background).not.toBe('rgba(0, 0, 0, 0)');
+});
+
+test('Semantic Role previews represent color, radius, spacing, border, elevation and typography', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(EXPLORER);
+
+    const roles               = (await loadManifest(page)).roles,
+          representativeRoles = [
+              '--neo-color-background-canvas',
+              '--neo-radius-small',
+              '--neo-space-0-5',
+              '--neo-border-width-thin',
+              '--neo-elevation-1',
+              '--neo-font-size-body'
+          ];
+
+    expect(roles).toEqual(expect.arrayContaining(representativeRoles));
+
+    for (let role of representativeRoles) {
+        const card = getRoleCard(page, role);
+
+        await expect(card.locator('.theme-variable-swatch')).toBeVisible();
+        await expect.poll(async () => (await card.locator('.theme-variable-value').textContent())?.trim())
+            .not.toBe('Resolving value…');
+
+        const size = await card.locator('.theme-variable-swatch').evaluate(node => {
+            const rect = node.getBoundingClientRect();
+
+            return {height: rect.height, width: rect.width}
+        });
+
+        expect(size.height).toBeGreaterThanOrEqual(48);
+        expect(size.width).toBeGreaterThanOrEqual(80);
+    }
+
+    const
+        canvasCard  = getRoleCard(page, '--neo-color-background-canvas'),
+        canvasState = await canvasCard.evaluate(card => ({
+            actual   : getComputedStyle(card.querySelector('.theme-variable-swatch')).backgroundColor,
+            displayed: card.querySelector('.theme-variable-value').textContent.trim()
+        })),
+        radiusCard = getRoleCard(page, '--neo-radius-small'),
+        radius     = await radiusCard.evaluate(card => {
+            const
+                root = document.querySelector('.theme-variables-viewport'),
+                role = card.querySelector('.theme-variable-name').textContent,
+                node = card.querySelector('.theme-variable-swatch');
+
+            return {
+                actual   : getComputedStyle(node).borderRadius,
+                displayed: card.querySelector('.theme-variable-value').textContent.trim(),
+                token    : getComputedStyle(root).getPropertyValue(role).trim()
+            }
+        }),
+        spaceCard = getRoleCard(page, '--neo-space-0-5'),
+        space     = await spaceCard.evaluate(card => {
+            const
+                root = document.querySelector('.theme-variables-viewport'),
+                role = card.querySelector('.theme-variable-name').textContent,
+                mark = card.querySelector('.theme-variable-preview-mark');
+
+            return {
+                displayed: card.querySelector('.theme-variable-value').textContent.trim(),
+                height   : mark.getBoundingClientRect().height,
+                token    : getComputedStyle(root).getPropertyValue(role).trim(),
+                width    : mark.getBoundingClientRect().width
+            }
+        }),
+        borderCard = getRoleCard(page, '--neo-border-width-thin'),
+        border     = await borderCard.evaluate(card => {
+            const
+                root = document.querySelector('.theme-variables-viewport'),
+                role = card.querySelector('.theme-variable-name').textContent,
+                node = card.querySelector('.theme-variable-swatch');
+
+            return {
+                actual   : getComputedStyle(node).borderTopWidth,
+                displayed: card.querySelector('.theme-variable-value').textContent.trim(),
+                token    : getComputedStyle(root).getPropertyValue(role).trim()
+            }
+        }),
+        elevationCard = getRoleCard(page, '--neo-elevation-1'),
+        elevation     = await elevationCard.evaluate(card => {
+            const
+                root = document.querySelector('.theme-variables-viewport'),
+                role = card.querySelector('.theme-variable-name').textContent,
+                node = card.querySelector('.theme-variable-swatch');
+
+            return {
+                actual   : getComputedStyle(node).boxShadow,
+                displayed: card.querySelector('.theme-variable-value').textContent.trim(),
+                token    : getComputedStyle(root).getPropertyValue(role).trim()
+            }
+        }),
+        fontCard = getRoleCard(page, '--neo-font-size-body'),
+        font     = await fontCard.evaluate(card => {
+            const
+                root   = document.querySelector('.theme-variables-viewport'),
+                role   = card.querySelector('.theme-variable-name').textContent,
+                sample = card.querySelector('.theme-variable-preview-sample');
+
+            return {
+                actual   : getComputedStyle(sample).fontSize,
+                displayed: card.querySelector('.theme-variable-value').textContent.trim(),
+                sample   : sample.textContent,
+                token    : getComputedStyle(root).getPropertyValue(role).trim()
+            }
+        });
+
+    expect(canvasState.displayed).toBe(canvasState.actual);
+    expect(radius.displayed).toBe(radius.token);
+    expect(radius.actual).toBe(radius.token);
+    expect(space.displayed).toBe(space.token);
+    expect(space.width).toBeGreaterThan(0);
+    expect(space.height).toBeGreaterThanOrEqual(8);
+    expect(border.displayed).toBe(border.token);
+    expect(border.actual).toBe(border.token);
+    expect(elevation.displayed).toBe(elevation.token);
+    expect(elevation.actual).not.toBe('none');
+    expect(font.displayed).toBe(font.token);
+    expect(font.sample).toBe('Aa');
+    expect(parseFloat(font.actual)).toBeGreaterThan(0);
+});
+
+test('Canvas color value follows the applied theme after Neo Dark to Neo Light', async ({page}) => {
+    await page.goto(EXPLORER);
+
+    const card = getRoleCard(page, '--neo-color-background-canvas');
+
+    await expect(card.locator('.theme-variable-swatch')).toBeVisible();
+    await expect.poll(async () => (await card.locator('.theme-variable-value').textContent())?.trim())
+        .not.toBe('Resolving value…');
+
+    const readState = () => card.evaluate(node => ({
+        actual   : getComputedStyle(node.querySelector('.theme-variable-swatch')).backgroundColor,
+        displayed: node.querySelector('.theme-variable-value').textContent.trim(),
+        light    : document.querySelector('.theme-variables-viewport').classList.contains('neo-theme-neo-light')
+    }));
+
+    const dark = await readState();
+
+    expect(dark.light).toBe(false);
+    expect(dark.displayed).toBe(dark.actual);
+
+    await page.getByRole('button', {name: 'Theme: Neo Dark', exact: true}).click();
+    await page.getByRole('dialog', {name: 'Choose a theme'}).getByRole('menuitemradio', {name: 'Neo Light', exact: true}).click();
+    await expect.poll(async () => (await readState()).light).toBe(true);
+    await expect.poll(async () => {
+        const state = await readState();
+
+        return state.displayed === state.actual && state.actual !== dark.actual
+    }).toBe(true);
+});
+
+test('Control height value follows the applied default, compact and comfortable densities', async ({page}) => {
+    await page.goto(EXPLORER);
+
+    const card      = getRoleCard(page, '--neo-control-height-medium'),
+          readState = () => card.evaluate(node => {
+              const
+                  root = document.querySelector('.theme-variables-viewport'),
+                  role = node.querySelector('.theme-variable-name').textContent,
+                  mark = node.querySelector('.theme-variable-preview-mark');
+
+              return {
+                  displayed: node.querySelector('.theme-variable-value').textContent.trim(),
+                  height   : mark.getBoundingClientRect().height,
+                  token    : getComputedStyle(root).getPropertyValue(role).trim()
+              }
+          });
+
+    await expect.poll(readState).toEqual({displayed: '32px', height: 32, token: '32px'});
+
+    for (let [density, value] of [['Compact', '26px'], ['Comfortable', '44px'], ['Default', '32px']]) {
+        await page.getByRole('button', {name: density, exact: true}).click();
+        await expect.poll(readState).toEqual({displayed: value, height: parseFloat(value), token: value});
+    }
+});
+
 test('Semantic Role previews use matching CSS properties and show token values', async ({page}) => {
     await page.goto(EXPLORER);
 
@@ -186,7 +420,9 @@ test('Explorer filters preserve multi-term search and expose hook readers', asyn
 });
 
 test('Explorer copies var() values with accessible feedback and keyboard activation', async ({page}) => {
-    await page.addInitScript(() => {
+    await page.goto(EXPLORER);
+
+    await page.evaluate(() => {
         window.__neoClipboard = {fail: false, value: ''};
 
         Object.defineProperty(navigator, 'clipboard', {
@@ -203,15 +439,17 @@ test('Explorer copies var() values with accessible feedback and keyboard activat
         });
     });
 
-    await page.goto(EXPLORER);
-
     const roles = (await loadManifest(page)).roles,
           role  = roles.find(item => item.startsWith('--neo-color-') && item !== '--neo-color-scheme');
 
     expect(role).toBeTruthy();
 
-    const roleCard   = getRoleCard(page, role),
-          roleButton = roleCard.locator('button');
+    const roleCard = getRoleCard(page, role);
+
+    await expect.poll(async () => (await roleCard.locator('.theme-variable-value').textContent())?.trim())
+        .not.toBe('Resolving value…');
+
+    const roleButton = roleCard.locator('button');
 
     await roleButton.click();
     await expect.poll(() => page.evaluate(() => window.__neoClipboard.value)).toBe(`var(${role})`);
