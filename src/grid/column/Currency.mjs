@@ -12,18 +12,20 @@ class Currency extends Column {
          */
         className: 'Neo.grid.column.Currency',
         /**
+         * @member {String} currency_='USD'
+         * @reactive
+         */
+        currency_: 'USD',
+        /**
+         * @member {String} locale_='default'
+         * @reactive
+         */
+        locale_: 'default',
+        /**
          * @member {String} type='currency'
          * @protected
          */
-        type: 'currency',
-        /**
-         * @member {String} currency='USD'
-         */
-        currency: 'USD',
-        /**
-         * @member {String} locale='default'
-         */
-        locale: 'default'
+        type: 'currency'
     }
 
     /**
@@ -40,6 +42,26 @@ class Currency extends Column {
     }
 
     /**
+     * Rebuilds the formatter when the configured currency changes after construction.
+     * @protected
+     */
+    afterSetCurrency() {
+        if (this.isConstructed) {
+            this.createFormatter()
+        }
+    }
+
+    /**
+     * Rebuilds the formatter when the configured locale changes after construction.
+     * @protected
+     */
+    afterSetLocale() {
+        if (this.isConstructed) {
+            this.createFormatter()
+        }
+    }
+
+    /**
      * @param {Object}             data
      * @param {Neo.button.Base}    data.column
      * @param {Number}             data.columnIndex
@@ -52,7 +74,9 @@ class Currency extends Column {
      * @returns {*}
      */
     cellRenderer({value}) {
-        if (value === null || value === undefined) {
+        let amount = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+
+        if (typeof amount !== 'bigint' && !Number.isFinite(amount)) {
             return null
         }
 

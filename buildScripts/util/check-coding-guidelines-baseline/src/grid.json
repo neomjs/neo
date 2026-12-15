@@ -14,8 +14,7 @@
     "max-positional-params": ["Component.applyRecordConfigs"]
   },
   "src/grid/column/Currency.mjs": {
-    "class-summary-first": ["Currency"],
-    "static-config-order": ["Currency.currency"]
+    "class-summary-first": ["Currency"]
   },
   "src/grid/column/Progress.mjs": {
     "max-positional-params": ["Progress.applyRecordConfigs"]
