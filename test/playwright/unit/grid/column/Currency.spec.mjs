@@ -40,8 +40,8 @@ test.describe('Neo.grid.column.Currency', () => {
 
     test('repaints existing cells with the updated formatter, but not during construction', () => {
         const rendered = [];
-        const value = 1234.5;
-        const parent = {
+        const value    = 1234.5;
+        const parent   = {
             repaintCells() {
                 rendered.push(column.cellRenderer({value}))
             }
