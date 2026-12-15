@@ -103,6 +103,7 @@ test.describe('Neo.component.Clock', () => {
                 parentId  : 'component-test-viewport',
                 size      : 110,
                 time      : '10:10'
+            
             });
             if (!scaled.success) throw new Error(scaled.error.message);
 
@@ -142,6 +143,88 @@ test.describe('Neo.component.Clock', () => {
         } finally {
             for (const id of extraIds) {
                 await page.evaluate(cid => Neo.worker.App.destroyNeoInstance(cid), id)
+            }
+        }
+    });
+  
+    test('clock stays square and its hands scale inside a narrower container', async ({page}) => {
+    let containerId,
+        responsiveClockId;
+
+    try {
+        const containerResult = await page.evaluate(async () => {
+            return Neo.worker.App.createNeoInstance({
+                importPath: '../container/Base.mjs',
+                ntype     : 'container',
+                parentId  : 'component-test-viewport',
+                height    : 300,
+                width     : 300
+            });
+        });
+
+        if (!containerResult.success) {
+            throw new Error(`Container creation failed: ${containerResult.error.message}`);
+        }
+        containerId = containerResult.id;
+
+        const clockResult = await page.evaluate(async (parentId) => {
+            return Neo.worker.App.createNeoInstance({
+                importPath: '../component/Clock.mjs',
+                ntype     : 'clock',
+                parentId,
+                size      : 500,
+                time      : '10:10'
+            });
+        }, containerId);
+
+        if (!clockResult.success) {
+            throw new Error(`Clock creation failed: ${clockResult.error.message}`);
+        }
+        responsiveClockId = clockResult.id;
+
+        const clock = page.locator(`#${responsiveClockId}`);
+
+        await expect(clock).toBeVisible();
+
+        await expect.poll(() => clock.evaluate(node => {
+            const dial       = node.getBoundingClientRect(),
+                  minute     = node.querySelector('.neo-minutes'),
+                  hour       = node.querySelector('.neo-hours'),
+                  minuteRect = minute.getBoundingClientRect(),
+                  hourRect   = hour.getBoundingClientRect(),
+                  scale      = 20 / 500;
+
+            return {
+                width                : Math.round(dial.width),
+                height               : Math.round(dial.height),
+                minuteFontSize       : getComputedStyle(minute).fontSize,
+                hourFontSize         : getComputedStyle(hour).fontSize,
+                handsInside          : minuteRect.left >= dial.left &&
+                                       minuteRect.right <= dial.right &&
+                                       minuteRect.top >= dial.top &&
+                                       minuteRect.bottom <= dial.bottom &&
+                                       hourRect.left >= dial.left &&
+                                       hourRect.right <= dial.right &&
+                                       hourRect.top >= dial.top &&
+                                       hourRect.bottom <= dial.bottom,
+                minuteScaledCorrectly: Math.abs(parseFloat(getComputedStyle(minute).fontSize) - dial.width * scale) < 0.1,
+                hourScaledCorrectly  : Math.abs(parseFloat(getComputedStyle(hour).fontSize) - dial.width * scale) < 0.1,
+                scale
+            };
+        })).toMatchObject({
+            width                : 300,
+            height               : 300,
+            handsInside          : true,
+            minuteScaledCorrectly: true,
+            hourScaledCorrectly  : true,
+            scale                : 0.04
+        });
+    } finally {
+        if (responsiveClockId) {
+            await page.evaluate(id => Neo.worker.App.destroyNeoInstance(id), responsiveClockId);
+        }
+        if (containerId) {
+            await page.evaluate(id => Neo.worker.App.destroyNeoInstance(id), containerId);
             }
         }
     });

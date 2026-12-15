@@ -64,13 +64,16 @@ class Clock extends Component {
      * @param {Number} oldValue
      * @protected
      */
+    
     afterSetFontSize(value, oldValue) {
-    let me = this,
-        {style} = me;
+        let me = this,
+            {style} = me;
 
-    style.fontSize = `${value}px`;
-    style['--neo-clock-hand-scale'] = Neo.isNumber(me.size) ? value / me.size : null;
-    me.style = style
+        style.fontSize = `${value}px`;
+        style['--neo-clock-hand-scale'] = Neo.isNumber(me.size) && me.size > 0
+            ? value / me.size
+            : null;
+        me.style = style
     }
 
     /**
@@ -92,19 +95,23 @@ class Clock extends Component {
      * @param {Number|String|null} oldValue
      * @protected
      */
+    
     afterSetSize(value, oldValue) {
-    let me = this,
-        {style} = me;
+        let me = this,
+            {style} = me;
 
-    if (Neo.isNumber(value)) {
-        style.width = `${value}px`;
-        style['--neo-clock-hand-scale'] = me.fontSize / value
-    } else {
-        style.height = null;
-        style.width = null;
-        style['--neo-clock-hand-scale'] = null
-    }
-    me.style = style
+        if (Neo.isNumber(value)) {
+            style.height = null;
+            style.width = `${value}px`;
+            style['--neo-clock-hand-scale'] = value > 0
+                ? me.fontSize / value
+                : null
+        } else {
+            style.height = null;
+            style.width = null;
+            style['--neo-clock-hand-scale'] = null
+        }
+        me.style = style
     }
 
     /**

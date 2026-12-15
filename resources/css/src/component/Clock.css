@@ -8,6 +8,7 @@
     position        : relative;
     aspect-ratio: 1;
     container-type: inline-size;
+    max-width: 100%;
 
     background-image: var(--neo-clock-background-image);
 
