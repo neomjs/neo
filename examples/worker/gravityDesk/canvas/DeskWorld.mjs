@@ -39,7 +39,7 @@ class DeskWorld extends PhysicsEngine {
             }
 
             let {rect, x, y} = hole,
-                horizon2     = PhysicsEngine.horizonRadius(hole.mass) ** 2,
+                horizon2     = this.constructor.horizonRadius(hole.mass) ** 2,
                 captured     = 0,
                 transferred  = 0;
 
@@ -85,8 +85,7 @@ class DeskWorld extends PhysicsEngine {
             probe    = bodies.find(body => !body.pinned);
 
         if (probe && bodies.some(body => body.pinned && (body.x - probe.x) ** 2 + (body.y - probe.y) ** 2 <= 144)) {
-            bodies.splice(bodies.indexOf(probe), 1);
-            me.energy0 = null
+            me.changeBodies({index: bodies.indexOf(probe), remove: 1})
         }
     }
 
@@ -95,18 +94,20 @@ class DeskWorld extends PhysicsEngine {
      * @param {Object[]} views Visible canvas rectangles including their desktop origins
      */
     sync(views) {
-        let me       = this,
-            {disks}  = me,
-            anchors  = views.filter(view => deskRoles[view.role]?.mass),
-            retained = me.bodies.filter(body => anchors.some(view => view.windowId === body.host));
+        let me              = this,
+            {bodies, disks} = me,
+            Engine          = me.constructor,
+            anchors         = views.filter(view => deskRoles[view.role]?.mass).slice(0, Engine.capacity),
+            retained        = bodies.filter(body => (body.pinned || anchors.length < Engine.capacity) &&
+                anchors.some(view => view.windowId === body.host));
 
-        me.bodies = retained;
+        me.changeBodies({remove: bodies.length, insert: retained});
 
         for (let {role, rect, windowId, label} of anchors) {
             let spec = deskRoles[role],
                 x    = rect.x + rect.width / 2,
                 y    = rect.y + rect.height / 2,
-                body = retained.find(item => item.pinned && item.host === windowId);
+                body = bodies.find(item => item.pinned && item.host === windowId);
 
             if (body) {
                 body.x = x;
@@ -122,11 +123,11 @@ class DeskWorld extends PhysicsEngine {
             }
         }
 
-        let stars = retained.filter(body => body.type === 'star'),
-            next  = stars.concat(retained.filter(body => body.type === 'blackHole'));
+        let stars = bodies.filter(body => body.type === 'star'),
+            next  = stars.concat(bodies.filter(body => body.type === 'blackHole'));
 
         // Start one free orbit with the first disk. Opening another host preserves its trajectory.
-        if (next.length && !next.some(body => disks.includes(body))) {
+        if (bodies.length < Engine.capacity && next.length && !next.some(body => disks.includes(body))) {
             let {host, mass, x, y} = next[0],
                 probe              = me.addBody({name: 'Probe', type: 'planet', mass: 1, x: x + 130, y, vx: 0, vy: Math.sqrt(GRAVITY * mass / 130)});
 
@@ -135,10 +136,8 @@ class DeskWorld extends PhysicsEngine {
 
         if (next.length !== disks.length || next.some((body, i) => body !== disks[i])) {
             me.seedDisks(next, disks);
-            me.set({disks: next, warmStart: PhysicsEngine.diskOffset(stars.length, next.length)})
+            me.set({disks: next, warmStart: Engine.diskOffset(stars.length, next.length)})
         }
-
-        me.energy0 = null
     }
 }
 

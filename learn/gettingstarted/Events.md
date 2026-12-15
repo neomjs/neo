@@ -162,3 +162,6 @@ export default Neo.setupClass(MainView);
 
 Listeners as view or controller methods, listeners added procedurally, and when a binding fits better than an event
 are covered in the reference page [Custom Events](../guides/userinteraction/events/CustomEvents.md).
+DOM events that arrive from the browser (clicks, form input, delegated targets) are covered in
+[DOM Events](../guides/userinteraction/events/DomEvents.md#the-worker-event-payload), including the
+serialized worker event payload (`data.target.data`, `data.path`, and `data.value` for form controls).

@@ -157,7 +157,7 @@ test.describe('Gravity Desk across windows', () => {
             expect(renderer.clock.animationId).toBeNull();
 
             world.sync([view, hole]);
-            world.bodies = world.bodies.filter(body => body.pinned);
+            world.editBody({id: world.bodies.find(body => !body.pinned).id, remove: true});
             renderer.render();
             expect(renderer.clock.animationId).not.toBeNull()
         } finally {
@@ -494,6 +494,34 @@ test.describe('Gravity Desk across windows', () => {
             expect(desk.popups.get(popup.windowName).nativeHandleKey).toBe('second')
         } finally {
             Object.assign(Neo.Main, {windowNativeIsClosed, windowNativeReleaseClosed})
+        }
+    });
+
+    test('a small desk honors the subclass disk split and prioritizes windows over a probe', () => {
+        class SmallDesk extends DeskWorld {
+            static capacity      = 2
+            static particleCount = 8
+
+            static config = {className: 'Test.Unit.GravityDeskWindows.SmallDesk'}
+        }
+
+        let desk = Neo.create(Neo.setupClass(SmallDesk));
+
+        try {
+            desk.sync([star]);
+            expect(desk.particles).toHaveLength(4 * 4);
+            desk.advance(.1);
+            expect(desk.energy0).not.toBeNull();
+            desk.sync([star, hole]);
+            expect(desk.bodies.map(body => body.type)).toEqual(['star', 'blackHole']);
+            expect(desk.energy0).toBeNull();
+            expect(desk.particles).toHaveLength(8 * 4);
+            expect(desk.warmStart).toBe(4);
+            desk.sync([]);
+            desk.sync([star, hole]);
+            expect(desk.bodies).toHaveLength(2)
+        } finally {
+            desk.destroy()
         }
     });
 

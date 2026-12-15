@@ -158,6 +158,12 @@ To apply CSS classes, use the `cls` config, which accepts an array of strings.
 
 Neo.mjs will automatically add its own classes for theming and functionality, so your custom classes will be merged with the engine's classes.
 
+The `cls` config styles the component's **logical root node**, which the engine owns: component-level
+`baseCls` / `cls` are merged into the root vnode, so setting `cls` directly on that vnode inside `vdom`
+gets overwritten by config changes. Keep classes for the root on the configs, and set `cls` inline only
+on descendant vnodes (`vdom.cn`) — see [Where to Apply Styles](#where-to-apply-styles-a-critical-distinction)
+for the full distinction.
+
 ### `ui`
 
 The `ui` config is a special styling hook that provides a simple way to apply a predefined set of styles to a component. It works by adding a CSS class in the format `neo-<ntype>-<ui>`.
@@ -218,6 +224,109 @@ Then, in your theme's CSS file (e.g., `resources/css/theme-my-theme/button/Base.
     --neo-button-color           : white;
 }
 ```
+
+A custom variant like this hardcodes one color for one appearance. If you need a status color such as success or danger, use the Button's `tone` config instead. It works with every appearance and every theme.
+
+### `tone`
+
+A delete button is usually two decisions: how prominent the action is, and what it means. `ui` covers the first, as a filled `primary`, an outlined `secondary`, a quiet `ghost`, or a link-like `tertiary`. `tone` covers the second, as `'danger'`, `'warning'`, `'success'`, `'info'`, or `null` for no status. The two configs are independent, so a destructive action can be prominent in a confirm dialog and quiet in a toolbar without adding a CSS variant for each combination.
+
+A tone adds the class `neo-tone-<tone>` to the button, next to the `neo-button-<ui>` class. It paints the button with the theme's status roles (`--neo-color-background-danger`, `--neo-color-text-on-danger`, and so on), so every theme and both schemes have a toned button with no extra CSS.
+
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Container from '../container/Base.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.stylingAndThemingTone1.MainView',
+        layout   : {ntype: 'vbox', align: 'start'},
+        style    : {gap: '12px'},
+        items    : ['danger', 'success'].map(tone => ({
+            module: Container,
+            layout: {ntype: 'hbox', align: 'start'},
+            style : {flexWrap: 'wrap', gap: '12px'},
+            items : [
+                {module: Button, text: 'Primary',   tone, ui: 'primary'},
+                {module: Button, text: 'Secondary', tone, ui: 'secondary'},
+                {module: Button, text: 'Ghost',     tone, ui: 'ghost'},
+                {module: Button, text: 'Tertiary',  tone, ui: 'tertiary'}
+            ]
+        }))
+    }
+}
+
+export default Neo.setupClass(MainView);
+```
+
+Hover each button in the Preview. The filled `primary` button darkens its fill. The unfilled appearances get a tinted background on hover. To try every `ui`, `tone`, `size`, and `disabled` combination, open the Button and Split Button examples, which have a control for each config. `Neo.button.Split` passes its `tone` to its trigger button, so both halves always share the same tone.
+
+#### Which variable paints which appearance
+
+Each tone has seven component variables: `--neo-button-tone-<tone>-<property>`, with `<tone>` being `danger`, `warning`, `success`, or `info`. Each variable reads the matching status role. The appearances read them differently. The most common mistake is the text color: a filled button uses `-on-color`, while an unfilled button uses `-color`.
+
+| Appearance | Rest | Hover / active | Border | Text and icon |
+|---|---|---|---|---|
+| `primary` | `-background-color` | `-background-color-hover` / `-background-color-active` | none | `-on-color` |
+| `secondary`, or `ui: null` | transparent | `-background-color-subtle` | `-border-color` | `-color` |
+| `ghost` | transparent | `-background-color-subtle` | none | `-color`; `-on-color` when pressed |
+| `tertiary` | transparent | transparent | none | `-color`, also used for the underline; `-on-color` when pressed |
+
+The pressed state (`pressed: true`) fills `ghost` and `tertiary` with `-background-color`.
+
+So a filled danger button pairs `--neo-button-tone-danger-background-color` with `--neo-button-tone-danger-on-color`. If you pair it with `--neo-button-tone-danger-color` instead, you get danger-colored text on a danger fill.
+
+The unfilled appearances (`secondary`, `null`, and `ghost`) use `-background-color-subtle` for both hover and active, with no separate active tint. When you press one of these buttons, the feedback comes from the ripple, which is drawn in the same subtle color.
+
+#### Overriding a tone
+
+`src/button/Base.css` also has seven base variables without a tone name: `--neo-button-tone-background-color`, `-background-color-active`, `-background-color-hover`, `-background-color-subtle`, `-border-color`, `-color`, and `-on-color`. They are internal plumbing, not customization hooks. Each `.neo-tone-*` class sets them on the button element itself from that tone's variables. Setting `--neo-button-tone-color` on an ancestor therefore does nothing, because the button sets its own value and never inherits the ancestor's.
+
+The value a toned button paints with comes from the first of these that is set:
+
+1. **An inline `--neo-button-<property>` on the button.** This changes one button and beats everything below it.
+2. **An ancestor's `--neo-button-tone-<tone>-<property>`.** For example, `--neo-button-tone-danger-background-color` set on a dialog changes every danger button inside it, in all appearances, and leaves the other tones alone.
+3. **The status role.** For example, `--neo-color-background-danger`, which comes from the theme and scheme.
+
+There is no hook for a single combination, such as danger only on `primary`. A tone hook applies to every appearance.
+
+```javascript live-preview
+import Button    from '../button/Base.mjs';
+import Container from '../container/Base.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Guides.stylingAndThemingTone2.MainView',
+        layout   : {ntype: 'hbox', align: 'start'},
+        style    : {gap: '24px'},
+        items    : [{
+            module: Container,
+            layout: {ntype: 'hbox', align: 'start'},
+            style : {'--neo-button-tone-danger-background-color': 'var(--neo-color-background-info)', gap: '8px'},
+            items : [
+                {module: Button, text: 'Ancestor hook', tone: 'danger', ui: 'primary'},
+                {module: Button, text: 'Warning',       tone: 'warning', ui: 'primary'}
+            ]
+        }, {
+            module: Button,
+            style : {'--neo-button-background-color': 'var(--neo-color-background-accent)'},
+            text  : 'Inline wins',
+            tone  : 'danger',
+            ui    : 'primary'
+        }]
+    }
+}
+
+export default Neo.setupClass(MainView);
+```
+
+The hook on the container changes only its danger button. The warning button beside it keeps its own color. The inline variable on the third button beats both the tone hook and the role.
+
+A tone doesn't replace an appearance's `--neo-button-<ui>-*` variables for the states it doesn't paint. A disabled toned button keeps its `ui`'s `--neo-button-*-disabled` styling, so it still looks disabled whatever its tone.
+
+#### Which buttons support `tone`
+
+`Neo.button.Base` and `Neo.button.Split` (with its trigger button) take the tone paint. So do subclasses that have their own `ntype` and set `mapToneUiCls: true`, such as `Neo.toolbar.ActionButton`, `Neo.filter.ToggleOperatorsButton`, and `Neo.gantt.AddColumnButton`. While a tone is set, these classes also add `neo-button-<ui>`, so they get the same appearance as a regular button. When the tone is cleared, they return to their own `ui` styling. Buttons that paint themselves, such as `Neo.button.FloatingAction` and the tab header button, leave `mapToneUiCls` off. They keep their own styling and don't get `neo-button-<ui>`.
 
 ### Advanced Styling: Wrappers and Root Nodes
 

@@ -136,7 +136,7 @@ class SpaceSurface extends Base {
     get warmStart() {
         let {engine} = this;
 
-        return engine.warmStart ?? engine.constructor.particleCount / 2
+        return engine.warmStart ?? engine.constructor.diskOffset(1, 2)
     }
 
     /**
@@ -272,7 +272,7 @@ class SpaceSurface extends Base {
     onContextRestored() {
         let me = this;
 
-        me.sky = Spacetime.link(me.context);
+        me.sky = Spacetime.link(me.context, me.engine?.constructor);
         me.requestDraw()
     }
 
@@ -292,8 +292,8 @@ class SpaceSurface extends Base {
         webgl && me.addContextListeners(context.canvas);
 
         me.set({
-            chart: webgl ? null : Neo.create(SpaceChart, {context}),
-            sky  : webgl ? Spacetime.link(context) : null
+            chart: webgl ? null : Neo.create(SpaceChart, {context, engineClass: me.engine.constructor}),
+            sky  : webgl ? Spacetime.link(context, me.engine?.constructor) : null
         });
 
         me.requestDraw()
