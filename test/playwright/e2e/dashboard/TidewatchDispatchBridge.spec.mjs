@@ -1,0 +1,89 @@
+import {test, expect} from '../../fixtures.mjs';
+
+const URL = '/examples/tidewatch/';
+
+/**
+ * @summary Moves a live, existing pane to a popup using the Dock header.
+ * @param {Object} page Opener
+ * @param {String} name Tab name
+ * @param {String} route Tear-out key
+ * @returns {Promise<Object>}
+ */
+async function popOut(page, name, route) {
+    const tab = page.getByRole('tab', {name, exact: true});
+    await tab.click();
+    const header = page.locator('.neo-tab-header-toolbar').filter({has: tab});
+    const action = header.locator('.neo-toolbar-action:has(.fa-window-restore)').filter({visible: true});
+    await expect(action).toHaveCount(1);
+
+    const [popup] = await Promise.all([page.waitForEvent('popup'), action.click()]);
+    await popup.waitForURL(new RegExp('[?&]tearout=' + route + '(?:&|$)'));
+    return popup
+}
+
+test('Tidewatch files a draft once and refreshes the detached Gantt and opener Board', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 980});
+    await page.goto(URL);
+    const errors = [];
+    const watch  = target => {
+        target.on('pageerror', error => errors.push(error.message));
+        target.on('console', message => {if (message.type() === 'error') errors.push(message.text())})
+    };
+    watch(page);
+
+    const route = await popOut(page, 'Route timeline', 'routes');
+    watch(route);
+    const routeBar = route.locator('.tidewatch-timeline .neo-timeline-bar').filter({hasText: 'South Weir'});
+    const slot     = page.locator('.tidewatch-schedule .neo-timeline-bar').filter({hasText: 'South Weir'});
+    const board    = page.locator('.tidewatch-board .neo-board-card').filter({hasText: 'South Weir'});
+    await expect(routeBar).toBeVisible();
+    await expect(board).toContainText('08:30 UTC');
+    const before = await routeBar.evaluate(el => el.style.insetInlineStart);
+    const source = await slot.evaluate(el => el.style.insetInlineStart);
+    const box    = await slot.boundingBox();
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2, {steps: 12});
+    await page.mouse.up();
+    await expect(page.getByRole('status').filter({hasText: 'Draft 08:35 UTC'})).toContainText('not filed');
+    await expect(board).toContainText('08:30 UTC');
+    expect(await slot.evaluate(el => el.style.insetInlineStart)).toBe(source);
+    expect(await routeBar.evaluate(el => el.style.insetInlineStart)).toBe(before);
+
+    const schedule = await popOut(page, 'Crew schedule', 'schedule');
+    watch(schedule);
+    const status = schedule.getByRole('status').filter({hasText: 'Filed'});
+    const file   = schedule.getByRole('button', {name: 'File this move'});
+    await expect(status).toContainText('Draft 08:35 UTC');
+    await file.click();
+    await expect(status).toContainText('R1');
+    await expect(file).toBeDisabled();
+    await expect(board).toContainText('08:35 UTC');
+    await expect.poll(() => routeBar.evaluate(el => el.style.insetInlineStart)).not.toBe(before);
+
+    await schedule.getByRole('button', {name: 'Propose +5 min'}).click();
+    await expect(file).toBeEnabled();
+    await page.getByRole('button', {name: 'Advance watch revision'}).click();
+    await expect(status).toContainText('stale draft');
+    await expect(file).toBeDisabled();
+    await expect(board).toContainText('08:35 UTC');
+    expect(errors).toEqual([])
+});
+
+test('Tidewatch keeps the proposal controls usable in a phone-width Dock', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto(URL);
+    const propose = page.getByRole('button', {name: 'Propose +5 min'}),
+          file    = page.getByRole('button', {name: 'File this move'}),
+          status  = page.getByRole('status').filter({hasText: 'Filed'});
+    await propose.click();
+    await expect(status).toContainText('Draft 08:35 UTC');
+    await page.getByRole('tab', {name: 'Visit board'}).click();
+    await expect(page.locator('.tidewatch-board .neo-board-card').filter({hasText: 'South Weir'})).toContainText('08:30 UTC');
+    await page.getByRole('tab', {name: 'Crew schedule'}).click();
+    await expect(status).toContainText('Draft 08:35 UTC');
+    await expect(file).toBeInViewport({ratio: 1});
+    await file.click();
+    await expect(status).toContainText('Move filed at R1')
+});

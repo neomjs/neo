@@ -1,0 +1,18 @@
+.tidewatch-viewport {
+    background: var(--neo-color-background-surface);
+    color: var(--neo-color-text-default);
+}
+
+.tidewatch-title {
+    font-size: clamp(20px, 4vw, 36px);
+    font-weight: 650;
+    padding: 10px 16px;
+}
+
+.tidewatch-scheduler-pane [role="status"] {
+    padding: 8px;
+}
+
+.tidewatch-board .neo-board-card-menu-button {
+    display: none;
+}
