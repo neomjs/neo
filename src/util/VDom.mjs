@@ -150,6 +150,10 @@ class VDom extends Base {
      * @returns {Object|null} child vdom node or null
      */
     static getById(vdom, id) {
+        if (!vdom) {
+            return null
+        }
+
         vdom = VDom.getVdom(vdom);
 
         if (!vdom) {
@@ -166,17 +170,21 @@ class VDom extends Base {
         }
 
         for (; i < len; i++) {
-            childNode = VDom.getVdom(childNodes[i]);
+            childNode = childNodes[i];
 
             if (childNode) {
-                if (childNode.id === id) {
-                    return childNode
-                }
-
-                childNode = VDom.getById(childNode, id);
+                childNode = VDom.getVdom(childNode);
 
                 if (childNode) {
-                    return childNode
+                    if (childNode.id === id) {
+                        return childNode
+                    }
+
+                    childNode = VDom.getById(childNode, id);
+
+                    if (childNode) {
+                        return childNode
+                    }
                 }
             }
         }
