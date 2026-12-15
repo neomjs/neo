@@ -657,7 +657,7 @@ test.describe('Neo.button.Base VDOM (Node.js)', () => {
     });
 
     test('showRipple without a click rect exits cleanly and a normal ripple still runs', async () => {
-        const button = Neo.create(Button, {appName, rippleEffectDuration: 10, text: 'Ripple'});
+        const button = Neo.create(Button, {appName, rippleEffectDuration: 30, text: 'Ripple'});
 
         await button.initVnode();
         button.mounted = true;
@@ -667,26 +667,90 @@ test.describe('Neo.button.Base VDOM (Node.js)', () => {
         await expect(button.showRipple()).resolves.toBeUndefined();
         expect(button.rippleWrapper.removeDom).toBe(true);
 
-        await button.showRipple({clientX: 10, clientY: 10, path: [{rect: {height: 20, left: 0, top: 0, width: 40}}]});
-        expect(button.rippleWrapper.removeDom).toBeUndefined();
-        expect(button.rippleWrapper.cn[0].style.animation).toContain('ripple 10ms');
+        const ripple = button.showRipple({clientX: 10, clientY: 10, path: [{rect: {height: 20, left: 0, top: 0, width: 40}}]});
 
-        await new Promise(resolve => setTimeout(resolve, 40));
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(button.rippleWrapper.removeDom).toBeUndefined();
+        expect(button.rippleWrapper.cn[0].style.animation).toContain('ripple 30ms');
+
+        await ripple;
         expect(button.rippleWrapper.removeDom).toBe(true);
         button.destroy()
     });
 
-    test('destroying a button with a pending ripple timer runs no late update', async () => {
-        const button = Neo.create(Button, {appName, rippleEffectDuration: 10, text: 'Ripple'});
+    test('two quick clicks play the second ripple to the end', async () => {
+        const button    = Neo.create(Button, {appName, rippleEffectDuration: 200, text: 'Ripple'}),
+              clickData = {clientX: 10, clientY: 10, path: [{rect: {height: 20, left: 0, top: 0, width: 40}}]};
+
+        await button.initVnode();
+        button.mounted = true;
+        button.rippleWrapper.removeDom = true;
+
+        const first = button.showRipple(clickData);
+
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        const second = button.showRipple(clickData);
+
+        // The first cleanup wait ends by abort. It must not remove the second ripple node.
+        await expect(first).resolves.toBeUndefined();
+        expect(button.rippleWrapper.removeDom).toBeUndefined();
+
+        // Past the point where the first ripple would have cleaned up on its own
+        await new Promise(resolve => setTimeout(resolve, 170));
+        expect(button.rippleWrapper.removeDom).toBeUndefined();
+
+        await second;
+        expect(button.rippleWrapper.removeDom).toBe(true);
+        button.destroy()
+    });
+
+    test('a hide during the first ripple yield restores removeDom', async () => {
+        const host   = Neo.create(Container, {appName, items: [{module: Button, text: 'Inside'}]}),
+              inside = host.items[0];
+
+        await host.initVnode();
+        host.mounted   = true;
+        inside.mounted = true;
+        inside.rippleWrapper.removeDom = true;
+
+        const ripple = inside.showRipple({clientX: 10, clientY: 10, path: [{rect: {height: 20, left: 0, top: 0, width: 40}}]});
+
+        expect(inside.rippleWrapper.removeDom).toBeUndefined();
+        host.hidden = true;
+
+        await ripple;
+        expect(inside.rippleWrapper.removeDom).toBe(true);
+        host.destroy()
+    });
+
+    test('destroying a button with a pending ripple runs no late update', async () => {
+        const button = Neo.create(Button, {appName, rippleEffectDuration: 50, text: 'Ripple'});
 
         await button.initVnode();
         button.mounted = true;
 
-        await button.showRipple({clientX: 10, clientY: 10, path: [{rect: {height: 20, left: 0, top: 0, width: 40}}]});
+        let updates = 0;
+
+        const update = button.update.bind(button);
+
+        button.update = (...args) => {
+            updates++;
+            return update(...args)
+        };
+
+        const ripple = button.showRipple({clientX: 10, clientY: 10, path: [{rect: {height: 20, left: 0, top: 0, width: 40}}]});
+
+        await new Promise(resolve => setTimeout(resolve, 10));
         expect(button.rippleWrapper.removeDom).toBeUndefined();
 
         button.destroy();
-        await new Promise(resolve => setTimeout(resolve, 40));
+
+        const updatesAtDestroy = updates;
+
+        await expect(ripple).resolves.toBeUndefined();
+        await new Promise(resolve => setTimeout(resolve, 70));
+        expect(updates).toBe(updatesAtDestroy);
         expect(button.rippleWrapper.removeDom).toBeUndefined()
     });
 });
