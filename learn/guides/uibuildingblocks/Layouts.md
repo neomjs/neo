@@ -248,3 +248,5 @@ needed.
 
 This is just the beginning of understanding layouts in Neo.mjs. In subsequent sections, we will explore more advanced
 layout types and concepts like nesting layouts for complex UI structures.
+
+To combine these layouts into an app that works on desktop and phone, see [Responsive App Shells](./ResponsiveAppShells.md).
