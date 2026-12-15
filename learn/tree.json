@@ -90,6 +90,7 @@
         {"name": "UI Building Blocks",                                 "parentId": "guides",                             "isLeaf": false, "id": "guides/uibuildingblocks", "collapsed": true},
             {"name": "Component and Container Basics",                 "parentId": "guides/uibuildingblocks",                             "id": "guides/uibuildingblocks/ComponentsAndContainers"},
             {"name": "Layouts",                                        "parentId": "guides/uibuildingblocks",                             "id": "guides/uibuildingblocks/Layouts"},
+            {"name": "Responsive App Shells",                                        "parentId": "guides/uibuildingblocks",                             "id": "guides/uibuildingblocks/ResponsiveAppShells"},
             {"name": "Tab Containers",                                 "parentId": "guides/uibuildingblocks",                             "id": "guides/uibuildingblocks/TabContainers"},
             {"name": "Dialogs, Sheets, and the Command Palette",       "parentId": "guides/uibuildingblocks",                             "id": "guides/uibuildingblocks/DialogsAndSheets"},
             {"name": "Dock Layouts",                                   "parentId": "guides/uibuildingblocks",                             "id": "guides/uibuildingblocks/DockLayouts"},
