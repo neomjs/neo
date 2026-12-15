@@ -215,7 +215,7 @@ modelData: {
 }
 ```
 
-Set `enableDrag: false` and `enableEdit: false` for a read only calendar, such as a public holiday view. A related value, `events.enableResizingAcrossOppositeEdge`, controls whether dragging one edge past the other flips the event instead of stopping at the minimum duration.
+Setting `enableDrag: false` and `enableEdit: false` only changes the interaction defaults. Dragging and resizing stop and double click no longer opens the event editor. The flags are not an app permission. Readers can switch them back on in the settings panel and the sidebar can still add a calendar record. Hide or gate those controls in your app when a view must stay unchanged. A related value, `events.enableResizingAcrossOppositeEdge`, controls whether dragging one edge past the other flips the event instead of stopping at the minimum duration.
 
 The gear button in the header opens `Neo.calendar.view.SettingsContainer`, a tabbed panel with General, Day, Week, Month, and Year tabs. Readers can switch the locale, the week start day, weekend visibility, the visible hour range, event borders, and drag and edit toggles there. Every control writes to the same state provider values described above, so the settings panel and your `modelData` seed are two doors into one state. Control the panel itself with three configs on the main container:
 
