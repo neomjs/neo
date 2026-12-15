@@ -10,6 +10,17 @@ navigation bar on a 390 px phone. It assumes you know [Layouts](./Layouts.md) an
 
 ## One tree, one state model
 
+```mermaid
+flowchart TD
+    Tree["One component tree in the App Worker: Viewport, routes, state, store, card layout"]
+    Tree -->|CSS media query, wide| Desktop["Left navigation rail, two column grid"]
+    Tree -->|CSS media query, narrow| Phone["Bottom navigation bar, one column"]
+    Tree -->|resize event sets state| Conditional["Widgets shown or hidden by a binding"]
+```
+
+The imports below are for a workspace created with `npx neo-app`. An app inside a clone of the Neo repository imports
+from `../../../src/...` instead.
+
 The shell has four parts:
 
 - A `Viewport` as the root.
@@ -20,7 +31,7 @@ The shell has four parts:
 The controller only maps URL hashes to card indexes:
 
 ```javascript readonly
-import Controller from '../../../src/controller/Component.mjs';
+import Controller from '../../../node_modules/neo.mjs/src/controller/Component.mjs';
 
 class ViewportController extends Controller {
     static config = {
@@ -52,13 +63,13 @@ The viewport declares the tree once. Its own layout is `base`, which leaves the 
 buttons use the `route` config, so they need no click handlers.
 
 ```javascript readonly
-import BaseViewport       from '../../../src/container/Viewport.mjs';
-import Button             from '../../../src/button/Base.mjs';
-import Component          from '../../../src/component/Base.mjs';
-import Container          from '../../../src/container/Base.mjs';
-import List               from '../../../src/list/Base.mjs';
-import Provider           from '../../../src/state/Provider.mjs';
-import Store              from '../../../src/data/Store.mjs';
+import BaseViewport       from '../../../node_modules/neo.mjs/src/container/Viewport.mjs';
+import Button             from '../../../node_modules/neo.mjs/src/button/Base.mjs';
+import Component          from '../../../node_modules/neo.mjs/src/component/Base.mjs';
+import Container          from '../../../node_modules/neo.mjs/src/container/Base.mjs';
+import List               from '../../../node_modules/neo.mjs/src/list/Base.mjs';
+import Provider           from '../../../node_modules/neo.mjs/src/state/Provider.mjs';
+import Store              from '../../../node_modules/neo.mjs/src/data/Store.mjs';
 import ViewportController from './ViewportController.mjs';
 
 class Viewport extends BaseViewport {
@@ -196,8 +207,8 @@ Put these rules in your app's stylesheet, for example `resources/css/src/apps/my
 }
 ```
 
-Change the tree only when the two sizes need **different components**: a widget that should not exist on a phone, or a
-grid replaced by a list. Hiding such a widget with CSS still creates it and keeps it updating in the App Worker.
+Change the tree only when the two sizes need **different components**: a widget that should not show on a phone, or a
+grid replaced by a list. Hiding such a widget with CSS still renders it and keeps updating its DOM.
 
 For that case, set `monitorSize: true` on the viewport. It then fires a `resize` event, and `onResize()` above turns the
 width into one state value. Components bind to it:
@@ -209,6 +220,11 @@ width into one state value. Components bind to it:
     text  : 'Shown on wide screens only'
 }
 ```
+
+`hidden: true` uses `hideMode: 'removeDom'` by default: the DOM node is removed and no VDOM updates are sent for it,
+but the component instance still exists in the App Worker and its bindings stay active. If a heavy widget should not
+be created on a phone at all, leave it out of the initial `items` and `add()` it (and `remove()` it) when the state
+changes, or give it its own lazily loaded `card` item.
 
 Keep the breakpoint in `onResize()` the same as the one in your media query, so CSS and state agree. Store a flag or a
 size name rather than the raw width, so bindings only run when the layout actually changes.
