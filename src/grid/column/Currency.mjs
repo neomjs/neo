@@ -1,6 +1,7 @@
 import Column from './Base.mjs';
 
 /**
+ * @summary Formats numeric grid cell values as currency.
  * @class Neo.grid.column.Currency
  * @extends Neo.grid.column.Base
  */
@@ -42,22 +43,28 @@ class Currency extends Column {
     }
 
     /**
-     * Rebuilds the formatter when the configured currency changes after construction.
+     * Rebuilds the formatter and repaints cells when the configured currency changes.
+     * @param {String} value
+     * @param {String|undefined} oldValue
      * @protected
      */
-    afterSetCurrency() {
-        if (this.isConstructed) {
-            this.createFormatter()
+    afterSetCurrency(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.createFormatter();
+            this.parent?.repaintCells()
         }
     }
 
     /**
-     * Rebuilds the formatter when the configured locale changes after construction.
+     * Rebuilds the formatter and repaints cells when the configured locale changes.
+     * @param {String} value
+     * @param {String|undefined} oldValue
      * @protected
      */
-    afterSetLocale() {
-        if (this.isConstructed) {
-            this.createFormatter()
+    afterSetLocale(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.createFormatter();
+            this.parent?.repaintCells()
         }
     }
 

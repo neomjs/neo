@@ -38,6 +38,31 @@ test.describe('Neo.grid.column.Currency', () => {
         expect(column.toJSON()).toMatchObject({currency: 'JPY', locale: 'ja-JP'});
     });
 
+    test('repaints existing cells with the updated formatter, but not during construction', () => {
+        const rendered = [];
+        const value = 1234.5;
+        const parent = {
+            repaintCells() {
+                rendered.push(column.cellRenderer({value}))
+            }
+        };
+
+        column = Neo.create(Currency, {parent, currency: 'EUR', locale: 'de-DE'});
+        expect(rendered).toEqual([]);
+
+        column.currency = 'GBP';
+        expect(rendered).toEqual([format(value, 'de-DE', 'GBP')]);
+        rendered.length = 0;
+
+        column.locale = 'en-GB';
+        expect(rendered).toEqual([format(value, 'en-GB', 'GBP')]);
+        rendered.length = 0;
+
+        column.set({currency: 'JPY', locale: 'ja-JP'});
+        const expected = format(value, 'ja-JP', 'JPY');
+        expect(rendered).toEqual([expected, expected]);
+    });
+
     test('leaves empty and non-finite amounts blank', () => {
         column = Neo.create(Currency);
         for (const value of [null, undefined, '', '   ', NaN, Infinity, -Infinity, 'abc', false]) {
