@@ -159,9 +159,9 @@ By default a drop is final: the booking moves the moment the pointer is released
 a shared booking desk, a drag is often only a suggestion. Someone has to check it against the house rules first, and
 the booking keeps its old slot until they do.
 
-`eventChange` cannot hold a drag back. It fires after `record.set()`, so by the time a listener runs, the booking has
-already moved and every view bound to the event store has painted the new slot. Undoing that from a listener means a
-second write, and a moment where the screen shows a booking nobody agreed to.
+`eventChange` cannot hold a drag back. It fires after `record.set()`, so by the time a listener runs, the record
+already holds the new slot. Undoing that from a listener means a second write, and views bound to the event store may
+show a booking nobody agreed to in the meantime.
 
 The place to hold a gesture is the writer. A pointer move or resize reaches `moveEvent` with `meta.source` set to
 `'drag'` or `'resize'`. A subclass can keep those as a draft and return `null`. The drag zone reads `null` as "not
@@ -322,8 +322,8 @@ export default Neo.setupClass(MainViewport);
 Open Preview and drag *Score Mix* onto the Rehearsal Room after 06:00. The bar stays in the Mixing Suite while the
 toolbar describes the proposal, and Confirm moves it once. Drop it onto the Rehearsal Room around 03:00 instead, and
 Confirm refuses: *String Rehearsal* already holds that room, so the booking is left as it was. Cancel discards a
-proposal. In this example `eventChange` fires only on Confirm, so listen to it for what has happened, not for what
-someone is proposing.
+proposal. For a pending drag or resize, only a successful Confirm fires `eventChange`. Keyboard, editor and API changes
+still notify listeners immediately. Listen to `eventChange` for what has happened, not for what someone is proposing.
 
 The overlap rule belongs to the application. The scheduler does not know your business rules, and this pattern keeps
 them in your code. The same seam carries larger designs: the
