@@ -1,0 +1,273 @@
+
+.theme-variables-viewport {
+    background: var(--neo-color-background-canvas);
+    color: var(--neo-color-text-default);
+}
+
+.theme-variables-header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--neo-color-border-default);
+}
+
+.theme-variables-navigation {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--neo-color-border-default);
+}
+
+.theme-variables-role-filter,
+.theme-variables-component-filter {
+    flex: none;
+}
+
+.theme-variables-content {
+    padding: 24px;
+    overflow: auto;
+}
+
+.theme-variables-copy-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.theme-variable-category {
+    margin-bottom: 28px;
+}
+
+.theme-variable-category h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.theme-variable-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+}
+
+.theme-variable-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--neo-color-border-default);
+    border-radius: var(--neo-radius-medium);
+    background: var(--neo-color-background-surface);
+    transition: border-color var(--neo-duration-fast) var(--neo-ease-out),
+                box-shadow var(--neo-duration-fast) var(--neo-ease-out);
+}
+
+.theme-variable-card:hover {
+    border-color: var(--neo-color-text-default);
+    box-shadow: var(--neo-box-shadow);
+}
+
+.theme-variable-swatch {
+    display: flex;
+    width: 100%;
+    height: 64px;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 1px solid var(--neo-color-border-default);
+    border-radius: var(--neo-radius-medium);
+    background: var(--neo-color-background-surface);
+}
+
+.theme-variable-swatch--space,
+.theme-variable-swatch--control-height,
+.theme-variable-swatch--control-gap {
+    justify-content: flex-start;
+    padding-inline: 12px;
+    border-color: transparent;
+    background: transparent;
+}
+
+.theme-variable-swatch--control-gap {
+    align-items: center;
+}
+
+.theme-variable-swatch--line-height {
+    flex-direction: column;
+}
+
+.theme-variable-swatch--color-border {
+    border-width: 2px;
+    background-color: var(--neo-color-background-surface);
+}
+
+.theme-variable-swatch--color-focus-ring {
+    outline-style: solid;
+    outline-offset: 2px;
+    outline-width: 2px;
+}
+
+.theme-variable-swatch--control-border-width,
+.theme-variable-swatch--border-width {
+    border-color: var(--neo-color-border-strong);
+    border-style: solid;
+}
+
+.theme-variable-swatch--focus-ring {
+    outline-color: var(--neo-color-focus-ring);
+    outline-style: solid;
+}
+
+.theme-variable-swatch--opacity {
+    background-color: var(--neo-color-background-accent);
+}
+
+.theme-variable-swatch--control-font-size,
+.theme-variable-swatch--font-family,
+.theme-variable-swatch--font-size,
+.theme-variable-swatch--font-weight,
+.theme-variable-swatch--font-smoothing,
+.theme-variable-swatch--line-height,
+.theme-variable-swatch--letter-spacing {
+    color: var(--neo-color-text-default);
+}
+
+.theme-variable-preview-mark {
+    display: block;
+    max-width: 100%;
+    border-radius: var(--neo-radius-small);
+    background: var(--neo-color-background-accent);
+}
+
+.theme-variable-swatch--space .theme-variable-preview-mark {
+    height: 12px;
+}
+
+.theme-variable-swatch--control-height .theme-variable-preview-mark {
+    max-height: 100%;
+}
+
+.theme-variable-swatch--control-gap .theme-variable-preview-mark {
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+}
+
+.theme-variable-preview-sample {
+    max-width: 100%;
+}
+
+.theme-variable-name {
+    overflow-wrap: anywhere;
+    font-family: monospace;
+    font-size: 13px;
+}
+
+.theme-variable-value {
+    overflow-wrap: anywhere;
+    color: var(--neo-color-text-muted);
+    font-family: monospace;
+    font-size: 12px;
+}
+
+
+.theme-hook-component {
+    margin-bottom: 28px;
+}
+
+.theme-hook-variable {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    padding: 4px 8px;
+}
+
+.theme-hook-preview {
+    display: block;
+    width: 28px;
+    height: 22px;
+    flex: 0 0 28px;
+    box-sizing: border-box;
+    border: 1px solid var(--neo-color-border-default);
+}
+
+.theme-hook-preview--border,
+.theme-hook-preview--color-border {
+    border-style: solid;
+}
+
+.theme-hook-component h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.theme-hook-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 14px;
+}
+
+.theme-hook-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--neo-color-border-default);
+    border-radius: var(--neo-radius-medium);
+    background: var(--neo-color-background-surface);
+}
+
+.theme-hook-name {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    appearance: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: monospace;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.theme-hook-name:focus-visible {
+    outline: 2px solid var(--neo-color-focus-ring);
+    outline-offset: 2px;
+}
+
+.theme-hook-roles,
+.theme-hook-declared,
+.theme-hook-reader {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    color: var(--neo-color-text-default);
+}
+
+.theme-hook-reader {
+    padding-top: 8px;
+    border-top: 1px solid var(--neo-color-border-default);
+}
+
+.theme-hook-swatch {
+    width: 100%;
+    height: 48px;
+    border: 1px solid var(--neo-color-border-default);
+    border-radius: var(--neo-radius-medium);
+}

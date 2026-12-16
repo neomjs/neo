@@ -122,6 +122,7 @@
             {"name": "Grid Accessibility",                              "parentId": "guides/datahandling",                                 "id": "guides/datahandling/GridAccessibility"},
             {"name": "Streaming Data & Progressive Rendering",         "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Streaming"},
             {"name": "The Remotes API",                                "parentId": "guides/datahandling",                                 "id": "guides/datahandling/RemotesApi"},
+            {"name": "Direct HTTP Requests (Neo.Fetch & Neo.Xhr)",     "parentId": "guides/datahandling",                                 "id": "guides/datahandling/HttpConnections"},
             {"name": "Resource Schedulers",                             "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Scheduler"},
             {"name": "Timeline Columns in Grids",                       "parentId": "guides/datahandling",                                  "id": "guides/datahandling/Timeline"},
             {"name": "Gantt Charts & Linked Tasks",                     "parentId": "guides/datahandling",                                 "id": "guides/datahandling/Gantt"},

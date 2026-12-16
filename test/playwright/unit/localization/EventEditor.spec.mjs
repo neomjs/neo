@@ -7,6 +7,7 @@ import Catalog     from '../../../../src/localization/Catalog.mjs';
 import deCatalog   from '../../../../src/localization/catalogs/de.mjs';
 import esCatalog   from '../../../../src/localization/catalogs/es.mjs';
 import EventEditor from '../../../../src/timeline/EventEditor.mjs';
+import TimeAxis    from '../../../../src/timeline/TimeAxis.mjs';
 import '../../../../src/gantt/HeaderMenu.mjs';
 import '../../../../src/grid/SearchToolbar.mjs';
 
@@ -126,10 +127,11 @@ test('validation and refusal fallbacks follow the locale and a custom title surv
             startDate: new Date('2026-11-10T12:00Z'),
             endDate  : new Date('2026-11-10T16:00Z')
         },
+        axis   = Neo.create(TimeAxis, {timeZone: 'UTC'}),
         editor = Neo.create(EventEditor, {
             appName,
             localeProvider: {locale: 'es'},
-            owner         : {commitTimelineEdit: () => false},
+            owner         : {commitTimelineEdit: () => false, timeAxis: axis},
             title         : 'My own title'
         });
 
@@ -158,5 +160,5 @@ test('validation and refusal fallbacks follow the locale and a custom title surv
 
         editor.getLocaleProvider().locale = 'de';
         expect(editor.title).toBe('My own title')
-    } finally { editor.destroy() }
+    } finally { editor.destroy(); axis.destroy() }
 });

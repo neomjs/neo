@@ -1,0 +1,18 @@
+
+{
+    "appPath"         : "examples/theme/variables/app.mjs",
+    "basePath"        : "../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "mainThreadAddons": [
+        "DragDrop",
+        "Navigator",
+        "ResizeObserver",
+        "Stylesheet"
+    ],
+    "themeCatalog": true,
+    "themes"      : [
+        "neo-theme-neo-dark",
+        "neo-theme-neo-light"
+    ]
+}
