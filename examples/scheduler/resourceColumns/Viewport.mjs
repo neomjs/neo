@@ -1,13 +1,13 @@
-import Component     from '../../../src/component/Base.mjs';
-import EventModel    from '../../../src/timeline/model/Event.mjs';
-import EventStore    from '../../../src/timeline/store/Events.mjs';
-import Label         from '../../../src/component/Label.mjs';
-import Model         from '../../../src/data/Model.mjs';
-import Scheduler     from '../../../src/scheduler/Container.mjs';
-import Store         from '../../../src/data/Store.mjs';
-import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
-import Toolbar       from '../../../src/toolbar/Base.mjs';
-import Viewport      from '../../../src/container/Viewport.mjs';
+import Component       from '../../../src/component/Base.mjs';
+import EventStore      from '../../../src/timeline/store/Events.mjs';
+import JobModel        from './JobModel.mjs';
+import Label           from '../../../src/component/Label.mjs';
+import Scheduler       from '../../../src/scheduler/Container.mjs';
+import Store           from '../../../src/data/Store.mjs';
+import TechnicianModel from './TechnicianModel.mjs';
+import ThemeSwitcher   from '../../../src/button/ThemeSwitcher.mjs';
+import Toolbar         from '../../../src/toolbar/Base.mjs';
+import Viewport        from '../../../src/container/Viewport.mjs';
 
 const
     OPEN_AT   = 8 * 60, // Monday 08:00 in minutes from the axis start, past the empty night
@@ -65,40 +65,6 @@ const HOURS = JOBS.reduce((hours, job) => {
     hours[job.resourceId] = (hours[job.resourceId] || 0) + (Date.parse(job.endDate) - Date.parse(job.startDate)) / 3.6e6;
     return hours
 }, {});
-
-/**
- * @summary A field technician with the skill, region and hours a dispatcher reads before taking a call.
- * @class Neo.examples.scheduler.resourceColumns.TechnicianModel
- * @extends Neo.data.Model
- */
-class TechnicianModel extends Model {
-    static config = {
-        className: 'Neo.examples.scheduler.resourceColumns.TechnicianModel',
-        fields   : [
-            {name: 'id',     type: 'String'},
-            {name: 'hours',  type: 'Number'},
-            {name: 'name',   type: 'String'},
-            {name: 'region', type: 'String'},
-            {name: 'skill',  type: 'String'}
-        ]
-    }
-}
-TechnicianModel = Neo.setupClass(TechnicianModel);
-
-/**
- * @summary A booked job, extending `Neo.timeline.model.Event` with the skill that colours its bar.
- * @class Neo.examples.scheduler.resourceColumns.JobModel
- * @extends Neo.timeline.model.Event
- */
-class JobModel extends EventModel {
-    static config = {
-        className: 'Neo.examples.scheduler.resourceColumns.JobModel',
-        fields   : [
-            {name: 'skill', type: 'String'}
-        ]
-    }
-}
-JobModel = Neo.setupClass(JobModel);
 
 /**
  * @summary A field-service week: four locked resource columns (name, skill, region, booked hours), each sortable,

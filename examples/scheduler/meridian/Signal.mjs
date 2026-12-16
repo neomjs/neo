@@ -5,34 +5,6 @@ import {clock, occultation} from './Night.mjs';
 const left = 44, right = 425, top = 17, bottom = 109;
 
 /**
- * @summary The fictional source's normalized aperture flux. Contact lasts three seconds at either edge.
- * @param {Number} minute Minutes past 22:00 UTC
- * @returns {Number}
- */
-function modelFlux(minute) {
-    return 1 - 0.86 * Math.max(0, Math.min(1, (minute - occultation.start) * 20, (occultation.end - minute) * 20))
-}
-
-/**
- * @summary A four-minute exposure of the model at the chosen frame rate. Each dot is one deterministic
- * simulated reading at the centre of its integration. One SVG path carries all the samples.
- * @param {Number} start Minutes past 22:00 UTC
- * @param {Number} fps Frames per second
- * @param {Function} x Maps a time to a plot coordinate
- * @param {Function} y Maps a normalized flux to a plot coordinate
- * @returns {String} SVG path data
- */
-function samplePath(start, fps, x, y) {
-    const random = createSeededRandom(Math.round(start * 60 * fps) + 41), points = [];
-    for (let frame = 0; frame < occultation.exposure * 60 * fps; frame++) {
-        const minute = start + (frame + 0.5) / (60 * fps),
-              flux   = modelFlux(minute) + (random() + random() - 1) * 0.065;
-        points.push(`M${x(minute).toFixed(2)} ${y(flux).toFixed(2)}h0.02`)
-    }
-    return points.join('')
-}
-
-/**
  * @summary The observing desk's simulated light curve. The model and event window stay visible in a forecast;
  * a completed acquisition adds the detector samples within its actual recording span.
  * @class Neo.examples.scheduler.meridian.Signal
@@ -66,7 +38,7 @@ class Signal extends Component {
               x                                          = minute => left + (minute - from) * (right - left) / (to - from),
               y                                          = flux => bottom - (bottom - top) * flux / 1.15,
               curve                                      = [from, ingress, ingress + 0.05, egress - 0.05, egress, to]
-                  .map(minute => `${x(minute).toFixed(2)},${y(modelFlux(minute)).toFixed(2)}`).join(' '),
+                  .map(minute => `${x(minute).toFixed(2)},${y(Signal.modelFlux(minute)).toFixed(2)}`).join(' '),
               tickStep  = to - from > 14 ? 4 : 2,
               axis      = [];
 
@@ -93,7 +65,7 @@ class Signal extends Component {
                 x1: x(start), x2: x(start + exposure), y1: bottom + 1, y2: bottom + 1})
         }
         if (observed) {
-            plot.push({tag: 'path', id: `${this.id}__exposure-${runId}`, cls: ['meridian-samples'], d: samplePath(start, fps, x, y)})
+            plot.push({tag: 'path', id: `${this.id}__exposure-${runId}`, cls: ['meridian-samples'], d: Signal.samplePath({fps, start, x, y})})
         }
 
         let modeLabel = observed ? 'Simulated observation' : 'Simulated forecast',
@@ -116,6 +88,35 @@ class Signal extends Component {
             {tag: 'p', cls: ['meridian-signal-summary'], text: summary}
         ];
         this.update()
+    }
+
+    /**
+     * @summary The fictional source's normalized aperture flux. Contact lasts three seconds at either edge.
+     * @param {Number} minute Minutes past 22:00 UTC
+     * @returns {Number}
+     */
+    static modelFlux(minute) {
+        return 1 - 0.86 * Math.max(0, Math.min(1, (minute - occultation.start) * 20, (occultation.end - minute) * 20))
+    }
+
+    /**
+     * @summary A four-minute exposure of the model at the chosen frame rate. Each dot is one deterministic
+     * simulated reading at the centre of its integration. One SVG path carries all the samples.
+     * @param {Object} data
+     * @param {Number} data.fps Frames per second
+     * @param {Number} data.start Minutes past 22:00 UTC
+     * @param {Function} data.x Maps a time to a plot coordinate
+     * @param {Function} data.y Maps a normalized flux to a plot coordinate
+     * @returns {String} SVG path data
+     */
+    static samplePath({fps, start, x, y}) {
+        let random = createSeededRandom(Math.round(start * 60 * fps) + 41), points = [];
+        for (let frame = 0; frame < occultation.exposure * 60 * fps; frame++) {
+            let minute = start + (frame + 0.5) / (60 * fps),
+                flux   = Signal.modelFlux(minute) + (random() + random() - 1) * 0.065;
+            points.push(`M${x(minute).toFixed(2)} ${y(flux).toFixed(2)}h0.02`)
+        }
+        return points.join('')
     }
 }
 
