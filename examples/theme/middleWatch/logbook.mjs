@@ -48,7 +48,7 @@ export const threads = [{
     since    : '02:30',
     nextCheck: '03:30',
     heldBy   : 'Lookout',
-    planned  : 'Fog signal, second radar below 1 nm',
+    planned  : 'Fog signals, 1 nm',
     opened   : 'Opened 02:30 on radar. Slow to 10 knots and sound signals below 1 nm.',
     note     : 'It lies across the track and drifts north-east. The master wants a call before we enter it.',
     unit     : 'nm',
