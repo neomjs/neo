@@ -58,6 +58,19 @@ class RowModel extends BaseModel {
     }
 
     /**
+     * Resolves a rendered row id and checks that its index still belongs to that row.
+     * @param {String} rowId
+     * @returns {Neo.data.Record|null}
+     * @protected
+     */
+    getRenderedRowRecord(rowId) {
+        let {view} = this,
+            record = view.getRecordByRowId(rowId);
+
+        return record && view.getRowId(record) === rowId ? record : null
+    }
+
+    /**
      * @param {Object} data
      */
     onKeyDownDown(data) {
@@ -77,23 +90,33 @@ class RowModel extends BaseModel {
     onNavKeyRow(step) {
         let me           = this,
             {view}       = me,
-            {store}      = view,
-            countRecords = store.getCount(),
+            store        = view?.store,
+            countRecords = store?.getCount() ?? 0,
             currentIndex = 0,
             newIndex, record, rowId;
 
+        // An empty store has no row to move to: the modulo below would be NaN and store.getAt(0) undefined
+        if (countRecords < 1) {
+            return
+        }
+
         if (me.hasSelection()) {
-            record       = me.getRowRecord(me.items[0]);
+            rowId        = me.items[0];
+            record       = me.getRowRecord(rowId) ?? me.getRenderedRowRecord(rowId);
             currentIndex = store.indexOf(record)
         }
 
-        newIndex = (currentIndex + step) % countRecords;
+        newIndex = currentIndex < 0 ? 0 : (currentIndex + step) % countRecords;
 
         while (newIndex < 0) {
             newIndex += countRecords
         }
 
         record = store.getAt(newIndex);
+
+        if (!record) {
+            return
+        }
 
         if (me.hasAnnotations(record)) {
             me.updateAnnotations(record)
@@ -187,7 +210,7 @@ class RowModel extends BaseModel {
             } else {
                 me.items.forEach(rowId => {
                     // We can use setSilent(), since the last change will trigger a view update
-                    view.getRecordByRowId(rowId).setSilent({[annotationsField]: false})
+                    me.getRenderedRowRecord(rowId)?.setSilent({[annotationsField]: false})
                 });
 
                 record[annotationsField] = true
