@@ -1,6 +1,6 @@
 import Component            from '../../../src/component/Base.mjs';
+import Night                from './Night.mjs';
 import {createSeededRandom} from '../../../src/util/Random.mjs';
-import {clock, occultation} from './Night.mjs';
 
 const left = 44, right = 425, top = 17, bottom = 109;
 
@@ -10,7 +10,7 @@ const left = 44, right = 425, top = 17, bottom = 109;
  * @returns {Number}
  */
 function modelFlux(minute) {
-    return 1 - 0.86 * Math.max(0, Math.min(1, (minute - occultation.start) * 20, (occultation.end - minute) * 20))
+    return 1 - 0.86 * Math.max(0, Math.min(1, (minute - Night.occultation.start) * 20, (Night.occultation.end - minute) * 20))
 }
 
 /**
@@ -24,7 +24,7 @@ function modelFlux(minute) {
  */
 function samplePath(start, fps, x, y) {
     const random = createSeededRandom(Math.round(start * 60 * fps) + 41), points = [];
-    for (let frame = 0; frame < occultation.exposure * 60 * fps; frame++) {
+    for (let frame = 0; frame < Night.occultation.exposure * 60 * fps; frame++) {
         const minute = start + (frame + 0.5) / (60 * fps),
               flux   = modelFlux(minute) + (random() + random() - 1) * 0.065;
         points.push(`M${x(minute).toFixed(2)} ${y(flux).toFixed(2)}h0.02`)
@@ -58,7 +58,7 @@ class Signal extends Component {
      */
     afterSetReading(reading) {
         let {mode, start, fps, resource, runId, samples} = reading,
-              {start: ingress, end: egress, exposure}    = occultation,
+              {start: ingress, end: egress, exposure}    = Night.occultation,
               allocated                                  = Number.isFinite(start) && (fps === 2 || fps === 5),
               observed                                   = allocated && mode === 'observed',
               from                                       = allocated ? Math.min(10, 2 * Math.floor(start / 2)) : 10,
@@ -76,7 +76,7 @@ class Signal extends Component {
         }
         for (let minute = from; minute <= to; minute += tickStep) {
             axis.push({tag: 'line', cls: ['meridian-tick'], x1: x(minute), x2: x(minute), y1: bottom + 2, y2: bottom + 6},
-                {tag: 'text', cls: ['meridian-axis-x'], x: x(minute), y: bottom + 19, text: clock(minute)})
+                {tag: 'text', cls: ['meridian-axis-x'], x: x(minute), y: bottom + 19, text: Night.clock(minute)})
         }
         let plot = [
             {tag: 'rect', cls: ['meridian-event-band'], x: x(ingress), y: top, width: x(egress) - x(ingress), height: bottom - top},
@@ -98,7 +98,7 @@ class Signal extends Component {
 
         let modeLabel = observed ? 'Simulated observation' : 'Simulated forecast',
               summary = allocated
-                  ? `${resource} · ${clock(start)}–${clock(start + exposure)} UTC · ${fps} fps · ${samples} in-event frames`
+                  ? `${resource} · ${Night.clock(start)}–${Night.clock(start + exposure)} UTC · ${fps} fps · ${samples} in-event frames`
                   : 'Choose a telescope and time to see the exposure.';
         this.getVdomRoot().cn = [
             {cls: ['meridian-signal-head'], cn: [
@@ -106,7 +106,7 @@ class Signal extends Component {
                 {tag: 'span', cls: ['meridian-signal-mode'], text: modeLabel}
             ]},
             {tag: 'svg', cls: ['meridian-plot'], viewBox: '0 0 447 135', role: 'img',
-                'aria-label': `${modeLabel}. Normalized flux against UTC. Occultation ${clock(ingress)}–${clock(egress)}. ${summary}`,
+                'aria-label': `${modeLabel}. Normalized flux against UTC. Occultation ${Night.clock(ingress)}–${Night.clock(egress)}. ${summary}`,
                 cn          : plot},
             {cls: ['meridian-legend'], cn: [
                 {tag: 'span', cls: ['meridian-key-model'], text: 'Predicted flux'},
