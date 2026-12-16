@@ -196,4 +196,19 @@ test.describe('Neo.collection.Filter operators', () => {
         const bothNumbers = Neo.create(Filter, {operator: '===', property: 'when', value: ms});
         expect(bothNumbers.isFiltered({when: ms})).toBe(false);
     });
+
+    test('text operators do not stringify null or undefined record values', () => {
+        // String(null) is "null", so a text search used to match rows with no value at all.
+        for (const operator of ['like', 'startsWith', 'endsWith']) {
+            for (const value of [null, undefined]) {
+                const filter = Neo.create(Filter, {operator, property: 'name', value: 'n'});
+                expect(filter.isFiltered({name: value}), operator + ' on ' + String(value)).toBe(true);
+            }
+        }
+
+        // The negation stays the negation: a missing value does not start with the text.
+        const notStarting = Neo.create(Filter, {operator: 'doesNotStartWith', property: 'name', value: 'n'});
+        expect(notStarting.isFiltered({name: null})).toBe(false);
+        expect(notStarting.isFiltered({name: undefined})).toBe(false);
+    });
 });

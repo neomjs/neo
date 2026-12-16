@@ -354,17 +354,20 @@ class Filter extends Base {
     static ['>='] (a, b) {return a >= b}
 
     static ['doesNotStartWith'](a, b) {
+        // A missing value cannot start with text, so it satisfies the negation.
+        if (a === null || a === undefined) {return true}
         if (!Neo.isString(a)) {a = String(a)}
         if (!Neo.isString(b)) {b = String(b)}
 
-        return !a?.toLowerCase().startsWith(b?.toLowerCase())
+        return !a.toLowerCase().startsWith(b.toLowerCase())
     }
 
     static ['endsWith'](a, b) {
+        if (a === null || a === undefined) {return false}
         if (!Neo.isString(a)) {a = String(a)}
         if (!Neo.isString(b)) {b = String(b)}
 
-        return a?.toLowerCase().endsWith(b?.toLowerCase()) || false
+        return a.toLowerCase().endsWith(b.toLowerCase())
     }
 
     static ['excluded'](a, b) {
@@ -420,17 +423,19 @@ class Filter extends Base {
     }
 
     static ['like'](a, b) {
+        if (a === null || a === undefined) {return false}
         if (!Neo.isString(a)) {a = String(a)}
         if (!Neo.isString(b)) {b = String(b)}
 
-        return a?.toLowerCase().includes(b?.toLowerCase()) || false
+        return a.toLowerCase().includes(b.toLowerCase())
     }
 
     static ['startsWith'](a, b) {
+        if (a === null || a === undefined) {return false}
         if (!Neo.isString(a)) {a = String(a)}
         if (!Neo.isString(b)) {b = String(b)}
 
-        return a?.toLowerCase().startsWith(b?.toLowerCase()) || false
+        return a.toLowerCase().startsWith(b.toLowerCase())
     }
 }
 
