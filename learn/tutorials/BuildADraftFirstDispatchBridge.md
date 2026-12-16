@@ -279,7 +279,7 @@ npm run create-theme -- --name theme-tidewatch --base theme-neo --noquestions
 npm run build-themes -- -n -e dev -t all
 ```
 
-Set the app's `themes` array in `apps/tidewatch/neo-config.json` to `["neo-theme-tidewatch-light", "neo-theme-tidewatch-dark"]`. The first entry is the starting theme. In `resources/css/theme-tidewatch/Global.css`, try changing `--neo-palette-accent-500` to `oklch(0.61 0.12 190)`, rerun the theme build, and reload. Keep layout rules separate from palette values. The [Styling and Theming guide](../guides/uibuildingblocks/StylingAndTheming.md) covers workspace styles.
+Set the app's `themes` array in `apps/tidewatch/neo-config.json` to `["neo-theme-tidewatch-light", "neo-theme-tidewatch-dark"]`. The first entry is the fallback. On a dark system, Neo starts with its configured dark partner. An explicit theme in the URL takes precedence. In `resources/css/theme-tidewatch/Global.css`, try changing `--neo-palette-accent-500` to `oklch(0.61 0.12 190)`, rerun the theme build, and reload. Keep layout rules separate from palette values. The [Styling and Theming guide](../guides/uibuildingblocks/StylingAndTheming.md) covers workspace styles.
 
 ## What changes in the full app?
 
