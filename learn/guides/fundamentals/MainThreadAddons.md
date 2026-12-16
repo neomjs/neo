@@ -285,7 +285,7 @@ This is done by mapping your custom class to the engine's original class name us
 The `WS/` prefix (which stands for "workspace") tells the engine to look for your addon within the `src/main/addon`
 directory of your workspace (the output of `npx neo-app`).
 
-[Side Note]: If you add a new addon to the engine repo, the `WS/` prefix is not needed.
+**Side Note:** If you add a new addon to the engine repo, the `WS/` prefix is not needed.
 
 ```javascript readonly
 // neo-config.json
