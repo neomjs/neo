@@ -214,11 +214,33 @@ class SortZone extends DragZone {
     }
 
     /**
+     * @param {Object} data The `drag:move` data, with the main thread's `targetPath`
+     */
+    onDragMove(data) {
+        let me = this,
+            current, slot;
+
+        if (me.#source) {
+            current = me.#slot;
+            slot    = me.getSlot(data);
+
+            if (slot !== undefined && (slot?.target !== current?.target || slot?.position !== current?.position)) {
+                current && me.#setItemCls(current.target, `neo-drop-${current.position}`, false);
+                slot    && me.#setItemCls(slot.target,    `neo-drop-${slot.position}`,    true);
+
+                me.#slot = slot;
+                me.owner.update()
+            }
+        }
+    }
+
+    /**
      * Commits the slot, then lands the proxy: on the source's new place, on the closed folder that took it in, or
      * back on its start when nothing moved.
      * @param {Object} data
+     * @protected
      */
-    async onDragEnd(data) {
+    async processDragEnd(data) {
         let me      = this,
             {owner} = me,
             source  = me.#source,
@@ -247,35 +269,15 @@ class SortZone extends DragZone {
             me.#unmark(source, slot)
         }
 
-        super.onDragEnd(data)
-    }
-
-    /**
-     * @param {Object} data The `drag:move` data, with the main thread's `targetPath`
-     */
-    onDragMove(data) {
-        let me = this,
-            current, slot;
-
-        if (me.#source) {
-            current = me.#slot;
-            slot    = me.getSlot(data);
-
-            if (slot !== undefined && (slot?.target !== current?.target || slot?.position !== current?.position)) {
-                current && me.#setItemCls(current.target, `neo-drop-${current.position}`, false);
-                slot    && me.#setItemCls(slot.target,    `neo-drop-${slot.position}`,    true);
-
-                me.#slot = slot;
-                me.owner.update()
-            }
-        }
+        await super.processDragEnd(data)
     }
 
     /**
      * Starts a move drag on an item the zone marks as draggable.
      * @param {Object} data
+     * @protected
      */
-    async onDragStart(data) {
+    async processDragStart(data) {
         let me     = this,
             record = me.isDragEnabled() && me.#getRecord(data.path[0].id);
 
@@ -283,7 +285,7 @@ class SortZone extends DragZone {
             me.#source = record;
             me.#slot   = null;
 
-            await super.onDragStart(data);
+            await super.processDragStart(data);
 
             // The proxy is a copy of the item as it was, so the source dims after it exists
             if (me.#source) {

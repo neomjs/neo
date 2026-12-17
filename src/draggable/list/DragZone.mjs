@@ -75,12 +75,34 @@ class DragZone extends BaseDragZone {
     }
 
     /**
+     * Re-registers the list root when the zone's `windowId` changes.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        value && this.registerZone()
+    }
+
+    /**
      * @param {Object} record
      * @param {Number} index
      * @returns {Object|null} vdom
      */
     getItemVdom(record, index) {
         return this.owner.vdom.cn[index]
+    }
+
+    /**
+     * Registers the whole list so the main thread resolves any item's first drag move to this zone
+     * before `dragStart()` completes its round-trip.
+     * @returns {String|null}
+     * @protected
+     */
+    getRegistrationRootId() {
+        return this.owner?.id ?? null
     }
 
     /**
@@ -95,42 +117,18 @@ class DragZone extends BaseDragZone {
 
     /**
      * @param {Object} data
+     * @returns {Promise<void>}
      */
     onDragEnd(data) {
-        if (this.isDragEnabled()) {
-            let me           = this,
-                proxy        = me.dragProxy,
-                cls          = proxy.cls || {},
-                rect         = me.dragElementRect,
-                wrapperStyle = proxy.wrapperStyle || {};
-
-            NeoArray.add(cls, 'neo-animate');
-            proxy.cls = cls;
-
-            // ensure to get into the next animation frame
-            me.timeout(30).then(() => {
-                wrapperStyle.left = `${rect.left}px`;
-                wrapperStyle.top  = `${rect.top}px`;
-
-                proxy.wrapperStyle = wrapperStyle;
-
-                me.timeout(300).then(() => {
-                    me.dragEnd()
-                })
-            })
-        }
+        return this.queueDragStep(() => this.processDragEnd(data))
     }
 
     /**
      * @param {Object} data
+     * @returns {Promise<void>}
      */
-    async onDragStart(data) {
-        let me = this;
-
-        if (me.isDragEnabled()) {
-            me.dragElement = VDomUtil.find(me.owner.vdom, data.path[0].id).vdom;
-            await me.dragStart(data)
-        }
+    onDragStart(data) {
+        return this.queueDragStep(() => this.processDragStart(data))
     }
 
     /**
@@ -138,6 +136,57 @@ class DragZone extends BaseDragZone {
      */
     onStoreLoad() {
         this.adjustListItemCls(true)
+    }
+
+    /**
+     * @param {Object} data
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async processDragEnd(data) {
+        let me    = this,
+            proxy = me.dragProxy;
+
+        if (me.isDragEnabled() && proxy) {
+            let cls          = proxy.cls || [],
+                rect         = me.dragElementRect,
+                wrapperStyle = proxy.wrapperStyle || {};
+
+            NeoArray.add(cls, 'neo-animate');
+            proxy.cls = cls;
+
+            // ensure to get into the next animation frame
+            await me.timeout(30);
+
+            if (me.isDestroyed || me.dragProxy !== proxy) {
+                return
+            }
+
+            wrapperStyle.left = `${rect.left}px`;
+            wrapperStyle.top  = `${rect.top}px`;
+
+            proxy.wrapperStyle = wrapperStyle;
+
+            await me.timeout(300);
+
+            if (!me.isDestroyed && me.dragProxy === proxy) {
+                me.dragEnd()
+            }
+        }
+    }
+
+    /**
+     * @param {Object} data
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async processDragStart(data) {
+        let me = this;
+
+        if (me.isDragEnabled()) {
+            me.dragElement = VDomUtil.find(me.owner.vdom, data.path[0].id).vdom;
+            await me.dragStart(data)
+        }
     }
 
     /**

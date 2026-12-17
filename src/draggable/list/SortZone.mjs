@@ -161,41 +161,6 @@ class SortZone extends DragZone {
     }
 
     /**
-     * Commits the slot, or renders the store's order back when there is none, then lands the proxy: on the
-     * source's new place, or back on its start. Strict drops recheck the terminal hit. A slot whose source or target
-     * the list no longer shows commits nothing.
-     * @param {Object} data
-     */
-    async onDragEnd(data) {
-        let me      = this,
-            {owner} = me,
-            {store} = owner,
-            source  = me.#source,
-            slot;
-
-        // One release arrives twice: through the owner's delegated DOM listener and through manager.DomEvent
-        if (!source) {
-            return
-        }
-
-        slot = me.requireDropTarget ? me.getSlot(data) : undefined;
-        if (slot === undefined) {
-            slot = me.#slot
-        }
-
-        me.#source = me.#slot = null;
-
-        if (slot && store.indexOf(source) > -1 && store.indexOf(slot.target) > -1 && me.moveRecord(source, slot.target, slot.before)) {
-            await owner.promiseUpdate();
-            me.dragElementRect = await owner.getDomRect(owner.getItemId(source))
-        } else {
-            owner.createItems()
-        }
-
-        super.onDragEnd(data)
-    }
-
-    /**
      * Shows the current slot. Strict drops also mark a rejected hit on the proxy for host styling.
      * @param {Object} data The `drag:move` data, with the main thread's `targetPath`
      */
@@ -218,26 +183,6 @@ class SortZone extends DragZone {
                 me.#slot = slot;
                 me.preview()
             }
-        }
-    }
-
-    /**
-     * Starts a sort drag on an item that is no header.
-     * @param {Object} data
-     */
-    async onDragStart(data) {
-        let me      = this,
-            {owner} = me,
-            record  = owner.store.get(owner.getItemRecordId(data.path[0].id));
-
-        if (me.isDragEnabled() && record && !record.isHeader) {
-            me.#source = record;
-            me.#slot   = null;
-
-            await super.onDragStart(data);
-
-            // The proxy is a copy of the item as it was, so the placeholder starts after it exists
-            me.#source && me.preview()
         }
     }
 
@@ -295,6 +240,63 @@ class SortZone extends DragZone {
             }
 
             owner.update()
+        }
+    }
+
+    /**
+     * Commits the slot, or renders the store's order back when there is none, then lands the proxy: on the
+     * source's new place, or back on its start. Strict drops recheck the terminal hit. A slot whose source or target
+     * the list no longer shows commits nothing.
+     * @param {Object} data
+     * @protected
+     */
+    async processDragEnd(data) {
+        let me      = this,
+            {owner} = me,
+            {store} = owner,
+            source  = me.#source,
+            slot;
+
+        // One release arrives twice: through the owner's delegated DOM listener and through manager.DomEvent
+        if (!source) {
+            return
+        }
+
+        slot = me.requireDropTarget ? me.getSlot(data) : undefined;
+        if (slot === undefined) {
+            slot = me.#slot
+        }
+
+        me.#source = me.#slot = null;
+
+        if (slot && store.indexOf(source) > -1 && store.indexOf(slot.target) > -1 && me.moveRecord(source, slot.target, slot.before)) {
+            await owner.promiseUpdate();
+            me.dragElementRect = await owner.getDomRect(owner.getItemId(source))
+        } else {
+            owner.createItems()
+        }
+
+        await super.processDragEnd(data)
+    }
+
+    /**
+     * Starts a sort drag on an item that is no header.
+     * @param {Object} data
+     * @protected
+     */
+    async processDragStart(data) {
+        let me      = this,
+            {owner} = me,
+            record  = owner.store.get(owner.getItemRecordId(data.path[0].id));
+
+        if (me.isDragEnabled() && record && !record.isHeader) {
+            me.#source = record;
+            me.#slot   = null;
+
+            await super.processDragStart(data);
+
+            // The proxy is a copy of the item as it was, so the placeholder starts after it exists
+            me.#source && me.preview()
         }
     }
 }
