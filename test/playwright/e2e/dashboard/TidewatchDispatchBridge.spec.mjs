@@ -36,8 +36,8 @@ test('Tidewatch files a draft once and refreshes the detached Gantt and opener B
 
     const route = await popOut(page, 'Route timeline', 'routes');
     watch(route);
-    const routeBar = route.locator('.tidewatch-timeline .neo-timeline-bar').filter({hasText: 'South Weir'});
-    const slot     = page.locator('.tidewatch-schedule .neo-timeline-bar').filter({hasText: 'South Weir'});
+    const routeBar = route.getByRole('button', {name: /^South Weir \(/});
+    const slot     = page.getByRole('button', {name: /^South Weir \(/}).filter({visible: true});
     const board    = page.locator('.tidewatch-board .neo-board-card').filter({hasText: 'South Weir'});
     await expect(routeBar).toBeVisible();
     await expect(board).toContainText('08:30 UTC');
@@ -47,7 +47,7 @@ test('Tidewatch files a draft once and refreshes the detached Gantt and opener B
 
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2, {steps: 12});
+    await page.mouse.move(box.x + box.width / 2 + box.width / 5, box.y + box.height / 2, {steps: 12});
     await page.mouse.up();
     await expect(page.getByRole('status').filter({hasText: 'Draft 08:35 UTC'})).toContainText('not filed');
     await expect(board).toContainText('08:30 UTC');
@@ -93,4 +93,28 @@ test('Tidewatch keeps the proposal controls usable in a phone-width Dock', async
     await expect(file).toBeInViewport({ratio: 1});
     await file.click();
     await expect(status).toContainText('Move filed at R1')
+});
+
+test('Tidewatch returns the same live draft when its themed Dock window closes', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 980});
+    await page.goto(URL + '?theme=neo-theme-neo-light');
+    await page.getByRole('button', {name: 'Propose +5 min'}).click();
+
+    const proposal = view => view.getByRole('status').filter({hasText: 'Filed'});
+    const statusId = await proposal(page).getAttribute('id');
+    expect(statusId).toBeTruthy();
+    await expect(proposal(page)).toContainText('Draft 08:35 UTC');
+    const popup = await popOut(page, 'Crew schedule', 'schedule');
+
+    await expect(proposal(popup)).toContainText('Draft 08:35 UTC');
+    await expect(proposal(popup)).toHaveAttribute('id', statusId);
+    await expect(page.locator('body')).toHaveClass(/neo-theme-neo-light/);
+    await expect(popup.locator('body')).toHaveClass(/neo-theme-neo-light/);
+    await popup.close({runBeforeUnload: true});
+    await expect(proposal(page)).toContainText('Draft 08:35 UTC');
+    await expect(proposal(page)).toHaveAttribute('id', statusId);
+    const board = page.locator('.tidewatch-board .neo-board-card').filter({hasText: 'South Weir'});
+    await expect(board).toContainText('08:30 UTC');
+    await page.getByRole('button', {name: 'File this move'}).click();
+    await expect(board).toContainText('08:35 UTC');
 });
