@@ -3,10 +3,11 @@ import {test, expect}    from '@playwright/test';
 import {themeSheetHrefs} from '../../util/themeSheets.mjs';
 
 /**
- * @summary A disabled button keeps the kind of surface it rests on and never gains one: transparent at rest stays
- * transparent, filled at rest takes `--neo-color-background-disabled` (the rule beside `.neo-disabled` in
- * `resources/css/src/button/Base.css`). Read in every theme of `resources/theme-map.json` for every `ui`, and a
- * disabled button still tells its state without a fill: by its label's colour or by its opacity.
+ * @summary A disabled button keeps the kind of surface it rests on and never gains one, neither a fill nor a border:
+ * transparent at rest stays transparent, borderless at rest stays borderless, filled at rest takes
+ * `--neo-color-background-disabled` (the rule beside `.neo-disabled` in `resources/css/src/button/Base.css`). Read
+ * in every theme of `resources/theme-map.json` for every `ui`, and a disabled button still tells its state without a
+ * fill or border: by its label's colour or by its opacity.
  */
 
 const THEMES = Object.keys(JSON.parse(fs.readFileSync(new URL('../../../../resources/theme-map.json', import.meta.url), 'utf8')).themes),
@@ -73,20 +74,23 @@ async function createButton(page, config) {
 }
 
 /**
- * Reads a button's surface (background colour and image), its opacity and its label colour
+ * Reads a button's surface (background colour, image and border), its opacity and its label colour
  * @param {Object} page The Playwright page
  * @param {String} id   The button id
- * @returns {Promise<Object>} `{color, image, opacity, text}` as computed
+ * @returns {Promise<Object>} `{borderColor, borderStyle, borderWidth, color, image, opacity, text}` as computed
  */
 const readSurface = (page, id) => page.evaluate(buttonId => {
     const button = document.getElementById(buttonId),
           style  = getComputedStyle(button);
 
     return {
-        color  : style.backgroundColor,
-        image  : style.backgroundImage,
-        opacity: parseFloat(style.opacity),
-        text   : getComputedStyle(button.querySelector('.neo-button-text')).color
+        borderColor: style.borderTopColor,
+        borderStyle: style.borderTopStyle,
+        borderWidth: style.borderTopWidth,
+        color      : style.backgroundColor,
+        image      : style.backgroundImage,
+        opacity    : parseFloat(style.opacity),
+        text       : getComputedStyle(button.querySelector('.neo-button-text')).color
     }
 }, id);
 
@@ -128,6 +132,14 @@ function alphaOf(color) {
 }
 
 /**
+ * Whether a surface paints a visible border
+ * @param {Object} surface A `readSurface()` result
+ * @returns {Boolean} True when border width is positive, style is not none, and colour alpha is positive
+ */
+const hasBorder = surface =>
+    parseFloat(surface.borderWidth) > 0 && surface.borderStyle !== 'none' && alphaOf(surface.borderColor) > 0;
+
+/**
  * Whether a surface paints anything: a visible colour or an image
  * @param {Object} surface A `readSurface()` result
  * @returns {Boolean} True when the colour is visible or an image is set
@@ -158,6 +170,16 @@ test.describe('Neo.button.Base disabled surface', () => {
 
                 expect(hasSurface(disabled), `${theme} ${ui}: a surface when disabled exactly when one at rest (rest ${rest.color} ${rest.image}, disabled ${disabled.color} ${disabled.image})`)
                     .toBe(hasSurface(rest));
+
+                if (!hasBorder(rest)) {
+                    expect(hasBorder(disabled), `${theme} ${ui}: never gains a visible border when disabled (rest ${rest.borderWidth} ${rest.borderStyle} ${rest.borderColor}, disabled ${disabled.borderWidth} ${disabled.borderStyle} ${disabled.borderColor})`)
+                        .toBe(false)
+                }
+
+                if (ui === 'ghost') {
+                    expect(disabled.borderWidth, `${theme} ghost: disabled preserves rest border width (${rest.borderWidth} → ${disabled.borderWidth})`)
+                        .toBe(rest.borderWidth)
+                }
 
                 if (alphaOf(disabled.color) > 0) {
                     expect(disabled.color, `${theme} ${ui}: a disabled fill is --neo-color-background-disabled`).toBe(role)
