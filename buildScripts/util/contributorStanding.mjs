@@ -673,6 +673,26 @@ function renderNext(issues, repoUrl) {
 }
 
 /**
+ * @summary A copyable prompt for an empty Engine queue. Exposure to the prompt
+ * does not claim an issue or create a ticket.
+ * @returns {String}
+ * @private
+ */
+function renderEngineNextWithoutIssues() {
+    return [
+        '**Next, if you want one:** No unclaimed curated Engine issues were found. Pass this to your coding agent:',
+        '',
+        '```text',
+        'Help me find my next Neo Engine contribution. Use the Neo agent skills:',
+        '- For a verified bug or a bounded enhancement, use ticket-create. Check for duplicates and show me the proposed ticket before filing.',
+        '- For an epic-scale idea, use ideation-sandbox. Start in Ideas, and fold feedback into the Discussion body as the proposal changes.',
+        '- If I have no idea yet, ask which part of Neo I want to explore. Use tech-debt-radar to look for one small, evidenced improvement. If nothing holds up, stop.',
+        'Let me choose what to pursue. Follow normal Neo triage before starting implementation.',
+        '```'
+    ].join('\n')
+}
+
+/**
  * @summary The comment for a merged pull request, or null when it gets none: not merged, a bot or team author, or a
  * bot-authored merge or heads-up marker already on it.
  *
@@ -721,7 +741,9 @@ export function decideMergeComment({pullRequest, mergedBefore, comments = [], ca
         suggested    = nextIssues({closedLabels, candidates, seed: pullRequest.user.login}),
         standingLine = renderStanding(count) + (count === RETURNING_AT
             ? ' You can now hold two curated claims at once in this repository.' : ''),
-        nextLine      = suggested.length > 0 ? renderNext(suggested, repoUrl) : null,
+        nextLine      = suggested.length > 0
+            ? renderNext(suggested, repoUrl)
+            : repoUrl === ENGINE_REPO ? renderEngineNextWithoutIssues() : null,
         badgeUrl      = eligibleBadgeUrl(pullRequest, badgesSince, optOut),
         writtenUrl    = folderWritten === true ? badgeUrl : null,
         mergePageHref = eligibleMergePageUrl(pullRequest, badgeUrl, mergePagesSince, repoUrl),
