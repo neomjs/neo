@@ -203,6 +203,13 @@ class DragZone extends Base {
     }
 
     /**
+     * Chains the zone's drag starts and ends, so they run one at a time in the order they arrive
+     * @member {Promise<void>} dragQueue
+     * @protected
+     */
+    dragQueue = Promise.resolve()
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -722,6 +729,23 @@ class DragZone extends Base {
      */
     onDropLeave(data) {
         this.fire('drop:leave', data)
+    }
+
+    /**
+     * @summary Queues a drag start or end behind every earlier one: a start never runs into the last drag's end, and an
+     * end never tears down a start that is still building.
+     * @param {Function} step
+     * @returns {Promise<*>}
+     * @protected
+     */
+    queueDragStep(step) {
+        let me  = this,
+            run = me.dragQueue.then(step);
+
+        // A failed step must not stall the ones behind it
+        me.dragQueue = run.catch(Neo.emptyFn);
+
+        return run
     }
 
     /**

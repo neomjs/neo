@@ -90,8 +90,9 @@ class DragZone extends BaseDragZone {
 
     /**
      * @param {Object} data
+     * @protected
      */
-    async onDragStart(data) {
+    async processDragStart(data) {
         let me = this;
 
         if (me.isDragEnabled()) {

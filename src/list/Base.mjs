@@ -510,10 +510,16 @@ class List extends Component {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        let {navigator} = this;
+        let {dragZone, navigator} = this;
 
-        if (value && navigator) {
-            navigator.windowId = value
+        if (value) {
+            if (dragZone) {
+                dragZone.windowId = value
+            }
+
+            if (navigator) {
+                navigator.windowId = value
+            }
         }
     }
 

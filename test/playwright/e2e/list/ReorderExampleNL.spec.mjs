@@ -180,5 +180,27 @@ test.describe('examples/list/reorder', () => {
         // SortZone renumbers the siblings from 0, so the store's order is the grid's
         expect(order.map(([, place]) => place)).toEqual([...Array(15).keys()]);
         expect(order[2][0]).toBe(1)
+    });
+
+    test('a single pointer jump onto another row reorders the list (#24168)', async ({page}) => {
+        const steps = page.locator(STEPS),
+              from  = await steps.nth(0).boundingBox(),
+              to    = await steps.nth(2).boundingBox();
+
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(to.x + to.width / 2, to.y + to.height * .8);
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(1);
+        await page.mouse.up();
+
+        await expect(page.locator(`${STEPS} .neo-reorder-text`)).toHaveText([
+            'Run the full test suite', 'Write the release notes', 'Freeze the release branch', 'Bump the version',
+            'Tag the release', 'Publish to npm', 'Deploy the website', 'Announce the release'
+        ]);
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(0);
+
+        expect(await storeOrder(app, 'Neo.examples.list.reorder.StepList')).toEqual([
+            [2, 0], [3, 1], [1, 2], [4, 3], [5, 4], [6, 5], [7, 6], [8, 7]
+        ])
     })
 });
