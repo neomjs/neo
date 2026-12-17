@@ -49,6 +49,22 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await expect(page.locator('.class-path a')).toHaveText('Neo.button.Base')
     });
 
+    test('jumps to direct subclasses and follows a child link back up to a grandparent', async ({page}) => {
+        await page.goto(`${DOCS}#/reference/Neo.layout.Flexbox`);
+
+        const content = page.locator('.reference-content'),
+              jump    = content.getByRole('button', {name: /^Subclasses /});
+
+        await jump.click();
+        await expect(content.getByRole('heading', {name: /^Direct Subclasses /})).toBeInViewport();
+        await content.getByRole('link', {name: 'Neo.layout.HBox', exact: true}).click();
+        await expect(content.locator('h1')).toHaveText('Neo.layout.HBox');
+        await expect(jump).toHaveCount(0);
+
+        await content.locator('.extends-line').getByRole('link', {name: 'Neo.layout.Base'}).click();
+        await expect(content.locator('h1')).toHaveText('Neo.layout.Base')
+    });
+
     test('search loads search.json lazily and Enter navigates to the matched class or member', async ({page}) => {
         const requests = [];
         page.on('request', req => requests.push(req.url()));
