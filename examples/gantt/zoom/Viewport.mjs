@@ -93,40 +93,9 @@ const
             ['final-check', 'Final inspection', 1, ['punch']],
             ['keys', 'Hand over the keys', 1, ['final-check']]
         ]}
-    ],
-    format = (date, options) => date.toLocaleDateString('en-GB', {...options, timeZone: 'UTC'}),
-    iso    = day => new Date(START + day * DAY_MS).toISOString();
+    ];
 
-/**
- * @summary Schedules every task directly after the tasks it follows, and rolls each phase up to its tasks.
- * @returns {{tasks: Object[], dependencies: Object[]}} Task and finish-to-start link records for the stores.
- */
-function buildPlan() {
-    const ends = {}, tasks = [], dependencies = [];
-
-    for (const phase of PHASES) {
-        const rows = phase.tasks.map(([id, title, days, follows]) => {
-            const first = Math.max(0, ...follows.map(key => ends[key]));
-
-            ends[id] = first + days;
-            follows.forEach(fromId => dependencies.push({id: `${fromId}-${id}`, fromId, toId: id, type: 'FS', lag: 0, lagUnit: 'hour'}));
-
-            return {id, parentId: phase.id, isLeaf: true, title, startDate: iso(first), endDate: iso(first + days)}
-        });
-
-        tasks.push({
-            id       : phase.id, parentId: null, isLeaf: false, collapsed: false, title: phase.title,
-            startDate: rows.map(row => row.startDate).sort()[0],
-            endDate  : rows.map(row => row.endDate).sort().at(-1)
-        }, ...rows)
-    }
-
-    return {tasks, dependencies}
-}
-
-const
-    plan                                         = buildPlan(),
-    {majorTickStep, majorTickUnit, ...monthAxis} = LEVELS.month;
+const {majorTickStep, majorTickUnit, ...monthAxis} = LEVELS.month;
 
 /**
  * @summary A ten-week house build that reads at three scales: hours under days, days under weeks,
@@ -135,6 +104,58 @@ const
  * @extends Neo.container.Viewport
  */
 class ZoomViewport extends Viewport {
+    /**
+     * @summary Starts each task when its predecessors finish and sets each phase to span its tasks.
+     * @returns {{tasks: Object[], dependencies: Object[]}} Task and finish-to-start link records for the stores.
+     */
+    static buildPlan() {
+        let
+            ends         = {},
+            tasks        = [],
+            dependencies = [];
+
+        for (let phase of PHASES) {
+            let rows = phase.tasks.map(([id, title, days, follows]) => {
+                let first = Math.max(0, ...follows.map(key => ends[key]));
+
+                ends[id] = first + days;
+                follows.forEach(fromId => dependencies.push({id: `${fromId}-${id}`, fromId, toId: id, type: 'FS', lag: 0, lagUnit: 'hour'}));
+
+                return {id, parentId: phase.id, isLeaf: true, title, startDate: this.iso(first), endDate: this.iso(first + days)}
+            });
+
+            tasks.push({
+                id       : phase.id, parentId: null, isLeaf: false, collapsed: false, title: phase.title,
+                startDate: rows.map(row => row.startDate).sort()[0],
+                endDate  : rows.map(row => row.endDate).sort().at(-1)
+            }, ...rows)
+        }
+
+        return {tasks, dependencies}
+    }
+
+    /**
+     * @summary Formats a time axis label in the chart's UTC time zone.
+     * @param {Date}   date    Tick date
+     * @param {Object} options Date parts to show at the current zoom level
+     * @returns {String} Localized tick label
+     */
+    static format(date, options) {
+        return date.toLocaleDateString('en-GB', {...options, timeZone: 'UTC'})
+    }
+
+    /**
+     * @summary Converts a day offset from the start of the plan to an ISO timestamp.
+     * @param {Number} day Days since the plan started
+     * @returns {String} UTC timestamp for the task store
+     */
+    static iso(day) {
+        return new Date(START + day * DAY_MS).toISOString()
+    }
+
+    /** @member {{tasks: Object[], dependencies: Object[]}} plan */
+    static plan = this.buildPlan()
+
     static config = {
         /**
          * @member {String} className='Neo.examples.gantt.zoom.Viewport'
@@ -145,10 +166,6 @@ class ZoomViewport extends Viewport {
          * @member {String[]} cls=['zoom-viewport']
          */
         cls: ['zoom-viewport'],
-        /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
         /**
          * @member {Object[]} items
          */
@@ -169,50 +186,60 @@ class ZoomViewport extends Viewport {
             reference      : 'gantt',
             flex           : 1,
             rowHeight      : 36,
-            store          : {module: TaskStore,       data: plan.tasks},
-            dependencyStore: {module: DependencyStore, data: plan.dependencies},
+            store          : {module: TaskStore,       data: this.plan.tasks},
+            dependencyStore: {module: DependencyStore, data: this.plan.dependencies},
             taskColumns    : [{type: 'tree', dataField: 'title', text: 'Task', width: 220, locked: 'start'}],
             majorTickStep,
             majorTickUnit,
             majorFormatter : tick => tick.unit === 'month'
-                ? format(tick.date, {month: 'long', year: 'numeric'})
+                ? this.format(tick.date, {month: 'long', year: 'numeric'})
                 : tick.unit === 'week'
-                    ? `Week of ${format(tick.date, {day: 'numeric', month: 'short'})}`
-                    : format(tick.date, {weekday: 'short', day: 'numeric', month: 'short'}),
+                    ? `Week of ${this.format(tick.date, {day: 'numeric', month: 'short'})}`
+                    : this.format(tick.date, {weekday: 'short', day: 'numeric', month: 'short'}),
             minorFormatter : tick => tick.unit === 'hour'
                 ? tick.date.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'UTC'})
                 : tick.unit === 'week'
-                    ? format(tick.date, {day: 'numeric', month: 'short'})
-                    : format(tick.date, {weekday: 'short', day: 'numeric'}),
+                    ? this.format(tick.date, {day: 'numeric', month: 'short'})
+                    : this.format(tick.date, {weekday: 'short', day: 'numeric'}),
             timeAxis       : {start: '2027-03-01', end: '2027-05-10', timeZone: 'UTC', ...monthAxis}
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         */
+        layout: {ntype: 'vbox', align: 'stretch'}
     }
 
-    /** @summary Shows hours under each day. */
+    /**
+     * @summary Zooms the chart to a level and marks its button as the active one.
+     * @param {'day'|'week'|'month'} level Scale selected in the toolbar
+     */
+    applyLevel(level) {
+        this.getReference('gantt').zoomTo(LEVELS[level]);
+
+        for (let name of Object.keys(LEVELS)) {
+            this.getReference(`level-${name}`).pressed = name === level
+        }
+    }
+
+    /**
+     * @summary Shows hours under each day.
+     */
     onDay() {
         this.applyLevel('day')
     }
 
-    /** @summary Shows days under each week. */
-    onWeek() {
-        this.applyLevel('week')
-    }
-
-    /** @summary Shows weeks under each month, so the whole plan fits one window. */
+    /**
+     * @summary Shows weeks under each month, so the whole plan fits one window.
+     */
     onMonth() {
         this.applyLevel('month')
     }
 
     /**
-     * @summary Zooms the chart to a level and marks its button as the active one.
-     * @param {'day'|'week'|'month'} level
+     * @summary Shows days under each week.
      */
-    applyLevel(level) {
-        this.getReference('gantt').zoomTo(LEVELS[level]);
-
-        for (const name of Object.keys(LEVELS)) {
-            this.getReference(`level-${name}`).pressed = name === level
-        }
+    onWeek() {
+        this.applyLevel('week')
     }
 }
 
