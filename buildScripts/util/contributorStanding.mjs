@@ -687,7 +687,7 @@ function renderEngineNextWithoutIssues() {
         '- For a verified bug or a bounded enhancement, use ticket-create. Check for duplicates and show me the proposed ticket before filing.',
         '- For an epic-scale idea, use ideation-sandbox. Start in Ideas, and fold feedback into the Discussion body as the proposal changes.',
         '- If I have no idea yet, ask which part of Neo I want to explore. Use tech-debt-radar to look for one small, evidenced improvement. If nothing holds up, stop.',
-        'Let me choose what to pursue. Follow normal Neo triage before starting implementation.',
+        'Let me choose what to pursue. If we file a ticket, wait for a Neo maintainer to triage it and assign it to me. Do not start implementation before then.',
         '```'
     ].join('\n')
 }
