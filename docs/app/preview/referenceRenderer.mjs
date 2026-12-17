@@ -20,14 +20,20 @@ export const featuredClasses = [
 ];
 
 /**
- * @summary Presents class hierarchy, members, and theme hooks with on-page section navigation.
+ * @summary Filters the six member sections while keeping ancestor and subclass navigation available.
  * @param {Object} reader Active `Docs.preview.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @returns {Object[]}
  */
 export function renderClass(reader, record) {
     let allMembers = reader.allClassMembers(record),
-        filterFn   = m => reader.isVisibleMember(m) && (reader.showInherited || !m.declaringClass || m.declaringClass === record.id),
+        kinds      = reader.activeMemberKinds,
+        filter     = reader.memberFilter.trim(),
+        query      = filter.toLowerCase(),
+        matches    = text => String(text ?? '').toLowerCase().includes(query),
+        filterFn   = m => reader.isVisibleMember(m) &&
+            (reader.showInherited || !m.declaringClass || m.declaringClass === record.id) &&
+            (!query || [m.name, m.summary, m.description, m.type].some(matches)),
         configs    = (record.configs   || allMembers.filter(m => m.kind === 'config')).filter(filterFn),
         fields     = (record.fields    || allMembers.filter(m => m.kind === 'field' || m.kind === 'static-field')).filter(filterFn),
         accessors  = (record.accessors || allMembers.filter(m => m.kind === 'getter' || m.kind === 'accessor')).filter(filterFn),
@@ -35,37 +41,47 @@ export function renderClass(reader, record) {
         events     = (record.events    || allMembers.filter(m => m.kind === 'event')).filter(filterFn),
         ancestors  = getAncestorChain(reader.catalogClasses, record),
         parentName = record.parent || record.parentBinding?.symbol,
+        themeHooks = reader.getClassThemeHooks(record).filter(hook => !query || matches(hook.name) || hook.roles?.some(matches)),
+        section    = (kind, label, items, renderItem) => ({
+            id  : reader.id + '__sec-' + kind,
+            items,
+            kind,
+            renderItem,
+            text: `${label} (${items.length})`
+        }),
+        groups     = [
+            section('configs',    'Configs',     configs),
+            section('fields',     'Fields',      fields),
+            section('accessors',  'Accessors',   accessors),
+            section('methods',    'Methods',     methods),
+            section('events',     'Events',      events),
+            section('themehooks', 'Theme Hooks', themeHooks, hook => ({
+                tag: 'li',
+                cls: ['member-card'],
+                cn : [
+                    {tag: 'code', text: hook.name},
+                    ...(hook.roles?.length ? [{tag: 'small', text: '→ ' + hook.roles.join(', ')}] : []),
+                    {tag: 'small', text: hook.className}
+                ]
+            }))
+        ],
+        visible    = groups.filter(sec => sec.items.length && (!kinds.size || kinds.has(sec.kind))),
+        subclasses = getDirectSubclasses(reader.catalogClasses, record.id),
         sections   = [
-            {id: reader.id + '__sec-configs',    items: configs,    label: 'Configs'},
-            {id: reader.id + '__sec-fields',     items: fields,     label: 'Fields'},
-            {id: reader.id + '__sec-accessors',  items: accessors,  label: 'Accessors'},
-            {id: reader.id + '__sec-methods',    items: methods,    label: 'Methods'},
-            {id: reader.id + '__sec-events',     items: events,     label: 'Events'},
-            {
-                id        : reader.id + '__sec-themehooks',
-                items     : reader.getClassThemeHooks(record),
-                label     : 'Theme Hooks',
-                renderItem: hook => ({
-                    tag: 'li',
-                    cls: ['member-card'],
-                    cn : [
-                        {tag: 'code', text: hook.name},
-                        ...(hook.roles?.length ? [{tag: 'small', text: '→ ' + hook.roles.join(', ')}] : []),
-                        {tag: 'small', text: hook.className}
-                    ]
-                })
-            }, {
+            ...visible,
+            ...(subclasses.length ? [{
                 id        : reader.id + '__sec-subclasses',
-                items     : getDirectSubclasses(reader.catalogClasses, record.id),
-                label     : 'Subclasses',
-                heading   : 'Direct Subclasses',
+                items     : subclasses,
+                text      : `Subclasses (${subclasses.length})`,
+                heading   : `Direct Subclasses (${subclasses.length})`,
                 listCls   : 'subclass-list',
                 renderItem: entry => ({
                     tag: 'li',
                     cn : [{tag: 'a', href: reader.classHref(entry.id), text: entry.id}]
                 })
-            }
-        ].filter(sec => sec.items.length > 0),
+            }] : [])
+        ],
+        filterName = 'Filter members in ' + record.id,
         sourceNode = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
 
     return [
@@ -110,20 +126,56 @@ export function renderClass(reader, record) {
                 })
             ]
         }] : []),
+        {
+            tag         : 'input',
+            id          : reader.memberFilterId,
+            'aria-label': filterName,
+            autocomplete: 'off',
+            cls         : ['member-filter-input'],
+            placeholder : filterName + '…',
+            type        : 'search',
+            value       : reader.memberFilter
+        }, {
+            role        : 'group',
+            'aria-label': 'Filter by member kind',
+            cls         : ['member-kinds'],
+            cn          : groups.map(({kind, text}) => ({
+                tag           : 'button',
+                'aria-pressed': String(kinds.has(kind)),
+                cls           : ['member-kind-chip'],
+                data          : {kind},
+                text,
+                type          : 'button'
+            }))
+        },
         ...(sections.length ? [{
             tag         : 'nav',
             'aria-label': 'On this page',
             cls         : ['section-toc'],
-            cn          : sections.map(sec => ({
-                tag : 'button',
-                cls : ['section-jump'],
-                data: {sectionTarget: sec.id},
-                text: `${sec.label} (${sec.items.length})`,
-                type: 'button'
-            }))
+            cn          : [
+                {tag: 'span', text: 'Jump to'},
+                ...sections.map(sec => ({
+                    tag         : 'button',
+                    'aria-label': 'Jump to ' + sec.text,
+                    cls         : ['section-jump'],
+                    data        : {sectionTarget: sec.id},
+                    text        : sec.text,
+                    type        : 'button'
+                }))
+            ]
+        }] : []),
+        ...(!visible.length && (query || kinds.size) ? [{
+            tag : 'p',
+            role: 'status',
+            text: query ? `No members match "${filter}"` : 'No members match the selected kinds'
+        }, {
+            tag : 'button',
+            cls : ['member-filter-clear'],
+            text: 'Clear filters',
+            type: 'button'
         }] : []),
         ...sections.flatMap(sec => [
-            {tag: 'h2', id: sec.id, cls: ['section-heading'], text: `${sec.heading || sec.label} (${sec.items.length})`},
+            {tag: 'h2', id: sec.id, cls: ['section-heading'], text: sec.heading || sec.text},
             {
                 tag: 'ul',
                 cls: [sec.listCls || 'member-cards'],
