@@ -53,7 +53,7 @@ test.describe('Docs app canonical routes and Portal integration', () => {
         await page.goto(`${DOCS}#/reference/Neo.layout.Flexbox`);
 
         const content = page.locator('.reference-content'),
-              jump    = content.getByRole('button', {name: /^Subclasses /});
+              jump    = content.getByRole('button', {name: /^Jump to Subclasses /});
 
         await jump.click();
         await expect(content.getByRole('heading', {name: /^Direct Subclasses /})).toBeInViewport();
@@ -83,6 +83,43 @@ test.describe('Docs app canonical routes and Portal integration', () => {
 
         await page.reload();
         await expect(page.locator('.reference-content h1')).toHaveText('Neo.form.field.TextArea')
+    });
+
+    test('filters the open class in place without starting a global search', async ({page}) => {
+        let route   = `${DOCS}#/reference/Neo.button.Base`,
+            input   = page.getByRole('searchbox', {name: 'Filter members in Neo.button.Base'}),
+            configs = page.locator('.member-kind-chip', {hasText: 'Configs'}),
+            jumps   = page.locator('.section-jump'),
+            queries = [];
+
+        page.on('request', request => {
+            if (request.url().endsWith('/docs/output/search.json')) queries.push(request.url())
+        });
+        await page.goto(route);
+        await expect(jumps.filter({hasText: 'Theme Hooks'})).toBeVisible();
+        await input.pressSequentially('iConPosition');
+        await expect(page.locator('.member-card-head a', {hasText: 'iconPosition'})).toBeVisible();
+        await expect(input).toBeFocused();
+        await expect(configs).toHaveAttribute('aria-pressed', 'false');
+        await configs.press('Space');
+        await expect(configs).toHaveAttribute('aria-pressed', 'true');
+        await expect(jumps).toHaveText([/^Configs /, /^Subclasses /]);
+        await expect(input).toHaveValue('iConPosition');
+        await expect(configs).toHaveText(`Configs (${await page.locator('.member-card').count()})`);
+
+        await input.fill('no-such-member');
+        await expect(page.getByText('No members match "no-such-member"')).toBeVisible();
+        await expect(jumps).toHaveText([/^Subclasses /]);
+        await expect(page.locator('.member-card')).toHaveCount(0);
+        await expect(configs).toHaveText('Configs (0)');
+        await page.getByRole('button', {name: 'Clear filters'}).click();
+        await expect(input).toHaveValue('');
+        await expect(input).toBeFocused();
+        await expect(configs).toHaveAttribute('aria-pressed', 'false');
+        await expect(jumps.filter({hasText: 'Theme Hooks'})).toBeVisible();
+        await expect(page).toHaveURL(route);
+        await expect(page.locator('.reference-nav')).toHaveAttribute('aria-label', 'API classes');
+        expect(queries).toEqual([])
     });
 
     test('inherited and mixin members fold on demand and respond to the Show inherited toggle', async ({page}) => {

@@ -2,6 +2,7 @@ import Component               from '../../../src/component/Base.mjs';
 import {getThemeNamespace,
         getThemeSheetPath,
         loadThemeHookManifest} from '../../../src/util/Theme.mjs';
+import VNodeUtil               from '../../../src/util/VNode.mjs';
 import MainContainerController from './MainContainerController.mjs';
 import {foldClassMembers}      from './memberFold.mjs';
 import {
@@ -56,8 +57,17 @@ class MainContainer extends Component {
          * @member {Object[]} domListeners
          */
         domListeners: [{
+            click   : 'onClearMemberFilter',
+            delegate: '.member-filter-clear'
+        }, {
+            delegate: '.member-filter-input',
+            input   : 'onMemberFilterInput'
+        }, {
             click   : 'onToggleInherited',
             delegate: '.inherited-toggle'
+        }, {
+            click   : 'onToggleMemberKind',
+            delegate: '.member-kind-chip'
         }, {
             click   : 'onToggleNamespace',
             delegate: '.ns-toggle'
@@ -85,6 +95,7 @@ class MainContainer extends Component {
         _vdom: {}
     }
 
+    activeMemberKinds = new Set()
     catalog = null
     catalogClasses = new Map()
     currentClass = null
@@ -94,6 +105,8 @@ class MainContainer extends Component {
     focusSelection = null
     headingFocusOnMount = null
     loaded = new Map()
+    memberFilter = ''
+    memberFilterFromInput = false
     pendingRoute = 0
     query = ''
     searchEntries = null
@@ -119,6 +132,19 @@ class MainContainer extends Component {
             if (focusRequest === me.pendingRoute && !me.isDestroyed) {
                 me.focusRenderedHeading(focusRequest)
             }
+        }
+    }
+
+    /**
+     * @summary Keeps a render that started before the latest keystroke from restoring an older input value.
+     * @param {Object[]|null} deltas
+     * @protected
+     */
+    afterVnodeSync(deltas) {
+        super.afterVnodeSync(deltas);
+
+        if (this.memberFilterFromInput) {
+            this.syncMemberFilterInput()
         }
     }
 
@@ -410,6 +436,14 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Identifies the input that regains focus when the clear button disappears.
+     * @returns {String}
+     */
+    get memberFilterId() {
+        return this.id + '__member-filter'
+    }
+
+    /**
      * @summary Provides a copyable link to a class member route.
      * @param {String} classId Canonical class identifier.
      * @param {Object} member  Member record containing `kind` and `name`.
@@ -420,12 +454,36 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Restores all member kinds and clears the text filter on the open class.
+     */
+    onClearMemberFilter() {
+        let me = this;
+
+        me.resetMemberFilters();
+        me.renderReference();
+        me.focus(me.memberFilterId)
+    }
+
+    /**
      * @summary Paints the chrome while the first route fetches its data and primes theme hooks.
      */
     onConstructed() {
         super.onConstructed();
         this.loadThemeHooks();
         this.renderReference()
+    }
+
+    /**
+     * @summary Filters the current class without loading the global search index.
+     * @param {Object} data DOM input event payload.
+     */
+    onMemberFilterInput({value}) {
+        let me = this;
+
+        me.memberFilter          = value || '';
+        me.memberFilterFromInput = true;
+        me.syncMemberFilterInput();
+        me.renderReference()
     }
 
     /**
@@ -501,6 +559,24 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Selects member kinds independently. An empty selection shows every kind.
+     * @param {Object} data DOM click event payload.
+     */
+    onToggleMemberKind({target}) {
+        let me    = this,
+            kinds = me.activeMemberKinds,
+            kind  = target.data.kind;
+
+        if (kinds.has(kind)) {
+            kinds.delete(kind)
+        } else {
+            kinds.add(kind)
+        }
+
+        me.renderReference()
+    }
+
+    /**
      * @summary Expands or collapses one namespace branch in the left class tree.
      * @param {Object} data DOM click event payload.
      */
@@ -530,8 +606,8 @@ class MainContainer extends Component {
     }
 
     /**
-     * @summary Loads the catalog and selected class/member (or landing view) from generated
-     * `docs/output/`, failing closed while preserving URL/hash on missing or unsupported manifests.
+     * @summary Loads the selected reference from `docs/output/`, preserving filters within one class
+     * and the URL on missing or unsupported manifests.
      * @param {Object} [route={}] Route selection (`{classId, kind, memberId, search}`).
      * @returns {Promise<void>}
      */
@@ -591,6 +667,10 @@ class MainContainer extends Component {
                 currentMember = memberId
                     ? members.find(member => member.name === memberId && (!kind || member.kind === kind)) || null
                     : null;
+
+            if (me.currentClass?.id !== classId) {
+                me.resetMemberFilters()
+            }
 
             me.set({currentClass, currentMember});
 
@@ -720,6 +800,17 @@ class MainContainer extends Component {
     }
 
     /**
+     * @summary Resets class-local filters without changing the sidebar or visibility preferences.
+     */
+    resetMemberFilters() {
+        this.set({
+            activeMemberKinds    : new Set(),
+            memberFilter         : '',
+            memberFilterFromInput: false
+        })
+    }
+
+    /**
      * @summary Shares the same route for clicking and keyboard selection.
      * @param {Object} result Search result object.
      * @returns {String}
@@ -746,6 +837,20 @@ class MainContainer extends Component {
      */
     sourceLinkNode(data) {
         return sourceLinkNode(this, data)
+    }
+
+    /**
+     * @summary The browser already applied the edit. Mirror it in the previous vnode so the diff
+     * doesn't send the value back over newer keystrokes.
+     * @protected
+     */
+    syncMemberFilterInput() {
+        let me    = this,
+            input = VNodeUtil.find(me.vnode, me.memberFilterId)?.vnode;
+
+        if (input) {
+            input.attributes.value = me.memberFilter
+        }
     }
 
     /**

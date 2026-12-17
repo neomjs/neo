@@ -15,7 +15,9 @@ function renderOverview(record, ...entries) {
         routePrefix: {value: '/docs-preview/'}
     });
 
-    view.catalogClasses = new Map([record, ...entries].map(entry => [entry.id, entry]));
+    view.activeMemberKinds = new Set();
+    view.catalogClasses    = new Map([record, ...entries].map(entry => [entry.id, entry]));
+    view.memberFilter      = '';
 
     return view.renderClass(record)
 }
@@ -53,12 +55,12 @@ test('links only direct subclasses in alphabetical order and targets their headi
             {id: 'Foal', parent: 'Zebra'},
             {id: 'Ant', parent: 'Base'}
         ),
-        nav  = page.find(node => node.tag === 'nav'),
-        list = page.find(node => node.tag === 'ul');
+        jumps = page.find(node => node.tag === 'nav').cn.filter(node => node.tag === 'button'),
+        list  = page.find(node => node.tag === 'ul');
 
-    expect(nav?.cn).toMatchObject([{text: 'Subclasses (2)'}]);
+    expect(jumps).toMatchObject([{text: 'Subclasses (2)'}]);
     expect(page.find(node => node.tag === 'h2')).toMatchObject({
-        id: nav.cn[0].data.sectionTarget, text: 'Direct Subclasses (2)'
+        id: jumps[0].data.sectionTarget, text: 'Direct Subclasses (2)'
     });
     expect(list.cn.map(item => item.cn[0])).toMatchObject([
         {tag: 'a', href: '/docs-preview/Ant', text: 'Ant'},
@@ -67,8 +69,9 @@ test('links only direct subclasses in alphabetical order and targets their headi
 });
 
 test('omits the subclass section and its jump button while retaining member navigation on a leaf', () => {
-    let page = renderOverview({id: 'Leaf', parent: 'Root', methods: [{kind: 'method', name: 'read'}]}, {id: 'Root'});
+    let page  = renderOverview({id: 'Leaf', parent: 'Root', methods: [{kind: 'method', name: 'read'}]}, {id: 'Root'}),
+        jumps = page.find(node => node.tag === 'nav').cn.filter(node => node.tag === 'button');
 
-    expect(page.find(node => node.tag === 'nav').cn).toMatchObject([{text: 'Methods (1)'}]);
+    expect(jumps).toMatchObject([{text: 'Methods (1)'}]);
     expect(page.filter(node => node.tag === 'h2')).toMatchObject([{text: 'Methods (1)'}])
 });
