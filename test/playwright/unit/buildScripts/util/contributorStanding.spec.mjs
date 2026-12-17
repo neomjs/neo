@@ -324,10 +324,35 @@ test.describe('buildScripts/util/contributorStanding', () => {
             expect(comment(300)).toMatch(/^Merged\. \*\*Standing:\*\* Core Contributor \(301 merged\)\.\n\n/)
         });
 
-        test('one candidate reads in the singular, and none leaves the paragraph out', () => {
-            expect(comment(0, {candidates: []})).toContain('`npx neo-app@latest`');
-            expect(comment(5, {candidates: [CANDIDATES[1]]})).toContain('#20702 is open and unclaimed; a comment on it claims it.');
-            expect(comment(5, {candidates: []})).toBe(`Merged. **Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.\n\n${mergeMarker(20999)}`)
+        test('one candidate keeps the existing claim invitation and no fallback', () => {
+            const body = comment(5, {candidates: [CANDIDATES[1]]});
+
+            expect(body).toContain('#20702 is open and unclaimed; a comment on it claims it.');
+            expect(body).not.toContain('Pass this to your coding agent')
+        });
+
+        test('an empty Engine queue offers one model prompt at and between rungs', () => {
+            for (const before of [0, 5]) {
+                const body   = comment(before, {candidates: []}),
+                      blocks = body.split('\n\n').filter(paragraph => paragraph.startsWith('```'));
+
+                expect(body).toContain('No unclaimed curated Engine issues were found.');
+                expect(blocks).toHaveLength(1);
+                expect(blocks[0]).toContain('verified bug or a bounded enhancement');
+                expect(blocks[0]).toContain('ticket-create');
+                expect(blocks[0]).toContain('epic-scale idea');
+                expect(blocks[0]).toContain('ideation-sandbox');
+                expect(blocks[0]).toContain('fold feedback into the Discussion body');
+                expect(blocks[0]).toContain('tech-debt-radar');
+                expect(blocks[0]).toContain('If nothing holds up, stop');
+                expect(body).not.toContain('a comment on it claims it')
+            }
+        });
+
+        test('an empty sibling queue still omits the next paragraph', () => {
+            expect(comment(5, {candidates: [], repoUrl: INSTITUTION_URL})).toBe(
+                `Merged. **Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.\n\n${mergeMarker(20999)}`
+            )
         });
 
         test('a bot, a team author or an unmerged pull request gets nothing', () => {
