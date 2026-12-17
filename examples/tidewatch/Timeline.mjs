@@ -17,12 +17,12 @@ class Timeline extends Gantt {
         barRenderer: ({title, width}) => width >= 150 ? title : title.startsWith('North') ? 'N' : 'S',
         /** @member {String[]} cls Scopes the example styling and browser assertions. */
         cls: ['tidewatch-timeline'],
+        /** @member {Boolean} editable Disables the built-in editor. */
+        editable: false,
         /** @member {Function} majorFormatter Names the watch in one date heading. */
         majorFormatter: () => '14 Dec · UTC',
         /** @member {String} majorTickUnit Groups the time ticks under one day. */
         majorTickUnit: 'day',
-        /** @member {Boolean} editable Disables the built-in editor. */
-        editable: false,
         /** @member {Boolean} resizableBars Keeps the example focused on rescheduling only. */
         resizableBars: false,
         /** @member {Number} rowHeight Provides room for a readable visit bar. */
