@@ -48,7 +48,7 @@ class MainContainer extends Viewport {
                 labelText           : 'zoom',
                 listeners           : {change: 'onZoomFieldChange'},
                 minValue            : 1,
-                maxValue            : 28,
+                maxValue            : 18,
                 reference           : 'zoom-field',
                 value               : 6,
                 width               : 100

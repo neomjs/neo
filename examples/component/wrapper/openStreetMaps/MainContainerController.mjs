@@ -133,8 +133,11 @@ class MainContainerController extends ComponentController {
      * @param {Number} data.value
      */
     onZoomFieldChange(data) {
-        if (!this.isSyncingMapZoom) {
-            this.getReference('openstreetmaps-component').zoom = data.value
+        let me    = this,
+            value = me.normalizeMapZoom(data.value, data.component);
+
+        if (!me.isSyncingMapZoom && value !== null) {
+            me.getReference('openstreetmaps-component').zoom = value
         }
     }
 }
