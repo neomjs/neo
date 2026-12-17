@@ -64,9 +64,8 @@ class Clock extends Component {
      * @param {Number} oldValue
      * @protected
      */
-    
     afterSetFontSize(value, oldValue) {
-        let me = this,
+        let me      = this,
             {style} = me;
 
         style.fontSize = `${value}px`;
@@ -95,9 +94,8 @@ class Clock extends Component {
      * @param {Number|String|null} oldValue
      * @protected
      */
-    
     afterSetSize(value, oldValue) {
-        let me = this,
+        let me      = this,
             {style} = me;
 
         if (Neo.isNumber(value)) {

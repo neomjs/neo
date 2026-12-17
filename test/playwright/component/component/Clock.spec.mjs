@@ -103,7 +103,6 @@ test.describe('Neo.component.Clock', () => {
                 parentId  : 'component-test-viewport',
                 size      : 110,
                 time      : '10:10'
-            
             });
             if (!scaled.success) throw new Error(scaled.error.message);
 
@@ -146,7 +145,7 @@ test.describe('Neo.component.Clock', () => {
             }
         }
     });
-  
+
     test('clock stays square and its hands scale inside a narrower container', async ({page}) => {
     let containerId,
         responsiveClockId;
@@ -195,11 +194,11 @@ test.describe('Neo.component.Clock', () => {
                   scale      = 20 / 500;
 
             return {
-                width                : Math.round(dial.width),
-                height               : Math.round(dial.height),
-                minuteFontSize       : getComputedStyle(minute).fontSize,
-                hourFontSize         : getComputedStyle(hour).fontSize,
-                handsInside          : minuteRect.left >= dial.left &&
+                width         : Math.round(dial.width),
+                height        : Math.round(dial.height),
+                minuteFontSize: getComputedStyle(minute).fontSize,
+                hourFontSize  : getComputedStyle(hour).fontSize,
+                handsInside   : minuteRect.left >= dial.left &&
                                        minuteRect.right <= dial.right &&
                                        minuteRect.top >= dial.top &&
                                        minuteRect.bottom <= dial.bottom &&
