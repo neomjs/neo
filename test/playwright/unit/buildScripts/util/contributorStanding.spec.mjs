@@ -333,7 +333,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
         test('an empty Engine queue offers one model prompt at and between rungs', () => {
             for (const before of [0, 5]) {
-                const body = comment(before, {candidates: []}),
+                const body   = comment(before, {candidates: []}),
                       blocks = body.split('\n\n').filter(paragraph => paragraph.startsWith('```'));
 
                 expect(body).toContain('No unclaimed curated Engine issues were found.');
