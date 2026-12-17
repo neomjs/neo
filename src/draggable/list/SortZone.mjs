@@ -53,6 +53,11 @@ class SortZone extends DragZone {
     }
 
     /**
+     * Latest `drag:move` received while a queued {@link #processDragStart} has not started yet
+     * @member {Object|null} #pendingDragMove=null
+     */
+    #pendingDragMove = null
+    /**
      * The record the running drag moves
      * @member {Neo.data.Record|null} #source=null
      */
@@ -152,6 +157,8 @@ class SortZone extends DragZone {
     onDragCancel(data) {
         let me = this;
 
+        me.#pendingDragMove = null;
+
         if (me.#source) {
             me.#source = me.#slot = null;
             me.owner.createItems()
@@ -168,21 +175,27 @@ class SortZone extends DragZone {
         let me = this,
             slot;
 
-        if (me.#source) {
-            slot = me.getSlot(data);
-
-            if (me.requireDropTarget && me.dragProxy) {
-                const proxy = me.dragProxy, cls = 'neo-sort-drop-rejected', rejected = slot === null;
-
-                if (rejected !== proxy.cls.includes(cls)) {
-                    rejected ? proxy.addCls(cls) : proxy.removeCls(cls)
-                }
+        if (!me.#source) {
+            if (me.dragStartPending) {
+                me.#pendingDragMove = data
             }
 
-            if (slot !== undefined && (slot?.target !== me.#slot?.target || slot?.before !== me.#slot?.before)) {
-                me.#slot = slot;
-                me.preview()
+            return
+        }
+
+        slot = me.getSlot(data);
+
+        if (me.requireDropTarget && me.dragProxy) {
+            const proxy = me.dragProxy, cls = 'neo-sort-drop-rejected', rejected = slot === null;
+
+            if (rejected !== proxy.cls.includes(cls)) {
+                rejected ? proxy.addCls(cls) : proxy.removeCls(cls)
             }
+        }
+
+        if (slot !== undefined && (slot?.target !== me.#slot?.target || slot?.before !== me.#slot?.before)) {
+            me.#slot = slot;
+            me.preview()
         }
     }
 
@@ -267,6 +280,7 @@ class SortZone extends DragZone {
             slot = me.#slot
         }
 
+        me.#pendingDragMove = null;
         me.#source = me.#slot = null;
 
         if (slot && store.indexOf(source) > -1 && store.indexOf(slot.target) > -1 && me.moveRecord(source, slot.target, slot.before)) {
@@ -290,13 +304,26 @@ class SortZone extends DragZone {
             record  = owner.store.get(owner.getItemRecordId(data.path[0].id));
 
         if (me.isDragEnabled() && record && !record.isHeader) {
-            me.#source = record;
-            me.#slot   = null;
+            let pending = me.#pendingDragMove;
+
+            me.#pendingDragMove = null;
+            me.#source          = record;
+            me.#slot            = null;
+
+            if (pending) {
+                let slot = me.getSlot(pending);
+
+                if (slot !== undefined) {
+                    me.#slot = slot
+                }
+            }
 
             await super.processDragStart(data);
 
             // The proxy is a copy of the item as it was, so the placeholder starts after it exists
             me.#source && me.preview()
+        } else {
+            me.#pendingDragMove = null
         }
     }
 }

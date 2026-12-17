@@ -27,6 +27,13 @@ class DragZone extends BaseDragZone {
     }
 
     /**
+     * True from {@link #onDragStart} until its queued {@link #processDragStart} begins
+     * @member {Boolean} dragStartPending=false
+     * @protected
+     */
+    dragStartPending = false
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -128,7 +135,19 @@ class DragZone extends BaseDragZone {
      * @returns {Promise<void>}
      */
     onDragStart(data) {
-        return this.queueDragStep(() => this.processDragStart(data))
+        let me = this;
+
+        if (me.isDragEnabled()) {
+            me.dragStartPending = true
+        }
+
+        return me.queueDragStep(async () => {
+            try {
+                await me.processDragStart(data)
+            } finally {
+                me.dragStartPending = false
+            }
+        })
     }
 
     /**

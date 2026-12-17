@@ -338,5 +338,19 @@ test.describe('Neo.draggable.list.SortZone', () => {
         } finally {
             freshList.destroy()
         }
+    });
+
+    test('a drag:move arriving before a queued drag:start executes is preserved and committed (#24168)', async () => {
+        const started = drag('a1');
+
+        // Move arrives synchronously before the queued processDragStart microtask runs
+        move('a3', 90);
+
+        const ended = zone.onDragEnd({});
+
+        await Promise.all([started, ended]);
+
+        expect(orders()).toEqual({a1: 2, a2: 0, a3: 1, b1: 0, b2: 1});
+        expect(rendered()).toEqual(['g1', 'a2', 'a3', 'a1', 'g2', 'b1', 'b2'])
     })
 });
