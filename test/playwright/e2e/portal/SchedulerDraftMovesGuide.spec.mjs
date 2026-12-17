@@ -12,6 +12,10 @@ const
  * @param {import('@playwright/test').Locator|null} [targetRow=null]
  */
 async function drag(page, handle, dx, targetRow=null) {
+    await expect(handle).toBeVisible();
+
+    if (targetRow) await expect(targetRow).toBeVisible();
+
     const
         box    = await handle.boundingBox(),
         rowBox = targetRow ? await targetRow.boundingBox() : null,
@@ -31,11 +35,16 @@ async function drag(page, handle, dx, targetRow=null) {
  * @returns {Promise<String|null>}
  */
 async function rowOfBar(bar, rows) {
-    const barBox = await bar.boundingBox(),
-          y      = barBox.y + barBox.height / 2;
+    const barBox = await bar.boundingBox();
+
+    if (!barBox) return null;
+
+    const y = barBox.y + barBox.height / 2;
 
     for (const [name, row] of Object.entries(rows)) {
         const box = await row.boundingBox();
+
+        if (!box) continue;
 
         if (y >= box.y && y <= box.y + box.height) return name
     }
@@ -73,14 +82,17 @@ test('the Scheduler guide holds a pointer drop as a draft until Confirm writes i
         filedIn       = () => rowOfBar(scoreMix, rows),
         expectFiledAt = async (room, dx, width) => {
             await expect.poll(filedIn).toBe(room);
-            await expect.poll(async () => (await scoreMix.boundingBox()).x, 'the bar sits where its record files it')
+            await expect.poll(async () => (await scoreMix.boundingBox())?.x ?? null, 'the bar sits where its record files it')
                 .toBeCloseTo(filed.x + dx, 0);
-            expect((await scoreMix.boundingBox()).width, 'the bar keeps its filed duration').toBeCloseTo(width, 0)
+            await expect.poll(async () => (await scoreMix.boundingBox())?.width ?? null, 'the bar keeps its filed duration')
+                .toBeCloseTo(width, 0)
         };
 
     await expect(status).toHaveText(HINT);
     await expect(confirm).toBeDisabled();
     await expect.poll(filedIn).toBe('Mixing Suite');
+
+    await expect(scoreMix).toBeVisible();
 
     const filed = await scoreMix.boundingBox();
 
