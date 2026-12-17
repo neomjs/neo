@@ -131,8 +131,8 @@ class View extends Base {
         /**
          * The largest scroll extent in px the bodies and the vertical scrollbar take. A mounted view sets it to the
          * browser's cap ({@link Neo.main.DomAccess#getMaxScrollHeight}) less 1%, because Gecko corrupts the layout
-         * values it reports close to its cap. Fixed rows past it scroll in pages, see {@link #pageOffset}.
-         * Content-sized rows stop at it.
+         * values it reports close to its cap. Rows past it scroll in pages (fixed-height and content-sized unless
+         * {@link Neo.grid.RowScroll#allowPaging} is disabled), see {@link #pageOffset}.
          * @member {Number} maxScrollHeight_=Infinity
          * @reactive
          */
@@ -151,7 +151,7 @@ class View extends Base {
             value         : [0, 0]
         },
         /**
-         * True while fixed rows reach past {@link #maxScrollHeight} and scroll in pages, see {@link Neo.grid.RowScroll}
+         * True while rows reach past {@link #maxScrollHeight} and scroll in pages, see {@link Neo.grid.RowScroll}
          * @member {Boolean} paged_=false
          * @protected
          * @reactive
@@ -162,6 +162,11 @@ class View extends Base {
          * @member {Object|null} pluginAnimateRowsConfig=null
          */
         pluginAnimateRowsConfig: null,
+        /**
+         * Optional config object forwarded to {@link Neo.grid.plugin.ContentSizedRows} when {@link #contentSizedRows} turns on.
+         * @member {Object|null} pluginContentSizedRowsConfig=null
+         */
+        pluginContentSizedRowsConfig: null,
         /**
          * View-owned vertical scroll coordinate helper managing logical ↔ physical paging, scroll corrections,
          * epochs, and load resets. Accepts a {@link Neo.grid.RowScroll} class, subclass, config object, or instance.
@@ -680,14 +685,17 @@ class View extends Base {
 
     /**
      * @summary Moves the logical scroll offset by a queued scroll correction through {@link #rowScroll}.
+     * Refreshes scroll pages first so {@link Neo.grid.RowScroll#applyCorrection} composes any page-step shift or
+     * unpaged↔paged transition atomically into one physical correction.
      * Narrow protected scroll-correction seam consumed by {@link Neo.grid.plugin.ContentSizedRows} so the plugin
      * never mutates scroll-correction state directly.
-     * @param {Number} correction The distance in px
+     * @param {Number} correction The logical distance in px
      * @protected
      */
     applyScrollCorrection(correction) {
         let me = this;
 
+        me.updateScrollPages();
         me.scrollTop = me.rowScroll.applyCorrection(me.scrollTop, correction)
     }
 
@@ -2093,6 +2101,7 @@ class View extends Base {
 
                         plugins.push({
                             module  : module.default,
+                            ...me.pluginContentSizedRowsConfig,
                             disabled: !me.contentSizedRows
                         });
 
@@ -2374,10 +2383,9 @@ class View extends Base {
         }
 
         me.paged = rowScroll.syncGeometry({
-            allowPaging: !me.rowGeometry,
-            extent     : me.getScrollExtent(),
-            maxExtent  : me.maxScrollHeight,
-            viewHeight : me.availableHeight
+            extent    : me.getScrollExtent(),
+            maxExtent : me.maxScrollHeight,
+            viewHeight: me.availableHeight
         });
 
         return rowScroll

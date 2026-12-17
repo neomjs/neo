@@ -244,7 +244,7 @@ test.describe('Neo.grid.RowScroll: single vertical scroll owner', () => {
         grid  = await createGrid(store, {
             contentSizedRows: true,
             view            : {
-                rowScroll: CustomRowScroll
+                rowScroll: {module: CustomRowScroll, allowPaging: false}
             }
         });
 
@@ -274,6 +274,61 @@ test.describe('Neo.grid.RowScroll: single vertical scroll owner', () => {
         let sameHelper = view.rowScroll;
         view.rowScroll = sameHelper;
         expect(sameHelper.isDestroyed, 're-assigning the active RowScroll instance does not self-destroy').toBeFalsy()
+    });
+
+    test('applyCorrection and resolveScroll compose anchor shifts across unpaged<->paged transitions without teleportation', () => {
+        let helper = Neo.create(RowScroll, {extent: 195000, maxExtent: 200000, viewHeight: 360});
+
+        // Unpaged -> Paged: extent crosses maxExtent with an anchor shift
+        helper.syncGeometry({extent: 400000, maxExtent: 200000, viewHeight: 360});
+        expect(helper.paged).toBe(true);
+
+        let logical1  = helper.applyCorrection(190000, 20000),
+            meta1     = helper.consumeVdomUpdateMeta(),
+            expectedP = helper.offsetAt(helper.pageAt(210000));
+
+        expect(logical1).toBe(210000);
+        expect(helper.pageOffset).toBe(expectedP);
+        expect(meta1.scrollCorrection).toBe((210000 - expectedP) - 190000);
+        expect(helper.reconcileScrollTop(190000, 0), 'pre-ack report reconciles to exact new logical offset').toBe(210000);
+        expect(helper.reconcileScrollTop(210000 - expectedP, meta1.scrollEpoch), 'post-ack report reconciles to exact new logical offset').toBe(210000);
+
+        // Following syncBodies resolveScroll at the new logical offset emits no duplicate correction
+        expect(helper.resolveScroll(210000, false)).toBe(210000);
+        expect(helper.hasPendingCorrection).toBe(false);
+
+        // Paged -> Unpaged via applyCorrection: restores pageOffset=0 with exact physical delta
+        let oldPage = helper.pageOffset,
+            oldPhys = 210000 - oldPage;
+
+        helper.syncGeometry({extent: 195000, maxExtent: 200000, viewHeight: 360});
+        expect(helper.paged).toBe(false);
+
+        let logical2 = helper.applyCorrection(210000, -40000),
+            meta2    = helper.consumeVdomUpdateMeta();
+
+        expect(logical2).toBe(170000);
+        expect(helper.pageOffset).toBe(0);
+        expect(meta2.scrollCorrection).toBe(170000 - oldPhys);
+
+        // Paged -> Unpaged via resolveScroll (e.g. maxScrollHeight raised while scrolled deep)
+        helper.syncGeometry({extent: 400000, maxExtent: 200000, viewHeight: 360});
+        helper.planScrollToOffset(170000, 220000);
+        helper.consumeVdomUpdateMeta();
+        let deepPage = helper.pageOffset;
+        expect(deepPage).toBeGreaterThan(0);
+
+        helper.syncGeometry({extent: 400000, maxExtent: 500000, viewHeight: 360});
+        expect(helper.paged).toBe(false);
+
+        let keptLogical = helper.resolveScroll(220000, false),
+            meta3       = helper.consumeVdomUpdateMeta();
+
+        expect(keptLogical, 'leaving paged mode preserves logical offset instead of dropping pageOffset').toBe(220000);
+        expect(helper.pageOffset).toBe(0);
+        expect(meta3.scrollCorrection).toBe(deepPage);
+
+        helper.destroy()
     });
 
     test('resetToTop(currentScrollTop, false) falls back to unpaged plan instead of suppressing correction while claiming paged', () => {

@@ -28,6 +28,7 @@ import Store              from '../../../../src/data/Store.mjs';
 import GridContainer      from '../../../../src/grid/Container.mjs';
 import ComponentColumn    from '../../../../src/grid/column/Component.mjs';
 import ContentSizedRows   from '../../../../src/grid/plugin/ContentSizedRows.mjs';
+import RowGeometry        from '../../../../src/grid/RowGeometry.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'),
@@ -423,13 +424,16 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
                 scrollTop_      : 0
             }
 
-            appName     = 'GridContentSizedRowsPluginTest'
-            corrections = []
-            mounted     = true
-            refreshes   = 0
-            rowGeometry = null
-            store       = createStore(10)
-            windowId    = null
+            appName         = 'GridContentSizedRowsPluginTest'
+            corrections     = []
+            maxScrollHeight = Infinity
+            mounted         = true
+            paged           = false
+            pageOffset      = 0
+            refreshes       = 0
+            rowGeometry     = null
+            store           = createStore(10)
+            windowId        = null
 
             applyScrollCorrection(correction) {
                 this.corrections.push(correction);
@@ -443,6 +447,9 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
             getMountedRows() {return []}
             getRecordId(record) {return record.id}
             getRowHeight() {return ROW_MIN}
+            getScrollExtent() {
+                return this.rowGeometry ? this.rowGeometry.totalHeight + this.rowGeometry.estimate : this.store.count * ROW_MIN
+            }
             getWrapTextFields() {return new Set()}
             hasMeasureRegion() {return false}
             hasProjectedMeasureCell() {return false}
@@ -616,6 +623,179 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
             expect(grid.view.scrollTop, 'measured height correction above anchor adjusts scrollTop').toBeGreaterThan(beforeScrollTop);
 
             assertAligned(100)
+        } finally {
+            Object.assign(Neo.main.DomAccess, original)
+        }
+    });
+
+    test('custom RowGeometry plugs in declaratively via View#pluginContentSizedRowsConfig, plugins, and runtime swap', async () => {
+        class CustomGeometryA extends RowGeometry {
+            static config = {
+                className: 'Test.Unit.Grid.ContentSizedRowsPlugin.CustomGeometryA',
+                tag      : 'alpha'
+            }
+        }
+
+        class CustomGeometryB extends RowGeometry {
+            static config = {
+                className: 'Test.Unit.Grid.ContentSizedRowsPlugin.CustomGeometryB',
+                tag      : 'beta'
+            }
+        }
+
+        let GeomA = Neo.setupClass(CustomGeometryA),
+            GeomB = Neo.setupClass(CustomGeometryB);
+
+        // 1. Declarative lazy attach via View#pluginContentSizedRowsConfig (config object form)
+        grid = createGrid({
+            contentSizedRows: true,
+            view            : {
+                pluginContentSizedRowsConfig: {
+                    rowGeometry: {module: GeomA, tag: 'configured'}
+                }
+            }
+        });
+
+        let plugin = await grid.view.contentSizedRowsReady,
+            first  = grid.view.rowGeometry;
+
+        expect(first instanceof GeomA).toBe(true);
+        expect(first.tag).toBe('configured');
+        expect(first.store).toBe(grid.store);
+        expect(first.estimate).toBe(ROW_MIN);
+
+        // 2. Runtime swap destroys the previous geometry and installs the new subclass
+        plugin.rowGeometry = GeomB;
+
+        expect(first.isDestroyed, 'replaced geometry is destroyed').toBe(true);
+        expect(grid.view.rowGeometry instanceof GeomB).toBe(true);
+        expect(grid.view.rowGeometry.tag).toBe('beta');
+        expect(grid.view.rowGeometry.store).toBe(grid.store);
+
+        grid.destroy();
+        store.destroy();
+
+        // 3. Synchronous declarative attach via view.plugins
+        grid = createGrid({
+            view: {
+                plugins: [{module: ContentSizedRows, rowGeometry: GeomA}]
+            }
+        });
+
+        expect(grid.view.rowGeometry instanceof GeomA).toBe(true);
+        expect(grid.view.rowGeometry.tag).toBe('alpha')
+    });
+
+    test('measureRowHeights and runAheadMeasure skip placeholders and read via Store#getResidentAt without fetching unloaded rows', async () => {
+        class SparseTestStore extends Store {
+            static config = {
+                className: 'Test.Unit.Grid.ContentSizedRowsPlugin.SparseTestStore'
+            }
+
+            fetchedIndexes  = []
+            residentIndexes = new Set([0, 1, 2, 14])
+
+            getAt(index) {
+                if (!this.residentIndexes.has(index)) {
+                    this.fetchedIndexes.push(index);
+                    return {id: `placeholder-${index}`, isPlaceholder: true, note: '', get: () => ''}
+                }
+
+                return super.getAt(index)
+            }
+
+            getResidentAt(index) {
+                return this.residentIndexes.has(index) ? super.getAt(index) : undefined
+            }
+        }
+
+        let SparseStoreCls = Neo.setupClass(SparseTestStore),
+            sparseStore    = Neo.create(SparseStoreCls, {
+                keyProperty: 'id',
+                data       : Array.from({length: 30}, (_, id) => ({
+                    id,
+                    badge: `Badge ${id}`,
+                    note : `Note ${id}`,
+                    units: 600
+                })),
+                model: {
+                    fields: [
+                        {name: 'id',    type: 'Integer'},
+                        {name: 'badge', type: 'String'},
+                        {name: 'note',  type: 'String'},
+                        {name: 'units', type: 'Integer'}
+                    ]
+                }
+            }),
+            baseStore      = createStore(3),
+            original       = {
+                getComputedStyle: Neo.main.DomAccess.getComputedStyle,
+                getLayoutRect   : Neo.main.DomAccess.getLayoutRect
+            };
+
+        // Base Store#getResidentAt delegates cleanly to getAt
+        expect(baseStore.getResidentAt(1)).toBe(baseStore.getAt(1));
+        baseStore.destroy();
+
+        Neo.main.DomAccess.getComputedStyle = async () => ({
+            'border-bottom-width': '1px',
+            'border-top-width'   : '0px',
+            'padding-bottom'     : '2px',
+            'padding-top'        : '2px'
+        });
+
+        Neo.main.DomAccess.getLayoutRect = async ({id}) => {
+            let ids = [].concat(id);
+
+            return ids.map(nodeId => {
+                if (nodeId === grid.view.vdom.id) {
+                    return {height: 320, width: 500}
+                }
+
+                return {height: 80, width: 200}
+            })
+        };
+
+        try {
+            grid = createGrid({
+                contentSizedRows: true,
+                height          : 360,
+                store           : sparseStore,
+                width           : 500
+            });
+
+            let plugin = await grid.view.contentSizedRowsReady;
+
+            await grid.initVnode();
+            grid.mounted = true;
+            await grid.headerToolbar.passSizeToBody();
+            grid.body.containerWidth  = 500;
+            grid.view.availableHeight = 320;
+
+            await expect.poll(() => grid.body.items.some(row => row.record) && !grid.view.isRowUpdatePending()).toBe(true);
+            await grid.view.promiseUpdate();
+
+            // Clear fetch counts from initial visible pool mount; now test mounted + ahead measurement
+            sparseStore.fetchedIndexes.length = 0;
+
+            let mountedPlaceholder = grid.body.items.find(row => row.record?.isPlaceholder)?.record;
+            expect(mountedPlaceholder, 'unloaded mounted row renders a placeholder record').toBeTruthy();
+
+            await plugin.measureRowHeights();
+            await plugin.runAheadMeasure();
+            await grid.view.promiseUpdate();
+
+            let id0  = grid.view.getRecordId(sparseStore.getResidentAt(0)),
+                id2  = grid.view.getRecordId(sparseStore.getResidentAt(2)),
+                id14 = grid.view.getRecordId(sparseStore.getResidentAt(14)),
+                idPh = grid.view.getRecordId(mountedPlaceholder);
+
+            expect(sparseStore.fetchedIndexes, 'ahead measurement must never call getAt() on unloaded rows').toEqual([]);
+            expect(grid.view.rowGeometry.hasHeight(id0), 'resident mounted row 0 was measured').toBe(true);
+            expect(grid.view.rowGeometry.hasHeight(id2), 'resident mounted row 2 was measured').toBe(true);
+            expect(grid.view.rowGeometry.hasHeight(id14), 'resident ahead row 14 was measured via getResidentAt').toBe(true);
+            expect(grid.view.rowGeometry.hasHeight(idPh), 'mounted placeholder row was never measured').toBe(false);
+            expect(grid.view.rowGeometry.measuredMean, 'measuredMean reflects only real resident rows').toBe(85)
         } finally {
             Object.assign(Neo.main.DomAccess, original)
         }

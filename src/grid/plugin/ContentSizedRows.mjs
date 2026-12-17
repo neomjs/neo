@@ -1,8 +1,9 @@
-import Base        from '../../plugin/Base.mjs';
-import Row         from '../Row.mjs';
-import RowGeometry from '../RowGeometry.mjs';
-import StringUtil  from '../../util/String.mjs';
-import VNodeUtil   from '../../util/VNode.mjs';
+import Base            from '../../plugin/Base.mjs';
+import ClassSystemUtil from '../../util/ClassSystem.mjs';
+import Row             from '../Row.mjs';
+import RowGeometry     from '../RowGeometry.mjs';
+import StringUtil      from '../../util/String.mjs';
+import VNodeUtil       from '../../util/VNode.mjs';
 
 /**
  * @summary Lazily imported `grid.View` plugin owning content-sized row geometry, measurement, and scroll anchoring.
@@ -13,6 +14,10 @@ import VNodeUtil   from '../../util/VNode.mjs';
  *
  * The plugin binds strictly to `grid.View`'s geometry, projection, and scroll-correction surface — never to `grid.Body`
  * internals — so row-window and flush ownership refactors do not invalidate plugin hooks.
+ *
+ * Records carrying a truthy `record.isPlaceholder` flag (such as unloaded slots returned by lazy or block-loaded
+ * stores) are skipped by mounted measurement, ahead-of-viewport measurement, and `recordChange` invalidation so
+ * placeholder text never enters {@link Neo.grid.RowGeometry} or poisons `measuredMean`.
  * @class Neo.grid.plugin.ContentSizedRows
  * @extends Neo.plugin.Base
  */
@@ -34,7 +39,14 @@ class ContentSizedRows extends Base {
          * @member {Boolean} disabled_=false
          * @reactive
          */
-        disabled_: false
+        disabled_: false,
+        /**
+         * Class, subclass, or config object used to instantiate the View's {@link Neo.grid.RowGeometry} when this
+         * plugin activates. Changing it at runtime swaps the active geometry cleanly while preserving scroll anchor.
+         * @member {Function|Object} rowGeometry_=RowGeometry
+         * @reactive
+         */
+        rowGeometry_: RowGeometry
     }
 
     /**
@@ -168,6 +180,20 @@ class ContentSizedRows extends Base {
     }
 
     /**
+     * Triggered after the rowGeometry config got changed.
+     * @param {Function|Object} value
+     * @param {Function|Object} oldValue
+     * @protected
+     */
+    afterSetRowGeometry(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined && !me.disabled && me.owner.isConstructed) {
+            me.updateRowGeometry(true)
+        }
+    }
+
+    /**
      * @summary Computes the scroll offset at which a row meets an edge of the view.
      * At the `top` edge its top meets the view's top. At the `bottom` edge its bottom meets the view's bottom,
      * unless the row is taller than the view, which shows its top.
@@ -180,10 +206,17 @@ class ContentSizedRows extends Base {
     alignedScrollTop({edge, index}) {
         let {owner}       = this,
             {rowGeometry} = owner,
+            available     = owner.getAvailableHeight(),
             top           = rowGeometry.offsetAt(index),
-            bottom        = rowGeometry.offsetAt(index + 1) - owner.getAvailableHeight();
+            bottom        = rowGeometry.offsetAt(index + 1) - available,
+            target        = edge === 'top' ? top : Math.min(top, bottom),
+            extent        = owner.getScrollExtent();
 
-        return Math.max(0, edge === 'top' ? top : Math.min(top, bottom))
+        if (extent > 0) {
+            target = Math.min(target, Math.max(0, extent - available))
+        }
+
+        return Math.max(0, target)
     }
 
     /**
@@ -212,9 +245,14 @@ class ContentSizedRows extends Base {
         target     = me.#navigationTarget;
         correction = target?.landed ? me.alignedScrollTop(target) - scrollTop : rowGeometry.offsetAt(anchor) - offset;
 
-        if (correction !== 0) {
+        if (
+            correction !== 0 ||
+            owner.paged ||
+            owner.pageOffset > 0 ||
+            (rowGeometry.totalHeight !== totalHeight && owner.getScrollExtent() > owner.maxScrollHeight)
+        ) {
             // The target follows its own correction, so the new offset does not end it
-            if (target?.landed) {
+            if (correction !== 0 && target?.landed) {
                 target.scrollTop = scrollTop + correction
             }
 
@@ -235,6 +273,22 @@ class ContentSizedRows extends Base {
         me.#measureRows.forEach(row => row.destroy());
         me.#measureRows.clear();
         me.owner?.clearMeasureProjectionNodes()
+    }
+
+    /**
+     * @summary Clears in-flight measurement generations, held thumb-drag batches, and navigation anchoring.
+     * @protected
+     */
+    clearPendingState() {
+        let me = this;
+
+        me.#measureGeneration++;
+        me.#fontRefresh      = null;
+        me.#heldHeights      = null;
+        me.#heldExtraHeights = null;
+        me.#heldEstimate     = false;
+        me.#heldReset        = false;
+        me.#navigationTarget = null
     }
 
     /**
@@ -262,6 +316,20 @@ class ContentSizedRows extends Base {
             owner.rowGeometry.estimate = Math.max(rowHeight, Math.round(owner.rowGeometry.measuredMean || rowHeight));
             return true
         })
+    }
+
+    /**
+     * @summary Creates the {@link Neo.grid.RowGeometry} instance installed on the owning View.
+     * Resolves {@link #rowGeometry} (class, subclass, or config object) with the View's `estimate`, `getRecordId`, and `store`.
+     * @param {Object}              defaults             Default config values bound from the owning View
+     * @param {Number}              defaults.estimate    Initial estimated row height in px from the View
+     * @param {Function}            defaults.getRecordId Record-to-id resolver bound to the owning View
+     * @param {Neo.data.Store|null} defaults.store       Store instance currently attached to the owning View
+     * @returns {Neo.grid.RowGeometry}
+     * @protected
+     */
+    createRowGeometry(defaults) {
+        return ClassSystemUtil.beforeSetInstance(this.rowGeometry, RowGeometry, defaults)
     }
 
     /**
@@ -384,7 +452,7 @@ class ContentSizedRows extends Base {
 
         if (wrapFields.size > 0) {
             owner.getMountedRows().forEach(row => {
-                row.record && !row.isVdomUpdating && row.vdom.cn.forEach(cell => {
+                row.record && !row.record.isPlaceholder && !row.isVdomUpdating && row.vdom.cn.forEach(cell => {
                     let text = cell.cn?.[0],
                         // A component cell names the vdom of its wrapped text, as grid.column.component.Tree does
                         textId = text?.cls?.includes('neo-grid-cell-text') ? text.id : row.components?.[cell.data?.field]?.textVdom?.id;
@@ -582,7 +650,7 @@ class ContentSizedRows extends Base {
         let me      = this,
             {owner} = me;
 
-        if (!me.disabled && owner.rowGeometry && fields.length) {
+        if (!me.disabled && owner.rowGeometry && fields.length && !record.isPlaceholder) {
             let id = owner.getRecordId(record);
 
             me.#recordVersions.set(id, (me.#recordVersions.get(id) || 0) + 1);
@@ -742,8 +810,14 @@ class ContentSizedRows extends Base {
         }
 
         for (let index of indexes) {
-            let record = store.getAt(index),
-                id     = owner.getRecordId(record);
+            let record = store.getResidentAt(index),
+                id;
+
+            if (!record || record.isPlaceholder) {
+                continue
+            }
+
+            id = owner.getRecordId(record);
 
             for (let {column, columnIndex, isLastColumn, regionId, theme, width} of columns) {
                 let key = me.#measureKeys.get(id)?.get(column.dataField);
@@ -922,7 +996,7 @@ class ContentSizedRows extends Base {
 
         me.#navigationTarget = target;
 
-        Neo.main.DomAccess.scrollTo({id: owner.id, value: target.scrollTop, windowId: owner.windowId})
+        owner.scrollToOffset(target.scrollTop)
     }
 
     /**
@@ -1002,10 +1076,11 @@ class ContentSizedRows extends Base {
     }
 
     /**
-     * @summary Creates or retires the View's {@link Neo.grid.RowGeometry} when this plugin enables or disables, preserving scroll anchor position.
+     * @summary Creates, swaps, or retires the View's {@link Neo.grid.RowGeometry} when this plugin enables, swaps geometry, or disables, preserving scroll anchor position.
+     * @param {Boolean} [replace=false] True to replace an active geometry instance with the current {@link #rowGeometry} config
      * @protected
      */
-    updateRowGeometry() {
+    updateRowGeometry(replace=false) {
         let me                       = this,
             {owner}                  = me,
             rowHeight                = owner.getRowHeight(),
@@ -1016,7 +1091,15 @@ class ContentSizedRows extends Base {
             // How far into the anchor row the view starts, as a share of its height
             inside                   = (scrollTop - offsetOf(rowGeometry)) / (heightOf(rowGeometry) || 1);
 
-        if (!me.disabled && !rowGeometry) {
+        if (!me.disabled && (!rowGeometry || replace)) {
+            if (rowGeometry) {
+                me.clearPendingState();
+                me.clearMeasureProjection();
+                rowGeometry.destroy()
+            } else {
+                Neo.currentWorker.on('fontChange', me.onFontChange, me)
+            }
+
             // A new geometry knows no heights: every mounted row is measured again
             me.#measuredCells = new WeakMap();
             me.#textHeights.clear();
@@ -1024,23 +1107,13 @@ class ContentSizedRows extends Base {
             me.#recordVersions.clear();
             me.#measureLayout = [];
 
-            Neo.currentWorker.on('fontChange', me.onFontChange, me);
-
-            owner.setRowGeometry(Neo.create({
-                module     : RowGeometry,
+            owner.setRowGeometry(me.createRowGeometry({
                 estimate   : rowHeight,
                 getRecordId: record => owner.getRecordId(record),
                 store      : owner.store
             }))
         } else if (me.disabled && rowGeometry) {
-            me.#measureGeneration++;
-            me.#fontRefresh      = null;
-            me.#heldHeights      = null;
-            me.#heldExtraHeights = null;
-            me.#heldEstimate     = false;
-            me.#heldReset        = false;
-            me.#navigationTarget = null;
-
+            me.clearPendingState();
             Neo.currentWorker.un('fontChange', me.onFontChange, me);
             me.clearMeasureProjection();
             rowGeometry.destroy();
@@ -1053,7 +1126,14 @@ class ContentSizedRows extends Base {
             let next       = owner.rowGeometry,
                 correction = Math.round(offsetOf(next) + inside * heightOf(next)) - scrollTop;
 
-            correction !== 0 && owner.applyScrollCorrection(correction);
+            if (
+                correction !== 0 ||
+                owner.paged ||
+                owner.pageOffset > 0 ||
+                owner.getScrollExtent() > owner.maxScrollHeight
+            ) {
+                owner.applyScrollCorrection(correction)
+            }
 
             owner.refreshRowGeometry(true)
         }
