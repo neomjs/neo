@@ -127,7 +127,7 @@ function createOl() {
         Map,
         View,
         color  : {asArray: color => named[color]},
-        easing: {easeOut: value => value},
+        easing : {easeOut: value => value},
         control: {Attribution: class Attribution extends Options {}, FullScreen: class FullScreen extends Options {}, Zoom: class Zoom extends Options {}},
         geom   : {Point: class Point extends Options {}},
         layer  : {Tile: class Tile extends Options {}, Vector: class Vector extends Options {}},
@@ -347,15 +347,15 @@ test.describe('main.addon.OpenStreetMaps markers and messages', () => {
         });
 
         const result = addon.setZoom({
-            id: mapId,
-            value: 19,
-            duration: 0
+            id       : mapId,
+            value    : 19,
+            duration : 0
         });
 
         expect(result).toMatchObject({
-            success: true,
+            success : true,
             mapId,
-            zoom: 18
+            zoom    : 18
         });
 
         expect(map.getView().getZoom()).toBe(18);

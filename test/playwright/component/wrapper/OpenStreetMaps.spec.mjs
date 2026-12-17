@@ -65,12 +65,12 @@ const createOpenLayersFixture = () => {
     globalThis.ol = {
         Map,
         View,
-        control: {Attribution: Control, FullScreen: Control, Zoom: Control},
-        easing: {easeOut: value => value},
-        geom: {Point: class Point {}},
-        layer: {Tile: Layer, Vector: Layer},
-        proj: {useGeographic() {}},
-        source: {OSM: class OSM {}, Vector: VectorSource}
+        control : {Attribution: Control, FullScreen: Control, Zoom: Control},
+        easing  : {easeOut: value => value},
+        geom    : {Point: class Point {}},
+        layer   : {Tile: Layer, Vector: Layer},
+        proj    : {useGeographic() {}},
+        source  : {OSM: class OSM {}, Vector: VectorSource}
     };
 };
 
@@ -126,7 +126,7 @@ test.describe('examples/component/wrapper/openStreetMaps', () => {
          * @returns {Promise<{field: String, wrapper: Number, view: Number}>}
          */
         const readZooms = async () => page.evaluate(async id => {
-            const reply = await Neo.worker.App.getConfigs({id, keys: ['zoom']});
+            const reply  = await Neo.worker.App.getConfigs({id, keys: ['zoom']});
             const [zoom] = reply?.data ?? reply;
 
             return {
