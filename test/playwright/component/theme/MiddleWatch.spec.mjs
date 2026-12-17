@@ -383,66 +383,58 @@ test('at the cover camera\'s width the header keeps the clock, the Run button, t
     }
 });
 
-test('cover-width form rows still align', async ({page}) => {
-    const themes    = ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-mnemosyne-dark'],
-          viewports = [{width: 1440, height: 900}, {width: 960, height: 540}];
+test('at the cover camera\'s width the record reads whole and its three rows share their edges, in both stock schemes', async ({page}) => {
+    await page.setViewportSize({width: 960, height: 540});
 
-    for (const viewport of viewports) {
-        await page.setViewportSize(viewport);
+    for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light']) {
+        await openHeld(page, theme);
+        await expect(page.locator('.middle-watch')).toHaveClass(new RegExp(theme));
+        await expect(field(page, 'planned')).toHaveValue('Filter change, 08:00');
 
-        for (const theme of themes) {
-            await openHeld(page, theme);
-            await expect(page.locator('.middle-watch')).toHaveClass(new RegExp(theme));
+        // No field cuts its value, and the note for the relief shows its last line
+        for (const name of ['heldBy', 'limit', 'nextCheck', 'planned', 'reading', 'state']) {
+            await expect.poll(() => field(page, name).evaluate(node => node.scrollWidth <= node.clientWidth),
+                `${theme}: ${name} shows its value`).toBe(true)
+        }
 
-            if (viewport.width === 960 && theme !== 'neo-theme-mnemosyne-dark') {
-                await expect(field(page, 'planned')).toHaveValue('Filter change, 08:00');
+        await expect.poll(() => field(page, 'note').evaluate(node => node.scrollHeight <= node.clientHeight),
+            `${theme}: the note shows its last line`).toBe(true);
 
-                // No field cuts its value, and the note for the relief shows its last line
-                for (const name of ['heldBy', 'limit', 'nextCheck', 'planned', 'reading', 'state']) {
-                    await expect.poll(() => field(page, name).evaluate(node => node.scrollWidth <= node.clientWidth),
-                        `${theme}: ${name} shows its value`).toBe(true)
-                }
+        // The note ends where the form's second column ends, and the readings sit under its third
+        await expect(page.locator('.mw-two .mw-trend')).toBeVisible();
 
-                await expect.poll(() => field(page, 'note').evaluate(node => node.scrollHeight <= node.clientHeight),
-                    `${theme}: the note shows its last line`).toBe(true);
+        const edges = await page.evaluate(() => {
+            const box    = node => node.getBoundingClientRect(),
+                  fields = [...document.querySelectorAll('.mw-form > .neo-textfield')].map(box),
+                  note   = box(document.querySelector('.mw-two .mw-note')),
+                  trend  = box(document.querySelector('.mw-two .mw-trend'));
 
-                // The note ends where the form's second column ends, and the readings sit under its third
-                await expect(page.locator('.mw-two .mw-trend')).toBeVisible();
+            return [
+                ['left',  fields[0].left,  fields[3].left,  note.left],
+                ['split', fields[1].right, fields[4].right, note.right],
+                ['third', fields[2].left,  fields[5].left,  trend.left],
+                ['right', fields[2].right, fields[5].right, trend.right]
+            ]
+        });
 
-                const edges = await page.evaluate(() => {
-                    const box    = node => node.getBoundingClientRect(),
-                          fields = [...document.querySelectorAll('.mw-form > .neo-textfield')].map(box),
-                          note   = box(document.querySelector('.mw-two .mw-note')),
-                          trend  = box(document.querySelector('.mw-two .mw-trend'));
+        for (const [name, ...values] of edges) {
+            expect(Math.max(...values) - Math.min(...values), `${theme}: the ${name} edge`).toBeLessThanOrEqual(1)
+        }
 
-                    return [
-                        ['left',  fields[0].left,  fields[3].left,  note.left],
-                        ['split', fields[1].right, fields[4].right, note.right],
-                        ['third', fields[2].left,  fields[5].left,  trend.left],
-                        ['right', fields[2].right, fields[5].right, trend.right]
-                    ]
-                });
+        // A time column's header ends where its times end. A spaced header's last letter carries its spacing too.
+        // The fog bank is open at 03:12 and at 04:00 and keeps both times; the crossing is tied by the relief
+        const textRight = node => {
+            const range = document.createRange();
 
-                for (const [name, ...values] of edges) {
-                    expect(Math.max(...values) - Math.min(...values), `${theme}: the ${name} edge`).toBeLessThanOrEqual(1)
-                }
+            range.selectNodeContents(node);
+            return range.getBoundingClientRect().right - (parseFloat(getComputedStyle(node).letterSpacing) || 0)
+        };
 
-                // A time column's header ends where its times end. A spaced header's last letter carries its spacing too.
-                // The fog bank is open at 03:12 and at 04:00 and keeps both times; the crossing is tied by the relief
-                const textRight = node => {
-                    const range = document.createRange();
+        for (const [index, name] of [[2, 'since'], [3, 'nextCheck']]) {
+            const header = await page.locator('.mw-threads .neo-grid-header-button .neo-button-text').nth(index).evaluate(textRight),
+                  cell   = await row(page, 'Fog bank ahead').locator(`[data-field="${name}"]`).evaluate(textRight);
 
-                    range.selectNodeContents(node);
-                    return range.getBoundingClientRect().right - (parseFloat(getComputedStyle(node).letterSpacing) || 0)
-                };
-
-                for (const [index, name] of [[2, 'since'], [3, 'nextCheck']]) {
-                    const header = await page.locator('.mw-threads .neo-grid-header-button .neo-button-text').nth(index).evaluate(textRight),
-                          cell   = await row(page, 'Fog bank ahead').locator(`[data-field="${name}"]`).evaluate(textRight);
-
-                    expect(Math.abs(header - cell), `${theme}: the ${name} header over its times`).toBeLessThanOrEqual(1.5)
-                }
-            }
+            expect(Math.abs(header - cell), `${theme}: the ${name} header over its times`).toBeLessThanOrEqual(1.5)
         }
     }
 });
