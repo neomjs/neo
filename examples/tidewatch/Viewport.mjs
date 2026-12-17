@@ -15,8 +15,8 @@ class DispatchViewport extends Viewport {
         className: 'Neo.examples.tidewatch.Viewport',
         /** @member {String[]} cls Scopes the example styling and browser assertions. */
         cls: ['tidewatch-viewport'],
-        /** @member {Object} layout Stacks the example views vertically. */
-        layout: {ntype: 'vbox', align: 'stretch'}
+        /** @member {Object} layout Places the title, secondary action and workspace in the example grid. */
+        layout: {ntype: 'grid'}
     }
 
     /**
@@ -44,7 +44,7 @@ class DispatchViewport extends Viewport {
             {
                 module : Button,
                 flex   : 'none',
-                style  : {alignSelf: 'flex-end'},
+                cls    : ['tidewatch-simulate'],
                 text   : 'Simulate external update',
                 handler: 'up.onAdvance'
             },
@@ -54,8 +54,6 @@ class DispatchViewport extends Viewport {
             })}
         ])
     }
-
-
 }
 
 export default Neo.setupClass(DispatchViewport);
