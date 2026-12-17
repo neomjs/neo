@@ -803,19 +803,54 @@ class Tree extends Base {
     }
 
     /**
-     * @summary Opens or closes one folder, as a click on it does: the open class, the sticky header, the child list,
-     * `aria-expanded` and the record's `collapsed` field change together.
+     * @summary Opens or closes one folder, invoking `onFolderItemClick()` when expanding so lazy-loading
+     * subclasses can load children before opening or cancel expansion by returning `false`.
      *
      * Keyboard navigation in `Neo.selection.TreeModel` uses this to expand and collapse folders.
-     * @param {Object} record The folder's record
-     * @param {Boolean} isOpen
-     * @returns {Boolean} true if the folder open state changed
+     * Remains synchronous when `onFolderItemClick()` returns `undefined` or `false`, and returns a
+     * Promise resolving to the change flag when `onFolderItemClick()` returns a thenable.
+     * @param {Object}  record The folder's record
+     * @param {Boolean} isOpen True to expand the folder, false to collapse it
+     * @returns {Boolean|Promise<Boolean>} true if the folder open state changed
      */
     toggleFolder(record, isOpen) {
-        let me   = this,
-            node = record && !record.isLeaf && me.getVdomChild(me.getItemId(record[me.getKeyProperty()]));
+        let me      = this,
+            vnodeId = record && !record.isLeaf ? me.getItemId(record[me.getKeyProperty()]) : null,
+            node    = vnodeId ? me.getVdomChild(vnodeId) : null,
+            hookResult;
 
-        if (node && me.#setFolderOpen(node, isOpen, record)) {
+        if (!node || node.cls.includes('neo-folder-open') === Boolean(isOpen)) {
+            return false
+        }
+
+        if (isOpen) {
+            hookResult = me.onFolderItemClick(record, node);
+
+            if (hookResult === false) {
+                return false
+            }
+
+            if (Neo.isFunction(hookResult?.then)) {
+                return hookResult.then(result => {
+                    if (result === false || me.isDestroyed) {
+                        return false
+                    }
+
+                    let freshNode = me.getVdomChild(vnodeId);
+
+                    if (freshNode && me.#setFolderOpen(freshNode, true, record)) {
+                        me.update();
+                        return true
+                    }
+
+                    return false
+                })
+            }
+
+            node = me.getVdomChild(vnodeId)
+        }
+
+        if (node && me.#setFolderOpen(node, Boolean(isOpen), record)) {
             me.update();
             return true
         }

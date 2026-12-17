@@ -1,4 +1,5 @@
 import ListModel from './ListModel.mjs';
+import NeoArray  from '../util/Array.mjs';
 
 /**
  * @summary The selection model of `Neo.tree.List`, with the arrow keys of the WAI-ARIA Tree View pattern.
@@ -27,6 +28,21 @@ class TreeModel extends ListModel {
          */
         ntype: 'selection-treemodel'
     }
+
+    /**
+     * Keys added to `view.navigator.workerKeys` by {@link #register}, tracked so {@link #unregister}
+     * removes only what this model added without touching caller-supplied keys.
+     * @member {String[]|null} #addedWorkerKeys=null
+     * @private
+     */
+    #addedWorkerKeys = null
+    /**
+     * True when {@link #register} created `view.navigator.workerKeys` itself rather than extending a
+     * caller-supplied array.
+     * @member {Boolean} #createdWorkerKeys=false
+     * @private
+     */
+    #createdWorkerKeys = false
 
     /**
      * @summary Returns the record of the first selected item, or null.
@@ -78,6 +94,18 @@ class TreeModel extends ListModel {
         walk(null);
 
         return records
+    }
+
+    /**
+     * @summary Returns the arrow keys this selection model handles in the App Worker so the Main-thread
+     * `Navigator` cancels browser defaults without also moving DOM focus on the same keystroke.
+     * @param {Neo.tree.List} view The registered tree view
+     * @returns {String[]}
+     */
+    getWorkerKeys(view) {
+        return view.selectOnFocus
+            ? ['ArrowLeft', 'ArrowRight']
+            : ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight']
     }
 
     /**
@@ -214,6 +242,44 @@ class TreeModel extends ListModel {
     }
 
     /**
+     * @summary Registers DOM/key listeners and declares this model's arrow keys on `component.navigator.workerKeys`
+     * without clobbering any caller-supplied navigator config.
+     * @param {Neo.component.Base} component The tree view registering this selection model
+     */
+    register(component) {
+        super.register(component);
+
+        let me         = this,
+            workerKeys = me.getWorkerKeys(component),
+            added      = [],
+            existing;
+
+        me.#addedWorkerKeys   = null;
+        me.#createdWorkerKeys = false;
+
+        if (workerKeys.length > 0) {
+            component.navigator ||= {};
+
+            existing              = Array.isArray(component.navigator.workerKeys) ? component.navigator.workerKeys : null;
+            me.#createdWorkerKeys = !existing;
+
+            if (!existing) {
+                existing                       = [];
+                component.navigator.workerKeys = existing
+            }
+
+            workerKeys.forEach(key => {
+                if (!existing.includes(key)) {
+                    existing.push(key);
+                    added.push(key)
+                }
+            });
+
+            me.#addedWorkerKeys = added
+        }
+    }
+
+    /**
      * @summary Selects the first visible item.
      */
     selectFirstVisible() {
@@ -237,6 +303,33 @@ class TreeModel extends ListModel {
         me.select(itemId);
 
         !view.selectOnFocus && view.mounted && view.focus?.(itemId)
+    }
+
+    /**
+     * @summary Removes the `workerKeys` added by {@link #register} before tearing down listeners.
+     */
+    unregister() {
+        let me     = this,
+            {view} = me;
+
+        if (!view) {
+            return
+        }
+
+        if (!view.isDestroying && me.#addedWorkerKeys?.length && Array.isArray(view.navigator?.workerKeys)) {
+            me.#addedWorkerKeys.forEach(key => {
+                NeoArray.remove(view.navigator.workerKeys, key)
+            });
+
+            if (me.#createdWorkerKeys && view.navigator.workerKeys.length === 0) {
+                delete view.navigator.workerKeys
+            }
+        }
+
+        me.#addedWorkerKeys   = null;
+        me.#createdWorkerKeys = false;
+
+        super.unregister()
     }
 }
 

@@ -114,6 +114,16 @@ class TreeAccordionModel extends TreeModel {
     }
 
     /**
+     * @summary Keeps `ArrowDown` and `ArrowUp` with the Main-thread `Navigator` while claiming
+     * `ArrowLeft` and `ArrowRight` for accordion fold and traversal logic.
+     * @param {Neo.tree.List} view The registered accordion tree view
+     * @returns {String[]}
+     */
+    getWorkerKeys(view) {
+        return ['ArrowLeft', 'ArrowRight']
+    }
+
+    /**
      * @summary ArrowDown stays with the Navigator, which moves the focus. `Neo.selection.TreeModel` moves the selection
      * on ArrowDown, the accordion keeps its own navigation on ArrowLeft and ArrowRight.
      * @param {Object} data

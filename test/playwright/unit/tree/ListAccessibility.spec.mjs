@@ -8,13 +8,12 @@ setup({
     }
 });
 
-import {test, expect}  from '@playwright/test';
-import Neo             from '../../../../src/Neo.mjs';
-import * as core       from '../../../../src/core/_export.mjs';
-import InstanceManager from '../../../../src/manager/Instance.mjs';
-import Accordion       from '../../../../src/tree/Accordion.mjs';
-import TreeList        from '../../../../src/tree/List.mjs';
-import VDomUtil        from '../../../../src/util/VDom.mjs';
+import {test, expect} from '@playwright/test';
+import Neo            from '../../../../src/Neo.mjs';
+import * as core      from '../../../../src/core/_export.mjs';
+import Accordion      from '../../../../src/tree/Accordion.mjs';
+import TreeList       from '../../../../src/tree/List.mjs';
+import VDomUtil       from '../../../../src/util/VDom.mjs';
 
 /**
  * @summary WAI-ARIA Tree View semantics of `Neo.tree.List` and the arrow keys of `Neo.selection.TreeModel`.
@@ -223,6 +222,76 @@ test.describe('Neo.tree.List WAI-ARIA tree semantics', () => {
 
         expect(tree.toggleFolder(tree.store.get('b'), true)).toBe(false);
         expect(node('b')).not.toHaveProperty('aria-expanded')
+    });
+
+    test('toggleFolder() awaits async lazy-loading onFolderItemClick() and opens the refreshed node', async () => {
+        await createTree({
+            store: {
+                model: {fields},
+                data : [
+                    {id: 'lazy', name: 'Lazy Folder', parentId: null, isLeaf: false, collapsed: true}
+                ]
+            }
+        });
+
+        let hookCalls = 0;
+
+        tree.onFolderItemClick = async record => {
+            hookCalls++;
+            await Promise.resolve();
+            tree.store.add({id: 'lazy1', name: 'Loaded Child', parentId: record.id, isLeaf: true})
+        };
+
+        const pending = tree.toggleFolder(tree.store.get('lazy'), true);
+
+        expect(typeof pending?.then).toBe('function');
+        expect(await pending).toBe(true);
+        expect(hookCalls).toBe(1);
+        expect(node('lazy')['aria-expanded']).toBe(true);
+        expect(node('lazy').cls).toContain('neo-folder-open');
+        expect(childList('lazy').removeDom).toBe(false);
+        expect(node('lazy1').role).toBe('treeitem');
+        expect(tree.store.get('lazy').collapsed).toBe(false);
+
+        // Already open: no-op synchronously without re-invoking onFolderItemClick
+        expect(tree.toggleFolder(tree.store.get('lazy'), true)).toBe(false);
+        expect(hookCalls).toBe(1)
+    });
+
+    test('toggleFolder() cancels expansion when onFolderItemClick() returns false synchronously or async', async () => {
+        await createTree();
+
+        tree.onFolderItemClick = () => false;
+
+        expect(tree.toggleFolder(tree.store.get('c'), true)).toBe(false);
+        expect(node('c')['aria-expanded']).toBe(false);
+        expect(node('c').cls).not.toContain('neo-folder-open');
+        expect(tree.store.get('c').collapsed).toBe(true);
+
+        tree.onFolderItemClick = async () => false;
+
+        expect(await tree.toggleFolder(tree.store.get('c'), true)).toBe(false);
+        expect(node('c')['aria-expanded']).toBe(false);
+        expect(node('c').cls).not.toContain('neo-folder-open');
+        expect(tree.store.get('c').collapsed).toBe(true)
+    });
+
+    test('toggleFolder() resolves false cleanly if the tree is destroyed while async onFolderItemClick() is pending', async () => {
+        await createTree();
+
+        let release;
+
+        tree.onFolderItemClick = () => new Promise(resolve => {
+            release = resolve
+        });
+
+        const pending = tree.toggleFolder(tree.store.get('c'), true);
+
+        tree.destroy();
+        tree = null;
+        release();
+
+        expect(await pending).toBe(false)
     })
 });
 
@@ -431,6 +500,37 @@ test.describe('Neo.selection.TreeModel arrow keys', () => {
         ['onKeyDownDown', 'onKeyDownLeft', 'onKeyDownRight', 'onKeyDownUp'].forEach(fn => {
             expect(fns).toContain(fn)
         })
+    });
+
+    test('register() declares workerKeys on tree.navigator and unregister() cleans up without clobbering caller keys', async () => {
+        await createTree();
+
+        expect(tree.navigator.workerKeys).toEqual(['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight']);
+
+        model().unregister();
+        expect(tree.navigator.workerKeys).toBeUndefined();
+
+        tree.destroy();
+
+        await createTree({
+            navigator: {
+                workerKeys: ['Home', 'ArrowLeft'],
+                wrap      : true
+            }
+        });
+
+        expect(tree.navigator.wrap).toBe(true);
+        expect(tree.navigator.workerKeys).toEqual(['Home', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight']);
+
+        model().unregister();
+        expect(tree.navigator.wrap).toBe(true);
+        expect(tree.navigator.workerKeys).toEqual(['Home', 'ArrowLeft'])
+    });
+
+    test('with selectOnFocus, workerKeys claims only ArrowLeft and ArrowRight', async () => {
+        await createTree({selectOnFocus: true});
+
+        expect(tree.navigator.workerKeys).toEqual(['ArrowLeft', 'ArrowRight'])
     })
 });
 
@@ -477,5 +577,18 @@ test.describe('Neo.selection.TreeAccordionModel keeps its own keys', () => {
         expect(accordion.getVdomChild(folderId)['aria-expanded']).toBe(false);
         expect(accordion.getVdomChild(folderId).cls).not.toContain('neo-folder-open');
         expect(record.collapsed).toBe(true)
+    });
+
+    test('TreeAccordionModel keeps ArrowDown and ArrowUp with the Navigator in workerKeys', async () => {
+        accordion = Neo.create(Accordion, {
+            appName,
+            rootParentsAreCollapsible : true,
+            showCollapseExpandAllIcons: false,
+            store                     : {model: {fields}, data: data.map(item => ({...item}))}
+        });
+
+        await accordion.initVnode();
+
+        expect(accordion.navigator.workerKeys).toEqual(['ArrowLeft', 'ArrowRight'])
     })
 });
