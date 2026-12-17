@@ -92,7 +92,7 @@ class Viewport extends BaseViewport {
         // the correct responsive state before render. Each window keeps its own measure.
         let viewportWidth = (Neo.windowConfigs?.[me.windowId] || Neo.config).viewportWidth;
 
-        if (me.size == null && viewportWidth != null) {
+        if (me.size == null && viewportWidth > 0) {
             me.size = me.getSize(viewportWidth)
         }
 

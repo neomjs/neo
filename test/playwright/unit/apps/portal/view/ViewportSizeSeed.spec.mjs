@@ -83,5 +83,40 @@ test.describe('Portal Viewport seeds `size` from the boot-time viewport width (#
         const viewport = createViewport({windowId: 987});
 
         expect(viewport.size).toBe('x-small')
+    });
+
+    test('a zero viewportWidth leaves size unset for hidden or detached windows', () => {
+        Neo.config.viewportWidth = 0;
+
+        const viewport = createViewport();
+
+        expect(viewport.size).toBeNull()
+    });
+
+    test('the 640 / 641 px breakpoint boundary resolves cleanly between x-small and small', () => {
+        Neo.config.viewportWidth = 640;
+        const phoneViewport = createViewport();
+
+        Neo.config.viewportWidth = 641;
+        const smallViewport = createViewport();
+
+        expect(phoneViewport.size).toBe('x-small');
+        expect(smallViewport.size).toBe('small')
+    });
+
+    test('a subsequent resize event updates a seeded viewport size', () => {
+        Neo.config.viewportWidth = 390;
+
+        const viewport = createViewport();
+
+        expect(viewport.size).toBe('x-small');
+
+        viewport.onResize({
+            borderBoxSize: {inlineSize: 1200},
+            id           : viewport.id
+        });
+
+        expect(viewport.size).toBe('medium');
+        expect(viewport.stateProvider.getData('size')).toBe('medium')
     })
 });
