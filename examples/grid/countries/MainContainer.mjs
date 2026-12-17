@@ -108,7 +108,7 @@ class MainContainer extends Viewport {
      * @returns {Object}
      */
     static growth({value}) {
-        if (this.missing(value)) {
+        if (MainContainer.missing(value)) {
             return {cls: ['countries-missing'], text: '–'}
         }
 
