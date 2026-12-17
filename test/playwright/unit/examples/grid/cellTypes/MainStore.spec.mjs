@@ -2,15 +2,15 @@ import {setup} from '../../../../setup.mjs';
 
 setup({appConfig: {name: 'CellTypesStoreTest'}});
 
-import {test, expect}                  from '@playwright/test';
-import Neo                             from '../../../../../../src/Neo.mjs';
-import * as core                       from '../../../../../../src/core/_export.mjs';
-import MainStore, {buildDirectoryRows} from '../../../../../../examples/grid/cellTypes/MainStore.mjs';
+import {test, expect} from '@playwright/test';
+import Neo            from '../../../../../../src/Neo.mjs';
+import * as core      from '../../../../../../src/core/_export.mjs';
+import MainStore      from '../../../../../../examples/grid/cellTypes/MainStore.mjs';
 
 test.describe('examples/grid/cellTypes MainStore', () => {
     test('builds 32 deterministic public maintainer rows with non-empty values for every column type', () => {
-        const firstRun  = buildDirectoryRows(),
-              secondRun = buildDirectoryRows();
+        const firstRun  = MainStore.buildDirectoryRows(),
+              secondRun = MainStore.buildDirectoryRows();
 
         expect(firstRun).toHaveLength(32);
         expect(secondRun).toEqual(firstRun);

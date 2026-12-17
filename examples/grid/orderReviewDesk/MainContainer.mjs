@@ -8,7 +8,7 @@ import MainContainerController    from './MainContainerController.mjs';
 import MainContainerStateProvider from './MainContainerStateProvider.mjs';
 import NumberField                from '../../../src/form/field/Number.mjs';
 import Viewport                   from '../../../src/container/Viewport.mjs';
-import {MAX_ORDER_QTY}            from './orderData.mjs';
+import OrderData                  from './OrderData.mjs';
 
 const dateFormatter = new Intl.DateTimeFormat('en-US', {
     day  : '2-digit',
@@ -226,7 +226,7 @@ class MainContainer extends Viewport {
                         clearable        : false,
                         errorTextMaxValue: ({maxValue}) => `Max ${maxValue} units`,
                         errorTextMinValue: ({minValue}) => `Min ${minValue} unit`,
-                        maxValue         : MAX_ORDER_QTY,
+                        maxValue         : OrderData.MAX_ORDER_QTY,
                         minValue         : 1,
                         required         : true
                     }

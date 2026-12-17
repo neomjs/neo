@@ -375,91 +375,6 @@
         "count": 1
     },
     {
-        "file": "examples/grid/cellTypes/MainStore.mjs",
-        "name": "buildDirectoryRows",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/cellTypes/MainStore.mjs",
-        "name": "createSeededRandom",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/countries/MainContainer.mjs",
-        "name": "growth",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/countries/MainContainer.mjs",
-        "name": "missing",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/countries/MainContainer.mjs",
-        "name": "show",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/headerGroups/MainContainer.mjs",
-        "name": "quarter",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/issues/MainContainer.mjs",
-        "name": "chipRenderer",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/issues/MainContainer.mjs",
-        "name": "slug",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/issues/MainContainer.mjs",
-        "name": "textRenderer",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/pinnedColumns/MainContainer.mjs",
-        "name": "renderer",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/serverSide/MainContainer.mjs",
-        "name": "count",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/streaming/StreamConnection.mjs",
-        "name": "buildSettlementLine",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/streaming/StreamConnection.mjs",
-        "name": "pad2",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/streaming/StreamConnection.mjs",
-        "name": "pad3",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/tree/MainStore.mjs",
-        "name": "buildRollupData",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/treeBigData/GridContainer.mjs",
-        "name": "hours",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/treeBigData/MainStore.mjs",
-        "name": "nth",
-        "count": 1
-    },
-    {
         "file": "examples/list/onAir/Viewport.mjs",
         "name": "studioTime",
         "count": 1
@@ -832,16 +747,6 @@
     {
         "file": "examples/data/pipeline/Orders.mjs",
         "name": "createOrdersBlob",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/orderReviewDesk/orderData.mjs",
-        "name": "formatOrderId",
-        "count": 1
-    },
-    {
-        "file": "examples/grid/orderReviewDesk/orderData.mjs",
-        "name": "generateOrders",
         "count": 1
     },
     {

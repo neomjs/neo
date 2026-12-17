@@ -1,5 +1,5 @@
-import ComponentController                                  from '../../../src/controller/Component.mjs';
-import {DEFAULT_ORDER_COUNT, MAX_ORDER_QTY, generateOrders} from './orderData.mjs';
+import ComponentController from '../../../src/controller/Component.mjs';
+import OrderData           from './OrderData.mjs';
 
 const currencyFormatter = new Intl.NumberFormat('en-US', {
     currency             : 'USD',
@@ -92,12 +92,12 @@ class MainContainerController extends ComponentController {
         let me            = this,
             store         = me.getStore('orders'),
             stateProvider = me.getStateProvider(),
-            rows          = generateOrders(DEFAULT_ORDER_COUNT),
+            rows          = OrderData.generateOrders(OrderData.DEFAULT_ORDER_COUNT),
             exceptionKeys = new Set();
 
         for (let i = 0, len = rows.length; i < len; i++) {
             let row   = rows[i],
-                limit = row.maxOrderQty ?? MAX_ORDER_QTY;
+                limit = row.maxOrderQty ?? OrderData.MAX_ORDER_QTY;
 
             if (row.quantity < 1 || row.quantity > limit) {
                 exceptionKeys.add(row.orderId)

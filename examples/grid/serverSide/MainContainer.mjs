@@ -10,8 +10,7 @@ import StateProvider from '../../../src/state/Provider.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 import {countries}   from './SimulatedConnection.mjs';
 
-const count = value => value.toLocaleString('en-GB'),
-      money = new Intl.NumberFormat('en-GB', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0});
+const money = new Intl.NumberFormat('en-GB', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0});
 
 /**
  * @summary Demonstrates server-owned paging, sorting and filtering with a visibly simulated server.
@@ -95,7 +94,7 @@ class MainContainer extends Viewport {
             flex     : 'none',
             bind     : {store: 'stores.orders'},
             pageSize : 50,
-            totalText: count => `Total: ${count.toLocaleString('en-GB')} rows`,
+            totalText: count => `Total: ${MainContainer.count(count)} rows`,
             items    : {
                 'nav-button-first': {text: 'First', tooltip: 'First page', cls: ['server-side-page-button'],
                     useRippleEffect: false, vdom: {'aria-label': 'First'}},
@@ -112,6 +111,14 @@ class MainContainer extends Viewport {
                 rowsPerPage : {value: 50}
             }
         }]
+    }
+
+    /**
+     * @param {Number} value
+     * @returns {String}
+     */
+    static count(value) {
+        return value.toLocaleString('en-GB')
     }
 
     /** @summary Subscribes before the initial read so even the first loading state is observable. */
@@ -168,7 +175,7 @@ class MainContainer extends Viewport {
 
         if (request?.duration == null || store.count !== request.returned) return;
         this.setBusy(false);
-        this.getReference('request').text = `${this.describeRequest(request)} · ${request.returned} of ${count(request.totalCount)} rows · ${request.duration} ms`
+        this.getReference('request').text = `${this.describeRequest(request)} · ${request.returned} of ${MainContainer.count(request.totalCount)} rows · ${request.duration} ms`
     }
 
     /**

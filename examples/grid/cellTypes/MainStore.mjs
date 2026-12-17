@@ -1,24 +1,8 @@
-import MainModel from './MainModel.mjs';
-import Store     from '../../../src/data/Store.mjs';
+import MainModel            from './MainModel.mjs';
+import Store                from '../../../src/data/Store.mjs';
+import {createSeededRandom} from '../../../src/util/Random.mjs';
 
 const COMPACT = new Intl.NumberFormat('en-US', {maximumFractionDigits: 1, notation: 'compact'});
-
-/**
- * @summary Deterministic 32-bit PRNG (Mulberry32) so generated sponsorship figures and live feed ticks reproduce the
- * exact same initial frame on every load.
- * @param {Number} seed
- * @returns {Function} `() => Number` in `[0, 1)`
- */
-export function createSeededRandom(seed = 0x21187) {
-    let state = seed >>> 0;
-
-    return () => {
-        state = (state + 0x6D2B79F5) >>> 0;
-        let t = Math.imul(state ^ (state >>> 15), 1 | state);
-        t     = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-    }
-}
 
 /**
  * Thirty-two public open-source maintainers indexed in DevIndex (`users.jsonl`), pairing verified GitHub logins,
@@ -64,45 +48,6 @@ const TIER_ICONS = ['fa-solid fa-circle-check', 'fa-solid fa-award', 'fa-solid f
 const GOALS      = [24000, 30000, 36000, 48000, 60000];
 
 /**
- * @summary Builds the deterministic 32-row maintainer dataset from a fixed PRNG seed so initial renders, cover
- * captures, and E2E assertions observe identical values on every boot.
- * @returns {Object[]}
- */
-export function buildDirectoryRows() {
-    const rand = createSeededRandom(0x21187);
-
-    return MAINTAINERS.map((entry, index) => {
-        const
-            annualGoal    = GOALS[Math.floor(rand() * GOALS.length)],
-            ratio         = 0.42 + rand() * 0.52,
-            pledged       = Math.round((annualGoal * ratio) / 250) * 250,
-            recentCommits = 18 + Math.floor(rand() * 145),
-            tierIcon      = TIER_ICONS[index % TIER_ICONS.length];
-
-        return {
-            id           : `maintainer-${index + 1}`,
-            login        : entry.login,
-            name         : entry.name,
-            avatarUrl    : entry.avatarUrl,
-            countryCode  : entry.cc,
-            location     : entry.location,
-            ecosystem    : entry.ecosystem,
-            annualGoal,
-            pledged,
-            lastDelta    : 250,
-            recentCommits,
-            trend        : [...entry.trend],
-            tierIcon,
-            topRepoUrl   : `https://github.com/${entry.repo[0]}`,
-            topRepoStars : `${COMPACT.format(entry.repo[1])} ★`,
-            linkedin     : entry.linkedin,
-            organizations: entry.orgs.map(([login, avatarUrl]) => ({login, name: login, avatarUrl})),
-            actionLabel  : '+$250'
-        }
-    })
-}
-
-/**
  * @summary Store of 32 open-source maintainers with seeded sponsorship figures and a deterministic reset path.
  * @class Neo.examples.grid.cellTypes.MainStore
  * @extends Neo.data.Store
@@ -121,11 +66,50 @@ class MainStore extends Store {
     }
 
     /**
+     * @summary Builds the deterministic 32-row maintainer dataset from a fixed PRNG seed so initial renders, cover
+     * captures, and E2E assertions observe identical values on every boot.
+     * @returns {Object[]}
+     */
+    static buildDirectoryRows() {
+        let rand = createSeededRandom(0x21187);
+
+        return MAINTAINERS.map((entry, index) => {
+            let
+                annualGoal    = GOALS[Math.floor(rand() * GOALS.length)],
+                ratio         = 0.42 + rand() * 0.52,
+                pledged       = Math.round((annualGoal * ratio) / 250) * 250,
+                recentCommits = 18 + Math.floor(rand() * 145),
+                tierIcon      = TIER_ICONS[index % TIER_ICONS.length];
+
+            return {
+                id           : `maintainer-${index + 1}`,
+                login        : entry.login,
+                name         : entry.name,
+                avatarUrl    : entry.avatarUrl,
+                countryCode  : entry.cc,
+                location     : entry.location,
+                ecosystem    : entry.ecosystem,
+                annualGoal,
+                pledged,
+                lastDelta    : 250,
+                recentCommits,
+                trend        : [...entry.trend],
+                tierIcon,
+                topRepoUrl   : `https://github.com/${entry.repo[0]}`,
+                topRepoStars : `${COMPACT.format(entry.repo[1])} ★`,
+                linkedin     : entry.linkedin,
+                organizations: entry.orgs.map(([login, avatarUrl]) => ({login, name: login, avatarUrl})),
+                actionLabel  : '+$250'
+            }
+        })
+    }
+
+    /**
      * @param {Object} config
      */
     construct(config) {
         super.construct({
-            data: buildDirectoryRows(),
+            data: MainStore.buildDirectoryRows(),
             ...config
         })
     }
@@ -136,7 +120,7 @@ class MainStore extends Store {
     resetDirectory() {
         this.sorters = [];
         this.clear();
-        this.add(buildDirectoryRows())
+        this.add(MainStore.buildDirectoryRows())
     }
 }
 
