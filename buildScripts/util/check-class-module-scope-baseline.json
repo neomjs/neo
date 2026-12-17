@@ -1015,61 +1015,6 @@
         "count": 1
     },
     {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "cloneConfig",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "describeNonLiteralReason",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "describeUnwritableReason",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "encodeConfigToken",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "formatConfigKey",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "formatConfigString",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "formatConfigValue",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "formatExampleCode",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "isJsonSafeLiteral",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "parseConfigParams",
-        "count": 1
-    },
-    {
-        "file": "examples/workbench/formatConfig.mjs",
-        "name": "serializeConfigParams",
-        "count": 1
-    },
-    {
         "file": "examples/worker/aetherTunnel/presets.mjs",
         "name": "matchPresetId",
         "count": 1

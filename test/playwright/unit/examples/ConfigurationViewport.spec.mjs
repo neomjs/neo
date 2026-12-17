@@ -5,6 +5,7 @@ setup({appConfig: {name: 'WorkbenchTest'}});
 import {expect, test}        from '@playwright/test';
 import Neo                   from '../../../../src/Neo.mjs';
 import * as core             from '../../../../src/core/_export.mjs';
+import ConfigFormatter       from '../../../../examples/workbench/ConfigFormatter.mjs';
 import ConfigurationViewport from '../../../../examples/ConfigurationViewport.mjs';
 
 let origDomEvents;
@@ -75,9 +76,6 @@ import TabMainContainer         from '../../../../examples/tab/container/MainCon
 import TabOverflow              from '../../../../src/tab/plugin/Overflow.mjs';
 import Store                    from '../../../../src/data/Store.mjs';
 import ThemeSwitcher            from '../../../../src/button/ThemeSwitcher.mjs';
-import * as formatConfig        from '../../../../examples/workbench/formatConfig.mjs';
-
-const {cloneConfig, formatExampleCode} = formatConfig;
 
 test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)', () => {
     test('renders stage and inspector with reset button and theme switcher', async () => {
@@ -408,8 +406,6 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
     });
 
     test('list/base and form/field/text: every literal config the example wrote comes back from the code view', async () => {
-        const {describeNonLiteralReason} = formatConfig;
-
         for (const MainContainer of [ListMainContainer, FieldMainContainer]) {
             const viewport = Neo.create(MainContainer, {autoMount: false});
 
@@ -421,7 +417,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
                 expect(parsed.module).toBe(viewport.exampleComponent.constructor);
 
                 Object.entries(authoredConfig).forEach(([key, value]) => {
-                    if (!['className', 'module', 'ntype'].includes(key) && !describeNonLiteralReason(value)) {
+                    if (!['className', 'module', 'ntype'].includes(key) && !ConfigFormatter.describeNonLiteralReason(value)) {
                         expect(parsed[key], key).toEqual(value)
                     }
                 })
@@ -462,7 +458,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         try {
             const
                 config = {handler, menu: [{text: 'A'}], module: Neo.button.Base, store, style: {margin: 0}},
-                clone  = cloneConfig(config);
+                clone  = ConfigFormatter.cloneConfig(config);
 
             expect(clone).toEqual(config);
             expect(clone).not.toBe(config);
@@ -574,7 +570,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         const store = Neo.create(Store, {autoLoad: false});
 
         try {
-            const code = formatExampleCode('Neo.grid.Container', {
+            const code = ConfigFormatter.formatExampleCode('Neo.grid.Container', {
                 height  : 420,
                 renderer: value => String(value),
                 store,
@@ -597,11 +593,11 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             });
 
             // An array keeps its writable items around a function
-            const list = formatExampleCode('Neo.list.Base', {items: [{text: 'A'}, () => {}, 'B']});
+            const list = ConfigFormatter.formatExampleCode('Neo.list.Base', {items: [{text: 'A'}, () => {}, 'B']});
             expect(list).toContain('        // a function, not shown');
             expect(new Function('Neo', 'return ' + list)(Neo).items).toEqual([{text: 'A'}, 'B']);
 
-            const fnOnly = formatExampleCode('Neo.button.Base', {
+            const fnOnly = ConfigFormatter.formatExampleCode('Neo.button.Base', {
                 formatter: value => value
             });
             expect(fnOnly).toBe('{\n    module: Neo.button.Base\n    // formatter: a function, not shown\n}');
@@ -615,10 +611,10 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         const store = Neo.create(Store, {autoLoad: false});
 
         try {
-            expect(typeof formatConfig.serializeConfigParams).toBe('function');
-            expect(typeof formatConfig.parseConfigParams).toBe('function');
+            expect(typeof ConfigFormatter.serializeConfigParams).toBe('function');
+            expect(typeof ConfigFormatter.parseConfigParams).toBe('function');
 
-            const encoded = formatConfig.serializeConfigParams({
+            const encoded = ConfigFormatter.serializeConfigParams({
                 width        : 220,
                 badgePosition: 'bottom-start',
                 disabled     : true,
@@ -644,7 +640,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(encoded).not.toContain('skipStore');
             expect(encoded).not.toContain('skipNaN');
 
-            expect(formatConfig.parseConfigParams(encoded, ConfigurationViewport.internalExampleConfigs)).toEqual({
+            expect(ConfigFormatter.parseConfigParams(encoded, ConfigurationViewport.internalExampleConfigs)).toEqual({
                 badgePosition: 'bottom-start',
                 boolText     : 'true',
                 bracketText  : '[Draft]',
@@ -659,7 +655,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
                 width        : 220
             });
 
-            const untrusted = formatConfig.parseConfigParams(
+            const untrusted = ConfigFormatter.parseConfigParams(
                 '#__proto__=polluted&constructor=bad&prototype=bad&store=hack&badJson=[broken&badUri=%E0%A4%A&nested=%7B%22__proto__%22%3A%7B%22polluted%22%3Atrue%7D%7D&text=Clean',
                 ConfigurationViewport.internalExampleConfigs
             );

@@ -1,16 +1,11 @@
-import Button        from '../src/button/Base.mjs';
-import CodeView      from './workbench/CodeView.mjs';
-import Container     from '../src/container/Base.mjs';
-import HashHistory   from '../src/util/HashHistory.mjs';
-import Panel         from '../src/container/Panel.mjs';
-import ThemeSwitcher from '../src/button/ThemeSwitcher.mjs';
-import Viewport      from '../src/container/Viewport.mjs';
-import {
-    cloneConfig,
-    formatExampleCode,
-    parseConfigParams,
-    serializeConfigParams
-} from './workbench/formatConfig.mjs';
+import Button          from '../src/button/Base.mjs';
+import CodeView        from './workbench/CodeView.mjs';
+import ConfigFormatter from './workbench/ConfigFormatter.mjs';
+import Container       from '../src/container/Base.mjs';
+import HashHistory     from '../src/util/HashHistory.mjs';
+import Panel           from '../src/container/Panel.mjs';
+import ThemeSwitcher   from '../src/button/ThemeSwitcher.mjs';
+import Viewport        from '../src/container/Viewport.mjs';
 
 /**
  * Base class for example Apps which should be configurable (workbench stage, inspector, code view, reset)
@@ -318,12 +313,12 @@ class ConfigurationViewport extends Viewport {
             return '{\n}'
         }
 
-        // formatExampleCode() writes the root's identity as `module`, from the live class
+        // ConfigFormatter.formatExampleCode() writes the root's identity as `module`, from the live class
         delete authored.className;
         delete authored.module;
         delete authored.ntype;
 
-        return formatExampleCode(me.exampleComponent.className || 'Neo.component.Base', {...authored, ...me.getChangedConfigs()})
+        return ConfigFormatter.formatExampleCode(me.exampleComponent.className || 'Neo.component.Base', {...authored, ...me.getChangedConfigs()})
     }
 
     /**
@@ -360,7 +355,7 @@ class ConfigurationViewport extends Viewport {
      * @returns {String}
      */
     getUrlHash() {
-        return serializeConfigParams(this.getChangedConfigs(), ConfigurationViewport.internalExampleConfigs)
+        return ConfigFormatter.serializeConfigParams(this.getChangedConfigs(), ConfigurationViewport.internalExampleConfigs)
     }
 
     /**
@@ -575,7 +570,7 @@ class ConfigurationViewport extends Viewport {
         }
 
         let
-            params  = parseConfigParams(cleanHash, ConfigurationViewport.internalExampleConfigs),
+            params  = ConfigFormatter.parseConfigParams(cleanHash, ConfigurationViewport.internalExampleConfigs),
             entries = Object.entries(params);
 
         if (entries.length === 0) {
@@ -800,7 +795,7 @@ class ConfigurationViewport extends Viewport {
 
         if (exampleComponentType === 'Object') {
             // Creation consumes the config (setFields() removes its non-reactive keys), so the copy comes first
-            me.authoredConfig = cloneConfig(me.exampleComponent)
+            me.authoredConfig = ConfigFormatter.cloneConfig(me.exampleComponent)
         }
 
         if (exampleComponentType === 'NeoClass' || exampleComponentType === 'Object') {
