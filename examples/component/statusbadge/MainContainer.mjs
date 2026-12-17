@@ -1,10 +1,10 @@
 import CheckBox              from '../../../src/form/field/CheckBox.mjs';
+import ConfigFormatter       from '../../workbench/ConfigFormatter.mjs';
 import ConfigurationViewport from '../../ConfigurationViewport.mjs';
 import NumberField           from '../../../src/form/field/Number.mjs';
 import Radio                 from '../../../src/form/field/Radio.mjs';
 import StatusBadge           from '../../../src/component/StatusBadge.mjs';
 import TextField             from '../../../src/form/field/Text.mjs';
-import {parseConfigParams}   from '../../workbench/formatConfig.mjs';
 
 /**
  * @summary Interactive workbench demonstrating generic `Neo.component.StatusBadge` configs and custom states.
@@ -218,7 +218,7 @@ class MainContainer extends ConfigurationViewport {
     restoreUrlConfigs(hashString=this.getInitialUrlHash()) {
         let me       = this,
             rawHash  = typeof hashString === 'string' ? hashString.replace(/^#/, '') : '',
-            parsed   = parseConfigParams(rawHash, ConfigurationViewport.internalExampleConfigs),
+            parsed   = ConfigFormatter.parseConfigParams(rawHash, ConfigurationViewport.internalExampleConfigs),
             restored = super.restoreUrlConfigs(hashString),
             checkbox = me.down({reference: 'hide-icon-checkbox'}),
             field    = me.down({reference: 'icon-cls-field'});
