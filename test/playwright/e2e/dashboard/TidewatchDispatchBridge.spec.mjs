@@ -67,7 +67,7 @@ test('Tidewatch files a draft once and refreshes the detached Gantt and opener B
 
     await schedule.getByRole('button', {name: 'Propose +5 min'}).click();
     await expect(file).toBeEnabled();
-    await page.getByRole('button', {name: /^(Advance watch revision|Simulate external update)$/}).click();
+    await page.getByRole('button', {name: 'Simulate external update'}).click();
     await expect(status).toContainText('stale draft');
     await expect(file).toBeDisabled();
     await expect(board).toContainText('08:35 UTC');
@@ -80,6 +80,10 @@ test('Tidewatch keeps the proposal controls usable in a phone-width Dock', async
     const propose = page.getByRole('button', {name: 'Propose +5 min'}),
           file    = page.getByRole('button', {name: 'File this move'}),
           status  = page.getByRole('status').filter({hasText: 'Filed'});
+    const simulate = page.getByRole('button', {name: 'Simulate external update'});
+    await expect(simulate).toBeInViewport({ratio: 1});
+    expect((await simulate.boundingBox()).width).toBeLessThan(260);
+
     await propose.click();
     await expect(status).toContainText('Draft 08:35 UTC');
     await page.getByRole('tab', {name: 'Visit board'}).click();
