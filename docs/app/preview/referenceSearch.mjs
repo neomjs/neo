@@ -30,6 +30,36 @@ export const accessCodeMap = {
 };
 
 /**
+ * @summary Returns catalog IDs from the root to the immediate parent, stopping at missing or repeated classes.
+ * @param {Map<String, Object>} catalogClasses Class index keyed by canonical ID.
+ * @param {Object}              record         Class record or index entry.
+ * @returns {String[]}
+ */
+export function getAncestorChain(catalogClasses, record) {
+    let chain = [],
+        seen  = new Set([record.id]);
+
+    for (let entry = catalogClasses.get(record.parent); entry && !seen.has(entry.id); entry = catalogClasses.get(entry.parent)) {
+        seen.add(entry.id);
+        chain.push(entry.id)
+    }
+
+    return chain.reverse()
+}
+
+/**
+ * @summary Lists immediate subclasses in alphabetical order by canonical ID.
+ * @param {Map<String, Object>} catalogClasses Class index keyed by canonical ID.
+ * @param {String}              classId        Parent class ID.
+ * @returns {Object[]}
+ */
+export function getDirectSubclasses(catalogClasses, classId) {
+    return [...catalogClasses.values()]
+        .filter(entry => entry.parent === classId && entry.id !== classId)
+        .sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/**
  * @summary Distinguishes reactive configs from static configuration.
  * @param {Object} member Member descriptor.
  * @returns {String}
