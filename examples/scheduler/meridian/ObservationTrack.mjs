@@ -1,5 +1,5 @@
+import Night          from './Night.mjs';
 import TimelineColumn from '../../../src/timeline/Column.mjs';
-import {eventBand}    from './Night.mjs';
 
 /**
  * @summary Shows a proposed exposure on its telescope track alongside the actual bookings.
@@ -18,7 +18,7 @@ class ObservationTrack extends TimelineColumn {
      */
     cellRenderer(data) {
         let cell = super.cellRenderer(data), candidate = data.gridContainer.candidate;
-        if (this.timeAxis) cell.cn[0].cn.unshift(eventBand(this.timeAxis));
+        if (this.timeAxis) cell.cn[0].cn.unshift(Night.eventBand(this.timeAxis));
         if (!candidate || !data.record || this.getResourceId(data.record) !== candidate.resourceId) return cell;
 
         let track   = cell.cn[0], axis = this.timeAxis,

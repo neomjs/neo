@@ -1,4 +1,4 @@
-import {indexMembers, kindLabel} from './referenceSearch.mjs';
+import {getAncestorChain, getDirectSubclasses, indexMembers, kindLabel} from './referenceSearch.mjs';
 
 /**
  * @module Docs.preview.referenceRenderer
@@ -20,30 +20,69 @@ export const featuredClasses = [
 ];
 
 /**
- * @summary Presents class overview documentation with on-page section navigation and dedicated
- * Configs, Fields, Accessors, Methods, Events, and Theme Hooks sections.
+ * @summary Filters the six member sections while keeping ancestor and subclass navigation available.
  * @param {Object} reader Active `Docs.preview.MainContainer` instance.
  * @param {Object} record Active class manifest record.
  * @returns {Object[]}
  */
 export function renderClass(reader, record) {
     let allMembers = reader.allClassMembers(record),
-        filterFn   = m => reader.isVisibleMember(m) && (reader.showInherited || !m.declaringClass || m.declaringClass === record.id),
+        kinds      = reader.activeMemberKinds,
+        filter     = reader.memberFilter.trim(),
+        query      = filter.toLowerCase(),
+        matches    = text => String(text ?? '').toLowerCase().includes(query),
+        filterFn   = m => reader.isVisibleMember(m) &&
+            (reader.showInherited || !m.declaringClass || m.declaringClass === record.id) &&
+            (!query || [m.name, m.summary, m.description, m.type].some(matches)),
         configs    = (record.configs   || allMembers.filter(m => m.kind === 'config')).filter(filterFn),
         fields     = (record.fields    || allMembers.filter(m => m.kind === 'field' || m.kind === 'static-field')).filter(filterFn),
         accessors  = (record.accessors || allMembers.filter(m => m.kind === 'getter' || m.kind === 'accessor')).filter(filterFn),
         methods    = (record.methods   || allMembers.filter(m => m.kind === 'method')).filter(filterFn),
         events     = (record.events    || allMembers.filter(m => m.kind === 'event')).filter(filterFn),
-        themeHooks = reader.getClassThemeHooks(record),
+        ancestors  = getAncestorChain(reader.catalogClasses, record),
+        parentName = record.parent || record.parentBinding?.symbol,
+        themeHooks = reader.getClassThemeHooks(record).filter(hook => !query || matches(hook.name) || hook.roles?.some(matches)),
+        section    = (kind, label, items, renderItem) => ({
+            id  : reader.id + '__sec-' + kind,
+            items,
+            kind,
+            renderItem,
+            text: `${label} (${items.length})`
+        }),
+        groups     = [
+            section('configs',    'Configs',     configs),
+            section('fields',     'Fields',      fields),
+            section('accessors',  'Accessors',   accessors),
+            section('methods',    'Methods',     methods),
+            section('events',     'Events',      events),
+            section('themehooks', 'Theme Hooks', themeHooks, hook => ({
+                tag: 'li',
+                cls: ['member-card'],
+                cn : [
+                    {tag: 'code', text: hook.name},
+                    ...(hook.roles?.length ? [{tag: 'small', text: '→ ' + hook.roles.join(', ')}] : []),
+                    {tag: 'small', text: hook.className}
+                ]
+            }))
+        ],
+        visible    = groups.filter(sec => sec.items.length && (!kinds.size || kinds.has(sec.kind))),
+        subclasses = getDirectSubclasses(reader.catalogClasses, record.id),
         sections   = [
-            {id: reader.id + '__sec-configs',    items: configs,    label: 'Configs'},
-            {id: reader.id + '__sec-fields',     items: fields,     label: 'Fields'},
-            {id: reader.id + '__sec-accessors',  items: accessors,  label: 'Accessors'},
-            {id: reader.id + '__sec-methods',    items: methods,    label: 'Methods'},
-            {id: reader.id + '__sec-events',     items: events,     label: 'Events'},
-            {id: reader.id + '__sec-themehooks', items: themeHooks, label: 'Theme Hooks', isThemeHook: true}
-        ].filter(sec => sec.items.length > 0),
-        sourceNode  = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
+            ...visible,
+            ...(subclasses.length ? [{
+                id        : reader.id + '__sec-subclasses',
+                items     : subclasses,
+                text      : `Subclasses (${subclasses.length})`,
+                heading   : `Direct Subclasses (${subclasses.length})`,
+                listCls   : 'subclass-list',
+                renderItem: entry => ({
+                    tag: 'li',
+                    cn : [{tag: 'a', href: reader.classHref(entry.id), text: entry.id}]
+                })
+            }] : [])
+        ],
+        filterName = 'Filter members in ' + record.id,
+        sourceNode = sourceLinkNode(reader, {line: record.line, record, sourcePath: record.source || record.repoPath});
 
     return [
         {tag: 'p', cls: ['class-path'], text: record.namespace || record.root || 'API'},
@@ -56,19 +95,21 @@ export function renderClass(reader, record) {
             ]
         }] : []),
         ...(record.description ? [{tag: 'p', cls: ['summary'], cn: renderProse(reader, record.description)}] : []),
-        ...(record.parent ? [{
+        ...(ancestors.length ? [{
             tag: 'p',
             cls: ['extends-line'],
             cn : [
                 {tag: 'span', text: 'Extends '},
-                reader.catalogClasses.has(record.parent)
-                    ? {tag: 'a', href: reader.classHref(record.parent), text: record.parent}
-                    : {tag: 'code', text: record.parent}
+                ...ancestors.flatMap((id, index) => {
+                    let link = {tag: 'a', href: reader.classHref(id), text: id};
+
+                    return index ? [{tag: 'span', 'aria-hidden': 'true', text: ' → '}, link] : [link]
+                })
             ]
-        }] : record.parentBinding?.symbol ? [{
+        }] : parentName && parentName !== record.id ? [{
             tag: 'p',
             cls: ['extends-line'],
-            cn : [{tag: 'span', text: 'Extends '}, {tag: 'code', text: record.parentBinding.symbol}]
+            cn : [{tag: 'span', text: 'Extends '}, {tag: 'code', text: parentName}]
         }] : []),
         ...(record.mixins?.length ? [{
             tag: 'p',
@@ -85,65 +126,96 @@ export function renderClass(reader, record) {
                 })
             ]
         }] : []),
+        {
+            tag         : 'input',
+            id          : reader.memberFilterId,
+            'aria-label': filterName,
+            autocomplete: 'off',
+            cls         : ['member-filter-input'],
+            placeholder : filterName + '…',
+            type        : 'search',
+            value       : reader.memberFilter
+        }, {
+            role        : 'group',
+            'aria-label': 'Filter by member kind',
+            cls         : ['member-kinds'],
+            cn          : groups.map(({kind, text}) => ({
+                tag           : 'button',
+                'aria-pressed': String(kinds.has(kind)),
+                cls           : ['member-kind-chip'],
+                data          : {kind},
+                text,
+                type          : 'button'
+            }))
+        },
         ...(sections.length ? [{
             tag         : 'nav',
             'aria-label': 'On this page',
             cls         : ['section-toc'],
-            cn          : sections.map(sec => ({
-                tag : 'button',
-                cls : ['section-jump'],
-                data: {sectionTarget: sec.id},
-                text: `${sec.label} (${sec.items.length})`,
-                type: 'button'
-            }))
+            cn          : [
+                {tag: 'span', text: 'Jump to'},
+                ...sections.map(sec => ({
+                    tag         : 'button',
+                    'aria-label': 'Jump to ' + sec.text,
+                    cls         : ['section-jump'],
+                    data        : {sectionTarget: sec.id},
+                    text        : sec.text,
+                    type        : 'button'
+                }))
+            ]
+        }] : []),
+        ...(!visible.length && (query || kinds.size) ? [{
+            tag : 'p',
+            role: 'status',
+            text: query ? `No members match "${filter}"` : 'No members match the selected kinds'
+        }, {
+            tag : 'button',
+            cls : ['member-filter-clear'],
+            text: 'Clear filters',
+            type: 'button'
         }] : []),
         ...sections.flatMap(sec => [
-            {tag: 'h2', id: sec.id, cls: ['section-heading'], text: `${sec.label} (${sec.items.length})`},
-            sec.isThemeHook
-                ? {
-                    tag: 'ul',
-                    cls: ['member-cards'],
-                    cn : sec.items.map(hook => ({
-                        tag: 'li',
-                        cls: ['member-card'],
-                        cn : [
-                            {tag: 'code', text: hook.name},
-                            ...(hook.roles?.length ? [{tag: 'small', text: '→ ' + hook.roles.join(', ')}] : []),
-                            {tag: 'small', text: hook.className}
-                        ]
-                    }))
-                }
-                : {
-                    tag: 'ul',
-                    cls: ['member-cards'],
-                    cn : sec.items.map(member => {
-                        let snippet = member.summary || (member.description ? member.description.split(/\n\s*\n/)[0] : '');
-
-                        return {
-                            tag: 'li',
-                            cls: ['member-card'],
-                            cn : [
-                                {
-                                    cls: ['member-card-head'],
-                                    cn : [
-                                        {tag: 'a', href: reader.memberHref(record.id, member), text: member.name},
-                                        ...(member.reactive && member.kind === 'config' ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'reactive'}] : []),
-                                        ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
-                                        ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : []),
-                                        ...(member.declaringClass && member.declaringClass !== record.id
-                                            ? [{tag: 'span', cls: ['badge', 'badge-muted'], text: member.installedOn ? 'mixin' : 'inherited'}]
-                                            : [])
-                                    ]
-                                },
-                                ...(member.type ? [{cls: ['member-card-type'], cn: [renderType(reader, member.type, member.typeReferences)]}] : []),
-                                ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: renderProse(reader, snippet)}] : [])
-                            ]
-                        }
-                    })
-                }
+            {tag: 'h2', id: sec.id, cls: ['section-heading'], text: sec.heading || sec.text},
+            {
+                tag: 'ul',
+                cls: [sec.listCls || 'member-cards'],
+                cn : sec.items.map(sec.renderItem || (member => renderMemberCard(reader, record, member)))
+            }
         ]),
         ...(sourceNode ? [{tag: 'nav', 'aria-label': 'Class source', cls: ['member-resources'], cn: [sourceNode]}] : [])
     ]
+}
+
+/**
+ * @summary Renders a member in the context of the viewed class, including inherited members.
+ * @param {Object} reader Active `Docs.preview.MainContainer` instance.
+ * @param {Object} record Active class manifest record.
+ * @param {Object} member Member descriptor.
+ * @returns {Object}
+ */
+function renderMemberCard(reader, record, member) {
+    let snippet = member.summary || (member.description ? member.description.split(/\n\s*\n/)[0] : '');
+
+    return {
+        tag: 'li',
+        cls: ['member-card'],
+        cn : [
+            {
+                cls: ['member-card-head'],
+                cn : [
+                    {tag: 'a', href: reader.memberHref(record.id, member), text: member.name},
+                    ...(member.reactive && member.kind === 'config' ? [{tag: 'span', cls: ['badge', 'badge-accent'], text: 'reactive'}] : []),
+                    ...(member.static ? [{tag: 'span', cls: ['badge'], text: 'static'}] : []),
+                    ...(member.readOnly ? [{tag: 'span', cls: ['badge'], text: 'readonly'}] : []),
+                    ...(member.declaringClass && member.declaringClass !== record.id
+                        ? [{tag: 'span', cls: ['badge', 'badge-muted'], text: member.installedOn ? 'mixin' : 'inherited'}]
+                        : [])
+                ]
+            },
+            ...(member.type ? [{cls: ['member-card-type'], cn: [renderType(reader, member.type, member.typeReferences)]}] : []),
+            ...(snippet ? [{tag: 'p', cls: ['member-card-summary'], cn: renderProse(reader, snippet)}] : [])
+        ]
+    }
 }
 
 /**
