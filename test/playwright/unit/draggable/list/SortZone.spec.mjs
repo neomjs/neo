@@ -352,5 +352,21 @@ test.describe('Neo.draggable.list.SortZone', () => {
 
         expect(orders()).toEqual({a1: 2, a2: 0, a3: 1, b1: 0, b2: 1});
         expect(rendered()).toEqual(['g1', 'a2', 'a3', 'a1', 'g2', 'b1', 'b2'])
+    });
+
+    test('a drag:move hitting the drag proxy keeps the current slot (#24168)', async () => {
+        await drag('a1');
+        move('a3', 90);
+
+        zone.onDragMove({
+            clientX   : 290,
+            clientY   : 50,
+            targetPath: [{cls: ['neo-dragproxy'], id: zone.dragProxy.id}]
+        });
+
+        await zone.onDragEnd({});
+
+        expect(orders()).toEqual({a1: 2, a2: 0, a3: 1, b1: 0, b2: 1});
+        expect(rendered()).toEqual(['g1', 'a2', 'a3', 'a1', 'g2', 'b1', 'b2'])
     })
 });

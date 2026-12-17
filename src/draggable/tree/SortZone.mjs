@@ -79,6 +79,10 @@ class SortZone extends DragZone {
             source  = me.#source,
             node, offset, target;
 
+        if (me.dragProxy && targetPath.some(item => item.id === me.dragProxy.id)) {
+            return undefined
+        }
+
         if (!targetPath.some(item => item.id === owner.id)) {
             return null
         }

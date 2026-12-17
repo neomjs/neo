@@ -190,6 +190,7 @@ test.describe('examples/list/reorder', () => {
         await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
         await page.mouse.down();
         await page.mouse.move(to.x + to.width / 2, to.y + to.height * .8);
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(1);
         await page.mouse.up();
 
         await expect(page.locator(`${STEPS} .neo-reorder-text`)).toHaveText([
