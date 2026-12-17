@@ -14,6 +14,43 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * True while a map zoom level gets written into the zoom field
+     * @member {Boolean} isSyncingMapZoom=false
+     * @protected
+     */
+    isSyncingMapZoom = false
+
+    /**
+     * @summary Rounds a map zoom level to the zoom field's `stepSize` and clamps it into the field's value range.
+     *
+     * OpenLayers reports fractional zoom levels while wheel or pinch zooming.
+     * @param {Number}                value
+     * @param {Neo.form.field.Number} field
+     * @returns {Number|null} null for a non-finite value
+     */
+    normalizeMapZoom(value, field) {
+        if (!Number.isFinite(value)) {
+            return null
+        }
+
+        let {maxValue, minValue, stepSize} = field,
+            base                           = minValue ?? 0,
+            step                           = stepSize || 1;
+
+        value = base + Math.round((value - base) / step) * step;
+
+        if (Neo.isNumber(maxValue)) {
+            value = Math.min(value, maxValue)
+        }
+
+        if (Neo.isNumber(minValue)) {
+            value = Math.max(value, minValue)
+        }
+
+        return value
+    }
+
+    /**
      * @param {Object} data
      */
     onFlyToButtonClick(data) {
@@ -42,10 +79,24 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * @summary Shows the map zoom level inside the zoom field as a valid field value.
      * @param {Object} data
+     * @param {Number} data.value
      */
     onMapZoomChange(data) {
-        this.getReference('zoom-field').value = data.value
+        let me    = this,
+            field = me.getReference('zoom-field'),
+            value = me.normalizeMapZoom(data.value, field);
+
+        if (value !== null) {
+            me.isSyncingMapZoom = true;
+
+            try {
+                field.value = value
+            } finally {
+                me.isSyncingMapZoom = false
+            }
+        }
     }
 
     /**
@@ -75,10 +126,16 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * @summary Applies zoom field edits to the map.
+     *
+     * Changes caused by `onMapZoomChange()` are skipped: writing the rounded level back would snap a smooth wheel zoom.
      * @param {Object} data
+     * @param {Number} data.value
      */
     onZoomFieldChange(data) {
-        this.getReference('openstreetmaps-component').zoom = data.value
+        if (!this.isSyncingMapZoom) {
+            this.getReference('openstreetmaps-component').zoom = data.value
+        }
     }
 }
 
